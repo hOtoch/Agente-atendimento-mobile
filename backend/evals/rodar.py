@@ -38,13 +38,27 @@ class ChaveAusente(Exception):
     pass
 
 
+def chave_faltando(
+    provedor: str, *, anthropic_api_key: str | None, openai_api_key: str | None
+) -> str | None:
+    """Nome da chave do provedor configurado que falta; `None` se ela existe."""
+    if provedor == "openai":
+        return None if openai_api_key else "OPENAI_API_KEY"
+    return None if anthropic_api_key else "ANTHROPIC_API_KEY"
+
+
 def _fabrica_real(modelo: str) -> LLMPort:
     from app.infra.llm import criar_llm
     from app.infra.settings import get_settings
 
     settings = get_settings()
-    if not settings.anthropic_api_key:
-        raise ChaveAusente("ANTHROPIC_API_KEY nao configurada (defina no .env ou no ambiente)")
+    faltando = chave_faltando(
+        settings.llm_provider,
+        anthropic_api_key=settings.anthropic_api_key,
+        openai_api_key=settings.openai_api_key,
+    )
+    if faltando:
+        raise ChaveAusente(f"{faltando} nao configurada (defina no .env ou no ambiente)")
     # sem modelo reserva: o eval mede o modelo pedido, nao um fallback
     return criar_llm(settings.model_copy(update={"llm_model": modelo, "llm_fallback_model": ""}))
 
