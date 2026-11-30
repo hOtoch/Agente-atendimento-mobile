@@ -18,9 +18,11 @@ from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import ProcessarConversa
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
+from app.application.agente.turno import GanchosTurno
 from app.application.audio_entrada import TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
+from app.application.fotos import RepositorioFotos
 from app.application.handoff import CasosHandoff
 from app.application.llm import (
     BlocoTexto,
@@ -191,6 +193,8 @@ async def criar_cenario(
     relogio: RelogioFalso | None = None,
     parede: RelogioParedeFalso | None = None,
     canais: dict[Canal, CanalPort] | None = None,
+    ganchos: GanchosTurno | None = None,
+    fotos: RepositorioFotos | None = None,
 ) -> Cenario:
     amb = await criar_ambiente()
     conversas = ConversasEmMemoria()
@@ -252,6 +256,8 @@ async def criar_cenario(
         max_descartes=max_descartes,
         relogio=relogio,
         relogio_parede=parede,
+        ganchos=ganchos,
+        fotos=fotos,
     )
     return Cenario(
         amb, llm, canal, conversas, transcricao, atendimento, eventos, caso, conversa_id, painel,

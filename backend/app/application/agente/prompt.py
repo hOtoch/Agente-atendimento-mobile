@@ -180,6 +180,7 @@ def mensagem_estado(
     confirmacao_mostrada: bool = False,
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
+    notas: Sequence[str] = (),
 ) -> str:
     """Mensagem de sistema do turno: data, ficha, pendencias, proxima pergunta e lembretes.
 
@@ -187,6 +188,7 @@ def mensagem_estado(
     `acordo_fechado`: `fechar_acordo` ja gravou o acordo (falta so agradecer e chamar o vendedor).
     `confirmacao_mostrada`: a ficha esta com o cliente; `pedido_confirmado`: ele aceitou.
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
+    `notas`: linhas extras que os ganchos do turno juntam (so nesta mensagem; o prefixo nao muda).
     """
     faltas = pendencias(ficha)
     linhas = [
@@ -238,6 +240,9 @@ def mensagem_estado(
         )
     elif _pede_estoque(ficha, estoque_consultado):
         linhas.append("Ainda não consultou o estoque: chame consultar_estoque antes de oferecer.")
+    if notas:
+        linhas.append("Notas deste turno:")
+        linhas.extend(f"- {nota}" for nota in notas)
     linhas.extend(
         [
             "Lembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.",

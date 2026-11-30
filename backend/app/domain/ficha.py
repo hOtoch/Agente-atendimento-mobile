@@ -112,6 +112,10 @@ class Ficha:
     usado: UsadoInformado = field(default_factory=UsadoInformado)
     data_prevista_compra: date | None = None
     pagamento: PagamentoInformado = field(default_factory=PagamentoInformado)
+    orcamento_max: Dinheiro | None = None
+    """Teto de gasto que o cliente citou. So informativo: nao entra nas pendencias."""
+    uso: str | None = None
+    """Para que o cliente vai usar o aparelho. So informativo: nao entra nas pendencias."""
 
     @classmethod
     def vazia(cls) -> Self:
@@ -128,13 +132,24 @@ class Ficha:
     def com_pagamento(self, **campos: Any) -> Self:
         return replace(self, pagamento=_atualizar(self.pagamento, campos))
 
-    def com(self, *, tem_troca: Any = ..., data_prevista_compra: Any = ...) -> Self:
+    def com(
+        self,
+        *,
+        tem_troca: Any = ...,
+        data_prevista_compra: Any = ...,
+        orcamento_max: Any = ...,
+        uso: Any = ...,
+    ) -> Self:
         """Atualiza os campos escalares. Use `com_interesse/usado/pagamento` para os blocos."""
         campos: dict[str, Any] = {}
         if tem_troca is not ...:
             campos["tem_troca"] = tem_troca
         if data_prevista_compra is not ...:
             campos["data_prevista_compra"] = data_prevista_compra
+        if orcamento_max is not ...:
+            campos["orcamento_max"] = orcamento_max
+        if uso is not ...:
+            campos["uso"] = uso
         return replace(self, **campos)
 
     # --- serializacao (JSONB) -----------------------------------------------------
@@ -171,6 +186,8 @@ class Ficha:
                 "bandeira": None if p.bandeira is None else p.bandeira.value,
                 "entrada": None if p.entrada is None else str(p.entrada.valor),
             },
+            "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max.valor),
+            "uso": self.uso,
         }
 
     @classmethod
@@ -181,6 +198,7 @@ class Ficha:
         p = dados.get("pagamento") or {}
         defeitos = u.get("outros_defeitos")
         data = dados.get("data_prevista_compra")
+        orcamento = dados.get("orcamento_max")
         return cls(
             interesse=InteresseInformado(
                 modelo=_modelo_de_dict(i.get("modelo")),
@@ -209,6 +227,8 @@ class Ficha:
                 bandeira=None if p.get("bandeira") is None else Bandeira(p["bandeira"]),
                 entrada=None if p.get("entrada") is None else Dinheiro(Decimal(p["entrada"])),
             ),
+            orcamento_max=None if orcamento is None else Dinheiro(Decimal(orcamento)),
+            uso=dados.get("uso"),
         )
 
 

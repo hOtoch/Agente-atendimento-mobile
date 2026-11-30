@@ -6,6 +6,7 @@ E o que as ferramentas leem e devolvem; o orquestrador persiste via `Repositorio
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Self
 
@@ -13,6 +14,18 @@ from app.domain.desconto import EstadoDesconto
 from app.domain.ficha import Ficha, pode_passar_preco
 from app.domain.kanban import FatosDoLead
 from app.domain.valores import Dinheiro
+
+
+def _datahora_para_str(valor: datetime | None) -> str | None:
+    return None if valor is None else valor.isoformat()
+
+
+def _datahora_de_str(valor: str | None) -> datetime | None:
+    return None if valor is None else datetime.fromisoformat(valor)
+
+
+def _data_de_str(valor: str | None) -> date | None:
+    return None if valor is None else date.fromisoformat(valor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +51,23 @@ class EstadoAtendimento:
     """O cliente pediu desconto antes da ficha: a primeira ficha ja traz o primeiro degrau."""
     negociacao: dict[str, Any] | None = None
     """Por que a negociacao passou ao vendedor: motivo, pedido do cliente, liberado e teto."""
+    # --- campos do M13 (cada um com o seu dono na tech-spec 001; aqui so ha o contrato) ---
+    registro_cliente: str | None = None
+    perfil_cliente: str | None = None
+    nome_cliente: str | None = None
+    tratamento: str | None = None
+    pedidos_de_preco: int = 0
+    perguntas_abertas: tuple[dict[str, Any], ...] = ()
+    upgrade_oferecido: bool = False
+    retirada: dict[str, Any] | None = None
+    fotos_enviadas: tuple[str, ...] = ()
+    """SKUs cujas fotos ja foram enviadas ao cliente."""
+    data_retorno: date | None = None
+    motivo_retorno: str | None = None
+    decisor: str | None = None
+    indicacoes: tuple[dict[str, Any], ...] = ()
+    ultima_mensagem_ia_em: datetime | None = None
+    aviso_vendedor_em: datetime | None = None
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +84,21 @@ class EstadoAtendimento:
             "pedido_confirmado": self.pedido_confirmado,
             "desconto_pedido_antes": self.desconto_pedido_antes,
             "negociacao": self.negociacao,
+            "registro_cliente": self.registro_cliente,
+            "perfil_cliente": self.perfil_cliente,
+            "nome_cliente": self.nome_cliente,
+            "tratamento": self.tratamento,
+            "pedidos_de_preco": self.pedidos_de_preco,
+            "perguntas_abertas": [dict(p) for p in self.perguntas_abertas],
+            "upgrade_oferecido": self.upgrade_oferecido,
+            "retirada": self.retirada,
+            "fotos_enviadas": list(self.fotos_enviadas),
+            "data_retorno": None if self.data_retorno is None else self.data_retorno.isoformat(),
+            "motivo_retorno": self.motivo_retorno,
+            "decisor": self.decisor,
+            "indicacoes": [dict(i) for i in self.indicacoes],
+            "ultima_mensagem_ia_em": _datahora_para_str(self.ultima_mensagem_ia_em),
+            "aviso_vendedor_em": _datahora_para_str(self.aviso_vendedor_em),
         }
 
     @classmethod
@@ -76,6 +121,21 @@ class EstadoAtendimento:
             pedido_confirmado=bool(dados.get("pedido_confirmado", False)),
             desconto_pedido_antes=bool(dados.get("desconto_pedido_antes", False)),
             negociacao=dados.get("negociacao"),
+            registro_cliente=dados.get("registro_cliente"),
+            perfil_cliente=dados.get("perfil_cliente"),
+            nome_cliente=dados.get("nome_cliente"),
+            tratamento=dados.get("tratamento"),
+            pedidos_de_preco=int(dados.get("pedidos_de_preco") or 0),
+            perguntas_abertas=tuple(dict(p) for p in dados.get("perguntas_abertas") or ()),
+            upgrade_oferecido=bool(dados.get("upgrade_oferecido", False)),
+            retirada=dados.get("retirada"),
+            fotos_enviadas=tuple(dados.get("fotos_enviadas") or ()),
+            data_retorno=_data_de_str(dados.get("data_retorno")),
+            motivo_retorno=dados.get("motivo_retorno"),
+            decisor=dados.get("decisor"),
+            indicacoes=tuple(dict(i) for i in dados.get("indicacoes") or ()),
+            ultima_mensagem_ia_em=_datahora_de_str(dados.get("ultima_mensagem_ia_em")),
+            aviso_vendedor_em=_datahora_de_str(dados.get("aviso_vendedor_em")),
         )
 
 

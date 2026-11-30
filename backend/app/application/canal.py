@@ -4,19 +4,23 @@ A entrada so persiste e agenda; quem responde e um worker em outro processo, e a
 volta ao cliente pelo `BarramentoMensagens` (Redis pub/sub em producao).
 """
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from app.application.entrada import AposRegistrar, Interceptada, PreprocessadorEntrada
 from app.application.painel.eventos import EventoMensagemNova
 from app.application.painel.publicador import (
     PublicadorPainel,
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+
+log = logging.getLogger(__name__)
 
 
 class Canal(StrEnum):
@@ -77,20 +81,40 @@ class RepositorioConversas(Protocol):
 
 
 class ReceberMensagem:
+    """Registra a mensagem do cliente e agenda o agente.
+
+    Ganchos (tech-spec 001): os `preprocessadores` rodam em ordem ANTES de registrar (uma
+    `Interceptada` encerra tudo: nao registra, nao agenda, nao publica; a `resposta`, se houver, sai
+    por `responder_interceptada`); os `apos_registrar` rodam em ordem DEPOIS de registrar uma
+    mensagem nova. Falha num gancho vira log: nunca se perde a mensagem do cliente.
+    """
+
     def __init__(
         self,
         repo: RepositorioConversas,
         agendar: Callable[[UUID], Awaitable[None]],
         painel: PublicadorPainel | None = None,
+        *,
+        preprocessadores: Sequence[PreprocessadorEntrada] = (),
+        apos_registrar: Sequence[AposRegistrar] = (),
+        responder_interceptada: Callable[[MensagemEntrada, str], Awaitable[None]] | None = None,
     ) -> None:
         self._repo = repo
         self._agendar = agendar
         self._painel = painel or PublicadorPainelNulo()
+        self._preprocessadores = tuple(preprocessadores)
+        self._apos_registrar = tuple(apos_registrar)
+        self._responder_interceptada = responder_interceptada
 
     async def __call__(self, msg: MensagemEntrada) -> tuple[UUID, bool]:
         lead_id, conversa_id = await self._repo.obter_ou_criar(
             msg.loja_id, msg.canal, msg.remetente
         )
+        tratada = await self._preprocessar(msg)
+        if isinstance(tratada, Interceptada):
+            await self._responder(msg, tratada)
+            return conversa_id, False
+        msg = tratada
         nova = await self._repo.registrar_entrada(conversa_id, msg)
         if nova:
             await self._agendar(conversa_id)
@@ -108,4 +132,29 @@ class ReceberMensagem:
                     em=msg.recebida_em,
                 ),
             )
+            for gancho in self._apos_registrar:
+                try:
+                    await gancho(conversa_id, msg)
+                except Exception:
+                    log.exception("gancho apos registrar falhou (conversa %s)", conversa_id)
         return conversa_id, nova
+
+    async def _preprocessar(self, msg: MensagemEntrada) -> MensagemEntrada | Interceptada:
+        for gancho in self._preprocessadores:
+            try:
+                resultado = await gancho(msg)
+            except Exception:
+                log.exception("preprocessador da entrada falhou; segue com a mensagem como veio")
+                continue
+            if isinstance(resultado, Interceptada):
+                return resultado
+            msg = resultado
+        return msg
+
+    async def _responder(self, msg: MensagemEntrada, interceptada: Interceptada) -> None:
+        if interceptada.resposta is None or self._responder_interceptada is None:
+            return
+        try:
+            await self._responder_interceptada(msg, interceptada.resposta)
+        except Exception:
+            log.exception("falha ao responder o comando do cliente")
