@@ -12,3 +12,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 
 | Spec | Título | Formato | Status |
 |---|---|---|---|
+| [001-conversa-producao](001-conversa-producao/prd.md) | Conversa pronta para produção | milestone M13 | planejada |
