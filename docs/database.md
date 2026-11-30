@@ -1,0 +1,723 @@
+# Banco de dados (Postgres) e dados no Redis
+
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0009), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+
+Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
+
+---
+
+## 1. Visão geral (para quem não é técnico)
+
+O sistema tem dois "armazéns":
+
+- **Postgres** é o **arquivo de pastas da loja**: tudo o que não pode ser perdido. Cada loja tem a sua pasta lógica (identificada por um código, o `loja_id`) e dentro dela ficam os clientes que chamaram (leads), as conversas, cada mensagem trocada, a "ficha" do que o cliente quer, o histórico de tudo o que a IA fez (eventos) e a configuração da loja (preços, taxas, tabela de troca, estoque, vendedores, logins).
+- **Redis** é a **mesa do balcão**: coisas rápidas e passageiras. Quem está logado agora, quantas senhas erradas alguém digitou, a fila de conversas esperando a IA responder, avisos "ao vivo" para o painel. Se a mesa for limpa, ninguém perde dado de negócio: no máximo as pessoas precisam entrar de novo.
+
+Analogia: o Postgres é o **arquivo morto organizado** (cada loja com a sua gaveta, trancada para as outras lojas). O Redis é o **quadro branco do balcão**, onde se anota o que está acontecendo agora e se apaga depois.
+
+Como uma conversa vira linhas no banco (resumo):
+
+1. O cliente manda uma mensagem. Se é a primeira vez, nasce um **lead** (o contato) e uma **conversa**; a mensagem vira uma linha em **mensagens**.
+2. A IA lê a conversa, consulta o estoque e as regras da loja, e vai guardando o que entendeu numa **ficha** (cada alteração salva uma nova versão, sem apagar a anterior).
+3. Tudo o que acontece (ferramenta usada, etapa do kanban que mudou, vendedor que assumiu, custo da chamada ao LLM) vira um **evento**. É a "caixa-preta" do atendimento, e dela saem as métricas do painel de desempenho.
+4. O vendedor assume ou devolve a conversa: muda o **dono** do lead e isso também vira evento.
+
+---
+
+## 2. Diagrama ER completo
+
+17 tabelas de negócio (mais `alembic_version`, controlada pelo Alembic). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+
+```mermaid
+erDiagram
+    lojas ||--o{ vendedores : "tem"
+    lojas ||--o{ leads : "recebe"
+    lojas ||--o{ conversas : "possui"
+    lojas ||--o{ mensagens : "possui"
+    lojas ||--o{ fichas : "possui"
+    lojas ||--o{ eventos : "possui"
+    lojas ||--o| perfil_loja : "configura"
+    lojas ||--o| regras_preco : "configura"
+    lojas ||--o| pagamento_loja : "configura"
+    lojas ||--o| config_followup : "configura"
+    lojas ||--o| conexao_erp : "configura"
+    lojas ||--o{ taxas : "configura"
+    lojas ||--o{ tabela_troca : "configura"
+    lojas ||--o{ estoque_local : "guarda"
+    lojas ||--o{ mapeamento_sku : "guarda"
+    lojas ||--o{ usuarios : "tem login"
+    vendedores |o--o{ leads : "atende (SET NULL)"
+    leads ||--o{ conversas : "tem"
+    conversas ||--o{ mensagens : "contem"
+    leads ||--o{ fichas : "versoes da ficha"
+    leads |o--o{ eventos : "historico (SET NULL)"
+
+    lojas {
+        uuid id PK
+        string nome
+        timestamptz criado_em
+    }
+    vendedores {
+        uuid id PK
+        uuid loja_id FK
+        string nome
+        string telefone
+        text codigo_erp
+        numeric peso_percentual
+        bool ativo
+    }
+    leads {
+        uuid id PK
+        uuid loja_id FK
+        string telefone
+        string canal
+        string etapa
+        string dono
+        uuid vendedor_id FK
+        bigint erp_cliente_id
+        bigint erp_orcamento_id
+    }
+    conversas {
+        uuid id PK
+        uuid loja_id FK
+        uuid lead_id FK
+        string canal
+    }
+    mensagens {
+        uuid id PK
+        uuid loja_id FK
+        uuid conversa_id FK
+        string direcao
+        string autor
+        string tipo
+        text conteudo
+        text transcricao
+        string id_externo
+    }
+    fichas {
+        uuid id PK
+        uuid loja_id FK
+        uuid lead_id FK
+        int versao
+        jsonb dados
+    }
+    eventos {
+        uuid id PK
+        uuid loja_id FK
+        uuid lead_id FK
+        string tipo
+        jsonb payload
+    }
+    perfil_loja {
+        uuid loja_id PK
+        string nome_exibicao
+        jsonb horarios
+        bool responder_em_audio
+    }
+    regras_preco {
+        uuid loja_id PK
+        int max_parcelas
+        numeric desconto_teto
+        numeric desconto_degrau
+    }
+    pagamento_loja {
+        uuid loja_id PK
+        bool aceita_pix
+        string chave_pix_tipo
+    }
+    taxas {
+        uuid id PK
+        uuid loja_id FK
+        string chave
+        string bandeira
+        numeric taxa_pct
+    }
+    tabela_troca {
+        uuid id PK
+        uuid loja_id FK
+        string marca
+        string modelo
+        int capacidade_gb
+    }
+    estoque_local {
+        uuid id PK
+        uuid loja_id FK
+        string sku
+        numeric preco_pix
+        int quantidade
+        bigint erp_produto_id
+    }
+    mapeamento_sku {
+        uuid id PK
+        uuid loja_id FK
+        string sku_externo
+    }
+    config_followup {
+        uuid loja_id PK
+        bool ligado
+        jsonb horas_por_etapa
+    }
+    conexao_erp {
+        uuid loja_id PK
+        string provedor
+        bigint system_unit_id
+        jsonb ultimo_relatorio
+    }
+    usuarios {
+        uuid id PK
+        uuid loja_id FK
+        string email UK
+        text senha_hash
+    }
+```
+
+Agrupamento lógico:
+
+| Grupo | Tabelas |
+|---|---|
+| Raiz (tenant) | `lojas` |
+| Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos` |
+| Equipe | `vendedores`, `usuarios` |
+| Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
+| Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
+
+Convenção dos modelos (`backend/app/adapters/outbound/db/models.py`): PK `uuid` gerada no Python (`uuid.uuid4`) nas tabelas com várias linhas por loja; nas tabelas de configuração "uma linha por loja" a PK **é** o `loja_id`. Datas sempre `timestamptz`. Dinheiro sempre `Numeric` (nunca float). Os nomes de constraints seguem o `NAMING_CONVENTION` (`models.py:28`): `pk_<tabela>`, `fk_<tabela>_<coluna>_<tabela_ref>`, `ck_<tabela>_<nome>`, `ix_<coluna>`. Atenção: as UNIQUE declaradas com `name=` explícito mantêm o nome curto literal (ex.: `contato`, `loja_sku`); veja a seção 8.
+
+---
+
+## 3. Tabelas
+
+Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do banco (ou "app" quando o padrão vem do Python).
+
+### 3.1 `lojas`
+
+**Para que serve:** a loja (tenant). É a raiz de tudo; apagar uma loja apaga todos os seus dados em cascata.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app (`uuid4`) | PK. É o `loja_id` usado em todas as outras tabelas. |
+| `nome` | varchar(200) | não | | Nome interno da loja (diferente de `perfil_loja.nome_exibicao`). |
+| `criado_em` | timestamptz | não | `now()` | Criação. |
+
+- **Chaves/índices:** `pk_lojas`.
+- **FKs:** nenhuma (é a raiz).
+- **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo). Não existe `POST /lojas` (cadastro público não existe).
+- **Quem lê:** `RepositorioLojasSql.existe`; `RepositorioUsuariosSql` (join para trazer `Loja.nome` junto do usuário).
+
+### 3.2 `vendedores`
+
+**Para que serve:** pessoas da loja que recebem leads (distribuição por peso) e assumem conversas.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `nome` | varchar(200) | não | | Nome do vendedor. |
+| `telefone` | varchar(32) | sim | | WhatsApp para o aviso de handoff. |
+| `codigo_erp` | text | sim | | Código do vendedor no ERP (migration 0007). |
+| `peso_percentual` | numeric(5,2) | não | `0` | Fatia dos leads (0 a 100); a soma dos ativos é validada na camada de config, não no banco. |
+| `ativo` | boolean | não | `true` | Fora da distribuição quando `false`. |
+| `criado_em` | timestamptz | não | `now()` | Também define a ordem de exibição (veja abaixo). |
+
+- **Constraints:** `ck_vendedores_peso_valido` (`peso_percentual >= 0 AND <= 100`).
+- **FKs:** `loja_id` -> `lojas.id` **CASCADE**.
+- **Índices:** nenhum além da PK (listagens filtram por `loja_id` sem índice próprio; volume pequeno).
+- **Quem escreve:** `RepositorioVendedoresSql` (`db/config.py`): `substituir` (salva a lista do painel: cria/atualiza e **desativa** os ausentes, nunca apaga), `criar_do_erp`, `atualizar_do_erp` (sincronização de vendedores do ERP); seed (`infra/seed.py`).
+- **Quem lê:** `LeitorVendedoresSql.pesos_ativos` (validação de pesos), `listar`; `AtribuicoesLeadSql` (`db/distribuicao.py`) conta leads por vendedor; `RepositorioPainelSql` faz outer join para trazer o nome do vendedor no card.
+- **Pegadinha:** `substituir` define `criado_em = agora + i microssegundos` para preservar a ordem da lista enviada pelo painel.
+
+### 3.3 `leads`
+
+**Para que serve:** o contato (cliente) que escreveu para a loja, com sua etapa no kanban e quem o atende (IA ou vendedor). Um lead por `(loja, canal, telefone)`.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `nome` | varchar(200) | sim | | Nome do cliente (preenchido por `definir_nome_se_vazio`, truncado em 200). |
+| `telefone` | varchar(32) | não | | Identificador do contato **no canal**: telefone no WhatsApp; id de sessão no webchat; id do usuário no Instagram. O nome da coluna é histórico. |
+| `canal` | varchar(32) | não | | `whatsapp`, `webchat`, `instagram` (valor de `Canal`). Sem CHECK no banco. |
+| `etapa` | varchar(32) | não | `'novo_contato'` | Etapa do kanban, **texto livre no banco** (veja seção 8). Valores do domínio: `novo_contato`, `interesse_identificado`, `interesse_qualificado`, `com_o_vendedor`, `venda_fechada` (`app/domain/kanban.py:13`). |
+| `dono` | varchar(16) | não | `'ia'` | Quem atende: `ia` ou `vendedor`. |
+| `vendedor_id` | uuid | sim | | FK para `vendedores`; só preenchido quando um vendedor foi atribuído/assumiu. |
+| `erp_cliente_id` | bigint | sim | | Id do cliente no ERP após a exportação do handoff (0007). |
+| `erp_orcamento_id` | bigint | sim | | Id do orçamento no ERP (0007). |
+| `criado_em` | timestamptz | não | `now()` | Criação. |
+| `atualizado_em` | timestamptz | não | `now()` (e `onupdate=now()` só no ORM) | Última atualização (veja pegadinha). |
+
+- **Constraints:** `UNIQUE contato (loja_id, canal, telefone)`; `ck_leads_dono_valido` (`dono IN ('ia','vendedor')`).
+- **Índices:** `pk_leads`; `ix_leads_loja_id_etapa (loja_id, etapa)` (kanban por etapa).
+- **FKs:** `loja_id` -> `lojas.id` **CASCADE**; `vendedor_id` -> `vendedores.id` **SET NULL** (apagar vendedor não apaga o lead).
+- **Quem escreve:**
+  - `RepositorioConversasSql.obter_ou_criar` (`db/conversas.py`): `INSERT ... ON CONFLICT DO NOTHING` em `(loja_id, canal, telefone)` para tolerar duas primeiras mensagens simultâneas; `definir_nome_se_vazio`.
+  - `RepositorioProcessamentoSql.atualizar_etapa` (worker/IA).
+  - `RepositorioPainelSql.mover_etapa`, `definir_dono`, `apagar_lead` (painel).
+  - `AtribuicoesLeadSql.atribuir` (distribuição), `VinculosErpLeadSql.gravar` (ids do ERP).
+- **Quem lê:** `RepositorioProcessamentoSql.obter_conversa`, `RepositorioPainelSql._consulta_leads` (kanban/inbox), `RepositorioFollowupSql.listar_candidatos`, `AtribuicoesLeadSql`, `VinculosErpLeadSql.obter`, `LeitorMetricasSql` (novos leads e funil por `etapa`).
+- **Pegadinha `atualizado_em`:** o `onupdate=func.now()` é do SQLAlchemy ORM; os repositórios usam `update(Lead)...values(...)` (Core) e **não** o ORM, e não há trigger no banco. Na prática `atualizado_em` só vale o instante da criação. Não confie nele como "última atividade" (use a última `mensagens.criado_em`).
+
+### 3.4 `conversas`
+
+**Para que serve:** o "fio" de mensagens de um lead num canal. Na prática há **uma conversa por lead** (`obter_ou_criar` cria só se não existir nenhuma; se existir mais de uma, pega a mais recente).
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. É o identificador usado na fila (job `processar_conversa`) e na trava. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `lead_id` | uuid | não | | FK para `leads`. |
+| `canal` | varchar(32) | não | | Canal (repetido do lead). |
+| `criado_em` | timestamptz | não | `now()` | Criação. |
+
+- **Índices:** `pk_conversas`; `ix_conversas_lead_id (lead_id)`.
+- **FKs:** `loja_id` -> `lojas` **CASCADE**; `lead_id` -> `leads` **CASCADE**.
+- **Quem escreve:** `RepositorioConversasSql.obter_ou_criar`.
+- **Quem lê:** `RepositorioProcessamentoSql.obter_conversa`, `RepositorioPainelSql` (última conversa do lead via `DISTINCT ON`), `RepositorioFollowupSql`, `RepositorioTranscricaoSql._dono`.
+
+### 3.5 `mensagens`
+
+**Para que serve:** cada mensagem trocada (entrada do cliente; saída da IA ou do vendedor). Também guarda a transcrição de áudios do cliente.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `conversa_id` | uuid | não | | FK para `conversas`. |
+| `canal` | varchar(32) | não | | Canal da mensagem. |
+| `direcao` | varchar(16) | não | | `entrada` (do cliente) ou `saida` (para o cliente). |
+| `autor` | varchar(16) | não | `'cliente'` | `cliente`, `ia` ou `vendedor` (migration 0003). Padrão do repositório: `cliente` na entrada, `ia` na saída. |
+| `tipo` | varchar(16) | não | `'texto'` | `texto`, `audio` ou `imagem`. |
+| `conteudo` | text | sim | | Texto digitado/enviado. Em áudio do cliente é o que ele digitou (normalmente vazio). |
+| `midia_url` | text | sim | | URL da mídia (imagem/áudio) servida pela API (`/midias/...`). |
+| `transcricao` | text | sim | | Texto do áudio do cliente (STT), gravado pelo worker depois (migration 0004). |
+| `id_externo` | varchar(255) | sim | | Id da mensagem no canal (WhatsApp/Instagram); base da idempotência. |
+| `criado_em` | timestamptz | não | `now()` | Momento da gravação. Na mensagem do vendedor pelo painel é `datetime.now(UTC)` explícito. |
+
+- **Constraints:** `UNIQUE canal_id_externo (canal, id_externo)`; `ck_mensagens_direcao_valida`, `ck_mensagens_autor_valido`, `ck_mensagens_tipo_valido`.
+- **Índices:** `pk_mensagens`; `ix_mensagens_conversa_id_criado_em (conversa_id, criado_em)`.
+- **FKs:** `loja_id` -> `lojas` **CASCADE**; `conversa_id` -> `conversas` **CASCADE**.
+- **Idempotência:** `MensagemRepositorio.inserir_se_nova` (`db/repositorios.py`) faz `INSERT ... ON CONFLICT (canal, id_externo) DO NOTHING RETURNING id` e devolve `False` quando já existia (webhook reenviado não duplica). NULLs não colidem no Postgres, então mensagens **sem** `id_externo` (saídas da IA e do vendedor pelo painel) nunca são deduplicadas.
+- **Quem escreve:** `RepositorioConversasSql.registrar_entrada` e `registrar_saida_vendedor` (vendedor que digita no celular da loja, idempotente por `id_externo`); `RepositorioProcessamentoSql.registrar_saida` (resposta da IA) e `salvar_transcricao`; `RepositorioPainelSql.registrar_mensagem_vendedor` (vendedor pelo painel).
+- **Quem lê:** `RepositorioProcessamentoSql.entradas_novas` (cursor por `(criado_em, id)`), `RepositorioPainelSql.listar_mensagens`, `RepositorioFollowupSql.listar_candidatos` (última mensagem e direção), `LeitorMetricasSql` (volume, mapa de horário), scripts `amostrar_fila.py`/`checar_contagem.py`.
+
+### 3.6 `fichas`
+
+**Para que serve:** o **estado do atendimento** de um lead (o que o cliente quer, troca, pagamento, desconto liberado, marcos da conversa). É **versionado**: cada `salvar` insere uma linha nova com `versao + 1`; o estado atual é a maior versão. O histórico não é apagado.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `lead_id` | uuid | não | | FK para `leads`. |
+| `versao` | integer | não | `1` | Número da versão (1, 2, 3...). Calculado no INSERT por subconsulta `coalesce(max(versao),0)+1`. |
+| `dados` | jsonb | não | `'{}'::jsonb` | Estado serializado (forma abaixo). |
+| `criado_em` | timestamptz | não | `now()` | Quando a versão foi gravada. |
+
+- **Constraints:** `UNIQUE lead_id_versao (lead_id, versao)` (rejeita corrida entre dois salvamentos).
+- **Índices:** `pk_fichas` e o índice da UNIQUE `(lead_id, versao)`.
+- **FKs:** `loja_id` -> `lojas` **CASCADE**; `lead_id` -> `leads` **CASCADE** (o reset da conversa no painel apaga o lead e leva a ficha junto).
+- **Quem escreve:** `RepositorioAtendimentoSql.salvar` (`db/atendimento.py`), com commit imediato (worker e API são processos distintos). **Quem lê:** `RepositorioAtendimentoSql.obter` (versão máxima), `RepositorioPainelSql._consulta_leads` (`DISTINCT ON (lead_id) ORDER BY versao DESC`, para mostrar proposta/ficha no card).
+
+**Forma de `dados`** (`EstadoAtendimento.para_dict`, `backend/app/application/agente/estado.py:49`; `de_dict` tolera chaves ausentes):
+
+| Chave | Conteúdo |
+|---|---|
+| `ficha` | `Ficha.para_dict()` (`app/domain/ficha.py:142`): `interesse` {`modelo`, `capacidade` (GB), `cor`, `sku_estoque_confirmado`, `condicao`}; `tem_troca` (bool ou null); `usado` {`modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos` (lista), `peca_trocada`, `avaliacao_na_loja`}; `data_prevista_compra` (ISO); `pagamento` {`tipo`, `parcelas`, `bandeira`, `entrada` (string decimal)}. |
+| `desconto_liberado` | string decimal (ex.: `"150.00"`); estado da escada de desconto. |
+| `estoque_consultado`, `proposta_apresentada`, `handoff_solicitado` | booleanos de marcos (alimentam o kanban via `fatos_do_lead`). |
+| `motivo_handoff` | texto ou null. |
+| `ultima_proposta` | objeto livre (resumo JSON da última proposta; alimenta o resumo do handoff). |
+| `acordo` | snapshot do acordo fechado por `fechar_acordo`, ou null (cai se algo muda). |
+| `troca_perguntada` | a IA já perguntou pelo aparelho de troca. |
+| `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
+| `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
+| `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
+| `negociacao` | por que a negociação passou ao vendedor (motivo, pedido, liberado, teto) ou null. |
+
+> Os dinheiros dentro do JSON são **strings** decimais (preservam precisão); nunca float.
+
+### 3.7 `eventos`
+
+**Para que serve:** log de auditoria e telemetria de cada lead. É a tabela mais "polivalente": alimenta a linha do tempo do lead no painel, as métricas de desempenho (`LeitorMetricasSql`), o controle de follow-up e **também guarda a transcrição do LLM** (sem migration extra). `lead_id` é nulo quando o lead foi apagado.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK para `lojas`. |
+| `lead_id` | uuid | sim | | FK para `leads` (NULL após apagar o lead). |
+| `tipo` | varchar(64) | não | | Discriminador do evento (tabela abaixo). Texto livre, sem CHECK. |
+| `payload` | jsonb | não | `'{}'::jsonb` | Conteúdo, depende do `tipo`. |
+| `criado_em` | timestamptz | não | `now()` | Momento. Os follow-ups gravam `criado_em` explícito (relógio do chamador). |
+
+- **Índices:** `pk_eventos`; `ix_eventos_loja_id_criado_em (loja_id, criado_em)` (métricas por período); **índice parcial** `ix_eventos_followup_lead (lead_id, criado_em) WHERE tipo = 'followup'` (0006).
+- **FKs:** `loja_id` -> `lojas` **CASCADE**; `lead_id` -> `leads` **SET NULL** (o evento sobrevive ao reset do lead, ficando órfão; veja pegadinhas).
+- **Quem escreve:** `RegistroEventosSql.registrar` (`db/processamento.py`, usado pelo `ProcessarConversa`), `RepositorioPainelSql.mover_etapa/definir_dono/registrar_evento` (junto da mudança no `leads`, na mesma transação), `RegistroTentativasSql.registrar` (follow-up), `RepositorioTranscricaoSql` (`llm_mensagem`/`llm_cursor`), `scripts/popular_metricas_demo.py` (dados sintéticos marcados).
+- **Quem lê:** `RepositorioPainelSql.listar_eventos` (últimos 200 por lead, `LIMITE_EVENTOS`), `ultimo_evento`, a CTE `etapa_mudou` da consulta de leads (`etapa_desde`); `RepositorioFollowupSql` (conta tentativas); `RepositorioTranscricaoSql`; `LeitorMetricasSql` (SQL cru sobre `payload`); `scripts/custos.py` (`llm_uso`).
+
+**Tipos de evento e forma do `payload`** (conferidos no código):
+
+| `tipo` | Quem grava | `payload` |
+|---|---|---|
+| `llm_mensagem` | `RepositorioTranscricaoSql._gravar` | `{"conversa_id", "seq", ...}` + `serializar_mensagem(MensagemLLM)`: papel, blocos (`texto`, `imagem` {media_type, dados_base64}, `chamada_ferramenta` {id, nome, entrada}, `resultado_ferramenta` {id_chamada, conteudo, erro}) e `bruto`. Uma linha por mensagem do LLM, em ordem de `seq`; só INSERT. |
+| `llm_cursor` | idem | `{"conversa_id", "criado_em" (ISO), "id"}`: até onde as entradas do cliente já foram consumidas (vale o último por `criado_em`). |
+| `llm_uso` | `ProcessarConversa._registrar_uso` | `{"modelo", "entrada", "saida", "cache_leitura", "cache_escrita", "chamadas"}` (tokens somados da rodada) + opcionais `latencia_llm_ms`, `latencia_rodada_ms`, `tempo_resposta_ms`. Base do custo e da latência. |
+| `ferramenta` | `CatalogoFerramentas.executar` e fallback do orquestrador | `{"nome", "entrada", "resultado_resumido", "erro" (bool)}`. |
+| `ferramenta_erro` | `ProcessarConversa._executar` | `{"nome", "entrada", "traceback"}` (cauda do traceback). |
+| `etapa_mudou` | IA (`_recalcular_etapa`) e painel (`mover_etapa`) | `{"de", "para", "ator" (ia\|vendedor\|sistema), "motivo"}`. |
+| `dono_mudou` | `CasosHandoff` (assumir/devolver/chamar_vendedor) | `{"dono": "ia"\|"vendedor"\|"vendedor:<uuid>", "vendedor_id"?, "motivo"?}`. O campo `motivo` só existe quando a IA chamou o vendedor; as métricas de handoff usam `payload->>'motivo'`. |
+| `handoff` | `ProcessarConversa._falha_llm` | `{"motivo": "falha_llm", "erro": <nome da exceção>}`. |
+| `handoff_resumo` | `CasosHandoff.chamar_vendedor` | `ResumoHandoff.para_dict()` (`app/application/handoff.py:~165`): `motivo`, `aparelho_desejado`, `troca`, `valor_troca`, `proposta`, `valor_proposta`, `forma_pagamento`, `data_prevista`, `pendencias`, `observacoes`, `gerado_em`, `cor`, `sku`, `troca_condicao`, `troca_status`, `valor_aparelho`, `desconto`, `parcelas`, `valor_parcela`, `ultimas_mensagens_cliente`, `acordo` (objeto ou null). Valores monetários como string. |
+| `erp_handoff` | `ExportarHandoffParaErp._gravar` | `{"ok", "cliente_id", "orcamento_id", "orcamento_editado", "avisos" (lista), "erro"}`. |
+| `followup` | `RegistroTentativasSql.registrar` | `{"tentativa": n, "etapa": "<etapa>"}`. Cada linha é uma tentativa enviada. |
+| `erro_llm` | `ProcessarConversa._falha_llm` | `{"tipo": <nome da exceção>, "status"?, "modelo"?}`. |
+| `limite_iteracoes` | orquestrador | `{"max_iteracoes"}`. |
+| `resposta_descartada` | orquestrador | `{"mensagens_novas", "descartes_seguidos", "max_descartes", "texto"}`. |
+
+Marca de demonstração: eventos criados por `popular_metricas_demo.py` carregam `payload.demo = true` (seção 8).
+
+Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_id = <lead> AND tipo = 'llm_mensagem' AND payload->>'conversa_id' = <conversa> ORDER BY (payload->>'seq')::int`. O filtro por `conversa_id` é feito no JSON, não numa coluna.
+
+### 3.8 `perfil_loja`
+
+**Para que serve:** identidade da loja que o agente usa nas respostas (nome, tom de voz, endereço, horários, contato). Uma linha por loja (PK = `loja_id`).
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK e FK para `lojas` (CASCADE). |
+| `nome_exibicao` | varchar(200) | não | | Nome que a IA usa ao falar com o cliente. |
+| `tom_de_voz` | text | não | `''` | Instruções de tom. |
+| `endereco` | text | não | `''` | Endereço da loja. |
+| `horarios` | jsonb | não | `'{}'::jsonb` | Mapa texto->texto, ex.: `{"seg-sex": "09:00-18:00"}`; o repositório converte chaves e valores para `str`. |
+| `whatsapp_contato` | varchar(32) | não | `''` | Contato exibido. |
+| `responder_em_audio` | boolean | não | `true` | Se a IA responde em áudio quando o cliente manda áudio (0005). |
+
+- **Escreve:** `RepositorioConfigLojaSql.salvar_perfil`. **Lê:** `obter_perfil` (a cada turno da conversa e no painel de configuração). Detalhes de regra em [apps/config-loja.md](apps/config-loja.md).
+
+### 3.9 `regras_preco`
+
+**Para que serve:** regras de parcelamento, Pix e escada de desconto da loja. Uma linha por loja (PK = `loja_id`). Todos os campos são obrigatórios (exceto o valor do desconto Pix).
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `max_parcelas` | integer | não | | 1 a 21. |
+| `repassa_taxa` | boolean | não | | Se a taxa do cartão é repassada ao cliente. |
+| `desconto_pix_tipo` | varchar(16) | não | | `nenhum`, `percentual` ou `valor`. |
+| `desconto_pix_valor` | numeric(12,4) | sim | | Percentual ou valor em R$ conforme o tipo; NULL em `nenhum`. |
+| `aceita_entrada_mais_cartao` | boolean | não | | Aceita entrada + cartão. |
+| `desconto_teto` | numeric(12,2) | não | | Teto de desconto que a IA pode dar. |
+| `desconto_degrau` | numeric(12,2) | não | | Tamanho de cada degrau da escada. |
+| `oportunidade_ativa` | boolean | não | | Regra "oportunidade única" ligada. |
+| `oportunidade_dias_minimos` | integer | não | | Dias mínimos para a oportunidade. |
+| `oportunidade_valor` | numeric(12,2) | não | | Valor extra da oportunidade. |
+| `oportunidade_conta_no_teto` | boolean | não | | Se o valor conta dentro do teto. |
+
+- **Constraints:** `ck_regras_preco_max_parcelas_valido`, `ck_regras_preco_desconto_pix_tipo_valido`.
+- **Escreve:** `salvar_config_preco` (upsert via ORM `get`/`add`). **Lê:** `obter_config_preco` (monta `RegrasPreco`, `PoliticaDesconto`, `RegraOportunidadeUnica`). Sem linha, o repositório devolve `None` e a camada de config aplica o padrão.
+
+### 3.10 `pagamento_loja`
+
+**Para que serve:** quais formas de pagamento a loja aceita e a chave Pix para envio ao cliente (migration 0008). "Entrada + cartão" fica em `regras_preco`. **Sem linha = padrão do código** (Pix, débito e crédito aceitos, sem chave); lojas antigas seguem como estavam, sem backfill.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `aceita_pix` | boolean | não | `true` | |
+| `aceita_debito` | boolean | não | `true` | |
+| `aceita_credito` | boolean | não | `true` | |
+| `chave_pix_tipo` | varchar(16) | sim | | `cpf`, `cnpj`, `email`, `telefone` ou `aleatoria`. |
+| `chave_pix` | varchar(100) | sim | | A chave. |
+| `chave_pix_favorecido` | varchar(100) | sim | | Nome do favorecido. |
+
+- **Constraints:** `ck_pagamento_loja_chave_pix_tipo_valido`; `ck_pagamento_loja_chave_pix_completa_ou_vazia` (os três campos da chave são todos nulos ou todos preenchidos).
+- **Escreve:** `salvar_config_pagamento`. **Lê:** `obter_config_pagamento` (devolve `ConfigPagamento()` padrão se não há linha).
+
+### 3.11 `taxas`
+
+**Para que serve:** taxa do cartão por número de parcelas e bandeira. Várias linhas por loja.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `chave` | varchar(16) | não | | `'1'`..`'21'` (parcelas) ou `'debito'`. |
+| `bandeira` | varchar(16) | não | | Valor de `Bandeira` (`app/domain/bandeira.py`). |
+| `taxa_pct` | numeric(8,4) | sim | | Percentual. **NULL significa "igual"** (usa a taxa da Mastercard). |
+
+- **Constraints:** `UNIQUE loja_chave_bandeira (loja_id, chave, bandeira)`; `ck_taxas_taxa_nao_negativa` (`NULL` ou `>= 0`).
+- **Escreve:** `RepositorioConfigLojaSql.salvar_taxas` (apaga todas as da loja e reinsere). **Lê:** `obter_taxas` (monta `TabelaTaxas`).
+
+### 3.12 `tabela_troca`
+
+**Para que serve:** quanto a loja paga por aparelho usado (troca) e os descontos por defeito. Várias linhas por loja, uma por `(marca, modelo, capacidade)`.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `posicao` | integer | não | | Ordem original da linha (preserva a ordem do upload). |
+| `marca` | varchar(100) | não | | Ex.: `Apple` (as linhas Apple e "outras marcas" são separadas na leitura). |
+| `modelo` | varchar(200) | não | | |
+| `capacidade_gb` | integer | não | | |
+| `valor_sem_detalhes` | numeric(12,2) | não | | Valor base de avaliação, sem defeitos. |
+| `desconto_tela` / `desconto_tela_sem` | numeric(12,2) NULL / boolean | sim / não (`false`) | | Desconto por tela danificada. |
+| `desconto_traseira` / `desconto_traseira_sem` | idem | | | Tampa traseira. |
+| `desconto_carcaca` / `desconto_carcaca_sem` | idem | | | Carcaça marcada. |
+| `desconto_bateria` / `desconto_bateria_sem` | idem | | | Bateria abaixo do limite. |
+| `limite_bateria_pct` | integer | não | | 0 a 100; abaixo disso aplica `desconto_bateria`. |
+
+- **Constraints:** `UNIQUE loja_modelo_cap (loja_id, marca, modelo, capacidade_gb)`; `ck_tabela_troca_limite_ok`; quatro checks `ck_tabela_troca_desconto_<x>_sem_ou_valor`: **`sem` verdadeiro implica valor NULL; `sem` falso implica valor preenchido**.
+- **Semântica "SEM":** `SEM` significa que a loja **não faz** a troca nesse cenário (ex.: sem valor para tela quebrada). É um sentinela do domínio (`app/domain/troca.py: SEM`), diferente de desconto zero. No banco: coluna NULL + flag `_sem = true` (`db/config.py: _desc_para_colunas`).
+- **Escreve:** `salvar_tabela_troca` (apaga e reinsere; `posicao` = índice da lista). **Lê:** `obter_tabela_troca`.
+
+### 3.13 `estoque_local`
+
+**Para que serve:** o estoque que o agente consulta. Pode ser preenchido por planilha (importação) ou pela sincronização com o ERP (`erp_produto_id` preenchido). Uma linha por SKU.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `posicao` | integer | não | | Ordem. |
+| `sku` | varchar(100) | não | | Código único dentro da loja. |
+| `modelo` | varchar(200) | não | | |
+| `marca` | varchar(100) | não | | |
+| `capacidade_gb` | integer | não | | |
+| `cor` | varchar(100) | não | | |
+| `condicao` | varchar(16) | não | | `novo` ou `seminovo`. |
+| `preco_pix` | numeric(12,2) | não | | Preço à vista no Pix. |
+| `quantidade` | integer | não | | `>= 0`. |
+| `bateria_pct` | integer | sim | | 0 a 100; só faz sentido em seminovo. |
+| `erp_produto_id` | bigint | sim | | Id do produto no ERP (0007), usado ao exportar o orçamento. |
+
+- **Constraints:** `UNIQUE loja_sku (loja_id, sku)`; `ck_estoque_local_condicao_valida`, `ck_estoque_local_quantidade_nao_negativa`, `ck_estoque_local_bateria_ok`.
+- **Escreve:** `RepositorioEstoqueLocalSql.substituir` (apaga e reinsere tudo) e `atualizar_linha` (upsert/delete de um SKU, reservando `posicao = max + 1` para o novo). Ambos pegam **trava consultiva** `pg_advisory_xact_lock(hashtextextended('estoque_local:<loja>', 0))` para serializar planilha, cron de sincronização e "sincronizar agora". **Lê:** `listar` e os adaptadores de estoque (ver [apps/estoque-erp.md](apps/estoque-erp.md)).
+
+### 3.14 `mapeamento_sku`
+
+**Para que serve:** tradução de SKUs externos (do ERP/planilha do cliente) para o catálogo normalizado (modelo, capacidade, cor, condição). Uma linha por SKU externo.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `posicao` | integer | não | | Ordem. |
+| `sku_externo` | varchar(100) | não | | SKU como vem do sistema externo. |
+| `modelo` | varchar(200) | não | | |
+| `marca` | varchar(100) | não | | |
+| `capacidade_gb` | integer | não | | |
+| `cor` | varchar(100) | não | | |
+| `condicao` | varchar(16) | não | | `novo` ou `seminovo`. |
+
+- **Constraints:** `UNIQUE loja_sku_externo (loja_id, sku_externo)`; `ck_mapeamento_sku_condicao_valida`.
+- **Escreve:** `RepositorioMapeamentoSkuSql.substituir` (apaga e reinsere; **sem** trava consultiva, ao contrário do estoque). **Lê:** `listar`.
+
+### 3.15 `config_followup`
+
+**Para que serve:** configuração do follow-up automático (mensagem de retomada para lead parado) por loja. Uma linha por loja. **Sem linha = `ConfigFollowup.padrao()`** (desligado).
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `ligado` | boolean | não | `false` | |
+| `horas_por_etapa` | jsonb | não | `'{}'::jsonb` | Mapa `{"<etapa>": horas}`, ex.: `{"interesse_qualificado": 2}`; chaves são valores de `Etapa`; o repositório converte para `{Etapa: int}`. |
+| `max_tentativas` | integer | não | `2` | 1 a 5 tentativas por rodada. |
+| `intervalo_horas` | integer | não | `24` | `>= 1`; intervalo mínimo entre follow-ups. |
+| `hora_inicio` | time | não | `'09:00'` | Início da janela de envio. |
+| `hora_fim` | time | não | `'18:00'` | Fim da janela. |
+| `max_dias_parado` | integer | não | `7` | `>= 1`; passou disso, o lead deixa de ser candidato. |
+
+- **Constraints:** `ck_config_followup_max_tentativas_ok`, `..._intervalo_ok`, `..._horario_ok` (`hora_inicio < hora_fim`), `..._max_dias_ok`.
+- **Escreve:** `RepositorioConfigFollowupSql.salvar` (upsert nativo `ON CONFLICT DO UPDATE`). **Lê:** `obter`, `lojas_com_followup_ligado` (usado pelo cron do worker a cada 5 min). Veja [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+
+### 3.16 `conexao_erp`
+
+**Para que serve:** como a loja se conecta ao ERP (hoje só o Mercado Phone). **A chave de acesso fica no `.env` do servidor, nunca aqui.** Uma linha por loja.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `provedor` | varchar(32) | não | `'mercadophone'` | Único valor aceito hoje. |
+| `system_unit_id` | bigint | não | | Unidade da loja no ERP (`> 0`). |
+| `filtro_loja` | text | sim | | Filtro textual de loja dentro da unidade. |
+| `ativo` | boolean | não | `false` | Sincronização ligada. |
+| `intervalo_min` | integer | não | `15` | 5 a 1440 minutos entre sincronizações. |
+| `exportar_handoff` | boolean | não | `false` | Exporta cliente/orçamento ao ERP no handoff. |
+| `ultima_sincronizacao_em` | timestamptz | sim | | Última rodada. |
+| `ultimo_status` | varchar(32) | sim | | Resultado da última rodada. |
+| `ultimo_relatorio` | jsonb | sim | | Relatório da última sincronização (objeto livre; `RelatorioSincronizacao` serializado). |
+
+- **Constraints:** `ck_conexao_erp_provedor_valido`, `ck_conexao_erp_unidade_ok`, `ck_conexao_erp_intervalo_ok`.
+- **Escreve:** `RepositorioConexaoErpSql.salvar` (upsert; **não** toca nos campos de última sincronização) e `registrar_sincronizacao`. **Lê:** `obter`, `listar_ativas` (cron `sincronizar_erp_cron`). Veja [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+
+### 3.17 `usuarios`
+
+**Para que serve:** login do painel. Cada usuário pertence a uma loja; a sessão leva o `loja_id`.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `email` | varchar(320) | não | | Sempre minúsculo. |
+| `senha_hash` | text | não | | Hash da senha (hasher em `adapters/outbound/auth/hasher.py`). |
+| `senha_provisoria` | boolean | não | `false` | Força troca de senha no próximo acesso. |
+| `ativo` | boolean | não | `true` | Login bloqueado se `false`. |
+| `criado_em` | timestamptz | não | `now()` | |
+| `ultimo_login_em` | timestamptz | sim | | |
+
+- **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`).
+- **Índices:** `pk_usuarios`, `ix_usuarios_loja_id`.
+- **Observação do modelo:** não há unicidade em `loja_id`; o schema aceita **mais de um usuário por loja**, embora os scripts criem um por loja.
+- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `atualizar_senha`, `registrar_login`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`. Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
+
+---
+
+## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
+
+```mermaid
+graph TD
+    L["lojas (id)"] -->|"CASCADE"| T1["tabelas de configuracao (PK = loja_id)"]
+    L -->|"CASCADE"| T2["tabelas de listas (id + loja_id)"]
+    L -->|"CASCADE"| T3["leads, conversas, mensagens, fichas, eventos"]
+    L -->|"CASCADE"| T4["vendedores, usuarios"]
+    T3 --> Q["Repositorios filtram por loja_id em toda consulta"]
+    API["API: Depends(loja_autorizada)"] --> Q
+```
+
+Regras do schema:
+
+1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
+2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
+3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
+4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
+5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
+6. **Chaves do Redis e tópicos do barramento** também carregam o `loja_id` quando é relevante (`painel:<loja_id>`, `webchat:<loja_id>:<sessao>`, `whatsapp:enviada:<loja_id>:<id>`). As chaves de fila/trava usam o `conversa_id` (único globalmente).
+
+---
+
+## 5. Migrations
+
+Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como alvo, `compare_type=True`, e aceita uma conexão já aberta (`config.attributes["connection"]`) para os testes rodarem as migrations dentro de uma conexão async. A URL vem de `sqlalchemy.url` ou, se ausente, de `get_settings().database_url`. Os IDs de revisão são sequenciais de 4 dígitos (`0001`...), e `down_revision` forma uma cadeia linear sem ramificações.
+
+| Revisão | Arquivo | O que fez |
+|---|---|---|
+| 0001 | `0001_schema_inicial_multi_loja.py` | Cria `lojas`, `vendedores`, `leads` (+ `ix_leads_loja_id_etapa`), `conversas` (+ `ix_conversas_lead_id`), `eventos` (+ `ix_eventos_loja_id_criado_em`), `fichas`, `mensagens` (+ `ix_mensagens_conversa_id_criado_em`). |
+| 0002 | `0002_configuracao_da_loja.py` | Cria as tabelas de configuração: `estoque_local`, `mapeamento_sku`, `perfil_loja`, `regras_preco`, `tabela_troca`, `taxas`. |
+| 0003 | `0003_autor_da_mensagem.py` | Adiciona `mensagens.autor` (padrão `cliente`), faz backfill (`entrada` vira `cliente`; `saida` vira `ia`) e cria o CHECK. |
+| 0004 | `0004_transcricao_audio.py` | Adiciona `mensagens.transcricao`. |
+| 0005 | `0005_resposta_em_audio.py` | Adiciona `perfil_loja.responder_em_audio` (padrão `true`). |
+| 0006 | `0006_followup.py` | Cria `config_followup` e o índice parcial `ix_eventos_followup_lead`. |
+| 0007 | `0007_conexao_erp.py` | Cria `conexao_erp`; adiciona `estoque_local.erp_produto_id`, `vendedores.codigo_erp`, `leads.erp_cliente_id`, `leads.erp_orcamento_id`. |
+| 0008 | `0008_pagamento_da_loja.py` | Cria `pagamento_loja` (sem backfill: sem linha vale o padrão do código). |
+| 0009 | `0009_usuarios.py` | Cria `usuarios` (+ `ix_usuarios_loja_id`, UNIQUE de e-mail e CHECK de minúsculas). |
+
+**Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
+
+| Ação | Comando |
+|---|---|
+| Aplicar tudo | `uv run alembic upgrade head` |
+| Voltar tudo | `uv run alembic downgrade base` |
+| Voltar uma | `uv run alembic downgrade -1` |
+| Gerar a partir dos modelos | `uv run alembic revision --autogenerate -m "descricao"` |
+
+O Postgres de desenvolvimento sobe com `bash infra/dev.sh up` (porta 5432). Em produção o deploy aplica as migrations do release (veja [deploy-vps.md](deploy-vps.md) e [apps/infra.md](apps/infra.md)).
+
+**Convenções:**
+
+- Toda mudança de `models.py` vem acompanhada de uma migration (o teste `test_banco.py::test_migrations_sobem_e_descem` sobe até `head`, desce até `base` e sobe de novo, comparando a lista de tabelas; **ao criar tabela nova, atualize o conjunto `TABELAS` desse teste**).
+- Toda migration tem `downgrade()` funcional.
+- Mudanças em dados existentes ficam na mesma migration (ex.: 0003 faz o `UPDATE` de backfill antes do CHECK).
+- Constraints seguem a `NAMING_CONVENTION`; nas migrations os nomes vêm de `op.f(...)`.
+- Colunas novas em tabelas existentes têm padrão no servidor ou são nulas (migrations aditivas, sem derrubar o app durante o deploy).
+
+---
+
+## 6. Dados no Redis
+
+Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende cinco usos. Nada aqui é fonte de verdade de negócio.
+
+| Uso | Chave / tópico | Tipo e formato | TTL | Quem usa |
+|---|---|---|---|---|
+| Sessão de login | `[prefixo]sessao:<sha256(token)>` | string JSON `{"usuario_id", "loja_id"}` | `SESSAO_TTL_HORAS` x 3600 (padrão 168 h = 7 dias), **renovado a cada uso** (`renovar`) | `SessoesRedis` (`adapters/outbound/auth/sessoes.py`); cookie de sessão tem o mesmo `max_age` |
+| Índice de sessões do usuário | `[prefixo]sessoes_usuario:<usuario_id>` | set de hashes de token | mesmo TTL, renovado junto | `SessoesRedis.encerrar_do_usuario` (derruba todas as sessões ao redefinir senha, com opção de manter a atual) |
+| Limite de login | `[prefixo]login_falhas:<chave>` onde chave é `email:<email>` ou `ip:<ip>` | inteiro (contador via `INCR`) | `LOGIN_JANELA_MIN` x 60 (padrão 15 min), definido na primeira falha da janela | `LimiteTentativasRedis` (`limite.py`); bloqueia ao atingir `max_falhas` e devolve os segundos restantes (maior TTL entre as chaves); `limpar` apaga após login válido |
+| Fila de debounce (arq) | `[prefixo]ultima_mensagem:<conversa_id>` | string com epoch em ms da última mensagem não processada | 24 h | `AgendadorArq` (`infra/fila.py`); compartilhado entre API e workers |
+| Jobs do arq | chaves internas do arq (`arq:queue`, `arq:job:*`, `arq:in-progress:*`, resultados) com `job_id = [prefixo]conversa:<id>:<ts_ms>` (e sufixo `:t<hex>` em nova tentativa) | estruturas do arq | adiados por `FILA_JANELA_S` (padrão 10 s); `keep_result=0` | worker (`app/infra/worker.py`, função `processar_conversa`); `scripts/amostrar_fila.py` olha `arq:in-progress:*` |
+| Trava de conversa | `[prefixo]trava:<conversa_id>` | string com token da posse (`SET NX PX`) | `FILA_TRAVA_TTL_S` (padrão 120 s); liberada por compare-and-delete em Lua | `TravaRedis`: garante um processamento por conversa por vez |
+| Descartes seguidos | `[prefixo]descartes:<conversa_id>` | inteiro (`INCR`) | 1 h | `DescartesRedis`: conta respostas descartadas porque o cliente escreveu de novo (limite `FILA_MAX_DESCARTES`, padrão 2) |
+| Eco de mensagem enviada | `whatsapp:enviada:<loja_id>:<id_whatsapp>` | string `"1"` | 1 h (`TTL_PADRAO_S`) | `RegistroEnviadasRedis` (`adapters/outbound/canal/enviadas.py`): marca ids que a própria API enviou para ignorar o eco `fromMe` do webhook; também usado ao avisar vendedor |
+| Barramento (pub/sub) | canal `painel:<loja_id>` | JSON do `EventoPainel.para_dict()` (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; discriminador no campo `evento`) | não persiste (pub/sub puro; quem não está assinando perde) | `BarramentoRedis` (`barramento/redis.py`) + `PublicadorPainelBarramento`; consumido pelo SSE do painel |
+| Barramento do webchat | canal `webchat:<loja_id>:<sessao>` | JSON `{"tipo", "texto", "midia_url", ...}` da saída | não persiste | `WebChatAdapter` publica; o SSE do webchat assina |
+
+Notas:
+
+- O `prefixo` das chaves de fila (`PREFIXO_FILA` em `app/infra/composicao.py:87`) é `""` em produção; **só os testes usam prefixos** (`teste:<hex>:`, fixture `prefixo_redis`) para não colidirem entre si nem com o Redis de desenvolvimento. `TravaRedis` e `RegistroEnviadasRedis` instanciados na composição usam seus prefixos padrão (a trava, vazio).
+- Segurança das sessões: **só o hash SHA-256 do token** é guardado no Redis; o token em claro só existe no cookie do navegador.
+- Existe também `BarramentoEmMemoria` (`barramento/memoria.py`), usado apenas em testes e em execução de processo único; não cruza processos.
+- O worker (arq) tem dois crons de 5 em 5 minutos (`followup_automatico` e `sincronizar_estoque_erp`), ambos `unique=True`; o estado do cron também vive no Redis do arq.
+
+---
+
+## 7. Banco de teste
+
+Os testes de integração (`backend/tests/integration/`, marcados `@pytest.mark.integration`) **nunca tocam o banco de desenvolvimento**.
+
+```mermaid
+sequenceDiagram
+    participant T as Teste
+    participant F as fixture db_url
+    participant A as Postgres de teste (porta 5433)
+    T->>F: pede db_url
+    F->>A: CREATE DATABASE teste_<8 hex> (AUTOCOMMIT)
+    F-->>T: URL do banco novo
+    T->>A: alembic upgrade head (fixture session)
+    T->>A: roda o teste
+    T-->>F: fim
+    F->>A: DROP DATABASE IF EXISTS ... WITH (FORCE) (conexao nova)
+```
+
+- **Servidor de teste:** `TEST_DATABASE_URL` (padrão `postgresql+asyncpg://teste:teste@localhost:5433/teste`, `Settings.test_database_url`), um Postgres em `tmpfs` do `docker-compose` (CLAUDE.md §5). Redis dos testes é o mesmo `REDIS_URL`, isolado por **prefixo** de chave e nome de fila próprios por teste.
+- **Fixtures** (`backend/tests/integration/conftest.py`):
+  - `db_url`: conecta ao banco administrativo, cria `teste_<id>` único, entrega a URL e derruba o banco no final (com `FORCE`, usando conexão nova, porque a conexão do `CREATE` pode ter ficado ociosa por muito tempo).
+  - `session`: aplica as migrations (`aplicar_migrations` roda `alembic upgrade head` por uma conexão async via `conn.run_sync`) e entrega uma `AsyncSession` ligada ao banco novo. Ou seja, **os testes exercitam o schema real das migrations**, não `create_all`.
+  - `redis_pool` / `prefixo_redis`: pool arq com `ping`; pulam o teste se o Redis estiver fora.
+- **Servidor fora do ar:** o teste é **pulado** (`pytest.skip`). Com `EXIGIR_INTEGRACAO=1` (usado no CI) ele **falha**, para o pipeline não ficar verde sem ter testado.
+- **Testes de API de integração** usam `app.dependency_overrides[get_session]` apontando para o banco isolado; `tests/integration/lojas.py` cria lojas direto no banco (`criar_loja_no_banco`), pois não há `POST /lojas`.
+- **Fixture global autouse** (`backend/tests/conftest.py`): libera `loja_autorizada` por override, exceto nos testes marcados `autenticacao_real`. O arquivo também zera as chaves de API (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MERCADOPHONE_API_KEY`) e fixa `LLM_PROVIDER=anthropic`: **testes nunca chamam APIs pagas**.
+- **Cobertura relevante ao banco:** `test_banco.py` (migrations sobem e descem; CRUD básico; idempotência de `(canal, id_externo)`), `test_config_repositorios.py`, `test_atendimento_sql.py`, `test_conversas_sql.py`, `test_distribuicao_sql.py`, `test_followup_sql.py`, `test_painel_sql.py`, `test_metricas_sql.py`, `test_usuarios_sql.py`, `test_isolamento_lojas.py`, `test_sessoes_redis.py`, `test_limite_tentativas_redis.py`, `test_fila_redis.py`, `test_barramento_redis.py`, `test_registro_enviadas_redis.py`, `test_seed.py`, `test_popular_metricas_demo.py`.
+
+Comandos: `cd backend && uv run pytest -m "not integration"` (rápidos) e `uv run pytest` (tudo; exige o Postgres de teste e o Redis no ar).
+
+---
+
+## 8. Decisões e pegadinhas de modelagem
+
+**Decisões**
+
+1. **`leads.etapa` é texto livre (`varchar(32)`) sem CHECK.** As etapas do kanban são regra de domínio (`Etapa` em `app/domain/kanban.py`), validadas e movimentadas pelo código; assim, mudar o funil não exige migration. Custo: o banco aceita qualquer string. Se um valor inválido entrar, `Etapa(lead.etapa)` levanta `ValueError` ao ler. `leads.dono`, ao contrário, tem CHECK (`ia`/`vendedor`) e `canal` não tem.
+2. **Idempotência de mensagem por `(canal, id_externo)`.** O webhook do canal pode chegar duas vezes; a UNIQUE + `ON CONFLICT DO NOTHING` descarta a repetição sem erro. `id_externo` NULL (saídas da IA e do vendedor pelo painel) não colide, então essas não são deduplicadas.
+3. **Ficha versionada (append-only).** Em vez de `UPDATE`, cada estado novo é uma linha (`versao + 1`); a UNIQUE `(lead_id, versao)` serve de proteção caso a fila falhe em serializar uma conversa. Lê-se sempre a maior versão.
+4. **Transcrição do LLM dentro de `eventos`**, sem tabela própria e sem migration (`llm_mensagem`/`llm_cursor`). É só-INSERT, preserva os blocos de thinking com assinaturas intactos. O vínculo com a conversa é pelo `payload->>'conversa_id'` (JSON), com `lead_id` como filtro.
+5. **Configuração com "sem linha = padrão do código"** (`pagamento_loja`, `config_followup`, e `obter_*` devolvendo `None` em perfil/preço). Evita backfill ao adicionar recursos.
+6. **Valores "especiais" codificados em colunas:** `SEM` da tabela de troca = coluna NULL + flag `_sem` (com CHECK de coerência); "igual" em `taxas` = `taxa_pct` NULL.
+7. **Dinheiro em `Numeric(12,2)`** (e `Numeric(12,4)` para o valor do desconto Pix, que pode ser percentual); no JSON, sempre string decimal. Nunca float (CLAUDE.md §6).
+8. **Segredos fora do banco:** a chave do ERP fica no `.env`; senhas só em hash; tokens de sessão só em hash (Redis).
+9. **Exclusão lógica em vendedores:** vendedores ausentes da lista salva viram `ativo=false` em vez de apagados, porque leads, conversas e eventos os referenciam.
+10. **Transação por método nos repositórios do worker** (`commit` em cada operação: `conversas`, `processamento`, `atendimento`, `followup`, `painel`), porque API e worker são processos separados e precisam enxergar o que o outro gravou. Os repositórios de **configuração** (`config.py`), `conexao_erp`, `vinculo_erp`, `distribuicao` e `usuarios` só fazem `flush`: quem abre a unidade de trabalho (`session.unidade_de_trabalho`, commit ao sair sem erro, rollback em exceção) fecha a transação.
+11. **Trava consultiva por loja** (`pg_advisory_xact_lock`) em duas operações: troca do estoque (`estoque_local:<loja>`) e distribuição de leads (`distribuicao-leads:<loja>`), liberadas no commit/rollback.
+12. **Dados de demonstração marcados sem mudar o schema:** `scripts/popular_metricas_demo.py` cria leads com `telefone` = `demo:NNNNNN` (prefixo `demo:` que nunca é telefone real) e eventos com `payload.demo = true`; conversas e mensagens nascem presas a esses leads. `--remover` apaga eventos pela marca e leads pelo prefixo (CASCADE leva conversas e mensagens). Usa lock consultivo `popular_metricas_demo:<loja>` para evitar duas execuções simultâneas e recusa o banco de teste. Veja [desempenho.md](desempenho.md). O seed da loja demo é outra coisa: usa `LOJA_DEMO_ID` fixo e IDs fixos de vendedores, é idempotente e **não** marca os dados.
+
+**Pegadinhas e dívidas**
+
+1. **`leads.atualizado_em` não atualiza.** O `onupdate` é só do ORM e todo o código usa `update()` do Core; não há trigger. Evite usá-lo como "última atividade".
+2. **`(canal, id_externo)` é global, não por loja.** Se duas lojas recebessem o mesmo `id_externo` no mesmo canal (ex.: ids de webchat gerados por cliente, ou colisão em webhooks), a segunda mensagem seria silenciosamente descartada. No WhatsApp/Instagram os ids são do provedor (únicos), mas é um acoplamento a ter em mente.
+3. **`eventos.lead_id` com SET NULL + reset do painel:** `apagar_lead` apaga conversas, mensagens e fichas em cascata, mas os eventos ficam órfãos (`lead_id` NULL) e continuam contando nas métricas por loja. As consultas de transcrição filtram por `lead_id`, então a transcrição do LLM de um lead apagado fica inacessível (e sem limpeza automática: cresce).
+4. **Consultas ao `payload` sem índice próprio.** A transcrição filtra `payload->>'conversa_id'` e ordena por `(payload->>'seq')::int` sobre `eventos` com `lead_id` + `tipo`; o único índice com `lead_id` é parcial para `tipo = 'followup'` (`ix_eventos_followup_lead`), e `ix_eventos_loja_id_criado_em` não cobre `lead_id`. Em leads com muitos eventos isso depende de varredura. As métricas fazem SQL cru sobre `payload` (`jsonb_typeof`, `payload->>'nome'`) filtrando por `loja_id` + período, coberto pelo índice `(loja_id, criado_em)`.
+5. **FKs não garantem coerência de loja** (veja seção 4, item 5): `leads.vendedor_id`, `mensagens.conversa_id` e `fichas.lead_id` apontam para a PK da outra tabela sem checar que o `loja_id` bate. Depende dos repositórios.
+6. **Nomes de UNIQUE sem prefixo da convenção.** As UNIQUE declaradas com `name=` (`contato`, `canal_id_externo`, `lead_versao`, `loja_sku`, `loja_sku_externo`, `loja_chave_bandeira`, `loja_modelo_cap`) ficam com o nome curto literal, que é também o nome do índice criado no Postgres (índices compartilham o namespace do schema). Hoje não colidem, mas um nome genérico novo pode colidir. Só `usuarios` usa `uq_usuarios_email`.
+7. **`conversas` é 1:N no schema, 1:1 na prática.** Nada impede várias conversas por lead; o código escolhe a mais recente (`ORDER BY criado_em DESC LIMIT 1`) em vários lugares (`DISTINCT ON`). Se algum fluxo passar a criar uma segunda conversa, o kanban e o follow-up passariam a olhar só a última.
+8. **`usuarios` permite vários por loja** (sem unicidade em `loja_id`), mas toda a documentação e os scripts operam com um login por loja; o aviso está no docstring do modelo (`models.py:435`).
+9. **`mapeamento_sku.substituir` não usa trava consultiva** (o estoque usa). Duas importações simultâneas do mapeamento da mesma loja podem bater na UNIQUE `loja_sku_externo`.
+10. **`telefone` guarda identificadores que não são telefone** (sessão do webchat, id do Instagram, `demo:NNNNNN`). `varchar(32)` limita o tamanho desses ids.
+11. **Estoque e tabela de troca são "apaga e reinsere"**: `substituir`/`salvar_*` fazem `DELETE` + `INSERT` na mesma transação; os UUIDs das linhas mudam a cada importação (nada hoje referencia `estoque_local.id` ou `tabela_troca.id`, mas qualquer FK futura para essas tabelas quebraria).
+12. **Redis compartilhado:** sessões, limite de login, fila e barramento dividem o mesmo Redis e o mesmo banco lógico (`/0`). Um `FLUSHDB` derruba sessões (todos precisam logar de novo), contadores de limite, fila de conversas pendentes e o cache de ecos. Dados de negócio permanecem no Postgres.
+13. **`ConexaoErpRow.provedor` só aceita `mercadophone`** por CHECK; adicionar outro ERP exige migration que altere a constraint.

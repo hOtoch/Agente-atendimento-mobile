@@ -1,0 +1,472 @@
+# Núcleo do backend (API, composição, fila, worker, banco)
+
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+
+## Visão geral (para quem não é técnico)
+
+Pense no sistema como uma **loja com um balcão e uma cozinha**:
+
+- O **balcão** é a **API** (`main.py`). Ela recebe tudo o que chega de fora: a mensagem do cliente no WhatsApp ou no chat web, um clique do vendedor no painel, um login. O balcão é rápido e não "pensa": anota o pedido e responde logo.
+- A **cozinha** é o **worker** (`worker.py`). É um processo separado que pega os pedidos anotados e prepara a resposta: chama o agente de IA, consulta o estoque, grava a conversa, manda a mensagem de volta. Ele também tem **tarefas com horário** (como um relógio de parede na cozinha): a cada 5 minutos manda follow-up aos clientes que sumiram e sincroniza o estoque com o ERP.
+- A **fila** (`fila.py`, Redis) é o **quadro de comandas** entre o balcão e a cozinha. Ela tem uma esperteza: se o cliente manda 4 mensagens picadas em 10 segundos ("oi", "tem iphone", "128", "preto"), a cozinha espera o cliente "calar" por alguns segundos e responde **uma vez só**, e nunca dois cozinheiros trabalham na mesma conversa ao mesmo tempo.
+- O **banco de dados** (Postgres) é o **caderno** onde tudo fica registrado. Cada "repositório" em `adapters/outbound/db/` é uma página especializada desse caderno (leads, mensagens, configuração da loja, follow-up...).
+- A **composição** (`infra/composicao.py`) é o **gerente que monta o time**: decide qual funcionário real (adaptador) ocupa cada vaga (porta) — por exemplo "a vaga de mensageiro do WhatsApp é ocupada pela Evolution API", "a vaga de cérebro é ocupada pelo Claude". Nos testes, o gerente escala funcionários de mentira (fakes) para as mesmas vagas, de graça.
+- O **seed** cria a **Loja Demo** (com preços, taxas, tabela de troca, estoque e vendedores prontos) para qualquer pessoa conseguir ver o sistema funcionando em minutos.
+
+Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espera a janela de debounce) → worker acorda, pega a "trava" da conversa, roda o agente → resposta sai pelo canal e o painel é avisado em tempo real.
+
+## Responsabilidades
+
+| Responsabilidade | Onde |
+|---|---|
+| Criar o app FastAPI, CORS, handlers de erro, OpenAPI, montar os routers | `backend/app/main.py` |
+| Ler configuração do ambiente/`.env` (tipada, com padrões) | `backend/app/infra/settings.py` |
+| Dizer **qual adaptador implementa cada porta** e montar os casos de uso (composition root) | `backend/app/infra/composicao.py` |
+| Entregar dependências às rotas (`Depends`): sessão do banco, casos de uso, Redis, sessão de login, autorização por loja | `backend/app/infra/dependencias.py` |
+| Fila de debounce por conversa, trava distribuída, contador de descartes (arq + Redis) | `backend/app/infra/fila.py` |
+| Processo worker: job `processar_conversa` + crons (follow-up e sincronização do ERP) | `backend/app/infra/worker.py` |
+| Fábricas de clientes externos (LLM, Mercado Phone) | `backend/app/infra/llm.py`, `backend/app/infra/mercadophone.py` |
+| Relógios reais (monotônico e de parede) | `backend/app/infra/relogio.py` |
+| Dados de demonstração (loja demo + login demo) | `backend/app/infra/seed.py`, `backend/app/infra/seed_data/` |
+| Persistência SQL: engine, sessão, repositórios, modelos | `backend/app/adapters/outbound/db/` |
+| Endpoint de saúde | `backend/app/adapters/inbound/health.py` |
+| Versionar o schema (Alembic) | `backend/migrations/`, `backend/alembic.ini` |
+| Diagnóstico de fila/carga | `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py` |
+
+## Arquivos (tabela: arquivo → papel)
+
+### API e infraestrutura
+
+| Arquivo | Papel |
+|---|---|
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 14 routers. **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
+| `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
+| `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
+| `backend/app/infra/dependencias.py` (311 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), autenticação (`sessao_atual`, `loja_autorizada`). |
+| `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
+| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `followup_cron`, `sincronizar_erp_cron`. |
+| `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
+| `backend/app/infra/mercadophone.py` | `get_cliente_mercadophone()` (`lru_cache`); sem chave levanta `MercadoPhoneNaoConfigurado`. |
+| `backend/app/infra/relogio.py` | `RelogioSistema` (monotônico, `RelogioPort`) e `RelogioParedeSistema` (UTC, `RelogioParedePort`). |
+| `backend/app/infra/seed.py` | CLI `python -m app.infra.seed`; `LOJA_DEMO_ID`, `EMAIL_DEMO`, `semear()`. |
+| `backend/app/infra/seed_data/*.py` | Dados da loja demo: `perfil`, `preco`, `pagamento`, `taxas`, `troca`, `estoque`, `vendedores`. |
+
+### Repositórios SQL (`backend/app/adapters/outbound/db/`)
+
+| Arquivo | Classes | O que faz |
+|---|---|---|
+| `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
+| `models.py` | `Base` + 17 tabelas | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
+| `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
+| `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
+| `transcricao.py` | `RepositorioTranscricaoSql` | Histórico do LLM guardado **dentro de `eventos`** (`tipo="llm_mensagem"` e `"llm_cursor"`, `conversa_id` no payload JSONB). Só INSERT. Ver formato na docstring do arquivo. |
+| `atendimento.py` | `RepositorioAtendimentoSql` | Estado/ficha do atendimento: `obter` (última versão) e `salvar` (insere `versao+1`, histórico preservado). |
+| `painel.py` | `RepositorioPainelSql` | Leituras do painel (leads com ficha mais recente via `DISTINCT ON`, mensagens, eventos até `LIMITE_EVENTOS=200`) e gravações com evento de auditoria: `mover_etapa`, `definir_dono`, `registrar_evento`, `registrar_mensagem_vendedor`, `apagar_lead`. |
+| `config.py` | `RepositorioLojasSql`, `RepositorioConfigLojaSql`, `RepositorioEstoqueLocalSql`, `RepositorioMapeamentoSkuSql`, `LeitorVendedoresSql`, `RepositorioVendedoresSql` | Configuração da loja (perfil, preço, pagamento, taxas, tabela de troca), estoque local, mapeamento de SKU e vendedores. Só `flush`: **quem chama commita**. |
+| `followup.py` | `RepositorioConfigFollowupSql`, `RepositorioFollowupSql`, `RegistroTentativasSql` | Config por loja, candidatos a follow-up (subqueries correlacionadas sobre a última mensagem) e registro de tentativa como evento `followup`. |
+| `distribuicao.py` | `AtribuicoesLeadSql` | Distribuição de leads: `travar_loja` (`pg_advisory_xact_lock` por loja), `contar_por_vendedor`, `atribuir`. |
+| `conexao_erp.py` | `RepositorioConexaoErpSql` | Uma linha por loja em `conexao_erp`: `obter`, `salvar` (upsert), `registrar_sincronizacao`, `listar_ativas`. |
+| `vinculo_erp.py` | `VinculosErpLeadSql` | `leads.erp_cliente_id` / `erp_orcamento_id`: `obter` e `gravar`. |
+| `metricas.py` | `LeitorMetricasSql` | SQL puro (`text`) agregando `eventos`/`leads`/`mensagens`; recorte por dia no fuso `America/Sao_Paulo`; p95 com `percentile_cont`. |
+
+### Migrations e scripts
+
+| Arquivo | Papel |
+|---|---|
+| `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
+| `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
+| `backend/migrations/versions/0001..0009_*.py` | Nove revisões lineares (ver tabela em "Migrations"). |
+| `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
+| `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
+| `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
+
+## Entidades e dados
+
+Este módulo não define regras de negócio; ele **persiste** as entidades do domínio. As 17 tabelas (`lojas`, `vendedores`, `leads`, `conversas`, `mensagens`, `fichas`, `eventos`, `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `estoque_local`, `mapeamento_sku`, `config_followup`, `conexao_erp`, `usuarios`) estão descritas em [../database.md](../database.md). Pontos de projeto que nascem aqui:
+
+- **Multi-loja**: `loja_id` em todas as tabelas de negócio; todo repositório filtra por ele.
+- **Tabela `eventos` como "caixa de ferramentas"**: guarda auditoria (`etapa_mudou`, `dono_mudou`), tentativas de follow-up (`followup`) e a **transcrição do LLM** (`llm_mensagem`, `llm_cursor`) sem migration própria.
+- **Fichas versionadas**: cada `salvar` do estado cria uma linha nova (`versao+1`, `UNIQUE(lead_id, versao)`).
+- **Idempotência**: `UNIQUE(canal, id_externo)` em `mensagens` + `ON CONFLICT DO NOTHING`.
+- **Chaves de Redis** (não são tabelas): `ultima_mensagem:{conversa}` (24 h), `trava:{conversa}` (TTL `FILA_TRAVA_TTL_S`), `descartes:{conversa}` (1 h), além das chaves internas do arq (`arq:queue`, `arq:in-progress:*`).
+
+## Interfaces
+
+### Routers incluídos em `main.py` (ordem real)
+
+| Router | Origem | Escopo |
+|---|---|---|
+| `health_router` | `adapters/inbound/health.py` | `GET /health` |
+| `auth_router` | `adapters/inbound/http/auth.py` | login/logout/sessão ([auth.md](auth.md)) |
+| `config_router` | `http/config.py` | configuração da loja ([config-loja.md](config-loja.md)) |
+| `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
+| `conexao_erp_router`, `vendedores_erp_router` | `http/conexao_erp.py`, `http/vendedores_erp.py` | ERP ([estoque-erp.md](estoque-erp.md)) |
+| `importacao_router`, `importacao_loja_router` | `http/importacao.py` | modelos e importação xlsx |
+| `webchat_router` | `http/webchat.py` | chat web/simulador ([canais.md](canais.md)) |
+| `painel_router` | `http/painel.py` (inclui o SSE) | kanban, inbox ([painel-api.md](painel-api.md)) |
+| `metricas_router` | `http/metricas.py` | desempenho do agente |
+| `midias_router` | `http/midias.py` | servir mídias |
+| `whatsapp_router`, `whatsapp_loja_router` | `http/whatsapp.py` | webhook da Evolution e conexão por loja |
+
+O **Instagram não é montado** (só existe `adapters/inbound/instagram/normalizar.py` e o adaptador de saída): ver [../instagram.md](../instagram.md).
+
+### Middlewares e handlers
+
+- `CORSMiddleware`: `allow_origins=get_settings().origens_cors` (lida **na importação** do módulo), `allow_credentials=True`, métodos e headers `*`. Com cookie de sessão, a origem precisa ser exata (sem `*`).
+- `registrar_handlers(app)` (`http/erros.py`): traduz `ErrosDeValidacao`, `RequestValidationError` (sem devolver o `input`), `CredenciaisInvalidas` (401), `MuitasTentativas` (429), etc.
+- `registrar_openapi(app)`: personaliza o OpenAPI exportado para gerar o cliente TypeScript.
+
+### Portas → adaptadores (quem implementa o quê, e como é escolhido)
+
+| Porta (Protocol) | Definida em | Adaptador real | Como é escolhido (arquivo) |
+|---|---|---|---|
+| `LLMPort` | `application/llm.py` | `AnthropicAdapter` / `OpenAIAdapter` / `LLMSimulado` / `_LLMSemChave` | `infra/llm.py:criar_llm`: `LLM_FAKE_LATENCIA_MS` definido → simulado (precedência total); `LLM_PROVIDER=openai` → OpenAI; senão Anthropic; sem chave → `_LLMSemChave` (falha só ao usar) |
+| `CanalPort` (webchat) | `application/canal.py` | `WebChatAdapter(barramento)` | `composicao._criar_canais` / `montar_casos_painel`; chave `Canal.WEBCHAT` |
+| `CanalPort` (WhatsApp) | `application/canal.py` | `EvolutionAdapter(gateway, registro, armazenamento, base_midia)` | `criar_canal_whatsapp`; chave `Canal.WHATSAPP` |
+| `WhatsAppGateway` | `application/whatsapp.py` | `EvolutionGateway` (httpx) | `criar_gateway_whatsapp(settings)` |
+| `RegistroEnviadas` | `application/whatsapp.py` | `RegistroEnviadasRedis` | `composicao` e `dependencias.get_registro_enviadas` |
+| `BarramentoMensagens` | `application/canal.py` | `BarramentoRedis` (pub/sub entre processos) | `dependencias.get_barramento`; no worker, criado em `criar_processador` |
+| `PublicadorPainel` | `application/painel/publicador.py` | `PublicadorPainelBarramento`; `PublicadorPainelNulo` quando não há painel | `composicao` |
+| `AgendadorConversas` / `TravaConversa` | `application/agendamento.py` | `AgendadorArq` / `TravaRedis` (em memória nos testes) | `composicao.criar_agendador`; `worker.iniciar` |
+| `ContadorDescartes` | `application/agente/descartes.py` | `DescartesRedis` | `composicao.criar_processador` |
+| `RelogioPort` / `RelogioParedePort` | `application/relogio.py` | `RelogioSistema` / `RelogioParedeSistema` (`RelogioFalso`/`RelogioParedeFalso` nos testes) | `montar_processar_conversa` |
+| `EstoquePort` | `application/estoque.py` | `PlanilhaAdapter(FonteEstoqueLocalSql)` → `EstoqueResiliente` → `EstoqueConferidoAoVivo` | `montar_estoque_do_agente` |
+| `FonteEstoqueErp` | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` | `criar_sincronizador_erp`, `dependencias.get_fonte_estoque_erp` |
+| `PedidoPort` | `application/pedido_erp.py` | `PedidoMercadoPhone`; `_PedidoErpDesligado` sem chave | `criar_pedido_erp` |
+| `LeitorVendedoresErp` | `application/config/vendedores_erp.py` | `LeitorVendedoresMercadoPhone`; `...NaoConfigurado` sem chave | `dependencias.get_leitor_vendedores_erp` |
+| `STTPort` / TTS | `application/audio_entrada.py`, `audio_saida.py` | `STTOpenAI`, `TTSOpenAI` | `criar_transcritor`; `criar_resposta_em_audio` (`None` sem `OPENAI_API_KEY`) |
+| `ArmazenamentoMidia` | `application/midia.py` | `ArmazenamentoMidiaDisco(MIDIA_DIR)` | `composicao` e `dependencias` |
+| `GeradorModelo` / leitor xlsx | `application/importacao/portas.py` | `GeradorModeloXlsx`, `LeitorXlsx` | `dependencias` |
+| Repositórios (config, painel, conversas, followup, métricas, ERP, usuários) | `application/...` | `Repositorio*Sql` / `LeitorMetricasSql` / `AtribuicoesLeadSql` / `VinculosErpLeadSql` | `composicao.montar_*` e `dependencias.get_*` |
+| Auth: `HasherSenha`, `Sessoes`, `LimiteTentativas`, `RepositorioUsuarios` | `application/auth/portas.py` | `HasherSenhaArgon2`, `SessoesRedis`, `LimiteTentativasRedis`, `RepositorioUsuariosSql` | `dependencias` |
+
+```mermaid
+graph LR
+    subgraph Aplicacao["application (portas)"]
+        LLM[LLMPort]
+        CAN[CanalPort]
+        EST[EstoquePort]
+        AGE[AgendadorConversas / TravaConversa]
+        BAR[BarramentoMensagens]
+        PED[PedidoPort / FonteEstoqueErp]
+        REP["Repositorios (Protocol)"]
+        REL[RelogioPort]
+    end
+    subgraph Composicao["infra/composicao.py + dependencias.py"]
+        COMP["montar_* / criar_* / get_*"]
+    end
+    subgraph Real["Adaptadores reais"]
+        ANT[AnthropicAdapter / OpenAIAdapter]
+        EVO[EvolutionAdapter + WebChatAdapter]
+        PLA["PlanilhaAdapter -> Resiliente -> AoVivo"]
+        ARQ[AgendadorArq + TravaRedis]
+        RED[BarramentoRedis]
+        MP[MercadoPhone MCP]
+        SQL["Repositorio*Sql (Postgres)"]
+        RS[RelogioSistema]
+    end
+    COMP --> LLM
+    COMP --> CAN
+    COMP --> EST
+    COMP --> AGE
+    COMP --> BAR
+    COMP --> PED
+    COMP --> REP
+    COMP --> REL
+    LLM -.-> ANT
+    CAN -.-> EVO
+    EST -.-> PLA
+    AGE -.-> ARQ
+    BAR -.-> RED
+    PED -.-> MP
+    REP -.-> SQL
+    REL -.-> RS
+```
+
+## Fluxos principais
+
+### Ciclo de vida da API
+
+Não há `lifespan`: o app "sobe" apenas importando `app.main`. Tudo o que é caro é criado **sob demanda e cacheado** com `lru_cache`.
+
+```mermaid
+sequenceDiagram
+    participant U as uvicorn
+    participant M as app.main
+    participant S as get_settings (lru_cache)
+    participant D as dependencias
+    participant R as Rota
+    U->>M: import app.main
+    M->>S: Settings() le env + ../.env
+    M->>M: CORS, handlers, OpenAPI, 14 routers
+    Note over U,M: sem lifespan: nada conecta no startup
+    R->>D: Depends(get_session)
+    D->>D: _factory() cria engine+sessionmaker 1 vez
+    D-->>R: AsyncSession por requisicao
+    R->>R: caso de uso grava e chama session.commit()
+    Note over D: erro na rota -> rollback e re-raise
+    R->>D: Depends(get_agendar) -> _redis_arq() 1 vez
+    D-->>R: AgendadorArq.agendar (so enfileira)
+```
+
+Convenção de sessão (`dependencias.get_session`): **uma sessão por requisição**; quem grava chama `await session.commit()` antes de responder; em exceção, `rollback` e re-raise. A engine, o `Redis`, o `ArqRedis` e o gateway da Evolution são singletons por processo (`@lru_cache`).
+
+### Autorização por loja
+
+`sessao_atual` lê o cookie `sessao`, consulta `SessoesRedis`, **renova o TTL** e devolve `SessaoAtual`; sem cookie/sessão válida levanta `SessaoInvalida` (401). `loja_autorizada(loja_id, sessao)` compara a loja da URL com a da sessão (`LojaNaoAutorizada` → 403). Todo router com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]` (um teste de varredura quebra se esquecerem). Detalhes em [auth.md](auth.md).
+
+### Mensagem do cliente: da API ao worker
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant API as API (webhook/webchat)
+    participant DB as Postgres
+    participant Q as Redis (arq)
+    participant W as Worker
+    participant AG as ProcessarConversa
+    C->>API: mensagem
+    API->>DB: obter_ou_criar lead+conversa, registrar_entrada (idempotente), commit
+    API->>Q: agendar: SET ultima_mensagem + enqueue_job(conversa:ID:ts_ms, defer=janela)
+    API-->>C: 200 rapido
+    Q->>W: job processar_conversa apos FILA_JANELA_S
+    W->>Q: pendente()? (ha mensagem mais nova? reagenda)
+    W->>Q: trava SET NX PX (ocupada? reagenda +1s com id novo)
+    W->>AG: ctx.processar(conversa_id) com sessao nova
+    AG->>DB: le/grava ficha, transcricao, saida
+    AG-->>C: resposta pelo canal (Evolution/webchat) + evento SSE ao painel
+    W->>Q: liberar trava (Lua compare-and-delete) e concluir()
+```
+
+Decisões de `infra/fila.py` (resumidas da docstring do arquivo):
+
+- O arq **não substitui** job adiado nem reaproveita `_job_id` enquanto o job roda; por isso o id é `conversa:{id}:{ts_ms}` (determinístico por conversa + última mensagem). Reenfileirar a mesma mensagem é ignorado (idempotência); mensagem nova cria job novo.
+- O estado "última mensagem não processada" fica em `ultima_mensagem:{id}` (Redis), compartilhado entre API e workers. `concluir(ate)` só apaga a chave se o valor ainda for o processado (script Lua), então uma mensagem que chegou durante o processamento não se perde.
+- `TravaRedis`: `SET NX PX` com token por posse, liberação por compare-and-delete em Lua; o token fica em memória do objeto (`_tokens`), então a mesma instância precisa adquirir e liberar.
+- `DescartesRedis`: conta respostas descartadas porque o cliente escreveu durante a geração (limite `FILA_MAX_DESCARTES`); chave expira em 1 h.
+- Lógica "quando quieto" (`ProcessarQuandoQuieto`, em `application/agendamento.py`): `pendente` → se `decorrido < janela` reagenda; se não obtém trava reagenda +1 s (`nova_tentativa=True`); processa; libera; `concluir`.
+
+### Ciclo de vida do worker
+
+```mermaid
+graph TD
+    A["arq app.infra.worker.WorkerSettings"] --> B["on_startup: iniciar(ctx)"]
+    B --> B1{"ctx tem 'processar'?"}
+    B1 -- "nao (producao)" --> B2["criar_engine + session_factory + BarramentoRedis + criar_processador + criar_gancho_handoff"]
+    B1 -- "sim (testes)" --> B3["usa o hook injetado, sem banco"]
+    B2 --> B4["ctx.caso = ProcessarQuandoQuieto(AgendadorArq, TravaRedis, RelogioParede, processar)"]
+    B3 --> B4
+    B4 --> J["job processar_conversa(conversa_id)"]
+    B4 --> C1["cron followup_automatico: minutos 0,5,...,55"]
+    B4 --> C2["cron sincronizar_estoque_erp: minutos 0,5,...,55"]
+    C1 --> F["criar_followups na 1a rodada, 1 sessao por rodada"]
+    C2 --> E["criar_sincronizador_erp: sem MERCADOPHONE_API_KEY nao faz nada"]
+    J --> Z["on_shutdown: encerrar() -> engine.dispose()"]
+```
+
+| Item do `WorkerSettings` | Valor | Observação |
+|---|---|---|
+| `functions` | `func(processar_conversa, name="processar_conversa", keep_result=0)` | Nome fixo `FUNCAO_PROCESSAR`, usado pelo `AgendadorArq` na API. |
+| cron `followup_automatico` | minutos `0,5,10,...,55`, `unique=True`, `timeout=300`, `run_at_startup=False` | `followup_cron` devolve quantas mensagens enviou. |
+| cron `sincronizar_estoque_erp` | idem, `timeout=600` | Cada loja só roda quando o `intervalo_min` dela venceu. |
+| `on_startup` / `on_shutdown` | `iniciar` / `encerrar` | `encerrar` só faz `dispose` da engine criada pelo worker. |
+| `redis_settings` | `RedisSettings.from_dsn(get_settings().redis_url)` | Avaliado na importação do módulo. |
+| `max_jobs`, `job_timeout`, `queue_name` | **não definidos** | Valem os padrões do arq (10 jobs simultâneos, timeout de 300 s, fila `arq:queue`). |
+
+Os hooks `ctx["processar"]`, `ctx["followup"]` e `ctx["sincronizar_erp"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
+
+### Composição de uma conversa (o que `criar_processador` monta)
+
+```mermaid
+graph TD
+    CP["criar_processador(factory, redis, settings)"] --> LLM["criar_llm(settings)"]
+    CP --> CAN["_criar_canais: WebChatAdapter + EvolutionAdapter"]
+    CP --> PAI["PublicadorPainelBarramento"]
+    CP --> MID["ArmazenamentoMidiaDisco"]
+    CP --> STT["criar_transcritor (STTOpenAI)"]
+    CP --> TTS["criar_resposta_em_audio (None sem chave)"]
+    CP --> DES["DescartesRedis"]
+    CP --> JOB["processar(conversa_id): abre sessao nova"]
+    JOB --> MPC["montar_processar_conversa(session, ...)"]
+    MPC --> CFG["montar_casos_config"]
+    MPC --> EST["montar_estoque_do_agente: Planilha -> Resiliente -> AoVivo"]
+    MPC --> HAN["montar_casos_handoff(aviso_handoff)"]
+    MPC --> REPOS["RepositorioProcessamentoSql, Transcricao, Atendimento, RegistroEventosSql"]
+```
+
+Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` e re-raise. LLM, canais e barramento são compartilhados entre jobs do processo.
+
+**Gancho de handoff** (`criar_gancho_handoff`): `GanchosHandoff([aviso ao vendedor, exportação ao ERP])`, nessa ordem — a exportação roda **depois** da atribuição do vendedor. O aviso (`montar_aviso_handoff`) usa **sessão própria** com commit ao fim (solta a trava de distribuição da loja antes do envio HTTP); a exportação (`montar_exportar_handoff_erp`) usa sessões curtas e a chamada ao ERP não segura transação. Só age com `conexao_erp.exportar_handoff` ligado (desligado por padrão); sem `MERCADOPHONE_API_KEY` o `PedidoPort` falha com `FalhaPedidoErp` tipada, sem rede.
+
+**Estoque do agente** (`montar_estoque_do_agente`): `EstoqueConferidoAoVivo` por fora do `EstoqueResiliente` (cache de ~60 s) para o cache não esconder a conferência do SKU no ERP antes da proposta. Só age com conexão ERP ativa **e** chave no servidor; senão o comportamento é o de sempre (banco → planilha → resiliente).
+
+### Seed da Loja Demo
+
+`uv run python -m app.infra.seed [--database-url ...]` roda **numa única transação**:
+
+1. `_garantir_loja`: cria/renomeia a loja com `LOJA_DEMO_ID = 00000000-0000-4000-8000-00000000de30` (nome em `seed_data/perfil.py:NOME_LOJA`).
+2. `_gravar_vendedores`: valida os pesos (`validar_pesos_vendedores`) e grava direto no ORM (upsert por id). Vendedores extras da loja demo são **desativados**, não apagados.
+3. `aplicar_dados`: perfil, preço, pagamento, taxas, troca e estoque passam pelos **casos de uso** (`CasosDeUsoConfig`), com a mesma validação do painel.
+4. `_garantir_usuario_demo`: cria `demo@atendimento.local` com a senha de `SEED_SENHA_DEMO` (hash Argon2). Sem a variável, pula e avisa no stderr. Se o usuário já existe, **não recria nem troca a senha**.
+5. Calcula o checklist de onboarding e imprime o resumo.
+
+É idempotente: rodar de novo atualiza valores sem duplicar (`tests/integration/test_seed.py`).
+
+### Migrations (Alembic)
+
+| Revisão | Conteúdo |
+|---|---|
+| `0001` | schema inicial multi-loja |
+| `0002` | configuração da loja (perfil, preço, taxas, troca, estoque, mapeamento SKU) |
+| `0003` | autor da mensagem (`cliente`/`ia`/`vendedor`) |
+| `0004` | transcrição do áudio na mensagem |
+| `0005` | responder em áudio (opção por loja) |
+| `0006` | follow-up automático (config por loja) |
+| `0007` | conexão com o ERP (Mercado Phone) e colunas de vínculo em `leads` |
+| `0008` | formas de pagamento aceitas e chave Pix |
+| `0009` | usuários (login por loja) |
+
+Como funciona:
+
+- **Gerar**: `cd backend && uv run alembic revision --autogenerate -m "..."`. O `env.py` compara `Base.metadata` (de `adapters/outbound/db/models.py`) com o banco (`compare_type=True`). A `NAMING_CONVENTION` do `Base` dá nomes estáveis a índices e constraints (`pk_`, `fk_`, `uq_`, `ix_`, `ck_`); nas migrations aparecem como `op.f("...")`. Os arquivos seguem `NNNN_slug.py` com `revision`/`down_revision` encadeados à mão (`"0009"` → `"0008"`). Revise sempre o autogerado.
+- **Rodar**: `cd backend && uv run alembic upgrade head` (`downgrade base` desfaz tudo). Banco = `DATABASE_URL` do `.env`. Em produção, o `infra/prod/deploy-remoto.sh` roda `uv run --no-sync alembic upgrade head` a cada release (ver [infra.md](infra.md) e [../deploy-vps.md](../deploy-vps.md)); o teste de carga (`infra/k6/rodar_carga.sh`) também migra a pilha isolada.
+- **Testes**: `tests/integration/conftest.py` cria **um banco Postgres isolado por teste** e aplica as migrations passando a conexão em `cfg.attributes["connection"]` (o `env.py` detecta e roda dentro dela). `test_banco.py::test_migrations_sobem_e_descem` garante `upgrade head` + `downgrade base`.
+- **Nunca** altere o schema pelo ORM sem migration: a API e o worker não criam tabelas.
+
+### Scripts de diagnóstico de fila e carga
+
+Usados com o teste de carga do k6 (`bash infra/k6/rodar_carga.sh`, ver [infra.md](infra.md); a carga usa `LLM_FAKE_LATENCIA_MS`, sem custo):
+
+| Script | Para quê | Como roda |
+|---|---|---|
+| `scripts/amostrar_fila.py` | CSV por segundo com `t, zcard, prontos, em_execucao, entradas, saidas` (fila `arq:queue`, chaves `arq:in-progress:*`, contagem em `mensagens`) até SIGINT/SIGTERM | `uv run python scripts/amostrar_fila.py --redis-url ... --database-url ... --saida fila.csv [--intervalo 1]` |
+| `scripts/analisar_carga.py` | Resume ingestão (k6), fila, throughput do worker e latência até a resposta, cruzando NDJSON do k6, `--summary-export`, log da Evolution falsa (`stub_evolution.py`) e o CSV acima | `--k6-json --k6-resumo --stub-log --fila-csv --fim-carga` |
+| `scripts/checar_contagem.py` | Compara ids de WhatsApp enviados pelo k6 com `mensagens.id_externo`. Exit 1 se houver **perdida** (2xx e não está no banco), **duplicada** ou **inesperada**; 5xx/timeout não conta como perda (a Evolution reenviaria) | `--k6-json --database-url --loja-id --prefixo carga-` |
+
+`amostrar_fila.py` assume o nome de fila padrão do arq (`arq:queue`) e que `PREFIXO_FILA` é vazio.
+
+## Integração com outros módulos
+
+```mermaid
+graph TD
+    NUC["nucleo-backend (main, composicao, dependencias, fila, worker, db)"]
+    CAN["canais: webhooks, webchat, Evolution"] --> NUC
+    PAIN["painel-api, config-loja, auth, atendimento-handoff, estoque-erp (routers)"] --> NUC
+    NUC -->|"monta"| AGE["agente (ProcessarConversa, LLM)"]
+    NUC -->|"monta"| DOM["application + domain (portas e regras)"]
+    NUC -->|"implementa repositorios"| DB[("Postgres")]
+    NUC -->|"fila, trava, sessao, pub/sub"| RED[("Redis")]
+    NUC -->|"adaptadores"| EXT["Evolution, Anthropic/OpenAI, Mercado Phone"]
+    INFRA["infra/ (compose, deploy, k6)"] -->|"sobe e roda"| NUC
+```
+
+- Os **routers** (`adapters/inbound/http/*`) só conhecem os `get_*` de `dependencias.py`; não instanciam adaptadores.
+- O **agente** ([agente.md](agente.md)) é montado por `montar_processar_conversa`; o domínio ([dominio.md](dominio.md)) nunca é importado por este módulo para decidir regra de negócio.
+- A regra de camadas é verificada pelo `import-linter` (`backend/pyproject.toml`): `domain` não importa `application`/`adapters`/`infra`; `application` não importa `adapters`/`infra`; `domain` e `application` não importam `sqlalchemy`, `httpx`, `fastapi`, `anthropic`, `redis`, `arq`, `argon2`, `openpyxl`. **`infra` é o único lugar autorizado a conhecer tudo** (é a raiz de composição). Teste: `tests/unit/test_camadas.py`.
+
+## Configuração
+
+Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos `../.env` (rodando de `backend/`) e `.env` (rodando da raiz); variável de ambiente vence o arquivo; chaves desconhecidas são ignoradas (`extra="ignore"`). O modelo é `lru_cache`: mudar o `.env` exige reiniciar o processo. O `.env.example` na raiz deve acompanhar esta tabela.
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://atendimento:atendimento@localhost:5432/atendimento` | Postgres da API, do worker, do seed e do Alembic. |
+| `TEST_DATABASE_URL` | `postgresql+asyncpg://teste:teste@localhost:5433/teste` | Banco de teste (tmpfs, porta 5433); testes de integração são pulados se estiver fora. |
+| `REDIS_URL` | `redis://localhost:6379/0` | Fila arq, trava, sessões de login, pub/sub, limite de login. |
+| `FILA_JANELA_S` | `10.0` | Debounce: segundos sem mensagem nova antes de processar. |
+| `FILA_MAX_DESCARTES` | `2` | Respostas seguidas descartáveis porque o cliente escreveu durante a geração; passado o limite, sai mesmo assim. |
+| `FILA_TRAVA_TTL_S` | `120.0` | Validade da trava da conversa (expira se o worker morrer). |
+| `LLM_PROVIDER` | `anthropic` | `anthropic` ou `openai`. |
+| `LLM_MODEL` | `claude-sonnet-5-5` | Modelo principal (use `gpt-*` com `openai`). |
+| `LLM_FALLBACK_MODEL` | `claude-haiku-5-5` | Modelo reserva; ignorado se igual ao principal (`_reserva`). |
+| `LLM_EFFORT` | `low` | Effort (Anthropic) / `reasoning_effort` (OpenAI). |
+| `ANTHROPIC_API_KEY` | vazio | Sem chave: `_LLMSemChave` (erro tipado só ao usar). |
+| `OPENAI_API_KEY` | vazio | LLM (se `openai`), STT e TTS. Sem ela: sem áudio (pede texto e responde em texto). |
+| `LLM_FAKE_LATENCIA_MS` / `LLM_FAKE_JITTER_MS` | `None` / `0` | **Só teste de carga**: LLM simulado, tem precedência sobre as chaves. Nunca em produção. |
+| `STT_MODEL` / `TTS_MODEL` / `TTS_VOZ` | `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts` / `cedar` | Áudio ([../audio.md](../audio.md)). |
+| `MIDIA_DIR` / `MIDIA_MAX_BYTES` | `./.midias` / `10485760` | Pasta (relativa ao cwd) e limite por arquivo das mídias. |
+| `API_PUBLICA_URL` | `http://localhost:8000` | Prefixo público das `midia_url` de mídia que chega pelo WhatsApp. |
+| `EVOLUTION_API_URL` / `EVOLUTION_API_KEY` | `http://localhost:8080` / `troque-esta-chave` | Cliente da Evolution. |
+| `EVOLUTION_WEBHOOK_URL` | `http://host.docker.internal:8000/webhooks/evolution` | URL do webhook vista de dentro do container da Evolution. |
+| `EVOLUTION_WEBHOOK_TOKEN` | `troque-este-token` | Segredo em `X-Webhook-Token` (ou `?token=`). |
+| `WHATSAPP_ECO_GRACA_S` | `0.5` | Espera antes de tratar um `fromMe` desconhecido como do vendedor. |
+| `PAINEL_URL` | `http://localhost:3000` | Base do link `/conversas?lead=<id>` enviado ao vendedor no handoff. |
+| `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP do ERP (não é segredo). |
+| `MERCADOPHONE_API_KEY` | vazio | Sem chave: integração com o ERP **desligada** (cron não faz nada, exportação falha tipada). Ver [../mercadophone.md](../mercadophone.md). |
+| `SESSAO_TTL_HORAS` | `168` | Validade da sessão de login (renovada a cada uso) e do cookie. |
+| `COOKIE_SECURE` | `false` | `Secure` no cookie; ligar em produção (HTTPS). |
+| `LOGIN_MAX_FALHAS_EMAIL` / `LOGIN_MAX_FALHAS_IP` / `LOGIN_JANELA_MIN` | `5` / `20` / `15` | Limite de tentativas de login. |
+| `CONFIAR_PROXY` | `false` | Usa o IP de `X-Forwarded-For` (só atrás de proxy, ex.: Caddy). |
+| `SEED_SENHA_DEMO` | `None` | Senha do login `demo@atendimento.local`; sem valor o seed pula o usuário. |
+| `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel separadas por vírgula (`origens_cors`). |
+
+Constantes de código que também mudam o comportamento: `PREFIXO_FILA = ""` (`composicao.py`; API e worker devem usar o mesmo), `_EXPIRA_ULTIMA_S = 24 h`, `_EXPIRA_DESCARTES_S = 1 h` (`fila.py`), `_TIMEOUT_S = 30` do LLM (`llm.py`), `LIMITE_EVENTOS = 200` (`db/painel.py`), fuso de Brasília fixo `UTC-3` em `hoje_brasil()`.
+
+Como subir (ver CLAUDE.md §5): API `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3`; worker `cd backend && uv run arq app.infra.worker.WorkerSettings`; em produção, units systemd em `infra/prod/atendimento-{api,worker}.service`.
+
+## Testes
+
+| Onde | O que cobre |
+|---|---|
+| `backend/tests/unit/test_servidor.py` | `uvicorn app.main:app` sobe de verdade e `/health` responde. |
+| `backend/tests/unit/test_health.py`, `test_cors.py`, `test_cors_credenciais.py` | Health, origens CORS por padrão/ambiente, `Allow-Credentials` no preflight. |
+| `backend/tests/unit/test_settings.py` | Padrões e leitura do ambiente (modelos, banco, mídia, Evolution, STT/TTS, Mercado Phone). |
+| `backend/tests/unit/test_camadas.py` | O pacote real respeita os contratos do `import-linter` e imports proibidos quebram o lint. |
+| `backend/tests/unit/test_rotas_protegidas.py` | Varredura: nenhuma rota `/lojas/{loja_id}` fica sem `loja_autorizada`. |
+| `backend/tests/unit/test_openapi.py` | O OpenAPI exportado não pode ficar defasado. |
+| `backend/tests/unit/infra/test_composicao.py` | Worker injeta o processador real ou respeita o hook; `get_agendar` usa prefixo/janela do worker; gancho de handoff compõe aviso + exportação ERP; sem chave do ERP falha tipada e sem rede; estoque confere ao vivo por fora da resiliência. |
+| `backend/tests/unit/infra/test_worker_followup.py`, `test_worker_erp.py` | Crons a cada 5 min, `unique`, hooks do `ctx`, montagem única do executor real, aviso único sem chave. |
+| `backend/tests/unit/infra/test_llm_fabrica.py`, `test_mercadophone_fabrica.py`, `test_seed_dados.py` | Fábrica de LLM, fábrica do Mercado Phone e dados do seed. |
+| `backend/tests/unit/infra/test_analisar_carga.py`, `test_checar_contagem.py` | Lógica dos scripts de carga. |
+| `backend/tests/integration/test_banco.py` | Migrations sobem e descem; CRUD de lead; idempotência de mensagem. |
+| `backend/tests/integration/test_fila_redis.py` | Trava (token, TTL, dono antigo), agendador (deduplicação, `concluir`), ponta a ponta "3 mensagens → 1 processamento", descartes. |
+| `backend/tests/integration/test_orquestrador_worker.py` | API enfileira e worker processa separadamente; POST no webchat vira resposta no tópico. |
+| `backend/tests/integration/test_seed.py` | Idempotência, atualização, exemplos oficiais de troca e parcela, checklist 100 %. |
+| `backend/tests/integration/test_*_sql.py`, `test_config_repositorios.py`, `test_isolamento_lojas.py` | Cada repositório SQL e o isolamento entre lojas. |
+
+Rodar: `cd backend && uv run pytest -m "not integration"` (rápido, sem IO) ou `uv run pytest` (precisa do Postgres de teste na 5433 e do Redis). Os testes nunca chamam APIs pagas: `tests/conftest.py` zera `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MERCADOPHONE_API_KEY` e força `LLM_PROVIDER=anthropic`.
+
+## Pegadinhas e dívidas técnicas
+
+1. **Sem `lifespan` e sem fechamento de recursos.** Engine da API, `Redis`, `ArqRedis`, o `EvolutionGateway` (`_gateway_whatsapp`) e o `ClienteMercadoPhone` (`httpx.AsyncClient`) são `lru_cache` e nunca são fechados no shutdown; o worker só faz `engine.dispose()` (não fecha o gateway da Evolution nem o cliente do MCP). Inócuo com `--timeout-graceful-shutdown 3`, mas é dívida.
+2. **Duas convenções de transação nos repositórios.** `conversas.py`, `processamento.py`, `transcricao.py`, `atendimento.py`, `painel.py`, `followup.py` e `metricas.py` **commitam dentro do método** (o worker é outro processo e precisa enxergar o que a API gravou). `config.py`, `distribuicao.py`, `vinculo_erp.py` e `conexao_erp.py` só fazem `flush`/`execute`: **o chamador commita**. Misturar os dois na mesma sessão exige atenção; `RepositorioEstoqueLocalSql` e a distribuição ainda usam `pg_advisory_xact_lock`, que só é liberado no commit/rollback.
+3. **Settings lidas na importação.** `main.py` (CORS) e `worker.py` (`redis_settings`) chamam `get_settings()` ao importar; `lru_cache` impede mudar o `.env` sem reiniciar. Testes que mudam `CORS_ORIGINS` precisam limpar o cache.
+4. **`TravaRedis(redis)` do worker não passa `prefixo`**, enquanto `criar_agendador` usa `PREFIXO_FILA`. Hoje ambos são `""` e batem por coincidência; se alguém mudar `PREFIXO_FILA`, a trava e o agendador deixam de compartilhar o espaço de chaves (e `DescartesRedis` usa `PREFIXO_FILA`).
+5. **`TravaRedis` guarda o token na instância.** Adquirir numa instância e liberar em outra não libera (`_tokens` vazio). No worker é uma única instância; cuidado ao refatorar.
+6. **Dois relógios de "agora" parecidos.** `RelogioSistema` (monotônico, `infra/relogio.py`) e `RelogioParede` (epoch, `infra/fila.py`). O debounce **precisa** do de parede (comparável entre processos); usar o monotônico ali seria um bug silencioso.
+7. **Duplicação `criar_gancho_handoff` x `montar_gancho_handoff`.** `criar_gancho_handoff` (produção) monta a mesma lista que `montar_gancho_handoff` sem chamá-lo (este só é usado em um teste de integração). Alterar a ordem/itens do gancho em um não afeta o outro.
+8. **`get_pausar_ia` ainda é `PausarIAProvisorio`** (`dependencias.py`; docstring "sera religada ao handoff (#32)"): pausa só troca dono para vendedor e emite `DonoMudou`.
+9. **Instagram não está montado em `main.py`**; existem normalizador e adaptador de saída, mas nenhum router ([../instagram.md](../instagram.md)).
+10. **`/health` é raso**: não toca Postgres nem Redis, então não serve como readiness real.
+11. **Transcrição do LLM dentro de `eventos`** (`tipo=llm_mensagem`, `conversa_id` só no payload JSONB): sem índice dedicado em `payload->>'conversa_id'` e sem `conversa_id` coluna; cresce com o tempo e entra nas consultas de auditoria/métricas (que filtram por `tipo`, não os confundem, mas pagam o volume).
+12. **Defaults inseguros de segredos** em `Settings`: `EVOLUTION_API_KEY="troque-esta-chave"` e `EVOLUTION_WEBHOOK_TOKEN="troque-este-token"` valem se o `.env` não os definir; o `.env.example` (versionado) traz `SEED_SENHA_DEMO=demo-senha-dev-123` e as senhas de dev do Postgres. O `.env` real nunca é versionado (só `.env.example`). Em produção sobrescreva tudo.
+13. **Worker sem `max_jobs`/`job_timeout` explícitos**: valem os padrões do arq (10 simultâneos, 300 s). Uma resposta do LLM + ferramentas lenta pode estourar o timeout; o `fila_trava_ttl_s` (120 s) é menor que o timeout do job, então a trava pode expirar antes do job ser abortado.
+14. **Followup e sincronização do ERP compartilham o mesmo minuto de disparo** (`0,5,...,55`) e cada um monta sua própria `LLM`/sessão; a primeira rodada cria engine/factory se `ctx` ainda não tiver (compartilhados via `ctx["factory"]`).
+15. **`unidade_de_trabalho` (`db/session.py`) não é usada pelo código de produção** (API e worker abrem a sessão e fazem commit/rollback manualmente).
+16. **`hoje_brasil()` usa UTC-3 fixo** (sem DST desde 2019); se o Brasil voltar ao horário de verão, quebra.
+17. **`scripts/amostrar_fila.py` e o `analisar_carga.py` são acoplados** ao formato interno do arq (`arq:queue`, `arq:in-progress:*`) e ao CSV; mudar a versão do arq pode exigir ajuste.
+
+## Como adicionar uma porta/adaptador novo
+
+Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEstoqueErp`, `RegistroEnviadas`). Siga **TDD** (CLAUDE.md §1): teste falhando primeiro.
+
+1. **Defina a porta em `application/`** (nunca em `adapters`): um `typing.Protocol` pequeno, com tipos e erros do próprio módulo (ex.: `PedidoPort.registrar_handoff(conexao, dados) -> RegistroErp`, erro tipado `FalhaPedidoErp`). `application` só importa `domain` e não pode importar `sqlalchemy`, `httpx`, `redis`, etc. (o `import-linter` quebra o CI).
+2. **Escreva o fake/em-memória junto da porta** quando for útil para testes (como `AgendadorEmMemoria`, `RelogioFalso`) e escreva primeiro os testes do caso de uso contra ele.
+3. **Crie o adaptador real em `adapters/outbound/<area>/`** (ou `adapters/outbound/db/` para repositórios SQL: classe `RepositorioXSql(session)`, filtrando sempre por `loja_id`; defina e documente se o método commita ou só faz `flush`). Adaptadores HTTP recebem o `httpx.AsyncClient` por construtor e têm testes com HTTP simulado.
+4. **Se a porta tiver vários adaptadores, escreva uma suíte de contrato** em `backend/tests/contract/` que rode contra todos (padrão do estoque).
+5. **Ligue na composição** (`infra/composicao.py`):
+   - para algo que depende de sessão do banco, crie `montar_<coisa>(session, ...)` (recebe tudo pronto, ótimo para testes de integração);
+   - para algo que o worker/cron usa, crie `criar_<coisa>(factory, redis=..., settings=...)` que abre **uma sessão por job/rodada**, faz `rollback` em exceção e devolve um callable;
+   - para clientes externos configuráveis, crie uma fábrica em `infra/` (como `llm.py`/`mercadophone.py`): sem credencial devolva um objeto "desligado" que falha com erro tipado só quando usado (nunca derrube o startup).
+6. **Exponha às rotas em `infra/dependencias.py`** com um `get_<coisa>` (use `Annotated[..., Depends(...)]`; reaproveite `get_session`; singletons caros com `@lru_cache`). Os routers dependem só dos `get_*`, nunca instanciam o adaptador.
+7. **Variáveis de ambiente novas** entram em `Settings` (com padrão, tipo e docstring), em `.env.example` e na tabela de Configuração deste documento; teste o padrão em `tests/unit/test_settings.py`.
+8. **Tabela nova?** Adicione o modelo em `models.py`, gere a migration (`alembic revision --autogenerate`), revise, e confira `upgrade head`/`downgrade base`. Atualize [../database.md](../database.md).
+9. **Teste a composição** em `tests/unit/infra/test_composicao.py` (hook injetado / adaptador certo escolhido) e, se for rota de loja, confirme `dependencies=[Depends(loja_autorizada)]` (o teste de varredura cobre).
+10. **Worker**: se virar tarefa periódica, adicione um `cron(...)` em `WorkerSettings` (com `unique=True`, `keep_result=0` e `timeout`) e um hook em `ctx` (`ctx["<nome>"]`) para os testes injetarem fake, como `followup_cron`/`sincronizar_erp_cron`.
+11. Se o componente muda a ordem de montagem de **API e worker**, lembre que os dois processos têm composições separadas (`dependencias.py` x `worker.iniciar`/`composicao.criar_*`): ajuste os dois e o `PREFIXO_FILA` quando houver chaves Redis novas.
+
+## Specs relacionadas
+
+(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)

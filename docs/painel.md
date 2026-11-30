@@ -1,0 +1,381 @@
+# Painel: guia de uso no dia a dia
+
+> Para quem é: o **dono da loja** e o **time de vendas**. Este guia explica cada tela do painel, para que serve cada item e como fazer as tarefas do dia a dia, passo a passo. Cada tela termina com um pequeno bloco técnico para quem mantém o sistema.
+>
+> Documentos técnicos relacionados: [apps/frontend.md](apps/frontend.md) (como o painel é construído) e [apps/painel-api.md](apps/painel-api.md) (o que o servidor entrega ao painel). Índice geral: [index.md](index.md).
+
+## Em uma frase
+
+O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é onde você acompanha esses atendimentos, assume uma conversa quando quiser, ajusta as regras da loja e vê como a IA está se saindo. **Preço, troca, parcelas, desconto e etapa do funil são calculados pelo sistema com regras fixas**; a IA só conversa. Por isso, mudar uma regra no painel vale já na **próxima mensagem** de qualquer cliente.
+
+## Como entrar e se movimentar
+
+1. Abra o endereço do painel e informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
+2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto.
+3. A **barra lateral** à esquerda tem sempre as mesmas áreas:
+
+| Item do menu | Para que serve |
+|---|---|
+| Kanban | Ver todos os clientes por etapa do funil, em tempo real. |
+| Conversas | Ler conversas, assumir o atendimento e responder como vendedor. |
+| Onboarding | Preencher os dados e as regras da loja (passo a passo). |
+| Simulador | Conversar como se fosse um cliente, para testar a IA. |
+| Desempenho | Números e gráficos do atendimento da IA. |
+| Configurações | Follow-up automático e conexão com o ERP. |
+| (rodapé) Trocar senha | Mudar a sua senha. |
+| (rodapé) Sair | Encerrar a sessão. |
+
+O nome da loja aparece no topo da barra. O item da tela onde você está fica destacado.
+
+> Dica: se a sessão expirar, o painel leva você de volta ao login e, depois de entrar, **volta para a tela em que você estava**.
+
+**Bloco técnico:** guarda de sessão em `frontend/src/lib/sessao/sessao.tsx`; menu em `frontend/src/components/layout/app-shell.tsx` e `nav-items.ts`. Detalhes em [apps/frontend.md](apps/frontend.md) (seções `lib/sessao` e `components/layout`). Login e senhas no backend: [apps/auth.md](apps/auth.md).
+
+---
+
+## Tela: Login (`/login`)
+
+**O que tem:** campos E-mail e Senha e o botão Entrar.
+
+**Mensagens que você pode ver:**
+
+| Mensagem | O que significa |
+|---|---|
+| "Informe e-mail e senha" | Algum campo está vazio. |
+| "E-mail ou senha incorretos" | Dados não conferem. Confira digitação e tente de novo. |
+| "Muitas tentativas, tente em X min" | O sistema bloqueou temporariamente depois de várias tentativas erradas. Espere o tempo indicado. |
+| "Não foi possível entrar. Tente novamente." | Problema de conexão ou do servidor. |
+
+**Esqueci a senha:** não há recuperação por e-mail. Peça ao time técnico para gerar uma nova senha provisória (ele usa o script `redefinir_senha.py`, que também derruba as sessões abertas).
+
+**Bloco técnico:** `frontend/src/features/auth/login-form.tsx`; chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos). Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
+
+---
+
+## Tela: Kanban (`/kanban`)
+
+**Para que serve:** é o **funil de vendas** visual. Cada cliente é um cartão, e as colunas são as etapas:
+
+| Etapa | Significado em linguagem simples |
+|---|---|
+| Novo contato | O cliente acabou de chamar. |
+| Interesse identificado | A IA já sabe qual aparelho o cliente quer e consultou o estoque. |
+| Interesse qualificado | A ficha tem o que é preciso para falar de preço (troca, pagamento etc.). |
+| Com o vendedor | A conversa foi passada a um vendedor. |
+| Venda fechada | Venda concluída (etapa final). |
+
+**O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web"), valor estimado, aparelho desejado ("Aparelho não definido" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d").
+
+**Filtro por vendedor:** acima do quadro, botões **Todos**, **IA** e um por vendedor que tenha cartões. "IA" mostra só o que a IA ainda atende.
+
+**Tempo real:** os cartões se movem sozinhos quando a IA avança o cliente de etapa ou quando alguém assume uma conversa. Se aparecer **"Tempo real indisponível, reconectando…"**, a conexão caiu; ela volta sozinha e o quadro se atualiza por completo quando retornar.
+
+### Tarefa: mover um cliente de etapa na mão
+
+1. Clique e segure o cartão (no celular, segure por um instante) e arraste até a coluna desejada. Pelo teclado: foque o cartão, tecle espaço ou Enter, use as setas e solte com espaço ou Enter; Esc cancela.
+2. Ao soltar, o cartão muda de lugar na hora.
+3. Se o sistema recusar, o cartão volta ao lugar e aparece um aviso vermelho com o motivo.
+
+Regras a lembrar:
+
+- **Venda fechada é final**: dali o cartão não sai. Arrastar para a mesma coluna não faz nada.
+- Durante o arrasto, colunas proibidas ficam sinalizadas.
+- Só o vendedor move etapas na mão; a IA avança sozinha, conforme os fatos da conversa, e **nunca volta uma etapa**.
+
+### Tarefa: abrir a conversa de um cliente
+
+Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cliente.
+
+**Bloco técnico:** `frontend/src/features/kanban/` (`kanban-board.tsx`, `use-kanban.ts`, `regras.ts`); `GET /lojas/{id}/leads`, `POST .../leads/{id}/etapa`, SSE `/lojas/{id}/eventos`. Regra de domínio: `backend/app/domain/kanban.py` (`mover_manual`). Ver [apps/frontend.md](apps/frontend.md#featureskanban) e [apps/painel-api.md](apps/painel-api.md).
+
+---
+
+## Tela: Conversas (`/conversas`)
+
+**Para que serve:** a **caixa de entrada**. Você lê o que o cliente e a IA conversaram, assume o atendimento quando quiser, responde como vendedor e devolve para a IA.
+
+### Como a tela é organizada
+
+- **Atendendo como** (topo): escolha qual vendedor você é. A escolha fica salva neste navegador, por loja. Se o vendedor guardado deixou de existir ou foi desativado, o painel usa o primeiro vendedor ativo. Sem nenhum vendedor ativo, o campo mostra "Nenhum vendedor ativo" e não dá para assumir (cadastre vendedores no Onboarding).
+- **Lista de conversas** (esquerda): da mais recente para a mais antiga, atualizada em tempo real.
+- **Conversa** (centro): as mensagens (cliente, IA e vendedor, com horário; áudios mostram a transcrição quando houver), a situação e o campo de resposta.
+- **Ficha do lead** (direita; em telas menores, botão **Ver ficha** abre uma gaveta): tudo o que a IA coletou.
+
+### Situação da conversa (rodapé da conversa)
+
+| Mostra | Significa | O que você pode fazer |
+|---|---|---|
+| IA atendendo | A IA responde sozinha. | **Assumir conversa**. |
+| Aguardando vendedor | A IA chamou um vendedor e ninguém assumiu ainda. | **Assumir conversa**. |
+| Você está atendendo | O dono é o vendedor escolhido em "Atendendo como". | Responder ou **Devolver para a IA**. |
+| Atendida por (nome) | Outro vendedor está com a conversa. | Só ler (o campo de resposta fica bloqueado). |
+
+### A ficha do lead (painel da direita)
+
+| Bloco | O que mostra |
+|---|---|
+| Cabeçalho | Nome ou telefone, e a etapa do funil. |
+| Resumo do handoff | Aparece quando a IA chamou um vendedor ou a conversa já está com um. Traz o motivo, aparelho, troca, pagamento, proposta e valores já apresentados, data prevista, **próximo passo**, "acordo fechado" (se a IA fechou), observações da IA e as últimas mensagens. É o "passe de bastão" para você não precisar reler tudo. |
+| Ficha | Aparelho desejado, usado/troca, data prevista da compra e forma de pagamento. |
+| Pendências | O que ainda falta saber para a IA poder passar preço (por exemplo "Saúde da bateria do usado"). "Ficha completa: nada pendente." quando não falta nada. |
+| Proposta | Quando já existe: preço do aparelho, troca, desconto, forma, parcelas e total. Todos os números vêm do sistema. |
+| Recomeçar do zero | Botão **Resetar conversa** (ver abaixo). |
+
+### Tarefa: assumir uma conversa e responder
+
+1. Em **Conversas**, escolha em **Atendendo como** o seu nome.
+2. Clique na conversa na lista (ou chegue por um cartão do Kanban).
+3. Leia a ficha e o **Resumo do handoff**.
+4. Clique em **Assumir conversa**. A situação muda para "Você está atendendo" e o campo de resposta é liberado. A IA **para de responder** esse cliente.
+5. Escreva no campo "Escreva a resposta ao cliente" e tecle **Enter** (ou clique em **Enviar**). **Shift+Enter** quebra a linha.
+6. Se o canal ainda não envia a mensagem (por exemplo, o WhatsApp não está conectado), a mensagem fica salva no painel com o aviso "Salva no painel; o canal ainda não envia.".
+
+### Tarefa: devolver a conversa para a IA
+
+1. Abra a conversa que você está atendendo ("Você está atendendo").
+2. Clique em **Devolver para a IA**. A IA volta a responder o cliente.
+
+Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e a tela se recarrega para refletir o estado real.
+
+### Tarefa: resetar uma conversa (apagar e recomeçar)
+
+Útil para **testes**. **Apaga mensagens, ficha e o lead, e não tem volta.**
+
+1. Abra a conversa e, na ficha, vá em **Recomeçar do zero**.
+2. Clique em **Resetar conversa** e confirme em **Apagar conversa**.
+3. O cartão some do Kanban. Se o cliente escrever de novo, a IA começa um atendimento do zero.
+
+### Observações
+
+- Se alguém resetar a conversa em outra aba ou máquina, a conversa aberta fecha sozinha e você volta à lista.
+- No chat web, o "telefone" é só um código de sessão e nunca é exibido; aparece "Chat web".
+
+**Bloco técnico:** `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). "Atendendo como" é uma conveniência (`localStorage`), **não** controle de acesso. Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+
+---
+
+## Tela: Onboarding (`/onboarding`)
+
+**Para que serve:** colocar a loja "no ar" em poucos passos. **Tudo o que você salva vale já na próxima mensagem do cliente.** Pode voltar e editar quando quiser; não é uma tela de uso único.
+
+À esquerda há uma **barra de progresso** ("X de Y itens concluídos") e a lista de passos, cada um com a etiqueta **Concluído** ou **Pendente**. Ao abrir a tela, ela já cai no primeiro passo pendente. Sob o título de cada passo, o painel diz o que ainda falta.
+
+| # | Passo | O que preencher |
+|---|---|---|
+| 1 | Dados da loja e tom | Nome da loja, WhatsApp de contato, endereço, **tom de voz** (como a IA fala), caixa "Responder em áudio quando o cliente mandar áudio" e a tabela de **horários de funcionamento** (Segunda a sexta, Sábado, Domingo e feriados). |
+| 2 | Vendedores e distribuição | Nome, telefone e **percentual** de leads de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP**. |
+| 3 | Regras de preço | **Máximo de parcelas** no cartão, **desconto Pix/dinheiro** (nenhum, em % ou em R$), **desconto por pedido (degrau)**, **desconto máximo (teto)** e a "oportunidade única" (dias mínimos até a compra e valor). |
+| 4 | Formas de pagamento | O que a loja aceita (Pix, Débito, Cartão de crédito) e a **chave Pix** (tipo, chave e favorecido) que a IA passa ao cliente. |
+| 5 | Taxas da maquininha | Taxa por número de parcelas e por bandeira (Mastercard, Visa, Elo, Hipercard, Amex). |
+| 6 | Tabela de troca | Quanto a loja paga por cada aparelho usado, com os descontos por defeito (tela, traseira, carcaça, bateria). |
+| 7 | Estoque e SKU | Itens à venda (SKU, modelo, capacidade, cor, condição, preço Pix, quantidade, bateria) e o **mapeamento de SKU** do ERP. |
+| 8 | Conectar WhatsApp | Ligar o número da loja lendo um QR Code. |
+| 9 | Conversa de teste | Atalho para o Simulador. |
+
+Cada grade tem **Adicionar linha**, edição direta nas células, busca e paginação quando a lista é grande, e botão **Salvar**. Se algo estiver errado (por exemplo, percentuais que não somam 100), o painel avisa e marca a célula; nada é gravado até corrigir.
+
+### Tarefa: ajustar a distribuição de leads entre vendedores
+
+A distribuição define **que fatia dos novos clientes cada vendedor recebe**. Vendedor com 0% fica fora do rodízio.
+
+1. Abra **Onboarding** e entre no passo **Vendedores e distribuição**.
+2. Edite o campo **Percentual (%)** de cada vendedor. O contador **"Soma: X%"** fica verde quando chega a 100.
+3. Para tirar alguém do rodízio, ponha 0% (ele continua cadastrado). Para remover o vendedor da lista, apague a linha: o sistema o **desativa** (nunca apaga o histórico).
+4. Para adicionar alguém, **Adicionar vendedor**, preencha nome, telefone e percentual.
+5. Clique em **Salvar**. Se a soma não for 100, aparece "Os percentuais dos vendedores precisam somar 100% (hoje somam X%)".
+
+### Tarefa: importar vendedores do ERP
+
+1. No passo **Vendedores e distribuição**, **salve antes** qualquer edição pendente (a importação recarrega a lista).
+2. Clique em **Importar do ERP**.
+3. Leia o resumo ("N criados, N atualizados, N desativados" ou "Nenhuma mudança...").
+4. **Vendedores novos entram com 0%**: defina o percentual de cada um e salve.
+
+A conexão com o ERP precisa estar configurada (tela Configurações).
+
+### Tarefa: importar planilhas (troca, taxas e estoque)
+
+Os passos **Taxas da maquininha**, **Tabela de troca** e **Estoque local** aceitam planilha `.xlsx`.
+
+1. No passo, clique em **Baixar modelo** e preencha a planilha **mantendo as abas e a ordem das colunas**.
+2. Clique em **Importar planilha** e escolha o arquivo. O painel **só valida**: nada é gravado ainda.
+3. Se houver erros, aparece "N erros na planilha. Corrija o arquivo e importe de novo; nada foi gravado", com cada erro dizendo a aba, a linha e a coluna. Corrija e importe de novo.
+4. Se estiver tudo certo, aparece "Planilha válida" com um resumo (por exemplo "120 linhas (80 Apple, 40 outras marcas)").
+5. Clique em **Aplicar importação**. **Atenção: o conteúdo atual do passo é substituído** pelo da planilha.
+
+### Tarefa: conectar o WhatsApp da loja
+
+1. Abra o passo **Conectar WhatsApp**. Se aparecer "Conectado", já está pronto.
+2. Clique em **Conectar**: o painel mostra um **QR Code**.
+3. No celular da loja: WhatsApp, **Aparelhos conectados**, **Conectar aparelho**, e leia o QR. O QR é renovado sozinho (a cada ~20 s) e a situação se atualiza (a cada 3 s) até aparecer **Conectado**.
+4. Se aparecer "Evolution indisponível...", o serviço de WhatsApp está fora do ar: use **Tentar de novo** e, persistindo, avise o time técnico.
+
+**Bloco técnico:** `frontend/src/features/onboarding/` (assistente `onboarding.tsx`; passos em `passos.ts`; grades dirigidas por `grades.ts`; importação em `importar-planilha.tsx`). Progresso: `GET /lojas/{id}/onboarding/checklist`. Configuração em `GET/PUT /lojas/{id}/config/{perfil,vendedores,preco,pagamento,taxas,troca,estoque,mapeamento-sku}`; planilhas em `POST /lojas/{id}/importar/{tipo}?modo=validar|aplicar` e modelos em `GET /modelos/{tipo}`; WhatsApp em `GET .../whatsapp/status` e `POST .../whatsapp/conectar`. Ver [apps/frontend.md](apps/frontend.md#featuresonboarding), [apps/config-loja.md](apps/config-loja.md), [apps/estoque-erp.md](apps/estoque-erp.md), [apps/canais.md](apps/canais.md) e [whatsapp-oficial.md](whatsapp-oficial.md).
+
+---
+
+## Tela: Simulador (`/simulador`)
+
+**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Cada conversa nova vira um lead no Kanban** (e aparece em Conversas), então dá para testar também o assumir/devolver.
+
+**O que tem:**
+
+- **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
+- **Nova conversa**: começa uma sessão do zero (novo lead).
+- **Link para o avaliador (sem login)**: o endereço público do chat, com o botão **Copiar link**.
+
+A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegador); **Nova conversa** a apaga.
+
+### Tarefa: compartilhar o chat com outra pessoa testar
+
+1. Em **Simulador**, clique em **Copiar link**.
+2. Envie o endereço (`/chat/<código da loja>`). Quem abrir **não precisa de login** e vê só o chat, sem o painel.
+3. Acompanhe a conversa pelo **Kanban** e por **Conversas**.
+
+### Tarefa: refazer um teste do zero
+
+Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conversa** em Conversas.
+
+**Bloco técnico:** `frontend/src/features/simulador/` (`chat-web.tsx`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`, `link-compartilhavel.tsx`). Usa `POST /webchat/{loja}/sessoes`, `.../mensagens`, `POST /webchat/{loja}/midias` e o SSE `/webchat/{loja}/sessoes/{sessao}/stream`. Ver [apps/frontend.md](apps/frontend.md#featuressimulador-simulador-e-chat-publico), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
+
+---
+
+## Tela: Chat público (`/chat/<código da loja>`)
+
+**Para que serve:** o mesmo chat do simulador, em tela cheia, **sem login e sem menu**, para um avaliador ou cliente de teste abrir no celular. O título é "Atendimento da loja". Mesmas funções: texto, imagem, áudio e **Nova conversa**.
+
+**Bloco técnico:** `frontend/src/app/chat/[loja]/page.tsx` renderiza `ChatWeb` com o `loja` da URL; rota pública (`ehRotaPublica`), usa o cliente sem cookie (`apiPublica`).
+
+---
+
+## Tela: Desempenho (`/desempenho`)
+
+**Para que serve:** responder "**como a IA está atendendo?**", sempre comparando com o período anterior de mesmo tamanho.
+
+**Como usar:** escolha o período **7 dias**, **30 dias** (padrão) ou **90 dias**; o intervalo exato aparece ao lado. Ao trocar, os números atuais ficam esmaecidos até os novos chegarem. Sem conversas no período, aparece "Ainda não há dados neste período".
+
+**O que você encontra** (seções):
+
+| Seção | O que mostra |
+|---|---|
+| Visão geral | Cartões com os indicadores principais e a variação em relação ao período anterior (seta verde ou vermelha conforme o número subir ser bom ou ruim). Passe o mouse no rótulo para ver a explicação de cada indicador. |
+| Volume | Conversas por dia (novas e atendidas) e mensagens recebidas por dia. |
+| Resultado | Funil de vendas (quantos clientes em cada etapa) e passadas ao vendedor por motivo. |
+| Custo e uso | Gasto com a IA por dia, tokens por tipo, aproveitamento do cache e **custo por acordo**. |
+| Qualidade | Tempo de resposta por dia (média e os 5% mais lentos), tempo de processamento da IA, erros por tipo e respostas descartadas. |
+| Demanda | Modelos mais procurados e **horários de pico** (mapa de calor por dia e hora). |
+
+O traço "—" (dica "sem medição no período") significa que ainda não houve dados para calcular aquele indicador (não é zero).
+
+**Bloco técnico:** `frontend/src/features/desempenho/` (`desempenho.tsx`, `use-desempenho.ts`, `secoes.tsx`, `indicadores.ts`, `periodo.ts`); `GET /lojas/{id}/metricas?de=&ate=` com os dias no fuso `America/Sao_Paulo`. Definições dos números em [desempenho.md](desempenho.md); custos em [custos.md](custos.md). Ver [apps/frontend.md](apps/frontend.md#featuresdesempenho) e [apps/painel-api.md](apps/painel-api.md).
+
+---
+
+## Tela: Configurações (`/configuracoes`)
+
+Duas áreas, cada uma com seu botão **Salvar**.
+
+### Follow-up automático
+
+**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA.
+
+| Campo | O que significa |
+|---|---|
+| Follow-up automático (Ligado/Desligado) | Liga ou desliga o recurso na loja. |
+| Horas parado até o primeiro follow-up (Novo contato, Interesse identificado, Interesse qualificado) | Quantas horas o cliente precisa ficar sem responder, **em cada etapa**, para a IA chamar de novo. **Vazio = não faz follow-up naquela etapa.** Com o recurso ligado, ao menos uma etapa precisa ter horas. |
+| Máximo de tentativas | De 1 a 5 por cliente. |
+| Intervalo entre tentativas (horas) | Espera entre uma tentativa e a seguinte. |
+| Parar após (dias parado) | Cliente parado há mais dias que isso não recebe mais follow-up. |
+| Início / Fim do horário comercial | Janela em que o follow-up pode ser enviado (horário de Brasília). O início precisa ser antes do fim. |
+
+#### Tarefa: ligar o follow-up
+
+1. Abra **Configurações**, bloco **Follow-up automático**.
+2. Em **Follow-up automático** escolha **Ligado**.
+3. Preencha as horas das etapas que deseja (por exemplo, 24 em "Novo contato").
+4. Ajuste tentativas, intervalo, dias e horário comercial.
+5. Clique em **Salvar**. Aparece "Follow-up automático: salvo." Campos com problema ficam destacados com a explicação.
+
+### Conexão com o ERP (Mercado Phone)
+
+**O que é:** aponta a loja para a unidade do ERP de onde vêm **estoque e preços**. A chave de acesso fica no servidor e **nunca aparece no painel**.
+
+| Campo | O que significa |
+|---|---|
+| Unidade do ERP | Número da unidade (`system_unit_id`) no Mercado Phone. |
+| Filtro da loja | Só se outra loja dividir a mesma unidade; vazio caso contrário. |
+| Intervalo de sincronização | De 5 a 1440 minutos. |
+| Sincronização ativa | Busca estoque e preços do ERP no intervalo definido. |
+| Exportar handoff para o ERP | Ao passar o cliente para o vendedor, registra o cliente e o orçamento no ERP. |
+
+#### Tarefa: conectar e sincronizar o ERP
+
+1. Preencha **Unidade do ERP** e o intervalo; marque **Sincronização ativa**.
+2. Clique em **Salvar** ("Conexão com o ERP: salva.").
+3. Clique em **Testar conexão** (só depois de salvar). Resposta em verde = ok.
+4. Clique em **Sincronizar agora** para puxar o estoque já. O bloco **Última sincronização** mostra status, data, contagens e, se falhou, o erro, com a nota "O estoque anterior foi mantido.".
+
+**Bloco técnico:** `frontend/src/features/configuracoes/` (`followup-config.tsx`/`followup.ts`, `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+
+---
+
+## Tela: Trocar senha (`/conta/senha`)
+
+**Como acessar:** rodapé da barra lateral, **Trocar senha**. No primeiro acesso, o painel leva para cá automaticamente.
+
+### Tarefa: trocar a senha
+
+1. Informe a **Senha atual** (no primeiro acesso, a provisória).
+2. Digite a **Nova senha** (mínimo de **10 caracteres**, diferente da atual) e repita em **Confirmar nova senha**.
+3. Clique em **Trocar senha**. Em caso de sucesso você vai para o Kanban.
+
+Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo menos 10 caracteres.", "A nova senha precisa ser diferente da atual.", "A confirmação não é igual à nova senha.".
+
+**Bloco técnico:** `frontend/src/features/auth/trocar-senha-form.tsx`; `PUT /auth/senha`; os erros chegam com um `motivo` tipado do backend. Ver [apps/auth.md](apps/auth.md) e [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha).
+
+---
+
+## Tela de apoio: Design system (`/design`)
+
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Regras visuais: [../DESIGN.md](../DESIGN.md).
+
+---
+
+## Tarefas rápidas (resumo)
+
+| Quero... | Vá em... | Faça |
+|---|---|---|
+| Ver onde cada cliente está no funil | Kanban | Olhe as colunas; filtre por vendedor. |
+| Falar com um cliente que a IA está atendendo | Conversas | Escolha seu nome em "Atendendo como" e clique em **Assumir conversa**. |
+| Passar o cliente de volta para a IA | Conversas | **Devolver para a IA**. |
+| Mudar a etapa de um cliente | Kanban | Arraste o cartão (venda fechada é final). |
+| Atualizar o preço de troca ou o estoque em lote | Onboarding (Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
+| Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
+| Mudar quem recebe quantos leads | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
+| Ligar o follow-up | Configurações | Ligar, preencher horas e **Salvar**. |
+| Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
+| Testar a IA | Simulador | Conversar; **Nova conversa** para recomeçar. |
+| Compartilhar um teste | Simulador | **Copiar link** e enviar. |
+| Ver custo e qualidade | Desempenho | Escolher o período. |
+| Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |
+
+## Quando algo não parece certo
+
+| Sintoma | Provável causa | O que fazer |
+|---|---|---|
+| "Tempo real indisponível, reconectando…" | Conexão com o servidor caiu. | Aguarde; volta sozinha. Se persistir, recarregue a página. |
+| "Não foi possível carregar o kanban" / "...o desempenho" | Servidor fora do ar ou sem rede. | **Tentar de novo**; se persistir, avise o time técnico. |
+| "Não foi possível carregar a sessão" | A API não respondeu ao abrir o painel. | **Tentar de novo**. |
+| Não consigo assumir a conversa | Nenhum vendedor ativo em "Atendendo como". | Cadastre vendedores ativos no Onboarding. |
+| Campo de resposta bloqueado | A conversa está com a IA ou com outro vendedor. | **Assumir conversa** (se for sua vez) ou aguarde. |
+| Mensagem do vendedor com "o canal ainda não envia" | O canal do cliente não está conectado ou não envia. | Conecte o WhatsApp ou fale pelo canal original. |
+| Passo do Onboarding "Pendente" | Falta algum item (o texto sob o título diz qual). | Complete e salve; o progresso atualiza sozinho. |
+| Planilha rejeitada | Erro de formato ou valor (aba, linha e coluna indicadas). | Corrija o arquivo e importe de novo; nada foi gravado. |
+
+## Notas para quem mantém o painel
+
+- Estrutura de pastas, rotas, hooks e design system: [apps/frontend.md](apps/frontend.md).
+- O que o servidor devolve (kanban, eventos em tempo real, métricas): [apps/painel-api.md](apps/painel-api.md).
+- Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail.
+- Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
+- Deploy do painel: [deploy-vps.md](deploy-vps.md).

@@ -1,0 +1,90 @@
+---
+name: executar
+description: Executa uma issue ou milestone já especificada (spec aprovada em docs/specs/) com operários Sonnet em worktrees paralelas, integra, abre o PR e roda o loop de revisão independente até aprovar. Use quando o usuário pedir para executar, implementar ou "rodar" uma milestone (ex. "rode o M16") ou issue já planejada.
+argument-hint: <"M<NN> — título" | número da issue>
+---
+
+# /executar — implementar com operários e entregar o PR revisado
+
+Você é o **orquestrador**. Quem implementa são os operários (`subagent_type: "operario"`: Sonnet 5.5, effort high, definido em
+`.claude/agents/operario.md`). Você prepara, distribui, integra, testa, abre o PR e conduz a revisão.
+
+Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/specs/` para o alvo, pare e sugira `/nova-task`.
+
+## 1. Preparar
+1. `git status`. Árvore suja com mudanças que não são suas → pergunte ao usuário antes de trocar de branch (stash ou esperar).
+2. Branch de trabalho (criada pela `/nova-task`): `milestone/m<NN>-<slug>` ou `task/<NNN>-<slug>`.
+   `git fetch origin && git checkout <branch> && git pull`. Se não existir, crie a partir de `origin/main` e faça `git push -u origin <branch>`.
+3. Issues abertas: milestone → `gh issue list --milestone "<título>" --state open --json number,title,labels,body`; issue única → `gh issue view <N>`.
+4. Monte as **ondas** pelo label `onda-N` e pela linha `Depende de:`. Antes de lançar, confira que nenhuma issue da mesma onda
+   divide arquivo em **Arquivos (posse)**; se dividir, mova uma para a onda seguinte e avise o usuário em uma linha.
+5. Precisa de Postgres/Redis (testes de integração)? Ligue antes: `wsl -u root service docker start` e
+   `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"`.
+
+## 2. Executar cada onda
+1. `SHA_BASE=$(git rev-parse HEAD)`.
+2. Crie uma worktree por issue, **à mão** (nunca `isolation: "worktree"`: o repo está aninhado em outro repo git):
+   `git worktree add .worktrees/issue-<N> -b issue/<N>-<slug> $SHA_BASE`
+3. Lance **um operário por issue, todos na mesma mensagem** (em paralelo), com o Agent tool:
+   - `subagent_type: "operario"`, sem `isolation`, `description: "Issue #<N> — <título curto>"`;
+   - `prompt`:
+     ```
+     Issue #<N>: <título>
+     <corpo completo da issue>
+
+     Worktree: D:\Otoch IA Solutions\PS Power\.worktrees\issue-<N> (branch issue/<N>-<slug>)
+     SHA base: <SHA_BASE>
+     Spec: docs/specs/<NNN>-<slug>/ (prd.md e tech-spec.md)
+     <só se houver: decisões já tomadas com o usuário que não estão na spec>
+     ```
+   Issue única = uma onda com um operário (mantém o checkout principal limpo).
+4. Para cada relatório:
+   - **BLOQUEADA** com pergunta de negócio → pergunte ao usuário (`AskUserQuestion`) e responda ao operário com `SendMessage`
+     (o `to` é o agentId que o Agent devolveu), que continua de onde parou. Pergunta técnica → decida você e responda.
+   - **CONCLUÍDA** → confira: `git log --oneline $SHA_BASE..issue/<N>-<slug>` tem 1 commit; "Fora da posse" e "Desvios da spec".
+     Desvio aceitável → atualize a spec (você é o dono dela). Desvio que muda o que o usuário aprovou → pergunte.
+5. **Integrar** na branch de trabalho, em ordem de número de issue: `git cherry-pick <sha>`.
+   Conflito: mantenha as duas intenções; `uv.lock` → junte o `pyproject.toml` e rode `uv lock`; `openapi.json`/cliente TS → regenere
+   (`uv run python scripts/exportar_openapi.py && cd ../frontend && npm run gerar:api`); migrations com duas heads → ajuste o `down_revision`.
+   Se o conflito mudou comportamento, rode os testes das duas issues.
+6. **Bateria completa** (CLAUDE.md §5): backend (ruff, format, mypy, lint-imports, pytest com o Postgres de teste), frontend
+   (lint, typecheck, testes, build) se a onda mexeu nele, ERP simulado se mexeu, eval fake se mexeu no agente.
+   Quebrou → corrija antes da próxima onda (`git commit --amend` se o culpado é o último commit; senão `fix(<escopo>): ... (#N)`).
+7. `git push`. Limpe: `git worktree remove .worktrees/issue-<N>` e `git branch -D issue/<N>-<slug>`.
+8. A próxima onda parte do novo HEAD.
+
+## 3. Sincronizar a documentação e abrir o PR
+0. **Documentação** (obrigatório, CLAUDE.md §2): lance o agente `subagent_type: "doc-sync-onboarding"` com
+   `description: "Doc-sync — <branch>"` e o prompt:
+   ```
+   Branch: <branch> · Intervalo: origin/main...HEAD
+   Spec: docs/specs/<NNN>-<slug>/
+   Issues: #A, #B, ...
+   ```
+   Confira o resumo e `git status --short`: só podem aparecer `docs/**/*.md` (fora de `docs/specs/`), `CLAUDE.md` e
+   `.claude/agent-memory/**`. Outro arquivo alterado → desfaça e avise. Commit: `docs(onboarding): sincroniza a documentação (<NNN>)`.
+   "Pontos para o orquestrador" com divergência entre spec e código → resolva (atualize a spec ou corrija o código) antes do PR.
+1. Milestone: atualize `context.md` (§9 status ✅/PR, §10 decisões novas, §11 questões, §12 Status com o que foi feito, o que ficou
+   de fora e riscos), marque a spec como implementada no histórico e no índice `docs/specs/README.md`. Commit `docs(context): fecha m<NN>`.
+   Issue única: atualize o índice `docs/specs/README.md`; em `context.md`, só registre em §10/§12 se houver decisão ou risco que valha registrar.
+2. `gh pr create --base main --head <branch> --title "<M<NN>: título | tipo(escopo): título>" --body-file <arquivo>` com:
+   - resumo e link da spec;
+   - `Closes #N` para cada issue;
+   - **Evidência TDD** por issue (red e green, copiados dos relatórios dos operários);
+   - resultado da bateria completa;
+   - como testar manualmente (a partir dos critérios de aceite do PRD).
+
+## 4. Revisão independente
+Siga a skill `/revisar` com o número do PR (loop de até 3 rodadas com o agente `revisor`, contexto novo a cada rodada).
+
+## 5. Merge e relatório
+- **APROVADO** → pergunte ao usuário com `AskUserQuestion` se pode fazer o merge (até existir CD, o merge é decisão dele).
+  Sim → `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`), `git checkout main && git pull`,
+  `git worktree prune`.
+- **REPROVADO após 3 rodadas** → não faça merge; relate os bloqueantes restantes e pergunte como seguir.
+- Relate: issues fechadas, link do PR, veredito final e rodadas, o que ficou pendente.
+
+## Regras
+- Nunca faça merge com bateria vermelha ou sem `VEREDITO: APROVADO` da rodada mais recente.
+- Nunca rode eval real, nada pago, nem `deploy.ps1` sem o OK explícito do usuário (CLAUDE.md §1.6).
+- Operário não fala com o usuário: perguntas passam por você.

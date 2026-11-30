@@ -1,0 +1,280 @@
+# Configuração da loja
+
+> Código: `backend/app/application/config/` (exceto `conexao_erp.py` e `vendedores_erp.py`, que estão em [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/inbound/http/config.py`, `backend/app/adapters/inbound/http/schemas_config.py`. Persistência em `backend/app/adapters/outbound/db/config.py`.
+
+## Visão geral (para quem não é técnico)
+
+Antes de o agente de IA atender o primeiro cliente, a loja precisa "ensinar" ao sistema como ela trabalha. Esse conjunto de ajustes é a **configuração da loja**. Pense numa **ficha de admissão de um vendedor novo**: nome da loja e jeito de falar, endereço e horários, quanto de desconto ele pode dar, quantas vezes pode parcelar, quais formas de pagamento a loja aceita, quanto a maquininha cobra de taxa, quanto a loja paga por um iPhone usado, o que tem em estoque e quem são os vendedores humanos que recebem os clientes quando a IA passa a bola.
+
+Os blocos de configuração são:
+
+| Bloco | O que a loja informa | Para que serve |
+|---|---|---|
+| **Perfil** | Nome de exibição, tom de voz, endereço, horários, WhatsApp de contato, se responde também em áudio | A IA se apresenta e informa endereço/horários; o tom entra no prompt |
+| **Regras de preço** | Máximo de parcelas, se repassa a taxa ao cliente, desconto no Pix, entrada + cartão, teto e degrau do desconto, "oportunidade única" | O código calcula propostas e libera descontos (a IA nunca inventa valor) |
+| **Pagamento** | Pix, débito e crédito ligados ou não; chave Pix (tipo, chave, favorecido) | A IA só oferece o que a loja aceita e entrega a chave Pix ao fechar |
+| **Taxas** | Taxa da maquininha por parcela (1x a 21x e débito) e por bandeira | Calcula o valor da parcela e do repasse |
+| **Tabela de troca** | Quanto a loja paga por cada aparelho usado e quanto desconta por defeito (tela, traseira, carcaça, bateria) | Avalia o usado do cliente |
+| **Estoque local** | Aparelhos, cor, condição, preço no Pix, quantidade, bateria | Estoque "digitado/importado" (alternativa ao ERP) |
+| **Mapeamento de SKU** | Tradução do código do ERP para modelo/capacidade/cor | Casa o item do ERP com o catálogo do agente |
+| **Vendedores** | Nome, telefone, percentual de distribuição, ativo | Quem recebe os leads (soma dos ativos = 100%) |
+
+Há ainda o **checklist de onboarding**: uma lista de 8 itens ("Perfil da loja", "Vendedores e distribuição", "Regras de preço", ...) que diz o que já está pronto e o que falta, para o lojista saber se pode ligar o atendimento.
+
+**Regra de ouro: a configuração é lida a cada turno da conversa.** Se o lojista mudar o teto de desconto no painel e salvar, a próxima mensagem que o cliente mandar já é respondida com a regra nova. Não há cache nem "publicar configuração".
+
+## Responsabilidades
+
+- Receber as configurações pelo painel (REST), **validar campo a campo** (com mensagem em português por célula) e só então gravar. Nada inválido chega ao banco nem ao domínio.
+- Converter entradas "primitivas" (números, textos) em objetos do domínio (`RegrasPreco`, `PoliticaDesconto`, `TabelaTaxas`, `TabelaTroca`, `ChavePix` ...) que já garantem suas invariantes.
+- Servir de **leitor único de configuração** para o agente, o follow-up e as ferramentas (`obter_perfil`, `obter_preco`, `obter_pagamento`, `obter_taxas`, `obter_troca`, `obter_estoque`).
+- Calcular o **checklist de onboarding**.
+- **Não** decide regra de negócio (preço, desconto, troca): isso é do domínio ([dominio.md](dominio.md)). Aqui só se valida e se persiste.
+
+## Arquivos (tabela: arquivo → papel)
+
+| Arquivo | Papel |
+|---|---|
+| `backend/app/application/config/modelos.py` | Agregados e tipos da aplicação: `PerfilLoja`, `ConfigPreco`, `ConfigPagamento`, `PagamentoLoja`, `LinhaEstoqueLocal`, `LinhaMapeamentoSku`, `ItemChecklist`, `VendedorLoja`; erros `ErroCampo`, `ErrosDeValidacao`, `LojaNaoEncontrada`; constante `CONDICOES` |
+| `backend/app/application/config/entradas.py` | Comandos de entrada (dataclasses frozen, valores primitivos ainda não validados): `EntradaPreco`, `EntradaPagamento`, `EntradaTaxa`, `EntradaLinhaTroca`, `EntradaLinhaEstoque`, `EntradaLinhaMapeamento`, `EntradaVendedor` |
+| `backend/app/application/config/validacao.py` | Funções puras que **validam e montam** os objetos de domínio coletando todos os erros (`validar_perfil`, `montar_config_pagamento`, `montar_config_preco`, `montar_taxas`, `montar_tabela_troca`, `montar_estoque`, `montar_mapeamento`, `validar_vendedores`). Também usadas pela importação de planilhas |
+| `backend/app/application/config/casos_de_uso.py` | `CasosDeUsoConfig`: orquestra "loja existe? → valida → grava" para cada bloco e calcula o checklist |
+| `backend/app/application/config/portas.py` | Portas (`Protocol`): `RepositorioLojas`, `RepositorioConfigLoja`, `RepositorioEstoqueLocal`, `RepositorioMapeamentoSku`, `LeitorVendedores`/`RepositorioVendedores`, `RepositorioConexaoErp`, `IntegracaoEstoque` (+ `SemIntegracaoEstoque`) |
+| `backend/app/application/config/memoria.py` | Implementações em memória das portas para testes unitários, mais `MemoriaIntegracaoEstoque` e uma fábrica de `CasosDeUsoConfig` em memória |
+| `backend/app/adapters/inbound/http/config.py` | Router FastAPI (`/lojas/{loja_id}/config/*` e `/lojas/{loja_id}/onboarding/checklist`), conversões domínio -> schema |
+| `backend/app/adapters/inbound/http/schemas_config.py` | Schemas Pydantic de entrada/saída (tipagem frouxa de propósito; as regras ficam nos casos de uso) |
+| `backend/app/adapters/outbound/db/config.py` | Adaptadores SQL: `RepositorioLojasSql`, `RepositorioConfigLojaSql`, `RepositorioEstoqueLocalSql`, `RepositorioMapeamentoSkuSql`, `RepositorioVendedoresSql` |
+| `backend/app/infra/composicao.py` (`montar_casos_config`, ~linha 102) | Liga os casos de uso aos repositórios SQL |
+| `backend/app/infra/dependencias.py` (`get_casos_config`) | Injeta `CasosDeUsoConfig` nas rotas |
+
+## Entidades e dados (resumo + link para ../database.md quando houver tabela)
+
+Cada bloco vira uma tabela (detalhes de colunas, índices e constraints em [../database.md](../database.md)):
+
+| Bloco | Tabela | Forma | Observações |
+|---|---|---|---|
+| Perfil | `perfil_loja` | 1 linha por loja (PK = `loja_id`) | `horarios` é JSONB (`{"seg-sex": "9h-18h"}`); `whatsapp_contato` é `String(32)` |
+| Regras de preço | `regras_preco` | 1 linha por loja | CHECK `max_parcelas` entre 1 e 21; CHECK do tipo de desconto Pix |
+| Pagamento | `pagamento_loja` | 1 linha por loja; **sem linha = padrão** (Pix, débito e crédito aceitos, sem chave) | Os 3 campos da chave Pix andam juntos (CHECK) |
+| Taxas | `taxas` | N linhas por loja, única por (`loja_id`, `chave`, `bandeira`) | `chave` = `'1'..'21'` ou `'debito'`; `taxa_pct` NULL = "igual" (usa a Mastercard) |
+| Troca | `tabela_troca` | N linhas por loja, ordenadas por `posicao` | "SEM" = coluna `desconto_x` NULL + `desconto_x_sem` true |
+| Estoque local | `estoque_local` | N linhas por loja, ordenadas por `posicao` | `erp_produto_id` só nas linhas sincronizadas do ERP |
+| Mapeamento SKU | `mapeamento_sku` | N linhas por loja | |
+| Vendedores | `vendedores` | N linhas por loja | Nunca se apaga: só `ativo=false` (leads e conversas referenciam o vendedor) |
+
+Estratégia de gravação: **substituição total** nos blocos de lista (taxas, troca, estoque, mapeamento): o `PUT` apaga as linhas da loja e reinsere o que veio. Em vendedores, a substituição mantém ids, cria os novos e desativa os ausentes.
+
+### Objetos de domínio produzidos
+
+```mermaid
+graph TD
+    EP["EntradaPreco"] -->|montar_config_preco| CP["ConfigPreco"]
+    CP --> RP["RegrasPreco<br/>max_parcelas, repassa_taxa,<br/>desconto_pix, aceita_entrada_mais_cartao"]
+    CP --> PD["PoliticaDesconto<br/>teto, degrau"]
+    CP --> RO["RegraOportunidadeUnica<br/>ativa, dias_minimos, valor, conta_no_teto"]
+    EPG["EntradaPagamento"] -->|montar_config_pagamento| CPG["ConfigPagamento<br/>aceita_pix/debito/credito + ChavePix"]
+    CPG --> PL["PagamentoLoja"]
+    CP -->|aceita_entrada_mais_cartao| PL
+    PL --> FA["FormasAceitas + ChavePix"]
+    ET["EntradaTaxa[]"] -->|montar_taxas| TT["TabelaTaxas"]
+    ELT["EntradaLinhaTroca[]"] -->|montar_tabela_troca| TTR["TabelaTroca<br/>linhas_apple + linhas_outras_marcas"]
+    ELE["EntradaLinhaEstoque[]"] -->|montar_estoque| LE["LinhaEstoqueLocal[]"]
+    ELM["EntradaLinhaMapeamento[]"] -->|montar_mapeamento| LM["LinhaMapeamentoSku[]"]
+```
+
+`entrada + cartão` é guardado **uma única vez**, em `regras_preco.aceita_entrada_mais_cartao`. A visão de pagamento (`PagamentoLoja.formas.entrada_mais_credito`) é derivada: só vale se o crédito também estiver ligado (`FormasAceitas.de`, `backend/app/domain/formas_pagamento.py`).
+
+## Interfaces (rotas: método/rota → handler → o que faz)
+
+Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada)])` (`backend/app/adapters/inbound/http/config.py:44`). Isto exige sessão válida **e** que o `loja_id` da URL seja o da sessão (ver [auth.md](auth.md)). Todo `PUT` faz `commit` da sessão depois do caso de uso; o `GET` nunca grava.
+
+| Método e rota | Handler | Caso de uso | O que faz |
+|---|---|---|---|
+| `GET /lojas/{loja_id}/config/perfil` | `obter_perfil` | `obter_perfil` | Perfil, ou `null` se ainda não preenchido |
+| `PUT /lojas/{loja_id}/config/perfil` | `atualizar_perfil` | `atualizar_perfil` | Valida e grava o perfil |
+| `GET /lojas/{loja_id}/config/preco` | `obter_preco` | `obter_preco` | Regras de preço, ou `null` |
+| `PUT /lojas/{loja_id}/config/preco` | `atualizar_preco` | `atualizar_preco` | Valida e grava regras, política de desconto e oportunidade única |
+| `GET /lojas/{loja_id}/config/pagamento` | `obter_pagamento` | `obter_pagamento` | Formas aceitas + chave Pix (padrão se nada gravado) |
+| `PUT /lojas/{loja_id}/config/pagamento` | `atualizar_pagamento` | `atualizar_pagamento` | Grava formas e chave Pix; devolve a visão completa |
+| `GET /lojas/{loja_id}/config/taxas` | `obter_taxas` | `obter_taxas` | Tabela de taxas, ordenada por chave e bandeira |
+| `PUT /lojas/{loja_id}/config/taxas` | `atualizar_taxas` | `atualizar_taxas` | Substitui a tabela inteira |
+| `GET /lojas/{loja_id}/config/troca` | `obter_troca` | `obter_troca` | Tabela de troca (Apple primeiro, depois outras marcas) |
+| `PUT /lojas/{loja_id}/config/troca` | `atualizar_troca` | `atualizar_troca` | Substitui a tabela inteira |
+| `GET /lojas/{loja_id}/config/estoque` | `obter_estoque` | `obter_estoque` | Estoque local |
+| `PUT /lojas/{loja_id}/config/estoque` | `atualizar_estoque` | `atualizar_estoque` | Substitui o estoque local inteiro |
+| `GET /lojas/{loja_id}/config/mapeamento-sku` | `obter_mapeamento` | `obter_mapeamento` | Mapeamento de SKU |
+| `PUT /lojas/{loja_id}/config/mapeamento-sku` | `atualizar_mapeamento` | `atualizar_mapeamento` | Substitui o mapeamento inteiro |
+| `GET /lojas/{loja_id}/config/vendedores` | `obter_vendedores` | `obter_vendedores` | Vendedores (inclusive inativos) |
+| `PUT /lojas/{loja_id}/config/vendedores` | `atualizar_vendedores` | `atualizar_vendedores` | Substitui a lista: mantém ids, cria novos, desativa ausentes |
+| `GET /lojas/{loja_id}/onboarding/checklist` | `checklist` | `checklist` | Os 8 itens de onboarding |
+
+Rotas de configuração que **não** estão aqui (pertencem a outros módulos, mas usam a mesma tag/autorização): `/config/followup` ([atendimento-handoff.md](atendimento-handoff.md)), conexão com ERP e vendedores do ERP ([estoque-erp.md](estoque-erp.md)), importação de planilhas ([estoque-erp.md](estoque-erp.md)).
+
+### Schemas (`schemas_config.py`)
+
+Dinheiro e percentuais trafegam como `Decimal` (JSON: string `"3100.00"`; na entrada aceita número ou string; `allow_inf_nan=False`).
+
+| Schema | Campos |
+|---|---|
+| `PerfilSchema` | `nome_exibicao` (obrigatório), `tom_de_voz`, `endereco`, `horarios` (dict texto->texto), `whatsapp_contato`, `responder_em_audio` (padrão `true`) |
+| `PrecoSchema` | `max_parcelas`, `repassa_taxa`, `desconto_pix_tipo` (`nenhum`/`percentual`/`valor`), `desconto_pix_valor`, `aceita_entrada_mais_cartao`, `desconto_teto`, `desconto_degrau`, `oportunidade_ativa`, `oportunidade_dias_minimos`, `oportunidade_valor`, `oportunidade_conta_no_teto` (padrão `false`) |
+| `PagamentoIn` | `aceita_pix`, `aceita_debito`, `aceita_credito` (padrão `true`), `chave_pix_tipo` (`cpf`, `cnpj`, `email`, `telefone`, `aleatoria`), `chave_pix`, `chave_pix_favorecido` |
+| `PagamentoSchema` (saída) | tudo de `PagamentoIn` + `aceita_entrada_mais_credito` (**somente leitura**, derivada das regras de preço) |
+| `TaxasSchema` / `TaxaSchema` | `taxas[]` com `chave` (int 1..21 ou `"debito"`), `bandeira`, `taxa_pct` (`null` = igual à Mastercard) |
+| `TrocaSchema` / `LinhaTrocaSchema` | `marca` (padrão `Apple`), `modelo`, `capacidade_gb`, `valor_sem_detalhes`, para cada peça (`tela`, `traseira`, `carcaca`, `bateria`) um par `desconto_x` + `desconto_x_sem`, e `limite_bateria_pct` |
+| `EstoqueSchema` / `LinhaEstoqueSchema` | `sku`, `marca`, `modelo`, `capacidade_gb`, `cor`, `condicao`, `preco_pix`, `quantidade`, `bateria_pct` |
+| `MapeamentoSchema` / `LinhaMapeamentoSchema` | `sku_externo`, `marca`, `modelo`, `capacidade_gb`, `cor`, `condicao` |
+| `VendedoresIn` / `VendedorIn` | `id` (ausente = novo), `nome`, `telefone`, `peso_percentual`, `ativo` |
+| `VendedoresSchema` / `VendedorSchema` | idem + `codigo_erp` (id no Mercado Phone; ausente = criado à mão) |
+| `ChecklistSchema` / `ItemChecklistSchema` | `itens[]` com `chave`, `rotulo_ptbr`, `completo`, `detalhe` |
+| `LojaIn` / `LojaOut` | **Sem uso**: o `POST /lojas` não existe mais (ver pegadinhas) |
+
+## Fluxos principais (com diagramas)
+
+### Salvar uma configuração (exemplo: regras de preço)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as Painel (frontend)
+    participant R as Router config.py
+    participant A as loja_autorizada
+    participant C as CasosDeUsoConfig
+    participant V as validacao.py
+    participant D as Dominio (RegrasPreco...)
+    participant DB as RepositorioConfigLojaSql
+    P->>R: PUT /lojas/{id}/config/preco
+    R->>A: cookie de sessao + loja da URL
+    A-->>R: ok (senao 401/403)
+    R->>R: PrecoSchema (Pydantic: tipos)
+    R->>C: atualizar_preco(loja_id, EntradaPreco)
+    C->>DB: lojas.existe(loja_id)
+    alt loja nao existe
+        C-->>P: LojaNaoEncontrada -> 404
+    end
+    C->>V: montar_config_preco(entrada)
+    V->>D: constroi RegrasPreco, PoliticaDesconto, RegraOportunidadeUnica
+    alt algum campo invalido
+        V-->>P: ErrosDeValidacao -> 422 {"erros":[{"caminho","mensagem"}]}
+    end
+    C->>DB: salvar_config_preco (flush)
+    R->>DB: sessao.commit()
+    R-->>P: 200 PrecoSchema (o que foi gravado)
+```
+
+### Como o agente lê a configuração a cada turno
+
+```mermaid
+sequenceDiagram
+    participant W as Worker (processar_conversa)
+    participant C as CasosDeUsoConfig
+    participant DB as Postgres
+    W->>C: obter_perfil(loja_id)
+    C->>DB: lojas.existe + perfil_loja
+    W->>C: obter_preco(loja_id)
+    W->>C: obter_estoque(loja_id) (marcas do estoque)
+    W->>C: obter_pagamento(loja_id) (formas aceitas)
+    W->>W: montar_sistema(perfil, preco, marcas, formas)  -> prompt
+    Note over W,C: Ferramentas tambem leem obter_taxas, obter_troca,<br/>obter_pagamento (chave Pix) quando precisam
+```
+
+Referências no código: `backend/app/application/agente/processar_conversa.py:227-231`, `backend/app/application/agente/ferramentas.py` (linhas ~284, 729, 844, 922, 978, 1177), `backend/app/application/agente/proposta.py:125-129`, `backend/app/application/followup.py:241-242`. A chave Pix **não** entra no prompt de sistema: só a ferramenta `fechar_acordo` a lê (`obter_pagamento(...).chave_pix`). Ver [agente.md](agente.md).
+
+### Checklist de onboarding
+
+`CasosDeUsoConfig.checklist` lê tudo (perfil, preço, pagamento, taxas, troca, estoque, pesos dos vendedores ativos, integração) e devolve 8 itens, nesta ordem:
+
+| Chave | Rótulo | Completo quando |
+|---|---|---|
+| `perfil` | Perfil da loja | Existe perfil e `nome_exibicao`, `endereco` e `whatsapp_contato` não estão vazios |
+| `vendedores` | Vendedores e distribuição | Há ao menos um vendedor ativo e a soma dos pesos ativos é exatamente 100 |
+| `regras_preco` | Regras de preço | Existe configuração de preço |
+| `pagamento` | Formas de pagamento | Há alguma forma aceita; se o Pix está aceito, a chave Pix está cadastrada |
+| `taxas` | Taxas da maquininha | Há regras de preço **e** a Mastercard está preenchida de 1x até `max_parcelas` (débito não conta) |
+| `tabela_troca` | Tabela de troca | Há ao menos uma linha |
+| `estoque` | Estoque | Há ERP configurado **ou** ao menos um item no estoque local |
+| `mapeamento_sku` | Mapeamento de SKU | Nenhum SKU externo pendente |
+
+### Validação: o que cada bloco exige
+
+Os erros são **coletados** (não para no primeiro) e levam um `caminho` estilo `tabela_troca[3].desconto_tela`, que o painel usa para marcar a célula. Lançados como `ErrosDeValidacao` e convertidos em **422** (`backend/app/adapters/inbound/http/erros.py`).
+
+| Bloco | Regras (arquivo `validacao.py`) |
+|---|---|
+| Perfil | `nome_exibicao` não vazio; `whatsapp_contato`, se preenchido, com 10 a 15 dígitos (só conta dígitos) |
+| Preço | `max_parcelas` inteiro entre `PARCELAS_MIN` (1) e `PARCELAS_MAX` (21); `desconto_pix_tipo` em `nenhum`/`percentual`/`valor`; percentual de 0 a 100; valor >= 0; `desconto_teto` >= 0; `desconto_degrau` > 0 e >= R$ 0,01 depois do arredondamento; `oportunidade_dias_minimos` >= 0; `oportunidade_valor` >= 0; nada de NaN/Infinito |
+| Pagamento | Os 3 campos da chave Pix em branco = sem chave; qualquer um preenchido valida os 3 via `montar_chave_pix` (`backend/app/domain/chave_pix.py`: tipo válido, chave normalizada e validada por tipo incluindo dígitos verificadores, favorecido até 100 caracteres). Erros mapeados para `chave_pix_tipo`, `chave_pix`, `chave_pix_favorecido` |
+| Taxas | `chave` 1..21 ou `"debito"` (aceita string numérica); bandeira reconhecida por `Bandeira.parse` (aliases como "Master", "MC"); `taxa_pct` entre 0 e 100 ou `null`; sem repetição de (chave, bandeira) |
+| Troca | marca e modelo preenchidos; capacidade inteira positiva; `valor_sem_detalhes` >= 0; cada desconto: ou valor (>= 0 e **<= valor base**) ou "SEM", nunca os dois nem nenhum; `limite_bateria_pct` de 0 a 100; sem linha repetida (marca, modelo, capacidade). Marca "Apple" vai para `linhas_apple`, o resto para `linhas_outras_marcas` |
+| Estoque | SKU obrigatório e único; marca/modelo/capacidade/cor; condição `novo` ou `seminovo`; `preco_pix` >= 0; `quantidade` inteira >= 0; `bateria_pct` 0..100 ou nulo |
+| Mapeamento | `sku_externo` obrigatório e único; mesmos campos de produto e condição |
+| Vendedores | Nome obrigatório; telefone (se houver) com 10 a 15 dígitos; `id` precisa existir **nesta loja** e não repetir; peso de 0 a 100; soma dos ativos = 100 (erro no caminho `vendedores`) |
+
+Como `PerfilSchema`/`PrecoSchema` etc. são tipados frouxamente de propósito, os tipos básicos (campo faltando, texto onde era número) são rejeitados antes pelo Pydantic e o handler de `RequestValidationError` traduz para o mesmo formato 422 (`erros.py`), sem devolver o valor enviado.
+
+## Integração com outros módulos (diagrama: quem chama quem)
+
+```mermaid
+graph LR
+    Painel["Frontend<br/>(Configuracoes / Onboarding)"] -->|REST PUT/GET| Router["http/config.py"]
+    Router --> Casos["CasosDeUsoConfig"]
+    Casos --> Val["validacao.py"]
+    Val --> Dom["domain/<br/>pagamento, desconto, troca,<br/>chave_pix, estoque, valores"]
+    Casos -->|portas| Repos["db/config.py<br/>(Postgres)"]
+    Agente["agente (processar_conversa,<br/>ferramentas, proposta)"] -->|obter_* a cada turno| Casos
+    Followup["followup.py"] -->|obter_perfil, obter_preco| Casos
+    Import["application/importacao"] -->|validacao.montar_*| Val
+    Seed["infra/seed.py"] --> Casos
+    Scripts["scripts/criar_loja.py"] -->|criar_loja| Casos
+    ERP["estoque-erp"] -.->|"IntegracaoEstoque (nao ligada: ver pegadinhas)"| Casos
+```
+
+- O **domínio** ([dominio.md](dominio.md)) define as regras e invariantes; este módulo só valida a entrada e monta os objetos.
+- A **importação de planilhas** reutiliza `validacao.montar_*` para dar erros por célula (`troca!D7`) sem duplicar regra ([estoque-erp.md](estoque-erp.md)).
+- O **agente** ([agente.md](agente.md)) é o principal consumidor.
+- O **auth** ([auth.md](auth.md)) protege as rotas e `CriarLojaComLogin` recebe `CasosDeUsoConfig.criar_loja` como callback.
+
+## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
+
+Este módulo **é** a configuração da loja; não tem variáveis de ambiente próprias. Os limites vêm de constantes do domínio: `PARCELAS_MIN = 1`, `PARCELAS_MAX = 21` (`backend/app/domain/pagamento.py:23-24`), refletidas também em CHECK no banco. O banco usado é o de `DATABASE_URL` (ver [nucleo-backend.md](nucleo-backend.md)).
+
+Valores padrão quando a loja nunca salvou nada:
+
+| Bloco | Sem registro |
+|---|---|
+| Perfil, Preço | `obter_*` devolve `None`; o agente usa `_PERFIL_PADRAO` (perfil) e prompt sem regras de preço |
+| Pagamento | `ConfigPagamento()`: Pix, débito e crédito aceitos, sem chave Pix |
+| Taxas, Troca, Estoque, Mapeamento | Listas vazias |
+
+## Testes (onde estão e o que cobrem)
+
+| Arquivo | Cobre |
+|---|---|
+| `backend/tests/unit/config/test_casos_de_uso.py` | Casos de uso em memória: validação por bloco, checklist, loja inexistente |
+| `backend/tests/unit/config/test_pagamento.py` | Formas aceitas e chave Pix |
+| `backend/tests/unit/config/test_vendedores.py`, `test_vendedores_percentuais.py` | Substituição de vendedores, desativação, soma 100% |
+| `backend/tests/integration/test_config_repositorios.py` | Repositórios SQL (ida e volta, substituição total, SEM em troca) |
+| `backend/tests/integration/test_config_api.py` | Rotas REST com Postgres: 200/404/422 |
+| `backend/tests/integration/test_pagamento_loja.py` | Pagamento de ponta a ponta (migration 0008) |
+| `backend/tests/integration/test_vendedores_api.py` | Rotas de vendedores |
+| `backend/tests/unit/test_rotas_protegidas.py` | Varredura: toda rota `/lojas/{loja_id}/...` (inclusive as de config) devolve 401 sem sessão e 403 com sessão de outra loja |
+| `backend/tests/integration/test_isolamento_lojas.py` | Uma loja não enxerga a configuração da outra |
+
+Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pytest -k config` (precisa do Postgres de teste na 5433).
+
+## Pegadinhas e dívidas técnicas
+
+1. **O checklist nunca vê o ERP.** `montar_casos_config` (`backend/app/infra/composicao.py:109`) e o seed (`backend/app/infra/seed.py:131`) injetam `SemIntegracaoEstoque()`, cujo `erp_configurado` é sempre `False` e `skus_externos_sem_mapeamento` é sempre `[]`. Resultado: com ERP configurado e estoque local vazio, o item `estoque` aparece incompleto, e o item `mapeamento_sku` aparece sempre completo. A porta `IntegracaoEstoque` existe como "gancho para as issues de estoque", mas nenhum adaptador real foi ligado.
+2. **`LojaIn`/`LojaOut` e `CasosDeUsoConfig.criar_loja` sobraram.** Não há `POST /lojas` (o teste `test_post_lojas_nao_existe_mais` garante). A criação de loja é feita só pelo script `scripts/criar_loja.py`, que usa `criar_loja` via `CriarLojaComLogin` ([auth.md](auth.md)).
+3. **Cada `obter_*` faz uma ida extra ao banco** (`_loja()` -> `lojas.existe`) antes de ler a configuração. O agente chama 4 a 6 leitores por turno, então são 4 a 6 `SELECT` só para confirmar que a loja existe.
+4. **Tamanhos de coluna sem validação equivalente.** `nome_exibicao` é `String(200)` e `whatsapp_contato` é `String(32)` no banco, mas `validar_perfil` não limita o tamanho (só exige 10 a 15 dígitos). Um valor longo estoura no banco (erro 500) em vez de 422.
+5. **Substituição total não é atômica por bloco com concorrência.** `salvar_taxas`/`salvar_tabela_troca` fazem `DELETE` + `INSERT` na mesma transação; dois `PUT` simultâneos da mesma loja podem se atropelar (último a comitar vence). Não há controle de versão/ETag.
+6. **`atualizar_vendedores` só valida soma = 100 sobre os ativos da entrada.** Vendedores ausentes da lista são desativados *depois* da validação; vendedores vindos do ERP nascem com peso 0 (`criar_do_erp`), então a soma só fecha depois de o lojista ajustar os pesos.
+7. **Linhas "iguais" de taxa.** `taxa_pct = null` significa "usa a Mastercard". O checklist exige a Mastercard preenchida de 1x a `max_parcelas`, mas **não** exige débito nem as outras bandeiras.
+8. **O estoque local aceita `PUT` mesmo com ERP ligado.** A sincronização do ERP escreve nas mesmas linhas (`erp_produto_id`); um `PUT` manual substitui tudo, inclusive as linhas sincronizadas ([estoque-erp.md](estoque-erp.md)).
+9. **Populate_existing nos repositórios.** Os `obter_*` SQL usam `populate_existing=True` para ignorar o cache da sessão (o worker pode reler dado que outra sessão acabou de gravar). Ao criar um novo leitor SQL de configuração, repita o padrão, senão "mudou no painel, vale na próxima mensagem" pode falhar em sessões longas.
+10. **A chave Pix é devolvida no `GET /config/pagamento`** para qualquer sessão da loja (é o necessário para o painel editar). O que não pode acontecer é ela aparecer no prompt de sistema.
+
+## Specs relacionadas
+
+(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)

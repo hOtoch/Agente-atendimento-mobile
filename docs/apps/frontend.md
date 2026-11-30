@@ -1,0 +1,449 @@
+# Frontend (painel Next.js)
+
+> Código: `frontend/` (principalmente `frontend/src/app/`, `frontend/src/features/`, `frontend/src/components/`, `frontend/src/lib/`, `frontend/src/styles/`)
+
+## Visão geral (para quem não é técnico)
+
+O frontend é o **painel web** que o dono da loja e o time de vendas usam no dia a dia. Pense nele como o "balcão de controle" do atendente digital: ele não decide nada sozinho (preço, troca, parcelas e etapa do funil são calculados no servidor), apenas **mostra** o que o servidor sabe e **envia** as ações das pessoas (assumir uma conversa, mover um lead, salvar uma configuração).
+
+O que a pessoa enxerga:
+
+- **Login** e uma barra lateral com seis áreas: Kanban, Conversas, Onboarding, Simulador, Desempenho e Configurações. Mais "Trocar senha" e "Sair" no rodapé da barra.
+- **Kanban**: quadro do funil, com um cartão por cliente, que se movimenta sozinho conforme a IA atende (tempo real).
+- **Conversas**: caixa de entrada para ler a conversa, assumir o atendimento da IA e responder como vendedor.
+- **Onboarding**: assistente em passos para colocar a loja no ar (dados, vendedores, preços, taxas, troca, estoque, WhatsApp).
+- **Simulador**: um chat de teste, como se fosse o cliente, e um link público (`/chat/{loja}`) para outras pessoas testarem sem login.
+- **Desempenho**: gráficos de como a IA está atendendo.
+- **Configurações**: follow-up automático e conexão com o ERP.
+
+O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Este documento é a visão de quem **mantém o código**. O que o servidor devolve a cada tela está em [painel-api.md](painel-api.md); login e sessão no backend em [auth.md](auth.md); a configuração da loja em [config-loja.md](config-loja.md).
+
+## Responsabilidades
+
+- Renderizar as telas do painel e o chat público, em pt-BR, usando só o design system (tokens + componentes de `components/ui`).
+- Manter a sessão do usuário (guarda de rota no cliente, redirecionamento para login, troca de senha obrigatória).
+- Falar com a API por um **cliente tipado gerado do OpenAPI** (`openapi-fetch`), nunca com `fetch` escrito à mão (exceção: SSE com `EventSource`).
+- Manter o estado das telas em tempo real por **SSE** (kanban e conversas) com reconciliação (recarrega quando a conexão volta).
+- **Não** conter regra de negócio: o front só formata e faz validações de conveniência (ex.: soma dos percentuais dos vendedores = 100). O servidor é a autoridade (`backend/app/domain/kanban.py` para o movimento de etapas, por exemplo; ver `frontend/src/features/kanban/regras.ts:1`).
+
+## Arquivos (tabela: arquivo → papel)
+
+| Arquivo / pasta | Papel |
+|---|---|
+| `frontend/package.json` | Scripts (`dev`, `build`, `test`, `lint`, `typecheck`, `gerar:api`, `exportar:openapi`) e dependências (Next 16, React 19, Tailwind 4, `@base-ui/react`, `@dnd-kit/core`, `openapi-fetch`, `recharts`, `sonner`, `lucide-react`). |
+| `frontend/next.config.ts` | `cacheComponents: true`, `partialPrefetching: true` e regra do Turbopack para processar CSS com `@tailwindcss/turbopack`. |
+| `frontend/vitest.config.mts`, `frontend/vitest.setup.ts` | Vitest com `jsdom`, `globals`, `include: src/**/*.test.{ts,tsx}`; o setup carrega `jest-dom`, limpa o DOM a cada teste e cria um `ResizeObserver` falso (exigido pelo recharts). |
+| `frontend/components.json` | Configuração do shadcn (estilo `base-nova`, aliases `@/components`, `@/lib`, ícones `lucide`). |
+| `frontend/AGENTS.md` | Aviso para agentes: este Next.js tem mudanças incompatíveis; consultar `node_modules/next/dist/docs/` antes de escrever código. |
+| `frontend/src/app/` | Rotas do App Router (ver tabela abaixo) e `layout.tsx`, `globals.css`. |
+| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `simulador`, `desempenho`, `configuracoes`, `shell`). |
+| `frontend/src/components/ui/` | Design system (componentes reutilizáveis, base shadcn). |
+| `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral + área principal) e `nav-items.ts` (itens do menu). |
+| `frontend/src/lib/api/` | Cliente HTTP tipado, `openapi.json`, `schema.d.ts` (gerado), assinatura SSE. |
+| `frontend/src/lib/sessao/` | Contexto da sessão (`SessaoProvider`, `useSessao`) e validação do `?volta=`. |
+| `frontend/src/lib/etapas.ts`, `lib/lead.ts`, `lib/utils.ts` | Etapas do kanban (rótulo e token de cor), como mostrar o contato do lead, helper `cn`. |
+| `frontend/src/styles/tokens.css` | **Única** fonte de valores de cor, raio, espaçamento e tipografia (CSS variables). |
+| `frontend/src/design-system.test.ts`, `src/styles/tokens.test.ts` | Testes que impedem cor hardcoded e conferem os tokens. |
+| `DESIGN.md` (raiz) | Fonte da verdade visual: [../../DESIGN.md](../../DESIGN.md). |
+
+## Entidades e dados (resumo)
+
+O front não tem banco. Os tipos vêm do OpenAPI do backend (`frontend/src/lib/api/schema.d.ts`, gerado). Os que mais aparecem:
+
+| Tipo (alias em `lib/api/cliente.ts`) | Schema do OpenAPI | Onde é usado |
+|---|---|---|
+| `Kanban`, `ColunaKanban`, `CardLead` | `KanbanSchema`, `ColunaKanbanSchema`, `CardLeadSchema` | Kanban e lista da inbox. |
+| `DetalheLead`, `MensagemLead`, `EventoLead` | `DetalheLeadSchema`, `MensagemSchema`, `EventoLeadSchema` | Conversa aberta, ficha, resumo do handoff. |
+| `EventoPainel` (união por `evento`) | `EventoEtapaMudou`, `EventoMensagemNova`, `EventoDonoMudou`, `EventoLeadRemovido` | SSE do painel. |
+| `Metricas` | `MetricasSchema` | Tela Desempenho. |
+| `Identidade` | `IdentidadeSchema` | Sessão (`/auth/eu`, login). |
+| `EstadoConexao` | enum do WhatsApp | Passo "Conectar WhatsApp". |
+| `ErrosApi` | `ErrosSchema` | Erros uniformes `{ erros: [{ caminho, mensagem }] }`; `mensagemDeErro()` pega a primeira mensagem. |
+
+Detalhe das tabelas do servidor: [../database.md](../database.md).
+
+Estado só no navegador:
+
+| Chave | Onde | Para quê |
+|---|---|---|
+| `inbox:vendedor-atual:<lojaId>` | `localStorage` | Vendedor escolhido em "Atendendo como" (`features/inbox/vendedor-atual.ts`). |
+| `simulador:sessao:<lojaId>` | `sessionStorage` | Id da sessão do chat web, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`). |
+| `simulador:mensagens:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
+
+Toda leitura/gravação de storage está em `try/catch`: se o navegador bloquear, o app segue funcionando.
+
+## Interfaces
+
+### Rotas do App Router
+
+```mermaid
+graph TD
+  RAIZ["layout.tsx (SessaoProvider + AppShell + Toaster)"]
+  RAIZ --> HOME["/ (redirect para /kanban)"]
+  RAIZ --> LOGIN["/login (publica)"]
+  RAIZ --> CHAT["/chat/[loja] (publica)"]
+  RAIZ --> KAN["/kanban"]
+  RAIZ --> CONV["/conversas?lead=id"]
+  RAIZ --> ONB["/onboarding?passo=id"]
+  RAIZ --> SIM["/simulador"]
+  RAIZ --> DES["/desempenho"]
+  RAIZ --> CFG["/configuracoes"]
+  RAIZ --> SEN["/conta/senha"]
+  RAIZ --> DSG["/design (vitrine do design system)"]
+```
+
+| Rota | Arquivo da página | Feature / componente | O que faz |
+|---|---|---|---|
+| `/` | `src/app/page.tsx` | (redirect) | `redirect("/kanban")`. |
+| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban`. Pública. |
+| `/kanban` | `src/app/kanban/page.tsx` | `features/kanban/kanban-board.tsx` | Funil em colunas, arrastar para mudar etapa, filtro por vendedor, tempo real. |
+| `/conversas` | `src/app/conversas/page.tsx` | `features/inbox/inbox-da-pagina.tsx` -> `inbox.tsx` | Lista + conversa + ficha; `?lead=<id>` abre uma conversa (o kanban linka assim). |
+| `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Assistente de 9 passos com checklist de progresso; `?passo=<id>` abre um passo. |
+| `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `link-compartilhavel.tsx` | Chat de teste como cliente + link público para copiar. |
+| `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
+| `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Follow-up automático e conexão com o ERP. |
+| `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
+| `/chat/[loja]` | `src/app/chat/[loja]/page.tsx` | `features/simulador/chat-web.tsx` | Chat público do cliente da loja, sem login e sem barra lateral. |
+| `/design` | `src/app/design/page.tsx`, `vitrine.tsx` | `Vitrine` | Vitrine do design system (todos os componentes e tokens). Exige login; não aparece no menu. |
+
+Notas das rotas:
+
+- Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `chat/[loja]`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
+- `/chat/[loja]` lê `params` (uma `Promise` no Next 16) dentro de um componente assíncrono embrulhado em `Suspense`.
+- `/conversas`, `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
+- O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes Geist/Geist Mono, e monta `SessaoProvider > AppShell` e o `Toaster`.
+
+### Rotas da API consumidas
+
+| Tela | Chamadas (método e caminho) |
+|---|---|
+| Sessão / login | `GET /auth/eu`, `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
+| Kanban | `GET /lojas/{loja_id}/leads`, `POST /lojas/{loja_id}/leads/{lead_id}/etapa`, SSE `GET /lojas/{loja_id}/eventos` |
+| Conversas | `GET /lojas/{loja_id}/leads`, `GET /lojas/{loja_id}/leads/{lead_id}`, `POST .../assumir`, `POST .../devolver`, `POST .../mensagens`, `DELETE /lojas/{loja_id}/leads/{lead_id}`, `GET /lojas/{loja_id}/config/vendedores`, SSE de eventos |
+| Onboarding | `GET /lojas/{loja_id}/onboarding/checklist`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
+| Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
+| Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
+| Chat público / simulador | `POST /webchat/{loja_id}/sessoes`, `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
+
+Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
+
+## Features (uma subseção por feature)
+
+### `features/auth` (login e troca de senha)
+
+- `login-form.tsx`: valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)`. Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
+- `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto e vai para `/kanban`.
+- O backend por trás: [auth.md](auth.md).
+
+### `features/kanban`
+
+| Arquivo | Papel |
+|---|---|
+| `kanban-board.tsx` | Quadro com `@dnd-kit/core` (sensores de ponteiro com distância 6, toque com atraso 200 ms, teclado), filtro por vendedor, aviso "Tempo real indisponível, reconectando...", estados de carregando/erro e anúncios de acessibilidade em pt-BR. Um relógio `useAgora` atualiza o "há X min" a cada 30 s (no servidor vale 0 para não gerar data no prerender). |
+| `coluna-kanban.tsx`, `card-lead.tsx` | Coluna (alvo permitido/proibido/neutro durante o arrasto) e cartão (nome ou telefone, valor estimado, aparelho desejado, dono IA/vendedor, tempo na etapa; o título é link para `/conversas?lead=<id>`). |
+| `use-kanban.ts` | Hook de estado: carrega `GET /leads`, assina o SSE, aplica eventos, move com **atualização otimista** e desfaz se a API recusar. |
+| `regras.ts` | Funções puras: `validarMovimento` (bloqueia mover para a mesma etapa e sair de `venda_fechada`), `moverCard`, `restaurarCard`, `substituirCard`, `aplicarEvento`, filtro por vendedor, `tempoNaEtapa`, `formatarValor`. |
+| `fixtures.ts` | Dados para testes (não é usado por código de produção). |
+
+Pontos finos:
+
+- Sequência `sequencia` descarta respostas antigas (se duas cargas se cruzam, vale a última).
+- Evento SSE para um lead que o quadro não conhece dispara recarga completa (`recarregar: true`). `DonoMudou` sem o nome do vendedor no quadro também recarrega.
+- Ao voltar de uma queda do SSE (`voltou`), recarrega a lista para reconciliar eventos perdidos.
+
+### `features/inbox` (Conversas)
+
+| Arquivo | Papel |
+|---|---|
+| `inbox-da-pagina.tsx` | Liga a inbox à URL: `?lead=<id>`; selecionar usa `router.replace`. |
+| `inbox.tsx` | Layout em 3 colunas (lista, conversa, ficha; no celular/tablet a ficha vira uma gaveta `Sheet`), seletor "Atendendo como", aviso de tempo real. |
+| `use-inbox.ts` | Hook central: lista, detalhe, vendedores, ações `assumir`, `devolver`, `resetar`, `enviar`; SSE com `aplicarEvento`; cliente e assinatura injetáveis para teste. |
+| `lista-conversas.tsx` | Lista ordenada pela atividade mais recente (`achatarConversas`). |
+| `conversa.tsx` | Cabeçalho, balões (`MessageBubble`), rodapé com situação ("IA atendendo", "Aguardando vendedor", "Você está atendendo", "Atendida por X"), botões **Assumir conversa** / **Devolver para a IA** e campo de resposta (Enter envia, Shift+Enter quebra linha). |
+| `painel-ficha.tsx` | Ficha do lead: etapa, **Resumo do handoff**, Ficha (aparelho, usado/troca, data prevista, pagamento), Pendências, Proposta e o cartão **Recomeçar do zero** (resetar). |
+| `regras.ts`, `ficha.ts`, `pendencias.ts`, `resumo-handoff.ts` | Funções puras de apresentação. `interpretarDono` entende `ia`, `vendedor:<uuid>` e `vendedor` (aguardando). `incorporarMensagem` evita duplicar a mensagem do vendedor (resposta do POST com id real + evento SSE com id `sse-<n>`, janela de 15 s). `pendencias.ts` traduz os códigos da ficha para frases. |
+| `vendedor-atual.ts` | "Atendendo como": guardado em `localStorage`; se o guardado não está mais ativo, usa o primeiro vendedor ativo. |
+| `fixtures.ts` | Só para testes. |
+
+Regras de habilitação (em `regras.ts`):
+
+- `podeAssumir(dono)`: conversa com a IA **ou** aguardando vendedor.
+- `podeResponder(dono, vendedorAtualId)`: só se o dono é exatamente o vendedor "atendendo como".
+- A resposta enviada para um lead cujo canal não envia (`enviada: false`) aparece com a nota "Salva no painel; o canal ainda não envia.".
+
+### `features/onboarding`
+
+Assistente de 9 passos (`passos.ts`): `perfil`, `vendedores`, `preco`, `pagamento`, `taxas`, `troca`, `estoque`, `whatsapp`, `teste`. O progresso vem do **checklist da API** (`GET /onboarding/checklist`): cada passo mapeia chaves do checklist (`chaves`), e `passoCompleto` devolve `true`/`false`/`null` (null = passo sem checklist: WhatsApp e Teste). Sem `?passo=` abre o primeiro pendente.
+
+| Arquivo | Papel |
+|---|---|
+| `onboarding.tsx` | Barra de progresso, navegação por passos (links `?passo=`), `ConteudoDoPasso` decide o componente do passo; recarrega o checklist a cada salvamento. |
+| `passo-perfil.tsx` | Nome da loja, WhatsApp de contato, endereço, tom de voz, "responder em áudio", grade de horários de funcionamento. |
+| `passo-preco.tsx` | Máximo de parcelas, desconto Pix/dinheiro (nenhum/percentual/valor), escada de desconto (degrau e teto) e "oportunidade única". |
+| `passo-pagamento.tsx` | Formas aceitas (Pix, débito, crédito) e chave Pix (tipo, chave, favorecido). |
+| `passo-grade.tsx` + `grades.ts` | Componente genérico de **grade editável** (`DataGrid`) dirigido por uma `DefinicaoGrade`: `GRADE_VENDEDORES`, `GRADE_TAXAS`, `GRADE_TROCA`, `GRADE_ESTOQUE`, `GRADE_MAPEAMENTO`. Cada definição traz colunas, `carregar`, `salvar`, `validarLocal` e, se houver, o tipo de planilha para importar. |
+| `colunas.ts`, `conversores.ts`, `erros.ts`, `formulario.ts` | Rótulos pt-BR, conversão linhas <-> corpo da API, tradução de caminhos de erro (`tabela_troca[3].desconto_tela` -> linha 3, coluna certa) e de erros por campo. |
+| `importar-planilha.tsx` | Importar `.xlsx`: primeiro **valida** (`modo=validar`, nada é gravado) e lista erros por célula; só com a planilha válida habilita **Aplicar importação** (`modo=aplicar`), que **substitui** o conteúdo do passo. Link "Baixar modelo" (`/modelos/<tipo>`). |
+| `importar-vendedores-erp.tsx` | Botão "Importar do ERP" (vendedores do Mercado Phone); resume criados/atualizados/desativados; novos entram com 0%. |
+| `passo-whatsapp.tsx` | Mostra a situação (conectado, conectando, desconectado), pede o QR (`POST /whatsapp/conectar`), consulta o status a cada 3 s e renova o QR a cada ~20 s até conectar. |
+
+Pontos finos:
+
+- A grade de vendedores exige soma de percentuais = 100 (`somaPercentuais` calcula em centésimos para não acumular erro de ponto flutuante) e mostra "Soma: X%" ao vivo.
+- Em `linhasParaVendedores` o front envia sempre `ativo: true`; remover uma linha da grade faz o **backend** desativar (nunca apagar) o vendedor ausente (`application/config/casos_de_uso.py:181`).
+- Ao importar do ERP, o backend nunca desativa nem funde por nome um vendedor criado à mão (sem `codigo_erp`); ver [estoque-erp.md](estoque-erp.md).
+
+### `features/simulador` (simulador e chat público)
+
+- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. Mensagem que falha fica marcada "Não enviada".
+- `api.ts`: `criarServicoWebchat` (cliente público sem cookies, `apiPublica`) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
+- `link-compartilhavel.tsx`: monta `<origem>/chat/<lojaId>` e copia para a área de transferência.
+- `sessao-storage.ts`: persistência no `sessionStorage` (ver tabela de dados).
+- Backend: [canais.md](canais.md) (webchat).
+
+### `features/desempenho`
+
+- `desempenho.tsx`: seletor de período (7, 30, 90 dias; padrão 30), intervalo mostrado, estados carregando/erro/sem dados e seis seções: **Visão geral**, **Volume**, **Resultado**, **Custo e uso**, **Qualidade**, **Demanda** (`secoes.tsx`).
+- `use-desempenho.ts`: busca `GET /metricas?de=&ate=`; ao trocar de período **mantém a resposta anterior na tela** (esmaecida, `aria-busy`) em vez de voltar ao esqueleto.
+- `periodo.ts`: calcula o intervalo no fuso `America/Sao_Paulo` (hoje inclusive).
+- `indicadores.ts`, `formatar.ts`, `mapa-horario.ts`: definições dos indicadores (rótulo, dica, formato, sentido bom/ruim da variação), formatação e mapa de calor por horário.
+- Significado dos números: [../desempenho.md](../desempenho.md); API: [painel-api.md](painel-api.md).
+
+### `features/configuracoes`
+
+- `configuracoes.tsx` empilha dois cartões: `FollowupConfig` e `ErpConfig`.
+- `followup-config.tsx` + `followup.ts`: ligar/desligar; horas parado até o primeiro follow-up em cada etapa da IA (novo contato, interesse identificado, interesse qualificado; vazio = não faz naquela etapa); máximo de tentativas (1 a 5); intervalo entre tentativas; horário comercial (início/fim, fuso de Brasília); parar após N dias parado. Validação local antes de salvar. Backend: [atendimento-handoff.md](atendimento-handoff.md).
+- `erp-config.tsx` + `erp.ts`: unidade do ERP (`system_unit_id`), filtro da loja, intervalo de sincronização (5 a 1440 min), "Sincronização ativa", "Exportar handoff para o ERP", botões **Testar conexão** e **Sincronizar agora** (só depois de salvar) e o bloco "Última sincronização" (status, data, contagens, erro). A chave de acesso do ERP **nunca** aparece no front (fica no servidor). Backend: [estoque-erp.md](estoque-erp.md).
+
+### `features/shell`
+
+Só `placeholder-page.tsx` ("Em construção"). **Não é usado por nenhuma página** (ver dívidas).
+
+## `components/ui` (design system)
+
+Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens CSS. As regras (leia [../../DESIGN.md](../../DESIGN.md), sobretudo §2 Tokens, §3 Regras de uso e §9 Componentes base):
+
+1. **Nunca** valor hardcoded: nada de `#hex`, `rgb()/hsl()`, `bg-[#...]`, paleta crua (`bg-blue-500`) nem `text-white/black`. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra se achar.
+2. Componente reutilizável novo vai para `components/ui`, não para a feature. Adicionar do shadcn: `cd frontend && npx shadcn@latest add <componente>`.
+3. Cor comunica estado: `stage-*` (etapas), `success`, `warning`, `danger`.
+4. Tema escuro é a classe `dark` no `<html>` (tokens definidos em `tokens.css:73`); nenhum componente ramifica por tema.
+
+### Tokens
+
+`src/styles/tokens.css` define, em `:root` (e `.dark`): superfícies e texto (`--background`, `--foreground`, `--card`, `--muted`, `--accent`...), marca (`--primary`), bordas e foco (`--border`, `--input`, `--ring`), estados (`--success`, `--warning`, `--danger`, `--destructive`), etapas (`--stage-novo-contato`, `--stage-interesse-identificado`, `--stage-interesse-qualificado`, `--stage-com-vendedor`, `--stage-venda-fechada`), barra lateral (`--sidebar*`), gráficos (`--chart-1..5`), além de `--radius`, `--space-unit` (0,25rem), `--font-size-base` (0,875rem) e `--sidebar-width` (15rem). `src/app/globals.css` liga as variáveis às classes Tailwind (`@theme inline`).
+
+### Componentes
+
+| Componente | Uso |
+|---|---|
+| `button`, `input`, `textarea`, `checkbox`, `select`, `seletor-campo`, `campo`, `campo-senha` | Formulários. `Campo` entrega o `id` e os `aria-*` ao controle por *render prop* e mostra rótulo, dica e erro. |
+| `card`, `table`, `tabs`, `dialog`, `sheet`, `avatar`, `skeleton`, `empty-state`, `page-header` | Estrutura e feedback de carregamento/vazio. |
+| `badge` (inclui `DonoBadge`, `EtapaBadge`) | Estado, dono (IA/vendedor) e etapa do kanban. |
+| `data-grid` | Grade editável (linhas e colunas tipadas, erros por célula, filtro e paginação opcionais) usada nas planilhas do onboarding. |
+| `message-bubble` | Balão de mensagem (texto, imagem ou áudio, com horário, lado e transcrição). |
+| `toast` | `Toaster` (sonner, montado uma vez no layout) e `useToast()` (`sucesso`, `erro`). |
+| `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token). |
+
+A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`).
+
+## `components/layout`
+
+- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide.
+- `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Nas **rotas públicas** (`/login`, `/chat`, `/chat/...`) renderiza só o conteúdo, sem barra; nas demais, barra lateral presa à altura da tela (`sticky top-0 h-screen`), nome da loja, navegação (`aria-current="page"` na rota ativa, inclusive subrotas) e rodapé com **Trocar senha** e **Sair**.
+
+## `lib/api` (cliente gerado do OpenAPI)
+
+- `cliente.ts`: `criarCliente()` usa `openapi-fetch` tipado por `paths` (de `schema.d.ts`), com `credentials: "include"` (envia o cookie de sessão). Um *middleware* de resposta avisa o handler registrado em qualquer **401/403** (exceto no próprio `/auth/login`). `criarClientePublico()` é o cliente sem cookie nem tratamento de sessão (chat público). Instâncias prontas: `api` e `apiPublica`. `URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"`.
+- `registrarAoNaoAutorizado(fn)` / `notificarNaoAutorizado()`: um único handler global (o `SessaoProvider` registra o seu).
+- `eventos.ts`: `assinarEventosLoja(lojaId, onEvento, { onErro })` abre `EventSource(<URL_API>/lojas/<id>/eventos, { withCredentials: true })`, valida o campo `evento` contra a lista conhecida (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; heartbeat e lixo são ignorados) e devolve a função que fecha a conexão.
+- `openapi.json` e `schema.d.ts` ficam **versionados**.
+
+### Como regenerar o cliente
+
+```bash
+cd backend && uv run python scripts/exportar_openapi.py     # escreve frontend/src/lib/api/openapi.json
+cd ../frontend && npm run gerar:api                          # openapi-typescript -> src/lib/api/schema.d.ts
+```
+
+(Atalho: `npm run exportar:openapi` roda o primeiro passo a partir do `frontend/`.) O teste `backend/tests/unit/test_openapi.py` quebra se o `openapi.json` ficar defasado em relação à API. Mudou um schema ou rota no backend? Regenere, rode `npm run typecheck` e corrija os usos.
+
+## `lib/sessao` (login, cookie e guarda de rota)
+
+A autenticação é por **cookie de sessão** definido pelo backend; o front nunca guarda token. `SessaoProvider` (`sessao.tsx`) é o guarda de rota **do lado do cliente**:
+
+```mermaid
+stateDiagram-v2
+  [*] --> carregando: rota do painel
+  carregando --> ok: GET /auth/eu 200
+  carregando --> anonima: 401 ou 403 (vai para /login?volta=rota)
+  carregando --> falha: erro de rede ou 5xx
+  falha --> carregando: botao Tentar de novo
+  ok --> anonima: qualquer 401/403 depois (notificarNaoAutorizado)
+  ok --> anonima: Sair (POST /auth/logout, vai para /login)
+  anonima --> carregando: depois de passar por rota publica
+  ok --> ok: senha provisoria redireciona para /conta/senha
+```
+
+- **Rotas públicas** (`ehRotaPublica` em `volta.ts`): `/login`, `/chat` e `/chat/...`. Não chamam `/auth/eu` nem redirecionam.
+- **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
+- `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
+- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `definirIdentidade` e `sair`. Fora do provider, lança erro.
+- Tela "Carregando" (esqueleto) enquanto a sessão carrega; "Não foi possível carregar a sessão" com botão para tentar de novo.
+
+## SSE no cliente (tempo real)
+
+Dois fluxos de eventos, ambos via `EventSource` (que reconecta sozinho):
+
+| Fluxo | Quem assina | Endpoint | Eventos |
+|---|---|---|---|
+| Painel da loja | `useKanban`, `useInbox` (via `assinarEventosLoja`) | `/lojas/{loja_id}/eventos` (com cookie) | `EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido` |
+| Chat web do cliente | `ChatWeb` (via `assinarSessao`) | `/webchat/{loja_id}/sessoes/{sessao}/stream` (sem cookie) | mensagens da IA/vendedor (`tipo` texto, audio, imagem) |
+
+Padrão de uso (kanban e inbox): carga inicial por GET + assinatura; ao receber evento, atualiza o estado local; em erro marca "Tempo real indisponível, reconectando..." e, **no primeiro evento depois da queda**, recarrega a lista para reconciliar o que foi perdido. Cada tela abre a sua própria conexão e fecha no *cleanup* do `useEffect`.
+
+## Fluxos principais
+
+### Fluxo de dados (página -> hook/feature -> API -> SSE)
+
+```mermaid
+graph LR
+  P["Pagina (app/*/page.tsx)"] --> S["useSessao (lojaId)"]
+  P --> F["Feature (kanban, inbox, ...)"]
+  F --> H["Hook (useKanban, useInbox, useDesempenho)"]
+  H -->|"GET/POST/PUT (openapi-fetch)"| API["API FastAPI (/lojas/...)"]
+  API -->|"JSON tipado"| H
+  H -->|"EventSource"| SSE["SSE /lojas/id/eventos"]
+  SSE -->|"EventoPainel"| H
+  H --> R["regras.ts (funcoes puras)"]
+  H --> UI["components/ui (tokens)"]
+```
+
+### Mover um lead no kanban (otimista)
+
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant K as KanbanBoard
+  participant H as useKanban
+  participant A as API
+  U->>K: arrasta o card para outra coluna
+  K->>H: mover(leadId, destino)
+  H->>H: validarMovimento (mesma etapa? venda fechada?)
+  H->>H: moverCard otimista (topo da coluna destino)
+  H->>A: POST /leads/{id}/etapa
+  alt API aceita
+    A-->>H: card atualizado
+    H->>H: substituirCard
+  else API recusa ou falha
+    A-->>H: erro
+    H->>H: restaurarCard (volta a posicao)
+    H->>U: toast de erro
+  end
+```
+
+### Assumir, responder e devolver uma conversa
+
+```mermaid
+sequenceDiagram
+  participant V as Vendedor
+  participant I as Inbox (useInbox)
+  participant A as API
+  participant S as SSE
+  V->>I: Assumir conversa (como vendedor X)
+  I->>A: POST /leads/{id}/assumir {vendedor_id}
+  A-->>I: card (dono = vendedor:X)
+  A-->>S: DonoMudou
+  S-->>I: evento (recarrega detalhe e resumo)
+  V->>I: escreve e envia
+  I->>A: POST /leads/{id}/mensagens {texto}
+  A-->>I: {mensagem, enviada}
+  S-->>I: MensagemNova (id sse-N, fundida por incorporarMensagem)
+  V->>I: Devolver para a IA
+  I->>A: POST /leads/{id}/devolver
+```
+
+### Importar planilha (onboarding)
+
+```mermaid
+sequenceDiagram
+  participant U as Usuario
+  participant P as ImportarPlanilha
+  participant A as API
+  U->>P: escolhe o .xlsx
+  P->>A: POST /importar/{tipo}?modo=validar
+  alt planilha invalida
+    A-->>P: erros por celula
+    P->>U: lista de erros (nada foi gravado)
+  else valida
+    A-->>P: resumo
+    U->>P: Aplicar importacao
+    P->>A: POST /importar/{tipo}?modo=aplicar
+    A-->>P: ok (substitui o conteudo do passo)
+    P->>U: toast e recarrega a grade e o checklist
+  end
+```
+
+## Integração com outros módulos
+
+```mermaid
+graph TD
+  FE["frontend (Next.js)"]
+  FE -->|"HTTP + cookie"| PAI["painel-api (leads, eventos, metricas)"]
+  FE -->|"HTTP + cookie"| CFG["config-loja (config/*, onboarding)"]
+  FE -->|"HTTP + cookie"| AUTH["auth (/auth/*)"]
+  FE -->|"HTTP + cookie"| ERP["estoque-erp (importar, erp)"]
+  FE -->|"HTTP + cookie"| ATD["atendimento-handoff (followup)"]
+  FE -->|"HTTP + SSE sem cookie"| CAN["canais (webchat)"]
+  FE -.->|"OpenAPI gerado"| NUC["nucleo-backend (app/main.py, openapi)"]
+```
+
+O contrato é o OpenAPI: quem muda uma rota no backend regenera `openapi.json` e `schema.d.ts`. Ver [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [auth.md](auth.md), [estoque-erp.md](estoque-erp.md), [atendimento-handoff.md](atendimento-handoff.md), [canais.md](canais.md) e [nucleo-backend.md](nucleo-backend.md).
+
+## Configuração
+
+### Variáveis de ambiente
+
+| Variável | Onde é lida | Efeito |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `frontend/src/lib/api/cliente.ts:6` | Base da API. **Embutida no JavaScript no momento do `next build`** (prefixo `NEXT_PUBLIC_`): mudar depois do build não tem efeito. Padrão de desenvolvimento: `http://localhost:8000` (em `.env.example` na raiz do repositório). Em produção o deploy define `NEXT_PUBLIC_API_URL=/api` (`infra/prod/deploy.ps1:94`), para falar com a API pelo mesmo domínio. |
+
+Não há outras `NEXT_PUBLIC_*`. Não existe `frontend/.env` versionado.
+
+### Comandos
+
+| O quê | Comando |
+|---|---|
+| Instalar dependências | `cd frontend && npm ci` |
+| Subir o painel | `cd frontend && npm run dev` (http://localhost:3000). Exige login e `CORS_ORIGINS` do backend contendo a origem do painel. |
+| Testes | `cd frontend && npm test -- --run` (Node 24; no Node 20 o Vitest quebra) |
+| Lint, tipos, build | `cd frontend && npm run lint && npm run typecheck && npm run build` |
+| Adicionar componente shadcn | `cd frontend && npx shadcn@latest add <componente>` |
+
+Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows). Detalhes em [../deploy-vps.md](../deploy-vps.md) e [infra.md](infra.md).
+
+## Testes
+
+- **Vitest + Testing Library** (`jsdom`), 52 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
+- Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
+- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`).
+- Nenhum teste chama API paga; o front não fala com LLM, STT ou TTS.
+- Os arquivos `fixtures.ts` de `kanban`, `inbox` e `desempenho` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
+
+## Pegadinhas e dívidas técnicas
+
+1. **Guarda de rota só no cliente.** Não há `middleware.ts`: o servidor entrega o HTML do painel e só depois o navegador chama `GET /auth/eu`; a proteção real dos dados está no backend (rotas com `loja_autorizada`). A tela mostra um esqueleto "Carregando" até a sessão chegar.
+2. **`NEXT_PUBLIC_API_URL` é fixada no build.** Trocar a URL exige novo build; esquecer de definir cai no padrão `http://localhost:8000`, que não funciona em produção.
+3. **`PlaceholderPage` é código morto** (`features/shell/placeholder-page.tsx`): ninguém o importa.
+4. **Comentário defasado**: `features/inbox/vendedor-atual.ts` diz "sem login até o M7", mas o login existe. O seletor "Atendendo como" continua por decisão (registrada no `context.md`): como qualquer usuário logado pode escolher qualquer vendedor ativo, ele **não** é controle de acesso.
+5. **`Etapa` duplicada**: `lib/etapas.ts` redeclara as etapas (espelho de `backend/app/domain/kanban.py`) e `lib/api` exporta `Etapa` do OpenAPI. Se o backend ganhar etapa nova, é preciso atualizar os dois (o typecheck só pega parte).
+6. **Tema escuro incompleto**: os tokens têm `.dark`, mas o `Toaster` fixa `theme="light"` e não existe alternador de tema na interface.
+7. **`ativo: true` fixo** em `linhasParaVendedores`: o front não consegue desativar um vendedor sem removê-lo da grade (o backend desativa os ausentes). Importar do ERP também recarrega a lista e descarta edições não salvas (o aviso "salve antes" está na tela).
+8. **Importação de planilha** monta o `FormData` à mão com `bodySerializer` e um `body: { arquivo: "" }` de fachada, porque o tipo gerado para `UploadFile` é `string` (`importar-planilha.tsx`, `simulador/api.ts`). Se o gerador mudar o tipo, esse truque precisa ser revisto.
+9. **Cada tela abre sua própria conexão SSE.** Hoje só uma tela de painel fica aberta por vez, então não há conexões duplicadas; se um dia kanban e inbox aparecerem juntos, serão duas conexões.
+10. **`id` provisório `sse-<n>` nas mensagens**: o evento SSE não traz o id da mensagem, então a conversa usa um id local até recarregar; a fusão com a resposta do POST é por texto e janela de 15 s (`incorporarMensagem`). Dois envios idênticos do vendedor em menos de 15 s podem ser fundidos.
+11. **Next.js 16 com Cache Components**: por isso `Suspense` ao redor de `usePathname`/`useSearchParams`; remover um `Suspense` pode quebrar o `next build`. Consulte `node_modules/next/dist/docs/` antes de mexer em convenções (`frontend/AGENTS.md`).
+
+## Specs relacionadas
+
+(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)

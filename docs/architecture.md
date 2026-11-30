@@ -1,0 +1,710 @@
+# Arquitetura do sistema
+
+> Documento geral (não é de um módulo). Visão de cima do "Agente de Atendimento Mobile": o que o sistema faz, de que é feito, como as peças se falam e por onde uma mensagem de cliente passa.
+> Código: raiz do repositório (`backend/`, `frontend/`, `services/erp-mock/`, `infra/`, `.github/`).
+> Índice geral da documentação: [index.md](index.md). Detalhes de cada peça: [docs/apps/](apps/). Tabelas do banco: [database.md](database.md). Uso do painel no dia a dia: [painel.md](painel.md).
+
+---
+
+## 1. Visão geral (para quem não é técnico)
+
+**O que é.** Uma plataforma de atendimento por mensagem para lojas de celulares. Quando um cliente escreve para a loja (no WhatsApp, no chat do site ou, no futuro, no Instagram), quem responde primeiro é uma **inteligência artificial** que conversa em português, entende o que o cliente quer (qual aparelho, se tem um celular usado para dar na troca, como quer pagar), consulta o estoque da loja, calcula o preço, as parcelas e o valor da troca, e conduz a conversa até um acordo. Quando o cliente precisa de gente (ou quando o acordo está fechado), a conversa passa para um **vendedor**, que recebe um resumo pronto no WhatsApp e continua do ponto em que a IA parou.
+
+**Quem usa.**
+
+| Quem | Como usa |
+|---|---|
+| **Cliente final** | Conversa com a loja pelo WhatsApp ou pelo chat web. Não sabe (ou não precisa saber) que quem responde é uma IA. |
+| **Dono / gerente da loja** | Entra no **painel web** com e-mail e senha. Configura a loja (tom de voz, vendedores e percentuais, regras de preço, taxas da maquininha, tabela de troca, estoque, formas de pagamento), acompanha o **kanban** de leads e o **desempenho** da IA. |
+| **Vendedor** | Recebe o aviso no WhatsApp quando um lead é passado a ele, abre o link do painel, **assume** a conversa e atende no **inbox** do painel (ou direto no celular da loja); pode **devolver** o lead à IA. |
+| **Time técnico** | Sobe a infraestrutura, faz deploy, roda testes e avaliações. |
+
+**Analogia.** Pense numa loja física com uma **recepcionista muito treinada** e uma **calculadora que nunca erra**:
+
+- a recepcionista (a IA) conversa, sorri, faz as perguntas certas e anota tudo numa **ficha** do cliente;
+- quem **decide** preço, troca, parcela, desconto e em que "coluna" do quadro de vendas o cliente está **não é a recepcionista**: é a calculadora (o código do sistema, com testes). A recepcionista só pode pedir o resultado e repeti-lo;
+- se o cliente fala com o vendedor direto, ou o vendedor assume a conversa pelo painel, a recepcionista **se cala** até receber a conversa de volta;
+- o **painel** é o quadro de avisos da loja: mostra, em tempo real, quem está esperando, em que etapa está cada venda e o que foi dito.
+
+Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o LLM conversa**. Tudo o que envolve dinheiro, troca, parcelas, desconto, trava de qualificação ("só falo de preço depois de saber X, Y e Z") e etapa do kanban é função do domínio, com testes. O modelo de linguagem nunca calcula nem decide nada disso.
+
+**O que existe hoje (resumo do que o sistema faz):**
+
+- Atendimento pelo **WhatsApp** (via Evolution API) e pelo **chat web** público (`/chat/<loja>`); o canal Instagram tem adaptador pronto, mas **não está ligado** (seção 7 e 13).
+- Entende **áudio** (transcreve) e **imagens** (lê o estado do aparelho do cliente) e pode responder em **voz**.
+- **Estoque** vindo do banco da loja (importado por planilha) ou sincronizado do ERP **Mercado Phone**.
+- **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
+- **Follow-up automático** para leads parados.
+- **Painel** com kanban, inbox, onboarding, simulador de cliente, configurações e desempenho.
+- **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
+
+---
+
+## 2. Stack tecnológico
+
+Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "versão" mostra o declarado e, entre parênteses, o resolvido em `backend/uv.lock` (o que de fato roda). No frontend, as versões vêm de `frontend/package.json`.
+
+| Camada | Tecnologia | Versão | Por quê |
+|---|---|---|---|
+| Linguagem do backend | Python | 3.12 (`backend/.python-version`; `requires-python >=3.12`) | Ecossistema de IA; async nativo. O 3.12 está fixado porque o CI já usou 3.14 e o OpenAPI gerado mudava (context.md §10, 2026-11-20). |
+| Gerenciador de pacotes | uv | (não fixado; CI usa `astral-sh/setup-uv@v6`) | Instalação rápida e reprodutível (`uv.lock`, `uv sync --frozen` no CI). |
+| API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
+| Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
+| Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 9 migrations em `backend/migrations/versions/`. |
+| Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
+| Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
+| LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
+| Áudio (STT/TTS) | OpenAI (`gpt-4o-mini-transcribe`, `gpt-4o-mini-tts`) via `httpx` | `httpx>=0.28.1` (0.28.1) | Bom em pt-BR e barato; sem SDK extra. Chave opcional: sem ela o agente pede texto e responde em texto. |
+| WhatsApp | Evolution API (Docker) | imagem `evoapicloud/evolution-api:v2.3.7` (`EVOLUTION_IMAGE`) | Grátis, conexão por QR, `fromMe` para pausar a IA. Risco: API não oficial (ver [whatsapp-oficial.md](whatsapp-oficial.md)). |
+| ERP | Mercado Phone via MCP (JSON-RPC sobre HTTP) | cliente próprio (`httpx`) | ERP real do lojista; o backend fala direto, com allowlist de ferramentas. |
+| Senhas / planilhas | argon2-cffi, openpyxl, python-multipart | `>=25.1.0` / `>=3.1.5` / `>=0.0.34` | Hash argon2id; importar/gerar `.xlsx`; upload de arquivos. |
+| Qualidade (backend) | pytest, pytest-asyncio, hypothesis, respx, ruff, mypy (strict), import-linter | pytest 9.2.0, ruff 0.17.6, mypy 2.4.1, import-linter 2.17 | TDD, tipos estritos e verificação automática das camadas. |
+| Painel (frontend) | Next.js (App Router) + React + TypeScript | Next `16.4.6`, React `19.3.0`, TypeScript `^5` | Produtividade e SSR/rotas; Node 24 no CI. |
+| Estilo / design system | Tailwind CSS 4 + shadcn/ui (base-nova) + `@base-ui/react` + `class-variance-authority` + `lucide-react` | Tailwind `4.3.3` | Tokens em CSS variables; componentes em `frontend/src/components/ui`. Fonte da verdade visual: [DESIGN.md](../DESIGN.md). |
+| Dados no painel | `openapi-fetch` + `openapi-typescript` | `^0.17.0` / `^7.13.0` | Cliente tipado gerado do OpenAPI do backend (contrato único). |
+| Gráficos / arrastar | recharts, @dnd-kit/core, sonner | `^3.8.0` / `^6.3.1` / `^2.0.8` | Painel de desempenho, kanban com arrastar-e-soltar, avisos (toast). |
+| Testes (frontend) | Vitest + Testing Library + jsdom | vitest `^5.1.1` | Testes por comportamento. |
+| ERP simulado | FastAPI separado (`services/erp-mock`) | fastapi `>=0.165.0`, uvicorn `>=0.30` | ERP de brinquedo (auth, paginação, nomes sujos, latência e falhas) para testar sem o ERP real. |
+| Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (Docker roda dentro do WSL no Windows). |
+| Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution) | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
+| Carga | k6 | (imagem `grafana/k6`) | Teste de carga sem custo (LLM simulado). |
+| CI | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | Jobs: backend, frontend, erp-mock, infra. |
+
+Observação: o context.md §5 cita TanStack Query, mas o painel **não** o usa (decisão de 2026-11-20: hooks por feature com o cliente tipado). Não há `@tanstack/*` no `package.json`.
+
+---
+
+## 3. Estrutura de pastas
+
+```text
+PS Power/                      raiz do repositório (aninhado em outro repo git: ver CLAUDE.md §2.2)
+├── CLAUDE.md                  regras inegociáveis, fluxo de milestone, comandos, convenções
+├── context.md                 fonte da verdade do plano, regras de negócio, decisões e status
+├── DESIGN.md                  fonte da verdade visual do painel
+├── README.md                  apresentação do projeto
+├── .env.example               modelo de variáveis de ambiente (o .env real nunca é commitado)
+├── backend/                   API + worker + domínio (Python)
+├── frontend/                  painel web e chat do cliente (Next.js)
+├── services/erp-mock/         ERP simulado (FastAPI independente, com seu próprio pyproject/uv.lock)
+├── infra/                     docker-compose, dev.sh, smoke.sh, k6/, prod/ (Caddy, systemd, deploy)
+├── docs/                      documentação (esta; guias temáticos; specs/ das tasks)
+└── .github/workflows/ci.yml   pipeline de CI
+```
+
+### 3.1 Raiz e módulos fora do `backend/app`
+
+| Pasta | Papel | Doc |
+|---|---|---|
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 9 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
+| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
+| `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
+| `services/erp-mock/` | ERP simulado; contrato HTTP no seu `README.md`. | [apps/erp-mock.md](apps/erp-mock.md) |
+| `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `deploy.ps1`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
+| `docs/` | Esta documentação, guias temáticos ([audio](audio.md), [black-friday](black-friday.md), [custos](custos.md), [deploy-vps](deploy-vps.md), [desempenho](desempenho.md), [instagram](instagram.md), [mercadophone](mercadophone.md), [roteiro-demo](roteiro-demo.md), [whatsapp-oficial](whatsapp-oficial.md)), `specs/` e `modelos/`. | [index.md](index.md) |
+
+### 3.2 `backend/app` por camada
+
+```text
+backend/app/
+├── main.py                       cria o FastAPI, CORS, handlers de erro, OpenAPI e inclui os routers
+├── domain/                       REGRAS PURAS (sem IO, sem importar o resto do projeto)
+├── application/                  CASOS DE USO + PORTAS (Protocol); só importa domain
+│   ├── agente/                   orquestrador da conversa, ferramentas do LLM, prompt, estado, ficha
+│   ├── auth/                     login, sessão, troca de senha (casos de uso e portas)
+│   ├── config/                   casos de uso da configuração da loja (perfil, preço, taxas, troca, estoque, vendedores, ERP)
+│   ├── importacao/               importação/validação de planilhas
+│   └── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
+├── adapters/
+│   ├── inbound/                  entradas: HTTP (FastAPI), webhooks
+│   │   ├── http/                 routers e schemas de cada área + SSE, erros, OpenAPI
+│   │   ├── evolution/            normaliza o payload do webhook da Evolution
+│   │   ├── instagram/            normaliza o webhook da Meta e verifica assinatura (NÃO ligado a rota)
+│   │   └── health.py             GET /health
+│   └── outbound/                 saídas: tudo que fala com o mundo
+│       ├── db/                   repositórios SQLAlchemy, models, sessão
+│       ├── llm/                  Anthropic, OpenAI, FakeLLM, LLM simulado (carga)
+│       ├── canal/                webchat, Evolution (WhatsApp), Instagram (pronto, não ligado), registro de ecos
+│       ├── audio/                STT/TTS OpenAI e fakes
+│       ├── estoque/              estoque do banco, planilha, memória, ERP simulado
+│       ├── mercadophone/         cliente MCP, fonte de estoque, pedido, conferência, vendedores
+│       ├── planilhas/            leitura/geração de xlsx
+│       ├── midia/                armazenamento em disco
+│       ├── auth/                 hasher argon2, sessões e limite de login no Redis, usuários
+│       └── barramento/           pub/sub (Redis e memória) e publicador do painel
+└── infra/                        COMPOSIÇÃO e configuração (pode importar tudo)
+    ├── settings.py               variáveis de ambiente
+    ├── composicao.py             monta os casos de uso reais (SQL + LLM + canais)
+    ├── dependencias.py           injeção do FastAPI (sessão, autenticação, casos de uso)
+    ├── fila.py                   agendador arq, trava Redis, contador de descartes
+    ├── worker.py                 WorkerSettings do arq (job e crons)
+    ├── llm.py                    fábrica do LLMPort a partir das settings
+    ├── mercadophone.py           fábrica do cliente do ERP (desligado sem chave)
+    ├── relogio.py                relógios reais
+    ├── seed.py + seed_data/      loja demo
+    └── ...
+```
+
+Detalhe por módulo: [domínio](apps/dominio.md), [agente](apps/agente.md), [canais](apps/canais.md), [atendimento e handoff](apps/atendimento-handoff.md), [estoque e ERP](apps/estoque-erp.md), [configuração da loja](apps/config-loja.md), [autenticação](apps/auth.md), [API do painel](apps/painel-api.md), [núcleo do backend](apps/nucleo-backend.md).
+
+---
+
+## 4. Camadas e regra de dependência
+
+A arquitetura é **Clean Architecture / Ports & Adapters**. A ideia em linguagem simples: as **regras do negócio** ficam no centro e não sabem nada do mundo externo (banco, internet, framework). O mundo externo se "pluga" no centro por **tomadas padronizadas** (as portas, em Python `typing.Protocol`).
+
+```mermaid
+graph LR
+    subgraph Fora["Mundo externo"]
+        HTTP["HTTP / webhooks"]
+        DB[("Postgres")]
+        RD[("Redis")]
+        LLMX["LLM Anthropic ou OpenAI"]
+        EVO["Evolution API"]
+        ERPX["ERP Mercado Phone"]
+    end
+    subgraph AI["adapters e infra"]
+        IN["adapters/inbound"]
+        OUT["adapters/outbound"]
+        INFRA["infra: composicao, dependencias, worker"]
+    end
+    APP["application: casos de uso + portas"]
+    DOM["domain: regras puras"]
+    HTTP --> IN --> APP
+    APP --> DOM
+    OUT -. "implementa as portas" .-> APP
+    OUT --> DB
+    OUT --> RD
+    OUT --> LLMX
+    OUT --> EVO
+    OUT --> ERPX
+    INFRA -- "monta e injeta" --> IN
+    INFRA -- "monta e injeta" --> OUT
+    INFRA --> APP
+```
+
+### Regra de dependência
+
+| Camada | Pode importar | Não pode importar | Faz IO? |
+|---|---|---|---|
+| `app.domain` | só a biblioteca padrão | `application`, `adapters`, `infra` | Não |
+| `app.application` | `domain` | `adapters`, `infra`; e bibliotecas de infraestrutura | Não (só define portas) |
+| `app.adapters` | `application`, `domain` (implementa as portas) | (sem restrição formal entre si) | Sim |
+| `app.infra` | tudo (é a "raiz de composição") | (sem restrição) | Sim |
+
+### Contratos do import-linter
+
+Declarados em `backend/pyproject.toml` (`[tool.importlinter]`, `root_package = "app"`, `include_external_packages = true`) e executados por `uv run lint-imports` no CI (job Backend). Se um contrato for violado, o build quebra.
+
+| # | Nome do contrato | Tipo | Origem | Proibido importar |
+|---|---|---|---|---|
+| 1 | domain nao importa application, adapters nem infra | forbidden | `app.domain` | `app.application`, `app.adapters`, `app.infra` |
+| 2 | application nao importa adapters nem infra | forbidden | `app.application` | `app.adapters`, `app.infra` |
+| 3 | domain e application nao importam bibliotecas de infraestrutura | forbidden | `app.domain`, `app.application` | `openpyxl`, `sqlalchemy`, `httpx`, `fastapi`, `anthropic`, `redis`, `arq`, `argon2` |
+
+Lacunas conhecidas (ver seção 13): o linter **não** proíbe `adapters` de importar `infra` nem `inbound` de importar `outbound`. De fato, os routers em `adapters/inbound/http/*.py` importam `app.infra.dependencias` e `app.infra.settings` (injeção do FastAPI), e `infra/dependencias.py` importa dezenas de adaptadores. É uma dependência circular de camadas "externas" aceita pelo projeto; o contrato só protege o miolo.
+
+### Composição (`backend/app/infra/composicao.py`)
+
+É o único lugar onde as peças concretas se encontram. Cada função `montar_*` recebe uma sessão do banco e devolve um caso de uso pronto; cada `criar_*` cria o que tem ciclo de vida de processo (LLM, canais, gateway). A API e o worker usam as mesmas funções.
+
+| Função | Monta |
+|---|---|
+| `montar_processar_conversa` / `criar_processador` | O `ProcessarConversa` real: repositórios SQL, `LLMPort`, `CatalogoFerramentas`, canais (`webchat` + `whatsapp`), estoque, handoff, STT/TTS, descartes no Redis. `criar_processador` devolve `processar(conversa_id)` com **uma sessão nova por job**. |
+| `montar_estoque_do_agente` | Cadeia do estoque: `EstoqueConferidoAoVivo` (por fora) → `EstoqueResiliente` (cache de 60 s) → `PlanilhaAdapter(FonteEstoqueLocalSql)` (banco). |
+| `montar_casos_config` | `CasosDeUsoConfig` (perfil, preço, taxas, troca, estoque, mapeamento SKU, vendedores) sobre uma sessão. |
+| `montar_casos_handoff`, `montar_gancho_handoff`, `criar_gancho_handoff`, `montar_aviso_handoff`, `montar_exportar_handoff_erp` | Handoff, aviso ao vendedor (sessão própria) e exportação ao ERP; nessa ordem, em `GanchosHandoff`. |
+| `montar_casos_painel` | Casos de uso do kanban/inbox com `WebChatAdapter` (+ WhatsApp quando passado). |
+| `criar_agendador`, `PREFIXO_FILA` | `AgendadorArq` (API e worker usam o mesmo prefixo de chaves e a mesma janela). |
+| `criar_gateway_whatsapp`, `criar_canal_whatsapp`, `_criar_canais` | Cliente da Evolution e canais. |
+| `criar_transcritor`, `criar_resposta_em_audio` | STT (sempre) e TTS (só se houver `OPENAI_API_KEY`). |
+| `montar_enviar_followups`, `criar_followups` | Rodada do follow-up automático (usada pelo cron). |
+| `montar_sincronizar_estoque_erp`, `criar_sincronizador_erp` | Sincronização do estoque do ERP (usada pelo cron). |
+| `criar_pedido_erp`, `cliente_erp_ou_none` | Pedido/cliente do Mercado Phone, ou versão "desligada" sem chave. |
+| `hoje_brasil` | Data de hoje em UTC-3 (sem depender de tzdata). |
+
+---
+
+## 5. Mapa dos módulos
+
+```mermaid
+graph TD
+    subgraph Clientes["Quem fala com o sistema"]
+        CLI["Cliente final"]
+        VEN["Vendedor"]
+        DONO["Dono da loja"]
+    end
+
+    subgraph Front["Frontend (Next.js)"]
+        FE["Painel e chat web<br/>docs/apps/frontend.md"]
+    end
+
+    subgraph Back["Backend (Python)"]
+        CAN["Canais<br/>docs/apps/canais.md"]
+        AUTH["Autenticação<br/>docs/apps/auth.md"]
+        PAI["API do painel e métricas<br/>docs/apps/painel-api.md"]
+        CFG["Configuração da loja<br/>docs/apps/config-loja.md"]
+        AGE["Agente (IA)<br/>docs/apps/agente.md"]
+        ATD["Atendimento e handoff<br/>docs/apps/atendimento-handoff.md"]
+        EST["Estoque e ERP<br/>docs/apps/estoque-erp.md"]
+        DOM["Domínio (regras puras)<br/>docs/apps/dominio.md"]
+        NUC["Núcleo: main, infra, banco, worker<br/>docs/apps/nucleo-backend.md"]
+    end
+
+    subgraph Ext["Serviços e infraestrutura"]
+        INF["Infra local e produção<br/>docs/apps/infra.md"]
+        MOCK["ERP simulado<br/>docs/apps/erp-mock.md"]
+        DBX[("Postgres")]
+        RDX[("Redis")]
+    end
+
+    CLI --> CAN
+    VEN --> FE
+    DONO --> FE
+    FE --> AUTH
+    FE --> PAI
+    FE --> CFG
+    CAN --> NUC
+    AGE --> DOM
+    AGE --> EST
+    AGE --> ATD
+    AGE --> CAN
+    ATD --> CAN
+    PAI --> ATD
+    CFG --> EST
+    EST --> MOCK
+    NUC --> DBX
+    NUC --> RDX
+    INF --> NUC
+```
+
+Links diretos para cada documento de módulo:
+
+| Módulo | Documento | Escopo (resumo) |
+|---|---|---|
+| Domínio | [apps/dominio.md](apps/dominio.md) | `backend/app/domain/`: dinheiro, troca, pagamento, desconto, ficha, kanban, distribuição, follow-up, métricas |
+| Agente | [apps/agente.md](apps/agente.md) | `application/agente/`, `application/llm.py`, adaptadores de LLM, `evals/`, scripts de conversa e custos |
+| Canais | [apps/canais.md](apps/canais.md) | Webchat, WhatsApp (Evolution), Instagram, mídia e áudio |
+| Atendimento e handoff | [apps/atendimento-handoff.md](apps/atendimento-handoff.md) | Handoff, distribuição de leads, aviso ao vendedor, follow-up, agendamento |
+| Estoque e ERP | [apps/estoque-erp.md](apps/estoque-erp.md) | Estoque, sincronização e conferência no Mercado Phone, importação de planilhas |
+| Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
+| Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, scripts de conta |
+| API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
+| Núcleo do backend | [apps/nucleo-backend.md](apps/nucleo-backend.md) | `main.py`, `infra/`, repositórios SQL, migrations, health |
+| Frontend | [apps/frontend.md](apps/frontend.md) | Next.js, features, design system |
+| Infra | [apps/infra.md](apps/infra.md) | Compose, dev.sh, k6, produção, CI |
+| ERP simulado | [apps/erp-mock.md](apps/erp-mock.md) | `services/erp-mock/` |
+
+---
+
+## 6. Dependência entre módulos: quem chama quem
+
+### 6.1 Diagrama
+
+```mermaid
+graph LR
+    FE["frontend"] -->|"HTTP + cookie de sessão; SSE"| PAI["painel-api"]
+    FE -->|"HTTP"| AUTH["auth"]
+    FE -->|"HTTP"| CFG["config-loja"]
+    FE -->|"HTTP sem login: chat web"| CAN["canais"]
+    EVO["Evolution API"] -->|"webhook com token"| CAN
+    CAN -->|"ReceberMensagem: grava e agenda"| NUC["nucleo-backend: fila Redis e banco"]
+    NUC -->|"arq executa o job"| AGE["agente"]
+    AGE -->|"regras de preço, troca, kanban"| DOM["dominio"]
+    AGE -->|"consulta estoque"| EST["estoque-erp"]
+    AGE -->|"envia resposta"| CAN
+    AGE -->|"chamar_vendedor"| ATD["atendimento-handoff"]
+    ATD -->|"avisa vendedor"| CAN
+    ATD -->|"exporta lead"| EST
+    PAI -->|"assumir, devolver, enviar mensagem"| ATD
+    PAI -->|"envia pelo canal"| CAN
+    CFG -->|"importa e sincroniza"| EST
+    CFG --> DOM
+    EST -->|"HTTP/MCP"| ERP["Mercado Phone"]
+    AUTH --> NUC
+    PAI --> NUC
+    CFG --> NUC
+```
+
+### 6.2 Tabela
+
+| Quem chama | Chama | Como | Para quê |
+|---|---|---|---|
+| frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
+| frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu, trocar senha |
+| frontend | config-loja, estoque-erp | HTTP `/lojas/{id}/config/*`, importação, conexão ERP | Onboarding e configurações |
+| frontend (chat web) | canais | HTTP `/webchat/{loja}/*` + SSE (sem login) | Conversa do cliente e simulador |
+| Evolution API | canais | `POST /webhooks/evolution` com token | Mensagens do WhatsApp |
+| canais (entrada) | núcleo (fila/banco) | `ReceberMensagem` → repositório SQL + `AgendadorArq` | Persistir a mensagem e agendar o processamento |
+| worker (núcleo) | agente | `ProcessarQuandoQuieto` → `ProcessarConversa` | Responder a conversa |
+| agente | domínio | funções puras via ferramentas e `atualizar_etapa` | Preço, troca, parcelas, desconto, kanban |
+| agente | estoque-erp | `EstoquePort` | Consultar e confirmar aparelhos |
+| agente | atendimento-handoff | `CasosHandoff.chamar_vendedor` | Passar ao vendedor (e resumo) |
+| agente | canais (saída) | `CanalPort.enviar` | Resposta ao cliente |
+| atendimento-handoff | canais | `WhatsAppGateway` (aviso ao vendedor) | Avisar o vendedor |
+| atendimento-handoff | estoque-erp | `PedidoPort` | Exportar cliente e orçamento (opcional) |
+| painel-api | atendimento-handoff | `CasosHandoff.assumir/devolver` | Troca de dono da conversa |
+| painel-api | canais | `CanalPort` | Mensagem digitada pelo vendedor |
+| núcleo (cron) | atendimento-handoff | `EnviarFollowups` | Follow-up automático |
+| núcleo (cron) | estoque-erp | `SincronizarEstoqueErp` | Sincronização do ERP |
+| todos os adaptadores de saída | Postgres / Redis | SQLAlchemy / redis-py | Persistência, fila, eventos |
+
+---
+
+## 7. Fluxo de uma mensagem do cliente, ponta a ponta
+
+### 7.1 Em linguagem simples
+
+1. O cliente manda uma mensagem. Ela chega ao servidor por **um de três caminhos** (WhatsApp, chat web, Instagram).
+2. O servidor **não responde na hora**: só guarda a mensagem (sem duplicar) e anota "tem conversa para atender".
+3. O sistema **espera uns 10 segundos** de silêncio, porque o cliente costuma mandar várias mensagens seguidas. Se ele escrever de novo, a espera recomeça.
+4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
+5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta.
+6. A resposta volta ao cliente pelo mesmo canal e o **painel** da loja se atualiza em tempo real.
+7. Se a IA pediu um vendedor (ou o acordo foi fechado), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp.
+
+### 7.2 Diagrama de sequência
+
+Confirmado nos arquivos: `adapters/inbound/http/webchat.py`, `adapters/inbound/http/whatsapp.py`, `adapters/inbound/evolution/normalizar.py`, `application/canal.py` (`ReceberMensagem`), `application/whatsapp.py` (`ProcessarMensagemWhatsApp`), `infra/fila.py` (`AgendadorArq`, `TravaRedis`), `application/agendamento.py` (`ProcessarQuandoQuieto`), `infra/worker.py`, `application/agente/processar_conversa.py`, `application/handoff.py`, `application/notificar_vendedor.py`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant EV as Evolution API
+    participant API as API FastAPI
+    participant PG as Postgres
+    participant R as Redis arq e pub-sub
+    participant W as Worker arq
+    participant IA as ProcessarConversa
+    participant L as LLM
+    participant P as Painel via SSE
+
+    alt WhatsApp
+        C->>EV: mensagem
+        EV->>API: POST /webhooks/evolution com token
+        API->>API: normalizar payload ou Ignorado
+        Note over API: fromMe sem eco da API vira mensagem do vendedor e pausa a IA
+    else Chat web
+        C->>API: POST /webchat/loja/sessoes/sessao/mensagens
+    end
+    API->>PG: obter_ou_criar lead e conversa
+    API->>PG: registrar_entrada idempotente por canal e id_externo
+    alt mensagem nova
+        API->>R: set ultima_mensagem e enqueue job com defer de FILA_JANELA_S
+        API->>R: publish painel loja MensagemNova
+        R-->>P: evento SSE
+    else duplicada
+        API-->>EV: 200 resultado duplicada
+    end
+    API-->>C: 202 aceita sem esperar a IA
+
+    Note over R,W: depois de 10 s sem mensagem nova o job dispara
+    R->>W: processar_conversa conversa_id
+    W->>R: ProcessarQuandoQuieto lê ultima_mensagem
+    alt chegou mensagem mais nova
+        W->>R: reagendar para o que falta da janela
+    else quieto
+        W->>R: trava SET NX PX por conversa
+        W->>IA: processar conversa_id
+        IA->>PG: entradas novas desde o cursor
+        alt dono é vendedor
+            IA->>PG: só marca consumidas e silencia
+        else dono é a IA
+            IA->>IA: transcreve áudio e anexa imagens
+            loop até 6 iterações
+                IA->>L: sistema + histórico + ferramentas
+                L-->>IA: texto ou chamadas de ferramenta
+                IA->>IA: executa ferramentas no código e recalcula a etapa
+            end
+            IA->>PG: se chegou mensagem durante a geração, descarta a resposta
+            IA->>API: CanalPort.enviar pelo canal da conversa
+            IA->>PG: registrar_saida e eventos llm_uso
+            IA->>R: publish painel MensagemNova e EtapaMudou
+            R-->>P: eventos SSE
+            opt a IA pediu o vendedor
+                IA->>PG: dono vira vendedor sem atribuição e resumo
+                IA->>R: publish DonoMudou
+                IA->>EV: aviso ao WhatsApp do vendedor com link do painel
+            end
+        end
+        W->>R: libera a trava e concluir
+    end
+```
+
+Observações para ler o diagrama (todas conferidas no código):
+
+- **Resposta imediata na entrada.** O webchat devolve **202** com `{conversa_id, nova}`; o webhook da Evolution devolve **200** com `{resultado}` (`processada`, `duplicada`, `eco`, `ignorada`), inclusive para eventos que não interessam, para a Evolution não reenviar. Só token inválido devolve 401.
+- **Normalização.** `normalizar` (WhatsApp) nunca estoura: grupo, status, figurinha, reação, vídeo, instância desconhecida e tipo não suportado viram `Ignorado(motivo)`. Documento vira texto `[documento recebido: nome]`. Contato com `@lid` usa o número real quando a Evolution o fornece.
+- **Idempotência.** `mensagens` tem `UNIQUE (canal, id_externo)` e o registro usa `ON CONFLICT DO NOTHING`. No WhatsApp o `id_externo` é `{loja}:{id_whatsapp}`; no webchat, `{loja}:{sessao}:{id_cliente}`. Mensagem repetida devolve `nova=false` e **não** reagenda.
+- **Debounce.** `AgendadorArq.agendar` grava `ultima_mensagem:{conversa}` (TTL 24 h) e enfileira o job `processar_conversa` com `_job_id = conversa:{id}:{ts_ms}` e `_defer_by = FILA_JANELA_S` (padrão 10 s). Cada mensagem nova cria um job novo; os antigos, ao dispararem, veem que há mensagem mais nova e só reagendam. O raciocínio completo está no docstring de `infra/fila.py`.
+- **Trava.** `TravaRedis` (`SET NX PX` + liberação por Lua com token) por conversa, TTL `FILA_TRAVA_TTL_S` (padrão 120 s). Ocupada: reagenda em 1 s com `nova_tentativa=True`.
+- **Descarte da resposta velha.** Se o cliente escreveu **durante** a geração, a resposta pronta é descartada antes de enviar (até `FILA_MAX_DESCARTES`=2 seguidas por conversa, contador no Redis); a próxima rodada responde a tudo junto. Não descarta se a IA pediu o vendedor.
+- **Handoff.** Depois de enviar a resposta, `_Turno._passar_ao_vendedor` chama `CasosHandoff.chamar_vendedor`; o gancho (`GanchosHandoff`) executa, **em ordem**: `NotificarVendedorNoHandoff` (distribui o lead e atribui o vendedor numa sessão própria, publica `DonoMudou`, avisa o vendedor no WhatsApp) e depois `ExportarHandoffParaErp` (só se `exportar_handoff` estiver ligado na conexão do ERP). Falha de um gancho não desfaz o handoff.
+- **Eventos do painel.** O tópico Redis é `painel:<loja_id>`; os tipos são `MensagemNova`, `EtapaMudou` e `DonoMudou`. A publicação nunca derruba o atendimento (`publicar_sem_falhar`).
+- **Falha do LLM.** Qualquer `ErroLLM` (inclusive chave ausente) vira a mensagem "Só um instante, vou chamar um especialista..." e handoff com motivo `falha_llm`.
+- **Instagram.** Existe `adapters/inbound/instagram/normalizar.py` + `webhook.py` (assinatura HMAC e desafio) e `adapters/outbound/canal/instagram.py` (`InstagramAdapter`), com testes de fixtures, **mas nenhuma rota os chama** em `main.py` e `_criar_canais` só registra `webchat` e `whatsapp`. Uma conversa com `canal=instagram` hoje levantaria `CanalNaoConfigurado` ao responder. Plano em [instagram.md](instagram.md).
+
+### 7.3 Caminho da saída para o cliente
+
+| Canal | Como a resposta chega ao cliente |
+|---|---|
+| Webchat | `WebChatAdapter.enviar` publica no tópico Redis `webchat:{loja}:{sessao}`; o navegador está ouvindo `GET /webchat/{loja}/sessoes/{sessao}/stream` (SSE, com heartbeat de 15 s). |
+| WhatsApp | `EvolutionAdapter.enviar` chama a Evolution (texto, áudio ou imagem), registra o id enviado em `RegistroEnviadas` (Redis, TTL 1 h) para reconhecer o eco `fromMe` depois. Mídia nossa vai em base64. |
+| Instagram | `InstagramAdapter` existe, mas não é registrado (acima). |
+
+---
+
+## 8. Pipeline HTTP (FastAPI)
+
+Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravessa as camadas:
+
+| # | Etapa | Onde | O que faz |
+|---|---|---|---|
+| 1 | **CORS** (`CORSMiddleware`) | `main.py` | `allow_origins = CORS_ORIGINS` (lista separada por vírgula), `allow_credentials=True`, métodos e cabeçalhos `*`. É o **único middleware** registrado. Em produção o painel e a API estão na mesma origem (Caddy), então o CORS quase não é exercido. |
+| 2 | **Roteamento** | `main.py` | 14 routers incluídos na ordem: `health`, `auth`, `config`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
+| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. |
+| 4 | **Dependências do endpoint** | `infra/dependencias.py` | `get_session` (uma sessão SQLAlchemy por requisição; faz rollback se a requisição levantar erro; **quem grava chama `commit()` explicitamente**), repositórios e casos de uso (`get_casos_painel`, `get_receber_mensagem`, `get_processar_whatsapp` etc.). Singletons por processo com `lru_cache`: engine/factory, Redis, `ArqRedis`, gateway da Evolution. |
+| 5 | **Validação do corpo/params** | Pydantic | Erro vira `RequestValidationError` → handler próprio (abaixo). |
+| 6 | **Handler da rota** | `adapters/inbound/http/*.py` | Chama o caso de uso. |
+| 7 | **Tratamento de erros** | `adapters/inbound/http/erros.py` (`registrar_handlers`) | Converte exceções de domínio/aplicação em respostas com corpo uniforme `{"erros": [{"caminho", "mensagem"}]}` (ver tabela). |
+| 8 | **Resposta** | | JSON, `204` ou `StreamingResponse` (SSE). |
+
+### 8.1 Rotas sem login
+
+| Rota | Proteção |
+|---|---|
+| `GET /health` | nenhuma |
+| `POST /auth/login` | limite de tentativas (abaixo) |
+| `POST /webchat/{loja}/sessoes`, `.../midias`, `.../sessoes/{sessao}/mensagens`, `GET .../sessoes/{sessao}/stream` | nenhuma; a "senha" do cliente é o id da sessão (`uuid4().hex`) |
+| `GET /midias/{nome}` | nenhuma (nome opaco; `X-Content-Type-Options: nosniff`, cache de 1 ano) |
+| `POST /webhooks/evolution` | token compartilhado em `X-Webhook-Token` ou `?token=` (`secrets.compare_digest`; token vazio nunca autoriza). Fora do OpenAPI (`include_in_schema=False`). |
+| `GET` do modelo de planilha em branco (`importacao.router`) | nenhuma |
+| `/docs`, `/redoc`, `/openapi.json` | nenhuma (padrão do FastAPI; ver seção 13) |
+
+### 8.2 Limite de tentativas de login
+
+Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limite.py` (`LimiteTentativasRedis`): por e-mail (`LOGIN_MAX_FALHAS_EMAIL`, 5) e por IP (`LOGIN_MAX_FALHAS_IP`, 20) dentro de `LOGIN_JANELA_MIN` (15 min, a partir da primeira falha). Estourou: `MuitasTentativas` → **429** com `Retry-After`. O IP vem de `request.client.host`; com `CONFIAR_PROXY=true` vale o **último** valor de `X-Forwarded-For` (o que o Caddy viu; o primeiro é forjável). Para e-mail inexistente a API gera/confere um hash falso para o tempo de resposta não revelar quem existe. O cookie é `HttpOnly`, `SameSite=Lax`, `Secure` conforme `COOKIE_SECURE`, validade `SESSAO_TTL_HORAS` (168 h, renovada a cada uso).
+
+### 8.3 Tabela de erros (`registrar_handlers`)
+
+| Exceção | HTTP | Campo do erro |
+|---|---|---|
+| `ErrosDeValidacao` (validação de configuração) | 422 | caminho da célula/campo |
+| `RequestValidationError` (Pydantic) | 422 | caminho do campo; **não devolve o valor enviado** (`input` removido) |
+| `CredenciaisInvalidas` | 401 | `credenciais` |
+| `SessaoInvalida` | 401 | `sessao` |
+| `LojaNaoAutorizada` | 403 | `loja_id` |
+| `MuitasTentativas` | 429 | `login` (+ `Retry-After`) |
+| `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` (+ `motivo`) |
+| `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
+| `MovimentoEtapaInvalido`, `ConflitoDono` | 409 | `etapa`, `dono` |
+| `ErpNaoConfigurado`, `ConexaoErpNaoConfigurada` | 409 | `erp`, `conexao` |
+| `ErroIntegracaoErp` e filhos | 409 / 502 / 503 conforme o tipo | `erp` (mensagem pronta, sem segredos) |
+| `TipoMidiaNaoSuportado` | 415 | `arquivo` |
+| `MidiaGrandeDemais` | 413 | `arquivo` |
+| `ErroGateway` (Evolution fora) | 502 | `whatsapp` |
+
+Exceções **não** mapeadas (bug, banco fora) caem no `ServerErrorMiddleware` do Starlette: 500 sem corpo padronizado.
+
+### 8.4 OpenAPI
+
+`registrar_openapi` (`adapters/inbound/http/openapi.py`) troca `app.openapi` por `gerar_openapi`: inclui o schema `EventoPainel` (união dos eventos SSE, que nenhuma rota devolve como JSON) e declara o esquema de segurança `sessao` (cookie `apiKey`) em todas as rotas `/lojas/{loja_id}...`. `backend/scripts/exportar_openapi.py` grava `frontend/src/lib/api/openapi.json`; `npm run gerar:api` gera `schema.d.ts`. O teste `tests/unit/test_openapi.py` quebra se o arquivo ficar defasado, e `tests/unit/test_rotas_protegidas.py` quebra se uma rota `/lojas/{id}` ficar sem autenticação.
+
+### 8.5 SSE
+
+Dois streams usam `eventos_sse` (`adapters/inbound/http/sse.py`): `GET /lojas/{loja_id}/eventos` (painel, exige login) e `GET /webchat/{loja}/sessoes/{sessao}/stream` (cliente, público). Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`; comentário `: heartbeat` a cada 15 s; ao desconectar, a assinatura do Redis é fechada sob `CancelScope(shield=True)`. No Caddy, `flush_interval -1` evita buffer. O frontend usa `EventSource` com `withCredentials` (`frontend/src/lib/api/eventos.ts`).
+
+---
+
+## 9. Tarefas assíncronas (worker arq)
+
+Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.infra.worker.WorkerSettings` (em produção, `infra/prod/atendimento-worker.service`).
+
+| Tarefa | Tipo | Quando roda | O que faz |
+|---|---|---|---|
+| `processar_conversa` (registrada com nome `processar_conversa`, `keep_result=0`) | Job sob demanda | Enfileirado pela API em cada mensagem nova, com atraso de `FILA_JANELA_S` (10 s) | Chama `ProcessarQuandoQuieto`: checa a janela de silêncio, pega a trava da conversa, executa `ProcessarConversa` (IA) e conclui. Ver seção 7. |
+| `followup_cron` (`followup_automatico`) | Cron | A cada 5 min (minutos 0, 5, 10 ... 55); `unique=True`, `timeout=300 s`, `run_at_startup=False` | `EnviarFollowups`: acha leads parados que cumprem as regras do domínio (etapa, horas sem resposta, tentativas, intervalo, horário comercial UTC-3, dono = IA), pede à IA só a **redação** do texto (sem valores), envia pelo canal e registra a tentativa. Usa `TravaRedis` para não colidir com uma conversa em andamento. Devolve quantas mensagens enviou. |
+| `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
+| `iniciar` (on_startup) | Ciclo de vida | Ao subir o worker | Cria engine/factory, o `ProcessarConversa` real (`criar_processador`, com o gancho de handoff) e o `ProcessarQuandoQuieto`. Se `ctx["processar"]` já existir (testes), usa o injetado. |
+| `encerrar` (on_shutdown) | Ciclo de vida | Ao parar | `engine.dispose()`. |
+
+Pontos de atenção:
+
+- Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
+- O `WorkerSettings` não define `max_jobs`, `job_timeout`, `max_tries` nem `health_check`: valem os padrões do arq 0.28 (por exemplo, `job_timeout` de 300 s). Se o job levantar exceção, o arq pode tentar de novo (`max_tries` padrão); a idempotência vem do cursor da transcrição e da trava. Ver seção 13.
+- Não há worker para o Instagram (canal não ligado) nem job periódico de limpeza de mídias.
+- Mais workers: basta subir mais processos `arq`; a fila e a trava são compartilhadas no Redis (ver [black-friday.md](black-friday.md) e `infra/k6/`).
+
+---
+
+## 10. Integrações externas
+
+| Serviço | Adaptador (`backend/app/...`) | Porta (`application`) | Para quê | Como é testado sem custo |
+|---|---|---|---|---|
+| Anthropic (Claude) | `adapters/outbound/llm/anthropic_adapter.py` (`AnthropicAdapter`: modelo principal + reserva, prompt caching, fallback server-side só no Sonnet) | `LLMPort` (`application/llm.py`) | Conversa, leitura de imagem, redação de follow-up, observações do resumo | `FakeLLM` (`llm/fake.py`); testes do SDK com `MockTransport` injetado; conftest zera `ANTHROPIC_API_KEY` |
+| OpenAI (chat) | `adapters/outbound/llm/openai_adapter.py` (`OpenAIAdapter`, Chat Completions via `httpx`) | `LLMPort` | Segundo provedor (`LLM_PROVIDER=openai`) | `respx`/transporte simulado; conftest força `LLM_PROVIDER=anthropic` |
+| LLM simulado (carga) | `adapters/outbound/llm/simulado.py` (`LLMSimulado`) | `LLMPort` | Teste de carga k6 (`LLM_FAKE_LATENCIA_MS`), sem custo | É o próprio simulado; nunca ligar em produção |
+| OpenAI STT | `adapters/outbound/audio/stt_openai.py` (`STTOpenAI`) | `STTPort` (`application/audio_entrada.py`) | Transcrever áudio do cliente | `stt_fake.py`; HTTP simulado |
+| OpenAI TTS | `adapters/outbound/audio/tts_openai.py` (`TTSOpenAI`) | `TTSPort` (`application/audio_saida.py`) | Responder em voz (só se houver `OPENAI_API_KEY`) | `tts_fake.py`; HTTP simulado |
+| Evolution API (WhatsApp) | `adapters/outbound/canal/evolution_api.py` (`EvolutionGateway`) e `canal/evolution.py` (`EvolutionAdapter`) | `WhatsAppGateway` e `CanalPort` (`application/whatsapp.py`, `application/canal.py`) | Instância por loja (`loja-<uuid>`), QR, envio, download de mídia, `fromMe` | Gateway/canal falsos nos testes; fixtures de payload em `tests/fixtures/evolution`; integração com a Evolution real só manual |
+| Redis (ecos enviados) | `adapters/outbound/canal/enviadas.py` (`RegistroEnviadasRedis`) | `RegistroEnviadas` | Ignorar o eco das mensagens que a própria API enviou | Redis de teste (integração) / memória |
+| Instagram / Meta | `adapters/outbound/canal/instagram.py` (`InstagramAdapter`) + `adapters/inbound/instagram/` | `CanalPort` | Canal futuro (não ligado) | Fixtures em `tests/fixtures/instagram` e transporte HTTP falso |
+| Mercado Phone (ERP, via MCP) | `adapters/outbound/mercadophone/` (`ClienteMercadoPhone`, `FonteEstoqueMercadoPhone`, `PedidoMercadoPhone`, `ConferenciaItemMercadoPhone`, `LeitorVendedoresMercadoPhone`) | `FonteEstoqueErp`, `PedidoPort`, conferência de item, `LeitorVendedoresErp` | Sincronizar estoque, conferir SKU ao vivo, exportar lead/orçamento, importar vendedores | `tests/mercadophone_falso.py`; suíte de contrato; `scripts/mercadophone_smoke.py` é só leitura e exige chave (manual) |
+| ERP simulado | `adapters/outbound/estoque/erp_simulado.py` (`ErpSimuladoAdapter`) + `services/erp-mock/` | `EstoquePort` | Contrato de estoque e testes de resiliência | `tests/erp_falso.py`; testes marcados `erp` pulam se `localhost:8090` estiver fora |
+| Postgres | `adapters/outbound/db/*` (SQLAlchemy async) | `Repositorio*` (várias, em `application/...`) | Persistência | Postgres de teste na porta 5433 (tmpfs, banco isolado por teste); testes `@pytest.mark.integration` pulam se estiver fora (no CI, `EXIGIR_INTEGRACAO=1` os torna obrigatórios) |
+| Redis (fila, sessão, pub/sub) | `infra/fila.py`, `adapters/outbound/barramento/redis.py`, `adapters/outbound/auth/sessoes.py` e `limite.py` | `AgendadorConversas`, `TravaConversa`, `BarramentoMensagens`, `Sessoes`, `LimiteTentativas` | Debounce, trava, eventos, login | Versões em memória (`AgendadorEmMemoria`, `TravaEmMemoria`, `barramento/memoria.py`) e testes de integração |
+| Disco local | `adapters/outbound/midia/disco.py` | `ArmazenamentoMidia` | Mídias do cliente e áudios gerados | Pasta temporária |
+
+**Regra de custo (CLAUDE.md, regra 6):** testes nunca chamam API paga. `backend/tests/conftest.py` zera `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` e `MERCADOPHONE_API_KEY` e força `LLM_PROVIDER=anthropic` e os modelos padrão. Eval com LLM real só com `--confirmo-custo` e OK explícito do usuário.
+
+---
+
+## 11. Configuração por ambiente
+
+### 11.1 Backend: todas as variáveis de `backend/app/infra/settings.py`
+
+A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.env` rodando de `backend/`, e `.env` rodando da raiz; o último vence). `extra="ignore"`: variáveis desconhecidas são ignoradas. O nome da variável é o nome do campo em maiúsculas. A coluna ".env.example" diz se a variável aparece no arquivo de exemplo.
+
+| Variável | Padrão no código | Para quê | .env.example |
+|---|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://atendimento:atendimento@localhost:5432/atendimento` | Postgres principal | sim |
+| `TEST_DATABASE_URL` | `postgresql+asyncpg://teste:teste@localhost:5433/teste` | Postgres dos testes de integração (cada teste cria um banco isolado) | sim |
+| `REDIS_URL` | `redis://localhost:6379/0` | Fila arq, trava, sessões, pub/sub | sim |
+| `FILA_JANELA_S` | `10.0` | Debounce: segundos sem mensagem nova antes de a IA responder | sim (comentada) |
+| `FILA_MAX_DESCARTES` | `2` | Respostas seguidas que podem ser descartadas porque o cliente escreveu durante a geração | sim (comentada) |
+| `FILA_TRAVA_TTL_S` | `120.0` | Validade da trava de conversa (expira sozinha se o worker morrer) | **não** |
+| `LLM_PROVIDER` | `anthropic` (`anthropic` ou `openai`) | Provedor da conversa | sim |
+| `LLM_MODEL` | `claude-sonnet-5-5` | Modelo principal | sim |
+| `LLM_FALLBACK_MODEL` | `claude-haiku-5-5` | Modelo de reserva (429/5xx/rede); igual ao principal desliga a reserva | sim |
+| `LLM_EFFORT` | `low` | Anthropic: `effort`; OpenAI: `reasoning_effort` (só modelos de raciocínio) | sim |
+| `ANTHROPIC_API_KEY` | vazio (`None`) | Chave da Anthropic. Sem ela o LLM falha com `LLMNaoConfigurado` e a conversa vira handoff `falha_llm`. | sim (vazia) |
+| `LLM_FAKE_LATENCIA_MS` | `None` | **Só carga**: liga o LLM simulado (texto fixo, sem custo) com essa latência. Tem precedência sobre as chaves. Nunca em produção. | sim (comentada) |
+| `LLM_FAKE_JITTER_MS` | `0` | Variação (± ms) da latência simulada | sim (comentada) |
+| `OPENAI_API_KEY` | vazio | Chave da OpenAI: áudio (STT/TTS) e, se `LLM_PROVIDER=openai`, a conversa. Sem chave: sem áudio. | sim (vazia) |
+| `STT_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição | sim |
+| `TTS_MODEL` | `gpt-4o-mini-tts` | Modelo de voz | sim |
+| `TTS_VOZ` | `cedar` | Voz da resposta em áudio | sim |
+| `MIDIA_DIR` | `./.midias` | Pasta das mídias (relativa ao cwd; fora do git) | sim |
+| `MIDIA_MAX_BYTES` | `10485760` (10 MB) | Limite por arquivo enviado | sim |
+| `API_PUBLICA_URL` | `http://localhost:8000` | Base pública da API: prefixo das `midia_url` de mídia que chega pelo WhatsApp e das respostas em áudio | sim |
+| `EVOLUTION_API_URL` | `http://localhost:8080` | Endereço da Evolution | sim |
+| `EVOLUTION_API_KEY` | `troque-esta-chave` | Chave da Evolution (`AUTHENTICATION_API_KEY` no compose) | sim |
+| `EVOLUTION_WEBHOOK_URL` | `http://host.docker.internal:8000/webhooks/evolution` | URL do webhook vista de dentro do container da Evolution | sim |
+| `EVOLUTION_WEBHOOK_TOKEN` | `troque-este-token` | Segredo do webhook (`X-Webhook-Token` ou `?token=`) | sim |
+| `WHATSAPP_ECO_GRACA_S` | `0.5` | Espera antes de tratar um `fromMe` desconhecido como do vendedor (corrida com o retorno do envio) | sim |
+| `PAINEL_URL` | `http://localhost:3000` | Base do link `/conversas?lead=<id>` mandado ao vendedor no handoff | sim |
+| `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP do ERP (não é segredo) | sim |
+| `MERCADOPHONE_API_KEY` | vazio | Chave do ERP (segredo). Vazia = integração desligada (sync, conferência e exportação não fazem nada). | sim (vazia) |
+| `SESSAO_TTL_HORAS` | `168` | Validade da sessão e do cookie (renovada a cada uso) | sim |
+| `COOKIE_SECURE` | `false` | Cookie só por HTTPS. **Ligar em produção.** | sim |
+| `LOGIN_MAX_FALHAS_EMAIL` | `5` | Falhas por e-mail na janela antes de bloquear | sim |
+| `LOGIN_MAX_FALHAS_IP` | `20` | Falhas por IP na janela | sim |
+| `LOGIN_JANELA_MIN` | `15` | Janela (min) do limite, contada da primeira falha | sim |
+| `CONFIAR_PROXY` | `false` | Usa o `X-Forwarded-For` (só atrás do Caddy) | sim |
+| `SEED_SENHA_DEMO` | vazio | Senha do login `demo@atendimento.local` criado pelo seed; vazia = o seed pula o usuário | sim (com valor de dev) |
+| `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel liberadas no CORS (separadas por vírgula; com cookie, liste a origem exata) | sim |
+
+Variáveis lidas **fora** da classe `Settings`:
+
+| Variável | Onde | Para quê |
+|---|---|---|
+| `EXIGIR_INTEGRACAO` (=`1`) | `backend/tests/integration/conftest.py`; definida no CI | Em vez de pular, falha o teste de integração se o banco/Redis de teste estiver fora |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_TEST_USER`, `POSTGRES_TEST_PASSWORD` | `infra/docker-compose.yml` | Credenciais dos containers Postgres (têm padrão) |
+| `EVOLUTION_IMAGE`, `EVOLUTION_DB_PASSWORD` | `infra/docker-compose.yml` | Imagem e senha do banco interno da Evolution |
+| `API_HOST_IP` | `infra/dev.sh` → compose (`extra_hosts`) | No WSL, IP do Windows para a Evolution alcançar a API |
+| `ERP_MOCK_URL`, `ERP_MOCK_TOKEN`, `ERP_MOCK_LATENCIA_MS`, `ERP_MOCK_ERRO_PCT`, `ERP_MOCK_SEED` | `.env.example`, compose e `services/erp-mock/app/config.py` | ERP simulado (`ERP_MOCK_URL` e `ERP_MOCK_TOKEN` são lidos pelos testes/contrato, não pelo `Settings`) |
+| `WORKERS`, `RATE_POR_MIN`, `DURACAO_S` | `infra/k6/rodar_carga.sh` | Parâmetros do teste de carga |
+
+### 11.2 Comparação com o `.env.example` (divergências)
+
+| Item | Situação |
+|---|---|
+| `FILA_TRAVA_TTL_S` | Existe em `Settings` e **não** está no `.env.example`. |
+| `.env.example` com variáveis que o `Settings` não conhece | `POSTGRES_*`, `EVOLUTION_IMAGE`, `EVOLUTION_DB_PASSWORD`, `ERP_MOCK_*`, `NEXT_PUBLIC_API_URL`: legítimas (compose, erp-mock e build do frontend), não são erro. |
+| `LLM_FAKE_*`, `FILA_*` | No exemplo estão comentadas (usam o padrão do código). |
+| Padrões divergentes | Nenhum: todos os valores do exemplo coincidem com os padrões do código. `SEED_SENHA_DEMO=demo-senha-dev-123` é valor de **desenvolvimento** commitado de propósito (o `.env` real é ignorado pelo git; `git ls-files` só lista `.env.example`). |
+| Valores "troque-..." | `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são padrões **também no código**; subir produção sem trocar deixa o webhook com token conhecido. |
+| context.md | Cita `NEXT_PUBLIC_LOJA_ID` (decisão de 2026-11-20, "até existir login"); a variável **não existe mais** no código (o login resolveu a loja). |
+
+### 11.3 Frontend
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` (em `frontend/src/lib/api/cliente.ts`) | Base da API vista **pelo navegador**. É lida **no build** (variáveis `NEXT_PUBLIC_*` são embutidas no JavaScript), então mudar exige novo build. Em produção vale `/api` (o `deploy.ps1` define antes de `npm run build`). |
+
+É a única variável `NEXT_PUBLIC_*` usada em `frontend/src` (conferido por busca). `next.config.ts` não define `rewrites`: o proxy `/api` é feito pelo Caddy, não pelo Next. O CORS da API (`CORS_ORIGINS`) precisa da origem do painel no desenvolvimento (`http://localhost:3000`).
+
+---
+
+## 12. Infraestrutura local e de produção
+
+### Local (desenvolvimento)
+
+| Peça | Como sobe | Porta |
+|---|---|---|
+| Postgres dev, Postgres de teste (tmpfs), Redis, Evolution (+ banco e Redis próprios), ERP simulado | `bash infra/dev.sh up` (`down`, `logs`, `ps`, `reset`); no Windows, dentro do WSL: `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"` | 5432, 5433, 6379, 8080, 8090 |
+| API | `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3` | 8000 |
+| Worker | `cd backend && uv run arq app.infra.worker.WorkerSettings` | (sem porta) |
+| Painel | `cd frontend && npm run dev` | 3000 |
+
+`0.0.0.0` é necessário para a Evolution (em Docker) alcançar o webhook; no WSL o `dev.sh` descobre o IP do Windows (`API_HOST_IP`). O Compose tem blocos comentados de `backend`/`worker`/`frontend` (placeholders): **a API, o worker e o painel não rodam em container**, nem em dev nem em produção.
+
+### Produção (VPS)
+
+Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é `infra/prod/deploy.ps1` (envia `origin/main`, builda o painel com `NEXT_PUBLIC_API_URL=/api`, cria release novo e faz rollback automático se API ou painel não responderem).
+
+### CI (`.github/workflows/ci.yml`)
+
+| Job | O que roda |
+|---|---|
+| Backend | Postgres 16 e Redis 7 como serviços; `ruff check`, `ruff format --check`, `mypy app evals`, `lint-imports`, `pytest` completo (com integração obrigatória) |
+| Frontend | Node 24; `npm run lint`, `typecheck`, `npm test -- --run`, `npm run build` |
+| ERP mock | `ruff`, `mypy app tests`, `pytest` |
+| Infra | `docker compose config -q` (dev e produção), checagem de portas em 127.0.0.1, `shellcheck infra/prod/*.sh` |
+
+Detalhes: [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md). Teste de carga: `infra/k6/README.md`. Plano de capacidade e Black Friday: [black-friday.md](black-friday.md).
+
+---
+
+## 13. Decisões de arquitetura principais e pegadinhas transversais
+
+### 13.1 Decisões principais
+
+Registro completo (com data e motivo): [context.md §10](../context.md). As que mais moldam o sistema:
+
+| Decisão | Resumo |
+|---|---|
+| Código decide, LLM conversa | Preço, troca, parcelas, desconto, trava de qualificação e etapa do kanban são funções do domínio; o LLM só chama ferramentas e redige. `consultar_estoque` nunca devolve preço. |
+| Clean Architecture com `import-linter` | Contratos no CI protegem o domínio e a aplicação. |
+| Fila com debounce + trava | `_job_id = conversa:{id}:{ts_ms}` (o arq não substitui job adiado) e `TravaRedis`; debounce de 10 s e descarte de resposta velha (até 2 seguidas). |
+| Transcrição do LLM só por acréscimo | Preserva o cache do prefixo do prompt; o estado da ficha entra como mensagem `system` no meio da conversa. |
+| Idempotência por `(canal, id_externo)` | Webhook duplicado não duplica mensagem. |
+| Handoff determinístico | Resumo = campos da ficha + 2-3 frases do LLM (opcionais); distribuição por déficit com `pg_advisory_xact_lock` por loja; falha de aviso não desfaz a atribuição. |
+| Estoque sincronizado, não consultado ao vivo | O ERP é lido por cron para `estoque_local`; só o SKU que vira proposta é conferido ao vivo. |
+| Multi-loja + login por loja | Toda rota `/lojas/{id}` exige a sessão da própria loja; sessão em cookie `HttpOnly` com token opaco no Redis. |
+| Cliente TypeScript gerado do OpenAPI | Contrato único backend/painel, guardado por teste. |
+| Tudo sem API paga nos testes | Fakes e transportes simulados; eval real exige confirmação de custo. |
+| Fluxo SDD + TDD multiagente | Specs em `docs/specs/`, `/executar` e `/revisar` (context.md §10, 2026-11-30). |
+
+### 13.2 Pegadinhas e dívidas transversais
+
+Itens verificados no código nesta geração da documentação:
+
+1. **Instagram não está ligado.** Adaptador de saída e normalizador de entrada existem, mas não há rota (`main.py`) nem canal em `_criar_canais`. Uma conversa com `canal=instagram` (`Canal.INSTAGRAM` existe na enumeração) quebraria ao responder (`CanalNaoConfigurado`). Qualquer ligação futura exige rota, composição e vínculo conta-loja ([instagram.md](instagram.md)).
+2. **`ErpSimuladoAdapter` não é usado na composição.** `adapters/outbound/estoque/erp_simulado.py` só aparece em testes de contrato e no caso marcado `erp`; o agente lê do banco/planilha e do Mercado Phone. O context.md §4.2 ainda o lista entre os adaptadores de estoque.
+3. **Contratos do import-linter cobrem só o miolo.** `adapters/inbound/http/*` importa `app.infra.dependencias`/`settings`, e `infra` importa adaptadores. Nada impede `inbound` de importar `outbound`, nem um adaptador de importar outro.
+4. **Timeouts desalinhados no worker.** `FILA_TRAVA_TTL_S` = 120 s, mas o job herda o `job_timeout` padrão do arq (300 s, não configurado). Um turno que dure mais que 120 s perde a trava (outro worker poderia entrar na mesma conversa); a proteção real é o cursor da transcrição, não a trava. Também não há `max_tries`/`max_jobs` explícitos.
+5. **Rotas públicas sensíveis a abuso.** `/webchat/*` e `GET /midias/{nome}` não têm login nem limite de taxa (qualquer um pode criar sessões, enviar mensagens e consumir LLM pago, ou subir mídia até 10 MB por arquivo). `/docs`, `/redoc` e `/openapi.json` ficam públicos (em produção, em `/api/docs`). O webhook aceita o token também em `?token=` (query pode aparecer em logs de proxy).
+6. **Padrões inseguros que dependem do operador.** `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_TOKEN` e `COOKIE_SECURE=false` têm padrão de desenvolvimento; `CONFIAR_PROXY` tem de ser ligado só atrás do Caddy (sem proxy, qualquer um forja o IP). Nenhum segredo real está versionado (`.env` ignorado; só `.env.example`, com valores de dev como `SEED_SENHA_DEMO`).
+7. **Exceções não mapeadas viram 500 sem o corpo padrão `{"erros": [...]}`** e não há middleware de logging/ID de requisição.
+8. **Pausa do vendedor no celular é "provisória".** `get_pausar_ia` usa `PausarIAProvisorio` (documentado como "sera religada ao handoff (#32)"): define `dono=vendedor` sem atribuir quem falou. O handoff completo (`CasosHandoff`) é outro caminho.
+9. **Fusos e relógios.** O "dia" de negócio é UTC-3 fixo (`hoje_brasil`, `_BRASILIA`), sem tzdata; as métricas usam America/Sao_Paulo (context.md §10). Dois relógios coexistem no agente (monotônico e de parede); a fila usa relógio de parede (`RelogioParede`) por ser comparável entre processos.
+10. **Divergências do context.md com o código.** Diagrama da §4 fala em buffer de ~4 s (o padrão atual é 10 s, `FILA_JANELA_S`); a §5 cita TanStack Query (não usado); menciona `NEXT_PUBLIC_LOJA_ID` (removido); o `Settings` tem `LLM_PROVIDER=openai` com modelos `gpt-*` documentados só no `.env.example`. O context.md é a fonte da verdade do plano, mas o **código vence** em caso de conflito.
+11. **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação).
+12. **Compose sem backend/worker/frontend.** O repositório não tem Dockerfile da API; produção depende de systemd e `uv run --no-sync`. Containerizar é trabalho futuro.
+
+### 13.3 Specs relacionadas
+
+(nenhuma ainda: a partir de agora o agente doc-sync-onboarding acrescenta as specs de `docs/specs/` que tocarem a arquitetura geral)

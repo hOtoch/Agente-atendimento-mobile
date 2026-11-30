@@ -1,0 +1,69 @@
+# Documentação do Agente de Atendimento Mobile
+
+Este é o ponto de partida para entender o sistema. A documentação descreve **o que existe hoje no código**;
+o plano, as decisões e o status ficam em [`context.md`](../context.md), e o que foi pedido e aprovado para cada task fica em
+[`docs/specs/`](specs/README.md).
+
+Em uma frase: uma IA atende pelo WhatsApp (e pelo chat web) o cliente de uma loja de celular, entende o aparelho que ele quer,
+consulta o estoque, qualifica, calcula troca e parcelas **com regras escritas em código**, fecha o acordo e entrega a venda pronta
+para o vendedor, que acompanha tudo num painel web.
+
+## Ordem de leitura sugerida (para quem acabou de chegar)
+1. [`README.md`](../README.md) — o produto, o que já funciona e como rodar local.
+2. [`architecture.md`](architecture.md) — o mapa: módulos, quem chama quem, o caminho de uma mensagem.
+3. [`apps/dominio.md`](apps/dominio.md) — as regras de negócio (troca, parcelas, desconto, ficha, kanban).
+4. [`apps/agente.md`](apps/agente.md) — como a IA conversa e usa as ferramentas sem decidir preço.
+5. [`database.md`](database.md) — o que fica guardado e onde.
+6. [`painel.md`](painel.md) — como a loja usa o painel no dia a dia.
+7. Os demais documentos de módulo, conforme a área em que você for trabalhar.
+8. [`CLAUDE.md`](../CLAUDE.md) — regras inegociáveis, fluxo de desenvolvimento (SDD + TDD) e comandos.
+
+## Documentos gerais
+| Documento | Conteúdo |
+|---|---|
+| [architecture.md](architecture.md) | Visão geral, stack, estrutura de pastas, camadas, mapa e dependência entre módulos, fluxo de uma mensagem, pipeline HTTP, tarefas assíncronas, integrações externas, variáveis de ambiente, infraestrutura |
+| [database.md](database.md) | Diagrama ER, todas as tabelas e campos, índices, migrations, dados no Redis, pegadinhas de modelagem |
+| [painel.md](painel.md) | Uso do painel da loja: cada tela e as tarefas operacionais do dia a dia |
+| [specs/README.md](specs/README.md) | Specs do SDD (PRD + tech-spec de cada task) |
+
+## Documentação por módulo
+A coluna **Código** diz qual documento cobre cada pasta. O agente `doc-sync-onboarding` usa esta tabela para saber o que atualizar.
+
+| Documento | Módulo | Código |
+|---|---|---|
+| [apps/dominio.md](apps/dominio.md) | Regras de negócio puras | `backend/app/domain/` |
+| [apps/agente.md](apps/agente.md) | Agente conversacional, LLM e eval | `backend/app/application/agente/`, `backend/app/application/llm.py`, `backend/app/adapters/outbound/llm/`, `backend/app/infra/llm.py`, `backend/evals/`, `backend/scripts/{conversar,custos}.py` |
+| [apps/canais.md](apps/canais.md) | Canais de entrada e saída, mídia e áudio | `backend/app/adapters/inbound/{evolution,instagram}/`, `backend/app/adapters/inbound/http/{webchat,whatsapp,midias}.py`, `backend/app/adapters/outbound/{canal,midia,audio}/`, `backend/app/application/{canal,whatsapp,midia,audio_entrada,audio_saida}.py` |
+| [apps/atendimento-handoff.md](apps/atendimento-handoff.md) | Handoff, distribuição, notificação, follow-up e agendamento | `backend/app/application/{handoff,distribuir_lead,distribuicao_memoria,notificar_vendedor,followup,followup_memoria,agendamento,relogio}.py`, `backend/app/adapters/inbound/http/{followup,schemas_followup}.py` |
+| [apps/estoque-erp.md](apps/estoque-erp.md) | Estoque, ERP (Mercado Phone) e importação de planilhas | `backend/app/application/{estoque,estoque_ao_vivo,estoque_erp,estoque_resiliente,pedido_erp,exportar_handoff_erp}.py`, `backend/app/application/importacao/`, `backend/app/application/config/{conexao_erp,vendedores_erp}.py`, `backend/app/adapters/outbound/{estoque,mercadophone,planilhas}/`, `backend/app/adapters/inbound/http/{importacao,conexao_erp,schemas_conexao_erp,vendedores_erp}.py`, `backend/app/infra/mercadophone.py`, `backend/scripts/{mercadophone_smoke,gerar_modelos_xlsx}.py` |
+| [apps/config-loja.md](apps/config-loja.md) | Configuração da loja | `backend/app/application/config/` (exceto ERP), `backend/app/adapters/inbound/http/{config,schemas_config}.py` |
+| [apps/auth.md](apps/auth.md) | Login, sessão e autorização por loja | `backend/app/application/auth/`, `backend/app/adapters/outbound/auth/`, `backend/app/adapters/inbound/http/auth.py`, `backend/scripts/{criar_loja,redefinir_senha}.py` |
+| [apps/painel-api.md](apps/painel-api.md) | API do painel, SSE e métricas | `backend/app/application/painel/`, `backend/app/application/metricas.py`, `backend/app/adapters/inbound/http/{painel,sse,metricas,schemas_painel,schemas_metricas,openapi,erros}.py`, `backend/app/adapters/outbound/barramento/`, `backend/scripts/{popular_metricas_demo,exportar_openapi}.py` |
+| [apps/nucleo-backend.md](apps/nucleo-backend.md) | App FastAPI, composição, worker, fila, settings, repositórios, migrations | `backend/app/main.py`, `backend/app/infra/` (demais arquivos), `backend/app/adapters/outbound/db/`, `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py` |
+| [apps/frontend.md](apps/frontend.md) | Painel web (Next.js) e design system | `frontend/` |
+| [apps/infra.md](apps/infra.md) | Docker local, teste de carga, produção (VPS) e CI | `infra/`, `.github/workflows/` |
+| [apps/erp-mock.md](apps/erp-mock.md) | ERP simulado | `services/erp-mock/` |
+
+## Guias temáticos
+| Documento | Conteúdo |
+|---|---|
+| [audio.md](audio.md) | Áudio recebido (STT) e resposta em voz (TTS) |
+| [mercadophone.md](mercadophone.md) | Integração com o ERP Mercado Phone e o smoke de leitura |
+| [instagram.md](instagram.md) | Canal Instagram e plano de ligação à Graph API |
+| [whatsapp-oficial.md](whatsapp-oficial.md) | API oficial do WhatsApp (Meta) |
+| [desempenho.md](desempenho.md) | Painel de desempenho da IA e dados de demonstração |
+| [custos.md](custos.md) | Custo por conversa medido |
+| [black-friday.md](black-friday.md) | Plano de capacidade para picos |
+| [deploy-vps.md](deploy-vps.md) | Preparo e deploy na VPS |
+| [roteiro-demo.md](roteiro-demo.md) | Roteiro de demonstração |
+| [`DESIGN.md`](../DESIGN.md) | Fonte da verdade visual do painel |
+
+## Convenções desta documentação
+- **Regra de ouro**: todo documento começa com uma visão em linguagem não técnica e só depois entra no detalhe técnico.
+- **Só o que está no código.** Caminhos relativos à raiz, com linha quando útil (`backend/app/domain/troca.py:42`); nomes reais de função e classe.
+- Tabelas para campos, rotas, variáveis de ambiente e responsabilidades; diagramas Mermaid para fluxos, hierarquias e relacionamentos.
+- Cada documento de módulo segue a mesma ordem: visão geral → responsabilidades → arquivos → entidades → interfaces → fluxos →
+  integração com outros módulos → configuração → testes → pegadinhas e dívidas → specs relacionadas.
+- Pegadinhas e dívidas técnicas são registradas no documento do módulo onde aparecem.
+- **Manutenção**: ao final de toda alteração de código, o agente `doc-sync-onboarding` atualiza os documentos afetados (CLAUDE.md §2).
+  Documento novo entra nesta página na mesma alteração.

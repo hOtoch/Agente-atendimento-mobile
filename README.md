@@ -1,5 +1,7 @@
 # Agente de Atendimento Mobile
 
+> 📚 **Documentação técnica completa: [`docs/index.md`](docs/index.md)** — arquitetura, banco, painel e um documento por módulo.
+
 Uma IA que atende leads de lojas de celular (foco em iPhone, com troca do usado; também atende outras marcas), entende o aparelho desejado, consulta o estoque, qualifica o cliente, calcula troca e parcelas, fecha o acordo e entrega a venda pronta para o vendedor, com resumo, opção de assumir a conversa e opção de devolvê-la para a IA.
 
 Link do Video: https://drive.google.com/file/d/1kEIpaAoYaiU3UbCPykw6S0TK0QW-jVX6/view?usp=sharing
@@ -385,6 +387,7 @@ Portas locais: API 8000, painel 3000, Evolution 8080, ERP simulado 8090 (token `
 
 | Documento | Conteúdo |
 |---|---|
+| [docs/index.md](docs/index.md) | **Índice da documentação técnica**: arquitetura, banco, painel, um documento por módulo e as specs |
 | [docs/roteiro-demo.md](docs/roteiro-demo.md) | Roteiro do vídeo (≤ 10 min) e da apresentação, tentativas de quebrar a IA, checklist e planos B/C |
 | [docs/deploy-vps.md](docs/deploy-vps.md) | Subir na VPS: um domínio com Caddy (painel em `/`, API em `/api`), variáveis de produção, build fora da VPS, swap |
 | [docs/custos.md](docs/custos.md) | Custo medido por conversa, efeito do cache, projeção 1 mil / 10 mil leads, premissas |

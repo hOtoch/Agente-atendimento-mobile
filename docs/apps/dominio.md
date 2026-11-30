@@ -1,0 +1,566 @@
+# Domínio (regras de negócio)
+
+> Código: `backend/app/domain/` (20 arquivos, ~2.400 linhas) · Testes: `backend/tests/unit/domain/` (19 arquivos) e `backend/tests/unit/test_camadas.py`
+
+## Visão geral (para quem não é técnico)
+
+O princípio do projeto é **"o código decide, o LLM conversa"**. O assistente de IA que fala com o cliente no WhatsApp é bom de conversa, mas **não pode ser a fonte de números nem de decisões**. Tudo o que envolve dinheiro, regra da loja ou "o que acontece depois" mora neste módulo, em funções comuns (sem IA, sem banco de dados, sem internet), cobertas por testes.
+
+Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergunta ao cliente, anota as respostas na "ficha" e, quando precisa de uma resposta de negócio, consulta o livro de regras:
+
+| Pergunta do dia a dia | Quem responde (arquivo) |
+|---|---|
+| "Quanto vale o meu iPhone usado?" | `troca.py` (`avaliar_troca`) |
+| "Quanto fica a parcela em 12x no Visa?" | `pagamento.py` (`calcular_pagamento`) |
+| "Dá para baixar mais um pouco?" | `desconto.py` (escada de desconto) |
+| "Já sei o bastante para falar de preço?" | `ficha.py` (`pendencias`, `pode_passar_preco`) |
+| "Em que coluna do kanban esse lead está?" | `kanban.py` (`atualizar_etapa`) |
+| "Esse item do ERP pode ser oferecido ao cliente?" | `oferta.py` |
+| "Qual vendedor recebe o próximo cliente?" | `distribuicao.py` |
+| "Devo mandar um lembrete a quem sumiu?" | `followup.py` |
+| "Quanto custou essa conversa?" | `precos.py` |
+| "A chave Pix da loja é válida?" | `chave_pix.py` |
+
+Fluxo resumido de uma venda, do ponto de vista do domínio:
+
+1. O cliente diz o que quer. A IA **anota na ficha** (`ficha.py`). A ficha vai sendo preenchida aos poucos.
+2. Enquanto faltar alguma informação, a **trava de qualificação** (`pode_passar_preco`) impede a IA de falar preço. A função `pendencias` diz exatamente o que perguntar a seguir.
+3. Com a ficha completa, o código calcula: valor da troca (se houver), desconto liberado, e a parcela conforme a bandeira e as taxas da maquininha.
+4. Se o cliente pede mais desconto, a **escada de desconto** libera um degrau de cada vez (ex.: R$ 50, depois R$ 100) até o teto; passou do teto, a conversa vai para o vendedor.
+5. A cada mensagem, o **kanban** recalcula a etapa do lead a partir de fatos (nunca por "achismo" do LLM).
+
+Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondando "meio para cima"). **Nunca `float`.**
+
+## Responsabilidades
+
+- Ser a **única fonte de verdade** das regras de negócio de `context.md` §3 (troca, taxas, preço/desconto, ficha, kanban).
+- Oferecer tipos imutáveis (`frozen dataclass`) e funções **puras**: mesma entrada, mesma saída, sem IO, sem relógio escondido (data/hora entram como parâmetro).
+- Representar resultados e erros de negócio com **tipos** (ex.: `AvaliacaoNaLoja(motivo)`, `PassarAoVendedor`, `ParcelasAcimaDoMaximo`) em vez de textos soltos.
+- **Não** importar nada do resto do projeto (`application`, `adapters`, `infra`) nem bibliotecas de infraestrutura. O `import-linter` quebra o CI se isso acontecer (contratos em `backend/pyproject.toml`, linhas ~65-80; teste auxiliar em `backend/tests/unit/test_camadas.py`).
+
+## Arquivos (tabela: arquivo → papel)
+
+| Arquivo | Papel |
+|---|---|
+| `backend/app/domain/valores.py` | Fachada pública dos value objects: reexporta `Dinheiro`, `Bandeira`, `Capacidade`, `ModeloAparelho`, `MODELOS_IPHONE` |
+| `backend/app/domain/dinheiro.py` | `Dinheiro`: valor monetário imutável (Decimal, 2 casas, `ROUND_HALF_UP`), parse pt-BR, formatação `R$ 2.310,00` |
+| `backend/app/domain/bandeira.py` | `Bandeira` (enum) + `Bandeira.parse` tolerante ("Master", "American Express") |
+| `backend/app/domain/aparelho.py` | `Capacidade` (GB inteiro), lista canônica `MODELOS_IPHONE` e `ModeloAparelho` (normaliza texto livre) |
+| `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" |
+| `backend/app/domain/pagamento.py` | Pix/débito/crédito/entrada+cartão, tabela de taxas por bandeira, `Proposta`, `simular_opcoes` |
+| `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, oportunidade única |
+| `backend/app/domain/ficha.py` | Ficha de qualificação parcial, `Pendencia`, trava `pode_passar_preco`, (de)serialização JSON |
+| `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
+| `backend/app/domain/kanban.py` | Etapas do funil, `calcular_etapa`, movimento manual, evento `EtapaMudou` |
+| `backend/app/domain/estoque.py` | `ItemEstoque`, `Condicao`, `MapeamentoSku`, `filtrar`, `resolver_modelo` |
+| `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente |
+| `backend/app/domain/parser_sku.py` | Parser heurístico da descrição de produto do ERP ("IPH 15 PRO 256 TIT NAT") |
+| `backend/app/domain/distribuicao.py` | Distribuição de leads por porcentagem (algoritmo de déficit) |
+| `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial |
+| `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff |
+| `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
+| `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
+| `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
+| `backend/app/domain/__init__.py` | Vazio |
+
+## Entidades e dados (resumo + link para ../database.md quando houver tabela)
+
+O domínio não conhece tabelas; os adaptadores de banco traduzem de/para estes tipos. Os principais mapeamentos (detalhe em [../database.md](../database.md)):
+
+| Tipo do domínio | Onde é persistido |
+|---|---|
+| `Ficha` | JSONB, via `Ficha.para_dict` / `Ficha.de_dict` (estado da conversa) |
+| `Etapa` | coluna `leads.etapa` (valor str do enum: `novo_contato` ... `venda_fechada`) |
+| `ConexaoErp` | tabela de conexão ERP (adaptador `adapters/outbound/db/conexao_erp.py`) |
+| `ConfigFollowup` | config de follow-up da loja (adaptador `adapters/outbound/db/followup.py`) |
+| `ChavePix` | config da loja (adaptador `adapters/outbound/db/config.py`) |
+| Tabela de troca, taxas, regras de preço, política de desconto | config da loja (planilhas-modelo importadas; ver [config-loja.md](config-loja.md)) |
+
+### Dinheiro e Decimal
+
+`Dinheiro` (`backend/app/domain/dinheiro.py`) é um `dataclass(frozen, order, slots)` com um único campo `valor: Decimal`, sempre arredondado a 2 casas com `ROUND_HALF_UP` no `__post_init__`.
+
+| Regra | Exemplo (dos testes, `test_dinheiro.py`) |
+|---|---|
+| Meio centavo sobe | `0.005 -> 0.01`, `2.675 -> 2.68`, `-0.005 -> -0.01` |
+| `float` é proibido | `Dinheiro.de(1.5)` e `bool` levantam `TypeError` |
+| Parse pt-BR | `"R$ 2.310,50"`, `"2.310,50"`, `"2310,5"`, `"1.234.567,89"`, `"-R$ 10,00"` |
+| Ponto sem vírgula: milhar só se for `N.NNN` com N != 0 | `"2.310" = 2310`, mas `"2310.50" = 2310,50` e `"0.005" = 0,01` |
+| Formatação | `str(Dinheiro.de("2310")) == "R$ 2.310,00"`; negativo: `-R$ 1.500,00` |
+| Multiplicação por `Decimal`/`int` | `4830 * Decimal("1.1054") = 5339.08` |
+| Divisão só por `int`, com arredondamento | `100 / 3 = 33.33`; divisão por zero levanta `ZeroDivisionError` |
+| Soma de vários | `Dinheiro.somar(iterável)` (vazio = zero) |
+| Utilidades | `nao_negativo()` (negativo vira zero), `negativo`, `zerado`, `abs`, `-d`, comparação e ordenação |
+
+Regra do projeto (CLAUDE.md §6): dinheiro sempre `Decimal`, `ROUND_HALF_UP`, nunca `float`. Percentuais (taxas) também são `Decimal`.
+
+### Outros value objects
+
+- **`Bandeira`** (`bandeira.py`): `mastercard`, `visa`, `elo`, `hipercard`, `amex`. `Bandeira.parse("American Express")` -> `AMEX`; texto desconhecido levanta `ValueError`.
+- **`Capacidade`** (`aparelho.py`): subclasse de `int` em GB. Aceita `"128GB"`, `"128 gb"`, `"64"` (sem unidade = GB), `"1TB"` (= 1024), `"0,5TB"`-> 512. `str()` volta como `128GB` ou `1TB`. Zero/negativo/não inteiro: `ValueError`; `float` e `bool`: `TypeError`.
+- **`ModeloAparelho`** (`aparelho.py`): `(marca, nome, conhecido)`. `ModeloAparelho.de("iphone15 pro max")` -> nome canônico `iPhone 15 Pro Max`, `conhecido=True`. Qualquer "SE" vira `iPhone SE (2ª ou 3ª geração)`. Apple fora da lista (ex.: lançamento novo) ou outra marca: nome em title case, `conhecido=False`. A lista `MODELOS_IPHONE` vai do iPhone 8 ao 17 Pro Max.
+
+## Interfaces (rotas: método/rota → handler → o que faz; ferramentas do agente; portas: Protocol → adaptadores; o que couber)
+
+O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o conjunto de funções puras abaixo, chamadas pela camada `application` (principalmente `backend/app/application/agente/`). Cada regra a seguir traz: a regra em linguagem leiga, o exemplo numérico tirado dos testes, as funções/tipos e os casos de borda.
+
+### 1. Troca do aparelho usado (`troca.py`) — context.md §3.1
+
+**Em linguagem leiga.** A loja tem uma tabela com uma linha por *modelo + capacidade*: o valor do aparelho "sem detalhes" e quanto abate para cada problema (tela, traseira, carcaça marcada, bateria fraca). O valor da troca é o valor base menos os abatimentos dos problemas que o cliente relatou. Se o caso foge do que a tabela sabe avaliar (peça trocada, defeito de câmera, outra marca sem tabela...), o agente **não inventa**: diz que a avaliação é feita na loja.
+
+**Exemplo (teste `test_exemplo_oficial`).** iPhone 16 128GB, base R$ 3.100, tela trincada (-R$ 600) e bateria em 79% com limite de 80% (-R$ 190): `3.100 - 600 - 190 = R$ 2.310`. Com a bateria **exatamente** em 80% não há desconto de bateria; em 79% há.
+
+**Funções e tipos.**
+
+| Item | Papel |
+|---|---|
+| `LinhaTroca` | uma linha da tabela: modelo, capacidade, `valor_sem_detalhes`, quatro descontos, `limite_bateria_pct` |
+| `TabelaTroca` | `linhas_apple` + `linhas_outras_marcas` (aba "Outras marcas"); `buscar(modelo, capacidade)` |
+| `SEM` / `DescontoTroca` | sentinela "a loja não dá valor pelo WhatsApp para esse problema"; `DescontoTroca = Dinheiro | SEM` |
+| `CondicaoUsado` | estado do usado; `bateria_pct` precisa estar em 0..100 (senão `ValueError`); `camera_ok=True`, `outros_defeitos=()`, `peca_trocada=False` por padrão |
+| `avaliar_troca(tabela, modelo, capacidade, condicao)` | devolve `ValorTroca(valor, descontos_aplicados)` **ou** `AvaliacaoNaLoja(motivo)` |
+| `motivo_fora_da_tabela(tabela, modelo, capacidade)` | checa, **sem olhar o estado**, se a tabela avalia aquele modelo/capacidade; permite não perguntar o estado de um aparelho que vai para a loja de qualquer jeito |
+| `MotivoLoja` (enum) | `SEM_VALOR_WHATSAPP`, `OUTRO_DEFEITO`, `PECA_TROCADA`, `OUTRA_MARCA`, `MODELO_FORA_DA_TABELA`, `VALOR_NAO_POSITIVO`, `CAPACIDADE_ABAIXO_DA_TABELA` |
+
+**Precedência das checagens** (a primeira que falhar vence; documentada no docstring de `troca.py`):
+
+1. peça já trocada -> `PECA_TROCADA`
+2. câmera com defeito ou `outros_defeitos` -> `OUTRO_DEFEITO`
+3. modelo sem linha na tabela -> `OUTRA_MARCA` (marca != Apple) ou `MODELO_FORA_DA_TABELA` (Apple)
+4. capacidade menor que todas da tabela -> `CAPACIDADE_ABAIXO_DA_TABELA`
+5. algum problema **relatado** com desconto `SEM` -> `SEM_VALOR_WHATSAPP`
+6. valor final <= 0 -> `VALOR_NAO_POSITIVO`
+
+**Casos de borda (todos testados).**
+
+- Capacidade que não existe na tabela usa a **maior capacidade que seja menor ou igual** à informada (`buscar`: `max` entre as `<=`). Acima de todas usa a maior; abaixo de todas vai para a loja.
+- `SEM` em problema que o cliente **não** tem é ignorado (ex.: traseira `SEM`, mas traseira intacta). `SEM` em bateria só vale se a bateria estiver abaixo do limite.
+- Desconto `0` não desconta e **não aparece** em `descontos_aplicados`.
+- Valor zero ou negativo (descontos somam mais que a base) -> loja.
+- Outra marca só é avaliada se houver linha na aba "Outras marcas"; com tabela mas modelo ausente continua `OUTRA_MARCA`.
+- Câmera, outros defeitos e peça trocada **não são perguntados**: o padrão assume "sem esse problema" e só entram se o cliente contar.
+
+### 2. Pagamento, taxas da maquininha e parcelas (`pagamento.py`) — context.md §3.2 e §3.3
+
+**Em linguagem leiga.** Cada forma de pagar tem seu cálculo. À vista (Pix/dinheiro) pode ter desconto. Débito e crédito passam pela maquininha, que cobra uma taxa por número de parcelas e por bandeira; a loja pode repassar essa taxa ao cliente ou absorvê-la. Há ainda "entrada + cartão". O valor que entra no cálculo (a **base**) é sempre: `preço - desconto - troca - entrada`, nunca abaixo de zero.
+
+**Fórmula.** `parcela = base * (1 + taxa/100) / n`, com **um único arredondamento no fim** (`_parcelar`). Sem repasse de taxa: `parcela = base / n`.
+
+**Exemplos (testes de `test_pagamento.py`).**
+
+| Caso | Conta | Resultado |
+|---|---|---|
+| 12x Mastercard (exemplo oficial) | `4.830 * 1,1054 / 12` (taxa 10,54%) | parcela **R$ 444,92**; `total_pago = 444,92 * 12 = R$ 5.339,04` |
+| Sem repasse de taxa, 12x | `4.830 / 12` | R$ 402,50; total R$ 4.830 |
+| Preço 5.000, desconto 100, troca 70, 1x | base `4.830`; `4.830 * 1,0344` | parcela R$ 4.996,15 |
+| Entrada + cartão: preço 5.000, troca 500, entrada 1.000, 10x | base `3.500`; `3.500 * 1,0959 / 10` | parcela R$ 383,57; total `1.000 + 383,57 * 10` |
+| Pix com desconto de 5% | `4.830 - 5%` | total R$ 4.588,50 |
+| Pix com desconto em valor de R$ 150 | `4.830 - 150` | R$ 4.680 (desconto em valor nunca passa da base: preço 100 com desconto 150 dá R$ 0) |
+| Débito Mastercard (taxa 1,99%) | `1.000 * 1,0199` | R$ 1.019,90 (Visa a 1,89%: R$ 1.018,90) |
+| Troca maior que o preço | preço 3.000, troca 4.000 | base 0, parcela 0 e `aviso = TROCA_COBRE_O_VALOR` |
+| Desconto Pix no cartão | 5% Pix, 1x crédito de 1.000 | **não vale**: parcela R$ 1.034,40 |
+
+**Tipos.**
+
+| Tipo | Papel |
+|---|---|
+| `TabelaTaxas` | taxa em `Decimal` por `(parcelas 1..21 ou "debito", Bandeira)`. Ausente ou `None` = "igual": usa a taxa da `MASTERCARD`. Sem referência Mastercard: `TaxaNaoCadastrada` |
+| `RegrasPreco` | `max_parcelas`, `repassa_taxa`, `desconto_pix`, `aceita_entrada_mais_cartao` |
+| `DescontoPixNenhum` / `DescontoPixPercentual(0..100)` / `DescontoPixValor(>=0)` | "o preço à vista já é o Pix", ou % ou R$ de desconto no Pix |
+| `PixDinheiro`, `Debito(bandeira)`, `Credito(parcelas, bandeira)`, `EntradaMaisCredito(entrada, parcelas, bandeira)` | formas de pagamento **completas** (`FormaPagamento`) |
+| `Proposta` | `forma`, `base`, `entrada`, `total_pago`, `parcelas`, `valor_parcela`, `taxa_aplicada_pct`, `aviso` |
+| `AvisoProposta.TROCA_COBRE_O_VALOR` | a troca (mais desconto/entrada) cobre todo o aparelho |
+| `calcular_pagamento(preco, desconto, troca, forma, regras, taxas)` | calcula a proposta de **uma** forma |
+| `simular_opcoes(preco, desconto, troca, regras, taxas, bandeira=MASTERCARD)` | Pix + crédito em 1x, 10x, 12x e `max_parcelas` (sem duplicatas, só até o máximo). Com `max_parcelas=18`: Pix, 1x, 10x, 12x, 18x; com 10: Pix, 1x, 10x; com 12: Pix, 1x, 10x, 12x |
+
+**Erros tipados** (todos herdam de `PagamentoError`): `ParcelasInvalidas` (fora de 1..21, ou não-inteiro/bool), `ParcelasAcimaDoMaximo` (acima do `max_parcelas` da loja), `EntradaNaoAceita` (loja não aceita entrada + cartão), `EntradaInvalida` (entrada negativa), `TaxaNaoCadastrada`.
+
+**Casos de borda.**
+
+- `total_pago` de crédito é `entrada + valor_parcela * parcelas` (o que o cliente de fato desembolsa, já com o arredondamento da parcela), por isso pode diferir em centavos de `base * (1+taxa)`.
+- Com `repassa_taxa=False` a tabela de taxas **nem é consultada** (nem `TaxaNaoCadastrada` ocorre) e `taxa_aplicada_pct = 0`.
+- Pix devolve `parcelas=1`, `valor_parcela == total_pago` e taxa 0.
+- A entrada é descontada da base antes de parcelar; entrada maior que o restante zera a base (com aviso), em vez de gerar valor negativo.
+
+### 3. Desconto em escada e oportunidade única (`desconto.py`) — context.md §3.3
+
+**Em linguagem leiga.** A loja define um **teto** de desconto por cliente (ex.: R$ 100) liberado em **degraus** (ex.: de R$ 50 em R$ 50). Cada vez que o cliente pede "mais desconto", o código libera o próximo degrau. Quando o teto já foi entregue, ou se o cliente pede brinde/benefício, a IA **para de negociar e passa ao vendedor**. Separadamente existe a **oportunidade única**: se o cliente só vai comprar daqui a muitos dias, a loja oferece um valor extra para antecipar a compra.
+
+**Exemplos (`test_desconto.py`).**
+
+- Teto 100, degrau 50: 1º pedido -> `DescontoLiberado(total=R$ 50)`; 2º -> `R$ 100`; 3º -> `PassarAoVendedor(ACIMA_DO_TETO, liberado=R$ 100)`.
+- Teto 120, degrau 50: libera 50, 100 e 120 (último degrau parcial).
+- Degrau maior que o teto: libera só o teto. Teto zero: vai ao vendedor no primeiro pedido.
+- Brinde/benefício a qualquer momento (liberado 0, 50 ou 100): `PassarAoVendedor(BRINDE_OU_BENEFICIO, liberado)`.
+- Oportunidade única com `dias_minimos=14`: data prevista a **14** dias **não** dispara; a **15** dispara (é "mais de N dias"). Data passada ou hoje: `None`. Regra inativa: `None`.
+
+**Funções e tipos.**
+
+| Item | Papel |
+|---|---|
+| `PoliticaDesconto(teto, degrau)` | `degrau > 0` e `teto >= 0`, senão `ValueError` |
+| `EstadoDesconto(liberado)` | imutável: cada liberação gera novo estado (guardado por lead na conversa) |
+| `liberar_proximo(politica, estado)` | `(novo_estado, total)` ou `TetoAtingido(total)` |
+| `decidir_pedido_desconto(politica, estado, pedido)` | `DescontoLiberado(estado, total)` ou `PassarAoVendedor(motivo, liberado)` |
+| `PedidoCliente` | `MAIS_DESCONTO`, `BRINDE_OU_BENEFICIO` |
+| `MotivoPassagem` | `ACIMA_DO_TETO` (`"acima_do_teto"`), `BRINDE_OU_BENEFICIO` |
+| `RegraOportunidadeUnica(ativa, dias_minimos, valor, conta_no_teto=False)` | parâmetros validados (`dias_minimos >= 0`, `valor >= 0`) |
+| `oportunidade_unica(data_prevista, hoje, regra)` | `Dinheiro` ou `None` |
+| `desconto_total(politica, estado, oportunidade, regra)` | `liberado + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto, senão a oportunidade soma **por fora** do teto |
+
+Premissa registrada no context.md: "data da compra" = quando o cliente **pretende** comprar.
+
+### 4. Ficha de qualificação e trava de preço (`ficha.py`) — context.md §3.4
+
+**Em linguagem leiga.** A ficha é o "formulário" que a IA preenche durante a conversa: aparelho desejado, troca (sim/não e estado do usado), data prevista da compra e forma de pagamento. **Preço só sai quando a ficha está completa.** A função `pendencias` devolve a lista do que falta, na ordem natural de pergunta.
+
+**Estrutura.** `Ficha` (imutável) agrega:
+
+| Bloco | Campos (todos opcionais; `None` = ainda não informado) |
+|---|---|
+| `InteresseInformado` | `modelo`, `capacidade`, `cor` (opcional), `sku_estoque_confirmado`, `condicao` (novo/seminovo, opcional) |
+| `tem_troca` | `None` = não perguntado; `True`/`False` |
+| `UsadoInformado` | `modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos` (`None` = não perguntado, `()` = nenhum), `peca_trocada`, `avaliacao_na_loja` |
+| `data_prevista_compra` | `date` |
+| `PagamentoInformado` | `tipo` (`TipoPagamento`: pix, debito, credito, entrada_mais_credito), `parcelas`, `bandeira`, `entrada` |
+
+**Regras da trava (`pendencias`).**
+
+| Pendência (`Pendencia`) | Quando falta |
+|---|---|
+| `APARELHO_MODELO`, `APARELHO_CAPACIDADE` | modelo/capacidade do desejado ausentes |
+| `ESTOQUE_CONFIRMADO` | sem `sku_estoque_confirmado` |
+| `TEM_TROCA` | `tem_troca is None` |
+| `USADO_MODELO`, `USADO_CAPACIDADE`, `USADO_TELA`, `USADO_TRASEIRA`, `USADO_CARCACA`, `USADO_BATERIA` | só se `tem_troca is True` |
+| `DATA_COMPRA` | sem data prevista |
+| `PAGAMENTO_TIPO` | sem tipo |
+| `PAGAMENTO_PARCELAS` | tipo crédito ou entrada+crédito sem parcelas |
+| `PAGAMENTO_BANDEIRA` | tipo débito, crédito ou entrada+crédito sem bandeira |
+| `PAGAMENTO_ENTRADA` | tipo entrada+crédito sem entrada |
+
+`pode_passar_preco(ficha)` = `not pendencias(ficha)`.
+
+**Casos de borda (testados em `test_ficha.py`).**
+
+- "Sem troca" é resposta válida: com `tem_troca=False`, dados do usado já informados são **ignorados** e não geram pendência.
+- Cor e `condicao` do desejado **não são obrigatórias**. Câmera, outros defeitos e peça trocada **nunca** geram pendência.
+- Usado com `avaliacao_na_loja=True` **e** modelo informado dispensa as perguntas de estado (tela, traseira, carcaça, bateria): o valor sai na loja.
+- `bateria_pct=0` e `entrada=0` contam como **informados** (a checagem é `is None`, não "falsy").
+- Preencher campos nunca adiciona pendências (propriedade verificada com Hypothesis).
+- Atualização imutável: `com_interesse(**)`, `com_usado(**)`, `com_pagamento(**)` e `com(tem_troca=, data_prevista_compra=)` devolvem nova ficha; `None` explícito apaga o campo; campo desconhecido levanta `TypeError`. O `com` usa a sentinela `...` (Ellipsis) para distinguir "não mexer" de "apagar".
+- Serialização JSON-friendly: `para_dict()` / `de_dict()` (ida e volta sem perda; preserva a diferença entre `None` e `()`; `entrada` vira string; dict incompleto vira ficha parcial).
+
+#### Formas de pagamento aceitas pela loja (`formas_pagamento.py`)
+
+`FormasAceitas(pix, debito, credito, entrada_mais_credito)` diz quais `TipoPagamento` a loja aceita. `FormasAceitas.de(pix=, debito=, credito=, entrada_mais_cartao=)` aplica a regra "entrada + cartão parcela no crédito": `entrada_mais_credito = entrada_mais_cartao and credito`. A fonte única do "aceita entrada + cartão" é `RegrasPreco.aceita_entrada_mais_cartao`. `aceita(tipo)` e `tipos()` (ordem: Pix, débito, crédito, entrada+cartão). Padrão: tudo ligado, exceto entrada+cartão.
+
+### 5. Kanban (`kanban.py`) — context.md §3.5
+
+**Em linguagem leiga.** O quadro do painel tem cinco colunas. O lead anda sozinho para a direita conforme o que o código observa na conversa; **nunca anda sozinho para trás** e **nunca chega sozinho em "Venda fechada"** (só o vendedor marca).
+
+| Etapa (`Etapa`) | Valor gravado em `leads.etapa` | Gatilho |
+|---|---|---|
+| Novo contato | `novo_contato` | primeira mensagem (estado inicial) |
+| Interesse identificado | `interesse_identificado` | aparelho definido **e** estoque consultado |
+| Interesse qualificado | `interesse_qualificado` | ficha completa (`pode_passar_preco`) **e** os dois fatos acima |
+| Com o vendedor | `com_o_vendedor` | handoff realizado |
+| Venda fechada | `venda_fechada` | só o vendedor, manualmente |
+
+**Funções e tipos.**
+
+| Item | Papel |
+|---|---|
+| `Etapa` (`StrEnum`) | `.ordem` (0..4) e `.nome_exibicao` ("Novo contato", ...) |
+| `FatosDoLead` | `aparelho_definido`, `estoque_consultado`, `qualificado`, `handoff_realizado`, `venda_fechada` (**ignorado** no cálculo automático) |
+| `calcular_etapa(atual, fatos)` | `max(atual, alvo)`: nunca regride, nunca fecha venda |
+| `atualizar_etapa(atual, fatos, ator=SISTEMA)` | `(nova, EtapaMudou | None)`; evento só se mudou |
+| `mover_manual(atual, destino, ator)` | `Etapa` ou `MovimentoInvalido(motivo)` |
+| `mover_manual_com_evento(...)` | idem, mas devolve também o `EtapaMudou` |
+| `Ator` | `IA`, `VENDEDOR`, `SISTEMA` |
+| `EtapaMudou(de, para, ator, motivo)` | evento de domínio |
+
+**Regras do movimento manual** (testes de `test_kanban.py`): só `Ator.VENDEDOR` move (IA/sistema recebem `MovimentoInvalido`); mover para a própria etapa é inválido; **sair** de `VENDA_FECHADA` é inválido (etapa final); o vendedor pode mover para frente ou para trás (ex.: `COM_O_VENDEDOR -> NOVO_CONTATO` é válido) e pode marcar `VENDA_FECHADA`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> NOVO_CONTATO: primeira mensagem
+    NOVO_CONTATO --> INTERESSE_IDENTIFICADO: aparelho definido e estoque consultado
+    NOVO_CONTATO --> INTERESSE_QUALIFICADO: ficha completa (com os fatos acima)
+    INTERESSE_IDENTIFICADO --> INTERESSE_QUALIFICADO: ficha completa (pode_passar_preco)
+    NOVO_CONTATO --> COM_O_VENDEDOR: handoff
+    INTERESSE_IDENTIFICADO --> COM_O_VENDEDOR: handoff
+    INTERESSE_QUALIFICADO --> COM_O_VENDEDOR: handoff
+    COM_O_VENDEDOR --> VENDA_FECHADA: vendedor marca (manual)
+    INTERESSE_QUALIFICADO --> VENDA_FECHADA: vendedor marca (manual)
+    COM_O_VENDEDOR --> NOVO_CONTATO: vendedor move para tras (manual)
+    VENDA_FECHADA --> [*]: etapa final (sem saida)
+```
+
+Legenda: as transições "automáticas" (primeiras linhas) são as de `calcular_etapa`/`atualizar_etapa` (só para frente); as marcadas "manual" são de `mover_manual` (apenas `Ator.VENDEDOR`). Pelo movimento manual o vendedor pode ir de qualquer etapa para qualquer outra diferente, exceto saindo de `VENDA_FECHADA`; o diagrama mostra só os casos principais.
+
+### 6. Estoque, oferta e parser de SKU
+
+#### `estoque.py`
+
+- `ItemEstoque` (imutável): `sku`, `modelo`, `capacidade`, `cor`, `condicao` (`Condicao.NOVO|SEMINOVO`), `preco_pix`, `quantidade`, `bateria_pct`, `desatualizado`. Validações: quantidade >= 0; `bateria_pct` só para seminovo e dentro de 0..100 (`ValueError`). `disponivel` = `quantidade > 0`. `desatualizado` é marcado pelo decorator de resiliência quando o dado veio de cache/fallback (ver [estoque-erp.md](estoque-erp.md)).
+- `MapeamentoSku`: traduz um SKU externo do ERP para `(modelo, capacidade, cor, condicao)`.
+- `filtrar(itens, modelo, capacidade=None, cor=None)`: só itens **disponíveis** do modelo; cor ignora acento e caixa e exclui item sem cor quando a cor é filtrada; preserva a ordem.
+- `resolver_modelo(texto, modelos_do_estoque)`: iPhone conhecido vale sempre (mesmo sem estoque, `ModeloResolvido`). Outro texto casa com os modelos do estoque, com ou sem a marca na frente; **nome exato** tem prioridade sobre **começo do nome**; mais de um candidato -> `ModeloAmbiguo(candidatos)` (o cliente escolhe); nenhum -> `ModeloForaDoEstoque`.
+
+#### `oferta.py` — "esse item do ERP pode ir ao agente?"
+
+`motivo_nao_ofertavel(...)` recebe tipos primitivos (o adaptador traduz o item cru) e devolve o **primeiro** `MotivoDescarte` aplicável, ou `None` se o item é ofertável. Ordem de avaliação: `NAO_E_CELULAR`, `INDISPONIVEL`, `SEM_QUANTIDADE` (<= 0), `SEM_MODELO` (vazio ou só espaços), `MARCA_NAO_IDENTIFICADA`, `SEM_CAPACIDADE`, `ESTADO_NAO_INFORMADO`, `SEM_PRECO`. O enum ainda tem `ITEM_MALFORMADO` e `SKU_DUPLICADO` (este "vale o primeiro" e não é decidido por esta função; é usado pelo adaptador/relatório).
+
+Exemplo (teste): preço **R$ 0,01 conta como "sem preço"** (ERPs usam 0,01 para "ainda não precificado"; constante `PRECO_MINIMO_OFERTAVEL`), R$ 0,02 já é ofertável. Item que não é celular prevalece sobre todos os outros defeitos.
+
+#### `parser_sku.py` — parser da descrição do ERP
+
+`interpretar_descricao("IPH 15 PRO 256 TIT NAT")` devolve `SugestaoMapeamento(modelo, capacidade, cor, condicao, bateria_pct, confianca)` ou `None` (não é iPhone, ex.: acessório). Heurística pura:
+
+- Descarta se alguma palavra é acessório (`CAPA`, `CARREGADOR`, `PELICULA`, `AIRPODS`, `WATCH`...).
+- Exige prefixo `IPHONE`/`IPH`/`IP` (com `APPLE` opcional) e então modelo (`15`, `16E`, `XR`, `XS MAX`, `AIR`...) e sufixo (`PRO`, `PRO MAX`/`PM`, `PLUS`, `MINI`).
+- Capacidade: primeiro número que seja uma capacidade válida (16, 32, 64, 128, 256, 512, 1024; `1T`/`1TB` = 1024). Cor: dicionário de cores comerciais ("TIT NAT" -> Titânio Natural, "MEIA-NOITE", "PRETO ESPACIAL"...).
+- Condição: `SEMINOVO` se aparecer `SEMINOVO` ou `SN`, senão `NOVO`. `BAT 87` -> `bateria_pct=87` **só para seminovo**; `BAT 150` é ignorado.
+- **Confiança ALTA** apenas se modelo é conhecido **e** capacidade **e** cor foram identificadas; senão `BAIXA` (ex.: `"IPH 15 128"` sem cor). O adaptador só usa o parser como fallback com confiança alta; com baixa vira apenas sugestão no onboarding.
+- O teste valida o parser contra **todo** o seed do ERP simulado (`services/erp-mock/app/dados/produtos.json`, 39 SKUs de iPhone + acessórios).
+
+### 7. Distribuição de leads entre vendedores (`distribuicao.py`)
+
+**Em linguagem leiga.** A loja define uma porcentagem por vendedor (ex.: 50/30/20). O próximo cliente vai para quem está **mais abaixo da sua cota** naquele momento.
+
+**Algoritmo (déficit).** Elegível = ativo, disponível e `peso > 0`. `peso_alvo = peso / soma dos pesos dos elegíveis` (os pesos não precisam somar 100); `participação = atribuídos / total atribuído entre os elegíveis`. Vence o maior `peso_alvo - participação`; a comparação é feita **sem divisão** (multiplica por `soma * total`), logo é exata. Desempate: maior peso e depois menor `id`. A ordem da lista de candidatos não influencia.
+
+**Exemplos (`test_distribuicao.py`).** 1.000 leads com pesos 50/30/20 -> exatamente 500/300/200; primeiro lead vai para o maior peso; inativo ou indisponível nunca recebe e **a contagem dele não distorce** a proporção dos demais; vendedor novo (ausente do mapa) conta 0; mudar o peso afeta só os próximos leads.
+
+**Tipos.** `Candidato(id, peso, ativo, disponivel)` (`.elegivel`), `escolher_vendedor(candidatos, atribuidos) -> UUID | SemVendedorDisponivel(motivo)`. `MotivoSemVendedor`: `SEM_CANDIDATOS`, `NENHUM_ATIVO_DISPONIVEL`, `PESOS_ZERADOS`. A **janela** de contagem (`atribuidos`) é definida pela camada de aplicação (ver [atendimento-handoff.md](atendimento-handoff.md)).
+
+### 8. Follow-up automático (`followup.py`)
+
+**Em linguagem leiga.** Se o cliente parou de responder, a IA pode mandar lembretes educados, mas só em horário comercial, poucas vezes e só enquanto o lead é "da IA". O código decide **quem** recebe e **quando**; o LLM só redige o texto.
+
+`decidir_followup(config, fatos, agora)` devolve `DecisaoFollowup(enviar, motivo, tentativa)`. Ordem das checagens (a primeira que barrar define o `MotivoEspera`):
+
+| # | Condição | Motivo |
+|---|---|---|
+| 1 | `config.ligado` é falso | `DESLIGADO` |
+| 2 | dono da conversa não é a IA | `DONO_VENDEDOR` |
+| 3 | etapa sem horas configuradas | `ETAPA_NAO_CONFIGURADA` |
+| 4 | última mensagem foi do cliente | `AGUARDANDO_IA` |
+| 5 | `tentativas >= max_tentativas` | `MAXIMO_DE_TENTATIVAS` |
+| 6 | parado há mais de `max_dias_parado` | `ABANDONADO` |
+| 7 | parado há menos que as horas da etapa | `AINDA_NAO_PARADO` |
+| 8 | último follow-up há menos de `intervalo_horas` | `INTERVALO` |
+| 9 | fora do horário comercial | `FORA_DO_HORARIO` |
+| - | tudo certo | `enviar=True`, `tentativa = tentativas + 1` |
+
+**Exemplos (testes).** Etapa qualificada com 2 h configuradas: parado 3 h recebe; parado 1h59 espera; parado **exatamente** 2 h recebe. Segunda tentativa só depois de 24 h do primeiro follow-up (23 h espera). Meio-dia de São Paulo (15:00 UTC) está dentro; 19:00 BRT espera; 07:00 BRT espera e às 09:00 envia (início inclusivo, fim exclusivo: 18:00 já é fora).
+
+**Config (`ConfigFollowup`).** `ligado` (padrão `False`), `horas_por_etapa` (só `NOVO_CONTATO`, `INTERESSE_IDENTIFICADO`, `INTERESSE_QUALIFICADO`; `COM_O_VENDEDOR`/`VENDA_FECHADA` levantam `ConfigFollowupInvalida`; horas >= 1), `max_tentativas` (1..5, padrão 2), `intervalo_horas` (>= 1, padrão 24), `hora_inicio`/`hora_fim` (padrão 09:00-18:00, início < fim), `max_dias_parado` (>= 1, padrão 7). `ConfigFollowup.padrao()`: desligada; ao ligar, qualificado em 2 h e identificado em 24 h. `ConfigFollowupInvalida` carrega `campo` e `mensagem` (usado pelo painel/API).
+
+**Detalhes.** `agora` precisa ter fuso (naive levanta `ValueError`). O horário usa o fuso fixo `FUSO_LOJA` = UTC-3 (sem DST desde 2019). `FatosFollowup.tentativas` conta os follow-ups enviados **depois** da última mensagem do cliente: quando ele responde, o ciclo recomeça.
+
+### 9. Métricas (`metricas.py`)
+
+Funções puras usadas pelo painel de desempenho (ver [painel-api.md](painel-api.md) e [../desempenho.md](../desempenho.md)).
+
+| Item | Regra |
+|---|---|
+| `Periodo(de, ate)` | intervalo de dias com os dois extremos **incluídos**, no fuso de São Paulo (UTC-3 fixo, nome `America/Sao_Paulo`); `de > ate` levanta `ValueError`. `.dias`, `.inicio` (00:00 de `de`), `.fim_exclusivo` (00:00 do dia seguinte a `ate`), `.listar_dias()`, `.anterior()` (mesmo tamanho, termina na véspera). Ex.: 2026-11-09 em São Paulo começa em 03:00 UTC |
+| `razao(num, den)` | `None` quando `den == 0` (nunca inventa zero) |
+| `variacao_pct(atual, anterior)` | 1 casa, `ROUND_HALF_UP`. 150 contra 100 = `50.0`; 1 contra 3 = `-66.7`; zero contra zero = `0.0`; `anterior == 0` e `atual != 0` = `None`; falta um lado = `None` |
+| `taxa_cache(entrada, cache_leitura, cache_escrita)` | `lido / (entrada + lido + escrito)`. 500/9000/500 = `0.9`; tudo zero = `None` |
+| `MotivoHandoff` + `classificar_motivo_handoff(texto)` | classifica o motivo gravado no handoff. Motivos do sistema são exatos (`acordo_fechado`, `falha_llm`, `negociacao`); o resto é texto livre da IA reconhecido por trechos (`pediu`, `falar com`, `atendente`, `humano`, `pessoa`...) -> `PEDIDO_CLIENTE`; senão `OUTROS` |
+
+### 10. Preços por modelo de LLM (`precos.py`)
+
+`PRECOS` mapeia o nome do modelo para `Preco(entrada, saida, cache_leitura, cache_escrita)` em **US$ por milhão de tokens**. Modelos cadastrados: `claude-sonnet-5-5` (2,00 / 10,00 / 0,10 / 2,50), `claude-haiku-5-5` (0,10 / 0,50 / 0,01 / 0,125), `gpt-6-luna` (0,10 / 0,50 / 0,01 / 0,125), `gpt-5.4-mini`, `gpt-4.1-mini`, `gpt-4o-mini` (os da OpenAI não cobram escrita de cache).
+
+- `custo_de_tokens(preco, entrada, saida, cache_leitura, cache_escrita)` soma as quatro parcelas e divide por 1.000.000, em `Decimal`, **sem arredondar** (só na apresentação).
+- `custo_usd(modelo, ...)` devolve `None` se o modelo não tem preço (nunca inventa).
+- Exemplos: `1.000.000 entrada + 100.000 saída + 2.000.000 cache lido + 400.000 cache escrito` no Sonnet = `2,00 + 1,00 + 0,20 + 1,00 = US$ 4,20`; `489/174/10.764/885` tokens = `US$ 0,0060069`.
+
+Usado por `backend/app/application/metricas.py` (custo por conversa); ver também [../custos.md](../custos.md).
+
+### 11. Chave Pix da loja (`chave_pix.py`)
+
+`montar_chave_pix(tipo, chave, favorecido)` valida e **normaliza**, devolvendo `ChavePix(tipo, chave, favorecido)` ou levantando `ChavePixInvalida` com **todos** os erros por campo de uma vez (`.erros` = tuplas `(campo, mensagem)`).
+
+| Tipo (`TipoChavePix`) | Validação | Normalização (exemplo dos testes) |
+|---|---|---|
+| `cpf` | 11 dígitos, dígitos verificadores, rejeita repetidos (`111.111.111-11`) | `529.982.247-25` -> `52998224725` |
+| `cnpj` | 14 caracteres, DV; **aceita CNPJ alfanumérico** (letras A..Z valem `ord - 48`) | só os caracteres da chave, maiúsculas |
+| `email` | regex simples, até 77 caracteres | minúsculas (`Pix@LojaDemo.Exemplo` -> `pix@lojademo.exemplo`) |
+| `telefone` | DDD válido (sem zero), celular (9 + 8 dígitos) ou fixo (8 dígitos começando em 2-5); `+` só com `55` | `(11) 91234-5678` e `5511912345678` -> `+5511912345678`; fixo `(11) 3123-4567` -> `+551131234567` |
+| `aleatoria` | UUID 8-4-4-4-12 | minúsculas |
+
+Favorecido é obrigatório (aparado) e tem no máximo 100 caracteres. Tipo desconhecido gera erro no campo `tipo`. Os testes garantem que uma chave não é "confundida" entre tipos. Usado pela validação de config da loja (`application/config/validacao.py`).
+
+### 12. Conexão com o ERP (`conexao_erp.py`)
+
+`ConexaoErp(loja_id, system_unit_id, filtro_loja, ativo, intervalo_min, exportar_handoff, provedor, ultima_sincronizacao_em, ultimo_status, ultimo_relatorio)` descreve a que unidade do Mercado Phone a loja aponta e como sincroniza. **A chave de acesso não faz parte do domínio** (fica no ambiente do servidor; uma chave pode cobrir várias unidades).
+
+Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone`; `system_unit_id > 0`; `intervalo_min` entre **5 e 1440** (padrão 15). `filtro_loja` vazio ou só espaços vira `None`; o texto é aparado.
+
+`sincronizacao_vencida(conexao, agora, tolerancia_s=60)`: verdadeiro se nunca sincronizou, ou se passou `intervalo_min - tolerancia`. A tolerância existe porque o cron roda de 5 em 5 minutos e a rodada anterior leva segundos: com intervalo 15, 14 min já está vencida, 10 min não; 14min50s também vence (o próximo tick não pode ser pulado). Detalhes da integração: [estoque-erp.md](estoque-erp.md) e [../mercadophone.md](../mercadophone.md).
+
+## Fluxos principais (com diagramas)
+
+### Como as funções de domínio se encadeiam até a proposta
+
+A montagem real está em `backend/app/application/agente/proposta.py` (`montar_proposta`, linhas ~120-230); o domínio só fornece as peças. A ordem é:
+
+```mermaid
+graph TD
+    A["Ficha (ficha.py)"] --> B{"pode_passar_preco?"}
+    B -- "nao: pendencias()" --> C["IA pergunta o que falta"]
+    B -- sim --> D["Item de estoque confirmado (estoque.py, preco_pix)"]
+    A --> E{"tem_troca?"}
+    E -- sim --> F["avaliar_troca (troca.py)"]
+    E -- nao --> G["troca = zero"]
+    F -- ValorTroca --> H["troca = valor"]
+    F -- "AvaliacaoNaLoja(motivo)" --> I["troca = zero e avisa: valor so na loja"]
+    A --> J["data_prevista_compra"]
+    J --> K["oportunidade_unica (desconto.py)"]
+    L["EstadoDesconto (degraus ja liberados)"] --> M["desconto_total"]
+    K --> M
+    D --> N["calcular_pagamento (pagamento.py)"]
+    H --> N
+    G --> N
+    I --> N
+    M --> N
+    O["RegrasPreco + TabelaTaxas + forma de pagamento da ficha"] --> N
+    N --> P["Proposta: base, parcela, total_pago, aviso"]
+    N --> Q["simular_opcoes: alternativas Pix 1x 10x 12x max"]
+    P --> R["Resposta ao cliente (LLM so redige)"]
+    Q --> R
+```
+
+Pedido de "mais desconto" durante a conversa:
+
+```mermaid
+sequenceDiagram
+    participant Cli as Cliente
+    participant IA as Agente (LLM)
+    participant Fer as Ferramenta (application)
+    participant Dom as domain.desconto
+    Cli->>IA: "consegue um desconto melhor?"
+    IA->>Fer: pedir desconto
+    Fer->>Dom: decidir_pedido_desconto(politica, estado, MAIS_DESCONTO)
+    alt ainda ha degrau
+        Dom-->>Fer: DescontoLiberado(estado novo, total)
+        Fer-->>IA: total liberado (ex.: R$ 50)
+    else teto atingido ou brinde
+        Dom-->>Fer: PassarAoVendedor(motivo, liberado)
+        Fer-->>IA: passar ao vendedor (handoff)
+    end
+    IA-->>Cli: resposta natural
+```
+
+### Etapa do kanban a cada turno
+
+`backend/app/application/agente/processar_conversa.py` (~linha 501) chama `atualizar_etapa(etapa_atual, fatos_do_lead(estado), Ator.IA)`; `fatos_do_lead` (em `application/agente/estado.py`) monta `FatosDoLead` com `aparelho_definido = modelo e capacidade na ficha`, `estoque_consultado`, `qualificado = pode_passar_preco(ficha)` e `handoff_realizado = handoff_solicitado`. Se a etapa mudou, o evento `EtapaMudou` é registrado e a etapa é gravada.
+
+## Integração com outros módulos (diagrama: quem chama quem)
+
+```mermaid
+graph LR
+    subgraph application
+        AG["agente: ferramentas, proposta, estado, processar_conversa"]
+        CFG["config: modelos, validacao, casos_de_uso, conexao_erp"]
+        FU["followup, distribuir_lead, notificar_vendedor, handoff"]
+        MET["metricas"]
+        EST["estoque_erp"]
+    end
+    subgraph adapters
+        DB["outbound/db: painel, processamento, followup, conexao_erp, config, metricas"]
+        ERP["outbound/mercadophone, estoque/erp_simulado, planilhas"]
+        HTTP["inbound/http: painel, followup, conexao_erp, metricas"]
+    end
+    DOM["domain (puro, sem IO)"]
+    AG --> DOM
+    CFG --> DOM
+    FU --> DOM
+    MET --> DOM
+    EST --> DOM
+    DB --> DOM
+    ERP --> DOM
+    HTTP --> DOM
+```
+
+| Módulo do domínio | Quem usa (exemplos reais) |
+|---|---|
+| `troca`, `pagamento`, `desconto` | `application/agente/proposta.py`, `application/agente/ferramentas.py` |
+| `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
+| `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
+| `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
+| `distribuicao` | `application/distribuir_lead.py`, `notificar_vendedor.py` |
+| `followup` | `application/followup.py`, `followup_memoria.py`, `adapters/outbound/db/followup.py`, `adapters/inbound/http/followup.py` |
+| `metricas`, `precos` | `application/metricas.py`, `application/handoff.py`, `adapters/outbound/db/metricas.py`, schemas de métricas |
+| `chave_pix` | `application/config/modelos.py`, `validacao.py`, `adapters/outbound/db/config.py` |
+| `conexao_erp` | `application/config/conexao_erp.py`, `adapters/outbound/mercadophone/*`, `db/conexao_erp.py`, HTTP `conexao_erp.py` |
+
+Dependências **internas** do domínio (só entre arquivos do próprio `app.domain`): `valores` reexporta `aparelho`, `bandeira`, `dinheiro`; `ficha` importa `estoque.Condicao`; `formas_pagamento` importa `ficha.TipoPagamento`; `followup` importa `kanban.Etapa`; `oferta` e `parser_sku` importam `estoque`/`valores`. Documentos relacionados: [agente.md](agente.md), [atendimento-handoff.md](atendimento-handoff.md), [estoque-erp.md](estoque-erp.md), [config-loja.md](config-loja.md), [painel-api.md](painel-api.md), [../architecture.md](../architecture.md).
+
+## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
+
+O domínio **não lê variáveis de ambiente nem banco**. Os parâmetros chegam como argumentos, vindos da **configuração da loja** (lida a cada turno da conversa, CLAUDE.md §6):
+
+| Parâmetro | Tipo do domínio | Vem de |
+|---|---|---|
+| Tabela de troca (Apple e outras marcas) | `TabelaTroca` | planilha-modelo importada |
+| Taxas da maquininha | `TabelaTaxas` | planilha-modelo importada |
+| Máx. de parcelas, repassa taxa, desconto Pix, aceita entrada + cartão | `RegrasPreco` | config de preço da loja |
+| Teto e degrau do desconto | `PoliticaDesconto` | config de preço da loja |
+| Oportunidade única (ativa, dias, valor, conta no teto) | `RegraOportunidadeUnica` | config de preço da loja |
+| Formas aceitas | `FormasAceitas` | config da loja |
+| Chave Pix | `ChavePix` | config da loja |
+| Follow-up | `ConfigFollowup` | config da loja (painel) |
+| Conexão ERP | `ConexaoErp` | config da loja (painel) |
+| Pesos dos vendedores | `Candidato.peso` | cadastro de vendedores |
+| Preço dos modelos de LLM | `PRECOS` | **constante no código** (`precos.py`), não configurável |
+
+O modelo de LLM efetivamente usado vem de `LLM_MODEL`/`LLM_FALLBACK_MODEL` (ver [agente.md](agente.md)); `precos.py` só traduz esse nome em custo.
+
+## Testes (onde estão e o que cobrem)
+
+Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend && uv run pytest -m "not integration"`). Há propriedades com **Hypothesis** em vários.
+
+| Arquivo | Cobre |
+|---|---|
+| `test_dinheiro.py` | arredondamento half-up, parse pt-BR, formatação, operadores, `float` rejeitado, propriedades de soma/subtração |
+| `test_aparelho.py`, `test_capacidade.py`, `test_bandeira.py` | normalização de modelo, `Capacidade` (GB/TB), `Bandeira.parse` |
+| `test_troca.py` | exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas |
+| `test_pagamento.py` | exemplo oficial 12x (R$ 444,92), sem repasse, entrada + cartão, Pix (% e valor), débito, bandeira "igual", troca maior que o preço, `simular_opcoes` |
+| `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde, oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
+| `test_ficha.py` | pendências em ordem, sem troca, usado na loja, campos por tipo de pagamento, atualização imutável, JSON ida e volta, propriedades |
+| `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
+| `test_kanban.py` | derivação da etapa, não regressão, venda fechada, movimento manual, eventos, propriedade da cadeia |
+| `test_estoque.py` | `ItemEstoque`, `filtrar`, `resolver_modelo` (ambiguidade, exato vs prefixo) |
+| `test_oferta.py` | cada motivo de descarte, precedência, R$ 0,01 |
+| `test_parser_sku.py` | os 39 SKUs do seed do `erp-mock` + acessórios + confiança baixa |
+| `test_distribuicao.py` | 1.000 leads 50/30/20, desempate, inativos, pesos, mudança de peso |
+| `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida |
+| `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
+| `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
+
+`backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
+
+## Pegadinhas e dívidas técnicas
+
+1. **Divergência (capacidade fora da tabela).** `context.md` §3.1 diz "capacidade que não está na tabela -> menor capacidade mais próxima". No código (`TabelaTroca.buscar`) é a **maior capacidade menor ou igual** à informada; capacidade **menor que todas** da tabela não usa a menor linha, vai para a loja (`CAPACIDADE_ABAIXO_DA_TABELA`). O context não menciona esse motivo.
+2. **Funcionalidades fora do §3 do context.md.** Distribuição por porcentagem, follow-up, métricas, chave Pix, conexão ERP, parser de SKU, oferta, preços de LLM e `conta_no_teto` da oportunidade única existem no código mas não estão descritos em §3 (aparecem em decisões/status). Quem alterar uma regra deve conferir `context.md` §10 e §12 também.
+3. **Kanban: regressão manual e re-derivação.** `calcular_etapa` usa `max(atual, alvo)`; se o vendedor puxar um lead para trás manualmente enquanto os fatos (ex.: `handoff_realizado`) continuam verdadeiros, o próximo turno da IA pode reavançar a etapa (inferência da leitura do código; vale um teste de aplicação). Também: `FatosDoLead.venda_fechada` existe mas é deliberadamente ignorado no cálculo.
+4. **`aparelho_definido` exige modelo E capacidade** (definido em `application/agente/estado.py::fatos_do_lead`), enquanto `context.md` §3.5 só diz "aparelho desejado definido".
+5. **`Pendencia` tem numeração com buracos** (11 a 13 não existem; vai de 10 a 14). Os valores não são persistidos pela ficha (que guarda os dados, não as pendências), mas não use o valor numérico como contrato.
+6. **Dois fusos constantes duplicados.** `followup.FUSO_LOJA` e `metricas.FUSO` são o mesmo UTC-3 fixo, definidos separadamente. Se o Brasil voltar ao horário de verão, é preciso trocar nos dois (e no `AT TIME ZONE` do Postgres).
+7. **Parse de dinheiro ambíguo.** `Dinheiro.de("2.310")` é **2310** (milhar pt-BR), mas `"2.5"` é 2,50 e `"0.005"` é 0,01. Para valores vindos de JSON/Decimal use `Decimal`; só passe string livre quando for texto de cliente/planilha pt-BR.
+8. **`PRECOS` é um dict mutável global** em `precos.py` (preços embutidos no código, conferir periodicamente com os provedores; comentário no código marca `gpt-6-luna` como "informado em 2026-11-23"). Modelo sem preço retorna `None` e some do custo, sem erro.
+9. **Classificação de motivo de handoff por trecho.** `classificar_motivo_handoff` reconhece trechos amplos (`pessoa`, `falar com`, `humano`); uma frase livre da IA que contenha essas palavras por outro motivo é classificada como `PEDIDO_CLIENTE`. `MotivoHandoff` mora em `metricas.py` embora seja um conceito de handoff.
+10. **`MotivoDescarte.ITEM_MALFORMADO` e `SKU_DUPLICADO`** não são produzidos por `motivo_nao_ofertavel`; são aplicados por quem chama (adaptador/relatório). Ao procurar "quem decide", olhe também `application/estoque_erp.py` e `adapters/outbound/mercadophone/mapear.py`.
+11. **`simular_opcoes` ignora entrada** e usa só crédito; as alternativas de uma proposta "entrada + cartão" são calculadas **sem entrada** (a aplicação já avisa isso em `observacao_alternativas`).
+12. **`total_pago` pode diferir em centavos** do cálculo "contínuo" por causa do arredondamento da parcela (12x de R$ 444,92 = R$ 5.339,04, enquanto `4.830 * 1,1054` = R$ 5.339,08). É intencional (`total = entrada + parcela * n`), mas pode confundir conferência manual.
+13. **Acoplamento interno.** `formas_pagamento.py` depende de `ficha.TipoPagamento` e `ficha.py` de `estoque.Condicao`; o enum de pagamento poderia viver em módulo próprio se a ficha crescer.
+
+## Specs relacionadas
+
+(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)

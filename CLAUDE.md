@@ -1,6 +1,9 @@
 # CLAUDE.md — Agente de Atendimento Mobile
 
+> 📚 **Documentação do sistema: [`docs/index.md`](docs/index.md)** — arquitetura, banco, painel e um documento por módulo (estado atual do código).
+
 Leia **`context.md`** antes de qualquer trabalho: é a fonte da verdade do plano, das regras de negócio, das decisões e do status.
+Para entender uma área do código, comece pelo documento dela em `docs/` (mais barato que ler o código inteiro).
 Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Backlog = GitHub Issues + Milestones.
 
 ---
@@ -11,89 +14,53 @@ Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Bac
 2. **TDD sempre**: teste falhando (red) → implementação mínima (green) → refatoração (refactor). Nenhum código de produção sem teste que o exija.
 3. **Clean Architecture / Ports & Adapters.** `domain` não importa nada do projeto nem faz IO; `application` importa só `domain` e define portas (`typing.Protocol`); `adapters` e `infra` implementam portas. O `import-linter` no CI quebra o build se a regra for violada.
 4. **Design system no frontend.** Nada de cor, espaçamento ou fonte hardcoded: só tokens (CSS variables) e componentes de `frontend/src/components/ui` (base shadcn/ui). `DESIGN.md` é a fonte da verdade visual. Componente novo reutilizável vai para o design system, não para a feature.
-5. **1 milestone = 1 branch. 1 issue = 1 commit.**
+5. **1 milestone (ou task) = 1 branch. 1 issue = 1 commit.** Toda task começa por uma spec aprovada (`/nova-task`).
 6. **Testes nunca chamam APIs pagas** (LLM, STT, TTS). Usar fakes (`FakeLLM` etc.). Eval/execução com LLM real só com OK explícito do usuário, informando custo estimado antes.
 7. **Confidencialidade**: o material do benchmark, os formulários e a metodologia recebidos não entram no repositório nem em prompts. Telas e prompts são nossos.
 
 ---
 
-## 2. Fluxo de trabalho por milestone (orquestração)
+## 2. Fluxo de desenvolvimento (SDD + TDD, multiagente)
 
-A sessão principal é o **agente orquestrador**. Para executar um milestone (ex.: "rode o M1"):
+Papéis:
+- **Orquestrador** = a sessão principal, com **Opus 5.5, effort high** (escolha o modelo e o esforço na sessão). Entrevista, escreve a spec, publica as issues, distribui, integra, testa, abre o PR e conduz a revisão. Não implementa issue.
+- **Operário** = `.claude/agents/operario.md` (Sonnet 5.5, effort high). Um por issue, numa worktree própria, TDD e 1 commit.
+- **Revisor** = `.claude/agents/revisor.md` (Opus 5.5, effort high, só leitura + testes). Contexto novo a cada rodada, sem o raciocínio de quem implementou.
+- **Doc-sync** = `.claude/agents/doc-sync-onboarding.md` (Sonnet 5.5, effort high, só `.md`, memória de projeto em `.claude/agent-memory/doc-sync-onboarding/`). Atualiza `docs/` a partir do diff.
 
-### 2.1 Preparar
-1. `git checkout main && git pull`.
-2. `git checkout -b milestone/<mN-slug>` (nome da branch está em `context.md` §9) e `git push -u origin <branch>`.
-3. Listar as issues abertas do milestone: `gh issue list --milestone "<título>" --state open --json number,title,labels,body`.
-4. Montar as **ondas** a partir do label `onda-N` e da linha `Depende de:` de cada issue. Uma onda = issues sem dependência pendente entre si.
+| Etapa | Skill | Saída | Portão |
+|---|---|---|---|
+| 1. Entrevista → PRD → tech-spec | `/nova-task <pedido>` | `docs/specs/NNN-slug/{prd,tech-spec}.md` | o usuário aprova o PRD e depois a tech-spec (loop até aprovar) |
+| 2. Publicar | `/nova-task` (fase 4) | issue única ou milestone com ondas, branch e commit `docs(spec)` | — |
+| 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria §5 | bateria verde |
+| 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
+| 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | até 3 rodadas; depois escala para o usuário |
+| 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | OK do usuário (até existir CD) |
 
-### 2.2 Executar cada onda
-- **Criar as worktrees à mão** (NÃO usar `isolation: "worktree"` do Agent: este repo está aninhado dentro de outro repo git em `D:\Otoch IA Solutions`, e a isolação automática cria a worktree no repo errado):
-  `git worktree add .worktrees/issue-<N> -b issue/<N>-<slug> <SHA_BASE>` para cada issue da onda (`.worktrees/` está no `.gitignore`/`.git/info/exclude`).
-- **Número de subagentes = número de issues da onda.** Um subagente por issue, todos lançados na **mesma mensagem** (em paralelo), com:
-  - `model: "sonnet"` (Claude Sonnet 5.5)
-  - sem `isolation` — o brief manda trabalhar só no caminho absoluto da worktree
-  - `description`: `Issue #<N> — <título curto>`
-  - `prompt`: o **brief do subagente** (§3) preenchido com o corpo da issue e o caminho da worktree.
-- Docker: ligar o daemon antes da onda se alguma issue precisar (`wsl -u root service docker start`).
-- Depois de integrar: `git worktree remove .worktrees/issue-<N>` e `git branch -D issue/<N>-<slug>`.
-- Esperar todos terminarem. Cada um devolve: branch, SHA do commit único, arquivos alterados, saída dos testes (red e green).
-- **Integrar** na branch do milestone, em ordem de número de issue: `git cherry-pick <sha>`. Resolver conflitos mantendo as duas intenções; se o conflito mudar comportamento, rodar os testes das duas issues.
-- Depois de integrar a onda: rodar a bateria completa (§5). Se quebrar, corrigir antes da próxima onda (correção dobrada no commit da issue culpada via `git commit --amend` se for o último, ou um commit `fix(<escopo>): ... (#N)`).
-- `git push`. A próxima onda parte do novo HEAD.
+Regras do fluxo:
+- **SDD**: a spec em `docs/specs/` é a fonte da verdade da task. Mudou algo no caminho? Atualiza a spec no mesmo PR.
+- **Issue única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`).
+- **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
+- **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
+- **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: este repo está aninhado dentro de outro repo git em `D:\Otoch IA Solutions`, e a isolação automática cria a worktree no repo errado). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga.
+- O CI (`.github/workflows/ci.yml`) já roda a bateria no push; o CD é futuro.
+- O GitHub não deixa aprovar o próprio PR (mesma conta): o revisor publica o veredito com `gh pr review <n> --comment`; o merge depende do veredito da rodada mais recente.
 
-### 2.3 Fechar o milestone
-1. Atualizar `context.md`: tabela de milestones (§9, status ✅), novas decisões (§10), questões (§11) e uma entrada em **Status** (§12) com o que foi feito, o que ficou de fora e riscos. Commit: `docs(context): fecha <mN>`.
-2. Abrir o PR: `gh pr create --base main --head <branch> --title "<mN>: <título>" --body` listando as issues (`Closes #N` para cada) e como testar.
-3. Lançar o **subagente revisor** (§4): `model: "sonnet"`, sem worktree (só leitura + testes), em contexto novo.
-4. Veredito:
-   - **APROVADO** → `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`). `git checkout main && git pull`.
-   - **REPROVADO** → corrigir os pontos (pode lançar subagentes para isso), push, e rodar o revisor de novo. Nunca fazer merge com testes vermelhos.
-5. Relatar ao usuário: issues fechadas, link do PR, veredito, o que ficou pendente.
+### ⚠ OBRIGATÓRIO: sincronização da documentação
+**Ao finalizar QUALQUER alteração de código neste repositório, a última etapa é rodar o agente `doc-sync-onboarding`**
+(`.claude/agents/doc-sync-onboarding.md`) para atualizar `docs/` e o resumo no `CLAUDE.md` com o que mudou. Vale para toda
+mudança: tabelas/colunas/migrations, rotas, ferramentas e prompt do agente, portas e adaptadores, tarefas do worker, eventos SSE,
+integrações, variáveis de ambiente, telas do painel, scripts, Docker/CI/deploy. **Nenhuma tarefa de código está concluída antes disso.**
+- No fluxo: a `/executar` roda o agente antes de abrir o PR, e a `/revisar` roda de novo se as correções mexerem em código.
+- Fora do fluxo (correção avulsa): rode o agente informando o intervalo de commits e commite `docs(onboarding): ...`.
+- Papéis: **specs** (`docs/specs/`) = o que foi pedido e aprovado; **docs** = o que existe hoje; **`context.md`** = plano, decisões e status.
+  O agente só edita docs (e a tabela §5 e o link do topo do `CLAUDE.md`); specs e `context.md` são do orquestrador.
 
-Observação: o GitHub não deixa aprovar o próprio PR (mesma conta). O revisor registra o veredito com `gh pr review <n> --comment --body "..."`; o merge depende desse veredito.
+## 3. Brief do operário
+Está em `.claude/agents/operario.md` (regras, TDD, formato do commit e do relatório). O prompt de cada operário leva só a issue, a worktree, o SHA base e a pasta da spec (ver `/executar`).
 
----
-
-## 3. Brief do subagente de issue (modelo)
-
-```
-Você implementa UMA issue do projeto "Agente de Atendimento Mobile" em uma worktree isolada.
-Leia CLAUDE.md e context.md antes de começar.
-
-Issue #<N>: <título>
-<corpo completo da issue>
-
-Worktree: <CAMINHO_ABSOLUTO>/.worktrees/issue-<N> (já na branch issue/<N>-<slug>, criada pelo orquestrador).
-Trabalhe SOMENTE nesse caminho: `cd "<caminho>" && ...` em todo comando, ou caminhos absolutos.
-
-Processo obrigatório (TDD):
-1. Escreva os testes dos critérios de aceite primeiro. Rode e confirme que FALHAM (guarde a saída resumida).
-2. Implemente o mínimo para passar. Rode e confirme que PASSAM.
-3. Refatore mantendo verde. Respeite as camadas (domain → application → adapters/infra) e o design system no frontend.
-4. Rode lint, typecheck e a bateria do pacote afetado (CLAUDE.md §5). Tudo verde.
-5. Faça EXATAMENTE UM commit: `<tipo>(<escopo>): <título> (#<N>)` + corpo curto + `Closes #<N>` + a linha Co-Authored-By.
-   Não faça push. Não altere context.md nem CLAUDE.md. Não mexa em arquivos fora do escopo da issue.
-6. Não chame APIs pagas (LLM/STT/TTS) — use fakes.
-
-Responda no final com:
-- branch e SHA do commit
-- arquivos criados/alterados
-- saída resumida dos testes (red e green) e do lint/typecheck
-- decisões tomadas e qualquer ponto que o orquestrador precise saber (conflitos prováveis, dívidas)
-```
-
-## 4. Brief do subagente revisor (modelo)
-
-```
-Você é o revisor do PR #<n> (milestone <mN>) do projeto "Agente de Atendimento Mobile". Contexto novo: leia CLAUDE.md e context.md.
-1. `git fetch && git checkout <branch>`.
-2. Rode a bateria completa (CLAUDE.md §5): lint, typecheck, import-linter, testes backend (unit + integração + contrato), testes frontend, build do frontend.
-3. Para cada issue do PR (`gh pr view <n> --json body`, `gh issue view <N>`), confira os critérios de aceite contra o código e os testes.
-4. Verifique: 1 commit por issue, regra de camadas, design system (sem valores hardcoded), nenhum teste chamando API paga, nenhum material confidencial.
-5. Publique o veredito: `gh pr review <n> --comment --body "<VEREDITO>"` com a primeira linha `VEREDITO: APROVADO` ou `VEREDITO: REPROVADO`, seguida da saída resumida dos testes e da lista de problemas (arquivo:linha, o que está errado, como reproduzir).
-Não altere código. Responda com o veredito e o resumo.
-```
+## 4. Brief do revisor
+Está em `.claude/agents/revisor.md` (bateria, checklist, classificação BLOQUEANTE/IMPORTANTE/SUGESTÃO e formato do veredito). O prompt de cada rodada leva só fatos verificáveis (ver `/revisar`).
 
 ---
 
@@ -146,7 +113,8 @@ Conflitos esperados ao integrar issues paralelas: `pyproject.toml`/`uv.lock` qua
 
 - **Idioma**: docs, issues, PRs e mensagens de commit em português. Termos do domínio em português no código, sem acentos (`ficha`, `avaliar_troca`, `parcela`); termos técnicos/framework em inglês quando idiomático (`router`, `repository`, `settings`).
 - **Commits**: Conventional Commits — `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `ci`. Escopo = módulo (`dominio`, `estoque`, `agente`, `painel`, `canal`, `infra`). Terminar com `Closes #N` (quando for issue) e `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (ou a atribuição do modelo que fez o commit).
-- **Branches**: `milestone/<mN-slug>` (orquestrador) e `issue/<N>-<slug>` (subagentes, locais, descartáveis).
+- **Branches**: `milestone/<mN-slug>` ou `task/<NNN>-<slug>` (issue única; NNN da spec) do orquestrador, e `issue/<N>-<slug>` (operários, locais, descartáveis).
+- **Specs**: `docs/specs/NNN-slug/prd.md` (o quê/por quê, aprovado pelo usuário) e `tech-spec.md` (como, tarefas, ondas, arquivos por issue). Modelos em `.claude/skills/nova-task/templates/`.
 - **Dinheiro**: sempre `Decimal` em centavos/2 casas, arredondamento `ROUND_HALF_UP`; nunca `float`.
 - **Erros de domínio**: exceções/resultados tipados (ex.: `AvaliacaoNaLoja(motivo)`), nunca strings mágicas.
 - **Config da loja** é lida a cada turno da conversa (mudança no painel vale na próxima mensagem).
@@ -156,4 +124,4 @@ Conflitos esperados ao integrar issues paralelas: `pyproject.toml`/`uv.lock` qua
 - **Segredos** só em `.env` (nunca commitado); `.env.example` sempre atualizado.
 
 ## 7. Ao final de cada milestone
-Atualizar `context.md` (§2.3 passo 1). Se uma convenção nova surgir, registrar aqui no CLAUDE.md no mesmo commit.
+Atualizar `context.md` (§9 status, §10 decisões, §11 questões, §12 Status — ver `/executar`, etapa 3). Se uma convenção nova surgir, registrar aqui no CLAUDE.md no mesmo commit.

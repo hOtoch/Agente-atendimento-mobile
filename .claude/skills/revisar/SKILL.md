@@ -1,0 +1,60 @@
+---
+name: revisar
+description: Loop de revisão independente de um PR com o agente revisor (Opus, contexto novo a cada rodada, sem o raciocínio de quem implementou) até o veredito APROVADO ou 3 rodadas. Use ao final da /executar ou quando o usuário pedir para revisar um PR.
+argument-hint: <número do PR>
+---
+
+# /revisar — revisão independente em loop
+
+PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `revisor` (`subagent_type: "revisor"`, definido em
+`.claude/agents/revisor.md`), corrige o que ele bloquear e repete. **Máximo de 3 rodadas.**
+
+## Independência (o que torna a revisão útil)
+- Cada rodada é um `revisor` **novo** (nova chamada do Agent tool, nunca `SendMessage` para o revisor anterior).
+- O prompt do revisor leva só fatos verificáveis: número do PR, caminho da worktree, pasta da spec, rodada, os bloqueantes
+  da rodada anterior (texto do próprio revisor) e as suas contestações. **Não** mande os relatórios dos operários, a sua opinião
+  sobre a qualidade do código nem justificativas da implementação: ele tem de chegar às conclusões sozinho pelo código e pela spec.
+
+## Cada rodada (k = 1, 2, 3)
+1. Prepare o ambiente:
+   - `git fetch origin` e worktree de revisão no HEAD do PR:
+     `git worktree remove --force .worktrees/review-<pr> 2>/dev/null; git worktree add --detach .worktrees/review-<pr> origin/<branch-do-PR>`
+   - Postgres de teste no ar (os testes de integração pulados reprovam a revisão): `wsl -u root service docker start` e
+     `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"`.
+2. Lance o revisor:
+   - `subagent_type: "revisor"`, `description: "Revisão PR #<n> — rodada <k>"`;
+   - `prompt`:
+     ```
+     PR #<n> — rodada <k> de 3
+     Worktree de revisão: D:\Otoch IA Solutions\PS Power\.worktrees\review-<pr> (HEAD do PR)
+     Spec: docs/specs/<NNN>-<slug>/
+     Issues: #A, #B, ...
+     <rodada ≥ 2:>
+     Bloqueantes da rodada anterior (texto do revisor anterior):
+     <lista>
+     Contestações do orquestrador (pontos que ele não corrigiu, com o argumento):
+     <lista ou "nenhuma">
+     ```
+3. Confira que o veredito foi publicado: `gh pr view <n> --json reviews --jq '.reviews[-1].body' | head -1`.
+4. **APROVADO** → remova a worktree de revisão e volte para quem chamou (na `/executar`: etapa de merge).
+5. **REPROVADO** → triagem de cada BLOQUEANTE:
+   - Concorda → corrija com TDD: primeiro um teste que reproduz o problema (vermelho), depois a correção (verde).
+     Correção pequena: você mesmo, na branch do PR. Correção grande ou várias independentes: operários em worktrees a partir do HEAD
+     da branch (mesmo processo da `/executar`, um commit por correção).
+     Commit: `fix(<escopo>): <o quê> (#N)` apontando a issue afetada.
+   - Discorda (falso positivo, fora do escopo aprovado) → não corrija em silêncio: responda no PR
+     (`gh pr comment <n> --body-file <arquivo>`) com o argumento e leve a contestação para a próxima rodada.
+   - Ponto que muda o que o usuário aprovou na spec → pergunte ao usuário antes.
+   IMPORTANTES: corrija os baratos; os outros viram issue de dívida (`gh issue create`, label do módulo) citada no PR.
+   SUGESTÕES: só se forem triviais.
+6. Rode a bateria completa (CLAUDE.md §5). Se as correções mudaram código, rode o `doc-sync-onboarding` com o intervalo
+   `<HEAD antes das correções>...HEAD` e commite `docs(onboarding): ...` (mesma conferência da `/executar`, etapa 3.0).
+   `git push` e vá para a rodada seguinte.
+
+## Depois da 3ª rodada reprovada
+Pare. Não faça merge. Mostre ao usuário os bloqueantes que restaram, o que você tentou e o que você recomenda
+(corrigir mais uma vez, aceitar com issue de dívida, ou rever a spec) e pergunte com `AskUserQuestion`.
+
+## Observação
+O GitHub não deixa aprovar o próprio PR (mesma conta), então o veredito é um comentário de review cuja primeira linha é
+`VEREDITO: APROVADO` ou `VEREDITO: REPROVADO`. O merge depende do veredito da rodada mais recente.

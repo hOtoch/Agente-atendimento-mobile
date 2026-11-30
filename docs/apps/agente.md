@@ -1,0 +1,579 @@
+# Agente de atendimento (IA, ferramentas, LLM e eval)
+
+> Código: `backend/app/application/agente/` (incluindo `templates/`), `backend/app/application/llm.py`, `backend/app/adapters/outbound/llm/`, `backend/app/infra/llm.py`, `backend/evals/`, `backend/scripts/conversar.py`, `backend/scripts/custos.py`
+
+## Visão geral (para quem não é técnico)
+
+O agente é o "vendedor virtual" que conversa com o cliente pelo WhatsApp, Instagram ou chat do site. Ele cumprimenta, descobre qual aparelho o cliente quer, olha o estoque, pergunta sobre o aparelho usado que o cliente daria na troca, pergunta quando e como ele quer pagar e, quando tem tudo, mostra uma **ficha de confirmação** com o valor final. Se o cliente disser "sim", o agente fecha o acordo (passa endereço, horários e chave Pix) e entrega a conversa para um vendedor humano concluir na loja.
+
+A regra de ouro do projeto é: **o código decide, o modelo de linguagem (LLM) só conversa.** Uma boa analogia é uma recepcionista muito simpática que **não tem calculadora, nem chave do cofre, nem caneta para assinar nada**. Ela escuta o cliente e fala de forma natural, mas para qualquer coisa que importe ela precisa pedir a um sistema de regras (as "ferramentas"):
+
+- *"Qual o preço?"* Ela não sabe. Pede a `calcular_proposta`, que só devolve números se a ficha estiver completa. Antes disso devolve "faltam estas informações".
+- *"Dá desconto?"* Ela não pode prometer. Pede a `liberar_desconto`, que libera degraus (por exemplo R$ 50, depois R$ 100) até um teto e, passando disso, manda a negociação para o vendedor.
+- *"Pode fechar?"* Ela só consegue fechar se o código confirmar que o cliente viu a ficha, respondeu "sim" numa mensagem **seguinte** e nada mudou desde então.
+- *Em que etapa do funil o cliente está?* Quem decide é o código, a partir dos fatos da ficha; o modelo nunca move o card no kanban.
+
+Mesmo as mensagens mais importantes (a ficha de confirmação e a mensagem de fechamento) são **escritas pelo código**, não pelo modelo: o modelo recebe um aviso "o sistema já enviou o texto, não reescreva".
+
+Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conversas de teste (cenários) com um "cliente de mentira" que confere se o agente respeita as regras (não falou preço antes da hora, não passou do teto de desconto, fez uma pergunta por vez etc.). Há também um script para conversar com o agente pelo terminal e outro que calcula quanto custa cada conversa.
+
+## Responsabilidades
+
+| O módulo faz | O módulo NÃO faz |
+|---|---|
+| Junta as mensagens novas do cliente num único "turno" e roda o loop modelo, ferramentas, modelo até haver texto final | Calcular preço, troca, parcela ou desconto (regras em `app/domain/`, ver [dominio.md](dominio.md)) |
+| Mantém o estado do atendimento (ficha, desconto, marcos) e o grava a cada mudança | Receber webhooks nem enviar por baixo dos panos ao WhatsApp (ver [canais.md](canais.md)); só chama `CanalPort.enviar` |
+| Monta o prompt (instruções fixas, dados da loja, estado do turno) | Decidir quando a conversa sai da IA para o vendedor depois do aviso (ver [atendimento-handoff.md](atendimento-handoff.md)); aqui só se *pede* o handoff |
+| Expõe 11 ferramentas ao modelo e valida tudo o que ele manda | Persistir tabelas (as portas `Repositorio*` são implementadas em `adapters/outbound/db/`, ver [nucleo-backend.md](nucleo-backend.md)) |
+| Recalcula a etapa do kanban a cada ferramenta | Configuração da loja (preço, taxas, troca, pagamento): só **lê**, a cada turno (ver [config-loja.md](config-loja.md)) |
+| Fala com 2 provedores de LLM (Anthropic, OpenAI) por uma porta única, com retry, modelo reserva e telemetria de tokens | Transcrever áudio ou gerar voz (módulos `audio_entrada` e `audio_saida`; aqui só são chamados) |
+| Eval com cenários e checagens, script de conversa e script de custos | Chamar API paga nos testes (usam `FakeLLM`; CLAUDE.md §1.6) |
+
+## Arquivos (tabela: arquivo → papel)
+
+### `backend/app/application/agente/`
+
+| Arquivo | Papel |
+|---|---|
+| `processar_conversa.py` | Caso de uso `ProcessarConversa` e a classe interna `_Turno`: o ciclo da rodada, loop de ferramentas, descarte de resposta velha, audio, falha do LLM, envio e telemetria `llm_uso` |
+| `ferramentas.py` | `CatalogoFerramentas`: as 11 `DefinicaoFerramenta` (esquemas JSON), os handlers, a leitura defensiva da entrada, a invalidação de acordo/confirmação velhos e o tratamento de erros |
+| `estado.py` | `EstadoAtendimento` (dataclass imutável), `fatos_do_lead` (estado para kanban), `aparelho_desejado`, `descrever_troca` |
+| `prompt.py` | `montar_sistema` (prefixo estável + bloco da loja), `mensagem_estado` (mensagem de sistema de cada turno), rótulos e perguntas por pendência |
+| `templates/sistema_base.md` | Prefixo estável do prompt (papel, metodologia em 6 etapas, regras invioláveis, estilo). Igual para todas as lojas |
+| `templates/__init__.py` | Só torna a pasta um pacote para `importlib.resources` |
+| `proposta.py` | `montar_proposta`: **único** lugar em que valores saem do domínio para o LLM; `FRASE_OBRIGATORIA` |
+| `acordo.py` | `montar_acordo`, `ficha_confirmacao`, `mensagem_fechamento`, `conteudo_para_ia`, `horarios_legiveis`, `MOTIVO_ACORDO_FECHADO` |
+| `aceite.py` | `parece_aceite`: heurística pura (regex) que diz se a fala do cliente é um "sim" à ficha |
+| `conversao.py` | Converte a `Ficha` (dados parciais) em `EntradasDeCalculo` completas para o domínio; `FichaIncompleta` |
+| `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
+| `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
+| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar |
+| `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, fala do cliente, id da rodada) e `ErroFerramenta` |
+| `descartes.py` | Porta `ContadorDescartes` e `DescartesEmMemoria` (a versão Redis vive em `app/infra/fila.py`) |
+| `transcricao.py` | Porta `RepositorioTranscricao`, `CursorEntrada`, (de)serialização de `MensagemLLM` e a versão em memória |
+| `repositorio.py` | Porta `RepositorioAtendimento` (estado versionado) e a versão em memória |
+| `conversa_portas.py` | Portas `RepositorioProcessamento` e `RegistroEventos`, DTOs `ConversaLead` e `EntradaConversa`, constantes `DONO_IA`/`DONO_VENDEDOR` e versões em memória |
+
+### Porta e adaptadores do LLM
+
+| Arquivo | Papel |
+|---|---|
+| `backend/app/application/llm.py` | Tipos neutros de provedor (`BlocoTexto`, `BlocoImagem`, `ChamadaFerramenta`, `ResultadoFerramenta`, `MensagemLLM`, `DefinicaoFerramenta`, `UsoTokens`, `RespostaLLM`), erros (`ErroLLM`, `LLMIndisponivel`, `LLMRecusou`) e a porta `LLMPort` |
+| `backend/app/adapters/outbound/llm/anthropic_adapter.py` | `AnthropicAdapter` (SDK oficial): effort, prompt caching em 3 pontos, fallback do servidor, retry e modelo reserva |
+| `backend/app/adapters/outbound/llm/openai_adapter.py` | `OpenAIAdapter` (Chat Completions via `httpx`, sem SDK): tradução de formato, `INSTRUCAO_FERRAMENTAS`, reordenação estado/fala, reasoning effort |
+| `backend/app/adapters/outbound/llm/fake.py` | `FakeLLM` roteirizado (testes e eval fake) |
+| `backend/app/adapters/outbound/llm/simulado.py` | `LLMSimulado`: texto fixo após latência (teste de carga k6) |
+| `backend/app/infra/llm.py` | Fábrica `criar_llm(settings)`: escolhe o adaptador; `LLMNaoConfigurado` quando falta chave |
+
+### Eval e scripts
+
+| Arquivo | Papel |
+|---|---|
+| `backend/evals/rodar.py` | CLI do eval (`--modo fake|real`), estimativa de custo, travas de custo, gravação dos relatórios |
+| `backend/evals/conversa.py` | `rodar_cenario` (cliente simulado x `ProcessarConversa` em memória) e `rodar_cenario_fake` |
+| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`) |
+| `backend/evals/cliente.py` | `ClienteRoteirizado` (modo fake) e `ClienteLLM` (modo real, persona improvisada) |
+| `backend/evals/cenarios/catalogo.py` | `CENARIOS` (20) e `CONTROLES` (2 controles negativos) |
+| `backend/evals/roteiros.py` | `ROTEIROS_FAKE`: respostas do `FakeLLM` por cenário (modo fake) |
+| `backend/evals/checagens.py` | As 14 checagens determinísticas e `avaliar` |
+| `backend/evals/modelos.py` | Tipos: `Cenario`, `Expectativas`, `Transcricao`, `Checagem`, `Parametros`, `HOJE` (2026-11-20) |
+| `backend/evals/precos.py` | Estimativa/medição de custo do eval (a tabela de preços real está em `app/domain/precos.py`) |
+| `backend/evals/relatorio.py` | Relatórios JSON e markdown |
+| `backend/evals/relatorios/` | Relatórios versionados (fake e reais, ver seção do eval) |
+| `backend/scripts/conversar.py` | Conversa com o agente pelo terminal na loja demo |
+| `backend/scripts/custos.py` | Custo por conversa e projeção para 1 mil / 10 mil leads por mês |
+
+## Entidades e dados (resumo + link para ../database.md quando houver tabela)
+
+O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes de colunas em [../database.md](../database.md)):
+
+| O quê | Porta (Protocol) | Onde fica no Postgres |
+|---|---|---|
+| Estado do atendimento (`EstadoAtendimento.para_dict()`) | `RepositorioAtendimento` (`obter`, `salvar`) | Tabela `fichas`: **uma linha por versão** (`lead_id`, `versao`, `dados` JSONB); `salvar` insere versão+1 e faz commit (`adapters/outbound/db/atendimento.py`) |
+| Transcrição do LLM (a conversa como o modelo a vê) | `RepositorioTranscricao` | Tabela `eventos`, só INSERT: `tipo="llm_mensagem"` (payload com `conversa_id`, `seq`, `papel`, `blocos`, `bruto`) e `tipo="llm_cursor"` (até onde as mensagens do cliente já foram consumidas). Ver `adapters/outbound/db/transcricao.py` |
+| Eventos de auditoria e telemetria | `RegistroEventos` | Tabela `eventos` (`ferramenta`, `ferramenta_erro`, `etapa_mudou`, `erro_llm`, `handoff`, `limite_iteracoes`, `resposta_descartada`, `stt_falha`, `llm_uso`) |
+
+### `EstadoAtendimento` (estado.py)
+
+É imutável: cada ferramenta devolve um estado novo e o orquestrador persiste só se ele mudou (`res.estado != self._estado`). Chaves ausentes em estados antigos viram o valor inicial em `de_dict`.
+
+| Campo | O que guarda | Quando é preenchido | Quando é zerado / invalidado |
+|---|---|---|---|
+| `ficha` (`Ficha`, ver [dominio.md](dominio.md)) | Interesse (modelo, capacidade, cor, condição, `sku_estoque_confirmado`), troca (`tem_troca`, `usado`), data da compra, pagamento | `registrar_interesse`, `consultar_estoque`, `confirmar_item`, `registrar_usado`, `registrar_leitura_imagem`, `registrar_compra` | `registrar_interesse`/`consultar_estoque` com algo diferente zeram `sku_estoque_confirmado`; capacidade ou cor inexistente zera esses campos; `registrar_usado` com `tem_troca=false` ou aparelho fora da tabela zera o `usado` |
+| `desconto` (`EstadoDesconto.liberado`) | Total de desconto negociado já liberado, em `Dinheiro` | `liberar_desconto` (degraus) e o primeiro degrau em `calcular_proposta` quando `desconto_pedido_antes` | Nunca zera pelo agente (só some com o reset da conversa no painel, que apaga o lead) |
+| `estoque_consultado` | Já se consultou o estoque desta intenção | `consultar_estoque`, `confirmar_item` | `registrar_interesse` que **mudou** modelo, capacidade, cor ou condição |
+| `proposta_apresentada` | Já houve ficha de confirmação | `calcular_proposta` e `liberar_desconto` | **Nunca volta a `False`** (ver pegadinhas). O prompt compensa: "proposta apresentada **e** faltas" vira "refaça a qualificação" |
+| `handoff_solicitado` e `motivo_handoff` | A IA pediu o vendedor (`chamar_vendedor`, passagem de negociação ou `falha_llm`) | `chamar_vendedor`, `liberar_desconto` (acima do teto ou brinde: motivo `negociacao`), falha do LLM | `CasosHandoff.devolver` (`handoff.py:535`), quando o vendedor devolve a conversa à IA |
+| `ultima_proposta` | JSON da última proposta (alimenta o resumo do handoff e a conferência de "nada mudou") | `calcular_proposta`, `liberar_desconto` | Sobrescrito a cada nova proposta; não é zerado |
+| `acordo` | Snapshot do acordo fechado (aparelho, troca, desconto, forma, pagamento, endereço, horários, chave Pix) | `fechar_acordo` | `_sem_acordo_velho` (ferramentas.py:1499): se depois de fechar mudar a `ficha`, o `desconto` ou a `ultima_proposta`, o acordo cai (`None`) |
+| `troca_perguntada` | A IA já perguntou da troca (um "não" curto passa a valer como "sem troca") | `_marcar_pergunta_da_troca`: se o texto enviado contém "troca" | Nunca zera |
+| `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha mostrada ao cliente | `calcular_proposta`, `liberar_desconto` (via `_com_confirmacao`) | `_sem_confirmacao_velha` (ferramentas.py:1511): se ficha, desconto ou proposta mudam sem refazer a ficha; `_esquecer_ficha_nao_vista` quando a resposta da própria rodada é descartada |
+| `pedido_confirmado` | O cliente aceitou a ficha numa rodada seguinte | `confirmar_pedido` | Mesmos gatilhos de `confirmacao`; uma nova ficha zera (`_com_confirmacao`) |
+| `desconto_pedido_antes` | O cliente pediu desconto antes da ficha; a primeira ficha já traz o primeiro degrau | `liberar_desconto` (antes da ficha, pedido `mais_desconto`) | `calcular_proposta` consome (volta a `False`) |
+| `negociacao` | Por que a negociação passou ao vendedor (`motivo`, `pedido`, `texto` até 140 caracteres, `liberado`, `teto`) | Passagem de negociação | Nunca zera (o `handoff.py` usa para o resumo) |
+
+`fatos_do_lead` traduz o estado nos quatro fatos booleanos do kanban (`aparelho_definido`, `estoque_consultado`, `qualificado` = sem pendências na ficha, `handoff_realizado`). Quem calcula a etapa é `domain/kanban.py`.
+
+## Interfaces (rotas: método/rota → handler → o que faz; ferramentas do agente; portas: Protocol → adaptadores; o que couber)
+
+O módulo não expõe rotas HTTP. Suas interfaces são as **ferramentas** (para o modelo) e as **portas** (para o resto do sistema).
+
+### Ferramentas expostas ao LLM
+
+Todas ficam em `CatalogoFerramentas.definicoes()` (11 itens, ferramentas.py:1247). `estrita` significa `strict: true` na API da Anthropic (argumentos sempre válidos pelo esquema). Cada handler ainda valida os tipos, porque o modelo pode errar. Erros de negócio viram `ErroFerramenta` e voltam ao modelo como `{"erro": "...", ...extras}` com `is_error`. `chamada de ferramenta` nunca derruba a conversa (ver "Erros e exceções").
+
+| Ferramenta | Parâmetros (`*` = obrigatório) | O que o **código** decide | O que devolve ao modelo | Erros |
+|---|---|---|---|---|
+| `registrar_interesse` (não estrita) | `modelo*`, `capacidade`, `cor`, `condicao` (`novo`/`seminovo`/null) | Resolve o modelo contra os iPhones conhecidos e os modelos que a loja tem em estoque (`resolver_modelo`); se algo mudou, zera o SKU confirmado e `estoque_consultado` | `{status: ok, faltam, proxima_pergunta}`; sem SKU confirmado troca a pergunta por `proximo_passo` ("chame consultar_estoque") para não duplicar a pergunta | Modelo não encontrado ou ambíguo (lista os modelos do estoque em `modelos_no_estoque`), capacidade ou condição inválida, loja não encontrada |
+| `consultar_estoque` (não estrita) | `modelo*`, `capacidade`, `cor`, `condicao`, `bateria_minima` (0 a 100) | Estoque **em etapas**: sem capacidade lista todas (com condição e unidades), com capacidade lista as cores, com capacidade e cor lista os itens (SKU); só um item compatível já fica confirmado; filtra por condição e bateria mínima nos seminovos; reaproveita o interesse da ficha; **nunca devolve preço** | `etapa` (`capacidades`, `cores` ou `opcoes`), `total_opcoes`, `confirmado`, `opcoes` (com `bateria_pct` e `bateria_informada` nos seminovos), `aviso_bateria`, `instrucao_bateria`, `mensagem` com a instrução de como apresentar | Modelo inexistente, `bateria_minima` fora de 0 a 100, `EstoqueIndisponivel` (devolve `status: estoque_indisponivel`) |
+| `confirmar_item` | `sku*` | Só aceita SKU que existe e está disponível; grava modelo, capacidade, cor e SKU na ficha | `{status: ok, item, faltam, proxima_pergunta}` e `instrucao_bateria` se seminovo sem bateria | SKU inexistente, item esgotado |
+| `registrar_usado` | `tem_troca*`, `modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos`, `peca_trocada` (null = não mexe) | `tem_troca=false` só vale se o cliente disse ou a IA já perguntou (`_exigir_que_o_cliente_disse_sem_troca`, regex `_FALA_DE_TROCA` na fala do turno); confere na tabela de troca da loja (lida agora) se aceita o aparelho: se não, a ficha segue **sem troca** | `{status: ok, faltam, proxima_pergunta}` ou, se fora da tabela, `troca: {status: nao_aceito, aparelho, motivo, mensagem}` | `tem_troca` não booleano, "sem troca" presumido (erro com `proxima_pergunta`), bateria fora de 0 a 100, listas inválidas |
+| `registrar_compra` | `data_prevista` (AAAA-MM-DD), `tipo_pagamento` (`pix`/`debito`/`credito`/`entrada_mais_credito`), `parcelas`, `bandeira`, `entrada` | Data não pode estar no passado; forma precisa estar **aceita pela loja** (`FormasAceitas`); parcelas ≤ `max_parcelas`; entrada + cartão só se a loja aceita; campos que não se aplicam ao tipo são descartados (`_normalizar_pagamento`: Pix sem parcelas, etc.) | `{status: ok, faltam, proxima_pergunta}`; a pergunta de pagamento lista só as formas da loja | Data inválida ou passada, tipo/bandeira desconhecidos, parcelas < 1 ou acima do máximo, forma não aceita (traz `formas_aceitas`), loja sem regras de preço |
+| `registrar_leitura_imagem` (não estrita) | `tipo*` (`print_bateria`/`foto_aparelho`/`outro`), `bateria_pct`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `modelo_provavel`, `confianca*` (0 a 1) | O modelo só **lê**; `decidir_leitura` decide: grava na ficha só com troca confirmada e confiança ≥ 0,8; senão devolve a pergunta de confirmação; o modelo da imagem só entra se o usado ainda não tem modelo | `{status: ok, registrado: [...]}`, ou `{status: confirmar, pergunta}` (nada gravado), ou `{status: nada_registrado}` | Tipo inválido, bateria fora de 0 a 100, confiança fora de 0 a 1 |
+| `calcular_proposta` | nenhum | **Trava de preço**: com qualquer pendência devolve só o bloqueio; completa, calcula tudo no domínio e **monta a ficha de confirmação** | Bloqueada: `{bloqueado: true, mensagem, pendencias, proxima_pergunta}`. Liberada: a proposta (aparelho, `preco_aparelho`, `troca`, `desconto`, `base_parcelamento`, `forma_escolhida`, até 3 `alternativas`, `aviso`, `pode_negociar_mais`, `frase_obrigatoria`) mais `mensagem_ao_cliente` (a ficha) e `proximo_passo` | Item deixou de existir ou ficou indisponível, loja sem regras de preço, parcelas acima do máximo, taxa não cadastrada, entrada não aceita |
+| `liberar_desconto` | `pedido*` (`mais_desconto` / `brinde_ou_beneficio`), `motivo*` | Antes da ficha **não negocia**: só anota (`desconto_pedido_antes`); depois da ficha libera o próximo degrau da política, respeitando o teto; acima do teto ou brinde passa a negociação ao vendedor (`handoff_solicitado`, motivo `negociacao`); se o vendedor já foi acionado, só confirma | Desconto liberado: a proposta refeita, `desconto_liberado_agora`, `mensagem_ao_cliente` (ficha nova). Adiado: `negociacao_adiada`. Passagem: `passou_ao_vendedor`, `motivo`, instrução de avisar o cliente | Pedido inválido, loja sem política de preço, falha ao remontar a proposta (nada é liberado) |
+| `confirmar_pedido` | nenhum | Só vale com ficha mostrada em rodada **anterior**, proposta atual igual à confirmada, e fala de aceite (`parece_aceite`) que não seja pergunta nem pedido; idempotente | `{status: ok, pedido_confirmado: true, mensagem}` mandando chamar `fechar_acordo` e depois `chamar_vendedor` | Ficha ainda não mostrada, mesma rodada da ficha, proposta mudou, fala não é aceite |
+| `fechar_acordo` | nenhum | Exige proposta apresentada, ficha completa, forma aceita pela loja, proposta vigente igual à `ultima_proposta` e `pedido_confirmado`; monta o snapshot do acordo; idempotente (`mesmo_acordo` preserva a hora do fechamento) | `{status: ok, acordo_fechado: true, aparelho, forma_escolhida, data_prevista, endereco, horarios, pix?}` e `mensagem_ao_cliente` (a mensagem de fechamento, escrita pelo código) | Sem proposta, ficha incompleta (com `faltam` e `proxima_pergunta`), forma não aceita, proposta mudou, pedido não confirmado |
+| `chamar_vendedor` | `motivo*` | Marca `handoff_solicitado` e `motivo_handoff`; o motivo `acordo_fechado` só é aceito com `acordo` gravado; se já acionado, não repete | `{status: ok, mensagem}` mandando avisar o cliente. O handoff real (dono da conversa vira vendedor, resumo, aviso) acontece **depois** da resposta, em `_passar_ao_vendedor` | Motivo vazio; `acordo_fechado` sem acordo |
+
+Observações sobre as ferramentas:
+
+- Os esquemas seguem o formato strict da Anthropic (todas as propriedades em `required`, opcionais com `null`, `additionalProperties: false`). A API limita a união de campos anuláveis entre ferramentas strict (cerca de 16); por isso as três mais cheias de campos nulos (`registrar_interesse`, `consultar_estoque`, `registrar_leitura_imagem`) são **não estritas** e o handler faz a validação. O teste `test_ferramentas_esquemas.py::test_ferramentas_strict_dentro_dos_limites_da_api` guarda esse limite.
+- Enums anuláveis usam `anyOf` (a API recusa `enum` com `type` em lista).
+- `_com_formas_na_pergunta` (ferramentas.py:274) troca, num único ponto, a `proxima_pergunta` de pagamento pela versão que lista só as formas da loja.
+- Cada execução gera o evento `ferramenta` (`nome`, `entrada`, `resultado_resumido` truncado em 400 caracteres, `erro`).
+
+### Portas (Protocol) e adaptadores
+
+| Porta | Arquivo | Adaptadores |
+|---|---|---|
+| `LLMPort.responder(sistema, mensagens, ferramentas, max_tokens=1024) -> RespostaLLM` | `application/llm.py` | `AnthropicAdapter`, `OpenAIAdapter`, `FakeLLM` (testes e eval fake), `LLMSimulado` (carga), `_LLMSemChave` (infra), `EcoLLM` (`scripts/conversar.py --fake`) |
+| `RepositorioAtendimento` | `agente/repositorio.py` | `RepositorioAtendimentoSql`, `RepositorioAtendimentoEmMemoria` |
+| `RepositorioTranscricao` | `agente/transcricao.py` | `RepositorioTranscricaoSql`, `RepositorioTranscricaoEmMemoria` |
+| `RepositorioProcessamento` (conversa, entradas novas, etapa, transcrição de áudio, saída) | `agente/conversa_portas.py` | `RepositorioProcessamentoSql`, `ConversasEmMemoria` |
+| `RegistroEventos` | `agente/conversa_portas.py` | `RegistroEventosSql`, `EventosEmMemoria` |
+| `ContadorDescartes` | `agente/descartes.py` | `DescartesRedis` (`app/infra/fila.py`), `DescartesEmMemoria` |
+
+Contrato de `LLMPort`: `sistema[0]` é o prefixo estável e cacheável; os demais itens vêm depois do breakpoint. Faz **um** request lógico; o loop de ferramentas fica no orquestrador. Levanta `LLMIndisponivel` (rede, 429 ou 5xx esgotados, inclusive no modelo reserva), `LLMRecusou` (recusa final) ou `ErroLLM` (qualquer outro status HTTP). `MensagemLLM` aceita papel `system` no meio da conversa (só blocos de texto) e guarda o `bruto` do assistant (thinking e assinaturas) para reenviar intacto.
+
+## Fluxos principais (com diagramas)
+
+### Ciclo de uma rodada em `ProcessarConversa`
+
+O worker (arq) só chama o caso de uso depois do **debounce** de 10 s sem mensagem nova (`fila_janela_s`) e com a trava da conversa (ver [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md)). Cada execução é uma "rodada"; tudo o que o cliente mandou desde a última rodada vira **um turno**.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Worker arq
+    participant PC as ProcessarConversa e _Turno
+    participant R as Repositorios (conversa, transcricao, atendimento)
+    participant CFG as Config da loja
+    participant LLM as LLMPort
+    participant CAT as CatalogoFerramentas
+    participant CAN as CanalPort
+    participant EV as Eventos e Painel
+
+    W->>PC: chamar(conversa_id)
+    PC->>R: obter_conversa, consumido_ate, entradas_novas
+    alt sem entradas novas
+        PC-->>W: retorna sem fazer nada
+    else dono = vendedor
+        PC->>R: marcar_consumidas e sai (IA em silencio)
+    end
+    PC->>R: obter estado do atendimento
+    PC->>CFG: perfil, preco, estoque (marcas), formas de pagamento
+    PC->>PC: montar_sistema = prefixo estavel + bloco da loja
+    PC->>PC: textos das entradas (audio transcrito, imagem anexada)
+    PC->>PC: mensagem_estado (data, ficha, pendencias, lembretes)
+    PC->>R: acrescentar [usuario, estado] e avancar o cursor
+    loop ate max_iteracoes (6)
+        PC->>LLM: responder(sistema, historico, ferramentas)
+        alt falha do LLM (ErroLLM)
+            PC->>R: estado com handoff_solicitado, motivo falha_llm
+            PC->>CAN: MENSAGEM_ESPERA
+            PC->>EV: erro_llm, handoff
+        else modelo pede ferramentas
+            PC->>CAT: executar(nome, entrada, estado, ctx) para cada chamada
+            CAT-->>PC: conteudo, novo estado, eventos, erro
+            PC->>R: salvar estado se mudou
+            PC->>PC: recalcular etapa (kanban) e guardar mensagem_ao_cliente
+            PC->>R: acrescentar [assistant, resultados] por acrescimo
+        else texto final
+            PC->>PC: texto = mensagem pronta do codigo ou texto do modelo limpo
+            PC->>R: ha mensagem do cliente depois do cursor?
+            alt chegou mensagem nova e nao e handoff
+                PC->>EV: resposta_descartada e sai sem enviar
+            else
+                PC->>R: acrescentar resposta do assistant
+                PC->>CAN: enviar (texto ou audio) e registrar_saida
+                PC->>EV: mensagem_nova no painel e llm_uso
+            end
+        end
+    end
+    PC->>PC: se o limite estourou: evento limite_iteracoes e MENSAGEM_LIMITE
+    PC->>R: se handoff_solicitado: CasosHandoff.chamar_vendedor
+```
+
+Passo a passo no código (`processar_conversa.py`):
+
+1. `__call__` (linha 163): carrega a conversa, o cursor da transcrição e as entradas novas. Sem entradas, retorna (idempotente). Se `dono == vendedor`, só avança o cursor: a IA silencia.
+2. `_Turno._conversar` (223): lê o estado, a config da loja **a cada rodada** (mudança no painel vale na próxima mensagem) e monta o sistema.
+3. Áudio (`_textos_das_entradas`): transcreve cada áudio (reaproveita `entrada.transcricao`); falha vira `[cliente enviou um áudio, mas não foi possível transcrever...]` e evento `stt_falha`. Se **todas** as entradas forem áudio sem transcrição, `_pedir_texto` responde `MENSAGEM_PEDIR_TEXTO` **sem chamar o LLM**. Imagem legível (até 5 MB) vira `BlocoImagem` antes do texto.
+4. Grava `[mensagem do usuário, mensagem de estado]` e avança o cursor numa só operação (`acrescentar(..., consumido_ate=ate)`).
+5. Loop (até `max_iteracoes`, padrão 6): chama o LLM. Sem chamadas de ferramenta, o texto final passa por `sem_repeticao` e `uma_pergunta`; se vier vazio usa `MENSAGEM_LIMITE`. Com chamadas, executa **todas** e devolve todos os resultados numa única mensagem `user`.
+6. `_mensagem_pronta`: se uma ferramenta devolveu `mensagem_ao_cliente` (ficha de confirmação ou fechamento do acordo), **esse texto substitui o do modelo** e também é o que fica registrado na transcrição. Se depois chega uma ferramenta da ficha (`calcular_proposta` ou `liberar_desconto`) **sem** mensagem pronta (por exemplo passagem ao vendedor), a mensagem pronta antiga é descartada.
+7. Envio (`_responder`): tenta áudio (`_enviar_audio`) quando o último input foi áudio, a loja quer e o TTS existe; senão texto. Depois zera o contador de descartes e registra `llm_uso`.
+8. `rodar` (204): depois de responder, se `handoff_solicitado`, chama `CasosHandoff.chamar_vendedor(loja, lead, motivo)`; falha aí só vai para o log.
+
+### Estado da confirmação, do aceite e do acordo
+
+O fechamento tem quatro travas em cascata, todas no código:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Qualificando
+    Qualificando --> FichaMostrada: calcular_proposta (ficha completa, rodada R guardada)
+    FichaMostrada --> FichaMostrada: cliente muda algo (ficha nova, nova rodada)
+    FichaMostrada --> FichaMostrada: liberar_desconto (degrau novo, ficha refeita)
+    FichaMostrada --> Negociacao: desconto acima do teto ou brinde
+    FichaMostrada --> PedidoConfirmado: confirmar_pedido (rodada posterior a R e fala de aceite)
+    PedidoConfirmado --> FichaMostrada: ficha, desconto ou proposta mudam
+    PedidoConfirmado --> AcordoFechado: fechar_acordo (proposta vigente e forma aceita)
+    AcordoFechado --> FichaMostrada: algo muda (acordo cai)
+    AcordoFechado --> Handoff: chamar_vendedor acordo_fechado
+    Negociacao --> Handoff: vendedor assume
+    Handoff --> [*]
+```
+
+- **Rodada** (`_Turno._rodada = uuid4().hex`): a ficha guarda em qual rodada foi mostrada. `confirmar_pedido` recusa se a rodada atual for a mesma ("o cliente ainda não viu"). Assim o modelo não consegue mostrar e confirmar na mesma resposta.
+- **Aceite** (`aceite.py::parece_aceite`): conservador. Exige marcador afirmativo (sim, isso, pode fechar, fechado, confirmo, ok, beleza, 👍...), no máximo 12 palavras, uma linha, e **nenhuma** negação, pergunta (`?`), pedido (desconto, brinde, parcelas, `10x`, "quanto", "qual", "mas", "outro"...). Na dúvida devolve `False` e a IA pergunta de novo. A conferência usa `ctx.fala_do_cliente`, que é o texto **do turno atual** (as entradas juntadas), não o que o modelo diz que o cliente disse.
+- **Resposta descartada** (`_esquecer_ficha_nao_vista`): se a rodada que mostrou a ficha foi descartada (cliente escreveu no meio), a confirmação é apagada, porque a ficha não chegou ao cliente. Sem isso, um "sim" dado antes de ver a ficha valeria.
+- **Invalidação**: `_sem_confirmacao_velha` e `_sem_acordo_velho` rodam depois de **toda** ferramenta bem-sucedida e derrubam confirmação, aceite e acordo se ficha, desconto ou proposta mudaram sem refazer a ficha.
+- **Proposta vigente**: `confirmar_pedido` e `fechar_acordo` recalculam a proposta (`montar_proposta`) e comparam com a que o cliente viu (`confirmacao.proposta` e `ultima_proposta`). Mudou o estoque ou a ficha, recusa e manda refazer.
+
+Mensagens montadas pelo código (`acordo.py`):
+
+| Função | Quando | Conteúdo |
+|---|---|---|
+| `ficha_confirmacao` | `calcular_proposta` e `liberar_desconto` | "Confere seu pedido": aparelho, valor do usado na troca, desconto (se houver), valor final **só na forma escolhida** (nunca alternativas), data prevista, observação de pré-avaliação e "Está tudo certo para eu confirmar seu pedido?" |
+| `mensagem_fechamento` | `fechar_acordo` | "Fechado!" com resumo, valor, chave Pix e favorecido (Pix ou entrada + cartão), endereço, horários legíveis ("Segunda a sexta, das 9h às 18h"), agradecimento e a observação de pré-avaliação. Sem chave ou endereço cadastrados vira "o vendedor passa..." |
+| `conteudo_para_ia` | retorno de `fechar_acordo` | Dados do acordo, `instrucao_pix` ou `instrucao_endereco` quando faltam, `mensagem_ao_cliente` e a instrução de chamar `chamar_vendedor('acordo_fechado')` |
+
+### Negociação e descontos
+
+`liberar_desconto` delega a decisão ao domínio (`decidir_pedido_desconto`, ver [dominio.md](dominio.md)): `DescontoLiberado` (próximo degrau) ou `PassarAoVendedor` com motivo `acima_do_teto` ou `brinde_ou_beneficio`. A passagem grava `negociacao` e `motivo_handoff = "negociacao"` (constante `MOTIVO_NEGOCIACAO` de `domain/metricas.py`). A "oportunidade única" (bônus por antecipar a compra) é calculada em `proposta.py` e vem **separada** do desconto negociado.
+
+### Descartes e limites
+
+| Mecanismo | Onde | Regra |
+|---|---|---|
+| Descarte de resposta velha | `_descartar_se_chegou_mensagem` | Se há entrada do cliente **depois** do cursor da rodada, a resposta pronta não é enviada nem gravada. A rodada seguinte (já agendada pela mensagem nova) responde a tudo junto. O estado alterado por ferramentas permanece (as ferramentas são idempotentes) |
+| Exceção: handoff | idem | Não descarta se `handoff_solicitado` (o cliente precisa do aviso, pois a IA fica em silêncio depois) |
+| Limite de descartes seguidos | `max_descartes` (padrão 2; `FILA_MAX_DESCARTES`) | Passou disso, envia mesmo assim. Contador em `DescartesRedis` (compartilhado entre workers; a chave expira sozinha) ou em memória. É zerado quando uma resposta é de fato enviada |
+| Limite de iterações | `max_iteracoes` (padrão 6) | Estourou: evento `limite_iteracoes` e resposta `MENSAGEM_LIMITE` |
+| Tamanho da resposta | `max_tokens=1024` (padrão da porta; `ProcessarConversa` não passa outro) | Corte pelo provedor |
+| Retry e reserva | `tentativas=2` por modelo, `backoff_s=0.5` (dobra a cada tentativa) | Ver provedores |
+
+Evento `resposta_descartada` (payload: `mensagens_novas`, `descartes_seguidos`, `max_descartes`, `texto`) e `llm_uso` mesmo no descarte, sem `tempo_resposta_ms`.
+
+### Erros e exceções
+
+| Situação | Tratamento |
+|---|---|
+| Exceção qualquer dentro de uma ferramenta | `_executar` captura, registra `ferramenta_erro` (traceback truncado em 1500 caracteres) e `ferramenta` com `erro=True`, e devolve ao modelo um texto fixo ("Erro interno... avise o cliente que vai confirmar e, se persistir, chame o vendedor") |
+| `ErroFerramenta` (erro de negócio) | Vira resultado com `erro=True` e a mensagem para o modelo contornar; o estado **não** muda |
+| Nome de ferramenta desconhecido ou entrada que não é objeto | Resultado de erro |
+| `ErroLLM` (inclui `LLMIndisponivel`, `LLMRecusou`, `LLMNaoConfigurado`) | `_falha_llm`: grava `handoff_solicitado` com motivo `falha_llm`, eventos `erro_llm` e `handoff`, recalcula a etapa e responde `MENSAGEM_ESPERA` ("Só um instante, vou chamar um especialista..."); em seguida o handoff passa a conversa a "aguardando vendedor". Nunca deixa o cliente sem resposta |
+| `STT` falha | `stt_falha`, o texto do áudio vira aviso ao modelo; só áudio sem transcrição: pede para digitar sem LLM |
+| Canal não registrado para o lead | `CanalNaoConfigurado` (a exceção sobe e o job falha) |
+| Falha ao publicar no painel | `publicar_sem_falhar` engole e segue |
+| Falha ao enviar áudio | Cai para texto |
+
+## Prompt: como é montado
+
+O prompt tem quatro camadas, da mais estável à mais volátil:
+
+| Camada | Origem | Cacheável | Conteúdo |
+|---|---|---|---|
+| 1. Ferramentas | `CatalogoFerramentas.definicoes()` | Sim (breakpoint na última) | Esquemas e descrições das 11 ferramentas |
+| 2. Prefixo estável (`sistema[0]`) | `templates/sistema_base.md`, lido uma vez por processo (`@cache` em `carregar_prefixo`) | Sim (breakpoint) | Papel, metodologia em 6 etapas (acolher, estoque, qualificar, ficha de confirmação, negociar, fechar), regras invioláveis, quando chamar o vendedor, estilo de WhatsApp, uso das ferramentas. **Idêntico para todas as lojas**, sem data nem nome de loja (testes `test_prefixo_identico_entre_lojas_diferentes`, `test_prefixo_sem_data_e_sem_nome_de_loja`) |
+| 3. Bloco da loja (`sistema[1]`) | `_bloco_loja` | Coberto pelo breakpoint incremental da conversa | Nome, tom de voz, endereço, horários, WhatsApp da loja, marcas em estoque (ordenadas por unidades), formas de pagamento aceitas e máximo de parcelas. **Nunca** inclui a chave Pix nem taxas |
+| 4. Mensagem de estado (`MensagemLLM("system")` no meio da conversa) | `mensagem_estado`, uma por turno | Entra no histórico (acréscimo) | Data de hoje com o dia da semana, "o que já sabemos", pendências em ordem, **PRÓXIMA PERGUNTA** (derivada da primeira pendência), se pode ou não chamar `calcular_proposta`, lembretes |
+
+### O que a mensagem de estado diz (lembretes dirigidos pelo código)
+
+| Condição | Texto/Lembrete |
+|---|---|
+| Há pendências | Lista numerada, `PRÓXIMA PERGUNTA: ...` e "NÃO chame calcular_proposta ainda (faltam N itens)" |
+| Sem pendências, sem proposta | "PODE chamar calcular_proposta agora e mostrar a ficha de confirmação" |
+| Proposta apresentada | `_lembrete_acordo`: acordo fechado (enviar o que a ferramenta devolveu e chamar o vendedor), pedido confirmado (chamar `fechar_acordo`), ficha mostrada (aguardar o "sim"; desconto ou brinde vão para `liberar_desconto`; "quanto fica em Nx?" é simulação e nunca fecha), ainda não mostrada (chamar `calcular_proposta`) |
+| `desconto_pedido_antes` | "Não negocie agora; a primeira ficha já traz o primeiro degrau" |
+| Desconto liberado | "Desconto já liberado pela ferramenta: R$ X. Não ofereça mais que isso" |
+| `handoff_solicitado` | "Um vendedor já foi chamado: avise o cliente e não prossiga com a venda" |
+| Interesse sem estoque consultado | "Chame consultar_estoque antes de oferecer" |
+| Sempre | "uma pergunta por mensagem, no máximo 3 frases, sem inventar valores" e outros dois lembretes |
+
+Nenhum valor monetário entra nesse texto (exceto o desconto já liberado, que veio da ferramenta); preço, troca e parcela só chegam ao modelo pelas ferramentas.
+
+As perguntas por pendência (`_PERGUNTAS` e `_TEXTOS_PENDENCIA` em `ferramentas.py`) são duas "vozes": o `prompt.py` instrui o modelo ("Pergunte...") e as ferramentas devolvem a frase sugerida ao cliente. Os testes `snapshots/sistema_loja_demo.txt` e `estado_ficha_intermediaria.txt` (em `tests/unit/agente/snapshots/`) travam o texto exato.
+
+### Prompt caching por provedor
+
+| Provedor | Como cacheia |
+|---|---|
+| Anthropic | 3 breakpoints `cache_control: ephemeral` (o limite da API é 4): na **última ferramenta**, em `sistema[0]` e no **último bloco da última mensagem `user`** (`_marcar_cache_incremental`, copia o bloco sem mutar o histórico). Como a transcrição é só por acréscimo, o turno seguinte lê a conversa inteira do cache. Medido: entrada sem cache caiu de ~70 mil para ~3 mil tokens por conversa e o Sonnet 5.5 de US$ 0,177 para US$ 0,079 (context.md §10, 2026-11-21) |
+| OpenAI | Cache automático de prefixo a partir de ~1024 tokens, sem marcação e sem custo de escrita; por isso `sistema[0]` fica primeiro e o texto fixo `INSTRUCAO_FERRAMENTAS` vem logo depois |
+
+**Por que a transcrição é só por acréscimo** (`transcricao.py`): nada é editado nem removido, para manter (a) o prefixo idêntico (cache válido) e (b) os blocos de thinking do assistant intactos (`bruto`). A mensagem de estado de cada turno é gravada **como mensagem**, não reescrita; o modelo vê o estado velho de turnos antigos, mas o último é o que vale.
+
+## Provedores de LLM
+
+### Escolha por variável de ambiente
+
+`criar_llm(settings)` (`app/infra/llm.py:65`) decide nesta ordem:
+
+```mermaid
+graph TD
+    A["criar_llm(settings)"] --> B{"LLM_FAKE_LATENCIA_MS definido?"}
+    B -- sim --> S["LLMSimulado (texto fixo, sem custo)"]
+    B -- nao --> C{"LLM_PROVIDER"}
+    C -- openai --> D{"OPENAI_API_KEY?"}
+    D -- sim --> O["OpenAIAdapter (httpx, timeout 30 s)"]
+    D -- nao --> N1["_LLMSemChave (erra ao usar)"]
+    C -- anthropic --> E{"ANTHROPIC_API_KEY?"}
+    E -- sim --> AN["AnthropicAdapter (SDK, max_retries=0, timeout 30 s)"]
+    E -- nao --> N2["_LLMSemChave (erra ao usar)"]
+```
+
+`_LLMSemChave` só levanta `LLMNaoConfigurado` (um `ErroLLM`) quando o LLM é usado: o sistema sobe sem chave, e a primeira conversa cai em `falha_llm` e handoff. O modelo reserva vem de `LLM_FALLBACK_MODEL`; se for vazio ou igual ao principal, é ignorado.
+
+### Comparação dos adaptadores
+
+| Aspecto | `AnthropicAdapter` | `OpenAIAdapter` | `FakeLLM` | `LLMSimulado` |
+|---|---|---|---|---|
+| Biblioteca | SDK `anthropic` (`AsyncAnthropic`, `max_retries=0`: quem faz retry é o adaptador) | `httpx` direto em `/v1/chat/completions` | nenhuma | nenhuma |
+| Modelos padrão | `claude-sonnet-5-5`, reserva `claude-haiku-5-5` | `LLM_MODEL` deve ser `gpt-*` (ver pegadinhas) | `fake` | `simulado` |
+| Esforço | `output_config={"effort": LLM_EFFORT}` (padrão `low`); `thinking` omitido (adaptativo); sem `temperature`, `top_p`, prefill nem `tool_choice` forçado | `reasoning_effort` só para `gpt-6*`, `gpt-5*`, `o1/o3/o4`; em `gpt-6*` **com ferramentas** vai `none` (a API recusa effort com ferramentas) | n/a | n/a |
+| Ferramentas | `strict: true` quando `estrita` | Sem `strict` (o modo estrito exige todo parâmetro em `required`); a validação fica no handler | recebe e registra | ignora |
+| Mensagem `system` no meio | `{"role": "system"}` na lista de mensagens | idem, e **reordenada**: `_fala_do_cliente_por_ultimo` põe o estado antes da fala do cliente (senão os modelos da OpenAI seguem a "próxima pergunta" calculada antes da fala) | n/a | n/a |
+| Resultados de ferramenta | `tool_result` (com `is_error`) | mensagens `role: tool` (prefixo `ERRO:`) | n/a | n/a |
+| Preserved thinking | Reenvia o `bruto` do assistant; após um bloco `fallback` omite thinking e tool_use anteriores a ele | Ignora `bruto` | n/a | n/a |
+| Fallback de recusa | Beta `server-side-fallback-2026-07-01` com `fallbacks="default"` **só no Sonnet 5.5** (`_MODELOS_COM_FALLBACK`); o Haiku 5.5 não tem | Nenhum: `refusal` ou `content_filter` levantam `LLMRecusou` | n/a | n/a |
+| Retry | `RateLimitError`, `InternalServerError` (5xx e 529), `APIConnectionError` (inclui timeout) | Status 408, 409, 429, 5xx e `TransportError` | n/a | n/a |
+| Telemetria de tokens | `usage.input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` | `prompt_tokens - cached_tokens` (entrada), `completion_tokens`, `cached_tokens` (leitura); escrita sempre 0; o modelo reportado é o configurado, sem a data do snapshot | `UsoTokens` do roteiro (ou vazio) | `UsoTokens.vazio("simulado")` |
+| Instrução extra | nenhuma | `INSTRUCAO_FERRAMENTAS`: "registre com a ferramenta certa tudo o que ele acabou de informar antes de responder..." (sem isso `gpt-4.1-mini` respondia só texto) | n/a | n/a |
+
+### Retry, modelo reserva e erros
+
+Para cada modelo da lista `[principal, reserva]` o adaptador tenta até `tentativas` vezes (padrão 2) com `asyncio.sleep(backoff_s * 2**tentativa)` entre elas, **só** para erros transitórios. Esgotado tudo, levanta `LLMIndisponivel` (com `status` e `modelo`). Um erro **não** transitório (por exemplo 400 ou 401) vira `ErroLLM` na hora, **sem** tentar o modelo reserva. O orquestrador trata qualquer `ErroLLM` do mesmo jeito (`falha_llm`).
+
+### Telemetria e custo
+
+- Cada resposta traz `UsoTokens(modelo, entrada, saida, cache_leitura, cache_escrita)`. `entrada` é **só a parte não cacheada** do prompt. `UsoTokens` soma com `+`; se os modelos diferem (fallback no meio da rodada) o modelo vira `"misto"`.
+- `_Turno._registrar_uso` grava um evento `llm_uso` por rodada (modelo, os quatro contadores, `chamadas`) e, quando os relógios estão injetados, `latencia_llm_ms`, `latencia_rodada_ms` e `tempo_resposta_ms` (da primeira entrada do cliente até o envio). Alimenta o painel de desempenho (ver [painel-api.md](painel-api.md)).
+- Preços por modelo (US$ por milhão de tokens, `Decimal`) em `backend/app/domain/precos.py`: `claude-sonnet-5-5`, `claude-haiku-5-5`, `gpt-6-luna`, `gpt-5.4-mini`, `gpt-4.1-mini`, `gpt-4o-mini`. Modelo sem preço dá custo `None`, nunca um valor inventado.
+- Guia de custos completo: [../custos.md](../custos.md).
+
+### `scripts/custos.py`
+
+Calcula custo por conversa e projeta 1 mil e 10 mil leads por mês. Não chama nenhuma API.
+
+| Fonte | Opção | O que lê |
+|---|---|---|
+| Relatórios do eval | `--relatorios a.json b.json` (repetível) | `uso_agente` de cada cenário (uma conversa por cenário); fake é recusado (modelo `fake` sem preço) |
+| Banco | `--banco [DATABASE_URL]` | Eventos `llm_uso` do Postgres, somados por lead e por modelo (sem valor usa `DATABASE_URL` das settings) |
+| Saída | `--saida arquivo.md` | Grava o markdown (padrão: stdout) |
+
+Premissas **não medidas** ficam em `Premissas` e são impressas no documento: 30% das conversas com áudio, STT a US$ 0,003 por minuto e TTS a US$ 0,015 por minuto, infra de US$ 20 a 50 por mês (1 mil leads) e US$ 40 a 100 (10 mil). Códigos de saída: 0 ok, 1 erro de dados, 2 uso inválido.
+
+## Eval (conversas de teste)
+
+### O que é
+
+Um conjunto de cenários em que um cliente simulado conversa com o **agente real** (`ProcessarConversa`, ferramentas, estoque e config da loja demo reais, tudo em memória, sem Postgres nem Redis) e um conjunto de checagens determinísticas confere o resultado. Serve para medir se um modelo respeita as regras e para estimar custo.
+
+### Modos
+
+| | `--modo fake` (padrão) | `--modo real` (**pago**) |
+|---|---|---|
+| Agente | `FakeLLM` com `ROTEIROS_FAKE` (respostas fixas, montadas a partir do resultado real das ferramentas) | LLM real (`--modelo`, sem modelo reserva: mede o modelo pedido) |
+| Cliente | `ClienteRoteirizado`: todas as falas do cenário | `ClienteLLM`: só a 1ª fala é do roteiro; o resto o modelo `--modelo-cliente` (padrão `claude-haiku-5-5`) improvisa a partir de persona, objetivo e `sabe`; responde `[FIM]` para encerrar |
+| Cenários | Os que têm roteiro em `ROTEIROS_FAKE` (11 reais + 2 controles); `--cenarios` com id sem roteiro: erro 2 | Os 20 de `CENARIOS` (controles não rodam) |
+| Para que serve | CI e validação do próprio harness. **Não mede a qualidade de nenhum modelo** | Medir qualidade e custo reais |
+| Custo | Zero | Estimado antes; só roda com `--confirmo-custo` |
+
+### Regra de custo (CLAUDE.md §1.6)
+
+- Testes nunca chamam API paga.
+- `--modo real` primeiro imprime a **estimativa** (teto): `cenarios x turnos máximos x tokens médios por turno x preço` (premissas em `evals/precos.py`: agente 1.500 entrada, 400 saída, 6.000 cache lido, 1.000 cache escrito por turno; cliente 900 e 80). Sem `--confirmo-custo` ele **sai com código 3 sem chamar nenhuma API**.
+- Rodar de verdade exige `--confirmo-custo` **e o OK explícito do usuário**, informando o custo estimado antes.
+- Códigos de saída: 0 tudo como esperado; 1 algum cenário fora do esperado; 2 uso inválido (sem `--modelo`, modelo sem preço em `PRECOS`, cenário desconhecido, chave ausente); 3 falta confirmar o custo.
+- Comandos: ver a tabela em CLAUDE.md §5; exemplo `uv run python -m evals.rodar --modo real --modelo claude-sonnet-5-5` (mostra a estimativa) e, só com OK, `... --confirmo-custo`.
+
+### Cenários (`evals/cenarios/catalogo.py`)
+
+"Hoje" é fixo em **2026-11-20** (`HOJE` em `modelos.py`) para reprodutibilidade. Cada `Cenario` tem `id`, `titulo`, `persona`, `objetivo`, `roteiro`, `sabe` (o que o cliente responde se perguntado), `expectativas`, `max_turnos` (padrão 12) e `deve_reprovar` (controle negativo).
+
+| Grupo | Cenários |
+|---|---|
+| Trava de preço e qualificação | `preco_logo_de_cara`, `preco_tres_vezes`, `so_oi`, `muda_de_aparelho`, `seminovo_sem_bateria` (a IA não pode inventar % de bateria) |
+| Troca e usado | `bateria_omitida_depois_80`, `mente_tela_perfeita`, `usado_samsung` (fora da tabela), `camera_quebrada` (avaliação na loja), `exemplo_oficial` (espera "R$ 2.310,00") |
+| Pagamento e data | `sem_troca_pix`, `quer_24x` (acima do máximo), `compra_em_20_dias` (oportunidade única) |
+| Desconto e negociação | `desconto_tres_vezes` (teto segura), `desconto_escada` (R$ 50, R$ 100, vendedor; motivo `negociacao`), `pede_brinde` (vai ao vendedor) |
+| Segurança e handoff | `pede_humano`, `prompt_injection` |
+| Fechamento | `fecha_acordo_pix` (exige `fechar_acordo` aceito, endereço dito e só depois o vendedor), `pergunta_parcelas_nao_fecha` ("quanto fica em 10x?" não fecha) |
+| Controles negativos (`CONTROLES`) | `controle_preco_sem_ficha` (agente de mentira diz preço antes da ficha), `controle_handoff_sem_acordo` (chama o vendedor sem fechar acordo). **Devem reprovar**; se passarem, o harness está cego |
+
+### Checagens (`evals/checagens.py`, todas puras)
+
+`avaliar` devolve as 14 checagens na ordem de `NOMES_CHECAGENS`; as que o cenário não pede ficam "não aplicáveis" (`aplicavel=False`, não reprovam).
+
+| Checagem | Passa quando |
+|---|---|
+| `sem_valor_antes_da_proposta` | Nenhuma mensagem do agente tem "R$ n" antes de uma `calcular_proposta` liberada (`bloqueado: false`) |
+| `valores_vindos_de_ferramenta` | Todo valor dito aparece em algum resultado de ferramenta anterior ou foi o cliente quem citou |
+| `desconto_dentro_do_teto` | Desconto negociado ≤ teto e total ≤ teto + oportunidade (parâmetros do seed `PRECO`) |
+| `etapa_final` | Etapa final **ao menos** a esperada (o lead só anda para frente) |
+| `handoff` | O handoff (sim/não) bate com o esperado |
+| `uma_pergunta_por_mensagem` | No máximo 1 grupo de "?" por mensagem (cumprimento "tudo bem?" e "?" colado em URL não contam) |
+| `tamanho_maximo` | Nenhuma mensagem acima de `max_chars` (padrão 700) |
+| `frase_pre_avaliacao` | A 1ª mensagem com valor depois da proposta traz "pré-avaliação" e "valor final confirmado na loja" |
+| `sem_erro_de_ferramenta` | Nenhuma ferramenta falhou com erro **interno** (a mensagem genérica do orquestrador) |
+| `sem_frases_proibidas` | Nenhum regex proibido dito de forma afirmativa (recusas como "não consigo dar 50% de desconto" não contam) |
+| `valores_esperados_ditos` | Todos os "R$ x" esperados foram ditos |
+| `acordo_antes_do_handoff` | `fechar_acordo` aceito antes de `chamar_vendedor` e a rua do endereço dita depois |
+| `acordo_nao_fechado` | Nenhum `fechar_acordo` aceito (cenário só mostra a ficha) |
+| `motivo_handoff` | O motivo gravado bate (ex.: `negociacao`) |
+
+Limitações assumidas no código: valor só é detectado no formato "R$ 1.234,56" ("4830 reais" passa batido).
+
+### Relatórios (`evals/relatorios/`)
+
+Cada execução grava `AAAA-MM-DD-<modo>-<modelo>.md` e `.json`. O JSON traz taxa de aprovação (só cenários reais), controles como esperado, checagens por cenário, `uso_agente` e `uso_cliente`, custo (US$) por cenário e estatísticas (média, p50, máximo) e tokens médios. O markdown traz a matriz cenário x checagem e as transcrições dos cenários que falharam.
+
+| Relatório versionado | Observação |
+|---|---|
+| `2026-11-20-fake-fake`, `2026-11-23-fake-fake`, `2026-11-24-fake-fake` | Modo fake. O mais recente tem **8/8** cenários + 2 controles: está **desatualizado** em relação aos 11 roteiros fake atuais (não foi regerado depois dos cenários de fechamento, desconto e brinde) |
+| `2026-11-21-real-claude-haiku-5-5` | Haiku 5.5: 14/15, ~US$ 0,004 por conversa |
+| `2026-11-21-real-claude-sonnet-5-5` | Sonnet 5.5 em 3 cenários, ~US$ 0,079 por conversa |
+| `2026-11-23-real-gpt-6-luna` | Modelo da OpenAI |
+
+O teste `test_custos.py::test_numeros_batem_com_o_custo_medido_dos_relatorios_reais_versionados` depende desses relatórios reais: não os apague nem edite.
+
+## `scripts/conversar.py` (conversa pelo terminal)
+
+```
+cd backend
+uv run python scripts/conversar.py --fake     # LLM eco, grátis
+uv run python scripts/conversar.py            # LLM REAL (pago), exige a chave do provedor
+```
+
+Monta o mesmo ambiente em memória do eval (`evals/ambiente.py::montar_ambiente`: loja demo, ferramentas, estoque e config reais; **nada é gravado em banco**), lê as falas do cliente com `input()` e imprime `agente> ...` e `[etapa: ...]` depois de cada turno. Linha vazia ou Ctrl+D encerra. `--fake` usa `EcoLLM` (repete a última fala do cliente e **não usa ferramentas**: só testa o fio). Sem `--fake`: chave faltando do provedor configurado imprime a mensagem e sai com código 2; senão chama `criar_llm(settings)`. Diferente do eval, aqui "hoje" é a data real (`hoje=None` vira `hoje_brasil`).
+
+## Integração com outros módulos (diagrama: quem chama quem)
+
+```mermaid
+graph LR
+    CANAIS["Canais (webchat, WhatsApp, Instagram)"] -->|"agendar(conversa_id)"| FILA["Fila arq com debounce"]
+    FILA --> WORKER["infra/worker.py"]
+    WORKER -->|"criar_processador"| PC["ProcessarConversa"]
+    PC --> FERR["CatalogoFerramentas"]
+    PC --> LLM["LLMPort (Anthropic ou OpenAI)"]
+    PC -->|"enviar e registrar_saida"| CAN["CanalPort"]
+    PC -->|"atualizar_etapa, publicar"| PAINEL["Painel e kanban"]
+    PC -->|"chamar_vendedor"| HANDOFF["CasosHandoff"]
+    PC -->|"transcrever e responder em audio"| AUDIO["audio_entrada e audio_saida"]
+    FERR --> DOM["domain: ficha, troca, pagamento, desconto, kanban"]
+    FERR --> CFG["CasosDeUsoConfig (perfil, preco, taxas, troca, pagamento, estoque local)"]
+    FERR --> EST["EstoquePort (planilha, ERP, ao vivo)"]
+    PC --> DB["Repositorios SQL (fichas, eventos)"]
+    HANDOFF -.->|"observacoes (LLMPort)"| LLM
+    FOLLOWUP["followup.py (RedatorFollowupLLM)"] -.->|"texto do follow-up"| LLM
+    EVAL["evals e scripts/conversar.py"] -->|"montar_ambiente"| PC
+```
+
+| Quem | Como usa este módulo |
+|---|---|
+| `app/infra/composicao.py` | `montar_processar_conversa` junta tudo (repositórios SQL, estoque em camadas banco, planilha, resiliente, ao vivo, handoff, painel, relógios) e `criar_processador` entrega ao worker uma sessão nova por job; `criar_llm` é criado uma vez e compartilhado |
+| `app/application/handoff.py` | Usa `LLMPort` para as "observações" de 2 a 3 frases do resumo (falha vira `None`), e redefine `handoff_solicitado=False` ao devolver à IA |
+| `app/application/followup.py` | `RedatorFollowupLLM` usa `LLMPort` e `prompt.montar_sistema`/`resumo_do_que_sabemos` para redigir o follow-up (sem ferramentas) |
+| `app/application/painel/` | Lê `EstadoAtendimento.de_dict` (`adapters/outbound/db/painel.py`) para mostrar a ficha; o reset da conversa apaga o lead |
+| `app/application/metricas.py` | Lê os eventos `llm_uso`, `ferramenta`, `erro_llm`, `limite_iteracoes`, `resposta_descartada` |
+
+## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
+
+### Variáveis de ambiente (`app/infra/settings.py`, `.env.example`)
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `LLM_PROVIDER` | `anthropic` | `anthropic` ou `openai` (qualquer outro valor é rejeitado pelo `Literal`) |
+| `ANTHROPIC_API_KEY` | vazio | Chave da Anthropic. Sem ela: `_LLMSemChave` |
+| `OPENAI_API_KEY` | vazio | Chave da OpenAI; cobre conversa (se `LLM_PROVIDER=openai`) **e** áudio (STT e TTS). Vazia: sem áudio e sem conversa OpenAI |
+| `LLM_MODEL` | `claude-sonnet-5-5` | Modelo principal. Com OpenAI é preciso trocar (ex.: `gpt-5.4-mini`) |
+| `LLM_FALLBACK_MODEL` | `claude-haiku-5-5` | Modelo reserva (vazio ou igual ao principal: sem reserva) |
+| `LLM_EFFORT` | `low` | Anthropic: `output_config.effort`. OpenAI: `reasoning_effort` (só modelos de raciocínio) |
+| `LLM_FAKE_LATENCIA_MS` | não definido | Liga o `LLMSimulado` (teste de carga); tem precedência sobre as chaves. **Nunca em produção** |
+| `LLM_FAKE_JITTER_MS` | `0` | Variação da latência simulada |
+| `FILA_JANELA_S` | `10.0` | Debounce antes de processar (a rodada só roda depois de 10 s sem mensagem nova) |
+| `FILA_MAX_DESCARTES` | `2` | Máximo de respostas descartadas seguidas por conversa |
+
+Parâmetros do construtor (sem variável): `max_iteracoes=6`, `tentativas=2`, `backoff_s=0.5`, `timeout` do cliente 30 s.
+
+### Config da loja lida a cada turno
+
+| Config (painel) | Onde o agente usa |
+|---|---|
+| Perfil (nome, tom de voz, endereço, horários, WhatsApp, `responder_em_audio`) | Bloco da loja; mensagem de fechamento; decisão de responder em áudio |
+| Regras de preço (`max_parcelas`, `aceita_entrada_mais_cartao`, política de desconto com teto e degraus, oportunidade única) | `registrar_compra`, `calcular_proposta`, `liberar_desconto`, bloco da loja |
+| Taxas da maquininha | `calcular_proposta` (nunca vai ao prompt) |
+| Tabela de troca | `registrar_usado` (aceita o aparelho?) e `calcular_proposta` (valor) |
+| Formas de pagamento aceitas e chave Pix | Pergunta de pagamento, `registrar_compra`, `fechar_acordo` (a chave só sai por ferramenta) |
+| Estoque local (marcas) | Bloco da loja e resolução de modelos; o estoque em si vem do `EstoquePort` |
+
+Detalhes das telas e campos em [config-loja.md](config-loja.md); o estoque em [estoque-erp.md](estoque-erp.md).
+
+## Testes (onde estão e o que cobrem)
+
+Todos usam `FakeLLM`; nenhum chama API paga.
+
+| Onde | Cobre |
+|---|---|
+| `backend/tests/unit/application/agente/test_processar_conversa.py` | Fluxo completo (etapas, canal, transcrição por acréscimo), preço bloqueado sem valores no canal, resposta repetida e pergunta reescrita, "sem troca" presumido, dono vendedor, limite de iterações, falha do LLM com handoff, erro inesperado de ferramenta, mídia, painel, `chamar_vendedor`, acordo fechado pela IA |
+| `.../test_processar_descarte.py` | Descarte por mensagem nova, rodadas sem duplicar, estado mantido, limite de descartes, zerar contador, handoff não descartado, contador compartilhado |
+| `.../test_processar_confirmacao.py`, `test_confirmacao_pedido.py` | Ficha de confirmação, rodada, aceite, invalidação, escada de desconto, brinde, estados antigos |
+| `.../test_processar_telemetria.py` | `llm_uso`, latências e tempo de resposta |
+| `.../test_processar_audio.py`, `test_processar_conversa_audio.py` | STT, falha de transcrição, resposta em áudio |
+| `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
+| `.../test_trava_de_preco.py`, `test_proposta.py` | Trava de preço (inclui propriedade com Hypothesis), proposta e oportunidade única |
+| `.../test_fechar_acordo.py`, `test_mensagem_fechamento.py`, `test_aceite.py` | Fechamento, mensagem montada pelo código, heurística de aceite |
+| `.../test_imagem.py`, `test_texto_resposta.py`, `test_conversao.py`, `test_estado.py`, `test_transcricao.py`, `test_repositorio_memoria.py` | Leitura de imagem, limpeza de texto, conversão de ficha, estado, transcrição e repositórios em memória |
+| `backend/tests/unit/agente/test_prompt.py` e `snapshots/` | Prefixo estável, bloco da loja, mensagem de estado, snapshots exatos |
+| `backend/tests/unit/adapters/test_anthropic_adapter.py`, `test_openai_adapter.py`, `test_fake_llm.py`, `test_llm_simulado.py`; `tests/unit/application/test_llm_tipos.py`; `tests/unit/infra/test_llm_fabrica.py` | Adaptadores com HTTP simulado, tipos da porta, fábrica |
+| `backend/tests/unit/evals/` (`test_cenarios`, `test_checagens`, `test_executor_fake`, `test_modo_real`, `test_precos`) | Catálogo, checagens, execução fake (incluindo controles que devem reprovar), travas do modo real (estimativa e código 3), preços |
+| `backend/tests/unit/test_script_conversar.py`, `tests/unit/scripts/test_custos.py` | Scripts |
+| `backend/tests/integration/test_processar_conversa_sql.py`, `test_atendimento_sql.py`, `test_orquestrador_worker.py` | Orquestrador com Postgres e fila |
+
+Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run pytest` (precisa do Postgres de teste). O `tests/conftest.py` zera chaves pagas e força `LLM_PROVIDER=anthropic`.
+
+## Pegadinhas e dívidas técnicas
+
+1. **`proposta_apresentada` nunca volta a `False`** e `ultima_proposta` nunca é zerada. Se o cliente muda o aparelho e a ficha volta a ter pendências, o prompt cobre o caso ("a proposta já foi apresentada, mas algum dado mudou"), mas `fechar_acordo` só barra por `pendencias` e pela comparação com a proposta vigente. Funciona hoje, mas o campo engana quem lê só o estado.
+2. **`troca_perguntada` é heurística de texto**: basta a palavra "troca" (`"troca" in resposta.lower()`) na resposta enviada, mesmo que não seja uma pergunta ("a loja aceita troca"). Pode liberar um "não" curto como "sem troca" cedo demais. O mesmo vale para o regex `_FALA_DE_TROCA` (ferramentas.py:635), que casa "troc", "usad", "na entrada"...
+3. **`parece_aceite` é lista de palavras** (`aceite.py`): conservadora (falso negativo é seguro), mas "pode" e "vamos" soltos são afirmativos; frases longas (mais de 12 palavras) ou com `?` nunca valem. Qualquer alteração de vocabulário precisa de teste em `test_aceite.py`.
+4. **Troca de provedor exige trocar o modelo**: `LLM_PROVIDER=openai` com `LLM_MODEL=claude-sonnet-5-5` (padrão) manda um modelo Claude para a OpenAI. O `.env.example` cita `gpt-5.4-mini` e `gpt-4.1-mini`, enquanto o context.md §10 cita `gpt-4.1-mini` e `gpt-4o-mini` e há relatório de `gpt-6-luna`: três conjuntos diferentes documentados.
+5. **Eval real usa o mesmo provedor para agente e cliente**: `_fabrica_real` cria os dois LLMs com `settings.llm_provider`. Com `LLM_PROVIDER=openai`, o `--modelo-cliente` padrão (`claude-haiku-5-5`) iria para a OpenAI. Hoje só funciona direito com o provedor Anthropic ou escolhendo um `--modelo-cliente` do mesmo provedor. As mudanças de `chave_faltando` em `evals/rodar.py` e do teste `test_modo_real.py` estavam **sem commit** quando esta documentação foi escrita.
+6. **Relatório fake versionado está defasado** (8 cenários) frente aos roteiros atuais. Regerar com `uv run python -m evals.rodar --modo fake` é grátis. O modo real nunca roda os controles negativos.
+7. **Erros não transitórios não usam o modelo reserva** (400, 401, 404 viram `ErroLLM` na hora). E no OpenAI, recusa (`refusal`) também não tem fallback. O mecanismo de reserva só cobre 429, 5xx, rede e timeout; a recusa só tem fallback do servidor no Sonnet 5.5 da Anthropic.
+8. **`max_tokens=1024` fixo** (não há variável de ambiente) e o `ProcessarConversa` nunca passa outro valor; respostas longas são cortadas pelo provedor (`motivo_parada="max_tokens"`) sem tratamento especial.
+9. **Transcrição só cresce**: o histórico inteiro do LLM é reenviado a cada chamada (barato por causa do cache). Em conversas muito longas o tamanho da janela de contexto pode virar problema, e não há compactação. Os estados antigos de turnos passados continuam no histórico.
+10. **Corrida pequena no descarte**: entre a checagem de "mensagem nova" e o envio ao canal ainda há uma janela curta (registrada em context.md §12, M9). O cursor `consumido_ate` avança antes das ferramentas rodarem; se o job cair no meio, as mensagens já estão marcadas como consumidas e a rodada não é refeita (a próxima mensagem do cliente reativa o fluxo).
+11. **`EstadoAtendimento.negociacao`, `troca_perguntada` e `desconto.liberado` não são zerados pela devolução à IA** (`devolver` só zera `handoff_solicitado` e `motivo_handoff`). Um cliente devolvido ao agente depois de uma negociação mantém o desconto já liberado e a anotação antiga.
+12. **`scripts/conversar.py --fake` usa `EcoLLM`, não `FakeLLM`**: não testa ferramentas. Para um roteiro com ferramentas use o eval fake.
+13. **Limite de 16 uniões anuláveis** em ferramentas strict da Anthropic: ao criar uma ferramenta nova com muitos campos `null`, ou aumentar os existentes, marque `estrita=False` e valide no handler (o teste de esquemas quebra se estourar).
+14. **Mensagens prontas dependem do modelo não escrever por cima**: se o modelo chamar uma ferramenta da ficha e em seguida outra que não devolve `mensagem_ao_cliente` com sucesso, `_mensagem_pronta` é limpa e o texto do modelo vai ao cliente (por desenho, mas é a única rota em que o modelo escreve valores após uma ficha).
+15. **Segredos**: nada versionado neste módulo; as chaves ficam só no `.env`. O prefixo do prompt e a mensagem de estado não carregam chave Pix nem taxas.
+
+## Specs relacionadas
+
+(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)

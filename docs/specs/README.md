@@ -1,0 +1,14 @@
+# Specs (SDD)
+
+Cada task começa aqui, pela skill `/nova-task`, antes de qualquer código:
+
+- `NNN-slug/prd.md` — o quê e por quê, em linguagem de negócio. **Aprovado pelo usuário.**
+- `NNN-slug/tech-spec.md` — como: arquitetura por camada, contratos, mapa critério → teste, tarefas, ondas e arquivos de cada issue.
+
+A spec é a fonte da verdade da task: issues, operários e revisor trabalham a partir dela. Se algo mudar durante a
+implementação, a spec é atualizada no mesmo PR. Fluxo completo em `CLAUDE.md` §2; modelos em `.claude/skills/nova-task/templates/`.
+
+Material confidencial (benchmark, formulários e metodologia recebidos) não entra aqui.
+
+| Spec | Título | Formato | Status |
+|---|---|---|---|
