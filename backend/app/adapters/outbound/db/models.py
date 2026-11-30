@@ -214,6 +214,17 @@ class PerfilLojaRow(Base):
     responder_em_audio: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    garantia: Mapped[str | None] = mapped_column(Text)
+    entrega_motoboy: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    entrega_observacao: Mapped[str | None] = mapped_column(Text)
+    nome_atendente: Mapped[str | None] = mapped_column(String(100))
+    papel_atendente: Mapped[str | None] = mapped_column(String(100))
+    comandos_cliente_ativos: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    programa_indicacao: Mapped[str | None] = mapped_column(Text)
 
 
 class RegrasPrecoRow(Base):
@@ -387,6 +398,10 @@ class ConfigFollowupRow(Base):
         CheckConstraint("intervalo_horas >= 1", name="intervalo_ok"),
         CheckConstraint("hora_inicio < hora_fim", name="horario_ok"),
         CheckConstraint("max_dias_parado >= 1", name="max_dias_ok"),
+        CheckConstraint(
+            "recontato_antecedencia_dias >= 0 AND recontato_antecedencia_dias <= 30",
+            name="recontato_antecedencia_ok",
+        ),
     )
 
     loja_id: Mapped[uuid.UUID] = mapped_column(
@@ -396,11 +411,16 @@ class ConfigFollowupRow(Base):
     horas_por_etapa: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
-    max_tentativas: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("2"))
-    intervalo_horas: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("24"))
+    max_tentativas: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("3"))
+    intervalo_horas: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("48"))
     hora_inicio: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'09:00'"))
     hora_fim: Mapped[time] = mapped_column(Time, nullable=False, server_default=text("'18:00'"))
     max_dias_parado: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("7"))
+    textos_etapas: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    """`{"reabordagem": "...", "preocupacao": "...", "encerramento": "..."}`; nulo = IA redige."""
+    recontato_antecedencia_dias: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("2")
+    )
 
 
 class ConexaoErpRow(Base):
@@ -449,3 +469,46 @@ class UsuarioRow(Base):
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     criado_em: Mapped[datetime] = _agora()
     ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RastroTurnoRow(Base):
+    """Rastro de cada rodada do agente (ferramentas, ganchos, decisoes); sem dado de cartao."""
+
+    __tablename__ = "rastro_turno"
+    __table_args__ = (
+        Index("ix_rastro_turno_lead_id_criado_em", "lead_id", "criado_em"),
+        Index("ix_rastro_turno_criado_em", "criado_em"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    lead_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    conversa_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("conversas.id", ondelete="CASCADE"), nullable=False
+    )
+    rodada: Mapped[int] = mapped_column(Integer, nullable=False)
+    criado_em: Mapped[datetime] = _agora()
+    dados: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+
+
+class FotoEstoqueRow(Base):
+    """Foto de um aparelho do estoque (por modelo e, opcionalmente, cor ou SKU)."""
+
+    __tablename__ = "fotos_estoque"
+    __table_args__ = (
+        Index("ix_fotos_estoque_loja_id_modelo_cor", "loja_id", "modelo", "cor"),
+        Index("ix_fotos_estoque_loja_id_sku", "loja_id", "sku"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    modelo: Mapped[str] = mapped_column(String(200), nullable=False)
+    cor: Mapped[str | None] = mapped_column(String(100))
+    sku: Mapped[str | None] = mapped_column(String(100))
+    midia_url: Mapped[str] = mapped_column(Text, nullable=False)
+    ordem: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    criado_em: Mapped[datetime] = _agora()

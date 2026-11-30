@@ -23,6 +23,11 @@ CORPO: dict[str, Any] = {
     "hora_inicio": "08:30",
     "hora_fim": "19:00",
     "max_dias_parado": 5,
+    "textos_etapas": {
+        "reabordagem": "Oi! Ainda posso ajudar?",
+        "encerramento": "Fico à disposição.",
+    },
+    "recontato_antecedencia_dias": 3,
 }
 
 
@@ -59,6 +64,9 @@ async def test_loja_sem_configuracao_vem_desligada_com_padroes(client: httpx.Asy
     assert corpo["ligado"] is False
     assert corpo["horas_por_etapa"]["interesse_qualificado"] == 2
     assert (corpo["hora_inicio"], corpo["hora_fim"]) == ("09:00", "18:00")
+    assert (corpo["intervalo_horas"], corpo["max_tentativas"]) == (48, 3)
+    assert corpo["textos_etapas"] is None
+    assert corpo["recontato_antecedencia_dias"] == 2
 
 
 async def test_salva_e_le_de_volta(client: httpx.AsyncClient) -> None:
@@ -91,3 +99,38 @@ async def test_recusa_configuracao_invalida_com_erro_por_campo(client: httpx.Asy
 async def test_loja_inexistente_da_404(client: httpx.AsyncClient) -> None:
     r = await client.get(f"/lojas/{uuid4()}/config/followup")
     assert r.status_code == 404
+
+
+async def test_corpo_sem_campos_novos_assume_os_padroes(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client)
+    antigo = {
+        k: v for k, v in CORPO.items() if k not in ("textos_etapas", "recontato_antecedencia_dias")
+    }
+    r = await client.put(f"/lojas/{loja}/config/followup", json=antigo)
+    assert r.status_code == 200, r.text
+    assert r.json()["textos_etapas"] is None
+    assert r.json()["recontato_antecedencia_dias"] == 2
+
+
+async def test_antecedencia_negativa_da_422_no_campo(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/followup", json={**CORPO, "recontato_antecedencia_dias": -1}
+    )
+    assert r.status_code == 422
+    assert r.json()["erros"][0]["caminho"] == "recontato_antecedencia_dias"
+
+
+async def test_texto_de_etapa_invalido_da_422_no_campo(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/followup",
+        json={**CORPO, "textos_etapas": {"reabordagem": "a" * 501}},
+    )
+    assert r.status_code == 422
+    assert r.json()["erros"][0]["caminho"] == "textos_etapas.reabordagem"
+    r = await client.put(
+        f"/lojas/{loja}/config/followup", json={**CORPO, "textos_etapas": {"outra": "x"}}
+    )
+    assert r.status_code == 422
+    assert r.json()["erros"][0]["caminho"] == "textos_etapas.outra"

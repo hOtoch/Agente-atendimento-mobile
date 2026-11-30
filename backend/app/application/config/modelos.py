@@ -46,6 +46,16 @@ class PerfilLoja:
     whatsapp_contato: str
     responder_em_audio: bool = True
     """Responde tambem em audio quando o cliente mandou audio (o texto sai sempre)."""
+    garantia: str | None = None
+    """Texto da garantia da loja (o agente repete; nunca inventa prazo)."""
+    entrega_motoboy: bool = False
+    entrega_observacao: str | None = None
+    nome_atendente: str | None = None
+    """Nome com que o agente se apresenta; None = sem nome proprio."""
+    papel_atendente: str | None = None
+    comandos_cliente_ativos: bool = True
+    """`/reset` e `/ia` valem para o cliente final."""
+    programa_indicacao: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

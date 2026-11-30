@@ -1135,6 +1135,15 @@ export interface components {
             max_dias_parado: number;
             /** Max Tentativas */
             max_tentativas: number;
+            /**
+             * Recontato Antecedencia Dias
+             * @default 2
+             */
+            recontato_antecedencia_dias: number;
+            /** Textos Etapas */
+            textos_etapas?: {
+                [key: string]: string;
+            } | null;
         };
         /** FollowupSchema */
         "FollowupSchema-Output": {
@@ -1154,6 +1163,15 @@ export interface components {
             max_dias_parado: number;
             /** Max Tentativas */
             max_tentativas: number;
+            /**
+             * Recontato Antecedencia Dias
+             * @default 2
+             */
+            recontato_antecedencia_dias: number;
+            /** Textos Etapas */
+            textos_etapas?: {
+                [key: string]: string;
+            } | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1570,16 +1588,36 @@ export interface components {
         /** PerfilSchema */
         PerfilSchema: {
             /**
+             * Comandos Cliente Ativos
+             * @default true
+             */
+            comandos_cliente_ativos: boolean;
+            /**
              * Endereco
              * @default
              */
             endereco: string;
+            /**
+             * Entrega Motoboy
+             * @default false
+             */
+            entrega_motoboy: boolean;
+            /** Entrega Observacao */
+            entrega_observacao?: string | null;
+            /** Garantia */
+            garantia?: string | null;
             /** Horarios */
             horarios?: {
                 [key: string]: string;
             };
+            /** Nome Atendente */
+            nome_atendente?: string | null;
             /** Nome Exibicao */
             nome_exibicao: string;
+            /** Papel Atendente */
+            papel_atendente?: string | null;
+            /** Programa Indicacao */
+            programa_indicacao?: string | null;
             /**
              * Responder Em Audio
              * @default true

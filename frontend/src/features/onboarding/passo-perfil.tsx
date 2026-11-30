@@ -22,6 +22,14 @@ type Perfil = {
   endereco: string
   whatsapp_contato: string
   responder_em_audio: boolean
+  // Campos do M13 sem tela neste passo: vêm da API e voltam intactos no PUT.
+  garantia?: string | null
+  entrega_motoboy: boolean
+  entrega_observacao?: string | null
+  nome_atendente?: string | null
+  papel_atendente?: string | null
+  comandos_cliente_ativos: boolean
+  programa_indicacao?: string | null
 }
 
 const VAZIO: Perfil = {
@@ -30,6 +38,8 @@ const VAZIO: Perfil = {
   endereco: "",
   whatsapp_contato: "",
   responder_em_audio: true,
+  entrega_motoboy: false,
+  comandos_cliente_ativos: true,
 }
 
 const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]

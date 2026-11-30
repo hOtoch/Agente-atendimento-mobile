@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from typing import Final
 from uuid import UUID
@@ -66,6 +67,14 @@ def _int_valido(valor: object) -> bool:
 
 # --- perfil -----------------------------------------------------------------------------------
 
+LIMITES_TEXTO_PERFIL: dict[str, int] = {
+    "garantia": 500,
+    "entrega_observacao": 300,
+    "nome_atendente": 60,
+    "papel_atendente": 60,
+    "programa_indicacao": 500,
+}
+
 
 def validar_perfil(perfil: PerfilLoja) -> None:
     erros: list[ErroCampo] = []
@@ -74,7 +83,27 @@ def validar_perfil(perfil: PerfilLoja) -> None:
     contato = perfil.whatsapp_contato.strip()
     if contato and not 10 <= len(re.sub(r"\D", "", contato)) <= 15:
         erros.append(ErroCampo("whatsapp_contato", "WhatsApp deve ter de 10 a 15 dígitos."))
+    for campo, limite in LIMITES_TEXTO_PERFIL.items():
+        texto: str | None = getattr(perfil, campo)
+        if texto is not None and len(texto.strip()) > limite:
+            erros.append(ErroCampo(campo, f"Use no máximo {limite} caracteres."))
     _levantar(erros)
+
+
+def normalizar_perfil(perfil: PerfilLoja) -> PerfilLoja:
+    """Texto opcional em branco vira `None`; os demais perdem os espacos das pontas."""
+    return replace(
+        perfil,
+        garantia=_limpar(perfil.garantia),
+        entrega_observacao=_limpar(perfil.entrega_observacao),
+        nome_atendente=_limpar(perfil.nome_atendente),
+        papel_atendente=_limpar(perfil.papel_atendente),
+        programa_indicacao=_limpar(perfil.programa_indicacao),
+    )
+
+
+def _limpar(texto: str | None) -> str | None:
+    return (texto or "").strip() or None
 
 
 # --- pagamento --------------------------------------------------------------------------------

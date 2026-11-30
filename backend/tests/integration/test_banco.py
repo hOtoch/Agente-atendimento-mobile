@@ -28,6 +28,8 @@ TABELAS = {
     "conexao_erp",
     "pagamento_loja",
     "usuarios",
+    "rastro_turno",
+    "fotos_estoque",
 }
 
 

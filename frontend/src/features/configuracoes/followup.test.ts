@@ -10,6 +10,8 @@ const CORPO = {
   hora_inicio: "09:00",
   hora_fim: "18:00",
   max_dias_parado: 7,
+  textos_etapas: null,
+  recontato_antecedencia_dias: 2,
 }
 
 describe("follow-up: conversão API <-> formulário", () => {

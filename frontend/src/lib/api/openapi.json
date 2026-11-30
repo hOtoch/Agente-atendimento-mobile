@@ -1181,6 +1181,25 @@
           "max_tentativas": {
             "title": "Max Tentativas",
             "type": "integer"
+          },
+          "recontato_antecedencia_dias": {
+            "default": 2,
+            "title": "Recontato Antecedencia Dias",
+            "type": "integer"
+          },
+          "textos_etapas": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textos Etapas"
           }
         },
         "required": [
@@ -1226,6 +1245,25 @@
           "max_tentativas": {
             "title": "Max Tentativas",
             "type": "integer"
+          },
+          "recontato_antecedencia_dias": {
+            "default": 2,
+            "title": "Recontato Antecedencia Dias",
+            "type": "integer"
+          },
+          "textos_etapas": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textos Etapas"
           }
         },
         "required": [
@@ -2348,10 +2386,42 @@
       },
       "PerfilSchema": {
         "properties": {
+          "comandos_cliente_ativos": {
+            "default": true,
+            "title": "Comandos Cliente Ativos",
+            "type": "boolean"
+          },
           "endereco": {
             "default": "",
             "title": "Endereco",
             "type": "string"
+          },
+          "entrega_motoboy": {
+            "default": false,
+            "title": "Entrega Motoboy",
+            "type": "boolean"
+          },
+          "entrega_observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Observacao"
+          },
+          "garantia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Garantia"
           },
           "horarios": {
             "additionalProperties": {
@@ -2360,9 +2430,42 @@
             "title": "Horarios",
             "type": "object"
           },
+          "nome_atendente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Atendente"
+          },
           "nome_exibicao": {
             "title": "Nome Exibicao",
             "type": "string"
+          },
+          "papel_atendente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Papel Atendente"
+          },
+          "programa_indicacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Programa Indicacao"
           },
           "responder_em_audio": {
             "default": true,

@@ -21,6 +21,9 @@ export type FormFollowup = {
   hora_inicio: string
   hora_fim: string
   max_dias_parado: string
+  /** Ainda sem tela: vêm da API e voltam intactos no PUT (a tela de sequência vem em outra issue). */
+  textos_etapas: CorpoFollowup["textos_etapas"]
+  recontato_antecedencia_dias: number
 }
 
 export type ErrosFollowup = Partial<
@@ -49,6 +52,8 @@ export function corpoParaForm(c: CorpoFollowup): FormFollowup {
     hora_inicio: hhmm(c.hora_inicio),
     hora_fim: hhmm(c.hora_fim),
     max_dias_parado: String(c.max_dias_parado),
+    textos_etapas: c.textos_etapas ?? null,
+    recontato_antecedencia_dias: c.recontato_antecedencia_dias,
   }
 }
 
@@ -73,6 +78,8 @@ export function formParaCorpo(f: FormFollowup): CorpoFollowup {
     hora_inicio: f.hora_inicio,
     hora_fim: f.hora_fim,
     max_dias_parado: Number(f.max_dias_parado),
+    textos_etapas: f.textos_etapas,
+    recontato_antecedencia_dias: f.recontato_antecedencia_dias,
   }
 }
 

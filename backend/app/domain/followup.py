@@ -25,6 +25,12 @@ ETAPAS_COM_FOLLOWUP: tuple[Etapa, ...] = (
 
 MAX_TENTATIVAS_PERMITIDO = 5
 
+ETAPAS_DE_TEXTO: tuple[str, ...] = ("reabordagem", "preocupacao", "encerramento")
+"""Etapas da sequencia de follow-up que a loja pode redigir (a IA usa o texto como base)."""
+
+TEXTO_ETAPA_MAX = 500
+RECONTATO_ANTECEDENCIA_MAX_DIAS = 30
+
 
 class ConfigFollowupInvalida(ValueError):
     """Configuracao de follow-up que o dominio nao aceita (`campo` = nome no painel/API)."""
@@ -49,15 +55,22 @@ class MotivoEspera(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ConfigFollowup:
-    """Configuracao por loja. `horas_por_etapa`: horas parado ate o primeiro follow-up."""
+    """Configuracao por loja. `horas_por_etapa`: horas parado ate o primeiro follow-up.
+
+    `textos_etapas`: texto base de cada etapa da sequencia (`ETAPAS_DE_TEXTO`); `None` = a IA
+    redige sozinha. `recontato_antecedencia_dias`: com quantos dias de antecedencia avisar do
+    recontato combinado com o cliente.
+    """
 
     ligado: bool = False
     horas_por_etapa: Mapping[Etapa, int] = field(default_factory=dict)
-    max_tentativas: int = 2
-    intervalo_horas: int = 24
+    max_tentativas: int = 3
+    intervalo_horas: int = 48
     hora_inicio: time = time(9, 0)
     hora_fim: time = time(18, 0)
     max_dias_parado: int = 7
+    textos_etapas: Mapping[str, str] | None = None
+    recontato_antecedencia_dias: int = 2
 
     def __post_init__(self) -> None:
         for etapa, horas in self.horas_por_etapa.items():
@@ -79,6 +92,14 @@ class ConfigFollowup:
             raise ConfigFollowupInvalida("hora_inicio", "deve ser anterior ao fim do horário")
         if self.max_dias_parado < 1:
             raise ConfigFollowupInvalida("max_dias_parado", "deve ser >= 1")
+        if not 0 <= self.recontato_antecedencia_dias <= RECONTATO_ANTECEDENCIA_MAX_DIAS:
+            raise ConfigFollowupInvalida(
+                "recontato_antecedencia_dias",
+                f"deve estar entre 0 e {RECONTATO_ANTECEDENCIA_MAX_DIAS}",
+            )
+        if self.textos_etapas is not None:
+            _validar_textos(self.textos_etapas)
+            object.__setattr__(self, "textos_etapas", MappingProxyType(dict(self.textos_etapas)))
         object.__setattr__(self, "horas_por_etapa", MappingProxyType(dict(self.horas_por_etapa)))
 
     @classmethod
@@ -88,6 +109,17 @@ class ConfigFollowup:
             ligado=False,
             horas_por_etapa={Etapa.INTERESSE_QUALIFICADO: 2, Etapa.INTERESSE_IDENTIFICADO: 24},
         )
+
+
+def _validar_textos(textos: Mapping[str, str]) -> None:
+    for etapa, texto in textos.items():
+        campo = f"textos_etapas.{etapa}"
+        if etapa not in ETAPAS_DE_TEXTO:
+            raise ConfigFollowupInvalida(campo, "etapa desconhecida")
+        if not texto.strip():
+            raise ConfigFollowupInvalida(campo, "informe o texto ou remova a etapa")
+        if len(texto) > TEXTO_ETAPA_MAX:
+            raise ConfigFollowupInvalida(campo, f"no máximo {TEXTO_ETAPA_MAX} caracteres")
 
 
 @dataclass(frozen=True, slots=True)

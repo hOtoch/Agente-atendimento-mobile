@@ -57,6 +57,13 @@ def _perfil_out(p: PerfilLoja) -> s.PerfilSchema:
         horarios=dict(p.horarios),
         whatsapp_contato=p.whatsapp_contato,
         responder_em_audio=p.responder_em_audio,
+        garantia=p.garantia,
+        entrega_motoboy=p.entrega_motoboy,
+        entrega_observacao=p.entrega_observacao,
+        nome_atendente=p.nome_atendente,
+        papel_atendente=p.papel_atendente,
+        comandos_cliente_ativos=p.comandos_cliente_ativos,
+        programa_indicacao=p.programa_indicacao,
     )
 
 
