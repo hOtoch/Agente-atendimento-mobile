@@ -15,7 +15,7 @@ Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Bac
 3. **Clean Architecture / Ports & Adapters.** `domain` não importa nada do projeto nem faz IO; `application` importa só `domain` e define portas (`typing.Protocol`); `adapters` e `infra` implementam portas. O `import-linter` no CI quebra o build se a regra for violada.
 4. **Design system no frontend.** Nada de cor, espaçamento ou fonte hardcoded: só tokens (CSS variables) e componentes de `frontend/src/components/ui` (base shadcn/ui). `DESIGN.md` é a fonte da verdade visual. Componente novo reutilizável vai para o design system, não para a feature.
 5. **1 milestone (ou task) = 1 branch. 1 issue = 1 commit.** Toda task começa por uma spec aprovada (`/nova-task`).
-6. **Testes nunca chamam APIs pagas** (LLM, STT, TTS). Usar fakes (`FakeLLM` etc.). Eval/execução com LLM real só com OK explícito do usuário, informando custo estimado antes.
+6. **Testes nunca chamam APIs pagas** (LLM, STT, TTS). Usar fakes (`FakeLLM` etc.). Eval/execução com LLM real só com OK explícito do usuário, informando custo estimado antes. Exceção autorizada pelo dono (2026-11-30): o roteiro de regressão da Power roda com LLM real dentro do `deploy.ps1`, com teto de US$ 0,50 por rodada (a CLI para antes de gastar se a estimativa passar do teto). Operário e revisor nunca rodam `deploy.ps1` de verdade: só os testes, que usam uma cópia do script com servidor e chave inexistentes.
 7. **Confidencialidade**: o material do benchmark, os formulários e a metodologia recebidos não entram no repositório nem em prompts. Telas e prompts são nossos.
 
 ---
@@ -81,6 +81,8 @@ Está em `.claude/agents/revisor.md` (bateria, checklist, classificação BLOQUE
 | Conversar pelo terminal | `cd backend && uv run python scripts/conversar.py --fake` (grátis); sem `--fake` usa a LLM real (pago, exige `ANTHROPIC_API_KEY`) |
 | Eval (fake, CI) | `cd backend && uv run python -m evals.rodar --modo fake` |
 | Eval (real, pago) | `cd backend && uv run python -m evals.rodar --modo real --modelo claude-sonnet-5-5` mostra a estimativa; só roda com `--confirmo-custo` **e OK do usuário** |
+| Roteiro da Power (fake, grátis, CI) | `cd backend && uv run python -m evals.roteiro --modo fake` (14 casos; saída 0 ok, 1 fora do esperado/XPASS, 2 uso ou sem chave, 3 falta `--confirmo-custo`, 4 acima do teto) |
+| Roteiro da Power (real, pago) | `cd backend && uv run python -m evals.roteiro --modo real --teto-us 0.50 --confirmo-custo` — só no deploy (autorizado, §1.6) ou com OK do usuário; `--modelo`, `--modelo-cliente`, `--modelo-juiz` (padrão: `LLM_MODEL`/`LLM_FALLBACK_MODEL`; o modelo precisa ter preço em `app/domain/precos.py`) |
 | Custo por conversa | `cd backend && uv run python scripts/custos.py --relatorios evals/relatorios/2026-11-21-real-claude-*.json --saida ../docs/custos.md` (ou `--banco` para as conversas reais) |
 | Teste de carga (k6, sem custo) | `bash infra/k6/rodar_carga.sh` (pilha isolada; `WORKERS=2`, `RATE_POR_MIN`, `DURACAO_S`; ver `infra/k6/README.md`) |
 | Smoke do Mercado Phone (só leitura, chave no `.env`) | `cd backend && uv run python scripts/mercadophone_smoke.py [--unidade N] [--filtro-loja "Loja A"]... [--conferir N]` (sem chave: exit 2; ver `docs/mercadophone.md`) |
@@ -89,7 +91,7 @@ Está em `.claude/agents/revisor.md` (bateria, checklist, classificação BLOQUE
 | Redefinir senha | `cd backend && uv run python scripts/redefinir_senha.py --email dono@loja.com` (nova senha provisória e derruba as sessões) |
 | Dados de demonstração do painel de desempenho | `cd backend && uv run python scripts/popular_metricas_demo.py --loja <uuid> --dias 30 [--seed N]` (`--remover` apaga só o que ele criou; recusa o banco de teste; ver `docs/desempenho.md`) |
 | Regerar modelos xlsx | `cd backend && PYTHONPATH=. uv run python scripts/gerar_modelos_xlsx.py` |
-| Deploy na VPS | `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1` (envia `origin/main`; `-Ref <ref>` para outro commit; release novo com rollback automático). Preparo e detalhes em `docs/deploy-vps.md`. Build do painel sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows) |
+| Deploy na VPS | `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1` (envia `origin/main`; `-Ref <ref>` para outro commit; release novo com rollback automático; roda antes o roteiro real com `-TetoUS 0.50`, só avisa se reprovar até `-RegressaoBloqueia`; `-SemRegressao` pula e fica no `deploy.log`; `-ModoSeco` só mostra os passos). Preparo e detalhes em `docs/deploy-vps.md`. Build do painel sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows) |
 | Componente do design system | `cd frontend && npx shadcn@latest add <componente>` |
 | Subir painel | `cd frontend && npm run dev` (http://localhost:3000; API em `NEXT_PUBLIC_API_URL`; exige login — `CORS_ORIGINS` precisa da origem do painel) |
 | Exportar OpenAPI + gerar cliente TS | `cd backend && uv run python scripts/exportar_openapi.py && cd ../frontend && npm run gerar:api` (o teste `test_openapi.py` quebra se ficar defasado) |

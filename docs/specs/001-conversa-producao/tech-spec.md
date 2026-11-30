@@ -35,9 +35,10 @@ class CatalogoFerramentas: ...          # definicoes(), executar(nome, entrada, 
 @dataclass(frozen=True)
 class Ferramenta:
     definicao: DefinicaoFerramenta
-    handler: Callable[[dict[str, Any], ContextoFerramentas], Awaitable[dict[str, Any]]]
+    handler: _Handler   # assinatura real: (entrada, estado: EstadoAtendimento, ctx) -> _Saida (em _comum.py)
 FERRAMENTAS: list[Ferramenta]
 ```
+Ordem das definições (importa para o cache do prefixo): o `__init__` fixa `_ORDEM_ORIGINAL` com as 11 de sempre, na ordem de antes; as ferramentas dos módulos reservados entram depois, na ordem cliente → preco → recomendacao → retirada → foto → recontato. Ferramenta nova = `_DEF_X` + handler + `Ferramenta(...)` em `FERRAMENTAS` do próprio módulo, sem mexer no `__init__`.
 | Módulo | Ferramentas | Situação |
 |---|---|---|
 | `_comum.py` | leitura defensiva, `_situacao`, `_bloqueio`, invalidação de acordo/confirmação | movido |
@@ -150,6 +151,18 @@ Campos novos, com padrão e (des)serialização compatível com estados antigos 
 - `ConfigFollowup`: `intervalo_horas` padrão 48 para lojas novas, `max_tentativas` padrão 3, `textos_etapas: dict[str, str] | None` (`reabordagem`, `preocupacao`, `encerramento`), `recontato_antecedencia_dias: int = 2`.
 - Endpoints existentes, corpo estendido: `GET/PUT /lojas/{id}/config/perfil`, `GET/PUT /lojas/{id}/config/followup` (422 uniforme `{"erros": [...]}` nos campos novos).
 - Endpoints novos nas ondas seguintes: `GET /lojas/{id}/leads/{lead_id}/rastro` (#108); `GET/POST /lojas/{id}/estoque/fotos`, `DELETE /lojas/{id}/estoque/fotos/{foto_id}` (#127). Todos com `loja_autorizada`.
+
+### Como os contratos ficaram (onda 1, implementado)
+- **Turno** (#130): tipos em `turno/tipos.py` (reexportados pelo `turno/__init__.py`); `GanchosTurno(antes, depois, garantia, observador)` e `ganchos_padrao(observador=...)`; `ProcessarConversa` e `montar_processar_conversa` aceitam `ganchos` e `fotos`. Nos testes, `criar_cenario` (`tests/unit/application/agente/apoio_processar.py`) aceita `ganchos` e `fotos`.
+  - `resposta_direta` encerra a cadeia de entrada, não passa pelos processadores de saída e grava usuário + assistente na transcrição.
+  - `forcar_handoff` usa o primeiro motivo, marca `handoff_solicitado`, registra o evento `handoff` e deixa o LLM escrever o aviso; o `_passar_ao_vendedor` chama o vendedor.
+  - `resultados` dos processadores de saída = `ResumoRodada.ferramentas`: dicts com `nome`, `entrada`, `saida` (completa; o rastro trunca), `erro`, `latencia_ms`.
+  - Texto alterado por um processador de saída é o que vai para o canal e para a transcrição.
+  - Exceção na rodada: resumo com `erro="Tipo: msg"`, chama a garantia; se ela devolve texto e o envio funciona, a exceção só vai para o log; sem texto, a exceção é relançada. O observador sempre recebe o resumo.
+  - Resposta descartada (mensagem nova do cliente): a garantia **não** é chamada; o observador recebe o resumo com `saidas_enviadas=0` e o evento `resposta_descartada`.
+- **Entrada** (#130): `ReceberMensagem(preprocessadores, apos_registrar, responder_interceptada)`; `obter_ou_criar` roda antes dos preprocessadores (uma mensagem interceptada ainda cria lead e conversa e volta como `(conversa_id, False)`); a resposta de `Interceptada` sai por `responder_interceptada` (a #103 liga). `composicao.criar_ganchos_entrada(factory, settings)` devolve `(preprocessadores, apos_registrar)`; `infra/dependencias.py` passa os dois ao `ReceberMensagem` do webchat e do WhatsApp.
+- **Worker** (#130): job `vigia` (fábrica `infra/ganchos/vigia.criar_job`) e cron `limpar_rastros` às 03:30 (`infra/ganchos/rastro.criar_limpeza`); `ctx` aceita `vigia` e `limpar_rastros` injetáveis. `fotos.criar` devolve `None`; `RepositorioFotos` é um `Protocol` vazio até a #127. `ContextoFerramentas.enviar_imagem` envia `IMAGEM` pelo canal da conversa (a #127 confere se os adaptadores de saída suportam).
+- **Config** (#131): `ConfigFollowup` padrão 48 h e 3 tentativas para lojas novas (as existentes mantêm o gravado); limites: `garantia` e `programa_indicacao` 500, `entrega_observacao` 300, `nome_atendente`/`papel_atendente` 60, cada texto de `textos_etapas` 500 (chaves `reabordagem`, `preocupacao`, `encerramento`), `recontato_antecedencia_dias` 0–30; texto em branco vira `None`. Linhas `RastroTurnoRow` e `FotoEstoqueRow` em `adapters/outbound/db/models.py`. OpenAPI em `frontend/src/lib/api/openapi.json`; os formulários atuais só repassam os campos novos no PUT (a #107 e a #128 fazem as telas).
 
 ## Dados e migrations
 Migration única `0010_conversa_producao` (T3):
