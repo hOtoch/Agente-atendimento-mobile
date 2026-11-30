@@ -1,0 +1,373 @@
+"""Ferramentas `consultar_estoque` e `confirmar_item`."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.estado import EstadoAtendimento
+from app.application.llm import DefinicaoFerramenta
+from app.domain.estoque import (
+    Condicao,
+    ItemEstoque,
+    filtrar,
+)
+from app.domain.valores import Capacidade
+
+from ._comum import (
+    Ferramenta,
+    _capacidade_opcional,
+    _condicao_esquema,
+    _condicao_opcional,
+    _int_opcional,
+    _modelo_da_loja,
+    _objeto,
+    _Saida,
+    _situacao,
+    _texto_obrigatorio,
+    _texto_opcional,
+    _txt,
+)
+from .interesse import _aplicar_interesse
+
+_MAX_OPCOES = 10
+
+
+def _opcao(item: ItemEstoque) -> dict[str, Any]:
+    """Item para o LLM: sem preco, de proposito."""
+    opcao: dict[str, Any] = {
+        "sku": item.sku,
+        "modelo": item.modelo.nome,
+        "capacidade": str(item.capacidade),
+        "cor": item.cor,
+        "condicao": item.condicao.value,
+    }
+    if item.condicao is Condicao.SEMINOVO:
+        # sem o dado, `null` explicito: o LLM nao pode inventar nem travar procurando
+        opcao["bateria_pct"] = item.bateria_pct
+        opcao["bateria_informada"] = item.bateria_pct is not None
+    if item.desatualizado:
+        opcao["dados_desatualizados"] = True
+    return opcao
+
+
+_INSTRUCAO_SEM_BATERIA = (
+    "A bateria deste seminovo não está cadastrada: diga que o vendedor confirma a saúde da "
+    "bateria na loja e siga o atendimento; não invente percentual."
+)
+
+
+def _sem_bateria(item: ItemEstoque) -> bool:
+    return item.condicao is Condicao.SEMINOVO and item.bateria_pct is None
+
+
+def _filtrar_bateria_minima(
+    itens: list[ItemEstoque], minima: int
+) -> tuple[list[ItemEstoque], str | None]:
+    """Seminovos com bateria conhecida >= minima (novos ficam; sem dado nao entram no filtro).
+
+    Sem nenhum que atenda devolve o de maior bateria conhecida; sem nenhuma bateria conhecida
+    nao filtra (a resposta nunca fica vazia por falta do dado). Devolve tambem o aviso.
+    """
+    seminovos = [i for i in itens if i.condicao is Condicao.SEMINOVO]
+    if not seminovos:
+        return itens, None
+    sem_dado = [i for i in seminovos if _sem_bateria(i)]
+    conhecidos = [i for i in seminovos if i.bateria_pct is not None]
+    avisos: list[str] = []
+    if sem_dado:
+        n = len(sem_dado)
+        plural = "seminovos sem bateria cadastrada" if n > 1 else "seminovo sem bateria cadastrada"
+        avisos.append(f"Há {n} {plural}; o vendedor confirma a saúde da bateria na loja.")
+    if not conhecidos:
+        return itens, " ".join(avisos)
+    atendem = [i for i in conhecidos if (i.bateria_pct or 0) >= minima]
+    if atendem:
+        mantidos = atendem
+    else:
+        melhor = max(conhecidos, key=lambda i: i.bateria_pct or 0)
+        mantidos = [melhor]
+        avisos.insert(
+            0,
+            f"Não há seminovo com bateria de {minima}% ou mais; o melhor disponível tem "
+            f"{melhor.bateria_pct}%. Ofereça uma alternativa (esse seminovo, o novo ou o vendedor "
+            "confirmar na loja) e siga a conversa.",
+        )
+    escolhidos = {i.sku for i in mantidos}
+    resultado = [i for i in itens if i.condicao is not Condicao.SEMINOVO or i.sku in escolhidos]
+    return resultado, " ".join(avisos)
+
+
+def _ordem_condicao(condicao: Condicao) -> int:
+    return 0 if condicao is Condicao.NOVO else 1
+
+
+def _resumo_capacidades(itens: list[ItemEstoque]) -> list[dict[str, Any]]:
+    """Todas as capacidades em ordem crescente, com condicoes e unidades. Sem preco."""
+    por_cap: dict[Capacidade, dict[Condicao, int]] = {}
+    for i in itens:
+        unidades = por_cap.setdefault(i.capacidade, {})
+        unidades[i.condicao] = unidades.get(i.condicao, 0) + i.quantidade
+    return [
+        {
+            "capacidade": str(cap),
+            "condicoes": [
+                {"condicao": c.value, "unidades": n}
+                for c, n in sorted(por_cap[cap].items(), key=lambda par: _ordem_condicao(par[0]))
+            ],
+        }
+        for cap in sorted(por_cap)
+    ]
+
+
+def _resumo_cores(itens: list[ItemEstoque]) -> list[dict[str, Any]]:
+    """Cores (por condicao) na ordem do estoque, com as unidades. Sem preco nem sku."""
+    por_cor: dict[tuple[str | None, Condicao], int] = {}
+    for i in itens:
+        chave = (i.cor, i.condicao)
+        por_cor[chave] = por_cor.get(chave, 0) + i.quantidade
+    return [
+        {"cor": cor, "condicao": cond.value, "unidades": n} for (cor, cond), n in por_cor.items()
+    ]
+
+
+def _chave_cor(item: ItemEstoque) -> str:
+    return (item.cor or "").strip().lower()
+
+
+def _etapa_capacidades(itens: list[ItemEstoque], aviso: str = "") -> dict[str, Any]:
+    return {
+        "etapa": "capacidades",
+        "capacidades": _resumo_capacidades(itens),
+        "mensagem": (
+            f"{aviso}Apresente TODAS as capacidades listadas, com a condição de cada uma "
+            "(novo/seminovo), sem falar de cor ainda. Pergunte qual capacidade o "
+            "cliente prefere; não escolha por ele. Depois chame consultar_estoque com a "
+            "capacidade escolhida."
+        ),
+    }
+
+
+def _etapa_cores(
+    itens: list[ItemEstoque], capacidade: Capacidade, aviso: str = "", unica: bool = False
+) -> dict[str, Any]:
+    ja_dito = "Esta é a única capacidade do modelo; avise o cliente. " if unica else ""
+    return {
+        "etapa": "cores",
+        "capacidade": str(capacidade),
+        "cores": _resumo_cores(itens),
+        "mensagem": (
+            f"{aviso}{ja_dito}Apresente TODAS as cores disponíveis da capacidade {capacidade}, "
+            "com a condição de cada uma. Pergunte qual cor o cliente prefere. Depois chame "
+            "consultar_estoque de novo com a capacidade e a cor escolhidas."
+        ),
+    }
+
+
+async def _consultar_estoque(
+    entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> _Saida:
+    """Estoque em etapas: capacidades, depois cores, depois as opcoes (sku) do que ele escolheu."""
+    modelo = await _modelo_da_loja(_texto_obrigatorio(entrada, "modelo"), ctx)
+    capacidade = _capacidade_opcional(entrada)
+    cor = _texto_opcional(entrada, "cor")
+    condicao = _condicao_opcional(entrada)
+    bateria_minima = _int_opcional(entrada, "bateria_minima")
+    if bateria_minima is not None and not 0 <= bateria_minima <= 100:
+        raise ErroFerramenta(
+            "A bateria mínima deve estar entre 0 e 100 (%). Confirme com o cliente."
+        )
+    atual = estado.ficha.interesse
+    if atual.modelo == modelo:
+        capacidade = capacidade or atual.capacidade
+        cor = cor or atual.cor
+        condicao = condicao or atual.condicao
+
+    todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
+    aviso_condicao = ""
+    if condicao is not None and not any(
+        i.condicao is condicao and (capacidade is None or i.capacidade == capacidade)
+        for i in filtrar(todos, modelo)
+    ):
+        # o cliente quer novo/seminovo e nao ha: avisa e mostra o que existe
+        da_cap = f" {capacidade}" if capacidade else ""
+        aviso_condicao = f"Não há {condicao.value}{da_cap} deste modelo. "
+        condicao, capacidade, cor = None, None, None
+    itens = [i for i in filtrar(todos, modelo, capacidade, cor) if condicao in (None, i.condicao)]
+    aviso_bateria: str | None = None
+    if bateria_minima is not None and itens:
+        itens, aviso_bateria = _filtrar_bateria_minima(itens, bateria_minima)
+
+    ficha, _ = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao)
+    if aviso_condicao:
+        ficha = ficha.com_interesse(
+            capacidade=None, cor=None, condicao=None, sku_estoque_confirmado=None
+        )
+    confirmado = ficha.interesse.sku_estoque_confirmado
+    if confirmado is not None and confirmado not in {i.sku for i in itens}:
+        ficha = ficha.com_interesse(sku_estoque_confirmado=None)
+
+    etapa: dict[str, Any]
+    if not todos:
+        etapa = {"mensagem": "Não há unidades disponíveis com esses critérios."}
+    elif aviso_condicao:
+        etapa = _etapa_capacidades(filtrar(todos, modelo), aviso_condicao)
+    elif capacidade is not None and not any(i.capacidade == capacidade for i in todos):
+        # a capacidade pedida nao existe: diz quais existem e nao grava a escolha
+        ficha = ficha.com_interesse(capacidade=None, cor=None, sku_estoque_confirmado=None)
+        etapa = _etapa_capacidades(todos, f"Não há {capacidade} disponível deste modelo. ")
+    elif not itens:
+        # a capacidade existe, mas nao nessa cor
+        ficha = ficha.com_interesse(cor=None, sku_estoque_confirmado=None)
+        da_capacidade = [
+            i for i in todos if i.capacidade == capacidade and condicao in (None, i.condicao)
+        ]
+        assert capacidade is not None  # sem filtro nenhum, `itens` nunca fica vazio
+        etapa = _etapa_cores(da_capacidade, capacidade, f"Não há a cor {cor} nessa capacidade. ")
+    elif len(itens) == 1 or _novos_iguais(itens):
+        i = itens[0]
+        ficha = ficha.com_interesse(
+            capacidade=i.capacidade, cor=i.cor, sku_estoque_confirmado=i.sku
+        )
+        etapa = {
+            "sku_confirmado": i.sku,
+            "mensagem": (
+                "Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente."
+            ),
+        }
+    else:
+        etapa, unica = _etapa_apos_filtros(itens, capacidade)
+        if unica is not None:
+            ficha = ficha.com_interesse(capacidade=unica)
+
+    conteudo: dict[str, Any] = {
+        "status": "ok",
+        "total_opcoes": len(itens),
+        "confirmado": ficha.interesse.sku_estoque_confirmado is not None,
+        **etapa,
+    }
+    if "etapa" not in conteudo:
+        conteudo["opcoes"] = [_opcao(i) for i in itens[:_MAX_OPCOES]]
+    exibidos = itens[:_MAX_OPCOES] if "opcoes" in conteudo else []
+    if "sku_confirmado" in conteudo:
+        exibidos = [i for i in itens if i.sku == conteudo["sku_confirmado"]]
+    if any(_sem_bateria(i) for i in exibidos):
+        conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
+    if aviso_bateria:
+        conteudo["aviso_bateria"] = aviso_bateria
+    return _Saida(conteudo, replace(estado, ficha=ficha, estoque_consultado=True))
+
+
+def _novos_iguais(itens: list[ItemEstoque]) -> bool:
+    """Todos novos, mesma capacidade e cor: sao a mesma opcao para o cliente (sem bateria)."""
+    return all(i.condicao is Condicao.NOVO for i in itens) and (
+        len({(i.capacidade, _chave_cor(i)) for i in itens}) == 1
+    )
+
+
+def _etapa_apos_filtros(
+    itens: list[ItemEstoque], capacidade: Capacidade | None
+) -> tuple[dict[str, Any], Capacidade | None]:
+    """Varios itens compativeis: capacidades se ainda houver mais de uma, depois cores.
+
+    Devolve a etapa e, se o modelo so tem uma capacidade (nao ha o que escolher), qual e.
+    """
+    unica: Capacidade | None = None
+    if capacidade is None:
+        capacidades = {i.capacidade for i in itens}
+        if len(capacidades) > 1:
+            return _etapa_capacidades(itens), None
+        capacidade = unica = next(iter(capacidades))
+    if len({_chave_cor(i) for i in itens}) > 1:
+        return _etapa_cores(itens, capacidade, unica=unica is not None), unica
+    etapa = {
+        "etapa": "opcoes",
+        "opcoes": [_opcao(i) for i in itens[:_MAX_OPCOES]],
+        "mensagem": (
+            "Há mais de uma opção da mesma cor: mostre todas ao cliente (seminovo com a "
+            "bateria), pergunte qual prefere e use confirmar_item com o sku escolhido."
+        ),
+    }
+    return etapa, unica
+
+
+async def _confirmar_item(
+    entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> _Saida:
+    sku = _texto_obrigatorio(entrada, "sku")
+    item = await ctx.estoque.obter(ctx.loja_id, sku)
+    if item is None:
+        raise ErroFerramenta(
+            f"O sku '{sku}' não existe no estoque. "
+            "Use apenas um sku devolvido por consultar_estoque."
+        )
+    if not item.disponivel:
+        raise ErroFerramenta(
+            "Esse item está esgotado. Consulte o estoque e ofereça outra opção ao cliente."
+        )
+    ficha = estado.ficha.com_interesse(
+        modelo=item.modelo,
+        capacidade=item.capacidade,
+        cor=item.cor,
+        sku_estoque_confirmado=item.sku,
+    )
+    conteudo = {"status": "ok", "item": _opcao(item), **_situacao(ficha)}
+    if _sem_bateria(item):
+        conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
+    return _Saida(conteudo, replace(estado, ficha=ficha, estoque_consultado=True))
+
+
+_DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
+    nome="consultar_estoque",
+    descricao=(
+        "Consulta o estoque do modelo em etapas. Sem capacidade: devolve TODAS as capacidades "
+        "(ordem crescente, com condição e unidades); apresente todas e pergunte qual ele "
+        "prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. "
+        "Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele "
+        "escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. "
+        "Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só "
+        "essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um "
+        "seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada "
+        "e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a "
+        "instrucao_bateria). "
+        "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça "
+        "só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, "
+        "avise o cliente e tente de novo depois."
+    ),
+    esquema_json=_objeto(
+        {
+            "modelo": _txt("Marca e modelo, ex.: 'iPhone 15' ou 'Galaxy A07'.", nulo=False),
+            "capacidade": _txt(
+                "Capacidade que o cliente escolheu, ex.: '256GB'; null para listar todas as "
+                "capacidades do modelo."
+            ),
+            "cor": _txt("Cor que o cliente escolheu; null para listar as cores."),
+            "condicao": _condicao_esquema(),
+            "bateria_minima": {
+                "type": ["integer", "null"],
+                "description": (
+                    "Saúde mínima da bateria em % (0 a 100) que o cliente pediu para "
+                    "seminovo; null se ele não pediu."
+                ),
+            },
+        }
+    ),
+    estrita=False,
+)
+
+_DEF_CONFIRMAR_ITEM = DefinicaoFerramenta(
+    nome="confirmar_item",
+    descricao=(
+        "Confirma na ficha o item que o cliente escolheu entre as opções devolvidas por "
+        "consultar_estoque. Só aceita um sku que exista no estoque e esteja disponível; "
+        "nunca invente um sku."
+    ),
+    esquema_json=_objeto({"sku": _txt("sku exatamente como veio do estoque.", nulo=False)}),
+)
+
+
+FERRAMENTAS: list[Ferramenta] = [
+    Ferramenta(_DEF_CONSULTAR_ESTOQUE, _consultar_estoque),
+    Ferramenta(_DEF_CONFIRMAR_ITEM, _confirmar_item),
+]
