@@ -29,7 +29,7 @@ def fala(texto: str) -> RespostaRoteirizada:
     return RespostaRoteirizada(texto=texto, uso=_USO, modelo=MODELO_FAKE)
 
 
-def chama(nome: str, **entrada: Any) -> RespostaRoteirizada:
+def chama(nome: str, /, **entrada: Any) -> RespostaRoteirizada:
     chamada = ChamadaFerramenta(f"toolu_fake_{next(_ids)}", nome, entrada)
     return RespostaRoteirizada(chamadas=[chamada], uso=_USO, modelo=MODELO_FAKE)
 

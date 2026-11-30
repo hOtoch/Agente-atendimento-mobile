@@ -47,7 +47,7 @@ def chave_faltando(
     return None if anthropic_api_key else "ANTHROPIC_API_KEY"
 
 
-def _fabrica_real(modelo: str) -> LLMPort:
+def fabrica_real(modelo: str) -> LLMPort:
     from app.infra.llm import criar_llm
     from app.infra.settings import get_settings
 
@@ -131,7 +131,7 @@ def main(argv: Sequence[str] | None = None, *, fabrica_llm: FabricaLLM | None = 
                 "\nNada foi executado. Para rodar de verdade (pago), repita com --confirmo-custo."
             )
             return 3
-        fabrica = fabrica_llm or _fabrica_real
+        fabrica = fabrica_llm or fabrica_real
         try:
             llm_agente = fabrica(args.modelo)
             llm_cliente = fabrica(args.modelo_cliente)

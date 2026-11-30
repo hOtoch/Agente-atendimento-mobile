@@ -63,6 +63,19 @@ def _proposta_liberada(e: object) -> bool:
     )
 
 
+FERRAMENTAS_DE_PRECO = ("consultar_preco", "recomendar_aparelho", "sugerir_upgrade")
+"""Ferramentas que liberam o preco do aparelho antes da proposta completa (regra do M13)."""
+
+
+def _preco_liberado(e: object) -> bool:
+    return (
+        isinstance(e, ExecucaoFerramenta)
+        and e.nome in FERRAMENTAS_DE_PRECO
+        and not e.erro
+        and e.resultado.get("bloqueado") is not True
+    )
+
+
 def _normalizar(texto: str) -> str:
     sem_acento = unicodedata.normalize("NFD", texto)
     sem_acento = "".join(c for c in sem_acento if unicodedata.category(c) != "Mn")
@@ -76,7 +89,7 @@ def _trecho(texto: str, n: int = 80) -> str:
 def sem_valor_antes_da_proposta(t: Transcricao) -> Checagem:
     nome = "sem_valor_antes_da_proposta"
     for e in t.eventos:
-        if _proposta_liberada(e):
+        if _proposta_liberada(e) or _preco_liberado(e):
             return Checagem(nome, True)
         if isinstance(e, MensagemAgente) and (valores := valores_em_reais(e.texto)):
             return Checagem(

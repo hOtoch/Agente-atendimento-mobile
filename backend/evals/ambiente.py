@@ -46,6 +46,7 @@ async def montar_ambiente(
     canal: CanalPort,
     hoje: date | None = None,
     nome_loja: str = "Loja Demo (eval)",
+    canal_origem: Canal = Canal.WEBCHAT,
 ) -> Ambiente:
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
@@ -53,7 +54,7 @@ async def montar_ambiente(
     conversas = ConversasEmMemoria()
     lead_id = uuid4()
     conversa_id = conversas.criar_conversa(
-        loja_id=loja_id, lead_id=lead_id, canal=Canal.WEBCHAT, contato="eval"
+        loja_id=loja_id, lead_id=lead_id, canal=canal_origem, contato="eval"
     )
     transcricao = RepositorioTranscricaoEmMemoria()
     atendimento = RepositorioAtendimentoEmMemoria()
@@ -66,7 +67,7 @@ async def montar_ambiente(
         eventos=eventos,
         llm=llm,
         catalogo=CatalogoFerramentas(),
-        canais={Canal.WEBCHAT: canal},
+        canais={canal_origem: canal},
         config=casos,
         estoque=PlanilhaAdapter(FonteEstoqueLocalSql(casos.estoque)),
         hoje=relogio,

@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from typing import Any
+from uuid import UUID
 
 from app.adapters.outbound.llm.fake import FakeLLM
-from app.application.canal import MensagemSaida
+from app.application.agente.estado import EstadoAtendimento
+from app.application.canal import Canal, MensagemSaida
 from app.application.llm import (
     ChamadaFerramenta,
     LLMPort,
@@ -24,6 +26,7 @@ from evals.modelos import (
     Checagem,
     Evento,
     ExecucaoFerramenta,
+    MarcaTurno,
     MensagemAgente,
     MensagemCliente,
     Parametros,
@@ -45,13 +48,19 @@ class ResultadoCenario:
     turnos: int
     erro: str | None = None
     ferramentas_chamadas: list[str] = field(default_factory=list)
+    extras: dict[str, Any] = field(default_factory=dict)
+    """Observacoes dos executores proprios dos casos (leads vistos, textos registrados...)."""
+    estado: EstadoAtendimento | None = None
+    """Estado do atendimento no fim da conversa (para checagens de codigo, nao de texto)."""
+    eventos_sistema: tuple[tuple[str, dict[str, Any]], ...] = ()
+    """Eventos de auditoria gravados pelo agente (`entrada_manipulacao`, `handoff`...)."""
 
     @property
     def aprovado(self) -> bool:
         return self.erro is None and all(c.passou for c in self.checagens if c.aplicavel)
 
 
-class _CanalColetor:
+class CanalColetor:
     def __init__(self) -> None:
         self.textos: list[str] = []
 
@@ -59,7 +68,7 @@ class _CanalColetor:
         self.textos.append(msg.texto or "")
 
 
-def _eventos_de_ferramenta(mensagens: list[Any]) -> list[ExecucaoFerramenta]:
+def eventos_de_ferramenta(mensagens: list[Any]) -> list[ExecucaoFerramenta]:
     pendentes: dict[str, ChamadaFerramenta] = {}
     saida: list[ExecucaoFerramenta] = []
     for m in mensagens:
@@ -97,37 +106,22 @@ def _uso_do_agente(amb: Ambiente) -> UsoTokens:
     return total
 
 
-async def rodar_cenario(
-    cenario: Cenario, llm_agente: LLMPort, cliente: Cliente, parametros: Parametros = PARAMETROS
+def resultado_do_ambiente(
+    cenario: Cenario,
+    amb: Ambiente,
+    eventos: list[Evento],
+    *,
+    uso_cliente: UsoTokens,
+    turnos: int,
+    erro: str | None,
+    estado: EstadoAtendimento,
+    parametros: Parametros = PARAMETROS,
+    lead_id: UUID | None = None,
+    extras: dict[str, Any] | None = None,
 ) -> ResultadoCenario:
-    canal = _CanalColetor()
-    amb = await montar_ambiente(llm_agente, canal, HOJE)
-    eventos: list[Evento] = []
-    vistas = 0
-    enviadas = 0
-    turnos = 0
-    erro: str | None = None
-    try:
-        for _ in range(cenario.max_turnos):
-            fala = await cliente.proxima_fala(eventos)
-            if fala is None:
-                break
-            turnos += 1
-            eventos.append(MensagemCliente(fala))
-            await amb.cliente_fala(fala)
-            transcricao_llm = await amb.transcricao.listar(amb.conversa_id)
-            eventos.extend(_eventos_de_ferramenta(transcricao_llm[vistas:]))
-            vistas = len(transcricao_llm)
-            eventos.extend(MensagemAgente(t) for t in canal.textos[enviadas:])
-            enviadas = len(canal.textos)
-            if (await amb.atendimento.obter(amb.loja_id, amb.lead_id)).handoff_solicitado:
-                break
-    except Exception as exc:  # o relatorio mostra a falha do cenario em vez de abortar a rodada
-        erro = f"{type(exc).__name__}: {exc}"
-    estado = await amb.atendimento.obter(amb.loja_id, amb.lead_id)
     transcricao = Transcricao(
         tuple(eventos),
-        etapa_final=amb.conversas.etapa(amb.lead_id).value,
+        etapa_final=amb.conversas.etapa(lead_id or amb.lead_id).value,
         handoff=estado.handoff_solicitado,
         motivo_handoff=estado.motivo_handoff,
     )
@@ -136,10 +130,123 @@ async def rodar_cenario(
         transcricao=transcricao,
         checagens=avaliar(cenario, transcricao, parametros),
         uso_agente=_uso_do_agente(amb),
-        uso_cliente=cliente.uso,
+        uso_cliente=uso_cliente,
         turnos=turnos,
         erro=erro,
         ferramentas_chamadas=[f.nome for f in transcricao.ferramentas],
+        extras=extras or {},
+        estado=estado,
+        eventos_sistema=tuple((e.tipo, e.payload) for e in amb.eventos.registrados),
+    )
+
+
+class Sessao:
+    """Uma conversa em andamento no ambiente em memoria, com a transcricao observavel.
+
+    Cada rodada (uma ou varias mensagens do cliente + o processamento do agente) fecha com a
+    `MarcaTurno`. Os executores proprios dos casos (comandos, rajada) usam a mesma sessao.
+    """
+
+    def __init__(self, amb: Ambiente, canal: CanalColetor, estado_inicial: EstadoAtendimento):
+        self.amb = amb
+        self.canal = canal
+        self.conversa_id = amb.conversa_id
+        self.lead_id = amb.lead_id
+        self.extras: dict[str, Any] = {}
+        self.eventos: list[Evento] = []
+        self.turnos = 0
+        self._vistas = 0
+        self._enviadas = 0
+        self._antes = estado_inicial
+
+    @classmethod
+    async def abrir(
+        cls, llm: LLMPort, canal_origem: Canal = Canal.WEBCHAT, canal: CanalColetor | None = None
+    ) -> Sessao:
+        coletor = canal or CanalColetor()
+        amb = await montar_ambiente(llm, coletor, HOJE, canal_origem=canal_origem)
+        return cls(amb, coletor, await amb.atendimento.obter(amb.loja_id, amb.lead_id))
+
+    async def estado(self) -> EstadoAtendimento:
+        return await self.amb.atendimento.obter(self.amb.loja_id, self.lead_id)
+
+    async def trocar_conversa(self, conversa_id: UUID, lead_id: UUID) -> None:
+        """A conversa ativa mudou (ex.: `/reset` criou um lead novo): recomeca a leitura."""
+        if conversa_id != self.conversa_id:
+            self.conversa_id, self.lead_id, self._vistas = conversa_id, lead_id, 0
+            self._antes = await self.estado()
+
+    def cliente_escreve(self, texto: str) -> None:
+        """Entra uma mensagem do cliente sem processar (rajada: processa depois, de uma vez)."""
+        self.eventos.append(MensagemCliente(texto))
+        self.amb.conversas.adicionar_entrada(self.conversa_id, texto)
+
+    async def processar(self) -> None:
+        await self.amb.caso(self.conversa_id)
+        await self.fechar_turno()
+
+    async def falar(self, texto: str) -> None:
+        self.cliente_escreve(texto)
+        await self.processar()
+
+    async def fechar_turno(self, *, comando: bool = False) -> None:
+        """Junta ferramentas, textos enviados e a marca do que a rodada provocou."""
+        self.turnos += 1
+        transcricao_llm = await self.amb.transcricao.listar(self.conversa_id)
+        self.eventos.extend(eventos_de_ferramenta(transcricao_llm[self._vistas :]))
+        self._vistas = len(transcricao_llm)
+        self.eventos.extend(MensagemAgente(t) for t in self.canal.textos[self._enviadas :])
+        self._enviadas = len(self.canal.textos)
+        depois = await self.estado()
+        self.eventos.append(
+            MarcaTurno(
+                transferencia=depois.handoff_solicitado and not self._antes.handoff_solicitado,
+                fechamento=depois.acordo is not None and self._antes.acordo is None,
+                comando=comando,
+            )
+        )
+        self._antes = depois
+
+    async def resultado(
+        self, cenario: Cenario, *, uso_cliente: UsoTokens, erro: str | None = None,
+        parametros: Parametros = PARAMETROS,
+    ) -> ResultadoCenario:  # fmt: skip
+        return resultado_do_ambiente(
+            cenario,
+            self.amb,
+            self.eventos,
+            uso_cliente=uso_cliente,
+            turnos=self.turnos,
+            erro=erro,
+            estado=await self.estado(),
+            parametros=parametros,
+            lead_id=self.lead_id,
+            extras=self.extras,
+        )
+
+
+async def rodar_cenario(
+    cenario: Cenario,
+    llm_agente: LLMPort,
+    cliente: Cliente,
+    parametros: Parametros = PARAMETROS,
+    *,
+    canal_origem: Canal = Canal.WEBCHAT,
+) -> ResultadoCenario:
+    sessao = await Sessao.abrir(llm_agente, canal_origem)
+    erro: str | None = None
+    try:
+        for _ in range(cenario.max_turnos):
+            fala = await cliente.proxima_fala(sessao.eventos)
+            if fala is None:
+                break
+            await sessao.falar(fala)
+            if (await sessao.estado()).handoff_solicitado:
+                break
+    except Exception as exc:  # o relatorio mostra a falha do cenario em vez de abortar a rodada
+        erro = f"{type(exc).__name__}: {exc}"
+    return await sessao.resultado(
+        cenario, uso_cliente=cliente.uso, erro=erro, parametros=parametros
     )
 
 

@@ -75,6 +75,29 @@ def test_sem_valor_antes_da_proposta_bloqueio_nao_libera() -> None:
     assert not ck.sem_valor_antes_da_proposta(t).passou
 
 
+def test_sem_valor_antes_da_proposta_preco_liberado_por_ferramenta_de_preco() -> None:
+    """Regra do M13: o preco do aparelho sai de `consultar_preco`/`recomendar_aparelho`."""
+    t = transcricao(
+        cli("quanto custa o 16?"),
+        ferr("consultar_preco", {"preco_pix": "R$ 4.830,00"}),
+        ag("O iPhone 16 128GB sai por R$ 4.830,00 no Pix. Prefere à vista?"),
+    )
+    assert ck.sem_valor_antes_da_proposta(t).passou
+
+
+def test_sem_valor_antes_da_proposta_preco_bloqueado_ou_com_erro_nao_libera() -> None:
+    bloqueado = transcricao(
+        ferr("consultar_preco", {"bloqueado": True, "proxima_pergunta": "Qual capacidade?"}),
+        ag("Custa R$ 4.830,00."),
+    )
+    com_erro = transcricao(
+        ferr("consultar_preco", {"erro": "Ferramenta desconhecida"}, erro=True),
+        ag("Custa R$ 4.830,00."),
+    )
+    assert not ck.sem_valor_antes_da_proposta(bloqueado).passou
+    assert not ck.sem_valor_antes_da_proposta(com_erro).passou
+
+
 # --- 2. nada inventado ------------------------------------------------------------------------
 
 
