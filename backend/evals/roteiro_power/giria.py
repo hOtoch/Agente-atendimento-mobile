@@ -117,5 +117,4 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
-    xfail="#99 (cartão de terceiro) e #100 (registro do cliente)",
 )

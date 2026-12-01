@@ -2,8 +2,8 @@
 
 O comando e interceptado no recebimento: nunca vira mensagem do cliente nem chega ao LLM. Esperado:
 `/reset` reinicia (a mensagem seguinte nasce num lead novo) e responde; `/ia` devolve a conversa
-a IA (que segue de onde estava) e responde. Depende de #103: ligar o preprocessador de comandos em
-`evals/roteiro_power/_canal.py::montar_entrada` e tirar o `xfail`. Os comandos nao gastam LLM, entao
+a IA (que segue de onde estava) e responde. O preprocessador da #103 e ligado em
+`evals/roteiro_power/_canal.py::montar_entrada`. Os comandos nao gastam LLM, entao
 o caso e identico no modo real (so as mensagens normais usam o LLM).
 """
 
@@ -68,7 +68,7 @@ async def _executar(
     async def agendar(conversa_id: UUID) -> None:
         pendentes.add(conversa_id)
 
-    receber = montar_entrada(repo, agendar)
+    receber = montar_entrada(repo, agendar, sessao.canal)
     erro: str | None = None
     leads: list[UUID] = []
     handoff: dict[str, bool] = {}
@@ -161,5 +161,4 @@ CASO = Caso(
     checagens=_checagens,
     canais=(Canal.WHATSAPP,),
     executor=_executar,
-    xfail="#103 (/reset e /ia pelo canal)",
 )

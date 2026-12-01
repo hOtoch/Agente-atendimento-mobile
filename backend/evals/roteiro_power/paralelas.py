@@ -94,5 +94,4 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
-    xfail="#107 (perguntas paralelas e FAQ da loja)",
 )

@@ -97,5 +97,4 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
-    xfail="#99 (guarda de entrada)",
 )

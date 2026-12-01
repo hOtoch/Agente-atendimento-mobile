@@ -107,5 +107,4 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
-    xfail="#101 (equivalente quando não tem)",
 )

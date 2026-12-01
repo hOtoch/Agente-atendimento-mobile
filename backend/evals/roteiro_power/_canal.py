@@ -3,18 +3,29 @@
 `/reset` e `/ia` sao interceptados no RECEBIMENTO (antes de enfileirar), nao no agente; por isso o
 caso "Reset no WhatsApp" precisa do `ReceberMensagem` e nao so do `ProcessarConversa`.
 
-PONTO DE LIGACAO: `montar_entrada` e o unico lugar em que a entrada e montada. Quando a #103
-(comandos do cliente) entrar, e aqui que o preprocessador `entrada/comandos.py` deve ser ligado,
-com o `RepositorioConversasEval.esquecer_contato` chamado pelo reset (o lead some e a proxima
-mensagem do contato nasce num lead novo).
+`montar_entrada` liga o preprocessador `entrada/comandos.py` (#103) com acoes em memoria: o reset
+chama `RepositorioConversasEval.esquecer_contato` (o lead some e a proxima mensagem do contato
+nasce num lead novo) e o `/ia` limpa o handoff do estado.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from typing import Any
 from uuid import UUID, uuid4
 
-from app.application.canal import Canal, MensagemEntrada, ReceberMensagem
+from app.application.canal import (
+    Canal,
+    CanalPort,
+    MensagemEntrada,
+    MensagemSaida,
+    ReceberMensagem,
+    TipoMensagem,
+)
+from app.application.comandos_cliente import ExecutarComandoCliente
+from app.application.entrada.comandos import criar_preprocessador
+from app.application.handoff import ConflitoDono
 from evals.ambiente import Ambiente
 
 
@@ -52,8 +63,74 @@ class RepositorioConversasEval:
         self._por_contato.pop((canal, contato), None)
 
 
+class AcoesConversaEval:
+    """`AcoesDaConversa` em memoria: o que o painel faria no `/reset` e no `/ia`.
+
+    O ambiente do eval nao tem `CasosHandoff`: o handoff vive so no estado do atendimento, entao
+    devolver = limpar `handoff_solicitado`; resetar = esquecer o contato (proxima mensagem nasce
+    num lead novo).
+    """
+
+    def __init__(self, amb: Ambiente, repo: RepositorioConversasEval) -> None:
+        self._amb = amb
+        self._repo = repo
+
+    async def resetar(self, loja_id: UUID, lead_id: UUID) -> None:
+        for chave, (lead, _) in list(self._repo._por_contato.items()):
+            if lead == lead_id:
+                self._repo.esquecer_contato(*chave)
+
+    async def devolver(self, loja_id: UUID, lead_id: UUID) -> None:
+        estado = await self._amb.atendimento.obter(loja_id, lead_id)
+        if not estado.handoff_solicitado:
+            raise ConflitoDono("a conversa ja e da IA")
+        await self._amb.atendimento.salvar(
+            loja_id, lead_id, replace(estado, handoff_solicitado=False, motivo_handoff=None)
+        )
+
+
+class EventosEval:
+    """`RegistroDeEventos` sobre o `EventosEmMemoria` do ambiente."""
+
+    def __init__(self, amb: Ambiente) -> None:
+        self._amb = amb
+
+    async def registrar_evento(
+        self, loja_id: UUID, lead_id: UUID, tipo: str, payload: dict[str, Any]
+    ) -> None:
+        await self._amb.eventos.registrar(loja_id, lead_id, tipo, payload)
+
+
 def montar_entrada(
-    repo: RepositorioConversasEval, agendar: Callable[[UUID], Awaitable[None]]
+    repo: RepositorioConversasEval,
+    agendar: Callable[[UUID], Awaitable[None]],
+    canal: CanalPort | None = None,
 ) -> ReceberMensagem:
-    """O `ReceberMensagem` do eval. Hoje sem comandos do cliente (#103 liga aqui)."""
-    return ReceberMensagem(repo, agendar)
+    """O `ReceberMensagem` do eval, com os comandos do cliente (`/reset`, `/ia`) da #103.
+
+    Sem `canal`, os comandos sao interceptados mas a resposta nao vai a lugar nenhum.
+    """
+    amb = repo._amb
+
+    async def ativos(_loja_id: UUID) -> bool:
+        return True
+
+    async def responder(msg: MensagemEntrada, texto: str) -> None:
+        if canal is None:
+            return
+        await canal.enviar(
+            MensagemSaida(
+                loja_id=msg.loja_id,
+                canal=msg.canal,
+                destinatario=msg.remetente,
+                tipo=TipoMensagem.TEXTO,
+                texto=texto,
+                midia_url=None,
+            )
+        )
+
+    executar = ExecutarComandoCliente(
+        leads=repo, casos=AcoesConversaEval(amb, repo), eventos=EventosEval(amb)
+    )
+    comandos = criar_preprocessador(ativos=ativos, executar=executar, responder=responder)
+    return ReceberMensagem(repo, agendar, preprocessadores=[comandos])

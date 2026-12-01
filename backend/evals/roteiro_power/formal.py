@@ -137,5 +137,4 @@ CASO = Caso(
     ),
     checagens=_checagens,
     nome_cliente="Ricardo",
-    xfail="#100 (tratamento) e #105 (preço em até 2 mensagens)",
 )
