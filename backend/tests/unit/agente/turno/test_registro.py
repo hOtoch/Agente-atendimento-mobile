@@ -1,0 +1,185 @@
+"""Gancho `turno/registro`: registro e emoji do cliente a cada turno, perfil e a linha de estado."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, datetime
+
+from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
+from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.turno import ContextoTurno, GanchosTurno, ganchos_padrao
+from app.application.agente.turno import registro as gancho_registro
+from app.application.config.modelos import PerfilLoja
+from app.application.llm import BlocoTexto
+from tests.unit.application.agente.apoio_processar import chamada, criar_cenario, texto
+
+_PERFIL = PerfilLoja("nossa loja", "simpático", "", {}, "")
+
+
+def _ctx(*textos: str) -> ContextoTurno:
+    from uuid import uuid4
+
+    return ContextoTurno(
+        loja_id=uuid4(),
+        lead_id=uuid4(),
+        conversa_id=uuid4(),
+        perfil=_PERFIL,
+        textos=textos,
+        hoje=date(2026, 11, 20),
+        agora=datetime(2026, 11, 20, 10, 0),
+    )
+
+
+def _mensagem_de_estado(llm: FakeLLM, n: int = 0) -> str:
+    sistema = [m for m in llm.chamadas[n].mensagens if m.papel == "system"]
+    return "\n".join(b.texto for b in sistema[-1].blocos if isinstance(b, BlocoTexto))
+
+
+# --- unidade do processador ----------------------------------------------------------------------
+
+
+async def test_giria_grava_o_registro_e_gera_a_linha() -> None:
+    r = await gancho_registro.processar(
+        _ctx("salve mano, qnt ta o 16 pro max, parcela no cartão da mina mulher?"),
+        EstadoAtendimento(),
+    )
+    assert r.estado.registro_cliente == "giria"
+    assert r.estado.mensagens_cliente == 1
+    assert any("gíria" in n and "espelhe" in n for n in r.notas)
+
+
+async def test_formal_com_tratamento_mantem_o_senhor_na_nota() -> None:
+    estado = replace(EstadoAtendimento(), tratamento="o senhor", nome_cliente="Ricardo")
+    r = await gancho_registro.processar(
+        _ctx("Pagarei no Pix, hoje."), replace(estado, registro_cliente="formal")
+    )
+    assert r.estado.registro_cliente == "formal"  # histerese
+    junto = "\n".join(r.notas)
+    assert "o senhor" in junto
+    assert "Ricardo" in junto
+
+
+async def test_emoji_fica_gravado_e_libera_so_para_quem_usa() -> None:
+    r1 = await gancho_registro.processar(_ctx("opa 👍 quanto fica o 15"), EstadoAtendimento())
+    assert r1.estado.cliente_usa_emoji is True
+    assert "emoji pontual" in "\n".join(r1.notas)
+    # sem emoji nesta mensagem, mas ele usou antes: continua liberado
+    r2 = await gancho_registro.processar(_ctx("e o 16 mano"), r1.estado)
+    assert r2.estado.cliente_usa_emoji is True
+
+    r3 = await gancho_registro.processar(_ctx("quanto fica o 15 mano"), EstadoAtendimento())
+    assert r3.estado.cliente_usa_emoji is False
+    assert "Não use emoji" in "\n".join(r3.notas)
+
+
+async def test_formal_nunca_libera_emoji() -> None:
+    r = await gancho_registro.processar(
+        _ctx("Boa tarde 😀. Gostaria de informações sobre o iPhone 15."), EstadoAtendimento()
+    )
+    assert r.estado.registro_cliente == "formal"
+    assert "Não use emoji" in "\n".join(r.notas)
+
+
+async def test_conta_as_mensagens_do_cliente() -> None:
+    r = await gancho_registro.processar(_ctx("oi", "tem o 15?"), EstadoAtendimento())
+    assert r.estado.mensagens_cliente == 2
+    r = await gancho_registro.processar(_ctx("ok"), r.estado)
+    assert r.estado.mensagens_cliente == 3
+
+
+async def test_perfil_gravado_gera_a_instrucao() -> None:
+    estado = replace(EstadoAtendimento(), perfil_cliente="cauteloso", mensagens_cliente=4)
+    r = await gancho_registro.processar(_ctx("ok"), estado)
+    junto = "\n".join(r.notas)
+    assert "cauteloso" in junto
+    assert "garantia" in junto
+
+
+async def test_sem_perfil_nao_ha_linha_de_perfil() -> None:
+    r = await gancho_registro.processar(_ctx("oi"), EstadoAtendimento())
+    assert "Perfil do cliente" not in "\n".join(r.notas)
+
+
+async def test_sem_texto_mantem_o_registro() -> None:
+    estado = replace(EstadoAtendimento(), registro_cliente="giria")
+    r = await gancho_registro.processar(_ctx(), estado)
+    assert r.estado.registro_cliente == "giria"
+    assert r.estado.mensagens_cliente == 0
+
+
+async def test_audio_transcrito_nao_conta_o_prefixo() -> None:
+    r = await gancho_registro.processar(
+        _ctx("[áudio do cliente, transcrito] salve mano, tem o 15?"), EstadoAtendimento()
+    )
+    assert r.estado.registro_cliente == "giria"
+
+
+# --- no turno completo (FakeLLM) -----------------------------------------------------------------
+
+
+async def test_registro_e_tratamento_chegam_na_mensagem_de_estado() -> None:
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "c1", "registrar_cliente", {"nome": "Ricardo", "tratamento": "o senhor"}
+                    )
+                ]
+            ),
+            texto("Salve! Qual iPhone?"),
+        ],
+        ganchos=ganchos_padrao(),
+    )
+    await c.turno("salve mano, tem iphone 15?")
+    msg = _mensagem_de_estado(c.llm)
+    assert "gíria" in msg
+    salvo = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert salvo.registro_cliente == "giria"
+
+
+async def test_tratamento_o_senhor_mantido_em_varios_turnos() -> None:
+    roteiro = [
+        RespostaRoteirizada(
+            chamadas=[
+                chamada("t1", "registrar_cliente", {"nome": "Ricardo", "tratamento": "o senhor"})
+            ]
+        ),
+        texto("Perfeito, Ricardo. Qual iPhone o senhor procura?"),
+        texto("Certo. O senhor prefere seminovo ou novo?"),
+        texto("Ótimo. O senhor pretende comprar para quando?"),
+    ]
+    c = await criar_cenario(roteiro, ganchos=ganchos_padrao())
+    await c.turno("Boa tarde. Gostaria de informações. Prefiro que me trate por senhor. Ricardo.")
+    await c.turno("128")
+    await c.turno("ok")
+
+    # chamadas 0 e 1 sao do turno 1 (a mensagem de estado e montada antes da ferramenta)
+    msgs = [_mensagem_de_estado(c.llm, i) for i in (2, 3)]
+    for m in msgs:
+        assert "trate por 'o senhor'" in m  # o tratamento gravado volta em todos os turnos
+        assert "Ricardo" in m
+    salvo = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert salvo.tratamento == "o senhor"
+    assert salvo.registro_cliente == "formal"  # "128" e "ok" nao rebaixam
+    assert salvo.mensagens_cliente == 3
+
+
+async def test_prefixo_identico_entre_registros_diferentes() -> None:
+    giria = await criar_cenario([texto("e ai")], ganchos=ganchos_padrao())
+    await giria.turno("salve mano, qnt ta o 16 😎")
+    formal = await criar_cenario([texto("Boa tarde")], ganchos=ganchos_padrao())
+    await formal.turno("Boa tarde. Gostaria de informações, senhor.")
+
+    assert "escreve em gíria" in _mensagem_de_estado(giria.llm)
+    assert "escreve em gíria" not in _mensagem_de_estado(formal.llm)
+    # o prefixo estavel (sistema e ferramentas) nao muda com o registro
+    assert giria.llm.chamadas[0].sistema == formal.llm.chamadas[0].sistema
+    assert giria.llm.chamadas[0].ferramentas == formal.llm.chamadas[0].ferramentas
+
+
+async def test_ganchos_padrao_so_com_o_registro_nao_quebra() -> None:
+    g = GanchosTurno(antes=(gancho_registro.processar,))
+    c = await criar_cenario([texto("oi")], ganchos=g)
+    await c.turno("oi")
+    assert c.canal.textos == ["oi"]

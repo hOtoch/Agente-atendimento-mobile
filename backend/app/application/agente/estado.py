@@ -56,6 +56,12 @@ class EstadoAtendimento:
     perfil_cliente: str | None = None
     nome_cliente: str | None = None
     tratamento: str | None = None
+    mensagens_cliente: int = 0
+    """Mensagens do cliente na conversa (conta o `turno/registro`; o perfil so vale depois de 2)."""
+    trocas_de_perfil: int = 0
+    """Vezes que o perfil comportamental ja foi trocado por outro (no maximo uma por conversa)."""
+    cliente_usa_emoji: bool = False
+    """O cliente ja escreveu emoji: libera um emoji pontual (nunca para o registro formal)."""
     pedidos_de_preco: int = 0
     perguntas_abertas: tuple[dict[str, Any], ...] = ()
     upgrade_oferecido: bool = False
@@ -88,6 +94,9 @@ class EstadoAtendimento:
             "perfil_cliente": self.perfil_cliente,
             "nome_cliente": self.nome_cliente,
             "tratamento": self.tratamento,
+            "mensagens_cliente": self.mensagens_cliente,
+            "trocas_de_perfil": self.trocas_de_perfil,
+            "cliente_usa_emoji": self.cliente_usa_emoji,
             "pedidos_de_preco": self.pedidos_de_preco,
             "perguntas_abertas": [dict(p) for p in self.perguntas_abertas],
             "upgrade_oferecido": self.upgrade_oferecido,
@@ -125,6 +134,9 @@ class EstadoAtendimento:
             perfil_cliente=dados.get("perfil_cliente"),
             nome_cliente=dados.get("nome_cliente"),
             tratamento=dados.get("tratamento"),
+            mensagens_cliente=int(dados.get("mensagens_cliente") or 0),
+            trocas_de_perfil=int(dados.get("trocas_de_perfil") or 0),
+            cliente_usa_emoji=bool(dados.get("cliente_usa_emoji", False)),
             pedidos_de_preco=int(dados.get("pedidos_de_preco") or 0),
             perguntas_abertas=tuple(dict(p) for p in dados.get("perguntas_abertas") or ()),
             upgrade_oferecido=bool(dados.get("upgrade_oferecido", False)),

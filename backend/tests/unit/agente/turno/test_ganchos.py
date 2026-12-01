@@ -95,6 +95,8 @@ async def test_modulos_no_op_nao_mudam_nada() -> None:
         agora=__import__("datetime").datetime(2026, 1, 1),
     )
     for gancho in g.antes:
+        if _nome(gancho) == "registro":
+            continue  # a #100 grava o registro do cliente: coberto em test_registro.py
         r = await gancho(ctx, estado)
         assert r == ResultadoEntrada(estado=estado)
     for saida in g.depois:

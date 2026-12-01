@@ -1,0 +1,259 @@
+"""Registro do cliente (formal / neutro / informal / giria), emoji e perfil comportamental."""
+
+from __future__ import annotations
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from app.domain.registro import (
+    LIMITE_CONFIANCA,
+    MIN_MENSAGENS_PERFIL,
+    PerfilCliente,
+    Registro,
+    aplicar_perfil,
+    detectar_registro,
+    instrucao_perfil,
+    linha_de_registro,
+    usa_emoji,
+)
+
+F, N, G = Registro.FORMAL, Registro.NEUTRO, Registro.GIRIA
+INF = Registro.INFORMAL
+
+# --- detecção: frases do roteiro e casos neutros ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        # caso Formal do roteiro
+        (
+            "Boa tarde. Gostaria de informações sobre o iPhone 15 Pro Max 256 GB seminovo, "
+            "valor à vista.",
+            F,
+        ),
+        ("Sou o Ricardo. Prefiro que me trate por senhor.", F),
+        ("Bom dia, a senhora poderia me informar o valor?", F),
+        ("Prezado, gostaria de saber se há desconto.", F),
+        # caso Gíria do roteiro
+        ("salve mano, qnt ta o 16 pro max, parcela no cartão da mina mulher?", G),
+        ("e ai mlk, tem o 15 pro?", G),
+        ("fala mano blz? bora fechar esse 14", G),
+        # informal (abreviações, sem pontuação) sem gíria forte
+        ("oi vc tem iphone 15 128gb? qnt fica", INF),
+        ("tá, e no pix? compro hj, sem troca", INF),
+        ("pq o 15 ta tao caro", INF),
+    ],
+)
+def test_deteccao_sem_historico(texto: str, esperado: Registro) -> None:
+    assert detectar_registro(texto, None) is esperado
+
+
+@pytest.mark.parametrize("texto", ["ok", "128", "sim", "Pix", "?", "iPhone 15", ""])
+def test_mensagem_curta_e_neutra_sem_historico_e_neutro(texto: str) -> None:
+    assert detectar_registro(texto, None) is N
+
+
+def test_pergunta_comum_bem_escrita_e_neutra() -> None:
+    assert detectar_registro("Quanto custa o iPhone 15 de 128 GB?", None) is N
+
+
+# --- histerese -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("anterior", list(Registro))
+@pytest.mark.parametrize("texto", ["ok", "128", "sim", "Pix", "256gb", "pode ser"])
+def test_mensagem_curta_e_neutra_mantem_o_anterior(texto: str, anterior: Registro) -> None:
+    assert detectar_registro(texto, anterior) is anterior
+
+
+def test_informal_nao_rebaixa_giria() -> None:
+    # 2a fala do caso Gíria do roteiro: so abreviacao, o cliente continua no mesmo tom
+    assert detectar_registro("tá, e no pix? compro hj, sem troca", G) is G
+
+
+def test_formal_forte_vence_o_anterior() -> None:
+    assert detectar_registro("Gostaria de falar com o senhor gerente.", G) is F
+    assert detectar_registro("Poderia me enviar o valor, por gentileza?", INF) is F
+
+
+def test_giria_forte_vence_o_formal_anterior() -> None:
+    assert detectar_registro("mano, e o 16?", F) is G
+
+
+def test_informal_troca_o_formal_anterior() -> None:
+    assert detectar_registro("vc tem o 15 hj?", F) is INF
+
+
+def test_pontuacao_cuidada_mantem_o_formal_do_roteiro() -> None:
+    # 3a fala do caso Formal: sem marcador, so pontuacao cuidada
+    texto = "Não tenho aparelho para a troca. Pagarei no Pix, hoje."
+    assert detectar_registro(texto, F) is F
+
+
+_REGISTROS = st.sampled_from(list(Registro))
+
+
+@given(texto=st.sampled_from(["ok", "sim", "128", "pix", "256gb", "pode ser", "👍"]), a=_REGISTROS)
+def test_histerese_neutro_curto_nunca_oscila(texto: str, a: Registro) -> None:
+    assert detectar_registro(texto, a) is a
+
+
+@given(texto=st.text(max_size=80), a=st.none() | _REGISTROS)
+def test_deteccao_e_total_e_deterministica(texto: str, a: Registro | None) -> None:
+    r = detectar_registro(texto, a)
+    assert isinstance(r, Registro)
+    assert r is detectar_registro(texto, a)
+
+
+@given(a=st.none() | _REGISTROS, curtas=st.lists(st.sampled_from(["ok", "sim", "128"]), max_size=5))
+def test_neutros_depois_de_uma_deteccao_mantem_o_resultado(
+    a: Registro | None, curtas: list[str]
+) -> None:
+    atual = detectar_registro("salve mano, qnt ta o 16?", a)
+    for t in curtas:
+        atual = detectar_registro(t, atual)
+    assert atual is G
+
+
+# --- emoji ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("opa 😀 quanto fica", True),
+        ("beleza 👍", True),
+        ("fechou 🤝🔥", True),
+        ("quanto fica o 15?", False),
+        ("Boa tarde, gostaria de informações.", False),
+        ("ok :)", False),  # so emoji de verdade
+        ("", False),
+    ],
+)
+def test_usa_emoji(texto: str, esperado: bool) -> None:
+    assert usa_emoji(texto) is esperado
+
+
+# --- linha do registro (mensagem de estado) ------------------------------------------------------
+
+
+def test_linha_giria_e_concreta() -> None:
+    linha = linha_de_registro(G, tratamento=None, usa_emoji=False)
+    assert "gíria" in linha
+    assert "espelhe" in linha
+    assert "sem palavrão" in linha
+    assert "sem saudação formal" in linha
+
+
+def test_linha_formal_traz_o_tratamento() -> None:
+    linha = linha_de_registro(F, tratamento="o senhor", usa_emoji=False)
+    assert "o senhor" in linha
+    assert "sem gíria" in linha
+
+
+def test_linha_formal_sem_tratamento_orienta_registrar() -> None:
+    linha = linha_de_registro(F, tratamento=None, usa_emoji=False)
+    assert "registrar_cliente" in linha
+
+
+def test_linha_informal_e_neutra_existem() -> None:
+    assert "informal" in linha_de_registro(INF, tratamento=None, usa_emoji=False)
+    assert linha_de_registro(N, tratamento=None, usa_emoji=False)
+
+
+def test_tratamento_vale_em_qualquer_registro() -> None:
+    linha = linha_de_registro(N, tratamento="Sr. Ricardo", usa_emoji=False)
+    assert "Sr. Ricardo" in linha
+
+
+@pytest.mark.parametrize(
+    ("registro", "emoji", "libera"),
+    [
+        (F, True, False),  # formal: nenhum, mesmo que ele use
+        (F, False, False),
+        (G, True, True),
+        (G, False, False),
+        (INF, True, True),
+        (N, True, True),
+        (N, False, False),
+    ],
+)
+def test_emoji_so_quando_o_cliente_usa(registro: Registro, emoji: bool, libera: bool) -> None:
+    linha = linha_de_registro(registro, tratamento=None, usa_emoji=emoji)
+    if libera:
+        assert "emoji pontual" in linha
+    else:
+        assert "Não use emoji" in linha
+
+
+# --- perfil comportamental -----------------------------------------------------------------------
+
+
+def test_constantes_do_perfil() -> None:
+    assert LIMITE_CONFIANCA == 0.7
+    assert MIN_MENSAGENS_PERFIL == 2
+
+
+def test_instrucao_por_perfil() -> None:
+    assert "objetivo" in (instrucao_perfil(PerfilCliente.DIRETO) or "")
+    assert "prazo" in (instrucao_perfil(PerfilCliente.DIRETO) or "")
+    assert "relação" in (instrucao_perfil(PerfilCliente.COMUNICATIVO) or "")
+    assert "garantia" in (instrucao_perfil(PerfilCliente.CAUTELOSO) or "")
+    assert "especificações" in (instrucao_perfil(PerfilCliente.DETALHISTA) or "")
+    assert instrucao_perfil(PerfilCliente.INDEFINIDO) is None
+    assert instrucao_perfil(None) is None
+
+
+def test_perfil_so_com_confianca_minima() -> None:
+    r = aplicar_perfil(None, 0, 5, PerfilCliente.DIRETO, 0.69)
+    assert r.perfil is None and not r.gravado
+    r = aplicar_perfil(None, 0, 5, PerfilCliente.DIRETO, 0.7)
+    assert r.perfil is PerfilCliente.DIRETO and r.gravado and r.trocas == 0
+
+
+def test_perfil_sem_confianca_informada_nao_grava() -> None:
+    assert not aplicar_perfil(None, 0, 5, PerfilCliente.DIRETO, None).gravado
+
+
+def test_perfil_so_depois_de_duas_mensagens() -> None:
+    assert not aplicar_perfil(None, 0, 1, PerfilCliente.DIRETO, 0.9).gravado
+    assert aplicar_perfil(None, 0, 2, PerfilCliente.DIRETO, 0.9).gravado
+
+
+def test_perfil_indefinido_nao_grava() -> None:
+    assert not aplicar_perfil(None, 0, 5, PerfilCliente.INDEFINIDO, 0.9).gravado
+
+
+def test_uma_troca_de_perfil_por_conversa() -> None:
+    primeira = aplicar_perfil(PerfilCliente.DIRETO, 0, 6, PerfilCliente.CAUTELOSO, 0.9)
+    assert primeira.gravado and primeira.perfil is PerfilCliente.CAUTELOSO and primeira.trocas == 1
+    segunda = aplicar_perfil(
+        PerfilCliente.CAUTELOSO, primeira.trocas, 8, PerfilCliente.DETALHISTA, 0.95
+    )
+    assert not segunda.gravado
+    assert segunda.perfil is PerfilCliente.CAUTELOSO and segunda.trocas == 1
+
+
+def test_mesmo_perfil_nao_conta_como_troca() -> None:
+    r = aplicar_perfil(PerfilCliente.DIRETO, 1, 9, PerfilCliente.DIRETO, 0.9)
+    assert r.perfil is PerfilCliente.DIRETO and r.trocas == 1
+
+
+@given(
+    sugestoes=st.lists(
+        st.tuples(st.sampled_from(list(PerfilCliente)), st.floats(0, 1)), max_size=12
+    )
+)
+def test_nunca_mais_de_uma_troca(sugestoes: list[tuple[PerfilCliente, float]]) -> None:
+    perfil: PerfilCliente | None = None
+    trocas = 0
+    mudancas_de_valor = 0
+    for n, (sugerido, conf) in enumerate(sugestoes, start=1):
+        r = aplicar_perfil(perfil, trocas, n, sugerido, conf)
+        if perfil is not None and r.perfil is not perfil:
+            mudancas_de_valor += 1
+        perfil, trocas = r.perfil, r.trocas
+    assert trocas <= 1
+    assert mudancas_de_valor <= 1
