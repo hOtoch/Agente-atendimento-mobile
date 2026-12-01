@@ -19,7 +19,7 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 |---|---|
 | Receber webhooks da Evolution (WhatsApp), validar token e normalizar o payload | `adapters/inbound/http/whatsapp.py`, `adapters/inbound/evolution/normalizar.py` |
 | Decidir o que fazer com a mensagem do WhatsApp (cliente, vendedor no celular, eco da própria API) | `application/whatsapp.py` (`ProcessarMensagemWhatsApp`) |
-| Chat web: criar sessão, receber mensagens/mídia, stream SSE das respostas | `adapters/inbound/http/webchat.py` |
+| Chat web: nome público da loja, criar sessão, receber mensagens/mídia, stream SSE das respostas | `adapters/inbound/http/webchat.py` |
 | Persistir a entrada de forma idempotente, agendar o processamento e publicar no painel | `application/canal.py` (`ReceberMensagem`) |
 | Enviar saída por WhatsApp/Evolution, webchat (barramento) e Instagram (esqueleto) | `adapters/outbound/canal/` |
 | Registrar ids das mensagens enviadas pela API (para ignorar o eco `fromMe`) | `adapters/outbound/canal/enviadas.py` |
@@ -38,7 +38,7 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 | `backend/app/application/audio_entrada.py` | Porta `STTPort`; `TranscreverAudio` (lê a mídia do armazenamento e transcreve); `FalhaTranscricao` |
 | `backend/app/application/audio_saida.py` | Porta `TTSPort`; regra `deve_responder_em_audio`; `texto_para_fala` (limpeza e limite de 1200 caracteres); `ResponderEmAudio` |
 | `backend/app/adapters/inbound/http/whatsapp.py` | `POST /webhooks/evolution` (token) e, na sessão da loja, `GET .../whatsapp/status` e `POST .../whatsapp/conectar` |
-| `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web (sessão, mídia, mensagem, stream SSE) |
+| `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web (nome da loja, sessão, mídia, mensagem, stream SSE); `LojaPublicaSchema` (`{nome}`) |
 | `backend/app/adapters/inbound/http/midias.py` | `GET /midias/{nome}`: serve a mídia guardada |
 | `backend/app/adapters/inbound/evolution/normalizar.py` | Função pura: payload `messages.upsert` da Evolution v2 -> `EventoMensagemWhatsApp` ou `Ignorado(motivo)` |
 | `backend/app/adapters/inbound/instagram/normalizar.py` | Função pura: payload `instagram` da Graph API -> lista de `MensagemEntrada`/`Ignorado` |
@@ -106,13 +106,16 @@ No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`applicati
 | `POST /webhooks/evolution` | `webhook_evolution` (`http/whatsapp.py`) | Token do webhook (`X-Webhook-Token` ou `?token=`), comparação em tempo constante; token vazio no ambiente **nunca** autoriza | Normaliza o payload; responde **200 a tudo** exceto 401. Corpo: `{"resultado": "processada"/"duplicada"/"eco"/"ignorada"}`. Fora do OpenAPI (`include_in_schema=False`) |
 | `GET /lojas/{loja_id}/whatsapp/status` | `status_whatsapp` | Sessão da loja (`loja_autorizada`) | Estado da conexão: `conectado`, `conectando`, `desconectado`, `inexistente`. 404 loja; 502 Evolution fora |
 | `POST /lojas/{loja_id}/whatsapp/conectar` | `conectar_whatsapp` | Sessão da loja | Cria a instância (se preciso, idempotente, reaplicando o webhook) e devolve o QR (`data:image/png;base64,...`) |
+| `GET /webchat/{loja_id}` | `obter_loja_publica` | Pública | 200 `{nome}`: o nome da loja (`lojas.nome`, via `RepositorioLojas.obter_nome`) para o cabeçalho do chat público. 404 se a loja não existe. Expõe só o nome, nenhum outro dado da loja |
 | `POST /webchat/{loja_id}/sessoes` | `criar_sessao` | Pública | 201 `{sessao}`: `uuid4().hex` (32 chars). 404 se a loja não existe |
 | `POST /webchat/{loja_id}/midias` | `enviar_midia` | Pública | Upload multipart (`arquivo`); 201 `{midia_url}`; 413 acima do limite; 415 tipo não suportado. Lê no máximo limite+1 bytes para não carregar arquivos gigantes na memória |
 | `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens` | `enviar_mensagem` | Pública | **202** `{conversa_id, nova}`. Corpo: `id_cliente`, `tipo`, `texto`, `midia_url` (texto exige `texto`; áudio/imagem exigem `midia_url`) |
 | `GET /webchat/{loja_id}/sessoes/{sessao}/stream` | `stream` | Pública | SSE com as respostas do agente/vendedor para a sessão (assina o tópico `webchat:{loja_id}:{sessao}`) |
 | `GET /midias/{nome}` | `obter_midia` (`http/midias.py`) | Pública | Devolve a mídia; 404 se o nome é inválido ou inexistente. Cabeçalhos `X-Content-Type-Options: nosniff` e `Cache-Control: public, max-age=31536000` |
 
-O webchat é o mesmo para o widget público e para o **simulador do painel** (`frontend/src/features/simulador/api.ts` chama estas rotas). Não existe rota de webhook do Instagram (ver Pegadinhas).
+O webchat é o mesmo para o widget público e para o **simulador do painel** (`frontend/src/features/simulador/api.ts` chama estas rotas; só o chat público chama `GET /webchat/{loja_id}`, o simulador usa título fixo).
+
+A rota nova é a única do router sem sufixo (`/webchat/{loja_id}`, sem barra final). O teste de varredura `backend/tests/unit/test_rotas_protegidas.py` precisou do prefixo extra `"/webchat/{loja_id}"` em `PUBLICAS_COM_LOJA`, senão acusaria a rota como "de loja sem autenticação". Não existe rota de webhook do Instagram (ver Pegadinhas).
 
 Rotas que **enviam** mensagem (resposta do vendedor, reset de conversa etc.) vivem em [painel-api.md](painel-api.md) e usam os mesmos `CanalPort`.
 
@@ -398,7 +401,7 @@ Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ve
 | `backend/tests/unit/adapters/test_midia_disco.py`, `test_stt_openai.py`, `test_tts_openai.py` | Disco (nomes, traversal), STT e TTS com HTTP simulado |
 | `backend/tests/unit/application/test_canal.py`, `test_whatsapp.py`, `test_midia.py`, `test_audio_entrada.py`, `test_audio_saida.py` | Casos de uso com fakes: idempotência, eco, vendedor pelo celular, mídia que falha, regra de áudio, `texto_para_fala` |
 | `backend/tests/integration/test_evolution_webhook_api.py` | Webhook ponta a ponta (token, Postgres) |
-| `backend/tests/integration/test_webchat_api.py`, `test_webchat_midia_api.py` | Rotas do webchat, SSE e upload |
+| `backend/tests/integration/test_webchat_api.py`, `test_webchat_midia_api.py` | Rotas do webchat (inclui o nome público da loja), SSE e upload |
 | `backend/tests/integration/test_registro_enviadas_redis.py` | Registro de enviadas no Redis |
 
 Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes simulados), conforme a regra 6 do `CLAUDE.md`.
@@ -408,7 +411,7 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 1. **Instagram não está ligado.** Existem `normalizar`, `assinatura_valida`, `responder_desafio` e `InstagramAdapter`, mas **não há rota** `/webhooks/instagram`, nem token/app secret em `Settings`, nem o adaptador nos mapas `canais` (`_criar_canais`, `montar_casos_painel`). Hoje uma conversa `instagram` quebraria com `CanalNaoConfigurado` e o follow-up pularia o lead em silêncio (`canal is None -> False`). Download da mídia (URL da CDN expira) e conta ↔ loja também faltam. Plano em [../instagram.md](../instagram.md).
 2. **`PausarIAProvisorio` no lugar do handoff completo.** O `fromMe` pausa a IA só trocando o dono (`dependencias.py`, docstring: "sera religada ao handoff (#32)"); não atribui vendedor, não gera resumo e não avisa ninguém.
 3. **`EvolutionAdapter.digitando` é código morto**: ninguém o chama (a porta `WhatsAppGateway.digitando` existe e é testada).
-4. **Webchat sem autenticação e sem reenvio.** As rotas `/webchat/...` e `/midias/...` são públicas; o único controle é o `loja_id` existir. A sessão (UUID de 32 chars) funciona como segredo do stream. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas públicas.
+4. **Webchat sem autenticação e sem reenvio.** As rotas `/webchat/...` e `/midias/...` são públicas; o único controle é o `loja_id` existir (e `GET /webchat/{loja_id}` confirma, a quem tiver um `loja_id`, se ele existe e qual o nome da loja). A sessão (UUID de 32 chars) funciona como segredo do stream. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas públicas.
 5. **O tipo do arquivo vem do `Content-Type` declarado** pelo cliente (`ReceberMidia` não inspeciona o conteúdo). O servidor entrega com o tipo derivado da extensão e `nosniff`, o que mitiga, mas não valida que o arquivo é mesmo uma imagem/áudio.
 6. **Mídia sem retenção.** Nada apaga arquivos de `MIDIA_DIR` (cresce para sempre) e a pasta é local do processo: com mais de um servidor de API/worker é preciso volume compartilhado (ver [infra.md](infra.md)). O cache `max-age=31536000` depende de os nomes serem imutáveis (são).
 7. **Tipos de mídia do WhatsApp são limitados.** Só texto, imagem, áudio e documento (este vira o texto `[documento recebido: nome]`, sem baixar o arquivo). Vídeo, figurinha, localização, contato e reação viram `Ignorado("tipo de mensagem nao suportado")`: o cliente não recebe resposta a isso. Mídia que falha ao baixar vira mensagem **sem** `midia_url` (a IA vê um áudio/imagem sem conteúdo; no áudio cai no pedido para digitar).
@@ -420,4 +423,4 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).

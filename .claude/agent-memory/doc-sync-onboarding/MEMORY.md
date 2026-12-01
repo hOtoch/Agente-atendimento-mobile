@@ -1,0 +1,1 @@
+- [Formato dos docs de módulo](feedback_formato_docs.md) — Specs relacionadas, rota pública e arquivos do orquestrador no git status

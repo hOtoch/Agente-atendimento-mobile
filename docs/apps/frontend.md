@@ -8,11 +8,12 @@ O frontend é o **painel web** que o dono da loja e o time de vendas usam no dia
 
 O que a pessoa enxerga:
 
-- **Login** e uma barra lateral com seis áreas: Kanban, Conversas, Onboarding, Simulador, Desempenho e Configurações. Mais "Trocar senha" e "Sair" no rodapé da barra.
+- **A marca EquAItor**: o painel se chama EquAItor (logo "globo cortado pelo equador" com o "AI" em destaque, azul-petróleo para a marca e âmbar só para a IA). A aba do navegador mostra "<Página> · EquAItor", e tudo o que a IA fez leva o símbolo âmbar + "IA".
+- **Login** e uma barra lateral com seis áreas: Kanban, Conversas, Onboarding, Simulador, Desempenho e Configurações. Mais "Trocar senha", troca de tema (claro/escuro), "Sair" e "Recolher menu" no rodapé da barra. No celular a barra vira um menu que abre num painel lateral.
 - **Kanban**: quadro do funil, com um cartão por cliente, que se movimenta sozinho conforme a IA atende (tempo real).
 - **Conversas**: caixa de entrada para ler a conversa, assumir o atendimento da IA e responder como vendedor.
 - **Onboarding**: assistente em passos para colocar a loja no ar (dados, vendedores, preços, taxas, troca, estoque, WhatsApp).
-- **Simulador**: um chat de teste, como se fosse o cliente, e um link público (`/chat/{loja}`) para outras pessoas testarem sem login.
+- **Simulador**: um chat de teste, como se fosse o cliente, e um link público (`/chat/{loja}`) para outras pessoas testarem sem login. O chat público mostra o nome da loja no cabeçalho e o selo "feito com EquAItor" no rodapé.
 - **Desempenho**: gráficos de como a IA está atendendo.
 - **Configurações**: follow-up automático e conexão com o ERP.
 
@@ -38,13 +39,17 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 | `frontend/src/app/` | Rotas do App Router (ver tabela abaixo) e `layout.tsx`, `globals.css`. |
 | `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `simulador`, `desempenho`, `configuracoes`, `shell`). |
 | `frontend/src/components/ui/` | Design system (componentes reutilizáveis, base shadcn). |
-| `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral + área principal) e `nav-items.ts` (itens do menu). |
+| `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral recolhível, barra superior e menu do celular, tema), `use-barra-recolhida.ts` (estado da barra, lembrado no navegador) e `nav-items.ts` (itens do menu). |
 | `frontend/src/lib/api/` | Cliente HTTP tipado, `openapi.json`, `schema.d.ts` (gerado), assinatura SSE. |
 | `frontend/src/lib/sessao/` | Contexto da sessão (`SessaoProvider`, `useSessao`) e validação do `?volta=`. |
 | `frontend/src/lib/etapas.ts`, `lib/lead.ts`, `lib/utils.ts` | Etapas do kanban (rótulo e token de cor), como mostrar o contato do lead, helper `cn`. |
+| `frontend/src/lib/tema-base.ts`, `lib/tema.ts` | Tema claro/escuro. `tema-base.ts` é a parte pura (sem React): `Tema`, `CHAVE_TEMA`, `temaInicial`, `aplicarTema` e `SCRIPT_TEMA` (script inline do `<head>`); o layout raiz, que é Server Component, importa só dele. `tema.ts` (`"use client"`) tem o hook `useTema` e reexporta o resto. |
+| `frontend/src/components/ui/marca.tsx` | Marca: `SimboloEquador`, `Logotipo` e `SeloEquaitor` (detalhes em "Marca e tema"). |
+| `frontend/src/app/icon.svg` | Favicon (convenção do App Router; substituiu o `favicon.ico`). Único arquivo com cor fixa permitida (`oklch(...)` literais, com `prefers-color-scheme`). `frontend/public/` ficou sem arquivos (os SVGs de exemplo do Next foram removidos). |
+| `frontend/src/app/<rota>/layout.tsx` | Um layout por rota do painel (`kanban`, `conversas`, `onboarding`, `simulador`, `desempenho`, `configuracoes`, `conta`, `login`) que só exporta `metadata.title` e repassa os filhos (as páginas são client components e não podem exportar `metadata`). |
 | `frontend/src/styles/tokens.css` | **Única** fonte de valores de cor, raio, espaçamento e tipografia (CSS variables). |
 | `frontend/src/design-system.test.ts`, `src/styles/tokens.test.ts` | Testes que impedem cor hardcoded e conferem os tokens. |
-| `DESIGN.md` (raiz) | Fonte da verdade visual: [../../DESIGN.md](../../DESIGN.md). |
+| `DESIGN.md` (raiz) | Fonte da verdade visual e guia da marca EquAItor: [../../DESIGN.md](../../DESIGN.md). |
 
 ## Entidades e dados (resumo)
 
@@ -69,6 +74,8 @@ Estado só no navegador:
 | `inbox:vendedor-atual:<lojaId>` | `localStorage` | Vendedor escolhido em "Atendendo como" (`features/inbox/vendedor-atual.ts`). |
 | `simulador:sessao:<lojaId>` | `sessionStorage` | Id da sessão do chat web, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`). |
 | `simulador:mensagens:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
+| `equaitor:tema` | `localStorage` | Escolha explícita do tema (`"claro"` ou `"escuro"`); ausente ou inválido = segue o sistema (`lib/tema-base.ts`). |
+| `equaitor:barra-recolhida` | `localStorage` | `"1"` = barra lateral recolhida; ausente = expandida (`components/layout/use-barra-recolhida.ts`). |
 
 Toda leitura/gravação de storage está em `try/catch`: se o navegador bloquear, o app segue funcionando.
 
@@ -109,9 +116,10 @@ graph TD
 Notas das rotas:
 
 - Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `chat/[loja]`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
+- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); o chat público define "Chat com a loja" na própria `page.tsx`. Testes: `src/app/titulos.test.ts`.
 - `/chat/[loja]` lê `params` (uma `Promise` no Next 16) dentro de um componente assíncrono embrulhado em `Suspense`.
 - `/conversas`, `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
-- O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes Geist/Geist Mono, e monta `SessaoProvider > AppShell` e o `Toaster`.
+- O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes (**Inter** `--font-inter` para o texto, **Sora** `--font-sora` para títulos e marca, **Geist Mono** para preços e códigos), injeta o `SCRIPT_TEMA` no `<head>` (antes da primeira pintura, para o tema não piscar; o `<html>` leva `suppressHydrationWarning`) e monta `SessaoProvider > AppShell` e o `Toaster`.
 
 ### Rotas da API consumidas
 
@@ -123,7 +131,7 @@ Notas das rotas:
 | Onboarding | `GET /lojas/{loja_id}/onboarding/checklist`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
 | Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
 | Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
-| Chat público / simulador | `POST /webchat/{loja_id}/sessoes`, `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
+| Chat público / simulador | `GET /webchat/{loja_id}` (nome da loja, só no chat público), `POST /webchat/{loja_id}/sessoes`, `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
 
 Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
 
@@ -131,7 +139,7 @@ Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), 
 
 ### `features/auth` (login e troca de senha)
 
-- `login-form.tsx`: valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)`. Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
+- `login-form.tsx`: acima do formulário mostra o `Logotipo` grande e a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.". Valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)`. Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
 - `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto e vai para `/kanban`.
 - O backend por trás: [auth.md](auth.md).
 
@@ -159,8 +167,8 @@ Pontos finos:
 | `inbox.tsx` | Layout em 3 colunas (lista, conversa, ficha; no celular/tablet a ficha vira uma gaveta `Sheet`), seletor "Atendendo como", aviso de tempo real. |
 | `use-inbox.ts` | Hook central: lista, detalhe, vendedores, ações `assumir`, `devolver`, `resetar`, `enviar`; SSE com `aplicarEvento`; cliente e assinatura injetáveis para teste. |
 | `lista-conversas.tsx` | Lista ordenada pela atividade mais recente (`achatarConversas`). |
-| `conversa.tsx` | Cabeçalho, balões (`MessageBubble`), rodapé com situação ("IA atendendo", "Aguardando vendedor", "Você está atendendo", "Atendida por X"), botões **Assumir conversa** / **Devolver para a IA** e campo de resposta (Enter envia, Shift+Enter quebra linha). |
-| `painel-ficha.tsx` | Ficha do lead: etapa, **Resumo do handoff**, Ficha (aparelho, usado/troca, data prevista, pagamento), Pendências, Proposta e o cartão **Recomeçar do zero** (resetar). |
+| `conversa.tsx` | Cabeçalho, balões (`MessageBubble`, com `origem="ia"` nas mensagens da IA e `"pessoa"` nas do vendedor), rodapé com situação ("IA atendendo", "Aguardando vendedor", "Você está atendendo", "Atendida por X"), botões **Assumir conversa** / **Devolver para a IA** e campo de resposta (Enter envia, Shift+Enter quebra linha). |
+| `painel-ficha.tsx` | Ficha do lead: etapa, **Resumo do handoff** (com o símbolo âmbar e "Preparado pela IA"), Ficha (aparelho, usado/troca, data prevista, pagamento), Pendências, Proposta e o cartão **Recomeçar do zero** (resetar). |
 | `regras.ts`, `ficha.ts`, `pendencias.ts`, `resumo-handoff.ts` | Funções puras de apresentação. `interpretarDono` entende `ia`, `vendedor:<uuid>` e `vendedor` (aguardando). `incorporarMensagem` evita duplicar a mensagem do vendedor (resposta do POST com id real + evento SSE com id `sse-<n>`, janela de 15 s). `pendencias.ts` traduz os códigos da ficha para frases. |
 | `vendedor-atual.ts` | "Atendendo como": guardado em `localStorage`; se o guardado não está mais ativo, usa o primeiro vendedor ativo. |
 | `fixtures.ts` | Só para testes. |
@@ -195,8 +203,8 @@ Pontos finos:
 
 ### `features/simulador` (simulador e chat público)
 
-- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. Mensagem que falha fica marcada "Não enviada".
-- `api.ts`: `criarServicoWebchat` (cliente público sem cookies, `apiPublica`) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
+- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. **Duas versões pela prop `titulo`**: sem ela é o **chat público** (o título do cabeçalho é o nome da loja, buscado por `servico.obterNomeLoja` com esqueleto enquanto carrega e "Atendimento da loja" como reserva se a rota falhar; o rodapé leva o `SeloEquaitor`); com `titulo` (o simulador do painel passa "Cliente (simulador)") não busca o nome e não mostra o selo. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. Mensagem que falha fica marcada "Não enviada".
+- `api.ts`: `criarServicoWebchat` (cliente público sem cookies, `apiPublica`; `obterNomeLoja` chama `GET /webchat/{loja_id}` e devolve `null` em qualquer falha, nunca lança) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
 - `link-compartilhavel.tsx`: monta `<origem>/chat/<lojaId>` e copia para a área de transferência.
 - `sessao-storage.ts`: persistência no `sessionStorage` (ver tabela de dados).
 - Backend: [canais.md](canais.md) (webchat).
@@ -221,16 +229,26 @@ Só `placeholder-page.tsx` ("Em construção"). **Não é usado por nenhuma pág
 
 ## `components/ui` (design system)
 
-Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens CSS. As regras (leia [../../DESIGN.md](../../DESIGN.md), sobretudo §2 Tokens, §3 Regras de uso e §9 Componentes base):
+Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens CSS. As regras (leia [../../DESIGN.md](../../DESIGN.md), sobretudo §8.1 Tokens, §8.2 Regras de uso e §8.3 Componentes base; marca em §1–§2, cor em §3, assinatura da IA em §6 e layout em §7):
 
 1. **Nunca** valor hardcoded: nada de `#hex`, `rgb()/hsl()`, `bg-[#...]`, paleta crua (`bg-blue-500`) nem `text-white/black`. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra se achar.
 2. Componente reutilizável novo vai para `components/ui`, não para a feature. Adicionar do shadcn: `cd frontend && npx shadcn@latest add <componente>`.
-3. Cor comunica estado: `stage-*` (etapas), `success`, `warning`, `danger`.
-4. Tema escuro é a classe `dark` no `<html>` (tokens definidos em `tokens.css:73`); nenhum componente ramifica por tema.
+3. Cor comunica estado: `stage-*` (etapas), `success`, `warning`, `danger`. Cor de marca (`brand`, `ia`) nunca indica estado.
+4. Tema escuro é a classe `dark` no `<html>` (bloco `.dark` em `tokens.css`); nenhum componente ramifica por tema. Quem alterna é `useTema` (ver "Marca e tema").
+5. Títulos usam `font-heading` (Sora): `PageHeader`, `EmptyState`, `CartaoGrafico`.
 
 ### Tokens
 
-`src/styles/tokens.css` define, em `:root` (e `.dark`): superfícies e texto (`--background`, `--foreground`, `--card`, `--muted`, `--accent`...), marca (`--primary`), bordas e foco (`--border`, `--input`, `--ring`), estados (`--success`, `--warning`, `--danger`, `--destructive`), etapas (`--stage-novo-contato`, `--stage-interesse-identificado`, `--stage-interesse-qualificado`, `--stage-com-vendedor`, `--stage-venda-fechada`), barra lateral (`--sidebar*`), gráficos (`--chart-1..5`), além de `--radius`, `--space-unit` (0,25rem), `--font-size-base` (0,875rem) e `--sidebar-width` (15rem). `src/app/globals.css` liga as variáveis às classes Tailwind (`@theme inline`).
+`src/styles/tokens.css` define, em `:root` (e `.dark`): superfícies e texto (`--background`, `--foreground`, `--card`, `--muted`, `--accent`...), marca (`--brand`, `--ia`, `--primary`), bordas e foco (`--border`, `--input`, `--ring`), estados (`--success`, `--warning`, `--danger`, `--destructive`), etapas (`--stage-novo-contato`, `--stage-interesse-identificado`, `--stage-interesse-qualificado`, `--stage-com-vendedor`, `--stage-venda-fechada`), barra lateral (`--sidebar*`), gráficos (`--chart-1..5`), além de `--radius`, `--space-unit` (0,25rem), `--font-size-base` (0,875rem), `--sidebar-width` (15rem) e `--sidebar-width-recolhida` (3,5rem). `src/app/globals.css` liga as variáveis às classes Tailwind (`@theme inline`): `--font-sans` = Inter, `--font-heading` = Sora, `--font-mono` = Geist Mono, e as cores `brand`, `ia` etc.
+
+Paleta EquAItor (matiz frio 220–235 nas superfícies; valores nos dois temas em `DESIGN.md` §3):
+
+| Token | Papel |
+|---|---|
+| `--brand` / `--brand-foreground` | Azul-petróleo: a marca e a ação principal. `--primary` e `--sidebar-primary` apontam para ele (`var(--brand)`), então botões e foco já usam a marca. |
+| `--ia` / `--ia-foreground` / `--ia-muted` | Âmbar **só para a IA** (símbolo e realce pequeno, fundo suave `ia-muted` do selo "IA"). Nunca fundo de alerta nem indicador de estado. |
+| `--warning` | Passou de âmbar para amarelo (matiz 92 no claro, 100 no escuro) para não se confundir com `--ia`. |
+| `--stage-com-vendedor` | Passou de laranja para magenta (matiz 340 no claro, 350 no escuro), também para não se confundir com o âmbar da IA. |
 
 ### Componentes
 
@@ -238,18 +256,39 @@ Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens
 |---|---|
 | `button`, `input`, `textarea`, `checkbox`, `select`, `seletor-campo`, `campo`, `campo-senha` | Formulários. `Campo` entrega o `id` e os `aria-*` ao controle por *render prop* e mostra rótulo, dica e erro. |
 | `card`, `table`, `tabs`, `dialog`, `sheet`, `avatar`, `skeleton`, `empty-state`, `page-header` | Estrutura e feedback de carregamento/vazio. |
-| `badge` (inclui `DonoBadge`, `EtapaBadge`) | Estado, dono (IA/vendedor) e etapa do kanban. |
+| `badge` (inclui `DonoBadge`, `EtapaBadge`) | Estado, dono (IA/vendedor) e etapa do kanban. A variante `ia` usa `bg-ia-muted` e `DonoBadge dono="ia"` leva o símbolo do equador em âmbar antes do texto "IA". |
+| `marca` (`SimboloEquador`, `Logotipo`, `SeloEquaitor`) | A marca (ver "Marca e tema"). |
 | `data-grid` | Grade editável (linhas e colunas tipadas, erros por célula, filtro e paginação opcionais) usada nas planilhas do onboarding. |
-| `message-bubble` | Balão de mensagem (texto, imagem ou áudio, com horário, lado e transcrição). |
+| `message-bubble` | Balão de mensagem (texto, imagem ou áudio, com horário, lado e transcrição). Prop `origem` (`"ia"` \| `"pessoa"`): com `"ia"` o balão leva o símbolo âmbar num chip `bg-card` e, sem `autor`, o texto "IA" só para leitor de tela (`sr-only`). |
 | `toast` | `Toaster` (sonner, montado uma vez no layout) e `useToast()` (`sucesso`, `erro`). |
 | `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token). |
 
-A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`).
+A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
+
+### Marca e tema
+
+| Peça | Arquivo | Resumo |
+|---|---|---|
+| `SimboloEquador` | `components/ui/marca.tsx` | Globo (círculo) cortado por uma linha horizontal, SVG inline com `currentColor`. Props: `tamanho` (`xs` 16 px, `sm` 20, `md` 24, `lg` 32), `tom` (`marca` = `text-brand`, `ia` = `text-ia`, `atual`) e `titulo` (vira `role="img"` com `<title>`; sem ele é `aria-hidden`). |
+| `Logotipo` | idem | Símbolo + "EquAItor" com o "AI" em destaque (`text-ia`), fonte Sora. É um único `role="img"` com `aria-label="EquAItor"`. `compacto` = só o símbolo; `tamanho` `sm`/`md`/`lg`. |
+| `SeloEquaitor` | idem | "feito com" + `Logotipo sm`; rodapé do chat público. |
+| `useTema` | `lib/tema.ts` | Devolve `{ tema, alternar }`. A fonte da verdade é a classe `dark` do `<html>` (via `useSyncExternalStore` e o evento `equaitor:tema-mudou`); `alternar` aplica o tema e grava `equaitor:tema`. Sem o script (testes) ou depois de um remonte do modo dev, um `useLayoutEffect` resolve o tema inicial por `temaInicial(salvo, sistemaEscuro)`. |
+| `useBarraRecolhida` | `components/layout/use-barra-recolhida.ts` | `{ recolhida, alternar }` da barra lateral, guardado em `equaitor:barra-recolhida`; no servidor e na hidratação é "expandida". Com o storage bloqueado, vale uma variável em memória até recarregar. |
+
+Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Component e não pode importar um módulo `"use client"` para usar uma constante; por isso `SCRIPT_TEMA` e a lógica pura vivem em `tema-base.ts` (a primeira versão importava de `tema.ts`, corrigida na issue #136).
 
 ## `components/layout`
 
 - `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide.
-- `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Nas **rotas públicas** (`/login`, `/chat`, `/chat/...`) renderiza só o conteúdo, sem barra; nas demais, barra lateral presa à altura da tela (`sticky top-0 h-screen`), nome da loja, navegação (`aria-current="page"` na rota ativa, inclusive subrotas) e rodapé com **Trocar senha** e **Sair**.
+- `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Nas **rotas públicas** (`/login`, `/chat`, `/chat/...`) renderiza só o conteúdo, sem barra; nas demais há três peças:
+
+| Modo | Quando | Como |
+|---|---|---|
+| `BarraLateral` | ≥ `lg` (1024 px) | `<aside>` presa à altura da tela (`sticky top-0 h-screen`), `w-sidebar` (15 rem) ou `w-sidebar-recolhida` (3,5 rem) conforme `useBarraRecolhida`. Aberta: `Logotipo`, nome da loja (esqueleto enquanto a sessão carrega), itens com ícone e rótulo. Recolhida: `Logotipo compacto` e só ícones, cada item com `aria-label` e `title`. |
+| `BarraSuperiorCelular` | < `lg` | Cabeçalho `h-14` com `Logotipo` e o botão "Abrir menu", que abre a mesma navegação num `Sheet` à esquerda (fecha ao escolher um item). Não tem o botão de recolher. |
+| `Conta` (rodapé da navegação) | sempre | **Trocar senha**, alternador de tema ("Tema escuro" / "Tema claro", com `useTema`), **Sair** e, só no computador, "Recolher menu" / "Expandir menu". |
+
+  A navegação marca `aria-current="page"` na rota ativa, inclusive subrotas. Como o logo existe no `<header>` e no `<aside>`, o nome "EquAItor" aparece duas vezes no DOM (um deles escondido por CSS conforme a largura).
 
 ## `lib/api` (cliente gerado do OpenAPI)
 
@@ -423,10 +462,10 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 52 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 57 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
-- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`).
+- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
 - Nenhum teste chama API paga; o front não fala com LLM, STT ou TTS.
 - Os arquivos `fixtures.ts` de `kanban`, `inbox` e `desempenho` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
 
@@ -437,13 +476,18 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 3. **`PlaceholderPage` é código morto** (`features/shell/placeholder-page.tsx`): ninguém o importa.
 4. **Comentário defasado**: `features/inbox/vendedor-atual.ts` diz "sem login até o M7", mas o login existe. O seletor "Atendendo como" continua por decisão (registrada no `context.md`): como qualquer usuário logado pode escolher qualquer vendedor ativo, ele **não** é controle de acesso.
 5. **`Etapa` duplicada**: `lib/etapas.ts` redeclara as etapas (espelho de `backend/app/domain/kanban.py`) e `lib/api` exporta `Etapa` do OpenAPI. Se o backend ganhar etapa nova, é preciso atualizar os dois (o typecheck só pega parte).
-6. **Tema escuro incompleto**: os tokens têm `.dark`, mas o `Toaster` fixa `theme="light"` e não existe alternador de tema na interface.
+6. **Tema escuro com uma lacuna**: já existe alternador (barra lateral) e o `<html>` recebe a classe `dark`, mas o `Toaster` (`components/ui/toast.tsx`) ainda fixa `theme="light"` no sonner. Fundo, texto e borda vêm dos tokens (`--popover`...), então seguem o tema, mas o que o sonner pinta por conta própria (ícones, variantes) pode ficar com aparência clara no escuro; vale conferir visualmente.
 7. **`ativo: true` fixo** em `linhasParaVendedores`: o front não consegue desativar um vendedor sem removê-lo da grade (o backend desativa os ausentes). Importar do ERP também recarrega a lista e descarta edições não salvas (o aviso "salve antes" está na tela).
 8. **Importação de planilha** monta o `FormData` à mão com `bodySerializer` e um `body: { arquivo: "" }` de fachada, porque o tipo gerado para `UploadFile` é `string` (`importar-planilha.tsx`, `simulador/api.ts`). Se o gerador mudar o tipo, esse truque precisa ser revisto.
 9. **Cada tela abre sua própria conexão SSE.** Hoje só uma tela de painel fica aberta por vez, então não há conexões duplicadas; se um dia kanban e inbox aparecerem juntos, serão duas conexões.
 10. **`id` provisório `sse-<n>` nas mensagens**: o evento SSE não traz o id da mensagem, então a conversa usa um id local até recarregar; a fusão com a resposta do POST é por texto e janela de 15 s (`incorporarMensagem`). Dois envios idênticos do vendedor em menos de 15 s podem ser fundidos.
 11. **Next.js 16 com Cache Components**: por isso `Suspense` ao redor de `usePathname`/`useSearchParams`; remover um `Suspense` pode quebrar o `next build`. Consulte `node_modules/next/dist/docs/` antes de mexer em convenções (`frontend/AGENTS.md`).
+12. **`icon.svg` com cor fixa.** O favicon repete `oklch(...)` literais (globo e equador, claro e escuro) porque a aba do navegador não enxerga as variáveis CSS. É a única exceção à regra "só tokens"; se `--brand` ou `--ia` mudarem em `tokens.css`, o arquivo precisa ser atualizado à mão (o `design-system.test.ts` só varre `.ts`/`.tsx`, então não avisa).
+13. **Nome da loja no chat público é "melhor esforço".** `obterNomeLoja` engole qualquer erro e devolve `null`, e o cabeçalho cai em "Atendimento da loja". Loja inexistente (404) e API fora do ar ficam iguais para o visitante.
+14. **Logo duplicado no DOM.** `Logotipo` aparece no `<header>` do celular e no `<aside>` do computador (um fica escondido por CSS); `getByRole("img", { name: "EquAItor" })` em testes de layout precisa levar isso em conta.
+15. **O `SCRIPT_TEMA` duplica a regra de `temaInicial`** (em texto, para rodar antes da pintura). Mudar uma exige mudar a outra; `lib/tema.test.ts` cobre os dois.
+16. **DESIGN.md foi renumerado** (§1 Marca … §8 Design system). Referências antigas a "§2 Tokens", "§3 Regras de uso" e "§9 Componentes base" agora são §8.1, §8.2 e §8.3 (comentário de `tokens.css` já atualizado).
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — identidade visual EquAItor (milestone M15): tokens e fontes, logo e favicon, shell recolhível e tema, login/chat público/títulos por rota, assinatura da IA e vitrine ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).

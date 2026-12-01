@@ -61,7 +61,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | Senhas / planilhas | argon2-cffi, openpyxl, python-multipart | `>=25.1.0` / `>=3.1.5` / `>=0.0.34` | Hash argon2id; importar/gerar `.xlsx`; upload de arquivos. |
 | Qualidade (backend) | pytest, pytest-asyncio, hypothesis, respx, ruff, mypy (strict), import-linter | pytest 9.2.0, ruff 0.17.6, mypy 2.4.1, import-linter 2.17 | TDD, tipos estritos e verificação automática das camadas. |
 | Painel (frontend) | Next.js (App Router) + React + TypeScript | Next `16.4.6`, React `19.3.0`, TypeScript `^5` | Produtividade e SSR/rotas; Node 24 no CI. |
-| Estilo / design system | Tailwind CSS 4 + shadcn/ui (base-nova) + `@base-ui/react` + `class-variance-authority` + `lucide-react` | Tailwind `4.3.3` | Tokens em CSS variables; componentes em `frontend/src/components/ui`. Fonte da verdade visual: [DESIGN.md](../DESIGN.md). |
+| Estilo / design system | Tailwind CSS 4 + shadcn/ui (base-nova) + `@base-ui/react` + `class-variance-authority` + `lucide-react` | Tailwind `4.3.3` | Tokens em CSS variables; componentes em `frontend/src/components/ui`. Fonte da verdade visual e guia da marca EquAItor (nome do painel, logo, paleta, tipografia Inter/Sora/Geist Mono, tema claro/escuro): [DESIGN.md](../DESIGN.md). |
 | Dados no painel | `openapi-fetch` + `openapi-typescript` | `^0.17.0` / `^7.13.0` | Cliente tipado gerado do OpenAPI do backend (contrato único). |
 | Gráficos / arrastar | recharts, @dnd-kit/core, sonner | `^3.8.0` / `^6.3.1` / `^2.0.8` | Painel de desempenho, kanban com arrastar-e-soltar, avisos (toast). |
 | Testes (frontend) | Vitest + Testing Library + jsdom | vitest `^5.1.1` | Testes por comportamento. |
@@ -81,7 +81,7 @@ Observação: o context.md §5 cita TanStack Query, mas o painel **não** o usa 
 PS Power/                      raiz do repositório (aninhado em outro repo git: ver CLAUDE.md §2.2)
 ├── CLAUDE.md                  regras inegociáveis, fluxo de milestone, comandos, convenções
 ├── context.md                 fonte da verdade do plano, regras de negócio, decisões e status
-├── DESIGN.md                  fonte da verdade visual do painel
+├── DESIGN.md                  fonte da verdade visual do painel e guia da marca EquAItor
 ├── README.md                  apresentação do projeto
 ├── .env.example               modelo de variáveis de ambiente (o .env real nunca é commitado)
 ├── backend/                   API + worker + domínio (Python)
@@ -334,7 +334,7 @@ graph LR
 | frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
 | frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu, trocar senha |
 | frontend | config-loja, estoque-erp | HTTP `/lojas/{id}/config/*`, importação, conexão ERP | Onboarding e configurações |
-| frontend (chat web) | canais | HTTP `/webchat/{loja}/*` + SSE (sem login) | Conversa do cliente e simulador |
+| frontend (chat web) | canais | HTTP `/webchat/{loja}/*` + SSE (sem login) | Conversa do cliente e simulador; `GET /webchat/{loja}` devolve o nome da loja para o cabeçalho do chat público |
 | Evolution API | canais | `POST /webhooks/evolution` com token | Mensagens do WhatsApp |
 | canais (entrada) | núcleo (fila/banco) | `ReceberMensagem` → repositório SQL + `AgendadorArq` | Persistir a mensagem e agendar o processamento |
 | worker (núcleo) | agente | `ProcessarQuandoQuieto` → `ProcessarConversa` | Responder a conversa |

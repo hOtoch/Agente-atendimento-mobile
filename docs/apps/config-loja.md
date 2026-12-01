@@ -39,7 +39,7 @@ Há ainda o **checklist de onboarding**: uma lista de 8 itens ("Perfil da loja",
 | `backend/app/application/config/entradas.py` | Comandos de entrada (dataclasses frozen, valores primitivos ainda não validados): `EntradaPreco`, `EntradaPagamento`, `EntradaTaxa`, `EntradaLinhaTroca`, `EntradaLinhaEstoque`, `EntradaLinhaMapeamento`, `EntradaVendedor` |
 | `backend/app/application/config/validacao.py` | Funções puras que **validam e montam** os objetos de domínio coletando todos os erros (`validar_perfil`, `montar_config_pagamento`, `montar_config_preco`, `montar_taxas`, `montar_tabela_troca`, `montar_estoque`, `montar_mapeamento`, `validar_vendedores`). Também usadas pela importação de planilhas |
 | `backend/app/application/config/casos_de_uso.py` | `CasosDeUsoConfig`: orquestra "loja existe? → valida → grava" para cada bloco e calcula o checklist |
-| `backend/app/application/config/portas.py` | Portas (`Protocol`): `RepositorioLojas`, `RepositorioConfigLoja`, `RepositorioEstoqueLocal`, `RepositorioMapeamentoSku`, `LeitorVendedores`/`RepositorioVendedores`, `RepositorioConexaoErp`, `IntegracaoEstoque` (+ `SemIntegracaoEstoque`) |
+| `backend/app/application/config/portas.py` | Portas (`Protocol`): `RepositorioLojas` (`criar`, `existe`, `obter_nome`: o nome da loja ou `None`, usado pelo chat público), `RepositorioConfigLoja`, `RepositorioEstoqueLocal`, `RepositorioMapeamentoSku`, `LeitorVendedores`/`RepositorioVendedores`, `RepositorioConexaoErp`, `IntegracaoEstoque` (+ `SemIntegracaoEstoque`) |
 | `backend/app/application/config/memoria.py` | Implementações em memória das portas para testes unitários, mais `MemoriaIntegracaoEstoque` e uma fábrica de `CasosDeUsoConfig` em memória |
 | `backend/app/adapters/inbound/http/config.py` | Router FastAPI (`/lojas/{loja_id}/config/*` e `/lojas/{loja_id}/onboarding/checklist`), conversões domínio -> schema |
 | `backend/app/adapters/inbound/http/schemas_config.py` | Schemas Pydantic de entrada/saída (tipagem frouxa de propósito; as regras ficam nos casos de uso) |
@@ -277,4 +277,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — porta `RepositorioLojas.obter_nome` (e adaptadores SQL/memória), consumida pelo `GET /webchat/{loja_id}` ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
