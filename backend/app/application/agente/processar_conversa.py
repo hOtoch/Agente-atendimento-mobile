@@ -71,6 +71,9 @@ from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
 
+# Voltas de ferramenta por turno antes da resposta segura. Com as ferramentas do M13 (comparar dois
+# modelos, foto, registro do cliente) 6 ficou curto; vale para o caso de uso e para a composicao.
+MAX_ITERACOES_PADRAO = 10
 MENSAGEM_ESPERA = "Só um instante, vou chamar um especialista para te ajudar 🙂"
 MENSAGEM_LIMITE = "Desculpe, não consegui concluir isso agora. Pode me mandar de novo, por favor?"
 MENSAGEM_PEDIR_TEXTO = (
@@ -140,7 +143,7 @@ class ProcessarConversa:
         painel: PublicadorPainel | None = None,
         handoff: CasosHandoff | None = None,
         transcrever_audio: TranscreverAudio | None = None,
-        max_iteracoes: int = 6,
+        max_iteracoes: int = MAX_ITERACOES_PADRAO,
         midia: ArmazenamentoMidia | None = None,
         audio_saida: ResponderEmAudio | None = None,
         descartes: ContadorDescartes | None = None,

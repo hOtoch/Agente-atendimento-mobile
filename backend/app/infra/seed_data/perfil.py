@@ -20,4 +20,6 @@ PERFIL = PerfilLoja(
         "sab": "09:00-14:00",
     },
     whatsapp_contato="+55 11 90000-0000",
+    nome_atendente="Lucas",
+    papel_atendente="especialista em iPhone",
 )

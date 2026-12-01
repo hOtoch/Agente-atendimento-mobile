@@ -15,7 +15,10 @@ from app.application.agente.conversa_portas import (
 )
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
-from app.application.agente.processar_conversa import ProcessarConversa
+from app.application.agente.processar_conversa import (
+    MAX_ITERACOES_PADRAO,
+    ProcessarConversa,
+)
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
 from app.application.agente.turno import GanchosTurno, apresentacao, ganchos_padrao
@@ -190,7 +193,7 @@ async def criar_cenario(
     *,
     llm_cls: type[FakeLLM] = FakeLLM,
     dono: str = "ia",
-    max_iteracoes: int = 6,
+    max_iteracoes: int = MAX_ITERACOES_PADRAO,
     catalogo: CatalogoFerramentas | None = None,
     midia: ArmazenamentoMidia | None = None,
     transcrever: TranscreverAudio | None = None,

@@ -139,7 +139,7 @@ async def test_com_os_ganchos_padrao_a_primeira_resposta_ganha_a_apresentacao() 
     c = await criar_cenario([texto("Oi! Qual iPhone você procura?")], ganchos=ganchos_padrao())
     await c.turno("oi")
     (enviado,) = c.canal.textos
-    assert enviado.startswith("Oi! Aqui é da equipe da ")
+    assert enviado.startswith("Oi! Aqui é Lucas, especialista em iPhone da ")
     assert enviado.endswith(" Qual iPhone você procura?")
     assert len(c.llm.chamadas) == 1
 

@@ -118,7 +118,7 @@ async def test_fluxo_com_banco_real_e_fake_llm(db_url: str, session: AsyncSessio
 
     msg = await anext(publicadas)
     # a 1a resposta da conversa ganha a frase de apresentacao (#111)
-    assert msg["texto"].startswith("Aqui é da equipe da ")
+    assert msg["texto"].startswith("Aqui é Lucas, especialista em iPhone da ")
     assert msg["texto"].endswith(" Temos sim! Você vai dar algum aparelho na troca?")
     # as duas entradas viraram UM turno user
     primeiro = llm.chamadas[0].mensagens

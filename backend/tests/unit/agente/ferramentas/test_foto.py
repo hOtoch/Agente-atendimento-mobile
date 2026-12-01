@@ -238,3 +238,25 @@ async def test_sku_obrigatorio_e_texto(entrada: dict[str, Any]) -> None:
     amb, _, _ = await _amb()
     r = await amb.rodar("enviar_foto", entrada, EstadoAtendimento())
     assert r.erro
+
+
+async def test_sem_foto_manda_aprovar_a_escolha_com_um_elogio_verdadeiro() -> None:
+    amb, _, _ = await _amb()
+    estado = await _confirmado(amb)
+
+    r = await amb.rodar("enviar_foto", {"sku": SKU}, estado)
+
+    passo = r.conteudo["proximo_passo"].lower()
+    assert r.conteudo["enviada"] is False
+    assert "elogio" in passo and "atributo" in passo
+    assert "sem comentar foto" not in passo
+
+
+async def test_confirmar_item_manda_aprovar_a_escolha_mesmo_sem_foto() -> None:
+    amb, _, _ = await _amb()
+
+    r = await amb.rodar("confirmar_item", {"sku": SKU}, EstadoAtendimento())
+
+    passo = r.conteudo["proximo_passo"].lower()
+    assert "elogio" in passo and "atributo" in passo
+    assert "não invente" in passo

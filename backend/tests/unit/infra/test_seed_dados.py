@@ -29,6 +29,15 @@ def test_id_fixo_da_loja_demo() -> None:
     assert str(LOJA_DEMO_ID) == "00000000-0000-4000-8000-00000000de30"
 
 
+async def test_loja_demo_tem_persona_de_atendente() -> None:
+    """Sem nome e papel a apresentacao sai impessoal ("da equipe"); a demo tem os dois (#111)."""
+    casos, loja_id = await _semeado()
+    perfil = await casos.obter_perfil(loja_id)  # type: ignore[arg-type]
+    assert perfil is not None
+    assert perfil.nome_atendente == "Lucas"
+    assert perfil.papel_atendente == "especialista em iPhone"
+
+
 async def test_dados_passam_pela_validacao_dos_casos_de_uso() -> None:
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja("Demo")

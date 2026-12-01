@@ -10,6 +10,7 @@ import pytest
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import (
+    MAX_ITERACOES_PADRAO,
     MENSAGEM_ESPERA,
     MENSAGEM_LIMITE,
 )
@@ -244,6 +245,16 @@ async def test_limite_de_iteracoes_responde_com_seguranca() -> None:
     # a resposta segura tambem entra na transcricao, para o modelo saber o que o cliente viu
     final = await c.transcricao.listar(c.conversa_id)
     assert final[-1].papel == "assistant"
+
+
+async def test_oito_voltas_de_ferramenta_ainda_terminam_com_o_texto_do_modelo() -> None:
+    assert MAX_ITERACOES_PADRAO == 10
+    laco = [RespostaRoteirizada(chamadas=[chamada(f"t{i}", "calcular_proposta")]) for i in range(8)]
+    c = await criar_cenario([*laco, texto("Fechado! Qual iPhone você procura?")])
+    await c.turno("compara o 15 com o 16")
+    assert len(c.llm.chamadas) == 9
+    assert MENSAGEM_LIMITE not in c.canal.textos
+    assert "limite_iteracoes" not in c.tipos_de_evento()
 
 
 async def test_duas_mensagens_antes_do_processamento_viram_um_turno() -> None:

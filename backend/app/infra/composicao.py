@@ -54,7 +54,10 @@ from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.application.agendamento import TravaConversa
 from app.application.agente.descartes import ContadorDescartes
 from app.application.agente.ferramentas import CatalogoFerramentas
-from app.application.agente.processar_conversa import ProcessarConversa
+from app.application.agente.processar_conversa import (
+    MAX_ITERACOES_PADRAO,
+    ProcessarConversa,
+)
 from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.audio_entrada import STTPort, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
@@ -406,7 +409,7 @@ def montar_processar_conversa(
     aviso_handoff: AoSolicitarHandoff | None = None,
     hoje: Callable[[], date] = hoje_brasil,
     transcrever_audio: TranscreverAudio | None = None,
-    max_iteracoes: int = 6,
+    max_iteracoes: int = MAX_ITERACOES_PADRAO,
     midia: ArmazenamentoMidia | None = None,
     audio_saida: ResponderEmAudio | None = None,
     cliente_erp: Callable[[], ClienteMercadoPhone | None] = cliente_erp_ou_none,

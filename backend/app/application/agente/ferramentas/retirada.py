@@ -261,10 +261,18 @@ async def _agendar_retirada(
                         "Falta o período da entrega: pergunte se prefere de manhã, à tarde ou à "
                         "noite e chame de novo com 'periodo'."
                     )
-                raise ErroFerramenta(
-                    "Falta o horário da retirada: pergunte a que horas o cliente vem (a loja "
-                    f"funciona: {_horarios_do_dia(horarios, data)}) e chame de novo com 'hora'.",
-                    horarios_do_dia=_horarios_do_dia(horarios, data),
+                # orientacao, nao falha: nada e gravado e o modelo pergunta a hora
+                faixa = _horarios_do_dia(horarios, data)
+                return _Saida(
+                    {
+                        "status": "falta_horario",
+                        "orientacao": (
+                            "Falta o horário da retirada: pergunte a que horas o cliente vem "
+                            f"(a loja funciona: {faixa}) e chame de novo com 'hora'."
+                        ),
+                        "horarios_do_dia": faixa,
+                    },
+                    estado,
                 )
             valido = (
                 validar_entrega(data, periodo, horarios, agora, aceita_motoboy=True)

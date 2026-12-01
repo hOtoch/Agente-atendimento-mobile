@@ -77,6 +77,28 @@ async def test_sem_nome_diz_da_equipe_da_loja() -> None:
     assert texto == "Aqui é da equipe da Loja Demo. Temos sim! Qual capacidade?"
 
 
+@pytest.mark.parametrize("registro", ["informal", "giria"])
+async def test_cliente_informal_ou_de_giria_ganha_frase_curta_e_leve(registro: str) -> None:
+    estado = EstadoAtendimento(mensagens_cliente=1, registro_cliente=registro)
+    texto = await _rodar("Temos sim! Qual capacidade?", estado=estado)
+    assert texto == "Aqui é da Loja Demo! Temos sim! Qual capacidade?"
+
+
+async def test_cliente_informal_com_nome_do_atendente() -> None:
+    perfil = _perfil(nome_atendente="Ana", papel_atendente="especialista em iPhone")
+    estado = EstadoAtendimento(mensagens_cliente=1, registro_cliente="giria")
+    texto = await _rodar("Temos sim! Qual capacidade?", perfil=perfil, estado=estado)
+    assert texto == "Aqui é Ana da Loja Demo! Temos sim! Qual capacidade?"
+
+
+@pytest.mark.parametrize("registro", ["formal", "neutro", None])
+async def test_cliente_formal_ou_neutro_mantem_a_frase_de_sempre(registro: str | None) -> None:
+    perfil = _perfil(nome_atendente="Ana", papel_atendente="especialista em iPhone")
+    estado = EstadoAtendimento(mensagens_cliente=1, registro_cliente=registro)
+    texto = await _rodar("Temos sim!", perfil=perfil, estado=estado)
+    assert texto == "Aqui é Ana, especialista em iPhone da Loja Demo. Temos sim!"
+
+
 async def test_a_frase_entra_depois_da_saudacao_de_abertura() -> None:
     perfil = _perfil(nome_atendente="Ana", papel_atendente="especialista")
     texto = await _rodar(

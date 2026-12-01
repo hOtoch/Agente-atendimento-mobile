@@ -19,6 +19,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.application.config.modelos import PerfilLoja
+from app.domain.registro import Registro
 
 _APRESENTACAO = re.compile(
     r"\bsou\b|\baqui\s+[ée]\b|\bme\s+chamo\b|\bmeu\s+nome\b|\bequipe\s+d[aeo]s?\b"
@@ -46,11 +47,22 @@ def _se_apresenta(texto: str, perfil: PerfilLoja) -> bool:
     return any(n.strip().lower() in corpo for n in nomes if n and n.strip())
 
 
-def frase_de_apresentacao(perfil: PerfilLoja) -> str:
-    """`Aqui é Ana, especialista da Loja X.` / `Aqui é da equipe da Loja X.`"""
+def _leve(registro: str | None) -> bool:
+    """Cliente informal ou de giria: a apresentacao formal soaria estranha."""
+    return registro in (Registro.INFORMAL, Registro.GIRIA)
+
+
+def frase_de_apresentacao(perfil: PerfilLoja, registro: str | None = None) -> str:
+    """`Aqui é Ana, especialista da Loja X.` / `Aqui é da equipe da Loja X.`
+
+    Para cliente informal ou de giria (`registro`), a versao curta e leve: `Aqui é Ana da Loja X!`
+    / `Aqui é da Loja X!`.
+    """
     loja = perfil.nome_exibicao.strip()
     nome = (perfil.nome_atendente or "").strip()
     papel = (perfil.papel_atendente or "").strip()
+    if _leve(registro):
+        return f"Aqui é {nome} da {loja}!" if nome else f"Aqui é da {loja}!"
     if not nome:
         return f"Aqui é da equipe da {loja}."
     return f"Aqui é {nome}, {papel or 'da equipe'} da {loja}."
@@ -80,4 +92,6 @@ async def processar(
         return SaidaProcessada(texto=texto)
     if _se_apresenta(texto, ctx.perfil) or not ctx.perfil.nome_exibicao.strip():
         return SaidaProcessada(texto=texto)
-    return SaidaProcessada(texto=_com_a_frase(texto, frase_de_apresentacao(ctx.perfil)))
+    return SaidaProcessada(
+        texto=_com_a_frase(texto, frase_de_apresentacao(ctx.perfil, estado.registro_cliente))
+    )

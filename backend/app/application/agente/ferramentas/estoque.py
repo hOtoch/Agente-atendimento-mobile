@@ -560,6 +560,13 @@ def _etapa_apos_filtros(
     return etapa, unica
 
 
+_PROXIMO_PASSO_ITEM_CONFIRMADO = (
+    "Aprove a escolha do cliente com um elogio curto e verdadeiro, ligado a um atributo real do "
+    "item (cor, câmera, memória, bateria); não invente atributo. Chame enviar_foto uma vez por "
+    "aparelho, e a aprovação vale mesmo que não haja foto."
+)
+
+
 async def _confirmar_item(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -580,7 +587,12 @@ async def _confirmar_item(
         cor=item.cor,
         sku_estoque_confirmado=item.sku,
     )
-    conteudo = {"status": "ok", "item": _opcao(item), **_situacao(ficha)}
+    conteudo = {
+        "status": "ok",
+        "item": _opcao(item),
+        "proximo_passo": _PROXIMO_PASSO_ITEM_CONFIRMADO,
+        **_situacao(ficha),
+    }
     if _sem_bateria(item):
         conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
     return _Saida(conteudo, replace(estado, ficha=ficha, estoque_consultado=True))

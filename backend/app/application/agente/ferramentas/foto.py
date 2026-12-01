@@ -26,7 +26,11 @@ _PROXIMO_PASSO_ENVIADA = (
     "A foto já foi enviada ao cliente (ela sai antes do seu texto). Aprove a escolha dele com "
     "um elogio curto e verdadeiro e siga para o próximo passo; não descreva a imagem."
 )
-_PROXIMO_PASSO_SEM_FOTO = "Siga a conversa normalmente, sem comentar foto."
+_PROXIMO_PASSO_SEM_FOTO = (
+    "Não há foto para mostrar; não comente foto. Aprove a escolha do cliente com um elogio "
+    "curto e verdadeiro, ligado a um atributo real do aparelho (cor, câmera, memória, bateria) "
+    "e siga para o próximo passo. Não invente atributo."
+)
 _PROXIMO_PASSO_JA_ENVIADA = "Esse aparelho já foi mostrado ao cliente; siga a conversa."
 
 
@@ -87,8 +91,8 @@ _DEF_ENVIAR_FOTO = DefinicaoFerramenta(
         "Envia ao cliente a foto do aparelho que ele escolheu (a imagem sai antes do seu texto). "
         "Use depois de confirmar o item com confirmar_item (ou com a capacidade e a cor "
         "escolhidas) e ANTES de falar de preço, passando o sku do item. Uma vez por aparelho. "
-        "Se devolver enviada=false, siga a conversa sem comentar nada sobre foto. Se devolver "
-        "enviada=true, aprove a escolha do cliente com um elogio curto e verdadeiro."
+        "Com enviada=true ou false, aprove a escolha do cliente com um elogio curto e "
+        "verdadeiro, ligado a um atributo real do aparelho, sem comentar foto quando não saiu."
     ),
     esquema_json=_objeto(
         {"sku": _txt("sku do item escolhido, como veio de consultar_estoque.", nulo=False)}

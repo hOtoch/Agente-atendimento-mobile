@@ -141,10 +141,14 @@ async def test_horario_invalido_e_recusado_com_o_motivo(
 async def test_data_sem_hora_nem_periodo_pede_o_horario(amb: Ambiente) -> None:
     estado = await _confirmado(amb)
     r = await amb.rodar("agendar_retirada", _loja(hora=None), estado)
-    assert r.erro and "horário" in r.conteudo["erro"].lower()
+    # orientacao, nao falha: sem erro, status proprio e nada gravado
+    assert not r.erro
+    assert r.conteudo["status"] == "falta_horario"
+    assert "horário" in r.conteudo["orientacao"].lower()
     assert (
         "sab" in r.conteudo["horarios_do_dia"].lower() or "09:00" in r.conteudo["horarios_do_dia"]
     )
+    assert r.estado.retirada is None
 
 
 async def test_data_com_periodo_deixa_o_horario_a_combinar(amb: Ambiente) -> None:
