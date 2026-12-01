@@ -61,6 +61,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
+| `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima` e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
+| `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo` e `linha_de_registro` (a nota do turno); ver a seção 14 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/__init__.py` | Vazio |
 
@@ -410,6 +412,19 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
 
 `extrair_perguntas(texto) -> list[Pergunta]` devolve as perguntas na ordem em que aparecem, sem repetição (`Pergunta(tipo, dia, trecho)`; `TipoPergunta`: `horario_dia`, `endereco`, `garantia`, `entrega`, `brinde`, `desconto`, `preco`, `troca`, `outra`). Só conta frase com jeito de pergunta (`?` ou palavra de pergunta, `_RE_CUE`): "não tenho troca, compro hoje" não é pergunta. **Exceção** (`_RE_VIR_BUSCAR`, `backend/app/domain/intencoes.py:108`): o plano de vir à loja num dia ("quero buscar no domingo", "vou retirar amanhã", "passo na loja sábado") vira `HORARIO_DIA` daquele dia **mesmo sem `?`**, porque se a loja não abre nesse dia o cliente precisa saber. Quem consome é `application/agente/turno/perguntas.py`.
 
+### 14. Recomendação por orçamento e vocativo (`recomendacao.py`, `registro.py`)
+
+**Visão leiga:** se o cliente diz quanto quer gastar, o código escolhe o aparelho que mais aproveita esse valor e mais duas opções: uma um pouco acima (passa do orçamento em no máximo 15%) e uma um pouco abaixo. E se o cliente chama o atendente de "irmão" ou "mano", a IA passa a chamá-lo assim também (sem exagero).
+
+- `parse_orcamento` aceita "até 2.500", "2,5 mil", "3k"; abaixo de R$ 100 é erro (`ORCAMENTO_MINIMO`).
+- `recomendar(itens, orcamento_max, uso, condicao) -> Recomendacao | None` (os itens já vêm com o preço à vista no Pix):
+  - **principal**: o de maior preço dentro do orçamento; empate: o modelo mais novo (`_chave_principal`), depois o novo. Uso `fotos` prefere 128 GB ou mais (`CAPACIDADE_MINIMA_FOTOS`); "presente" não filtra mais só novos.
+  - **acima**: o vizinho de preço logo acima do principal, até `ACIMA_DO_ORCAMENTO_MAX_PCT` (15%) além do orçamento; **abaixo**: o vizinho logo abaixo. Cada opção é um aparelho diferente (modelo, capacidade e condição; a cor não conta). Os motivos são ligados ao uso (`_MOTIVO_PRINCIPAL`, `_MOTIVO_ACIMA_GERAL`, `_MOTIVO_ABAIXO`).
+  - Nada dentro do orçamento: o principal é o mais barato do estoque, `acima_do_orcamento=True`, sem alternativas.
+- `teto_da_busca(orcamento)` = orçamento × 1,15: o limite da busca de estoque, para a opção "um pouco acima" continuar aparecendo.
+- `candidato_de_upgrade` (depois da ficha) não mudou; `UPSELL_MAX_PCT` (25%) vale só para ele. `Upsell` continua existindo para esse caso.
+- `registro.vocativo(texto)`: acha o vocativo (`_VOCATIVOS`: irmão, irmã, mano, mana, parceiro/a, parça, brother, bro, amigo/a, chefe, patrão/patroa) logo depois de uma saudação ou no fim da frase; ignora "pro meu irmão" (`_ANTES_DE_PESSOA`). `linha_de_registro(..., vocativo=)` só o usa para registro informal ou gíria e sem `tratamento`.
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -570,4 +585,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Ajustes do teste manual (2026-12-01)": `recomendar` com `acima`/`abaixo`, `ACIMA_DO_ORCAMENTO_MAX_PCT`, `teto_da_busca` e `vocativo` (#111).

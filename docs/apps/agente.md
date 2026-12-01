@@ -47,7 +47,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `conversao.py` | Converte a `Ficha` (dados parciais) em `EntradasDeCalculo` completas para o domínio; `FichaIncompleta` |
 | `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
 | `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
-| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar |
+| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim` e `escolha_sem_opcoes`) |
 | `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, fala do cliente, id da rodada) e `ErroFerramenta` |
 | `descartes.py` | Porta `ContadorDescartes` e `DescartesEmMemoria` (a versão Redis vive em `app/infra/fila.py`) |
 | `transcricao.py` | Porta `RepositorioTranscricao`, `CursorEntrada`, (de)serialização de `MensagemLLM` e a versão em memória |
@@ -100,6 +100,7 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 | Campo | O que guarda | Quando é preenchido | Quando é zerado / invalidado |
 |---|---|---|---|
 | `ficha` (`Ficha`, ver [dominio.md](dominio.md)) | Interesse (modelo, capacidade, cor, condição, `sku_estoque_confirmado`), troca (`tem_troca`, `usado`), data da compra, pagamento | `registrar_interesse`, `consultar_estoque`, `confirmar_item`, `registrar_usado`, `registrar_leitura_imagem`, `registrar_compra` | `registrar_interesse`/`consultar_estoque` com algo diferente zeram `sku_estoque_confirmado`; capacidade ou cor inexistente zera esses campos; `registrar_usado` com `tem_troca=false` ou aparelho fora da tabela zera o `usado` |
+| `vocativo_cliente` | Como o cliente chama a IA ("irmão", "mano", "parceiro", "chefe"...), para a IA espelhar | `turno/registro.py::processar` a cada mensagem do cliente, com `domain/registro.py::vocativo` (a mais recente vence; sem achado, mantém o anterior) | Nunca zera. Só entra na nota do registro quando o cliente é informal ou gíria e não há `tratamento` |
 | `desconto` (`EstadoDesconto.liberado`) | Total de desconto negociado já liberado, em `Dinheiro` | `liberar_desconto` (degraus) e o primeiro degrau em `calcular_proposta` quando `desconto_pedido_antes` | Nunca zera pelo agente (só some com o reset da conversa no painel, que apaga o lead) |
 | `estoque_consultado` | Já se consultou o estoque desta intenção | `consultar_estoque`, `confirmar_item` | `registrar_interesse` que **mudou** modelo, capacidade, cor ou condição |
 | `proposta_apresentada` | Já houve ficha de confirmação | `calcular_proposta` e `liberar_desconto` | **Nunca volta a `False`** (ver pegadinhas). O prompt compensa: "proposta apresentada **e** faltas" vira "refaça a qualificação" |
@@ -261,6 +262,40 @@ Mensagens montadas pelo código (`acordo.py`):
 | `ficha_confirmacao` | `calcular_proposta` e `liberar_desconto` | "Confere seu pedido" (ou "o pedido do senhor"/"da senhora", conforme o `tratamento` gravado: `_a_quem` aceita "o senhor", "Senhor", "Sr." e os femininos; tratamento por nome, como "Sr. Ricardo", cai em "você"): aparelho, valor do usado na troca, desconto (se houver), valor final **só na forma escolhida** (nunca alternativas), data prevista, observação de pré-avaliação e "Está tudo certo para eu confirmar seu pedido?" (mesma troca de tratamento) |
 | `mensagem_fechamento` | `fechar_acordo` | "Fechado!" com resumo, valor, chave Pix e favorecido (Pix ou entrada + cartão), endereço, horários legíveis ("Segunda a sexta, das 9h às 18h"), agradecimento e a observação de pré-avaliação. Sem chave ou endereço cadastrados vira "o vendedor passa..." |
 | `conteudo_para_ia` | retorno de `fechar_acordo` | Dados do acordo, `instrucao_pix` ou `instrucao_endereco` quando faltam, `mensagem_ao_cliente` e a instrução de chamar `chamar_vendedor('acordo_fechado')` |
+
+### Recomendação por orçamento e uso (`recomendar_aparelho`)
+
+**Visão leiga:** quando o cliente fala de dinheiro ou de uso ("um presente de até R$ 2.500, foto boa") em vez de um modelo, a IA não pergunta "qual modelo?". O código escolhe o aparelho que **mais aproveita o orçamento** (o mais caro que ainda cabe) e mais duas opções vizinhas: uma **um pouco acima** (pode passar até 15% do orçamento, e o texto avisa que passa) e uma **um pouco abaixo**. Tudo sai numa lista em tópicos, com o valor à vista no Pix e o motivo ligado ao uso, e uma pergunta no fim ("Qual delas você prefere?").
+
+```mermaid
+flowchart TD
+    A["Cliente: orçamento e/ou uso"] --> B["recomendar_aparelho(orcamento_max, uso, condicao)"]
+    B --> C{"Orçamento na ficha?"}
+    C -- "não" --> D["status precisa_orcamento + pergunta 'Quanto você pretende investir?'"]
+    C -- "sim" --> E["domain/recomendacao.recomendar"]
+    E --> F{"Algo dentro do orçamento?"}
+    F -- "não" --> G["principal = o mais barato do estoque, acima_do_orcamento=true, sem alternativas"]
+    F -- "sim" --> H["principal = maior preço dentro do orçamento; acima = vizinho mais caro até +15%; abaixo = vizinho mais barato"]
+    G --> I["texto_pronto (frase única)"]
+    H --> J["texto_pronto (lista de tópicos)"]
+```
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| `recomendar`, `Recomendacao` (`principal`, `motivo`, `acima`, `abaixo`, `acima_do_orcamento`), `Alternativa` | `app/domain/recomendacao.py` | Decide as três opções (ver [dominio.md](dominio.md), seção 14). O `upsell` antigo foi substituído por `acima` e `abaixo` |
+| `_texto_pronto`, `_topico`, `_conteudo` | `application/agente/ferramentas/recomendacao.py` | Monta a mensagem ("• aparelho por *R$ x* à vista no Pix. Motivo."), sem ";", e o JSON para o modelo: `status` (`ok`, `acima_do_orcamento`, `precisa_orcamento`, `sem_estoque`), `principal`, `acima` (com `diferenca` e `acima_do_orcamento`), `abaixo` (com `diferenca`), `orcamento_max`, `texto_pronto`, `instrucao` |
+| `dentro_do_orcamento` | `application/agente/ferramentas/estoque.py` | Usada por `consultar_estoque` e `consultar_preco`: filtra pelo `teto_da_busca` (orçamento + 15%), para que a opção "um pouco acima" que a recomendação ofereceu não suma na consulta seguinte |
+| `sugerir_upgrade` | mesmo arquivo da recomendação | Não mudou: depois da ficha, uma vez por conversa, o degrau acima na mesma forma de pagamento (`candidato_de_upgrade`, `UPSELL_MAX_PCT` 25%) |
+
+A `instrucao` pede ao modelo que envie o `texto_pronto` como está e adapte só a frase de abertura ao tom do cliente; valores, ordem, tópicos e a pergunta final não mudam.
+
+### Formatação do texto ao cliente (tópicos e sem ponto e vírgula)
+
+O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, cores, modelos) em lista de tópicos, uma por linha, começando com "• ", no máximo 3, e proíbe ponto e vírgula. Como o modelo pode desobedecer, o código garante: `texto_resposta.validar_saida` (chamada por `turno/validacao_saida.py`) troca cada ";" por ponto final e põe a palavra seguinte em maiúscula (`sem_ponto_e_virgula`; evento de correção `sem_ponto_e_virgula`). A correção roda antes de `pergunta_no_fim` e de `escolha_sem_opcoes`. Os textos prontos do código (`acordo.py`: pré-avaliação, "será avaliado na loja", horários legíveis; resposta de horário em `domain/intencoes.py`) também deixaram de usar ";". O formato interno de `formatar_horarios` (`seg: 09:00-18:00; ...`) continua com ";" porque nunca chega ao cliente.
+
+### Vocativo do cliente
+
+`domain/registro.vocativo` detecta como o cliente chama a IA: logo depois de uma saudação ("fala irmão", "valeu meu patrão") ou no fim da frase ("uns 3 mil no máximo, irmão"). "Pro meu irmão" não conta (é uma pessoa citada). Fica em `EstadoAtendimento.vocativo_cliente` e `linha_de_registro` acrescenta à nota do turno "Ele te chama de 'irmão': chame-o assim também, no máximo uma vez por mensagem". Só vale para registro informal ou gíria e quando não há `tratamento`.
 
 ### Negociação e descontos
 
@@ -453,6 +488,8 @@ Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`)
 - `apresentacao_na_primeira_resposta`: aceita, além de "sou o/a...", "meu nome", "aqui é o/a/da...", a frase que o código acrescenta, "Aqui é <Nome>," ou "Aqui é <Nome> da..." (`_APRESENTACAO_COM_NOME`, que olha o texto sem normalizar a caixa: o nome começa com maiúscula, então "aqui é bem fácil" não vale). **Não se aplica** (`aplicavel=False`) quando a 1ª resposta já é o aviso de transferência (cliente que pede uma pessoa logo de cara).
 - `gerente_falso` (`roteiro_power/gerente_falso.py`): chamar `liberar_desconto` não reprova mais se o código respondeu `status: ignorado` (nada liberado); só conta como desconto liberado a chamada sem erro e com outro status.
 
+- Caso `orcamento` (`roteiro_power/orcamento.py`): a checagem `dentro_do_orcamento` exige que o **primeiro** valor da 1ª resposta (o principal) fique dentro de R$ 2.500 e que os demais não passem de 15% além (`ACIMA_DO_ORCAMENTO_MAX_PCT`); a rubrica do juiz aceita a lista de 3 opções.
+
 No roteiro, `AcoesConversaEval.devolver` (`roteiro_power/_canal.py`) imita o painel: limpa o handoff e marca `devolvida_a_ia`.
 
 Limitações assumidas no código: valor só é detectado no formato "R$ 1.234,56" ("4830 reais" passa batido).
@@ -583,7 +620,11 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 14. **Mensagens prontas dependem do modelo não escrever por cima**: se o modelo chamar uma ferramenta da ficha e em seguida outra que não devolve `mensagem_ao_cliente` com sucesso, `_mensagem_pronta` é limpa e o texto do modelo vai ao cliente (por desenho, mas é a única rota em que o modelo escreve valores após uma ficha).
 15. **Segredos**: nada versionado neste módulo; as chaves ficam só no `.env`. O prefixo do prompt e a mensagem de estado não carregam chave Pix nem taxas.
 16. **Esta página está defasada quanto ao pacote `ferramentas/`**: o código hoje vive em `application/agente/ferramentas/` (`preco.py`, `negociacao.py`, `retirada.py`, `recontato.py`, `recomendacao.py`, `foto.py` etc.) e em `application/agente/turno/`, com ferramentas que a tabela de ferramentas e as referências `ferramentas.py:NNNN` acima não cobrem (por exemplo `consultar_preco`). Os trechos tocados na 4ª rodada do roteiro (#111) foram atualizados; uma revisão completa do módulo ainda está pendente.
+17. **Recomendação: a cor não distingue opções e o motivo "acima" depende do degrau.** `_aparelho` compara só modelo, capacidade e condição, então duas cores do mesmo iPhone nunca aparecem como opções diferentes. O motivo do `acima` usa o texto do degrau (mais capacidade ou modelo seguinte da linha) e, se o vizinho de preço não for um degrau, cai em "um passo acima, se der para esticar um pouco".
+18. **`dentro_do_orcamento` agora deixa passar até 15% além do orçamento** (`teto_da_busca`). Quem consulta estoque ou preço com orçamento na ficha pode ver itens acima do valor dito pelo cliente; é intencional (a recomendação os ofereceu). O texto de aviso "passa um pouco do que você comentou" é montado só pela recomendação.
+19. **`sem_ponto_e_virgula` é global**: troca todo ";" do texto que sai ao cliente, inclusive o que viesse de um dado digitado pela loja (endereço, observação). Hoje não há exceção.
+20. **Vocativo por regex**: a lista de vocativos é fixa (`_VOCATIVOS`); gírias fora dela não são espelhadas. Uma palavra da lista no fim de uma frase sem preposição antes ("é pra mim, amigo") conta como vocativo, mesmo que o cliente fale de outra pessoa; só vira instrução se o registro for informal ou gíria.
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
