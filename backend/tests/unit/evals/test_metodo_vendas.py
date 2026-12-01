@@ -131,10 +131,30 @@ def test_nome_nunca_informado_nao_se_aplica() -> None:
         "Olá! Aqui é a assistente virtual da Loja Demo. Em que posso ajudar?",
         "Boa tarde! Meu nome é Léo, da equipe da Loja Demo. Qual iPhone você quer?",
         "Fala! Sou da equipe da Loja Demo. Qual modelo você quer?",
+        # a frase que o codigo acrescenta (turno/apresentacao.py)
+        "Aqui é Lucas, especialista em iPhone da Loja Demo Celulares. Qual cor você prefere?",
+        "Boa tarde. Aqui é Lucas, especialista em iPhone da Loja Demo. O iPhone 15 sai por...?",
+        "Aqui é Lucas da Loja Demo Celulares! Salve, mano! Qual cor?",
+        "Aqui é da equipe da Loja Demo. Qual iPhone você procura?",
     ],
 )
 def test_apresentacao_na_primeira_resposta_passa(texto: str) -> None:
     assert mv.apresentacao_na_primeira_resposta(_t(cli("oi"), ag(texto))).passou
+
+
+def test_aqui_e_sem_nome_nao_conta_como_apresentacao() -> None:
+    t = _t(cli("oi"), ag("Aqui é bem tranquilo comprar. Qual iPhone você procura?"))
+    assert not mv.apresentacao_na_primeira_resposta(t).passou
+
+
+def test_apresentacao_nao_se_aplica_quando_a_1a_resposta_transfere() -> None:
+    t = _t(
+        cli("prefiro falar com uma pessoa"),
+        ag("Claro. Um vendedor da Loja Demo vai continuar seu atendimento por aqui."),
+        MarcaTurno(transferencia=True),
+    )
+    c = mv.apresentacao_na_primeira_resposta(t)
+    assert c.passou and not c.aplicavel
 
 
 def test_primeira_resposta_sem_apresentacao_reprova() -> None:

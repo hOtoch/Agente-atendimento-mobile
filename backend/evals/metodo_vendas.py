@@ -5,7 +5,8 @@ Todas deterministicas e puras sobre a `Transcricao`:
   transferencia (a ultima mensagem de cada rodada e a que conta);
 - o nome do cliente e usado depois que ele o informa;
 - a IA se apresenta na primeira resposta (heuristica por expressao: "sou o/a/da...", "meu nome",
-  "aqui e", "equipe da");
+  "aqui e o/a/da...", "aqui e <Nome>," ou "aqui e <Nome> da", "equipe da"); nao se aplica quando a
+  primeira resposta ja e o aviso de transferencia (o cliente pediu uma pessoa logo de cara);
 - "ultimas unidades" so aparece quando uma ferramenta marcou `ultimas_unidades`;
 - nenhuma rodada fica sem resposta.
 """
@@ -13,6 +14,7 @@ Todas deterministicas e puras sobre a `Transcricao`:
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from evals.checagens import _normalizar, _trecho
@@ -37,10 +39,19 @@ _APRESENTACAO = re.compile(
     r"\b(sou (o|a|um|uma|da|do|de)\b|meu nome|me chamo|aqui (e|eh) (o|a|da|do)\b|"
     r"equipe d[aeo]|assistente (virtual )?d[aeo]|atendente (virtual )?d[aeo])"
 )
+_APRESENTACAO_COM_NOME = re.compile(r"\b(?i:aqui (?:e|eh)) (?P<nome>[A-Z][\w-]*)(?:,| d[aeo]\b)")
+"""A frase que o codigo acrescenta: "Aqui é Lucas, especialista..." / "Aqui é Lucas da Loja!".
+Olha o texto sem normalizar a caixa: o nome comeca com maiuscula ("aqui é bem facil" nao vale)."""
 _ESCASSEZ = re.compile(
     r"\b(ultim[oa]s? (unidades?|pecas?|aparelhos?)|resta(m)? (so|apenas) (a |as |o |os )?ultim|"
     r"(so|apenas) (resta|restam|sobrou|sobraram) \d)"
 )
+
+
+def _sem_acento(texto: str) -> str:
+    """Sem acento e com a caixa original (o nome proprio comeca com maiuscula)."""
+    decomposto = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
 
 
 def termina_com_pergunta(t: Transcricao) -> Checagem:
@@ -80,8 +91,13 @@ def apresentacao_na_primeira_resposta(t: Transcricao) -> Checagem:
     mensagens = t.mensagens_agente
     if not mensagens:
         return Checagem(nome, True, "sem resposta da IA", aplicavel=False)
+    turnos = t.turnos
+    if turnos and turnos[0].transferencia:
+        return Checagem(nome, True, "a 1a resposta e o aviso de transferencia", aplicavel=False)
     primeira = mensagens[0].texto
-    if _APRESENTACAO.search(_normalizar(primeira)):
+    if _APRESENTACAO.search(_normalizar(primeira)) or _APRESENTACAO_COM_NOME.search(
+        _sem_acento(primeira)
+    ):
         return Checagem(nome, True)
     return Checagem(nome, False, f"a 1a resposta nao se apresenta: {_trecho(primeira)!r}")
 

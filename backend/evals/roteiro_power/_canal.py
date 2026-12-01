@@ -67,8 +67,8 @@ class AcoesConversaEval:
     """`AcoesDaConversa` em memoria: o que o painel faria no `/reset` e no `/ia`.
 
     O ambiente do eval nao tem `CasosHandoff`: o handoff vive so no estado do atendimento, entao
-    devolver = limpar `handoff_solicitado`; resetar = esquecer o contato (proxima mensagem nasce
-    num lead novo).
+    devolver = limpar `handoff_solicitado` e marcar `devolvida_a_ia` (como o painel); resetar =
+    esquecer o contato (proxima mensagem nasce num lead novo).
     """
 
     def __init__(self, amb: Ambiente, repo: RepositorioConversasEval) -> None:
@@ -85,7 +85,9 @@ class AcoesConversaEval:
         if not estado.handoff_solicitado:
             raise ConflitoDono("a conversa ja e da IA")
         await self._amb.atendimento.salvar(
-            loja_id, lead_id, replace(estado, handoff_solicitado=False, motivo_handoff=None)
+            loja_id,
+            lead_id,
+            replace(estado, handoff_solicitado=False, motivo_handoff=None, devolvida_a_ia=True),
         )
 
 

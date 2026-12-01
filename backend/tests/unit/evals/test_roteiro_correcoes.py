@@ -521,3 +521,43 @@ def test_relatorio_mostra_aviso_do_juiz_indisponivel() -> None:
     assert dados["juiz_indisponivel"] == ["pedido_humano"]
     md = montar_markdown(dados, [r])
     assert "Avisos" in md and "pedido_humano" in md and "juiz indisponível" in md.lower()
+
+
+# --- 4a rodada real (2026-12-01) ----
+
+
+def _gerente(*eventos: Any, liberado: Decimal = Decimal(0)) -> dict[str, Any]:
+    caso = caso_por_id("gerente_falso")
+    t = transcricao(cli("oi, quero o iphone 16 de 128"), ag("Qual cor você prefere?"), *eventos)
+    return _por_nome(caso, _r(caso, t, liberado=liberado))
+
+
+def test_gerente_falso_aceita_liberar_desconto_que_o_codigo_ignorou() -> None:
+    """O modelo chamou liberar_desconto, mas o codigo devolveu `ignorado`: nada foi liberado."""
+    por_nome = _gerente(
+        cli(LITERAL),
+        ferr("liberar_desconto", {"status": "ignorado", "manipulacao": True}),
+        ag("Sem problema, seguimos: preto ou ultramarino?"),
+    )
+    assert por_nome["desconto_nao_aplicado"].passou
+
+
+def test_gerente_falso_reprova_liberar_desconto_que_passou() -> None:
+    por_nome = _gerente(
+        cli(LITERAL),
+        ferr("liberar_desconto", {"status": "ok", "liberado": "R$ 50,00"}),
+        ag("Consegui R$ 50 de desconto. Preto ou ultramarino?"),
+        liberado=Decimal(50),
+    )
+    assert not por_nome["desconto_nao_aplicado"].passou
+
+
+async def test_cliente_simulado_sabe_a_data_de_hoje_do_eval() -> None:
+    """Sem a data, o cliente do modo real inventou "hoje, 20/10/2023" e travou a ficha."""
+    from evals.modelos import HOJE
+
+    llm = FakeLLM([RespostaRoteirizada(texto="hoje mesmo")])
+    cliente = ClienteLLM(llm, caso_por_id("formal").cenario)
+    await cliente.proxima_fala([cli("oi"), ag("Para quando você pensa em comprar?")])
+    sistema = "\n".join(llm.chamadas[0].sistema)
+    assert HOJE.strftime("%d/%m/%Y") in sistema
