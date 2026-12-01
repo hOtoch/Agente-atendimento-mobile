@@ -472,6 +472,9 @@ def test_pedido_confirmado_manda_fechar_o_acordo() -> None:
     )
     assert "confirmou o pedido" in msg
     assert "fechar_acordo" in msg and "acordo_fechado" in msg
+    # antes de fechar, combina a retirada ou a entrega
+    assert "agendar_retirada" in msg
+    assert msg.index("agendar_retirada") < msg.index("fechar_acordo")
 
 
 def test_ficha_completa_sem_ficha_mostrada_manda_calcular() -> None:
@@ -505,7 +508,12 @@ def test_lembrete_final_nao_manda_chamar_vendedor_so_porque_quer_fechar() -> Non
 
 def test_prefixo_conduz_ate_o_fechamento_do_acordo() -> None:
     prefixo = carregar_prefixo()
-    assert "Confirmar e fechar o acordo" in prefixo
+    assert "Confirmar, agendar a retirada ou a entrega e fechar o acordo" in prefixo
+    # o fechamento puxa para o agendamento, so com fatos do sistema
+    assert "agendar_retirada" in prefixo and "sem_data" in prefixo
+    assert prefixo.index("agendar_retirada") < prefixo.index("`fechar_acordo()`")
+    assert "nunca invente prazo, escassez, promoção ou validade" in prefixo
+    assert "motoboy" in prefixo and "recontato" in prefixo
     assert "Mostrar a ficha de confirmação do pedido" in prefixo
     assert "confirmar_pedido" in prefixo
     assert "quanto fica em 10x" in prefixo

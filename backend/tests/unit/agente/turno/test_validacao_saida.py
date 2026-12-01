@@ -177,6 +177,16 @@ async def test_orquestrador_chave_pix_antes_do_acordo_e_barrada() -> None:
     assert evento.payload == {"tipo": "chave_pix"}
 
 
+RETIRADA = {
+    "modo": "loja",
+    "data": "2026-11-21",
+    "hora": "10:00",
+    "periodo": None,
+    "endereco_entrega": None,
+    "sem_data": False,
+}
+
+
 async def test_orquestrador_fechamento_no_pix_leva_a_chave() -> None:
     pix = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
     c = await criar_cenario(
@@ -192,6 +202,7 @@ async def test_orquestrador_fechamento_no_pix_leva_a_chave() -> None:
             ),
             texto("Aqui está a proposta."),
             RespostaRoteirizada(chamadas=[chamada("t6", "confirmar_pedido")]),
+            RespostaRoteirizada(chamadas=[chamada("t6a", "agendar_retirada", RETIRADA)]),
             RespostaRoteirizada(chamadas=[chamada("t7", "fechar_acordo")]),
             RespostaRoteirizada(
                 chamadas=[chamada("t8", "chamar_vendedor", {"motivo": "acordo_fechado"})]

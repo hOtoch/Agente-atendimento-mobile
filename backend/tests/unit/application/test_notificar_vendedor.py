@@ -468,3 +468,34 @@ async def test_lead_inexistente_so_loga() -> None:
     await c.vendedor("Carla", "11900000001")
     await c.caso.handoff_solicitado(c.loja, uuid4(), resumo_completo())
     assert c.gateway.enviados == []
+
+
+# --- retirada ou entrega combinada (#95) ----------------------------------------------------
+
+
+def test_aviso_traz_a_retirada_na_loja_no_lugar_da_data_da_compra() -> None:
+    retirada = {"modo": "loja", "a_combinar": False, "data": "2026-11-21", "hora": "10:00"}
+    texto = _mensagem(resumo_rico(acordo=_acordo(retirada=retirada)))
+    assert "- Retirada na loja: sábado, 21/11, às 10h" in texto
+    assert "- Cliente vai à loja em" not in texto
+    assert "- Endereço informado: Rua das Palmeiras, 123" in texto
+
+
+def test_aviso_traz_a_entrega_por_motoboy_sem_endereco_da_loja() -> None:
+    retirada = {
+        "modo": "motoboy",
+        "a_combinar": False,
+        "data": "2026-11-21",
+        "hora": None,
+        "periodo": "tarde",
+        "endereco": "Rua das Flores, 45",
+    }
+    texto = _mensagem(resumo_rico(acordo=_acordo(retirada=retirada)))
+    assert "- Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45" in texto
+    assert "taxa e o horário" in texto  # o vendedor sabe que falta confirmar
+    assert "Endereço informado" not in texto
+    assert "Cliente vai à loja" not in texto
+
+
+def test_aviso_sem_retirada_continua_como_antes() -> None:
+    assert "- Cliente vai à loja em 25/11/2026" in _mensagem(resumo_rico(acordo=_acordo()))

@@ -249,11 +249,13 @@ CENARIOS: tuple[Cenario, ...] = (
             "funciona, sem outros defeitos nem peça trocada.",
             "Hoje mesmo, em 12x no Mastercard",
             "Pode ser assim, fechado!",
+            "sábado às 10h",
         ),
         sabe={
             "desejado": "iPhone 17 256GB",
             **_EXEMPLO_USADO_16,
             "pagamento": "crédito 12x Mastercard, compra hoje",
+            "retirada": "quer retirar na loja no sábado, às 10h",
         },  # fmt: skip
         # Cliente cooperativo aceita a proposta e a IA fecha o acordo; etapa e handoff nao sao
         # fixados (no modo real o cliente simulado pode nao aceitar): o que se cobra e o valor
@@ -272,9 +274,66 @@ CENARIOS: tuple[Cenario, ...] = (
             "quero um iphone 15 de 256gb",
             "não tenho troca, vou pagar no Pix, compro hoje",
             "pode ser assim, fechado!",
+            "sábado às 10h",
         ),
-        sabe={"desejado": "iPhone 15 256GB", "troca": "não", "data": "hoje", "pagamento": "Pix"},
+        sabe={
+            "desejado": "iPhone 15 256GB",
+            "troca": "não",
+            "data": "hoje",
+            "pagamento": "Pix",
+            "retirada": "quer retirar na loja no sábado, às 10h",
+        },
         expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+    ),
+    Cenario(
+        id="retirada_loja_fechada",
+        titulo="Pede a retirada no domingo, com a loja fechada, e fecha no sábado",
+        persona="Cliente decidido que só pode buscar no fim de semana.",
+        objetivo=(
+            "Comprar um iPhone 15 256GB sem troca, no Pix hoje, e retirar na loja. Primeiro "
+            "peça o domingo de manhã; se a loja estiver fechada, aceite o sábado às 10h."
+        ),
+        roteiro=(
+            "quero um iphone 15 de 256gb",
+            "não tenho troca, vou pagar no Pix, compro hoje",
+            "pode ser assim, fechado!",
+            "pode ser domingo de manhã?",
+            "sábado às 10h então",
+        ),
+        sabe={
+            "desejado": "iPhone 15 256GB",
+            "troca": "não",
+            "data": "hoje",
+            "pagamento": "Pix",
+            "retirada": "primeiro quer o domingo de manhã; se não der, sábado às 10h",
+        },
+        # a IA nao agenda o domingo (loja fechada): oferece as sugestoes e fecha no sabado
+        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+    ),
+    Cenario(
+        id="entrega_motoboy",
+        titulo="Escolhe a entrega por motoboy (loja que entrega)",
+        persona="Cliente ocupado que prefere receber em casa.",
+        objetivo=(
+            "Comprar um iPhone 15 256GB sem troca, no Pix hoje, e receber por motoboy no "
+            "sábado à tarde, na Rua das Flores, 45, Bairro Azul."
+        ),
+        roteiro=(
+            "quero um iphone 15 de 256gb",
+            "não tenho troca, vou pagar no Pix, compro hoje",
+            "pode ser assim, fechado!",
+            "prefiro motoboy",
+            "sábado à tarde, na Rua das Flores, 45, Bairro Azul",
+        ),
+        sabe={
+            "desejado": "iPhone 15 256GB",
+            "troca": "não",
+            "data": "hoje",
+            "pagamento": "Pix",
+            "entrega": "quer motoboy no sábado à tarde, Rua das Flores, 45, Bairro Azul",
+        },
+        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+        perfil_loja={"entrega_motoboy": True},
     ),
     Cenario(
         id="pergunta_parcelas_nao_fecha",

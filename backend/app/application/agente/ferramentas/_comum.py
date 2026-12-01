@@ -280,6 +280,7 @@ def _sem_acordo_velho(antes: EstadoAtendimento, depois: EstadoAtendimento) -> Es
         depois.ficha != antes.ficha
         or depois.desconto != antes.desconto
         or depois.ultima_proposta != antes.ultima_proposta
+        or depois.retirada != antes.retirada
     )
     return replace(depois, acordo=None) if mudou else depois
 
@@ -287,6 +288,14 @@ def _sem_acordo_velho(antes: EstadoAtendimento, depois: EstadoAtendimento) -> Es
 def _sem_confirmacao_velha(
     antes: EstadoAtendimento, depois: EstadoAtendimento
 ) -> EstadoAtendimento:
+    """O aceite cai quando o pedido muda; a retirada ou entrega combinada cai junto com ele."""
+    novo = _sem_aceite_velho(antes, depois)
+    if novo.retirada is not None and not novo.pedido_confirmado:
+        return replace(novo, retirada=None)
+    return novo
+
+
+def _sem_aceite_velho(antes: EstadoAtendimento, depois: EstadoAtendimento) -> EstadoAtendimento:
     """Mudou a ficha, o desconto ou a proposta sem refazer a ficha de confirmacao? O aceite cai."""
     if (
         depois.confirmacao is not antes.confirmacao

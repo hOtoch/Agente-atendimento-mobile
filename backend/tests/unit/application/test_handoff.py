@@ -680,3 +680,76 @@ def test_motivo_negociacao_resume_o_pedido_o_liberado_e_o_teto() -> None:
 def test_motivo_negociacao_sem_dados_no_estado_passa_direto() -> None:
     r = montar_resumo_estruturado(_estado_rico(), motivo="negociacao", agora=AGORA)
     assert r.motivo == "negociacao"
+
+
+# --- retirada ou entrega combinada (#95) ----------------------------------------------------
+
+RETIRADA_LOJA = {
+    "modo": "loja",
+    "a_combinar": False,
+    "data": "2026-11-21",
+    "hora": "10:00",
+    "periodo": None,
+    "endereco": None,
+    "horario_a_confirmar": False,
+}
+ENTREGA_MOTOBOY = {
+    **RETIRADA_LOJA,
+    "modo": "motoboy",
+    "hora": None,
+    "periodo": "tarde",
+    "endereco": "Rua das Flores, 45",
+}
+
+
+def _resumo_com_retirada(retirada: dict[str, object] | None) -> ResumoHandoff:
+    dados = _acordo()
+    dados["retirada"] = retirada
+    return montar_resumo_estruturado(
+        replace(_estado_rico(), acordo=dados), motivo="acordo_fechado", agora=AGORA
+    )
+
+
+def test_resumo_traz_a_retirada_na_loja() -> None:
+    r = _resumo_com_retirada(RETIRADA_LOJA)
+    assert r.acordo is not None
+    assert r.acordo.retirada == RETIRADA_LOJA
+    assert r.acordo.descricao_retirada == "Retirada na loja: sábado, 21/11, às 10h"
+    assert r.motivo == (
+        "Acordo fechado pela IA: cliente vai retirar na loja (sábado, 21/11, às 10h); "
+        "confira os detalhes abaixo."
+    )
+
+
+def test_resumo_traz_a_entrega_por_motoboy_com_o_endereco() -> None:
+    r = _resumo_com_retirada(ENTREGA_MOTOBOY)
+    assert r.acordo is not None
+    assert r.acordo.descricao_retirada == (
+        "Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45"
+    )
+    assert r.motivo == (
+        "Acordo fechado pela IA: entrega por motoboy (sábado, 21/11, à tarde, em Rua das "
+        "Flores, 45); confira os detalhes abaixo."
+    )
+
+
+def test_resumo_com_retirada_a_combinar() -> None:
+    r = _resumo_com_retirada({**RETIRADA_LOJA, "a_combinar": True, "data": None, "hora": None})
+    assert r.acordo is not None
+    assert r.acordo.descricao_retirada == (
+        "Retirada na loja: dia e horário a combinar com o vendedor"
+    )
+    assert "a combinar com o vendedor" in r.motivo
+
+
+def test_acordo_sem_retirada_mantem_o_motivo_de_antes() -> None:
+    r = _resumo_com_retirada(None)
+    assert r.acordo is not None and r.acordo.descricao_retirada is None
+    assert r.motivo.startswith("Acordo fechado pela IA: cliente vai à loja em 25/11/2026")
+
+
+def test_retirada_do_acordo_vai_e_volta_do_json() -> None:
+    r = _resumo_com_retirada(ENTREGA_MOTOBOY)
+    volta = ResumoHandoff.de_dict(json.loads(json.dumps(r.para_dict())))
+    assert volta == r
+    assert volta.acordo is not None and volta.acordo.retirada == ENTREGA_MOTOBOY

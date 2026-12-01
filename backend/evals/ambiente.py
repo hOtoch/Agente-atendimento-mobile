@@ -5,9 +5,10 @@ Usada pelo eval e pelo `scripts/conversar.py`: mesmas ferramentas, estoque e con
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import date
+from typing import Any
 from uuid import UUID, uuid4
 
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
@@ -47,10 +48,15 @@ async def montar_ambiente(
     hoje: date | None = None,
     nome_loja: str = "Loja Demo (eval)",
     canal_origem: Canal = Canal.WEBCHAT,
+    perfil_loja: Mapping[str, Any] | None = None,
 ) -> Ambiente:
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
     await aplicar_dados(casos, loja_id)
+    if perfil_loja:
+        perfil = await casos.obter_perfil(loja_id)
+        assert perfil is not None
+        await casos.atualizar_perfil(loja_id, replace(perfil, **perfil_loja))
     conversas = ConversasEmMemoria()
     lead_id = uuid4()
     conversa_id = conversas.criar_conversa(

@@ -9,6 +9,7 @@ from app.application.agente.aceite import parece_aceite
 from app.application.agente.acordo import (
     MOTIVO_ACORDO_FECHADO,
     conteudo_para_ia,
+    entrega_por_motoboy,
     mesmo_acordo,
     montar_acordo,
 )
@@ -20,7 +21,33 @@ from app.domain.ficha import pendencias
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 from .compra import _exigir_forma_aceita
-from .negociacao import _APOS_CONFIRMAR
+
+_PERGUNTA_RETIRADA = "Qual dia e horário fica bom para você retirar na loja?"
+_PERGUNTA_RETIRADA_OU_MOTOBOY = "Você prefere retirar na loja ou receber por motoboy?"
+
+
+async def _apos_confirmar(ctx: ContextoFerramentas) -> dict[str, Any]:
+    """Pedido confirmado: o proximo passo e combinar a retirada ou a entrega da loja."""
+    perfil = await ctx.config.obter_perfil(ctx.loja_id)
+    motoboy = perfil is not None and perfil.entrega_motoboy
+    opcoes = ["retirada na loja"] + (["entrega por motoboy"] if motoboy else [])
+    escolha = (
+        "pergunte se prefere retirar na loja ou receber por motoboy, depois " if motoboy else ""
+    )
+    conteudo: dict[str, Any] = {
+        "status": "ok",
+        "pedido_confirmado": True,
+        "opcoes_entrega": opcoes,
+        "mensagem": (
+            "Pedido confirmado pelo cliente. Agora combine como ele recebe o aparelho, uma "
+            f"pergunta por mensagem: {escolha}pergunte o dia e o horário (se a ficha tem a data "
+            "prevista da compra, proponha esse dia). Registre com agendar_retirada; só então "
+            f"chame fechar_acordo e depois chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}'."
+        ),
+    }
+    if motoboy and perfil is not None and perfil.entrega_observacao:
+        conteudo["observacao_da_loja"] = perfil.entrega_observacao
+    return conteudo
 
 
 async def _confirmar_pedido(
@@ -36,9 +63,7 @@ async def _confirmar_pedido(
             "do 'sim' dele, numa mensagem seguinte."
         )
     if estado.pedido_confirmado:
-        return _Saida(
-            {"status": "ok", "pedido_confirmado": True, "mensagem": _APOS_CONFIRMAR}, estado
-        )
+        return _Saida(await _apos_confirmar(ctx), estado)
     if conf.get("rodada") == ctx.rodada:
         raise ErroFerramenta(
             "O cliente ainda não confirmou: a ficha foi mostrada agora, nesta mesma rodada. "
@@ -54,10 +79,7 @@ async def _confirmar_pedido(
             "O cliente ainda não confirmou: a fala dele não é um aceite (é pergunta, pedido de "
             "desconto ou mudança). Responda o que ele disse e pergunte se a ficha está correta."
         )
-    return _Saida(
-        {"status": "ok", "pedido_confirmado": True, "mensagem": _APOS_CONFIRMAR},
-        replace(estado, pedido_confirmado=True),
-    )
+    return _Saida(await _apos_confirmar(ctx), replace(estado, pedido_confirmado=True))
 
 
 async def _fechar_acordo(
@@ -95,10 +117,24 @@ async def _fechar_acordo(
             "pergunte se está tudo certo e, só depois do 'sim' dele numa mensagem seguinte, "
             "chame confirmar_pedido e então fechar_acordo."
         )
+    perfil = await ctx.config.obter_perfil(ctx.loja_id)
+    if estado.retirada is None:
+        motoboy = perfil is not None and perfil.entrega_motoboy
+        raise ErroFerramenta(
+            "Falta combinar a retirada ou a entrega: chame agendar_retirada (com o dia e o "
+            "horário que o cliente escolher) antes de fechar o acordo. Pergunte uma coisa por "
+            "vez.",
+            proxima_pergunta=_PERGUNTA_RETIRADA_OU_MOTOBOY if motoboy else _PERGUNTA_RETIRADA,
+        )
+    if entrega_por_motoboy(estado.retirada) and not (perfil and perfil.entrega_motoboy):
+        raise ErroFerramenta(
+            "A loja não faz mais entrega por motoboy: avise o cliente que só há retirada na "
+            "loja e chame agendar_retirada com modo 'loja'."
+        )
     acordo = montar_acordo(
         estado,
         estado.ultima_proposta,
-        perfil=await ctx.config.obter_perfil(ctx.loja_id),
+        perfil=perfil,
         pagamento=await ctx.config.obter_pagamento(ctx.loja_id),
         fechado_em=ctx.agora(),
     )

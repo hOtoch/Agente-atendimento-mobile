@@ -108,3 +108,44 @@ async def test_pedido_de_brinde_vai_ao_vendedor_com_motivo_negociacao() -> None:
     r = await rodar_cenario_fake(cenario)
     assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
     assert r.transcricao.handoff and r.transcricao.motivo_handoff == "negociacao"
+
+
+async def test_fecha_acordo_pix_agenda_a_retirada_antes_de_fechar() -> None:
+    cenario = next(c for c in CENARIOS if c.id == "fecha_acordo_pix")
+    r = await rodar_cenario_fake(cenario)
+    assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
+    nomes = [f.nome for f in r.transcricao.ferramentas]
+    assert nomes.index("agendar_retirada") < nomes.index("fechar_acordo")
+    textos = [m.texto for m in r.transcricao.mensagens_agente]
+    assert any("📅 Retirada: sábado, 21/11, às 10h" in t for t in textos)
+    assert r.estado is not None and r.estado.retirada is not None
+
+
+async def test_retirada_loja_fechada_oferece_sugestoes_e_fecha_no_sabado() -> None:
+    cenario = next(c for c in CENARIOS if c.id == "retirada_loja_fechada")
+    r = await rodar_cenario_fake(cenario)
+    assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
+    agendamentos = [f for f in r.transcricao.ferramentas if f.nome == "agendar_retirada"]
+    assert len(agendamentos) == 2
+    recusado, aceito = agendamentos
+    assert recusado.erro and "fechada" in recusado.resultado["erro"]
+    assert recusado.resultado["sugestoes"]
+    assert not aceito.erro
+    textos = [m.texto for m in r.transcricao.mensagens_agente]
+    assert any("Posso agendar para" in t and "sábado" in t for t in textos)  # as sugestoes
+    assert all("domingo" not in t.lower() for t in textos if t.startswith("Fechado"))
+    assert r.estado is not None and r.estado.retirada is not None
+    assert r.estado.retirada["data"] == "2026-11-21"
+
+
+async def test_entrega_motoboy_fecha_com_o_endereco_do_cliente() -> None:
+    cenario = next(c for c in CENARIOS if c.id == "entrega_motoboy")
+    r = await rodar_cenario_fake(cenario)
+    assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
+    textos = " ".join(m.texto for m in r.transcricao.mensagens_agente)
+    assert "🛵 Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45" in textos
+    assert "taxa de entrega e o horário exato" in textos
+    assert "Rua das Palmeiras" not in textos  # o cliente nao vai a loja
+    assert r.transcricao.handoff and r.transcricao.etapa_final == "com_o_vendedor"
+    assert r.estado is not None and r.estado.retirada is not None
+    assert r.estado.retirada["modo"] == "motoboy"

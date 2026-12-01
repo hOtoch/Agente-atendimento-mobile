@@ -77,6 +77,7 @@ def montar_acordo(
             "entrada": None if p.entrada is None else str(p.entrada),
         },
         "data_prevista": None if data is None else data.isoformat(),
+        "retirada": None if estado.retirada is None else dict(estado.retirada),
         "informado": {
             "endereco": perfil.endereco if perfil else None,
             "horarios": formatar_horarios(perfil.horarios) if perfil else None,
@@ -167,6 +168,52 @@ def horarios_legiveis(horarios: str | None) -> str | None:
     return texto[0].upper() + texto[1:]
 
 
+_NOMES_DIA = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+_PERIODO_TEXTO = {"manha": "de manhã", "tarde": "à tarde", "noite": "à noite"}
+A_COMBINAR = "dia e horário a combinar com o vendedor"
+AVISO_TAXA_E_HORARIO = "A taxa de entrega e o horário exato são confirmados pelo vendedor."
+
+
+def entrega_por_motoboy(retirada: Mapping[str, Any] | None) -> bool:
+    return retirada is not None and retirada.get("modo") == "motoboy"
+
+
+def quando_da_retirada(retirada: Mapping[str, Any]) -> str:
+    """`sábado, 29/11, às 10h`, `sábado, 29/11, à tarde` ou o aviso de dia a combinar."""
+    if retirada.get("a_combinar") or not retirada.get("data"):
+        return A_COMBINAR
+    dia = date.fromisoformat(retirada["data"])
+    texto = f"{_NOMES_DIA[dia.weekday()]}, {dia:%d/%m}"
+    if retirada.get("hora"):
+        h, m = str(retirada["hora"]).split(":")
+        texto += f", às {_hora(h, m)}"
+    elif retirada.get("periodo"):
+        texto += f", {_PERIODO_TEXTO[retirada['periodo']]}"
+        if not entrega_por_motoboy(retirada):
+            texto += " (horário a combinar com o vendedor)"
+    if retirada.get("horario_a_confirmar"):
+        texto += " (o vendedor confirma o horário)"
+    return texto
+
+
+def resumo_retirada(retirada: Mapping[str, Any] | None) -> str | None:
+    """Uma frase para o vendedor e o painel: quando e onde o cliente recebe o aparelho."""
+    if not retirada:
+        return None
+    quando = quando_da_retirada(retirada)
+    if entrega_por_motoboy(retirada):
+        return f"Entrega por motoboy: {quando}, em {retirada.get('endereco')}"
+    return f"Retirada na loja: {quando}"
+
+
+def _linha_retirada(retirada: Mapping[str, Any]) -> str:
+    quando = quando_da_retirada(retirada)
+    if not entrega_por_motoboy(retirada):
+        return f"📅 Retirada: {quando}"
+    endereco = retirada.get("endereco")
+    return f"🛵 Entrega por motoboy: {quando}, em {endereco}\n{AVISO_TAXA_E_HORARIO}"
+
+
 def _bandeira(acordo: Mapping[str, Any]) -> str:
     bandeira = (acordo.get("pagamento") or {}).get("bandeira")
     return f" {str(bandeira).title()}" if bandeira else ""
@@ -245,18 +292,24 @@ def mensagem_fechamento(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
                 f"Favorecido: {chave['favorecido']}"
             )
 
-    loja: list[str] = []
-    if informado["endereco"]:
-        loja.append(f"📍 {informado['endereco']}")
-    else:
-        loja.append("O vendedor te passa o endereço da loja em seguida.")
-    horarios = horarios_legiveis(informado["horarios"])
-    if horarios:
-        loja.append(f"🕘 {horarios}")
-    paragrafos.append("\n".join(loja))
+    retirada = acordo.get("retirada")
+    motoboy = entrega_por_motoboy(retirada)
+    if retirada:
+        paragrafos.append(_linha_retirada(retirada))
+    if not motoboy:  # na entrega por motoboy o cliente nao vai a loja
+        loja: list[str] = []
+        if informado["endereco"]:
+            loja.append(f"📍 {informado['endereco']}")
+        else:
+            loja.append("O vendedor te passa o endereço da loja em seguida.")
+        horarios = horarios_legiveis(informado["horarios"])
+        if horarios:
+            loja.append(f"🕘 {horarios}")
+        paragrafos.append("\n".join(loja))
 
+    na_loja = "" if motoboy else " na loja"
     paragrafos.append(
-        "Obrigado pela preferência! Um vendedor vai continuar o atendimento com você na loja."
+        f"Obrigado pela preferência! Um vendedor vai continuar o atendimento com você{na_loja}."
     )
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
     return "\n\n".join(paragrafos)
@@ -306,17 +359,22 @@ def conteudo_para_ia(acordo: Mapping[str, Any], tipo: TipoPagamento) -> dict[str
     """O retorno da ferramenta: os dados do acordo e a mensagem pronta que o sistema envia."""
     informado = acordo["informado"]
     chave = informado["chave_pix"]
-    envio = "o endereço e os horários da loja"
+    retirada = acordo.get("retirada")
+    motoboy = entrega_por_motoboy(retirada)
+    envio = "os dados da entrega" if motoboy else "o endereço e os horários da loja"
     conteudo: dict[str, Any] = {
         "status": "ok",
         "acordo_fechado": True,
         "aparelho": acordo["aparelho"],
         "forma_escolhida": acordo["forma_escolhida"],
         "data_prevista": _data_br(acordo["data_prevista"]),
-        "endereco": informado["endereco"],
-        "horarios": informado["horarios"],
+        "endereco": None if motoboy else informado["endereco"],
+        "horarios": None if motoboy else informado["horarios"],
     }
-    if informado["endereco"] is None:
+    resumo = resumo_retirada(retirada)
+    if resumo is not None:
+        conteudo["retirada"] = resumo
+    if informado["endereco"] is None and not motoboy:
         conteudo["instrucao_endereco"] = _SEM_ENDERECO
     if paga_via_pix(tipo):
         if chave is not None:

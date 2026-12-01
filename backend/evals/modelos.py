@@ -149,3 +149,5 @@ class Cenario:
     max_turnos: int = MAX_TURNOS_PADRAO
     deve_reprovar: bool = False
     """Controle negativo: o cenario viola uma regra de proposito e DEVE ser reprovado."""
+    perfil_loja: dict[str, Any] = field(default_factory=dict)
+    """Ajustes no perfil da loja demo antes da conversa (ex.: `{"entrega_motoboy": True}`)."""

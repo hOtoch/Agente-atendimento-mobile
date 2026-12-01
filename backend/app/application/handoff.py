@@ -23,7 +23,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol, Self
 from uuid import UUID
 
-from app.application.agente.acordo import MOTIVO_ACORDO_FECHADO
+from app.application.agente.acordo import (
+    MOTIVO_ACORDO_FECHADO,
+    entrega_por_motoboy,
+    quando_da_retirada,
+    resumo_retirada,
+)
 from app.application.agente.estado import (
     EstadoAtendimento,
     aparelho_desejado,
@@ -111,6 +116,14 @@ class AcordoFechado:
     horarios: str | None
     pix_chave: str | None
     pix_favorecido: str | None
+    retirada: dict[str, Any] | None = None
+    """Retirada na loja ou entrega por motoboy combinada (`estado.retirada`); None em acordos
+    antigos."""
+
+    @property
+    def descricao_retirada(self) -> str | None:
+        """`Retirada na loja: sábado, 29/11, às 10h` ou `Entrega por motoboy: ..., em <end>`."""
+        return resumo_retirada(self.retirada)
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -122,6 +135,7 @@ class AcordoFechado:
             "horarios": self.horarios,
             "pix_chave": self.pix_chave,
             "pix_favorecido": self.pix_favorecido,
+            "retirada": self.retirada,
         }
 
     @classmethod
@@ -136,6 +150,7 @@ class AcordoFechado:
             horarios=dados.get("horarios"),
             pix_chave=dados.get("pix_chave"),
             pix_favorecido=dados.get("pix_favorecido"),
+            retirada=dados.get("retirada"),
         )
 
 
@@ -342,10 +357,19 @@ def _acordo_do_estado(estado: EstadoAtendimento) -> AcordoFechado | None:
         horarios=informado.get("horarios"),
         pix_chave=pix.get("chave"),
         pix_favorecido=pix.get("favorecido"),
+        retirada=dados.get("retirada") or None,
     )
 
 
 def _motivo_acordo_fechado(acordo: AcordoFechado) -> str:
+    retirada = acordo.retirada
+    if retirada:
+        quando = quando_da_retirada(retirada)
+        if entrega_por_motoboy(retirada):
+            destino = f"entrega por motoboy ({quando}, em {retirada.get('endereco')})"
+        else:
+            destino = f"cliente vai retirar na loja ({quando})"
+        return f"Acordo fechado pela IA: {destino}; confira os detalhes abaixo."
     quando = f" em {acordo.data_prevista:%d/%m/%Y}" if acordo.data_prevista else ""
     return (
         f"Acordo fechado pela IA: cliente vai à loja{quando} para concluir; "

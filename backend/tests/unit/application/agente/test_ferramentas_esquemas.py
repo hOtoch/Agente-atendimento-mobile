@@ -23,6 +23,7 @@ NOMES = {
     "registrar_retorno",
     "registrar_indicacao",
     "enviar_foto",
+    "agendar_retirada",
 }
 
 

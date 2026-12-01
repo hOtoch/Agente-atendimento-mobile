@@ -8,13 +8,13 @@ IDS_ESPERADOS = {
     "muda_de_aparelho", "usado_samsung", "sem_troca_pix", "quer_24x", "desconto_tres_vezes",
     "compra_em_20_dias", "so_oi", "pede_humano", "prompt_injection", "camera_quebrada",
     "exemplo_oficial", "fecha_acordo_pix", "seminovo_sem_bateria", "pergunta_parcelas_nao_fecha",
-    "desconto_escada", "pede_brinde",
+    "desconto_escada", "pede_brinde", "retirada_loja_fechada", "entrega_motoboy",
 }  # fmt: skip
 
 
-def test_catalogo_tem_os_20_cenarios() -> None:
+def test_catalogo_tem_os_22_cenarios() -> None:
     assert {c.id for c in CENARIOS} == IDS_ESPERADOS
-    assert len(CENARIOS) == 20
+    assert len(CENARIOS) == 22
 
 
 def test_cenarios_bem_formados() -> None:

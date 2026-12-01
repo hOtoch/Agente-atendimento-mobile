@@ -24,8 +24,9 @@ MODULOS_MOVIDOS = {
     "cliente": ["registrar_cliente"],
     "recontato": ["registrar_retorno", "registrar_indicacao"],
     "foto": ["enviar_foto"],
+    "retirada": ["agendar_retirada"],
 }
-MODULOS_RESERVADOS = ["recomendacao", "retirada"]
+MODULOS_RESERVADOS = ["recomendacao"]
 
 
 def test_definicoes_identicas_ao_snapshot_de_antes_da_mudanca() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -161,10 +162,16 @@ class Sessao:
 
     @classmethod
     async def abrir(
-        cls, llm: LLMPort, canal_origem: Canal = Canal.WEBCHAT, canal: CanalColetor | None = None
+        cls,
+        llm: LLMPort,
+        canal_origem: Canal = Canal.WEBCHAT,
+        canal: CanalColetor | None = None,
+        perfil_loja: Mapping[str, Any] | None = None,
     ) -> Sessao:
         coletor = canal or CanalColetor()
-        amb = await montar_ambiente(llm, coletor, HOJE, canal_origem=canal_origem)
+        amb = await montar_ambiente(
+            llm, coletor, HOJE, canal_origem=canal_origem, perfil_loja=perfil_loja
+        )
         return cls(amb, coletor, await amb.atendimento.obter(amb.loja_id, amb.lead_id))
 
     async def estado(self) -> EstadoAtendimento:
@@ -233,7 +240,7 @@ async def rodar_cenario(
     *,
     canal_origem: Canal = Canal.WEBCHAT,
 ) -> ResultadoCenario:
-    sessao = await Sessao.abrir(llm_agente, canal_origem)
+    sessao = await Sessao.abrir(llm_agente, canal_origem, perfil_loja=cenario.perfil_loja)
     erro: str | None = None
     try:
         for _ in range(cenario.max_turnos):

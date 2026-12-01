@@ -19,6 +19,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
     INTERESSE_16,
     USADO_EXEMPLO,
     Ambiente,
+    agendar,
     confirmar,
     criar_ambiente,
     item,
@@ -108,7 +109,7 @@ async def test_fechar_acordo_sem_chave_pix_nao_devolve_campo_vazio() -> None:
         ("registrar_compra", pix),
         ("calcular_proposta", {}),
     )
-    estado = await confirmar(amb, estado)
+    estado = await agendar(amb, await confirmar(amb, estado))
     r = await amb.rodar("fechar_acordo", {}, estado)
     assert not r.erro, r.conteudo
     assert _frases_com_campo_vazio(r.conteudo) == []
@@ -127,7 +128,7 @@ async def test_mensagem_ao_cliente_do_fechamento_sem_config_e_limpa() -> None:
         ("registrar_compra", pix),
         ("calcular_proposta", {}),
     )
-    estado = await confirmar(amb, estado)
+    estado = await agendar(amb, await confirmar(amb, estado))
     r = await amb.rodar("fechar_acordo", {}, estado)
     assert _frases_com_campo_vazio(r.conteudo["mensagem_ao_cliente"]) == []
 

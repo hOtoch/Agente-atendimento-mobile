@@ -19,6 +19,7 @@ from .apoio_ferramentas import (
     INTERESSE_16,
     USADO_EXEMPLO,
     Ambiente,
+    agendar,
     confirmar,
     criar_ambiente,
     item,
@@ -285,7 +286,7 @@ async def test_fechar_acordo_exige_pedido_confirmado() -> None:
     f = await amb.rodar("fechar_acordo", {}, r.estado)
     assert f.erro and f.estado.acordo is None
     assert "confirmar_pedido" in f.conteudo["erro"]
-    ok = await amb.rodar("fechar_acordo", {}, await confirmar(amb, r.estado))
+    ok = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, r.estado)))
     assert not ok.erro and ok.estado.acordo is not None
 
 
@@ -296,7 +297,9 @@ async def test_chamar_vendedor_acordo_fechado_exige_acordo() -> None:
     assert v.erro and not v.estado.handoff_solicitado
     outro = await amb.rodar("chamar_vendedor", {"motivo": "pediu uma pessoa"}, r.estado)
     assert not outro.erro and outro.estado.handoff_solicitado
-    fechado = await amb.rodar("fechar_acordo", {}, await confirmar(amb, r.estado))
+    fechado = await amb.rodar(
+        "fechar_acordo", {}, await agendar(amb, await confirmar(amb, r.estado))
+    )
     v2 = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, fechado.estado)
     assert not v2.erro and v2.estado.handoff_solicitado
 

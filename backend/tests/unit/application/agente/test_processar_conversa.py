@@ -392,8 +392,26 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
             RespostaRoteirizada(chamadas=[chamada("t4", "registrar_compra", COMPRA_HOJE_12X)]),
             RespostaRoteirizada(chamadas=[chamada("t5", "calcular_proposta")]),
             texto("Aqui está a proposta. Pré-avaliação, valor final confirmado na loja."),
-            # turno 2: o cliente aceita a ficha
+            # turno 2: o cliente aceita a ficha e a IA pergunta o dia e o horario da retirada
             RespostaRoteirizada(chamadas=[chamada("t6", "confirmar_pedido")]),
+            texto("Perfeito! Qual dia e horário fica bom para você retirar na loja?"),
+            # turno 3: o cliente escolhe; a IA agenda e fecha
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t6a",
+                        "agendar_retirada",
+                        {
+                            "modo": "loja",
+                            "data": "2026-11-21",
+                            "hora": "10:00",
+                            "periodo": None,
+                            "endereco_entrega": None,
+                            "sem_data": False,
+                        },
+                    )
+                ]
+            ),
             RespostaRoteirizada(chamadas=[chamada("t6b", "fechar_acordo")]),
             RespostaRoteirizada(
                 chamadas=[chamada("t7", "chamar_vendedor", {"motivo": "acordo_fechado"})]
@@ -409,13 +427,19 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
     assert not (await c.atendimento.obter(c.loja_id, c.lead_id)).handoff_solicitado
 
     await c.turno("fechado, pode ser assim!")
+    assert "retirar na loja" in c.canal.textos[1]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_confirmado and estado.acordo is None and not estado.handoff_solicitado
 
-    assert len(c.canal.textos) == 2
-    resposta = c.canal.textos[1]
+    await c.turno("sábado às 10h")
+
+    assert len(c.canal.textos) == 3
+    resposta = c.canal.textos[2]
     # o codigo manda a mensagem de fechamento pronta, nao o texto do modelo
     assert not resposta.startswith("Fechado! Te esperamos")
     assert "\n\n📍 Rua das Palmeiras, 123" in resposta
     assert "🕘 Segunda a sexta, das 9h às 18h" in resposta
+    assert "📅 Retirada: sábado, 21/11, às 10h" in resposta
     assert "preferência" in resposta
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.acordo is not None and estado.handoff_solicitado
@@ -424,8 +448,11 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
 
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
     assert resumo is not None
-    assert resumo.motivo.startswith("Acordo fechado pela IA: cliente vai à loja em 20/11/2026")
+    assert resumo.motivo.startswith(
+        "Acordo fechado pela IA: cliente vai retirar na loja (sábado, 21/11, às 10h)"
+    )
     assert resumo.acordo is not None
+    assert resumo.acordo.descricao_retirada == "Retirada na loja: sábado, 21/11, às 10h"
     assert resumo.acordo.forma == "Cartão de crédito em 12x Mastercard"
     assert resumo.acordo.endereco.startswith("Rua das Palmeiras, 123")  # type: ignore[union-attr]
     assert resumo.valor_proposta is not None  # exportacao ao ERP segue usando a ultima proposta

@@ -265,8 +265,10 @@ def _lembrete_acordo(
         )
     if pedido_confirmado:
         return (
-            "O cliente já confirmou o pedido (confirmar_pedido): chame fechar_acordo, depois "
-            "chamar_vendedor com motivo 'acordo_fechado'."
+            "O cliente já confirmou o pedido (confirmar_pedido): combine como ele recebe o "
+            "aparelho (retirada na loja ou, se a loja entrega, motoboy; dia e horário), uma "
+            "pergunta por mensagem, e registre com agendar_retirada. Só então chame "
+            "fechar_acordo, depois chamar_vendedor com motivo 'acordo_fechado'."
         )
     if confirmacao_mostrada:
         return (
