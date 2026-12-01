@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.application.canal import Canal, MensagemEntrada, TipoMensagem
 from app.application.entrada.vigia import AgendarVigia
 from app.infra import worker
@@ -34,7 +36,7 @@ async def test_fabricas_devolvem_ganchos_no_op_e_o_vigia_real() -> None:
     assert fotos.criar(factory, settings) is None
     assert isinstance(vigia.criar(factory, settings), AgendarVigia)
     assert callable(vigia.criar_job(factory, settings))
-    assert await rastro.criar_limpeza(factory, settings)() == 0
+    assert callable(rastro.criar_limpeza(factory, settings))
     assert callable(rastro.criar(factory, settings))
 
 
@@ -56,9 +58,17 @@ def _contar(n: int) -> Callable[[], Awaitable[int]]:
     return _
 
 
-async def test_limpar_rastros_cron_delega_e_e_no_op_por_padrao() -> None:
+async def test_limpar_rastros_cron_delega_e_monta_a_limpeza_do_rastro_por_padrao(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert await worker.limpar_rastros_cron({"limpar_rastros": _contar(3)}) == 3
-    assert await worker.limpar_rastros_cron({"factory": MagicMock()}) == 0
+    factory = MagicMock()
+    monkeypatch.setattr(
+        rastro, "criar_limpeza", lambda f, s: _contar(5) if f is factory else _contar(0)
+    )
+    ctx = {"factory": factory}
+    assert await worker.limpar_rastros_cron(ctx) == 5
+    assert "limpar_rastros" in ctx
 
 
 def test_worker_registra_o_job_e_o_cron_novos() -> None:

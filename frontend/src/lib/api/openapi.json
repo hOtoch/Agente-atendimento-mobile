@@ -281,6 +281,92 @@
         "title": "CelulaHorarioSchema",
         "type": "object"
       },
+      "ChamadaLLMRastroSchema": {
+        "properties": {
+          "cache_escrita": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Escrita"
+          },
+          "cache_leitura": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Leitura"
+          },
+          "custo_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "US$; nulo se o modelo nao tem preco.",
+            "title": "Custo Usd"
+          },
+          "entrada": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tokens de entrada.",
+            "title": "Entrada"
+          },
+          "latencia_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencia Ms"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          },
+          "saida": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tokens de saida.",
+            "title": "Saida"
+          }
+        },
+        "title": "ChamadaLLMRastroSchema",
+        "type": "object"
+      },
       "ChecklistSchema": {
         "properties": {
           "itens": {
@@ -1124,6 +1210,63 @@
           }
         ]
       },
+      "EventoRastroSchema": {
+        "properties": {
+          "payload": {
+            "title": "Payload"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo"
+        ],
+        "title": "EventoRastroSchema",
+        "type": "object"
+      },
+      "FerramentaRastroSchema": {
+        "properties": {
+          "entrada": {
+            "title": "Entrada"
+          },
+          "erro": {
+            "default": false,
+            "title": "Erro",
+            "type": "boolean"
+          },
+          "latencia_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencia Ms"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "saida": {
+            "description": "Truncada (`truncada=true`) acima do limite em KB.",
+            "title": "Saida"
+          },
+          "truncada": {
+            "default": false,
+            "title": "Truncada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nome"
+        ],
+        "title": "FerramentaRastroSchema",
+        "type": "object"
+      },
       "FerramentaSchema": {
         "properties": {
           "erros": {
@@ -1288,6 +1431,28 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandoffRastroSchema": {
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "solicitado": {
+            "default": false,
+            "title": "Solicitado",
+            "type": "boolean"
+          }
+        },
+        "title": "HandoffRastroSchema",
         "type": "object"
       },
       "HandoffsSchema": {
@@ -2271,6 +2436,26 @@
         "title": "MoverEtapaIn",
         "type": "object"
       },
+      "MudancaEstadoSchema": {
+        "properties": {
+          "antes": {
+            "title": "Antes"
+          },
+          "campo": {
+            "description": "Caminho do campo, ex.: `ficha.interesse.modelo`.",
+            "title": "Campo",
+            "type": "string"
+          },
+          "depois": {
+            "title": "Depois"
+          }
+        },
+        "required": [
+          "campo"
+        ],
+        "title": "MudancaEstadoSchema",
+        "type": "object"
+      },
       "PagamentoIn": {
         "properties": {
           "aceita_credito": {
@@ -2783,6 +2968,23 @@
           "oportunidade_valor"
         ],
         "title": "PrecoSchema",
+        "type": "object"
+      },
+      "RastroLeadSchema": {
+        "properties": {
+          "turnos": {
+            "description": "Do mais antigo ao mais recente.",
+            "items": {
+              "$ref": "#/components/schemas/TurnoRastroSchema"
+            },
+            "title": "Turnos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turnos"
+        ],
+        "title": "RastroLeadSchema",
         "type": "object"
       },
       "RecebidaSchema": {
@@ -3332,6 +3534,120 @@
           "senha_nova"
         ],
         "title": "TrocaSenhaEntrada",
+        "type": "object"
+      },
+      "TurnoRastroSchema": {
+        "properties": {
+          "chamadas_llm": {
+            "items": {
+              "$ref": "#/components/schemas/ChamadaLLMRastroSchema"
+            },
+            "title": "Chamadas Llm",
+            "type": "array"
+          },
+          "conversa_id": {
+            "format": "uuid",
+            "title": "Conversa Id",
+            "type": "string"
+          },
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "custo_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Soma das chamadas ao LLM com preco.",
+            "title": "Custo Usd"
+          },
+          "entradas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entradas",
+            "type": "array"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          },
+          "estado": {
+            "items": {
+              "$ref": "#/components/schemas/MudancaEstadoSchema"
+            },
+            "title": "Estado",
+            "type": "array"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoRastroSchema"
+            },
+            "title": "Eventos",
+            "type": "array"
+          },
+          "ferramentas": {
+            "items": {
+              "$ref": "#/components/schemas/FerramentaRastroSchema"
+            },
+            "title": "Ferramentas",
+            "type": "array"
+          },
+          "handoff": {
+            "$ref": "#/components/schemas/HandoffRastroSchema"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rodada": {
+            "title": "Rodada",
+            "type": "integer"
+          },
+          "saidas_enviadas": {
+            "default": 0,
+            "title": "Saidas Enviadas",
+            "type": "integer"
+          },
+          "texto_final": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Final"
+          }
+        },
+        "required": [
+          "id",
+          "conversa_id",
+          "rodada",
+          "criado_em",
+          "entradas",
+          "estado",
+          "ferramentas",
+          "chamadas_llm",
+          "handoff",
+          "eventos"
+        ],
+        "title": "TurnoRastroSchema",
         "type": "object"
       },
       "ValidationError": {
@@ -6037,6 +6353,103 @@
           }
         ],
         "summary": "Envia uma mensagem como vendedor (exige ter assumido a conversa)",
+        "tags": [
+          "painel"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/leads/{lead_id}/rastro": {
+      "get": {
+        "description": "Cada turno com entradas (sem numero de cartao), mudancas no estado, ferramentas, chamadas ao LLM, texto final, eventos e custo estimado. Do mais antigo ao mais recente; `limite` pega os mais recentes. O rastro vence apos `RASTRO_DIAS` dias.",
+        "operationId": "rastro_do_lead_lojas__loja_id__leads__lead_id__rastro_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RastroLeadSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Rastro dos turnos do agente neste lead",
         "tags": [
           "painel"
         ]

@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     """Servidor MCP do Mercado Phone (ERP dos lojistas). Nao e segredo."""
     mercadophone_api_key: str | None = None
     """Chave da API do Mercado Phone (vai na query `key`; e segredo). Vazia = sem integracao."""
+    rastro_dias: int = 30
+    """Retencao do rastro de turnos (`rastro_turno`); o cron `limpar_rastros` apaga o mais velho."""
+    rastro_saida_kb: int = 4
+    """Limite (KB) da entrada/saida de cada ferramenta no rastro; acima disso so fica uma previa."""
     sessao_ttl_horas: int = 168
     """Validade da sessao de login (renovada a cada uso) e do cookie."""
     cookie_secure: bool = False
