@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="32" height="32" fill="none">
+  <style>
+    .globo { stroke: oklch(0.40 0.09 220); }
+    .equador { stroke: oklch(0.65 0.14 65); }
+    @media (prefers-color-scheme: dark) {
+      .globo { stroke: oklch(0.82 0.08 220); }
+      .equador { stroke: oklch(0.76 0.16 62); }
+    }
+  </style>
+  <circle class="globo" cx="12" cy="12" r="9.5" stroke-width="2.4" />
+  <line class="equador" x1="1.5" y1="12" x2="22.5" y2="12" stroke-width="2.4" stroke-linecap="round" />
+</svg>
