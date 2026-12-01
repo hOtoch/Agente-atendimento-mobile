@@ -6,7 +6,8 @@ substitui o estoque quando a leitura inteira deu certo; qualquer falha mantem o 
 bom e grava o motivo em `ultimo_status`/`ultimo_relatorio` da conexao.
 
 Formato do relatorio (JSON gravado na conexao):
-- ok: `lidos`, `importados`, `outra_loja`, `descartados`, `por_motivo`, `duracao_s`;
+- ok: `lidos`, `importados`, `outra_loja`, `descartados`, `por_motivo`, `duracao_s` e, so quando
+  houver, `mesclados` (itens iguais somados) e `cores_desconhecidas` (cor -> linhas);
 - erro: `erro` (mensagem), `duracao_s` e, conforme o caso, `retentavel`, `codigo` e os contadores.
 """
 
@@ -20,6 +21,7 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.application.catalogo_estoque import normalizar_catalogo
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.config.portas import RepositorioConexaoErp, RepositorioEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
@@ -190,6 +192,8 @@ class SincronizarEstoqueErp:
         self, leitura: LeituraErp, inicio: float
     ) -> tuple[list[LinhaEstoqueLocal], dict[str, Any]]:
         linhas, duplicados = _sem_duplicados(leitura.linhas)
+        catalogo = normalizar_catalogo(linhas)
+        linhas = catalogo.linhas
         por_motivo: Counter[MotivoDescarte] = Counter(leitura.descartes)
         if duplicados:
             por_motivo[MotivoDescarte.SKU_DUPLICADO] += duplicados
@@ -200,6 +204,7 @@ class SincronizarEstoqueErp:
             "descartados": sum(por_motivo.values()),
             "por_motivo": {motivo.value: n for motivo, n in por_motivo.items()},
             "duracao_s": self._duracao(inicio),
+            **catalogo.para_relatorio(),
         }
         if leitura.lidos == 0:
             raise _LeituraRejeitada(

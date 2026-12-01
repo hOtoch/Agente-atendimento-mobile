@@ -34,7 +34,7 @@ CORPO: dict[str, Any] = {
 
 @pytest.fixture
 def mcp() -> McpFalso:
-    return McpFalso({4: [item(i) for i in range(1, 6)]}, lojas_da_chave=[4])
+    return McpFalso({4: [item(i, capacidade=f"{i}gb") for i in range(1, 6)]}, lojas_da_chave=[4])
 
 
 @pytest.fixture

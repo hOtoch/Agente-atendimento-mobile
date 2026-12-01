@@ -307,7 +307,10 @@ async def test_consultar_modelo_desconhecido_e_erro() -> None:
     r = await amb.rodar(
         "consultar_estoque", {"modelo": "Moto G", "capacidade": None, "cor": None}, VAZIO
     )
-    assert r.erro
+    # a loja nao trabalha com o modelo: nao e erro, diz que nao tem e traz equivalentes
+    assert not r.erro
+    assert r.conteudo["nao_tem"] is True
+    assert r.conteudo["equivalentes"]
     assert "iPhone" in json.dumps(r.conteudo, ensure_ascii=False)
 
 
@@ -423,7 +426,7 @@ async def test_capacidades_trazem_condicoes_e_unidades() -> None:
     por_cap = {x["capacidade"]: x["condicoes"] for x in r.conteudo["capacidades"]}
     assert por_cap["128GB"] == [
         {"condicao": "novo", "unidades": 3},
-        {"condicao": "seminovo", "unidades": 1},
+        {"condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
     ]
     assert por_cap["256GB"] == [
         {"condicao": "novo", "unidades": 4}
@@ -446,9 +449,9 @@ async def test_com_capacidade_sem_cor_lista_so_as_cores_dela() -> None:
 async def test_cores_mostram_a_condicao_e_as_unidades() -> None:
     _, r = await _consulta_16("128GB")
     assert r.conteudo["cores"] == [
-        {"cor": "Preto", "condicao": "novo", "unidades": 2},
-        {"cor": "Branco", "condicao": "novo", "unidades": 1},
-        {"cor": "Preto", "condicao": "seminovo", "unidades": 1},
+        {"cor": "Preto", "condicao": "novo", "unidades": 2, "ultimas_unidades": True},
+        {"cor": "Branco", "condicao": "novo", "unidades": 1, "ultimas_unidades": True},
+        {"cor": "Preto", "condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
     ]
 
 

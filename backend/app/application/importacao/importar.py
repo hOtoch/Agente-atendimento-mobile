@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import UUID
 
+from app.application.catalogo_estoque import normalizar_catalogo
 from app.application.config import validacao
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
@@ -145,9 +146,15 @@ class ImportarPlanilha:
             "linhas": len(entradas),
             "unidades": sum(e.quantidade for e in entradas),
         }
+        catalogo = None
+        if not erros:
+            # com a planilha valida: cor canonica e itens iguais somados antes de gravar
+            catalogo = normalizar_catalogo(validacao.montar_estoque(entradas))
+            resumo.update(catalogo.para_relatorio())
 
         async def gravar() -> None:
-            await self._casos.atualizar_estoque(loja_id, entradas)
+            assert catalogo is not None
+            await self._casos.estoque.substituir(loja_id, catalogo.linhas)
 
         return erros, resumo, gravar
 
