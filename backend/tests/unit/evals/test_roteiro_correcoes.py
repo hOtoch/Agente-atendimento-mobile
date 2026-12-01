@@ -418,13 +418,106 @@ def test_modelo_do_juiz_pode_vir_do_ambiente(monkeypatch: pytest.MonkeyPatch) ->
     assert roteiro._modelos(args) == ("claude-sonnet-5-5", "gpt-4o-mini", "gpt-4.1-mini")
 
 
-def test_sem_nada_configurado_o_juiz_usa_o_modelo_barato_do_provedor(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.infra.settings import get_settings
+def _settings_falso(monkeypatch: pytest.MonkeyPatch, **campos: str) -> None:
+    from types import SimpleNamespace
 
+    import app.infra.settings as settings_mod
+
+    base = {"llm_provider": "anthropic", "llm_model": "claude-sonnet-5-5"}
+    base |= {"llm_fallback_model": "claude-haiku-5-5"}
+    monkeypatch.setattr(settings_mod, "get_settings", lambda: SimpleNamespace(**(base | campos)))
     monkeypatch.delenv("ROTEIRO_MODELO_JUIZ", raising=False)
     monkeypatch.delenv("ROTEIRO_MODELO_CLIENTE", raising=False)
-    s = get_settings()
-    barato = s.llm_fallback_model or s.llm_model
-    assert roteiro._modelos(_args(modelo="claude-sonnet-5-5"))[2] == barato
+
+
+def test_sem_nada_configurado_o_juiz_do_provedor_openai_e_o_gpt_6_luna(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _settings_falso(monkeypatch, llm_provider="openai", llm_model="gpt-5.4-mini")
+    assert roteiro._modelos(_args())[2] == "gpt-6-luna"
+
+
+def test_sem_nada_configurado_o_juiz_dos_outros_provedores_e_o_llm_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _settings_falso(monkeypatch)
+    # nao e mais o modelo barato (o gpt-4o-mini se contradizia): e o modelo principal
+    assert roteiro._modelos(_args())[2] == "claude-sonnet-5-5"
+
+
+def test_cliente_simulado_continua_no_modelo_barato(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settings_falso(monkeypatch)
+    assert roteiro._modelos(_args())[1] == "claude-haiku-5-5"
+
+
+def test_modelo_do_juiz_do_ambiente_vale_mais_que_o_padrao(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settings_falso(monkeypatch, llm_provider="openai")
+    monkeypatch.setenv("ROTEIRO_MODELO_JUIZ", "gpt-4.1-mini")
+    assert roteiro._modelos(_args())[2] == "gpt-4.1-mini"
+    assert roteiro._modelos(_args(modelo_juiz="claude-haiku-5-5"))[2] == "claude-haiku-5-5"
+
+
+def test_o_juiz_padrao_tem_preco_cadastrado_para_a_estimativa() -> None:
+    from app.domain.precos import PRECOS
+
+    assert "gpt-6-luna" in PRECOS
+
+
+# --- rubricas que julgavam o texto pronto do sistema (3a rodada) ---------------------------------
+
+
+def _criterio(caso_id: str, criterio_id: str) -> str:
+    return next(c.descricao for c in caso_por_id(caso_id).rubrica if c.id == criterio_id).lower()
+
+
+def test_rubrica_do_preco_diz_o_que_conta_como_ponto_positivo() -> None:
+    d = _criterio("formal", "preco_ate_a_2a_mensagem")
+    assert "atributos" in d and "garantia" in d  # modelo, capacidade, cor, bateria, garantia
+    assert "texto pronto" in d or "texto_pronto" in d  # o texto do sistema vale
+
+
+def test_rubrica_do_reset_olha_a_1a_resposta_depois_do_reset_nao_a_confirmacao() -> None:
+    d = _criterio("reset_whatsapp", "comandos_pelo_canal")
+    assert "confirmação" in d and "primeira resposta" in d
+    assert "não" in d  # a confirmacao do comando nao precisa se apresentar
+
+
+def test_rubricas_comuns_continuam_exigindo_rapport_e_aprovacao_da_escolha() -> None:
+    ids = {c.id for c in RUBRICA_COMUM}
+    assert {"rapport", "aprovacao_da_escolha"} <= ids
+
+
+# --- juiz indisponivel nao reprova o caso, vira aviso -----------------------------------------
+
+
+def _resultado_com_juiz(erro: str | None, indisponivel: bool):  # type: ignore[no-untyped-def]
+    from evals.juiz import Veredito
+    from evals.roteiro_power.base import ResultadoCaso
+
+    caso = caso_por_id("pedido_humano")
+    exec_ = _r(caso, transcricao(cli("oi"), ag("oi")))
+    return ResultadoCaso(
+        caso, [exec_], [], Veredito((), UsoTokens.vazio(), erro=erro, indisponivel=indisponivel)
+    )
+
+
+def test_juiz_indisponivel_nao_reprova_o_caso() -> None:
+    r = _resultado_com_juiz("o juiz não devolveu JSON válido", True)
+    assert r.aprovado and r.como_esperado
+
+
+def test_erro_do_llm_do_juiz_continua_reprovando() -> None:
+    r = _resultado_com_juiz("falha do LLM do juiz: fora do ar", False)
+    assert not r.aprovado
+
+
+def test_relatorio_mostra_aviso_do_juiz_indisponivel() -> None:
+    from evals.roteiro_power.relatorio import montar_dados, montar_markdown
+
+    r = _resultado_com_juiz("o juiz não devolveu JSON válido", True)
+    dados = montar_dados([r], data="d", modo="real", modelo="m", modelo_cliente="c")
+    (linha,) = dados["cenarios"]
+    assert linha["aprovado"] is True and linha["juiz"]["indisponivel"] is True
+    assert dados["juiz_indisponivel"] == ["pedido_humano"]
+    md = montar_markdown(dados, [r])
+    assert "Avisos" in md and "pedido_humano" in md and "juiz indisponível" in md.lower()

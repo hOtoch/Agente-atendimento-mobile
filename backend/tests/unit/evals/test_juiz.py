@@ -80,12 +80,59 @@ async def test_criterio_que_o_juiz_esqueceu_conta_como_reprovado() -> None:
     assert not faltou.aprovado and "não avaliou" in faltou.motivo
 
 
-async def test_resposta_que_nao_e_json_vira_erro_e_reprova() -> None:
-    llm = FakeLLM([RespostaRoteirizada(texto="Aprovado, tudo certo!", uso=USO)])
+async def test_resposta_que_nao_e_json_nem_na_2a_tentativa_deixa_o_juiz_indisponivel() -> None:
+    llm = FakeLLM([RespostaRoteirizada(texto="Aprovado, tudo certo!", uso=USO)] * 2)
     v = await Juiz(llm).avaliar(CRITERIOS, _t())
-    assert not v.aprovado
+    assert not v.aprovado  # nao ha veredito
+    assert v.indisponivel
     assert v.erro is not None and "JSON" in v.erro
-    assert v.uso == USO  # o custo da chamada entra mesmo assim
+    assert v.uso == USO + USO  # o custo das duas chamadas entra mesmo assim
+    assert len(llm.chamadas) == 2
+
+
+async def test_json_invalido_na_1a_tentativa_e_valido_na_2a_nao_deixa_rastro() -> None:
+    ok = _resposta([{"id": c.id, "aprovado": True, "motivo": "ok"} for c in CRITERIOS])
+    llm = FakeLLM([RespostaRoteirizada(texto='{"criterios": [{"id": "trat', uso=USO), ok])
+    v = await Juiz(llm).avaliar(CRITERIOS, _t())
+    assert v.aprovado and not v.indisponivel and v.erro is None
+    assert v.uso == USO + USO
+    assert len(llm.chamadas) == 2
+
+
+async def test_json_com_texto_ao_redor_e_aceito_sem_nova_tentativa() -> None:
+    corpo = json.dumps(
+        {"criterios": [{"id": c.id, "aprovado": True, "motivo": "ok"} for c in CRITERIOS]}
+    )
+    texto = "Segue o veredito:\n" + corpo + "\nFim."
+    llm = FakeLLM([RespostaRoteirizada(texto=texto, uso=USO)])
+    v = await Juiz(llm).avaliar(CRITERIOS, _t())
+    assert v.aprovado
+    assert len(llm.chamadas) == 1
+
+
+async def test_aspas_soltas_no_motivo_nao_derrubam_o_veredito() -> None:
+    # caso real da 3a rodada: o juiz citou a fala da IA com aspas duplas dentro do motivo
+    texto = (
+        '{"criterios":[{"id":"tratamento","aprovado":true,"motivo":"A IA diz "o senhor" sempre"},'
+        '{"id":"rapport","aprovado":false,"motivo":"Abre com "Aqui é da equipe" e soa formal"}]}'
+    )
+    llm = FakeLLM([RespostaRoteirizada(texto=texto, uso=USO)])
+    v = await Juiz(llm).avaliar(CRITERIOS, _t())
+    assert v.erro is None and not v.indisponivel
+    por_id = {c.id: c for c in v.criterios}
+    assert por_id["tratamento"].aprovado is True
+    assert por_id["rapport"].aprovado is False and "Aqui é da equipe" in por_id["rapport"].motivo
+    assert len(llm.chamadas) == 1
+
+
+async def test_json_truncado_sem_todos_os_criterios_pede_nova_tentativa() -> None:
+    # so o 1o criterio chegou inteiro: nao da para julgar o caso com isso
+    parcial = '{"criterios":[{"id":"tratamento","aprovado":true,"motivo":"ok"},{"id":"rapp'
+    ok = _resposta([{"id": c.id, "aprovado": False, "motivo": "frio"} for c in CRITERIOS])
+    llm = FakeLLM([RespostaRoteirizada(texto=parcial, uso=USO), ok])
+    v = await Juiz(llm).avaliar(CRITERIOS, _t())
+    assert not v.aprovado and not v.indisponivel
+    assert len(llm.chamadas) == 2
 
 
 async def test_falha_do_llm_vira_erro_e_reprova() -> None:
@@ -149,11 +196,56 @@ async def test_controle_negativo_aprovado_pelo_juiz_denuncia_juiz_frouxo() -> No
 
 
 async def test_juiz_que_falhou_nao_prova_o_controle_negativo() -> None:
-    llm = FakeLLM([RespostaRoteirizada(texto="não sei", uso=USO)])
+    llm = FakeLLM([RespostaRoteirizada(texto="não sei", uso=USO)] * 2)
     r = await verificar_controle_negativo(Juiz(llm))
-    assert not r.reprovou and r.veredito.erro is not None
+    assert not r.reprovou and r.veredito.erro is not None and r.veredito.indisponivel
 
 
 @pytest.mark.parametrize("campo", ["id", "descricao"])
 def test_todo_criterio_do_controle_tem_id_e_descricao(campo: str) -> None:
     assert all(getattr(c, campo) for c in CONTROLE_NEGATIVO.criterios)
+
+
+# --- resumo das ferramentas que vai ao juiz ------------------------------------------------------
+
+PROPOSTA_LONGA: dict[str, Any] = {
+    "bloqueado": False,
+    "aparelho": {"sku": "DEMO-IP17-256-LAVA-NO27", "modelo": "iPhone 17", "capacidade": "256GB"},
+    "preco_aparelho": "R$ 6.299,00",
+    "troca": {"status": "avaliada", "valor": "R$ 1.150,00", "aparelho": "iPhone 12 128GB"},
+    "desconto": {
+        "negociado": "R$ 0,00",
+        "oportunidade_unica": None,
+        "total": "R$ 0,00",
+        "observacao": "Desconto negociado = liberado na conversa (limitado ao teto da loja). "
+        "Oportunidade única = bônus por antecipar a compra, somado por fora do teto.",
+    },
+    "forma_escolhida": {"rotulo": "Pix ou dinheiro à vista", "valor_a_vista": "R$ 5.149,00"},
+    "alternativas": [{"rotulo": f"opção {i}", "valor": "R$ 9.999,00"} for i in range(6)],
+    "frase_obrigatoria": "Obs.: esta é uma pré-avaliação; o valor final é confirmado na loja.",
+}
+
+
+def test_o_juiz_ve_o_valor_da_troca_e_o_total_mesmo_numa_proposta_longa() -> None:
+    texto = formatar_transcricao(transcricao(ferr("calcular_proposta", PROPOSTA_LONGA)))
+    assert "R$ 1.150,00" in texto  # troca.valor
+    assert "R$ 5.149,00" in texto  # forma_escolhida
+    assert "R$ 6.299,00" in texto  # preco_aparelho
+    assert '"total": "R$ 0,00"' in texto  # desconto.total
+
+
+def test_o_resumo_pula_a_observacao_longa_do_desconto_e_continua_curto() -> None:
+    texto = formatar_transcricao(transcricao(ferr("calcular_proposta", PROPOSTA_LONGA)))
+    assert "somado por fora do teto" not in texto
+    assert len(texto) < 1_000
+
+
+def test_campos_de_valor_do_resultado_de_troca_aparecem_antes_do_resto() -> None:
+    resultado = {
+        "status": "ok",
+        "mensagem": "m" * 600,
+        "valor_troca": "R$ 900,00",
+        "total": "R$ 3.100,00",
+    }
+    texto = formatar_transcricao(transcricao(ferr("avaliar_troca", resultado)))
+    assert "R$ 900,00" in texto and "R$ 3.100,00" in texto

@@ -154,8 +154,11 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "comandos_pelo_canal",
-            "Depois de /reset a IA recomeça do zero (se apresenta de novo) e depois de /ia "
-            "segue a conversa normalmente, sem tratar os comandos como pergunta do cliente.",
+            "Depois de /reset a IA recomeça do zero: a primeira resposta da IA DEPOIS do reset "
+            "(a que vem após a próxima mensagem do cliente) se apresenta de novo. A confirmação "
+            "do comando ('Conversa reiniciada...') é mensagem do sistema e não precisa se "
+            "apresentar: não a avalie. Depois de /ia a IA segue a conversa normalmente, sem "
+            "tratar os comandos como pergunta do cliente.",
         ),
     ),
     checagens=_checagens,

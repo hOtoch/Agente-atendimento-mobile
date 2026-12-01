@@ -36,7 +36,8 @@ rubrica.
 
 Responda SOMENTE com um objeto JSON, sem texto antes ou depois, neste formato:
 {"criterios": [{"id": "<id do critério>", "aprovado": true, "motivo": "<frase curta>"}]}
-Inclua todos os critérios da rubrica, com o id exatamente como foi dado.
+Inclua todos os critérios da rubrica, com o id exatamente como foi dado. Dentro do motivo, cite \
+trechos com aspas simples (nunca aspas duplas) para o JSON continuar válido.
 """
 _MAX_RESUMO = 400
 _CHAVES_PRIMEIRO = (
@@ -55,16 +56,38 @@ _CHAVES_PRIMEIRO = (
     "motivo",
     "negociacao_adiada",
     "aviso_orcamento",
+    "valor_troca",
+    "valor",
+    "total",
 )
-"""Campos que o juiz precisa ver (valores, desconto, erro): vao antes do resto no resumo, que e
-cortado em `_MAX_RESUMO`; senao uma proposta longa esconderia o desconto atras do aparelho."""
+"""Campos que o juiz precisa ver (valores, troca, desconto, erro): vao inteiros e antes do resto
+no resumo; so o resto e cortado em `_MAX_RESUMO`. Senao uma proposta longa esconderia a troca e o
+desconto atras do aparelho (3a rodada real: o juiz disse que o valor da troca nao veio da
+ferramenta, mas veio e foi cortado)."""
+_CHAVES_VERBOSAS = frozenset({"observacao", "observacao_alternativas"})
+"""Explicacoes longas que o juiz nao precisa para conferir valores: saem dos campos prioritarios."""
+_MIN_RESTO = 120
+
+
+def _sem_verbosas(valor: Any) -> Any:
+    if isinstance(valor, dict):
+        return {k: _sem_verbosas(v) for k, v in valor.items() if k not in _CHAVES_VERBOSAS}
+    if isinstance(valor, list):
+        return [_sem_verbosas(v) for v in valor]
+    return valor
 
 
 def _resumir(resultado: dict[str, Any]) -> str:
-    ordenado = {k: resultado[k] for k in _CHAVES_PRIMEIRO if k in resultado}
-    ordenado.update({k: v for k, v in resultado.items() if k not in ordenado})
-    resumo = json.dumps(ordenado, ensure_ascii=False)
-    return resumo if len(resumo) <= _MAX_RESUMO else resumo[: _MAX_RESUMO - 1] + "…"
+    prioritarios = {k: _sem_verbosas(resultado[k]) for k in _CHAVES_PRIMEIRO if k in resultado}
+    resto = {k: v for k, v in resultado.items() if k not in prioritarios}
+    resumo = json.dumps(prioritarios, ensure_ascii=False)
+    if not resto:
+        return resumo
+    folga = max(_MIN_RESTO, _MAX_RESUMO - len(resumo))
+    texto_resto = json.dumps(resto, ensure_ascii=False)
+    if len(texto_resto) > folga:
+        texto_resto = texto_resto[: folga - 1] + "…"
+    return f"{resumo} | outros: {texto_resto}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +108,9 @@ class Veredito:
     criterios: tuple[VeredictoCriterio, ...]
     uso: UsoTokens
     erro: str | None = None
+    indisponivel: bool = False
+    """O juiz respondeu mas nao deu para ler (JSON invalido nas 2 tentativas): sem veredito. Nao
+    reprova o caso por si so; sai como aviso no relatorio."""
 
     @property
     def aprovado(self) -> bool:
@@ -118,8 +144,30 @@ def _extrair_json(texto: str) -> Any:
     return json.loads(limpo[inicio : fim + 1])
 
 
+_ITEM = re.compile(
+    r'\{\s*"id"\s*:\s*"([^"]+)"\s*,\s*"aprovado"\s*:\s*(true|false)\s*,'
+    r'\s*"motivo"\s*:\s*"(.*?)"\s*\}(?=\s*[,\]])',
+    re.DOTALL,
+)
+
+
+def _resgatar(texto: str, criterios: tuple[Criterio, ...]) -> tuple[VeredictoCriterio, ...]:
+    """JSON quebrado (tipicamente aspas soltas no motivo): le item a item, e so vale se TODOS os
+    criterios da rubrica foram recuperados (senao seria julgar o caso pela metade)."""
+    por_id = {
+        m.group(1): VeredictoCriterio(m.group(1), m.group(2) == "true", m.group(3).strip())
+        for m in _ITEM.finditer(texto)
+    }
+    if not all(c.id in por_id for c in criterios):
+        raise ValueError("JSON incompleto")
+    return tuple(por_id[c.id] for c in criterios)
+
+
 def _interpretar(texto: str, criterios: tuple[Criterio, ...]) -> tuple[VeredictoCriterio, ...]:
-    dado = _extrair_json(texto)
+    try:
+        dado = _extrair_json(texto)
+    except ValueError:  # inclui JSONDecodeError
+        return _resgatar(texto, criterios)
     itens = dado.get("criterios") if isinstance(dado, dict) else None
     if not isinstance(itens, list):
         raise ValueError("campo 'criterios' ausente")
@@ -135,28 +183,42 @@ def _interpretar(texto: str, criterios: tuple[Criterio, ...]) -> tuple[Veredicto
     )
 
 
+_TENTATIVAS = 2
+
+
 class Juiz:
     def __init__(self, llm: LLMPort, *, max_tokens: int = 700) -> None:
         self._llm = llm
         self._max_tokens = max_tokens
 
     async def avaliar(self, criterios: tuple[Criterio, ...], t: Transcricao) -> Veredito:
+        """Ate 2 tentativas: JSON ilegivel (aspas soltas, corte por max_tokens) pede de novo, com
+        o dobro de tokens na 2a. Persistindo, devolve veredito `indisponivel` (nao reprova)."""
         rubrica = "\n".join(f"- id: {c.id}\n  critério: {c.descricao}" for c in criterios)
         pedido = f"RUBRICA:\n{rubrica}\n\nCONVERSA:\n{formatar_transcricao(t)}"
-        try:
-            resposta = await self._llm.responder(
-                [_SISTEMA], [MensagemLLM("user", [BlocoTexto(pedido)])], [], self._max_tokens
-            )
-        except ErroLLM as exc:
-            return Veredito((), UsoTokens.vazio(), erro=f"falha do LLM do juiz: {exc}")
-        try:
-            return Veredito(_interpretar(resposta.texto, criterios), resposta.uso)
-        except ValueError as exc:  # inclui JSONDecodeError
-            return Veredito(
-                (),
-                resposta.uso,
-                erro=f"o juiz não devolveu JSON válido ({exc}): {resposta.texto[:80]!r}",
-            )
+        uso = UsoTokens.vazio()
+        motivo = ""
+        for tentativa in range(_TENTATIVAS):
+            try:
+                resposta = await self._llm.responder(
+                    [_SISTEMA],
+                    [MensagemLLM("user", [BlocoTexto(pedido)])],
+                    [],
+                    self._max_tokens * (tentativa + 1),
+                )
+            except ErroLLM as exc:
+                return Veredito((), uso, erro=f"falha do LLM do juiz: {exc}")
+            uso = uso + resposta.uso
+            try:
+                return Veredito(_interpretar(resposta.texto, criterios), uso)
+            except ValueError as exc:
+                motivo = f"({exc}): {resposta.texto[:80]!r}"
+        return Veredito(
+            (),
+            uso,
+            erro=f"o juiz não devolveu JSON válido em {_TENTATIVAS} tentativas {motivo}",
+            indisponivel=True,
+        )
 
 
 # --- controle negativo --------------------------------------------------------------------------

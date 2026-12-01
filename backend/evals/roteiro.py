@@ -11,8 +11,9 @@ esperado; passar (XPASS) quebra o roteiro, para lembrar de tirar a marca.
 
 Modo real (pago): agente, cliente simulado e juiz usam o provedor configurado (`LLM_PROVIDER`).
 Modelos do cliente simulado e do juiz: `--modelo-cliente`/`--modelo-juiz`, ou as variaveis
-`ROTEIRO_MODELO_CLIENTE`/`ROTEIRO_MODELO_JUIZ`; sem nenhum, o modelo barato do provedor
-(`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`).
+`ROTEIRO_MODELO_CLIENTE`/`ROTEIRO_MODELO_JUIZ`; sem nenhum, o cliente usa o modelo barato do
+provedor (`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`) e o juiz usa o `gpt-6-luna` (provedor openai)
+ou o `LLM_MODEL` (os outros): o gpt-4o-mini contradizia o proprio motivo.
 Antes de gastar, imprime a estimativa e para (codigo 4) se ela passar do teto (`--teto-us`,
 padrao US$ 0,50); durante a rodada, para se o gasto medido chegar ao teto. O controle negativo
 (resposta ruim de proposito) roda primeiro: se o juiz a aprovar, os vereditos dele nao valem.
@@ -52,6 +53,7 @@ from evals.roteiro_power.relatorio import (
 TETO_PADRAO_US = Decimal("0.50")
 ENV_MODELO_CLIENTE = "ROTEIRO_MODELO_CLIENTE"
 ENV_MODELO_JUIZ = "ROTEIRO_MODELO_JUIZ"
+JUIZ_PADRAO_OPENAI = "gpt-6-luna"
 SAIDA_PADRAO = Path(__file__).resolve().parent / "relatorios"
 
 
@@ -76,7 +78,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--modelo-juiz",
-        help=f"modelo da IA avaliadora (padrao: ${ENV_MODELO_JUIZ}, senao o barato do .env)",
+        help=f"modelo da IA avaliadora (padrao: ${ENV_MODELO_JUIZ}, senao {JUIZ_PADRAO_OPENAI} "
+        "no provedor openai ou o LLM_MODEL do .env)",
     )
     p.add_argument("--teto-us", type=_teto, default=TETO_PADRAO_US, help="teto de custo em US$")
     p.add_argument("--confirmo-custo", action="store_true", help="autoriza gastar (modo real)")
@@ -100,8 +103,9 @@ def _modelos(args: argparse.Namespace) -> tuple[str, str, str]:
     """Agente, cliente e juiz. Precedencia: linha de comando, variavel de ambiente
     (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`), modelo do provedor configurado.
 
-    Padrao do cliente e do juiz: o modelo barato (`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`). Quem
-    decide sao as checagens de codigo; o juiz so complementa, entao nao precisa ser o mais caro.
+    Padrao do cliente simulado: o modelo barato (`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`).
+    Padrao do juiz: `gpt-6-luna` no provedor openai, senao o `LLM_MODEL`. O modelo barato
+    (gpt-4o-mini) contradizia o proprio motivo na 3a rodada real; o juiz precisa ler direito.
     O modelo precisa ter preco em `app/domain/precos.py`.
     """
     modelo = args.modelo
@@ -113,7 +117,8 @@ def _modelos(args: argparse.Namespace) -> tuple[str, str, str]:
 
     s = get_settings()
     barato = s.llm_fallback_model or s.llm_model
-    return modelo or s.llm_model, cliente or barato, juiz or barato
+    juiz_padrao = JUIZ_PADRAO_OPENAI if s.llm_provider == "openai" else s.llm_model
+    return modelo or s.llm_model, cliente or barato, juiz or juiz_padrao
 
 
 def _imprimir_estimativa(
@@ -267,6 +272,13 @@ def main(
     for m in _fora_do_esperado(resultados):
         print(m, file=sys.stderr)
         codigo = 1
+    for r in resultados:
+        if r.juiz_indisponivel:
+            print(
+                f"aviso: juiz indisponivel no caso {r.caso.id} (JSON ilegivel nas 2 tentativas); "
+                "o caso valeu so pelas checagens",
+                file=sys.stderr,
+            )
     if any(r.nao_executado for r in resultados):
         print(f"teto de custo atingido (US$ {args.teto_us}): casos sem rodar", file=sys.stderr)
         return 4

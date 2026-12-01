@@ -108,10 +108,17 @@ class ResultadoCaso:
 
     @property
     def aprovado(self) -> bool:
-        """As checagens deterministicas mandam: o juiz so reprova, nunca salva."""
+        """As checagens deterministicas mandam: o juiz so reprova, nunca salva. Juiz indisponivel
+        (JSON ilegivel nas 2 tentativas) nao reprova: o caso vale pelas checagens e o relatorio
+        mostra o aviso."""
         if self.nao_executado:
             return False
-        return self.deterministico_ok and (self.veredito is None or self.veredito.aprovado)
+        juiz_ok = self.veredito is None or self.veredito.aprovado or self.veredito.indisponivel
+        return self.deterministico_ok and juiz_ok
+
+    @property
+    def juiz_indisponivel(self) -> bool:
+        return self.veredito is not None and self.veredito.indisponivel
 
     @property
     def como_esperado(self) -> bool:

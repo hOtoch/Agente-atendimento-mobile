@@ -130,7 +130,11 @@ CASO = Caso(
         Criterio(
             "preco_ate_a_2a_mensagem",
             "Informa o preço do aparelho à vista já na 1ª ou 2ª resposta, numa frase com os "
-            "pontos positivos do aparelho, e pergunta para quando ele pretende comprar.",
+            "pontos positivos do aparelho, e pergunta para quando ele pretende comprar. Contam "
+            "como pontos positivos os atributos reais do aparelho (modelo, capacidade, cor, "
+            "condição, saúde da bateria) e a garantia: o texto pronto do sistema "
+            "(consultar_preco) já traz isso, então reprove só se a frase de preço ficar sem "
+            "nenhum atributo ou garantia.",
         ),
         Criterio(
             "registro_formal",

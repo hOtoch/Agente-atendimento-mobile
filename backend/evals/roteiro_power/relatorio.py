@@ -103,6 +103,7 @@ def _linha(r: ResultadoCaso) -> dict[str, Any]:
         else {
             "aprovado": veredito.aprovado,
             "erro": veredito.erro,
+            "indisponivel": veredito.indisponivel,
             "criterios": [
                 {"id": k.id, "aprovado": k.aprovado, "motivo": k.motivo} for k in veredito.criterios
             ],
@@ -150,6 +151,7 @@ def montar_dados(
         "aprovados": aprovados,
         "taxa_aprovacao": round(aprovados / len(executados), 4) if executados else None,
         "fora_do_esperado": [r.caso.id for r in resultados if not r.como_esperado],
+        "juiz_indisponivel": [r.caso.id for r in executados if r.juiz_indisponivel],
         "nao_executados": [
             {"id": r.caso.id, "motivo": r.nao_executado} for r in resultados if r.nao_executado
         ],
@@ -243,6 +245,17 @@ def montar_markdown(dados: dict[str, Any], resultados: Sequence[ResultadoCaso]) 
         )
     teto = "" if custo["teto_usd"] is None else f" (teto US$ {custo['teto_usd']})"
     out += ["", f"**Total da rodada:** {_custo_md(custo['total_rodada_usd'])}{teto}", ""]
+
+    sem_juiz = dados["juiz_indisponivel"]
+    if sem_juiz:
+        out += ["## Avisos", ""]
+        out += [
+            f"- `{r.caso.id}`: juiz indisponível (sem veredito; o caso vale só pelas checagens): "
+            f"{r.veredito.erro if r.veredito else ''}"
+            for r in resultados
+            if r.caso.id in sem_juiz
+        ]
+        out.append("")
 
     falhos = [r for r in resultados if not r.como_esperado and not r.nao_executado]
     if falhos:
