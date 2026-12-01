@@ -153,7 +153,7 @@ def test_hoje_resolve_pelo_dia_da_semana() -> None:
 
 def test_horario_geral_lista_os_dias() -> None:
     resposta = _faq(T.HORARIO_DIA, _perfil(horarios={"seg": "9h-18h", "sab": "9h-13h"}))
-    assert resposta == "Nosso horário: seg: 9h-18h; sab: 9h-13h."
+    assert resposta == "Nosso horário: seg: 9h-18h, sab: 9h-13h."
 
 
 def test_endereco_e_garantia() -> None:

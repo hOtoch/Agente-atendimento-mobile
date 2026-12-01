@@ -151,6 +151,66 @@ def usa_emoji(texto: str) -> bool:
     return _EMOJI.search(texto) is not None
 
 
+# --- vocativo: como o cliente chama a IA ------------------------------------------------------
+
+_VOCATIVOS: dict[str, str] = {
+    "irmao": "irmão",
+    "irmaozinho": "irmão",
+    "irmaozao": "irmão",
+    "irma": "irmã",
+    "mano": "mano",
+    "mana": "mana",
+    "parceiro": "parceiro",
+    "parceira": "parceira",
+    "parca": "parça",
+    "brother": "brother",
+    "bro": "bro",
+    "amigo": "amigo",
+    "amiga": "amiga",
+    "chefe": "chefe",
+    "patrao": "patrão",
+    "patroa": "patroa",
+}
+_PALAVRA_VOCATIVO = "|".join(sorted(_VOCATIVOS, key=len, reverse=True))
+_SAUDACAO_ANTES = (
+    r"(?:salve|fala|oi|ola|opa|eai|e ai|eae|bom dia|boa tarde|boa noite|valeu|vlw|fechou|"
+    r"beleza|blz|tmj|obrigad[oa]|show)"
+)
+_APOS_SAUDACAO = re.compile(
+    rf"\b{_SAUDACAO_ANTES}[\s,!]+(?:(?:meu|minha)\s+)?(?P<v>{_PALAVRA_VOCATIVO})\b"
+)
+_NO_FIM_DA_FRASE = re.compile(
+    rf"(?P<antes>(?:\w+\s+){{0,2}})(?P<v>{_PALAVRA_VOCATIVO})(?=\s*(?:[,.!?]|kk|rs|$))"
+)
+_ANTES_DE_PESSOA = frozenset(
+    {"pro", "pra", "para", "do", "da", "de", "o", "a", "com", "seu", "sua", "um", "uma"}
+)
+"""Palavra antes que faz do nome uma pessoa citada ("pro meu irmao"), nao um vocativo."""
+
+
+def _e_pessoa_citada(antes: list[str]) -> bool:
+    """`antes`: as palavras antes do nome. "meu/minha" olha a palavra anterior a ele."""
+    if antes and antes[-1] in ("meu", "minha"):
+        antes = antes[:-1]
+    return bool(antes) and antes[-1] in _ANTES_DE_PESSOA
+
+
+def vocativo(texto: str) -> str | None:
+    """Como o cliente chama a IA ("salve irmaozinho", "no maximo irmao"): a forma a espelhar.
+
+    Conta logo depois de uma saudacao ("fala irmao", "valeu meu patrao") ou no fim de uma frase
+    sem preposicao/artigo antes ("uns 3 mil no maximo irmao"); "pro meu irmao" e uma pessoa.
+    """
+    normal = _normalizar(texto)
+    achado = _APOS_SAUDACAO.search(normal)
+    if achado is not None:
+        return _VOCATIVOS[achado.group("v")]
+    for m in _NO_FIM_DA_FRASE.finditer(normal):
+        if not _e_pessoa_citada(m.group("antes").split()):
+            return _VOCATIVOS[m.group("v")]
+    return None
+
+
 # --- linha da mensagem de estado ---------------------------------------------------------------
 
 _BASE_REGISTRO: dict[Registro, str] = {
@@ -166,7 +226,9 @@ _BASE_REGISTRO: dict[Registro, str] = {
 }
 
 
-def linha_de_registro(registro: Registro, *, tratamento: str | None, usa_emoji: bool) -> str:
+def linha_de_registro(
+    registro: Registro, *, tratamento: str | None, usa_emoji: bool, vocativo: str | None = None
+) -> str:
     """Instrucao curta e concreta do turno sobre como falar com este cliente."""
     if registro is Registro.FORMAL:
         if tratamento:
@@ -184,6 +246,11 @@ def linha_de_registro(registro: Registro, *, tratamento: str | None, usa_emoji: 
         base = _BASE_REGISTRO[registro]
         if tratamento:
             base += f" Trate o cliente por '{tratamento}' em todas as respostas."
+        elif vocativo:
+            base += (
+                f" Ele te chama de '{vocativo}': chame-o assim também (ex.: 'Fechou, {vocativo}!'),"
+                " no máximo uma vez por mensagem."
+            )
     libera = usa_emoji and registro is not Registro.FORMAL
     emoji = (
         "O cliente usa emoji: um emoji pontual por mensagem, no máximo, quando combinar."

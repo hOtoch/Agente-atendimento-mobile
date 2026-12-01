@@ -265,7 +265,7 @@ def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None)
     if not horarios:
         return None
     if pergunta.dia is None:
-        return "Nosso horário: " + "; ".join(f"{k}: {v}" for k, v in horarios.items()) + "."
+        return "Nosso horário: " + ", ".join(f"{k}: {v}" for k, v in horarios.items()) + "."
     achado = _dia_da_semana(pergunta.dia, hoje)
     if achado is None:
         return None

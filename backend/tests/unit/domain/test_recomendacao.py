@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.recomendacao import (
-    UPSELL_MAX_PCT,
+    ACIMA_DO_ORCAMENTO_MAX_PCT,
     Uso,
     candidato_de_upgrade,
     formatar_orcamento,
@@ -128,15 +128,30 @@ def test_usos_de(texto: str | None, esperado: set[Uso]) -> None:
     assert usos_de(texto) == esperado
 
 
-# --- principal ---------------------------------------------------------------------------------
+# --- principal: o mais proximo do orcamento -----------------------------------------------------
 
 
-def test_fotos_recomenda_o_modelo_mais_novo_dentro_do_teto_e_com_128gb() -> None:
+def test_principal_e_o_que_mais_se_aproxima_do_orcamento() -> None:
     r = recomendar(ESTOQUE, _din(2500), "fotos")
     assert r is not None
-    assert r.principal.sku == "IP13-128-AZUL"  # o 14 passa do teto; entre os 13 o mais barato
+    assert r.principal.sku == "IP13-128-PRETO"  # R$ 2.499: o mais perto de R$ 2.500
     assert not r.acima_do_orcamento
     assert r.motivo and "128GB" in r.motivo
+
+
+def test_presente_nao_desce_para_um_novo_bem_abaixo_do_orcamento() -> None:
+    """Teste manual (2026-12-01): com R$ 3 mil para presente, a IA indicou um Xiaomi de R$ 1.900."""
+    itens = [
+        _i("XI", "Redmi 15C", 256, 1900, marca="Xiaomi"),
+        _i("IP12", "iPhone 12", 128, 2399, SEMI),
+        _i("IP13", "iPhone 13", 128, 2899, SEMI),
+        _i("IP14", "iPhone 14", 128, 3299, SEMI),
+    ]
+    r = recomendar(itens, _din(3000), "presente para a minha namorada")
+    assert r is not None
+    assert r.principal.sku == "IP13"
+    assert r.acima is not None and r.acima.item.sku == "IP14"
+    assert r.abaixo is not None and r.abaixo.item.sku == "IP12"
 
 
 def test_fotos_ignora_capacidade_abaixo_de_128gb() -> None:
@@ -152,44 +167,25 @@ def test_fotos_so_com_menos_de_128gb_nao_deixa_o_cliente_sem_opcao() -> None:
     assert r is not None and r.principal.sku == "IP13-64"
 
 
-def test_presente_prefere_novo_quando_couber() -> None:
+def test_empate_de_preco_prefere_o_modelo_mais_novo_e_depois_o_novo() -> None:
     itens = [
-        _i("IP12-NOVO", "iPhone 12", 128, 2300),
-        _i("IP13-SEMI", "iPhone 13", 128, 2200, SEMI),
+        _i("IP13-NOVO", "iPhone 13", 128, 2999),
+        _i("IP14-SEMI", "iPhone 14", 128, 2999, SEMI),
+        _i("IP14-NOVO", "iPhone 14", 128, 2999),
     ]
-    r = recomendar(itens, _din(2500), "presente para a minha filha")
-    assert r is not None and r.principal.sku == "IP12-NOVO"
+    r = recomendar(itens, _din(3000), None)
+    assert r is not None and r.principal.sku == "IP14-NOVO"
 
 
-def test_presente_sem_novo_dentro_do_teto_fica_com_o_seminovo() -> None:
-    r = recomendar(ESTOQUE, _din(2500), "presente")
-    assert r is not None and r.principal.condicao is SEMI
-
-
-def test_sem_uso_recomenda_o_mais_novo_dentro_do_teto() -> None:
-    r = recomendar(ESTOQUE, _din(3000), None)
-    assert r is not None and r.principal.sku == "IP14-128"
-
-
-def test_dentro_do_mesmo_modelo_prefere_novo_e_depois_o_mais_barato() -> None:
-    itens = [
-        _i("IP15-SEMI", "iPhone 15", 128, 3900, SEMI),
-        _i("IP15-NOVO", "iPhone 15", 128, 4199),
-        _i("IP15-NOVO-256", "iPhone 15", 256, 4699),
-    ]
-    r = recomendar(itens, _din(5000), None)
-    assert r is not None and r.principal.sku == "IP15-NOVO"
-
-
-def test_condicao_pedida_filtra_o_principal_e_o_upsell() -> None:
-    itens = [*ESTOQUE, _i("IP13-NOVO", "iPhone 13", 128, 3100)]
-    r = recomendar(itens, _din(3200), "fotos", Condicao.SEMINOVO)
+def test_condicao_pedida_filtra_as_tres_opcoes() -> None:
+    itens = [*ESTOQUE, _i("IP13-NOVO", "iPhone 13", 128, 2450)]
+    r = recomendar(itens, _din(2500), "fotos", Condicao.SEMINOVO)
     assert r is not None
-    assert r.principal.condicao is SEMI
-    assert r.upsell is None or r.upsell.item.condicao is SEMI
+    opcoes = [r.principal] + [a.item for a in (r.acima, r.abaixo) if a is not None]
+    assert all(i.condicao is SEMI for i in opcoes)
 
 
-def test_orcamento_vale_no_limite_exato_e_nunca_e_estourado() -> None:
+def test_orcamento_vale_no_limite_exato_e_o_principal_nunca_o_estoura() -> None:
     r = recomendar(ESTOQUE, _din(2399), None)
     assert r is not None and r.principal.sku == "IP13-128-AZUL"  # 2399 cabe em 2399
     r = recomendar(ESTOQUE, _din("2398.99"), None)
@@ -213,116 +209,112 @@ def test_nada_dentro_do_orcamento_devolve_o_mais_barato_acima_com_aviso() -> Non
     assert r is not None
     assert r.acima_do_orcamento
     assert r.principal.sku == "IP15-128"
-    assert r.upsell is None  # ja esta acima do teto: sem degrau acima
+    assert r.acima is None and r.abaixo is None
 
 
-def test_marca_sem_ordem_de_lancamento_usa_o_maior_preco_dentro_do_teto() -> None:
-    itens = [
-        _i("S-A", "Galaxy A15", 128, 1200, marca="Samsung"),
-        _i("S-B", "Galaxy A35", 128, 1800, marca="Samsung"),
-        _i("S-C", "Galaxy S24", 256, 4500, marca="Samsung"),
-    ]
+# --- as duas alternativas: um pouco acima e um pouco abaixo -----------------------------------
+
+
+def test_acima_e_abaixo_sao_os_vizinhos_de_preco_sem_repetir_o_aparelho() -> None:
+    r = recomendar(ESTOQUE, _din(2500), "fotos")
+    assert r is not None and r.acima is not None and r.abaixo is not None
+    assert r.acima.item.sku == "IP13-256"  # R$ 2.799: a proxima opcao mais cara
+    # o 13 128GB azul (R$ 2.399) e o mesmo aparelho do principal em outra cor: nao conta
+    assert r.abaixo.item.sku == "IP12-128"
+    assert r.acima.motivo.strip() and r.abaixo.motivo.strip()
+
+
+@pytest.mark.parametrize(("preco_acima", "tem"), [("2300.00", True), ("2300.01", False)])
+def test_acima_vai_ate_15_por_cento_alem_do_orcamento(preco_acima: str, tem: bool) -> None:
+    itens = [_i("BASE", "iPhone 13", 128, 2000), _i("TOPO", "iPhone 13", 256, preco_acima)]
     r = recomendar(itens, _din(2000), None)
-    assert r is not None and r.principal.sku == "S-B"
+    assert r is not None and r.principal.sku == "BASE"
+    assert (r.acima is not None) is tem
 
 
-# --- upsell ------------------------------------------------------------------------------------
+def test_acima_pode_ser_outra_marca_ou_modelo() -> None:
+    itens = [
+        _i("BASE", "iPhone 13", 128, 2400),
+        _i("GAL", "Galaxy S23", 256, 2600, marca="Samsung"),
+    ]
+    r = recomendar(itens, _din(2500), None)
+    assert r is not None and r.acima is not None and r.acima.item.sku == "GAL"
+
+
+def test_sem_vizinhos_fica_so_o_principal() -> None:
+    r = recomendar([_i("SO", "iPhone 13", 128, 2400)], _din(2500), None)
+    assert r is not None and r.acima is None and r.abaixo is None
+
+
+def test_motivo_do_acima_na_proxima_capacidade_fala_do_espaco_ligado_ao_uso() -> None:
+    itens = [_i("BASE", "iPhone 13", 128, 2399), _i("CAP", "iPhone 13", 256, 2799)]
+    r = recomendar(itens, _din(2500), "fotos")
+    assert r is not None and r.acima is not None
+    assert "256GB" in r.acima.motivo and "dobro" in r.acima.motivo and "foto" in r.acima.motivo
+
+
+# --- degrau acima (candidato_de_upgrade, depois da ficha) --------------------------------------
+
+BASE_13 = _i("BASE", "iPhone 13", 128, 2399)
 
 
 def test_upsell_e_a_proxima_capacidade_com_o_motivo_ligado_ao_uso() -> None:
-    r = recomendar(ESTOQUE, _din(2500), "fotos")
-    assert r is not None and r.upsell is not None
-    assert r.upsell.item.sku == "IP13-256"  # 2799 e 16,7% acima de 2399
-    assert r.upsell.tipo == "capacidade"
-    assert "256GB" in r.upsell.motivo and "dobro" in r.upsell.motivo and "foto" in r.upsell.motivo
-
-
-def test_upsell_pode_passar_do_orcamento_mas_nao_de_25_por_cento_do_principal() -> None:
-    r = recomendar(ESTOQUE, _din(2500), "fotos")
-    assert r is not None and r.upsell is not None
-    assert r.upsell.item.preco_pix > _din(2500)  # o upsell e a unica excecao ao teto
-    assert r.upsell.item.preco_pix <= r.principal.preco_pix * (1 + UPSELL_MAX_PCT)
+    c = candidato_de_upgrade(ESTOQUE, ESTOQUE[1], "fotos", None)
+    assert c is not None
+    assert c.item.sku == "IP13-256"  # 2799 e 16,7% acima de 2399
+    assert c.tipo == "capacidade"
+    assert "256GB" in c.motivo and "dobro" in c.motivo and "foto" in c.motivo
 
 
 @pytest.mark.parametrize(("preco_acima", "tem"), [("2998.75", True), ("2998.76", False)])
 def test_limite_de_25_por_cento_e_inclusivo(preco_acima: str, tem: bool) -> None:
-    itens = [_i("BASE", "iPhone 13", 128, 2399), _i("TOPO", "iPhone 13", 256, preco_acima)]
-    r = recomendar(itens, _din(2400), None)
-    assert r is not None and r.principal.sku == "BASE"
-    assert (r.upsell is not None) is tem
+    itens = [BASE_13, _i("TOPO", "iPhone 13", 256, preco_acima)]
+    assert (candidato_de_upgrade(itens, BASE_13, None, None) is not None) is tem
 
 
 def test_sem_proxima_capacidade_o_upsell_e_o_modelo_logo_acima_na_linha() -> None:
-    itens = [_i("BASE", "iPhone 13", 128, 2399), _i("PRO", "iPhone 13 Pro", 128, 2899)]
-    r = recomendar(itens, _din(2500), "fotos")
-    assert r is not None and r.upsell is not None
-    assert r.upsell.item.sku == "PRO" and r.upsell.tipo == "modelo"
-    assert "iPhone 13 Pro" in r.upsell.motivo
-
-
-def test_modelo_acima_e_o_proximo_com_estoque_e_so_se_couber_nos_25_por_cento() -> None:
-    itens = [
-        _i("BASE", "iPhone 13", 128, 2000),
-        _i("MINI-SEM-ESTOQUE", "iPhone 13 Pro", 128, 2200, qtd=0),
-        _i("P14", "iPhone 14", 128, 2600),
-        _i("P15", "iPhone 15", 128, 2300),
-    ]
-    r = recomendar(itens, _din(2100), None)
-    assert r is not None and r.principal.sku == "BASE"
-    # o 13 Pro esta esgotado: o proximo degrau com estoque e o 14 (30% acima: fora do limite)
-    assert r.upsell is None
+    itens = [BASE_13, _i("PRO", "iPhone 13 Pro", 128, 2899)]
+    c = candidato_de_upgrade(itens, BASE_13, "fotos", None)
+    assert c is not None and c.item.sku == "PRO" and c.tipo == "modelo"
+    assert "iPhone 13 Pro" in c.motivo
 
 
 def test_capacidade_tem_prioridade_sobre_o_modelo_acima() -> None:
-    itens = [
-        _i("BASE", "iPhone 13", 128, 2399),
-        _i("CAP", "iPhone 13", 256, 2799),
-        _i("PRO", "iPhone 13 Pro", 128, 2599),
-    ]
-    r = recomendar(itens, _din(2500), None)
-    assert r is not None and r.upsell is not None and r.upsell.item.sku == "CAP"
+    itens = [BASE_13, _i("CAP", "iPhone 13", 256, 2799), _i("PRO", "iPhone 13 Pro", 128, 2599)]
+    c = candidato_de_upgrade(itens, BASE_13, None, None)
+    assert c is not None and c.item.sku == "CAP"
 
 
 def test_capacidade_so_vale_para_a_mesma_condicao() -> None:
-    itens = [_i("BASE", "iPhone 13", 128, 2399, SEMI), _i("NOVO-256", "iPhone 13", 256, 2799)]
-    r = recomendar(itens, _din(2500), None)
-    assert r is not None and r.principal.sku == "BASE"
-    assert r.upsell is None
+    base = _i("BASE", "iPhone 13", 128, 2399, SEMI)
+    assert (
+        candidato_de_upgrade([base, _i("N256", "iPhone 13", 256, 2799)], base, None, None) is None
+    )
 
 
-def test_upsell_precisa_de_estoque() -> None:
-    itens = [_i("BASE", "iPhone 13", 128, 2399), _i("CAP", "iPhone 13", 256, 2799, qtd=0)]
-    r = recomendar(itens, _din(2500), None)
-    assert r is not None and r.upsell is None
-
-
-def test_upsell_e_da_mesma_marca() -> None:
+def test_upsell_precisa_de_estoque_e_da_mesma_marca() -> None:
     itens = [
-        _i("BASE", "iPhone 13", 128, 2399),
+        BASE_13,
+        _i("CAP", "iPhone 13", 256, 2799, qtd=0),
         _i("GAL", "Galaxy S23", 256, 2500, marca="Samsung"),
     ]
-    r = recomendar(itens, _din(2400), None)
-    assert r is not None and r.upsell is None
+    assert candidato_de_upgrade(itens, BASE_13, None, None) is None
 
 
 def test_marca_sem_linha_so_tem_degrau_de_capacidade() -> None:
-    itens = [
-        _i("A", "Galaxy A35", 128, 1800, marca="Samsung"),
-        _i("B", "Galaxy A35", 256, 2000, marca="Samsung"),
-        _i("C", "Galaxy S24", 128, 2100, marca="Samsung"),
-    ]
-    r = recomendar(itens, _din(1900), None)
-    assert r is not None and r.principal.sku == "A"
-    assert r.upsell is not None and r.upsell.item.sku == "B"
+    a = _i("A", "Galaxy A35", 128, 1800, marca="Samsung")
+    itens = [a, _i("B", "Galaxy A35", 256, 2000, marca="Samsung")]
+    c = candidato_de_upgrade(itens, a, None, None)
+    assert c is not None and c.item.sku == "B"
 
 
 def test_motivo_do_upsell_muda_com_o_uso() -> None:
-    itens = [_i("BASE", "iPhone 13", 128, 2399), _i("CAP", "iPhone 13", 256, 2799)]
-    por_uso = {
-        uso: recomendar(itens, _din(2500), uso)
+    itens = [BASE_13, _i("CAP", "iPhone 13", 256, 2799)]
+    motivos = {
+        uso: c.motivo
         for uso in ("fotos", "jogos", "trabalho", "presente", None)
+        if (c := candidato_de_upgrade(itens, BASE_13, uso, None))
     }
-    motivos = {u: r.upsell.motivo for u, r in por_uso.items() if r and r.upsell}
     assert len(motivos) == 5 and len(set(motivos.values())) == 5
     assert all("256GB" in m for m in motivos.values())
 
@@ -388,7 +380,7 @@ def _estoques(draw: st.DrawFn) -> list[ItemEstoque]:
     uso=st.sampled_from([None, "fotos", "presente", "jogos", "trabalho", "fotos e presente"]),
     condicao=st.sampled_from([None, NOVO, SEMI]),
 )
-def test_propriedade_upsell_so_com_estoque_mesma_marca_ate_25_por_cento_e_com_motivo(
+def test_propriedade_tres_opcoes_com_estoque_e_nas_faixas_de_preco(
     itens: list[ItemEstoque], orcamento: int, uso: str | None, condicao: Condicao | None
 ) -> None:
     r = recomendar(itens, _din(orcamento), uso, condicao)
@@ -400,14 +392,15 @@ def test_propriedade_upsell_so_com_estoque_mesma_marca_ate_25_por_cento_e_com_mo
     assert r.principal in disponiveis
     if r.acima_do_orcamento:
         assert all(i.preco_pix > _din(orcamento) for i in disponiveis)
-        assert r.upsell is None
-    else:
-        assert r.principal.preco_pix <= _din(orcamento)
-    if r.upsell is not None:
-        item = r.upsell.item
-        assert item.disponivel
-        assert item.modelo.marca == r.principal.modelo.marca
-        assert item.preco_pix > r.principal.preco_pix
-        assert item.preco_pix <= r.principal.preco_pix * (1 + UPSELL_MAX_PCT)
-        assert condicao in (None, item.condicao)
-        assert r.upsell.motivo.strip()
+        assert r.acima is None and r.abaixo is None
+        return
+    assert r.principal.preco_pix <= _din(orcamento)
+    teto = _din(orcamento) * (1 + ACIMA_DO_ORCAMENTO_MAX_PCT)
+    if r.acima is not None:
+        assert r.acima.item in disponiveis
+        assert r.principal.preco_pix < r.acima.item.preco_pix <= teto
+        assert r.acima.motivo.strip()
+    if r.abaixo is not None:
+        assert r.abaixo.item in disponiveis
+        assert r.abaixo.item.preco_pix < r.principal.preco_pix
+        assert r.abaixo.motivo.strip()

@@ -13,7 +13,7 @@ HORARIOS = (
     "sex: 09:00-18:00; sab: 09:00-14:00"
 )
 PIX = {"tipo": "email", "chave": "pix@lojademo.exemplo", "favorecido": "Loja Demo Celulares"}
-OBS = "Obs.: esta é uma pré-avaliação; o valor final é confirmado na loja com o aparelho em mãos."
+OBS = "Obs.: esta é uma pré-avaliação. O valor final é confirmado na loja com o aparelho em mãos."
 
 
 def _acordo(
@@ -59,7 +59,7 @@ def test_pix_sem_troca_em_paragrafos_com_poucos_emojis() -> None:
         "Favorecido: Loja Demo Celulares\n"
         "\n"
         f"📍 {ENDERECO}\n"
-        "🕘 Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h\n"
+        "🕘 Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h\n"
         "\n"
         "Obrigado pela preferência! Um vendedor vai continuar o atendimento com você na loja.\n"
         "\n"
@@ -165,7 +165,7 @@ def test_troca_avaliada_na_loja_avisa_que_o_valor_nao_inclui_a_troca() -> None:
         TipoPagamento.PIX,
     )
     assert (
-        "Seu Galaxy S21 será avaliado na loja; o valor abaixo não inclui a troca.\n"
+        "Seu Galaxy S21 será avaliado na loja. O valor abaixo não inclui a troca.\n"
         "Valor final: R$ 3.100,00 à vista no Pix"
     ) in texto
 
@@ -178,7 +178,7 @@ def test_sem_chave_sem_endereco_e_sem_horario_nao_inventa() -> None:
 
 
 def test_horarios_legiveis_agrupa_dias_seguidos_e_respeita_o_que_nao_entende() -> None:
-    assert horarios_legiveis(HORARIOS) == "Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h"
+    assert horarios_legiveis(HORARIOS) == "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
     assert horarios_legiveis("seg: 09:30-18:00; ter: 09:30-18:00") == (
         "Segunda e terça, das 9h30 às 18h"
     )
@@ -193,7 +193,7 @@ def test_horarios_fora_de_ordem_saem_na_ordem_da_semana() -> None:
         "sex: 09:00-18:00; ter: 09:00-18:00"
     )
     assert horarios_legiveis(fora_de_ordem) == (
-        "Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h"
+        "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
     )
 
 

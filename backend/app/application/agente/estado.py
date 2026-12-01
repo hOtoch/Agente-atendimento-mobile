@@ -56,6 +56,8 @@ class EstadoAtendimento:
     perfil_cliente: str | None = None
     nome_cliente: str | None = None
     tratamento: str | None = None
+    vocativo_cliente: str | None = None
+    """Como o cliente chama a IA ("irmão", "mano"): o codigo detecta e a IA espelha."""
     mensagens_cliente: int = 0
     """Mensagens do cliente na conversa (conta o `turno/registro`; o perfil so vale depois de 2)."""
     trocas_de_perfil: int = 0
@@ -97,6 +99,7 @@ class EstadoAtendimento:
             "perfil_cliente": self.perfil_cliente,
             "nome_cliente": self.nome_cliente,
             "tratamento": self.tratamento,
+            "vocativo_cliente": self.vocativo_cliente,
             "mensagens_cliente": self.mensagens_cliente,
             "trocas_de_perfil": self.trocas_de_perfil,
             "cliente_usa_emoji": self.cliente_usa_emoji,
@@ -138,6 +141,7 @@ class EstadoAtendimento:
             perfil_cliente=dados.get("perfil_cliente"),
             nome_cliente=dados.get("nome_cliente"),
             tratamento=dados.get("tratamento"),
+            vocativo_cliente=dados.get("vocativo_cliente"),
             mensagens_cliente=int(dados.get("mensagens_cliente") or 0),
             trocas_de_perfil=int(dados.get("trocas_de_perfil") or 0),
             cliente_usa_emoji=bool(dados.get("cliente_usa_emoji", False)),

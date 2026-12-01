@@ -22,7 +22,7 @@ from tests.unit.application.agente.apoio_processar import chamada, criar_cenario
 VAZIO = EstadoAtendimento()
 SEMI = Condicao.SEMINOVO
 
-# O que cabe em R$ 2.500 sao o 12 e o 13 (seminovos); o 13 256GB e o upsell do 13 128GB.
+# Com R$ 2.500: principal o 13 128GB preto (R$ 2.499), acima o 13 256GB e abaixo o 12.
 ITENS = [
     item("IP12-128", "iPhone 12", 128, "Preto", 1999, 1, SEMI, 85),
     item("IP13-128-AZUL", "iPhone 13", 128, "Azul", 2399, 2, SEMI, 88),
@@ -129,7 +129,7 @@ async def test_orcamento_nao_cria_pendencia_e_nao_derruba_a_confirmacao_do_item(
 # --- recomendar_aparelho -----------------------------------------------------------------------
 
 
-async def test_presente_com_foto_ate_2500_recomenda_dentro_do_teto_sem_perguntar_o_modelo() -> None:
+async def test_presente_com_foto_ate_2500_recomenda_tres_opcoes_sem_perguntar_o_modelo() -> None:
     amb = await _amb()
     r = await amb.rodar(
         "recomendar_aparelho",
@@ -139,49 +139,53 @@ async def test_presente_com_foto_ate_2500_recomenda_dentro_do_teto_sem_perguntar
     assert not r.erro, r.conteudo
     c = r.conteudo
     assert c["status"] == "ok"
-    assert c["principal"]["sku"] == "IP13-128-AZUL"
-    assert c["principal"]["preco_pix"] == "R$ 2.399,00"
+    assert c["principal"]["sku"] == "IP13-128-PRETO"
+    assert c["principal"]["preco_pix"] == "R$ 2.499,00"
     assert c["principal"]["motivo"]
-    assert c["upsell"]["sku"] == "IP13-256"
-    assert c["upsell"]["preco_pix"] == "R$ 2.799,00"
-    assert c["upsell"]["motivo"] and "dobro" in c["upsell"]["motivo"]
-    assert c["upsell"]["acima_do_orcamento"] is True
-    assert "uma pergunta" in c["instrucao"]
+    assert c["acima"]["sku"] == "IP13-256"
+    assert c["acima"]["preco_pix"] == "R$ 2.799,00"
+    assert c["acima"]["acima_do_orcamento"] is True
+    assert c["acima"]["diferenca"] == "R$ 300,00"
+    assert c["abaixo"]["sku"] == "IP12-128"
+    assert c["abaixo"]["diferenca"] == "R$ 500,00"
+    assert "upsell" not in c
     # o 1o valor do resultado e o do principal (o eval repete o 1o "R$")
-    assert _json(c).split("R$")[1].startswith(" 2.399,00")
+    assert _json(c).split("R$")[1].startswith(" 2.499,00")
 
 
-async def test_recomendacao_traz_o_texto_pronto_com_precos_motivo_e_uma_pergunta() -> None:
+async def test_texto_pronto_lista_as_opcoes_em_topicos_sem_ponto_e_virgula() -> None:
     amb = await _amb()
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)
     c = r.conteudo
     texto = c["texto_pronto"]
-    assert texto.startswith("Eu indico o iPhone 13 128GB seminovo")
-    assert "bateria em 88%" in texto
-    assert "com 128GB para guardar as fotos" in texto  # o motivo do principal, ligado ao uso
-    assert "*R$ 2.399,00*" in texto  # valor a vista em negrito do WhatsApp
-    # o upsell: modelo, valor, diferenca (calculada pelo codigo) e o motivo
-    assert "iPhone 13 256GB seminovo" in texto and "*R$ 2.799,00*" in texto
-    assert "R$ 400,00" in texto and c["upsell"]["diferenca"] == "R$ 400,00"
-    assert "dobro" in texto
-    assert "passa um pouco do que você comentou" in texto  # o upsell estoura o orcamento
-    assert texto.endswith("?") and texto.count("?") == 1
+    linhas = texto.split("\n")
+    assert "R$ 2.500" in linhas[0]
+    topicos = [linha for linha in linhas if linha.startswith("• ")]
+    assert len(topicos) == 3
+    principal, acima, abaixo = topicos
+    assert "iPhone 13 128GB seminovo" in principal and "*R$ 2.499,00*" in principal
+    assert "128GB para guardar as fotos" in principal  # o motivo, ligado ao uso
+    assert "iPhone 13 256GB seminovo" in acima and "*R$ 2.799,00*" in acima
+    assert "dobro" in acima and "passa um pouco do que você comentou" in acima
+    assert "iPhone 12 128GB seminovo" in abaixo and "*R$ 1.999,00*" in abaixo
+    assert ";" not in texto
+    assert linhas[-1].endswith("?") and texto.count("?") == 1
     # todo valor do texto existe na saida da ferramenta (o eval confere)
     import re
 
     restante = _json({k: v for k, v in c.items() if k != "texto_pronto"})
     for valor in re.findall(r"R\$ [\d.]+,\d{2}", texto):
         assert valor in restante
-    assert "texto_pronto" in c["instrucao"]
+    assert "texto_pronto" in c["instrucao"] and "tópicos" in c["instrucao"]
 
 
-async def test_texto_pronto_so_com_o_principal_nao_fala_de_upsell() -> None:
+async def test_texto_pronto_so_com_o_principal_nao_vira_lista() -> None:
     amb = await _amb([item("IP12-128", "iPhone 12", 128, "Preto", 1999, 1, SEMI, 85)])
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500"}, VAZIO)
     texto = r.conteudo["texto_pronto"]
-    assert "upsell" not in r.conteudo
+    assert "acima" not in r.conteudo and "abaixo" not in r.conteudo
     assert "*R$ 1.999,00*" in texto and texto.endswith("?") and texto.count("?") == 1
-    assert "passo acima" not in texto
+    assert "•" not in texto and ";" not in texto
 
 
 async def test_texto_pronto_acima_do_orcamento_diz_com_honestidade() -> None:
@@ -190,7 +194,7 @@ async def test_texto_pronto_acima_do_orcamento_diz_com_honestidade() -> None:
     texto = r.conteudo["texto_pronto"]
     assert "R$ 1.000" in texto and "*R$ 1.999,00*" in texto
     assert "cliente" not in texto  # nao repete o motivo escrito para a IA
-    assert texto.endswith("?")
+    assert texto.endswith("?") and ";" not in texto
 
 
 async def test_recomendacao_grava_orcamento_e_uso_mas_nao_confirma_item() -> None:
@@ -210,7 +214,7 @@ async def test_recomendacao_usa_orcamento_e_uso_ja_registrados_na_ficha() -> Non
     )
     r2 = await amb.rodar("recomendar_aparelho", {}, r1.estado)
     assert not r2.erro, r2.conteudo
-    assert r2.conteudo["principal"]["sku"] == "IP13-128-AZUL"
+    assert r2.conteudo["principal"]["sku"] == "IP13-128-PRETO"
 
 
 async def test_sem_orcamento_pergunta_o_orcamento_sem_citar_valores() -> None:
@@ -235,7 +239,7 @@ async def test_nada_dentro_do_orcamento_avisa_com_honestidade() -> None:
     assert c["status"] == "acima_do_orcamento"
     assert c["principal"]["sku"] == "IP12-128"  # o mais barato do estoque
     assert c["principal"]["preco_pix"] == "R$ 1.999,00"
-    assert "upsell" not in c
+    assert "acima" not in c and "abaixo" not in c
     assert "orçamento" in c["aviso"]
 
 
@@ -250,22 +254,23 @@ async def test_condicao_pedida_filtra_a_recomendacao() -> None:
 
 async def test_recomendacao_so_olha_o_estoque_vivo() -> None:
     """Sem estoque do modelo na fonte viva, ele nao e recomendado."""
-    amb = await _amb([i for i in ITENS if i.sku != "IP13-128-AZUL"])
+    amb = await _amb([i for i in ITENS if i.sku != "IP13-128-PRETO"])
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500", "uso": "fotos"}, VAZIO)
-    assert r.conteudo["principal"]["sku"] == "IP13-128-PRETO"
+    assert r.conteudo["principal"]["sku"] == "IP13-128-AZUL"
 
 
 # --- a busca filtra antes do LLM ---------------------------------------------------------------
 
 
-async def test_consultar_estoque_nao_oferece_acima_do_orcamento() -> None:
+async def test_consultar_estoque_nao_oferece_alem_de_15_por_cento_do_orcamento() -> None:
     amb = await _amb()
     r1 = await amb.rodar(
-        "registrar_interesse", {"modelo": "iPhone 16", "orcamento_max": "5000"}, VAZIO
+        "registrar_interesse", {"modelo": "iPhone 16", "orcamento_max": "4500"}, VAZIO
     )
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, r1.estado)
     assert not r.erro, r.conteudo
-    # o 256GB (R$ 5.430) passa de R$ 5.000: so sobra o 128GB, que ja vem confirmado
+    # R$ 4.500 + 15% = R$ 5.175: o 128GB (R$ 4.830, a opcao "um pouco acima") entra e o 256GB
+    # (R$ 5.430) nao; so sobra o 128GB, que ja vem confirmado
     assert r.conteudo.get("sku_confirmado") == "IP16-128"
     assert "256GB" not in _json(r.conteudo)
 

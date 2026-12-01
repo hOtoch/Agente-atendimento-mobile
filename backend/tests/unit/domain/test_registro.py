@@ -16,6 +16,7 @@ from app.domain.registro import (
     instrucao_perfil,
     linha_de_registro,
     usa_emoji,
+    vocativo,
 )
 
 F, N, G = Registro.FORMAL, Registro.NEUTRO, Registro.GIRIA
@@ -257,3 +258,37 @@ def test_nunca_mais_de_uma_troca(sugestoes: list[tuple[PerfilCliente, float]]) -
         perfil, trocas = r.perfil, r.trocas
     assert trocas <= 1
     assert mudancas_de_valor <= 1
+
+
+# --- vocativo (como o cliente chama a IA) -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("salve irmaozinho, to querendo comprar um celular", "irmão"),
+        ("acho que uns 3 mil no maximo irmao", "irmão"),
+        ("fala irmão, beleza?", "irmão"),
+        ("e aí mano, quanto tá o 15", "mano"),
+        ("valeu parceiro", "parceiro"),
+        ("opa brother", "brother"),
+        ("oi amiga, tudo bem?", "amiga"),
+        ("bom dia chefe", "chefe"),
+        ("fechou meu patrão", "patrão"),
+        ("quero o 16 pro", None),
+        ("é pro meu irmão, ele faz aniversário", None),  # irmao como pessoa, nao vocativo
+        ("minha amiga indicou a loja", None),
+    ],
+)
+def test_vocativo_do_cliente(texto: str, esperado: str | None) -> None:
+    assert vocativo(texto) == esperado
+
+
+def test_linha_de_registro_manda_espelhar_o_vocativo() -> None:
+    linha = linha_de_registro(G, tratamento=None, usa_emoji=False, vocativo="irmão")
+    assert "'irmão'" in linha
+
+
+def test_vocativo_nao_vale_para_cliente_formal() -> None:
+    linha = linha_de_registro(F, tratamento=None, usa_emoji=False, vocativo="chefe")
+    assert "chefe" not in linha

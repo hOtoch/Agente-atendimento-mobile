@@ -1,9 +1,10 @@
 """Ferramentas `recomendar_aparelho` e `sugerir_upgrade`: venda consultiva decidida pelo codigo.
 
-`recomendar_aparelho`: com o orcamento (e o uso) do cliente o dominio escolhe UM aparelho dentro do
-teto e UM upsell justificado; a IA so apresenta as duas opcoes com o motivo ligado ao uso e faz uma
-pergunta so. `sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta
-do degrau acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
+`recomendar_aparelho`: com o orcamento (e o uso) do cliente o dominio escolhe o aparelho que mais se
+aproxima do teto e os dois vizinhos de preco (um pouco acima, ate 15% alem do teto, e um pouco
+abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta so.
+`sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta do degrau
+acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import pendencias
 from app.domain.recomendacao import (
+    Alternativa,
     Recomendacao,
     Upsell,
     candidato_de_upgrade,
@@ -41,10 +43,11 @@ from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
 _PERGUNTA_ORCAMENTO = "Quanto você pretende investir no aparelho?"
 
 _INSTRUCAO = (
-    "Envie o texto_pronto ao cliente: ele apresenta as duas opções, cada uma com o motivo ligado "
-    "ao uso, o valor à vista e uma pergunta só (qual ele prefere). Pode adaptar o tom e o "
-    "tratamento, mas não mude valores nem a pergunta do final, e não faça contas. Se o upsell "
-    "tem acima_do_orcamento=true, o texto já diz com honestidade que passa um pouco do que ele "
+    "Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a "
+    "principal primeiro, depois a um pouco acima e a mais em conta), com o motivo, o valor à "
+    "vista e uma pergunta só no fim. Pode adaptar ao tom e ao jeito do cliente só a frase de "
+    "abertura, sem mudar valores, a ordem, os tópicos nem a pergunta, e sem fazer contas. Se "
+    "acima_do_orcamento=true, o tópico já diz com honestidade que passa um pouco do que ele "
     "comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e "
     "depois consultar_estoque."
 )
@@ -76,13 +79,18 @@ def _item_para_ia(item: ItemEstoque, motivo: str) -> dict[str, Any]:
     return saida
 
 
-def _upsell_para_ia(upsell: Upsell, principal: ItemEstoque, orcamento: Dinheiro) -> dict[str, Any]:
-    return {
-        **_item_para_ia(upsell.item, upsell.motivo),
-        "tipo": upsell.tipo,
-        "acima_do_orcamento": upsell.item.preco_pix > orcamento,
-        "diferenca": str(upsell.item.preco_pix - principal.preco_pix),
-    }
+def _alternativa_para_ia(
+    alt: Alternativa, principal: ItemEstoque, orcamento: Dinheiro, acima: bool
+) -> dict[str, Any]:
+    diferenca = (
+        alt.item.preco_pix - principal.preco_pix
+        if acima
+        else principal.preco_pix - alt.item.preco_pix
+    )
+    saida = {**_item_para_ia(alt.item, alt.motivo), "diferenca": str(diferenca)}
+    if acima:
+        saida["acima_do_orcamento"] = alt.item.preco_pix > orcamento
+    return saida
 
 
 def _descricao(item: ItemEstoque) -> str:
@@ -93,36 +101,47 @@ def _descricao(item: ItemEstoque) -> str:
     return texto
 
 
-def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
-    """A mensagem da recomendacao, montada pelo codigo: aparelho, motivo, valor e uma pergunta.
+def _frase(motivo: str) -> str:
+    return motivo[:1].upper() + motivo[1:]
 
-    O valor a vista vai em negrito (`*R$ x*`); o upsell traz a diferenca (ja calculada) e o motivo.
-    Os valores sao os mesmos da saida da ferramenta (nada e calculado pelo modelo).
+
+def _topico(item: ItemEstoque, motivo: str, extra: str = "") -> str:
+    preco = destacar(str(item.preco_pix))
+    return f"• {_descricao(item)} por {preco} à vista no Pix. {_frase(motivo)}{extra}."
+
+
+def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
+    """A mensagem da recomendacao, montada pelo codigo, sem ponto e virgula.
+
+    Com alternativas: uma lista em topicos (principal, um pouco acima, mais em conta), cada uma
+    com o aparelho, o valor a vista em negrito (`*R$ x*`) e o motivo, e uma pergunta no fim. So o
+    principal: uma frase. Os valores sao os da saida da ferramenta (nada e calculado pelo modelo).
     """
     principal = rec.principal
     preco = destacar(str(principal.preco_pix))
     if rec.acima_do_orcamento:
-        texto = (
+        return (
             f"Dentro dos {formatar_orcamento(orcamento)} que você comentou não temos nada no "
-            f"estoque agora; o mais em conta é o {_descricao(principal)}, que sai por {preco} "
-            "à vista no Pix."
+            f"estoque agora. O mais em conta é o {_descricao(principal)}, que sai por {preco} "
+            "à vista no Pix. Quer seguir com ele?"
         )
-    else:
-        texto = (
+    if rec.acima is None and rec.abaixo is None:
+        return (
             f"Eu indico o {_descricao(principal)}: {rec.motivo}. "
-            f"Ele sai por {preco} à vista no Pix."
+            f"Ele sai por {preco} à vista no Pix. Quer seguir com ele?"
         )
-    upsell = rec.upsell
-    if upsell is None:
-        return f"{texto} Quer seguir com ele?"
-    mais = upsell.item.preco_pix - principal.preco_pix
-    texto += (
-        f" Se quiser um passo acima, tem o {_descricao(upsell.item)}: {upsell.motivo}. "
-        f"Fica {destacar(str(upsell.item.preco_pix))} à vista no Pix, {mais} a mais."
-    )
-    if upsell.item.preco_pix > orcamento:
-        texto += " Ele passa um pouco do que você comentou."
-    return f"{texto} Qual dos dois você prefere?"
+    linhas = [
+        f"Para os {formatar_orcamento(orcamento)} que você comentou, separei estas opções:",
+        _topico(principal, rec.motivo),
+    ]
+    if rec.acima is not None:
+        passa = rec.acima.item.preco_pix > orcamento
+        extra = ", e passa um pouco do que você comentou" if passa else ""
+        linhas.append(_topico(rec.acima.item, rec.acima.motivo, extra))
+    if rec.abaixo is not None:
+        linhas.append(_topico(rec.abaixo.item, rec.abaixo.motivo))
+    linhas.append("Qual delas você prefere?")
+    return "\n".join(linhas)
 
 
 def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
@@ -130,13 +149,16 @@ def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
         "status": "acima_do_orcamento" if rec.acima_do_orcamento else "ok",
         "principal": _item_para_ia(rec.principal, rec.motivo),
     }
-    if rec.upsell is not None:
-        conteudo["upsell"] = _upsell_para_ia(rec.upsell, rec.principal, orcamento)
+    if rec.acima is not None:
+        conteudo["acima"] = _alternativa_para_ia(rec.acima, rec.principal, orcamento, True)
+    if rec.abaixo is not None:
+        conteudo["abaixo"] = _alternativa_para_ia(rec.abaixo, rec.principal, orcamento, False)
     if rec.acima_do_orcamento:
         conteudo["aviso"] = _AVISO_ACIMA.format(orcamento=formatar_orcamento(orcamento))
     conteudo["orcamento_max"] = formatar_orcamento(orcamento)
     conteudo["texto_pronto"] = _texto_pronto(rec, orcamento)
-    conteudo["instrucao"] = _INSTRUCAO if rec.upsell is not None else _INSTRUCAO_SO_PRINCIPAL
+    tem_lista = rec.acima is not None or rec.abaixo is not None
+    conteudo["instrucao"] = _INSTRUCAO if tem_lista else _INSTRUCAO_SO_PRINCIPAL
     return conteudo
 
 
@@ -293,10 +315,11 @@ _DEF_RECOMENDAR = DefinicaoFerramenta(
     nome="recomendar_aparelho",
     descricao=(
         "Indica o aparelho certo para o cliente que fala de orçamento ou de uso em vez de um "
-        "modelo (ex.: 'um presente de até R$ 2.500, foto boa'). O sistema escolhe UM aparelho "
-        "dentro do orçamento e UM upsell justificado (mesma marca, até 25% acima, com estoque), "
-        "com preço à vista no Pix e o motivo ligado ao uso: apresente as duas opções e faça uma "
-        "pergunta só. Não pergunte o modelo antes. Registra o orçamento e o uso na ficha. Sem "
+        "modelo (ex.: 'um presente de até R$ 2.500, foto boa'). O sistema escolhe o aparelho "
+        "que mais se aproxima do orçamento e mais duas opções (uma um pouco acima, até 15% além "
+        "do orçamento, e uma mais em conta), com preço à vista no Pix e o motivo ligado ao uso, "
+        "já em lista de tópicos no texto_pronto: envie a lista e faça uma pergunta só. Não "
+        "pergunte o modelo antes. Registra o orçamento e o uso na ficha. Sem "
         "orçamento (nem na ficha) devolve a pergunta a fazer. Valores só desta ferramenta."
     ),
     esquema_json=_objeto(

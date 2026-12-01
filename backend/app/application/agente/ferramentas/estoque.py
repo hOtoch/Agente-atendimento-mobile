@@ -21,7 +21,7 @@ from app.domain.estoque import (
 )
 from app.domain.pagamento import PixDinheiro, calcular_pagamento
 from app.domain.preferencia import CampoPreferencia, resolver_sem_preferencia
-from app.domain.recomendacao import formatar_orcamento
+from app.domain.recomendacao import formatar_orcamento, teto_da_busca
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -82,9 +82,12 @@ async def com_preco_a_vista(
 async def dentro_do_orcamento(
     ctx: ContextoFerramentas, itens: list[ItemEstoque], orcamento: Dinheiro
 ) -> list[ItemEstoque]:
-    """So os itens cujo valor a vista cabe no orcamento do cliente (a ordem e mantida)."""
+    """So os itens cujo valor a vista cabe no orcamento do cliente com a folga da opcao "um pouco
+    acima" (`teto_da_busca`, 15%): o que a recomendacao oferece a busca tambem acha. Ordem mantida.
+    """
+    teto = teto_da_busca(orcamento)
     a_vista = await com_preco_a_vista(ctx, itens)
-    return [i for i, av in zip(itens, a_vista, strict=True) if av.preco_pix <= orcamento]
+    return [i for i, av in zip(itens, a_vista, strict=True) if av.preco_pix <= teto]
 
 
 _ACIMA_DO_ORCAMENTO = (
@@ -345,7 +348,7 @@ async def _consultar_estoque(
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
     orcamento = estado.ficha.orcamento_max
     if orcamento is not None and todos:
-        # a busca filtra antes do LLM: nada acima do teto do cliente (o upsell vem de outra tool)
+        # a busca filtra antes do LLM: nada alem do teto do cliente com a folga de 15%
         dentro = await dentro_do_orcamento(ctx, todos, orcamento)
         pedidos = [i for i in filtrar(todos, modelo, capacidade) if condicao in (None, i.condicao)]
         if not dentro or (pedidos and not any(i in dentro for i in pedidos)):

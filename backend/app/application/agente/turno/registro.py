@@ -1,4 +1,4 @@
-"""Registro do cliente: tom, emoji, nome, tratamento e perfil a cada turno (#100).
+"""Registro do cliente: tom, emoji, vocativo, nome, tratamento e perfil a cada turno (#100).
 
 Roda antes do LLM. O CODIGO detecta o registro do que o cliente escreveu (com histerese) e grava
 no estado; a instrucao concreta vai nas `notas` da mensagem de estado, nunca no prefixo estavel do
@@ -19,6 +19,7 @@ from app.domain.registro import (
     instrucao_perfil,
     linha_de_registro,
     usa_emoji,
+    vocativo,
 )
 
 
@@ -49,7 +50,10 @@ def _notas(estado: EstadoAtendimento) -> tuple[str, ...]:
         return ()
     notas = [
         linha_de_registro(
-            registro, tratamento=estado.tratamento, usa_emoji=estado.cliente_usa_emoji
+            registro,
+            tratamento=estado.tratamento,
+            usa_emoji=estado.cliente_usa_emoji,
+            vocativo=estado.vocativo_cliente,
         )
     ]
     if estado.nome_cliente:
@@ -72,5 +76,8 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
             registro_cliente=None if registro is None else registro.value,
             mensagens_cliente=estado.mensagens_cliente + len(textos),
             cliente_usa_emoji=estado.cliente_usa_emoji or any(usa_emoji(t) for t in textos),
+            vocativo_cliente=next(
+                (v for t in reversed(textos) if (v := vocativo(t))), estado.vocativo_cliente
+            ),
         )
     return ResultadoEntrada(estado=novo, notas=_notas(novo))

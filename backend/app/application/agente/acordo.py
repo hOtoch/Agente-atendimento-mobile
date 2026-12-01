@@ -133,6 +133,10 @@ def _dias_legiveis(dias: list[str]) -> str:
     return f"{nomes[0]} a {nomes[-1]}"
 
 
+def _maiuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
 def horarios_legiveis(horarios: str | None) -> str | None:
     """`seg: 09:00-18:00; ...; sab: 09:00-14:00` -> `Segunda a sexta, das 9h às 18h; sábado, ...`.
 
@@ -164,7 +168,7 @@ def horarios_legiveis(horarios: str | None) -> str | None:
             grupos.append(([dia], faixa))
     if not grupos:
         return None
-    texto = "; ".join(f"{_dias_legiveis(d)}, {_faixa_legivel(f)}" for d, f in grupos)
+    texto = ". ".join(_maiuscula(f"{_dias_legiveis(d)}, {_faixa_legivel(f)}") for d, f in grupos)
     return texto[0].upper() + texto[1:]
 
 
@@ -271,7 +275,7 @@ def _valores(
     if troca.get("status") == "avaliacao_na_loja":
         return "\n".join(
             [
-                f"Seu {usado} será avaliado na loja; o valor abaixo não inclui a troca.",
+                f"Seu {usado} será avaliado na loja. O valor abaixo não inclui a troca.",
                 *linha_desconto,
                 f"Valor final: {valor}",
             ]
@@ -280,7 +284,7 @@ def _valores(
 
 
 OBSERVACAO_PRE_AVALIACAO = (
-    "Obs.: esta é uma pré-avaliação; o valor final é confirmado na loja com o aparelho em mãos."
+    "Obs.: esta é uma pré-avaliação. O valor final é confirmado na loja com o aparelho em mãos."
 )
 
 

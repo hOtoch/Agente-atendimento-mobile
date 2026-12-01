@@ -119,6 +119,7 @@ TERMO_PROIBIDO = "termo_proibido"
 ESCOLHA_SEM_OPCOES = "escolha_sem_opcoes"
 CHAVE_PIX = "chave_pix"
 PERGUNTA_NO_FIM = "pergunta_no_fim"
+SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
@@ -296,6 +297,19 @@ def _com_opcoes(texto: str, opcoes: tuple[Opcao, ...]) -> str | None:
     return "\n".join([*antes, *lista, "", *linhas[pergunta:]])
 
 
+_PONTO_E_VIRGULA = re.compile(r"\s*;(\s*)(\S?)")
+
+
+def sem_ponto_e_virgula(texto: str) -> str:
+    """Cada ";" vira ponto final, e a palavra seguinte comeca com maiuscula (pedido do dono)."""
+
+    def trocar(m: re.Match[str]) -> str:
+        espaco = m.group(1) or " "
+        return f".{espaco}{m.group(2).upper()}"
+
+    return _PONTO_E_VIRGULA.sub(trocar, texto)
+
+
 def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaValidada:
     """Barra o que nao pode chegar ao cliente e devolve o texto corrigido e o que foi feito.
 
@@ -305,7 +319,8 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
        (ou a linha "Chave:"/"Favorecido:") vira `FRASE_PIX_NEUTRA`;
     3. pergunta de escolha sem as opcoes que a ferramenta devolveu: o codigo acrescenta a lista
        (ate 3) antes da pergunta.
-    Antes do passo 3, a unica pergunta da mensagem vai para o fim (`pergunta_no_fim`).
+    Antes do passo 3, todo ponto e virgula vira ponto final (`sem_ponto_e_virgula`) e a unica
+    pergunta da mensagem vai para o fim (`pergunta_no_fim`).
     O negrito do WhatsApp (`*texto*`) nao e tocado.
     """
     contexto = contexto or ContextoSaida()
@@ -322,6 +337,11 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
         )
         if mudou:
             correcoes.append(CHAVE_PIX)
+
+    sem_pv = sem_ponto_e_virgula(texto)
+    if sem_pv != texto:
+        texto = sem_pv
+        correcoes.append(SEM_PONTO_E_VIRGULA)
 
     movido = pergunta_no_fim(texto)
     if movido != texto:

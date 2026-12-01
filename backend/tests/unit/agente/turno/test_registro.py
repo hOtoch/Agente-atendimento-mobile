@@ -183,3 +183,16 @@ async def test_ganchos_padrao_so_com_o_registro_nao_quebra() -> None:
     c = await criar_cenario([texto("oi")], ganchos=g)
     await c.turno("oi")
     assert c.canal.textos == ["oi"]
+
+
+async def test_vocativo_do_cliente_fica_no_estado_e_vai_para_a_nota() -> None:
+    """Teste manual (2026-12-01): o cliente chamou a IA de "irmão" e ela não espelhou."""
+    r1 = await gancho_registro.processar(
+        _ctx("salve irmaozinho, to querendo comprar um celular para minha mina kkk"),
+        EstadoAtendimento(),
+    )
+    assert r1.estado.vocativo_cliente == "irmão"
+    assert any("'irmão'" in n for n in r1.notas)
+    # a mensagem seguinte sem vocativo nao apaga o que ja foi visto
+    r2 = await gancho_registro.processar(_ctx("acho que uns 3 mil no maximo"), r1.estado)
+    assert r2.estado.vocativo_cliente == "irmão"

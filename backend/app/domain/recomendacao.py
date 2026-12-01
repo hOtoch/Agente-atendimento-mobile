@@ -1,14 +1,15 @@
-"""Recomendacao consultiva: o principal dentro do orcamento e UM upsell justificado (sem IO).
+"""Recomendacao consultiva: tres opcoes em volta do orcamento do cliente (sem IO).
 
 O codigo decide, o LLM so apresenta:
 - `parse_orcamento`: "ate 2.500", "2,5 mil", "R$ 2500" -> `Dinheiro`.
-- `recomendar`: o melhor item dentro do teto para o uso e o proximo degrau (mesmo modelo e condicao
-  com a proxima capacidade, ou o modelo logo acima na linha), ate `UPSELL_MAX_PCT` acima do
-  principal, sempre com estoque, da mesma marca e com o motivo ligado ao uso do cliente.
-- `candidato_de_upgrade`: o mesmo degrau depois da ficha, sem passar do orcamento.
-
-O principal e o mais novo dentro do teto (ordem de lancamento de `MODELOS_IPHONE`); marcas sem essa
-ordem ficam com o de maior preco dentro do teto. O upsell e a unica excecao ao teto do cliente.
+- `recomendar`: o principal e o aparelho que mais se aproxima do orcamento sem passar dele (empate:
+  o modelo mais novo, depois o novo). Junto vao duas alternativas, os vizinhos de preco: a proxima
+  opcao mais cara (`acima`, ate `ACIMA_DO_ORCAMENTO_MAX_PCT` alem do orcamento) e a proxima mais
+  barata (`abaixo`). Cada opcao e um aparelho diferente (modelo, capacidade e condicao; a cor nao
+  conta). Uso "fotos" prefere 128GB ou mais; o motivo de cada opcao e ligado ao uso.
+- `candidato_de_upgrade`: depois da ficha, o proximo degrau do item escolhido (mesmo modelo e
+  condicao com a proxima capacidade, ou o modelo logo acima na linha), ate `UPSELL_MAX_PCT` acima
+  dele, da mesma marca e sem passar do orcamento.
 """
 
 from __future__ import annotations
@@ -26,7 +27,9 @@ from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 UPSELL_MAX_PCT: Final = Decimal("0.25")
-"""O upsell custa no maximo 25% a mais que o item principal."""
+"""O upgrade depois da ficha custa no maximo 25% a mais que o item escolhido."""
+ACIMA_DO_ORCAMENTO_MAX_PCT: Final = Decimal("0.15")
+"""A opcao "um pouco acima" (e a busca do estoque) vai ate 15% alem do orcamento do cliente."""
 
 CAPACIDADE_MINIMA_FOTOS: Final = Capacidade(128)
 ORCAMENTO_MINIMO: Final = Dinheiro(Decimal(100))
@@ -126,10 +129,21 @@ class Upsell:
 
 
 @dataclass(frozen=True, slots=True)
+class Alternativa:
+    """Uma das opcoes ao lado do principal, com o motivo que a IA apresenta."""
+
+    item: ItemEstoque
+    motivo: str
+
+
+@dataclass(frozen=True, slots=True)
 class Recomendacao:
     principal: ItemEstoque
     motivo: str
-    upsell: Upsell | None = None
+    acima: Alternativa | None = None
+    """A proxima opcao mais cara (pode passar do orcamento em ate 15%)."""
+    abaixo: Alternativa | None = None
+    """A proxima opcao mais barata."""
     acima_do_orcamento: bool = False
     """Nada coube no teto: o principal e o mais barato do estoque, acima do que o cliente disse."""
 
@@ -167,21 +181,32 @@ def _chave_principal(item: ItemEstoque) -> tuple[int, int, int, Decimal, int, st
     )
 
 
-def _escolher_principal(pool: list[ItemEstoque], usos: frozenset[Uso]) -> ItemEstoque:
-    if Uso.PRESENTE in usos:
-        pool = [i for i in pool if i.condicao is Condicao.NOVO] or pool
+def _para_o_uso(pool: list[ItemEstoque], usos: frozenset[Uso]) -> list[ItemEstoque]:
     if Uso.FOTOS in usos:
-        pool = [i for i in pool if i.capacidade >= CAPACIDADE_MINIMA_FOTOS] or pool
-    return min(pool, key=_chave_principal)
+        return [i for i in pool if i.capacidade >= CAPACIDADE_MINIMA_FOTOS] or pool
+    return pool
+
+
+def _escolher_principal(dentro: list[ItemEstoque]) -> ItemEstoque:
+    """O mais proximo do orcamento (o maior preco dentro dele); empate: `_chave_principal`."""
+    maior = max(i.preco_pix for i in dentro)
+    return min((i for i in dentro if i.preco_pix == maior), key=_chave_principal)
+
+
+def _aparelho(item: ItemEstoque) -> tuple[ModeloAparelho, Capacidade, Condicao]:
+    """O que distingue uma opcao de outra para o cliente (a cor nao conta)."""
+    return item.modelo, item.capacidade, item.condicao
 
 
 _MOTIVO_PRINCIPAL: Final[dict[Uso | None, str]] = {
-    Uso.FOTOS: "é o modelo mais recente dentro do orçamento, com {cap} para guardar as fotos",
-    Uso.JOGOS: "é o modelo mais recente dentro do orçamento, o que ajuda no desempenho dos jogos",
-    Uso.TRABALHO: "é o modelo mais recente dentro do orçamento, para o dia a dia de trabalho",
-    Uso.PRESENTE: "é o mais novo que cabe no orçamento, uma escolha segura para presentear",
-    None: "é o modelo mais recente dentro do orçamento",
+    Uso.FOTOS: "aproveita bem o orçamento e tem {cap} para guardar as fotos",
+    Uso.JOGOS: "aproveita bem o orçamento, com desempenho para os jogos",
+    Uso.TRABALHO: "aproveita bem o orçamento para o dia a dia de trabalho",
+    Uso.PRESENTE: "aproveita bem o orçamento, um presente que agrada",
+    None: "é o que mais aproveita o seu orçamento",
 }
+_MOTIVO_ACIMA_GERAL = "um passo acima, se der para esticar um pouco"
+_MOTIVO_ABAIXO = "uma opção mais em conta"
 _MOTIVO_ACIMA_DO_ORCAMENTO = (
     "é o mais em conta do estoque, mas fica acima do orçamento que o cliente comentou"
 )
@@ -298,16 +323,38 @@ def _disponiveis(itens: Iterable[ItemEstoque], condicao: Condicao | None) -> lis
     return [i for i in itens if i.disponivel and condicao in (None, i.condicao)]
 
 
+def _motivo_acima(item: ItemEstoque, principal: ItemEstoque, usos: frozenset[Uso]) -> str:
+    """O motivo do degrau (capacidade ou modelo da mesma linha) ou o motivo geral."""
+    degrau = _proximo_degrau([item], principal, usos, None)
+    return degrau.motivo if degrau is not None else _MOTIVO_ACIMA_GERAL
+
+
+def _vizinhos(
+    pool: list[ItemEstoque], principal: ItemEstoque, teto: Dinheiro
+) -> tuple[ItemEstoque | None, ItemEstoque | None]:
+    """A proxima opcao mais cara (ate o teto) e a proxima mais barata, sem repetir o aparelho."""
+    outros = [i for i in pool if _aparelho(i) != _aparelho(principal)]
+    acima = [i for i in outros if principal.preco_pix < i.preco_pix <= teto]
+    abaixo = [i for i in outros if i.preco_pix < principal.preco_pix]
+    mais_caro = min(acima, key=lambda i: (i.preco_pix.valor, _chave_principal(i)), default=None)
+    mais_barato = None
+    if abaixo:
+        maior = max(i.preco_pix for i in abaixo)
+        mais_barato = min((i for i in abaixo if i.preco_pix == maior), key=_chave_principal)
+    return mais_caro, mais_barato
+
+
 def recomendar(
     itens: Iterable[ItemEstoque],
     orcamento_max: Dinheiro | None,
     uso: str | None = None,
     condicao: Condicao | None = None,
 ) -> Recomendacao | None:
-    """O principal dentro do teto para o uso e o upsell; None se nao ha estoque nenhum.
+    """O principal mais proximo do teto e os dois vizinhos de preco; None se nao ha estoque.
 
-    Com `orcamento_max=None` nao ha teto (quem chama costuma exigir um). Sem nada dentro do teto,
-    o principal e o mais barato do estoque (`acima_do_orcamento=True`) e nao ha upsell.
+    Com `orcamento_max=None` nao ha teto (quem chama costuma exigir um): o principal e o mais caro.
+    Sem nada dentro do teto, o principal e o mais barato do estoque (`acima_do_orcamento=True`) e
+    nao ha alternativas.
     """
     pool = _disponiveis(itens, condicao)
     if not pool:
@@ -317,14 +364,24 @@ def recomendar(
     if not dentro:
         mais_barato = min(pool, key=_chave_preco)
         return Recomendacao(
-            mais_barato, _motivo_principal(mais_barato, usos, True), None, acima_do_orcamento=True
+            mais_barato, _motivo_principal(mais_barato, usos, True), acima_do_orcamento=True
         )
-    principal = _escolher_principal(dentro, usos)
+    candidatos = _para_o_uso(pool, usos)
+    dentro_do_uso = [i for i in candidatos if i in dentro] or dentro
+    principal = _escolher_principal(dentro_do_uso)
+    teto = principal.preco_pix if orcamento_max is None else orcamento_max
+    acima, abaixo = _vizinhos(candidatos, principal, teto * (1 + ACIMA_DO_ORCAMENTO_MAX_PCT))
     return Recomendacao(
         principal,
         _motivo_principal(principal, usos, False),
-        _proximo_degrau(pool, principal, usos, None),
+        acima=None if acima is None else Alternativa(acima, _motivo_acima(acima, principal, usos)),
+        abaixo=None if abaixo is None else Alternativa(abaixo, _MOTIVO_ABAIXO),
     )
+
+
+def teto_da_busca(orcamento_max: Dinheiro) -> Dinheiro:
+    """Ate onde a busca do estoque vai: o orcamento mais a folga da opcao "um pouco acima"."""
+    return orcamento_max * (1 + ACIMA_DO_ORCAMENTO_MAX_PCT)
 
 
 def candidato_de_upgrade(

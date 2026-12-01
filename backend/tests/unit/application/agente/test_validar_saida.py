@@ -10,6 +10,7 @@ from app.application.agente.texto_resposta import (
     FRASE_NEUTRA,
     FRASE_PIX_NEUTRA,
     PERGUNTA_NO_FIM,
+    SEM_PONTO_E_VIRGULA,
     TERMO_PROIBIDO,
     ContextoSaida,
     Opcao,
@@ -202,3 +203,30 @@ def test_pergunta_no_meio_vai_para_o_fim_e_grava_a_correcao() -> None:
 def test_pergunta_que_ja_e_a_ultima_nao_gera_correcao() -> None:
     r = validar_saida("Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?")
     assert r.correcoes == ()
+
+
+# --- sem ponto e virgula (pedido do dono, 2026-12-01) ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (
+            "Temos o 128GB novo; o 256GB está entre as últimas unidades. Qual você prefere?",
+            "Temos o 128GB novo. O 256GB está entre as últimas unidades. Qual você prefere?",
+        ),
+        (
+            "A cor é linda; você vai dar um usado na troca?",
+            "A cor é linda. Você vai dar um usado na troca?",
+        ),
+        ("Sem ponto e vírgula aqui. Tudo certo?", "Sem ponto e vírgula aqui. Tudo certo?"),
+        (
+            "Fica *R$ 4.699,00*;\nqual a forma de pagamento?",
+            "Fica *R$ 4.699,00*.\nQual a forma de pagamento?",
+        ),
+    ],
+)
+def test_ponto_e_virgula_vira_ponto_final(texto: str, esperado: str) -> None:
+    v = validar_saida(texto)
+    assert v.texto == esperado
+    assert (SEM_PONTO_E_VIRGULA in v.correcoes) is (texto != esperado)
