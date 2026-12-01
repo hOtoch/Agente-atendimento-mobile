@@ -950,6 +950,16 @@ export interface components {
         /** DetalheLeadSchema */
         DetalheLeadSchema: {
             card: components["schemas"]["CardLeadSchema"];
+            /**
+             * Data Retorno
+             * @description Recontato combinado com o cliente.
+             */
+            data_retorno?: string | null;
+            /**
+             * Decisor
+             * @description sim, nao ou desconhecido.
+             */
+            decisor?: string | null;
             /** Eventos */
             eventos: components["schemas"]["EventoLeadSchema"][];
             /**
@@ -961,21 +971,59 @@ export interface components {
             };
             /** Handoff Solicitado */
             handoff_solicitado: boolean;
+            /** Indicacoes */
+            indicacoes?: components["schemas"]["IndicacaoLeadSchema"][];
             /** Mensagens */
             mensagens: components["schemas"]["MensagemSchema"][];
             /** Motivo Handoff */
             motivo_handoff: string | null;
+            /** Motivo Retorno */
+            motivo_retorno?: string | null;
+            /** Nome Cliente */
+            nome_cliente?: string | null;
+            /**
+             * Orcamento Max
+             * @description Teto de gasto citado pelo cliente.
+             */
+            orcamento_max?: string | null;
             /**
              * Pendencias
              * @description Codigos do que falta para liberar o preco.
              */
             pendencias: string[];
+            /**
+             * Perfil Cliente
+             * @description direto, comunicativo, cauteloso, detalhista ou indefinido.
+             */
+            perfil_cliente?: string | null;
             /** Proposta */
             proposta: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Recontato Em
+             * @description Dia do recontato: `data_retorno` ou, sem ela, o derivado da compra futura.
+             */
+            recontato_em?: string | null;
+            /**
+             * Registro Cliente
+             * @description Tom do cliente: formal, neutro, informal ou giria.
+             */
+            registro_cliente?: string | null;
             /** @description Resumo gerado quando a IA chamou o vendedor; null caso contrario. */
             resumo_handoff: components["schemas"]["ResumoHandoffSchema"] | null;
+            /** @description Retirada ou entrega combinada; null se não houve. */
+            retirada?: components["schemas"]["RetiradaLeadSchema"] | null;
+            /**
+             * Tratamento
+             * @description Como chamar o cliente (ex.: você, senhor).
+             */
+            tratamento?: string | null;
+            /**
+             * Uso
+             * @description Para que o cliente vai usar o aparelho.
+             */
+            uso?: string | null;
         };
         /** EnvioMensagemSchema */
         EnvioMensagemSchema: {
@@ -1354,6 +1402,16 @@ export interface components {
             loja_nome: string;
             /** Senha Provisoria */
             senha_provisoria: boolean;
+        };
+        /** IndicacaoLeadSchema */
+        IndicacaoLeadSchema: {
+            /** Nome */
+            nome: string;
+            /**
+             * Telefone
+             * @description Só dígitos, com DDD.
+             */
+            telefone: string;
         };
         /**
          * IndicadorSchema
@@ -2015,6 +2073,51 @@ export interface components {
             desativados: number;
             /** Sem Alteracao */
             sem_alteracao: number;
+        };
+        /**
+         * RetiradaLeadSchema
+         * @description Retirada na loja ou entrega por motoboy combinada pela IA com o cliente.
+         */
+        RetiradaLeadSchema: {
+            /**
+             * A Combinar
+             * @description Dia e horário ficaram para o vendedor combinar.
+             */
+            a_combinar: boolean;
+            /** Data */
+            data?: string | null;
+            /**
+             * Descricao
+             * @description Frase pronta (ex.: Retirada na loja: sábado, 28/11).
+             */
+            descricao: string | null;
+            /**
+             * Endereco
+             * @description Endereço da entrega (só no motoboy).
+             */
+            endereco?: string | null;
+            /**
+             * Hora
+             * @description HH:MM; null quando só há período ou a combinar.
+             */
+            hora?: string | null;
+            /**
+             * Horario A Confirmar
+             * @default false
+             */
+            horario_a_confirmar: boolean;
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "loja" | "motoboy";
+            /** Periodo */
+            periodo?: ("manha" | "tarde" | "noite") | null;
+            /**
+             * Quando
+             * @description Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar.
+             */
+            quando: string | null;
         };
         /** SessaoSchema */
         SessaoSchema: {

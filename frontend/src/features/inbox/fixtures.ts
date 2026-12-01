@@ -1,4 +1,4 @@
-import type { CardLead, DetalheLead, MensagemLead } from "@/lib/api"
+import type { CardLead, DetalheLead, MensagemLead, RastroLead } from "@/lib/api"
 
 /** Dados de teste da inbox (compartilhados pelos testes da feature). */
 export const LOJA = "00000000-0000-4000-8000-00000000de30"
@@ -147,4 +147,105 @@ export const RESUMO_API: NonNullable<DetalheLead["resumo_handoff"]> = {
   pendencias: ["bandeira do cartão"],
   observacoes: "Cliente decidido, quer parcelar e fechar ainda hoje.",
   gerado_em: "2026-11-20T15:00:00Z",
+}
+
+/** Lead com os campos novos do M13 preenchidos (retirada na loja, recontato, indicações). */
+export const DETALHE_M13 = detalhe({
+  card: CARD_MARIA,
+  ficha: FICHA_PARCIAL,
+  registro_cliente: "informal",
+  perfil_cliente: "direto",
+  nome_cliente: "Maria",
+  tratamento: "você",
+  orcamento_max: "3500.00",
+  uso: "fotos e redes sociais",
+  retirada: {
+    modo: "loja",
+    descricao: "Retirada na loja: sábado, 28/11, às 10h",
+    quando: "sábado, 28/11, às 10h",
+    a_combinar: false,
+    data: "2026-11-28",
+    hora: "10:00",
+    periodo: null,
+    endereco: null,
+    horario_a_confirmar: false,
+  },
+  data_retorno: "2026-12-15",
+  recontato_em: "2026-12-15",
+  motivo_retorno: "pediu_para_falar_depois",
+  decisor: "nao",
+  indicacoes: [
+    { nome: "Carlos Lima", telefone: "11988887777" },
+    { nome: "Dani", telefone: "2133334444" },
+  ],
+})
+
+export const RASTRO_VAZIO: RastroLead = { turnos: [] }
+
+export const RASTRO: RastroLead = {
+  turnos: [
+    {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      conversa_id: "11111111-1111-4111-8111-111111111111",
+      rodada: 1,
+      criado_em: "2026-11-20T12:00:30Z",
+      entradas: ["Oi, quero um iPhone 13"],
+      estado: [{ campo: "ficha.interesse.modelo", antes: null, depois: "iPhone 13" }],
+      ferramentas: [
+        {
+          nome: "registrar_interesse",
+          entrada: { modelo: "iPhone 13" },
+          saida: { status: "ok" },
+          erro: false,
+          latencia_ms: 12,
+          truncada: false,
+        },
+      ],
+      chamadas_llm: [
+        {
+          modelo: "claude-sonnet-5-5",
+          entrada: 1200,
+          saida: 85,
+          cache_leitura: 900,
+          cache_escrita: 0,
+          latencia_ms: 1800,
+          custo_usd: "0.0123",
+        },
+      ],
+      texto_final: "Olá! Qual capacidade você procura?",
+      saidas_enviadas: 1,
+      handoff: { solicitado: false, motivo: null },
+      eventos: [],
+      custo_usd: "0.0123",
+      erro: null,
+    },
+    {
+      id: "00000000-0000-4000-8000-0000000000a2",
+      conversa_id: "11111111-1111-4111-8111-111111111111",
+      rodada: 2,
+      criado_em: "2026-11-20T12:02:00Z",
+      entradas: ["Meu cartão é •••• 4242, validade ••/••, CVV •••"],
+      estado: [],
+      ferramentas: [
+        {
+          nome: "consultar_estoque",
+          entrada: { modelo: "iPhone 13" },
+          saida: "falha ao consultar",
+          erro: true,
+          latencia_ms: 30,
+          truncada: false,
+        },
+      ],
+      chamadas_llm: [],
+      texto_final: "Não preciso dos dados do cartão por aqui.",
+      saidas_enviadas: 1,
+      handoff: { solicitado: true, motivo: "pedido_do_cliente" },
+      eventos: [
+        { tipo: "entrada_dado_cartao", payload: null },
+        { tipo: "saida_corrigida", payload: { tipo: "pix_fora_do_fechamento" } },
+      ],
+      custo_usd: null,
+      erro: "RuntimeError: falha no estoque",
+    },
+  ],
 }

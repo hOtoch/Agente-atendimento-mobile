@@ -364,6 +364,7 @@ def montar_casos_painel(
         publicador=publicador,
         handoff=montar_casos_handoff(session, publicador=publicador),
         canais=canais,
+        config_followup=RepositorioConfigFollowupSql(session),
     )
 
 

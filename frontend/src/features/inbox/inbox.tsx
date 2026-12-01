@@ -114,7 +114,13 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
           className="hidden min-h-0 overflow-y-auto xl:block"
         >
           {inbox.detalhe ? (
-            <PainelFicha detalhe={inbox.detalhe} ocupado={inbox.ocupado} onResetar={() => void inbox.resetar()} />
+            <PainelFicha
+              detalhe={inbox.detalhe}
+              ocupado={inbox.ocupado}
+              onResetar={() => void inbox.resetar()}
+              lojaId={lojaId}
+              cliente={cliente}
+            />
           ) : null}
         </aside>
       </div>
@@ -127,7 +133,13 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
           </SheetHeader>
           <div className="px-4 pb-4">
             {inbox.detalhe ? (
-              <PainelFicha detalhe={inbox.detalhe} ocupado={inbox.ocupado} onResetar={() => void inbox.resetar()} />
+              <PainelFicha
+              detalhe={inbox.detalhe}
+              ocupado={inbox.ocupado}
+              onResetar={() => void inbox.resetar()}
+              lojaId={lojaId}
+              cliente={cliente}
+            />
             ) : null}
           </div>
         </SheetContent>

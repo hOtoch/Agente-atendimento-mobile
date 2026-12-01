@@ -1,0 +1,241 @@
+"use client"
+
+import { History } from "lucide-react"
+import { useCallback, useRef, useState } from "react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
+import { api, type TurnoRastro } from "@/lib/api"
+
+import {
+  descreverEvento,
+  formatarCustoUsd,
+  formatarQuando,
+  formatarTokens,
+  resumirValor,
+} from "./rastro-formato"
+import type { Cliente } from "./use-inbox"
+
+type Status = "carregando" | "pronto" | "erro"
+
+function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h4 className="text-xs font-medium text-muted-foreground">{titulo}</h4>
+      {children}
+    </div>
+  )
+}
+
+function Codigo({ children, testId }: { children: string; testId?: string }) {
+  return (
+    <code data-testid={testId} className="block break-all rounded-md bg-muted px-2 py-1 font-mono text-xs text-foreground">
+      {children}
+    </code>
+  )
+}
+
+function Turno({ turno }: { turno: TurnoRastro }) {
+  const custo = formatarCustoUsd(turno.custo_usd)
+  return (
+    <article aria-label={`Rodada ${turno.rodada}`}>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between gap-2">
+            <span>Rodada {turno.rodada}</span>
+            <span className="text-xs font-normal text-muted-foreground">
+              {formatarQuando(turno.criado_em)}
+              {custo ? ` · ${custo}` : ""}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {turno.erro ? (
+            <p role="note" className="text-sm text-danger">
+              {turno.erro}
+            </p>
+          ) : null}
+
+          {turno.entradas.length ? (
+            <Secao titulo="Entradas">
+              <ul className="flex flex-col gap-1">
+                {turno.entradas.map((e, i) => (
+                  <li key={i} className="text-sm text-foreground">
+                    {e}
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          ) : null}
+
+          {turno.estado.length ? (
+            <Secao titulo="Mudanças no estado">
+              <ul className="flex flex-col gap-1">
+                {turno.estado.map((m, i) => (
+                  <li key={i} className="flex flex-col text-xs">
+                    <span className="font-mono text-muted-foreground">{m.campo}</span>
+                    <span className="text-foreground">
+                      <span data-testid="estado-antes">{resumirValor(m.antes, 80)}</span>
+                      {" → "}
+                      <span data-testid="estado-depois">{resumirValor(m.depois, 80)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          ) : null}
+
+          {turno.ferramentas.length ? (
+            <Secao titulo="Ferramentas">
+              <ul className="flex flex-col gap-2">
+                {turno.ferramentas.map((f, i) => (
+                  <li key={i} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm text-foreground">{f.nome}</span>
+                      {f.erro ? <Badge variant="danger">Erro na ferramenta</Badge> : null}
+                      {f.latencia_ms !== null && f.latencia_ms !== undefined ? (
+                        <span className="text-xs text-muted-foreground">{f.latencia_ms} ms</span>
+                      ) : null}
+                    </div>
+                    <Codigo testId="ferramenta-entrada">{resumirValor(f.entrada)}</Codigo>
+                    <Codigo testId="ferramenta-saida">{resumirValor(f.saida)}</Codigo>
+                  </li>
+                ))}
+              </ul>
+            </Secao>
+          ) : null}
+
+          {turno.chamadas_llm.length ? (
+            <Secao titulo="Chamadas ao LLM">
+              <ul className="flex flex-col gap-1">
+                {turno.chamadas_llm.map((c, i) => {
+                  const custoChamada = formatarCustoUsd(c.custo_usd)
+                  return (
+                    <li key={i} className="flex flex-col text-xs">
+                      <span className="font-mono text-foreground">{c.modelo ?? "modelo desconhecido"}</span>
+                      <span className="text-muted-foreground">
+                        {`${formatarTokens(c.entrada) ?? 0} entrada · ${formatarTokens(c.saida) ?? 0} saída`}
+                        {c.cache_leitura ? ` · ${formatarTokens(c.cache_leitura)} do cache` : ""}
+                        {c.latencia_ms !== null && c.latencia_ms !== undefined ? ` · ${c.latencia_ms} ms` : ""}
+                        {custoChamada ? ` · ${custoChamada}` : ""}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Secao>
+          ) : null}
+
+          {turno.texto_final ? (
+            <Secao titulo="Texto final">
+              <p className="text-sm text-foreground">{turno.texto_final}</p>
+            </Secao>
+          ) : null}
+
+          {turno.handoff.solicitado || turno.eventos.length ? (
+            <Secao titulo="Eventos e correções">
+              <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-foreground">
+                {turno.handoff.solicitado ? (
+                  <li>
+                    {descreverEvento("handoff", turno.handoff.motivo ? { motivo: turno.handoff.motivo } : null)}
+                  </li>
+                ) : null}
+                {turno.eventos
+                  .filter((e) => !(e.tipo === "handoff" && turno.handoff.solicitado))
+                  .map((e, i) => (
+                    <li key={i}>{descreverEvento(e.tipo, e.payload)}</li>
+                  ))}
+              </ul>
+            </Secao>
+          ) : null}
+        </CardContent>
+      </Card>
+    </article>
+  )
+}
+
+type Props = {
+  lojaId: string
+  leadId: string
+  /** Troca o acesso à API (testes). */
+  cliente?: Cliente
+}
+
+/** Botão "Ver rastro" + Sheet com a linha do tempo dos turnos do lead (rota do rastro). */
+export function VerRastro({ lojaId, leadId, cliente = api }: Props) {
+  const [aberto, setAberto] = useState(false)
+  const [status, setStatus] = useState<Status>("carregando")
+  const [turnos, setTurnos] = useState<TurnoRastro[]>([])
+  const sequencia = useRef(0)
+
+  const carregar = useCallback(() => {
+    const minha = ++sequencia.current
+    setStatus("carregando")
+    cliente
+      .GET("/lojas/{loja_id}/leads/{lead_id}/rastro", {
+        params: { path: { loja_id: lojaId, lead_id: leadId } },
+      })
+      .then(({ data }) => {
+        if (minha !== sequencia.current) return
+        if (data) {
+          setTurnos(data.turnos)
+          setStatus("pronto")
+        } else setStatus("erro")
+      })
+      .catch(() => {
+        if (minha === sequencia.current) setStatus("erro")
+      })
+  }, [cliente, lojaId, leadId])
+
+  function mudar(valor: boolean) {
+    setAberto(valor)
+    if (valor) carregar()
+    else sequencia.current++
+  }
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => mudar(true)}>
+        <History aria-hidden data-icon="inline-start" />
+        Ver rastro
+      </Button>
+      <Sheet open={aberto} onOpenChange={mudar}>
+        <SheetContent side="right" className="overflow-y-auto sm:max-w-xl">
+          <SheetHeader>
+            <SheetTitle>Rastro da conversa</SheetTitle>
+            <SheetDescription>
+              O que a IA recebeu, decidiu e respondeu em cada rodada, da mais antiga para a mais recente.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-3 px-4 pb-4">
+            {status === "carregando" ? (
+              <div role="status" aria-label="Carregando o rastro" className="flex flex-col gap-3">
+                <Skeleton className="h-24 w-full" />
+                <Skeleton className="h-24 w-full" />
+              </div>
+            ) : null}
+            {status === "erro" ? (
+              <div role="alert" className="flex flex-col items-start gap-2">
+                <p className="text-sm text-foreground">Não foi possível carregar o rastro.</p>
+                <Button variant="outline" size="sm" onClick={carregar}>
+                  Tentar de novo
+                </Button>
+              </div>
+            ) : null}
+            {status === "pronto" && turnos.length === 0 ? (
+              <EmptyState
+                title="Nenhum rastro registrado"
+                description="O rastro de cada rodada fica guardado por alguns dias e some depois disso."
+              />
+            ) : null}
+            {status === "pronto" ? turnos.map((t) => <Turno key={t.id} turno={t} />) : null}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  )
+}

@@ -8,6 +8,7 @@ import { criarCliente, type CardLead, type DetalheLead, type EventoPainel } from
 import {
   CARD_JOAO,
   CARD_MARIA,
+  DETALHE_M13,
   DETALHE_MARIA,
   LEAD_JOAO,
   LEAD_MARIA,
@@ -20,6 +21,7 @@ import {
   detalhe,
   mensagem,
   RESUMO_API,
+  RASTRO,
 } from "./fixtures"
 import { Inbox } from "./inbox"
 
@@ -561,3 +563,22 @@ describe("handoff pedido pela IA", () => {
   })
 })
 
+
+describe("ficha nova e rastro na inbox (M13)", () => {
+  const ficha = () => screen.getByRole("complementary", { name: "Ficha do lead" })
+
+  it("mostra as seções novas e abre o rastro do lead na rota certa", async () => {
+    const user = userEvent.setup()
+    const api = montarApi({ detalhes: { [LEAD_MARIA]: structuredClone(DETALHE_M13) } })
+    api.responder("GET /leads/" + LEAD_MARIA + "/rastro", 200, RASTRO)
+    await abrirConversa(api)
+
+    expect(within(ficha()).getByRole("region", { name: "Indicações" })).toBeInTheDocument()
+    expect(within(ficha()).getByRole("region", { name: "Entrega ou retirada" })).toBeInTheDocument()
+
+    await user.click(within(ficha()).getByRole("button", { name: "Ver rastro" }))
+
+    expect(await screen.findAllByRole("article")).toHaveLength(2)
+    expect(api.quantas("GET /leads/" + LEAD_MARIA + "/rastro")).toBe(1)
+  })
+})

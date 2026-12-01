@@ -697,6 +697,31 @@
           "card": {
             "$ref": "#/components/schemas/CardLeadSchema"
           },
+          "data_retorno": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recontato combinado com o cliente.",
+            "title": "Data Retorno"
+          },
+          "decisor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sim, nao ou desconhecido.",
+            "title": "Decisor"
+          },
           "eventos": {
             "items": {
               "$ref": "#/components/schemas/EventoLeadSchema"
@@ -713,6 +738,13 @@
           "handoff_solicitado": {
             "title": "Handoff Solicitado",
             "type": "boolean"
+          },
+          "indicacoes": {
+            "items": {
+              "$ref": "#/components/schemas/IndicacaoLeadSchema"
+            },
+            "title": "Indicacoes",
+            "type": "array"
           },
           "mensagens": {
             "items": {
@@ -732,6 +764,40 @@
             ],
             "title": "Motivo Handoff"
           },
+          "motivo_retorno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Retorno"
+          },
+          "nome_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Cliente"
+          },
+          "orcamento_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Teto de gasto citado pelo cliente.",
+            "title": "Orcamento Max"
+          },
           "pendencias": {
             "description": "Codigos do que falta para liberar o preco.",
             "items": {
@@ -739,6 +805,18 @@
             },
             "title": "Pendencias",
             "type": "array"
+          },
+          "perfil_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "direto, comunicativo, cauteloso, detalhista ou indefinido.",
+            "title": "Perfil Cliente"
           },
           "proposta": {
             "anyOf": [
@@ -752,6 +830,31 @@
             ],
             "title": "Proposta"
           },
+          "recontato_em": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dia do recontato: `data_retorno` ou, sem ela, o derivado da compra futura.",
+            "title": "Recontato Em"
+          },
+          "registro_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tom do cliente: formal, neutro, informal ou giria.",
+            "title": "Registro Cliente"
+          },
           "resumo_handoff": {
             "anyOf": [
               {
@@ -762,6 +865,41 @@
               }
             ],
             "description": "Resumo gerado quando a IA chamou o vendedor; null caso contrario."
+          },
+          "retirada": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetiradaLeadSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retirada ou entrega combinada; null se não houve."
+          },
+          "tratamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Como chamar o cliente (ex.: você, senhor).",
+            "title": "Tratamento"
+          },
+          "uso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para que o cliente vai usar o aparelho.",
+            "title": "Uso"
           }
         },
         "required": [
@@ -1613,6 +1751,25 @@
           "senha_provisoria"
         ],
         "title": "IdentidadeSchema",
+        "type": "object"
+      },
+      "IndicacaoLeadSchema": {
+        "properties": {
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "telefone": {
+            "description": "Só dígitos, com DDD.",
+            "title": "Telefone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nome",
+          "telefone"
+        ],
+        "title": "IndicacaoLeadSchema",
         "type": "object"
       },
       "IndicadorSchema": {
@@ -3404,6 +3561,113 @@
           "sem_alteracao"
         ],
         "title": "ResumoImportacaoVendedoresSchema",
+        "type": "object"
+      },
+      "RetiradaLeadSchema": {
+        "description": "Retirada na loja ou entrega por motoboy combinada pela IA com o cliente.",
+        "properties": {
+          "a_combinar": {
+            "description": "Dia e horário ficaram para o vendedor combinar.",
+            "title": "A Combinar",
+            "type": "boolean"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frase pronta (ex.: Retirada na loja: sábado, 28/11).",
+            "title": "Descricao"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Endereço da entrega (só no motoboy).",
+            "title": "Endereco"
+          },
+          "hora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HH:MM; null quando só há período ou a combinar.",
+            "title": "Hora"
+          },
+          "horario_a_confirmar": {
+            "default": false,
+            "title": "Horario A Confirmar",
+            "type": "boolean"
+          },
+          "modo": {
+            "enum": [
+              "loja",
+              "motoboy"
+            ],
+            "title": "Modo",
+            "type": "string"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manha",
+                  "tarde",
+                  "noite"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "quando": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar.",
+            "title": "Quando"
+          }
+        },
+        "required": [
+          "modo",
+          "descricao",
+          "quando",
+          "a_combinar"
+        ],
+        "title": "RetiradaLeadSchema",
         "type": "object"
       },
       "SessaoSchema": {
