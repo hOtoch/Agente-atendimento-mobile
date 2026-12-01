@@ -142,3 +142,15 @@ describe("SCRIPT_TEMA", () => {
     expect(document.documentElement).toHaveClass("dark")
   })
 })
+
+describe("tema-base (importado pelo layout raiz, Server Component)", () => {
+  it("não importa React nem usa hooks, para o build do servidor aceitar", async () => {
+    const { readFileSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    const fonte = readFileSync(join(__dirname, "tema-base.ts"), "utf8")
+    expect(fonte).not.toMatch(/from\s+"react"/)
+    expect(fonte).not.toMatch(/\buse[A-Z]\w*\(/)
+    const layout = readFileSync(join(__dirname, "..", "app", "layout.tsx"), "utf8")
+    expect(layout).toMatch(/from "@\/lib\/tema-base"/)
+  })
+})
