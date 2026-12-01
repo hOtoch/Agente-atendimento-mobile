@@ -123,3 +123,4 @@ Nenhuma. `obter_nome` lê a coluna `lojas.nome`, que já existe.
 | 2026-12-01 | Rascunho inicial |
 | 2026-12-01 | #133: valores finais após a validação. `--ia` claro `oklch(0.65 0.14 65)` (o ponto de partida dava 2,3:1 contra o card), escuro `oklch(0.76 0.16 62)`; `--warning` vira amarelo (`0.84 0.15 92` / `0.9 0.14 100`) e `--stage-com-vendedor` vira rosa (`0.6 0.18 340` / `0.74 0.15 350`) para se separar do âmbar da IA. T6 ganha `inbox.tsx` (aviso "Tempo real indisponível" em `text-warning` perde contraste com o amarelo). |
 | 2026-12-01 | Integração da onda 2: `lib/tema.ts` dividido em `tema-base.ts` (puro, para o layout de servidor) e `tema.ts` ("use client", `useTema`); o build quebrava porque o layout importava um módulo com hooks. |
+| 2026-12-01 | Implementada (M15, #133–#139). #139 estendida: Sora também no h1 do `PageHeader` e nos h3 de `EmptyState`/`CartaoGrafico` (o PRD pede Sora nos títulos). |

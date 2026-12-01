@@ -234,7 +234,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M9 | Fechamento pela IA | `milestone/m9-fechamento-pela-ia` | 2026-11-22 | ✅ concluído (PR #75) |
 | M10 | Painel de desempenho da IA | `milestone/m10-painel-desempenho` | 2026-11-23 | ✅ concluído (PR do M10) |
 | M11 | Login e isolamento por loja | `milestone/m11-login` | 2026-11-23 | ✅ concluído (PR do M11) |
-| M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | — | 🟡 planejado |
+| M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -349,6 +349,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-11-23 | Testes de rota não logam: fixture autouse libera `loja_autorizada`; a autorização real é coberta pela varredura de rotas (401/403 em toda rota `/lojas/{id}`) e pelos testes `autenticacao_real` | Evita reescrever centenas de testes existentes sem perder a garantia de que nenhuma rota de loja fica aberta |
 | 2026-11-30 | Fluxo SDD + TDD multiagente: `/nova-task` (entrevista → PRD → tech-spec aprovados pelo usuário em `docs/specs/`, publica issue única ou milestone com ondas), `/executar` (operários Sonnet 5.5 em worktrees, `.claude/agents/operario.md`) e `/revisar` (revisor Opus 5.5 independente, contexto novo por rodada, até 3 rodadas; `.claude/agents/revisor.md`); merge com OK do usuário | Spec versionada como fonte da verdade; revisão sem o viés de quem implementou; CodeRabbit é pago e o Orca fica para depois |
 | 2026-11-30 | Documentação de onboarding em `docs/` (`index.md` com o mapa pasta → doc, `architecture.md`, `database.md`, `painel.md`, `apps/<modulo>.md`) mantida pelo agente `doc-sync-onboarding` como última etapa de toda alteração de código | Contexto barato e confiável para humanos e agentes; specs = o pedido, docs = o estado atual |
+| 2026-12-01 | O painel vira o produto **EquAItor** (para várias lojas; a loja aparece como a conta logada). Chat público: nome da loja em destaque + selo "feito com EquAItor". O agente continua falando como a loja | Sistema deixa de ser protótipo; sem white-label por enquanto |
+| 2026-12-01 | Marca "equilíbrio sóbrio": azul-petróleo (`--brand`) e âmbar só para a IA (`--ia`); Sora nos títulos e na marca, Inter no texto. Para o âmbar não se confundir, `--warning` virou amarelo e a etapa "com o vendedor" virou rosa | Validação de contraste e daltonismo (dataviz) nos dois temas |
+| 2026-12-01 | Assinatura da IA = símbolo do equador em âmbar + texto "IA"; sobre o petróleo, o símbolo vai num chip `bg-card` | Âmbar sobre petróleo some no tema escuro (~1,1:1) |
+| 2026-12-01 | Tema segue o sistema, com botão na barra (`equaitor:tema`); script inline no `<head>` vindo de `lib/tema-base.ts` (sem React, para o layout de servidor) | Evita o piscar e o erro de build de hook em Server Component |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -513,6 +517,16 @@ _Atualizado ao final de cada milestone._
   - Verificado pelo domínio: HTTPS e redirect, `/api/health`, 401 sem sessão, chat público, SSE passando pelo Caddy (heartbeat a cada 15 s), portas internas fechadas por fora.
   - Achados: o Git Bash converte `NEXT_PUBLIC_API_URL=/api` em `C:/Program Files/Git/api` no build (usar PowerShell); `uv`/`npm` saem com 143 no stop (systemd com `SuccessExitStatus=143`).
   - Pendências: backup do Postgres; domínio próprio; parear o WhatsApp; o dono conferir o cookie `Secure` no primeiro login.
+- **2026-12-01 — M15 Identidade visual EquAItor concluído** (#133–#139, spec 002).
+  - Tokens da marca (`brand`, `ia`, `ia-muted`, barra recolhida) validados nos dois temas; fontes Sora/Inter/Geist Mono; título "%s · EquAItor" por rota.
+  - `components/ui/marca.tsx` (símbolo, logotipo, selo) e favicon `src/app/icon.svg`; arquivos padrão do Next removidos.
+  - Shell: logo + loja, barra recolhível (lembrada), menu do celular por `Sheet`, botão de tema que segue o sistema.
+  - Login com marca; chat público com o nome da loja (`GET /webchat/{loja_id}`) e o selo; assinatura da IA no `DonoBadge`, nos balões e no resumo do handoff.
+  - `DESIGN.md` reescrito como guia da marca (8 partes) e seção "Marca" na vitrine `/design`.
+  - Testes: frontend 536 (57 arquivos); backend 2541 + 1 falha local de ambiente (`test_servidor`, import lento em /mnt/d), verde no CI.
+  - Pontos de atenção: a barra recolhida aparece aberta por um instante antes de recolher; o skeleton da sessão usa a largura da barra também no celular; dica da barra recolhida é `title` (não há Tooltip no design system); títulos das features (ex.: "Entrar") seguem em Inter; conferência visual em 390 px ainda manual.
+  - Ambiente: `npm ci` em várias worktrees de `/mnt/d` ao mesmo tempo derruba o vitest (timeout de worker); mover um `node_modules` pronto entre worktrees (symlink não funciona com vitest/Turbopack).
+  - Próximo: polimento de UX tela a tela (fora do escopo da spec 002).
 
 ---
 
