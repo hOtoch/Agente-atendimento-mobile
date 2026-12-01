@@ -101,8 +101,10 @@ function montarApi(opcoes: { cards?: CardLead[]; detalhes?: Record<string, Detal
 }
 
 let emitir: (e: EventoPainel) => void
-const assinar = vi.fn((_l: string, onEvento: (e: EventoPainel) => void) => {
+let falharTempoReal: () => void
+const assinar = vi.fn((_l: string, onEvento: (e: EventoPainel) => void, opcoes?: { onErro?: () => void }) => {
   emitir = (e) => act(() => onEvento(e))
+  falharTempoReal = () => act(() => opcoes?.onErro?.())
   return vi.fn()
 })
 
@@ -174,6 +176,26 @@ describe("conversa aberta", () => {
     // cliente à esquerda, IA (lado atendente) à direita
     expect(baloes[0]).toHaveAttribute("data-alinhamento", "esquerda")
     expect(baloes[1]).toHaveAttribute("data-alinhamento", "direita")
+  })
+
+  it("balão da IA tem o símbolo âmbar; o do cliente e o do vendedor não", async () => {
+    const api = montarApi({
+      detalhes: {
+        [LEAD_MARIA]: {
+          ...structuredClone(DETALHE_MARIA),
+          mensagens: [
+            mensagem({ id: "x1", autor: "cliente", texto: "Mensagem do cliente" }),
+            mensagem({ id: "x2", autor: "ia", texto: "Mensagem da IA" }),
+            mensagem({ id: "x3", autor: "vendedor", texto: "Mensagem do vendedor" }),
+          ],
+        },
+      },
+    })
+    await abrirConversa(api)
+    const balao = (texto: string) => screen.getByText(texto).closest('[data-testid="balao"]') as HTMLElement
+    expect(balao("Mensagem da IA").querySelector('[data-slot="simbolo-equador"].text-ia')).not.toBeNull()
+    expect(balao("Mensagem do cliente").querySelector(".text-ia")).toBeNull()
+    expect(balao("Mensagem do vendedor").querySelector(".text-ia")).toBeNull()
   })
 
   it("lead inexistente mostra erro sem quebrar", async () => {
@@ -313,6 +335,16 @@ describe("responder", () => {
 })
 
 describe("tempo real (SSE)", () => {
+  it("aviso de tempo real indisponível não usa text-warning no texto (contraste); o ícone sim", async () => {
+    await abrirConversa()
+    falharTempoReal()
+    const aviso = await screen.findByRole("status")
+    expect(aviso).toHaveTextContent("Tempo real indisponível")
+    expect(aviso).not.toHaveClass("text-warning")
+    expect(aviso).toHaveClass("text-muted-foreground")
+    expect(aviso.querySelector("svg")).toHaveClass("text-warning")
+  })
+
   const evento = (parcial: Record<string, unknown>) =>
     ({
       evento: "MensagemNova", lead_id: LEAD_MARIA, conversa_id: "c", autor: "cliente", direcao: "entrada",
@@ -451,6 +483,16 @@ describe("painel da ficha", () => {
     const resumo = screen.getByRole("region", { name: "Resumo do handoff" })
     expect(within(resumo).getByText("Quer negociar a troca")).toBeInTheDocument()
     expect(within(resumo).getByText("Próximo passo")).toBeInTheDocument()
+  })
+
+  it("o resumo do handoff vem marcado como preparado pela IA, com o símbolo âmbar", async () => {
+    const api = montarApi({
+      detalhes: { [LEAD_MARIA]: { ...structuredClone(DETALHE_MARIA), handoff_solicitado: true, motivo_handoff: "x" } },
+    })
+    await abrirConversa(api)
+    const resumo = screen.getByRole("region", { name: "Resumo do handoff" })
+    expect(within(resumo).getByText("Preparado pela IA")).toBeInTheDocument()
+    expect(resumo.querySelector('[data-slot="simbolo-equador"].text-ia')).not.toBeNull()
   })
 
   it("sem handoff e com a IA, não mostra o resumo", async () => {

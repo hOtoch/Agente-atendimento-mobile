@@ -67,4 +67,42 @@ describe("MessageBubble", () => {
     expect(screen.getByText("Atendente")).toBeInTheDocument()
     expect(screen.getByText("Não enviada")).toBeInTheDocument()
   })
+
+  it("com origem 'ia' mostra o símbolo âmbar junto do autor", () => {
+    const { container } = render(
+      <MessageBubble lado="atendente" tipo="texto" texto="oi" autor="IA" origem="ia" />,
+    )
+    const simbolo = container.querySelector('[data-slot="simbolo-equador"]')
+    expect(simbolo).not.toBeNull()
+    expect(simbolo).toHaveClass("text-ia")
+    expect(screen.getByText("IA")).toBeInTheDocument()
+  })
+
+  it("o símbolo da IA fica num chip bg-card, para o âmbar não ficar sobre o fundo do balão", () => {
+    for (const perspectiva of ["atendente", "cliente"] as const) {
+      const { container, unmount } = render(
+        <MessageBubble lado="atendente" tipo="texto" texto="oi" autor="IA" origem="ia" perspectiva={perspectiva} />,
+      )
+      const simbolo = container.querySelector('[data-slot="simbolo-equador"]')
+      expect(simbolo?.closest(".bg-card")).not.toBeNull()
+      expect(simbolo?.closest(".bg-card")).toHaveClass("rounded-full")
+      unmount()
+    }
+  })
+
+  it("com origem 'ia' e sem autor, o símbolo continua e o balão avisa 'IA' a leitores de tela", () => {
+    const { container } = render(<MessageBubble lado="atendente" tipo="texto" texto="oi" origem="ia" />)
+    expect(container.querySelector('[data-slot="simbolo-equador"]')).not.toBeNull()
+    expect(screen.getByText("IA")).toHaveClass("sr-only")
+  })
+
+  it("com origem 'pessoa' ou sem origem não tem símbolo nem âmbar", () => {
+    const { container, rerender } = render(
+      <MessageBubble lado="atendente" tipo="texto" texto="oi" autor="Vendedor" origem="pessoa" />,
+    )
+    expect(container.querySelector('[data-slot="simbolo-equador"]')).toBeNull()
+    expect(container.querySelector(".text-ia")).toBeNull()
+    rerender(<MessageBubble lado="cliente" tipo="texto" texto="oi" />)
+    expect(container.querySelector('[data-slot="simbolo-equador"]')).toBeNull()
+  })
 })
