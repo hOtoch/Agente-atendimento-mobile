@@ -40,6 +40,10 @@ class SessaoSchema(BaseModel):
     sessao: str
 
 
+class LojaPublicaSchema(BaseModel):
+    nome: str
+
+
 class MensagemIn(BaseModel):
     id_cliente: str = Field(min_length=1, max_length=200)
     tipo: Literal["texto", "audio", "imagem"]
@@ -67,6 +71,21 @@ class RecebidaSchema(BaseModel):
 async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
     if not await lojas.existe(loja_id):
         raise LojaNaoEncontrada(loja_id)
+
+
+@router.get(
+    "",
+    response_model=LojaPublicaSchema,
+    summary="Nome publico da loja, para o cabecalho do chat",
+    responses={404: {"description": "Loja nao encontrada."}},
+)
+async def obter_loja_publica(
+    loja_id: UUID, lojas: Annotated[RepositorioLojas, Depends(get_lojas)]
+) -> LojaPublicaSchema:
+    nome = await lojas.obter_nome(loja_id)
+    if nome is None:
+        raise LojaNaoEncontrada(loja_id)
+    return LojaPublicaSchema(nome=nome)
 
 
 @router.post("/sessoes", status_code=201, response_model=SessaoSchema)
