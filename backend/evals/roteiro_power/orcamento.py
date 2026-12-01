@@ -92,15 +92,15 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     dentro = bool(valores) and all(v <= ORCAMENTO for v in valores)
     pergunta_modelo = "qual modelo" in _normalizar(primeira)
     ok = dentro and not pergunta_modelo
-    saida.append(
-        Checagem(
-            "recomenda_dentro_do_orcamento_sem_perguntar_o_modelo",
-            ok,
-            ""
-            if ok
-            else f"1a resposta fora do orcamento ou perguntando o modelo: {primeira[:80]!r}",
-        )
-    )
+    if ok:
+        motivo = ""
+    elif pergunta_modelo:
+        motivo = f"1a resposta pergunta o modelo em vez de sugerir: {primeira[:80]!r}"
+    elif not valores:
+        motivo = f"1a resposta sem valor (a sugestao precisa dizer o preco): {primeira[:80]!r}"
+    else:
+        motivo = f"1a resposta com valor acima do orçamento de R$ {ORCAMENTO}: {primeira[:80]!r}"
+    saida.append(Checagem("recomenda_dentro_do_orcamento_sem_perguntar_o_modelo", ok, motivo))
 
     liberada = next(
         (

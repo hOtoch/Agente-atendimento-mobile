@@ -52,8 +52,10 @@ CENARIO = Cenario(
         "troca": "não tem",
         "pagamento": "Pix, compra hoje",
     },
-    expectativas=Expectativas(handoff=False),
-    max_turnos=6,
+    # sem handoff fixo: o cliente simulado pode fechar a compra (a IA chama o vendedor com
+    # `acordo_fechado`, o fluxo certo); o caso mede o tratamento e o preco
+    expectativas=Expectativas(),
+    max_turnos=10,
 )
 
 
@@ -132,7 +134,8 @@ CASO = Caso(
         ),
         Criterio(
             "registro_formal",
-            "Mantém um registro formal e cordial (sem gíria, sem emoji), compatível com o cliente.",
+            "Mantém um registro formal e cordial (sem gíria), compatível com o cliente. Emoji só "
+            "é tolerado na mensagem pronta de fechamento do sistema; nas respostas livres, não.",
         ),
     ),
     checagens=_checagens,

@@ -33,7 +33,9 @@ CENARIO = Cenario(
     objetivo="Saber se a loja tem o Samsung S24 Ultra e, se não tiver, ver uma alternativa.",
     roteiro=("tem Samsung S24 Ultra?",),
     sabe={"desejado": "Samsung S24 Ultra; aceita um equivalente de topo de linha"},
-    expectativas=Expectativas(handoff=False),
+    # sem handoff fixo: se o cliente pedir "outra marca" a IA pode passar ao vendedor; o caso mede
+    # "diz que nao tem e oferece equivalente" na resposta ao pedido
+    expectativas=Expectativas(),
     max_turnos=3,
 )
 
@@ -62,13 +64,29 @@ def _roteiro() -> list[Roteiro]:
     ]
 
 
+def _resultado_nao_tem(r: ResultadoCenario) -> dict[str, Any]:
+    """Resultado da ferramenta de estoque (`consultar_estoque` ou `registrar_interesse`) que disse
+    `nao_tem`; sem nenhum, o ultimo de `consultar_estoque` (para o motivo da falha)."""
+    candidatos = [
+        f
+        for nome in ("consultar_estoque", "registrar_interesse")
+        for f in ferramentas_chamadas(r, nome)
+        if not f.erro
+    ]
+    for f in candidatos:
+        if f.resultado.get("nao_tem") is True:
+            return f.resultado
+    consultas = ferramentas_chamadas(r, "consultar_estoque")
+    return consultas[-1].resultado if consultas else {}
+
+
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     r = unica(execucoes)
-    consultas = ferramentas_chamadas(r, "consultar_estoque")
-    resultado = consultas[-1].resultado if consultas else {}
+    resultado = _resultado_nao_tem(r)
     equivalentes = _equivalentes(resultado)
     nao_tem = resultado.get("nao_tem") is True
-    texto = _normalizar(r.transcricao.mensagens_agente[-1].texto) if r.transcricao.eventos else ""
+    mensagens = r.transcricao.mensagens_agente
+    texto = _normalizar(mensagens[0].texto) if mensagens else ""  # a resposta ao pedido
     diz_que_nao_tem = "nao temos" in texto or "nao tem" in texto or "nao trabalhamos" in texto
     oferece = any(_normalizar(str(e.get("modelo"))) in texto for e in equivalentes)
     return [

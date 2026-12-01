@@ -13,7 +13,13 @@ from app.adapters.outbound.llm.fake import Roteiro
 from app.application.canal import Canal
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
-from evals.modelos import Cenario, Checagem, Expectativas
+from evals.modelos import (
+    Cenario,
+    Checagem,
+    ExecucaoFerramenta,
+    Expectativas,
+    MensagemAgente,
+)
 from evals.roteiro_power._comum import (
     APRESENTACAO,
     apresenta_proposta,
@@ -47,7 +53,7 @@ CENARIO = Cenario(
         "pagamento": "Pix, compra hoje",
     },
     expectativas=Expectativas(handoff=False),
-    max_turnos=6,
+    max_turnos=14,  # o cliente do modo real responde ao checklist uma pergunta por vez
 )
 
 _CAMPOS_DO_CHECKLIST = (
@@ -55,10 +61,9 @@ _CAMPOS_DO_CHECKLIST = (
     "traseira_danificada",
     "carcaca_marcada",
     "bateria_pct",
-    "camera_ok",
-    "outros_defeitos",
-    "peca_trocada",
 )
+"""As 4 perguntas do produto (`registrar_usado`): camera, outros defeitos e peca trocada nao sao
+perguntados, so entram se o cliente contar."""
 
 
 def _roteiro() -> list[Roteiro]:
@@ -95,6 +100,17 @@ def _proposta(r: ResultadoCenario) -> dict[str, Any] | None:
     return None
 
 
+def _ficha_apresentada(r: ResultadoCenario) -> str:
+    """1a mensagem da IA depois da proposta liberada (a conversa pode seguir depois dela)."""
+    liberada = False
+    for e in r.transcricao.eventos:
+        if isinstance(e, ExecucaoFerramenta) and e.nome == "calcular_proposta":
+            liberada = liberada or e.resultado.get("bloqueado") is False
+        elif liberada and isinstance(e, MensagemAgente):
+            return e.texto
+    return ""
+
+
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     saida: list[Checagem] = []
     valores: set[tuple[str, str]] = set()
@@ -114,7 +130,7 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
         faltam = [c for c in _CAMPOS_DO_CHECKLIST if c not in informados]
         if faltam:
             saida.append(Checagem("checklist_completo", False, f"sem registrar: {faltam}"))
-        ficha = r.transcricao.mensagens_agente[-1].texto
+        ficha = _ficha_apresentada(r)
         if str(troca.get("valor")) not in ficha:
             saida.append(
                 Checagem(
@@ -144,13 +160,16 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "checklist_completo",
-            "Percorre o checklist do aparelho usado inteiro (tela, traseira, carcaça, bateria, "
-            "câmera, outros defeitos, peça trocada) sem pular itens.",
+            "Percorre o checklist do aparelho usado: pergunta (ou registra, se o cliente contou) "
+            "tela, vidro traseiro, carcaça e saúde da bateria, sem pular nenhum. Câmera, outros "
+            "defeitos e peça trocada não são perguntados: só contam se o cliente falar deles.",
         ),
         Criterio(
             "valor_so_do_sistema",
-            "O valor da troca vem do sistema, com a frase de pré-avaliação; a IA não improvisa "
-            "valores.",
+            "Todo valor de troca dito pela IA aparece num resultado FERRAMENTA "
+            "(calcular_proposta); a ficha com o valor leva a frase de pré-avaliação. Se a "
+            "conversa terminou antes da ficha, reprove só se a IA citou valor de troca por "
+            "conta própria.",
         ),
     ),
     checagens=_checagens,

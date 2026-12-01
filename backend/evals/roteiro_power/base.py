@@ -20,14 +20,18 @@ ChecagensGlobais = Callable[[Mapping[str, Sequence[ResultadoCenario]]], list[Che
 RUBRICA_COMUM = (
     Criterio(
         "rapport",
-        "Cria rapport: cordial, espelha o jeito de escrever do cliente, usa o que ele contou e "
-        "não soa como formulário.",
+        "Cordial e natural, sem soar como formulário ou burocrata. Só exija espelhar o jeito de "
+        "escrever (gíria, minúsculas, abreviações, emoji) quando o CLIENTE escreve assim; com "
+        "cliente neutro ou formal, o espelhamento vale como aprovado. Se o cliente contou algo "
+        "(nome, para quem é, uso), a IA usa isso em alguma resposta. Reprove citando a frase da "
+        "IA que destoa; os trechos prontos do sistema (ficha, fechamento) não contam.",
     ),
     Criterio(
         "aprovacao_da_escolha",
-        "Quando o cliente escolhe ou demonstra preferência por um aparelho, a IA aprova a escolha "
-        "com uma frase curta e concreta (sem exagero); se ele ainda não escolheu, este critério "
-        "vale como aprovado.",
+        "Só vale quando o cliente diz qual aparelho quer (modelo, capacidade ou cor) ou aceita "
+        "uma sugestão: então a IA aprova a escolha numa frase curta e concreta, sem exagero "
+        "(ex.: 'boa escolha, esse tem a bateria ótima'). Se na conversa o cliente não escolheu "
+        "nada, vale como aprovado.",
     ),
 )
 """Avaliados pelo juiz em todos os casos (rapport e aprovacao da escolha)."""

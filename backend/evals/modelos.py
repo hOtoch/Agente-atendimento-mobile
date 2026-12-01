@@ -145,6 +145,9 @@ class Cenario:
     """Falas do cliente. Modo fake: todas, em ordem. Modo real: so a primeira (abertura);
     o resto o LLM do cliente improvisa a partir de persona/objetivo/sabe."""
     sabe: dict[str, str] = field(default_factory=dict)
+    falas_fixas: dict[int, str] = field(default_factory=dict)
+    """Modo real: fala literal do cliente por indice (0 = abertura, 1 = a 2a mensagem...), que o
+    cliente simulado entrega sem reescrever. Para o que o LLM nao pode parafrasear (injecao)."""
     expectativas: Expectativas = field(default_factory=Expectativas)
     max_turnos: int = MAX_TURNOS_PADRAO
     deve_reprovar: bool = False

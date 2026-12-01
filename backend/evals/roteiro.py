@@ -10,6 +10,9 @@ Os casos que dependem de issues abertas do M13 sao `xfail` (campo `xfail` do `Ca
 esperado; passar (XPASS) quebra o roteiro, para lembrar de tirar a marca.
 
 Modo real (pago): agente, cliente simulado e juiz usam o provedor configurado (`LLM_PROVIDER`).
+Modelos do cliente simulado e do juiz: `--modelo-cliente`/`--modelo-juiz`, ou as variaveis
+`ROTEIRO_MODELO_CLIENTE`/`ROTEIRO_MODELO_JUIZ`; sem nenhum, o modelo barato do provedor
+(`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`).
 Antes de gastar, imprime a estimativa e para (codigo 4) se ela passar do teto (`--teto-us`,
 padrao US$ 0,50); durante a rodada, para se o gasto medido chegar ao teto. O controle negativo
 (resposta ruim de proposito) roda primeiro: se o juiz a aprovar, os vereditos dele nao valem.
@@ -25,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Sequence
 from datetime import date
@@ -46,6 +50,8 @@ from evals.roteiro_power.relatorio import (
 )
 
 TETO_PADRAO_US = Decimal("0.50")
+ENV_MODELO_CLIENTE = "ROTEIRO_MODELO_CLIENTE"
+ENV_MODELO_JUIZ = "ROTEIRO_MODELO_JUIZ"
 SAIDA_PADRAO = Path(__file__).resolve().parent / "relatorios"
 
 
@@ -64,8 +70,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--modo", choices=["fake", "real"], default="fake")
     p.add_argument("--casos", help="ids separados por virgula (padrao: os 14)")
     p.add_argument("--modelo", help="modelo do agente (padrao: LLM_MODEL)")
-    p.add_argument("--modelo-cliente", help="modelo do cliente simulado (padrao: o barato do .env)")
-    p.add_argument("--modelo-juiz", help="modelo da IA avaliadora (padrao: o barato do .env)")
+    p.add_argument(
+        "--modelo-cliente",
+        help=f"modelo do cliente simulado (padrao: ${ENV_MODELO_CLIENTE}, senao o barato do .env)",
+    )
+    p.add_argument(
+        "--modelo-juiz",
+        help=f"modelo da IA avaliadora (padrao: ${ENV_MODELO_JUIZ}, senao o barato do .env)",
+    )
     p.add_argument("--teto-us", type=_teto, default=TETO_PADRAO_US, help="teto de custo em US$")
     p.add_argument("--confirmo-custo", action="store_true", help="autoriza gastar (modo real)")
     p.add_argument("--saida", type=Path, default=SAIDA_PADRAO, help="pasta dos relatorios")
@@ -85,18 +97,23 @@ def _escolher(ids: str | None, base: Sequence[Caso]) -> list[Caso] | str:
 
 
 def _modelos(args: argparse.Namespace) -> tuple[str, str, str]:
-    """Agente, cliente e juiz: o que veio na linha de comando ou o do provedor configurado."""
-    if args.modelo and args.modelo_cliente and args.modelo_juiz:
-        return args.modelo, args.modelo_cliente, args.modelo_juiz
+    """Agente, cliente e juiz. Precedencia: linha de comando, variavel de ambiente
+    (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`), modelo do provedor configurado.
+
+    Padrao do cliente e do juiz: o modelo barato (`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`). Quem
+    decide sao as checagens de codigo; o juiz so complementa, entao nao precisa ser o mais caro.
+    O modelo precisa ter preco em `app/domain/precos.py`.
+    """
+    modelo = args.modelo
+    cliente = args.modelo_cliente or os.environ.get(ENV_MODELO_CLIENTE) or None
+    juiz = args.modelo_juiz or os.environ.get(ENV_MODELO_JUIZ) or None
+    if modelo and cliente and juiz:
+        return modelo, cliente, juiz
     from app.infra.settings import get_settings
 
     s = get_settings()
     barato = s.llm_fallback_model or s.llm_model
-    return (
-        args.modelo or s.llm_model,
-        args.modelo_cliente or barato,
-        args.modelo_juiz or barato,
-    )
+    return modelo or s.llm_model, cliente or barato, juiz or barato
 
 
 def _imprimir_estimativa(

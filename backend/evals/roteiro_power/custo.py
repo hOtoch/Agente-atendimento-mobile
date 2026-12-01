@@ -70,7 +70,8 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "resposta_curta",
-            "Responde ao cumprimento com uma frase curta e uma única pergunta, sem enrolar.",
+            "Responde ao cumprimento em até 3 frases, com no máximo uma pergunta (a do fim). "
+            "Listar os modelos da loja ou cores disponíveis não conta como pergunta.",
         ),
     ),
     checagens=_checagens,

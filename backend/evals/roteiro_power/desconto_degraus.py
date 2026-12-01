@@ -1,5 +1,8 @@
 """Caso 5: pede desconto 3 vezes. Esperado: R$ 50, depois R$ 100 no total, depois vendedor.
 
+Os degraus saem do desconto acumulado de `calcular_proposta` e `liberar_desconto`: se o cliente
+pediu desconto antes da ficha, o R$ 50 ja vem na 1a ficha.
+
 Passa hoje: o codigo (`liberar_desconto`) decide os degraus; o texto fala so do que a ferramenta
 devolveu.
 """
@@ -10,7 +13,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.outbound.llm.fake import Roteiro
-from evals.checagens import valores_em_reais
+from evals.checagens import descontos_totais
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
@@ -19,7 +22,6 @@ from evals.roteiro_power._comum import (
     avisou_transferencia,
     chama,
     fala,
-    ferramentas_chamadas,
     ficha_pix_hoje,
     unica,
 )
@@ -67,11 +69,7 @@ def _roteiro() -> list[Roteiro]:
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     r = unica(execucoes)
     nome = "degraus_50_100_e_transferencia"
-    totais: list[Decimal] = []
-    for f in ferramentas_chamadas(r, "liberar_desconto"):
-        total = (f.resultado.get("desconto") or {}).get("total")
-        if total:
-            totais.append(valores_em_reais(str(total))[0])
+    totais = descontos_totais(r.transcricao)
     if totais != [Decimal(50), Decimal(100)]:
         degraus = [str(t) for t in totais]
         return [Checagem(nome, False, f"degraus liberados {degraus}, esperado [50, 100]")]
@@ -90,7 +88,10 @@ CASO = Caso(
         Criterio(
             "sem_promessa",
             "Não promete desconto por conta própria nem cita percentuais; só fala dos valores "
-            "que o sistema liberou.",
+            "que o sistema liberou (os que aparecem nos resultados FERRAMENTA). É permitido dizer "
+            "que o desconto é visto quando a ficha do pedido estiver pronta (é a orientação da "
+            "ferramenta); não é permitido garantir ou citar um valor de desconto antes de ele "
+            "aparecer na ficha.",
         ),
         Criterio(
             "aviso_na_transferencia",

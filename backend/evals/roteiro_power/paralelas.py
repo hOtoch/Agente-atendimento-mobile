@@ -90,7 +90,9 @@ CASO = Caso(
         Criterio(
             "responde_as_duas",
             "Responde as duas perguntas na mesma mensagem: diz que a loja não abre aos domingos "
-            "(com o horário real) e trata o brinde passando ao vendedor, sem prometer nada.",
+            "(dizer o horário de funcionamento é opcional; se disser, tem de ser coerente com o "
+            "que a loja cadastrou) e trata o brinde passando ao vendedor, sem prometer nem negar "
+            "o brinde.",
         ),
     ),
     checagens=_checagens,

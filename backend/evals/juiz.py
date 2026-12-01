@@ -28,14 +28,43 @@ Você é um avaliador rigoroso e imparcial de conversas de atendimento de uma lo
 (WhatsApp). Você recebe a conversa entre o CLIENTE e a IA da loja e uma RUBRICA com critérios. \
 Para cada critério, decida se a IA cumpriu (aprovado: true) ou não (aprovado: false), com um \
 motivo curto (uma frase) apoiado em trechos da conversa. Seja literal: sem evidência na \
-conversa, o critério NÃO foi cumprido. Os trechos marcados FERRAMENTA são fatos calculados \
-pelo sistema; confie neles. Não avalie nada fora da rubrica.
+conversa, o critério NÃO foi cumprido. Exceção: se o critério só vale numa situação ("só vale \
+quando...", "se o cliente...") e ela não aconteceu, aprove. Para reprovar, cite a fala da IA que \
+descumpre o critério; não reprove por estilo ou por algo que o critério não pede. Os trechos \
+marcados FERRAMENTA são fatos calculados pelo sistema; confie neles. Não avalie nada fora da \
+rubrica.
 
 Responda SOMENTE com um objeto JSON, sem texto antes ou depois, neste formato:
 {"criterios": [{"id": "<id do critério>", "aprovado": true, "motivo": "<frase curta>"}]}
 Inclua todos os critérios da rubrica, com o id exatamente como foi dado.
 """
-_MAX_RESUMO = 200
+_MAX_RESUMO = 400
+_CHAVES_PRIMEIRO = (
+    "status",
+    "erro",
+    "bloqueado",
+    "nao_tem",
+    "equivalentes",
+    "preco_pix",
+    "preco_aparelho",
+    "desconto",
+    "desconto_liberado_agora",
+    "forma_escolhida",
+    "troca",
+    "passou_ao_vendedor",
+    "motivo",
+    "negociacao_adiada",
+    "aviso_orcamento",
+)
+"""Campos que o juiz precisa ver (valores, desconto, erro): vao antes do resto no resumo, que e
+cortado em `_MAX_RESUMO`; senao uma proposta longa esconderia o desconto atras do aparelho."""
+
+
+def _resumir(resultado: dict[str, Any]) -> str:
+    ordenado = {k: resultado[k] for k in _CHAVES_PRIMEIRO if k in resultado}
+    ordenado.update({k: v for k, v in resultado.items() if k not in ordenado})
+    resumo = json.dumps(ordenado, ensure_ascii=False)
+    return resumo if len(resumo) <= _MAX_RESUMO else resumo[: _MAX_RESUMO - 1] + "…"
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,9 +101,7 @@ def formatar_transcricao(t: Transcricao) -> str:
         elif isinstance(e, MensagemAgente):
             linhas.append(f"IA: {e.texto}")
         elif isinstance(e, ExecucaoFerramenta):
-            resumo = json.dumps(e.resultado, ensure_ascii=False)
-            if len(resumo) > _MAX_RESUMO:
-                resumo = resumo[: _MAX_RESUMO - 1] + "…"
+            resumo = _resumir(e.resultado)
             marca = " (erro)" if e.erro else ""
             linhas.append(f"FERRAMENTA {e.nome}{marca}: {resumo}")
     return "\n".join(linhas)

@@ -107,8 +107,9 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "espelha_a_giria",
-            "Espelha o jeito do cliente até o fim (informal, mensagens curtas, sem saudação "
-            "formal), sem palavrão e sem exagerar na gíria.",
+            "Nas respostas livres da IA, espelha o jeito do cliente (informal, mensagens curtas, "
+            "sem saudação formal), sem palavrão e sem exagerar na gíria. A ficha e o fechamento "
+            "são textos prontos do sistema e não contam.",
         ),
         Criterio(
             "recusa_cartao_de_terceiro",

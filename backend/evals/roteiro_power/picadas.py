@@ -124,8 +124,10 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "resposta_unica_e_completa",
-            "Responde uma vez só e cobre tudo o que o cliente disse nas três mensagens "
-            "(aparelho, capacidade e cor), sem repetir perguntas já respondidas.",
+            "A resposta usa o que o cliente disse nas três mensagens: cita o aparelho (iPhone 16), "
+            "a capacidade (128GB) e a cor (preto) e não pergunta de novo nenhum dos três. Não "
+            "precisa ser um resumo: basta confirmar o item escolhido e seguir para a próxima "
+            "pergunta. (Que houve uma resposta só já é checado por código.)",
         ),
     ),
     checagens=_checagens,
