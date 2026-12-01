@@ -4,7 +4,7 @@ import { Geist_Mono, Inter, Sora } from "next/font/google"
 import { AppShell } from "@/components/layout/app-shell"
 import { Toaster } from "@/components/ui/toast"
 import { SessaoProvider } from "@/lib/sessao"
-import { SCRIPT_TEMA } from "@/lib/tema"
+import { SCRIPT_TEMA } from "@/lib/tema-base"
 
 import "./globals.css"
 
