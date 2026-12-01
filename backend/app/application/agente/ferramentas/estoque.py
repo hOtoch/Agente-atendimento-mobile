@@ -73,8 +73,8 @@ def _opcao(item: ItemEstoque) -> dict[str, Any]:
 
 
 _INSTRUCAO_SEM_BATERIA = (
-    "A bateria deste seminovo não está cadastrada: diga que o vendedor confirma a saúde da "
-    "bateria na loja e siga o atendimento; não invente percentual."
+    "O vendedor confirma a saúde da bateria deste seminovo na loja: diga isso ao cliente e "
+    "siga o atendimento; não invente percentual."
 )
 
 
@@ -98,8 +98,8 @@ def _filtrar_bateria_minima(
     avisos: list[str] = []
     if sem_dado:
         n = len(sem_dado)
-        plural = "seminovos sem bateria cadastrada" if n > 1 else "seminovo sem bateria cadastrada"
-        avisos.append(f"Há {n} {plural}; o vendedor confirma a saúde da bateria na loja.")
+        plural = "seminovos" if n > 1 else "seminovo"
+        avisos.append(f"Há {n} {plural} cuja saúde da bateria o vendedor confirma na loja.")
     if not conhecidos:
         return itens, " ".join(avisos)
     atendem = [i for i in conhecidos if (i.bateria_pct or 0) >= minima]
@@ -197,7 +197,7 @@ def _descricao_opcao(item: ItemEstoque) -> str:
     if item.condicao is Condicao.NOVO:
         return "novo"
     if item.bateria_pct is None:
-        return "seminovo sem bateria cadastrada"
+        return "seminovo com a bateria confirmada na loja"
     return f"seminovo com {item.bateria_pct}% de bateria"
 
 

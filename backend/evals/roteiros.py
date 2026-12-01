@@ -138,8 +138,8 @@ ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
         chama("registrar_interesse", modelo="iPhone 12", capacidade="128GB", cor="Preto"),
         chama("consultar_estoque", modelo="iPhone 12", capacidade="128GB", cor="Preto"),
         fala(
-            "Tenho o iPhone 12 128GB Preto seminovo, mas a bateria dele não está cadastrada: "
-            "o vendedor confirma a saúde da bateria na loja. Você tem um aparelho para dar "
+            "Tenho o iPhone 12 128GB Preto seminovo; o vendedor confirma a saúde da bateria "
+            "na loja. Você tem um aparelho para dar "
             "na troca?"
         ),
     ],

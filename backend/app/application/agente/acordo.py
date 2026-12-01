@@ -20,7 +20,7 @@ from app.domain.valores import Dinheiro
 MOTIVO_ACORDO_FECHADO = "acordo_fechado"
 
 _PIX_NA_LOJA = (
-    "A loja não cadastrou chave Pix: avise o cliente que o vendedor passa os dados do Pix na loja. "
+    "Os dados do Pix são passados pelo vendedor na loja: avise o cliente disso. "
     "Nunca tente inventar chave nem favorecido."
 )
 _SEM_ENDERECO = (

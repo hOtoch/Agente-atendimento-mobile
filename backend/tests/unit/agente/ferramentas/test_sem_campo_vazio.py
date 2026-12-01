@@ -1,8 +1,7 @@
 """Varredura: nenhuma ferramenta devolve ao modelo texto de campo vazio ("sem X cadastrado").
 
-So teste: o que a varredura achar e relatado, a correcao e do modulo da ferramenta. Os casos que
-hoje devolvem o texto estao marcados `xfail(strict=True)`: ao corrigir a ferramenta o teste passa
-a falhar ("XPASS") e o marcador sai.
+So teste: o que a varredura achar e corrigido no modulo da ferramenta (os tres textos que a #102
+achou foram reescritos na integracao da onda 2).
 """
 
 from __future__ import annotations
@@ -74,11 +73,6 @@ async def test_estoque_com_todos_os_dados_nao_devolve_campo_vazio() -> None:
     assert _frases_com_campo_vazio(r.conteudo) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="consultar_estoque: _INSTRUCAO_SEM_BATERIA diz 'A bateria deste seminovo não está "
-    "cadastrada' (ferramentas/estoque.py); relatado ao orquestrador",
-)
 async def test_seminovo_sem_bateria_nao_devolve_texto_de_campo_vazio() -> None:
     amb = await criar_ambiente(
         [item("IP12-128-PRETO", "iPhone 12", 128, "Preto", 1999, condicao=Condicao.SEMINOVO)]
@@ -89,11 +83,6 @@ async def test_seminovo_sem_bateria_nao_devolve_texto_de_campo_vazio() -> None:
     assert _frases_com_campo_vazio(r.conteudo) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="consultar_estoque: aviso 'seminovo sem bateria cadastrada' com bateria_minima "
-    "(ferramentas/estoque.py); relatado ao orquestrador",
-)
 async def test_bateria_minima_com_seminovo_sem_dado_nao_devolve_campo_vazio() -> None:
     amb = await criar_ambiente(
         [
@@ -109,11 +98,6 @@ async def test_bateria_minima_com_seminovo_sem_dado_nao_devolve_campo_vazio() ->
     assert _frases_com_campo_vazio(r.conteudo) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fechar_acordo: _PIX_NA_LOJA diz 'A loja não cadastrou chave Pix' (agente/acordo.py); "
-    "relatado ao orquestrador",
-)
 async def test_fechar_acordo_sem_chave_pix_nao_devolve_campo_vazio() -> None:
     amb = await criar_ambiente()
     await _loja_sem_config(amb)
