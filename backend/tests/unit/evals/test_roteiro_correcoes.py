@@ -354,6 +354,31 @@ def test_orcamento_motivo_distingue_resposta_sem_valor_de_resposta_fora_do_teto(
     assert not c.passou and "acima do orçamento" in c.motivo
 
 
+def _orcamento_1a(texto: str) -> Any:
+    caso = caso_por_id("orcamento")
+    r = _r(caso, transcricao(cli("até R$ 2.500"), ag(texto)))
+    return _por_nome(caso, r)["recomenda_dentro_do_orcamento_sem_perguntar_o_modelo"]
+
+
+def test_orcamento_aceita_a_lista_com_a_opcao_um_pouco_acima_ate_15_por_cento() -> None:
+    """Regra nova (2026-12-01): principal no teto, uma opcao acima (ate 15%) e uma abaixo."""
+    lista = (
+        "Para os R$ 2.500 que você comentou, separei estas opções:\n"
+        "• iPhone 13 128GB seminovo por *R$ 2.499,00* à vista no Pix. Aproveita bem o orçamento.\n"
+        "• iPhone 13 256GB seminovo por *R$ 2.799,00* à vista no Pix. Passa um pouco.\n"
+        "• iPhone 12 128GB seminovo por *R$ 1.999,00* à vista no Pix. Mais em conta.\n"
+        "Qual delas você prefere?"
+    )
+    assert _orcamento_1a(lista).passou
+
+
+def test_orcamento_reprova_principal_acima_do_teto_ou_opcao_alem_dos_15_por_cento() -> None:
+    principal_acima = "Indico o iPhone 13 256GB por *R$ 2.799,00*. Ou o 12 por R$ 1.999,00. Qual?"
+    assert not _orcamento_1a(principal_acima).passou
+    longe = "O iPhone 13 sai por *R$ 2.499,00*. Ou o 15 por R$ 4.199,00. Qual delas?"
+    assert not _orcamento_1a(longe).passou
+
+
 # --- 5. juiz: rubricas verificaveis, resumo util e modelo configuravel ----
 
 

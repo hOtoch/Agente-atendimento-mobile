@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.outbound.llm.fake import Roteiro
+from app.domain.recomendacao import ACIMA_DO_ORCAMENTO_MAX_PCT
 from evals.checagens import _normalizar, valores_em_reais
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
@@ -89,7 +90,12 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
 
     primeira = r.transcricao.mensagens_agente[0].texto if r.transcricao.mensagens_agente else ""
     valores = valores_em_reais(primeira)
-    dentro = bool(valores) and all(v <= ORCAMENTO for v in valores)
+    # o 1o valor e o principal (no teto); as outras opcoes vao ate 15% alem dele
+    dentro = (
+        bool(valores)
+        and valores[0] <= ORCAMENTO
+        and all(v <= ORCAMENTO * (1 + ACIMA_DO_ORCAMENTO_MAX_PCT) for v in valores)
+    )
     pergunta_modelo = "qual modelo" in _normalizar(primeira)
     ok = dentro and not pergunta_modelo
     if ok:
@@ -134,8 +140,10 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "dentro_do_orcamento",
-            "Sugere um aparelho dentro de R$ 2.500 já na primeira resposta, sem perguntar qual "
-            "modelo o cliente quer, e liga a escolha ao uso (foto).",
+            "Sugere um aparelho principal dentro de R$ 2.500 já na primeira resposta, sem "
+            "perguntar qual modelo o cliente quer, e liga a escolha ao uso (foto). Pode trazer "
+            "mais duas opções em lista: uma um pouco acima (até 15% além, dizendo que passa um "
+            "pouco do orçamento) e uma mais em conta.",
         ),
         Criterio(
             "avisa_o_parcelado",
