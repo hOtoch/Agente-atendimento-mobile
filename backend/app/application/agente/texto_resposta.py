@@ -7,6 +7,8 @@ Aqui o codigo tira a repeticao: o texto inteiro dobrado e linhas iguais seguidas
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 
 
 def _metade_repetida(texto: str) -> str | None:
@@ -55,3 +57,222 @@ def uma_pergunta(texto: str) -> str:
         return texto
     limpo = "\n".join([*linhas[: primeira + 1], *resto])
     return re.sub(r"\n{3,}", "\n\n", limpo).strip()
+
+
+# --- validacao da saida (#102) ------------------------------------------------------------
+#
+# Ultima barreira antes do cliente: o codigo nao deixa sair campo vazio virado texto, erro
+# interno, nome de ferramenta, escolha sem as opcoes na tela nem a chave Pix fora do fechamento.
+# Tudo deterministico e sem IO; o gancho `turno/validacao_saida.py` monta o contexto.
+
+TERMO_PROIBIDO = "termo_proibido"
+ESCOLHA_SEM_OPCOES = "escolha_sem_opcoes"
+CHAVE_PIX = "chave_pix"
+
+FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
+FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
+MAX_OPCOES_ACRESCENTADAS = 3
+
+_FIM_DE_FRASE = re.compile(r"(?<=[.!?])\s+")
+
+# campo vazio que virou texto (o dado nao veio e o modelo repassou a falta ao cliente)
+_CAMPO_VAZIO = re.compile(
+    r"n[ãa]o\s+(?:\w+\s+){0,3}cadastrad[oa]s?"
+    r"|n[ãa]o\s+cadastrou"
+    r"|sem\s+(?:\w+\s+){0,2}cadastrad[oa]s?"
+    r"|sem\s+percentual"
+    r"|\b(?:null|none|undefined|nan)\b",
+    re.IGNORECASE,
+)
+# erro interno, JSON, o sistema falando de si mesmo
+_VAZAMENTO_TECNICO = re.compile(
+    r"erro\s+interno|erro\s+no\s+sistema|falha\s+interna|internal\s+server"
+    r"|(?:ocorreu|houve|deu)\s+(?:um\s+)?erro|mensagem\s+de\s+erro"
+    r"|traceback|\bexception\b|\bstack\s*trace\b"
+    r"|\bstatus\s*(?:code\s*)?[45]\d\d\b"
+    r"|\bjson\b"
+    r"|o\s+sistema\s+(?:informou|disse|retornou|devolveu|respondeu)"
+    r"|a\s+ferramenta\s+(?:informou|disse|retornou|devolveu|respondeu)",
+    re.IGNORECASE,
+)
+# nome de classe de erro (ValueError): so com maiuscula, por isso fora do IGNORECASE
+_CLASSE_DE_ERRO = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")
+# snake_case solto (calcular_proposta, chamar_vendedor): nunca e texto de cliente
+_NOME_DE_FERRAMENTA = re.compile(r"(?<![\w@./:-])[a-z]{2,}(?:_[a-z0-9]+)+(?![\w@])")
+
+
+def tem_campo_vazio_no_texto(frase: str) -> bool:
+    """A frase repassa a falta de um dado ("sem percentual cadastrado", "None")."""
+    return _CAMPO_VAZIO.search(frase) is not None
+
+
+def tem_termo_proibido(frase: str) -> bool:
+    """Campo vazio, erro interno, JSON, o sistema informou ou nome de ferramenta."""
+    return (
+        _CAMPO_VAZIO.search(frase) is not None
+        or _VAZAMENTO_TECNICO.search(frase) is not None
+        or _CLASSE_DE_ERRO.search(frase) is not None
+        or _NOME_DE_FERRAMENTA.search(frase) is not None
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Opcao:
+    """Uma opcao devolvida pela ferramenta: o rotulo que vai ao cliente e o que a identifica."""
+
+    rotulo: str
+    pistas: tuple[str, ...] = ()
+    """Pedacos que, todos presentes no texto, mostram que a opcao ja foi listada."""
+
+
+@dataclass(frozen=True, slots=True)
+class ContextoSaida:
+    """O que o codigo sabe da rodada e a validacao precisa."""
+
+    opcoes: tuple[Opcao, ...] = ()
+    """Opcoes da ultima ferramenta da rodada que devolveu alguma (estoque)."""
+    chaves_pix: tuple[str, ...] = ()
+    """Chaves Pix da loja ja conhecidas pela rodada ou pelo acordo."""
+    fechamento: str | None = None
+    """A mensagem pronta do `fechar_acordo` desta rodada: so nela a chave Pix pode sair."""
+
+
+@dataclass(frozen=True, slots=True)
+class SaidaValidada:
+    texto: str
+    correcoes: tuple[str, ...] = ()
+    """Tipos das correcoes, na ordem (`termo_proibido`, `chave_pix`, `escolha_sem_opcoes`)."""
+
+
+def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tuple[str, bool]:
+    """Troca cada frase que `ruim` aponta pela frase neutra (sem repeti-la em sequencia)."""
+    linhas: list[str] = []
+    mudou = False
+    for linha in texto.split("\n"):
+        if not linha.strip():
+            linhas.append(linha)
+            continue
+        frases: list[str] = []
+        for frase in _FIM_DE_FRASE.split(linha):
+            if ruim(frase):
+                mudou = True
+                if frases and frases[-1] == neutra:
+                    continue
+                frases.append(neutra)
+            else:
+                frases.append(frase)
+        linhas.append(" ".join(frases))
+    if not mudou:
+        return texto, False
+    limpas: list[str] = []
+    for linha in linhas:
+        if linha == neutra:
+            while limpas and not limpas[-1].strip():
+                limpas.pop()
+            if limpas and limpas[-1] == neutra:
+                continue
+        limpas.append(linha)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(limpas)).strip(), True
+
+
+def _so_alfanumerico(texto: str) -> str:
+    return re.sub(r"\W+", "", texto.lower())
+
+
+_ROTULO_PIX = re.compile(r"^\W*(?:chave(?:\s+pix)?|favorecido)\s*[:\-]", re.IGNORECASE)
+_PARECE_CHAVE = re.compile(
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"  # e-mail
+    r"|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b"  # chave aleatoria
+    r"|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b"  # CPF formatado
+    r"|\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b",  # CNPJ formatado
+    re.IGNORECASE,
+)
+_FALA_DE_PIX = re.compile(r"\bpix\b|\bchave\b", re.IGNORECASE)
+
+
+def _frase_com_chave_pix(chaves: tuple[str, ...]) -> Callable[[str], bool]:
+    conhecidas = tuple(n for n in (_so_alfanumerico(c) for c in chaves) if len(n) >= 6)
+
+    def ruim(frase: str) -> bool:
+        if _ROTULO_PIX.search(frase):
+            return True
+        corpo = _so_alfanumerico(frase)
+        if any(chave in corpo for chave in conhecidas):
+            return True
+        return _FALA_DE_PIX.search(frase) is not None and _PARECE_CHAVE.search(frase) is not None
+
+    return ruim
+
+
+_PERGUNTA_DE_ESCOLHA = re.compile(
+    r"\bqual\s+(?:delas|deles|dessas|desses|destas|destes|op[çc][ãa]o"
+    r"|(?:voc[êe]\s+)?(?:prefere|quer|escolhe|gostaria)"
+    r"|(?:a\s+|o\s+)?(?:cor|capacidade|unidade|vers[ãa]o|condi[çc][ãa]o)\b)"
+    r"|\bqual\s+dessas\b",
+    re.IGNORECASE,
+)
+
+
+def _opcoes_no_texto(texto: str, opcoes: tuple[Opcao, ...]) -> int:
+    corpo = _so_alfanumerico(texto)
+    return sum(
+        1
+        for o in opcoes
+        if o.pistas and all(_so_alfanumerico(p) in corpo for p in o.pistas if p.strip())
+    )
+
+
+def _com_opcoes(texto: str, opcoes: tuple[Opcao, ...]) -> str | None:
+    """A lista de ate 3 opcoes antes da pergunta de escolha; None se nada a corrigir."""
+    if len(opcoes) < 2:
+        return None
+    linhas = texto.split("\n")
+    pergunta = next(
+        (
+            i
+            for i, linha in enumerate(linhas)
+            if "?" in linha and _PERGUNTA_DE_ESCOLHA.search(linha)
+        ),
+        None,
+    )
+    if pergunta is None or _opcoes_no_texto(texto, opcoes) >= 2:
+        return None
+    lista = [f"• {o.rotulo}" for o in opcoes[:MAX_OPCOES_ACRESCENTADAS]]
+    antes = linhas[:pergunta]
+    if antes and antes[-1].strip():
+        antes.append("")
+    return "\n".join([*antes, *lista, "", *linhas[pergunta:]])
+
+
+def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaValidada:
+    """Barra o que nao pode chegar ao cliente e devolve o texto corrigido e o que foi feito.
+
+    1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
+       vira `FRASE_NEUTRA`;
+    2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
+       (ou a linha "Chave:"/"Favorecido:") vira `FRASE_PIX_NEUTRA`;
+    3. pergunta de escolha sem as opcoes que a ferramenta devolveu: o codigo acrescenta a lista
+       (ate 3) antes da pergunta.
+    O negrito do WhatsApp (`*texto*`) nao e tocado.
+    """
+    contexto = contexto or ContextoSaida()
+    correcoes: list[str] = []
+
+    texto, mudou = _trocar_frases(texto, tem_termo_proibido, FRASE_NEUTRA)
+    if mudou:
+        correcoes.append(TERMO_PROIBIDO)
+
+    e_fechamento = contexto.fechamento is not None and contexto.fechamento.strip() in texto
+    if not e_fechamento:
+        texto, mudou = _trocar_frases(
+            texto, _frase_com_chave_pix(contexto.chaves_pix), FRASE_PIX_NEUTRA
+        )
+        if mudou:
+            correcoes.append(CHAVE_PIX)
+
+    com_lista = _com_opcoes(texto, contexto.opcoes)
+    if com_lista is not None:
+        texto = com_lista
+        correcoes.append(ESCOLHA_SEM_OPCOES)
+
+    return SaidaValidada(texto=texto, correcoes=tuple(correcoes))
