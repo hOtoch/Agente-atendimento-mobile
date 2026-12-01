@@ -17,6 +17,8 @@ export type OpcoesStream = {
 }
 
 export type ServicoChat = {
+  /** Nome público da loja (cabeçalho do chat); `null` se a loja não existe ou a rota falhou. */
+  obterNomeLoja(lojaId: string): Promise<string | null>
   criarSessao(lojaId: string): Promise<string>
   enviarTexto(lojaId: string, sessao: string, idCliente: string, texto: string): Promise<void>
   /** Sobe o arquivo e envia a mensagem; devolve a `midia_url` guardada pela API. */
@@ -67,6 +69,15 @@ export function assinarSessao(
 
 export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = apiPublica): ServicoChat {
   return {
+    async obterNomeLoja(lojaId) {
+      try {
+        const { data } = await cliente.GET("/webchat/{loja_id}", { params: { path: { loja_id: lojaId } } })
+        return data?.nome ?? null
+      } catch {
+        return null
+      }
+    },
+
     async criarSessao(lojaId) {
       const { data, error } = await cliente.POST("/webchat/{loja_id}/sessoes", {
         params: { path: { loja_id: lojaId } },

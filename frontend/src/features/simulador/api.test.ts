@@ -58,6 +58,27 @@ describe("servico do webchat", () => {
     expect(await servico.criarSessao(LOJA)).toBe("abc")
   })
 
+  it("obtém o nome público da loja", async () => {
+    const f = fetchFalso({ [`GET /webchat/${LOJA}`]: { status: 200, corpo: { nome: "Power" } } })
+    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    expect(await servico.obterNomeLoja(LOJA)).toBe("Power")
+  })
+
+  it("devolve null quando a loja não existe (404)", async () => {
+    const f = fetchFalso({ [`GET /webchat/${LOJA}`]: { status: 404, corpo: { erros: [] } } })
+    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    expect(await servico.obterNomeLoja(LOJA)).toBeNull()
+  })
+
+  it("devolve null em erro de rede", async () => {
+    const servico = criarServicoWebchat(
+      criarCliente(BASE, async () => {
+        throw new TypeError("Failed to fetch")
+      }),
+    )
+    expect(await servico.obterNomeLoja(LOJA)).toBeNull()
+  })
+
   it("envia texto com id do cliente", async () => {
     const f = fetchFalso({
       [`POST /webchat/${LOJA}/sessoes/s1/mensagens`]: {
