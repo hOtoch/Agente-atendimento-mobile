@@ -258,6 +258,7 @@ async def test_erros_somam_llm_ferramentas_limite_e_descartes() -> None:
     assert r.erros.total == 9
     assert r.kpis.erros.valor == 9
     assert r.kpis.respostas_descartadas.valor == 2
+    assert r.erros.sem_resposta == 0 and r.erros.vigia_disparou == 0
     assert r.erros.llm_por_tipo[0].tipo == "RateLimit"
     assert [f.nome for f in r.ferramentas] == ["consultar_estoque", "registrar_usado"]
 
@@ -303,3 +304,21 @@ async def test_rankings_e_mapa_horario_passam_do_leitor() -> None:
     r = await _caso(LeitorFalso({ATUAL: atual})).executar(LOJA, ATUAL.de, ATUAL.ate)
     assert r.modelos_procurados == (ModeloProcurado("iPhone 15", 4),)
     assert r.mapa_horario == (CelulaHorario(0, 9, 7),)
+
+
+async def test_sem_resposta_e_vigia_contam_como_erro() -> None:
+    atual = TotaisPeriodo(
+        limite_iteracoes=1,
+        respostas_descartadas=2,
+        sem_resposta=3,
+        vigia_disparou=4,
+    )
+    anterior = TotaisPeriodo(sem_resposta=1)
+    r = await _caso(LeitorFalso({ATUAL: atual, ANTERIOR: anterior})).executar(
+        LOJA, ATUAL.de, ATUAL.ate
+    )
+    assert r.erros.sem_resposta == 3
+    assert r.erros.vigia_disparou == 4
+    assert r.erros.total == 1 + 2 + 3 + 4
+    assert r.kpis.erros.valor == 10
+    assert r.kpis.erros.anterior == 1

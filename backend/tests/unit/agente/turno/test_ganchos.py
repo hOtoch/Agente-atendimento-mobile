@@ -101,7 +101,9 @@ async def test_modulos_no_op_nao_mudam_nada() -> None:
         s = await saida(ctx, estado, "texto", [])
         assert s == SaidaProcessada(texto="texto")
     resumo = _resumo_vazio(estado)
-    assert g.garantia is not None and await g.garantia(ctx, resumo) is None
+    # a garantia so age quando a rodada nao respondeu (o caso dela esta em test_invariante.py)
+    respondida = replace(resumo, texto_final="Oi!", saidas_enviadas=1)
+    assert g.garantia is not None and await g.garantia(ctx, respondida) is None
     assert g.observador is not None and await g.observador(ctx, resumo) is None
 
 

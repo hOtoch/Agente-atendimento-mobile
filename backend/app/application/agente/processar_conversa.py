@@ -38,6 +38,7 @@ from app.application.agente.turno import (
     ResumoRodada,
     ganchos_padrao,
 )
+from app.application.agente.turno.invariante import motivo_sem_resposta
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
@@ -64,6 +65,7 @@ from app.application.painel.publicador import (
 )
 from app.application.relogio import RelogioParedePort, RelogioPort
 from app.domain.kanban import Ator, atualizar_etapa
+from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
@@ -230,9 +232,11 @@ class _Turno:
         erro: Exception | None = None
         try:
             await self._conversar(entradas, ate)
-            await self._passar_ao_vendedor()
         except Exception as exc:
             erro = exc
+        # o aviso de transferencia ao cliente (garantia) so e verdade se o vendedor for chamado,
+        # tambem quando a rodada falhou depois de pedir o handoff
+        await self._passar_ao_vendedor()
         garantiu = await self._fechar_rodada(erro)
         if erro is None:
             return
@@ -291,8 +295,17 @@ class _Turno:
             except Exception:
                 log.exception("gancho da garantia de saida falhou")
             if texto:
+                motivo = motivo_sem_resposta(resumo)
                 garantiu = await self._enviar_garantia(texto)
                 if garantiu:
+                    await self._evento(
+                        EVENTO_SEM_RESPOSTA,
+                        {
+                            "motivo": motivo,
+                            "erro": resumo.erro,
+                            "handoff": resumo.motivo_handoff if resumo.handoff_solicitado else None,
+                        },
+                    )
                     resumo = self._resumo(erro)
         if ganchos.observador is not None:
             try:
@@ -470,9 +483,12 @@ class _Turno:
             self._uso = self._uso + resposta.uso
             if not resposta.chamadas:
                 pronta = self._mensagem_pronta
-                final = (
-                    pronta or uma_pergunta(sem_repeticao(resposta.texto.strip())) or MENSAGEM_LIMITE
-                )
+                final = pronta or uma_pergunta(sem_repeticao(resposta.texto.strip()))
+                if not final:
+                    # sem texto para o cliente: a garantia do fim da rodada responde (aviso da
+                    # transferencia ou mensagem padrao) e grava o evento `sem_resposta`
+                    await self._registrar_uso()
+                    return
                 tratado = await self._processar_saida(final)
                 if await self._descartar_se_chegou_mensagem(ate, tratado):
                     await self._registrar_uso()

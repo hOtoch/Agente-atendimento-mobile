@@ -26,7 +26,13 @@ from app.application.metricas import (
     UsoFerramenta,
     UsoModelo,
 )
-from app.domain.metricas import FUSO_NOME, Periodo
+from app.domain.metricas import (
+    EVENTO_SEM_RESPOSTA,
+    EVENTO_VIGIA_DISPAROU,
+    EVENTOS_DE_ATRITO,
+    FUSO_NOME,
+    Periodo,
+)
 
 LIMITE_MODELOS_PROCURADOS = 10
 
@@ -43,9 +49,8 @@ def _num(campo: str) -> str:
 
 
 _ERRO_FERRAMENTA = "(tipo = 'ferramenta' AND payload->>'erro' = 'true')"
-_EVENTO_DE_ERRO = (
-    f"(tipo IN ('erro_llm', 'limite_iteracoes', 'resposta_descartada') OR {_ERRO_FERRAMENTA})"
-)
+_TIPOS_DE_ATRITO = ", ".join(f"'{t}'" for t in EVENTOS_DE_ATRITO)
+_EVENTO_DE_ERRO = f"(tipo IN ('erro_llm', {_TIPOS_DE_ATRITO}) OR {_ERRO_FERRAMENTA})"
 
 _SQL_LATENCIAS = f"""
 SELECT
@@ -146,7 +151,7 @@ FROM eventos WHERE {_PERIODO} AND tipo = 'erro_llm' GROUP BY 1 ORDER BY 2 DESC, 
 
 _SQL_ATRITOS = f"""
 SELECT tipo, count(*) FROM eventos
-WHERE {_PERIODO} AND tipo IN ('limite_iteracoes', 'resposta_descartada') GROUP BY tipo
+WHERE {_PERIODO} AND tipo IN ({_TIPOS_DE_ATRITO}) GROUP BY tipo
 """
 
 _SQL_FERRAMENTAS = f"""
@@ -237,6 +242,8 @@ class LeitorMetricasSql:
             ),
             limite_iteracoes=_int(atritos.get("limite_iteracoes")),
             respostas_descartadas=_int(atritos.get("resposta_descartada")),
+            sem_resposta=_int(atritos.get(EVENTO_SEM_RESPOSTA)),
+            vigia_disparou=_int(atritos.get(EVENTO_VIGIA_DISPAROU)),
             ferramentas=tuple(
                 UsoFerramenta(nome, _int(n), _int(erros))
                 for nome, n, erros in await q(_SQL_FERRAMENTAS)

@@ -194,7 +194,7 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
 ) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
-    await _entrada(session, LOJA_DEMO_ID, conversa, "quero falar com uma pessoa")
+    await _entrada(session, LOJA_DEMO_ID, conversa, "tenho uma duvida sobre o pagamento")
     llm = FakeLLM(
         [
             RespostaRoteirizada(

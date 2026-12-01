@@ -184,7 +184,7 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,
         MensagemEntrada(
-            LOJA_DEMO_ID, Canal.WEBCHAT, "ext1", "s1", TipoMensagem.TEXTO, "quero um vendedor",
+            LOJA_DEMO_ID, Canal.WEBCHAT, "ext1", "s1", TipoMensagem.TEXTO, "tenho uma duvida",
             None, datetime.now(UTC),
         ),
     )  # fmt: skip

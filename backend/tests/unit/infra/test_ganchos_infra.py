@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 from app.application.canal import Canal, MensagemEntrada, TipoMensagem
+from app.application.entrada.vigia import AgendarVigia
 from app.infra import worker
 from app.infra.ganchos import comandos, fotos, rastro, vigia
 from app.infra.settings import Settings
@@ -26,13 +27,13 @@ def _msg() -> MensagemEntrada:
     )
 
 
-async def test_fabricas_devolvem_ganchos_no_op() -> None:
+async def test_fabricas_devolvem_ganchos_no_op_e_o_vigia_real() -> None:
     factory, settings = MagicMock(), Settings()
     msg = _msg()
     assert await comandos.criar(factory, settings)(msg) is msg
-    assert await vigia.criar(factory, settings)(uuid4(), msg) is None
     assert fotos.criar(factory, settings) is None
-    assert await vigia.criar_job(factory, settings)(uuid4(), uuid4()) is None
+    assert isinstance(vigia.criar(factory, settings), AgendarVigia)
+    assert callable(vigia.criar_job(factory, settings))
     assert await rastro.criar_limpeza(factory, settings)() == 0
     assert callable(rastro.criar(factory, settings))
 
@@ -46,10 +47,6 @@ async def test_vigia_job_delega_para_o_executor_do_contexto() -> None:
     a, b = uuid4(), uuid4()
     await worker.vigia_job({"vigia": executor}, str(a), str(b))
     assert chamadas == [(a, b)]
-
-
-async def test_vigia_job_sem_executor_e_no_op() -> None:
-    await worker.vigia_job({"factory": MagicMock()}, str(uuid4()), str(uuid4()))
 
 
 def _contar(n: int) -> Callable[[], Awaitable[int]]:
@@ -77,4 +74,4 @@ def test_stubs_de_aplicacao_existem() -> None:
     from app.application import vigia as app_vigia
 
     assert hasattr(app_fotos, "RepositorioFotos")
-    assert callable(app_vigia.vigiar)
+    assert callable(app_vigia.Vigia)

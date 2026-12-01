@@ -12,7 +12,6 @@ import pytest
 
 from app.application.canal import Canal, MensagemEntrada, ReceberMensagem, TipoMensagem
 from app.application.entrada import Interceptada, comandos, mascarar
-from app.application.entrada import vigia as vigia_entrada
 
 
 class RepoMemoria:
@@ -58,7 +57,6 @@ async def test_modulos_no_op_devolvem_a_mensagem_e_nao_fazem_nada() -> None:
     msg = _msg()
     assert await comandos.processar(msg) is msg
     assert await mascarar.processar(msg) is msg
-    assert await vigia_entrada.processar(uuid4(), msg) is None
 
 
 async def test_ordem_dos_preprocessadores_e_cada_um_ve_o_resultado_do_anterior() -> None:
