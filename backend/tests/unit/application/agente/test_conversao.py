@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from app.application.agente.conversao import (
@@ -77,7 +77,8 @@ def fichas_completas(draw: st.DrawFn) -> Ficha:
     )
 
 
-@settings(max_examples=200)
+# a estrategia de fichas completas e pesada: com a maquina carregada o health check falhava
+@settings(max_examples=200, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(fichas_completas())
 def test_toda_ficha_sem_pendencias_converte_sem_erro(ficha: Ficha) -> None:
     assert pendencias(ficha) == []  # a estrategia gera fichas validas

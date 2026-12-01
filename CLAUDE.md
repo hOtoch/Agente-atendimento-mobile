@@ -16,7 +16,7 @@ Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Bac
 4. **Design system no frontend.** Nada de cor, espaçamento ou fonte hardcoded: só tokens (CSS variables) e componentes de `frontend/src/components/ui` (base shadcn/ui). `DESIGN.md` é a fonte da verdade visual. Componente novo reutilizável vai para o design system, não para a feature.
 5. **1 milestone (ou task) = 1 branch. 1 issue = 1 commit.** Toda task começa por uma spec aprovada (`/nova-task`).
 6. **Testes nunca chamam APIs pagas** (LLM, STT, TTS). Usar fakes (`FakeLLM` etc.). Eval/execução com LLM real só com OK explícito do usuário, informando custo estimado antes. Exceção autorizada pelo dono (2026-11-30): o roteiro de regressão da Power roda com LLM real dentro do `deploy.ps1`, com teto de US$ 0,50 por rodada (a CLI para antes de gastar se a estimativa passar do teto). Operário e revisor nunca rodam `deploy.ps1` de verdade: só os testes, que usam uma cópia do script com servidor e chave inexistentes.
-7. **Confidencialidade**: o material do benchmark, os formulários e a metodologia recebidos não entram no repositório nem em prompts. Telas e prompts são nossos.
+7. **Confidencialidade**: o material do benchmark e os formulários recebidos não entram no repositório nem em prompts. O método de vendas da Power (PDF em `docs/`, excluído do git por `.git/info/exclude`) pode orientar o prompt e as mensagens prontas, sempre com as nossas palavras (decisão do dono, 2026-11-30): nunca commitado, nunca citado literalmente. Telas e prompts são nossos.
 
 ---
 
