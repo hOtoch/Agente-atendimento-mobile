@@ -2,14 +2,19 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { KeyRound, LogOut } from "lucide-react"
-import { Suspense, type ReactNode } from "react"
+import { KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react"
+import { Suspense, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Logotipo } from "@/components/ui/marca"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ehRotaPublica, useSessao } from "@/lib/sessao"
+import { useTema } from "@/lib/tema"
 import { cn } from "@/lib/utils"
 
 import { NAV_ITEMS } from "./nav-items"
+import { useBarraRecolhida } from "./use-barra-recolhida"
 
 /**
  * Em rotas dinâmicas (`/chat/[loja]`) `usePathname()` só resolve em runtime; o Suspense permite
@@ -32,60 +37,195 @@ function Casca({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {/* Presa à altura da tela: em páginas longas (kanban) o rodapé com Sair continua visível. */}
-      <aside className="sticky top-0 flex h-screen w-sidebar shrink-0 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div className="px-4 py-4">
-          <div className="text-base font-semibold">Atendimento Mobile</div>
-          <LojaDaSessao />
-        </div>
-        <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-          {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`)
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  active && "bg-sidebar-accent text-sidebar-accent-foreground",
-                )}
-              >
-                <Icon aria-hidden className="size-4" />
-                {label}
-              </Link>
-            )
-          })}
-        </nav>
-        <Conta />
-      </aside>
-      <main className="min-w-0 flex-1 p-6">{children}</main>
+    <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
+      <BarraSuperiorCelular />
+      <BarraLateral />
+      <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">{children}</main>
     </div>
+  )
+}
+
+/** Computador (≥ lg): presa à altura da tela, para o rodapé com Sair ficar visível em páginas longas. */
+function BarraLateral() {
+  const { recolhida, alternar } = useBarraRecolhida()
+  return (
+    <aside
+      className={cn(
+        "sticky top-0 hidden h-screen shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
+        recolhida ? "w-sidebar-recolhida" : "w-sidebar",
+      )}
+    >
+      <ConteudoBarra recolhida={recolhida} alternarBarra={alternar} />
+    </aside>
+  )
+}
+
+/** Celular (< lg): barra superior com o logo e o botão que abre a navegação num painel lateral. */
+function BarraSuperiorCelular() {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground lg:hidden">
+      <Logotipo />
+      <Sheet open={aberto} onOpenChange={setAberto}>
+        <SheetTrigger
+          render={<Button variant="ghost" size="icon" aria-label="Abrir menu" title="Abrir menu" />}
+        >
+          <Menu aria-hidden />
+        </SheetTrigger>
+        <SheetContent
+          side="left"
+          className="gap-0 overflow-y-auto bg-sidebar text-sidebar-foreground"
+        >
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <ConteudoBarra recolhida={false} aoNavegar={() => setAberto(false)} />
+        </SheetContent>
+      </Sheet>
+    </header>
+  )
+}
+
+function ConteudoBarra({
+  recolhida,
+  alternarBarra,
+  aoNavegar,
+}: {
+  recolhida: boolean
+  /** Só no computador: o botão de recolher não existe no menu do celular. */
+  alternarBarra?: () => void
+  aoNavegar?: () => void
+}) {
+  const pathname = usePathname()
+  return (
+    <>
+      <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-2" : "px-4")}>
+        <Logotipo compacto={recolhida} />
+        {recolhida ? null : <LojaDaSessao />}
+      </div>
+      <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
+        {NAV_ITEMS.map(({ label, href, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`)
+          return (
+            <ItemDeMenu
+              key={href}
+              href={href}
+              label={label}
+              icon={<Icon aria-hidden className="size-4 shrink-0" />}
+              recolhida={recolhida}
+              active={active}
+              onClick={aoNavegar}
+            />
+          )
+        })}
+      </nav>
+      <Conta recolhida={recolhida} alternarBarra={alternarBarra} aoNavegar={aoNavegar} />
+    </>
+  )
+}
+
+const CLASSE_ITEM =
+  "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+
+function ItemDeMenu({
+  href,
+  label,
+  icon,
+  recolhida,
+  active,
+  onClick,
+}: {
+  href: string
+  label: string
+  icon: ReactNode
+  recolhida: boolean
+  active?: boolean
+  onClick?: () => void
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      aria-label={recolhida ? label : undefined}
+      title={recolhida ? label : undefined}
+      onClick={onClick}
+      className={cn(
+        CLASSE_ITEM,
+        recolhida && "justify-center px-0",
+        active && "bg-sidebar-accent text-sidebar-accent-foreground",
+      )}
+    >
+      {icon}
+      {recolhida ? null : label}
+    </Link>
   )
 }
 
 function LojaDaSessao() {
   const { lojaNome } = useSessao()
-  return <div className="mt-1 truncate text-sm text-muted-foreground">{lojaNome}</div>
+  // Enquanto a sessão carrega o nome vem vazio: o espaço fica reservado para o layout não pular.
+  if (!lojaNome) return <Skeleton className="mt-1 h-5 w-32" />
+  return (
+    <div title={lojaNome} className="mt-1 truncate text-sm text-muted-foreground">
+      {lojaNome}
+    </div>
+  )
 }
 
-function Conta() {
+function Conta({
+  recolhida,
+  alternarBarra,
+  aoNavegar,
+}: {
+  recolhida: boolean
+  alternarBarra?: () => void
+  aoNavegar?: () => void
+}) {
   const { sair } = useSessao()
+  const { tema, alternar } = useTema()
+  const rotuloTema = tema === "escuro" ? "Tema claro" : "Tema escuro"
+  const rotuloBarra = recolhida ? "Expandir menu" : "Recolher menu"
+  const classeBotao = cn("justify-start px-3", recolhida && "justify-center px-0")
+
   return (
     <div className="mt-auto flex flex-col gap-1 border-t border-sidebar-border p-2">
-      <Link
+      <ItemDeMenu
         href="/conta/senha"
-        className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        label="Trocar senha"
+        icon={<KeyRound aria-hidden className="size-4 shrink-0" />}
+        recolhida={recolhida}
+        onClick={aoNavegar}
+      />
+      <Button
+        variant="ghost"
+        className={classeBotao}
+        aria-label={recolhida ? rotuloTema : undefined}
+        title={recolhida ? rotuloTema : undefined}
+        onClick={alternar}
       >
-        <KeyRound aria-hidden className="size-4" />
-        Trocar senha
-      </Link>
-      <Button variant="ghost" className="justify-start px-3" onClick={() => void sair()}>
-        <LogOut aria-hidden />
-        Sair
+        {tema === "escuro" ? <Sun aria-hidden /> : <Moon aria-hidden />}
+        {recolhida ? null : rotuloTema}
       </Button>
+      <Button
+        variant="ghost"
+        className={classeBotao}
+        aria-label={recolhida ? "Sair" : undefined}
+        title={recolhida ? "Sair" : undefined}
+        onClick={() => void sair()}
+      >
+        <LogOut aria-hidden />
+        {recolhida ? null : "Sair"}
+      </Button>
+      {alternarBarra ? (
+        <Button
+          variant="ghost"
+          className={classeBotao}
+          aria-label={rotuloBarra}
+          title={rotuloBarra}
+          onClick={alternarBarra}
+        >
+          {recolhida ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+          {recolhida ? null : rotuloBarra}
+        </Button>
+      ) : null}
     </div>
   )
 }
