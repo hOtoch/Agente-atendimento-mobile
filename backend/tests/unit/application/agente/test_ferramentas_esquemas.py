@@ -93,12 +93,19 @@ def test_opcionais_aceitam_null() -> None:
 
 def test_assinaturas_combinadas() -> None:
     props = {d.nome: set(d.esquema_json["properties"]) for d in CatalogoFerramentas().definicoes()}
-    assert props["registrar_interesse"] == {"modelo", "capacidade", "cor", "condicao"}
+    assert props["registrar_interesse"] == {
+        "modelo",
+        "capacidade",
+        "cor",
+        "condicao",
+        "sem_preferencia",
+    }
     assert props["consultar_estoque"] == {
         "modelo",
         "capacidade",
         "cor",
         "condicao",
+        "sem_preferencia",
         "bateria_minima",
     }
     assert props["confirmar_item"] == {"sku"}

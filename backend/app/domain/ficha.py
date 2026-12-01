@@ -16,6 +16,7 @@ from enum import Enum, StrEnum
 from typing import Any, Self
 
 from app.domain.estoque import Condicao
+from app.domain.preferencia import CampoPreferencia, campos_de
 from app.domain.valores import Bandeira, Capacidade, Dinheiro, ModeloAparelho
 
 
@@ -26,13 +27,18 @@ def _atualizar[T](objeto: T, campos: dict[str, Any]) -> T:
 
 @dataclass(frozen=True, slots=True)
 class InteresseInformado:
-    """Aparelho desejado. `cor` e `condicao` (novo/seminovo) sao opcionais, sem pendencia."""
+    """Aparelho desejado. `cor` e `condicao` (novo/seminovo) sao opcionais, sem pendencia.
+
+    `sem_preferencia`: campos que o cliente deixou em aberto ("tanto faz"); o codigo escolhe e a
+    pendencia do campo (capacidade) some.
+    """
 
     modelo: ModeloAparelho | None = None
     capacidade: Capacidade | None = None
     cor: str | None = None
     sku_estoque_confirmado: str | None = None
     condicao: Condicao | None = None
+    sem_preferencia: frozenset[CampoPreferencia] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +169,7 @@ class Ficha:
                 "cor": i.cor,
                 "sku_estoque_confirmado": i.sku_estoque_confirmado,
                 "condicao": None if i.condicao is None else i.condicao.value,
+                "sem_preferencia": sorted(c.value for c in i.sem_preferencia),
             },
             "tem_troca": self.tem_troca,
             "usado": {
@@ -206,6 +213,7 @@ class Ficha:
                 cor=i.get("cor"),
                 sku_estoque_confirmado=i.get("sku_estoque_confirmado"),
                 condicao=None if i.get("condicao") is None else Condicao(i["condicao"]),
+                sem_preferencia=campos_de(i.get("sem_preferencia") or ()),
             ),
             tem_troca=dados.get("tem_troca"),
             usado=UsadoInformado(
@@ -283,7 +291,7 @@ def pendencias(ficha: Ficha) -> list[Pendencia]:
     faltas: list[Pendencia] = []
     if i.modelo is None:
         faltas.append(_P.APARELHO_MODELO)
-    if i.capacidade is None:
+    if i.capacidade is None and CampoPreferencia.CAPACIDADE not in i.sem_preferencia:
         faltas.append(_P.APARELHO_CAPACIDADE)
     if i.sku_estoque_confirmado is None:
         faltas.append(_P.ESTOQUE_CONFIRMADO)

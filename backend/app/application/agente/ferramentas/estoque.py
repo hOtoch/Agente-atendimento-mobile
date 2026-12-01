@@ -18,6 +18,7 @@ from app.domain.estoque import (
     filtrar,
     resolver_modelo,
 )
+from app.domain.preferencia import CampoPreferencia, resolver_sem_preferencia
 from app.domain.valores import Capacidade, ModeloAparelho
 
 from ._comum import (
@@ -36,7 +37,11 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
-from .interesse import _aplicar_interesse
+from .interesse import (
+    _aplicar_interesse,
+    preferencias_do_turno,
+    sem_preferencia_esquema,
+)
 
 _MAX_OPCOES = 3
 """Opções por resposta: o cliente não lê uma lista de 10 cores. O resto vira a frase `outras`."""
@@ -262,10 +267,17 @@ async def _consultar_estoque(
             "A bateria mínima deve estar entre 0 e 100 (%). Confirme com o cliente."
         )
     atual = estado.ficha.interesse
+    prefs = preferencias_do_turno(
+        entrada, estado.ficha, ctx, modelo, capacidade, cor, bateria_minima
+    )
     if atual.modelo == modelo:
-        capacidade = capacidade or atual.capacidade
-        cor = cor or atual.cor
+        if CampoPreferencia.CAPACIDADE not in prefs:
+            capacidade = capacidade or atual.capacidade
+        if CampoPreferencia.COR not in prefs:
+            cor = cor or atual.cor
         condicao = condicao or atual.condicao
+    if CampoPreferencia.BATERIA in prefs:
+        bateria_minima = None
 
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
     aviso_condicao = ""
@@ -286,7 +298,11 @@ async def _consultar_estoque(
     if bateria_minima is not None and itens:
         itens, aviso_bateria = _filtrar_bateria_minima(itens, bateria_minima)
 
-    ficha, _ = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao)
+    resolvidos = prefs if itens else frozenset()
+    if resolvidos:
+        itens = _resolver_preferencias(itens, resolvidos, estado)
+
+    ficha, _ = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
     if aviso_condicao:
         ficha = ficha.com_interesse(
             capacidade=None, cor=None, condicao=None, sku_estoque_confirmado=None
@@ -344,7 +360,35 @@ async def _consultar_estoque(
         conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
     if aviso_bateria:
         conteudo["aviso_bateria"] = aviso_bateria
+    if resolvidos:
+        conteudo["instrucao_preferencia"] = _instrucao_preferencia(resolvidos)
     return _Saida(conteudo, replace(estado, ficha=ficha, estoque_consultado=True))
+
+
+_NOME_DO_CAMPO = {
+    CampoPreferencia.COR: "a cor",
+    CampoPreferencia.CAPACIDADE: "o armazenamento",
+    CampoPreferencia.BATERIA: "a bateria",
+}
+
+
+def _resolver_preferencias(
+    itens: list[ItemEstoque], campos: frozenset[CampoPreferencia], estado: EstadoAtendimento
+) -> list[ItemEstoque]:
+    """O cliente disse "tanto faz": o codigo escolhe (cor de mais estoque, bateria, preco)."""
+    escolha = resolver_sem_preferencia(itens, campos, estado.ficha.orcamento_max)
+    if isinstance(escolha, ItemEstoque):
+        return [escolha]
+    return escolha or itens
+
+
+def _instrucao_preferencia(campos: frozenset[CampoPreferencia]) -> str:
+    nomes = _e([_NOME_DO_CAMPO[c] for c in CampoPreferencia if c in campos])
+    return (
+        f"O cliente deixou {nomes} a seu critério (tanto faz) e o sistema já escolheu. "
+        f"Não pergunte {nomes} de novo: aceite a resposta, diga numa frase curta o que foi "
+        "separado e siga para a próxima etapa."
+    )
 
 
 def _opcoes_visiveis(itens: list[ItemEstoque]) -> dict[str, Any]:
@@ -484,6 +528,9 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada "
         "e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a "
         "instrucao_bateria). "
+        "Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em "
+        "sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior "
+        "bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. "
         "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça "
         "só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, "
         "avise o cliente e tente de novo depois."
@@ -497,6 +544,7 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
             ),
             "cor": _txt("Cor que o cliente escolheu; null para listar as cores."),
             "condicao": _condicao_esquema(),
+            "sem_preferencia": sem_preferencia_esquema(),
             "bateria_minima": {
                 "type": ["integer", "null"],
                 "description": (

@@ -1,7 +1,7 @@
 [
   {
     "nome": "registrar_interesse",
-    "descricao": "Registra na ficha o aparelho que o cliente quer comprar. Chame assim que o cliente disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não reconhecer ou houver mais de um modelo possível, devolve erro com as opções. Depois chame consultar_estoque.",
+    "descricao": "Registra na ficha o aparelho que o cliente quer comprar. Chame assim que o cliente disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não reconhecer ou houver mais de um modelo possível, devolve erro com as opções. Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. Depois chame consultar_estoque.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -37,13 +37,29 @@
             }
           ],
           "description": "Condição que o cliente quer: novo ou seminovo; null se ele não disse."
+        },
+        "sem_preferencia": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "cor",
+              "capacidade",
+              "bateria"
+            ]
+          },
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
         }
       },
       "required": [
         "modelo",
         "capacidade",
         "cor",
-        "condicao"
+        "condicao",
+        "sem_preferencia"
       ],
       "additionalProperties": false
     },
@@ -51,7 +67,7 @@
   },
   {
     "nome": "consultar_estoque",
-    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve TODAS as capacidades (ordem crescente, com condição e unidades); apresente todas e pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, avise o cliente e tente de novo depois.",
+    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve TODAS as capacidades (ordem crescente, com condição e unidades); apresente todas e pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, avise o cliente e tente de novo depois.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -88,6 +104,21 @@
           ],
           "description": "Condição que o cliente quer: novo ou seminovo; null se ele não disse."
         },
+        "sem_preferencia": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "cor",
+              "capacidade",
+              "bateria"
+            ]
+          },
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
+        },
         "bateria_minima": {
           "type": [
             "integer",
@@ -101,6 +132,7 @@
         "capacidade",
         "cor",
         "condicao",
+        "sem_preferencia",
         "bateria_minima"
       ],
       "additionalProperties": false

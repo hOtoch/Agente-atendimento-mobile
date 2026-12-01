@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from app.application.agente.contexto import ContextoFerramentas
+from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import (
     Condicao,
 )
-from app.domain.ficha import Ficha
+from app.domain.ficha import Ficha, InteresseInformado
+from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
 from app.domain.valores import Capacidade, ModeloAparelho
 
 from ._comum import (
@@ -35,28 +36,135 @@ def _aplicar_interesse(
     capacidade: Capacidade | None,
     cor: str | None,
     condicao: Condicao | None = None,
+    sem_preferencia: frozenset[CampoPreferencia] | None = None,
 ) -> tuple[Ficha, bool]:
-    """Atualiza o interesse; se algo mudou, a confirmacao do item cai. Devolve (ficha, mudou)."""
+    """Atualiza o interesse; se algo mudou, a confirmacao do item cai. Devolve (ficha, mudou).
+
+    `sem_preferencia` None mantem o que a ficha ja tinha (se o modelo e o mesmo). Campo que
+    ACABOU de ficar "tanto faz" esquece o valor antigo (cor/capacidade) da ficha.
+    """
     atual = ficha.interesse
     mesmo_modelo = atual.modelo == modelo
-    nova_cap = capacidade or (atual.capacidade if mesmo_modelo else None)
-    nova_cor = cor or (atual.cor if mesmo_modelo else None)
+    antes = atual.sem_preferencia if mesmo_modelo else frozenset()
+    prefs = antes if sem_preferencia is None else sem_preferencia
+    novas = prefs - antes
+    nova_cap = capacidade or (
+        atual.capacidade if mesmo_modelo and CampoPreferencia.CAPACIDADE not in novas else None
+    )
+    nova_cor = cor or (atual.cor if mesmo_modelo and CampoPreferencia.COR not in novas else None)
     nova_cond = condicao or (atual.condicao if mesmo_modelo else None)
-    mudou = (modelo, nova_cap, nova_cor, nova_cond) != (
+    mudou = (modelo, nova_cap, nova_cor, nova_cond, prefs) != (
         atual.modelo,
         atual.capacidade,
         atual.cor,
         atual.condicao,
+        atual.sem_preferencia,
     )
     campos: dict[str, Any] = {
         "modelo": modelo,
         "capacidade": nova_cap,
         "cor": nova_cor,
         "condicao": nova_cond,
+        "sem_preferencia": prefs,
     }
     if mudou:
         campos["sku_estoque_confirmado"] = None
     return ficha.com_interesse(**campos), mudou
+
+
+# --- "tanto faz" ----------------------------------------------------------------------------
+
+
+def _campos_da_entrada(entrada: dict[str, Any]) -> frozenset[CampoPreferencia]:
+    valor = entrada.get("sem_preferencia")
+    if valor is None:
+        return frozenset()
+    if isinstance(valor, str):
+        valor = [valor]
+    if not isinstance(valor, list) or not all(isinstance(v, str) for v in valor):
+        raise ErroFerramenta("O campo 'sem_preferencia' deve ser uma lista como ['cor'] ou null.")
+    try:
+        return campos_de(valor)
+    except ValueError:
+        raise ErroFerramenta(
+            f"Campo inválido em sem_preferencia: {valor!r}. "
+            "Use 'cor', 'capacidade' (ou 'armazenamento') e 'bateria'."
+        ) from None
+
+
+def _campo_da_ultima_pergunta(
+    atual: InteresseInformado, capacidade: Capacidade | None, cor: str | None
+) -> CampoPreferencia | None:
+    """O campo que a IA perguntou por ultimo, pelo que falta na ficha: capacidade, depois cor."""
+    if (capacidade or atual.capacidade) is None and (
+        CampoPreferencia.CAPACIDADE not in atual.sem_preferencia
+    ):
+        return CampoPreferencia.CAPACIDADE
+    if (
+        (cor or atual.cor) is None
+        and CampoPreferencia.COR not in atual.sem_preferencia
+        and atual.sku_estoque_confirmado is None
+    ):
+        return CampoPreferencia.COR
+    return None
+
+
+def _campos_da_fala(
+    fala: str | None, atual: InteresseInformado, capacidade: Capacidade | None, cor: str | None
+) -> frozenset[CampoPreferencia]:
+    """Reforco do codigo: o cliente disse "tanto faz" e o modelo nao registrou.
+
+    Vale para o campo que a frase cita ("tanto faz a bateria") e para o da ultima pergunta
+    ("tanto faz" solto); "tanto faz o preco" nao conta para nenhum.
+    """
+    if not fala:
+        return frozenset()
+    achados = {c for c in CampoPreferencia if sem_preferencia_em(fala, c, citando=True)}
+    ultimo = _campo_da_ultima_pergunta(atual, capacidade, cor)
+    if ultimo is not None and sem_preferencia_em(fala, ultimo):
+        achados.add(ultimo)
+    return frozenset(achados)
+
+
+def preferencias_do_turno(
+    entrada: dict[str, Any],
+    ficha: Ficha,
+    ctx: ContextoFerramentas,
+    modelo: ModeloAparelho,
+    capacidade: Capacidade | None,
+    cor: str | None,
+    bateria_minima: int | None = None,
+) -> frozenset[CampoPreferencia]:
+    """Campos "tanto faz" deste turno: os da ficha + os do modelo + os que o codigo achou na fala.
+
+    `capacidade`, `cor` e `bateria_minima` sao os valores EXPLICITOS da chamada: o que o cliente
+    ou o modelo escolheu de fato vence o "tanto faz".
+    """
+    atual = ficha.interesse if ficha.interesse.modelo == modelo else InteresseInformado()
+    prefs = {
+        *atual.sem_preferencia,
+        *_campos_da_entrada(entrada),
+        *_campos_da_fala(ctx.fala_do_cliente, atual, capacidade, cor),
+    }
+    if capacidade is not None:
+        prefs.discard(CampoPreferencia.CAPACIDADE)
+    if cor is not None:
+        prefs.discard(CampoPreferencia.COR)
+    if bateria_minima is not None:
+        prefs.discard(CampoPreferencia.BATERIA)
+    return frozenset(prefs)
+
+
+def sem_preferencia_esquema() -> dict[str, Any]:
+    return {
+        "type": ["array", "null"],
+        "items": {"type": "string", "enum": [c.value for c in CampoPreferencia]},
+        "description": (
+            "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não "
+            "importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; "
+            "não pergunte o campo de novo. null se ele não disse isso."
+        ),
+    }
 
 
 # --- handlers -------------------------------------------------------------------------------
@@ -69,7 +177,8 @@ async def _registrar_interesse(
     capacidade = _capacidade_opcional(entrada)
     cor = _texto_opcional(entrada, "cor")
     condicao = _condicao_opcional(entrada)
-    ficha, mudou = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao)
+    prefs = preferencias_do_turno(entrada, estado.ficha, ctx, modelo, capacidade, cor)
+    ficha, mudou = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
     novo = replace(estado, ficha=ficha, estoque_consultado=estado.estoque_consultado and not mudou)
     conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
     if novo.ficha.interesse.sku_estoque_confirmado is None:
@@ -86,6 +195,8 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
         "disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). "
         "Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não "
         "reconhecer ou houver mais de um modelo possível, devolve erro com as opções. "
+        "Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo "
+        "em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. "
         "Depois chame consultar_estoque."
     ),
     esquema_json=_objeto(
@@ -96,6 +207,7 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
             "capacidade": _txt("Capacidade, ex.: '128GB'; null se não informada."),
             "cor": _txt("Cor desejada; null se não informada."),
             "condicao": _condicao_esquema(),
+            "sem_preferencia": sem_preferencia_esquema(),
         }
     ),
     estrita=False,
