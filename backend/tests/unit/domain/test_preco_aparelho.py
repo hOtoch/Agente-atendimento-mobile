@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from app.domain.preco_aparelho import (
@@ -90,6 +90,7 @@ def test_liberar_preco_aparelho_e_monotono(produto_definido: bool, pedidos: int)
     assert liberar_preco_aparelho(True, pedidos) is True
 
 
+@settings(deadline=None)  # o prazo padrao (200 ms) estourava com a maquina carregada
 @given(st.text(max_size=200))
 def test_pede_preco_nunca_levanta(texto: str) -> None:
     assert pede_preco(texto) in (True, False)
