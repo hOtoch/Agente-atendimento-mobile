@@ -64,6 +64,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima` e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo` e `linha_de_registro` (a nota do turno); ver a seção 14 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
+| `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -425,6 +426,23 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
 - `candidato_de_upgrade` (depois da ficha) não mudou; `UPSELL_MAX_PCT` (25%) vale só para ele. `Upsell` continua existindo para esse caso.
 - `registro.vocativo(texto)`: acha o vocativo (`_VOCATIVOS`: irmão, irmã, mano, mana, parceiro/a, parça, brother, bro, amigo/a, chefe, patrão/patroa) logo depois de uma saudação ou no fim da frase; ignora "pro meu irmão" (`_ANTES_DE_PESSOA`). `linha_de_registro(..., vocativo=)` só o usa para registro informal ou gíria e sem `tratamento`.
 
+### 15. Evidência: só grava o que o cliente disse (`evidencia.py`)
+
+**Visão leiga:** o modelo de IA às vezes "adivinha" respostas que o cliente não deu (no teste manual de 2026-12-01, com "quero o cinza" a IA gravou que havia troca e perguntou o modelo do usado). Este arquivo é o **fiscal**: antes de um campo novo entrar na ficha, o código confere se o cliente falou do assunto ou se a IA acabou de perguntar sobre ele. Sem prova, o campo fica vazio e a pergunta é refeita.
+
+Funções puras sobre texto (sem acento e sem caixa, `_normalizar`), em `backend/app/domain/evidencia.py`:
+
+| Item | O que faz |
+|---|---|
+| `Assunto` (`StrEnum`) | `troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`. O `.value` é o que vai gravado em `EstadoAtendimento.assuntos_perguntados` |
+| `fala_cita(assunto, fala)` | A fala do cliente toca no assunto? Usa `_NA_FALA` (regex por assunto: "compro hoje", "dia 15", "sábado" para `data`; "pix", "12x", "à vista" para `pagamento`; "visa", "master" para `bandeira`; "entrada", "sinal" para `entrada`; "troc", "usad", "pra dar" para `troca`). "Quero o cinza" não cita nenhum |
+| `assuntos_perguntados(resposta)` | Os assuntos das frases terminadas em `?` da resposta da IA (`_FRASE`, `_NA_PERGUNTA`): "quando", "como vai pagar", "em quantas vezes", "qual a bandeira", "qual o valor da entrada", "troca/usado". Só frases com `?` contam: o cliente vai responder a elas |
+| `afirma_troca(fala, *, perguntou)` | O cliente disse que **tem** aparelho para a troca? Negativa ("não tenho", "sem troca") nunca conta (`_NEGA_TROCA`). Vale se citou a troca, se disse "tenho um iPhone..." (`_TENHO_APARELHO`) ou, quando a IA perguntou da troca (`perguntou=True`), se respondeu "sim"/"tenho"/"pode ser" ou o próprio aparelho (`_AFIRMA`, `_APARELHO`) |
+
+Quem usa (a decisão de gravar é da aplicação, o domínio só diz se há prova): `application/agente/ferramentas/usado.py` (`registrar_usado`), `compra.py` (`registrar_compra`) e `processar_conversa.py` (`_marcar_perguntas`). O fluxo completo e as respostas ao modelo estão em [agente.md](agente.md), seção "Só grava o que o cliente disse".
+
+Interesse (modelo, capacidade, cor) **não** passa por este fiscal: o estoque confirma o item e o "tanto faz" tem regra própria.
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -512,6 +530,7 @@ graph LR
 | Módulo do domínio | Quem usa (exemplos reais) |
 |---|---|
 | `troca`, `pagamento`, `desconto` | `application/agente/proposta.py`, `application/agente/ferramentas.py` |
+| `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
 | `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
@@ -563,6 +582,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_distribuicao.py` | 1.000 leads 50/30/20, desempate, inativos, pesos, mudança de peso |
 | `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
+| `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
@@ -582,7 +602,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 11. **`simular_opcoes` ignora entrada** e usa só crédito; as alternativas de uma proposta "entrada + cartão" são calculadas **sem entrada** (a aplicação já avisa isso em `observacao_alternativas`).
 12. **`total_pago` pode diferir em centavos** do cálculo "contínuo" por causa do arredondamento da parcela (12x de R$ 444,92 = R$ 5.339,04, enquanto `4.830 * 1,1054` = R$ 5.339,08). É intencional (`total = entrada + parcela * n`), mas pode confundir conferência manual.
 13. **Acoplamento interno.** `formas_pagamento.py` depende de `ficha.TipoPagamento` e `ficha.py` de `estoque.Condicao`; o enum de pagamento poderia viver em módulo próprio se a ficha crescer.
+14. **`evidencia.py` é heurística de regex**: falso negativo (o cliente disse e a regex não casa, como uma data por extenso fora da lista) só faz a IA perguntar de novo, é seguro; falso positivo deixa passar um valor sem prova real. `Assunto.DATA` aceita palavras soltas como "mes", "agora", "logo" e "semana", e `Assunto.PAGAMENTO` aceita "link" e "entrada". `_APARELHO` casa até um número solto ("12"), mas só vale quando a IA perguntou da troca (`perguntou=True`). Ajustou o vocabulário? Atualize `test_evidencia.py`.
 
 ## Specs relacionadas
 
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Ajustes do teste manual (2026-12-01)": `recomendar` com `acima`/`abaixo`, `ACIMA_DO_ORCAMENTO_MAX_PCT`, `teto_da_busca` e `vocativo` (#111).
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py` (#111).

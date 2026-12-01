@@ -329,6 +329,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `ultima_proposta` | objeto livre (resumo JSON da última proposta; alimenta o resumo do handoff). |
 | `acordo` | snapshot do acordo fechado por `fechar_acordo`, ou null (cai se algo muda). |
 | `troca_perguntada` | a IA já perguntou pelo aparelho de troca. |
+| `assuntos_perguntados` | lista de textos (`troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`) que a última resposta da IA perguntou; prova de que a resposta do cliente vale para gravar esses campos. Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
