@@ -20,6 +20,8 @@ NOMES = {
     "chamar_vendedor",
     "registrar_cliente",
     "consultar_preco",
+    "registrar_retorno",
+    "registrar_indicacao",
 }
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,7 +11,7 @@ import pytest
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
-from app.application.canal import Canal, MensagemSaida
+from app.application.canal import Canal, MensagemSaida, TipoMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.memoria import criar_casos_em_memoria
 from app.application.config.modelos import ErrosDeValidacao, LojaNaoEncontrada
@@ -49,6 +49,11 @@ class RedatorFixo:
     def __init__(self, texto: str | None = "Oi! Ainda quer o iPhone 16?") -> None:
         self.texto = texto
         self.chamadas: list[tuple[CandidatoFollowup, int, int]] = []
+        self.recontatos: list[CandidatoFollowup] = []
+
+    async def redigir_recontato(self, candidato: CandidatoFollowup) -> str | None:
+        self.recontatos.append(candidato)
+        return self.texto
 
     async def redigir(
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
@@ -108,17 +113,25 @@ class Cenario:
         parado_h: float = 3,
         dono: str = "ia",
         autor_ultima: str = "ia",
+        data_retorno: date | None = None,
+        data_prevista_compra: date | None = None,
     ) -> UUID:
         lead_id = uuid4()
         self.repo.adicionar_lead(
             loja_id=self.loja_id, lead_id=lead_id, conversa_id=uuid4(), etapa=etapa, dono=dono
         )
+        self.repo.definir_datas(lead_id, data_retorno, data_prevista_compra)
         self.repo.mensagem(lead_id, "cliente", self.relogio() - timedelta(hours=parado_h + 1))
         self.repo.mensagem(lead_id, autor_ultima, self.relogio() - timedelta(hours=parado_h))
         return lead_id
 
 
-def montar(trava: TravaFalsa | None = None, redator: RedatorFixo | None = None) -> Cenario:
+def montar(
+    trava: TravaFalsa | None = None,
+    redator: RedatorFixo | None = None,
+    audio: object | None = None,
+    voz_da_loja: object | None = None,
+) -> Cenario:
     relogio = RelogioFalso()
     configs = ConfigFollowupEmMemoria()
     repo = FollowupEmMemoria(relogio)
@@ -137,6 +150,8 @@ def montar(trava: TravaFalsa | None = None, redator: RedatorFixo | None = None) 
         agora=relogio,
         painel=painel,
         trava=trava,
+        audio=audio,  # type: ignore[arg-type]
+        loja_com_voz=voz_da_loja,  # type: ignore[arg-type]
     )
     c = Cenario(relogio, configs, repo, redator, canal, painel, transcricao, caso)
     return c
@@ -435,3 +450,285 @@ async def test_configurar_followup_de_loja_inexistente() -> None:
     casos = criar_casos_em_memoria()
     with pytest.raises(LojaNaoEncontrada):
         await ConfigurarFollowup(casos.lojas, ConfigFollowupEmMemoria()).obter(uuid4())
+
+
+# --- sequencia do metodo (remarketing) -------------------------------------------------------
+
+TEXTOS = {
+    "reabordagem": "Oi! Posso te ajudar com o aparelho? 👍",
+    "preocupacao": "Aconteceu alguma coisa? Estou por aqui.",
+    "encerramento": "Vou deixar a porta aberta: é só chamar quando quiser.",
+}
+
+
+async def test_sequencia_manda_a_etapa_certa_em_cada_tentativa_e_para_no_encerramento() -> None:
+    c = montar()
+    await c.configurar(max_tentativas=3, intervalo_horas=48, textos_etapas=TEXTOS)
+    lead = c.lead(parado_h=3)
+    enviados: list[str] = []
+    for _ in range(4):
+        await c.caso()
+        enviados = [m.texto or "" for m in c.canal.enviadas]
+        c.relogio.avancar(hours=48)  # 12:00 de novo, dentro do horario comercial
+    assert enviados == [TEXTOS["reabordagem"], TEXTOS["preocupacao"], TEXTOS["encerramento"]]
+    assert c.redator.chamadas == []  # modelo fixo da loja: nao gasta LLM
+    assert len(c.repo.followups_enviados(lead)) == 3
+    # depois do encerramento: nenhuma mensagem automatica ate o cliente voltar
+    c.relogio.avancar(hours=48)
+    assert await c.caso() == 0
+
+
+async def test_sem_modelo_da_loja_o_llm_redige_a_etapa_certa() -> None:
+    c = montar()
+    await c.configurar(
+        max_tentativas=3, intervalo_horas=48, textos_etapas={"preocupacao": "Tudo bem?"}
+    )
+    c.lead(parado_h=3)
+    await c.caso()
+    c.relogio.avancar(hours=48)
+    await c.caso()
+    c.relogio.avancar(hours=48)
+    await c.caso()
+    assert [t for _, t, _ in c.redator.chamadas] == [1, 3]  # a 2 usou o texto fixo
+    assert [m.texto for m in c.canal.enviadas][1] == "Tudo bem?"
+
+
+async def test_cliente_que_responde_zera_a_sequencia() -> None:
+    c = montar()
+    await c.configurar(max_tentativas=3, intervalo_horas=48, textos_etapas=TEXTOS)
+    lead = c.lead(parado_h=3)
+    await c.caso()
+    c.relogio.avancar(hours=48)
+    await c.caso()  # preocupacao
+    c.repo.mensagem(lead, "cliente", c.relogio())
+    c.repo.mensagem(lead, "ia", c.relogio() + timedelta(seconds=30))
+    c.relogio.avancar(hours=48)  # respeita o intervalo desde o ultimo follow-up
+    await c.caso()
+    assert [m.texto for m in c.canal.enviadas][-1] == TEXTOS["reabordagem"]
+
+
+async def test_texto_do_llm_com_valor_nao_e_enviado_nem_consome_tentativa() -> None:
+    c = montar(redator=RedatorFixo(texto="O iPhone sai por R$ 4.500, topa?"))
+    await c.configurar()
+    lead = c.lead()
+    assert await c.caso() == 0
+    assert c.canal.enviadas == []
+    assert c.repo.followups_enviados(lead) == []
+    c.redator.texto = "Oi! Ainda quer o iPhone?"
+    assert await c.caso() == 1
+
+
+# --- audio na reabordagem ---------------------------------------------------------------------
+
+
+class AudioFalso:
+    def __init__(self, url: str | None = "http://m/audio.ogg") -> None:
+        self.url = url
+        self.textos: list[str] = []
+
+    async def __call__(self, texto: str) -> str | None:
+        self.textos.append(texto)
+        return self.url
+
+
+async def _voz(_loja: UUID) -> bool:
+    return True
+
+
+async def _sem_voz(_loja: UUID) -> bool:
+    return False
+
+
+async def test_audio_so_na_reabordagem_e_com_a_voz_da_loja_ligada() -> None:
+    audio = AudioFalso()
+    c = montar(audio=audio, voz_da_loja=_voz)
+    await c.configurar(max_tentativas=3, intervalo_horas=48)
+    c.lead(parado_h=3)
+    await c.caso()
+    primeira = c.canal.enviadas[0]
+    assert (primeira.tipo, primeira.midia_url, primeira.texto) == (
+        TipoMensagem.AUDIO,
+        "http://m/audio.ogg",
+        None,
+    )
+    c.relogio.avancar(hours=48)
+    await c.caso()
+    assert c.canal.enviadas[1].tipo is TipoMensagem.TEXTO  # preocupacao: sempre texto
+    assert len(audio.textos) == 1
+
+
+async def test_audio_desligado_por_padrao_e_cai_para_texto_se_o_tts_falha() -> None:
+    c = montar()
+    await c.configurar()
+    c.lead(parado_h=3)
+    await c.caso()
+    assert c.canal.enviadas[0].tipo is TipoMensagem.TEXTO
+
+    sem_voz = montar(audio=AudioFalso(), voz_da_loja=_sem_voz)
+    await sem_voz.configurar()
+    sem_voz.lead(parado_h=3)
+    await sem_voz.caso()
+    assert sem_voz.canal.enviadas[0].tipo is TipoMensagem.TEXTO
+
+    falha = montar(audio=AudioFalso(url=None), voz_da_loja=_voz)
+    await falha.configurar()
+    falha.lead(parado_h=3)
+    await falha.caso()
+    assert falha.canal.enviadas[0].tipo is TipoMensagem.TEXTO
+
+
+# --- recontato agendado -----------------------------------------------------------------------
+
+HOJE = date(2026, 11, 20)
+
+
+async def test_recontato_no_dia_sai_uma_vez_e_grava_o_evento() -> None:
+    c = montar()
+    await c.configurar()
+    lead = c.lead(parado_h=30, data_retorno=HOJE)
+    assert await c.caso() == 1
+    assert len(c.redator.recontatos) == 1
+    assert c.redator.chamadas == []  # nao e remarketing
+    assert c.repo.recontatos_enviados(lead) == [c.relogio()]
+    assert c.repo.followups_enviados(lead) == []  # nao conta como tentativa da sequencia
+    for _ in range(10):
+        c.relogio.avancar(minutes=5)
+        assert await c.caso() == 0
+    assert len(c.canal.enviadas) == 1
+
+
+async def test_recontato_futuro_espera_e_segura_o_remarketing() -> None:
+    c = montar()
+    await c.configurar()
+    lead = c.lead(parado_h=30, data_retorno=HOJE + timedelta(days=10))
+    assert await c.caso() == 0
+    assert c.canal.enviadas == []
+    c.relogio.avancar(hours=24 * 10)  # chega o dia
+    assert await c.caso() == 1
+    assert len(c.repo.recontatos_enviados(lead)) == 1
+
+
+async def test_recontato_derivado_de_compra_distante() -> None:
+    c = montar()
+    await c.configurar()
+    # compra em 30 dias: o recontato sai 2 dias antes; ate la o remarketing nao atropela
+    lead = c.lead(parado_h=30, data_prevista_compra=HOJE + timedelta(days=30))
+    assert await c.caso() == 0
+    c.relogio.avancar(hours=24 * 28)
+    assert await c.caso() == 1
+    assert len(c.repo.recontatos_enviados(lead)) == 1
+
+
+async def test_compra_proxima_nao_gera_recontato_e_o_remarketing_segue() -> None:
+    c = montar()
+    await c.configurar()
+    lead = c.lead(parado_h=30, data_prevista_compra=HOJE + timedelta(days=5))
+    assert await c.caso() == 1
+    assert c.repo.recontatos_enviados(lead) == []
+    assert len(c.repo.followups_enviados(lead)) == 1
+
+
+async def test_recontato_respeita_horario_comercial_dono_e_loja_desligada() -> None:
+    c = montar()
+    await c.configurar()
+    c.lead(parado_h=30, data_retorno=HOJE, dono="vendedor")
+    assert await c.caso() == 0
+    c2 = montar()
+    await c2.configurar()
+    c2.lead(parado_h=30, data_retorno=HOJE)
+    c2.relogio.t = datetime(2026, 11, 20, 21, 30, tzinfo=UTC)  # 18:30 em Sao Paulo
+    assert await c2.caso() == 0
+    c2.relogio.t = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+    assert await c2.caso() == 1
+    c3 = montar()
+    await c3.configurar(ligado=False)
+    c3.lead(parado_h=30, data_retorno=HOJE)
+    assert await c3.caso() == 0
+
+
+async def test_recontato_funciona_sem_horas_por_etapa_configuradas() -> None:
+    c = montar()
+    await c.configurar(horas_por_etapa={})
+    c.lead(parado_h=30, data_retorno=HOJE)
+    assert await c.caso() == 1
+
+
+async def test_recontato_com_valor_no_texto_nao_sai() -> None:
+    c = montar(redator=RedatorFixo(texto="Agora o iPhone esta 10x de 500"))
+    await c.configurar()
+    lead = c.lead(parado_h=30, data_retorno=HOJE)
+    assert await c.caso() == 0
+    assert c.repo.recontatos_enviados(lead) == []
+
+
+async def test_recontato_sem_texto_do_redator_tenta_de_novo_depois() -> None:
+    c = montar(redator=RedatorFixo(texto=None))
+    await c.configurar()
+    lead = c.lead(parado_h=30, data_retorno=HOJE)
+    assert await c.caso() == 0
+    assert c.repo.recontatos_enviados(lead) == []
+    c.redator.texto = "Oi! Chegou a data que combinamos."
+    assert await c.caso() == 1
+
+
+# --- redator: objetivo da etapa e recontato ---------------------------------------------------
+
+
+def _prompt(llm: FakeLLM) -> str:
+    chamada = llm.chamadas[0]
+    return " ".join(b.texto for b in chamada.mensagens[0].blocos if isinstance(b, BlocoTexto))
+
+
+@pytest.mark.parametrize(
+    ("tentativa", "trecho"),
+    [(1, "reabordagem leve"), (2, "aconteceu alguma coisa"), (3, "mensagem de encerramento")],
+)
+async def test_redator_leva_o_objetivo_da_etapa_e_proibe_valores(
+    tentativa: int, trecho: str
+) -> None:
+    llm = FakeLLM([RespostaRoteirizada(texto="Oi!")])
+    redator, cand = await _redator(llm)
+    await redator.redigir(cand, tentativa=tentativa, max_tentativas=3)
+    prompt = _prompt(llm)
+    assert trecho in prompt.lower()
+    assert "Não invente nem cite preços" in prompt
+
+
+async def test_redator_do_recontato_lembra_o_aparelho_e_nao_cita_valores() -> None:
+    llm = FakeLLM([RespostaRoteirizada(texto="  Oi! Chegou a data que combinamos.  ")])
+    redator, cand = await _redator(llm)
+    texto = await redator.redigir_recontato(cand)
+    assert texto == "Oi! Chegou a data que combinamos."
+    assert llm.chamadas[0].ferramentas == []
+    prompt = _prompt(llm)
+    assert "combinamos" in prompt.lower()
+    assert "atualizar" in prompt.lower()
+    assert "Não invente nem cite preços" in prompt
+    assert "Cliente: quero um iPhone 16 128GB" in prompt
+
+
+async def test_redator_do_recontato_devolve_none_se_o_llm_falha() -> None:
+    redator, cand = await _redator(FakeLLM([RespostaRoteirizada(erro=ErroLLM("fora"))]))
+    assert await redator.redigir_recontato(cand) is None
+
+
+async def test_configurar_followup_aceita_textos_e_antecedencia() -> None:
+    casos = criar_casos_em_memoria()
+    loja_id = await casos.criar_loja("L")
+    cfg = ConfigurarFollowup(casos.lojas, ConfigFollowupEmMemoria())
+    salvo = await cfg.atualizar(
+        loja_id,
+        EntradaFollowup(
+            ligado=True,
+            horas_por_etapa={"interesse_qualificado": 3},
+            max_tentativas=3,
+            intervalo_horas=48,
+            hora_inicio=time(9, 0),
+            hora_fim=time(18, 0),
+            max_dias_parado=7,
+            textos_etapas={"encerramento": "Fico à disposição."},
+            recontato_antecedencia_dias=4,
+        ),
+    )
+    assert salvo.textos_etapas == {"encerramento": "Fico à disposição."}
+    assert salvo.recontato_antecedencia_dias == 4

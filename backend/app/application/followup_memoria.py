@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from app.application.agente.conversa_portas import DONO_IA
@@ -36,6 +36,8 @@ class _Lead:
     contato: str
     etapa: Etapa
     dono: str
+    data_retorno: date | None = None
+    data_prevista_compra: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +55,7 @@ class FollowupEmMemoria:
         self._leads: dict[UUID, _Lead] = {}
         self._mensagens: dict[UUID, list[_Mensagem]] = {}  # por lead
         self._followups: dict[UUID, list[datetime]] = {}
+        self._recontatos: dict[UUID, list[datetime]] = {}
         self.saidas: list[tuple[UUID, MensagemSaida]] = []
 
     def adicionar_lead(
@@ -69,6 +72,13 @@ class FollowupEmMemoria:
         self._leads[lead_id] = _Lead(loja_id, conversa_id, canal, contato, etapa, dono)
         self._mensagens[lead_id] = []
         self._followups[lead_id] = []
+        self._recontatos[lead_id] = []
+
+    def definir_datas(
+        self, lead_id: UUID, data_retorno: date | None, data_prevista_compra: date | None
+    ) -> None:
+        self._leads[lead_id].data_retorno = data_retorno
+        self._leads[lead_id].data_prevista_compra = data_prevista_compra
 
     def mensagem(self, lead_id: UUID, autor: str, em: datetime) -> None:
         """`autor`: cliente | ia | vendedor."""
@@ -79,6 +89,9 @@ class FollowupEmMemoria:
 
     def followups_enviados(self, lead_id: UUID) -> list[datetime]:
         return list(self._followups[lead_id])
+
+    def recontatos_enviados(self, lead_id: UUID) -> list[datetime]:
+        return list(self._recontatos[lead_id])
 
     async def listar_candidatos(
         self, loja_id: UUID, etapas: list[Etapa], parado_antes_de: datetime
@@ -108,6 +121,11 @@ class FollowupEmMemoria:
                     ultima_mensagem_do_cliente=ultima.autor == "cliente",
                     tentativas=len(tentativas),
                     ultimo_followup_em=max(envios) if envios else None,
+                    data_retorno=lead.data_retorno,
+                    data_prevista_compra=lead.data_prevista_compra,
+                    ultimo_recontato_em=(
+                        max(self._recontatos[lead_id]) if self._recontatos[lead_id] else None
+                    ),
                 )
             )
         return candidatos
@@ -116,6 +134,11 @@ class FollowupEmMemoria:
         self, loja_id: UUID, lead_id: UUID, *, tentativa: int, etapa: Etapa, em: datetime
     ) -> None:
         self._followups[lead_id].append(em)
+
+    async def registrar_recontato(
+        self, loja_id: UUID, lead_id: UUID, *, data_retorno: date | None, em: datetime
+    ) -> None:
+        self._recontatos[lead_id].append(em)
 
     async def registrar_saida(self, conversa_id: UUID, msg: MensagemSaida) -> None:
         self.saidas.append((conversa_id, msg))

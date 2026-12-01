@@ -29,6 +29,26 @@ describe("follow-up: conversão API <-> formulário", () => {
     expect(formParaCorpo(corpoParaForm(CORPO))).toEqual(CORPO)
   })
 
+  it("traz os textos da sequência e a antecedência do recontato para o formulário", () => {
+    const f = corpoParaForm({
+      ...CORPO,
+      textos_etapas: { encerramento: "Fico à disposição." },
+      recontato_antecedencia_dias: 5,
+    })
+    expect(f.textos).toEqual({ reabordagem: "", preocupacao: "", encerramento: "Fico à disposição." })
+    expect(f.recontato_antecedencia_dias).toBe("5")
+  })
+
+  it("ida e volta dos textos descarta etapas em branco e vira null sem nenhuma", () => {
+    const comTexto = { ...CORPO, textos_etapas: { reabordagem: "Oi!", encerramento: "Tchau." } }
+    expect(formParaCorpo(corpoParaForm(comTexto))).toEqual(comTexto)
+    const f = corpoParaForm(comTexto)
+    f.textos.reabordagem = "   "
+    expect(formParaCorpo(f).textos_etapas).toEqual({ encerramento: "Tchau." })
+    f.textos.encerramento = ""
+    expect(formParaCorpo(f).textos_etapas).toBeNull()
+  })
+
   it("normaliza horário com segundos vindo da API", () => {
     const f = corpoParaForm({ ...CORPO, hora_inicio: "09:00:00", hora_fim: "18:30:00" })
     expect([f.hora_inicio, f.hora_fim]).toEqual(["09:00", "18:30"])
@@ -60,6 +80,21 @@ describe("follow-up: validação no cliente", () => {
     const vazio = form({ horas: { novo_contato: "", interesse_identificado: "", interesse_qualificado: "" } })
     expect(validarForm(vazio).horas_por_etapa).toBeTruthy()
     expect(validarForm({ ...vazio, ligado: "nao" }).horas_por_etapa).toBeUndefined()
+  })
+
+  it.each(["-1", "31", "1.5", "", "abc"])("recusa antecedência do recontato %j", (valor) => {
+    expect(validarForm(form({ recontato_antecedencia_dias: valor })).recontato_antecedencia_dias).toBeTruthy()
+  })
+
+  it.each(["0", "2", "30"])("aceita antecedência do recontato %j", (valor) => {
+    expect(validarForm(form({ recontato_antecedencia_dias: valor })).recontato_antecedencia_dias).toBeUndefined()
+  })
+
+  it("recusa texto de etapa acima de 500 caracteres", () => {
+    const longo = form({ textos: { ...form().textos, preocupacao: "x".repeat(501) } })
+    expect(validarForm(longo)["textos_etapas.preocupacao"]).toBeTruthy()
+    const ok = form({ textos: { ...form().textos, preocupacao: "x".repeat(500) } })
+    expect(validarForm(ok)["textos_etapas.preocupacao"]).toBeUndefined()
   })
 
   it("recusa horas fracionadas ou menores que 1", () => {

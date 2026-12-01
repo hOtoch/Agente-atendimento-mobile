@@ -1,16 +1,18 @@
 """Follow-up automatico: acha os leads parados, decide (dominio) e manda UMA mensagem.
 
-O CODIGO decide quem recebe e quando (`domain.followup.decidir_followup`); o LLM so redige o
-texto, a partir da ficha e das ultimas mensagens. Cada tentativa vira um evento `followup`
-(gravado ANTES do envio: na duvida, prefere nao repetir a mensagem ao cliente).
+O CODIGO decide quem recebe e quando (`domain.followup.decidir_followup` para o remarketing de
+quem parou de responder, `decidir_recontato` para o recontato combinado com o cliente); o LLM so
+redige o texto, a partir da ficha e das ultimas mensagens, e o codigo descarta qualquer texto com
+valor. Cada tentativa vira um evento `followup` e cada recontato um evento `recontato` (gravados
+ANTES do envio: na duvida, prefere nao repetir a mensagem ao cliente).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -36,17 +38,25 @@ from app.application.painel.publicador import (
     publicar_sem_falhar,
 )
 from app.domain.followup import (
+    ETAPA_ENCERRAMENTO,
+    ETAPA_PREOCUPACAO,
+    ETAPA_REABORDAGEM,
     ETAPAS_COM_FOLLOWUP,
+    RECONTATO_PARADO_MIN_HORAS,
     ConfigFollowup,
     ConfigFollowupInvalida,
     FatosFollowup,
     decidir_followup,
+    decidir_recontato,
+    etapa_da_sequencia,
+    texto_tem_valor,
 )
 from app.domain.kanban import Etapa
 
 log = logging.getLogger(__name__)
 
 TIPO_EVENTO_FOLLOWUP = "followup"
+TIPO_EVENTO_RECONTATO = "recontato"
 _PERFIL_PADRAO = PerfilLoja("nossa loja", "simpático e objetivo", "", {}, "")
 _ULTIMAS_MENSAGENS = 6
 _TRAVA_TTL_S = 120.0
@@ -68,6 +78,11 @@ class CandidatoFollowup:
     tentativas: int
     """Follow-ups enviados depois da ultima mensagem do cliente."""
     ultimo_followup_em: datetime | None
+    data_retorno: date | None = None
+    """Recontato combinado com o cliente (estado do atendimento)."""
+    data_prevista_compra: date | None = None
+    """Data prevista da compra (ficha)."""
+    ultimo_recontato_em: datetime | None = None
 
     def fatos(self) -> FatosFollowup:
         return FatosFollowup(
@@ -77,6 +92,9 @@ class CandidatoFollowup:
             ultima_mensagem_do_cliente=self.ultima_mensagem_do_cliente,
             tentativas=self.tentativas,
             ultimo_followup_em=self.ultimo_followup_em,
+            data_retorno=self.data_retorno,
+            data_prevista_compra=self.data_prevista_compra,
+            ultimo_recontato_em=self.ultimo_recontato_em,
         )
 
 
@@ -109,6 +127,12 @@ class RegistroTentativas(Protocol):
         """Grava o evento `followup` com o instante `em`."""
         ...
 
+    async def registrar_recontato(
+        self, loja_id: UUID, lead_id: UUID, *, data_retorno: date | None, em: datetime
+    ) -> None:
+        """Grava o evento `recontato` (nao conta como tentativa da sequencia)."""
+        ...
+
 
 class RegistroSaida(Protocol):
     async def registrar_saida(self, conversa_id: UUID, msg: MensagemSaida) -> None: ...
@@ -119,6 +143,16 @@ class RedatorFollowup(Protocol):
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
     ) -> str | None:
         """Texto da mensagem, ou None se nao for possivel redigir agora."""
+        ...
+
+    async def redigir_recontato(self, candidato: CandidatoFollowup) -> str | None:
+        """Texto do recontato combinado (sem valores), ou None se nao for possivel agora."""
+        ...
+
+
+class GerarAudio(Protocol):
+    async def __call__(self, texto: str) -> str | None:
+        """URL publica da nota de voz, ou None (segue so com o texto)."""
         ...
 
 
@@ -189,19 +223,49 @@ def _montar_config(entrada: EntradaFollowup) -> ConfigFollowup:
 # --- redacao pelo LLM -------------------------------------------------------------------------
 
 
+_SEM_VALORES = (
+    "Não invente nem cite preços, valores, parcelas, descontos, prazos ou disponibilidade."
+)
+
+_OBJETIVOS: dict[str, str] = {
+    ETAPA_REABORDAGEM: (
+        "Faça uma reabordagem leve e simpática, retomando de onde parou; pode usar UM emoji de "
+        "positivo (como 👍 ou 🙂). Termine com uma pergunta simples."
+    ),
+    ETAPA_PREOCUPACAO: (
+        "Mostre preocupação genuína, sem cobrar: pergunte com cuidado se aconteceu alguma coisa "
+        "e diga que está por aqui para ajudar."
+    ),
+    ETAPA_ENCERRAMENTO: (
+        "Escreva uma mensagem de encerramento: avise com gentileza que não vai insistir mais, "
+        "agradeça a conversa e deixe a porta aberta para quando ele quiser retomar."
+    ),
+}
+
+
 def _instrucao(tentativa: int, max_tentativas: int, horas_parado: int) -> str:
+    etapa = etapa_da_sequencia(tentativa, max_tentativas)
     ultima = (
-        " Esta é a ÚLTIMA tentativa: deixe a porta aberta, sem insistir."
+        " Esta é a ÚLTIMA tentativa: não insista depois dela."
         if tentativa >= max_tentativas
         else ""
     )
     return (
         f"O cliente parou de responder há cerca de {horas_parado} h. Escreva UMA mensagem curta "
-        f"(no máximo 2 frases) para retomar a conversa de onde parou, no tom da loja, usando o "
-        f"que já sabemos dele. Não invente nem cite preços, valores, parcelas, descontos, prazos "
-        f"ou disponibilidade. Não pressione e não repita o que já foi dito. Termine com uma "
-        f"pergunta simples ou um convite para continuar. Esta é a tentativa {tentativa} de "
-        f"{max_tentativas}.{ultima} Responda SOMENTE com o texto da mensagem para o cliente."
+        f"(no máximo 2 frases), no tom da loja, usando o que já sabemos dele. {_OBJETIVOS[etapa]} "
+        f"{_SEM_VALORES} Não pressione nem repita o que já foi dito. Esta é a tentativa "
+        f"{tentativa} de {max_tentativas}.{ultima} Responda SOMENTE com o texto da mensagem "
+        "para o cliente."
+    )
+
+
+def _instrucao_recontato() -> str:
+    return (
+        "Chegou a data em que ficou combinado falar de novo com o cliente. Escreva UMA mensagem "
+        "curta (no máximo 2 frases), no tom da loja: lembre o aparelho que ele queria, diga que "
+        "é a data que combinamos e ofereça atualizar a proposta (disponibilidade e câmbio podem "
+        f"ter mudado). {_SEM_VALORES} Termine perguntando se quer que você atualize. "
+        "Responda SOMENTE com o texto da mensagem para o cliente."
     )
 
 
@@ -242,12 +306,18 @@ class RedatorFollowupLLM:
     async def redigir(
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
     ) -> str | None:
+        parado = self._agora() - candidato.ultima_mensagem_em
+        horas = max(1, round(parado.total_seconds() / 3600))
+        return await self._redigir(candidato, _instrucao(tentativa, max_tentativas, horas))
+
+    async def redigir_recontato(self, candidato: CandidatoFollowup) -> str | None:
+        return await self._redigir(candidato, _instrucao_recontato())
+
+    async def _redigir(self, candidato: CandidatoFollowup, instrucao: str) -> str | None:
         perfil = await self._config.obter_perfil(candidato.loja_id) or _PERFIL_PADRAO
         preco = await self._config.obter_preco(candidato.loja_id)
         estado = await self._atendimento.obter(candidato.loja_id, candidato.lead_id)
         historico = await self._transcricao.listar(candidato.conversa_id)
-        parado = self._agora() - candidato.ultima_mensagem_em
-        horas = max(1, round(parado.total_seconds() / 3600))
         partes = [
             "O QUE JÁ SABEMOS DO CLIENTE (só para você, não repita em lista):",
             *(f"- {i}" for i in resumo_do_que_sabemos(estado.ficha)),
@@ -255,7 +325,7 @@ class RedatorFollowupLLM:
             "ÚLTIMAS MENSAGENS:",
             *(_texto_das_mensagens(historico) or ["(sem histórico)"]),
             "",
-            _instrucao(tentativa, max_tentativas, horas),
+            instrucao,
         ]
         try:
             resposta = await self._llm.responder(
@@ -289,7 +359,11 @@ class EnviarFollowups:
         agora: Callable[[], datetime],
         painel: PublicadorPainel | None = None,
         trava: TravaConversa | None = None,
+        audio: GerarAudio | None = None,
+        loja_com_voz: Callable[[UUID], Awaitable[bool]] | None = None,
     ) -> None:
+        """`audio` + `loja_com_voz`: nota de voz so na reabordagem (etapa 1) e so para a loja que
+        ligou a voz; sem os dois (o padrao) vai sempre texto."""
         self._configs = configs
         self._leads = leads
         self._redator = redator
@@ -300,6 +374,8 @@ class EnviarFollowups:
         self._agora = agora
         self._painel = painel or PublicadorPainelNulo()
         self._trava = trava
+        self._audio = audio
+        self._loja_com_voz = loja_com_voz
 
     async def __call__(self) -> int:
         enviados = 0
@@ -312,25 +388,80 @@ class EnviarFollowups:
 
     async def _loja(self, loja_id: UUID) -> int:
         config = await self._configs.obter(loja_id)
-        if not config.ligado or not config.horas_por_etapa:
+        if not config.ligado:
             return 0
         agora = self._agora().astimezone(UTC)
-        corte = agora - timedelta(hours=min(config.horas_por_etapa.values()))
-        etapas = list(config.horas_por_etapa)
+        horas = [*config.horas_por_etapa.values(), RECONTATO_PARADO_MIN_HORAS]
+        corte = agora - timedelta(hours=min(horas))
         enviados = 0
-        for candidato in await self._leads.listar_candidatos(loja_id, etapas, corte):
-            decisao = decidir_followup(config, candidato.fatos(), agora)
-            if not decisao.enviar:
-                continue
+        for candidato in await self._leads.listar_candidatos(
+            loja_id, list(ETAPAS_COM_FOLLOWUP), corte
+        ):
+            tentativa: int | None
+            if decidir_recontato(config, candidato.fatos(), agora).enviar:
+                tentativa = None  # recontato combinado com o cliente
+            else:
+                decisao = decidir_followup(config, candidato.fatos(), agora)
+                if not decisao.enviar:
+                    continue
+                tentativa = decisao.tentativa
             try:
-                if await self._enviar(candidato, decisao.tentativa, config, agora):
+                if await self._enviar(candidato, tentativa, config, agora):
                     enviados += 1
             except Exception:
                 log.exception("falha ao enviar follow-up ao lead %s", candidato.lead_id)
         return enviados
 
+    async def _texto(
+        self, c: CandidatoFollowup, tentativa: int | None, config: ConfigFollowup
+    ) -> str | None:
+        """Recontato: o LLM redige. Sequencia: modelo fixo da loja para a etapa, ou o LLM."""
+        if tentativa is None:
+            texto = await self._redator.redigir_recontato(c)
+        else:
+            etapa = etapa_da_sequencia(tentativa, config.max_tentativas)
+            fixo = (config.textos_etapas or {}).get(etapa)
+            if fixo:
+                return fixo  # texto da loja: ela responde por ele
+            texto = await self._redator.redigir(
+                c, tentativa=tentativa, max_tentativas=config.max_tentativas
+            )
+        if texto and texto_tem_valor(texto):
+            log.warning("follow-up do lead %s descartado: o texto citou valores", c.lead_id)
+            return None
+        return texto
+
+    async def _saida(
+        self, c: CandidatoFollowup, texto: str, tentativa: int | None
+    ) -> MensagemSaida:
+        """Nota de voz so na reabordagem e so para a loja com voz ligada; senao, texto."""
+        if (
+            tentativa == 1
+            and self._audio is not None
+            and self._loja_com_voz is not None
+            and await self._loja_com_voz(c.loja_id)
+        ):
+            url = await self._audio(texto)
+            if url is not None:
+                return MensagemSaida(
+                    loja_id=c.loja_id,
+                    canal=c.canal,
+                    destinatario=c.contato,
+                    tipo=TipoMensagem.AUDIO,
+                    texto=None,
+                    midia_url=url,
+                )
+        return MensagemSaida(
+            loja_id=c.loja_id,
+            canal=c.canal,
+            destinatario=c.contato,
+            tipo=TipoMensagem.TEXTO,
+            texto=texto,
+            midia_url=None,
+        )
+
     async def _enviar(
-        self, c: CandidatoFollowup, tentativa: int, config: ConfigFollowup, agora: datetime
+        self, c: CandidatoFollowup, tentativa: int | None, config: ConfigFollowup, agora: datetime
     ) -> bool:
         canal = self._canais.get(c.canal)
         if canal is None:
@@ -338,22 +469,18 @@ class EnviarFollowups:
         if self._trava is not None and not await self._trava.adquirir(c.conversa_id, _TRAVA_TTL_S):
             return False  # conversa em atendimento agora; tenta na proxima rodada
         try:
-            texto = await self._redator.redigir(
-                c, tentativa=tentativa, max_tentativas=config.max_tentativas
-            )
+            texto = await self._texto(c, tentativa, config)
             if not texto:
                 return False
-            await self._tentativas.registrar(
-                c.loja_id, c.lead_id, tentativa=tentativa, etapa=c.etapa, em=agora
-            )
-            saida = MensagemSaida(
-                loja_id=c.loja_id,
-                canal=c.canal,
-                destinatario=c.contato,
-                tipo=TipoMensagem.TEXTO,
-                texto=texto,
-                midia_url=None,
-            )
+            if tentativa is None:
+                await self._tentativas.registrar_recontato(
+                    c.loja_id, c.lead_id, data_retorno=c.data_retorno, em=agora
+                )
+            else:
+                await self._tentativas.registrar(
+                    c.loja_id, c.lead_id, tentativa=tentativa, etapa=c.etapa, em=agora
+                )
+            saida = await self._saida(c, texto, tentativa)
             await canal.enviar(saida)
             await self._saidas.registrar_saida(c.conversa_id, saida)
             await self._transcricao.acrescentar(
@@ -368,8 +495,8 @@ class EnviarFollowups:
                     autor="ia",
                     direcao="saida",
                     tipo=saida.tipo.value,
-                    texto=texto,
-                    midia_url=None,
+                    texto=saida.texto,
+                    midia_url=saida.midia_url,
                     em=agora,
                 ),
             )
