@@ -176,6 +176,11 @@ Campos novos, com padrão e (des)serialização compatível com estados antigos 
 - **#108**: `RASTRO_DIAS` (30) e `RASTRO_SAIDA_KB` (4) nas settings; schemas em `http/schemas_rastro.py`; rota com `?limite=` (1–200, padrão 50); `rodada` sequencial por lead; o rastro aplica a máscara própria e depois a da #99.
 - **#128**: o recontato por data prevista é derivado no worker (`agendar_recontato` sobre `ficha.data_prevista_compra`; `data_retorno` explícita vence); com recontato agendado o remarketing espera; texto do LLM com valor é descartado; áudio na reabordagem existe mas fica desligado (falta campo por loja). A #132 mostra a data derivada com `data_do_recontato(fatos, config)`.
 
+### Onda 3 (implementado) — desvios aceitos
+- **#106**: `CampoPreferencia` (cor, capacidade, bateria; "armazenamento" é apelido de capacidade); `InteresseInformado.sem_preferencia` (frozenset, lista no JSONB) persiste por modelo; `resolver_sem_preferencia(itens, campos, orcamento_max=None)` já recebe o orçamento da ficha (ponto de extensão da #109 ligado); `consultar_estoque` devolve `instrucao_preferencia` quando resolve um "tanto faz". As definições de `registrar_interesse` e `consultar_estoque` ganharam o campo `sem_preferencia` (snapshot atualizado).
+- **#127**: as fotos ficam num cartão "Fotos dos aparelhos" abaixo da grade de estoque (o `DataGrid` não tem ação por linha); o agente envia só a primeira foto escolhida; até 3 por destino, só JPEG/PNG/WebP conferidos pelos bytes; remover apaga só a linha (o arquivo fica em `MIDIA_DIR`: a porta `ArmazenamentoMidia` não tem `apagar` — dívida).
+- **#95**: `agendar_retirada` ganhou `periodo` (manha/tarde/noite); estado `retirada` = {`modo`, `a_combinar`, `data`, `hora`, `periodo`, `endereco`, `horario_a_confirmar`}; antecedência mínima de 30 min e limite de 30 dias; `AcordoFechado.retirada` + `descricao_retirada` para o painel (#132); `confirmar_pedido` devolve `opcoes_entrega`; no motoboy a mensagem final não manda o cliente à loja; `Cenario.perfil_loja` no eval; `_sem_confirmacao_velha` zera a retirada quando o pedido muda. "Validade da proposta" não existe no código: o prompt proíbe inventar prazo, escassez ou promoção.
+
 ## Dados e migrations
 Migration única `0010_conversa_producao` (T3):
 - colunas novas no perfil da loja (lista acima), com padrões; `comandos_cliente_ativos` padrão `true`;
