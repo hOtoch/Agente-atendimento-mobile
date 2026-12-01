@@ -18,7 +18,7 @@ from app.application.agente.acordo import (
     quando_da_retirada,
     resumo_retirada,
 )
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import DefinicaoFerramenta
 from app.domain.retirada import (
@@ -143,7 +143,7 @@ def _legivel(data: date, hora: time | None = None, periodo: Periodo | None = Non
 
 def _erro_de_validacao(
     resultado: RetiradaInvalida | PeriodoInvalido,
-) -> ErroFerramenta:
+) -> RecusaDeNegocio:
     if isinstance(resultado, RetiradaInvalida):
         motivo = _MOTIVOS_RETIRADA[resultado.motivo]
         sugestoes = [
@@ -167,7 +167,7 @@ def _erro_de_validacao(
         orientacao = ""
     else:
         orientacao = "Peça ao cliente outro dia e horário."
-    return ErroFerramenta(f"{motivo} {orientacao}".strip(), sugestoes=sugestoes)
+    return RecusaDeNegocio(f"{motivo} {orientacao}".strip(), sugestoes=sugestoes)
 
 
 def _horarios_do_dia(horarios: HorarioFuncionamento, dia: date) -> str:

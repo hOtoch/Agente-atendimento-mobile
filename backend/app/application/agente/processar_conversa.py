@@ -476,6 +476,9 @@ class _Turno:
             enviar_imagem=self._enviar_imagem,
             fotos=c._fotos,
         )
+        if c._parede is not None:
+            # com relogio injetado (testes, eval), as ferramentas comparam horarios com ele
+            ctx = replace(ctx, agora=c._parede.agora)
         definicoes = c._catalogo.definicoes()
 
         for _ in range(c._max_iteracoes):

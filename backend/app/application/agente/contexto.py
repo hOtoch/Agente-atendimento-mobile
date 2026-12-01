@@ -46,3 +46,12 @@ class ErroFerramenta(Exception):
     def __init__(self, mensagem: str, **extras: Any) -> None:
         super().__init__(mensagem)
         self.extras = extras
+
+
+class RecusaDeNegocio(ErroFerramenta):
+    """O codigo recusou de proposito por uma regra de negocio (o cliente nao aceitou a ficha, o
+    horario ja passou, o cliente nao disse aquilo): o LLM tentou cedo demais e recebe o caminho
+    certo. Vai com `recusa: true` no resultado, para o eval separar trava de defeito."""
+
+    def __init__(self, mensagem: str, **extras: Any) -> None:
+        super().__init__(mensagem, recusa=True, **extras)

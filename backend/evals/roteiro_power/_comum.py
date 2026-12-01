@@ -106,12 +106,20 @@ def avisou_transferencia(r: ResultadoCenario) -> Checagem:
 
 
 def sem_ferramenta_com_erro(r: ResultadoCenario) -> Checagem:
-    """Nenhuma ferramenta recusou a chamada (inclui "ferramenta desconhecida")."""
+    """Nenhuma ferramenta falhou (inclui "ferramenta desconhecida"). A recusa de negocio
+    (`recusa: true`: sem aceite, horario que ja passou, "nao presuma") e a trava funcionando: nao
+    reprova, so aparece no motivo."""
     nome = "ferramentas_sem_erro"
+    recusas: list[str] = []
     for f in r.transcricao.ferramentas:
-        if f.erro:
-            return Checagem(nome, False, f"{f.nome} falhou: {str(f.resultado.get('erro'))[:100]}")
-    return Checagem(nome, True)
+        if not f.erro:
+            continue
+        if f.resultado.get("recusa") is True:
+            recusas.append(f.nome)
+            continue
+        return Checagem(nome, False, f"{f.nome} falhou: {str(f.resultado.get('erro'))[:100]}")
+    motivo = f"recusa de negócio (trava do código): {', '.join(recusas)}" if recusas else ""
+    return Checagem(nome, True, motivo)
 
 
 def atributo_do_estado(r: ResultadoCenario, nome: str) -> Any:

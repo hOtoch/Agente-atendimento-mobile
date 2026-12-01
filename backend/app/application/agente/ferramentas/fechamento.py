@@ -13,7 +13,7 @@ from app.application.agente.acordo import (
     mesmo_acordo,
     montar_acordo,
 )
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
@@ -66,7 +66,7 @@ async def _confirmar_pedido(
     if estado.pedido_confirmado:
         return _Saida(await _apos_confirmar(ctx), estado)
     if conf.get("rodada") == ctx.rodada:
-        raise ErroFerramenta(
+        raise RecusaDeNegocio(
             "O cliente ainda não confirmou: a ficha foi mostrada agora, nesta mesma rodada. "
             "Pergunte se a ficha está correta e aguarde a resposta dele."
         )
@@ -76,7 +76,7 @@ async def _confirmar_pedido(
             "enviar a ficha nova e pergunte se está tudo certo."
         )
     if ctx.fala_do_cliente is not None and not parece_aceite(ctx.fala_do_cliente):
-        raise ErroFerramenta(
+        raise RecusaDeNegocio(
             "O cliente ainda não confirmou: a fala dele não é um aceite (é pergunta, pedido de "
             "desconto ou mudança). Responda o que ele disse e pergunte se a ficha está correta."
         )
@@ -113,7 +113,7 @@ async def _fechar_acordo(
             "depois que ele confirmar."
         )
     if not estado.pedido_confirmado:
-        raise ErroFerramenta(
+        raise RecusaDeNegocio(
             "O cliente ainda não confirmou a ficha do pedido. Mostre a ficha (calcular_proposta), "
             "pergunte se está tudo certo e, só depois do 'sim' dele numa mensagem seguinte, "
             "chame confirmar_pedido e então fechar_acordo."

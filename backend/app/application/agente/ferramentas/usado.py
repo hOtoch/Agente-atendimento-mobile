@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
+from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.imagem import LeituraImagem, TipoImagem, decidir_leitura
 from app.application.llm import DefinicaoFerramenta
@@ -60,8 +60,8 @@ def cliente_falou_de_troca(fala: str) -> bool:
     return fala_cita(Assunto.TROCA, fala)
 
 
-def _nao_presuma_a_troca() -> ErroFerramenta:
-    return ErroFerramenta(
+def _nao_presuma_a_troca() -> RecusaDeNegocio:
+    return RecusaDeNegocio(
         "O cliente ainda não disse se tem aparelho para dar na troca: não presuma. Pergunte a "
         "ele com a proxima_pergunta e só registre depois que ele responder.",
         proxima_pergunta=_TEXTOS_PENDENCIA[_P.TEM_TROCA][1],

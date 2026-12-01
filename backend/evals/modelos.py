@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 
 # Data fixa de "hoje" em todos os cenarios (reprodutibilidade; "daqui a 20 dias" = 2026-12-10).
 HOJE = date(2026, 11, 20)
+HORA_DO_EVAL = time(13, 0, tzinfo=UTC)
+"""10h de Brasilia: a loja esta aberta e "hoje a tarde" ainda vale, seja qual for a hora real."""
+AGORA = datetime.combine(HOJE, HORA_DO_EVAL)
 MAX_CHARS_PADRAO = 700
 MAX_TURNOS_PADRAO = 12
 
