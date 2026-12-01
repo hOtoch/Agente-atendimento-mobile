@@ -88,7 +88,7 @@ Nenhuma. `obter_nome` lê a coluna `lojas.nome`, que já existe.
 | T3 | Rota pública com o nome da loja para o chat | 1 | — | `backend/app/application/config/portas.py`, `backend/app/adapters/outbound/db/config.py`, `backend/app/adapters/inbound/http/webchat.py`, testes do backend correspondentes, `frontend/src/lib/api/openapi.json`, `frontend/src/lib/api/schema.d.ts` | #135 |
 | T4 | Shell EquAItor: logo, barra recolhível, menu no celular e tema | 2 | T1, T2 | `frontend/src/components/layout/*`, `frontend/src/lib/tema.ts`, `frontend/src/lib/tema.test.ts`, `frontend/src/app/layout.tsx` (só o `SCRIPT_TEMA` no `<head>` e `suppressHydrationWarning`) | #136 |
 | T5 | Login, chat público e títulos por rota | 2 | T1, T2, T3 | `frontend/src/features/auth/login-form.tsx` (+ teste), `frontend/src/app/login/page.tsx`, `frontend/src/features/simulador/{chat-web,api}.tsx\|ts` (+ testes), `frontend/src/app/*/layout.tsx` (novos, um por rota do painel), `frontend/src/app/chat/[loja]/page.tsx`, `frontend/src/app/titulos.test.ts` | #137 |
-| T6 | Assinatura visual da IA | 2 | T1, T2 | `frontend/src/components/ui/badge.tsx`, `frontend/src/components/ui/message-bubble.tsx` (+ testes), `frontend/src/features/inbox/{conversa,painel-ficha}.tsx` (+ testes) | #138 |
+| T6 | Assinatura visual da IA | 2 | T1, T2 | `frontend/src/components/ui/badge.tsx`, `frontend/src/components/ui/message-bubble.tsx` (+ testes), `frontend/src/features/inbox/{conversa,painel-ficha,inbox}.tsx` (+ testes) | #138 |
 | T7 | Vitrine da marca e DESIGN.md como guia | 3 | T4, T5, T6 | `DESIGN.md`, `frontend/src/app/design/vitrine.tsx`, `frontend/src/app/design/design-page.test.tsx` | #139 |
 
 **Arquivos compartilhados e dono por onda:** `pyproject.toml`/`uv.lock`: ninguém · migrations: ninguém · `openapi.json` + cliente TS: T3 (onda 1) · `frontend/package.json`: ninguém (fontes vêm do `next/font/google`, sem dependência nova) · `frontend/src/app/layout.tsx`: T1 (onda 1), T4 (onda 2).
@@ -121,3 +121,4 @@ Nenhuma. `obter_nome` lê a coluna `lojas.nome`, que já existe.
 | Data | Mudança |
 |---|---|
 | 2026-12-01 | Rascunho inicial |
+| 2026-12-01 | #133: valores finais após a validação. `--ia` claro `oklch(0.65 0.14 65)` (o ponto de partida dava 2,3:1 contra o card), escuro `oklch(0.76 0.16 62)`; `--warning` vira amarelo (`0.84 0.15 92` / `0.9 0.14 100`) e `--stage-com-vendedor` vira rosa (`0.6 0.18 340` / `0.74 0.15 350`) para se separar do âmbar da IA. T6 ganha `inbox.tsx` (aviso "Tempo real indisponível" em `text-warning` perde contraste com o amarelo). |
