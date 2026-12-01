@@ -1,6 +1,7 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { SimboloEquador } from "@/components/ui/marca"
 import { ETAPAS, type Etapa } from "@/lib/etapas"
 import { cn } from "@/lib/utils"
 
@@ -22,7 +23,7 @@ const badgeVariants = cva(
         success: "bg-success/15 text-foreground border-success/40",
         warning: "bg-warning/20 text-foreground border-warning/50",
         danger: "bg-danger/15 text-foreground border-danger/40",
-        ia: "bg-primary/10 text-foreground border-primary/30",
+        ia: "bg-ia-muted text-foreground border-ia/40",
         vendedor: "bg-secondary text-secondary-foreground border-border",
       },
     },
@@ -95,7 +96,14 @@ function DonoBadge({
 }: { dono: Dono } & Omit<React.ComponentProps<typeof Badge>, "variant" | "children" | "render">) {
   return (
     <Badge variant={dono} data-dono={dono} className={className} {...props}>
-      {dono === "ia" ? "IA" : "Vendedor"}
+      {dono === "ia" ? (
+        <>
+          <SimboloEquador tamanho="xs" tom="ia" />
+          IA
+        </>
+      ) : (
+        "Vendedor"
+      )}
     </Badge>
   )
 }

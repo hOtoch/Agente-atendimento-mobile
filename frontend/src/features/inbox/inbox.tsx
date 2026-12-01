@@ -68,8 +68,8 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
           )}
         </Campo>
         {inbox.tempoRealOk ? null : (
-          <p role="status" className="flex items-center gap-1.5 text-xs text-warning">
-            <WifiOff aria-hidden className="size-3.5" />
+          <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <WifiOff aria-hidden className="size-3.5 text-warning" />
             Tempo real indisponível, reconectando...
           </p>
         )}

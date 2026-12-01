@@ -165,6 +165,7 @@ export function Conversa({
               transcricao={m.transcricao}
               horario={m.criada_em}
               autor={autorDoBalao(m)}
+              origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
               erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
             />
           ))
