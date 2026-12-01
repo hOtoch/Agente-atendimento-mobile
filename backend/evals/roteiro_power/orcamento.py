@@ -145,5 +145,4 @@ CASO = Caso(
     ),
     checagens=_checagens,
     nome_cliente="Paula",
-    xfail="#109 (orçamento e recomendação consultiva)",
 )

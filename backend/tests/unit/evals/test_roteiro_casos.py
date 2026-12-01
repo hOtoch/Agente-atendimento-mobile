@@ -53,15 +53,14 @@ def test_caso_por_id() -> None:
 
 
 def test_xfail_sempre_aponta_a_issue() -> None:
-    com_xfail = [c for c in CASOS if c.xfail]
-    assert com_xfail, "ha casos que dependem de issues abertas"
-    for c in com_xfail:
+    # depois da onda 4 do M13 nenhum caso depende de issue aberta; se voltar a haver, aponta a issue
+    for c in (c for c in CASOS if c.xfail):
         assert re.search(r"#\d+", c.xfail or ""), c.id
 
 
 def test_casos_que_ja_passam_nao_tem_xfail() -> None:
     sem = {c.id for c in CASOS if not c.xfail}
-    assert {"desconto_degraus", "brinde", "pedido_humano", "troca", "picadas", "custo"} <= sem
+    assert {c.id for c in CASOS} == sem  # os 14 casos do roteiro passam sem xfail
 
 
 def test_cada_caso_tem_rubrica_e_criterios_unicos() -> None:
