@@ -38,12 +38,13 @@ vi.mock("./gravador-audio", async () => {
   }
 })
 
-function servicoFalso() {
+function servicoFalso(nomeLoja: string | null = "Power") {
   let entrega: ((m: MensagemWebchat) => void) | null = null
   const cancelar = vi.fn()
   let n = 0
   const servico = {
     criarSessao: vi.fn(async () => `sessao-${++n}`),
+    obterNomeLoja: vi.fn(async (): Promise<string | null> => nomeLoja),
     enviarTexto: vi.fn(async () => {}),
     enviarMidia: vi.fn(async () => "http://api/midias/enviada.png"),
     assinar: vi.fn((_l: string, _s: string, onMensagem: (m: MensagemWebchat) => void) => {
@@ -76,6 +77,30 @@ async function montar(f = servicoFalso()) {
   await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
   return f
 }
+
+describe("ChatWeb: marca e título", () => {
+  it("usa o nome da loja como título e mostra o selo EquAItor no rodapé", async () => {
+    const f = await montar()
+    expect(await screen.findByRole("heading", { level: 1, name: "Power" })).toBeInTheDocument()
+    expect(f.servico.obterNomeLoja).toHaveBeenCalledWith(LOJA)
+    const selo = screen.getByText("feito com").parentElement as HTMLElement
+    expect(within(selo).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+  })
+
+  it("sem nome (falha na rota) o título fica 'Atendimento da loja'", async () => {
+    await montar(servicoFalso(null))
+    expect(await screen.findByRole("heading", { level: 1, name: "Atendimento da loja" })).toBeInTheDocument()
+  })
+
+  it("com `titulo` fixo (simulador do painel): usa o título, não busca o nome e não mostra o selo", async () => {
+    const f = servicoFalso()
+    render(<ChatWeb lojaId={LOJA} servico={f.servico} titulo="Cliente (simulador)" />)
+    await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
+    expect(screen.getByRole("heading", { level: 1, name: "Cliente (simulador)" })).toBeInTheDocument()
+    expect(f.servico.obterNomeLoja).not.toHaveBeenCalled()
+    expect(screen.queryByText("feito com")).not.toBeInTheDocument()
+  })
+})
 
 describe("ChatWeb", () => {
   it("cria a sessão da loja, assina o stream e mostra estado vazio", async () => {
