@@ -12,4 +12,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 
 | Spec | Título | Formato | Status |
 |---|---|---|---|
-| [002-identidade-equaitor](002-identidade-equaitor/prd.md) | Identidade visual EquAItor | milestone M15 | planejada |
+| [002-identidade-equaitor](002-identidade-equaitor/prd.md) | Identidade visual EquAItor | milestone M15 | implementada |
