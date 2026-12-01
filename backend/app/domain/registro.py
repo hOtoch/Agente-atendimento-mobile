@@ -216,11 +216,13 @@ def vocativo(texto: str) -> str | None:
 _BASE_REGISTRO: dict[Registro, str] = {
     Registro.GIRIA: (
         "Cliente escreve em gíria: espelhe o jeito dele, sem palavrão, mensagens curtas, "
-        "sem saudação formal."
+        "sem saudação formal. Escreva como ele: 'pra', 'tá', 'fechou', 'beleza', repetindo as "
+        "palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário."
     ),
     Registro.INFORMAL: (
         "Cliente escreve de modo informal: seja leve e próximo, mensagens curtas, "
-        "sem formalidade excessiva."
+        "sem formalidade excessiva. Escreva como numa conversa: 'pra', 'tá', 'beleza', "
+        "'show'. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário."
     ),
     Registro.NEUTRO: "Cliente escreve de forma neutra: seja cordial e direto, sem gíria.",
 }

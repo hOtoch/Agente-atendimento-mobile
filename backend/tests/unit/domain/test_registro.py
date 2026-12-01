@@ -292,3 +292,12 @@ def test_linha_de_registro_manda_espelhar_o_vocativo() -> None:
 def test_vocativo_nao_vale_para_cliente_formal() -> None:
     linha = linha_de_registro(F, tratamento=None, usa_emoji=False, vocativo="chefe")
     assert "chefe" not in linha
+
+
+@pytest.mark.parametrize("registro", [Registro.INFORMAL, Registro.GIRIA])
+def test_linha_informal_da_exemplos_concretos_do_jeito_de_escrever(registro: Registro) -> None:
+    """6a rodada real (2026-12-01): o juiz reprovou o rapport com cliente informal por frases como
+    "Olá, sou Lucas..." e "A única opção disponível é..."."""
+    linha = linha_de_registro(registro, tratamento=None, usa_emoji=False)
+    assert "'pra'" in linha and "'tá'" in linha
+    assert "'Olá'" in linha  # o que evitar vem escrito

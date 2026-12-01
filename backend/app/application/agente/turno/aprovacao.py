@@ -1,0 +1,81 @@
+"""Aprovacao da escolha (#111, 6a rodada real): o item escolhido no turno sempre ganha um elogio.
+
+O prompt e o `proximo_passo` de `confirmar_item`/`enviar_foto` pedem um elogio curto ligado a um
+atributo real, mas o modelo as vezes so descreve o aparelho. Se neste turno um item foi confirmado
+(`confirmar_item`, ou `consultar_estoque` com uma opcao so) e o texto nao aprova a escolha, o
+codigo poe no comeco o elogio de `domain/elogio` (versao leve para cliente informal ou de giria).
+Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+Roda antes da `apresentacao`, que entra na frente dele na primeira resposta.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from typing import Any
+
+from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
+from app.domain.elogio import aprova_a_escolha, elogio_do_item
+from app.domain.registro import Registro
+
+_GB = re.compile(r"(\d+)\s*(GB|TB)", re.IGNORECASE)
+
+
+def _item_confirmado(resultados: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """O ultimo item confirmado neste turno (confirmar_item ou estoque com uma opcao so)."""
+    achado: dict[str, Any] | None = None
+    for r in resultados:
+        saida = r.get("saida")
+        if r.get("erro") or not isinstance(saida, dict):
+            continue
+        if r.get("nome") == "confirmar_item" and isinstance(saida.get("item"), dict):
+            achado = saida["item"]
+        elif r.get("nome") == "consultar_estoque" and saida.get("confirmado") is True:
+            opcoes = saida.get("opcoes")
+            if isinstance(opcoes, list) and opcoes and isinstance(opcoes[0], dict):
+                achado = opcoes[0]
+    return achado
+
+
+def _e_mensagem_pronta(texto: str, resultados: Sequence[dict[str, Any]]) -> bool:
+    """O texto e a mensagem pronta de uma ferramenta (ficha, fechamento): o codigo nao mexe."""
+    for r in resultados:
+        saida = r.get("saida")
+        pronta = saida.get("mensagem_ao_cliente") if isinstance(saida, dict) else None
+        if isinstance(pronta, str) and pronta.strip() and pronta.strip() in texto:
+            return True
+    return False
+
+
+def _gb(capacidade: Any) -> int | None:
+    m = _GB.search(str(capacidade or ""))
+    if m is None:
+        return None
+    valor = int(m.group(1))
+    return valor * 1024 if m.group(2).upper() == "TB" else valor
+
+
+async def processar(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> SaidaProcessada:
+    item = _item_confirmado(resultados)
+    if (
+        item is None
+        or not texto.strip()
+        or aprova_a_escolha(texto)
+        or _e_mensagem_pronta(texto, resultados)
+    ):
+        return SaidaProcessada(texto=texto)
+    bateria = item.get("bateria_pct")
+    elogio = elogio_do_item(
+        capacidade_gb=_gb(item.get("capacidade")),
+        condicao=item.get("condicao"),
+        bateria_pct=bateria if isinstance(bateria, int) else None,
+        cor=item.get("cor") if isinstance(item.get("cor"), str) else None,
+        leve=estado.registro_cliente in (Registro.INFORMAL, Registro.GIRIA),
+    )
+    return SaidaProcessada(texto=f"{elogio} {texto.lstrip()}")

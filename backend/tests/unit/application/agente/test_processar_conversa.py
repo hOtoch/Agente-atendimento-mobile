@@ -45,7 +45,7 @@ def _roteiro_completo() -> list[Any]:
                 chamada("t2", "consultar_estoque", INTERESSE_16),
             ]
         ),
-        texto("Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"),
+        texto("Ótima escolha! Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"),
         # turno 2
         RespostaRoteirizada(chamadas=[chamada("t3", "registrar_usado", USADO_EXEMPLO)]),
         texto("Anotado! Quando pretende comprar e como vai pagar?"),
@@ -68,7 +68,10 @@ async def test_fluxo_completo_etapas_canal_e_transcricao_por_acrescimo() -> None
 
     await c.turno("oi, quero um iphone 16 128")
     assert c.etapa() is Etapa.INTERESSE_IDENTIFICADO
-    assert c.canal.textos == ["Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"]
+    # o texto ja aprova a escolha: nenhum gancho mexe e o `bruto` (thinking) fica intacto
+    assert c.canal.textos == [
+        "Ótima escolha! Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"
+    ]
     assert c.canal.enviadas[0].destinatario == "sessao-1"
     assert c.canal.enviadas[0].loja_id == c.loja_id
 
