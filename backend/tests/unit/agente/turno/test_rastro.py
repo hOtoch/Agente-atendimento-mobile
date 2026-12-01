@@ -16,6 +16,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno import ContextoTurno, GanchosTurno, ResumoRodada
 from app.application.agente.turno.rastro import (
     LIMITE_SAIDA_BYTES,
+    _limpar_texto,
     criar_observador,
     mascarar_cartao,
     montar_dados,
@@ -303,3 +304,11 @@ async def test_falha_na_gravacao_do_rastro_nao_impede_a_resposta() -> None:
     await c.turno("oi")
     assert c.canal.textos == ["Oi, tudo bem?"]
     assert porta.gravados == []
+
+
+def test_rastro_tambem_esconde_cvv_e_validade_do_cartao() -> None:
+    """Reaproveita a mascara da guarda de entrada (#99): CVV e validade nao ficam no rastro."""
+    texto = _limpar_texto(f"cartao {CARTAO} validade 12/29 cvv 123")
+    assert "1111 1111" not in texto
+    assert "12/29" not in texto
+    assert "123" not in texto

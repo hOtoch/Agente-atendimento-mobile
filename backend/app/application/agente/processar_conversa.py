@@ -64,6 +64,7 @@ from app.application.painel.publicador import (
     publicar_sem_falhar,
 )
 from app.application.relogio import RelogioParedePort, RelogioPort
+from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.valores import Dinheiro
@@ -643,6 +644,8 @@ class _Turno:
                 "stt_falha", {"mensagem_id": str(entrada.id), "erro": type(exc).__name__}
             )
             return None
+        # cartao ditado no audio: o mascaramento da entrada (#99) so ve o texto da mensagem
+        texto = mascarar_cartao(texto)
         await c._conversas.salvar_transcricao(entrada.id, texto)
         return texto
 

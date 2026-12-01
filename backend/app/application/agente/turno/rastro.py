@@ -18,6 +18,7 @@ from uuid import UUID
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, ObservadorRodada, ResumoRodada
+from app.domain.guarda_entrada import mascarar_cartao as mascarar_entrada
 from app.domain.precos import custo_usd
 
 log = logging.getLogger(__name__)
@@ -69,7 +70,9 @@ def mascarar_cartao(texto: str) -> str:
 
 
 def _limpar_texto(texto: str) -> str:
-    return mascarar_cartao(_IMAGEM_EM_LINHA.sub("[midia omitida]", texto))
+    # a mascara propria (mais agressiva no numero) e depois a da guarda de entrada (#99), que
+    # tambem esconde CVV e validade
+    return mascarar_entrada(mascarar_cartao(_IMAGEM_EM_LINHA.sub("[midia omitida]", texto)))
 
 
 def _limpar(valor: Any) -> Any:
