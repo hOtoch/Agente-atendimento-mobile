@@ -324,3 +324,39 @@ def test_estado_ida_e_volta_com_as_chaves_novas() -> None:
         negociacao={"motivo": "acima_do_teto"},
     )
     assert EstadoAtendimento.de_dict(json.loads(json.dumps(e.para_dict()))) == e
+
+
+# --- #110: garantia da loja e destaque na ficha ----------------------------------------------
+
+
+async def _com_garantia(amb: Ambiente, garantia: str | None) -> None:
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(amb.loja_id, replace(perfil, garantia=garantia))
+
+
+async def test_ficha_sem_garantia_cadastrada_nao_tem_linha_de_garantia() -> None:
+    amb = await criar_ambiente()
+    await _com_garantia(amb, None)
+    r = await _com_ficha_mostrada(amb)
+    assert "Garantia" not in r.conteudo["mensagem_ao_cliente"]
+
+
+async def test_ficha_inclui_a_garantia_da_loja_antes_da_observacao() -> None:
+    amb = await criar_ambiente()
+    await _com_garantia(amb, "1 ano no novo")
+    r = await _com_ficha_mostrada(amb)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "Garantia da loja: 1 ano no novo" in msg
+    assert msg.index("Garantia da loja") < msg.index("pré-avaliação")
+    assert msg.endswith("Está tudo certo para eu confirmar seu pedido?")
+    assert ficha_confirmacao(r.estado, r.estado.ultima_proposta) == msg
+
+
+async def test_ficha_destaca_so_o_valor_final_em_negrito() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb, PIX, SEM_USADO)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    valor = r.estado.ultima_proposta["forma_escolhida"]["valor_a_vista"]
+    assert f"Valor final: *{valor} à vista no Pix*" in msg
+    assert msg.count("*") == 2

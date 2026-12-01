@@ -123,6 +123,20 @@ def _rotulo_marca(marca: str) -> str:
     return "iPhone (Apple)" if marca == "Apple" else marca
 
 
+def _linha_atendente(perfil: PerfilLoja) -> str:
+    """A persona: como o agente se apresenta (nome e papel); sem nome, da equipe da loja."""
+    loja = perfil.nome_exibicao
+    papel = (perfil.papel_atendente or "").strip()
+    if not papel:
+        papel = f"da equipe da {loja}"
+    elif loja.lower() not in papel.lower():
+        papel = f"{papel} da {loja}"
+    nome = (perfil.nome_atendente or "").strip()
+    if nome:
+        return f"Atendente (como você se apresenta): {nome}, {papel}"
+    return f"Atendente (como você se apresenta): {papel} (sem nome próprio: não invente um)"
+
+
 def _bloco_loja(
     perfil: PerfilLoja,
     config: ConfigPreco | None,
@@ -134,11 +148,14 @@ def _bloco_loja(
         "# Dados da loja",
         "",
         f"Nome: {perfil.nome_exibicao}",
+        _linha_atendente(perfil),
         f"Tom de voz: {perfil.tom_de_voz}",
         f"Endereço: {perfil.endereco}",
         f"Horários: {horarios or 'não informados'}",
         f"WhatsApp da loja: {perfil.whatsapp_contato}",
     ]
+    if perfil.garantia:
+        linhas.append(f"Garantia da loja: {perfil.garantia}")
     if marcas:
         linhas.append(f"Marcas no estoque: {', '.join(_rotulo_marca(m) for m in marcas)}")
     if formas is None and config is not None:

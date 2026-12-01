@@ -589,9 +589,9 @@ async def _confirmar_item(
 _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
     nome="consultar_estoque",
     descricao=(
-        "Consulta o estoque do modelo em etapas. Sem capacidade: devolve TODAS as capacidades "
-        "(ordem crescente, com condição e unidades); apresente todas e pergunte qual ele "
-        "prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. "
+        "Consulta o estoque do modelo em etapas. Sem capacidade: devolve as capacidades "
+        "(ordem crescente, com condição e unidades); pergunte qual ele prefere. "
+        "Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. "
         "Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele "
         "escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. "
         "Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só "
@@ -604,9 +604,9 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. "
         "Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: "
         "diga isso e use recomendar_aparelho). "
-        "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça "
-        "só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, "
-        "avise o cliente e tente de novo depois."
+        "Apresente até 3 opções, as listadas; se vier `outras`, termine com essa frase. "
+        "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se o estoque "
+        "estiver fora do ar, avise o cliente e tente de novo depois."
     ),
     esquema_json=_objeto(
         {

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.proposta import texto_da_garantia
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
@@ -217,7 +219,12 @@ async def _preco_exato(
 ) -> dict[str, Any]:
     a_vista = await _a_vista(ctx, item.preco_pix)
     parcelamento = await _maior_parcelamento(ctx, item.preco_pix)
-    texto = f"{_atributos(modelo, item)}, sai por {a_vista} à vista no Pix"
+    perfil = await ctx.config.obter_perfil(ctx.loja_id)
+    garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
+    texto = _atributos(modelo, item)
+    if garantia is not None:
+        texto += f", com garantia da loja ({garantia})"
+    texto += f", sai por {destacar(str(a_vista))} à vista no Pix"
     if parcelamento is not None:
         n, parcela = parcelamento
         texto += f", e parcelamos em até {n}x de {parcela} no cartão"
@@ -242,7 +249,7 @@ async def _faixa(
     menor = await _a_vista(ctx, min(i.preco_pix for i in itens))
     depende = " e ".join(_DEPENDE[f] for f in faltas)
     texto = (
-        f"O {_descricao(modelo, itens)} sai a partir de {menor} à vista no Pix, "
+        f"O {_descricao(modelo, itens)} sai a partir de {destacar(str(menor))} à vista no Pix, "
         f"dependendo {depende}"
     )
     texto += f". {_PERGUNTAS[faltas[0]]}"

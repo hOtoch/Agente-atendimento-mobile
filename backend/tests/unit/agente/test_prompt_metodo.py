@@ -1,0 +1,245 @@
+"""Prompt reescrito com o metodo de vendas da Power (#110), nas nossas palavras. Sem API paga."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+
+from app.application.agente.prompt import carregar_prefixo, montar_sistema
+from app.application.config.modelos import PerfilLoja
+from tests.unit.agente.test_prompt import config_demo, perfil_demo
+
+# Tamanho do texto de sistema (prefixo + bloco da loja demo) antes do M13, no commit 5263caa,
+# medido em caracteres e palavras. O teto da issue e 120% disso.
+BASE_CARACTERES = 10653 + 339
+BASE_PALAVRAS = 1721 + 52
+TETO = 1.2
+
+
+def _sistema_demo() -> list[str]:
+    return montar_sistema(perfil_demo(), config_demo())
+
+
+# --- orcamento de tokens ------------------------------------------------------------------
+
+
+def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
+    prefixo, bloco = _sistema_demo()
+    assert len(prefixo) + len(bloco) <= BASE_CARACTERES * TETO, (
+        f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {BASE_CARACTERES * TETO:.0f}"
+    )
+
+
+def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None:
+    # sem contador de tokens offline nos testes: palavras sao a aproximacao (tokens ~ 1,3 x)
+    prefixo, bloco = _sistema_demo()
+    palavras = len(prefixo.split()) + len(bloco.split())
+    assert palavras <= BASE_PALAVRAS * TETO, f"{palavras} palavras; teto {BASE_PALAVRAS * TETO:.0f}"
+
+
+def test_prefixo_continua_estavel_entre_chamadas_e_lojas() -> None:
+    outra = replace(perfil_demo(), nome_exibicao="Outra", nome_atendente="Lia")
+    assert montar_sistema(perfil_demo(), None)[0] == montar_sistema(outra, config_demo())[0]
+    assert carregar_prefixo() == _sistema_demo()[0]
+
+
+# --- os 7 passos ---------------------------------------------------------------------------
+
+
+def test_os_sete_passos_aparecem_em_ordem() -> None:
+    prefixo = carregar_prefixo()
+    titulos = [
+        "1. Abordagem",
+        "2. Apresentação",
+        "3. Entender",
+        "4. Desejo e escassez",
+        "5. Compromisso, preço e condições",
+        "6. Fechamento",
+        "7. Próximo cliente",
+    ]
+    posicoes = [prefixo.index(t) for t in titulos]
+    assert posicoes == sorted(posicoes)
+
+
+def test_rapport_escuta_ativa_e_pergunta_no_fim() -> None:
+    prefixo = carregar_prefixo()
+    assert "Crie vínculo" in prefixo
+    assert "exatamente o que ele perguntou" in prefixo
+    assert "termina com UMA pergunta" in prefixo
+    assert "pergunte" in prefixo and "nome" in prefixo
+    assert "`registrar_cliente(" in prefixo
+
+
+def test_apresentacao_pessoal_e_honestidade_sobre_ser_assistente_virtual() -> None:
+    prefixo = carregar_prefixo()
+    assert "nome e o papel de especialista" in prefixo
+    assert "assistente virtual" in prefixo
+    assert "da equipe da loja" in prefixo
+
+
+def test_tom_da_loja_e_o_limite_e_o_registro_do_cliente_tem_prioridade() -> None:
+    prefixo = carregar_prefixo()
+    assert "tom de voz da loja é o limite" in prefixo
+    assert "têm prioridade" in prefixo
+
+
+def test_necessidade_foto_e_aprovacao_da_escolha() -> None:
+    prefixo = carregar_prefixo()
+    assert "como pode ajudar" in prefixo
+    assert "trocar o aparelho atual ou compra completa" in prefixo
+    assert "`enviar_foto(sku)`" in prefixo
+    assert "elogio curto e verdadeiro" in prefixo
+    assert "`recomendar_aparelho(" in prefixo
+    assert "`sem_preferencia`" in prefixo
+
+
+def test_estoque_ate_3_opcoes_outras_nao_tem_e_ultimas_unidades() -> None:
+    prefixo = carregar_prefixo()
+    assert "no máximo 3 opções" in prefixo
+    assert "`outras`" in prefixo
+    assert "`nao_tem`" in prefixo and "equivalente" in prefixo
+    assert "`ultimas_unidades: true`" in prefixo
+    # a orientacao antiga de listar todas as capacidades nao existe mais
+    assert "TODAS" not in prefixo
+
+
+def test_compromisso_antes_do_valor_e_preco_no_formato_do_metodo() -> None:
+    prefixo = carregar_prefixo()
+    passo5 = prefixo.split("5. Compromisso, preço e condições")[1].split("6. Fechamento")[0]
+    assert "para quando é a compra" in passo5
+    assert "compromisso antes do valor" in passo5
+    assert "`consultar_preco(" in passo5 and "`texto_pronto`" in passo5
+    assert "não segure" in passo5
+    assert "garantia da loja" in passo5
+    assert "referência" in passo5 and "recontato" in passo5
+    assert "`sugerir_upgrade()`" in passo5 and "uma única vez" in passo5
+
+
+def test_fechamento_agenda_e_cliente_que_nao_agenda_vira_retorno_ou_indicacao() -> None:
+    prefixo = carregar_prefixo()
+    passo6 = prefixo.split("6. Fechamento")[1].split("7. Próximo cliente")[0]
+    assert "ainda nesta semana" in passo6
+    assert "`agendar_retirada(" in passo6
+    assert "`registrar_retorno(" in passo6
+    assert "`registrar_indicacao(" in passo6
+    assert "quem decide" in passo6
+
+
+# --- estilo: exemplos por registro, emoji, negrito, cartao --------------------------------
+
+
+def test_exemplos_por_registro_de_abertura_com_apresentacao() -> None:
+    prefixo = carregar_prefixo()
+    for registro in ("formal", "neutro", "informal", "gíria"):
+        linha = next(x for x in prefixo.splitlines() if x.startswith(f'- {registro}: "'))
+        assert "<atendente>" in linha and "<loja>" in linha and "<nome>" in linha
+        assert linha.rstrip().endswith('?"')  # a abertura termina com pergunta
+        assert len(linha) < 230  # 2 a 3 linhas de WhatsApp
+
+
+def test_emoji_espelha_o_cliente_e_nao_ha_regra_por_genero() -> None:
+    prefixo = carregar_prefixo()
+    assert "mais solto se o cliente usa emoji, nenhum se ele é formal" in prefixo
+    assert "Nunca deduza nada pelo nome" in prefixo
+    minusculo = prefixo.lower()
+    for palavra in ("mulher", "homem", "feminin", "masculin", "gênero", "genero", "emocional"):
+        assert palavra not in minusculo, palavra
+
+
+def test_negrito_do_whatsapp_com_no_maximo_um_destaque() -> None:
+    prefixo = carregar_prefixo()
+    assert "`*assim*`" in prefixo
+    assert "no máximo um destaque por mensagem" in prefixo
+
+
+def test_linha_inviolavel_de_cartao() -> None:
+    prefixo = carregar_prefixo()
+    assert "Nunca peça nem aceite número de cartão, CVV ou senha" in prefixo
+
+
+def test_prefixo_cita_as_ferramentas_novas_do_m13() -> None:
+    prefixo = carregar_prefixo()
+    for nome in (
+        "registrar_cliente",
+        "consultar_preco",
+        "recomendar_aparelho",
+        "sugerir_upgrade",
+        "enviar_foto",
+        "agendar_retirada",
+        "registrar_retorno",
+        "registrar_indicacao",
+        "sem_preferencia",
+    ):
+        assert nome in prefixo, nome
+
+
+def test_prefixo_nao_copia_exemplos_nem_nomes_do_material_de_referencia() -> None:
+    # revisao final contra o PDF e do orquestrador; aqui so as marcas mais obvias
+    prefixo = carregar_prefixo().lower()
+    for trecho in ("fulano", "biel", "pessoas compram de pessoas", "natural titânio"):
+        assert trecho not in prefixo, trecho
+    assert not re.search(r"R\$\s*\d", prefixo)
+
+
+# --- persona no bloco da loja --------------------------------------------------------------
+
+
+def _linha_atendente(perfil: PerfilLoja) -> str:
+    bloco = montar_sistema(perfil, None)[1]
+    return next(x for x in bloco.splitlines() if x.startswith("Atendente"))
+
+
+def test_persona_com_nome_e_papel() -> None:
+    perfil = replace(
+        perfil_demo(), nome_atendente="Lucas", papel_atendente="especialista em iPhone"
+    )
+    assert _linha_atendente(perfil) == (
+        "Atendente (como você se apresenta): Lucas, especialista em iPhone da Loja Demo Celulares"
+    )
+
+
+def test_persona_so_com_nome_vira_da_equipe_da_loja() -> None:
+    perfil = replace(perfil_demo(), nome_atendente="Lucas")
+    assert _linha_atendente(perfil).endswith("Lucas, da equipe da Loja Demo Celulares")
+
+
+def test_persona_vazia_diz_da_equipe_da_loja_e_proibe_inventar_nome() -> None:
+    linha = _linha_atendente(perfil_demo())
+    assert "da equipe da Loja Demo Celulares" in linha
+    assert "sem nome próprio" in linha
+
+
+def test_persona_so_com_papel_nao_inventa_nome() -> None:
+    perfil = replace(perfil_demo(), papel_atendente="gerente")
+    linha = _linha_atendente(perfil)
+    assert "gerente da Loja Demo Celulares" in linha and "sem nome próprio" in linha
+
+
+def test_papel_que_ja_cita_a_loja_nao_repete_o_nome_dela() -> None:
+    perfil = replace(
+        perfil_demo(), nome_atendente="Ana", papel_atendente="gerente da Loja Demo Celulares"
+    )
+    assert _linha_atendente(perfil).count("Loja Demo Celulares") == 1
+
+
+def test_garantia_da_loja_entra_no_bloco_so_quando_cadastrada() -> None:
+    assert "Garantia" not in montar_sistema(perfil_demo(), None)[1]
+    perfil = replace(perfil_demo(), garantia="90 dias no seminovo")
+    assert "Garantia da loja: 90 dias no seminovo" in montar_sistema(perfil, None)[1]
+
+
+# --- definicoes das ferramentas ------------------------------------------------------------
+
+
+def _descricao(nome: str) -> str:
+    from app.application.agente.ferramentas import CatalogoFerramentas
+
+    return next(d.descricao for d in CatalogoFerramentas().definicoes() if d.nome == nome)
+
+
+def test_descricao_de_consultar_estoque_nao_manda_apresentar_todas() -> None:
+    descricao = _descricao("consultar_estoque")
+    assert "apresente todas" not in descricao.lower()
+    assert "TODAS" not in descricao
+    assert "até 3 opções" in descricao and "outras" in descricao
+    assert "nunca ofereça só uma opção" not in descricao.lower()

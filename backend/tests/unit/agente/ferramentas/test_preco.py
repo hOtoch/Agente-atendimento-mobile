@@ -133,7 +133,7 @@ async def test_segundo_pedido_sem_capacidade_devolve_a_faixa() -> None:
     assert c["status"] == "faixa"
     menor = (await _esperado(amb, 4830)).total_pago
     assert c["a_partir_de"] == str(menor)
-    assert f"a partir de {menor}" in c["texto_pronto"]
+    assert f"a partir de *{menor}*" in c["texto_pronto"]
     assert "capacidade" in c["faltam"]
     assert "capacidade" in c["texto_pronto"].lower()
 
@@ -280,3 +280,49 @@ async def test_orcamento_deixa_so_o_que_cabe_na_faixa() -> None:
     assert "6.200" in r.conteudo["texto_pronto"]
     assert "a partir de" not in r.conteudo["texto_pronto"].lower()
     assert "6.400" not in texto and "7.800" not in texto
+
+
+# --- #110: formato do metodo (garantia da loja e um destaque em negrito) ----------------------
+
+
+async def _com_garantia(amb: Ambiente, garantia: str | None) -> None:
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(amb.loja_id, replace(perfil, garantia=garantia))
+
+
+async def test_texto_pronto_sem_garantia_cadastrada_nao_fala_de_garantia() -> None:
+    amb = await _amb()
+    await _com_garantia(amb, None)
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    assert "garantia" not in r.conteudo["texto_pronto"].lower()
+
+
+async def test_texto_pronto_inclui_a_garantia_da_loja_quando_cadastrada() -> None:
+    amb = await _amb()
+    await _com_garantia(amb, "90 dias no seminovo.")
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto = r.conteudo["texto_pronto"]
+    assert "garantia da loja (90 dias no seminovo)" in texto
+    # os pontos positivos vem antes do valor: tudo numa frase so
+    assert texto.index("garantia") < texto.index("à vista")
+    assert texto.endswith("?")
+
+
+async def test_texto_pronto_destaca_so_o_valor_a_vista_em_negrito() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto = r.conteudo["texto_pronto"]
+    pix = (await _esperado(amb, 2399)).total_pago
+    assert f"*{pix}*" in texto
+    assert texto.count("*") == 2  # no maximo um destaque por mensagem
+    # o JSON estruturado (o que o LLM repete em outros formatos) continua sem marcador
+    assert r.conteudo["preco_pix"] == str(pix)
+
+
+async def test_faixa_tambem_destaca_um_so_valor() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(2))
+    menor = (await _esperado(amb, 4830)).total_pago
+    assert f"a partir de *{menor}*" in r.conteudo["texto_pronto"]
+    assert r.conteudo["texto_pronto"].count("*") == 2

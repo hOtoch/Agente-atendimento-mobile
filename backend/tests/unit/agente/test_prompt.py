@@ -336,11 +336,11 @@ def test_com_capacidade_escolhida_manda_consultar_para_ver_as_cores() -> None:
     assert "consultar_estoque" in proxima and "cor" in proxima
 
 
-def test_metodologia_pede_capacidade_antes_de_cor_e_todas_as_opcoes() -> None:
+def test_metodologia_pede_capacidade_antes_de_cor_e_ate_3_opcoes() -> None:
     sistema = montar_sistema(perfil_demo(), config_demo())[0]
-    assert "TODAS as capacidades" in sistema
-    assert "depois de ele escolher a capacidade" in sistema.lower()
-    assert "nunca ofereça só uma opção" in sistema.lower()
+    assert "modelo, capacidade e cor, nessa ordem" in sistema
+    assert "lista as capacidades, depois as cores" in sistema
+    assert "no máximo 3 opções" in sistema  # #101: a lista de todas as opções acabou
 
 
 def test_pagamento_e_data_aparecem_quando_informados() -> None:
@@ -512,11 +512,11 @@ def test_prefixo_conduz_ate_o_fechamento_do_acordo() -> None:
     # o fechamento puxa para o agendamento, so com fatos do sistema
     assert "agendar_retirada" in prefixo and "sem_data" in prefixo
     assert prefixo.index("agendar_retirada") < prefixo.index("`fechar_acordo()`")
-    assert "nunca invente prazo, escassez, promoção ou validade" in prefixo
+    assert "Nunca invente escassez, prazo, promoção ou validade" in prefixo
     assert "motoboy" in prefixo and "recontato" in prefixo
-    assert "Mostrar a ficha de confirmação do pedido" in prefixo
+    assert "O sistema envia a ficha de confirmação" in prefixo
     assert "confirmar_pedido" in prefixo
-    assert "quanto fica em 10x" in prefixo
+    assert "Quanto fica em 10x?" in prefixo
     assert "fechar_acordo" in prefixo
     assert "acordo_fechado" in prefixo
     assert "agradeça a preferência" in prefixo.lower()

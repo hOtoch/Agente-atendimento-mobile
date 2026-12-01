@@ -61,6 +61,12 @@ _AVISO_TROCA_COBRE = (
 )
 
 
+def texto_da_garantia(garantia: str | None) -> str | None:
+    """A garantia cadastrada, sem espaco nem ponto final sobrando; None se nao ha."""
+    limpo = (garantia or "").strip().rstrip(".").strip()
+    return limpo or None
+
+
 def _pct(valor: Decimal) -> str:
     return f"{valor:.2f}".replace(".", ",") + "%"
 
@@ -222,6 +228,10 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         "pode_negociar_mais": negociado < politica.teto,
         "frase_obrigatoria": FRASE_OBRIGATORIA,
     }
+    perfil = await ctx.config.obter_perfil(ctx.loja_id)
+    garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
+    if garantia is not None:
+        conteudo["garantia"] = garantia  # a ficha de confirmacao repete o que a loja cadastrou
     if isinstance(entradas.forma, EntradaMaisCredito):
         conteudo["observacao_alternativas"] = "As alternativas foram calculadas sem entrada."
     return conteudo

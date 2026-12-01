@@ -67,4 +67,48 @@ describe("MessageBubble", () => {
     expect(screen.getByText("Atendente")).toBeInTheDocument()
     expect(screen.getByText("Não enviada")).toBeInTheDocument()
   })
+
+  describe("negrito do WhatsApp (*texto*)", () => {
+    it("renderiza *texto* como negrito, sem mostrar os asteriscos", () => {
+      render(
+        <MessageBubble
+          lado="atendente"
+          tipo="texto"
+          texto="O iPhone 15 sai por *R$ 4.830,00* à vista. Prefere assim?"
+        />,
+      )
+      const negrito = screen.getByText("R$ 4.830,00")
+      expect(negrito.tagName).toBe("STRONG")
+      const balao = screen.getByTestId("balao")
+      expect(balao).toHaveTextContent("O iPhone 15 sai por R$ 4.830,00 à vista. Prefere assim?")
+      expect(balao.textContent).not.toContain("*")
+    })
+
+    it("aceita o destaque no começo e no fim do texto e mais de um por mensagem", () => {
+      render(<MessageBubble lado="atendente" tipo="texto" texto="*iPhone 16* na cor preta, *128GB*" />)
+      expect(screen.getByText("iPhone 16").tagName).toBe("STRONG")
+      expect(screen.getByText("128GB").tagName).toBe("STRONG")
+    })
+
+    it("mantém os asteriscos quando não há par de destaque (como o WhatsApp)", () => {
+      render(<MessageBubble lado="cliente" tipo="texto" texto="2*3*4 e * solto e *com espaço *" />)
+      expect(screen.getByTestId("balao")).toHaveTextContent("2*3*4 e * solto e *com espaço *")
+      expect(screen.getByTestId("balao").querySelector("strong")).toBeNull()
+    })
+
+    it("não interpreta HTML do texto (nada de marcação injetada)", () => {
+      render(<MessageBubble lado="cliente" tipo="texto" texto="<b>oi</b> *ok*" />)
+      const balao = screen.getByTestId("balao")
+      expect(balao).toHaveTextContent("<b>oi</b> ok")
+      expect(balao.querySelectorAll("strong")).toHaveLength(1)
+      expect(balao.querySelector("b")).toBeNull()
+    })
+
+    it("mantém a quebra de linha do texto", () => {
+      render(<MessageBubble lado="atendente" tipo="texto" texto={"linha 1\n*linha 2*"} />)
+      const paragrafo = screen.getByText("linha 2").closest("p")
+      expect(paragrafo).toHaveClass("whitespace-pre-wrap")
+      expect(paragrafo?.textContent).toBe("linha 1\nlinha 2")
+    })
+  })
 })

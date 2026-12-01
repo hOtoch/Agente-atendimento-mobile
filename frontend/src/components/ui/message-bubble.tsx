@@ -1,3 +1,5 @@
+import { Fragment, type ReactNode } from "react"
+
 import { cn } from "@/lib/utils"
 
 export type LadoMensagem = "cliente" | "atendente"
@@ -29,6 +31,27 @@ const FORMATO_HORA = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute:
 function formatarHorario(horario: Date | string): string | null {
   const data = typeof horario === "string" ? new Date(horario) : horario
   return Number.isNaN(data.getTime()) ? null : FORMATO_HORA.format(data)
+}
+
+/**
+ * Negrito do WhatsApp: `*texto*`, com o par colado no texto (sem espaço por dentro) e separado das
+ * palavras vizinhas. Sem par, os asteriscos ficam como estão. É montado em elementos React (nunca
+ * HTML), então nada do que o cliente escreve vira marcação.
+ */
+const DESTAQUE = /(^|[\s(["'“‘])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=$|[\s.,;:!?)\]"'”’])/g
+
+export function comDestaques(texto: string): ReactNode[] {
+  const partes: ReactNode[] = []
+  let fim = 0
+  for (const achado of texto.matchAll(DESTAQUE)) {
+    const [inteiro, antes, destaque] = achado
+    const inicio = achado.index ?? 0
+    partes.push(texto.slice(fim, inicio) + antes)
+    partes.push(<strong key={inicio}>{destaque}</strong>)
+    fim = inicio + inteiro.length
+  }
+  partes.push(texto.slice(fim))
+  return partes.map((parte, i) => <Fragment key={i}>{parte}</Fragment>)
 }
 
 /** Balão de mensagem de conversa: texto, imagem ou áudio, com horário e lado. */
@@ -81,7 +104,7 @@ export function MessageBubble({
             {transcricao}
           </p>
         ) : null}
-        {texto ? <p className="break-words whitespace-pre-wrap">{texto}</p> : null}
+        {texto ? <p className="break-words whitespace-pre-wrap">{comDestaques(texto)}</p> : null}
         {hora ? <span className="self-end text-xs opacity-70">{hora}</span> : null}
       </div>
       {erro ? <span className="text-xs font-medium text-danger">{erro}</span> : null}

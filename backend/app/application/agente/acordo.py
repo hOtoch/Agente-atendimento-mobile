@@ -238,11 +238,27 @@ def _aparelho(acordo: Mapping[str, Any]) -> str:
     return f"{texto}, cor {str(ap['cor']).lower()}" if ap.get("cor") else texto
 
 
-def _valores(acordo: Mapping[str, Any], tipo: TipoPagamento, desconto: str | None = None) -> str:
-    """Primeiro o que o usado vale na troca, depois o valor final (ja com a troca descontada)."""
+def destacar(texto: str) -> str:
+    """Negrito do WhatsApp (`*texto*`): o painel e o chat publico renderizam o mesmo marcador."""
+    return f"*{texto}*"
+
+
+def _valores(
+    acordo: Mapping[str, Any],
+    tipo: TipoPagamento,
+    desconto: str | None = None,
+    *,
+    destaque: bool = False,
+) -> str:
+    """Primeiro o que o usado vale na troca, depois o valor final (ja com a troca descontada).
+
+    `destaque` poe o valor final em negrito (um destaque por mensagem, como manda o metodo).
+    """
     troca = acordo.get("troca") or {}
     usado = troca.get("aparelho_usado")
     valor = _valor_na_forma(acordo, tipo)
+    if destaque:
+        valor = destacar(valor)
     linha_desconto = [] if desconto is None else [f"Desconto: {desconto}"]
     if troca.get("status") == "avaliada":
         return "\n".join(
@@ -346,10 +362,13 @@ def ficha_confirmacao(
     if desconto_conseguido is not None:
         paragrafos.append(f"Consegui um desconto de {desconto_conseguido} para você.")
     paragrafos.append(f"{_aparelho(visao)}.")
-    paragrafos.append(_valores(visao, tipo, desconto if tem_desconto else None))
+    paragrafos.append(_valores(visao, tipo, desconto if tem_desconto else None, destaque=True))
     data = ficha.data_prevista_compra
     if data is not None:
         paragrafos.append(f"Data prevista da compra: {data.strftime('%d/%m/%Y')}")
+    garantia = proposta.get("garantia")
+    if isinstance(garantia, str) and garantia:
+        paragrafos.append(f"Garantia da loja: {garantia}")
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
     paragrafos.append("Está tudo certo para eu confirmar seu pedido?")
     return "\n\n".join(paragrafos)
