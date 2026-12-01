@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from dataclasses import replace
 from typing import Any
 
@@ -11,6 +9,7 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.imagem import LeituraImagem, TipoImagem, decidir_leitura
 from app.application.llm import DefinicaoFerramenta
+from app.domain.evidencia import Assunto, afirma_troca, fala_cita
 from app.domain.ficha import Ficha, UsadoInformado
 from app.domain.troca import MotivoLoja, motivo_fora_da_tabela
 from app.domain.valores import ModeloAparelho
@@ -56,19 +55,21 @@ def _modelo_usado(texto: str) -> ModeloAparelho:
         raise ErroFerramenta("Informe o modelo do aparelho usado.") from None
 
 
-_FALA_DE_TROCA = re.compile(
-    r"troc|usad|(pra|para) dar|dar (o|um|meu)|na entrada|celular antigo|aparelho antigo"
-)
-
-
-def _sem_acento(texto: str) -> str:
-    decomposto = unicodedata.normalize("NFKD", texto.lower())
-    return "".join(c for c in decomposto if not unicodedata.combining(c))
-
-
 def cliente_falou_de_troca(fala: str) -> bool:
     """O cliente mencionou troca/usado nesta mensagem (sem acento e sem caixa)."""
-    return _FALA_DE_TROCA.search(_sem_acento(fala)) is not None
+    return fala_cita(Assunto.TROCA, fala)
+
+
+def _nao_presuma_a_troca() -> ErroFerramenta:
+    return ErroFerramenta(
+        "O cliente ainda não disse se tem aparelho para dar na troca: não presuma. Pergunte a "
+        "ele com a proxima_pergunta e só registre depois que ele responder.",
+        proxima_pergunta=_TEXTOS_PENDENCIA[_P.TEM_TROCA][1],
+    )
+
+
+def _perguntou_da_troca(estado: EstadoAtendimento) -> bool:
+    return estado.troca_perguntada or Assunto.TROCA.value in estado.assuntos_perguntados
 
 
 def _exigir_que_o_cliente_disse_sem_troca(
@@ -78,15 +79,24 @@ def _exigir_que_o_cliente_disse_sem_troca(
 
     O modelo as vezes presume que nao ha troca e pula a pergunta; aqui o codigo recusa.
     """
-    if ctx.fala_do_cliente is None or estado.troca_perguntada:
+    if ctx.fala_do_cliente is None or _perguntou_da_troca(estado):
         return
     if cliente_falou_de_troca(ctx.fala_do_cliente):
         return
-    raise ErroFerramenta(
-        "O cliente ainda não disse se tem aparelho para dar na troca: não presuma. Pergunte a "
-        "ele com a proxima_pergunta e só registre depois que ele responder.",
-        proxima_pergunta=_TEXTOS_PENDENCIA[_P.TEM_TROCA][1],
-    )
+    raise _nao_presuma_a_troca()
+
+
+def _exigir_que_o_cliente_disse_que_tem_troca(
+    estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> None:
+    """ "Tem troca" tambem precisa de prova (teste manual, 2026-12-01: "quero o cinza" virou
+    troca): o cliente falou de troca, ou a IA perguntou e ele respondeu sim ou com o aparelho.
+    Com a troca ja na ficha, o checklist do usado segue sem exigir nada."""
+    if ctx.fala_do_cliente is None or estado.ficha.tem_troca is True:
+        return
+    if afirma_troca(ctx.fala_do_cliente, perguntou=_perguntou_da_troca(estado)):
+        return
+    raise _nao_presuma_a_troca()
 
 
 async def _registrar_usado(
@@ -100,6 +110,7 @@ async def _registrar_usado(
         ficha = replace(estado.ficha.com(tem_troca=False), usado=UsadoInformado())
         return _Saida({"status": "ok", **_situacao(ficha)}, replace(estado, ficha=ficha))
 
+    _exigir_que_o_cliente_disse_que_tem_troca(estado, ctx)
     campos: dict[str, Any] = {}
     texto_modelo = _texto_opcional(entrada, "modelo")
     if texto_modelo is not None:

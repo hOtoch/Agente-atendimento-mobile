@@ -42,6 +42,9 @@ class EstadoAtendimento:
     """Snapshot do acordo fechado por `fechar_acordo` (None ate a IA fechar; cai se algo muda)."""
     troca_perguntada: bool = False
     """A IA ja perguntou ao cliente se ele tem aparelho para a troca (resposta curta vale)."""
+    assuntos_perguntados: tuple[str, ...] = ()
+    """Assuntos da ficha (`domain/evidencia.Assunto`) que a ULTIMA resposta da IA perguntou: a
+    resposta do cliente vale como prova para gravar esses campos."""
     confirmacao: dict[str, Any] | None = None
     """Ficha de confirmacao mostrada ao cliente: `{"proposta": ..., "rodada": id da rodada}`.
     Cai quando a ficha, o desconto ou a proposta mudam."""
@@ -91,6 +94,7 @@ class EstadoAtendimento:
             "ultima_proposta": self.ultima_proposta,
             "acordo": self.acordo,
             "troca_perguntada": self.troca_perguntada,
+            "assuntos_perguntados": list(self.assuntos_perguntados),
             "confirmacao": self.confirmacao,
             "pedido_confirmado": self.pedido_confirmado,
             "desconto_pedido_antes": self.desconto_pedido_antes,
@@ -133,6 +137,7 @@ class EstadoAtendimento:
             ultima_proposta=dados.get("ultima_proposta"),
             acordo=dados.get("acordo"),
             troca_perguntada=bool(dados.get("troca_perguntada", False)),
+            assuntos_perguntados=tuple(dados.get("assuntos_perguntados") or ()),
             confirmacao=dados.get("confirmacao"),
             pedido_confirmado=bool(dados.get("pedido_confirmado", False)),
             desconto_pedido_antes=bool(dados.get("desconto_pedido_antes", False)),

@@ -269,7 +269,7 @@
   },
   {
     "nome": "registrar_compra",
-    "descricao": "Registra na ficha a data prevista da compra e a forma de pagamento. Pode ser chamada aos poucos; use null no que ainda não foi dito. data_prevista em AAAA-MM-DD (não pode ser no passado). tipo_pagamento: pix, debito, credito ou entrada_mais_credito. Parcelas respeitam o máximo da loja; devolve erro amigável se algo for inválido.",
+    "descricao": "Registra na ficha a data prevista da compra e a forma de pagamento. Pode ser chamada aos poucos; use null no que o cliente ainda não disse (o sistema não grava o que ele não falou e devolve em nao_registrado). data_prevista em AAAA-MM-DD (não pode ser no passado). tipo_pagamento: pix, debito, credito ou entrada_mais_credito. Parcelas respeitam o máximo da loja; devolve erro amigável se algo for inválido.",
     "esquema_json": {
       "type": "object",
       "properties": {

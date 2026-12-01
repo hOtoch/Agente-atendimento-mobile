@@ -192,6 +192,7 @@ Campos novos, com padrão e (des)serialização compatível com estados antigos 
 - **Formatação**: o prompt pede opções em tópicos ("• ") e proíbe ponto e vírgula; `validar_saida` troca todo ";" por ponto final (correção `sem_ponto_e_virgula`); os textos prontos do código também perderam o ";" (o formato interno de `formatar_horarios` continua com ";", nunca chega ao cliente).
 - **Vocativo**: `domain/registro.vocativo` detecta como o cliente chama a IA ("irmão", "mano", "parceiro", "chefe"...) logo após uma saudação ou no fim da frase ("pro meu irmão" não conta); fica em `EstadoAtendimento.vocativo_cliente` e entra na nota do registro (não vale para cliente formal nem quando há tratamento).
 - **Roteiro**: a checagem do caso `orcamento` aceita o 1º valor dentro do teto e os demais até 15% acima.
+- **Só grava o que o cliente disse** (`domain/evidencia.py`): cada campo novo da ficha precisa de prova, o cliente citou o assunto na mensagem (`fala_cita`) ou a ÚLTIMA resposta da IA perguntou sobre ele (`assuntos_perguntados`, gravado em `EstadoAtendimento.assuntos_perguntados` a cada resposta). `registrar_usado(tem_troca=true)` ganhou a mesma trava do `false` (`afirma_troca`: citou a troca, "tenho um iPhone…", ou a IA perguntou e ele disse sim ou o aparelho; com a troca já na ficha, o checklist segue). `registrar_compra` não grava data, forma, parcelas, bandeira nem entrada sem prova: devolve `nao_registrado` e a `proxima_pergunta`, e grava o resto. Interesse (modelo, capacidade, cor) fica de fora: o estoque confirma o item e o "tanto faz" já tem regra própria.
 
 ## Dados e migrations
 Migration única `0010_conversa_producao` (T3):
@@ -272,3 +273,4 @@ Migration única `0010_conversa_producao` (T3):
 | 2026-11-30 | Rascunho inicial: onda 1 de contratos (pacote de ferramentas, ganchos, migration única) e posse de arquivos por onda |
 | 2026-11-30 | #128 para a onda 2 e #95 sem depender da #107; aprovado pelo usuário |
 | 2026-12-01 | Ajustes do teste manual do dono: recomendação com 3 opções perto do orçamento, busca com folga de 15%, opções em tópicos, sem ponto e vírgula e vocativo do cliente |
+| 2026-12-01 | Ficha só grava o que o cliente disse: troca "sim" com prova e `registrar_compra` com `nao_registrado` |

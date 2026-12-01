@@ -197,6 +197,30 @@ async def test_resposta_sem_falar_de_troca_nao_marca_a_pergunta() -> None:
     assert not (await c.atendimento.obter(c.loja_id, c.lead_id)).troca_perguntada
 
 
+async def test_troca_presumida_e_recusada_e_a_resposta_marca_o_que_foi_perguntado() -> None:
+    """Teste manual (2026-12-01): "quero o cinza" e a IA gravou troca e pediu o modelo do usado."""
+    troca = {"tem_troca": True, "modelo": "iPhone 12"}
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "registrar_usado", troca)]),
+            texto("Ótima escolha! Você vai dar algum aparelho usado na troca?"),
+            RespostaRoteirizada(chamadas=[chamada("t2", "registrar_usado", troca)]),
+            texto("Anotado! Para quando você pensa em comprar?"),
+        ]
+    )
+    await c.turno("quero o cinza")
+    resultado = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
+    assert "não presuma" in resultado["erro"]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ficha.tem_troca is None
+    assert estado.assuntos_perguntados == ("troca",)
+
+    await c.turno("sim, um iphone 12")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ficha.tem_troca is True
+    assert estado.assuntos_perguntados == ("data",)  # vale so a ultima resposta
+
+
 async def test_dono_vendedor_ia_nao_responde_e_marca_como_consumidas() -> None:
     c = await criar_cenario([texto("nao deveria")], dono="vendedor")
     await c.turno("oi")
@@ -489,7 +513,9 @@ async def test_estado_do_turno_lembra_de_fechar_o_acordo_depois_da_proposta() ->
             texto("ok"),
         ]
     )
-    await c.turno("quero tudo")
+    await c.turno(
+        "quero o 16 de 128, tenho um 16 pra dar na troca, compro hoje em 12x no mastercard"
+    )
     await c.turno("pode ser")
     ultima = c.llm.chamadas[-1].mensagens
     estados = [

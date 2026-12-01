@@ -64,6 +64,7 @@ from app.application.painel.publicador import (
     publicar_sem_falhar,
 )
 from app.application.relogio import RelogioParedePort, RelogioPort
+from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
@@ -505,7 +506,7 @@ class _Turno:
                     else resposta.mensagem_assistente
                 )
                 await self._acrescentar([registro])
-                await self._marcar_pergunta_da_troca(tratado)
+                await self._marcar_perguntas(tratado)
                 await self._responder(tratado)
                 return
             resultados: list[ResultadoFerramenta] = []
@@ -661,14 +662,22 @@ class _Turno:
         )
         await self._responder(texto)
 
-    async def _marcar_pergunta_da_troca(self, resposta: str) -> None:
-        """A resposta perguntou da troca? Entao um "nao" curto do cliente vale como sem troca."""
+    async def _marcar_perguntas(self, resposta: str) -> None:
+        """Grava o que a resposta perguntou: a resposta do cliente vale como prova desses campos
+        (`domain/evidencia`). Uma resposta que fala de troca tambem marca `troca_perguntada`
+        (fixo): um "nao" curto do cliente vale como sem troca."""
         estado = self._estado
-        if estado.troca_perguntada or estado.ficha.tem_troca is not None:
+        assuntos = tuple(a.value for a in Assunto if a in assuntos_perguntados(resposta))
+        novo = replace(estado, assuntos_perguntados=assuntos)
+        if (
+            not estado.troca_perguntada
+            and estado.ficha.tem_troca is None
+            and "troca" in resposta.lower()
+        ):
+            novo = replace(novo, troca_perguntada=True)
+        if novo == estado:
             return
-        if "troca" not in resposta.lower():
-            return
-        self._estado = replace(estado, troca_perguntada=True)
+        self._estado = novo
         await self._c._atendimento.salvar(
             self._conversa.loja_id, self._conversa.lead_id, self._estado
         )

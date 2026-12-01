@@ -469,7 +469,7 @@ async def test_orquestrador_ficha_upgrade_aceito_nova_ficha() -> None:
     c = await criar_cenario(roteiro)
     c.amb.ctx.estoque._fonte._itens[c.loja_id] = list(ITENS)  # type: ignore[attr-defined]
 
-    await c.turno("quero o iphone 13 128 azul pra fotos, sem troca, crédito mastercard, hoje")
+    await c.turno("quero o iphone 13 128 azul pra fotos, sem troca, 12x no mastercard, hoje")
     assert c.canal.textos[0].startswith("Confere seu pedido:") and "128GB" in c.canal.textos[0]
 
     await c.turno("sim, mas o que mais você tem?")
