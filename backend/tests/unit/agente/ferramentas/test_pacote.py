@@ -20,17 +20,18 @@ MODULOS_MOVIDOS = {
     "compra": ["registrar_compra"],
     "negociacao": ["calcular_proposta", "liberar_desconto"],
     "fechamento": ["confirmar_pedido", "fechar_acordo", "chamar_vendedor"],
+    "preco": ["consultar_preco"],
+    "cliente": ["registrar_cliente"],
 }
-MODULOS_RESERVADOS = ["preco", "recomendacao", "retirada", "foto", "recontato"]
+MODULOS_RESERVADOS = ["recomendacao", "retirada", "foto", "recontato"]
 
 
 def test_definicoes_identicas_ao_snapshot_de_antes_da_mudanca() -> None:
     esperado = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-    nomes = {d["nome"] for d in esperado}
-    # ferramentas novas do M13 entram depois das originais e nao fazem parte do snapshot
-    atual = [dataclasses.asdict(d) for d in CatalogoFerramentas().definicoes() if d.nome in nomes]
-    assert [d["nome"] for d in atual] == [d["nome"] for d in esperado]
-    assert atual == esperado
+    # as ferramentas novas do M13 entram DEPOIS das de sempre (ordem do cache do prefixo)
+    atual = [dataclasses.asdict(d) for d in CatalogoFerramentas().definicoes()]
+    assert [d["nome"] for d in atual[: len(esperado)]] == [d["nome"] for d in esperado]
+    assert atual[: len(esperado)] == esperado
 
 
 @pytest.mark.parametrize("modulo", MODULOS_RESERVADOS)

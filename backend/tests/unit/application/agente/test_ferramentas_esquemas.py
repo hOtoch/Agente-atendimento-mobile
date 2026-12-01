@@ -19,6 +19,7 @@ NOMES = {
     "fechar_acordo",
     "chamar_vendedor",
     "registrar_cliente",
+    "consultar_preco",
 }
 
 
