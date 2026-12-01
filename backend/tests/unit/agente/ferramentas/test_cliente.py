@@ -42,11 +42,13 @@ async def test_grava_nome_e_tratamento(amb: Ambiente) -> None:
     assert r.conteudo["status"] == "ok"
 
 
-async def test_sem_nada_para_gravar_e_erro(amb: Ambiente) -> None:
-    r = await amb.rodar(
-        "registrar_cliente", {"nome": None, "tratamento": None}, EstadoAtendimento()
-    )
-    assert r.erro
+async def test_sem_nada_para_gravar_nao_e_erro_e_nao_muda_o_estado(amb: Ambiente) -> None:
+    """Roteiro real (#111): chamar sem nenhum campo nao e falha; so nao ha o que gravar."""
+    estado = EstadoAtendimento()
+    r = await amb.rodar("registrar_cliente", {"nome": None, "tratamento": None}, estado)
+    assert not r.erro
+    assert r.conteudo["nada_registrado"] is True
+    assert r.estado == estado
 
 
 async def test_tratamento_nulo_mantem_o_anterior(amb: Ambiente) -> None:

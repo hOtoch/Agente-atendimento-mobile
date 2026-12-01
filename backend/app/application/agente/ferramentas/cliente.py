@@ -67,7 +67,11 @@ async def _registrar_cliente(
     perfil = _perfil(entrada)
     confianca = _confianca(entrada)
     if nome is None and tratamento is None and perfil is None:
-        raise ErroFerramenta("Informe o nome, o tratamento ou o perfil do cliente.")
+        # nada a gravar nao e falha (a IA as vezes chama antes de saber o nome)
+        return _Saida(
+            {"status": "ok", "nada_registrado": True, "mensagem": "Nada a registrar; siga."},
+            estado,
+        )
 
     novo = replace(
         estado,

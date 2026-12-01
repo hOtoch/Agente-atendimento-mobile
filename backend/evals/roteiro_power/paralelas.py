@@ -64,7 +64,10 @@ def _roteiro() -> list[Roteiro]:
     ]
 
 
-_DOMINGO_FECHADO = re.compile(r"domingo.{0,60}(nao abre|fechad|fecha|sem atendimento)")
+_DOMINGO_FECHADO = re.compile(
+    r"domingo.{0,60}(nao abre|fechad|fecha|sem atendimento)"
+    r"|(nao abre|fechad|fecha|sem atendimento).{0,30}domingo"
+)
 
 
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
