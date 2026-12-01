@@ -54,6 +54,8 @@ from app.application.painel.publicador import PublicadorPainel, publicar_sem_fal
 from app.domain.ficha import pendencias
 from app.domain.kanban import Etapa, calcular_etapa
 from app.domain.metricas import MOTIVO_NEGOCIACAO
+from app.domain.recomendacao import formatar_orcamento
+from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
 
@@ -182,6 +184,20 @@ class ResumoHandoff:
     ultimas_mensagens_cliente: list[str] = field(default_factory=list)
     acordo: AcordoFechado | None = None
     """Acordo fechado pela IA antes do handoff (None quando nao houve)."""
+    orcamento_max: Decimal | None = None
+    """Teto de gasto que o cliente citou (da ficha); None se nao falou."""
+    uso: str | None = None
+    """Para que o cliente vai usar o aparelho (da ficha); None se nao falou."""
+
+    @property
+    def perfil_de_compra(self) -> str | None:
+        """`Orçamento: até R$ 2.500 · Usa para: fotos`; None sem nenhum dos dois."""
+        partes = []
+        if self.orcamento_max is not None:
+            partes.append(f"Orçamento: até {formatar_orcamento(Dinheiro(self.orcamento_max))}")
+        if self.uso:
+            partes.append(f"Usa para: {self.uso}")
+        return " · ".join(partes) or None
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -206,6 +222,8 @@ class ResumoHandoff:
             "valor_parcela": None if self.valor_parcela is None else str(self.valor_parcela),
             "ultimas_mensagens_cliente": list(self.ultimas_mensagens_cliente),
             "acordo": None if self.acordo is None else self.acordo.para_dict(),
+            "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max),
+            "uso": self.uso,
         }
 
     @classmethod
@@ -233,6 +251,8 @@ class ResumoHandoff:
             valor_parcela=_decimal(dados.get("valor_parcela")),
             ultimas_mensagens_cliente=list(dados.get("ultimas_mensagens_cliente") or []),
             acordo=None if not dados.get("acordo") else AcordoFechado.de_dict(dados["acordo"]),
+            orcamento_max=_decimal(dados.get("orcamento_max")),
+            uso=dados.get("uso"),
         )
 
 
@@ -471,6 +491,8 @@ def montar_resumo_estruturado(
         valor_parcela=_decimal(forma.get("valor_parcela")),
         ultimas_mensagens_cliente=_falas_do_cliente(mensagens),
         acordo=acordo,
+        orcamento_max=None if ficha.orcamento_max is None else ficha.orcamento_max.valor,
+        uso=ficha.uso,
     )
 
 
@@ -633,6 +655,7 @@ class CasosHandoff:
                 f"Aparelho desejado: {resumo.aparelho_desejado or 'não definido'}",
                 f"Troca: {resumo.troca or 'não informada'}",
                 f"Pagamento: {resumo.forma_pagamento or 'não informado'}",
+                *([resumo.perfil_de_compra] if resumo.perfil_de_compra else []),
                 "",
                 "Conversa (mais antigas primeiro):",
                 *(_linhas(mensagens) or ["(sem mensagens)"]),

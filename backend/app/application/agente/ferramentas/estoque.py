@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from typing import Any
 
@@ -18,8 +19,10 @@ from app.domain.estoque import (
     filtrar,
     resolver_modelo,
 )
+from app.domain.pagamento import PixDinheiro, calcular_pagamento
 from app.domain.preferencia import CampoPreferencia, resolver_sem_preferencia
-from app.domain.valores import Capacidade, ModeloAparelho
+from app.domain.recomendacao import formatar_orcamento
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
     Ferramenta,
@@ -42,6 +45,66 @@ from .interesse import (
     preferencias_do_turno,
     sem_preferencia_esquema,
 )
+from .preco import _config_preco
+
+
+async def itens_da_loja(ctx: ContextoFerramentas) -> list[ItemEstoque]:
+    """Todo o estoque disponivel, da fonte viva (um `buscar` por modelo que a loja trabalha)."""
+    modelos = await _modelos_em_estoque(ctx)
+    listas = await asyncio.gather(*(ctx.estoque.buscar(ctx.loja_id, m) for m in modelos))
+    por_sku = {i.sku: i for lista in listas for i in lista}
+    return list(por_sku.values())
+
+
+async def com_preco_a_vista(
+    ctx: ContextoFerramentas, itens: list[ItemEstoque]
+) -> list[ItemEstoque]:
+    """Os mesmos itens com `preco_pix` = o valor a vista que o cliente paga (a regra da #105).
+
+    E o valor que se compara com o orcamento do cliente; os itens de entrada nao sao alterados.
+    """
+    if not itens:
+        return []
+    config = await _config_preco(ctx)
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    zero = Dinheiro.zero()
+    return [
+        replace(
+            i,
+            preco_pix=calcular_pagamento(
+                i.preco_pix, zero, zero, PixDinheiro(), config.regras, taxas
+            ).total_pago,
+        )
+        for i in itens
+    ]
+
+
+async def dentro_do_orcamento(
+    ctx: ContextoFerramentas, itens: list[ItemEstoque], orcamento: Dinheiro
+) -> list[ItemEstoque]:
+    """So os itens cujo valor a vista cabe no orcamento do cliente (a ordem e mantida)."""
+    a_vista = await com_preco_a_vista(ctx, itens)
+    return [i for i, av in zip(itens, a_vista, strict=True) if av.preco_pix <= orcamento]
+
+
+_ACIMA_DO_ORCAMENTO = (
+    "Nada do que o cliente pediu cabe no orçamento que ele informou ({orcamento}). Não cite "
+    "valores nem ofereça esse aparelho: diga com honestidade que passa do que ele comentou e "
+    "ofereça o que cabe chamando recomendar_aparelho. Se o cliente disser que pode passar do "
+    "orçamento, registre o novo teto (ou 'sem limite') com registrar_interesse e consulte de novo."
+)
+
+
+def _acima_do_orcamento(orcamento: Dinheiro) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "total_opcoes": 0,
+        "confirmado": False,
+        "acima_do_orcamento": True,
+        "mensagem": "Nenhuma opção deste pedido cabe no orçamento do cliente.",
+        "instrucao": _ACIMA_DO_ORCAMENTO.format(orcamento=formatar_orcamento(orcamento)),
+    }
+
 
 _MAX_OPCOES = 3
 """Opções por resposta: o cliente não lê uma lista de 10 cores. O resto vira a frase `outras`."""
@@ -280,6 +343,14 @@ async def _consultar_estoque(
         bateria_minima = None
 
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
+    orcamento = estado.ficha.orcamento_max
+    if orcamento is not None and todos:
+        # a busca filtra antes do LLM: nada acima do teto do cliente (o upsell vem de outra tool)
+        dentro = await dentro_do_orcamento(ctx, todos, orcamento)
+        pedidos = [i for i in filtrar(todos, modelo, capacidade) if condicao in (None, i.condicao)]
+        if not dentro or (pedidos and not any(i in dentro for i in pedidos)):
+            return _Saida(_acima_do_orcamento(orcamento), replace(estado, estoque_consultado=True))
+        todos = dentro
     aviso_condicao = ""
     if condicao is not None and not any(
         i.condicao is condicao and (capacidade is None or i.capacidade == capacidade)
@@ -531,6 +602,8 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em "
         "sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior "
         "bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. "
+        "Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: "
+        "diga isso e use recomendar_aparelho). "
         "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Nunca ofereça "
         "só uma opção quando a ferramenta devolveu outras. Se o estoque estiver fora do ar, "
         "avise o cliente e tente de novo depois."

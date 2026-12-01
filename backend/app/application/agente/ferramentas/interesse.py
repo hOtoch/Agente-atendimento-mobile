@@ -13,7 +13,8 @@ from app.domain.estoque import (
 )
 from app.domain.ficha import Ficha, InteresseInformado
 from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
-from app.domain.valores import Capacidade, ModeloAparelho
+from app.domain.recomendacao import parse_orcamento, sem_limite
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
     Ferramenta,
@@ -167,6 +168,70 @@ def sem_preferencia_esquema() -> dict[str, Any]:
     }
 
 
+# --- orcamento e uso ------------------------------------------------------------------------
+
+_USO_MAX = 120
+
+
+def orcamento_da_entrada(entrada: dict[str, Any]) -> tuple[bool, Dinheiro | None]:
+    """(informado, valor): `informado=False` mantem o da ficha; 'sem limite' = (True, None)."""
+    valor = entrada.get("orcamento_max")
+    if valor is None:
+        return False, None
+    erro = ErroFerramenta(
+        "O campo 'orcamento_max' deve ser o valor máximo que o cliente falou, como 'R$ 2.500' "
+        "ou '2,5 mil' (ou 'sem limite' se ele disse que pode passar), ou null."
+    )
+    if isinstance(valor, bool) or not isinstance(valor, str | int | float):
+        raise erro
+    if isinstance(valor, str):
+        if not valor.strip():
+            return False, None
+        if sem_limite(valor):
+            return True, None
+        texto = valor
+    else:
+        texto = str(valor)
+    try:
+        return True, parse_orcamento(texto)
+    except ValueError:
+        raise erro from None
+
+
+def uso_da_entrada(entrada: dict[str, Any]) -> str | None:
+    texto = _texto_opcional(entrada, "uso")
+    return None if texto is None else texto[:_USO_MAX]
+
+
+def com_orcamento_e_uso(ficha: Ficha, entrada: dict[str, Any]) -> Ficha:
+    """Grava na ficha o orcamento e o uso que o cliente falou neste turno (null mantem o antigo)."""
+    campos: dict[str, Any] = {}
+    informado, orcamento = orcamento_da_entrada(entrada)
+    if informado:
+        campos["orcamento_max"] = orcamento
+    uso = uso_da_entrada(entrada)
+    if uso is not None:
+        campos["uso"] = uso
+    return ficha.com(**campos) if campos else ficha
+
+
+def orcamento_esquema() -> dict[str, Any]:
+    return {
+        "type": ["string", "number", "null"],
+        "description": (
+            "Valor máximo que o cliente quer gastar, como ele disse ('até 2.500', '2,5 mil'). "
+            "'sem limite' se ele disser que pode passar do orçamento; null se não falou."
+        ),
+    }
+
+
+def uso_esquema() -> dict[str, Any]:
+    return _txt(
+        "Para que ele vai usar o aparelho (fotos, trabalho, jogos, presente...), com as palavras "
+        "dele; null se não disse."
+    )
+
+
 # --- handlers -------------------------------------------------------------------------------
 
 
@@ -179,6 +244,7 @@ async def _registrar_interesse(
     condicao = _condicao_opcional(entrada)
     prefs = preferencias_do_turno(entrada, estado.ficha, ctx, modelo, capacidade, cor)
     ficha, mudou = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
+    ficha = com_orcamento_e_uso(ficha, entrada)
     novo = replace(estado, ficha=ficha, estoque_consultado=estado.estoque_consultado and not mudou)
     conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
     if novo.ficha.interesse.sku_estoque_confirmado is None:
@@ -197,6 +263,8 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
         "reconhecer ou houver mais de um modelo possível, devolve erro com as opções. "
         "Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo "
         "em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. "
+        "Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, "
+        "trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. "
         "Depois chame consultar_estoque."
     ),
     esquema_json=_objeto(
@@ -208,6 +276,8 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
             "cor": _txt("Cor desejada; null se não informada."),
             "condicao": _condicao_esquema(),
             "sem_preferencia": sem_preferencia_esquema(),
+            "orcamento_max": orcamento_esquema(),
+            "uso": uso_esquema(),
         }
     ),
     estrita=False,

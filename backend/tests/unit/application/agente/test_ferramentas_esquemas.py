@@ -24,6 +24,8 @@ NOMES = {
     "registrar_indicacao",
     "enviar_foto",
     "agendar_retirada",
+    "recomendar_aparelho",
+    "sugerir_upgrade",
 }
 
 
@@ -101,6 +103,8 @@ def test_assinaturas_combinadas() -> None:
         "cor",
         "condicao",
         "sem_preferencia",
+        "orcamento_max",
+        "uso",
     }
     assert props["consultar_estoque"] == {
         "modelo",

@@ -22,6 +22,8 @@ from app.domain.desconto import (
 )
 from app.domain.ficha import pendencias
 from app.domain.metricas import MOTIVO_NEGOCIACAO
+from app.domain.recomendacao import formatar_orcamento
+from app.domain.valores import Dinheiro
 
 from ._comum import Ferramenta, _bloqueio, _objeto, _Saida, _texto_obrigatorio, _txt
 
@@ -51,6 +53,55 @@ def _com_confirmacao(
         confirmacao={"proposta": proposta, "rodada": ctx.rodada},
         pedido_confirmado=False,
     )
+
+
+_PARAGRAFO = "\n\n"
+
+
+def _onde_paga(forma: dict[str, Any]) -> str:
+    if "valor_a_vista" in forma:
+        return "No Pix"
+    if str(forma.get("rotulo", "")).startswith("Débito"):
+        return "No débito"
+    if "entrada" in forma:
+        return f"Com a entrada e o cartão em {forma.get('parcelas')}x"
+    return f"No cartão em {forma.get('parcelas')}x"
+
+
+def aviso_orcamento(estado: EstadoAtendimento, proposta: dict[str, Any]) -> str | None:
+    """Texto pronto (do codigo) quando o total na forma escolhida, com taxa, passa do orcamento."""
+    orcamento = estado.ficha.orcamento_max
+    forma = proposta.get("forma_escolhida") or {}
+    chave = "valor_a_vista" if "valor_a_vista" in forma else "total_pago"
+    if orcamento is None or chave not in forma:
+        return None
+    total = Dinheiro.de(forma[chave])
+    if total <= orcamento:
+        return None
+    texto = f"{_onde_paga(forma)} o total fica {total}, acima dos {formatar_orcamento(orcamento)}"
+    texto += " que você comentou"
+    if chave == "total_pago":
+        pix = next(
+            (a["valor_a_vista"] for a in proposta.get("alternativas", []) if "valor_a_vista" in a),
+            None,
+        )
+        if pix is not None:
+            texto += f"; no Pix fica {pix}"
+    return texto + "."
+
+
+def _mensagem_da_ficha(
+    estado: EstadoAtendimento,
+    proposta: dict[str, Any],
+    aviso: str | None,
+    desconto_conseguido: str | None = None,
+) -> str:
+    """A ficha de confirmacao; o aviso do orcamento entra antes da pergunta final."""
+    texto = ficha_confirmacao(estado, proposta, desconto_conseguido=desconto_conseguido)
+    if aviso is None:
+        return texto
+    *corpo, pergunta = texto.split(_PARAGRAFO)
+    return _PARAGRAFO.join([*corpo, aviso, pergunta])
 
 
 async def _politica(ctx: ContextoFerramentas) -> PoliticaDesconto:
@@ -86,9 +137,11 @@ async def _calcular_proposta(
         novo = replace(base, proposta_apresentada=True, ultima_proposta=proposta)
     else:
         novo = _com_confirmacao(base, proposta, ctx)
+    aviso = aviso_orcamento(novo, proposta)
     conteudo = {
         **proposta,
-        "mensagem_ao_cliente": ficha_confirmacao(novo, proposta, desconto_conseguido=conseguido),
+        **({"aviso_orcamento": aviso} if aviso else {}),
+        "mensagem_ao_cliente": _mensagem_da_ficha(novo, proposta, aviso, conseguido),
         "mensagem": "Ficha de confirmação pronta; ela é a resposta deste turno.",
         "proximo_passo": _AGUARDAR_CONFIRMACAO,
     }
@@ -167,11 +220,13 @@ async def _liberar_desconto(
     proposta = await montar_proposta(ctx, novo)  # se falhar, nada foi liberado
     novo = _com_confirmacao(novo, proposta, ctx)
     ganho = str(decisao.total - estado.desconto.liberado)
+    aviso = aviso_orcamento(novo, proposta)
     conteudo = {
         **proposta,
+        **({"aviso_orcamento": aviso} if aviso else {}),
         "status": "ok",
         "desconto_liberado_agora": ganho,
-        "mensagem_ao_cliente": ficha_confirmacao(novo, proposta, desconto_conseguido=ganho),
+        "mensagem_ao_cliente": _mensagem_da_ficha(novo, proposta, aviso, ganho),
         "mensagem": "Desconto liberado e ficha refeita; ela é a resposta deste turno.",
         "proximo_passo": _AGUARDAR_CONFIRMACAO,
     }
