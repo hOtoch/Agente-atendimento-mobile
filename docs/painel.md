@@ -23,19 +23,23 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Desempenho | Números e gráficos do atendimento da IA. |
 | Configurações | Follow-up automático e conexão com o ERP. |
 | (rodapé) Trocar senha | Mudar a sua senha. |
+| (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; sem escolha, o painel segue o tema do seu computador ou celular. |
 | (rodapé) Sair | Encerrar a sessão. |
+| (rodapé) Recolher menu / Expandir menu | Só no computador: encolhe a barra para mostrar só os ícones (passe o mouse para ver o nome). A escolha também fica salva neste navegador. |
 
-O nome da loja aparece no topo da barra. O item da tela onde você está fica destacado.
+O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da loja logo abaixo. O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
+
+Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
 
 > Dica: se a sessão expirar, o painel leva você de volta ao login e, depois de entrar, **volta para a tela em que você estava**.
 
-**Bloco técnico:** guarda de sessão em `frontend/src/lib/sessao/sessao.tsx`; menu em `frontend/src/components/layout/app-shell.tsx` e `nav-items.ts`. Detalhes em [apps/frontend.md](apps/frontend.md) (seções `lib/sessao` e `components/layout`). Login e senhas no backend: [apps/auth.md](apps/auth.md).
+**Bloco técnico:** guarda de sessão em `frontend/src/lib/sessao/sessao.tsx`; menu em `frontend/src/components/layout/app-shell.tsx` e `nav-items.ts`; tema em `frontend/src/lib/tema.ts` (`localStorage["equaitor:tema"]`) e barra recolhida em `use-barra-recolhida.ts` (`localStorage["equaitor:barra-recolhida"]`). Detalhes em [apps/frontend.md](apps/frontend.md) (seções `lib/sessao` e `components/layout`). Login e senhas no backend: [apps/auth.md](apps/auth.md).
 
 ---
 
 ## Tela: Login (`/login`)
 
-**O que tem:** campos E-mail e Senha e o botão Entrar.
+**O que tem:** o logo EquAItor com a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.", os campos E-mail e Senha e o botão Entrar.
 
 **Mensagens que você pode ver:**
 
@@ -115,7 +119,7 @@ Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cli
 | Bloco | O que mostra |
 |---|---|
 | Cabeçalho | Nome ou telefone, e a etapa do funil. |
-| Resumo do handoff | Aparece quando a IA chamou um vendedor ou a conversa já está com um. Traz o motivo, aparelho, troca, pagamento, proposta e valores já apresentados, data prevista, **próximo passo**, "acordo fechado" (se a IA fechou), observações da IA e as últimas mensagens. É o "passe de bastão" para você não precisar reler tudo. |
+| Resumo do handoff | Aparece quando a IA chamou um vendedor ou a conversa já está com um (com o símbolo da IA e a legenda "Preparado pela IA"). Traz o motivo, aparelho, troca, pagamento, proposta e valores já apresentados, data prevista, **próximo passo**, "acordo fechado" (se a IA fechou), observações da IA e as últimas mensagens. É o "passe de bastão" para você não precisar reler tudo. |
 | Ficha | Aparelho desejado, usado/troca, data prevista da compra e forma de pagamento. |
 | Pendências | O que ainda falta saber para a IA poder passar preço (por exemplo "Saúde da bateria do usado"). "Ficha completa: nada pendente." quando não falta nada. |
 | Proposta | Quando já existe: preço do aparelho, troca, desconto, forma, parcelas e total. Todos os números vêm do sistema. |
@@ -220,7 +224,7 @@ Os passos **Taxas da maquininha**, **Tabela de troca** e **Estoque local** aceit
 
 **O que tem:**
 
-- **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
+- **Chat "Cliente (simulador)"** (título fixo: não busca o nome da loja nem mostra o selo da marca): escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
 - **Nova conversa**: começa uma sessão do zero (novo lead).
 - **Link para o avaliador (sem login)**: o endereço público do chat, com o botão **Copiar link**.
 
@@ -242,9 +246,9 @@ Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conv
 
 ## Tela: Chat público (`/chat/<código da loja>`)
 
-**Para que serve:** o mesmo chat do simulador, em tela cheia, **sem login e sem menu**, para um avaliador ou cliente de teste abrir no celular. O título é "Atendimento da loja". Mesmas funções: texto, imagem, áudio e **Nova conversa**.
+**Para que serve:** o mesmo chat do simulador, em tela cheia, **sem login e sem menu**, para um avaliador ou cliente de teste abrir no celular. O título no cabeçalho é o **nome da loja** (enquanto carrega aparece um espaço reservado; se o nome não puder ser buscado ou a loja não existir, aparece "Atendimento da loja"). No rodapé fica o selo **"feito com EquAItor"**. O chat público fala como a loja e não menciona a IA nem a marca nas mensagens. Mesmas funções do simulador: texto, imagem, áudio e **Nova conversa**.
 
-**Bloco técnico:** `frontend/src/app/chat/[loja]/page.tsx` renderiza `ChatWeb` com o `loja` da URL; rota pública (`ehRotaPublica`), usa o cliente sem cookie (`apiPublica`).
+**Bloco técnico:** `frontend/src/app/chat/[loja]/page.tsx` renderiza `ChatWeb` (sem `titulo`) com o `loja` da URL; rota pública (`ehRotaPublica`), usa o cliente sem cookie (`apiPublica`). O nome vem de `GET /webchat/{loja_id}` (pública, 404 se a loja não existe; ver [apps/canais.md](apps/canais.md)). A aba do navegador mostra "Chat com a loja · EquAItor".
 
 ---
 
@@ -337,7 +341,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Regras visuais: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo, símbolo, paletas, tipografia e a assinatura da IA) e um botão para alternar o tema e ver tudo nos dois modos. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
