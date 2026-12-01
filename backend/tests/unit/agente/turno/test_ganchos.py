@@ -76,7 +76,11 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "pedidos_preco",
         "perguntas.antes",
     ]
-    assert [_nome(x) for x in g.depois] == ["perguntas.depois", "validacao_saida"]
+    assert [_nome(x) for x in g.depois] == [
+        "perguntas.depois",
+        "apresentacao",
+        "validacao_saida",
+    ]
     assert g.garantia is not None and _nome(g.garantia) == "invariante"
     assert g.observador is not None and _nome(g.observador) == "rastro"
 
@@ -131,11 +135,23 @@ def _resumo_vazio(estado: EstadoAtendimento) -> ResumoRodada:
     )
 
 
-async def test_com_ganchos_no_op_a_rodada_e_a_de_sempre() -> None:
+async def test_com_os_ganchos_padrao_a_primeira_resposta_ganha_a_apresentacao() -> None:
     c = await criar_cenario([texto("Oi! Qual iPhone você procura?")], ganchos=ganchos_padrao())
     await c.turno("oi")
-    assert c.canal.textos == ["Oi! Qual iPhone você procura?"]
+    (enviado,) = c.canal.textos
+    assert enviado.startswith("Oi! Aqui é da equipe da ")
+    assert enviado.endswith(" Qual iPhone você procura?")
     assert len(c.llm.chamadas) == 1
+
+
+async def test_a_segunda_resposta_nao_repete_a_apresentacao() -> None:
+    c = await criar_cenario(
+        [texto("Oi! Qual iPhone você procura?"), texto("Temos sim! Qual capacidade?")],
+        ganchos=ganchos_padrao(),
+    )
+    await c.turno("oi")
+    await c.turno("quero um iphone 16")
+    assert c.canal.textos[1] == "Temos sim! Qual capacidade?"
 
 
 # --- antes do LLM ----------------------

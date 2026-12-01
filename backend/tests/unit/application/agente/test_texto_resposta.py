@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.application.agente.texto_resposta import sem_repeticao, uma_pergunta
+from app.application.agente.texto_resposta import pergunta_no_fim, sem_repeticao, uma_pergunta
 
 FRASE = "Você não vai dar aparelho usado na troca. Quando pretende fazer a compra?"
 
@@ -71,3 +71,39 @@ def test_lista_antes_da_pergunta_fica_inteira() -> None:
 def test_texto_sem_pergunta_ou_com_uma_so_nao_muda() -> None:
     for texto in ("Fechado! 🎉\n\nObrigado pela preferência!", "Oi! Qual modelo você procura?"):
         assert uma_pergunta(texto) == texto
+
+
+# --- a pergunta vai para o fim (#111) ---------------------------------------------------------
+
+
+def test_pergunta_no_meio_da_mensagem_vai_para_o_fim() -> None:
+    texto = "Qual é a saúde da bateria? Você encontra em Ajustes > Bateria."
+    assert (
+        pergunta_no_fim(texto) == "Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?"
+    )
+
+
+def test_pergunta_sozinha_no_paragrafo_vai_para_o_ultimo_paragrafo() -> None:
+    texto = "Qual capacidade você prefere?\n\nTemos 128GB e 256GB."
+    assert pergunta_no_fim(texto) == "Temos 128GB e 256GB.\n\nQual capacidade você prefere?"
+
+
+def test_emoji_depois_da_pergunta_viaja_com_ela() -> None:
+    texto = "Qual cor você prefere? 😊 Todas têm garantia."
+    assert pergunta_no_fim(texto) == "Todas têm garantia. Qual cor você prefere? 😊"
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Temos o iPhone 15. Qual capacidade você prefere?",  # ja e a ultima
+        "Temos o iPhone 15. Qual capacidade? Ou prefere o 16? Me diga.",  # duas perguntas
+        "Veja em https://loja.exemplo/aparelho?id=3. Qual você prefere?",  # '?' de URL nao conta
+        "Oi! Tudo certo por aí.",  # sem pergunta
+        "Qual você prefere?\n- 128GB\n- 256GB",  # a lista pertence a pergunta
+        "Qual você prefere?",
+        "",
+    ],
+)
+def test_pergunta_no_fim_nao_mexe_no_que_ja_esta_certo(texto: str) -> None:
+    assert pergunta_no_fim(texto) == texto

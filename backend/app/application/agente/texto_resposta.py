@@ -59,6 +59,56 @@ def uma_pergunta(texto: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", limpo).strip()
 
 
+_PERGUNTA_DE_VERDADE = re.compile(r"\?(?=\s|$)")  # o "?" de uma URL (a?id=3) nao e pergunta
+_ITEM_DE_LISTA = re.compile(r"^\s*(?:[•\-–]\s|\*\s|\d+[.)]\s)")
+_TEM_PALAVRA = re.compile(r"\w")
+
+
+def _frases_da_linha(linha: str) -> list[str]:
+    """As frases da linha; o que nao tem letra nem numero (emoji) cola na frase anterior."""
+    frases: list[str] = []
+    for frase in re.split(r"(?<=[.!?])\s+", linha):
+        if frases:
+            soltos: list[str] = []
+            palavras = frase.split()
+            while palavras and not _TEM_PALAVRA.search(palavras[0]):
+                soltos.append(palavras.pop(0))
+            if soltos:
+                frases[-1] = " ".join([frases[-1], *soltos])
+            frase = " ".join(palavras)
+            if not frase:
+                continue
+        frases.append(frase)
+    return frases
+
+
+def pergunta_no_fim(texto: str) -> str:
+    """Com UMA pergunta na mensagem e algo escrito depois dela, a pergunta vai para o fim.
+
+    "Qual a saude da bateria? Voce ve em Ajustes." vira "Voce ve em Ajustes. Qual a saude da
+    bateria?": a mensagem termina no que o cliente deve responder. Nao mexe com duas ou mais
+    perguntas, com a pergunta ja no fim, nem quando uma lista vem depois dela (a lista e dela).
+    """
+    if len(_PERGUNTA_DE_VERDADE.findall(texto)) != 1:
+        return texto
+    linhas = texto.split("\n")
+    i = next(n for n, linha in enumerate(linhas) if _PERGUNTA_DE_VERDADE.search(linha))
+    depois = linhas[i + 1 :]
+    if any(_ITEM_DE_LISTA.match(linha) for linha in depois):
+        return texto
+    frases = _frases_da_linha(linhas[i])
+    k = next(n for n, frase in enumerate(frases) if _PERGUNTA_DE_VERDADE.search(frase))
+    if k == len(frases) - 1 and not any(linha.strip() for linha in depois):
+        return texto  # ja e a ultima coisa da mensagem
+    pergunta = frases[k]
+    linhas[i] = " ".join(frases[:k] + frases[k + 1 :])
+    corpo = re.sub(r"\n{3,}", "\n\n", "\n".join(linhas)).strip()
+    if not corpo:
+        return texto
+    separador = " " if "\n" not in texto.strip() else "\n\n"
+    return f"{corpo}{separador}{pergunta}"
+
+
 # --- validacao da saida (#102) ------------------------------------------------------------
 #
 # Ultima barreira antes do cliente: o codigo nao deixa sair campo vazio virado texto, erro
@@ -68,6 +118,7 @@ def uma_pergunta(texto: str) -> str:
 TERMO_PROIBIDO = "termo_proibido"
 ESCOLHA_SEM_OPCOES = "escolha_sem_opcoes"
 CHAVE_PIX = "chave_pix"
+PERGUNTA_NO_FIM = "pergunta_no_fim"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
@@ -141,7 +192,8 @@ class ContextoSaida:
 class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
-    """Tipos das correcoes, na ordem (`termo_proibido`, `chave_pix`, `escolha_sem_opcoes`)."""
+    """Tipos das correcoes, na ordem (`termo_proibido`, `chave_pix`, `pergunta_no_fim`,
+    `escolha_sem_opcoes`)."""
 
 
 def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tuple[str, bool]:
@@ -253,6 +305,7 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
        (ou a linha "Chave:"/"Favorecido:") vira `FRASE_PIX_NEUTRA`;
     3. pergunta de escolha sem as opcoes que a ferramenta devolveu: o codigo acrescenta a lista
        (ate 3) antes da pergunta.
+    Antes do passo 3, a unica pergunta da mensagem vai para o fim (`pergunta_no_fim`).
     O negrito do WhatsApp (`*texto*`) nao e tocado.
     """
     contexto = contexto or ContextoSaida()
@@ -269,6 +322,11 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
         )
         if mudou:
             correcoes.append(CHAVE_PIX)
+
+    movido = pergunta_no_fim(texto)
+    if movido != texto:
+        texto = movido
+        correcoes.append(PERGUNTA_NO_FIM)
 
     com_lista = _com_opcoes(texto, contexto.opcoes)
     if com_lista is not None:

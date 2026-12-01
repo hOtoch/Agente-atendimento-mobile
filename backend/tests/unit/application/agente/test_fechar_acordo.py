@@ -121,6 +121,16 @@ async def test_proposta_velha_depois_de_mudar_a_ficha_e_recusada() -> None:
     assert "calcular_proposta" in r.conteudo["erro"]
 
 
+async def test_mensagem_final_trata_o_cliente_como_ele_pediu() -> None:
+    amb = await criar_ambiente()
+    estado = await _com_proposta(amb)
+    r = await amb.rodar("fechar_acordo", {}, replace(estado, tratamento="o senhor"))
+    assert not r.erro, r.conteudo
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "continuar o atendimento com o senhor" in msg
+    assert "com você" not in msg
+
+
 # --- acordo gravado ------------------------------------------------------------------------
 
 

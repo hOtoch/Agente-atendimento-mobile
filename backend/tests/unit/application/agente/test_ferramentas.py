@@ -106,16 +106,17 @@ async def test_registrar_interesse_aceita_informacao_parcial() -> None:
     assert estado.ficha.interesse.capacidade == Capacidade(256)
 
 
-async def test_modelo_desconhecido_informa_o_que_a_loja_trabalha() -> None:
+async def test_modelo_desconhecido_diz_que_a_loja_nao_tem_e_oferece_equivalentes() -> None:
     amb = await criar_ambiente()
     r = await amb.rodar(
         "registrar_interesse", {"modelo": "Galaxy S24", "capacidade": None, "cor": None}, VAZIO
     )
-    assert r.erro
+    assert not r.erro, r.conteudo  # nao e erro: o modelo nao entra na ficha, a IA oferece outro
     assert r.estado == VAZIO
+    assert r.conteudo["status"] == "nao_tem" and r.conteudo["nao_tem"] is True
     texto = json.dumps(r.conteudo, ensure_ascii=False)
-    assert "iPhone" in texto
-    assert "iPhone 16" in texto  # modelo que existe no estoque
+    assert "iPhone" in texto  # os equivalentes que existem no estoque
+    assert r.conteudo["instrucao"]
 
 
 def _de_outra_marca(sku: str, modelo: str, marca: str, gb: int = 128) -> ItemEstoque:

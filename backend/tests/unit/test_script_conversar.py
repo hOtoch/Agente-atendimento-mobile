@@ -12,7 +12,8 @@ SCRIPT = BACKEND / "scripts" / "conversar.py"
 
 
 def _rodar(*args: str, entrada: str = "") -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "ANTHROPIC_API_KEY": ""}
+    # a saida do script tem acentos: no Windows o stdout do filho nao e UTF-8 por padrao
+    env = {**os.environ, "ANTHROPIC_API_KEY": "", "PYTHONIOENCODING": "utf-8"}
     return subprocess.run(  # noqa: S603
         [sys.executable, str(SCRIPT), *args],
         cwd=BACKEND,

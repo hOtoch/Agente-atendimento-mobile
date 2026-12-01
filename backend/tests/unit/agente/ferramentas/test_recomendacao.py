@@ -151,6 +151,48 @@ async def test_presente_com_foto_ate_2500_recomenda_dentro_do_teto_sem_perguntar
     assert _json(c).split("R$")[1].startswith(" 2.399,00")
 
 
+async def test_recomendacao_traz_o_texto_pronto_com_precos_motivo_e_uma_pergunta() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)
+    c = r.conteudo
+    texto = c["texto_pronto"]
+    assert texto.startswith("Eu indico o iPhone 13 128GB seminovo")
+    assert "bateria em 88%" in texto
+    assert "com 128GB para guardar as fotos" in texto  # o motivo do principal, ligado ao uso
+    assert "*R$ 2.399,00*" in texto  # valor a vista em negrito do WhatsApp
+    # o upsell: modelo, valor, diferenca (calculada pelo codigo) e o motivo
+    assert "iPhone 13 256GB seminovo" in texto and "*R$ 2.799,00*" in texto
+    assert "R$ 400,00" in texto and c["upsell"]["diferenca"] == "R$ 400,00"
+    assert "dobro" in texto
+    assert "passa um pouco do que você comentou" in texto  # o upsell estoura o orcamento
+    assert texto.endswith("?") and texto.count("?") == 1
+    # todo valor do texto existe na saida da ferramenta (o eval confere)
+    import re
+
+    restante = _json({k: v for k, v in c.items() if k != "texto_pronto"})
+    for valor in re.findall(r"R\$ [\d.]+,\d{2}", texto):
+        assert valor in restante
+    assert "texto_pronto" in c["instrucao"]
+
+
+async def test_texto_pronto_so_com_o_principal_nao_fala_de_upsell() -> None:
+    amb = await _amb([item("IP12-128", "iPhone 12", 128, "Preto", 1999, 1, SEMI, 85)])
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500"}, VAZIO)
+    texto = r.conteudo["texto_pronto"]
+    assert "upsell" not in r.conteudo
+    assert "*R$ 1.999,00*" in texto and texto.endswith("?") and texto.count("?") == 1
+    assert "passo acima" not in texto
+
+
+async def test_texto_pronto_acima_do_orcamento_diz_com_honestidade() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 1.000", "uso": "fotos"}, VAZIO)
+    texto = r.conteudo["texto_pronto"]
+    assert "R$ 1.000" in texto and "*R$ 1.999,00*" in texto
+    assert "cliente" not in texto  # nao repete o motivo escrito para a IA
+    assert texto.endswith("?")
+
+
 async def test_recomendacao_grava_orcamento_e_uso_mas_nao_confirma_item() -> None:
     amb = await _amb()
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)

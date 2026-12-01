@@ -103,6 +103,31 @@ async def test_ficha_so_mostra_desconto_quando_ha() -> None:
     assert "Consegui um desconto de R$ 50,00" in msg
 
 
+async def test_texto_do_desconto_diz_o_total_acumulado_no_segundo_degrau() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb)
+    d1 = await na_rodada(amb, "r2").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado
+    )
+    d2 = await na_rodada(amb, "r3").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, d1.estado
+    )
+    msg = d2.conteudo["mensagem_ao_cliente"]
+    assert "Desconto: R$ 100,00" in msg
+    assert "Consegui um desconto de R$ 100,00 para você." in msg
+    assert "desconto de R$ 50,00" not in msg
+
+
+async def test_texto_do_desconto_respeita_o_tratamento_do_cliente() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb)
+    estado = replace(r.estado, tratamento="o senhor")
+    d = await na_rodada(amb, "r2").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, estado
+    )
+    assert "Consegui um desconto de R$ 50,00 para o senhor." in d.conteudo["mensagem_ao_cliente"]
+
+
 async def test_ficha_sem_troca_e_troca_na_loja() -> None:
     amb = await criar_ambiente()
     r = await _com_ficha_mostrada(amb, PIX, SEM_USADO)

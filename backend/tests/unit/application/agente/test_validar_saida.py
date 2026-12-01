@@ -9,6 +9,7 @@ from app.application.agente.texto_resposta import (
     ESCOLHA_SEM_OPCOES,
     FRASE_NEUTRA,
     FRASE_PIX_NEUTRA,
+    PERGUNTA_NO_FIM,
     TERMO_PROIBIDO,
     ContextoSaida,
     Opcao,
@@ -58,11 +59,11 @@ def test_frase_com_termo_proibido_e_trocada_pela_neutra(texto: str) -> None:
 
 def test_so_a_frase_ruim_e_trocada_e_o_resto_fica() -> None:
     r = validar_saida(
-        "Temos o *iPhone 16* em preto. A bateria não tem percentual cadastrado. "
-        "Quer fechar?\n\nOutra linha normal."
+        "Temos o *iPhone 16* em preto. A bateria não tem percentual cadastrado.\n\n"
+        "Outra linha normal. Quer fechar?"
     )
     assert r.texto == (
-        f"Temos o *iPhone 16* em preto. {FRASE_NEUTRA} Quer fechar?\n\nOutra linha normal."
+        f"Temos o *iPhone 16* em preto. {FRASE_NEUTRA}\n\nOutra linha normal. Quer fechar?"
     )
 
 
@@ -190,3 +191,14 @@ def test_varias_correcoes_na_mesma_saida() -> None:
     ctx = ContextoSaida(opcoes=SEIS, chaves_pix=(CHAVE,))
     r = validar_saida(f"O JSON veio vazio. Chave Pix: {CHAVE}\nQual delas você prefere?", ctx)
     assert r.correcoes == (TERMO_PROIBIDO, CHAVE_PIX, ESCOLHA_SEM_OPCOES)
+
+
+def test_pergunta_no_meio_vai_para_o_fim_e_grava_a_correcao() -> None:
+    r = validar_saida("Qual é a saúde da bateria? Você encontra em Ajustes > Bateria.")
+    assert r.texto == "Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?"
+    assert r.correcoes == (PERGUNTA_NO_FIM,)
+
+
+def test_pergunta_que_ja_e_a_ultima_nao_gera_correcao() -> None:
+    r = validar_saida("Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?")
+    assert r.correcoes == ()

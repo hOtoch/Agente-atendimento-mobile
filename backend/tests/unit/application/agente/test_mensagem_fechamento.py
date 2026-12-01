@@ -263,3 +263,20 @@ def test_entrega_por_motoboy_nao_manda_o_cliente_a_loja() -> None:
 def test_acordo_sem_retirada_nao_muda_a_mensagem() -> None:
     assert "Retirada" not in mensagem_fechamento(_acordo(), TipoPagamento.PIX)
     assert "retirada" not in conteudo_para_ia(_acordo(), TipoPagamento.PIX)
+
+
+def test_fechamento_trata_o_cliente_como_ele_pediu() -> None:
+    padrao = mensagem_fechamento(_acordo(), TipoPagamento.PIX)
+    assert "continuar o atendimento com você na loja." in padrao
+    senhor = mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="o senhor")
+    assert "continuar o atendimento com o senhor na loja." in senhor
+    assert "você" not in senhor
+    senhora = mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="a senhora")
+    assert "continuar o atendimento com a senhora na loja." in senhora
+    # tratamento por nome ("Sr. Ricardo") nao muda a frase: so "o senhor"/"a senhora"
+    assert mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="Sr. Ricardo") == padrao
+
+
+def test_conteudo_para_ia_repassa_o_tratamento_para_a_mensagem() -> None:
+    conteudo = conteudo_para_ia(_acordo(), TipoPagamento.PIX, tratamento="o senhor")
+    assert "com o senhor na loja" in conteudo["mensagem_ao_cliente"]

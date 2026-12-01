@@ -175,8 +175,25 @@ async def test_cliente_sem_data_fica_a_combinar_com_o_vendedor(amb: Ambiente) ->
     assert r.estado.retirada is not None
     assert r.estado.retirada["a_combinar"] is True
     assert r.estado.retirada["data"] is None
-    com_data = await amb.rodar("agendar_retirada", _loja(sem_data=True), estado)
-    assert com_data.erro  # sem_data nao combina com data
+
+
+async def test_sem_data_junto_com_data_ignora_o_sem_data(amb: Ambiente) -> None:
+    estado = await _confirmado(amb)
+    r = await amb.rodar("agendar_retirada", _loja(sem_data=True), estado)
+    assert not r.erro, r.conteudo
+    assert r.estado.retirada is not None
+    assert r.estado.retirada["a_combinar"] is False
+    assert r.estado.retirada["data"] == SABADO and r.estado.retirada["hora"] == "10:00"
+
+
+async def test_sem_data_junto_com_periodo_ignora_o_sem_data(amb: Ambiente) -> None:
+    estado = await _confirmado(amb)
+    r = await amb.rodar(
+        "agendar_retirada", _loja(sem_data=True, hora=None, periodo="tarde"), estado
+    )
+    assert not r.erro, r.conteudo
+    assert r.estado.retirada is not None and r.estado.retirada["periodo"] == "tarde"
+    assert r.estado.retirada["a_combinar"] is False
 
 
 @pytest.mark.parametrize(

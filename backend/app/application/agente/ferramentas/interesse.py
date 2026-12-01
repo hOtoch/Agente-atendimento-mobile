@@ -8,8 +8,11 @@ from typing import Any
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import DefinicaoFerramenta
+from app.domain.catalogo import inferir_marca
 from app.domain.estoque import (
     Condicao,
+    ModeloForaDoEstoque,
+    resolver_modelo,
 )
 from app.domain.ficha import Ficha, InteresseInformado
 from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
@@ -22,6 +25,7 @@ from ._comum import (
     _condicao_esquema,
     _condicao_opcional,
     _modelo_da_loja,
+    _modelos_em_estoque,
     _objeto,
     _Saida,
     _situacao,
@@ -235,10 +239,28 @@ def uso_esquema() -> dict[str, Any]:
 # --- handlers -------------------------------------------------------------------------------
 
 
+async def _nao_tem_o_modelo(
+    texto_modelo: str, estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> _Saida:
+    """Modelo que a loja nao trabalha: nao e erro. Nada entra na ficha; a IA oferece o equivalente.
+
+    Mesma resposta do `consultar_estoque` (`nao_tem`, ate 3 equivalentes e a instrucao).
+    """
+    from .estoque import _nao_tem  # estoque importa deste modulo
+
+    pedido = ModeloAparelho.de(texto_modelo, inferir_marca(texto_modelo) or "Outra")
+    conteudo = {"status": "nao_tem", **await _nao_tem(pedido, texto_modelo, ctx)}
+    return _Saida(conteudo, estado)
+
+
 async def _registrar_interesse(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
-    modelo = await _modelo_da_loja(_texto_obrigatorio(entrada, "modelo"), ctx)
+    texto_modelo = _texto_obrigatorio(entrada, "modelo")
+    resolucao = resolver_modelo(texto_modelo, await _modelos_em_estoque(ctx))
+    if isinstance(resolucao, ModeloForaDoEstoque):
+        return await _nao_tem_o_modelo(texto_modelo, estado, ctx)
+    modelo = await _modelo_da_loja(texto_modelo, ctx)  # ambiguo: levanta o erro com as opcoes
     capacidade = _capacidade_opcional(entrada)
     cor = _texto_opcional(entrada, "cor")
     condicao = _condicao_opcional(entrada)

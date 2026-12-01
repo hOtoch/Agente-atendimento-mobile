@@ -140,7 +140,7 @@ async def _fechar_acordo(
     )
     if estado.acordo is not None and mesmo_acordo(estado.acordo, acordo):
         acordo["fechado_em"] = estado.acordo["fechado_em"]  # idempotente: nada mudou
-    return _Saida(conteudo_para_ia(acordo, tipo), replace(estado, acordo=acordo))
+    return _Saida(conteudo_para_ia(acordo, tipo, estado.tratamento), replace(estado, acordo=acordo))
 
 
 async def _chamar_vendedor(

@@ -284,7 +284,15 @@ OBSERVACAO_PRE_AVALIACAO = (
 )
 
 
-def mensagem_fechamento(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
+def _a_quem(tratamento: str | None) -> str:
+    """Como a frase chama o cliente: "você", ou "o senhor"/"a senhora" quando ele pediu."""
+    chave = (tratamento or "").strip().lower()
+    return chave if chave in ("o senhor", "a senhora") else "você"
+
+
+def mensagem_fechamento(
+    acordo: Mapping[str, Any], tipo: TipoPagamento, tratamento: str | None = None
+) -> str:
     """A mensagem que vai ao cliente quando o acordo fecha: valor, Pix, endereco e horarios.
 
     Montada pelo codigo (nada de valor ou dado da loja escrito pelo modelo), em paragrafos e com
@@ -325,7 +333,8 @@ def mensagem_fechamento(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
 
     na_loja = "" if motoboy else " na loja"
     paragrafos.append(
-        f"Obrigado pela preferência! Um vendedor vai continuar o atendimento com você{na_loja}."
+        "Obrigado pela preferência! Um vendedor vai continuar o atendimento com "
+        f"{_a_quem(tratamento)}{na_loja}."
     )
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
     return "\n\n".join(paragrafos)
@@ -340,8 +349,10 @@ def ficha_confirmacao(
     """A ficha que o cliente confere ANTES de fechar: aparelho, troca, desconto, valor final.
 
     Montada pelo codigo, no mesmo estilo de `mensagem_fechamento`: so a forma de pagamento
-    escolhida (nunca as alternativas) e nenhum valor fora da proposta. `desconto_conseguido` e o
-    valor liberado agora (primeiro degrau pedido antes da ficha, ou um pedido na negociacao).
+    escolhida (nunca as alternativas) e nenhum valor fora da proposta. `desconto_conseguido`
+    marca que o desconto saiu agora (primeiro degrau pedido antes da ficha, ou um pedido na
+    negociacao); a frase diz o TOTAL acumulado da proposta, o mesmo da linha "Desconto:", nunca o
+    degrau (50 e depois 100 viram "R$ 100,00").
     """
     ficha = estado.ficha
     tipo = ficha.pagamento.tipo
@@ -360,7 +371,8 @@ def ficha_confirmacao(
     tem_desconto = isinstance(desconto, str) and desconto != str(Dinheiro.zero())
     paragrafos = ["Confere seu pedido:"]
     if desconto_conseguido is not None:
-        paragrafos.append(f"Consegui um desconto de {desconto_conseguido} para você.")
+        total = desconto if tem_desconto else desconto_conseguido
+        paragrafos.append(f"Consegui um desconto de {total} para {_a_quem(estado.tratamento)}.")
     paragrafos.append(f"{_aparelho(visao)}.")
     paragrafos.append(_valores(visao, tipo, desconto if tem_desconto else None, destaque=True))
     data = ficha.data_prevista_compra
@@ -374,7 +386,9 @@ def ficha_confirmacao(
     return "\n\n".join(paragrafos)
 
 
-def conteudo_para_ia(acordo: Mapping[str, Any], tipo: TipoPagamento) -> dict[str, Any]:
+def conteudo_para_ia(
+    acordo: Mapping[str, Any], tipo: TipoPagamento, tratamento: str | None = None
+) -> dict[str, Any]:
     """O retorno da ferramenta: os dados do acordo e a mensagem pronta que o sistema envia."""
     informado = acordo["informado"]
     chave = informado["chave_pix"]
@@ -402,7 +416,7 @@ def conteudo_para_ia(acordo: Mapping[str, Any], tipo: TipoPagamento) -> dict[str
             envio += f", mais a chave Pix e o favorecido {alvo}"
         else:
             conteudo["instrucao_pix"] = _PIX_NA_LOJA
-    conteudo["mensagem_ao_cliente"] = mensagem_fechamento(acordo, tipo)
+    conteudo["mensagem_ao_cliente"] = mensagem_fechamento(acordo, tipo, tratamento)
     conteudo["mensagem"] = (
         f"Acordo fechado. O sistema envia ao cliente a mensagem_ao_cliente ({envio}, o valor "
         "final e o agradecimento) como a resposta deste turno: não reescreva esses dados. Agora "

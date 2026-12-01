@@ -178,6 +178,35 @@ async def test_iphone_conhecido_sem_estoque_tambem_traz_equivalentes() -> None:
     assert r.conteudo["equivalentes"][0]["modelo"] == "iPhone 16 Pro"
 
 
+async def test_registrar_interesse_de_modelo_que_a_loja_nao_tem_devolve_nao_tem_sem_erro() -> None:
+    amb = await _ambiente(LOJA_IPHONE)
+    r = await amb.rodar(
+        "registrar_interesse",
+        {"modelo": "Samsung S24 Ultra", "capacidade": None, "cor": None},
+        VAZIO,
+    )
+    assert not r.erro, r.conteudo
+    c = r.conteudo
+    assert c["status"] == "nao_tem" and c["nao_tem"] is True
+    modelos = [e["modelo"] for e in c["equivalentes"]]
+    assert 1 <= len(modelos) <= 3
+    assert set(modelos) <= {"iPhone 16 Pro Max", "iPhone 16 Pro", "iPhone 15 Pro"}
+    assert c["instrucao"]
+    assert "preco_pix" not in str(c)
+    # nada foi gravado na ficha: o modelo que a loja nao tem nao vira interesse
+    assert r.estado.ficha.interesse.modelo is None
+
+
+async def test_registrar_interesse_de_modelo_sem_equivalente_diz_isso() -> None:
+    amb = await _ambiente([])
+    r = await amb.rodar(
+        "registrar_interesse", {"modelo": "Moto G84", "capacidade": None, "cor": None}, VAZIO
+    )
+    assert not r.erro, r.conteudo
+    assert r.conteudo["nao_tem"] is True and r.conteudo["equivalentes"] == []
+    assert "vendedor" in r.conteudo["instrucao"]
+
+
 async def test_modelo_que_a_loja_tem_nao_marca_nao_tem() -> None:
     amb = await _ambiente(LOJA_IPHONE)
     r = await _consultar(amb, modelo="iPhone 16")

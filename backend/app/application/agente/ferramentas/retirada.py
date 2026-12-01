@@ -217,6 +217,8 @@ async def _agendar_retirada(
         _periodo(entrada),
         _endereco(entrada),
     )
+    if sem_data and (data or hora or periodo):
+        sem_data = False  # o cliente deu o dia: a data vale e o `sem_data` do modelo e ignorado
 
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     aceita_motoboy = perfil is not None and perfil.entrega_motoboy
@@ -234,11 +236,6 @@ async def _agendar_retirada(
         endereco = None  # na retirada o cliente vai a loja
 
     if sem_data:
-        if data or hora or periodo:
-            raise ErroFerramenta(
-                "'sem_data' (o cliente ainda não sabe quando) não combina com data, hora ou "
-                "período: envie só um dos dois."
-            )
         registro = _registro(modo, endereco=endereco)
         a_confirmar = False
     else:

@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
@@ -40,22 +41,22 @@ from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
 _PERGUNTA_ORCAMENTO = "Quanto você pretende investir no aparelho?"
 
 _INSTRUCAO = (
-    "Apresente as duas opções em poucas frases, cada uma com o motivo ligado ao que o cliente "
-    "vai fazer com o aparelho (use o motivo de cada uma, com as suas palavras), e termine com "
-    "uma pergunta só (qual ele prefere). Valores só os daqui, nunca faça contas. Se o upsell "
-    "tem acima_do_orcamento=true, diga com honestidade que passa um pouco do que ele comentou. "
-    "Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois "
-    "consultar_estoque."
+    "Envie o texto_pronto ao cliente: ele apresenta as duas opções, cada uma com o motivo ligado "
+    "ao uso, o valor à vista e uma pergunta só (qual ele prefere). Pode adaptar o tom e o "
+    "tratamento, mas não mude valores nem a pergunta do final, e não faça contas. Se o upsell "
+    "tem acima_do_orcamento=true, o texto já diz com honestidade que passa um pouco do que ele "
+    "comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e "
+    "depois consultar_estoque."
 )
 _INSTRUCAO_SO_PRINCIPAL = (
-    "Apresente a opção em poucas frases, com o motivo ligado ao que o cliente vai fazer com o "
-    "aparelho, e termine com uma pergunta só (se ele quer seguir). Valores só os daqui. Quando "
-    "ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois "
-    "consultar_estoque."
+    "Envie o texto_pronto ao cliente: ele apresenta a opção com o motivo ligado ao uso, o valor "
+    "à vista e uma pergunta só (se ele quer seguir). Pode adaptar o tom e o tratamento, mas não "
+    "mude valores nem a pergunta do final. Quando ele escolher, chame registrar_interesse com o "
+    "modelo (capacidade e cor) e depois consultar_estoque."
 )
 _AVISO_ACIMA = (
     "Nada do estoque cabe no orçamento do cliente ({orcamento}): este é o mais em conta que a "
-    "loja tem. Diga isso com honestidade antes de falar do aparelho e do valor, sem empurrar."
+    "loja tem. O texto_pronto já diz isso com honestidade, sem empurrar."
 )
 
 
@@ -75,12 +76,53 @@ def _item_para_ia(item: ItemEstoque, motivo: str) -> dict[str, Any]:
     return saida
 
 
-def _upsell_para_ia(upsell: Upsell, orcamento: Dinheiro) -> dict[str, Any]:
+def _upsell_para_ia(upsell: Upsell, principal: ItemEstoque, orcamento: Dinheiro) -> dict[str, Any]:
     return {
         **_item_para_ia(upsell.item, upsell.motivo),
         "tipo": upsell.tipo,
         "acima_do_orcamento": upsell.item.preco_pix > orcamento,
+        "diferenca": str(upsell.item.preco_pix - principal.preco_pix),
     }
+
+
+def _descricao(item: ItemEstoque) -> str:
+    """`iPhone 13 128GB seminovo (bateria em 88%)`."""
+    texto = f"{_nome_exibicao(item.modelo)} {item.capacidade} {item.condicao.value}"
+    if item.condicao is Condicao.SEMINOVO and item.bateria_pct is not None:
+        texto += f" (bateria em {item.bateria_pct}%)"
+    return texto
+
+
+def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
+    """A mensagem da recomendacao, montada pelo codigo: aparelho, motivo, valor e uma pergunta.
+
+    O valor a vista vai em negrito (`*R$ x*`); o upsell traz a diferenca (ja calculada) e o motivo.
+    Os valores sao os mesmos da saida da ferramenta (nada e calculado pelo modelo).
+    """
+    principal = rec.principal
+    preco = destacar(str(principal.preco_pix))
+    if rec.acima_do_orcamento:
+        texto = (
+            f"Dentro dos {formatar_orcamento(orcamento)} que você comentou não temos nada no "
+            f"estoque agora; o mais em conta é o {_descricao(principal)}, que sai por {preco} "
+            "à vista no Pix."
+        )
+    else:
+        texto = (
+            f"Eu indico o {_descricao(principal)}: {rec.motivo}. "
+            f"Ele sai por {preco} à vista no Pix."
+        )
+    upsell = rec.upsell
+    if upsell is None:
+        return f"{texto} Quer seguir com ele?"
+    mais = upsell.item.preco_pix - principal.preco_pix
+    texto += (
+        f" Se quiser um passo acima, tem o {_descricao(upsell.item)}: {upsell.motivo}. "
+        f"Fica {destacar(str(upsell.item.preco_pix))} à vista no Pix, {mais} a mais."
+    )
+    if upsell.item.preco_pix > orcamento:
+        texto += " Ele passa um pouco do que você comentou."
+    return f"{texto} Qual dos dois você prefere?"
 
 
 def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
@@ -89,10 +131,11 @@ def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
         "principal": _item_para_ia(rec.principal, rec.motivo),
     }
     if rec.upsell is not None:
-        conteudo["upsell"] = _upsell_para_ia(rec.upsell, orcamento)
+        conteudo["upsell"] = _upsell_para_ia(rec.upsell, rec.principal, orcamento)
     if rec.acima_do_orcamento:
         conteudo["aviso"] = _AVISO_ACIMA.format(orcamento=formatar_orcamento(orcamento))
     conteudo["orcamento_max"] = formatar_orcamento(orcamento)
+    conteudo["texto_pronto"] = _texto_pronto(rec, orcamento)
     conteudo["instrucao"] = _INSTRUCAO if rec.upsell is not None else _INSTRUCAO_SO_PRINCIPAL
     return conteudo
 
