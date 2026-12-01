@@ -185,6 +185,14 @@ Campos novos, com padrão e (des)serialização compatível com estados antigos 
 - **#109**: `domain/recomendacao.py` (`parse_orcamento` aceita "até 2.500", "2,5 mil", "3k"; abaixo de R$ 100 é erro; `UPSELL_MAX_PCT` = 25%); `recomendar_aparelho` sem orçamento pergunta em vez de indicar; o orçamento é comparado com o valor à vista no Pix (a conta da #105); `aviso_orcamento` também entra na ficha enviada ao cliente; `ResumoHandoff.perfil_de_compra`. As duas pontas fora da posse foram feitas pelo orquestrador: filtro de orçamento no `consultar_preco` (sem nada no teto → `acima_do_orcamento` e manda `recomendar_aparelho`) e a linha de orçamento e uso no WhatsApp do vendedor. Efeito conhecido: mudar orçamento ou uso depois da ficha derruba a confirmação (`_sem_aceite_velho` compara a ficha inteira).
 - **#132**: `DetalheLead` ganhou registro, perfil, nome, tratamento, orçamento, uso, `retirada` (objeto com `descricao`), `data_retorno`, `recontato_em` (derivado com `data_do_recontato` quando falta `data_retorno`), motivo, decisor e indicações; a composição passa `config_followup` ao `CasosPainel`; "Ver rastro" busca os 50 turnos mais recentes a cada abertura (sem SSE: #119). O teste anti-cor-hardcoded reprova "#NNN" em comentário de `.ts`/`.tsx`.
 
+### Ajustes do teste manual (2026-12-01, decididos pelo dono)
+- **Recomendação** (`domain/recomendacao.py`): o principal é o aparelho com o maior preço dentro do orçamento (empate: o modelo mais novo, depois o novo); `Recomendacao` troca o `upsell` por `acima` e `abaixo` (`Alternativa`), os vizinhos de preço sem repetir o aparelho (modelo, capacidade e condição; a cor não conta). O `acima` vai até `ACIMA_DO_ORCAMENTO_MAX_PCT` = 15% além do orçamento. "Presente" deixa de filtrar só novos; "fotos" continua preferindo 128GB ou mais. `candidato_de_upgrade` (depois da ficha) não muda.
+- **Busca com folga**: `dentro_do_orcamento` (usada por `consultar_estoque` e `consultar_preco`) usa `teto_da_busca` (orçamento + 15%), senão a opção "um pouco acima" sumiria na consulta seguinte.
+- **Texto da recomendação**: `texto_pronto` em lista de tópicos ("• aparelho por *R$ x* à vista no Pix. Motivo."), principal, acima e abaixo, com uma pergunta no fim.
+- **Formatação**: o prompt pede opções em tópicos ("• ") e proíbe ponto e vírgula; `validar_saida` troca todo ";" por ponto final (correção `sem_ponto_e_virgula`); os textos prontos do código também perderam o ";" (o formato interno de `formatar_horarios` continua com ";", nunca chega ao cliente).
+- **Vocativo**: `domain/registro.vocativo` detecta como o cliente chama a IA ("irmão", "mano", "parceiro", "chefe"...) logo após uma saudação ou no fim da frase ("pro meu irmão" não conta); fica em `EstadoAtendimento.vocativo_cliente` e entra na nota do registro (não vale para cliente formal nem quando há tratamento).
+- **Roteiro**: a checagem do caso `orcamento` aceita o 1º valor dentro do teto e os demais até 15% acima.
+
 ## Dados e migrations
 Migration única `0010_conversa_producao` (T3):
 - colunas novas no perfil da loja (lista acima), com padrões; `comandos_cliente_ativos` padrão `true`;
@@ -263,3 +271,4 @@ Migration única `0010_conversa_producao` (T3):
 |---|---|
 | 2026-11-30 | Rascunho inicial: onda 1 de contratos (pacote de ferramentas, ganchos, migration única) e posse de arquivos por onda |
 | 2026-11-30 | #128 para a onda 2 e #95 sem depender da #107; aprovado pelo usuário |
+| 2026-12-01 | Ajustes do teste manual do dono: recomendação com 3 opções perto do orçamento, busca com folga de 15%, opções em tópicos, sem ponto e vírgula e vocativo do cliente |

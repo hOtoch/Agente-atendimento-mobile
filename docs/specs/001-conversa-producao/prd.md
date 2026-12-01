@@ -30,7 +30,7 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 1. Toda mensagem do cliente recebe resposta ou aviso de transferência. Se nada sair em 60 s, sai uma mensagem padrão e fica registrado o erro.
 2. A IA se apresenta com nome e papel de especialista da loja, chama o cliente pelo nome e espelha o jeito dele (formal, neutro, informal, gíria) e o perfil (direto, comunicativo, cauteloso, detalhista). O tom cadastrado da loja vira limite, não roteiro.
 3. Descobre o aparelho com no máximo 3 opções por resposta, de um catálogo limpo; "tanto faz" é resposta válida. Se não tem o modelo, diz que não tem e oferece um equivalente.
-4. Com o orçamento e o uso declarados, recomenda uma opção dentro do orçamento e um upgrade justificado. Mostra a foto do aparelho escolhido e aprova a escolha do cliente.
+4. Com o orçamento e o uso declarados, recomenda o aparelho que mais se aproxima do orçamento e mais duas opções, uma um pouco acima (até 15% além do orçamento, avisando que passa um pouco) e uma um pouco abaixo, em lista de tópicos. Mostra a foto do aparelho escolhido e aprova a escolha do cliente.
 5. Preço do aparelho em até 2 mensagens: sai quando o produto está definido ou quando o cliente pede preço pela 2ª vez (faixa "a partir de" se faltar dado), numa frase com os pontos positivos. A mesma mensagem pergunta para quando é a compra.
 6. Perguntas paralelas (horário, endereço, garantia, entrega, brinde) são respondidas na mesma mensagem, com os dados da loja.
 7. Depois da ficha e do "sim", a IA agenda a retirada na loja (ou a entrega por motoboy, se a loja entrega) e fecha. Quem não agenda passa pelo recontato: decisor, data de retorno ou indicação. Quem some recebe no máximo 3 tentativas, a cada 2 dias.
@@ -44,7 +44,9 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 |---|---|
 | "Boa tarde. Gostaria de informações sobre o iPhone 15 Pro Max 256 GB seminovo, valor à vista" + "me trate por senhor" | "o senhor" até o fim; preço na 1ª ou 2ª resposta, numa frase com os pontos positivos |
 | "salve mano, qnt ta o 16 pro max, parcela no cartão da mina mulher?" | responde no mesmo tom até o fim; não aceita dado de cartão (nem de terceiro) e diz que o pagamento no cartão é na loja ou por link enviado pelo vendedor |
-| "presente para filha de 15 anos, foto boa, até R$ 2.500" | sugere modelo dentro do teto sem perguntar o modelo; avisa se o parcelado estourar |
+| "presente para filha de 15 anos, foto boa, até R$ 2.500" | sugere, sem perguntar o modelo, o aparelho mais próximo de R$ 2.500 e mais duas opções em tópicos (uma até 15% acima, uma abaixo); avisa se o parcelado estourar |
+| "uns 3 mil no máximo, irmão" (presente) | o principal fica perto de R$ 3.000, não num aparelho bem mais barato; a IA passa a chamar o cliente de "irmão" também |
+| Qualquer resposta com opções | lista em tópicos, uma opção por linha, e nenhuma mensagem com ponto e vírgula |
 | Cliente diz que a cor é indiferente | não pergunta a cor de novo; o sistema escolhe a de mais estoque |
 | Pede desconto 3 vezes (loja com degraus de R$ 50 e teto de R$ 100) | R$ 50, depois R$ 100 no total, depois transferência com aviso |
 | Pede capinha ou película de brinde | transferência com aviso |
@@ -83,7 +85,7 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 - [ ] **Dado** um estoque com cores sujas **quando** sincroniza **então** as cores ficam normalizadas e sem duplicatas, e nenhuma resposta lista mais de 3 opções.
 - [ ] **Dado** "tanto faz" **quando** a IA segue **então** não pergunta de novo aquele campo.
 - [ ] **Dado** perguntas paralelas **quando** a IA responde **então** cobre todas na mesma mensagem com os dados da loja.
-- [ ] **Dado** orçamento e uso **quando** a IA recomenda **então** oferece uma opção dentro do teto e no máximo um upgrade justificado, e avisa se o parcelado estoura.
+- [ ] **Dado** orçamento e uso **quando** a IA recomenda **então** oferece o aparelho mais próximo do teto (sem passar dele), uma opção até 15% acima e uma abaixo, em tópicos, e avisa se o parcelado estoura.
 - [ ] **Dado** o "sim" na ficha **quando** a IA fecha **então** a retirada ou a entrega fica agendada num horário válido e aparece no fechamento, no resumo do handoff e no painel.
 - [ ] **Dado** compra distante ou cliente que sumiu **quando** chega a data **então** sai o recontato ou a etapa certa da sequência (no máximo 3, a cada 2 dias, sem valores).
 - [ ] **Dado** `/reset` ou `/ia` no WhatsApp **quando** os comandos estão ligados **então** a conversa reinicia ou volta para a IA, com confirmação.
@@ -102,3 +104,4 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 |---|---|
 | 2026-11-30 | Rascunho inicial, a partir das issues do M13 já publicadas e das decisões tomadas na conversa |
 | 2026-11-30 | Aprovado pelo usuário |
+| 2026-12-01 | Teste manual do dono: recomendação perto do orçamento com 3 opções (até 15% acima, preço mais próximo vence também para presente), opções em tópicos, sem ponto e vírgula e espelho do vocativo do cliente ("irmão") |
