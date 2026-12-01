@@ -115,5 +115,4 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
-    xfail="#106 (sem preferência)",
 )
