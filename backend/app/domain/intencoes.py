@@ -105,6 +105,11 @@ _RE_CONTEXTO_DIA = re.compile(
     r"\b(busc\w*|retir\w*|peg\w*|pass\w*|ir|vou|visit\w*|abr\w*|abert\w*|funcion\w*|atend\w*|"
     r"fecha\w*|horario\w*|hora\w*)\b"
 )
+_RE_VIR_BUSCAR = re.compile(
+    r"\b(busc\w*|retir\w*|pegar|pego|passar na loja|passo na loja|ir na loja|ir ai|vou ai)\b"
+)
+"""Plano de vir a loja num dia ("quero buscar no domingo"): mesmo sem "?", se a loja nao abre
+nesse dia o cliente precisa saber; entao conta como pergunta do horario do dia."""
 _RE_HORARIO_GERAL = re.compile(r"\b(horarios?|que horas|funcionamento|abre|abrem)\b")
 _RE_TIPOS: tuple[tuple[TipoPergunta, re.Pattern[str]], ...] = (
     (
@@ -150,7 +155,8 @@ def extrair_perguntas(texto: str) -> list[Pergunta]:
     """As perguntas do cliente no texto, na ordem em que aparecem e sem repeticao.
 
     So frase com jeito de pergunta conta (`?` ou palavra de pergunta): "nao tenho troca, compro
-    hoje" nao e pergunta. Frase com `?` sem tipo conhecido vira `outra`.
+    hoje" nao e pergunta. Excecao: o plano de vir buscar num dia ("vou retirar no domingo") vira a
+    pergunta do horario desse dia. Frase com `?` sem tipo conhecido vira `outra`.
     """
     achadas: list[Pergunta] = []
     vistas: set[tuple[TipoPergunta, str | None]] = set()
@@ -167,6 +173,9 @@ def extrair_perguntas(texto: str) -> list[Pergunta]:
             continue
         tem_interrogacao = "?" in frase
         if not (tem_interrogacao or _RE_CUE.search(n)):
+            dia = _RE_DIA.search(n)
+            if dia and _RE_VIR_BUSCAR.search(n):
+                juntar(Pergunta(TipoPergunta.HORARIO_DIA, dia.group(1), trecho))
             continue
         ocorrencias: list[tuple[int, Pergunta]] = []
         dias = list(_RE_DIA.finditer(n))

@@ -25,6 +25,7 @@ from app.domain.pagamento import (
     calcular_pagamento,
 )
 from app.domain.preco_aparelho import liberar_preco_aparelho
+from app.domain.registro import Registro
 from app.domain.valores import Bandeira, Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -134,11 +135,20 @@ async def _maior_parcelamento(
     return maximo, p.valor_parcela
 
 
+def _leve(estado: EstadoAtendimento) -> bool:
+    """Cliente informal ou de giria: a frase do preco sai mais curta e solta."""
+    return estado.registro_cliente in (Registro.INFORMAL, Registro.GIRIA)
+
+
 def _pergunta_final(estado: EstadoAtendimento) -> str:
     """Compromisso na mesma mensagem do preco (o preco nao e segurado): sem data prevista na
     ficha, pergunta quando ele pensa em comprar; com data, a vista ou simulacao."""
     if estado.ficha.data_prevista_compra is None:
-        return "Para quando você pensa em comprar?"
+        return (
+            "Pra quando você pensa em comprar?"
+            if _leve(estado)
+            else "Para quando você pensa em comprar?"
+        )
     return "Você prefere pagar à vista ou quer que eu faça uma simulação?"
 
 
@@ -221,13 +231,22 @@ async def _preco_exato(
     parcelamento = await _maior_parcelamento(ctx, item.preco_pix)
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
-    texto = _atributos(modelo, item)
-    if garantia is not None:
-        texto += f", com garantia da loja ({garantia})"
-    texto += f", sai por {destacar(str(a_vista))} à vista no Pix"
-    if parcelamento is not None:
-        n, parcela = parcelamento
-        texto += f", e parcelamos em até {n}x de {parcela} no cartão"
+    if _leve(estado):
+        texto = "Esse" + _atributos(modelo, item).removeprefix("O")
+        if garantia is not None:
+            texto += f", com garantia ({garantia})"
+        texto += f", fica {destacar(str(a_vista))} no Pix"
+        if parcelamento is not None:
+            n, parcela = parcelamento
+            texto += f" ou até {n}x de {parcela} no cartão"
+    else:
+        texto = _atributos(modelo, item)
+        if garantia is not None:
+            texto += f", com garantia da loja ({garantia})"
+        texto += f", sai por {destacar(str(a_vista))} à vista no Pix"
+        if parcelamento is not None:
+            n, parcela = parcelamento
+            texto += f", e parcelamos em até {n}x de {parcela} no cartão"
     texto += f". {_pergunta_final(estado)}"
     return {
         "status": "preco",

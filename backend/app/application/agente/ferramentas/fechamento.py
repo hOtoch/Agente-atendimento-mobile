@@ -18,6 +18,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
+from app.domain.pedido_atendente import pede_atendente
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 from .compra import _exigir_forma_aceita
@@ -143,6 +144,21 @@ async def _fechar_acordo(
     return _Saida(conteudo_para_ia(acordo, tipo, estado.tratamento), replace(estado, acordo=acordo))
 
 
+_NAO_TRANSFERIDO: dict[str, Any] = {
+    "status": "nao_transferido",
+    "mensagem": (
+        "A conversa voltou para você (o cliente ou a loja devolveu) e ele não pediu uma pessoa "
+        "de novo: não transfira e não diga que um vendedor vai assumir. Responda o que ele "
+        "perguntou e siga a venda."
+    ),
+}
+
+
+def _pediu_pessoa(ctx: ContextoFerramentas) -> bool:
+    """O cliente pediu uma pessoa nesta rodada (sem a fala, como nos testes antigos: sim)."""
+    return ctx.fala_do_cliente is None or pede_atendente(ctx.fala_do_cliente)
+
+
 async def _chamar_vendedor(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -158,7 +174,12 @@ async def _chamar_vendedor(
             "fechar_acordo, que exige o 'sim' do cliente à ficha do pedido. Siga o fluxo: "
             "calcular_proposta, ficha, confirmação do cliente, confirmar_pedido e fechar_acordo."
         )
-    novo = replace(estado, handoff_solicitado=True, motivo_handoff=motivo)
+    if estado.acordo is not None:
+        # acordo fechado: o motivo e do codigo, nao a frase do modelo (metricas e eval leem)
+        motivo = MOTIVO_ACORDO_FECHADO
+    elif estado.devolvida_a_ia and not _pediu_pessoa(ctx):
+        return _Saida(_NAO_TRANSFERIDO, estado)
+    novo = replace(estado, handoff_solicitado=True, motivo_handoff=motivo, devolvida_a_ia=False)
     return _Saida(
         {
             "status": "ok",

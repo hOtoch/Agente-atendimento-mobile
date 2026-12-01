@@ -385,3 +385,22 @@ async def test_ficha_destaca_so_o_valor_final_em_negrito() -> None:
     valor = r.estado.ultima_proposta["forma_escolhida"]["valor_a_vista"]
     assert f"Valor final: *{valor} à vista no Pix*" in msg
     assert msg.count("*") == 2
+
+
+async def test_ficha_trata_o_cliente_como_ele_pediu() -> None:
+    """4a rodada real: com tratamento "Senhor" a ficha ainda dizia "seu pedido"."""
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb, PIX, SEM_USADO)
+    assert r.estado.ultima_proposta is not None
+    for tratamento, quem in (
+        ("Senhor", "o senhor"),
+        ("o senhor", "o senhor"),
+        ("Sra.", "a senhora"),
+    ):
+        msg = ficha_confirmacao(replace(r.estado, tratamento=tratamento), r.estado.ultima_proposta)
+        do = "do senhor" if quem == "o senhor" else "da senhora"
+        assert msg.startswith(f"Confere o pedido {do}:")
+        assert msg.endswith(f"Está tudo certo para eu confirmar o pedido {do}?")
+        assert "seu pedido" not in msg
+    sem = ficha_confirmacao(r.estado, r.estado.ultima_proposta)
+    assert sem.startswith("Confere seu pedido:")

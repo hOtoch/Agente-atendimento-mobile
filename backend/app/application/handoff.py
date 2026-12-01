@@ -578,10 +578,11 @@ class CasosHandoff:
         # contexto da IA primeiro (por acrescimo); so depois o dono muda
         await self._acrescentar_contexto_da_devolucao(lead)
         estado = await self._atendimento.obter(loja_id, lead_id)
-        if estado.handoff_solicitado or estado.motivo_handoff is not None:
-            await self._atendimento.salvar(
-                loja_id, lead_id, replace(estado, handoff_solicitado=False, motivo_handoff=None)
-            )
+        await self._atendimento.salvar(
+            loja_id,
+            lead_id,
+            replace(estado, handoff_solicitado=False, motivo_handoff=None, devolvida_a_ia=True),
+        )
         await self._repo.definir_dono(loja_id, lead_id, DONO_IA, None, {"dono": DONO_IA})
         await self._publicar_dono(loja_id, lead_id, DONO_IA, None)
         return await self._lead(loja_id, lead_id)

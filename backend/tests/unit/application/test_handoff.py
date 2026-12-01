@@ -213,6 +213,7 @@ async def test_devolver_limpa_o_handoff_solicitado_para_a_ia_poder_continuar() -
 
     estado = await c.atendimento.obter(c.loja, lead)
     assert estado.handoff_solicitado is False and estado.motivo_handoff is None
+    assert estado.devolvida_a_ia  # o modelo nao transfere de novo sem um novo pedido
 
 
 # --- chamar o vendedor --------------------------------------------------------------------------

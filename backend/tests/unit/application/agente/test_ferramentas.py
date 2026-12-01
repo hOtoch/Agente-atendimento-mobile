@@ -1021,6 +1021,47 @@ async def test_chamar_vendedor_repetido_mantem_o_primeiro_motivo() -> None:
     assert estado.motivo_handoff == "primeiro"
 
 
+async def test_chamar_vendedor_com_acordo_fechado_grava_o_motivo_do_acordo() -> None:
+    """O modelo escreve o motivo em frase; com o acordo fechado, o codigo decide o motivo."""
+    amb = await criar_ambiente()
+    estado = replace(VAZIO, acordo={"fechado_em": "2026-11-20T15:00:00"})
+    r = await amb.rodar("chamar_vendedor", {"motivo": "cliente fechou a compra"}, estado)
+    assert not r.erro
+    assert r.estado.motivo_handoff == "acordo_fechado"
+
+
+async def test_depois_do_ia_nao_volta_ao_vendedor_sem_novo_pedido() -> None:
+    """4a rodada real: depois do /ia o modelo transferiu de novo so porque viu o pedido antigo."""
+    amb = _ctx_com_fala(await criar_ambiente(), "e o preço do 16 de 128?")
+    estado = replace(VAZIO, devolvida_a_ia=True)
+    r = await amb.rodar("chamar_vendedor", {"motivo": "cliente pediu atendimento humano"}, estado)
+    assert not r.erro
+    assert r.conteudo["status"] == "nao_transferido"
+    assert not r.estado.handoff_solicitado
+    assert r.estado.devolvida_a_ia
+
+
+async def test_depois_do_ia_novo_pedido_de_pessoa_transfere() -> None:
+    amb = _ctx_com_fala(await criar_ambiente(), "quero falar com um vendedor de novo")
+    estado = replace(VAZIO, devolvida_a_ia=True)
+    r = await amb.rodar("chamar_vendedor", {"motivo": "pediu pessoa"}, estado)
+    assert r.estado.handoff_solicitado
+    assert not r.estado.devolvida_a_ia
+
+
+async def test_depois_do_ia_acordo_fechado_transfere() -> None:
+    amb = _ctx_com_fala(await criar_ambiente(), "pode ser às 15h")
+    estado = replace(VAZIO, devolvida_a_ia=True, acordo={"fechado_em": "2026-11-20T15:00:00"})
+    r = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, estado)
+    assert r.estado.handoff_solicitado
+    assert r.estado.motivo_handoff == "acordo_fechado"
+
+
+def test_devolvida_a_ia_sobrevive_a_serializacao() -> None:
+    estado = replace(VAZIO, devolvida_a_ia=True)
+    assert EstadoAtendimento.de_dict(estado.para_dict()).devolvida_a_ia
+
+
 async def test_registrar_interesse_que_manda_consultar_o_estoque_nao_sugere_pergunta() -> None:
     """A pergunta vem do consultar_estoque; duas fontes fazem o modelo perguntar duas vezes."""
     amb = await criar_ambiente()

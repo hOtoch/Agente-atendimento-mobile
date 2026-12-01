@@ -326,3 +326,20 @@ async def test_faixa_tambem_destaca_um_so_valor() -> None:
     menor = (await _esperado(amb, 4830)).total_pago
     assert f"a partir de *{menor}*" in r.conteudo["texto_pronto"]
     assert r.conteudo["texto_pronto"].count("*") == 2
+
+
+@pytest.mark.parametrize("registro", ["informal", "giria"])
+async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> None:
+    """4a rodada real: o juiz reprovou o rapport pela frase formal do preco com cliente informal."""
+    amb = await _amb()
+    estado = _pedidos(1, replace(VAZIO, registro_cliente=registro))
+    texto = (await amb.rodar("consultar_preco", IPHONE_13, estado)).conteudo["texto_pronto"]
+    assert texto.startswith("Esse iPhone 13")
+    assert "sai por" not in texto and "parcelamos" not in texto
+    assert texto.endswith("Pra quando você pensa em comprar?")
+
+
+async def test_texto_pronto_neutro_continua_igual() -> None:
+    amb = await _amb()
+    texto = (await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))).conteudo["texto_pronto"]
+    assert texto.startswith("O iPhone 13") and "sai por" in texto

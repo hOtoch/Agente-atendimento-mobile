@@ -229,3 +229,16 @@ def test_cobre_endereco_garantia_entrega() -> None:
 
 def test_cobre_sem_faq_e_falso() -> None:
     assert not resposta_cobre(Pergunta(T.BRINDE), _perfil(), "brinde sim")
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "tô querendo pagar no pix e já quero buscar ele no domingo. tem brinde?",
+        "vou retirar no domingo",
+        "quero passar na loja domingo pra pegar",
+    ],
+)
+def test_plano_de_buscar_num_dia_vira_pergunta_do_horario(texto: str) -> None:
+    """Sem "?": o cliente diz que vem num dia; se a loja nao abre, ele precisa saber (4a rodada)."""
+    assert (T.HORARIO_DIA, "domingo") in _tipos(texto)

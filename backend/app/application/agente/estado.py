@@ -74,6 +74,9 @@ class EstadoAtendimento:
     indicacoes: tuple[dict[str, Any], ...] = ()
     ultima_mensagem_ia_em: datetime | None = None
     aviso_vendedor_em: datetime | None = None
+    devolvida_a_ia: bool = False
+    """A conversa voltou do vendedor para a IA (`/ia` ou o painel): so volta ao vendedor com um
+    novo pedido de pessoa ou com o acordo fechado (`chamar_vendedor` decide)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -108,6 +111,7 @@ class EstadoAtendimento:
             "indicacoes": [dict(i) for i in self.indicacoes],
             "ultima_mensagem_ia_em": _datahora_para_str(self.ultima_mensagem_ia_em),
             "aviso_vendedor_em": _datahora_para_str(self.aviso_vendedor_em),
+            "devolvida_a_ia": self.devolvida_a_ia,
         }
 
     @classmethod
@@ -148,6 +152,7 @@ class EstadoAtendimento:
             indicacoes=tuple(dict(i) for i in dados.get("indicacoes") or ()),
             ultima_mensagem_ia_em=_datahora_de_str(dados.get("ultima_mensagem_ia_em")),
             aviso_vendedor_em=_datahora_de_str(dados.get("aviso_vendedor_em")),
+            devolvida_a_ia=bool(dados.get("devolvida_a_ia", False)),
         )
 
 

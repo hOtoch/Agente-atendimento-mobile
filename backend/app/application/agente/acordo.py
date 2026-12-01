@@ -284,10 +284,28 @@ OBSERVACAO_PRE_AVALIACAO = (
 )
 
 
+_SENHOR = ("o senhor", "senhor", "sr", "sr.")
+_SENHORA = ("a senhora", "senhora", "sra", "sra.")
+
+
 def _a_quem(tratamento: str | None) -> str:
-    """Como a frase chama o cliente: "você", ou "o senhor"/"a senhora" quando ele pediu."""
+    """Como a frase chama o cliente: "você", ou "o senhor"/"a senhora" quando ele pediu
+    (o modelo grava "Senhor", "Sr." ou "o senhor"; tratamento por nome, como "Sr. Ricardo",
+    nao muda a frase)."""
     chave = (tratamento or "").strip().lower()
-    return chave if chave in ("o senhor", "a senhora") else "você"
+    if chave in _SENHOR:
+        return "o senhor"
+    if chave in _SENHORA:
+        return "a senhora"
+    return "você"
+
+
+def _seu_pedido(tratamento: str | None) -> str:
+    """ "seu pedido", ou "o pedido do senhor"/"o pedido da senhora"."""
+    quem = _a_quem(tratamento)
+    if quem == "você":
+        return "seu pedido"
+    return "o pedido do senhor" if quem == "o senhor" else "o pedido da senhora"
 
 
 def mensagem_fechamento(
@@ -369,7 +387,7 @@ def ficha_confirmacao(
     }
     desconto = (proposta.get("desconto") or {}).get("total")
     tem_desconto = isinstance(desconto, str) and desconto != str(Dinheiro.zero())
-    paragrafos = ["Confere seu pedido:"]
+    paragrafos = [f"Confere {_seu_pedido(estado.tratamento)}:"]
     if desconto_conseguido is not None:
         total = desconto if tem_desconto else desconto_conseguido
         paragrafos.append(f"Consegui um desconto de {total} para {_a_quem(estado.tratamento)}.")
@@ -382,7 +400,7 @@ def ficha_confirmacao(
     if isinstance(garantia, str) and garantia:
         paragrafos.append(f"Garantia da loja: {garantia}")
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
-    paragrafos.append("Está tudo certo para eu confirmar seu pedido?")
+    paragrafos.append(f"Está tudo certo para eu confirmar {_seu_pedido(estado.tratamento)}?")
     return "\n\n".join(paragrafos)
 
 
