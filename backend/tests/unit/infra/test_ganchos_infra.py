@@ -33,7 +33,7 @@ async def test_fabricas_devolvem_ganchos_no_op_e_o_vigia_real() -> None:
     factory, settings = MagicMock(), Settings()
     msg = _msg()
     assert await comandos.criar(factory, settings)(msg) is msg
-    assert fotos.criar(factory, settings) is None
+    assert fotos.criar(factory, settings) is not None
     assert isinstance(vigia.criar(factory, settings), AgendarVigia)
     assert callable(vigia.criar_job(factory, settings))
     assert callable(rastro.criar_limpeza(factory, settings))

@@ -22,6 +22,7 @@ NOMES = {
     "consultar_preco",
     "registrar_retorno",
     "registrar_indicacao",
+    "enviar_foto",
 }
 
 

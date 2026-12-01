@@ -118,6 +118,47 @@
         "title": "AssumirIn",
         "type": "object"
       },
+      "Body_enviar_foto_lojas__loja_id__estoque_fotos_post": {
+        "properties": {
+          "arquivo": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Arquivo",
+            "type": "string"
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "modelo": {
+            "title": "Modelo",
+            "type": "string"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          }
+        },
+        "required": [
+          "arquivo",
+          "modelo"
+        ],
+        "title": "Body_enviar_foto_lojas__loja_id__estoque_fotos_post",
+        "type": "object"
+      },
       "Body_enviar_midia_webchat__loja_id__midias_post": {
         "properties": {
           "arquivo": {
@@ -1418,6 +1459,75 @@
           "max_dias_parado"
         ],
         "title": "FollowupSchema",
+        "type": "object"
+      },
+      "FotoSchema": {
+        "properties": {
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "midia_url": {
+            "title": "Midia Url",
+            "type": "string"
+          },
+          "modelo": {
+            "title": "Modelo",
+            "type": "string"
+          },
+          "ordem": {
+            "title": "Ordem",
+            "type": "integer"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          }
+        },
+        "required": [
+          "id",
+          "modelo",
+          "cor",
+          "sku",
+          "midia_url",
+          "ordem"
+        ],
+        "title": "FotoSchema",
+        "type": "object"
+      },
+      "FotosSchema": {
+        "properties": {
+          "fotos": {
+            "items": {
+              "$ref": "#/components/schemas/FotoSchema"
+            },
+            "title": "Fotos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fotos"
+        ],
+        "title": "FotosSchema",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -5554,6 +5664,211 @@
         "summary": "Atualizar Vendedores",
         "tags": [
           "config"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/estoque/fotos": {
+      "get": {
+        "operationId": "listar_fotos_lojas__loja_id__estoque_fotos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotosSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Listar Fotos",
+        "tags": [
+          "estoque"
+        ]
+      },
+      "post": {
+        "operationId": "enviar_foto_lojas__loja_id__estoque_fotos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enviar_foto_lojas__loja_id__estoque_fotos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "Arquivo acima do limite."
+          },
+          "415": {
+            "description": "Tipo de arquivo nao suportado (so JPEG, PNG ou WebP)."
+          },
+          "422": {
+            "description": "Campo invalido ou item com 3 fotos."
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Enviar Foto",
+        "tags": [
+          "estoque"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/estoque/fotos/{foto_id}": {
+      "delete": {
+        "operationId": "remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "foto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Foto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Foto nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Remover Foto",
+        "tags": [
+          "estoque"
         ]
       }
     },

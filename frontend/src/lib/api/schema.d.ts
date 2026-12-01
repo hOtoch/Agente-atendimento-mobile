@@ -311,6 +311,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/estoque/fotos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Fotos */
+        get: operations["listar_fotos_lojas__loja_id__estoque_fotos_get"];
+        put?: never;
+        /** Enviar Foto */
+        post: operations["enviar_foto_lojas__loja_id__estoque_fotos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/estoque/fotos/{foto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover Foto */
+        delete: operations["remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/eventos": {
         parameters: {
             query?: never;
@@ -720,6 +755,17 @@ export interface components {
              * Format: uuid
              */
             vendedor_id: string;
+        };
+        /** Body_enviar_foto_lojas__loja_id__estoque_fotos_post */
+        Body_enviar_foto_lojas__loja_id__estoque_fotos_post: {
+            /** Arquivo */
+            arquivo: string;
+            /** Cor */
+            cor?: string | null;
+            /** Modelo */
+            modelo: string;
+            /** Sku */
+            sku?: string | null;
         };
         /** Body_enviar_midia_webchat__loja_id__midias_post */
         Body_enviar_midia_webchat__loja_id__midias_post: {
@@ -1249,6 +1295,29 @@ export interface components {
             textos_etapas?: {
                 [key: string]: string;
             } | null;
+        };
+        /** FotoSchema */
+        FotoSchema: {
+            /** Cor */
+            cor: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Midia Url */
+            midia_url: string;
+            /** Modelo */
+            modelo: string;
+            /** Ordem */
+            ordem: number;
+            /** Sku */
+            sku: string | null;
+        };
+        /** FotosSchema */
+        FotosSchema: {
+            /** Fotos */
+            fotos: components["schemas"]["FotoSchema"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3043,6 +3112,127 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendedoresSchema"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_fotos_lojas__loja_id__estoque_fotos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_foto_lojas__loja_id__estoque_fotos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_enviar_foto_lojas__loja_id__estoque_fotos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotoSchema"];
+                };
+            };
+            /** @description Arquivo acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tipo de arquivo nao suportado (so JPEG, PNG ou WebP). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Campo invalido ou item com 3 fotos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                foto_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Foto nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
