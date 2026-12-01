@@ -25,7 +25,7 @@ export function EmptyState({
       )}
     >
       {Icon ? <Icon aria-hidden="true" className="size-8 text-muted-foreground" /> : null}
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      <h3 className="font-heading text-base font-semibold text-foreground">{title}</h3>
       {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
