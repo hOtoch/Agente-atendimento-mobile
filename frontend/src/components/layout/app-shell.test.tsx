@@ -1,15 +1,19 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { CHAVE_TEMA } from "@/lib/tema"
 
 import { AppShell } from "./app-shell"
 import { NAV_ITEMS } from "./nav-items"
 
-const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn() }))
+const CHAVE_BARRA = "equaitor:barra-recolhida"
+
+const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo" }))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
-  useSessao: () => ({ lojaNome: "Loja Demo", email: "dono@loja.com", sair: rota.sair }),
+  useSessao: () => ({ lojaNome: rota.loja, email: "dono@loja.com", sair: rota.sair }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -18,7 +22,16 @@ vi.mock("next/navigation", () => ({
 
 beforeEach(() => {
   rota.atual = "/conversas"
+  rota.loja = "Loja Demo"
   rota.sair.mockReset()
+  localStorage.clear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  document.documentElement.classList.remove("dark")
+  document.documentElement.removeAttribute("data-tema")
+  document.documentElement.style.colorScheme = ""
 })
 
 describe("AppShell", () => {
@@ -105,5 +118,120 @@ describe("AppShell", () => {
     expect(screen.getByText("entrar")).toBeInTheDocument()
     expect(screen.queryByRole("navigation")).toBeNull()
     expect(screen.queryByRole("button", { name: "Sair" })).toBeNull()
+  })
+
+  it("mostra o logo EquAItor e o nome da loja no topo da barra", () => {
+    render(<AppShell>x</AppShell>)
+    const barra = screen.getByRole("complementary")
+    expect(within(barra).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+    const loja = within(barra).getByText("Loja Demo")
+    expect(loja).toHaveClass("truncate")
+    expect(loja).toHaveAttribute("title", "Loja Demo")
+    expect(within(barra).queryByText("Atendimento Mobile")).toBeNull()
+  })
+
+  it("enquanto a sessão carrega, reserva o espaço do nome da loja", () => {
+    rota.loja = ""
+    render(<AppShell>x</AppShell>)
+    const barra = screen.getByRole("complementary")
+    expect(barra.querySelector('[data-slot="skeleton"]')).not.toBeNull()
+  })
+
+  describe("barra recolhível (computador)", () => {
+    it("recolhe só com ícones, mantém o nome acessível e grava a escolha", async () => {
+      render(<AppShell>x</AppShell>)
+      const barra = screen.getByRole("complementary")
+      expect(barra).toHaveClass("w-sidebar")
+
+      await userEvent.click(within(barra).getByRole("button", { name: "Recolher menu" }))
+
+      expect(barra).toHaveClass("w-sidebar-recolhida")
+      expect(barra).not.toHaveClass("w-sidebar")
+      for (const item of NAV_ITEMS) {
+        const link = within(barra).getByRole("link", { name: item.label })
+        expect(link).toHaveAttribute("aria-label", item.label)
+        expect(link).toHaveAttribute("title", item.label)
+        expect(within(link).queryByText(item.label)).toBeNull()
+      }
+      expect(within(barra).queryByText("Loja Demo")).toBeNull()
+      expect(within(barra).getByRole("button", { name: "Sair" })).toBeInTheDocument()
+      expect(localStorage.getItem(CHAVE_BARRA)).toBe("1")
+    })
+
+    it("abre já recolhida quando a escolha está salva e expande de volta", async () => {
+      localStorage.setItem(CHAVE_BARRA, "1")
+      render(<AppShell>x</AppShell>)
+      const barra = screen.getByRole("complementary")
+      expect(barra).toHaveClass("w-sidebar-recolhida")
+
+      await userEvent.click(within(barra).getByRole("button", { name: "Expandir menu" }))
+
+      expect(barra).toHaveClass("w-sidebar")
+      expect(within(barra).getByText("Kanban")).toBeInTheDocument()
+      expect(localStorage.getItem(CHAVE_BARRA)).not.toBe("1")
+    })
+
+    it("com o storage bloqueado recolhe sem erro", async () => {
+      const erro = () => {
+        throw new DOMException("bloqueado", "SecurityError")
+      }
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(erro)
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(erro)
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(erro)
+
+      render(<AppShell>x</AppShell>)
+      const barra = screen.getByRole("complementary")
+      await userEvent.click(within(barra).getByRole("button", { name: "Recolher menu" }))
+      expect(barra).toHaveClass("w-sidebar-recolhida")
+    })
+  })
+
+  describe("menu no celular", () => {
+    it("tem barra superior com o logo e o botão Abrir menu", () => {
+      render(<AppShell>x</AppShell>)
+      const topo = screen.getByRole("banner")
+      expect(within(topo).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+      expect(within(topo).getByRole("button", { name: "Abrir menu" })).toBeInTheDocument()
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+
+    it("abre a navegação e fecha ao escolher um item", async () => {
+      render(<AppShell>x</AppShell>)
+      await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+
+      const menu = await screen.findByRole("dialog")
+      const nav = within(menu).getByRole("navigation", { name: /principal/i })
+      expect(within(nav).getAllByRole("link")).toHaveLength(NAV_ITEMS.length)
+      expect(within(menu).getByText("Loja Demo")).toBeInTheDocument()
+
+      const kanban = within(nav).getByRole("link", { name: "Kanban" })
+      expect(kanban).toHaveAttribute("href", "/kanban")
+      await userEvent.click(kanban)
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    })
+  })
+
+  describe("tema", () => {
+    it("o botão troca para escuro na hora, depois volta, e grava a escolha", async () => {
+      render(<AppShell>x</AppShell>)
+      const barra = screen.getByRole("complementary")
+
+      await userEvent.click(within(barra).getByRole("button", { name: "Tema escuro" }))
+      expect(document.documentElement).toHaveClass("dark")
+      expect(localStorage.getItem(CHAVE_TEMA)).toBe("escuro")
+
+      await userEvent.click(within(barra).getByRole("button", { name: "Tema claro" }))
+      expect(document.documentElement).not.toHaveClass("dark")
+      expect(localStorage.getItem(CHAVE_TEMA)).toBe("claro")
+    })
+
+    it("o botão também aparece no menu do celular", async () => {
+      render(<AppShell>x</AppShell>)
+      await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+      const menu = await screen.findByRole("dialog")
+      await userEvent.click(within(menu).getByRole("button", { name: "Tema escuro" }))
+      expect(document.documentElement).toHaveClass("dark")
+    })
   })
 })
