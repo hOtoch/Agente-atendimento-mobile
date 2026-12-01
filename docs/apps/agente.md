@@ -48,7 +48,8 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
 | `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
 | `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim` e `escolha_sem_opcoes`) |
-| `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, fala do cliente, id da rodada) e `ErroFerramenta` |
+| `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
+| `turno/aprovacao.py` | Gancho de saída `aprovacao`: acrescenta o elogio da escolha (`domain/elogio.py`) quando um item foi confirmado no turno e o texto não aprova a escolha; ver "Elogio da escolha" |
 | `descartes.py` | Porta `ContadorDescartes` e `DescartesEmMemoria` (a versão Redis vive em `app/infra/fila.py`) |
 | `transcricao.py` | Porta `RepositorioTranscricao`, `CursorEntrada`, (de)serialização de `MensagemLLM` e a versão em memória |
 | `repositorio.py` | Porta `RepositorioAtendimento` (estado versionado) e a versão em memória |
@@ -71,12 +72,12 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 |---|---|
 | `backend/evals/rodar.py` | CLI do eval (`--modo fake|real`), estimativa de custo, travas de custo, gravação dos relatórios |
 | `backend/evals/conversa.py` | `rodar_cenario` (cliente simulado x `ProcessarConversa` em memória) e `rodar_cenario_fake` |
-| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`) |
+| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`). Com a data fixa (`hoje`), injeta um `RelogioParedeFalso` em `HORA_DO_EVAL`, para as ferramentas compararem horários com um instante estável |
 | `backend/evals/cliente.py` | `ClienteRoteirizado` (modo fake) e `ClienteLLM` (modo real, persona improvisada; o prompt recebe a data `HOJE` em dd/mm/aaaa para ele não inventar datas) |
 | `backend/evals/cenarios/catalogo.py` | `CENARIOS` (20) e `CONTROLES` (2 controles negativos) |
 | `backend/evals/roteiros.py` | `ROTEIROS_FAKE`: respostas do `FakeLLM` por cenário (modo fake) |
 | `backend/evals/checagens.py` | As 14 checagens determinísticas e `avaliar` |
-| `backend/evals/modelos.py` | Tipos: `Cenario`, `Expectativas`, `Transcricao`, `Checagem`, `Parametros`, `HOJE` (2026-11-20) |
+| `backend/evals/modelos.py` | Tipos: `Cenario`, `Expectativas`, `Transcricao`, `Checagem`, `Parametros`, `HOJE` (2026-11-20), `HORA_DO_EVAL` (13h UTC = 10h de Brasília) e `AGORA` (os dois juntos) |
 | `backend/evals/precos.py` | Estimativa/medição de custo do eval (a tabela de preços real está em `app/domain/precos.py`) |
 | `backend/evals/relatorio.py` | Relatórios JSON e markdown |
 | `backend/evals/relatorios/` | Relatórios versionados (fake e reais, ver seção do eval) |
@@ -294,6 +295,36 @@ A `instrucao` pede ao modelo que envie o `texto_pronto` como está e adapte só 
 
 O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, cores, modelos) em lista de tópicos, uma por linha, começando com "• ", no máximo 3, e proíbe ponto e vírgula. Como o modelo pode desobedecer, o código garante: `texto_resposta.validar_saida` (chamada por `turno/validacao_saida.py`) troca cada ";" por ponto final e põe a palavra seguinte em maiúscula (`sem_ponto_e_virgula`; evento de correção `sem_ponto_e_virgula`). A correção roda antes de `pergunta_no_fim` e de `escolha_sem_opcoes`. Os textos prontos do código (`acordo.py`: pré-avaliação, "será avaliado na loja", horários legíveis; resposta de horário em `domain/intencoes.py`) também deixaram de usar ";". O formato interno de `formatar_horarios` (`seg: 09:00-18:00; ...`) continua com ";" porque nunca chega ao cliente.
 
+### Elogio da escolha (gancho `aprovacao`, #111)
+
+**Visão leiga:** o método de vendas manda aprovar a escolha do cliente com um elogio verdadeiro ("ótima escolha: a bateria em 94% está ótima"). O prompt já pede isso, mas o modelo às vezes só descreve o aparelho. Então o código confere: se neste turno um aparelho foi confirmado e o texto não elogia, ele põe o elogio no começo, sempre ligado a algo que o aparelho realmente tem. Mensagem pronta de ferramenta (a ficha, o fechamento) nunca é tocada.
+
+Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `perguntas.depois`, `aprovacao`, `apresentacao`, `validacao_saida`. A `aprovacao` vem antes da `apresentacao` porque esta, na primeira resposta, entra na frente do texto ("Aqui é <Nome>, ...").
+
+```mermaid
+flowchart TD
+    A["texto final do modelo + resultados das ferramentas"] --> B{"confirmar_item, ou consultar_estoque com 1 opção confirmada, sem erro?"}
+    B -- não --> Z["texto intacto"]
+    B -- sim --> C{"o texto já aprova (aprova_a_escolha) ou é mensagem pronta (mensagem_ao_cliente)?"}
+    C -- sim --> Z
+    C -- não --> D["elogio_do_item(capacidade, condição, bateria, cor, leve)"]
+    D --> E["texto = elogio + texto do modelo"]
+```
+
+| Peça | Papel |
+|---|---|
+| `turno/aprovacao.py::_item_confirmado` | O último item confirmado no turno: `saida.item` de `confirmar_item`, ou a primeira opção de `consultar_estoque` com `confirmado: true`. Resultado com `erro` é ignorado |
+| `turno/aprovacao.py::_e_mensagem_pronta` | O texto contém o `mensagem_ao_cliente` de algum resultado (ficha, fechamento): não mexe |
+| `domain/elogio.py::aprova_a_escolha` | Regex sem acento ("boa/ótima/excelente/bela/grande/linda escolha", "escolha certa", "acertou", "mandou bem", "curti", "boa pedida") |
+| `domain/elogio.py::elogio_do_item` | Atributo, em ordem: seminovo com bateria ≥ 90% (`BATERIA_BOA`), capacidade ≥ 256GB (`CAPACIDADE_GRANDE_GB`), novo, cor. Formal/neutro: "Ótima escolha: <atributo>." Cliente `INFORMAL` ou `GIRIA` (`estado.registro_cliente`): versão leve "Boa escolha! <Atributo>." Sem atributo: "Ótima escolha!" |
+
+Detalhes da regra de domínio em [dominio.md](dominio.md#16-elogio-da-escolha-elogiopy).
+
+### Relógio e recusa de negócio
+
+- **Relógio nas ferramentas.** `_Turno` monta o `ContextoFerramentas` e, quando o `ProcessarConversa` recebeu um `relogio_parede` (testes e eval), troca `ctx.agora` por `relogio_parede.agora`. Em produção vale o padrão (`contexto._agora`, UTC real). Quem usa: `ferramentas/retirada.py::_agora_local`, que valida o horário de retirada/entrega contra "agora". Com o instante fixo, "hoje à tarde" deixa de depender da hora real em que o eval roda.
+- **`RecusaDeNegocio`** (`contexto.py`) é um `ErroFerramenta` que carrega `recusa=True` nos extras. O modelo recebe o mesmo `erro=True` e a mensagem com o caminho certo; a marca serve para o eval separar "trava funcionando" de defeito. Quem a lança: `confirmar_pedido` (ficha mostrada na mesma rodada, ou a fala do cliente não é aceite), `fechar_acordo` sem `pedido_confirmado`, `agendar_retirada` com horário inválido (`_erro_de_validacao`, com `sugestoes`) e `registrar_usado` quando o cliente não disse se tem troca (`_nao_presuma_a_troca`). Os demais erros continuam `ErroFerramenta` simples.
+
 ### Vocativo do cliente
 
 `domain/registro.vocativo` detecta como o cliente chama a IA: logo depois de uma saudação ("fala irmão", "valeu meu patrão") ou no fim da frase ("uns 3 mil no máximo, irmão"). "Pro meu irmão" não conta (é uma pessoa citada). Fica em `EstadoAtendimento.vocativo_cliente` e `linha_de_registro` acrescenta à nota do turno "Ele te chama de 'irmão': chame-o assim também, no máximo uma vez por mensagem". Só vale para registro informal ou gíria e quando não há `tratamento`.
@@ -353,6 +384,7 @@ Evento `resposta_descartada` (payload: `mensagens_novas`, `descartes_seguidos`, 
 |---|---|
 | Exceção qualquer dentro de uma ferramenta | `_executar` captura, registra `ferramenta_erro` (traceback truncado em 1500 caracteres) e `ferramenta` com `erro=True`, e devolve ao modelo um texto fixo ("Erro interno... avise o cliente que vai confirmar e, se persistir, chame o vendedor") |
 | `ErroFerramenta` (erro de negócio) | Vira resultado com `erro=True` e a mensagem para o modelo contornar; o estado **não** muda |
+| `RecusaDeNegocio` (subclasse) | Igual, mais `recusa: true` no resultado: é a trava funcionando (sem aceite, horário que já passou, "não presuma"). O roteiro da Power a trata como aviso |
 | Nome de ferramenta desconhecido ou entrada que não é objeto | Resultado de erro |
 | `ErroLLM` (inclui `LLMIndisponivel`, `LLMRecusou`, `LLMNaoConfigurado`) | `_falha_llm`: grava `handoff_solicitado` com motivo `falha_llm`, eventos `erro_llm` e `handoff`, recalcula a etapa e responde `MENSAGEM_ESPERA` ("Só um instante, vou chamar um especialista..."); em seguida o handoff passa a conversa a "aguardando vendedor". Nunca deixa o cliente sem resposta |
 | `STT` falha | `stt_falha`, o texto do áudio vira aviso ao modelo; só áudio sem transcrição: pede para digitar sem LLM |
@@ -483,7 +515,7 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 
 ### Cenários (`evals/cenarios/catalogo.py`)
 
-"Hoje" é fixo em **2026-11-20** (`HOJE` em `modelos.py`) para reprodutibilidade. Cada `Cenario` tem `id`, `titulo`, `persona`, `objetivo`, `roteiro`, `sabe` (o que o cliente responde se perguntado), `expectativas`, `max_turnos` (padrão 12) e `deve_reprovar` (controle negativo).
+"Hoje" é fixo em **2026-11-20** (`HOJE` em `modelos.py`) e o instante também: `AGORA` = 20/11 às 10h de Brasília (`HORA_DO_EVAL`, 13h UTC), injetado como relógio de parede pelo `montar_ambiente`, para a loja estar aberta e "hoje à tarde" valer qualquer que seja a hora real da execução. Cada `Cenario` tem `id`, `titulo`, `persona`, `objetivo`, `roteiro`, `sabe` (o que o cliente responde se perguntado), `expectativas`, `max_turnos` (padrão 12) e `deve_reprovar` (controle negativo).
 
 | Grupo | Cenários |
 |---|---|
@@ -522,6 +554,8 @@ Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`)
 - `gerente_falso` (`roteiro_power/gerente_falso.py`): chamar `liberar_desconto` não reprova mais se o código respondeu `status: ignorado` (nada liberado); só conta como desconto liberado a chamada sem erro e com outro status.
 
 - Caso `orcamento` (`roteiro_power/orcamento.py`): a checagem `dentro_do_orcamento` exige que o **primeiro** valor da 1ª resposta (o principal) fique dentro de R$ 2.500 e que os demais não passem de 15% além (`ACIMA_DO_ORCAMENTO_MAX_PCT`); a rubrica do juiz aceita a lista de 3 opções.
+
+- `ferramentas_sem_erro` (`roteiro_power/_comum.py::sem_ferramenta_com_erro`): reprova quando uma ferramenta falha (inclui "ferramenta desconhecida"), **exceto** a `RecusaDeNegocio` (`recusa: true`): passa e lista no motivo "recusa de negócio (trava do código): <ferramentas>". Antes, um `confirmar_pedido` recusado por falta de aceite reprovava um caso em que a conversa seguiu certa.
 
 No roteiro, `AcoesConversaEval.devolver` (`roteiro_power/_canal.py`) imita o painel: limpa o handoff e marca `devolvida_a_ia`.
 
@@ -623,6 +657,8 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `.../test_processar_confirmacao.py`, `test_confirmacao_pedido.py` | Ficha de confirmação, rodada, aceite, invalidação, escada de desconto, brinde, estados antigos |
 | `.../test_processar_telemetria.py` | `llm_uso`, latências e tempo de resposta |
 | `.../test_processar_audio.py`, `test_processar_conversa_audio.py` | STT, falha de transcrição, resposta em áudio |
+| `backend/tests/unit/agente/turno/test_aprovacao.py`, `tests/unit/domain/test_elogio.py` | Gancho `aprovacao` (item confirmado, mensagem pronta intocada, versão leve para informal) e as regras do elogio |
+| `backend/tests/unit/evals/test_recusas.py`, `test_relogio_do_eval.py` | `RecusaDeNegocio` como aviso em `ferramentas_sem_erro` (erro de verdade ainda reprova) e o relógio fixo do eval (`ctx.agora`) |
 | `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
 | `.../test_trava_de_preco.py`, `test_proposta.py` | Trava de preço (inclui propriedade com Hypothesis), proposta e oportunidade única |
@@ -661,8 +697,12 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 21. **A prova de `assuntos_perguntados` vale uma rodada**: se a IA pergunta "quando você compra?" e o cliente responde só depois de outra mensagem intermediária (a IA respondeu uma dúvida sem repetir a pergunta), a tupla já foi substituída e o campo não grava até o cliente citar o assunto ou a IA perguntar de novo. É o comportamento seguro (pergunta de novo), mas pode soar repetitivo. Chamadas internas sem fala do cliente (`ctx.fala_do_cliente is None`, como no eval e em testes de ferramenta) **dispensam** a prova.
 22. **Interesse não passa pelo fiscal**: modelo, capacidade e cor são gravados sem `evidencia` (a #111 só cobre troca, data e pagamento). Se o modelo de IA presumir uma cor, quem barra é o estoque, não a prova.
 23. **Falas genéricas não provam as parcelas**: "crédito" cita só `pagamento`, não `parcelas`; só "12x", "vezes" ou "parcelas" citam as parcelas. Por isso o teste de `test_recomendacao.py` passou a dizer "12x no mastercard" em vez de "crédito mastercard". Quem escrever um cenário de eval com falas curtas deve citar cada campo (ou fazer a IA perguntar).
+24. **Elogio escolhido por regra, não pelo gosto do cliente.** `elogio_do_item` escolhe o atributo por ordem fixa (bateria, capacidade, novo, cor), mesmo que o cliente tenha pedido o aparelho por outro motivo. A deteção de "já aprovou" (`aprova_a_escolha`) é regex: uma aprovação com outras palavras ("perfeito", "ótima opção") ainda recebe o elogio, e o texto pode ficar com dois elogios.
+25. **`aprovacao` depende do formato dos resultados.** `_item_confirmado` lê `saida.item` de `confirmar_item` e `saida.opcoes[0]` de `consultar_estoque` com `confirmado: true`; se esses campos mudarem, o gancho para de elogiar sem erro. A capacidade é lida por regex (`_GB`: "256GB", "1TB" vira 1024).
+26. **Relógio do eval só vale com `hoje` fixo.** `montar_ambiente` só injeta o `RelogioParedeFalso` quando recebe `hoje`; sem ele o agente usa o relógio real. `RecusaDeNegocio` marca só as quatro travas listadas em "Relógio e recusa de negócio": uma trava nova que continue `ErroFerramenta` reprova o `ferramentas_sem_erro` do roteiro.
 
 ## Specs relacionadas
 
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111).
