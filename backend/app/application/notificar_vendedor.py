@@ -93,6 +93,8 @@ def _linhas_do_resumo(resumo: ResumoHandoff) -> list[str]:
         detalhes = [resumo.aparelho_desejado] + ([resumo.cor] if resumo.cor else [])
         sku = f" (SKU {resumo.sku})" if resumo.sku else ""
         linhas.append("Aparelho: " + ", ".join(detalhes) + sku)
+    if resumo.perfil_de_compra:
+        linhas.append(resumo.perfil_de_compra)
     linhas.extend(_linhas_da_troca(resumo))
     linhas.extend(_linhas_da_proposta(resumo))
     if resumo.forma_pagamento:

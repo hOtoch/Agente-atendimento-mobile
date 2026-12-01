@@ -250,3 +250,33 @@ async def test_bloqueado_nunca_traz_valor(pedidos: int) -> None:
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 13"}, _pedidos(pedidos))
     if r.conteudo.get("bloqueado"):
         sem_valores(r.conteudo)
+
+
+def _com_orcamento(valor: str, estado: EstadoAtendimento) -> EstadoAtendimento:
+    return replace(estado, ficha=estado.ficha.com(orcamento_max=Dinheiro(Decimal(valor))))
+
+
+async def test_orcamento_abaixo_de_tudo_nao_passa_preco_e_indica_recomendar() -> None:
+    """#109: com orcamento na ficha, a busca do preco filtra antes do LLM."""
+    amb = await _amb()
+    estado = _com_orcamento("5000", _pedidos(2))
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, estado
+    )
+    assert r.conteudo["acima_do_orcamento"] is True
+    assert "6.200" not in json.dumps(r.conteudo, ensure_ascii=False)
+    assert "recomendar_aparelho" in r.conteudo["instrucao"]
+
+
+async def test_orcamento_deixa_so_o_que_cabe_na_faixa() -> None:
+    amb = await _amb()
+    estado = _com_orcamento("6300", _pedidos(2))
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, estado
+    )
+    texto = json.dumps(r.conteudo, ensure_ascii=False)
+    assert "acima_do_orcamento" not in r.conteudo
+    # so o seminovo Azul de R$ 6.200 cabe: o produto fica definido e sai o preco exato
+    assert "6.200" in r.conteudo["texto_pronto"]
+    assert "a partir de" not in r.conteudo["texto_pronto"].lower()
+    assert "6.400" not in texto and "7.800" not in texto

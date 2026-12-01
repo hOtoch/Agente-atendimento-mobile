@@ -168,6 +168,26 @@ async def _consultar_preco(
             "consultar_estoque e ofereça ao cliente o que existe, sem citar valores."
         )
 
+    orcamento = estado.ficha.orcamento_max
+    if orcamento is not None:
+        # #109: com orcamento na ficha, so o que cabe no valor a vista chega ao modelo
+        from .estoque import dentro_do_orcamento  # estoque importa deste modulo
+
+        itens = await dentro_do_orcamento(ctx, itens, orcamento)
+        if not itens:
+            return _Saida(
+                {
+                    "status": "acima_do_orcamento",
+                    "acima_do_orcamento": True,
+                    "instrucao": (
+                        "Nada desse modelo cabe no orçamento que o cliente informou. Não cite "
+                        "valores: diga isso com honestidade e chame recomendar_aparelho para "
+                        "sugerir uma opção dentro do orçamento."
+                    ),
+                },
+                estado,
+            )
+
     confirmado = _produto_confirmado(estado, modelo, itens)
     faltas = [] if confirmado is not None else _faltas(itens)
     definido = not faltas
