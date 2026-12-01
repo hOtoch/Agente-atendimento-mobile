@@ -61,6 +61,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
+| `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -402,6 +403,12 @@ Favorecido é obrigatório (aparado) e tem no máximo 100 caracteres. Tipo desco
 Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone`; `system_unit_id > 0`; `intervalo_min` entre **5 e 1440** (padrão 15). `filtro_loja` vazio ou só espaços vira `None`; o texto é aparado.
 
 `sincronizacao_vencida(conexao, agora, tolerancia_s=60)`: verdadeiro se nunca sincronizou, ou se passou `intervalo_min - tolerancia`. A tolerância existe porque o cron roda de 5 em 5 minutos e a rodada anterior leva segundos: com intervalo 15, 14 min já está vencida, 10 min não; 14min50s também vence (o próximo tick não pode ser pulado). Detalhes da integração: [estoque-erp.md](estoque-erp.md) e [../mercadophone.md](../mercadophone.md).
+
+### 13. Perguntas do cliente e FAQ (`intencoes.py`)
+
+**Visão leiga:** antes de o modelo responder, o código lê a mensagem do cliente e anota o que ele quer saber (horário de um dia, endereço, garantia, entrega, brinde, desconto, preço, troca). As quatro primeiras (`FAQ`) o código responde sozinho com os dados da loja, então o modelo não inventa.
+
+`extrair_perguntas(texto) -> list[Pergunta]` devolve as perguntas na ordem em que aparecem, sem repetição (`Pergunta(tipo, dia, trecho)`; `TipoPergunta`: `horario_dia`, `endereco`, `garantia`, `entrega`, `brinde`, `desconto`, `preco`, `troca`, `outra`). Só conta frase com jeito de pergunta (`?` ou palavra de pergunta, `_RE_CUE`): "não tenho troca, compro hoje" não é pergunta. **Exceção** (`_RE_VIR_BUSCAR`, `backend/app/domain/intencoes.py:108`): o plano de vir à loja num dia ("quero buscar no domingo", "vou retirar amanhã", "passo na loja sábado") vira `HORARIO_DIA` daquele dia **mesmo sem `?`**, porque se a loja não abre nesse dia o cliente precisa saber. Quem consome é `application/agente/turno/perguntas.py`.
 
 ## Fluxos principais (com diagramas)
 
