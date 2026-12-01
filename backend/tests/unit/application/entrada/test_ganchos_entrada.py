@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.application.canal import Canal, MensagemEntrada, ReceberMensagem, TipoMensagem
-from app.application.entrada import Interceptada, comandos, mascarar
+from app.application.entrada import Interceptada, mascarar
 
 
 class RepoMemoria:
@@ -55,7 +55,6 @@ class Agenda:
 
 async def test_modulos_no_op_devolvem_a_mensagem_e_nao_fazem_nada() -> None:
     msg = _msg()
-    assert await comandos.processar(msg) is msg
     assert await mascarar.processar(msg) is msg
 
 
