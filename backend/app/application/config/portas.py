@@ -27,6 +27,8 @@ class RepositorioLojas(Protocol):
 
     async def existe(self, loja_id: UUID) -> bool: ...
 
+    async def obter_nome(self, loja_id: UUID) -> str | None: ...
+
 
 class RepositorioConfigLoja(Protocol):
     """Leitura/gravacao dos blocos de configuracao. `obter_*` reflete a ultima gravacao."""

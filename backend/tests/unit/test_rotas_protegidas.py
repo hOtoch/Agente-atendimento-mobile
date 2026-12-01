@@ -18,7 +18,7 @@ pytestmark = pytest.mark.autenticacao_real
 
 METODOS = ("get", "post", "put", "patch", "delete")
 # Rotas com `{loja_id}` no caminho que continuam publicas (cliente final no webchat).
-PUBLICAS_COM_LOJA = ("/webchat/{loja_id}/",)
+PUBLICAS_COM_LOJA = ("/webchat/{loja_id}/", "/webchat/{loja_id}")
 ID = "00000000-0000-0000-0000-000000000001"
 
 
