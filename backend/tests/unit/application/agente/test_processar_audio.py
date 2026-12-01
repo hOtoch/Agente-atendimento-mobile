@@ -135,7 +135,7 @@ CARTAO = "4111 1111 1111 1111"
 
 
 async def test_cartao_ditado_no_audio_nao_fica_com_os_digitos() -> None:
-    """Achado da #99: o mascaramento da entrada so cobre texto; o audio transcrito tambem mascara."""
+    """Achado da #99: a mascara da entrada so cobre texto; o audio transcrito tambem mascara."""
     stt = STTFake(f"meu cartao e {CARTAO} cvv 123")
     c = await _cenario(stt)
     c.conversas.adicionar_entrada(c.conversa_id, None, tipo="audio", midia_url=URL)

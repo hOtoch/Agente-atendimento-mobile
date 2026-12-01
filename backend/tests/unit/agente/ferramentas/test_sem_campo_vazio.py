@@ -10,8 +10,6 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
 
-import pytest
-
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.texto_resposta import tem_campo_vazio_no_texto
 from app.application.config.entradas import EntradaPagamento
