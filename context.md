@@ -239,6 +239,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M14 | API oficial da Meta e Instagram | `milestone/m14-meta-oficial` | 2026-12-11 | 🟡 planejado (issues #112–#114, sem spec ainda) |
 | M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
+| M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | — | 🟡 planejado (spec `docs/specs/003-onboarding-guiado/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -259,6 +260,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M11 | #83 autenticação (usuários, senha, sessão) | #84 rotas exigem a sessão da loja, #85 limite de tentativas, #86 script de loja + seed, #87 login no painel | #88 docs, deploy VPS e teste de isolamento | |
 | M13 | #129 ferramentas em pacote, #130 ganchos do turno/entrada + estado, #131 migration + config, #104 roteiro de regressão | #98 nunca sem resposta, #99 guarda de entrada, #100 registro e perfil, #105 preço em 2 mensagens, #101 catálogo, #102 checagem da saída, #107 perguntas paralelas, #103 /reset e /ia, #108 rastro, #128 recontato | #106 "tanto faz", #95 retirada ou motoboy, #127 foto | #109 orçamento e recomendação, #132 inbox (ficha nova e rastro) — **onda 5:** #110 prompt com o método de vendas; **onda 6:** #111 roteiro real 14/14 |
 | M15 | #133 tokens e fontes, #134 logo e favicon, #135 rota do nome da loja | #136 shell e tema, #137 login, chat público e títulos, #138 assinatura da IA | #139 vitrine e DESIGN.md | |
+| M16 | #144 domínio e casos de uso, #145 componentes do design system | #146 persistência, #147 trava da IA + sessões do simulador | #148 API e composição, #149 comando liberar_loja | #150 onboarding em abas, #151 abertura automática e aviso, #152 passos em cartões |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
