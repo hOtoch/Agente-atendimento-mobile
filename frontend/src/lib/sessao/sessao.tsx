@@ -29,6 +29,8 @@ export type Sessao = {
   situacaoAgente: Identidade["situacao_agente"]
   /** Atualiza a identidade em memória (login, troca de senha). */
   definirIdentidade: (identidade: Identidade) => void
+  /** Busca `/auth/eu` de novo (ex.: depois de enviar o onboarding); em falha mantém a identidade atual. */
+  recarregarIdentidade: () => Promise<void>
   /** Encerra a sessão no servidor e volta ao login. */
   sair: () => Promise<void>
 }
@@ -130,6 +132,15 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     setEstado("ok")
   }, [])
 
+  const recarregarIdentidade = useCallback(async () => {
+    try {
+      const { data } = await cliente.GET("/auth/eu")
+      if (data) setIdentidade(data)
+    } catch {
+      // mantém a identidade atual; o próximo carregamento tenta de novo
+    }
+  }, [cliente])
+
   const sair = useCallback(async () => {
     try {
       await cliente.POST("/auth/logout")
@@ -151,16 +162,17 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
             senhaProvisoria: identidade.senha_provisoria,
             situacaoAgente: identidade.situacao_agente,
             definirIdentidade,
+            recarregarIdentidade,
             sair,
           }
         : null,
-    [identidade, definirIdentidade, sair],
+    [identidade, definirIdentidade, recarregarIdentidade, sair],
   )
 
   if (publica) {
     // Rotas públicas não leem a sessão, mas o login precisa gravar a identidade ao entrar.
     return (
-      <SessaoContext.Provider value={valor ?? semIdentidade(definirIdentidade, sair)}>
+      <SessaoContext.Provider value={valor ?? semIdentidade(definirIdentidade, recarregarIdentidade, sair)}>
         {children}
       </SessaoContext.Provider>
     )
@@ -182,7 +194,11 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
   return <SessaoContext.Provider value={valor}>{children}</SessaoContext.Provider>
 }
 
-function semIdentidade(definirIdentidade: Sessao["definirIdentidade"], sair: Sessao["sair"]): Sessao {
+function semIdentidade(
+  definirIdentidade: Sessao["definirIdentidade"],
+  recarregarIdentidade: Sessao["recarregarIdentidade"],
+  sair: Sessao["sair"],
+): Sessao {
   return {
     lojaId: "",
     lojaNome: "",
@@ -190,6 +206,7 @@ function semIdentidade(definirIdentidade: Sessao["definirIdentidade"], sair: Ses
     senhaProvisoria: false,
     situacaoAgente: "liberado",
     definirIdentidade,
+    recarregarIdentidade,
     sair,
   }
 }

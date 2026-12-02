@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { criarCliente } from "@/lib/api"
 
-import { assinarSessao, criarServicoWebchat, type MensagemWebchat } from "./api"
+import { assinarSessao, criarServicoSimulador, criarServicoWebchat, type MensagemWebchat } from "./api"
 
 const LOJA = "11111111-1111-1111-1111-111111111111"
 const BASE = "http://api.local"
@@ -155,5 +155,45 @@ describe("assinarSessao", () => {
     expect(onMensagem).not.toHaveBeenCalled()
     cancelar()
     expect(es.closed).toBe(true)
+  })
+})
+
+describe("serviço do simulador", () => {
+  it("simulador: cria a sessão pela rota autenticada da loja e devolve o id", async () => {
+    const autenticado = fetchFalso({
+      [`POST /lojas/${LOJA}/simulador/sessoes`]: { status: 201, corpo: { sessao: "sim-1" } },
+    })
+    const publico = fetchFalso({})
+    const servico = criarServicoSimulador(criarCliente(BASE, autenticado.impl), criarCliente(BASE, publico.impl))
+
+    expect(await servico.criarSessao(LOJA)).toBe("sim-1")
+    expect(autenticado.chamadas).toHaveLength(1)
+    expect(publico.chamadas).toHaveLength(0)
+  })
+
+  it("simulador: erro ao abrir a sessão vira exceção com a mensagem da API", async () => {
+    const autenticado = fetchFalso({
+      [`POST /lojas/${LOJA}/simulador/sessoes`]: {
+        status: 500,
+        corpo: { erros: [{ caminho: "sessao", mensagem: "Falhou." }] },
+      },
+    })
+    const servico = criarServicoSimulador(criarCliente(BASE, autenticado.impl), criarCliente(BASE, async () => new Response()))
+    await expect(servico.criarSessao(LOJA)).rejects.toThrow("Falhou.")
+  })
+
+  it("simulador: o envio de mensagens continua pela rota pública do webchat", async () => {
+    const publico = fetchFalso({
+      [`POST /webchat/${LOJA}/sessoes/s1/mensagens`]: { status: 202, corpo: { conversa_id: "c", nova: true } },
+    })
+    const servico = criarServicoSimulador(criarCliente(BASE, async () => new Response()), criarCliente(BASE, publico.impl))
+    await servico.enviarTexto(LOJA, "s1", "id1", "oi")
+    expect(publico.chamadas[0].corpo).toEqual({ id_cliente: "id1", tipo: "texto", texto: "oi" })
+  })
+
+  it("chat público: criarSessao continua na rota pública", async () => {
+    const f = fetchFalso({ [`POST /webchat/${LOJA}/sessoes`]: { status: 201, corpo: { sessao: "pub-1" } } })
+    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    expect(await servico.criarSessao(LOJA)).toBe("pub-1")
   })
 })

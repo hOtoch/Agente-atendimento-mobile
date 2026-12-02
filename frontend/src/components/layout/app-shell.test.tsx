@@ -9,11 +9,17 @@ import { NAV_ITEMS } from "./nav-items"
 
 const CHAVE_BARRA = "equaitor:barra-recolhida"
 
-const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo" }))
+const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo", situacao: "liberado" }))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
-  useSessao: () => ({ lojaNome: rota.loja, email: "dono@loja.com", sair: rota.sair }),
+  useSessao: () => ({
+    lojaId: "loja-1",
+    lojaNome: rota.loja,
+    email: "dono@loja.com",
+    situacaoAgente: rota.situacao,
+    sair: rota.sair,
+  }),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -23,6 +29,7 @@ vi.mock("next/navigation", () => ({
 beforeEach(() => {
   rota.atual = "/conversas"
   rota.loja = "Loja Demo"
+  rota.situacao = "liberado"
   rota.sair.mockReset()
   localStorage.clear()
 })
@@ -35,6 +42,17 @@ afterEach(() => {
 })
 
 describe("AppShell", () => {
+  it("mostra o aviso da situação do agente no topo das telas do painel", () => {
+    rota.situacao = "suspenso"
+    render(<AppShell>x</AppShell>)
+    expect(screen.getByText("O atendimento da IA está pausado. Fale com a equipe EquAItor")).toBeInTheDocument()
+  })
+
+  it("não mostra aviso com o agente liberado", () => {
+    render(<AppShell>x</AppShell>)
+    expect(screen.queryByText(/atendimento da IA está pausado|Aguardando liberação/)).toBeNull()
+  })
+
   it("renderiza a navegação com todas as seções do painel", () => {
     render(
       <AppShell>

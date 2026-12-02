@@ -53,7 +53,7 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
           senha_provisoria: false,
           situacao_agente: sessao.situacaoAgente,
         })
-        router.replace("/kanban")
+        router.replace(sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
         return
       }
       const motivo = (error as { motivo?: string } | undefined)?.motivo

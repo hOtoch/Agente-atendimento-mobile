@@ -243,6 +243,17 @@ describe("ChatWeb", () => {
     expect(f.servico.assinar).toHaveBeenCalledWith(LOJA, "sessao-guardada", expect.any(Function), expect.anything())
   })
 
+  it("no simulador do painel, não reaproveita a sessão guardada pelo chat público da mesma loja", async () => {
+    window.sessionStorage.setItem(`simulador:sessao:${LOJA}`, "sessao-publica")
+    const f = servicoFalso()
+    render(<ChatWeb lojaId={LOJA} servico={f.servico} titulo="Cliente (simulador)" />)
+    await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
+
+    expect(f.servico.criarSessao).toHaveBeenCalledWith(LOJA)
+    expect(f.servico.assinar).toHaveBeenCalledWith(LOJA, "sessao-1", expect.any(Function), expect.anything())
+    expect(window.sessionStorage.getItem(`simulador:sessao:${LOJA}`)).toBe("sessao-publica")
+  })
+
   it("funciona mesmo se o sessionStorage lançar erro", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("bloqueado")
