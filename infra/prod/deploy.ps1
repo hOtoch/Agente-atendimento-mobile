@@ -46,7 +46,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 $SshOpts = @('-i', $Chave, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20')
 
 function Write-Passo([string]$Texto) { Write-Host "`n== $Texto" -ForegroundColor Cyan }
@@ -211,6 +210,8 @@ New-Item -ItemType Directory -Path $Tmp | Out-Null
 $PacoteApp = Join-Path $Tmp 'app.tar.gz'
 $PacoteNext = Join-Path $Tmp 'next.tar.gz'
 Invoke-Nativo git @('-C', $Raiz, 'archive', '--format=tar.gz', '-o', $PacoteApp, $Sha)
+# tar.exe do Windows (montado aqui, depois do modo seco, que tambem roda no pwsh do Linux no CI)
+$Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 Invoke-Nativo $Tar @('-czf', $PacoteNext, '-C', $Front, '--exclude', '.next/cache', '--exclude', '.next/dev', '.next')
 Get-ChildItem $Tmp | ForEach-Object { Write-Host ("{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
 

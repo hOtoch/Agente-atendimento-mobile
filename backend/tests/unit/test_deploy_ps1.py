@@ -49,6 +49,14 @@ def test_sem_regressao_fica_registrado_no_log_do_deploy() -> None:
     assert 'Write-LogDeploy "ATENCAO: -SemRegressao' in texto
 
 
+def test_nada_so_do_windows_e_avaliado_antes_do_modo_seco() -> None:
+    """O CI roda o modo seco no `pwsh` do Linux, onde `$env:SystemRoot` nao existe: o caminho do
+    `tar.exe` do Windows so pode ser montado depois do `exit 0` do modo seco."""
+    texto = _texto()
+    antes_do_modo_seco = texto[: texto.index("if ($ModoSeco) {")]
+    assert "$env:SystemRoot" not in antes_do_modo_seco
+
+
 def _rodar_seco(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
     assert POWERSHELL is not None
     copia = tmp_path / "infra" / "prod" / "deploy.ps1"
