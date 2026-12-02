@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Campo } from "@/components/ui/campo"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
+import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { Input } from "@/components/ui/input"
-import { SeletorCampo } from "@/components/ui/seletor-campo"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 
@@ -44,14 +43,26 @@ const PADRAO: Form = {
 const AJUDA_ESCADA =
   "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo."
 
-const SIM_NAO = [
-  { value: "sim", label: "Sim" },
-  { value: "nao", label: "Não" },
+const SIM_NAO: OpcaoGrupo[] = [
+  { valor: "sim", rotulo: "Sim" },
+  { valor: "nao", rotulo: "Não" },
 ]
-const TIPOS_PIX = [
-  { value: "nenhum", label: "Sem desconto" },
-  { value: "percentual", label: "Percentual (%)" },
-  { value: "valor", label: "Valor (R$)" },
+
+const OUTRO = "outro"
+const PARCELAS_PRONTAS = ["10", "12", "18"]
+const OPCOES_PARCELAS: OpcaoGrupo[] = [
+  ...PARCELAS_PRONTAS.map((n) => ({ valor: n, rotulo: `${n}x` })),
+  {
+    valor: OUTRO,
+    rotulo: "Outro",
+    campoTexto: { rotulo: "Número de parcelas (1 a 21)", placeholder: "Ex.: 6" },
+  },
+]
+
+const OPCOES_PIX: OpcaoGrupo[] = [
+  { valor: "nenhum", rotulo: "Sem desconto" },
+  { valor: "percentual", rotulo: "Percentual (%)", campoTexto: { rotulo: "Desconto Pix (%)", placeholder: "Ex.: 5" } },
+  { valor: "valor", rotulo: "Valor (R$)", campoTexto: { rotulo: "Desconto Pix (R$)", placeholder: "Ex.: 50" } },
 ]
 
 function numeroTexto(valor: string | number | null | undefined): string {
@@ -121,6 +132,8 @@ export function PassoPreco({
   const [falha, setFalha] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [versao, setVersao] = useState(0)
+  // "Outro" escolhido nas parcelas: sem isso a opção desmarcaria ao apagar o número.
+  const [parcelasOutro, setParcelasOutro] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -132,7 +145,9 @@ export function PassoPreco({
           setFalha("Não foi possível carregar as regras de preço.")
           return
         }
-        setForm(data ? paraForm(data) : PADRAO)
+        const carregado = data ? paraForm(data) : PADRAO
+        setForm(carregado)
+        setParcelasOutro(!PARCELAS_PRONTAS.includes(carregado.max_parcelas))
         setErros({})
       })
       .catch(() => ativo && setFalha("Não foi possível carregar as regras de preço."))
@@ -177,117 +192,141 @@ export function PassoPreco({
     }
   }
 
-  const texto = (campo: keyof Form, rotulo: string, extra?: { dica?: string; inteiro?: boolean }) =>
+  const cartaoTexto = (
+    campo: keyof Form,
+    titulo: string,
+    extra?: { dica?: string; inteiro?: boolean },
+  ) =>
     form ? (
-      <Campo label={rotulo} dica={extra?.dica} erro={erros[campo]}>
+      <CartaoPergunta titulo={titulo} dica={extra?.dica} erro={erros[campo]}>
         {(p) => (
           <Input
             {...p}
             inputMode={extra?.inteiro ? "numeric" : "decimal"}
-            className="text-right font-mono"
+            className="font-mono sm:max-w-48"
             value={form[campo]}
             onChange={(e) => alterar(campo, e.target.value as never)}
           />
         )}
-      </Campo>
+      </CartaoPergunta>
     ) : null
 
-  const seletor = (
+  const cartaoSimNao = (
     campo: "repassa_taxa" | "aceita_entrada_mais_cartao" | "oportunidade_ativa",
-    rotulo: string,
+    titulo: string,
     dica?: string,
   ) =>
     form ? (
-      <Campo label={rotulo} dica={dica} erro={erros[campo]}>
+      <CartaoPergunta titulo={titulo} dica={dica} erro={erros[campo]}>
         {(p) => (
-          <SeletorCampo
-            controle={p}
+          <GrupoOpcoes
+            {...p}
+            modo="unica"
+            opcoes={SIM_NAO}
             valor={form[campo]}
-            itens={SIM_NAO}
-            aoMudar={(v) => alterar(campo, v as "sim" | "nao")}
+            onChange={(v) => alterar(campo, v as "sim" | "nao")}
           />
         )}
-      </Campo>
+      </CartaoPergunta>
     ) : null
 
+  const valorPix = form?.desconto_pix_tipo === "nenhum" ? "" : (form?.desconto_pix_valor ?? "")
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Regras de preço</CardTitle>
-        <CardDescription>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-lg font-semibold">Regras de preço</h2>
+        <p className="text-sm text-muted-foreground">
           Parcelamento, desconto à vista e limite de desconto que o atendimento pode oferecer.
           Quem decide é o sistema, não a IA.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <ImportarPlanilha
-          tipo="taxas"
-          lojaId={lojaId}
-          cliente={cliente}
-          aoAplicar={() => {
-            setVersao((v) => v + 1)
-            aoSalvar()
-          }}
-        />
-        {falha ? (
-          <p role="alert" className="text-sm text-danger">
-            {falha}
-          </p>
-        ) : form === null ? (
-          <div aria-busy="true" className="flex flex-col gap-2">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
+        </p>
+      </div>
+      <ImportarPlanilha
+        tipo="taxas"
+        lojaId={lojaId}
+        cliente={cliente}
+        aoAplicar={() => {
+          setVersao((v) => v + 1)
+          aoSalvar()
+        }}
+      />
+      {falha ? (
+        <p role="alert" className="text-sm text-danger">
+          {falha}
+        </p>
+      ) : form === null ? (
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : (
+        <>
+          <CartaoPergunta
+            titulo="Máximo de parcelas no cartão"
+            erro={erros.max_parcelas}
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_PARCELAS}
+                valor={parcelasOutro ? OUTRO : form.max_parcelas}
+                onChange={(v) => {
+                  setParcelasOutro(v === OUTRO)
+                  if (v === OUTRO) {
+                    if (PARCELAS_PRONTAS.includes(form.max_parcelas)) alterar("max_parcelas", "")
+                  } else {
+                    alterar("max_parcelas", v)
+                  }
+                }}
+                textos={{ [OUTRO]: form.max_parcelas }}
+                onTextoChange={(_, texto) => alterar("max_parcelas", texto)}
+              />
+            )}
+          </CartaoPergunta>
+          {cartaoSimNao("repassa_taxa", "Repassa a taxa da maquininha ao cliente?")}
+          {cartaoSimNao("aceita_entrada_mais_cartao", "Aceita entrada + cartão?")}
+          <CartaoPergunta
+            titulo="Desconto no Pix/dinheiro"
+            erro={erros.desconto_pix_tipo ?? erros.desconto_pix_valor}
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_PIX}
+                valor={form.desconto_pix_tipo}
+                onChange={(v) => alterar("desconto_pix_tipo", v as Form["desconto_pix_tipo"])}
+                textos={{ percentual: valorPix, valor: valorPix }}
+                onTextoChange={(_, texto) => alterar("desconto_pix_valor", texto)}
+              />
+            )}
+          </CartaoPergunta>
+          {cartaoTexto("desconto_degrau", "Desconto por pedido (degrau)")}
+          {cartaoTexto("desconto_teto", "Desconto máximo (teto)", { dica: AJUDA_ESCADA })}
+          {cartaoSimNao("oportunidade_ativa", "Oportunidade única ativa?")}
+          {form.oportunidade_ativa === "sim"
+            ? cartaoTexto("oportunidade_dias_minimos", "Oportunidade: dias mínimos até a compra", {
+                inteiro: true,
+              })
+            : null}
+          {form.oportunidade_ativa === "sim"
+            ? cartaoTexto("oportunidade_valor", "Oportunidade: valor (R$)")
+            : null}
+          {gerais.length > 0 ? (
+            <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+              {gerais.map((g, i) => (
+                <p key={i}>{g}</p>
+              ))}
+            </div>
+          ) : null}
+          <div>
+            <Button onClick={() => void salvar()} disabled={salvando}>
+              {salvando ? "Salvando…" : "Salvar"}
+            </Button>
           </div>
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {texto("max_parcelas", "Máximo de parcelas no cartão", { inteiro: true })}
-              {seletor("repassa_taxa", "Repassa a taxa da maquininha ao cliente?")}
-              {seletor("aceita_entrada_mais_cartao", "Aceita entrada + cartão?")}
-              <Campo label="Desconto Pix/dinheiro" erro={erros.desconto_pix_tipo}>
-                {(p) => (
-                  <SeletorCampo
-                    controle={p}
-                    valor={form.desconto_pix_tipo}
-                    itens={TIPOS_PIX}
-                    aoMudar={(v) => alterar("desconto_pix_tipo", v as Form["desconto_pix_tipo"])}
-                  />
-                )}
-              </Campo>
-              {form.desconto_pix_tipo !== "nenhum"
-                ? texto(
-                    "desconto_pix_valor",
-                    form.desconto_pix_tipo === "percentual" ? "Desconto Pix (%)" : "Desconto Pix (R$)",
-                  )
-                : null}
-              {texto("desconto_degrau", "Desconto por pedido (degrau)")}
-              {texto("desconto_teto", "Desconto máximo (teto)")}
-              <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-3">{AJUDA_ESCADA}</p>
-              {seletor("oportunidade_ativa", "Oportunidade única ativa?")}
-              {form.oportunidade_ativa === "sim"
-                ? texto("oportunidade_dias_minimos", "Oportunidade: dias mínimos até a compra", {
-                    inteiro: true,
-                  })
-                : null}
-              {form.oportunidade_ativa === "sim"
-                ? texto("oportunidade_valor", "Oportunidade: valor (R$)")
-                : null}
-            </div>
-            {gerais.length > 0 ? (
-              <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
-                {gerais.map((g, i) => (
-                  <p key={i}>{g}</p>
-                ))}
-              </div>
-            ) : null}
-            <div>
-              <Button onClick={() => void salvar()} disabled={salvando}>
-                {salvando ? "Salvando…" : "Salvar"}
-              </Button>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+    </div>
   )
 }

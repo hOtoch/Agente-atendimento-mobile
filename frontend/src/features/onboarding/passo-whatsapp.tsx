@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { EstadoConexao } from "@/lib/api"
 
@@ -139,17 +139,15 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
   const rotulo = estado ? ROTULO[estado] : null
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Conectar WhatsApp</CardTitle>
-        <CardDescription>Leia o QR Code com o celular da loja.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-lg font-semibold">Conectar WhatsApp</h2>
+        <p className="text-sm text-muted-foreground">Leia o QR Code com o celular da loja.</p>
+      </div>
+      <CartaoPergunta titulo="Situação da conexão">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Situação da conexão:</span>
           {rotulo ? <Badge variant={rotulo.variante}>{rotulo.texto}</Badge> : !indisponivel && <Skeleton className="h-5 w-24" />}
         </div>
-
         {indisponivel && (
           <div role="alert" className="flex flex-col items-start gap-2 text-sm text-danger">
             <p>Evolution indisponível. Verifique se o serviço do WhatsApp está no ar e tente de novo.</p>
@@ -158,7 +156,9 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
             </Button>
           </div>
         )}
+      </CartaoPergunta>
 
+      <CartaoPergunta titulo="Conectar o WhatsApp da loja">
         {estado === "conectado" ? (
           <p className="text-sm">O WhatsApp da loja está conectado. As conversas já chegam ao atendimento.</p>
         ) : (
@@ -187,7 +187,7 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </CartaoPergunta>
+    </div>
   )
 }

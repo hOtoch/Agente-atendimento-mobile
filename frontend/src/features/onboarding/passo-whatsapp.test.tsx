@@ -59,6 +59,13 @@ function preparar(rotas: Record<string, Rota>) {
 }
 
 describe("PassoWhatsapp", () => {
+  it("a situação e a conexão ficam em cartões", async () => {
+    preparar({ [`GET ${STATUS}`]: status("desconectado") })
+    await avancar(0)
+    expect(screen.getByRole("group", { name: "Situação da conexão" })).toBeInTheDocument()
+    expect(screen.getByRole("group", { name: "Conectar o WhatsApp da loja" })).toBeInTheDocument()
+  })
+
   it("mostra o estado atual ao abrir e oferece o botão Conectar", async () => {
     preparar({ [`GET ${STATUS}`]: status("desconectado") })
     await avancar(0)

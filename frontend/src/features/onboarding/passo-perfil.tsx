@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Campo } from "@/components/ui/campo"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
+import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { DataGrid, type DataGridRow } from "@/components/ui/data-grid"
+import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
@@ -56,6 +55,37 @@ function textosOpcionais(perfil: Perfil): Partial<Perfil> {
   return saida
 }
 
+const OUTRO = "outro"
+
+/** Texto gravado em `tom_de_voz` quando a loja escolhe a opção pronta (o prompt lê esse texto). */
+const TONS_PRONTOS = [
+  { valor: "amigavel", rotulo: "Amigável", texto: "Amigável e acolhedor" },
+  { valor: "profissional", rotulo: "Profissional", texto: "Profissional e objetivo" },
+  { valor: "descontraido", rotulo: "Descontraído", texto: "Descontraído e informal" },
+]
+
+const OPCOES_TOM: OpcaoGrupo[] = [
+  ...TONS_PRONTOS.map(({ valor, rotulo }) => ({ valor, rotulo })),
+  {
+    valor: OUTRO,
+    rotulo: "Outro",
+    campoTexto: { rotulo: "Descreva o tom de voz", placeholder: "Ex.: simpático e direto, sem gírias" },
+  },
+]
+
+const OPCOES_SIM_NAO: OpcaoGrupo[] = [
+  { valor: "sim", rotulo: "Sim" },
+  { valor: "nao", rotulo: "Não" },
+]
+
+/** Opção que representa o texto salvo: a pronta de mesmo texto, "outro" se houver outro texto, nada se vazio. */
+function opcaoDoTom(texto: string, outroEscolhido: boolean): string | null {
+  if (outroEscolhido) return OUTRO
+  const pronta = TONS_PRONTOS.find((t) => t.texto === texto.trim())
+  if (pronta) return pronta.valor
+  return texto.trim() === "" ? null : OUTRO
+}
+
 const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]
 
 function horariosParaLinhas(horarios: Record<string, string>): DataGridRow[] {
@@ -91,6 +121,8 @@ export function PassoPerfil({
   const [gerais, setGerais] = useState<string[]>([])
   const [falha, setFalha] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
+  // "Outro" escolhido sem texto ainda: sem isso a opção desmarcaria ao limpar o campo.
+  const [tomOutro, setTomOutro] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -120,6 +152,16 @@ export function PassoPerfil({
     })
   }
 
+  function escolherTom(valor: string) {
+    const pronta = TONS_PRONTOS.find((t) => t.valor === valor)
+    setTomOutro(!pronta)
+    if (pronta) {
+      alterar("tom_de_voz", pronta.texto)
+    } else if (TONS_PRONTOS.some((t) => t.texto === perfil?.tom_de_voz)) {
+      alterar("tom_de_voz", "") // "Outro" começa vazio quando havia uma opção pronta
+    }
+  }
+
   async function salvar() {
     if (!perfil) return
     setSalvando(true)
@@ -147,145 +189,157 @@ export function PassoPerfil({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Dados da loja e tom de voz</CardTitle>
-        <CardDescription>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-lg font-semibold">Dados da loja e tom de voz</h2>
+        <p className="text-sm text-muted-foreground">
           Como a loja aparece para o cliente e como o atendimento deve soar.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {falha ? (
-          <p role="alert" className="text-sm text-danger">
-            {falha}
-          </p>
-        ) : perfil === null ? (
-          <div aria-busy="true" className="flex flex-col gap-2">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-          </div>
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo label="Nome da loja" erro={erros.nome_exibicao}>
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={perfil.nome_exibicao}
-                    onChange={(e) => alterar("nome_exibicao", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="WhatsApp de contato"
-                dica="Com DDD, de 10 a 15 dígitos."
-                erro={erros.whatsapp_contato}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    inputMode="tel"
-                    value={perfil.whatsapp_contato}
-                    onChange={(e) => alterar("whatsapp_contato", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo label="Endereço" erro={erros.endereco} className="sm:col-span-2">
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={perfil.endereco}
-                    onChange={(e) => alterar("endereco", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Tom de voz"
-                dica="Ex.: simpático e direto, sem gírias."
-                erro={erros.tom_de_voz}
-                className="sm:col-span-2"
-              >
-                {(p) => (
-                  <Textarea
-                    {...p}
-                    value={perfil.tom_de_voz}
-                    onChange={(e) => alterar("tom_de_voz", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <div className="sm:col-span-2">
-                <Checkbox
-                  rotulo="Responder em áudio quando o cliente mandar áudio"
-                  descricao="A resposta em texto sempre vai junto, com preços e valores."
-                  checked={perfil.responder_em_audio}
-                  onCheckedChange={(marcado) => alterar("responder_em_audio", marcado)}
-                />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo
-                label="Garantia"
-                dica="Ex.: 90 dias no seminovo, 1 ano no novo. O atendimento repete o que estiver aqui."
-                erro={erros.garantia}
-                className="sm:col-span-2"
-              >
-                {(p) => (
-                  <Textarea
-                    {...p}
-                    value={perfil.garantia ?? ""}
-                    onChange={(e) => alterar("garantia", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <div className="sm:col-span-2">
-                <Checkbox
-                  rotulo="Fazemos entrega por motoboy"
-                  descricao="Desligado: o atendimento diz que a retirada é na loja."
-                  checked={perfil.entrega_motoboy}
-                  onCheckedChange={(marcado) => alterar("entrega_motoboy", marcado)}
-                />
-              </div>
-              <Campo
-                label="Observação da entrega"
-                dica="Ex.: só na cidade, taxa a combinar."
-                erro={erros.entrega_observacao}
-                className="sm:col-span-2"
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={perfil.entrega_observacao ?? ""}
-                    onChange={(e) => alterar("entrega_observacao", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Nome do atendente"
-                dica="Ex.: Lucas. Vazio: o atendimento se apresenta só como da equipe da loja."
-                erro={erros.nome_atendente}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={perfil.nome_atendente ?? ""}
-                    onChange={(e) => alterar("nome_atendente", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Papel do atendente"
-                dica="Ex.: especialista em iPhone."
-                erro={erros.papel_atendente}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={perfil.papel_atendente ?? ""}
-                    onChange={(e) => alterar("papel_atendente", e.target.value)}
-                  />
-                )}
-              </Campo>
-            </div>
+        </p>
+      </div>
+      {falha ? (
+        <p role="alert" className="text-sm text-danger">
+          {falha}
+        </p>
+      ) : perfil === null ? (
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : (
+        <>
+          <CartaoPergunta titulo="Nome da loja" erro={erros.nome_exibicao}>
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.nome_exibicao}
+                onChange={(e) => alterar("nome_exibicao", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="WhatsApp de contato"
+            dica="Com DDD, de 10 a 15 dígitos."
+            erro={erros.whatsapp_contato}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                inputMode="tel"
+                value={perfil.whatsapp_contato}
+                onChange={(e) => alterar("whatsapp_contato", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta titulo="Endereço" erro={erros.endereco}>
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.endereco}
+                onChange={(e) => alterar("endereco", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Tom de voz"
+            dica="Como o atendimento deve soar nas conversas."
+            erro={erros.tom_de_voz}
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_TOM}
+                valor={opcaoDoTom(perfil.tom_de_voz, tomOutro)}
+                onChange={escolherTom}
+                textos={{ [OUTRO]: perfil.tom_de_voz }}
+                onTextoChange={(_, texto) => {
+                  setTomOutro(true)
+                  alterar("tom_de_voz", texto)
+                }}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Responder em áudio quando o cliente mandar áudio?"
+            dica="A resposta em texto sempre vai junto, com preços e valores."
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_SIM_NAO}
+                valor={perfil.responder_em_audio ? "sim" : "nao"}
+                onChange={(v) => alterar("responder_em_audio", v === "sim")}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Garantia"
+            dica="Ex.: 90 dias no seminovo, 1 ano no novo. O atendimento repete o que estiver aqui."
+            erro={erros.garantia}
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                value={perfil.garantia ?? ""}
+                onChange={(e) => alterar("garantia", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Fazemos entrega por motoboy?"
+            dica="Não: o atendimento diz que a retirada é na loja."
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_SIM_NAO}
+                valor={perfil.entrega_motoboy ? "sim" : "nao"}
+                onChange={(v) => alterar("entrega_motoboy", v === "sim")}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Observação da entrega"
+            dica="Ex.: só na cidade, taxa a combinar."
+            erro={erros.entrega_observacao}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.entrega_observacao ?? ""}
+                onChange={(e) => alterar("entrega_observacao", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Nome do atendente"
+            dica="Ex.: Lucas. Vazio: o atendimento se apresenta só como da equipe da loja."
+            erro={erros.nome_atendente}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.nome_atendente ?? ""}
+                onChange={(e) => alterar("nome_atendente", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Papel do atendente"
+            dica="Ex.: especialista em iPhone."
+            erro={erros.papel_atendente}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.papel_atendente ?? ""}
+                onChange={(e) => alterar("papel_atendente", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta titulo="Horários de funcionamento">
             <DataGrid
               aria-label="Horários de funcionamento"
               columns={COLUNAS_HORARIOS}
@@ -297,21 +351,21 @@ export function PassoPerfil({
               onRemoveRow={(i) => setHorarios((atual) => atual.filter((_, j) => j !== i))}
               addRowLabel="Adicionar horário"
             />
-            {gerais.length > 0 ? (
-              <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
-                {gerais.map((g, i) => (
-                  <p key={i}>{g}</p>
-                ))}
-              </div>
-            ) : null}
-            <div>
-              <Button onClick={() => void salvar()} disabled={salvando}>
-                {salvando ? "Salvando…" : "Salvar"}
-              </Button>
+          </CartaoPergunta>
+          {gerais.length > 0 ? (
+            <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+              {gerais.map((g, i) => (
+                <p key={i}>{g}</p>
+              ))}
             </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          ) : null}
+          <div>
+            <Button onClick={() => void salvar()} disabled={salvando}>
+              {salvando ? "Salvando…" : "Salvar"}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
   )
 }

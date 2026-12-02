@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Campo } from "@/components/ui/campo"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
+import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
+import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { Input } from "@/components/ui/input"
 import { SeletorCampo } from "@/components/ui/seletor-campo"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -34,6 +33,22 @@ type Form = {
 }
 
 const SEM_CHAVE = "nenhuma"
+
+type Forma = "pix" | "debito" | "credito"
+
+const OPCOES_FORMAS: OpcaoGrupo[] = [
+  { valor: "pix", rotulo: "Pix" },
+  { valor: "debito", rotulo: "Débito" },
+  { valor: "credito", rotulo: "Cartão de crédito" },
+]
+
+function formasMarcadas(f: Form): Forma[] {
+  const marcadas: Forma[] = []
+  if (f.aceita_pix) marcadas.push("pix")
+  if (f.aceita_debito) marcadas.push("debito")
+  if (f.aceita_credito) marcadas.push("credito")
+  return marcadas
+}
 
 const TIPOS_CHAVE = [
   { value: SEM_CHAVE, label: "Não informada" },
@@ -157,110 +172,107 @@ export function PassoPagamento({
     form !== null && form.aceita_pix && form.chave_pix.trim() === "" && form.chave_pix_tipo === SEM_CHAVE
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Formas de pagamento</CardTitle>
-        <CardDescription>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-lg font-semibold">Formas de pagamento</h2>
+        <p className="text-sm text-muted-foreground">
           A IA só oferece as formas ligadas aqui e recusa as demais. A chave Pix fica guardada no
           sistema e só é passada ao cliente quando ele escolhe pagar no Pix.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {falha ? (
-          <p role="alert" className="text-sm text-danger">
-            {falha}
-          </p>
-        ) : form === null ? (
-          <div aria-busy="true" className="flex flex-col gap-2">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
+        </p>
+      </div>
+      {falha ? (
+        <p role="alert" className="text-sm text-danger">
+          {falha}
+        </p>
+      ) : form === null ? (
+        <div aria-busy="true" className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : (
+        <>
+          <CartaoPergunta
+            titulo="Formas aceitas"
+            dica="Marque todas as que a loja aceita. Crédito: parcelado, até o máximo das regras de preço."
+          >
+            {(p) => (
+              <>
+                <GrupoOpcoes
+                  {...p}
+                  modo="varias"
+                  opcoes={OPCOES_FORMAS}
+                  valor={formasMarcadas(form)}
+                  onChange={(formas) => {
+                    alterar("aceita_pix", formas.includes("pix"))
+                    alterar("aceita_debito", formas.includes("debito"))
+                    alterar("aceita_credito", formas.includes("credito"))
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Entrada + cartão: {entradaMaisCartao ? "aceita" : "não aceita"} (definido em Regras
+                  de preço; exige o crédito ligado).
+                </p>
+              </>
+            )}
+          </CartaoPergunta>
+
+          <CartaoPergunta titulo="Tipo da chave" erro={erros.chave_pix_tipo}>
+            {(p) => (
+              <SeletorCampo
+                controle={{ ...p, id: "chave-pix-tipo" }}
+                valor={form.chave_pix_tipo}
+                itens={TIPOS_CHAVE}
+                aoMudar={(v) => alterar("chave_pix_tipo", v)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Chave Pix"
+            dica={DICAS_CHAVE[form.chave_pix_tipo]}
+            erro={erros.chave_pix}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                className="font-mono"
+                value={form.chave_pix}
+                onChange={(e) => alterar("chave_pix", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Favorecido"
+            dica="Nome de quem recebe o Pix."
+            erro={erros.chave_pix_favorecido}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={form.chave_pix_favorecido}
+                onChange={(e) => alterar("chave_pix_favorecido", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+
+          {pixSemChave ? (
+            <p className="text-xs text-warning-foreground">
+              Cadastre a chave Pix: sem ela a IA não consegue passar os dados do Pix ao cliente.
+            </p>
+          ) : null}
+          {gerais.length > 0 ? (
+            <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+              {gerais.map((g, i) => (
+                <p key={i}>{g}</p>
+              ))}
+            </div>
+          ) : null}
+          <div>
+            <Button onClick={() => void salvar()} disabled={salvando}>
+              {salvando ? "Salvando…" : "Salvar"}
+            </Button>
           </div>
-        ) : (
-          <>
-            <fieldset className="flex flex-col gap-3">
-              <legend className="mb-1 text-sm font-medium">Formas aceitas</legend>
-              <Checkbox
-                rotulo="Pix"
-                checked={form.aceita_pix}
-                onCheckedChange={(v) => alterar("aceita_pix", v)}
-              />
-              <Checkbox
-                rotulo="Débito"
-                checked={form.aceita_debito}
-                onCheckedChange={(v) => alterar("aceita_debito", v)}
-              />
-              <Checkbox
-                rotulo="Cartão de crédito"
-                descricao="Parcelado, até o máximo definido nas regras de preço."
-                checked={form.aceita_credito}
-                onCheckedChange={(v) => alterar("aceita_credito", v)}
-              />
-              <p className="text-xs text-muted-foreground">
-                Entrada + cartão: {entradaMaisCartao ? "aceita" : "não aceita"} (definido em Regras
-                de preço; exige o crédito ligado).
-              </p>
-            </fieldset>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Campo label="Tipo da chave" erro={erros.chave_pix_tipo}>
-                {(p) => (
-                  <SeletorCampo
-                    controle={p}
-                    valor={form.chave_pix_tipo}
-                    itens={TIPOS_CHAVE}
-                    aoMudar={(v) => alterar("chave_pix_tipo", v)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Chave Pix"
-                dica={DICAS_CHAVE[form.chave_pix_tipo]}
-                erro={erros.chave_pix}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    className="font-mono"
-                    value={form.chave_pix}
-                    onChange={(e) => alterar("chave_pix", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Favorecido"
-                dica="Nome de quem recebe o Pix."
-                erro={erros.chave_pix_favorecido}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={form.chave_pix_favorecido}
-                    onChange={(e) => alterar("chave_pix_favorecido", e.target.value)}
-                  />
-                )}
-              </Campo>
-            </div>
-
-            {pixSemChave ? (
-              <p className="text-xs text-warning-foreground">
-                Cadastre a chave Pix: sem ela a IA não consegue passar os dados do Pix ao cliente.
-              </p>
-            ) : null}
-            {gerais.length > 0 ? (
-              <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
-                {gerais.map((g, i) => (
-                  <p key={i}>{g}</p>
-                ))}
-              </div>
-            ) : null}
-            <div>
-              <Button onClick={() => void salvar()} disabled={salvando}>
-                {salvando ? "Salvando…" : "Salvar"}
-              </Button>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+    </div>
   )
 }
