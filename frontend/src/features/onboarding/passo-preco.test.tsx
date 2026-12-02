@@ -144,3 +144,27 @@ describe("PassoPreco: cartões e opções prontas", () => {
     expect(enviados[0]).toMatchObject({ oportunidade_ativa: true, oportunidade_valor: 30 })
   })
 })
+
+describe("PassoPreco: dentro do onboarding em abas", () => {
+  it("com registrarSalvar o botão Salvar some e o salvar registrado faz o PUT e devolve true", async () => {
+    const enviados: unknown[] = []
+    const fetchFalso = vi.fn(async (req: Request) => {
+      if (req.method === "PUT") enviados.push(await req.json())
+      return json(PRECO)
+    })
+    const registrar = vi.fn()
+    render(
+      <PassoPreco
+        cliente={criarCliente("http://api.local", fetchFalso)}
+        lojaId={LOJA}
+        aoSalvar={vi.fn()}
+        registrarSalvar={registrar}
+      />,
+    )
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+    const salvar = registrar.mock.calls.find(([, fn]) => fn)?.[1] as () => Promise<boolean>
+    expect(await salvar()).toBe(true)
+    expect(enviados).toHaveLength(1)
+  })
+})

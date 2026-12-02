@@ -8,6 +8,9 @@ import { Onboarding } from "./onboarding"
 let params = new URLSearchParams()
 const replace = vi.fn()
 
+const recarregarIdentidade = vi.fn(async () => {})
+vi.mock("@/lib/sessao/sessao", () => ({ useSessao: () => ({ recarregarIdentidade }) }))
+
 vi.mock("next/navigation", () => ({
   useSearchParams: () => params,
   usePathname: () => "/onboarding",
@@ -129,13 +132,13 @@ describe("Onboarding: navegação", () => {
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
   })
 
-  it("Continuar abre a próxima aba e Voltar a anterior", async () => {
+  it("Salvar e continuar abre a próxima aba (grade vazia, sem PUT) e Voltar a anterior", async () => {
     const { cliente } = apiFalsa(rotas())
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
-    await user.click(screen.getByRole("button", { name: "Continuar" }))
+    await user.click(await screen.findByRole("button", { name: "Salvar e continuar" }))
     expect(await screen.findByRole("heading", { name: "Regras de preço", level: 2 })).toBeInTheDocument()
 
     await user.click(screen.getByRole("button", { name: "Voltar" }))
@@ -232,7 +235,7 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
     expect(campo).toHaveValue("2500")
     await user.clear(campo)
     await user.type(campo, "2600,50")
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     await waitFor(() => expect(salvo).not.toBeNull())
     const corpo = salvo as { tabela_troca: Record<string, unknown>[] }
@@ -260,7 +263,7 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     await screen.findByLabelText("Desconto tela, linha 2")
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     const celula = await screen.findByLabelText("Desconto tela, linha 2")
     await waitFor(() => expect(celula).toHaveAttribute("aria-invalid", "true"))
@@ -291,7 +294,7 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     await screen.findByLabelText("Mastercard, linha 1")
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     // item 2 enviado = (linha 2, Mastercard): 1x mastercard, 1x visa, 2x mastercard
     await waitFor(() =>
@@ -324,7 +327,7 @@ describe("Onboarding: vendedores e percentuais", () => {
     await user.clear(bruno)
     await user.type(bruno, "30")
     expect(screen.getByText(/soma: 90%/i)).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/somar 100/i)
     expect(chamadas.some((c) => c.method === "PUT")).toBe(false)
@@ -350,7 +353,7 @@ describe("Onboarding: vendedores e percentuais", () => {
     await user.click(screen.getByRole("button", { name: "Adicionar vendedor" }))
     await user.type(screen.getByLabelText("Nome, linha 3"), "Carla")
     await user.type(screen.getByLabelText("Percentual (%), linha 3"), "10")
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     await waitFor(() => expect(corpoPut).not.toBeNull())
     const lista = corpoPut!.vendedores
@@ -373,7 +376,7 @@ describe("Onboarding: vendedores e percentuais", () => {
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Nome, linha 2")
-    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
     await waitFor(() => expect(screen.getByLabelText("Nome, linha 2")).toHaveAttribute("aria-invalid", "true"))
     expect(screen.getByLabelText("Nome, linha 1")).not.toHaveAttribute("aria-invalid")
   })
@@ -587,5 +590,183 @@ describe("Onboarding: adiar (vou ver isso na reunião)", () => {
     await waitFor(() =>
       expect(within(screen.getByRole("tab", { name: /taxas/i })).getByText(/concluída/i)).toBeInTheDocument(),
     )
+  })
+})
+
+describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", () => {
+  const PRECO = {
+    max_parcelas: 12,
+    repassa_taxa: true,
+    desconto_pix_tipo: "nenhum",
+    desconto_pix_valor: null,
+    aceita_entrada_mais_cartao: true,
+    desconto_teto: "100.00",
+    desconto_degrau: "50.00",
+    oportunidade_ativa: false,
+    oportunidade_dias_minimos: 0,
+    oportunidade_valor: "0.00",
+    oportunidade_conta_no_teto: false,
+  }
+
+  it("Preço: Salvar e continuar faz o PUT e abre a próxima aba; o passo não tem botão Salvar", async () => {
+    params = new URLSearchParams("passo=preco")
+    let salvo: unknown = null
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/preco`]: { corpo: PRECO },
+      [`PUT /lojas/${LOJA}/config/preco`]: async (req) => {
+        salvo = await req.json()
+        return { corpo: PRECO }
+      },
+      [`GET /lojas/${LOJA}/config/pagamento`]: { corpo: null },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).toMatchObject({ max_parcelas: 12 }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/onboarding?passo=pagamento", { scroll: false }))
+  })
+
+  it("Preço: erro 422 não avança e mostra o erro no campo", async () => {
+    params = new URLSearchParams("passo=preco")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/preco`]: { corpo: PRECO },
+      [`PUT /lojas/${LOJA}/config/preco`]: {
+        status: 422,
+        corpo: { erros: [{ caminho: "desconto_teto", mensagem: "O teto não pode ser negativo." }] },
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    expect(await screen.findByText("O teto não pode ser negativo.")).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+    expect(screen.getByRole("heading", { name: "Regras de preço", level: 2 })).toBeInTheDocument()
+  })
+
+  it("Loja: Salvar e continuar faz o PUT do perfil e abre a próxima aba", async () => {
+    params = new URLSearchParams("passo=loja")
+    let salvo = false
+    const PERFIL = {
+      nome_exibicao: "Loja X",
+      tom_de_voz: "Amigável e acolhedor",
+      endereco: "Rua A",
+      whatsapp_contato: "11999990000",
+      responder_em_audio: true,
+      entrega_motoboy: false,
+      comandos_cliente_ativos: true,
+      horarios: {},
+    }
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/perfil`]: { corpo: PERFIL },
+      [`PUT /lojas/${LOJA}/config/perfil`]: () => {
+        salvo = true
+        return { corpo: PERFIL }
+      },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("textbox", { name: "Nome da loja" })
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).toBe(true))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/onboarding?passo=vendedores", { scroll: false }))
+  })
+
+  it("Vendedores: soma diferente de 100 não avança nem faz PUT", async () => {
+    params = new URLSearchParams("passo=vendedores")
+    const V = {
+      vendedores: [
+        { id: "11111111-1111-4111-8111-111111111111", nome: "Ana", telefone: null, peso_percentual: "60.00", ativo: true },
+        { id: "22222222-2222-4222-8222-222222222222", nome: "Bruno", telefone: null, peso_percentual: "40.00", ativo: true },
+      ],
+    }
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: V },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const bruno = await screen.findByLabelText("Percentual (%), linha 2")
+    await user.clear(bruno)
+    await user.type(bruno, "30")
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/somar 100/i)
+    expect(chamadas.some((c) => c.method === "PUT")).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it("grade sem alterações avança sem PUT; com 'vou ver na reunião' o rodapé é só Continuar", async () => {
+    params = new URLSearchParams("passo=taxas")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { taxas: { adiada: true } } }) },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("button", { name: "Continuar" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Salvar e continuar" })).not.toBeInTheDocument()
+  })
+
+  function rotasEstoque(extra: Parameters<typeof apiFalsa>[0]) {
+    return {
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [] } },
+      [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+      [`GET /lojas/${LOJA}/estoque/fotos`]: { corpo: { fotos: [] } },
+      ...extra,
+    }
+  }
+
+  it("Estoque: salva só a grade alterada; se ela falhar, não avança", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const { cliente, chamadas } = apiFalsa(
+      rotasEstoque({
+        [`PUT /lojas/${LOJA}/config/mapeamento-sku`]: {
+          status: 422,
+          corpo: { erros: [{ caminho: "mapeamento_sku.0.modelo", mensagem: "Informe o modelo." }] },
+        },
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("button", { name: "Adicionar SKU" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() =>
+      expect(chamadas.some((c) => c.method === "PUT" && c.url.endsWith("/config/mapeamento-sku"))).toBe(true),
+    )
+    expect(chamadas.some((c) => c.method === "PUT" && c.url.endsWith("/config/estoque"))).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+  })
+
+  it("Estoque: com a grade alterada salva e avança para o WhatsApp", async () => {
+    params = new URLSearchParams("passo=estoque")
+    const { cliente } = apiFalsa(
+      rotasEstoque({
+        [`PUT /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
+        [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "desconectado" } },
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("button", { name: "Adicionar SKU" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/onboarding?passo=whatsapp", { scroll: false }))
   })
 })

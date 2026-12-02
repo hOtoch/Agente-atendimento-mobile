@@ -1,9 +1,12 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ESTADO, LOJA, apiFalsa, estadoFalso, type Estado } from "./api-falsa"
 import { RevisaoEnvio } from "./revisao-envio"
+
+const recarregarIdentidade = vi.fn(async () => {})
+vi.mock("@/lib/sessao/sessao", () => ({ useSessao: () => ({ recarregarIdentidade }) }))
 
 function montar(estado: Estado, rotas = {}) {
   const api = apiFalsa(rotas)
@@ -32,6 +35,8 @@ const TUDO_OK = {
   estoque: { adiada: true },
   whatsapp: { adiada: true },
 } as const
+
+beforeEach(() => recarregarIdentidade.mockClear())
 
 describe("RevisaoEnvio", () => {
   it("resume completas, adiadas e pendentes", () => {
@@ -88,6 +93,7 @@ describe("RevisaoEnvio", () => {
 
     await userEvent.click(botao)
     await waitFor(() => expect(aoAtualizar).toHaveBeenCalledWith(enviado))
+    expect(recarregarIdentidade).toHaveBeenCalledTimes(1)
     expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/onboarding/enviar"))).toBe(true)
   })
 
@@ -115,6 +121,7 @@ describe("RevisaoEnvio", () => {
     await userEvent.click(screen.getByRole("button", { name: "Enviar onboarding" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("WhatsApp: conecte ou marque")
     expect(aoAtualizar).not.toHaveBeenCalled()
+    expect(recarregarIdentidade).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeEnabled()
   })
 })
