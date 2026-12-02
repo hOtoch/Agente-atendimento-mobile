@@ -363,6 +363,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-01 | Marca "equilíbrio sóbrio": azul-petróleo (`--brand`) e âmbar só para a IA (`--ia`); Sora nos títulos e na marca, Inter no texto. Para o âmbar não se confundir, `--warning` virou amarelo e a etapa "com o vendedor" virou rosa | Validação de contraste e daltonismo (dataviz) nos dois temas |
 | 2026-12-01 | Assinatura da IA = símbolo do equador em âmbar + texto "IA"; sobre o petróleo, o símbolo vai num chip `bg-card` | Âmbar sobre petróleo some no tema escuro (~1,1:1) |
 | 2026-12-01 | Tema segue o sistema, com botão na barra (`equaitor:tema`); script inline no `<head>` vindo de `lib/tema-base.ts` (sem React, para o layout de servidor) | Evita o piscar e o erro de build de hook em Server Component |
+| 2026-12-02 | O roteiro real só roda no deploy quando o agente mudou (prompt, ferramentas, domínio, LLM ou o próprio roteiro) entre o commit no ar e o novo (`backend/scripts/precisa_regressao.py`); sem saber o commit no ar, roda; `-ForcarRegressao` para troca de modelo no `.env` | O CI só roda o modo fake (código); o real mede o comportamento da IA e custa: em deploy só de painel, canal ou infra era gasto sem informação nova |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
