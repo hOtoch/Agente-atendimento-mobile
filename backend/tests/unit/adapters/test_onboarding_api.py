@@ -144,6 +144,10 @@ async def test_negocio_409_liberado(amb: Ambiente) -> None:
     assert r.status_code == 409
     erros = r.json()["erros"]
     assert len(erros) == 1 and erros[0]["caminho"] == "onboarding"
+    assert (
+        erros[0]["mensagem"]
+        == "A loja já foi liberada: as respostas do negócio ficam só para consulta."
+    )
     assert amb.sessao.commits == 0
 
 

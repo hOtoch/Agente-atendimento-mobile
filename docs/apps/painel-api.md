@@ -286,7 +286,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `MovimentoEtapaInvalido` | 409 | `etapa` |
 | `ConflitoDono` | 409 | `dono` |
 | `OnboardingIncompleto` | 409 (um erro por pendência) | `onboarding` |
-| `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "O onboarding já foi enviado: o negócio fica só para consulta.") | 409 | `onboarding` |
+| `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "A loja já foi liberada: as respostas do negócio ficam só para consulta.") | 409 | `onboarding` |
 | `ErpNaoConfigurado` (estoque), `ConexaoErpNaoConfigurada`, e erros de integração do ERP | 409 / 502 / 503 | `erp`, `conexao` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
