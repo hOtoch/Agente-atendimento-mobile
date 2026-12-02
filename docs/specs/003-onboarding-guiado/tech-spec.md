@@ -255,3 +255,4 @@ Migration `0011_onboarding_liberacao.py` (`down_revision="0010"`):
 | Data | Mudança |
 |---|---|
 | 2026-12-02 | Rascunho inicial |
+| 2026-12-02 | Onda 1 (#144): construtores `CasosOnboarding(repositorio, situacoes, checklist, whatsapp, relogio)`, `CasosLiberacao(situacoes, repositorio)`, `GuardaLiberacao(situacoes, simulador)`; `ResumoLoja.email_dono: str \| None`; `SituacaoLojas.definir(..., enviado_em=None)` **não apaga** a data já gravada (o adaptador SQL deve manter essa semântica); `enviar` fora de `aguardando_onboarding` → `TransicaoInvalida` antes de checar pendências; `salvar_negocio` checa a edição antes de validar; `CasosLiberacao.liberar/suspender/ver` levantam `UsuarioNaoEncontrado` para e-mail inexistente; frases de pendência: `pendencias_envio` = "<Aba>: <frase>"; fakes exportados em `application/onboarding/memoria.py`. Import-linter fica no `pyproject.toml` (não há `.importlinter`). |
