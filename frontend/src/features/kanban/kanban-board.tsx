@@ -149,7 +149,7 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
         </div>
         {!tempoRealOk ? (
           <p role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <WifiOff aria-hidden="true" className="size-3.5" />
+            <WifiOff aria-hidden="true" className="size-3.5 text-warning" />
             Tempo real indisponível, reconectando…
           </p>
         ) : null}
