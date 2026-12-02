@@ -1,0 +1,98 @@
+"""Implementacoes em memoria das portas do onboarding (testes unitarios; sem IO)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from app.application.config.modelos import ItemChecklist
+from app.application.onboarding.portas import ResumoLoja
+from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
+
+
+class RepositorioOnboardingEmMemoria:
+    def __init__(self) -> None:
+        self.negocios: dict[UUID, RespostasNegocio] = {}
+        self.adiadas: dict[UUID, frozenset[Aba]] = {}
+
+    async def obter(self, loja_id: UUID) -> tuple[RespostasNegocio, frozenset[Aba]]:
+        return self.negocios.get(loja_id, RespostasNegocio()), self.adiadas.get(
+            loja_id, frozenset()
+        )
+
+    async def salvar_negocio(self, loja_id: UUID, r: RespostasNegocio) -> None:
+        self.negocios[loja_id] = r
+
+    async def salvar_adiadas(self, loja_id: UUID, abas: frozenset[Aba]) -> None:
+        self.adiadas[loja_id] = abas
+
+
+class SituacaoLojasEmMemoria:
+    def __init__(self) -> None:
+        self.lojas: dict[UUID, ResumoLoja] = {}
+
+    def adicionar(
+        self,
+        loja_id: UUID,
+        nome: str,
+        email_dono: str | None,
+        situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
+        enviado_em: datetime | None = None,
+    ) -> None:
+        self.lojas[loja_id] = ResumoLoja(loja_id, nome, email_dono, situacao, enviado_em)
+
+    async def obter(self, loja_id: UUID) -> tuple[SituacaoAgente, datetime | None] | None:
+        loja = self.lojas.get(loja_id)
+        return None if loja is None else (loja.situacao, loja.enviado_em)
+
+    async def definir(
+        self, loja_id: UUID, situacao: SituacaoAgente, *, enviado_em: datetime | None = None
+    ) -> None:
+        loja = self.lojas[loja_id]
+        self.lojas[loja_id] = ResumoLoja(
+            loja_id, loja.nome, loja.email_dono, situacao, enviado_em or loja.enviado_em
+        )
+
+    async def listar(self) -> list[ResumoLoja]:
+        return sorted(self.lojas.values(), key=lambda r: r.nome)
+
+    async def por_email(self, email: str) -> UUID | None:
+        alvo = email.strip().lower()
+        for loja in self.lojas.values():
+            if loja.email_dono and loja.email_dono.lower() == alvo:
+                return loja.loja_id
+        return None
+
+
+class SessoesSimuladorEmMemoria:
+    def __init__(self) -> None:
+        self.sessoes: set[tuple[UUID, str]] = set()
+        self.consultas: list[tuple[UUID, str]] = []
+
+    async def registrar(self, loja_id: UUID, sessao: str) -> None:
+        self.sessoes.add((loja_id, sessao))
+
+    async def e_simulador(self, loja_id: UUID, sessao: str) -> bool:
+        self.consultas.append((loja_id, sessao))
+        return (loja_id, sessao) in self.sessoes
+
+
+class ConexaoWhatsappFalsa:
+    def __init__(self, estado: bool | None = True) -> None:
+        self.estado = estado
+
+    async def conectado(self, loja_id: UUID) -> bool | None:
+        return self.estado
+
+
+class ChecklistFalso:
+    """Checklist fixo: `itens` mapeia chave -> completo."""
+
+    def __init__(self, itens: dict[str, bool]) -> None:
+        self.itens = itens
+
+    async def checklist(self, loja_id: UUID) -> list[ItemChecklist]:
+        return [
+            ItemChecklist(chave, chave, completo, "" if completo else f"{chave} pendente")
+            for chave, completo in self.itens.items()
+        ]
