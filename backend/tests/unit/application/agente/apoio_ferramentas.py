@@ -186,3 +186,19 @@ COMPRA_HOJE_12X = {
     "bandeira": "Mastercard",
     "entrada": None,
 }
+
+
+async def agendar(amb: Ambiente, estado: EstadoAtendimento, **mudancas: Any) -> EstadoAtendimento:
+    """Combina a retirada na loja (sabado 10h, por padrao): `fechar_acordo` precisa dela."""
+    entrada: dict[str, Any] = {
+        "modo": "loja",
+        "data": "2026-11-21",
+        "hora": "10:00",
+        "periodo": None,
+        "endereco_entrega": None,
+        "sem_data": False,
+        **mudancas,
+    }
+    r = await amb.rodar("agendar_retirada", entrada, estado)
+    assert not r.erro, r.conteudo
+    return r.estado

@@ -129,3 +129,24 @@ async def test_sem_stt_configurado_pede_para_digitar() -> None:
     await c.caso(c.conversa_id)
     assert c.llm.chamadas == []
     assert c.canal.textos == [MENSAGEM_PEDIR_TEXTO]
+
+
+CARTAO = "4111 1111 1111 1111"
+
+
+async def test_cartao_ditado_no_audio_nao_fica_com_os_digitos() -> None:
+    """Achado da #99: a mascara da entrada so cobre texto; o audio transcrito tambem mascara."""
+    stt = STTFake(f"meu cartao e {CARTAO} cvv 123")
+    c = await _cenario(stt)
+    c.conversas.adicionar_entrada(c.conversa_id, None, tipo="audio", midia_url=URL)
+    await c.caso(c.conversa_id)
+
+    salvas = list(c.conversas.transcricoes.values())
+    assert salvas and all("1111 1111" not in t and "123" not in t for t in salvas)
+    for chamada in c.llm.chamadas:
+        for m in chamada.mensagens:
+            for b in m.blocos:
+                if isinstance(b, BlocoTexto):
+                    assert "1111 1111" not in b.texto
+    transcrito = str(await c.transcricao.listar(c.conversa_id))
+    assert "1111 1111" not in transcrito

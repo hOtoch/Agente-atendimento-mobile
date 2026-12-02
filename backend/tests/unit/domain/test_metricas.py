@@ -89,6 +89,7 @@ def test_taxa_de_cache_e_a_fatia_lida_do_cache_no_prompt() -> None:
         ("acordo_fechado", MotivoHandoff.ACORDO_FECHADO),
         ("falha_llm", MotivoHandoff.FALHA_TECNICA),
         ("negociacao", MotivoHandoff.NEGOCIACAO),
+        ("pedido_do_cliente", MotivoHandoff.PEDIDO_CLIENTE),
         ("Negociacao", MotivoHandoff.NEGOCIACAO),
         ("Cliente pediu para falar com um atendente", MotivoHandoff.PEDIDO_CLIENTE),
         ("O cliente quer falar com uma pessoa", MotivoHandoff.PEDIDO_CLIENTE),
@@ -107,3 +108,11 @@ def test_nomes_de_exibicao_dos_motivos() -> None:
     assert MotivoHandoff.FALHA_TECNICA.nome_exibicao == "Falha técnica"
     assert MotivoHandoff.NEGOCIACAO.nome_exibicao == "Negociação além do teto"
     assert MotivoHandoff.OUTROS.nome_exibicao == "Outros"
+
+
+def test_eventos_de_atrito_incluem_os_da_garantia_e_do_vigia() -> None:
+    from app.domain.metricas import EVENTOS_DE_ATRITO
+
+    assert {"limite_iteracoes", "resposta_descartada", "sem_resposta", "vigia_disparou"} == set(
+        EVENTOS_DE_ATRITO
+    )

@@ -27,11 +27,13 @@ from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 AGORA = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
 
 
-def linha(sku: str, *, preco: str = "4200", erp_id: int | None = None) -> LinhaEstoqueLocal:
+def linha(
+    sku: str, *, preco: str = "4200", erp_id: int | None = None, gb: int = 256
+) -> LinhaEstoqueLocal:
     return LinhaEstoqueLocal(
         sku=sku,
         modelo=ModeloAparelho.de("iPhone 15 Pro", "Apple"),
-        capacidade=Capacidade("256gb"),
+        capacidade=Capacidade(gb),
         cor="Preto",
         condicao=Condicao.SEMINOVO,
         preco_pix=Dinheiro.de(Decimal(preco)),
@@ -158,7 +160,7 @@ def montar(
     return Cenario(caso, fonte, conexoes, estoque, relogio, relogio_parede, transacoes)
 
 
-UNIDADE_4 = UnidadeFalsa({None: [linha("A-1", erp_id=11), linha("A-2", erp_id=12)]})
+UNIDADE_4 = UnidadeFalsa({None: [linha("A-1", erp_id=11), linha("A-2", erp_id=12, gb=512)]})
 
 
 # --- sincronizar uma loja ----------------------------------------------------------------------
@@ -277,7 +279,7 @@ async def test_sku_duplicado_mantem_o_primeiro_e_conta_como_descarte() -> None:
                     None: [
                         linha("A-1", preco="100", erp_id=1),
                         linha("A-1", preco="999", erp_id=2),
-                        linha("A-2"),
+                        linha("A-2", gb=512),
                     ]
                 }
             )
@@ -378,7 +380,7 @@ async def test_cron_ignora_loja_inativa_e_loja_sem_conexao() -> None:
 async def test_cron_le_cada_unidade_uma_vez_e_aplica_o_filtro_de_cada_loja() -> None:
     unidade = UnidadeFalsa(
         {
-            "Loja A": [linha("A-1", erp_id=1), linha("A-2", erp_id=2)],
+            "Loja A": [linha("A-1", erp_id=1), linha("A-2", erp_id=2, gb=512)],
             "Loja B": [linha("B-1", erp_id=3)],
         }
     )
@@ -421,3 +423,56 @@ async def test_cron_falha_de_uma_unidade_nao_impede_as_outras() -> None:
 
     assert {r.loja_id: r.status for r in resultados} == {ruim.loja_id: "erro", boa.loja_id: "ok"}
     assert len(await c.estoque.listar(boa.loja_id)) == 2
+
+
+# --- catalogo limpo na entrada (#101) ------------------------------------------------------------
+
+
+def _linha_cor(sku: str, cor: str, *, gb: int = 256, qtd: int = 1) -> LinhaEstoqueLocal:
+    base = linha(sku)
+    return LinhaEstoqueLocal(
+        sku=sku,
+        modelo=base.modelo,
+        capacidade=Capacidade(gb),
+        cor=cor,
+        condicao=Condicao.NOVO,
+        preco_pix=base.preco_pix,
+        quantidade=qtd,
+        bateria_pct=None,
+    )
+
+
+async def test_sincronizacao_grava_cor_normalizada_soma_iguais_e_relata_desconhecida() -> None:
+    c = montar(
+        {
+            4: UnidadeFalsa(
+                {
+                    None: [
+                        _linha_cor("A", "Deserte Titanium", qtd=2),
+                        _linha_cor("B", "Desert Titanium", qtd=1),
+                        _linha_cor("C", "Xablau", gb=512),
+                    ]
+                }
+            )
+        }
+    )
+    conexao = await c.ligar()
+
+    resultado = await c.caso.sincronizar(conexao)
+
+    gravadas = await c.estoque.listar(conexao.loja_id)
+    assert [(x.sku, x.cor, x.quantidade) for x in gravadas] == [
+        ("A", "Desert Titanium", 3),
+        ("C", "Xablau", 1),
+    ]
+    assert resultado.relatorio["importados"] == 2
+    assert resultado.relatorio["mesclados"] == 1
+    assert resultado.relatorio["cores_desconhecidas"] == {"Xablau": 1}
+
+
+async def test_estoque_ja_gravado_e_renormalizado_na_proxima_sincronizacao() -> None:
+    c = montar({4: UnidadeFalsa({None: [_linha_cor("A", "Deserte Titanium")]})})
+    conexao = await c.ligar()
+    await c.estoque.substituir(conexao.loja_id, [_linha_cor("A", "Deserte Titanium")])
+    await c.caso.sincronizar(conexao)
+    assert [x.cor for x in await c.estoque.listar(conexao.loja_id)] == ["Desert Titanium"]

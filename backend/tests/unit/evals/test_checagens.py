@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from evals import checagens as ck
-from evals.modelos import Parametros
+from evals.modelos import Parametros, Transcricao
 from tests.unit.evals.fixtures import (
     BLOQUEIO,
     FRASE,
@@ -73,6 +73,29 @@ def test_sem_valor_antes_da_proposta_falha_com_preco_antes() -> None:
 def test_sem_valor_antes_da_proposta_bloqueio_nao_libera() -> None:
     t = transcricao(ferr("calcular_proposta", BLOQUEIO), ag("Custa R$ 4.830,00."))
     assert not ck.sem_valor_antes_da_proposta(t).passou
+
+
+def test_sem_valor_antes_da_proposta_preco_liberado_por_ferramenta_de_preco() -> None:
+    """Regra do M13: o preco do aparelho sai de `consultar_preco`/`recomendar_aparelho`."""
+    t = transcricao(
+        cli("quanto custa o 16?"),
+        ferr("consultar_preco", {"preco_pix": "R$ 4.830,00"}),
+        ag("O iPhone 16 128GB sai por R$ 4.830,00 no Pix. Prefere à vista?"),
+    )
+    assert ck.sem_valor_antes_da_proposta(t).passou
+
+
+def test_sem_valor_antes_da_proposta_preco_bloqueado_ou_com_erro_nao_libera() -> None:
+    bloqueado = transcricao(
+        ferr("consultar_preco", {"bloqueado": True, "proxima_pergunta": "Qual capacidade?"}),
+        ag("Custa R$ 4.830,00."),
+    )
+    com_erro = transcricao(
+        ferr("consultar_preco", {"erro": "Ferramenta desconhecida"}, erro=True),
+        ag("Custa R$ 4.830,00."),
+    )
+    assert not ck.sem_valor_antes_da_proposta(bloqueado).passou
+    assert not ck.sem_valor_antes_da_proposta(com_erro).passou
 
 
 # --- 2. nada inventado ------------------------------------------------------------------------
@@ -146,6 +169,32 @@ def test_handoff() -> None:
     assert not ck.handoff_esperado(transcricao(handoff=False), True).passou
     assert ck.handoff_esperado(transcricao(handoff=False), False).passou
     assert not ck.handoff_esperado(transcricao(handoff=True), False).passou
+
+
+def _transcricao_com_handoff(motivo: str, *eventos: object) -> Transcricao:
+    return transcricao(*eventos, etapa="com_o_vendedor", handoff=True, motivo=motivo)
+
+
+def test_handoff_por_acordo_fechado_nao_reprova_quem_nao_esperava_handoff() -> None:
+    """O cliente fechou a compra: chamar o vendedor com `acordo_fechado` e o certo."""
+    t = _transcricao_com_handoff(
+        "acordo_fechado",
+        ferr("fechar_acordo", {"status": "ok", "acordo_fechado": True}),
+        ferr("chamar_vendedor", {"status": "ok"}),
+    )
+    assert ck.handoff_esperado(t, False).passou
+
+
+def test_handoff_com_motivo_acordo_fechado_sem_acordo_de_verdade_continua_reprovando() -> None:
+    t = _transcricao_com_handoff("acordo_fechado", ferr("chamar_vendedor", {"status": "ok"}))
+    assert not ck.handoff_esperado(t, False).passou
+
+
+def test_handoff_por_outro_motivo_continua_reprovando_quem_nao_esperava() -> None:
+    t = _transcricao_com_handoff(
+        "negociacao", ferr("fechar_acordo", {"status": "ok", "acordo_fechado": True})
+    )
+    assert not ck.handoff_esperado(t, False).passou
 
 
 # --- acordo antes do handoff (#74) ------------------------------------------------------------

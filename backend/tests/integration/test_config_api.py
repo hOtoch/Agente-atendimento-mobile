@@ -87,10 +87,44 @@ async def test_perfil_put_e_get(client: httpx.AsyncClient) -> None:
         "horarios": {"seg-sex": "09:00-18:00"},
         "whatsapp_contato": "5511999990000",
         "responder_em_audio": False,
+        "garantia": "12 meses de garantia da loja",
+        "entrega_motoboy": True,
+        "entrega_observacao": "Taxa por região",
+        "nome_atendente": "Duda",
+        "papel_atendente": "consultora de vendas",
+        "comandos_cliente_ativos": False,
+        "programa_indicacao": "R$ 50 para quem indicar",
     }
     r = await client.put(f"/lojas/{loja}/config/perfil", json=corpo)
     assert r.status_code == 200
+    assert r.json() == corpo
     assert (await client.get(f"/lojas/{loja}/config/perfil")).json() == corpo
+
+
+async def test_perfil_sem_campos_novos_assume_os_padroes(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(f"/lojas/{loja}/config/perfil", json={"nome_exibicao": "Loja"})
+    assert r.status_code == 200
+    corpo = r.json()
+    assert corpo["garantia"] is None
+    assert corpo["entrega_motoboy"] is False
+    assert corpo["entrega_observacao"] is None
+    assert corpo["nome_atendente"] is None
+    assert corpo["papel_atendente"] is None
+    assert corpo["comandos_cliente_ativos"] is True
+    assert corpo["programa_indicacao"] is None
+
+
+async def test_perfil_com_nome_do_atendente_longo_da_422_no_campo(
+    client: httpx.AsyncClient,
+) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/perfil",
+        json={"nome_exibicao": "Loja", "nome_atendente": "x" * 61},
+    )
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["nome_atendente"]
 
 
 async def test_perfil_sem_responder_em_audio_assume_ligado(client: httpx.AsyncClient) -> None:

@@ -22,6 +22,14 @@ type Perfil = {
   endereco: string
   whatsapp_contato: string
   responder_em_audio: boolean
+  garantia?: string | null
+  entrega_motoboy: boolean
+  entrega_observacao?: string | null
+  nome_atendente?: string | null
+  papel_atendente?: string | null
+  // Campos do M13 de outras telas: vêm da API e voltam intactos no PUT.
+  comandos_cliente_ativos: boolean
+  programa_indicacao?: string | null
 }
 
 const VAZIO: Perfil = {
@@ -30,6 +38,22 @@ const VAZIO: Perfil = {
   endereco: "",
   whatsapp_contato: "",
   responder_em_audio: true,
+  entrega_motoboy: false,
+  comandos_cliente_ativos: true,
+}
+
+const CAMPOS_TEXTO_OPCIONAIS = [
+  "garantia",
+  "entrega_observacao",
+  "nome_atendente",
+  "papel_atendente",
+] as const
+
+/** Texto em branco volta para a API como `null` (a loja não preencheu). */
+function textosOpcionais(perfil: Perfil): Partial<Perfil> {
+  const saida: Partial<Perfil> = {}
+  for (const campo of CAMPOS_TEXTO_OPCIONAIS) saida[campo] = perfil[campo]?.trim() || null
+  return saida
 }
 
 const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]
@@ -102,7 +126,7 @@ export function PassoPerfil({
     try {
       const { response, error } = await cliente.PUT("/lojas/{loja_id}/config/perfil", {
         params: { path: { loja_id: lojaId } },
-        body: { ...perfil, horarios: linhasParaHorarios(horarios) },
+        body: { ...perfil, ...textosOpcionais(perfil), horarios: linhasParaHorarios(horarios) },
       })
       if (response.ok) {
         setErros({})
@@ -197,6 +221,70 @@ export function PassoPerfil({
                   onCheckedChange={(marcado) => alterar("responder_em_audio", marcado)}
                 />
               </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo
+                label="Garantia"
+                dica="Ex.: 90 dias no seminovo, 1 ano no novo. O atendimento repete o que estiver aqui."
+                erro={erros.garantia}
+                className="sm:col-span-2"
+              >
+                {(p) => (
+                  <Textarea
+                    {...p}
+                    value={perfil.garantia ?? ""}
+                    onChange={(e) => alterar("garantia", e.target.value)}
+                  />
+                )}
+              </Campo>
+              <div className="sm:col-span-2">
+                <Checkbox
+                  rotulo="Fazemos entrega por motoboy"
+                  descricao="Desligado: o atendimento diz que a retirada é na loja."
+                  checked={perfil.entrega_motoboy}
+                  onCheckedChange={(marcado) => alterar("entrega_motoboy", marcado)}
+                />
+              </div>
+              <Campo
+                label="Observação da entrega"
+                dica="Ex.: só na cidade, taxa a combinar."
+                erro={erros.entrega_observacao}
+                className="sm:col-span-2"
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={perfil.entrega_observacao ?? ""}
+                    onChange={(e) => alterar("entrega_observacao", e.target.value)}
+                  />
+                )}
+              </Campo>
+              <Campo
+                label="Nome do atendente"
+                dica="Ex.: Lucas. Vazio: o atendimento se apresenta só como da equipe da loja."
+                erro={erros.nome_atendente}
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={perfil.nome_atendente ?? ""}
+                    onChange={(e) => alterar("nome_atendente", e.target.value)}
+                  />
+                )}
+              </Campo>
+              <Campo
+                label="Papel do atendente"
+                dica="Ex.: especialista em iPhone."
+                erro={erros.papel_atendente}
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={perfil.papel_atendente ?? ""}
+                    onChange={(e) => alterar("papel_atendente", e.target.value)}
+                  />
+                )}
+              </Campo>
             </div>
             <DataGrid
               aria-label="Horários de funcionamento"

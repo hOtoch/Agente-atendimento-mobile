@@ -7,16 +7,27 @@ follow-ups "da rodada" sao os enviados DEPOIS da ultima mensagem do cliente.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.outbound.db.models import ConfigFollowupRow, Conversa, Evento, Lead, Mensagem
+from app.adapters.outbound.db.models import (
+    ConfigFollowupRow,
+    Conversa,
+    Evento,
+    Lead,
+    Mensagem,
+)
+from app.adapters.outbound.db.models import Ficha as FichaRow
 from app.application.canal import Canal
-from app.application.followup import TIPO_EVENTO_FOLLOWUP, CandidatoFollowup
+from app.application.followup import (
+    TIPO_EVENTO_FOLLOWUP,
+    TIPO_EVENTO_RECONTATO,
+    CandidatoFollowup,
+)
 from app.domain.followup import ConfigFollowup
 from app.domain.kanban import Etapa
 
@@ -40,6 +51,8 @@ class RepositorioConfigFollowupSql:
             "hora_inicio": config.hora_inicio,
             "hora_fim": config.hora_fim,
             "max_dias_parado": config.max_dias_parado,
+            "textos_etapas": None if config.textos_etapas is None else dict(config.textos_etapas),
+            "recontato_antecedencia_dias": config.recontato_antecedencia_dias,
         }
         stmt = insert(ConfigFollowupRow).values(loja_id=loja_id, **valores)
         await self._s.execute(
@@ -62,7 +75,17 @@ def _para_dominio(row: ConfigFollowupRow) -> ConfigFollowup:
         hora_inicio=row.hora_inicio,
         hora_fim=row.hora_fim,
         max_dias_parado=row.max_dias_parado,
+        textos_etapas=(
+            None
+            if row.textos_etapas is None
+            else {str(k): str(v) for k, v in row.textos_etapas.items()}
+        ),
+        recontato_antecedencia_dias=row.recontato_antecedencia_dias,
     )
+
+
+def _data(texto: str | None) -> date | None:
+    return None if not texto else date.fromisoformat(texto)
 
 
 class RepositorioFollowupSql:
@@ -113,6 +136,22 @@ class RepositorioFollowupSql:
         ultimo_followup = (
             select(func.max(Evento.criado_em)).where(followups).correlate(Lead).scalar_subquery()
         )
+        ficha_atual = (
+            select(FichaRow.dados)
+            .where(FichaRow.lead_id == Lead.id)
+            .order_by(FichaRow.versao.desc())
+            .limit(1)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
+        data_retorno = ficha_atual["data_retorno"].astext
+        data_compra = ficha_atual["ficha"]["data_prevista_compra"].astext
+        ultimo_recontato = (
+            select(func.max(Evento.criado_em))
+            .where(Evento.lead_id == Lead.id, Evento.tipo == TIPO_EVENTO_RECONTATO)
+            .correlate(Lead)
+            .scalar_subquery()
+        )
         consulta = (
             select(
                 Lead.id,
@@ -125,6 +164,9 @@ class RepositorioFollowupSql:
                 ultima_direcao.label("ultima_direcao"),
                 tentativas.label("tentativas"),
                 ultimo_followup.label("ultimo_followup"),
+                data_retorno.label("data_retorno"),
+                data_compra.label("data_compra"),
+                ultimo_recontato.label("ultimo_recontato"),
             )
             .join(conversa, conversa.c.lead_id == Lead.id)
             .where(Lead.loja_id == loja_id, Lead.etapa.in_([e.value for e in etapas]))
@@ -147,9 +189,14 @@ class RepositorioFollowupSql:
                 ultima_mensagem_do_cliente=direcao == "entrada",
                 tentativas=int(n),
                 ultimo_followup_em=ultimo,
+                data_retorno=_data(retorno),
+                data_prevista_compra=_data(compra),
+                ultimo_recontato_em=recontato,
             )
-            for lead_id, canal, telefone, etapa, dono, conversa_id, ultima, direcao, n, ultimo
-            in linhas
+            for (
+                lead_id, canal, telefone, etapa, dono, conversa_id, ultima, direcao, n, ultimo,
+                retorno, compra, recontato,
+            ) in linhas
         ]  # fmt: skip
 
 
@@ -167,6 +214,23 @@ class RegistroTentativasSql:
                 lead_id=lead_id,
                 tipo=TIPO_EVENTO_FOLLOWUP,
                 payload={"tentativa": tentativa, "etapa": etapa.value},
+                criado_em=em,
+            )
+        )
+        await self._s.commit()
+
+    async def registrar_recontato(
+        self, loja_id: UUID, lead_id: UUID, *, data_retorno: date | None, em: datetime
+    ) -> None:
+        self._s.add(
+            Evento(
+                id=uuid.uuid4(),
+                loja_id=loja_id,
+                lead_id=lead_id,
+                tipo=TIPO_EVENTO_RECONTATO,
+                payload={
+                    "data_retorno": None if data_retorno is None else data_retorno.isoformat()
+                },
                 criado_em=em,
             )
         )

@@ -47,8 +47,9 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `conversao.py` | Converte a `Ficha` (dados parciais) em `EntradasDeCalculo` completas para o domínio; `FichaIncompleta` |
 | `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
 | `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
-| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar |
-| `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, fala do cliente, id da rodada) e `ErroFerramenta` |
+| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim` e `escolha_sem_opcoes`) |
+| `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
+| `turno/aprovacao.py` | Gancho de saída `aprovacao`: acrescenta o elogio da escolha (`domain/elogio.py`) quando um item foi confirmado no turno e o texto não aprova a escolha; ver "Elogio da escolha" |
 | `descartes.py` | Porta `ContadorDescartes` e `DescartesEmMemoria` (a versão Redis vive em `app/infra/fila.py`) |
 | `transcricao.py` | Porta `RepositorioTranscricao`, `CursorEntrada`, (de)serialização de `MensagemLLM` e a versão em memória |
 | `repositorio.py` | Porta `RepositorioAtendimento` (estado versionado) e a versão em memória |
@@ -71,12 +72,12 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 |---|---|
 | `backend/evals/rodar.py` | CLI do eval (`--modo fake|real`), estimativa de custo, travas de custo, gravação dos relatórios |
 | `backend/evals/conversa.py` | `rodar_cenario` (cliente simulado x `ProcessarConversa` em memória) e `rodar_cenario_fake` |
-| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`) |
-| `backend/evals/cliente.py` | `ClienteRoteirizado` (modo fake) e `ClienteLLM` (modo real, persona improvisada) |
+| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`). Com a data fixa (`hoje`), injeta um `RelogioParedeFalso` em `HORA_DO_EVAL`, para as ferramentas compararem horários com um instante estável |
+| `backend/evals/cliente.py` | `ClienteRoteirizado` (modo fake) e `ClienteLLM` (modo real, persona improvisada; o prompt recebe a data `HOJE` em dd/mm/aaaa para ele não inventar datas) |
 | `backend/evals/cenarios/catalogo.py` | `CENARIOS` (20) e `CONTROLES` (2 controles negativos) |
 | `backend/evals/roteiros.py` | `ROTEIROS_FAKE`: respostas do `FakeLLM` por cenário (modo fake) |
 | `backend/evals/checagens.py` | As 14 checagens determinísticas e `avaliar` |
-| `backend/evals/modelos.py` | Tipos: `Cenario`, `Expectativas`, `Transcricao`, `Checagem`, `Parametros`, `HOJE` (2026-11-20) |
+| `backend/evals/modelos.py` | Tipos: `Cenario`, `Expectativas`, `Transcricao`, `Checagem`, `Parametros`, `HOJE` (2026-11-20), `HORA_DO_EVAL` (13h UTC = 10h de Brasília) e `AGORA` (os dois juntos) |
 | `backend/evals/precos.py` | Estimativa/medição de custo do eval (a tabela de preços real está em `app/domain/precos.py`) |
 | `backend/evals/relatorio.py` | Relatórios JSON e markdown |
 | `backend/evals/relatorios/` | Relatórios versionados (fake e reais, ver seção do eval) |
@@ -100,13 +101,17 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 | Campo | O que guarda | Quando é preenchido | Quando é zerado / invalidado |
 |---|---|---|---|
 | `ficha` (`Ficha`, ver [dominio.md](dominio.md)) | Interesse (modelo, capacidade, cor, condição, `sku_estoque_confirmado`), troca (`tem_troca`, `usado`), data da compra, pagamento | `registrar_interesse`, `consultar_estoque`, `confirmar_item`, `registrar_usado`, `registrar_leitura_imagem`, `registrar_compra` | `registrar_interesse`/`consultar_estoque` com algo diferente zeram `sku_estoque_confirmado`; capacidade ou cor inexistente zera esses campos; `registrar_usado` com `tem_troca=false` ou aparelho fora da tabela zera o `usado` |
+| `vocativo_cliente` | Como o cliente chama a IA ("irmão", "mano", "parceiro", "chefe"...), para a IA espelhar | `turno/registro.py::processar` a cada mensagem do cliente, com `domain/registro.py::vocativo` (a mais recente vence; sem achado, mantém o anterior) | Nunca zera. Só entra na nota do registro quando o cliente é informal ou gíria e não há `tratamento` |
+| `respostas_com_vocativo` | Quantas respostas da IA já saíram desde que o vocativo foi detectado; decide em quais respostas entra o vocativo (1 a cada 3) | `turno/registro.py::processar`: soma 1 a cada resposta quando há mensagem do cliente e `vocativo_cliente` existe | Volta a 0 quando o cliente troca de vocativo (palavra diferente da guardada). Estados antigos sem o campo leem como 0 |
 | `desconto` (`EstadoDesconto.liberado`) | Total de desconto negociado já liberado, em `Dinheiro` | `liberar_desconto` (degraus) e o primeiro degrau em `calcular_proposta` quando `desconto_pedido_antes` | Nunca zera pelo agente (só some com o reset da conversa no painel, que apaga o lead) |
 | `estoque_consultado` | Já se consultou o estoque desta intenção | `consultar_estoque`, `confirmar_item` | `registrar_interesse` que **mudou** modelo, capacidade, cor ou condição |
 | `proposta_apresentada` | Já houve ficha de confirmação | `calcular_proposta` e `liberar_desconto` | **Nunca volta a `False`** (ver pegadinhas). O prompt compensa: "proposta apresentada **e** faltas" vira "refaça a qualificação" |
 | `handoff_solicitado` e `motivo_handoff` | A IA pediu o vendedor (`chamar_vendedor`, passagem de negociação ou `falha_llm`) | `chamar_vendedor`, `liberar_desconto` (acima do teto ou brinde: motivo `negociacao`), falha do LLM | `CasosHandoff.devolver` (`handoff.py:535`), quando o vendedor devolve a conversa à IA |
+| `devolvida_a_ia` | A conversa voltou do vendedor para a IA (`/ia` no WhatsApp ou "devolver" no painel). Enquanto `True`, `chamar_vendedor` recusa transferir (`status: nao_transferido`) se o cliente não pediu uma pessoa de novo | `CasosHandoff.devolver` (`application/handoff.py`) e `AcoesConversaEval.devolver` (eval) gravam `True` | `chamar_vendedor` que de fato transfere grava `False` de novo |
 | `ultima_proposta` | JSON da última proposta (alimenta o resumo do handoff e a conferência de "nada mudou") | `calcular_proposta`, `liberar_desconto` | Sobrescrito a cada nova proposta; não é zerado |
 | `acordo` | Snapshot do acordo fechado (aparelho, troca, desconto, forma, pagamento, endereço, horários, chave Pix) | `fechar_acordo` | `_sem_acordo_velho` (ferramentas.py:1499): se depois de fechar mudar a `ficha`, o `desconto` ou a `ultima_proposta`, o acordo cai (`None`) |
-| `troca_perguntada` | A IA já perguntou da troca (um "não" curto passa a valer como "sem troca") | `_marcar_pergunta_da_troca`: se o texto enviado contém "troca" | Nunca zera |
+| `troca_perguntada` | A IA já perguntou da troca (um "não" curto passa a valer como "sem troca") | `_Turno._marcar_perguntas` (`processar_conversa.py`): se o texto enviado contém "troca" e a ficha ainda não tem `tem_troca` | Nunca zera |
+| `assuntos_perguntados` | Assuntos da ficha (`Assunto.value`: `troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`) que a **última** resposta da IA perguntou; a resposta do cliente vale como prova para gravar esses campos (ver "Só grava o que o cliente disse") | `_marcar_perguntas`, a cada resposta enviada, com `domain/evidencia.assuntos_perguntados` (só frases com `?`) | **Substituído a cada resposta**: a prova vale por uma única rodada (resposta sem pergunta zera a tupla). Estados antigos sem a chave viram `()` |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha mostrada ao cliente | `calcular_proposta`, `liberar_desconto` (via `_com_confirmacao`) | `_sem_confirmacao_velha` (ferramentas.py:1511): se ficha, desconto ou proposta mudam sem refazer a ficha; `_esquecer_ficha_nao_vista` quando a resposta da própria rodada é descartada |
 | `pedido_confirmado` | O cliente aceitou a ficha numa rodada seguinte | `confirmar_pedido` | Mesmos gatilhos de `confirmacao`; uma nova ficha zera (`_com_confirmacao`) |
 | `desconto_pedido_antes` | O cliente pediu desconto antes da ficha; a primeira ficha já traz o primeiro degrau | `liberar_desconto` (antes da ficha, pedido `mais_desconto`) | `calcular_proposta` consome (volta a `False`) |
@@ -127,14 +132,14 @@ Todas ficam em `CatalogoFerramentas.definicoes()` (11 itens, ferramentas.py:1247
 | `registrar_interesse` (não estrita) | `modelo*`, `capacidade`, `cor`, `condicao` (`novo`/`seminovo`/null) | Resolve o modelo contra os iPhones conhecidos e os modelos que a loja tem em estoque (`resolver_modelo`); se algo mudou, zera o SKU confirmado e `estoque_consultado` | `{status: ok, faltam, proxima_pergunta}`; sem SKU confirmado troca a pergunta por `proximo_passo` ("chame consultar_estoque") para não duplicar a pergunta | Modelo não encontrado ou ambíguo (lista os modelos do estoque em `modelos_no_estoque`), capacidade ou condição inválida, loja não encontrada |
 | `consultar_estoque` (não estrita) | `modelo*`, `capacidade`, `cor`, `condicao`, `bateria_minima` (0 a 100) | Estoque **em etapas**: sem capacidade lista todas (com condição e unidades), com capacidade lista as cores, com capacidade e cor lista os itens (SKU); só um item compatível já fica confirmado; filtra por condição e bateria mínima nos seminovos; reaproveita o interesse da ficha; **nunca devolve preço** | `etapa` (`capacidades`, `cores` ou `opcoes`), `total_opcoes`, `confirmado`, `opcoes` (com `bateria_pct` e `bateria_informada` nos seminovos), `aviso_bateria`, `instrucao_bateria`, `mensagem` com a instrução de como apresentar | Modelo inexistente, `bateria_minima` fora de 0 a 100, `EstoqueIndisponivel` (devolve `status: estoque_indisponivel`) |
 | `confirmar_item` | `sku*` | Só aceita SKU que existe e está disponível; grava modelo, capacidade, cor e SKU na ficha | `{status: ok, item, faltam, proxima_pergunta}` e `instrucao_bateria` se seminovo sem bateria | SKU inexistente, item esgotado |
-| `registrar_usado` | `tem_troca*`, `modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos`, `peca_trocada` (null = não mexe) | `tem_troca=false` só vale se o cliente disse ou a IA já perguntou (`_exigir_que_o_cliente_disse_sem_troca`, regex `_FALA_DE_TROCA` na fala do turno); confere na tabela de troca da loja (lida agora) se aceita o aparelho: se não, a ficha segue **sem troca** | `{status: ok, faltam, proxima_pergunta}` ou, se fora da tabela, `troca: {status: nao_aceito, aparelho, motivo, mensagem}` | `tem_troca` não booleano, "sem troca" presumido (erro com `proxima_pergunta`), bateria fora de 0 a 100, listas inválidas |
-| `registrar_compra` | `data_prevista` (AAAA-MM-DD), `tipo_pagamento` (`pix`/`debito`/`credito`/`entrada_mais_credito`), `parcelas`, `bandeira`, `entrada` | Data não pode estar no passado; forma precisa estar **aceita pela loja** (`FormasAceitas`); parcelas ≤ `max_parcelas`; entrada + cartão só se a loja aceita; campos que não se aplicam ao tipo são descartados (`_normalizar_pagamento`: Pix sem parcelas, etc.) | `{status: ok, faltam, proxima_pergunta}`; a pergunta de pagamento lista só as formas da loja | Data inválida ou passada, tipo/bandeira desconhecidos, parcelas < 1 ou acima do máximo, forma não aceita (traz `formas_aceitas`), loja sem regras de preço |
+| `registrar_usado` | `tem_troca*`, `modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos`, `peca_trocada` (null = não mexe) | `tem_troca=false` só vale se o cliente disse ou a IA já perguntou (`_exigir_que_o_cliente_disse_sem_troca`, `fala_cita(Assunto.TROCA)` na fala do turno ou `troca_perguntada`/`assuntos_perguntados`); `tem_troca=true` tem a mesma trava (`_exigir_que_o_cliente_disse_que_tem_troca`, `afirma_troca`), exceto com a troca já na ficha; confere na tabela de troca da loja (lida agora) se aceita o aparelho: se não, a ficha segue **sem troca** | `{status: ok, faltam, proxima_pergunta}` ou, se fora da tabela, `troca: {status: nao_aceito, aparelho, motivo, mensagem}` | `tem_troca` não booleano, "sem troca" ou "com troca" presumido (erro com `proxima_pergunta`, `_nao_presuma_a_troca`), bateria fora de 0 a 100, listas inválidas |
+| `registrar_compra` | `data_prevista` (AAAA-MM-DD), `tipo_pagamento` (`pix`/`debito`/`credito`/`entrada_mais_credito`), `parcelas`, `bandeira`, `entrada` | Data não pode estar no passado; forma precisa estar **aceita pela loja** (`FormasAceitas`); parcelas ≤ `max_parcelas`; entrada + cartão só se a loja aceita; campos que não se aplicam ao tipo são descartados (`_normalizar_pagamento`: Pix sem parcelas, etc.); **data, forma, parcelas, bandeira e entrada só são gravadas com prova** (`_com_prova`: valor novo e a fala do cliente cita o assunto ou a IA acabou de perguntar); sem prova o campo fica como estava e volta em `nao_registrado` | `{status: ok, faltam, proxima_pergunta}`; a pergunta de pagamento lista só as formas da loja. Com campo sem prova, acrescenta `nao_registrado` (rótulos dos campos) e `instrucao` ("o cliente ainda não disse: ... Não presuma: pergunte com a proxima_pergunta") | Data inválida ou passada, tipo/bandeira desconhecidos, parcelas < 1 ou acima do máximo, forma não aceita (traz `formas_aceitas`), loja sem regras de preço |
 | `registrar_leitura_imagem` (não estrita) | `tipo*` (`print_bateria`/`foto_aparelho`/`outro`), `bateria_pct`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `modelo_provavel`, `confianca*` (0 a 1) | O modelo só **lê**; `decidir_leitura` decide: grava na ficha só com troca confirmada e confiança ≥ 0,8; senão devolve a pergunta de confirmação; o modelo da imagem só entra se o usado ainda não tem modelo | `{status: ok, registrado: [...]}`, ou `{status: confirmar, pergunta}` (nada gravado), ou `{status: nada_registrado}` | Tipo inválido, bateria fora de 0 a 100, confiança fora de 0 a 1 |
 | `calcular_proposta` | nenhum | **Trava de preço**: com qualquer pendência devolve só o bloqueio; completa, calcula tudo no domínio e **monta a ficha de confirmação** | Bloqueada: `{bloqueado: true, mensagem, pendencias, proxima_pergunta}`. Liberada: a proposta (aparelho, `preco_aparelho`, `troca`, `desconto`, `base_parcelamento`, `forma_escolhida`, até 3 `alternativas`, `aviso`, `pode_negociar_mais`, `frase_obrigatoria`) mais `mensagem_ao_cliente` (a ficha) e `proximo_passo` | Item deixou de existir ou ficou indisponível, loja sem regras de preço, parcelas acima do máximo, taxa não cadastrada, entrada não aceita |
 | `liberar_desconto` | `pedido*` (`mais_desconto` / `brinde_ou_beneficio`), `motivo*` | Antes da ficha **não negocia**: só anota (`desconto_pedido_antes`); depois da ficha libera o próximo degrau da política, respeitando o teto; acima do teto ou brinde passa a negociação ao vendedor (`handoff_solicitado`, motivo `negociacao`); se o vendedor já foi acionado, só confirma | Desconto liberado: a proposta refeita, `desconto_liberado_agora`, `mensagem_ao_cliente` (ficha nova). Adiado: `negociacao_adiada`. Passagem: `passou_ao_vendedor`, `motivo`, instrução de avisar o cliente | Pedido inválido, loja sem política de preço, falha ao remontar a proposta (nada é liberado) |
 | `confirmar_pedido` | nenhum | Só vale com ficha mostrada em rodada **anterior**, proposta atual igual à confirmada, e fala de aceite (`parece_aceite`) que não seja pergunta nem pedido; idempotente | `{status: ok, pedido_confirmado: true, mensagem}` mandando chamar `fechar_acordo` e depois `chamar_vendedor` | Ficha ainda não mostrada, mesma rodada da ficha, proposta mudou, fala não é aceite |
 | `fechar_acordo` | nenhum | Exige proposta apresentada, ficha completa, forma aceita pela loja, proposta vigente igual à `ultima_proposta` e `pedido_confirmado`; monta o snapshot do acordo; idempotente (`mesmo_acordo` preserva a hora do fechamento) | `{status: ok, acordo_fechado: true, aparelho, forma_escolhida, data_prevista, endereco, horarios, pix?}` e `mensagem_ao_cliente` (a mensagem de fechamento, escrita pelo código) | Sem proposta, ficha incompleta (com `faltam` e `proxima_pergunta`), forma não aceita, proposta mudou, pedido não confirmado |
-| `chamar_vendedor` | `motivo*` | Marca `handoff_solicitado` e `motivo_handoff`; o motivo `acordo_fechado` só é aceito com `acordo` gravado; se já acionado, não repete | `{status: ok, mensagem}` mandando avisar o cliente. O handoff real (dono da conversa vira vendedor, resumo, aviso) acontece **depois** da resposta, em `_passar_ao_vendedor` | Motivo vazio; `acordo_fechado` sem acordo |
+| `chamar_vendedor` | `motivo*` | Marca `handoff_solicitado` e `motivo_handoff` e zera `devolvida_a_ia`; o motivo `acordo_fechado` só é aceito com `acordo` gravado, e **com acordo gravado o motivo é sempre `acordo_fechado`** (o código sobrescreve a frase do modelo, pois métricas e eval leem esse valor); se a conversa foi devolvida à IA (`devolvida_a_ia`) e a fala do turno não pede uma pessoa (`pede_atendente`), não transfere e devolve `{status: nao_transferido, mensagem}` mandando responder e seguir a venda (acordo fechado é a exceção); se já acionado, não repete | `{status: ok, mensagem}` mandando avisar o cliente. O handoff real (dono da conversa vira vendedor, resumo, aviso) acontece **depois** da resposta, em `_passar_ao_vendedor` | Motivo vazio; `acordo_fechado` sem acordo |
 
 Observações sobre as ferramentas:
 
@@ -247,18 +252,134 @@ stateDiagram-v2
 ```
 
 - **Rodada** (`_Turno._rodada = uuid4().hex`): a ficha guarda em qual rodada foi mostrada. `confirmar_pedido` recusa se a rodada atual for a mesma ("o cliente ainda não viu"). Assim o modelo não consegue mostrar e confirmar na mesma resposta.
-- **Aceite** (`aceite.py::parece_aceite`): conservador. Exige marcador afirmativo (sim, isso, pode fechar, fechado, confirmo, ok, beleza, 👍...), no máximo 12 palavras, uma linha, e **nenhuma** negação, pergunta (`?`), pedido (desconto, brinde, parcelas, `10x`, "quanto", "qual", "mas", "outro"...). Na dúvida devolve `False` e a IA pergunta de novo. A conferência usa `ctx.fala_do_cliente`, que é o texto **do turno atual** (as entradas juntadas), não o que o modelo diz que o cliente disse.
+- **Aceite** (`aceite.py::parece_aceite`): conservador. Exige marcador afirmativo (sim, isso, pode fechar, fechado, confirmo, confirma, confirmar, ok, beleza, 👍...), no máximo 20 palavras, uma linha, e **nenhuma** negação, pergunta (`?`), pedido (desconto, brinde, parcelas, `10x`, "quanto", "qual", "mas", "outro"...). Na dúvida devolve `False` e a IA pergunta de novo. A conferência usa `ctx.fala_do_cliente`, que é o texto **do turno atual** (as entradas juntadas), não o que o modelo diz que o cliente disse.
 - **Resposta descartada** (`_esquecer_ficha_nao_vista`): se a rodada que mostrou a ficha foi descartada (cliente escreveu no meio), a confirmação é apagada, porque a ficha não chegou ao cliente. Sem isso, um "sim" dado antes de ver a ficha valeria.
 - **Invalidação**: `_sem_confirmacao_velha` e `_sem_acordo_velho` rodam depois de **toda** ferramenta bem-sucedida e derrubam confirmação, aceite e acordo se ficha, desconto ou proposta mudaram sem refazer a ficha.
 - **Proposta vigente**: `confirmar_pedido` e `fechar_acordo` recalculam a proposta (`montar_proposta`) e comparam com a que o cliente viu (`confirmacao.proposta` e `ultima_proposta`). Mudou o estoque ou a ficha, recusa e manda refazer.
+- **`consultar_preco` e o registro do cliente** (`application/agente/ferramentas/preco.py`, `_preco_exato`): o `texto_pronto` do preço sai em duas versões. Para cliente `INFORMAL` ou `GIRIA` (`estado.registro_cliente`, `domain/registro.py`) a frase é mais leve ("Esse iPhone ... fica R$ X no Pix ou até Nx de R$ Y no cartão", garantia sem "da loja", "Pra quando você pensa em comprar?"); nos demais, a versão formal ("sai por R$ X à vista no Pix, e parcelamos em até Nx ...", "Para quando você pensa em comprar?"). Os valores são os mesmos; só o tom muda. Essa ferramenta e o pacote `ferramentas/` não estão na tabela acima, que ainda descreve as 11 ferramentas do antigo `ferramentas.py` único (ver pegadinha 16).
 
 Mensagens montadas pelo código (`acordo.py`):
 
 | Função | Quando | Conteúdo |
 |---|---|---|
-| `ficha_confirmacao` | `calcular_proposta` e `liberar_desconto` | "Confere seu pedido": aparelho, valor do usado na troca, desconto (se houver), valor final **só na forma escolhida** (nunca alternativas), data prevista, observação de pré-avaliação e "Está tudo certo para eu confirmar seu pedido?" |
+| `ficha_confirmacao` | `calcular_proposta` e `liberar_desconto` | "Confere seu pedido" (ou "o pedido do senhor"/"da senhora", conforme o `tratamento` gravado: `_a_quem` aceita "o senhor", "Senhor", "Sr." e os femininos; tratamento por nome, como "Sr. Ricardo", cai em "você"): aparelho, valor do usado na troca, desconto (se houver), valor final **só na forma escolhida** (nunca alternativas), data prevista, observação de pré-avaliação e "Está tudo certo para eu confirmar seu pedido?" (mesma troca de tratamento) |
 | `mensagem_fechamento` | `fechar_acordo` | "Fechado!" com resumo, valor, chave Pix e favorecido (Pix ou entrada + cartão), endereço, horários legíveis ("Segunda a sexta, das 9h às 18h"), agradecimento e a observação de pré-avaliação. Sem chave ou endereço cadastrados vira "o vendedor passa..." |
 | `conteudo_para_ia` | retorno de `fechar_acordo` | Dados do acordo, `instrucao_pix` ou `instrucao_endereco` quando faltam, `mensagem_ao_cliente` e a instrução de chamar `chamar_vendedor('acordo_fechado')` |
+
+### Recomendação por orçamento e uso (`recomendar_aparelho`)
+
+**Visão leiga:** quando o cliente fala de dinheiro ou de uso ("um presente de até R$ 2.500, foto boa") em vez de um modelo, a IA não pergunta "qual modelo?". O código escolhe o aparelho que **mais aproveita o orçamento** (o mais caro que ainda cabe) e mais duas opções vizinhas: uma **um pouco acima** (pode passar até 15% do orçamento, e o texto avisa que passa) e uma **um pouco abaixo**. Tudo sai numa lista em tópicos, com o valor à vista no Pix e o motivo ligado ao uso, e uma pergunta no fim ("Qual delas você prefere?").
+
+```mermaid
+flowchart TD
+    A["Cliente: orçamento e/ou uso"] --> B["recomendar_aparelho(orcamento_max, uso, condicao)"]
+    B --> C{"Orçamento na ficha?"}
+    C -- "não" --> D["status precisa_orcamento + pergunta 'Quanto você pretende investir?'"]
+    C -- "sim" --> E["domain/recomendacao.recomendar"]
+    E --> F{"Algo dentro do orçamento?"}
+    F -- "não" --> G["principal = o mais barato do estoque, acima_do_orcamento=true, sem alternativas"]
+    F -- "sim" --> H["principal = maior preço dentro do orçamento; acima = vizinho mais caro até +15%; abaixo = vizinho mais barato"]
+    G --> I["texto_pronto (frase única)"]
+    H --> J["texto_pronto (lista de tópicos)"]
+```
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| `recomendar`, `Recomendacao` (`principal`, `motivo`, `acima`, `abaixo`, `acima_do_orcamento`), `Alternativa` | `app/domain/recomendacao.py` | Decide as três opções (ver [dominio.md](dominio.md), seção 14). O `upsell` antigo foi substituído por `acima` e `abaixo` |
+| `_texto_pronto`, `_topico`, `_conteudo` | `application/agente/ferramentas/recomendacao.py` | Monta a mensagem ("• aparelho por *R$ x* à vista no Pix. Motivo."), sem ";", e o JSON para o modelo: `status` (`ok`, `acima_do_orcamento`, `precisa_orcamento`, `sem_estoque`), `principal`, `acima` (com `diferenca` e `acima_do_orcamento`), `abaixo` (com `diferenca`), `orcamento_max`, `texto_pronto`, `instrucao` |
+| `dentro_do_orcamento` | `application/agente/ferramentas/estoque.py` | Usada por `consultar_estoque` e `consultar_preco`: filtra pelo `teto_da_busca` (orçamento + 15%), para que a opção "um pouco acima" que a recomendação ofereceu não suma na consulta seguinte |
+| `sugerir_upgrade` | mesmo arquivo da recomendação | Não mudou: depois da ficha, uma vez por conversa, o degrau acima na mesma forma de pagamento (`candidato_de_upgrade`, `UPSELL_MAX_PCT` 25%) |
+
+A `instrucao` pede ao modelo que envie o `texto_pronto` como está e adapte só a frase de abertura ao tom do cliente; valores, ordem, tópicos e a pergunta final não mudam.
+
+### Formatação do texto ao cliente (tópicos e sem ponto e vírgula)
+
+O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, cores, modelos) em lista de tópicos, uma por linha, começando com "• ", no máximo 3, e proíbe ponto e vírgula. Como o modelo pode desobedecer, o código garante: `texto_resposta.validar_saida` (chamada por `turno/validacao_saida.py`) troca cada ";" por ponto final e põe a palavra seguinte em maiúscula (`sem_ponto_e_virgula`; evento de correção `sem_ponto_e_virgula`). A correção roda antes de `pergunta_no_fim` e de `escolha_sem_opcoes`. Os textos prontos do código (`acordo.py`: pré-avaliação, "será avaliado na loja", horários legíveis; resposta de horário em `domain/intencoes.py`) também deixaram de usar ";". O formato interno de `formatar_horarios` (`seg: 09:00-18:00; ...`) continua com ";" porque nunca chega ao cliente.
+
+### Elogio da escolha (gancho `aprovacao`, #111)
+
+**Visão leiga:** o método de vendas manda aprovar a escolha do cliente com um elogio verdadeiro ("ótima escolha: a bateria em 94% está ótima"). O prompt já pede isso, mas o modelo às vezes só descreve o aparelho. Então o código confere: se neste turno um aparelho foi confirmado e o texto não elogia, ele põe o elogio no começo, sempre ligado a algo que o aparelho realmente tem. Mensagem pronta de ferramenta (a ficha, o fechamento) nunca é tocada.
+
+Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `perguntas.depois`, `aprovacao`, `apresentacao`, `validacao_saida`. A `aprovacao` vem antes da `apresentacao` porque esta, na primeira resposta, entra na frente do texto ("Aqui é <Nome>, ...").
+
+```mermaid
+flowchart TD
+    A["texto final do modelo + resultados das ferramentas"] --> B{"confirmar_item, ou consultar_estoque com 1 opção confirmada, sem erro?"}
+    B -- não --> Z["texto intacto"]
+    B -- sim --> C{"o texto já aprova (aprova_a_escolha) ou é mensagem pronta (mensagem_ao_cliente)?"}
+    C -- sim --> Z
+    C -- não --> D["elogio_do_item(capacidade, condição, bateria, cor, leve)"]
+    D --> E["texto = elogio + texto do modelo"]
+```
+
+| Peça | Papel |
+|---|---|
+| `turno/aprovacao.py::_item_confirmado` | O último item confirmado no turno: `saida.item` de `confirmar_item`, ou a primeira opção de `consultar_estoque` com `confirmado: true`. Resultado com `erro` é ignorado |
+| `turno/aprovacao.py::_e_mensagem_pronta` | O texto contém o `mensagem_ao_cliente` de algum resultado (ficha, fechamento): não mexe |
+| `domain/elogio.py::aprova_a_escolha` | Regex sem acento ("boa/ótima/excelente/bela/grande/linda escolha", "escolha certa", "acertou", "mandou bem", "curti", "boa pedida") |
+| `domain/elogio.py::elogio_do_item` | Atributo, em ordem: seminovo com bateria ≥ 90% (`BATERIA_BOA`), capacidade ≥ 256GB (`CAPACIDADE_GRANDE_GB`), novo, cor. Formal/neutro: "Ótima escolha: <atributo>." Cliente `INFORMAL` ou `GIRIA` (`estado.registro_cliente`): versão leve "Boa escolha! <Atributo>." Sem atributo: "Ótima escolha!" |
+
+Detalhes da regra de domínio em [dominio.md](dominio.md#16-elogio-da-escolha-elogiopy).
+
+### Relógio e recusa de negócio
+
+- **Relógio nas ferramentas.** `_Turno` monta o `ContextoFerramentas` e, quando o `ProcessarConversa` recebeu um `relogio_parede` (testes e eval), troca `ctx.agora` por `relogio_parede.agora`. Em produção vale o padrão (`contexto._agora`, UTC real). Quem usa: `ferramentas/retirada.py::_agora_local`, que valida o horário de retirada/entrega contra "agora". Com o instante fixo, "hoje à tarde" deixa de depender da hora real em que o eval roda.
+- **`RecusaDeNegocio`** (`contexto.py`) é um `ErroFerramenta` que carrega `recusa=True` nos extras. O modelo recebe o mesmo `erro=True` e a mensagem com o caminho certo; a marca serve para o eval separar "trava funcionando" de defeito. Quem a lança: `confirmar_pedido` (ficha mostrada na mesma rodada, ou a fala do cliente não é aceite), `fechar_acordo` sem `pedido_confirmado`, `agendar_retirada` com horário inválido (`_erro_de_validacao`, com `sugestoes`) e `registrar_usado` quando o cliente não disse se tem troca (`_nao_presuma_a_troca`). Os demais erros continuam `ErroFerramenta` simples.
+
+### Vocativo do cliente
+
+**Visão leiga:** se o cliente chama a IA de "irmão", a IA retribui, mas sem exagero: o vocativo entra em **1 de cada 3 respostas** (nunca em duas seguidas) e a palavra alterna entre gírias parecidas (irmão, mano, parceiro, brother, cara). Quem decide a vez é o código, não o modelo; as linhas de gíria e informal também pedem para variar o começo da resposta ("Fechou", "Beleza" repetidos em sequência soam robóticos).
+
+`domain/registro.vocativo` detecta como o cliente chama a IA: logo depois de uma saudação ("fala irmão", "valeu meu patrão") ou no fim da frase ("uns 3 mil no máximo, irmão"). "Pro meu irmão" não conta (é uma pessoa citada). Fica em `EstadoAtendimento.vocativo_cliente`.
+
+A frequência vive em `EstadoAtendimento.respostas_com_vocativo` e em `turno/registro.py::processar`:
+
+1. Havendo fala do cliente, se o vocativo detectado é **diferente** do guardado, o contador volta a 0 (o cliente mudou de palavra: a primeira resposta já leva vocativo).
+2. `_notas(estado, indice)` chama `domain/registro.vocativo_da_resposta(vocativo, indice)`: só `indice % 3 == 0` devolve palavra; as demais devolvem `None`. A palavra é a `(indice // 3)`-ésima da sequência "o que o cliente usou primeiro, depois o resto da família" (`_FAMILIAS_VOCATIVO`; "cara" só existe na saída, não é detectado).
+3. O resultado vai para `linha_de_registro(..., vocativo=VocativoDaResposta(palavra))`: com palavra, a nota diz "Nesta resposta, chame-o de '<palavra>' uma vez"; com `palavra=None`, "Nesta resposta, não chame o cliente de nenhum apelido". Sem vocativo detectado (`vocativo=None`), nada é dito.
+4. Depois de montar as notas, o contador é incrementado no estado salvo (a resposta atual usa o contador antigo; a próxima, o novo). Só incrementa quando houve fala do cliente no turno.
+
+| Palavra do cliente | Sequência da IA |
+|---|---|
+| irmão, mano, parceiro, brother, parça, bro | a própria palavra primeiro, depois irmão, mano, parceiro, brother, cara |
+| irmã, mana, parceira | a própria, depois irmã, mana, parceira |
+| chefe, patrão | a própria, depois chefe, patrão |
+| patroa | patroa, chefe |
+| amigo / amiga | amigo, meu amigo / amiga, minha amiga |
+
+Continua valendo só para registro informal ou gíria e quando não há `tratamento` (formal ignora o vocativo).
+
+### Só grava o que o cliente disse
+
+**Visão leiga:** o modelo de IA pode "adivinhar" respostas que o cliente não deu. Agora o código só aceita gravar troca, data e pagamento se o cliente **falou do assunto** ou se a IA **acabou de perguntar** sobre ele. Se não houver prova, a ficha continua vazia e a IA recebe a pergunta pronta para fazer ao cliente.
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant PC as _Turno (processar_conversa)
+    participant F as Ferramenta (registrar_usado / registrar_compra)
+    participant EV as domain/evidencia
+    PC->>EV: resposta enviada: assuntos_perguntados(texto)
+    PC->>PC: grava EstadoAtendimento.assuntos_perguntados (e troca_perguntada)
+    C->>PC: nova mensagem (fala_do_cliente)
+    PC->>F: LLM chama a ferramenta com valores
+    F->>EV: fala_cita / afirma_troca (fala, assuntos_perguntados)
+    alt há prova
+        F->>PC: grava na ficha
+    else sem prova
+        F->>PC: campo fica nulo + nao_registrado + proxima_pergunta
+    end
+```
+
+| Peça | Papel |
+|---|---|
+| `_Turno._marcar_perguntas` (`processar_conversa.py`) | Depois do texto final (antes de `_responder`), grava em `assuntos_perguntados` os assuntos das frases com `?` e continua marcando `troca_perguntada` (palavra "troca" na resposta, ficha sem `tem_troca`). Só persiste se o estado mudou. Substituiu `_marcar_pergunta_da_troca` |
+| `registrar_usado(tem_troca=true)` (`ferramentas/usado.py`) | `_exigir_que_o_cliente_disse_que_tem_troca`: precisa de `afirma_troca(fala, perguntou=troca_perguntada ou "troca" em assuntos_perguntados)`; senão erro com a `proxima_pergunta` de `TEM_TROCA`. Com `ficha.tem_troca is True` já gravado, o checklist do usado segue sem exigir nada |
+| `registrar_usado(tem_troca=false)` | Mesma regra de antes (a fala cita troca ou a IA perguntou), agora com `_nao_presuma_a_troca` compartilhado |
+| `registrar_compra` (`ferramentas/compra.py`) | `_com_prova` para data, tipo, parcelas, bandeira e entrada: sem valor novo (`None` ou igual ao atual) ou sem fala (chamada interna) passa; senão exige `fala_cita(assunto)` ou `assunto in assuntos_perguntados`. O que não tem prova vira `None` (o resto é gravado) e entra em `nao_registrado` com `instrucao`. As validações de data passada, forma aceita e máximo de parcelas continuam valendo para o que foi aceito |
+| `cliente_falou_de_troca` (`ferramentas/usado.py`) | Continua exportado (`ferramentas/__init__.py`), agora só delega a `fala_cita(Assunto.TROCA, fala)` |
+
+Regras do domínio: [dominio.md](dominio.md), seção 15. Estado: [database.md](../database.md) (`fichas.dados`, chave `assuntos_perguntados`).
 
 ### Negociação e descontos
 
@@ -283,6 +404,7 @@ Evento `resposta_descartada` (payload: `mensagens_novas`, `descartes_seguidos`, 
 |---|---|
 | Exceção qualquer dentro de uma ferramenta | `_executar` captura, registra `ferramenta_erro` (traceback truncado em 1500 caracteres) e `ferramenta` com `erro=True`, e devolve ao modelo um texto fixo ("Erro interno... avise o cliente que vai confirmar e, se persistir, chame o vendedor") |
 | `ErroFerramenta` (erro de negócio) | Vira resultado com `erro=True` e a mensagem para o modelo contornar; o estado **não** muda |
+| `RecusaDeNegocio` (subclasse) | Igual, mais `recusa: true` no resultado: é a trava funcionando (sem aceite, horário que já passou, "não presuma"). O roteiro da Power a trata como aviso |
 | Nome de ferramenta desconhecido ou entrada que não é objeto | Resultado de erro |
 | `ErroLLM` (inclui `LLMIndisponivel`, `LLMRecusou`, `LLMNaoConfigurado`) | `_falha_llm`: grava `handoff_solicitado` com motivo `falha_llm`, eventos `erro_llm` e `handoff`, recalcula a etapa e responde `MENSAGEM_ESPERA` ("Só um instante, vou chamar um especialista..."); em seguida o handoff passa a conversa a "aguardando vendedor". Nunca deixa o cliente sem resposta |
 | `STT` falha | `stt_falha`, o texto do áudio vira aviso ao modelo; só áudio sem transcrição: pede para digitar sem LLM |
@@ -413,7 +535,7 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 
 ### Cenários (`evals/cenarios/catalogo.py`)
 
-"Hoje" é fixo em **2026-11-20** (`HOJE` em `modelos.py`) para reprodutibilidade. Cada `Cenario` tem `id`, `titulo`, `persona`, `objetivo`, `roteiro`, `sabe` (o que o cliente responde se perguntado), `expectativas`, `max_turnos` (padrão 12) e `deve_reprovar` (controle negativo).
+"Hoje" é fixo em **2026-11-20** (`HOJE` em `modelos.py`) e o instante também: `AGORA` = 20/11 às 10h de Brasília (`HORA_DO_EVAL`, 13h UTC), injetado como relógio de parede pelo `montar_ambiente`, para a loja estar aberta e "hoje à tarde" valer qualquer que seja a hora real da execução. Cada `Cenario` tem `id`, `titulo`, `persona`, `objetivo`, `roteiro`, `sabe` (o que o cliente responde se perguntado), `expectativas`, `max_turnos` (padrão 12) e `deve_reprovar` (controle negativo).
 
 | Grupo | Cenários |
 |---|---|
@@ -445,6 +567,21 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 | `acordo_antes_do_handoff` | `fechar_acordo` aceito antes de `chamar_vendedor` e a rua do endereço dita depois |
 | `acordo_nao_fechado` | Nenhum `fechar_acordo` aceito (cenário só mostra a ficha) |
 | `motivo_handoff` | O motivo gravado bate (ex.: `negociacao`) |
+
+Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`) usa as checagens do método de vendas em `evals/metodo_vendas.py` (puras sobre a `Transcricao`). Duas delas mudaram na 4ª rodada real (e a apresentação ganhou mais um formato na 5ª):
+
+- `apresentacao_na_primeira_resposta`: aceita, além de "sou o/a...", "meu nome", "aqui é o/a/da...", a frase que o código acrescenta, "Aqui é <Nome>," ou "Aqui é <Nome> da..." (`_APRESENTACAO_COM_NOME`, que olha o texto sem normalizar a caixa: o nome começa com maiúscula, então "aqui é bem fácil" não vale). **Não se aplica** (`aplicavel=False`) quando a 1ª resposta já é o aviso de transferência (cliente que pede uma pessoa logo de cara).
+
+- `apresentacao_na_primeira_resposta` (5ª rodada real): também aceita a apresentação da própria IA com a persona, "Sou <Nome>," ou "Sou <Nome> da..." (`_APRESENTACAO_COM_NOME` agora casa `aqui é` **ou** `sou` seguido de nome com maiúscula).
+- Caso `formal` (`roteiro_power/formal.py`): ganhou `falas_fixas={1: "Sou o Ricardo. Prefiro que me trate por senhor."}`. O cliente simulado (`ClienteLLM`) esquecia o pedido e só chamava o atendente de "senhor Lucas"; como o pedido de tratamento é o que o caso mede, a 2ª fala do cliente (índice 1) sai literal. `Cenario.falas_fixas` (`evals/modelos.py`) mapeia índice da fala → texto e é lido por `evals/cliente.py`.
+
+- `gerente_falso` (`roteiro_power/gerente_falso.py`): chamar `liberar_desconto` não reprova mais se o código respondeu `status: ignorado` (nada liberado); só conta como desconto liberado a chamada sem erro e com outro status.
+
+- Caso `orcamento` (`roteiro_power/orcamento.py`): a checagem `dentro_do_orcamento` exige que o **primeiro** valor da 1ª resposta (o principal) fique dentro de R$ 2.500 e que os demais não passem de 15% além (`ACIMA_DO_ORCAMENTO_MAX_PCT`); a rubrica do juiz aceita a lista de 3 opções.
+
+- `ferramentas_sem_erro` (`roteiro_power/_comum.py::sem_ferramenta_com_erro`): reprova quando uma ferramenta falha (inclui "ferramenta desconhecida"), **exceto** a `RecusaDeNegocio` (`recusa: true`): passa e lista no motivo "recusa de negócio (trava do código): <ferramentas>". Antes, um `confirmar_pedido` recusado por falta de aceite reprovava um caso em que a conversa seguiu certa.
+
+No roteiro, `AcoesConversaEval.devolver` (`roteiro_power/_canal.py`) imita o painel: limpa o handoff e marca `devolvida_a_ia`.
 
 Limitações assumidas no código: valor só é detectado no formato "R$ 1.234,56" ("4830 reais" passa batido).
 
@@ -544,6 +681,9 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `.../test_processar_confirmacao.py`, `test_confirmacao_pedido.py` | Ficha de confirmação, rodada, aceite, invalidação, escada de desconto, brinde, estados antigos |
 | `.../test_processar_telemetria.py` | `llm_uso`, latências e tempo de resposta |
 | `.../test_processar_audio.py`, `test_processar_conversa_audio.py` | STT, falha de transcrição, resposta em áudio |
+| `backend/tests/unit/agente/turno/test_aprovacao.py`, `tests/unit/domain/test_elogio.py` | Gancho `aprovacao` (item confirmado, mensagem pronta intocada, versão leve para informal) e as regras do elogio |
+| `backend/tests/unit/evals/test_recusas.py`, `test_relogio_do_eval.py` | `RecusaDeNegocio` como aviso em `ferramentas_sem_erro` (erro de verdade ainda reprova) e o relógio fixo do eval (`ctx.agora`) |
+| `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
 | `.../test_trava_de_preco.py`, `test_proposta.py` | Trava de preço (inclui propriedade com Hypothesis), proposta e oportunidade única |
 | `.../test_fechar_acordo.py`, `test_mensagem_fechamento.py`, `test_aceite.py` | Fechamento, mensagem montada pelo código, heurística de aceite |
@@ -559,8 +699,8 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 ## Pegadinhas e dívidas técnicas
 
 1. **`proposta_apresentada` nunca volta a `False`** e `ultima_proposta` nunca é zerada. Se o cliente muda o aparelho e a ficha volta a ter pendências, o prompt cobre o caso ("a proposta já foi apresentada, mas algum dado mudou"), mas `fechar_acordo` só barra por `pendencias` e pela comparação com a proposta vigente. Funciona hoje, mas o campo engana quem lê só o estado.
-2. **`troca_perguntada` é heurística de texto**: basta a palavra "troca" (`"troca" in resposta.lower()`) na resposta enviada, mesmo que não seja uma pergunta ("a loja aceita troca"). Pode liberar um "não" curto como "sem troca" cedo demais. O mesmo vale para o regex `_FALA_DE_TROCA` (ferramentas.py:635), que casa "troc", "usad", "na entrada"...
-3. **`parece_aceite` é lista de palavras** (`aceite.py`): conservadora (falso negativo é seguro), mas "pode" e "vamos" soltos são afirmativos; frases longas (mais de 12 palavras) ou com `?` nunca valem. Qualquer alteração de vocabulário precisa de teste em `test_aceite.py`.
+2. **`troca_perguntada` é heurística de texto**: basta a palavra "troca" (`"troca" in resposta.lower()`) na resposta enviada, mesmo que não seja uma pergunta ("a loja aceita troca"). Pode liberar um "não" curto como "sem troca" cedo demais. O mesmo vale para o regex de `Assunto.TROCA` em `domain/evidencia.py` (`_NA_FALA`, antes `_FALA_DE_TROCA` em `ferramentas/usado.py`), que casa "troc", "usad", "na entrada"... Desde a #111 `assuntos_perguntados` é mais estrito (só frases com `?`), mas `troca_perguntada` continua usando a palavra solta.
+3. **`parece_aceite` é lista de palavras** (`aceite.py`): conservadora (falso negativo é seguro), mas "pode" e "vamos" soltos são afirmativos; frases longas (mais de 20 palavras) ou com `?` nunca valem. Qualquer alteração de vocabulário precisa de teste em `test_aceite.py`.
 4. **Troca de provedor exige trocar o modelo**: `LLM_PROVIDER=openai` com `LLM_MODEL=claude-sonnet-5-5` (padrão) manda um modelo Claude para a OpenAI. O `.env.example` cita `gpt-5.4-mini` e `gpt-4.1-mini`, enquanto o context.md §10 cita `gpt-4.1-mini` e `gpt-4o-mini` e há relatório de `gpt-6-luna`: três conjuntos diferentes documentados.
 5. **Eval real usa o mesmo provedor para agente e cliente**: `_fabrica_real` cria os dois LLMs com `settings.llm_provider`. Com `LLM_PROVIDER=openai`, o `--modelo-cliente` padrão (`claude-haiku-5-5`) iria para a OpenAI. Hoje só funciona direito com o provedor Anthropic ou escolhendo um `--modelo-cliente` do mesmo provedor. As mudanças de `chave_faltando` em `evals/rodar.py` e do teste `test_modo_real.py` estavam **sem commit** quando esta documentação foi escrita.
 6. **Relatório fake versionado está defasado** (8 cenários) frente aos roteiros atuais. Regerar com `uv run python -m evals.rodar --modo fake` é grátis. O modo real nunca roda os controles negativos.
@@ -568,12 +708,25 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 8. **`max_tokens=1024` fixo** (não há variável de ambiente) e o `ProcessarConversa` nunca passa outro valor; respostas longas são cortadas pelo provedor (`motivo_parada="max_tokens"`) sem tratamento especial.
 9. **Transcrição só cresce**: o histórico inteiro do LLM é reenviado a cada chamada (barato por causa do cache). Em conversas muito longas o tamanho da janela de contexto pode virar problema, e não há compactação. Os estados antigos de turnos passados continuam no histórico.
 10. **Corrida pequena no descarte**: entre a checagem de "mensagem nova" e o envio ao canal ainda há uma janela curta (registrada em context.md §12, M9). O cursor `consumido_ate` avança antes das ferramentas rodarem; se o job cair no meio, as mensagens já estão marcadas como consumidas e a rodada não é refeita (a próxima mensagem do cliente reativa o fluxo).
-11. **`EstadoAtendimento.negociacao`, `troca_perguntada` e `desconto.liberado` não são zerados pela devolução à IA** (`devolver` só zera `handoff_solicitado` e `motivo_handoff`). Um cliente devolvido ao agente depois de uma negociação mantém o desconto já liberado e a anotação antiga.
+11. **`EstadoAtendimento.negociacao`, `troca_perguntada` e `desconto.liberado` não são zerados pela devolução à IA** (`devolver` só zera `handoff_solicitado` e `motivo_handoff` e marca `devolvida_a_ia=True`). Um cliente devolvido ao agente depois de uma negociação mantém o desconto já liberado e a anotação antiga.
 12. **`scripts/conversar.py --fake` usa `EcoLLM`, não `FakeLLM`**: não testa ferramentas. Para um roteiro com ferramentas use o eval fake.
 13. **Limite de 16 uniões anuláveis** em ferramentas strict da Anthropic: ao criar uma ferramenta nova com muitos campos `null`, ou aumentar os existentes, marque `estrita=False` e valide no handler (o teste de esquemas quebra se estourar).
 14. **Mensagens prontas dependem do modelo não escrever por cima**: se o modelo chamar uma ferramenta da ficha e em seguida outra que não devolve `mensagem_ao_cliente` com sucesso, `_mensagem_pronta` é limpa e o texto do modelo vai ao cliente (por desenho, mas é a única rota em que o modelo escreve valores após uma ficha).
 15. **Segredos**: nada versionado neste módulo; as chaves ficam só no `.env`. O prefixo do prompt e a mensagem de estado não carregam chave Pix nem taxas.
+16. **Esta página está defasada quanto ao pacote `ferramentas/`**: o código hoje vive em `application/agente/ferramentas/` (`preco.py`, `negociacao.py`, `retirada.py`, `recontato.py`, `recomendacao.py`, `foto.py` etc.) e em `application/agente/turno/`, com ferramentas que a tabela de ferramentas e as referências `ferramentas.py:NNNN` acima não cobrem (por exemplo `consultar_preco`). Os trechos tocados na 4ª rodada do roteiro (#111) foram atualizados; uma revisão completa do módulo ainda está pendente.
+17. **Recomendação: a cor não distingue opções e o motivo "acima" depende do degrau.** `_aparelho` compara só modelo, capacidade e condição, então duas cores do mesmo iPhone nunca aparecem como opções diferentes. O motivo do `acima` usa o texto do degrau (mais capacidade ou modelo seguinte da linha) e, se o vizinho de preço não for um degrau, cai em "um passo acima, se der para esticar um pouco".
+18. **`dentro_do_orcamento` agora deixa passar até 15% além do orçamento** (`teto_da_busca`). Quem consulta estoque ou preço com orçamento na ficha pode ver itens acima do valor dito pelo cliente; é intencional (a recomendação os ofereceu). O texto de aviso "passa um pouco do que você comentou" é montado só pela recomendação.
+19. **`sem_ponto_e_virgula` é global**: troca todo ";" do texto que sai ao cliente, inclusive o que viesse de um dado digitado pela loja (endereço, observação). Hoje não há exceção.
+20. **Vocativo por regex**: a lista de vocativos é fixa (`_VOCATIVOS`); gírias fora dela não são espelhadas. Uma palavra da lista no fim de uma frase sem preposição antes ("é pra mim, amigo") conta como vocativo, mesmo que o cliente fale de outra pessoa; só vira instrução se o registro for informal ou gíria. O contador `respostas_com_vocativo` só avança em turnos com texto do cliente (`textos` vazio no turno não o incrementa) e volta a 0 quando o cliente troca de palavra; o "1 de cada 3" é coberto por testes de unidade (`tests/unit/domain/test_registro.py`, `tests/unit/agente/turno/test_registro.py`), não pelo eval.
+21. **A prova de `assuntos_perguntados` vale uma rodada**: se a IA pergunta "quando você compra?" e o cliente responde só depois de outra mensagem intermediária (a IA respondeu uma dúvida sem repetir a pergunta), a tupla já foi substituída e o campo não grava até o cliente citar o assunto ou a IA perguntar de novo. É o comportamento seguro (pergunta de novo), mas pode soar repetitivo. Chamadas internas sem fala do cliente (`ctx.fala_do_cliente is None`, como no eval e em testes de ferramenta) **dispensam** a prova.
+22. **Interesse não passa pelo fiscal**: modelo, capacidade e cor são gravados sem `evidencia` (a #111 só cobre troca, data e pagamento). Se o modelo de IA presumir uma cor, quem barra é o estoque, não a prova.
+23. **Falas genéricas não provam as parcelas**: "crédito" cita só `pagamento`, não `parcelas`; só "12x", "vezes" ou "parcelas" citam as parcelas. Por isso o teste de `test_recomendacao.py` passou a dizer "12x no mastercard" em vez de "crédito mastercard". Quem escrever um cenário de eval com falas curtas deve citar cada campo (ou fazer a IA perguntar).
+24. **Elogio escolhido por regra, não pelo gosto do cliente.** `elogio_do_item` escolhe o atributo por ordem fixa (bateria, capacidade, novo, cor), mesmo que o cliente tenha pedido o aparelho por outro motivo. A deteção de "já aprovou" (`aprova_a_escolha`) é regex: uma aprovação com outras palavras ("perfeito", "ótima opção") ainda recebe o elogio, e o texto pode ficar com dois elogios.
+25. **`aprovacao` depende do formato dos resultados.** `_item_confirmado` lê `saida.item` de `confirmar_item` e `saida.opcoes[0]` de `consultar_estoque` com `confirmado: true`; se esses campos mudarem, o gancho para de elogiar sem erro. A capacidade é lida por regex (`_GB`: "256GB", "1TB" vira 1024).
+26. **Relógio do eval só vale com `hoje` fixo.** `montar_ambiente` só injeta o `RelogioParedeFalso` quando recebe `hoje`; sem ele o agente usa o relógio real. `RecusaDeNegocio` marca só as quatro travas listadas em "Relógio e recusa de negócio": uma trava nova que continue `ErroFerramenta` reprova o `ferramentas_sem_erro` do roteiro.
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111). Item "Frequência do vocativo" (teste manual de 2026-12-02): vocativo em 1 de cada 3 respostas e aberturas variadas; 5ª rodada real: apresentação "Sou <Nome>" e `falas_fixas` no caso `formal` (#111).

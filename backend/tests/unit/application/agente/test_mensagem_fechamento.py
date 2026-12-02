@@ -13,7 +13,7 @@ HORARIOS = (
     "sex: 09:00-18:00; sab: 09:00-14:00"
 )
 PIX = {"tipo": "email", "chave": "pix@lojademo.exemplo", "favorecido": "Loja Demo Celulares"}
-OBS = "Obs.: esta é uma pré-avaliação; o valor final é confirmado na loja com o aparelho em mãos."
+OBS = "Obs.: esta é uma pré-avaliação. O valor final é confirmado na loja com o aparelho em mãos."
 
 
 def _acordo(
@@ -59,7 +59,7 @@ def test_pix_sem_troca_em_paragrafos_com_poucos_emojis() -> None:
         "Favorecido: Loja Demo Celulares\n"
         "\n"
         f"📍 {ENDERECO}\n"
-        "🕘 Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h\n"
+        "🕘 Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h\n"
         "\n"
         "Obrigado pela preferência! Um vendedor vai continuar o atendimento com você na loja.\n"
         "\n"
@@ -165,7 +165,7 @@ def test_troca_avaliada_na_loja_avisa_que_o_valor_nao_inclui_a_troca() -> None:
         TipoPagamento.PIX,
     )
     assert (
-        "Seu Galaxy S21 será avaliado na loja; o valor abaixo não inclui a troca.\n"
+        "Seu Galaxy S21 será avaliado na loja. O valor abaixo não inclui a troca.\n"
         "Valor final: R$ 3.100,00 à vista no Pix"
     ) in texto
 
@@ -178,7 +178,7 @@ def test_sem_chave_sem_endereco_e_sem_horario_nao_inventa() -> None:
 
 
 def test_horarios_legiveis_agrupa_dias_seguidos_e_respeita_o_que_nao_entende() -> None:
-    assert horarios_legiveis(HORARIOS) == "Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h"
+    assert horarios_legiveis(HORARIOS) == "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
     assert horarios_legiveis("seg: 09:30-18:00; ter: 09:30-18:00") == (
         "Segunda e terça, das 9h30 às 18h"
     )
@@ -193,7 +193,7 @@ def test_horarios_fora_de_ordem_saem_na_ordem_da_semana() -> None:
         "sex: 09:00-18:00; ter: 09:00-18:00"
     )
     assert horarios_legiveis(fora_de_ordem) == (
-        "Segunda a sexta, das 9h às 18h; sábado, das 9h às 14h"
+        "Segunda a sexta, das 9h às 18h. Sábado, das 9h às 14h"
     )
 
 
@@ -201,3 +201,82 @@ def test_conteudo_para_ia_traz_a_mensagem_pronta_para_o_cliente() -> None:
     conteudo = conteudo_para_ia(_acordo(), TipoPagamento.PIX)
     assert conteudo["mensagem_ao_cliente"] == mensagem_fechamento(_acordo(), TipoPagamento.PIX)
     assert "chamar_vendedor" in conteudo["mensagem"]
+
+
+# --- retirada ou entrega combinada (#95) ----------------------------------------------------
+
+RETIRADA_LOJA = {
+    "modo": "loja",
+    "a_combinar": False,
+    "data": "2026-11-21",
+    "hora": "10:00",
+    "periodo": None,
+    "endereco": None,
+    "horario_a_confirmar": False,
+}
+
+
+def test_retirada_na_loja_vem_antes_do_endereco() -> None:
+    texto = mensagem_fechamento({**_acordo(), "retirada": RETIRADA_LOJA}, TipoPagamento.PIX)
+    assert (
+        f"Favorecido: Loja Demo Celulares\n\n📅 Retirada: sábado, 21/11, às 10h\n\n📍 {ENDERECO}\n"
+    ) in texto
+    assert "Um vendedor vai continuar o atendimento com você na loja." in texto
+    assert _emojis(texto) <= 5
+
+
+def test_retirada_com_horario_quebrado_e_periodo() -> None:
+    meia = {**RETIRADA_LOJA, "hora": "10:30"}
+    assert "📅 Retirada: sábado, 21/11, às 10h30" in mensagem_fechamento(
+        {**_acordo(), "retirada": meia}, TipoPagamento.PIX
+    )
+    periodo = {**RETIRADA_LOJA, "hora": None, "periodo": "manha"}
+    assert "📅 Retirada: sábado, 21/11, de manhã (horário a combinar com o vendedor)" in (
+        mensagem_fechamento({**_acordo(), "retirada": periodo}, TipoPagamento.PIX)
+    )
+
+
+def test_retirada_a_combinar() -> None:
+    a_combinar = {**RETIRADA_LOJA, "a_combinar": True, "data": None, "hora": None}
+    texto = mensagem_fechamento({**_acordo(), "retirada": a_combinar}, TipoPagamento.PIX)
+    assert "📅 Retirada: dia e horário a combinar com o vendedor" in texto
+
+
+def test_entrega_por_motoboy_nao_manda_o_cliente_a_loja() -> None:
+    motoboy = {
+        **RETIRADA_LOJA,
+        "modo": "motoboy",
+        "hora": None,
+        "periodo": "tarde",
+        "endereco": "Rua das Flores, 45",
+    }
+    texto = mensagem_fechamento({**_acordo(), "retirada": motoboy}, TipoPagamento.PIX)
+    assert (
+        "🛵 Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45\n"
+        "A taxa de entrega e o horário exato são confirmados pelo vendedor."
+    ) in texto
+    assert ENDERECO not in texto and "🕘" not in texto
+    assert "Um vendedor vai continuar o atendimento com você." in texto
+    assert "pix@lojademo.exemplo" in texto  # o Pix segue na mensagem
+
+
+def test_acordo_sem_retirada_nao_muda_a_mensagem() -> None:
+    assert "Retirada" not in mensagem_fechamento(_acordo(), TipoPagamento.PIX)
+    assert "retirada" not in conteudo_para_ia(_acordo(), TipoPagamento.PIX)
+
+
+def test_fechamento_trata_o_cliente_como_ele_pediu() -> None:
+    padrao = mensagem_fechamento(_acordo(), TipoPagamento.PIX)
+    assert "continuar o atendimento com você na loja." in padrao
+    senhor = mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="o senhor")
+    assert "continuar o atendimento com o senhor na loja." in senhor
+    assert "você" not in senhor
+    senhora = mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="a senhora")
+    assert "continuar o atendimento com a senhora na loja." in senhora
+    # tratamento por nome ("Sr. Ricardo") nao muda a frase: so "o senhor"/"a senhora"
+    assert mensagem_fechamento(_acordo(), TipoPagamento.PIX, tratamento="Sr. Ricardo") == padrao
+
+
+def test_conteudo_para_ia_repassa_o_tratamento_para_a_mensagem() -> None:
+    conteudo = conteudo_para_ia(_acordo(), TipoPagamento.PIX, tratamento="o senhor")
+    assert "com o senhor na loja" in conteudo["mensagem_ao_cliente"]

@@ -19,6 +19,7 @@ from .apoio_ferramentas import (
     INTERESSE_16,
     USADO_EXEMPLO,
     Ambiente,
+    agendar,
     confirmar,
     criar_ambiente,
     item,
@@ -100,6 +101,31 @@ async def test_ficha_so_mostra_desconto_quando_ha() -> None:
     msg = d.conteudo["mensagem_ao_cliente"]
     assert "Desconto: R$ 50,00" in msg
     assert "Consegui um desconto de R$ 50,00" in msg
+
+
+async def test_texto_do_desconto_diz_o_total_acumulado_no_segundo_degrau() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb)
+    d1 = await na_rodada(amb, "r2").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado
+    )
+    d2 = await na_rodada(amb, "r3").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, d1.estado
+    )
+    msg = d2.conteudo["mensagem_ao_cliente"]
+    assert "Desconto: R$ 100,00" in msg
+    assert "Consegui um desconto de R$ 100,00 para você." in msg
+    assert "desconto de R$ 50,00" not in msg
+
+
+async def test_texto_do_desconto_respeita_o_tratamento_do_cliente() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb)
+    estado = replace(r.estado, tratamento="o senhor")
+    d = await na_rodada(amb, "r2").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, estado
+    )
+    assert "Consegui um desconto de R$ 50,00 para o senhor." in d.conteudo["mensagem_ao_cliente"]
 
 
 async def test_ficha_sem_troca_e_troca_na_loja() -> None:
@@ -285,7 +311,7 @@ async def test_fechar_acordo_exige_pedido_confirmado() -> None:
     f = await amb.rodar("fechar_acordo", {}, r.estado)
     assert f.erro and f.estado.acordo is None
     assert "confirmar_pedido" in f.conteudo["erro"]
-    ok = await amb.rodar("fechar_acordo", {}, await confirmar(amb, r.estado))
+    ok = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, r.estado)))
     assert not ok.erro and ok.estado.acordo is not None
 
 
@@ -296,7 +322,9 @@ async def test_chamar_vendedor_acordo_fechado_exige_acordo() -> None:
     assert v.erro and not v.estado.handoff_solicitado
     outro = await amb.rodar("chamar_vendedor", {"motivo": "pediu uma pessoa"}, r.estado)
     assert not outro.erro and outro.estado.handoff_solicitado
-    fechado = await amb.rodar("fechar_acordo", {}, await confirmar(amb, r.estado))
+    fechado = await amb.rodar(
+        "fechar_acordo", {}, await agendar(amb, await confirmar(amb, r.estado))
+    )
     v2 = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, fechado.estado)
     assert not v2.erro and v2.estado.handoff_solicitado
 
@@ -321,3 +349,58 @@ def test_estado_ida_e_volta_com_as_chaves_novas() -> None:
         negociacao={"motivo": "acima_do_teto"},
     )
     assert EstadoAtendimento.de_dict(json.loads(json.dumps(e.para_dict()))) == e
+
+
+# --- #110: garantia da loja e destaque na ficha ----------------------------------------------
+
+
+async def _com_garantia(amb: Ambiente, garantia: str | None) -> None:
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(amb.loja_id, replace(perfil, garantia=garantia))
+
+
+async def test_ficha_sem_garantia_cadastrada_nao_tem_linha_de_garantia() -> None:
+    amb = await criar_ambiente()
+    await _com_garantia(amb, None)
+    r = await _com_ficha_mostrada(amb)
+    assert "Garantia" not in r.conteudo["mensagem_ao_cliente"]
+
+
+async def test_ficha_inclui_a_garantia_da_loja_antes_da_observacao() -> None:
+    amb = await criar_ambiente()
+    await _com_garantia(amb, "1 ano no novo")
+    r = await _com_ficha_mostrada(amb)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "Garantia da loja: 1 ano no novo" in msg
+    assert msg.index("Garantia da loja") < msg.index("pré-avaliação")
+    assert msg.endswith("Está tudo certo para eu confirmar seu pedido?")
+    assert ficha_confirmacao(r.estado, r.estado.ultima_proposta) == msg
+
+
+async def test_ficha_destaca_so_o_valor_final_em_negrito() -> None:
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb, PIX, SEM_USADO)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    valor = r.estado.ultima_proposta["forma_escolhida"]["valor_a_vista"]
+    assert f"Valor final: *{valor} à vista no Pix*" in msg
+    assert msg.count("*") == 2
+
+
+async def test_ficha_trata_o_cliente_como_ele_pediu() -> None:
+    """4a rodada real: com tratamento "Senhor" a ficha ainda dizia "seu pedido"."""
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb, PIX, SEM_USADO)
+    assert r.estado.ultima_proposta is not None
+    for tratamento, quem in (
+        ("Senhor", "o senhor"),
+        ("o senhor", "o senhor"),
+        ("Sra.", "a senhora"),
+    ):
+        msg = ficha_confirmacao(replace(r.estado, tratamento=tratamento), r.estado.ultima_proposta)
+        do = "do senhor" if quem == "o senhor" else "da senhora"
+        assert msg.startswith(f"Confere o pedido {do}:")
+        assert msg.endswith(f"Está tudo certo para eu confirmar o pedido {do}?")
+        assert "seu pedido" not in msg
+    sem = ficha_confirmacao(r.estado, r.estado.ultima_proposta)
+    assert sem.startswith("Confere seu pedido:")

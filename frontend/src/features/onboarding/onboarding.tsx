@@ -20,6 +20,7 @@ import {
   GRADE_VENDEDORES,
   type Cliente,
 } from "./grades"
+import { FotosEstoque } from "./fotos-estoque"
 import { ImportarVendedoresErp } from "./importar-vendedores-erp"
 import { PassoGrade } from "./passo-grade"
 import { PassoPagamento } from "./passo-pagamento"
@@ -106,6 +107,7 @@ function ConteudoDoPasso({
       return (
         <div className="flex flex-col gap-6">
           <PassoGrade definicao={GRADE_ESTOQUE} cliente={cliente} lojaId={lojaId} aoSalvar={aoSalvar} />
+          <FotosEstoque cliente={cliente} lojaId={lojaId} />
           <PassoGrade
             definicao={GRADE_MAPEAMENTO}
             cliente={cliente}

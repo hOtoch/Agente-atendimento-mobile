@@ -11,7 +11,18 @@ export const ETAPAS_FOLLOWUP = [
 
 export type ChaveEtapa = (typeof ETAPAS_FOLLOWUP)[number]["chave"]
 
+/** Sequência do método para quem parou de responder: uma mensagem por tentativa. */
+export const ETAPAS_TEXTO = [
+  { chave: "reabordagem", rotulo: "Reabordagem (1ª tentativa)" },
+  { chave: "preocupacao", rotulo: "Preocupação (2ª tentativa)" },
+  { chave: "encerramento", rotulo: "Encerramento (última tentativa)" },
+] as const
+
+export type ChaveTexto = (typeof ETAPAS_TEXTO)[number]["chave"]
+
 export const MAX_TENTATIVAS = 5
+export const TEXTO_ETAPA_MAX = 500
+export const ANTECEDENCIA_MAX_DIAS = 30
 
 export type FormFollowup = {
   ligado: "sim" | "nao"
@@ -21,11 +32,21 @@ export type FormFollowup = {
   hora_inicio: string
   hora_fim: string
   max_dias_parado: string
+  /** Texto fixo de cada etapa da sequência; vazio = a IA redige sozinha. */
+  textos: Record<ChaveTexto, string>
+  recontato_antecedencia_dias: string
 }
 
 export type ErrosFollowup = Partial<
   Record<
-    "horas_por_etapa" | "max_tentativas" | "intervalo_horas" | "hora_inicio" | "hora_fim" | "max_dias_parado",
+    | "horas_por_etapa"
+    | "max_tentativas"
+    | "intervalo_horas"
+    | "hora_inicio"
+    | "hora_fim"
+    | "max_dias_parado"
+    | "recontato_antecedencia_dias"
+    | `textos_etapas.${ChaveTexto}`,
     string
   >
 >
@@ -37,6 +58,7 @@ export function corpoParaForm(c: CorpoFollowup): FormFollowup {
     const h = c.horas_por_etapa?.[chave]
     return h === undefined ? "" : String(h)
   }
+  const texto = (chave: ChaveTexto) => c.textos_etapas?.[chave] ?? ""
   return {
     ligado: c.ligado ? "sim" : "nao",
     horas: {
@@ -49,6 +71,12 @@ export function corpoParaForm(c: CorpoFollowup): FormFollowup {
     hora_inicio: hhmm(c.hora_inicio),
     hora_fim: hhmm(c.hora_fim),
     max_dias_parado: String(c.max_dias_parado),
+    textos: {
+      reabordagem: texto("reabordagem"),
+      preocupacao: texto("preocupacao"),
+      encerramento: texto("encerramento"),
+    },
+    recontato_antecedencia_dias: String(c.recontato_antecedencia_dias),
   }
 }
 
@@ -59,11 +87,22 @@ function inteiro(texto: string): number | null {
   return n >= 1 ? n : null
 }
 
+/** Inteiro de 0 a `max` ou `null`. */
+function inteiroAte(texto: string, max: number): number | null {
+  if (!/^\d+$/.test(texto.trim())) return null
+  const n = Number(texto)
+  return n <= max ? n : null
+}
+
 export function formParaCorpo(f: FormFollowup): CorpoFollowup {
   const horas: Record<string, number> = {}
   for (const { chave } of ETAPAS_FOLLOWUP) {
     const h = inteiro(f.horas[chave])
     if (h !== null) horas[chave] = h
+  }
+  const textos: Record<string, string> = {}
+  for (const { chave } of ETAPAS_TEXTO) {
+    if (f.textos[chave].trim() !== "") textos[chave] = f.textos[chave].trim()
   }
   return {
     ligado: f.ligado === "sim",
@@ -73,6 +112,8 @@ export function formParaCorpo(f: FormFollowup): CorpoFollowup {
     hora_inicio: f.hora_inicio,
     hora_fim: f.hora_fim,
     max_dias_parado: Number(f.max_dias_parado),
+    textos_etapas: Object.keys(textos).length > 0 ? textos : null,
+    recontato_antecedencia_dias: Number(f.recontato_antecedencia_dias),
   }
 }
 
@@ -84,6 +125,14 @@ export function validarForm(f: FormFollowup): ErrosFollowup {
   }
   if (inteiro(f.intervalo_horas) === null) erros.intervalo_horas = "Informe as horas (número inteiro, 1 ou mais)."
   if (inteiro(f.max_dias_parado) === null) erros.max_dias_parado = "Informe os dias (número inteiro, 1 ou mais)."
+  if (inteiroAte(f.recontato_antecedencia_dias, ANTECEDENCIA_MAX_DIAS) === null) {
+    erros.recontato_antecedencia_dias = `Informe os dias (número inteiro entre 0 e ${ANTECEDENCIA_MAX_DIAS}).`
+  }
+  for (const { chave } of ETAPAS_TEXTO) {
+    if (f.textos[chave].trim().length > TEXTO_ETAPA_MAX) {
+      erros[`textos_etapas.${chave}`] = `No máximo ${TEXTO_ETAPA_MAX} caracteres.`
+    }
+  }
   if (!f.hora_inicio) erros.hora_inicio = "Informe o horário de início."
   if (!f.hora_fim) erros.hora_fim = "Informe o horário de fim."
   if (f.hora_inicio && f.hora_fim && f.hora_inicio >= f.hora_fim) {

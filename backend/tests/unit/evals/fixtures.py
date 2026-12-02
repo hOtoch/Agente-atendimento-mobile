@@ -47,6 +47,9 @@ BLOQUEIO: dict[str, Any] = {"bloqueado": True, "pendencias": ["bateria"]}
 
 
 def transcricao(
-    *eventos: Any, etapa: str = "interesse_qualificado", handoff: bool = False
+    *eventos: Any,
+    etapa: str = "interesse_qualificado",
+    handoff: bool = False,
+    motivo: str | None = None,
 ) -> Transcricao:
-    return Transcricao(tuple(eventos), etapa_final=etapa, handoff=handoff)
+    return Transcricao(tuple(eventos), etapa_final=etapa, handoff=handoff, motivo_handoff=motivo)

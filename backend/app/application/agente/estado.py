@@ -6,6 +6,7 @@ E o que as ferramentas leem e devolvem; o orquestrador persiste via `Repositorio
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Self
 
@@ -13,6 +14,18 @@ from app.domain.desconto import EstadoDesconto
 from app.domain.ficha import Ficha, pode_passar_preco
 from app.domain.kanban import FatosDoLead
 from app.domain.valores import Dinheiro
+
+
+def _datahora_para_str(valor: datetime | None) -> str | None:
+    return None if valor is None else valor.isoformat()
+
+
+def _datahora_de_str(valor: str | None) -> datetime | None:
+    return None if valor is None else datetime.fromisoformat(valor)
+
+
+def _data_de_str(valor: str | None) -> date | None:
+    return None if valor is None else date.fromisoformat(valor)
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +42,9 @@ class EstadoAtendimento:
     """Snapshot do acordo fechado por `fechar_acordo` (None ate a IA fechar; cai se algo muda)."""
     troca_perguntada: bool = False
     """A IA ja perguntou ao cliente se ele tem aparelho para a troca (resposta curta vale)."""
+    assuntos_perguntados: tuple[str, ...] = ()
+    """Assuntos da ficha (`domain/evidencia.Assunto`) que a ULTIMA resposta da IA perguntou: a
+    resposta do cliente vale como prova para gravar esses campos."""
     confirmacao: dict[str, Any] | None = None
     """Ficha de confirmacao mostrada ao cliente: `{"proposta": ..., "rodada": id da rodada}`.
     Cai quando a ficha, o desconto ou a proposta mudam."""
@@ -38,6 +54,36 @@ class EstadoAtendimento:
     """O cliente pediu desconto antes da ficha: a primeira ficha ja traz o primeiro degrau."""
     negociacao: dict[str, Any] | None = None
     """Por que a negociacao passou ao vendedor: motivo, pedido do cliente, liberado e teto."""
+    # --- campos do M13 (cada um com o seu dono na tech-spec 001; aqui so ha o contrato) ---
+    registro_cliente: str | None = None
+    perfil_cliente: str | None = None
+    nome_cliente: str | None = None
+    tratamento: str | None = None
+    vocativo_cliente: str | None = None
+    """Como o cliente chama a IA ("irmão", "mano"): o codigo detecta e a IA espelha."""
+    respostas_com_vocativo: int = 0
+    """Respostas da IA desde que o vocativo foi detectado (so 1 de cada 3 leva vocativo)."""
+    mensagens_cliente: int = 0
+    """Mensagens do cliente na conversa (conta o `turno/registro`; o perfil so vale depois de 2)."""
+    trocas_de_perfil: int = 0
+    """Vezes que o perfil comportamental ja foi trocado por outro (no maximo uma por conversa)."""
+    cliente_usa_emoji: bool = False
+    """O cliente ja escreveu emoji: libera um emoji pontual (nunca para o registro formal)."""
+    pedidos_de_preco: int = 0
+    perguntas_abertas: tuple[dict[str, Any], ...] = ()
+    upgrade_oferecido: bool = False
+    retirada: dict[str, Any] | None = None
+    fotos_enviadas: tuple[str, ...] = ()
+    """SKUs cujas fotos ja foram enviadas ao cliente."""
+    data_retorno: date | None = None
+    motivo_retorno: str | None = None
+    decisor: str | None = None
+    indicacoes: tuple[dict[str, Any], ...] = ()
+    ultima_mensagem_ia_em: datetime | None = None
+    aviso_vendedor_em: datetime | None = None
+    devolvida_a_ia: bool = False
+    """A conversa voltou do vendedor para a IA (`/ia` ou o painel): so volta ao vendedor com um
+    novo pedido de pessoa ou com o acordo fechado (`chamar_vendedor` decide)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -50,10 +96,32 @@ class EstadoAtendimento:
             "ultima_proposta": self.ultima_proposta,
             "acordo": self.acordo,
             "troca_perguntada": self.troca_perguntada,
+            "assuntos_perguntados": list(self.assuntos_perguntados),
             "confirmacao": self.confirmacao,
             "pedido_confirmado": self.pedido_confirmado,
             "desconto_pedido_antes": self.desconto_pedido_antes,
             "negociacao": self.negociacao,
+            "registro_cliente": self.registro_cliente,
+            "perfil_cliente": self.perfil_cliente,
+            "nome_cliente": self.nome_cliente,
+            "tratamento": self.tratamento,
+            "vocativo_cliente": self.vocativo_cliente,
+            "respostas_com_vocativo": self.respostas_com_vocativo,
+            "mensagens_cliente": self.mensagens_cliente,
+            "trocas_de_perfil": self.trocas_de_perfil,
+            "cliente_usa_emoji": self.cliente_usa_emoji,
+            "pedidos_de_preco": self.pedidos_de_preco,
+            "perguntas_abertas": [dict(p) for p in self.perguntas_abertas],
+            "upgrade_oferecido": self.upgrade_oferecido,
+            "retirada": self.retirada,
+            "fotos_enviadas": list(self.fotos_enviadas),
+            "data_retorno": None if self.data_retorno is None else self.data_retorno.isoformat(),
+            "motivo_retorno": self.motivo_retorno,
+            "decisor": self.decisor,
+            "indicacoes": [dict(i) for i in self.indicacoes],
+            "ultima_mensagem_ia_em": _datahora_para_str(self.ultima_mensagem_ia_em),
+            "aviso_vendedor_em": _datahora_para_str(self.aviso_vendedor_em),
+            "devolvida_a_ia": self.devolvida_a_ia,
         }
 
     @classmethod
@@ -72,10 +140,32 @@ class EstadoAtendimento:
             ultima_proposta=dados.get("ultima_proposta"),
             acordo=dados.get("acordo"),
             troca_perguntada=bool(dados.get("troca_perguntada", False)),
+            assuntos_perguntados=tuple(dados.get("assuntos_perguntados") or ()),
             confirmacao=dados.get("confirmacao"),
             pedido_confirmado=bool(dados.get("pedido_confirmado", False)),
             desconto_pedido_antes=bool(dados.get("desconto_pedido_antes", False)),
             negociacao=dados.get("negociacao"),
+            registro_cliente=dados.get("registro_cliente"),
+            perfil_cliente=dados.get("perfil_cliente"),
+            nome_cliente=dados.get("nome_cliente"),
+            tratamento=dados.get("tratamento"),
+            vocativo_cliente=dados.get("vocativo_cliente"),
+            respostas_com_vocativo=int(dados.get("respostas_com_vocativo") or 0),
+            mensagens_cliente=int(dados.get("mensagens_cliente") or 0),
+            trocas_de_perfil=int(dados.get("trocas_de_perfil") or 0),
+            cliente_usa_emoji=bool(dados.get("cliente_usa_emoji", False)),
+            pedidos_de_preco=int(dados.get("pedidos_de_preco") or 0),
+            perguntas_abertas=tuple(dict(p) for p in dados.get("perguntas_abertas") or ()),
+            upgrade_oferecido=bool(dados.get("upgrade_oferecido", False)),
+            retirada=dados.get("retirada"),
+            fotos_enviadas=tuple(dados.get("fotos_enviadas") or ()),
+            data_retorno=_data_de_str(dados.get("data_retorno")),
+            motivo_retorno=dados.get("motivo_retorno"),
+            decisor=dados.get("decisor"),
+            indicacoes=tuple(dict(i) for i in dados.get("indicacoes") or ()),
+            ultima_mensagem_ia_em=_datahora_de_str(dados.get("ultima_mensagem_ia_em")),
+            aviso_vendedor_em=_datahora_de_str(dados.get("aviso_vendedor_em")),
+            devolvida_a_ia=bool(dados.get("devolvida_a_ia", False)),
         )
 
 

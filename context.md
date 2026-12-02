@@ -234,6 +234,10 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M9 | Fechamento pela IA | `milestone/m9-fechamento-pela-ia` | 2026-11-22 | ✅ concluído (PR #75) |
 | M10 | Painel de desempenho da IA | `milestone/m10-painel-desempenho` | 2026-11-23 | ✅ concluído (PR do M10) |
 | M11 | Login e isolamento por loja | `milestone/m11-login` | 2026-11-23 | ✅ concluído (PR do M11) |
+| M12 | Conversa de vendedor e confirmação do pedido | (commits direto no `main`) | 2026-11-24 | ✅ concluído (#90–#94; #95 foi para o M13 e #96 foi absorvida pela #109) |
+| M13 | Conversa pronta para produção | `milestone/m13-conversa-producao` | 2026-12-04 | 🟡 planejado (spec `docs/specs/001-conversa-producao/`) |
+| M14 | API oficial da Meta e Instagram | `milestone/m14-meta-oficial` | 2026-12-11 | 🟡 planejado (issues #112–#114, sem spec ainda) |
+| M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
@@ -253,6 +257,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M9 | #70 espera entre mensagens, #71 estoque em etapas, #72 formas de pagamento e chave Pix, #73 resumo do handoff sem LLM | #74 IA fecha o acordo | | |
 | M10 | #76 telemetria (latência e erros), #77 métricas e API | #78 tela `/desempenho`, #79 dados de demonstração | | |
 | M11 | #83 autenticação (usuários, senha, sessão) | #84 rotas exigem a sessão da loja, #85 limite de tentativas, #86 script de loja + seed, #87 login no painel | #88 docs, deploy VPS e teste de isolamento | |
+| M13 | #129 ferramentas em pacote, #130 ganchos do turno/entrada + estado, #131 migration + config, #104 roteiro de regressão | #98 nunca sem resposta, #99 guarda de entrada, #100 registro e perfil, #105 preço em 2 mensagens, #101 catálogo, #102 checagem da saída, #107 perguntas paralelas, #103 /reset e /ia, #108 rastro, #128 recontato | #106 "tanto faz", #95 retirada ou motoboy, #127 foto | #109 orçamento e recomendação, #132 inbox (ficha nova e rastro) — **onda 5:** #110 prompt com o método de vendas; **onda 6:** #111 roteiro real 14/14 |
 | M15 | #133 tokens e fontes, #134 logo e favicon, #135 rota do nome da loja | #136 shell e tema, #137 login, chat público e títulos, #138 assinatura da IA | #139 vitrine e DESIGN.md | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
@@ -349,6 +354,11 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-11-23 | Testes de rota não logam: fixture autouse libera `loja_autorizada`; a autorização real é coberta pela varredura de rotas (401/403 em toda rota `/lojas/{id}`) e pelos testes `autenticacao_real` | Evita reescrever centenas de testes existentes sem perder a garantia de que nenhuma rota de loja fica aberta |
 | 2026-11-30 | Fluxo SDD + TDD multiagente: `/nova-task` (entrevista → PRD → tech-spec aprovados pelo usuário em `docs/specs/`, publica issue única ou milestone com ondas), `/executar` (operários Sonnet 5.5 em worktrees, `.claude/agents/operario.md`) e `/revisar` (revisor Opus 5.5 independente, contexto novo por rodada, até 3 rodadas; `.claude/agents/revisor.md`); merge com OK do usuário | Spec versionada como fonte da verdade; revisão sem o viés de quem implementou; CodeRabbit é pago e o Orca fica para depois |
 | 2026-11-30 | Documentação de onboarding em `docs/` (`index.md` com o mapa pasta → doc, `architecture.md`, `database.md`, `painel.md`, `apps/<modulo>.md`) mantida pelo agente `doc-sync-onboarding` como última etapa de toda alteração de código | Contexto barato e confiável para humanos e agentes; specs = o pedido, docs = o estado atual |
+| 2026-11-30 | Preço do aparelho liberado com o produto definido **ou** no 2º pedido de preço (faixa "a partir de" se faltar dado), numa frase com os pontos positivos e com a pergunta da data da compra na mesma mensagem; troca e proposta completa continuam exigindo a ficha. Substitui §1.3 para o preço do aparelho | Documento do gestor (preço em até 2 mensagens) conciliado com o método de vendas (compromisso antes do valor) |
+| 2026-11-30 | O método de vendas da Power orienta o prompt e as mensagens prontas **com as nossas palavras**; o PDF fica em `docs/` excluído do git (`.git/info/exclude`), nunca commitado nem citado. Atualizar `CLAUDE.md` §1.7 no commit da #110 | Pedido do gestor; o material segue confidencial |
+| 2026-11-30 | Roteiro de regressão da Power: FakeLLM no CI e LLM real no `deploy.ps1` com teto de US$ 0,50 por rodada, autorização permanente só para essa execução (registrar em `CLAUDE.md` §1.6 no commit da #104) | Rodar a cada deploy sem pedir OK a cada vez, com custo limitado |
+| 2026-11-30 | Emoji espelha o uso do próprio cliente; a regra do método por gênero não foi adotada | Estereótipo e palpite pelo nome |
+| 2026-11-30 | M13 com onda 1 de contratos: `ferramentas.py` vira pacote, ganchos no turno e na entrada (módulos no-op com dono por issue), estado e ficha com os campos novos, migration única | Regra de posse de arquivos com 17 issues que mexem no mesmo núcleo |
 | 2026-12-01 | O painel vira o produto **EquAItor** (para várias lojas; a loja aparece como a conta logada). Chat público: nome da loja em destaque + selo "feito com EquAItor". O agente continua falando como a loja | Sistema deixa de ser protótipo; sem white-label por enquanto |
 | 2026-12-01 | Marca "equilíbrio sóbrio": azul-petróleo (`--brand`) e âmbar só para a IA (`--ia`); Sora nos títulos e na marca, Inter no texto. Para o âmbar não se confundir, `--warning` virou amarelo e a etapa "com o vendedor" virou rosa | Validação de contraste e daltonismo (dataviz) nos dois temas |
 | 2026-12-01 | Assinatura da IA = símbolo do equador em âmbar + texto "IA"; sobre o petróleo, o símbolo vai num chip `bg-card` | Âmbar sobre petróleo some no tema escuro (~1,1:1) |

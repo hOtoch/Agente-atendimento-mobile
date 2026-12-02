@@ -178,7 +178,7 @@ stateDiagram-v2
 Detalhes (`backend/app/application/handoff.py`, `CasosHandoff`):
 
 - `assumir`: vendedor precisa existir **na loja** (senão 404). Se o dono já é um vendedor com id: o mesmo -> devolve sem mudar (idempotente); outro -> `ConflitoDono` (409).
-- `devolver`: se já é da IA -> 409. Antes de mudar o dono, acrescenta à memória da IA (transcrição) uma mensagem `system` com o que o humano e o cliente trocaram, para a IA retomar com contexto; limpa `handoff_solicitado`/`motivo_handoff` da ficha de atendimento; grava `dono_mudou` e publica.
+- `devolver`: se já é da IA -> 409. Antes de mudar o dono, acrescenta à memória da IA (transcrição) uma mensagem `system` com o que o humano e o cliente trocaram, para a IA retomar com contexto; limpa `handoff_solicitado`/`motivo_handoff` da ficha de atendimento e marca `devolvida_a_ia=true` (grava uma nova versão do estado sempre, mesmo sem handoff pendente); grava `dono_mudou` e publica.
 - `PausarIAProvisorio.pausar_por_vendedor` só age se o lead existe e **ainda não** é do vendedor; preserva a atribuição de vendedor existente (`vendedor_id=None` no repositório = não mexe), grava o evento com `origem: celular_da_loja`.
 
 ### Enviar mensagem como vendedor

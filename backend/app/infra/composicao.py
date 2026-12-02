@@ -54,19 +54,26 @@ from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.application.agendamento import TravaConversa
 from app.application.agente.descartes import ContadorDescartes
 from app.application.agente.ferramentas import CatalogoFerramentas
-from app.application.agente.processar_conversa import ProcessarConversa
+from app.application.agente.processar_conversa import (
+    MAX_ITERACOES_PADRAO,
+    ProcessarConversa,
+)
+from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.audio_entrada import STTPort, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
 from app.application.canal import BarramentoMensagens, Canal, CanalPort
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.portas import SemIntegracaoEstoque
 from app.application.distribuir_lead import DistribuirLead
+from app.application.entrada import AposRegistrar, PreprocessadorEntrada
+from app.application.entrada import mascarar as mascarar_entrada
 from app.application.estoque import EstoquePort
 from app.application.estoque_ao_vivo import EstoqueConferidoAoVivo
 from app.application.estoque_erp import FonteEstoqueErp, SincronizarEstoqueErp
 from app.application.estoque_resiliente import EstoqueResiliente
 from app.application.exportar_handoff_erp import ExportarHandoffParaErp, ServicosDaExportacao
 from app.application.followup import EnviarFollowups, RedatorFollowupLLM
+from app.application.fotos import RepositorioFotos
 from app.application.handoff import AoSolicitarHandoff, CasosHandoff, GanchosHandoff
 from app.application.llm import LLMPort
 from app.application.midia import ArmazenamentoMidia
@@ -77,6 +84,10 @@ from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp, PedidoPort,
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
 from app.domain.conexao_erp import ConexaoErp
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
+from app.infra.ganchos import comandos as ganchos_comandos
+from app.infra.ganchos import fotos as ganchos_fotos
+from app.infra.ganchos import rastro as ganchos_rastro
+from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.llm import criar_llm
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
 from app.infra.relogio import RelogioParedeSistema, RelogioSistema
@@ -97,6 +108,20 @@ def hoje_brasil() -> date:
 def criar_agendador(redis: ArqRedis, settings: Settings | None = None) -> AgendadorArq:
     settings = settings or get_settings()
     return AgendadorArq(redis, janela_s=settings.fila_janela_s, prefixo=PREFIXO_FILA)
+
+
+def criar_ganchos_entrada(
+    factory: async_sessionmaker[AsyncSession], settings: Settings | None = None
+) -> tuple[tuple[PreprocessadorEntrada, ...], tuple[AposRegistrar, ...]]:
+    """Ganchos do `ReceberMensagem` na ordem fixa: `(preprocessadores, apos_registrar)`.
+
+    Antes de registrar: comandos (#103) -> mascarar (#99). Depois de registrar: vigia (#98).
+    """
+    settings = settings or get_settings()
+    return (
+        (ganchos_comandos.criar(factory, settings), mascarar_entrada.processar),
+        (ganchos_vigia.criar(factory, settings),),
+    )
 
 
 def montar_casos_config(session: AsyncSession) -> CasosDeUsoConfig:
@@ -342,6 +367,7 @@ def montar_casos_painel(
         publicador=publicador,
         handoff=montar_casos_handoff(session, publicador=publicador),
         canais=canais,
+        config_followup=RepositorioConfigFollowupSql(session),
     )
 
 
@@ -383,12 +409,14 @@ def montar_processar_conversa(
     aviso_handoff: AoSolicitarHandoff | None = None,
     hoje: Callable[[], date] = hoje_brasil,
     transcrever_audio: TranscreverAudio | None = None,
-    max_iteracoes: int = 6,
+    max_iteracoes: int = MAX_ITERACOES_PADRAO,
     midia: ArmazenamentoMidia | None = None,
     audio_saida: ResponderEmAudio | None = None,
     cliente_erp: Callable[[], ClienteMercadoPhone | None] = cliente_erp_ou_none,
     descartes: ContadorDescartes | None = None,
     max_descartes: int = 2,
+    ganchos: GanchosTurno | None = None,
+    fotos: RepositorioFotos | None = None,
 ) -> ProcessarConversa:
     """Caso de uso real sobre uma sessao: estoque = banco -> planilha -> resiliente -> ao vivo."""
     casos = montar_casos_config(session)
@@ -419,6 +447,8 @@ def montar_processar_conversa(
         max_descartes=max_descartes,
         relogio=RelogioSistema(),
         relogio_parede=RelogioParedeSistema(),
+        ganchos=ganchos,
+        fotos=fotos,
     )
 
 
@@ -442,6 +472,8 @@ def criar_processador(
     transcrever = criar_transcritor(settings, stt)
     audio_saida = criar_resposta_em_audio(settings)
     descartes = DescartesRedis(redis, prefixo=PREFIXO_FILA)
+    ganchos = ganchos_padrao(observador=ganchos_rastro.criar(factory, settings))
+    fotos = ganchos_fotos.criar(factory, settings)
 
     async def processar(conversa_id: UUID) -> None:
         async with factory() as session:
@@ -457,6 +489,8 @@ def criar_processador(
                     audio_saida=audio_saida,
                     descartes=descartes,
                     max_descartes=settings.fila_max_descartes,
+                    ganchos=ganchos,
+                    fotos=fotos,
                 )(conversa_id)
             except BaseException:
                 await session.rollback()

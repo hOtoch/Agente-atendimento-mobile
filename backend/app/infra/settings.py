@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     """Quantas respostas seguidas de uma conversa podem ser descartadas porque o cliente escreveu
     durante a geracao; passado o limite a resposta sai mesmo assim."""
     fila_trava_ttl_s: float = 120.0  # a trava de conversa expira se o worker morrer
+    vigia_segundos: float = 60.0
+    """Vigia do silencio: se uma mensagem do cliente ficar tanto tempo sem nenhuma resposta (IA ou
+    vendedor), o cliente recebe um aviso e o evento `vigia_disparou` e gravado."""
     llm_provider: Literal["anthropic", "openai"] = "anthropic"
     """Quem atende a conversa. `openai` usa `OPENAI_API_KEY` e modelos `gpt-*` em `LLM_MODEL`."""
     llm_model: str = "claude-sonnet-5-5"
@@ -57,6 +60,10 @@ class Settings(BaseSettings):
     """Servidor MCP do Mercado Phone (ERP dos lojistas). Nao e segredo."""
     mercadophone_api_key: str | None = None
     """Chave da API do Mercado Phone (vai na query `key`; e segredo). Vazia = sem integracao."""
+    rastro_dias: int = 30
+    """Retencao do rastro de turnos (`rastro_turno`); o cron `limpar_rastros` apaga o mais velho."""
+    rastro_saida_kb: int = 4
+    """Limite (KB) da entrada/saida de cada ferramenta no rastro; acima disso so fica uma previa."""
     sessao_ttl_horas: int = 168
     """Validade da sessao de login (renovada a cada uso) e do cookie."""
     cookie_secure: bool = False

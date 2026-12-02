@@ -1,0 +1,489 @@
+"""Orcamento e recomendacao consultiva (#109): ferramentas, filtros, aviso e upgrade."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from typing import Any
+
+from app.adapters.outbound.llm.fake import RespostaRoteirizada
+from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.ferramentas import CatalogoFerramentas
+from app.domain.estoque import Condicao
+from app.domain.valores import Dinheiro
+from tests.unit.application.agente.apoio_ferramentas import (
+    COMPRA_HOJE_12X,
+    Ambiente,
+    criar_ambiente,
+    item,
+)
+from tests.unit.application.agente.apoio_processar import chamada, criar_cenario, texto
+
+VAZIO = EstadoAtendimento()
+SEMI = Condicao.SEMINOVO
+
+# Com R$ 2.500: principal o 13 128GB preto (R$ 2.499), acima o 13 256GB e abaixo o 12.
+ITENS = [
+    item("IP12-128", "iPhone 12", 128, "Preto", 1999, 1, SEMI, 85),
+    item("IP13-128-AZUL", "iPhone 13", 128, "Azul", 2399, 2, SEMI, 88),
+    item("IP13-128-PRETO", "iPhone 13", 128, "Preto", 2499, 1, SEMI, 92),
+    item("IP13-256", "iPhone 13", 256, "Estelar", 2799, 1, SEMI, 86),
+    item("IP14-128", "iPhone 14", 128, "Meia-noite", 2999, 2, SEMI, 90),
+    item("IP15-128", "iPhone 15", 128, "Rosa", 4199, 3),
+    item("IP16-128", "iPhone 16", 128, "Preto", 4830, 5),
+    item("IP16-256", "iPhone 16", 256, "Branco", 5430, 2),
+]
+IPHONE_13 = {"modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+
+
+def din(valor: int | str) -> Dinheiro:
+    return Dinheiro.de(valor)
+
+
+async def _amb(itens: Any = None) -> Ambiente:
+    return await criar_ambiente(ITENS if itens is None else itens)
+
+
+def _json(c: dict[str, Any]) -> str:
+    return json.dumps(c, ensure_ascii=False)
+
+
+async def _ate_a_ficha(
+    amb: Ambiente,
+    orcamento: str | None = None,
+    sku_cor: str = "Azul",
+    compra: dict[str, Any] | None = None,
+) -> Any:
+    """registrar_interesse -> consultar_estoque -> sem troca -> compra -> calcular_proposta."""
+    produto = {"modelo": "iPhone 13", "capacidade": "128GB", "cor": sku_cor}
+    estado, rs = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", {**produto, "orcamento_max": orcamento, "uso": "fotos"}),
+        ("consultar_estoque", produto),
+        ("registrar_usado", {"tem_troca": False}),
+        ("registrar_compra", compra or COMPRA_HOJE_12X),
+        ("calcular_proposta", {}),
+    )
+    assert all(not r.erro for r in rs), [r.conteudo for r in rs]
+    return estado, rs[-1].conteudo
+
+
+# --- registrar_interesse(orcamento_max, uso) ---------------------------------------------------
+
+
+async def test_registrar_interesse_grava_orcamento_e_uso_na_ficha() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "registrar_interesse",
+        {**IPHONE_13, "orcamento_max": "até 2.500", "uso": "fotos e vídeos"},
+        VAZIO,
+    )
+    assert not r.erro, r.conteudo
+    assert r.estado.ficha.orcamento_max == din(2500)
+    assert r.estado.ficha.uso == "fotos e vídeos"
+
+
+async def test_registrar_interesse_aceita_2_5_mil_e_numero() -> None:
+    amb = await _amb()
+    r = await amb.rodar("registrar_interesse", {**IPHONE_13, "orcamento_max": "2,5 mil"}, VAZIO)
+    assert r.estado.ficha.orcamento_max == din(2500)
+    r = await amb.rodar("registrar_interesse", {**IPHONE_13, "orcamento_max": 3000}, VAZIO)
+    assert r.estado.ficha.orcamento_max == din(3000)
+
+
+async def test_registrar_interesse_sem_orcamento_mantem_o_da_ficha() -> None:
+    amb = await _amb()
+    r1 = await amb.rodar(
+        "registrar_interesse", {**IPHONE_13, "orcamento_max": "2500", "uso": "fotos"}, VAZIO
+    )
+    r2 = await amb.rodar(
+        "registrar_interesse", {**IPHONE_13, "orcamento_max": None, "uso": None}, r1.estado
+    )
+    assert r2.estado.ficha.orcamento_max == din(2500) and r2.estado.ficha.uso == "fotos"
+
+
+async def test_sem_limite_apaga_o_orcamento() -> None:
+    amb = await _amb()
+    r1 = await amb.rodar("registrar_interesse", {**IPHONE_13, "orcamento_max": "2500"}, VAZIO)
+    r2 = await amb.rodar(
+        "registrar_interesse", {**IPHONE_13, "orcamento_max": "sem limite"}, r1.estado
+    )
+    assert not r2.erro and r2.estado.ficha.orcamento_max is None
+
+
+async def test_orcamento_ilegivel_e_erro_para_o_modelo_corrigir() -> None:
+    amb = await _amb()
+    r = await amb.rodar("registrar_interesse", {**IPHONE_13, "orcamento_max": "barato"}, VAZIO)
+    assert r.erro and "orcamento_max" in r.conteudo["erro"]
+    assert r.estado == VAZIO
+
+
+async def test_orcamento_nao_cria_pendencia_e_nao_derruba_a_confirmacao_do_item() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    assert estado.confirmacao is not None
+    r = await amb.rodar("registrar_interesse", {**IPHONE_13, "uso": "fotos"}, estado)
+    assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP13-128-AZUL"
+
+
+# --- recomendar_aparelho -----------------------------------------------------------------------
+
+
+async def test_presente_com_foto_ate_2500_recomenda_tres_opcoes_sem_perguntar_o_modelo() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "recomendar_aparelho",
+        {"orcamento_max": "R$ 2.500", "uso": "fotos; presente para a filha de 15 anos"},
+        VAZIO,
+    )
+    assert not r.erro, r.conteudo
+    c = r.conteudo
+    assert c["status"] == "ok"
+    assert c["principal"]["sku"] == "IP13-128-PRETO"
+    assert c["principal"]["preco_pix"] == "R$ 2.499,00"
+    assert c["principal"]["motivo"]
+    assert c["acima"]["sku"] == "IP13-256"
+    assert c["acima"]["preco_pix"] == "R$ 2.799,00"
+    assert c["acima"]["acima_do_orcamento"] is True
+    assert c["acima"]["diferenca"] == "R$ 300,00"
+    assert c["abaixo"]["sku"] == "IP12-128"
+    assert c["abaixo"]["diferenca"] == "R$ 500,00"
+    assert "upsell" not in c
+    # o 1o valor do resultado e o do principal (o eval repete o 1o "R$")
+    assert _json(c).split("R$")[1].startswith(" 2.499,00")
+
+
+async def test_texto_pronto_lista_as_opcoes_em_topicos_sem_ponto_e_virgula() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)
+    c = r.conteudo
+    texto = c["texto_pronto"]
+    linhas = texto.split("\n")
+    assert "R$ 2.500" in linhas[0]
+    topicos = [linha for linha in linhas if linha.startswith("• ")]
+    assert len(topicos) == 3
+    principal, acima, abaixo = topicos
+    assert "iPhone 13 128GB seminovo" in principal and "*R$ 2.499,00*" in principal
+    assert "128GB para guardar as fotos" in principal  # o motivo, ligado ao uso
+    assert "iPhone 13 256GB seminovo" in acima and "*R$ 2.799,00*" in acima
+    assert "dobro" in acima and "passa um pouco do que você comentou" in acima
+    assert "iPhone 12 128GB seminovo" in abaixo and "*R$ 1.999,00*" in abaixo
+    assert ";" not in texto
+    assert linhas[-1].endswith("?") and texto.count("?") == 1
+    # todo valor do texto existe na saida da ferramenta (o eval confere)
+    import re
+
+    restante = _json({k: v for k, v in c.items() if k != "texto_pronto"})
+    for valor in re.findall(r"R\$ [\d.]+,\d{2}", texto):
+        assert valor in restante
+    assert "texto_pronto" in c["instrucao"] and "tópicos" in c["instrucao"]
+
+
+async def test_texto_pronto_so_com_o_principal_nao_vira_lista() -> None:
+    amb = await _amb([item("IP12-128", "iPhone 12", 128, "Preto", 1999, 1, SEMI, 85)])
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500"}, VAZIO)
+    texto = r.conteudo["texto_pronto"]
+    assert "acima" not in r.conteudo and "abaixo" not in r.conteudo
+    assert "*R$ 1.999,00*" in texto and texto.endswith("?") and texto.count("?") == 1
+    assert "•" not in texto and ";" not in texto
+
+
+async def test_texto_pronto_acima_do_orcamento_diz_com_honestidade() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 1.000", "uso": "fotos"}, VAZIO)
+    texto = r.conteudo["texto_pronto"]
+    assert "R$ 1.000" in texto and "*R$ 1.999,00*" in texto
+    assert "cliente" not in texto  # nao repete o motivo escrito para a IA
+    assert texto.endswith("?") and ";" not in texto
+
+
+async def test_recomendacao_grava_orcamento_e_uso_mas_nao_confirma_item() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)
+    ficha = r.estado.ficha
+    assert ficha.orcamento_max == din(2500) and ficha.uso == "fotos"
+    assert ficha.interesse.sku_estoque_confirmado is None and ficha.interesse.modelo is None
+
+
+async def test_recomendacao_usa_orcamento_e_uso_ja_registrados_na_ficha() -> None:
+    amb = await _amb()
+    r1 = await amb.rodar(
+        "registrar_interesse",
+        {"modelo": "iPhone 13", "orcamento_max": "2500", "uso": "fotos"},
+        VAZIO,
+    )
+    r2 = await amb.rodar("recomendar_aparelho", {}, r1.estado)
+    assert not r2.erro, r2.conteudo
+    assert r2.conteudo["principal"]["sku"] == "IP13-128-PRETO"
+
+
+async def test_sem_orcamento_pergunta_o_orcamento_sem_citar_valores() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"uso": "fotos"}, VAZIO)
+    assert not r.erro
+    assert r.conteudo["status"] == "precisa_orcamento"
+    assert "R$" not in _json(r.conteudo) and "principal" not in r.conteudo
+    assert r.estado.ficha.uso == "fotos"
+
+
+async def test_orcamento_ilegivel_na_recomendacao_e_erro() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "não sei"}, VAZIO)
+    assert r.erro and "orcamento_max" in r.conteudo["erro"]
+
+
+async def test_nada_dentro_do_orcamento_avisa_com_honestidade() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 1.000", "uso": "fotos"}, VAZIO)
+    c = r.conteudo
+    assert c["status"] == "acima_do_orcamento"
+    assert c["principal"]["sku"] == "IP12-128"  # o mais barato do estoque
+    assert c["principal"]["preco_pix"] == "R$ 1.999,00"
+    assert "acima" not in c and "abaixo" not in c
+    assert "orçamento" in c["aviso"]
+
+
+async def test_condicao_pedida_filtra_a_recomendacao() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "recomendar_aparelho", {"orcamento_max": "5000", "condicao": "novo", "uso": None}, VAZIO
+    )
+    assert r.conteudo["principal"]["sku"] == "IP16-128"
+    assert r.conteudo["principal"]["condicao"] == "novo"
+
+
+async def test_recomendacao_so_olha_o_estoque_vivo() -> None:
+    """Sem estoque do modelo na fonte viva, ele nao e recomendado."""
+    amb = await _amb([i for i in ITENS if i.sku != "IP13-128-PRETO"])
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500", "uso": "fotos"}, VAZIO)
+    assert r.conteudo["principal"]["sku"] == "IP13-128-AZUL"
+
+
+# --- a busca filtra antes do LLM ---------------------------------------------------------------
+
+
+async def test_consultar_estoque_nao_oferece_alem_de_15_por_cento_do_orcamento() -> None:
+    amb = await _amb()
+    r1 = await amb.rodar(
+        "registrar_interesse", {"modelo": "iPhone 16", "orcamento_max": "4500"}, VAZIO
+    )
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, r1.estado)
+    assert not r.erro, r.conteudo
+    # R$ 4.500 + 15% = R$ 5.175: o 128GB (R$ 4.830, a opcao "um pouco acima") entra e o 256GB
+    # (R$ 5.430) nao; so sobra o 128GB, que ja vem confirmado
+    assert r.conteudo.get("sku_confirmado") == "IP16-128"
+    assert "256GB" not in _json(r.conteudo)
+
+
+async def test_consultar_estoque_com_tudo_acima_do_orcamento_nao_lista_nada() -> None:
+    amb = await _amb()
+    r1 = await amb.rodar(
+        "registrar_interesse", {"modelo": "iPhone 16", "orcamento_max": "3000"}, VAZIO
+    )
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, r1.estado)
+    c = r.conteudo
+    assert not r.erro
+    assert c["acima_do_orcamento"] is True and c["total_opcoes"] == 0
+    assert "opcoes" not in c and "capacidades" not in c and "cores" not in c
+    assert "recomendar_aparelho" in c["instrucao"]
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
+
+
+async def test_consultar_estoque_sem_orcamento_nao_filtra_nada() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, VAZIO)
+    assert r.conteudo["etapa"] == "capacidades"
+    assert "acima_do_orcamento" not in r.conteudo
+
+
+# --- aviso quando o parcelado estoura o orcamento ----------------------------------------------
+
+
+async def test_parcelado_acima_do_orcamento_traz_o_aviso_com_valores_do_codigo() -> None:
+    amb = await _amb()
+    _, c = await _ate_a_ficha(amb, orcamento="R$ 2.500")
+    forma = c["forma_escolhida"]
+    assert Dinheiro.de(forma["total_pago"]) > din(2500)  # 12x com taxa passa do teto
+    pix = next(a["valor_a_vista"] for a in c["alternativas"] if "valor_a_vista" in a)
+    esperado = (
+        f"No cartão em 12x o total fica {forma['total_pago']}, acima dos R$ 2.500 que você "
+        f"comentou; no Pix fica {pix}."
+    )
+    assert c["aviso_orcamento"] == esperado
+    # o cliente le o aviso na ficha (a resposta do turno), antes da pergunta final
+    msg = c["mensagem_ao_cliente"]
+    assert esperado in msg
+    assert msg.rstrip().endswith("Está tudo certo para eu confirmar seu pedido?")
+    assert msg.index(esperado) < msg.index("Está tudo certo")
+
+
+async def test_parcelado_dentro_do_orcamento_nao_tem_aviso() -> None:
+    amb = await _amb()
+    _, c = await _ate_a_ficha(amb, orcamento="R$ 10.000")
+    assert "aviso_orcamento" not in c
+    assert "comentou" not in c["mensagem_ao_cliente"]
+
+
+async def test_sem_orcamento_na_ficha_nao_tem_aviso() -> None:
+    amb = await _amb()
+    _, c = await _ate_a_ficha(amb, orcamento=None)
+    assert "aviso_orcamento" not in c
+
+
+async def test_pix_acima_do_orcamento_tambem_avisa() -> None:
+    amb = await _amb()
+    pix = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
+    estado, c = await _ate_a_ficha(amb, orcamento="R$ 5.000", compra=pix)
+    assert "aviso_orcamento" not in c
+    estado = replace(estado, ficha=estado.ficha.com(orcamento_max=din(2000)))
+    r = await amb.rodar("calcular_proposta", {}, estado)
+    assert r.conteudo["aviso_orcamento"] == (
+        "No Pix o total fica R$ 2.399,00, acima dos R$ 2.000 que você comentou."
+    )
+
+
+# --- sugerir_upgrade ---------------------------------------------------------------------------
+
+
+async def _diferenca_por_parcela(amb: Ambiente, estado: EstadoAtendimento, sku: str) -> Dinheiro:
+    antes = (await amb.rodar("calcular_proposta", {}, estado)).conteudo["forma_escolhida"]
+    r = await amb.rodar("confirmar_item", {"sku": sku}, estado)
+    depois = (await amb.rodar("calcular_proposta", {}, r.estado)).conteudo["forma_escolhida"]
+    return Dinheiro.de(depois["valor_parcela"]) - Dinheiro.de(antes["valor_parcela"])
+
+
+async def test_upgrade_antes_da_ficha_e_recusado() -> None:
+    amb = await _amb()
+    r = await amb.rodar("sugerir_upgrade", {}, VAZIO)
+    assert r.erro and "ficha" in r.conteudo["erro"]
+    assert not r.estado.upgrade_oferecido
+
+
+async def test_upgrade_depois_da_ficha_devolve_a_diferenca_calculada_pelo_codigo() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert not r.erro, r.conteudo
+    up = r.conteudo["upgrade"]
+    assert up["sku"] == "IP13-256" and up["capacidade"] == "256GB"
+    dif = await _diferenca_por_parcela(amb, estado, "IP13-256")
+    assert up["diferenca"] == f"+{dif} por parcela em 12x"
+    assert up["motivo"]
+    assert r.estado.upgrade_oferecido is True
+
+
+async def test_upgrade_nao_mexe_na_ficha_nem_na_confirmacao() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert r.estado.ficha == estado.ficha
+    assert r.estado.confirmacao == estado.confirmacao and r.estado.acordo == estado.acordo
+
+
+async def test_segundo_upgrade_na_mesma_conversa_e_recusado() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    r1 = await amb.rodar("sugerir_upgrade", {}, estado)
+    r2 = await amb.rodar("sugerir_upgrade", {}, r1.estado)
+    assert r2.erro and "já" in r2.conteudo["erro"]
+
+
+async def test_upgrade_no_pix_mostra_a_diferenca_no_pix() -> None:
+    amb = await _amb()
+    pix = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
+    estado, _ = await _ate_a_ficha(amb, compra=pix)
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert r.conteudo["upgrade"]["diferenca"] == "+R$ 400,00 no Pix"
+
+
+async def test_upgrade_respeita_o_orcamento() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb, orcamento="R$ 2.500")
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert not r.erro
+    assert r.conteudo["upgrade"] is None
+    assert r.estado.upgrade_oferecido is False
+
+
+async def test_upgrade_sem_candidato_devolve_nulo() -> None:
+    amb = await _amb()
+    produto = {"modelo": "iPhone 16", "capacidade": "256GB", "cor": "Branco"}
+    estado, rs = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", produto),
+        ("consultar_estoque", produto),
+        ("registrar_usado", {"tem_troca": False}),
+        ("registrar_compra", COMPRA_HOJE_12X),
+        ("calcular_proposta", {}),
+    )
+    assert not rs[-1].erro, rs[-1].conteudo
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert not r.erro and r.conteudo["upgrade"] is None
+
+
+async def test_upgrade_depois_do_pedido_confirmado_e_recusado() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    r = await amb.rodar("sugerir_upgrade", {}, replace(estado, pedido_confirmado=True))
+    assert r.erro
+
+
+async def test_aceitar_o_upgrade_refaz_a_ficha_com_o_item_novo() -> None:
+    amb = await _amb()
+    estado, _ = await _ate_a_ficha(amb)
+    r = await amb.rodar("sugerir_upgrade", {}, estado)
+    sku = r.conteudo["upgrade"]["sku"]
+    estado, rs = await amb.seq(
+        r.estado, ("confirmar_item", {"sku": sku}), ("calcular_proposta", {})
+    )
+    assert estado.ficha.interesse.sku_estoque_confirmado == "IP13-256"
+    assert "256GB" in rs[-1].conteudo["mensagem_ao_cliente"]
+    assert estado.upgrade_oferecido is True and estado.confirmacao is not None
+
+
+# --- orquestrador com FakeLLM: ficha -> upgrade aceito -> nova ficha ---------------------------
+
+
+def _chamadas(*itens: tuple[str, str, dict[str, Any] | None]) -> RespostaRoteirizada:
+    return RespostaRoteirizada(chamadas=[chamada(i, n, e) for i, n, e in itens])
+
+
+async def test_orquestrador_ficha_upgrade_aceito_nova_ficha() -> None:
+    produto = {"modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+    roteiro = [
+        _chamadas(
+            ("a1", "registrar_interesse", {**produto, "uso": "fotos"}),
+            ("a2", "consultar_estoque", produto),
+            ("a3", "registrar_usado", {"tem_troca": False}),
+            ("a4", "registrar_compra", COMPRA_HOJE_12X),
+            ("a5", "calcular_proposta", None),
+        ),
+        texto("Aqui está a ficha."),
+        # turno 2: o cliente topa ver uma opcao melhor
+        _chamadas(("b1", "sugerir_upgrade", None)),
+        texto("O 256GB guarda o dobro de fotos; fica um pouco mais por parcela. Quer ver?"),
+        # turno 3: aceitou
+        _chamadas(("c1", "confirmar_item", {"sku": "IP13-256"}), ("c2", "calcular_proposta", None)),
+        texto("Ficha nova."),
+    ]
+    c = await criar_cenario(roteiro)
+    c.amb.ctx.estoque._fonte._itens[c.loja_id] = list(ITENS)  # type: ignore[attr-defined]
+
+    await c.turno("quero o iphone 13 128 azul pra fotos, sem troca, 12x no mastercard, hoje")
+    assert c.canal.textos[0].startswith("Confere seu pedido:") and "128GB" in c.canal.textos[0]
+
+    await c.turno("sim, mas o que mais você tem?")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.upgrade_oferecido is True
+    assert estado.ficha.interesse.sku_estoque_confirmado == "IP13-128-AZUL"
+
+    await c.turno("quero esse")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ficha.interesse.sku_estoque_confirmado == "IP13-256"
+    assert c.canal.textos[-1].startswith("Confere seu pedido:") and "256GB" in c.canal.textos[-1]
+    assert estado.confirmacao is not None and not estado.pedido_confirmado
+
+
+def test_catalogo_oferece_as_duas_ferramentas_novas() -> None:
+    nomes = [d.nome for d in CatalogoFerramentas().definicoes()]
+    assert "recomendar_aparelho" in nomes and "sugerir_upgrade" in nomes

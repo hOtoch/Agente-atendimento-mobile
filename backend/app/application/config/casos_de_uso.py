@@ -81,6 +81,7 @@ class CasosDeUsoConfig:
     async def atualizar_perfil(self, loja_id: UUID, perfil: PerfilLoja) -> PerfilLoja:
         await self._loja(loja_id)
         validacao.validar_perfil(perfil)
+        perfil = validacao.normalizar_perfil(perfil)
         await self.config.salvar_perfil(loja_id, perfil)
         return perfil
 

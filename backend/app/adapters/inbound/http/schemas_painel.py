@@ -18,6 +18,8 @@ from app.application.painel.casos_de_uso import (
     ColunaKanban,
     DetalheLead,
     EnvioMensagem,
+    IndicacaoLead,
+    RetiradaLead,
 )
 from app.application.painel.portas import EventoRegistro, MensagemRegistro
 from app.domain.kanban import Etapa
@@ -221,6 +223,47 @@ class ResumoHandoffSchema(BaseModel):
         )
 
 
+class RetiradaLeadSchema(BaseModel):
+    """Retirada na loja ou entrega por motoboy combinada pela IA com o cliente."""
+
+    modo: Literal["loja", "motoboy"]
+    descricao: str | None = Field(
+        description="Frase pronta (ex.: Retirada na loja: sábado, 28/11)."
+    )
+    quando: str | None = Field(
+        description="Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar."
+    )
+    a_combinar: bool = Field(description="Dia e horário ficaram para o vendedor combinar.")
+    data: date | None = None
+    hora: str | None = Field(None, description="HH:MM; null quando só há período ou a combinar.")
+    periodo: Literal["manha", "tarde", "noite"] | None = None
+    endereco: str | None = Field(None, description="Endereço da entrega (só no motoboy).")
+    horario_a_confirmar: bool = False
+
+    @classmethod
+    def de(cls, r: RetiradaLead) -> RetiradaLeadSchema:
+        return cls(
+            modo="motoboy" if r.modo == "motoboy" else "loja",
+            descricao=r.descricao,
+            quando=r.quando,
+            a_combinar=r.a_combinar,
+            data=r.data,
+            hora=r.hora,
+            periodo=r.periodo if r.periodo in ("manha", "tarde", "noite") else None,
+            endereco=r.endereco,
+            horario_a_confirmar=r.horario_a_confirmar,
+        )
+
+
+class IndicacaoLeadSchema(BaseModel):
+    nome: str
+    telefone: str = Field(description="Só dígitos, com DDD.")
+
+    @classmethod
+    def de(cls, i: IndicacaoLead) -> IndicacaoLeadSchema:
+        return cls(nome=i.nome, telefone=i.telefone)
+
+
 class DetalheLeadSchema(BaseModel):
     card: CardLeadSchema
     ficha: dict[str, Any] = Field(description="Ficha de qualificacao (JSON do dominio).")
@@ -233,6 +276,27 @@ class DetalheLeadSchema(BaseModel):
     resumo_handoff: ResumoHandoffSchema | None = Field(
         description="Resumo gerado quando a IA chamou o vendedor; null caso contrario."
     )
+    registro_cliente: str | None = Field(
+        None, description="Tom do cliente: formal, neutro, informal ou giria."
+    )
+    perfil_cliente: str | None = Field(
+        None, description="direto, comunicativo, cauteloso, detalhista ou indefinido."
+    )
+    nome_cliente: str | None = None
+    tratamento: str | None = Field(None, description="Como chamar o cliente (ex.: você, senhor).")
+    orcamento_max: Decimal | None = Field(None, description="Teto de gasto citado pelo cliente.")
+    uso: str | None = Field(None, description="Para que o cliente vai usar o aparelho.")
+    retirada: RetiradaLeadSchema | None = Field(
+        None, description="Retirada ou entrega combinada; null se não houve."
+    )
+    data_retorno: date | None = Field(None, description="Recontato combinado com o cliente.")
+    recontato_em: date | None = Field(
+        None,
+        description="Dia do recontato: `data_retorno` ou, sem ela, o derivado da compra futura.",
+    )
+    motivo_retorno: str | None = None
+    decisor: str | None = Field(None, description="sim, nao ou desconhecido.")
+    indicacoes: list[IndicacaoLeadSchema] = Field(default_factory=list)
 
     @classmethod
     def de(cls, d: DetalheLead) -> DetalheLeadSchema:
@@ -248,6 +312,18 @@ class DetalheLeadSchema(BaseModel):
             resumo_handoff=(
                 None if d.resumo_handoff is None else ResumoHandoffSchema.de(d.resumo_handoff)
             ),
+            registro_cliente=d.registro_cliente,
+            perfil_cliente=d.perfil_cliente,
+            nome_cliente=d.nome_cliente,
+            tratamento=d.tratamento,
+            orcamento_max=d.orcamento_max,
+            uso=d.uso,
+            retirada=None if d.retirada is None else RetiradaLeadSchema.de(d.retirada),
+            data_retorno=d.data_retorno,
+            recontato_em=d.recontato_em,
+            motivo_retorno=d.motivo_retorno,
+            decisor=d.decisor,
+            indicacoes=[IndicacaoLeadSchema.de(i) for i in d.indicacoes],
         )
 
 

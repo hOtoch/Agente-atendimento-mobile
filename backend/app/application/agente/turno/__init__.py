@@ -1,0 +1,93 @@
+"""Ganchos do turno do agente: tipos e a ORDEM FIXA em que os modulos rodam.
+
+| Gancho | Ordem | Modulo (dono) |
+|---|---|---|
+| antes do LLM | 1 | `guarda` (#99) |
+| | 2 | `pedido_atendente` (#98) |
+| | 3 | `registro` (#100) |
+| | 4 | `pedidos_preco` (#105) |
+| | 5 | `perguntas.antes` (#107) |
+| depois do texto | 1 | `perguntas.depois` (#107) |
+| | 2 | `aprovacao` (#111) |
+| | 3 | `apresentacao` (#111) |
+| | 4 | `validacao_saida` (#102) |
+| fim da rodada (garantia) | - | `invariante` (#98) |
+| fim da rodada (observador) | - | `rastro` (#108) |
+
+Cada modulo comeca no-op. O `ProcessarConversa` roda os ganchos; um gancho que levanta excecao so
+vira log e nao derruba a rodada.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.application.agente.turno.tipos import (
+    ContextoTurno,
+    Eventos,
+    GarantiaSaida,
+    ObservadorRodada,
+    ProcessadorEntrada,
+    ProcessadorSaida,
+    ResultadoEntrada,
+    ResumoRodada,
+    SaidaProcessada,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class GanchosTurno:
+    antes: tuple[ProcessadorEntrada, ...] = ()
+    depois: tuple[ProcessadorSaida, ...] = ()
+    garantia: GarantiaSaida | None = None
+    observador: ObservadorRodada | None = None
+
+
+def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurno:
+    """Os ganchos na ordem fixa. `observador` troca o do rastro (a composicao injeta o de SQL)."""
+    # import tardio: os modulos importam os tipos deste pacote
+    from app.application.agente.turno import (
+        apresentacao,
+        aprovacao,
+        guarda,
+        invariante,
+        pedido_atendente,
+        pedidos_preco,
+        perguntas,
+        rastro,
+        registro,
+        validacao_saida,
+    )
+
+    return GanchosTurno(
+        antes=(
+            guarda.processar,
+            pedido_atendente.processar,
+            registro.processar,
+            pedidos_preco.processar,
+            perguntas.antes,
+        ),
+        depois=(
+            perguntas.depois,
+            aprovacao.processar,
+            apresentacao.processar,
+            validacao_saida.processar,
+        ),
+        garantia=invariante.garantir,
+        observador=observador or rastro.observar,
+    )
+
+
+__all__ = [
+    "ContextoTurno",
+    "Eventos",
+    "GanchosTurno",
+    "GarantiaSaida",
+    "ObservadorRodada",
+    "ProcessadorEntrada",
+    "ProcessadorSaida",
+    "ResultadoEntrada",
+    "ResumoRodada",
+    "SaidaProcessada",
+    "ganchos_padrao",
+]

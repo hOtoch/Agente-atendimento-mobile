@@ -59,6 +59,7 @@ from app.application.whatsapp import (
 from app.infra.composicao import (
     criar_agendador,
     criar_canal_whatsapp,
+    criar_ganchos_entrada,
     criar_gateway_whatsapp,
     montar_casos_config,
     montar_casos_painel,
@@ -164,8 +165,13 @@ def get_receber_mensagem(
     agendar: Annotated[Callable[[UUID], Awaitable[None]], Depends(get_agendar)],
     barramento: Annotated[BarramentoMensagens, Depends(get_barramento)],
 ) -> ReceberMensagem:
+    preprocessadores, apos_registrar = criar_ganchos_entrada(_factory(), get_settings())
     return ReceberMensagem(
-        RepositorioConversasSql(session), agendar, painel=PublicadorPainelBarramento(barramento)
+        RepositorioConversasSql(session),
+        agendar,
+        painel=PublicadorPainelBarramento(barramento),
+        preprocessadores=preprocessadores,
+        apos_registrar=apos_registrar,
     )
 
 
@@ -223,9 +229,16 @@ def get_processar_whatsapp(
 ) -> ProcessarMensagemWhatsApp:
     painel = PublicadorPainelBarramento(barramento)
     conversas = RepositorioConversasSql(session)
+    preprocessadores, apos_registrar = criar_ganchos_entrada(_factory(), settings)
     base = settings.api_publica_url.rstrip("/")
     return ProcessarMensagemWhatsApp(
-        receber=ReceberMensagem(conversas, agendar, painel=painel),
+        receber=ReceberMensagem(
+            conversas,
+            agendar,
+            painel=painel,
+            preprocessadores=preprocessadores,
+            apos_registrar=apos_registrar,
+        ),
         mensagens_do_celular=conversas,
         nomes=conversas,
         gateway=gateway,

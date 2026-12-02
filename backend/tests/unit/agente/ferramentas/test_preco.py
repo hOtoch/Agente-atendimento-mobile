@@ -1,0 +1,346 @@
+"""Ferramenta `consultar_preco`: preco do aparelho com texto pronto montado pelo codigo."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.ferramentas import CatalogoFerramentas
+from app.application.config.entradas import EntradaPagamento
+from app.domain.estoque import Condicao
+from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento
+from app.domain.valores import Bandeira, Dinheiro
+from tests.unit.application.agente.apoio_ferramentas import (
+    Ambiente,
+    criar_ambiente,
+    item,
+    sem_valores,
+)
+
+VAZIO = EstadoAtendimento()
+SEMI = Condicao.SEMINOVO
+ITENS = [
+    item("IP15PM-256-SEMI-AZUL", "iPhone 15 Pro Max", 256, "Azul", 6200, 1, SEMI, 91),
+    item("IP15PM-256-SEMI-PRETO", "iPhone 15 Pro Max", 256, "Preto", 6400, 1, SEMI, 88),
+    item("IP15PM-256-NOVO", "iPhone 15 Pro Max", 256, "Preto", 7800, 2),
+    item("IP15PM-512-NOVO", "iPhone 15 Pro Max", 512, "Preto", 9000, 2),
+    item("IP13-128-AZUL", "iPhone 13", 128, "Azul", 2399, 2, SEMI, 88),
+    item("IP12-64-PRETO", "iPhone 12", 64, "Preto", 1800, 1),
+    item("IP16-128-PRETO", "iPhone 16", 128, "Preto", 4830),
+    item("IP16-256-BRANCO", "iPhone 16", 256, "Branco", 5430),
+]
+IPHONE_13 = {"modelo": "iPhone 13", "capacidade": "128GB", "condicao": "seminovo"}
+
+
+async def _amb() -> Ambiente:
+    return await criar_ambiente(ITENS)
+
+
+def _pedidos(n: int, estado: EstadoAtendimento = VAZIO) -> EstadoAtendimento:
+    return replace(estado, pedidos_de_preco=n)
+
+
+async def _esperado(amb: Ambiente, preco: int, parcelas: int | None = None) -> Any:
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    taxas = await amb.casos.obter_taxas(amb.loja_id)
+    assert cfg is not None
+    forma: Any = PixDinheiro() if parcelas is None else Credito(parcelas, Bandeira.MASTERCARD)
+    return calcular_pagamento(
+        Dinheiro(Decimal(preco)), Dinheiro.zero(), Dinheiro.zero(), forma, cfg.regras, taxas
+    )
+
+
+async def test_produto_definido_devolve_o_preco_na_primeira_vez() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    assert not r.erro, r.conteudo
+    c = r.conteudo
+    assert c["status"] == "preco"
+    pix = (await _esperado(amb, 2399)).total_pago
+    assert c["preco_pix"] == str(pix)
+    texto = c["texto_pronto"]
+    assert str(pix) in texto
+    assert "iPhone 13" in texto and "128GB" in texto and "seminovo" in texto
+    assert "88%" in texto  # bateria do seminovo
+    assert "Azul" in texto
+    assert "à vista" in texto
+
+
+async def test_parcelamento_maximo_usa_a_parcela_do_dominio() -> None:
+    amb = await _amb()
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    assert cfg is not None
+    r = await amb.rodar(
+        "consultar_preco",
+        {"modelo": "iPhone 16", "capacidade": "128GB", "condicao": "novo"},
+        _pedidos(0),
+    )
+    esperado = await _esperado(amb, 4830, cfg.regras.max_parcelas)
+    parc = r.conteudo["parcelamento"]
+    assert parc["parcelas"] == cfg.regras.max_parcelas
+    assert parc["valor_parcela"] == str(esperado.valor_parcela)
+    assert f"{cfg.regras.max_parcelas}x" in r.conteudo["texto_pronto"]
+    assert str(esperado.valor_parcela) in r.conteudo["texto_pronto"]
+
+
+async def test_primeiro_valor_do_resultado_e_o_preco_a_vista() -> None:
+    """O roteiro fake do eval repete o 1o 'R$' do resultado: tem de ser o valor a vista."""
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto_json = json.dumps(r.conteudo, ensure_ascii=False)
+    primeiro = texto_json.split("R$")[1].split('"')[0].split(" ")[1].split(",")[0]
+    pix = str((await _esperado(amb, 2399)).total_pago)
+    assert pix.startswith("R$ " + primeiro)
+
+
+async def test_loja_sem_credito_nao_oferece_parcelamento() -> None:
+    amb = await _amb()
+    atual = await amb.casos.obter_pagamento(amb.loja_id)
+    chave = atual.chave_pix
+    await amb.casos.atualizar_pagamento(
+        amb.loja_id,
+        EntradaPagamento(
+            aceita_pix=True,
+            aceita_debito=True,
+            aceita_credito=False,
+            chave_pix_tipo=chave.tipo.value if chave else None,
+            chave_pix=chave.chave if chave else None,
+            chave_pix_favorecido=chave.favorecido if chave else None,
+        ),
+    )
+    r = await amb.rodar(
+        "consultar_preco",
+        {"modelo": "iPhone 16", "capacidade": "128GB", "condicao": "novo"},
+        _pedidos(0),
+    )
+    assert r.conteudo["status"] == "preco"
+    assert r.conteudo["parcelamento"] is None
+    assert "cartão" not in r.conteudo["texto_pronto"]
+    assert "parcel" not in r.conteudo["texto_pronto"]
+
+
+async def test_segundo_pedido_sem_capacidade_devolve_a_faixa() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(2))
+    assert not r.erro, r.conteudo
+    c = r.conteudo
+    assert c["status"] == "faixa"
+    menor = (await _esperado(amb, 4830)).total_pago
+    assert c["a_partir_de"] == str(menor)
+    assert f"a partir de *{menor}*" in c["texto_pronto"]
+    assert "capacidade" in c["faltam"]
+    assert "capacidade" in c["texto_pronto"].lower()
+
+
+async def test_faixa_usa_o_menor_preco_dos_itens_que_casam() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, _pedidos(2)
+    )
+    assert r.conteudo["status"] == "faixa"
+    assert r.conteudo["a_partir_de"] == str((await _esperado(amb, 6200)).total_pago)
+    assert "condição" in r.conteudo["faltam"]
+
+
+async def test_cores_com_precos_diferentes_viram_faixa_sem_item_confirmado() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "consultar_preco",
+        {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "condicao": "seminovo"},
+        _pedidos(1),
+    )
+    assert r.conteudo["status"] == "faixa"
+    assert r.conteudo["faltam"] == ["cor"]
+
+
+async def test_item_confirmado_define_o_produto() -> None:
+    amb = await _amb()
+    estado, _ = await amb.seq(
+        VAZIO,
+        (
+            "consultar_estoque",
+            {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "condicao": "seminovo"},
+        ),
+        ("confirmar_item", {"sku": "IP15PM-256-SEMI-PRETO"}),
+    )
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 15 Pro Max"}, estado)
+    assert r.conteudo["status"] == "preco"
+    assert r.conteudo["preco_pix"] == str((await _esperado(amb, 6400)).total_pago)
+
+
+async def test_modelo_com_uma_unica_opcao_esta_definido() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 12"}, _pedidos(1))
+    assert r.conteudo["status"] == "preco"
+
+
+async def test_primeiro_pedido_vago_pergunta_sem_preco() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(1))
+    c = r.conteudo
+    assert c["bloqueado"] is True
+    assert c["status"] == "bloqueado"
+    assert "capacidade" in c["proxima_pergunta"].lower()
+    sem_valores(c)
+
+
+async def test_sem_pedido_e_sem_produto_tambem_bloqueia() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(0))
+    assert r.conteudo["bloqueado"] is True
+
+
+async def test_sem_data_prevista_termina_com_a_pergunta_de_compromisso() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto = r.conteudo["texto_pronto"].rstrip()
+    assert texto.endswith("?")
+    assert "quando" in texto.split(".")[-1].lower()
+    assert "simulação" not in texto
+
+
+async def test_com_data_prevista_termina_perguntando_a_vista_ou_simulacao() -> None:
+    amb = await _amb()
+    estado = replace(_pedidos(1), ficha=VAZIO.ficha.com(data_prevista_compra=date(2026, 12, 5)))
+    r = await amb.rodar("consultar_preco", IPHONE_13, estado)
+    texto = r.conteudo["texto_pronto"].rstrip()
+    assert texto.endswith("?")
+    ultima = texto.split(".")[-1]
+    assert "à vista" in ultima and "simulação" in ultima
+    assert "quando" not in ultima.lower()
+
+
+async def test_modelo_fora_da_loja_devolve_erro() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "Nokia 3310"}, _pedidos(2))
+    assert r.erro
+
+
+async def test_sem_item_disponivel_para_o_pedido_devolve_erro() -> None:
+    amb = await _amb()
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 16", "capacidade": "512GB"}, _pedidos(2)
+    )
+    assert r.erro
+
+
+async def test_nao_altera_o_estado() -> None:
+    amb = await _amb()
+    estado = _pedidos(2)
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, estado)
+    assert r.estado == estado
+
+
+def test_definicao_nao_estrita_com_os_tres_campos() -> None:
+    definicoes = {d.nome: d for d in CatalogoFerramentas().definicoes()}
+    definicao = definicoes["consultar_preco"]
+    assert not definicao.estrita
+    assert set(definicao.esquema_json["properties"]) == {"modelo", "capacidade", "condicao"}
+
+
+@pytest.mark.parametrize("pedidos", [0, 1, 2, 5])
+async def test_bloqueado_nunca_traz_valor(pedidos: int) -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 13"}, _pedidos(pedidos))
+    if r.conteudo.get("bloqueado"):
+        sem_valores(r.conteudo)
+
+
+def _com_orcamento(valor: str, estado: EstadoAtendimento) -> EstadoAtendimento:
+    return replace(estado, ficha=estado.ficha.com(orcamento_max=Dinheiro(Decimal(valor))))
+
+
+async def test_orcamento_abaixo_de_tudo_nao_passa_preco_e_indica_recomendar() -> None:
+    """#109: com orcamento na ficha, a busca do preco filtra antes do LLM."""
+    amb = await _amb()
+    estado = _com_orcamento("5000", _pedidos(2))
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, estado
+    )
+    assert r.conteudo["acima_do_orcamento"] is True
+    assert "6.200" not in json.dumps(r.conteudo, ensure_ascii=False)
+    assert "recomendar_aparelho" in r.conteudo["instrucao"]
+
+
+async def test_orcamento_deixa_so_o_que_cabe_na_faixa() -> None:
+    amb = await _amb()
+    estado = _com_orcamento("5400", _pedidos(2))
+    r = await amb.rodar(
+        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, estado
+    )
+    texto = json.dumps(r.conteudo, ensure_ascii=False)
+    assert "acima_do_orcamento" not in r.conteudo
+    # R$ 5.400 + 15% = R$ 6.210: so o seminovo Azul de R$ 6.200 cabe (a opcao "um pouco acima");
+    # o produto fica definido e sai o preco exato
+    assert "6.200" in r.conteudo["texto_pronto"]
+    assert "a partir de" not in r.conteudo["texto_pronto"].lower()
+    assert "6.400" not in texto and "7.800" not in texto
+
+
+# --- #110: formato do metodo (garantia da loja e um destaque em negrito) ----------------------
+
+
+async def _com_garantia(amb: Ambiente, garantia: str | None) -> None:
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(amb.loja_id, replace(perfil, garantia=garantia))
+
+
+async def test_texto_pronto_sem_garantia_cadastrada_nao_fala_de_garantia() -> None:
+    amb = await _amb()
+    await _com_garantia(amb, None)
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    assert "garantia" not in r.conteudo["texto_pronto"].lower()
+
+
+async def test_texto_pronto_inclui_a_garantia_da_loja_quando_cadastrada() -> None:
+    amb = await _amb()
+    await _com_garantia(amb, "90 dias no seminovo.")
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto = r.conteudo["texto_pronto"]
+    assert "garantia da loja (90 dias no seminovo)" in texto
+    # os pontos positivos vem antes do valor: tudo numa frase so
+    assert texto.index("garantia") < texto.index("à vista")
+    assert texto.endswith("?")
+
+
+async def test_texto_pronto_destaca_so_o_valor_a_vista_em_negrito() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    texto = r.conteudo["texto_pronto"]
+    pix = (await _esperado(amb, 2399)).total_pago
+    assert f"*{pix}*" in texto
+    assert texto.count("*") == 2  # no maximo um destaque por mensagem
+    # o JSON estruturado (o que o LLM repete em outros formatos) continua sem marcador
+    assert r.conteudo["preco_pix"] == str(pix)
+
+
+async def test_faixa_tambem_destaca_um_so_valor() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(2))
+    menor = (await _esperado(amb, 4830)).total_pago
+    assert f"a partir de *{menor}*" in r.conteudo["texto_pronto"]
+    assert r.conteudo["texto_pronto"].count("*") == 2
+
+
+@pytest.mark.parametrize("registro", ["informal", "giria"])
+async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> None:
+    """4a rodada real: o juiz reprovou o rapport pela frase formal do preco com cliente informal."""
+    amb = await _amb()
+    estado = _pedidos(1, replace(VAZIO, registro_cliente=registro))
+    texto = (await amb.rodar("consultar_preco", IPHONE_13, estado)).conteudo["texto_pronto"]
+    assert texto.startswith("Esse iPhone 13")
+    assert "sai por" not in texto and "parcelamos" not in texto
+    assert texto.endswith("Pra quando você pensa em comprar?")
+
+
+async def test_texto_pronto_neutro_continua_igual() -> None:
+    amb = await _amb()
+    texto = (await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))).conteudo["texto_pronto"]
+    assert texto.startswith("O iPhone 13") and "sai por" in texto

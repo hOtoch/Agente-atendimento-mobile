@@ -68,3 +68,19 @@ def test_com_confirmo_custo_roda_com_os_llms_da_fabrica(
     assert len(agente.chamadas) == 1 and len(cliente.chamadas) == 1
     assert (tmp_path / "2026-11-20-real-claude-sonnet-5-5.md").exists()
     assert (tmp_path / "2026-11-20-real-claude-sonnet-5-5.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("provedor", "anthropic", "openai", "esperado"),
+    [
+        ("anthropic", "sk-ant", None, None),
+        ("anthropic", None, "sk-oa", "ANTHROPIC_API_KEY"),
+        ("openai", None, "sk-oa", None),
+        ("openai", "sk-ant", None, "OPENAI_API_KEY"),
+    ],
+)
+def test_chave_exigida_e_a_do_provedor_configurado(
+    provedor: str, anthropic: str | None, openai: str | None, esperado: str | None
+) -> None:
+    faltando = rodar.chave_faltando(provedor, anthropic_api_key=anthropic, openai_api_key=openai)
+    assert faltando == esperado

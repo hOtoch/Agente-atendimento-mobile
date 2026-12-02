@@ -27,6 +27,7 @@ from app.application.config.vendedores_erp import (
 )
 from app.application.config.vendedores_erp import ErpNaoConfigurado as VendedoresErpNaoConfigurado
 from app.application.estoque_erp import ConexaoErpNaoConfigurada, ErpNaoConfigurado
+from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
@@ -133,6 +134,10 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(MidiaNaoEncontrada)
     async def _midia(_: Request, exc: MidiaNaoEncontrada) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("nome", "Mídia não encontrada.")]), status_code=404)
+
+    @app.exception_handler(FotoNaoEncontrada)
+    async def _foto(_: Request, exc: FotoNaoEncontrada) -> JSONResponse:
+        return JSONResponse(_corpo([ErroCampo("foto_id", "Foto não encontrada.")]), status_code=404)
 
     @app.exception_handler(ErroGateway)
     async def _gateway(_: Request, exc: ErroGateway) -> JSONResponse:

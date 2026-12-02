@@ -58,6 +58,7 @@ Arquivos de apoio fora do escopo, mas essenciais para entender: `backend/app/dom
 | `eventos` tipo `followup` | `eventos` | Uma linha por tentativa (`tentativa`, `etapa`), com `criado_em` explícito; é o histórico de tentativas |
 | `config_followup` | tabela (`ConfigFollowupRow`) | Uma linha por loja (`ligado`, `horas_por_etapa` JSON, `max_tentativas`, `intervalo_horas`, `hora_inicio`, `hora_fim`, `max_dias_parado`) |
 | `estado.handoff_solicitado`, `estado.motivo_handoff` | estado do atendimento (JSON versionado) | Marcados pela ferramenta `chamar_vendedor` ou pela falha do LLM; lidos por `ProcessarConversa._passar_ao_vendedor` |
+| `estado.devolvida_a_ia` | estado do atendimento (JSON versionado) | `CasosHandoff.devolver` grava `True` (sempre, mesmo sem handoff pendente); `chamar_vendedor` que transfere de verdade grava `False`. Impede a IA de transferir de novo sem novo pedido do cliente |
 | Chaves Redis `ultima_mensagem:{id}`, `trava:{id}` | Redis | Debounce e trava (ver Fluxos) |
 
 Esquema completo em [../database.md](../database.md).
@@ -79,7 +80,7 @@ As rotas que **disparam** o handoff manual ficam no painel ([painel-api.md](pain
 
 | Ferramenta | Definida em | Efeito |
 |---|---|---|
-| `chamar_vendedor(motivo)` | `application/agente/ferramentas.py:1186` | Marca `handoff_solicitado=True` e `motivo_handoff` no estado. Idempotente. O motivo `acordo_fechado` só é aceito depois de `fechar_acordo` (senão `ErroFerramenta`). Não passa a conversa ao vendedor na hora: isso acontece **depois** da resposta ao cliente (ver fluxo) |
+| `chamar_vendedor(motivo)` | `application/agente/ferramentas.py:1186` | Marca `handoff_solicitado=True` e `motivo_handoff` no estado. Idempotente. O motivo `acordo_fechado` só é aceito depois de `fechar_acordo` (senão `ErroFerramenta`). Com `acordo` gravado o motivo é sempre `acordo_fechado`. Se a conversa foi **devolvida à IA** (`estado.devolvida_a_ia`) e o cliente não pediu uma pessoa de novo (`pede_atendente`), não transfere: devolve `status: nao_transferido` e a IA segue a venda (o acordo fechado é a exceção). Não passa a conversa ao vendedor na hora: isso acontece **depois** da resposta ao cliente (ver fluxo) |
 
 ### Portas (Protocol) e implementações
 
@@ -170,7 +171,7 @@ sequenceDiagram
   V->>H: POST .../devolver
   H->>H: dono == vendedor? senao ConflitoDono
   H->>T: acrescenta (por acrescimo) mensagem system: instrucao de continuar sem repetir perguntas + o que foi dito com o vendedor
-  H->>E: limpa handoff_solicitado e motivo_handoff
+  H->>E: limpa handoff_solicitado e motivo_handoff; marca devolvida_a_ia=true
   H->>H: definir_dono(ia); publica DonoMudou
 ```
 
@@ -374,7 +375,8 @@ graph TD
 10. **Horas do 1º follow-up são por etapa, mas o corte do SQL usa a menor delas** (`min(horas_por_etapa)`): lead em etapa de horas maiores aparece como candidato cedo e é filtrado pelo domínio (`ainda_nao_parado`); correto, porém consulta mais leads do que o necessário.
 11. **Três relógios** (monotônico, parede `datetime`, parede epoch) e `agora: Callable` soltos em composição: ao testar algo de tempo, confira qual deles o código usa. `RelogioParede` de `infra/fila.py` não é o `RelogioParedeSistema` de `infra/relogio.py`.
 12. **`chamar_vendedor` marca o estado, não muda o dono na hora**: entre a ferramenta e `_passar_ao_vendedor` a IA ainda responde ao cliente; se o processo cair nesse intervalo, o estado diz `handoff_solicitado=True` mas o `dono` continua `ia` (a conversa só passa ao vendedor na próxima rodada que chamar `_passar_ao_vendedor`, que depende de novas mensagens do cliente).
-13. **`MemoriaAtribuicoes`/`FollowupEmMemoria` vivem em `application/`**, apesar de serem fakes de teste (conveniência de arquitetura: o `import-linter` permite, pois não importam adapters). Não os use em produção.
+13. **`devolvida_a_ia` só volta a `false` numa transferência real**: depois de `devolver`, a IA recusa `chamar_vendedor` (`nao_transferido`) até o cliente pedir uma pessoa (`pede_atendente`, heurística por regras) ou o acordo fechar. Se o cliente pedir de forma que a heurística não reconhece, a IA não passa ao vendedor. Sem a fala do turno (`ctx.fala_do_cliente is None`, caso de testes antigos) o pedido conta como feito.
+14. **`MemoriaAtribuicoes`/`FollowupEmMemoria` vivem em `application/`**, apesar de serem fakes de teste (conveniência de arquitetura: o `import-linter` permite, pois não importam adapters). Não os use em produção.
 
 ## Specs relacionadas
 

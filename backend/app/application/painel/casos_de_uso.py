@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
+from app.application.agente.acordo import quando_da_retirada, resumo_retirada
 from app.application.agente.estado import EstadoAtendimento, aparelho_desejado
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
+from app.application.followup import RepositorioConfigFollowup
 from app.application.handoff import (
     CasosHandoff,
     ConflitoDono,
@@ -28,6 +30,7 @@ from app.application.painel.portas import (
 )
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
 from app.domain.ficha import pendencias
+from app.domain.followup import ConfigFollowup, FatosFollowup, data_do_recontato
 from app.domain.kanban import Ator, Etapa, MovimentoInvalido, mover_manual_com_evento
 
 
@@ -69,6 +72,30 @@ class ColunaKanban:
 
 
 @dataclass(frozen=True, slots=True)
+class RetiradaLead:
+    """Retirada na loja ou entrega por motoboy combinada com o cliente (`estado.retirada`)."""
+
+    modo: str
+    """`loja` ou `motoboy`."""
+    descricao: str | None
+    """Frase pronta para o vendedor (a mesma do resumo do handoff)."""
+    quando: str | None
+    """So o momento: `sabado, 28/11, as 10h` ou o aviso de dia a combinar."""
+    a_combinar: bool
+    data: date | None
+    hora: str | None
+    periodo: str | None
+    endereco: str | None
+    horario_a_confirmar: bool
+
+
+@dataclass(frozen=True, slots=True)
+class IndicacaoLead:
+    nome: str
+    telefone: str
+
+
+@dataclass(frozen=True, slots=True)
 class DetalheLead:
     card: CardLead
     ficha: dict[str, Any]
@@ -80,6 +107,20 @@ class DetalheLead:
     motivo_handoff: str | None
     resumo_handoff: ResumoHandoff | None
     """Resumo gravado quando a IA chamou o vendedor; None se o handoff nao veio dela."""
+    registro_cliente: str | None = None
+    perfil_cliente: str | None = None
+    nome_cliente: str | None = None
+    tratamento: str | None = None
+    orcamento_max: Decimal | None = None
+    uso: str | None = None
+    retirada: RetiradaLead | None = None
+    data_retorno: date | None = None
+    """Recontato combinado com o cliente (estado); None se nao houve."""
+    recontato_em: date | None = None
+    """Dia do recontato: `data_retorno` ou, sem ela, o derivado da data prevista da compra."""
+    motivo_retorno: str | None = None
+    decisor: str | None = None
+    indicacoes: list[IndicacaoLead] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +174,50 @@ def card_de(lead: LeadRegistro) -> CardLead:
     )
 
 
+def _data_ou_none(valor: object) -> date | None:
+    try:
+        return date.fromisoformat(str(valor)) if valor else None
+    except ValueError:
+        return None
+
+
+def _texto_ou_none(valor: object) -> str | None:
+    return valor if isinstance(valor, str) and valor else None
+
+
+def retirada_de(estado: EstadoAtendimento) -> RetiradaLead | None:
+    """Mapeia `estado.retirada`; ausente (ou sem modo) = sem secao no painel."""
+    bruto = estado.retirada
+    if not bruto or not bruto.get("modo"):
+        return None
+    try:
+        descricao = resumo_retirada(bruto)
+        quando = quando_da_retirada(bruto)
+    except (ValueError, KeyError):
+        descricao = quando = None
+    return RetiradaLead(
+        modo=str(bruto["modo"]),
+        descricao=descricao,
+        quando=quando,
+        a_combinar=bool(bruto.get("a_combinar")),
+        data=_data_ou_none(bruto.get("data")),
+        hora=_texto_ou_none(bruto.get("hora")),
+        periodo=_texto_ou_none(bruto.get("periodo")),
+        endereco=_texto_ou_none(bruto.get("endereco")),
+        horario_a_confirmar=bool(bruto.get("horario_a_confirmar")),
+    )
+
+
+def indicacoes_de(estado: EstadoAtendimento) -> list[IndicacaoLead]:
+    indicacoes = []
+    for bruta in estado.indicacoes:
+        nome = _texto_ou_none(bruta.get("nome")) or ""
+        telefone = _texto_ou_none(bruta.get("telefone")) or ""
+        if nome or telefone:
+            indicacoes.append(IndicacaoLead(nome=nome, telefone=telefone))
+    return indicacoes
+
+
 def _agora() -> datetime:
     return datetime.now(UTC)
 
@@ -146,12 +231,14 @@ class CasosPainel:
         handoff: CasosHandoff,
         canais: Mapping[Canal, CanalPort],
         agora: Callable[[], datetime] = _agora,
+        config_followup: RepositorioConfigFollowup | None = None,
     ) -> None:
         self._repo = repo
         self._publicador = publicador
         self._handoff = handoff
         self._canais = canais
         self._agora = agora
+        self._config_followup = config_followup
 
     async def _lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro:
         lead = await self._repo.obter_lead(loja_id, lead_id)
@@ -172,14 +259,43 @@ class CasosPainel:
             for etapa, cards in por_etapa.items()
         ]
 
+    async def _recontato_em(
+        self, loja_id: UUID, lead: LeadRegistro, mensagens: list[MensagemRegistro]
+    ) -> date | None:
+        """Data do recontato: a combinada ou a derivada da compra futura (regra do dominio)."""
+        estado = lead.estado
+        if estado.data_retorno is not None:
+            return estado.data_retorno
+        if estado.ficha.data_prevista_compra is None:
+            return None
+        config = (
+            ConfigFollowup.padrao()
+            if self._config_followup is None
+            else await self._config_followup.obter(loja_id)
+        )
+        ultima = max((m.criada_em for m in mensagens), default=lead.criado_em)
+        fatos = FatosFollowup(
+            etapa=lead.etapa,
+            dono_e_ia=lead.dono == DONO_IA,
+            ultima_mensagem_em=ultima,
+            ultima_mensagem_do_cliente=bool(mensagens) and mensagens[-1].autor == "cliente",
+            tentativas=0,
+            ultimo_followup_em=None,
+            data_retorno=None,
+            data_prevista_compra=estado.ficha.data_prevista_compra,
+        )
+        return data_do_recontato(fatos, config)
+
     async def detalhe(self, loja_id: UUID, lead_id: UUID) -> DetalheLead:
         lead = await self._lead(loja_id, lead_id)
         estado = lead.estado
+        mensagens = await self._repo.listar_mensagens(loja_id, lead_id)
+        orcamento = estado.ficha.orcamento_max
         return DetalheLead(
             card=card_de(lead),
             ficha=estado.ficha.para_dict(),
             pendencias=[p.name.lower() for p in pendencias(estado.ficha)],
-            mensagens=await self._repo.listar_mensagens(loja_id, lead_id),
+            mensagens=mensagens,
             eventos=await self._repo.listar_eventos(loja_id, lead_id),
             proposta=estado.ultima_proposta,
             handoff_solicitado=estado.handoff_solicitado,
@@ -189,6 +305,18 @@ class CasosPainel:
                 if estado.handoff_solicitado
                 else None
             ),
+            registro_cliente=estado.registro_cliente,
+            perfil_cliente=estado.perfil_cliente,
+            nome_cliente=estado.nome_cliente,
+            tratamento=estado.tratamento,
+            orcamento_max=None if orcamento is None else orcamento.valor,
+            uso=estado.ficha.uso,
+            retirada=retirada_de(estado),
+            data_retorno=estado.data_retorno,
+            recontato_em=await self._recontato_em(loja_id, lead, mensagens),
+            motivo_retorno=estado.motivo_retorno,
+            decisor=estado.decisor,
+            indicacoes=indicacoes_de(estado),
         )
 
     async def mover_etapa(self, loja_id: UUID, lead_id: UUID, destino: Etapa) -> CardLead:

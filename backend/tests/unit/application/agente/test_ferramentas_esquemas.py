@@ -18,6 +18,14 @@ NOMES = {
     "confirmar_pedido",
     "fechar_acordo",
     "chamar_vendedor",
+    "registrar_cliente",
+    "consultar_preco",
+    "registrar_retorno",
+    "registrar_indicacao",
+    "enviar_foto",
+    "agendar_retirada",
+    "recomendar_aparelho",
+    "sugerir_upgrade",
 }
 
 
@@ -89,12 +97,21 @@ def test_opcionais_aceitam_null() -> None:
 
 def test_assinaturas_combinadas() -> None:
     props = {d.nome: set(d.esquema_json["properties"]) for d in CatalogoFerramentas().definicoes()}
-    assert props["registrar_interesse"] == {"modelo", "capacidade", "cor", "condicao"}
+    assert props["registrar_interesse"] == {
+        "modelo",
+        "capacidade",
+        "cor",
+        "condicao",
+        "sem_preferencia",
+        "orcamento_max",
+        "uso",
+    }
     assert props["consultar_estoque"] == {
         "modelo",
         "capacidade",
         "cor",
         "condicao",
+        "sem_preferencia",
         "bateria_minima",
     }
     assert props["confirmar_item"] == {"sku"}

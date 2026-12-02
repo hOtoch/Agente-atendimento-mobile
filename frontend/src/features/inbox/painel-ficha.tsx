@@ -6,7 +6,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { SimboloEquador } from "@/components/ui/marca"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { EtapaBadge } from "@/components/ui/badge"
+import { Badge, EtapaBadge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogClose,
@@ -21,6 +21,15 @@ import type { DetalheLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
 
 import { descreverFicha, descreverProposta } from "./ficha"
+import {
+  descreverEntrega,
+  descreverIndicacoes,
+  descreverOrcamentoEUso,
+  descreverPerfilCliente,
+  descreverRecontato,
+} from "./ficha-m13"
+import { VerRastro } from "./rastro"
+import type { Cliente } from "./use-inbox"
 import { rotulosDasPendencias } from "./pendencias"
 import { montarResumoHandoff } from "./resumo-handoff"
 import { interpretarDono } from "./regras"
@@ -89,6 +98,89 @@ function ResumoHandoff({ detalhe }: { detalhe: DetalheLead }) {
   )
 }
 
+/** Seções do M13: cada uma só aparece quando o lead tem o dado. */
+function SecoesM13({ detalhe }: { detalhe: DetalheLead }) {
+  const orcamento = descreverOrcamentoEUso(detalhe)
+  const entrega = descreverEntrega(detalhe)
+  const recontato = descreverRecontato(detalhe)
+  const indicacoes = descreverIndicacoes(detalhe)
+  return (
+    <>
+      {orcamento ? (
+        <section aria-label="Orçamento e uso">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Orçamento e uso</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-2">
+                {orcamento.orcamento ? <Linha rotulo="Orçamento" valor={orcamento.orcamento} /> : null}
+                {orcamento.uso ? <Linha rotulo="Uso" valor={orcamento.uso} /> : null}
+              </dl>
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
+
+      {entrega ? (
+        <section aria-label="Entrega ou retirada">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>{entrega.titulo}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-2">
+                <Linha rotulo="Quando" valor={entrega.quando} />
+                {entrega.endereco ? <Linha rotulo="Endereço da entrega" valor={entrega.endereco} /> : null}
+              </dl>
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
+
+      {recontato ? (
+        <section aria-label="Recontato">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Recontato</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="flex flex-col gap-2">
+                {recontato.data ? <Linha rotulo="Data" valor={recontato.data} /> : null}
+                {recontato.derivada ? (
+                  <p className="text-xs text-muted-foreground">Data prevista pela data da compra.</p>
+                ) : null}
+                {recontato.motivo ? <Linha rotulo="Motivo" valor={recontato.motivo} /> : null}
+                {recontato.decisor ? <Linha rotulo="Decide a compra?" valor={recontato.decisor} /> : null}
+              </dl>
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
+
+      {indicacoes.length ? (
+        <section aria-label="Indicações">
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle>Indicações</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ul className="flex flex-col gap-2">
+                {indicacoes.map((i, n) => (
+                  <li key={n} className="flex flex-col gap-0.5">
+                    <span className="text-sm text-foreground">{i.nome}</span>
+                    {i.telefone ? <span className="font-mono text-xs text-muted-foreground">{i.telefone}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
+    </>
+  )
+}
+
 function ResetarConversa({ ocupado, onResetar }: { ocupado: boolean; onResetar: () => void }) {
   const [aberto, setAberto] = useState(false)
   return (
@@ -142,14 +234,19 @@ type PropsPainel = {
   /** Sem `onResetar`, a opção de resetar não aparece. */
   onResetar?: () => void
   ocupado?: boolean
+  /** Com `lojaId`, o painel oferece "Ver rastro" (sem ele, a opção não aparece). */
+  lojaId?: string
+  /** Troca o acesso à API (testes). */
+  cliente?: Cliente
 }
 
 /** Conteúdo do painel lateral: etapa, ficha, pendências, proposta, resumo do handoff e reset. */
-export function PainelFicha({ detalhe, onResetar, ocupado = false }: PropsPainel) {
+export function PainelFicha({ detalhe, onResetar, ocupado = false, lojaId, cliente }: PropsPainel) {
   const ficha = descreverFicha(detalhe.ficha)
   const proposta = descreverProposta(detalhe.proposta)
   const pendencias = rotulosDasPendencias(detalhe.pendencias)
   const contato = contatoDoLead(detalhe.card)
+  const perfilCliente = descreverPerfilCliente(detalhe)
   const mostrarResumo = detalhe.handoff_solicitado || interpretarDono(detalhe.card.dono).tipo === "vendedor"
 
   return (
@@ -161,6 +258,19 @@ export function PainelFicha({ detalhe, onResetar, ocupado = false }: PropsPainel
         </div>
         <EtapaBadge etapa={detalhe.card.etapa} />
       </div>
+
+      {perfilCliente ? (
+        <div role="group" aria-label="Perfil do cliente" className="flex flex-wrap items-center gap-1.5">
+          {perfilCliente.badges.map((b) => (
+            <Badge key={b} variant="secondary">
+              {b}
+            </Badge>
+          ))}
+          {perfilCliente.tratamento ? (
+            <span className="text-xs text-muted-foreground">Tratamento: {perfilCliente.tratamento}</span>
+          ) : null}
+        </div>
+      ) : null}
 
       {mostrarResumo ? <ResumoHandoff detalhe={detalhe} /> : null}
 
@@ -209,6 +319,22 @@ export function PainelFicha({ detalhe, onResetar, ocupado = false }: PropsPainel
               {proposta.parcela ? <Linha rotulo="Parcelas" valor={proposta.parcela} /> : null}
               <Linha rotulo="Total" valor={proposta.total} />
             </dl>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <SecoesM13 detalhe={detalhe} />
+
+      {lojaId ? (
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Rastro da IA</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-2">
+            <p className="text-xs text-muted-foreground">
+              Veja o que a IA recebeu, decidiu e respondeu em cada rodada.
+            </p>
+            <VerRastro lojaId={lojaId} leadId={detalhe.card.id} cliente={cliente} />
           </CardContent>
         </Card>
       ) : null}

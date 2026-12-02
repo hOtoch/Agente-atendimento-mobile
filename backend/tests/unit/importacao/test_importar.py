@@ -138,3 +138,32 @@ async def test_commit_e_rollback_chamados() -> None:
     with pytest.raises(RuntimeError):
         await imp.executar(loja, "troca", troca_xlsx(TROCA_OK), "aplicar")
     assert eventos == ["commit", "rollback"]
+
+
+async def test_estoque_importado_grava_cor_normalizada_e_soma_iguais(ctx: Ctx) -> None:
+    casos, imp, loja = ctx
+    planilha = estoque_xlsx(
+        [
+            ["A1", "iPhone 16 Pro", 256, "Deserte Titanium", "novo", 7500, 2, None],
+            ["A2", "iPhone 16 Pro", 256, "Titânio Deserto", "novo", 7500, 1, None],
+            ["A3", "iPhone 13", 128, "Preto", "seminovo", 3200, 1, 91],
+            ["A4", "iPhone 13", 128, "Preto", "seminovo", 3000, 1, 85],
+            ["A5", "iPhone 13", 256, "Xablau", "novo", 3500, 1, None],
+        ]
+    )
+    r = await imp.executar(loja, "estoque", planilha, "aplicar")
+    assert r.ok
+    assert r.resumo["cores_desconhecidas"] == {"Xablau": 1}
+    assert r.resumo["mesclados"] == 1
+    gravadas = {x.sku: x for x in await casos.obter_estoque(loja)}
+    assert sorted(gravadas) == ["A1", "A3", "A4", "A5"]
+    assert gravadas["A1"].cor == "Desert Titanium" and gravadas["A1"].quantidade == 3
+    assert gravadas["A3"].cor == "Black"  # bateria diferente: continuam separados
+
+
+async def test_validar_estoque_nao_grava_mas_ja_mostra_o_relatorio_do_catalogo(ctx: Ctx) -> None:
+    casos, imp, loja = ctx
+    planilha = estoque_xlsx([["A1", "iPhone 15", 128, "Xablau", "novo", 4000, 1, None]])
+    r = await imp.executar(loja, "estoque", planilha, "validar")
+    assert r.ok and r.resumo["cores_desconhecidas"] == {"Xablau": 1}
+    assert await casos.obter_estoque(loja) == []

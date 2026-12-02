@@ -1,0 +1,244 @@
+"""Extracao de perguntas do cliente e respostas de FAQ da loja (dominio puro, sem LLM)."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from app.application.config.modelos import PerfilLoja
+from app.domain.intencoes import (
+    Pergunta,
+    TipoPergunta,
+    extrair_perguntas,
+    responder_faq,
+    resposta_cobre,
+)
+
+T = TipoPergunta
+
+HORARIOS_DEMO = {
+    "seg": "09:00-18:00",
+    "ter": "09:00-18:00",
+    "qua": "09:00-18:00",
+    "qui": "09:00-18:00",
+    "sex": "09:00-18:00",
+    "sab": "09:00-14:00",
+}
+
+
+def _perfil(**kw: object) -> PerfilLoja:
+    base: dict[str, object] = {
+        "nome_exibicao": "Loja Demo",
+        "tom_de_voz": "",
+        "endereco": "Rua das Palmeiras, 123, Centro",
+        "horarios": HORARIOS_DEMO,
+        "whatsapp_contato": "",
+    }
+    base.update(kw)
+    return PerfilLoja(**base)  # type: ignore[arg-type]
+
+
+def _tipos(texto: str) -> list[tuple[TipoPergunta, str | None]]:
+    return [(p.tipo, p.dia) for p in extrair_perguntas(texto)]
+
+
+# --- extrair_perguntas ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("dá para buscar domingo? tem brinde?", [(T.HORARIO_DIA, "domingo"), (T.BRINDE, None)]),
+        ("dá pra buscar domingo e tem brinde", [(T.HORARIO_DIA, "domingo"), (T.BRINDE, None)]),
+        ("vocês abrem sábado?", [(T.HORARIO_DIA, "sabado")]),
+        ("Funciona na segunda-feira?", [(T.HORARIO_DIA, "segunda")]),
+        ("posso passar hoje?", [(T.HORARIO_DIA, "hoje")]),
+        ("que horas vocês abrem?", [(T.HORARIO_DIA, None)]),
+        ("qual o horário de funcionamento?", [(T.HORARIO_DIA, None)]),
+        ("onde fica a loja?", [(T.ENDERECO, None)]),
+        ("me passa o endereço", [(T.ENDERECO, None)]),
+        ("tem garantia?", [(T.GARANTIA, None)]),
+        ("vocês entregam em casa?", [(T.ENTREGA, None)]),
+        ("tem motoboy?", [(T.ENTREGA, None)]),
+        ("tem desconto?", [(T.DESCONTO, None)]),
+        ("faz mais barato à vista?", [(T.DESCONTO, None)]),
+        ("quanto custa o iphone 15?", [(T.PRECO, None)]),
+        ("qual o preço do 256?", [(T.PRECO, None)]),
+        ("aceita meu iphone 12 na troca?", [(T.TROCA, None)]),
+        ("vem com algum mimo de brinde?", [(T.BRINDE, None)]),
+    ],
+)
+def test_extrai_o_tipo_certo(texto: str, esperado: list[tuple[TipoPergunta, str | None]]) -> None:
+    assert _tipos(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "não tenho troca, vou pagar no Pix, compro hoje",
+        "entrega",
+        "retirada na loja",
+        "quero um iphone 15 de 256gb",
+        "domingo eu consigo",
+        "oi, bom dia",
+        "",
+    ],
+)
+def test_afirmacao_nao_e_pergunta(texto: str) -> None:
+    assert extrair_perguntas(texto) == []
+
+
+def test_pergunta_sem_tipo_conhecido_vira_outra() -> None:
+    assert _tipos("o iphone tem face id?") == [(T.OUTRA, None)]
+
+
+def test_duas_perguntas_na_mesma_frase_e_dois_dias() -> None:
+    assert _tipos("dá para buscar sábado ou domingo?") == [
+        (T.HORARIO_DIA, "sabado"),
+        (T.HORARIO_DIA, "domingo"),
+    ]
+
+
+def test_sem_repeticao() -> None:
+    assert _tipos("tem brinde? e brinde, tem?") == [(T.BRINDE, None)]
+
+
+# --- responder_faq -------------------------------------------------------------------------
+
+
+def _faq(
+    tipo: TipoPergunta, perfil: PerfilLoja, dia: str | None = None, **kw: object
+) -> str | None:
+    return responder_faq(Pergunta(tipo, dia), perfil, **kw)  # type: ignore[arg-type]
+
+
+def test_domingo_fechado() -> None:
+    assert _faq(T.HORARIO_DIA, _perfil(), "domingo") == "No domingo a loja não abre."
+
+
+def test_sabado_aberto() -> None:
+    assert _faq(T.HORARIO_DIA, _perfil(), "sabado") == "No sábado nosso horário é 09:00-14:00."
+
+
+@pytest.mark.parametrize(
+    ("horarios", "dia", "aberto"),
+    [
+        ({"Segunda a sexta": "9h às 18h", "Sábado": "9h às 13h"}, "quarta", True),
+        ({"Segunda a sexta": "9h às 18h", "Sábado": "9h às 13h"}, "sabado", True),
+        ({"Segunda a sexta": "9h às 18h", "Sábado": "9h às 13h"}, "domingo", False),
+        ({"Segunda a sexta": "9h às 18h", "Domingo e feriados": "Fechado"}, "domingo", False),
+        ({"seg-sex": "9h às 18h"}, "sexta", True),
+        ({"seg-sex": "9h às 18h"}, "sabado", False),
+        ({"Todos os dias": "10h às 20h"}, "domingo", True),
+        ({"Segunda-feira a sexta-feira": "9h às 18h"}, "terca", True),
+        ({"Segunda e quarta": "9h às 12h"}, "terca", False),
+    ],
+)
+def test_horario_com_chaves_livres(horarios: dict[str, str], dia: str, aberto: bool) -> None:
+    resposta = _faq(T.HORARIO_DIA, _perfil(horarios=horarios), dia)
+    assert resposta is not None
+    assert ("não abre" not in resposta) is aberto
+
+
+def test_hoje_resolve_pelo_dia_da_semana() -> None:
+    domingo = date(2026, 11, 22)
+    resposta = _faq(T.HORARIO_DIA, _perfil(), "hoje", hoje=domingo)
+    assert resposta == "Hoje (domingo) a loja não abre."
+    assert _faq(T.HORARIO_DIA, _perfil(), "amanha", hoje=domingo) == (
+        "Amanhã (segunda) nosso horário é 09:00-18:00."
+    )
+    assert _faq(T.HORARIO_DIA, _perfil(), "hoje") is None
+
+
+def test_horario_geral_lista_os_dias() -> None:
+    resposta = _faq(T.HORARIO_DIA, _perfil(horarios={"seg": "9h-18h", "sab": "9h-13h"}))
+    assert resposta == "Nosso horário: seg: 9h-18h, sab: 9h-13h."
+
+
+def test_endereco_e_garantia() -> None:
+    p = _perfil(garantia="90 dias no seminovo, 1 ano no novo")
+    assert _faq(T.ENDERECO, p) == "Nosso endereço: Rua das Palmeiras, 123, Centro."
+    assert _faq(T.GARANTIA, p) == "Garantia: 90 dias no seminovo, 1 ano no novo."
+    assert _faq(T.GARANTIA, _perfil(garantia="90 dias.")) == "Garantia: 90 dias."
+
+
+def test_entrega() -> None:
+    sim = _perfil(entrega_motoboy=True, entrega_observacao="só na cidade, taxa a combinar")
+    assert _faq(T.ENTREGA, sim) == ("Fazemos entrega por motoboy (só na cidade, taxa a combinar).")
+    assert _faq(T.ENTREGA, _perfil(entrega_motoboy=True)) == "Fazemos entrega por motoboy."
+    assert _faq(T.ENTREGA, _perfil()) == "Não fazemos entrega: a retirada é na loja."
+
+
+def test_campo_vazio_devolve_none_e_nunca_texto_de_vazio() -> None:
+    vazio = _perfil(endereco="", horarios={}, garantia=None)
+    for tipo, dia in [
+        (T.ENDERECO, None),
+        (T.GARANTIA, None),
+        (T.HORARIO_DIA, None),
+        (T.HORARIO_DIA, "domingo"),
+    ]:
+        assert _faq(tipo, vazio, dia) is None
+    em_branco = _perfil(endereco="  ", garantia="   ")
+    assert _faq(T.ENDERECO, em_branco) is None
+    assert _faq(T.GARANTIA, em_branco) is None
+
+
+def test_tipos_sem_faq_devolvem_none() -> None:
+    for tipo in (T.BRINDE, T.DESCONTO, T.PRECO, T.TROCA, T.OUTRA):
+        assert _faq(tipo, _perfil()) is None
+
+
+def test_chaves_sem_dia_reconhecivel_nao_inventam_fechado() -> None:
+    assert _faq(T.HORARIO_DIA, _perfil(horarios={"expediente": "9h-18h"}), "domingo") is None
+
+
+# --- resposta_cobre ------------------------------------------------------------------------
+
+
+def test_cobre_dia_fechado() -> None:
+    p = _perfil()
+    dom = Pergunta(T.HORARIO_DIA, "domingo")
+    assert resposta_cobre(dom, p, "No domingo a loja não abre, mas no sábado sim.")
+    assert resposta_cobre(dom, p, "Domingo a loja está fechada.")
+    assert not resposta_cobre(dom, p, "Tenho o iPhone 15 256GB. Você vai dar um aparelho?")
+    assert not resposta_cobre(dom, p, "No domingo eu te ajudo com isso.")
+
+
+def test_cobre_dia_aberto_pede_o_horario() -> None:
+    p = _perfil()
+    sab = Pergunta(T.HORARIO_DIA, "sabado")
+    assert resposta_cobre(sab, p, "No sábado abrimos das 9h às 14h.")
+    assert resposta_cobre(sab, p, "Sábado: 09:00-14:00.")
+    assert not resposta_cobre(sab, p, "Sábado dá sim!")
+
+
+def test_cobre_endereco_garantia_entrega() -> None:
+    p = _perfil(garantia="90 dias no seminovo, 1 ano no novo", entrega_motoboy=True)
+    assert resposta_cobre(Pergunta(T.ENDERECO), p, "Estamos na Rua das Palmeiras, número 123.")
+    assert not resposta_cobre(Pergunta(T.ENDERECO), p, "Fica no centro.")
+    assert resposta_cobre(
+        Pergunta(T.GARANTIA), p, "A garantia é de 90 dias no seminovo e 1 ano no novo."
+    )
+    assert not resposta_cobre(Pergunta(T.GARANTIA), p, "Tem garantia sim!")
+    assert resposta_cobre(Pergunta(T.ENTREGA), p, "Entregamos por motoboy.")
+    assert not resposta_cobre(Pergunta(T.ENTREGA), p, "Vou ver isso.")
+    sem = _perfil()
+    assert resposta_cobre(Pergunta(T.ENTREGA), sem, "Não entregamos, a retirada é na loja.")
+
+
+def test_cobre_sem_faq_e_falso() -> None:
+    assert not resposta_cobre(Pergunta(T.BRINDE), _perfil(), "brinde sim")
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "tô querendo pagar no pix e já quero buscar ele no domingo. tem brinde?",
+        "vou retirar no domingo",
+        "quero passar na loja domingo pra pegar",
+    ],
+)
+def test_plano_de_buscar_num_dia_vira_pergunta_do_horario(texto: str) -> None:
+    """Sem "?": o cliente diz que vem num dia; se a loja nao abre, ele precisa saber (4a rodada)."""
+    assert (T.HORARIO_DIA, "domingo") in _tipos(texto)

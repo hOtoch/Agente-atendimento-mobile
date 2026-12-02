@@ -14,16 +14,20 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/toast"
 import { errosPorCampo } from "@/features/onboarding/formulario"
-import type { Cliente } from "@/features/onboarding/grades"
+import { errosDoCorpo, type Cliente } from "@/features/onboarding/grades"
+import type { components } from "@/lib/api/schema"
 
 import {
   corpoParaForm,
   ETAPAS_FOLLOWUP,
+  ETAPAS_TEXTO,
   formParaCorpo,
   validarForm,
   type ChaveEtapa,
+  type ChaveTexto,
   type ErrosFollowup,
   type FormFollowup,
 } from "./followup"
@@ -33,7 +37,15 @@ const LIGADO = [
   { value: "sim", label: "Ligado" },
 ]
 
-type CampoSimples = "max_tentativas" | "intervalo_horas" | "hora_inicio" | "hora_fim" | "max_dias_parado"
+type CampoSimples =
+  | "max_tentativas"
+  | "intervalo_horas"
+  | "hora_inicio"
+  | "hora_fim"
+  | "max_dias_parado"
+  | "recontato_antecedencia_dias"
+
+const INDICACAO_MAX = 500
 
 function SeletorLigado({
   controle,
@@ -107,6 +119,11 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
     limpar("horas_por_etapa")
   }
 
+  function alterarTexto(chave: ChaveTexto, valor: string) {
+    setForm((atual) => (atual ? { ...atual, textos: { ...atual.textos, [chave]: valor } } : atual))
+    limpar(`textos_etapas.${chave}`)
+  }
+
   async function salvar() {
     if (!form) return
     const locais = validarForm(form)
@@ -126,8 +143,12 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
         toast.sucesso("Follow-up automático: salvo.")
       } else {
         const r = errosPorCampo(error)
-        setErros(r.campos as ErrosFollowup)
-        setGerais(r.gerais)
+        const textos = (errosDoCorpo(error) ?? []).filter((e) => /^textos_etapas\.\w+$/.test(e.caminho))
+        setErros({
+          ...(r.campos as ErrosFollowup),
+          ...Object.fromEntries(textos.map((e) => [e.caminho, e.mensagem])),
+        })
+        setGerais(r.gerais.filter((g) => !textos.some((e) => e.mensagem === g)))
         toast.erro("Corrija os campos destacados e salve de novo.")
       }
     } catch {
@@ -137,7 +158,13 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
     }
   }
 
-  const numero = (campo: CampoSimples, rotulo: string, dica?: string, tipo: "number" | "time" = "number") =>
+  const numero = (
+    campo: CampoSimples,
+    rotulo: string,
+    dica?: string,
+    tipo: "number" | "time" = "number",
+    minimo = 1,
+  ) =>
     form ? (
       <Campo label={rotulo} dica={dica} erro={erros[campo]}>
         {(p) => (
@@ -145,7 +172,7 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
             {...p}
             type={tipo}
             inputMode={tipo === "number" ? "numeric" : undefined}
-            min={tipo === "number" ? 1 : undefined}
+            min={tipo === "number" ? minimo : undefined}
             value={form[campo]}
             onChange={(e) => alterar(campo, e.target.value)}
           />
@@ -154,6 +181,7 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
     ) : null
 
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>
@@ -161,7 +189,9 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
         </CardTitle>
         <CardDescription>
           A IA retoma a conversa com o lead que parou de responder, uma mensagem por vez, só no
-          horário comercial. Leads com o vendedor não recebem follow-up da IA.
+          horário comercial: uma reabordagem leve, depois a pergunta de preocupação e, por fim, o
+          encerramento que deixa a porta aberta. Leads com o vendedor não recebem follow-up da IA.
+          Nenhuma dessas mensagens fala de valores.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -218,6 +248,34 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
               {numero("hora_inicio", "Início do horário comercial", "Horário de Brasília.", "time")}
               {numero("hora_fim", "Fim do horário comercial", undefined, "time")}
             </div>
+            <fieldset className="flex flex-col gap-3">
+              <legend className="text-sm font-medium">Mensagens da sequência</legend>
+              <p className="text-xs text-muted-foreground">
+                Opcional. Preenchido, a IA envia exatamente este texto naquela etapa; vazio, ela
+                redige sozinha, no tom da loja.
+              </p>
+              {ETAPAS_TEXTO.map(({ chave, rotulo }) => (
+                <Campo key={chave} label={rotulo} erro={erros[`textos_etapas.${chave}`]}>
+                  {(p) => (
+                    <Textarea
+                      {...p}
+                      rows={2}
+                      value={form.textos[chave]}
+                      onChange={(e) => alterarTexto(chave, e.target.value)}
+                    />
+                  )}
+                </Campo>
+              ))}
+            </fieldset>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {numero(
+                "recontato_antecedencia_dias",
+                "Avisar do recontato com antecedência (dias)",
+                "Compra distante ou data combinada: a IA procura o cliente esse tanto de dias antes.",
+                "number",
+                0,
+              )}
+            </div>
             {gerais.length > 0 ? (
               <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
                 {gerais.map((g, i) => (
@@ -228,6 +286,122 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
             <div>
               <Button onClick={() => void salvar()} disabled={salvando}>
                 {salvando ? "Salvando…" : "Salvar"}
+              </Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+    <ProgramaIndicacao cliente={cliente} lojaId={lojaId} />
+    </>
+  )
+}
+
+type Perfil = components["schemas"]["PerfilSchema"]
+
+/**
+ * Programa de indicação da loja (campo do perfil). Texto vazio = desligado. Salva o perfil
+ * inteiro com só esse campo alterado: o resto volta como veio da API.
+ */
+function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaId: string }) {
+  const toast = useToast()
+  const [perfil, setPerfil] = useState<Perfil | null>(null)
+  const [texto, setTexto] = useState("")
+  const [erro, setErro] = useState<string | undefined>()
+  const [falha, setFalha] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => {
+    let ativo = true
+    const erroCarga = "Não foi possível carregar o programa de indicação."
+    cliente
+      .GET("/lojas/{loja_id}/config/perfil", { params: { path: { loja_id: lojaId } } })
+      .then(({ data, response }) => {
+        if (!ativo) return
+        if (!response.ok || !data) {
+          setFalha(erroCarga)
+          return
+        }
+        setPerfil(data)
+        setTexto(data.programa_indicacao ?? "")
+      })
+      .catch(() => ativo && setFalha(erroCarga))
+    return () => {
+      ativo = false
+    }
+  }, [cliente, lojaId])
+
+  async function salvar() {
+    if (!perfil) return
+    if (texto.trim().length > INDICACAO_MAX) {
+      setErro(`No máximo ${INDICACAO_MAX} caracteres.`)
+      return
+    }
+    setErro(undefined)
+    setSalvando(true)
+    try {
+      const { response, error } = await cliente.PUT("/lojas/{loja_id}/config/perfil", {
+        params: { path: { loja_id: lojaId } },
+        body: { ...perfil, programa_indicacao: texto.trim() === "" ? null : texto.trim() },
+      })
+      if (response.ok) {
+        setPerfil({ ...perfil, programa_indicacao: texto.trim() === "" ? null : texto.trim() })
+        toast.sucesso("Programa de indicação: salvo.")
+      } else {
+        const campo = (errosDoCorpo(error) ?? []).find((e) => e.caminho === "programa_indicacao")
+        setErro(campo?.mensagem ?? "Não foi possível salvar. Tente de novo.")
+        toast.erro("Corrija o campo destacado e salve de novo.")
+      }
+    } catch {
+      toast.erro("Não foi possível salvar. Verifique a conexão e tente de novo.")
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Programa de indicação</h2>
+        </CardTitle>
+        <CardDescription>
+          Quando o cliente não decide a compra e não é um cliente em potencial, a IA apresenta este
+          texto e pergunta se ele quer indicar alguém. As indicações ficam no lead para o vendedor
+          contatar; nada é enviado automaticamente ao indicado. Vazio = programa desligado.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {falha ? (
+          <p role="alert" className="text-sm text-danger">
+            {falha}
+          </p>
+        ) : perfil === null ? (
+          <div aria-busy="true" className="flex flex-col gap-2">
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : (
+          <>
+            <Campo
+              label="Programa de indicação"
+              dica="Ex.: Indique um amigo e ganhe uma capinha quando ele comprar."
+              erro={erro}
+            >
+              {(p) => (
+                <Textarea
+                  {...p}
+                  rows={3}
+                  value={texto}
+                  onChange={(e) => {
+                    setTexto(e.target.value)
+                    setErro(undefined)
+                  }}
+                />
+              )}
+            </Campo>
+            <div>
+              <Button onClick={() => void salvar()} disabled={salvando}>
+                {salvando ? "Salvando…" : "Salvar indicação"}
               </Button>
             </div>
           </>

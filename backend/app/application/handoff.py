@@ -23,7 +23,12 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol, Self
 from uuid import UUID
 
-from app.application.agente.acordo import MOTIVO_ACORDO_FECHADO
+from app.application.agente.acordo import (
+    MOTIVO_ACORDO_FECHADO,
+    entrega_por_motoboy,
+    quando_da_retirada,
+    resumo_retirada,
+)
 from app.application.agente.estado import (
     EstadoAtendimento,
     aparelho_desejado,
@@ -49,6 +54,8 @@ from app.application.painel.publicador import PublicadorPainel, publicar_sem_fal
 from app.domain.ficha import pendencias
 from app.domain.kanban import Etapa, calcular_etapa
 from app.domain.metricas import MOTIVO_NEGOCIACAO
+from app.domain.recomendacao import formatar_orcamento
+from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
 
@@ -111,6 +118,14 @@ class AcordoFechado:
     horarios: str | None
     pix_chave: str | None
     pix_favorecido: str | None
+    retirada: dict[str, Any] | None = None
+    """Retirada na loja ou entrega por motoboy combinada (`estado.retirada`); None em acordos
+    antigos."""
+
+    @property
+    def descricao_retirada(self) -> str | None:
+        """`Retirada na loja: sábado, 29/11, às 10h` ou `Entrega por motoboy: ..., em <end>`."""
+        return resumo_retirada(self.retirada)
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -122,6 +137,7 @@ class AcordoFechado:
             "horarios": self.horarios,
             "pix_chave": self.pix_chave,
             "pix_favorecido": self.pix_favorecido,
+            "retirada": self.retirada,
         }
 
     @classmethod
@@ -136,6 +152,7 @@ class AcordoFechado:
             horarios=dados.get("horarios"),
             pix_chave=dados.get("pix_chave"),
             pix_favorecido=dados.get("pix_favorecido"),
+            retirada=dados.get("retirada"),
         )
 
 
@@ -167,6 +184,20 @@ class ResumoHandoff:
     ultimas_mensagens_cliente: list[str] = field(default_factory=list)
     acordo: AcordoFechado | None = None
     """Acordo fechado pela IA antes do handoff (None quando nao houve)."""
+    orcamento_max: Decimal | None = None
+    """Teto de gasto que o cliente citou (da ficha); None se nao falou."""
+    uso: str | None = None
+    """Para que o cliente vai usar o aparelho (da ficha); None se nao falou."""
+
+    @property
+    def perfil_de_compra(self) -> str | None:
+        """`Orçamento: até R$ 2.500 · Usa para: fotos`; None sem nenhum dos dois."""
+        partes = []
+        if self.orcamento_max is not None:
+            partes.append(f"Orçamento: até {formatar_orcamento(Dinheiro(self.orcamento_max))}")
+        if self.uso:
+            partes.append(f"Usa para: {self.uso}")
+        return " · ".join(partes) or None
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -191,6 +222,8 @@ class ResumoHandoff:
             "valor_parcela": None if self.valor_parcela is None else str(self.valor_parcela),
             "ultimas_mensagens_cliente": list(self.ultimas_mensagens_cliente),
             "acordo": None if self.acordo is None else self.acordo.para_dict(),
+            "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max),
+            "uso": self.uso,
         }
 
     @classmethod
@@ -218,6 +251,8 @@ class ResumoHandoff:
             valor_parcela=_decimal(dados.get("valor_parcela")),
             ultimas_mensagens_cliente=list(dados.get("ultimas_mensagens_cliente") or []),
             acordo=None if not dados.get("acordo") else AcordoFechado.de_dict(dados["acordo"]),
+            orcamento_max=_decimal(dados.get("orcamento_max")),
+            uso=dados.get("uso"),
         )
 
 
@@ -342,10 +377,19 @@ def _acordo_do_estado(estado: EstadoAtendimento) -> AcordoFechado | None:
         horarios=informado.get("horarios"),
         pix_chave=pix.get("chave"),
         pix_favorecido=pix.get("favorecido"),
+        retirada=dados.get("retirada") or None,
     )
 
 
 def _motivo_acordo_fechado(acordo: AcordoFechado) -> str:
+    retirada = acordo.retirada
+    if retirada:
+        quando = quando_da_retirada(retirada)
+        if entrega_por_motoboy(retirada):
+            destino = f"entrega por motoboy ({quando}, em {retirada.get('endereco')})"
+        else:
+            destino = f"cliente vai retirar na loja ({quando})"
+        return f"Acordo fechado pela IA: {destino}; confira os detalhes abaixo."
     quando = f" em {acordo.data_prevista:%d/%m/%Y}" if acordo.data_prevista else ""
     return (
         f"Acordo fechado pela IA: cliente vai à loja{quando} para concluir; "
@@ -447,6 +491,8 @@ def montar_resumo_estruturado(
         valor_parcela=_decimal(forma.get("valor_parcela")),
         ultimas_mensagens_cliente=_falas_do_cliente(mensagens),
         acordo=acordo,
+        orcamento_max=None if ficha.orcamento_max is None else ficha.orcamento_max.valor,
+        uso=ficha.uso,
     )
 
 
@@ -532,10 +578,11 @@ class CasosHandoff:
         # contexto da IA primeiro (por acrescimo); so depois o dono muda
         await self._acrescentar_contexto_da_devolucao(lead)
         estado = await self._atendimento.obter(loja_id, lead_id)
-        if estado.handoff_solicitado or estado.motivo_handoff is not None:
-            await self._atendimento.salvar(
-                loja_id, lead_id, replace(estado, handoff_solicitado=False, motivo_handoff=None)
-            )
+        await self._atendimento.salvar(
+            loja_id,
+            lead_id,
+            replace(estado, handoff_solicitado=False, motivo_handoff=None, devolvida_a_ia=True),
+        )
         await self._repo.definir_dono(loja_id, lead_id, DONO_IA, None, {"dono": DONO_IA})
         await self._publicar_dono(loja_id, lead_id, DONO_IA, None)
         return await self._lead(loja_id, lead_id)
@@ -609,6 +656,7 @@ class CasosHandoff:
                 f"Aparelho desejado: {resumo.aparelho_desejado or 'não definido'}",
                 f"Troca: {resumo.troca or 'não informada'}",
                 f"Pagamento: {resumo.forma_pagamento or 'não informado'}",
+                *([resumo.perfil_de_compra] if resumo.perfil_de_compra else []),
                 "",
                 "Conversa (mais antigas primeiro):",
                 *(_linhas(mensagens) or ["(sem mensagens)"]),

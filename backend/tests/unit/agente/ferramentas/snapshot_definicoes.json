@@ -1,0 +1,479 @@
+[
+  {
+    "nome": "registrar_interesse",
+    "descricao": "Registra na ficha o aparelho que o cliente quer comprar. Chame assim que o cliente disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não reconhecer ou houver mais de um modelo possível, devolve erro com as opções. Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. Depois chame consultar_estoque.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "modelo": {
+          "type": "string",
+          "description": "Marca e modelo desejados, ex.: 'iPhone 16 Pro' ou 'Galaxy S24'."
+        },
+        "capacidade": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Capacidade, ex.: '128GB'; null se não informada."
+        },
+        "cor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Cor desejada; null se não informada."
+        },
+        "condicao": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "novo",
+                "seminovo"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condição que o cliente quer: novo ou seminovo; null se ele não disse."
+        },
+        "sem_preferencia": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "cor",
+              "capacidade",
+              "bateria"
+            ]
+          },
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
+        },
+        "orcamento_max": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "description": "Valor máximo que o cliente quer gastar, como ele disse ('até 2.500', '2,5 mil'). 'sem limite' se ele disser que pode passar do orçamento; null se não falou."
+        },
+        "uso": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Para que ele vai usar o aparelho (fotos, trabalho, jogos, presente...), com as palavras dele; null se não disse."
+        }
+      },
+      "required": [
+        "modelo",
+        "capacidade",
+        "cor",
+        "condicao",
+        "sem_preferencia",
+        "orcamento_max",
+        "uso"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": false
+  },
+  {
+    "nome": "consultar_estoque",
+    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve as capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: diga isso e use recomendar_aparelho). Apresente até 3 opções, as listadas; se vier `outras`, termine com essa frase. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se o estoque estiver fora do ar, avise o cliente e tente de novo depois.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "modelo": {
+          "type": "string",
+          "description": "Marca e modelo, ex.: 'iPhone 15' ou 'Galaxy A07'."
+        },
+        "capacidade": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Capacidade que o cliente escolheu, ex.: '256GB'; null para listar todas as capacidades do modelo."
+        },
+        "cor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Cor que o cliente escolheu; null para listar as cores."
+        },
+        "condicao": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "novo",
+                "seminovo"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Condição que o cliente quer: novo ou seminovo; null se ele não disse."
+        },
+        "sem_preferencia": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "enum": [
+              "cor",
+              "capacidade",
+              "bateria"
+            ]
+          },
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
+        },
+        "bateria_minima": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Saúde mínima da bateria em % (0 a 100) que o cliente pediu para seminovo; null se ele não pediu."
+        }
+      },
+      "required": [
+        "modelo",
+        "capacidade",
+        "cor",
+        "condicao",
+        "sem_preferencia",
+        "bateria_minima"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": false
+  },
+  {
+    "nome": "confirmar_item",
+    "descricao": "Confirma na ficha o item que o cliente escolheu entre as opções devolvidas por consultar_estoque. Só aceita um sku que exista no estoque e esteja disponível; nunca invente um sku.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "description": "sku exatamente como veio do estoque."
+        }
+      },
+      "required": [
+        "sku"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "registrar_usado",
+    "descricao": "Registra na ficha o aparelho usado que o cliente dará na troca, ou que ele não tem troca (tem_troca=false). Só use tem_troca=false quando o cliente disser que não tem aparelho para a troca; nunca presuma. Pode ser chamada várias vezes, conforme o cliente responde: preencha só o que foi dito e use null no resto (null não apaga o que já foi registrado). bateria_pct é a saúde da bateria de 0 a 100. camera_ok, outros_defeitos e peca_trocada não são perguntados: preencha só se o cliente contar por conta própria (null no resto).",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "tem_troca": {
+          "type": "boolean",
+          "description": "true se vai dar um aparelho na troca; false se não."
+        },
+        "modelo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Modelo do aparelho usado; null se não informado."
+        },
+        "capacidade": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Capacidade do usado, ex.: '128GB'; null se não informada."
+        },
+        "tela_danificada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Tela/vidro frontal trincado ou danificado?"
+        },
+        "traseira_danificada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Vidro traseiro trincado ou danificado?"
+        },
+        "carcaca_marcada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Carcaça com marcas ou amassados?"
+        },
+        "bateria_pct": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Saúde da bateria em %, de 0 a 100; null se não informada."
+        },
+        "camera_ok": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Só se o cliente contar: a câmera funciona?"
+        },
+        "outros_defeitos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Só se o cliente contar: outros defeitos (Face ID, alto-falante...); null se ele não falou nada."
+        },
+        "peca_trocada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Só se o cliente contar: alguma peça já foi trocada?"
+        }
+      },
+      "required": [
+        "tem_troca",
+        "modelo",
+        "capacidade",
+        "tela_danificada",
+        "traseira_danificada",
+        "carcaca_marcada",
+        "bateria_pct",
+        "camera_ok",
+        "outros_defeitos",
+        "peca_trocada"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "registrar_compra",
+    "descricao": "Registra na ficha a data prevista da compra e a forma de pagamento. Pode ser chamada aos poucos; use null no que o cliente ainda não disse (o sistema não grava o que ele não falou e devolve em nao_registrado). data_prevista em AAAA-MM-DD (não pode ser no passado). tipo_pagamento: pix, debito, credito ou entrada_mais_credito. Parcelas respeitam o máximo da loja; devolve erro amigável se algo for inválido.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "data_prevista": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Quando pretende comprar, AAAA-MM-DD; null se não informada."
+        },
+        "tipo_pagamento": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pix",
+                "debito",
+                "credito",
+                "entrada_mais_credito"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Forma de pagamento; null se não informada."
+        },
+        "parcelas": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Número de parcelas no cartão; null se não se aplica."
+        },
+        "bandeira": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Bandeira do cartão (Mastercard, Visa, Elo...); null se não dita."
+        },
+        "entrada": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Valor da entrada em reais, ex.: '1000'; null se não houver."
+        }
+      },
+      "required": [
+        "data_prevista",
+        "tipo_pagamento",
+        "parcelas",
+        "bandeira",
+        "entrada"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "registrar_leitura_imagem",
+    "descricao": "Use quando o cliente mandar uma imagem: registra o que VOCÊ enxergou nela. tipo: print_bateria (tela de Ajustes > Bateria > Saúde da Bateria), foto_aparelho ou outro. Preencha só o que está visível e legível; use null no resto (um vidro traseiro que não aparece na foto é null, nunca false). modelo_provavel só se der para identificar. confianca de 0 a 1 é o quanto você tem certeza da leitura (imagem borrada, cortada ou número duvidoso = baixa). O sistema decide: com confiança alta grava na ficha do aparelho usado; com baixa devolve status=confirmar e a pergunta que você deve fazer ao cliente antes de gravar. Nunca informe valores ao cliente a partir da imagem.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "tipo": {
+          "type": "string",
+          "enum": [
+            "print_bateria",
+            "foto_aparelho",
+            "outro"
+          ],
+          "description": "O que a imagem mostra."
+        },
+        "bateria_pct": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Saúde da bateria em %, lida do print; null se não visível."
+        },
+        "tela_danificada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Tela trincada ou danificada? null se não visível."
+        },
+        "traseira_danificada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Vidro traseiro trincado ou danificado? null se não visível."
+        },
+        "carcaca_marcada": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Carcaça com marcas ou amassados? null se não visível."
+        },
+        "modelo_provavel": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Modelo provável do aparelho; null se incerto."
+        },
+        "confianca": {
+          "type": "number",
+          "description": "Certeza da leitura, de 0 (nenhuma) a 1 (total)."
+        }
+      },
+      "required": [
+        "tipo",
+        "bateria_pct",
+        "tela_danificada",
+        "traseira_danificada",
+        "carcaca_marcada",
+        "modelo_provavel",
+        "confianca"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": false
+  },
+  {
+    "nome": "calcular_proposta",
+    "descricao": "ÚNICA fonte de valores (preço, troca, parcelas). Chame quando o cliente pedir preço ou valores. Se a ficha estiver incompleta devolve bloqueado=true com as pendências e a proxima_pergunta: faça essa pergunta e NÃO cite nenhum valor. Com a ficha completa devolve a proposta pronta (formatada em reais) e a frase obrigatória, que deve ser dita ao cliente. Repasse os valores exatamente como vieram; nunca calcule nem arredonde por conta própria.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "liberar_desconto",
+    "descricao": "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir. Antes da ficha do pedido só anota (diga que vê o desconto quando a ficha estiver pronta). Depois da ficha libera o próximo degrau e devolve a ficha refeita (mensagem_ao_cliente, enviada pelo sistema); acima do teto, ou para brinde, o sistema passa a negociação ao vendedor e você só avisa o cliente. Nunca prometa desconto por conta própria nem invente valores.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "pedido": {
+          "type": "string",
+          "enum": [
+            "mais_desconto",
+            "brinde_ou_beneficio"
+          ],
+          "description": "mais_desconto: o cliente quer pagar menos; brinde_ou_beneficio: ele quer um brinde, acessório ou outro benefício (isso vai ao vendedor)."
+        },
+        "motivo": {
+          "type": "string",
+          "description": "O que o cliente pediu, em poucas palavras."
+        }
+      },
+      "required": [
+        "pedido",
+        "motivo"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "confirmar_pedido",
+    "descricao": "Registra que o cliente CONFIRMOU a ficha do pedido (calcular_proposta devolve a ficha e o sistema a envia). Só funciona numa rodada posterior à da ficha, com o 'sim' do cliente (sim, pode fechar, confirmo...) e a ficha inalterada; pergunta, pedido de desconto ou mudança não contam. Depois chame fechar_acordo. Se recusar, siga a instrução do erro.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "fechar_acordo",
+    "descricao": "Fecha o acordo com o cliente. Chame só depois de confirmar_pedido (o cliente disse 'sim' à ficha numa mensagem seguinte). O sistema só fecha com a ficha confirmada, proposta apresentada, ficha completa e forma aceita pela loja (senão devolve o que falta). Devolve a mensagem_ao_cliente pronta (valor final, endereço, horários e, no Pix, a chave e o favorecido), que o sistema envia como a resposta do turno; depois chame chamar_vendedor com motivo 'acordo_fechado'. Nunca invente endereço, horário ou chave Pix. Se o cliente mudar algo depois, refaça a proposta e feche de novo.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "estrita": true
+  },
+  {
+    "nome": "chamar_vendedor",
+    "descricao": "Aciona um vendedor humano da loja. Use quando o cliente pedir para falar com uma pessoa, fizer uma reclamação, quando a situação fugir do que você pode resolver, para avaliação na loja, ou depois de fechar o acordo (motivo 'acordo_fechado'). Não chame só porque o cliente quer fechar: conduza com fechar_acordo. Depois de chamar, avise o cliente que um vendedor continuará o atendimento.",
+    "esquema_json": {
+      "type": "object",
+      "properties": {
+        "motivo": {
+          "type": "string",
+          "description": "Motivo do acionamento, em uma frase."
+        }
+      },
+      "required": [
+        "motivo"
+      ],
+      "additionalProperties": false
+    },
+    "estrita": true
+  }
+]

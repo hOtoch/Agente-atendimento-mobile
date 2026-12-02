@@ -32,3 +32,16 @@ def test_aceites(fala: str) -> None:
 )  # fmt: skip
 def test_nao_aceites(fala: str) -> None:
     assert not parece_aceite(fala)
+
+
+@pytest.mark.parametrize(
+    "fala",
+    [
+        "tá tudo certo, só confirmar o pedido então e mandar o link pra gente fechar isso!",
+        "pode confirmar o pedido sim, tudo certo por aqui com a ficha toda",
+        "confirma pra mim",
+    ],
+)
+def test_aceites_longos_ou_com_confirmar(fala: str) -> None:
+    """4a rodada real: o aceite com pedido do link foi recusado por ter mais de 12 palavras."""
+    assert parece_aceite(fala)

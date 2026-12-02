@@ -56,7 +56,8 @@ async def test_consultar_item_unico_seminovo_sem_bateria_traz_instrucao() -> Non
 
 
 async def test_opcoes_com_seminovo_sem_bateria_marcam_o_dado_ausente() -> None:
-    amb = await criar_ambiente(ITENS_15)
+    # so 3 opcoes (nenhuma fica de fora): o seminovo sem dado de bateria aparece
+    amb = await criar_ambiente([i for i in ITENS_15 if i.sku not in {"S15-96", "S15-92"}])
     r = await _consultar(amb, _consulta("iPhone 15", None))
     opcoes = {o["sku"]: o for o in r.conteudo["opcoes"]}
     assert opcoes["S15-XX"]["bateria_pct"] is None
@@ -79,7 +80,7 @@ async def test_bateria_minima_filtra_pelos_conhecidos_e_avisa_dos_sem_dado() -> 
     skus = {o["sku"] for o in r.conteudo["opcoes"]}
     assert skus == {"N15", "S15-92", "S15-96"}  # novo fica; 85 e sem dado saem
     aviso = r.conteudo["aviso_bateria"]
-    assert "1 seminovo sem bateria cadastrada" in aviso
+    assert "1 seminovo cuja saúde da bateria o vendedor confirma na loja" in aviso
     assert "vendedor confirma" in aviso
 
 
@@ -91,7 +92,7 @@ async def test_bateria_minima_sem_nenhum_que_atenda_devolve_o_melhor_e_avisa() -
     assert "Não há seminovo com bateria" in aviso
     assert "88%" in aviso
     assert "alternativa" in aviso
-    assert "1 seminovo sem bateria cadastrada" in aviso
+    assert "1 seminovo cuja saúde da bateria o vendedor confirma na loja" in aviso
 
 
 async def test_bateria_minima_sem_nenhuma_bateria_cadastrada_nao_esvazia_a_resposta() -> None:
@@ -99,7 +100,7 @@ async def test_bateria_minima_sem_nenhuma_bateria_cadastrada_nao_esvazia_a_respo
     entrada = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto", "bateria_minima": 90}
     r = await _consultar(amb, entrada)
     assert r.conteudo["sku_confirmado"] == SEM_BATERIA
-    assert "sem bateria cadastrada" in r.conteudo["aviso_bateria"]
+    assert "o vendedor confirma na loja" in r.conteudo["aviso_bateria"]
     assert "instrucao_bateria" in r.conteudo
 
 
@@ -107,7 +108,11 @@ async def test_sem_bateria_minima_nao_ha_aviso_de_minima() -> None:
     amb = await criar_ambiente(ITENS_15)
     r = await _consultar(amb, _consulta("iPhone 15", None))
     assert "aviso_bateria" not in r.conteudo
-    assert len(r.conteudo["opcoes"]) == 5
+    assert len(r.conteudo["opcoes"]) == 3  # nunca mais de 3 por resposta
+    assert (
+        r.conteudo["outras"]
+        == "também tem seminovo com 85% de bateria e seminovo com a bateria confirmada na loja"
+    )
 
 
 async def test_bateria_minima_aceita_inteiro_em_texto_e_recusa_fora_de_0_a_100() -> None:

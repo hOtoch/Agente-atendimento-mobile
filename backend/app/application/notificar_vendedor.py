@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from app.application.agente.acordo import entrega_por_motoboy
 from app.application.canal import Canal
 from app.application.distribuir_lead import DistribuirLead, ListaVendedores
 from app.application.handoff import AcordoFechado, ResumoHandoff
@@ -92,6 +93,8 @@ def _linhas_do_resumo(resumo: ResumoHandoff) -> list[str]:
         detalhes = [resumo.aparelho_desejado] + ([resumo.cor] if resumo.cor else [])
         sku = f" (SKU {resumo.sku})" if resumo.sku else ""
         linhas.append("Aparelho: " + ", ".join(detalhes) + sku)
+    if resumo.perfil_de_compra:
+        linhas.append(resumo.perfil_de_compra)
     linhas.extend(_linhas_da_troca(resumo))
     linhas.extend(_linhas_da_proposta(resumo))
     if resumo.forma_pagamento:
@@ -117,11 +120,18 @@ def _linhas_do_acordo(acordo: AcordoFechado | None) -> list[str]:
     if acordo.forma or acordo.valor_total is not None:
         total = f"total {_valor(acordo.valor_total)}" if acordo.valor_total is not None else None
         linhas.append("- Forma: " + " - ".join(p for p in (acordo.forma, total) if p))
-    if acordo.data_prevista:
+    motoboy = entrega_por_motoboy(acordo.retirada)
+    if acordo.retirada:
+        linhas.append(f"- {acordo.descricao_retirada}")
+        if motoboy:
+            linhas.append(
+                "- A taxa e o horário da entrega ainda precisam ser confirmados com o cliente"
+            )
+    elif acordo.data_prevista:
         linhas.append(f"- Cliente vai à loja em {acordo.data_prevista:%d/%m/%Y}")
-    if acordo.endereco:
+    if acordo.endereco and not motoboy:
         linhas.append(f"- Endereço informado: {acordo.endereco}")
-    if acordo.horarios:
+    if acordo.horarios and not motoboy:
         linhas.append(f"- Horário informado: {acordo.horarios}")
     if acordo.pix_chave:
         favorecido = f" (favorecido: {acordo.pix_favorecido})" if acordo.pix_favorecido else ""

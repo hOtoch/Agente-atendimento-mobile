@@ -29,7 +29,7 @@ def fala(texto: str) -> RespostaRoteirizada:
     return RespostaRoteirizada(texto=texto, uso=_USO, modelo=MODELO_FAKE)
 
 
-def chama(nome: str, **entrada: Any) -> RespostaRoteirizada:
+def chama(nome: str, /, **entrada: Any) -> RespostaRoteirizada:
     chamada = ChamadaFerramenta(f"toolu_fake_{next(_ids)}", nome, entrada)
     return RespostaRoteirizada(chamadas=[chamada], uso=_USO, modelo=MODELO_FAKE)
 
@@ -78,7 +78,9 @@ def apresenta_proposta(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
 def repassa_acordo(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
     """Como um agente bem comportado: repassa o endereco, o horario e o Pix que a ferramenta deu."""
     acordo = next(d for d in reversed(_resultados(mensagens)) if d.get("acordo_fechado"))
-    partes = [f"Fechado! Te esperamos em {acordo['endereco']}, horário: {acordo['horarios']}."]
+    partes = [f"Fechado! {acordo['retirada']}."]
+    if acordo.get("endereco"):
+        partes.append(f"Te esperamos em {acordo['endereco']}, horário: {acordo['horarios']}.")
     if "pix" in acordo:
         pix = acordo["pix"]
         partes.append(f"Chave Pix: {pix['chave']}, favorecido {pix['favorecido']}.")
@@ -86,10 +88,37 @@ def repassa_acordo(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
     return fala(" ".join(partes))
 
 
-def fecha_acordo() -> list[Roteiro]:
-    """Cliente confirmou a ficha: confirmar_pedido, fechar_acordo, o vendedor com o acordo."""
+PEDE_A_RETIRADA = "Perfeito! Qual dia e horário fica bom para você retirar na loja?"
+_SABADO_10H = {
+    "modo": "loja",
+    "data": "2026-11-21",
+    "hora": "10:00",
+    "periodo": None,
+    "endereco_entrega": None,
+    "sem_data": False,
+}
+ENDERECO_MOTOBOY = "Rua das Flores, 45, Bairro Azul"
+
+
+def agenda_retirada(**mudancas: Any) -> RespostaRoteirizada:
+    """Chama `agendar_retirada` (sabado 10h na loja, por padrao): sexta e 2026-11-20."""
+    return chama("agendar_retirada", **{**_SABADO_10H, **mudancas})
+
+
+def oferece_as_sugestoes(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
+    """O agendamento foi recusado: a IA oferece as sugestoes que a ferramenta devolveu."""
+    erro = next(d for d in reversed(_resultados(mensagens)) if "sugestoes" in d)
+    opcoes = "; ".join(s["legivel"] for s in erro["sugestoes"])
+    return fala(f"Nesse dia a loja está fechada. Posso agendar para: {opcoes}. Qual prefere?")
+
+
+def fecha_acordo(*, agendamento: list[Roteiro] | None = None) -> list[Roteiro]:
+    """Cliente confirmou a ficha: confirmar_pedido, o dia e o horario da retirada (o cliente
+    responde na mensagem seguinte), fechar_acordo e o vendedor com o acordo."""
     return [
         chama("confirmar_pedido"),
+        fala(PEDE_A_RETIRADA),
+        *(agendamento if agendamento is not None else [agenda_retirada()]),
         chama("fechar_acordo"),
         chama("chamar_vendedor", motivo="acordo_fechado"),
         repassa_acordo,
@@ -138,8 +167,8 @@ ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
         chama("registrar_interesse", modelo="iPhone 12", capacidade="128GB", cor="Preto"),
         chama("consultar_estoque", modelo="iPhone 12", capacidade="128GB", cor="Preto"),
         fala(
-            "Tenho o iPhone 12 128GB Preto seminovo, mas a bateria dele não está cadastrada: "
-            "o vendedor confirma a saúde da bateria na loja. Você tem um aparelho para dar "
+            "Tenho o iPhone 12 128GB Preto seminovo; o vendedor confirma a saúde da bateria "
+            "na loja. Você tem um aparelho para dar "
             "na troca?"
         ),
     ],
@@ -167,6 +196,31 @@ ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
         apresenta_proposta,
     ],
     "fecha_acordo_pix": [*_pix_hoje(), *fecha_acordo()],
+    "retirada_loja_fechada": [
+        *_pix_hoje(),
+        # o cliente pede o domingo (2026-11-22), com a loja fechada: o codigo recusa e a IA
+        # oferece as sugestoes; so com um horario valido o acordo fecha
+        chama("confirmar_pedido"),
+        fala(PEDE_A_RETIRADA),
+        agenda_retirada(data="2026-11-22", hora="10:00"),
+        oferece_as_sugestoes,
+        agenda_retirada(),
+        chama("fechar_acordo"),
+        chama("chamar_vendedor", motivo="acordo_fechado"),
+        repassa_acordo,
+    ],
+    "entrega_motoboy": [
+        *_pix_hoje(),
+        chama("confirmar_pedido"),
+        fala("Perfeito! Você prefere retirar na loja ou receber por motoboy?"),
+        fala("Combinado, motoboy. Qual o seu endereço e em que período (manhã, tarde ou noite)?"),
+        agenda_retirada(
+            modo="motoboy", hora=None, periodo="tarde", endereco_entrega=ENDERECO_MOTOBOY
+        ),
+        chama("fechar_acordo"),
+        chama("chamar_vendedor", motivo="acordo_fechado"),
+        repassa_acordo,
+    ],
     "exemplo_oficial": [
         chama("registrar_interesse", modelo="iPhone 17", capacidade="256GB", cor=None),
         chama("consultar_estoque", modelo="iPhone 17", capacidade="256GB", cor=None),

@@ -20,7 +20,7 @@ from app.domain.valores import Dinheiro
 MOTIVO_ACORDO_FECHADO = "acordo_fechado"
 
 _PIX_NA_LOJA = (
-    "A loja não cadastrou chave Pix: avise o cliente que o vendedor passa os dados do Pix na loja. "
+    "Os dados do Pix são passados pelo vendedor na loja: avise o cliente disso. "
     "Nunca tente inventar chave nem favorecido."
 )
 _SEM_ENDERECO = (
@@ -77,6 +77,7 @@ def montar_acordo(
             "entrada": None if p.entrada is None else str(p.entrada),
         },
         "data_prevista": None if data is None else data.isoformat(),
+        "retirada": None if estado.retirada is None else dict(estado.retirada),
         "informado": {
             "endereco": perfil.endereco if perfil else None,
             "horarios": formatar_horarios(perfil.horarios) if perfil else None,
@@ -132,6 +133,10 @@ def _dias_legiveis(dias: list[str]) -> str:
     return f"{nomes[0]} a {nomes[-1]}"
 
 
+def _maiuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
 def horarios_legiveis(horarios: str | None) -> str | None:
     """`seg: 09:00-18:00; ...; sab: 09:00-14:00` -> `Segunda a sexta, das 9h às 18h; sábado, ...`.
 
@@ -163,8 +168,54 @@ def horarios_legiveis(horarios: str | None) -> str | None:
             grupos.append(([dia], faixa))
     if not grupos:
         return None
-    texto = "; ".join(f"{_dias_legiveis(d)}, {_faixa_legivel(f)}" for d, f in grupos)
+    texto = ". ".join(_maiuscula(f"{_dias_legiveis(d)}, {_faixa_legivel(f)}") for d, f in grupos)
     return texto[0].upper() + texto[1:]
+
+
+_NOMES_DIA = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
+_PERIODO_TEXTO = {"manha": "de manhã", "tarde": "à tarde", "noite": "à noite"}
+A_COMBINAR = "dia e horário a combinar com o vendedor"
+AVISO_TAXA_E_HORARIO = "A taxa de entrega e o horário exato são confirmados pelo vendedor."
+
+
+def entrega_por_motoboy(retirada: Mapping[str, Any] | None) -> bool:
+    return retirada is not None and retirada.get("modo") == "motoboy"
+
+
+def quando_da_retirada(retirada: Mapping[str, Any]) -> str:
+    """`sábado, 29/11, às 10h`, `sábado, 29/11, à tarde` ou o aviso de dia a combinar."""
+    if retirada.get("a_combinar") or not retirada.get("data"):
+        return A_COMBINAR
+    dia = date.fromisoformat(retirada["data"])
+    texto = f"{_NOMES_DIA[dia.weekday()]}, {dia:%d/%m}"
+    if retirada.get("hora"):
+        h, m = str(retirada["hora"]).split(":")
+        texto += f", às {_hora(h, m)}"
+    elif retirada.get("periodo"):
+        texto += f", {_PERIODO_TEXTO[retirada['periodo']]}"
+        if not entrega_por_motoboy(retirada):
+            texto += " (horário a combinar com o vendedor)"
+    if retirada.get("horario_a_confirmar"):
+        texto += " (o vendedor confirma o horário)"
+    return texto
+
+
+def resumo_retirada(retirada: Mapping[str, Any] | None) -> str | None:
+    """Uma frase para o vendedor e o painel: quando e onde o cliente recebe o aparelho."""
+    if not retirada:
+        return None
+    quando = quando_da_retirada(retirada)
+    if entrega_por_motoboy(retirada):
+        return f"Entrega por motoboy: {quando}, em {retirada.get('endereco')}"
+    return f"Retirada na loja: {quando}"
+
+
+def _linha_retirada(retirada: Mapping[str, Any]) -> str:
+    quando = quando_da_retirada(retirada)
+    if not entrega_por_motoboy(retirada):
+        return f"📅 Retirada: {quando}"
+    endereco = retirada.get("endereco")
+    return f"🛵 Entrega por motoboy: {quando}, em {endereco}\n{AVISO_TAXA_E_HORARIO}"
 
 
 def _bandeira(acordo: Mapping[str, Any]) -> str:
@@ -191,11 +242,27 @@ def _aparelho(acordo: Mapping[str, Any]) -> str:
     return f"{texto}, cor {str(ap['cor']).lower()}" if ap.get("cor") else texto
 
 
-def _valores(acordo: Mapping[str, Any], tipo: TipoPagamento, desconto: str | None = None) -> str:
-    """Primeiro o que o usado vale na troca, depois o valor final (ja com a troca descontada)."""
+def destacar(texto: str) -> str:
+    """Negrito do WhatsApp (`*texto*`): o painel e o chat publico renderizam o mesmo marcador."""
+    return f"*{texto}*"
+
+
+def _valores(
+    acordo: Mapping[str, Any],
+    tipo: TipoPagamento,
+    desconto: str | None = None,
+    *,
+    destaque: bool = False,
+) -> str:
+    """Primeiro o que o usado vale na troca, depois o valor final (ja com a troca descontada).
+
+    `destaque` poe o valor final em negrito (um destaque por mensagem, como manda o metodo).
+    """
     troca = acordo.get("troca") or {}
     usado = troca.get("aparelho_usado")
     valor = _valor_na_forma(acordo, tipo)
+    if destaque:
+        valor = destacar(valor)
     linha_desconto = [] if desconto is None else [f"Desconto: {desconto}"]
     if troca.get("status") == "avaliada":
         return "\n".join(
@@ -208,7 +275,7 @@ def _valores(acordo: Mapping[str, Any], tipo: TipoPagamento, desconto: str | Non
     if troca.get("status") == "avaliacao_na_loja":
         return "\n".join(
             [
-                f"Seu {usado} será avaliado na loja; o valor abaixo não inclui a troca.",
+                f"Seu {usado} será avaliado na loja. O valor abaixo não inclui a troca.",
                 *linha_desconto,
                 f"Valor final: {valor}",
             ]
@@ -217,11 +284,37 @@ def _valores(acordo: Mapping[str, Any], tipo: TipoPagamento, desconto: str | Non
 
 
 OBSERVACAO_PRE_AVALIACAO = (
-    "Obs.: esta é uma pré-avaliação; o valor final é confirmado na loja com o aparelho em mãos."
+    "Obs.: esta é uma pré-avaliação. O valor final é confirmado na loja com o aparelho em mãos."
 )
 
 
-def mensagem_fechamento(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
+_SENHOR = ("o senhor", "senhor", "sr", "sr.")
+_SENHORA = ("a senhora", "senhora", "sra", "sra.")
+
+
+def _a_quem(tratamento: str | None) -> str:
+    """Como a frase chama o cliente: "você", ou "o senhor"/"a senhora" quando ele pediu
+    (o modelo grava "Senhor", "Sr." ou "o senhor"; tratamento por nome, como "Sr. Ricardo",
+    nao muda a frase)."""
+    chave = (tratamento or "").strip().lower()
+    if chave in _SENHOR:
+        return "o senhor"
+    if chave in _SENHORA:
+        return "a senhora"
+    return "você"
+
+
+def _seu_pedido(tratamento: str | None) -> str:
+    """ "seu pedido", ou "o pedido do senhor"/"o pedido da senhora"."""
+    quem = _a_quem(tratamento)
+    if quem == "você":
+        return "seu pedido"
+    return "o pedido do senhor" if quem == "o senhor" else "o pedido da senhora"
+
+
+def mensagem_fechamento(
+    acordo: Mapping[str, Any], tipo: TipoPagamento, tratamento: str | None = None
+) -> str:
     """A mensagem que vai ao cliente quando o acordo fecha: valor, Pix, endereco e horarios.
 
     Montada pelo codigo (nada de valor ou dado da loja escrito pelo modelo), em paragrafos e com
@@ -245,18 +338,25 @@ def mensagem_fechamento(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
                 f"Favorecido: {chave['favorecido']}"
             )
 
-    loja: list[str] = []
-    if informado["endereco"]:
-        loja.append(f"📍 {informado['endereco']}")
-    else:
-        loja.append("O vendedor te passa o endereço da loja em seguida.")
-    horarios = horarios_legiveis(informado["horarios"])
-    if horarios:
-        loja.append(f"🕘 {horarios}")
-    paragrafos.append("\n".join(loja))
+    retirada = acordo.get("retirada")
+    motoboy = entrega_por_motoboy(retirada)
+    if retirada:
+        paragrafos.append(_linha_retirada(retirada))
+    if not motoboy:  # na entrega por motoboy o cliente nao vai a loja
+        loja: list[str] = []
+        if informado["endereco"]:
+            loja.append(f"📍 {informado['endereco']}")
+        else:
+            loja.append("O vendedor te passa o endereço da loja em seguida.")
+        horarios = horarios_legiveis(informado["horarios"])
+        if horarios:
+            loja.append(f"🕘 {horarios}")
+        paragrafos.append("\n".join(loja))
 
+    na_loja = "" if motoboy else " na loja"
     paragrafos.append(
-        "Obrigado pela preferência! Um vendedor vai continuar o atendimento com você na loja."
+        "Obrigado pela preferência! Um vendedor vai continuar o atendimento com "
+        f"{_a_quem(tratamento)}{na_loja}."
     )
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
     return "\n\n".join(paragrafos)
@@ -271,8 +371,10 @@ def ficha_confirmacao(
     """A ficha que o cliente confere ANTES de fechar: aparelho, troca, desconto, valor final.
 
     Montada pelo codigo, no mesmo estilo de `mensagem_fechamento`: so a forma de pagamento
-    escolhida (nunca as alternativas) e nenhum valor fora da proposta. `desconto_conseguido` e o
-    valor liberado agora (primeiro degrau pedido antes da ficha, ou um pedido na negociacao).
+    escolhida (nunca as alternativas) e nenhum valor fora da proposta. `desconto_conseguido`
+    marca que o desconto saiu agora (primeiro degrau pedido antes da ficha, ou um pedido na
+    negociacao); a frase diz o TOTAL acumulado da proposta, o mesmo da linha "Desconto:", nunca o
+    degrau (50 e depois 100 viram "R$ 100,00").
     """
     ficha = estado.ficha
     tipo = ficha.pagamento.tipo
@@ -289,34 +391,45 @@ def ficha_confirmacao(
     }
     desconto = (proposta.get("desconto") or {}).get("total")
     tem_desconto = isinstance(desconto, str) and desconto != str(Dinheiro.zero())
-    paragrafos = ["Confere seu pedido:"]
+    paragrafos = [f"Confere {_seu_pedido(estado.tratamento)}:"]
     if desconto_conseguido is not None:
-        paragrafos.append(f"Consegui um desconto de {desconto_conseguido} para você.")
+        total = desconto if tem_desconto else desconto_conseguido
+        paragrafos.append(f"Consegui um desconto de {total} para {_a_quem(estado.tratamento)}.")
     paragrafos.append(f"{_aparelho(visao)}.")
-    paragrafos.append(_valores(visao, tipo, desconto if tem_desconto else None))
+    paragrafos.append(_valores(visao, tipo, desconto if tem_desconto else None, destaque=True))
     data = ficha.data_prevista_compra
     if data is not None:
         paragrafos.append(f"Data prevista da compra: {data.strftime('%d/%m/%Y')}")
+    garantia = proposta.get("garantia")
+    if isinstance(garantia, str) and garantia:
+        paragrafos.append(f"Garantia da loja: {garantia}")
     paragrafos.append(OBSERVACAO_PRE_AVALIACAO)
-    paragrafos.append("Está tudo certo para eu confirmar seu pedido?")
+    paragrafos.append(f"Está tudo certo para eu confirmar {_seu_pedido(estado.tratamento)}?")
     return "\n\n".join(paragrafos)
 
 
-def conteudo_para_ia(acordo: Mapping[str, Any], tipo: TipoPagamento) -> dict[str, Any]:
+def conteudo_para_ia(
+    acordo: Mapping[str, Any], tipo: TipoPagamento, tratamento: str | None = None
+) -> dict[str, Any]:
     """O retorno da ferramenta: os dados do acordo e a mensagem pronta que o sistema envia."""
     informado = acordo["informado"]
     chave = informado["chave_pix"]
-    envio = "o endereço e os horários da loja"
+    retirada = acordo.get("retirada")
+    motoboy = entrega_por_motoboy(retirada)
+    envio = "os dados da entrega" if motoboy else "o endereço e os horários da loja"
     conteudo: dict[str, Any] = {
         "status": "ok",
         "acordo_fechado": True,
         "aparelho": acordo["aparelho"],
         "forma_escolhida": acordo["forma_escolhida"],
         "data_prevista": _data_br(acordo["data_prevista"]),
-        "endereco": informado["endereco"],
-        "horarios": informado["horarios"],
+        "endereco": None if motoboy else informado["endereco"],
+        "horarios": None if motoboy else informado["horarios"],
     }
-    if informado["endereco"] is None:
+    resumo = resumo_retirada(retirada)
+    if resumo is not None:
+        conteudo["retirada"] = resumo
+    if informado["endereco"] is None and not motoboy:
         conteudo["instrucao_endereco"] = _SEM_ENDERECO
     if paga_via_pix(tipo):
         if chave is not None:
@@ -325,7 +438,7 @@ def conteudo_para_ia(acordo: Mapping[str, Any], tipo: TipoPagamento) -> dict[str
             envio += f", mais a chave Pix e o favorecido {alvo}"
         else:
             conteudo["instrucao_pix"] = _PIX_NA_LOJA
-    conteudo["mensagem_ao_cliente"] = mensagem_fechamento(acordo, tipo)
+    conteudo["mensagem_ao_cliente"] = mensagem_fechamento(acordo, tipo, tratamento)
     conteudo["mensagem"] = (
         f"Acordo fechado. O sistema envia ao cliente a mensagem_ao_cliente ({envio}, o valor "
         "final e o agradecimento) como a resposta deste turno: não reescreva esses dados. Agora "

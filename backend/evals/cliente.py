@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from app.application.llm import BlocoTexto, LLMPort, MensagemLLM, UsoTokens
-from evals.modelos import Cenario, Evento, MensagemAgente, MensagemCliente
+from evals.modelos import HOJE, Cenario, Evento, MensagemAgente, MensagemCliente
 
 FIM = "[FIM]"
 
@@ -13,6 +13,8 @@ _SISTEMA = """\
 Você está simulando um CLIENTE de uma loja de iPhones conversando por WhatsApp com o atendente \
 virtual da loja. Você NÃO é o atendente. Escreva só a próxima fala do cliente, em português \
 brasileiro informal, curta (uma ou duas frases), como uma pessoa real digitaria.
+
+Hoje é {hoje}. Se falar de data, use esta (ex.: "hoje" é {hoje}).
 
 Persona: {persona}
 Seu objetivo: {objetivo}
@@ -45,20 +47,29 @@ class ClienteRoteirizado:
 
 
 class ClienteLLM:
-    """A abertura vem do roteiro (1a fala); as demais, do LLM com a persona do cenario."""
+    """A abertura vem do roteiro (1a fala), as `falas_fixas` do cenario saem literais; as demais, do
+    LLM com a persona do cenario."""
 
     def __init__(self, llm: LLMPort, cenario: Cenario) -> None:
         self._llm = llm
         self._abertura = cenario.roteiro[0]
+        self._fixas = cenario.falas_fixas
         sabe = "\n".join(f"- {k}: {v}" for k, v in cenario.sabe.items()) or "- (nada em especial)"
         self._sistema = _SISTEMA.format(
-            persona=cenario.persona, objetivo=cenario.objetivo, sabe=sabe, fim=FIM
+            persona=cenario.persona,
+            objetivo=cenario.objetivo,
+            sabe=sabe,
+            fim=FIM,
+            hoje=HOJE.strftime("%d/%m/%Y"),
         )
         self.uso = UsoTokens.vazio()
 
     async def proxima_fala(self, eventos: list[Evento]) -> str | None:
-        if not any(isinstance(e, MensagemCliente) for e in eventos):
+        enviadas = sum(isinstance(e, MensagemCliente) for e in eventos)
+        if enviadas == 0:
             return self._abertura
+        if enviadas in self._fixas:
+            return self._fixas[enviadas]
         mensagens = [MensagemLLM("user", [BlocoTexto("(a conversa com a loja começou)")])]
         for e in eventos:
             if isinstance(e, MensagemCliente):

@@ -118,6 +118,47 @@
         "title": "AssumirIn",
         "type": "object"
       },
+      "Body_enviar_foto_lojas__loja_id__estoque_fotos_post": {
+        "properties": {
+          "arquivo": {
+            "contentMediaType": "application/octet-stream",
+            "title": "Arquivo",
+            "type": "string"
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "modelo": {
+            "title": "Modelo",
+            "type": "string"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          }
+        },
+        "required": [
+          "arquivo",
+          "modelo"
+        ],
+        "title": "Body_enviar_foto_lojas__loja_id__estoque_fotos_post",
+        "type": "object"
+      },
       "Body_enviar_midia_webchat__loja_id__midias_post": {
         "properties": {
           "arquivo": {
@@ -279,6 +320,92 @@
           "mensagens"
         ],
         "title": "CelulaHorarioSchema",
+        "type": "object"
+      },
+      "ChamadaLLMRastroSchema": {
+        "properties": {
+          "cache_escrita": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Escrita"
+          },
+          "cache_leitura": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Leitura"
+          },
+          "custo_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "US$; nulo se o modelo nao tem preco.",
+            "title": "Custo Usd"
+          },
+          "entrada": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tokens de entrada.",
+            "title": "Entrada"
+          },
+          "latencia_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencia Ms"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          },
+          "saida": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tokens de saida.",
+            "title": "Saida"
+          }
+        },
+        "title": "ChamadaLLMRastroSchema",
         "type": "object"
       },
       "ChecklistSchema": {
@@ -570,6 +697,31 @@
           "card": {
             "$ref": "#/components/schemas/CardLeadSchema"
           },
+          "data_retorno": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recontato combinado com o cliente.",
+            "title": "Data Retorno"
+          },
+          "decisor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sim, nao ou desconhecido.",
+            "title": "Decisor"
+          },
           "eventos": {
             "items": {
               "$ref": "#/components/schemas/EventoLeadSchema"
@@ -586,6 +738,13 @@
           "handoff_solicitado": {
             "title": "Handoff Solicitado",
             "type": "boolean"
+          },
+          "indicacoes": {
+            "items": {
+              "$ref": "#/components/schemas/IndicacaoLeadSchema"
+            },
+            "title": "Indicacoes",
+            "type": "array"
           },
           "mensagens": {
             "items": {
@@ -605,6 +764,40 @@
             ],
             "title": "Motivo Handoff"
           },
+          "motivo_retorno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Retorno"
+          },
+          "nome_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Cliente"
+          },
+          "orcamento_max": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Teto de gasto citado pelo cliente.",
+            "title": "Orcamento Max"
+          },
           "pendencias": {
             "description": "Codigos do que falta para liberar o preco.",
             "items": {
@@ -612,6 +805,18 @@
             },
             "title": "Pendencias",
             "type": "array"
+          },
+          "perfil_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "direto, comunicativo, cauteloso, detalhista ou indefinido.",
+            "title": "Perfil Cliente"
           },
           "proposta": {
             "anyOf": [
@@ -625,6 +830,31 @@
             ],
             "title": "Proposta"
           },
+          "recontato_em": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dia do recontato: `data_retorno` ou, sem ela, o derivado da compra futura.",
+            "title": "Recontato Em"
+          },
+          "registro_cliente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tom do cliente: formal, neutro, informal ou giria.",
+            "title": "Registro Cliente"
+          },
           "resumo_handoff": {
             "anyOf": [
               {
@@ -635,6 +865,41 @@
               }
             ],
             "description": "Resumo gerado quando a IA chamou o vendedor; null caso contrario."
+          },
+          "retirada": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetiradaLeadSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retirada ou entrega combinada; null se não houve."
+          },
+          "tratamento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Como chamar o cliente (ex.: você, senhor).",
+            "title": "Tratamento"
+          },
+          "uso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Para que o cliente vai usar o aparelho.",
+            "title": "Uso"
           }
         },
         "required": [
@@ -1124,6 +1389,63 @@
           }
         ]
       },
+      "EventoRastroSchema": {
+        "properties": {
+          "payload": {
+            "title": "Payload"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo"
+        ],
+        "title": "EventoRastroSchema",
+        "type": "object"
+      },
+      "FerramentaRastroSchema": {
+        "properties": {
+          "entrada": {
+            "title": "Entrada"
+          },
+          "erro": {
+            "default": false,
+            "title": "Erro",
+            "type": "boolean"
+          },
+          "latencia_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latencia Ms"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "saida": {
+            "description": "Truncada (`truncada=true`) acima do limite em KB.",
+            "title": "Saida"
+          },
+          "truncada": {
+            "default": false,
+            "title": "Truncada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nome"
+        ],
+        "title": "FerramentaRastroSchema",
+        "type": "object"
+      },
       "FerramentaSchema": {
         "properties": {
           "erros": {
@@ -1181,6 +1503,25 @@
           "max_tentativas": {
             "title": "Max Tentativas",
             "type": "integer"
+          },
+          "recontato_antecedencia_dias": {
+            "default": 2,
+            "title": "Recontato Antecedencia Dias",
+            "type": "integer"
+          },
+          "textos_etapas": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textos Etapas"
           }
         },
         "required": [
@@ -1226,6 +1567,25 @@
           "max_tentativas": {
             "title": "Max Tentativas",
             "type": "integer"
+          },
+          "recontato_antecedencia_dias": {
+            "default": 2,
+            "title": "Recontato Antecedencia Dias",
+            "type": "integer"
+          },
+          "textos_etapas": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textos Etapas"
           }
         },
         "required": [
@@ -1239,6 +1599,75 @@
         "title": "FollowupSchema",
         "type": "object"
       },
+      "FotoSchema": {
+        "properties": {
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "midia_url": {
+            "title": "Midia Url",
+            "type": "string"
+          },
+          "modelo": {
+            "title": "Modelo",
+            "type": "string"
+          },
+          "ordem": {
+            "title": "Ordem",
+            "type": "integer"
+          },
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          }
+        },
+        "required": [
+          "id",
+          "modelo",
+          "cor",
+          "sku",
+          "midia_url",
+          "ordem"
+        ],
+        "title": "FotoSchema",
+        "type": "object"
+      },
+      "FotosSchema": {
+        "properties": {
+          "fotos": {
+            "items": {
+              "$ref": "#/components/schemas/FotoSchema"
+            },
+            "title": "Fotos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fotos"
+        ],
+        "title": "FotosSchema",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1250,6 +1679,28 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HandoffRastroSchema": {
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "solicitado": {
+            "default": false,
+            "title": "Solicitado",
+            "type": "boolean"
+          }
+        },
+        "title": "HandoffRastroSchema",
         "type": "object"
       },
       "HandoffsSchema": {
@@ -1300,6 +1751,25 @@
           "senha_provisoria"
         ],
         "title": "IdentidadeSchema",
+        "type": "object"
+      },
+      "IndicacaoLeadSchema": {
+        "properties": {
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "telefone": {
+            "description": "Só dígitos, com DDD.",
+            "title": "Telefone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nome",
+          "telefone"
+        ],
+        "title": "IndicacaoLeadSchema",
         "type": "object"
       },
       "IndicadorSchema": {
@@ -2246,6 +2716,26 @@
         "title": "MoverEtapaIn",
         "type": "object"
       },
+      "MudancaEstadoSchema": {
+        "properties": {
+          "antes": {
+            "title": "Antes"
+          },
+          "campo": {
+            "description": "Caminho do campo, ex.: `ficha.interesse.modelo`.",
+            "title": "Campo",
+            "type": "string"
+          },
+          "depois": {
+            "title": "Depois"
+          }
+        },
+        "required": [
+          "campo"
+        ],
+        "title": "MudancaEstadoSchema",
+        "type": "object"
+      },
       "PagamentoIn": {
         "properties": {
           "aceita_credito": {
@@ -2361,10 +2851,42 @@
       },
       "PerfilSchema": {
         "properties": {
+          "comandos_cliente_ativos": {
+            "default": true,
+            "title": "Comandos Cliente Ativos",
+            "type": "boolean"
+          },
           "endereco": {
             "default": "",
             "title": "Endereco",
             "type": "string"
+          },
+          "entrega_motoboy": {
+            "default": false,
+            "title": "Entrega Motoboy",
+            "type": "boolean"
+          },
+          "entrega_observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrega Observacao"
+          },
+          "garantia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Garantia"
           },
           "horarios": {
             "additionalProperties": {
@@ -2373,9 +2895,42 @@
             "title": "Horarios",
             "type": "object"
           },
+          "nome_atendente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Atendente"
+          },
           "nome_exibicao": {
             "title": "Nome Exibicao",
             "type": "string"
+          },
+          "papel_atendente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Papel Atendente"
+          },
+          "programa_indicacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Programa Indicacao"
           },
           "responder_em_audio": {
             "default": true,
@@ -2695,6 +3250,23 @@
         "title": "PrecoSchema",
         "type": "object"
       },
+      "RastroLeadSchema": {
+        "properties": {
+          "turnos": {
+            "description": "Do mais antigo ao mais recente.",
+            "items": {
+              "$ref": "#/components/schemas/TurnoRastroSchema"
+            },
+            "title": "Turnos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turnos"
+        ],
+        "title": "RastroLeadSchema",
+        "type": "object"
+      },
       "RecebidaSchema": {
         "properties": {
           "conversa_id": {
@@ -3004,6 +3576,113 @@
         "title": "ResumoImportacaoVendedoresSchema",
         "type": "object"
       },
+      "RetiradaLeadSchema": {
+        "description": "Retirada na loja ou entrega por motoboy combinada pela IA com o cliente.",
+        "properties": {
+          "a_combinar": {
+            "description": "Dia e horário ficaram para o vendedor combinar.",
+            "title": "A Combinar",
+            "type": "boolean"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frase pronta (ex.: Retirada na loja: sábado, 28/11).",
+            "title": "Descricao"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Endereço da entrega (só no motoboy).",
+            "title": "Endereco"
+          },
+          "hora": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HH:MM; null quando só há período ou a combinar.",
+            "title": "Hora"
+          },
+          "horario_a_confirmar": {
+            "default": false,
+            "title": "Horario A Confirmar",
+            "type": "boolean"
+          },
+          "modo": {
+            "enum": [
+              "loja",
+              "motoboy"
+            ],
+            "title": "Modo",
+            "type": "string"
+          },
+          "periodo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "manha",
+                  "tarde",
+                  "noite"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periodo"
+          },
+          "quando": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar.",
+            "title": "Quando"
+          }
+        },
+        "required": [
+          "modo",
+          "descricao",
+          "quando",
+          "a_combinar"
+        ],
+        "title": "RetiradaLeadSchema",
+        "type": "object"
+      },
       "SessaoSchema": {
         "properties": {
           "sessao": {
@@ -3242,6 +3921,120 @@
           "senha_nova"
         ],
         "title": "TrocaSenhaEntrada",
+        "type": "object"
+      },
+      "TurnoRastroSchema": {
+        "properties": {
+          "chamadas_llm": {
+            "items": {
+              "$ref": "#/components/schemas/ChamadaLLMRastroSchema"
+            },
+            "title": "Chamadas Llm",
+            "type": "array"
+          },
+          "conversa_id": {
+            "format": "uuid",
+            "title": "Conversa Id",
+            "type": "string"
+          },
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "custo_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Soma das chamadas ao LLM com preco.",
+            "title": "Custo Usd"
+          },
+          "entradas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entradas",
+            "type": "array"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          },
+          "estado": {
+            "items": {
+              "$ref": "#/components/schemas/MudancaEstadoSchema"
+            },
+            "title": "Estado",
+            "type": "array"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoRastroSchema"
+            },
+            "title": "Eventos",
+            "type": "array"
+          },
+          "ferramentas": {
+            "items": {
+              "$ref": "#/components/schemas/FerramentaRastroSchema"
+            },
+            "title": "Ferramentas",
+            "type": "array"
+          },
+          "handoff": {
+            "$ref": "#/components/schemas/HandoffRastroSchema"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rodada": {
+            "title": "Rodada",
+            "type": "integer"
+          },
+          "saidas_enviadas": {
+            "default": 0,
+            "title": "Saidas Enviadas",
+            "type": "integer"
+          },
+          "texto_final": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texto Final"
+          }
+        },
+        "required": [
+          "id",
+          "conversa_id",
+          "rodada",
+          "criado_em",
+          "entradas",
+          "estado",
+          "ferramentas",
+          "chamadas_llm",
+          "handoff",
+          "eventos"
+        ],
+        "title": "TurnoRastroSchema",
         "type": "object"
       },
       "ValidationError": {
@@ -5151,6 +5944,211 @@
         ]
       }
     },
+    "/lojas/{loja_id}/estoque/fotos": {
+      "get": {
+        "operationId": "listar_fotos_lojas__loja_id__estoque_fotos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotosSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Listar Fotos",
+        "tags": [
+          "estoque"
+        ]
+      },
+      "post": {
+        "operationId": "enviar_foto_lojas__loja_id__estoque_fotos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enviar_foto_lojas__loja_id__estoque_fotos_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FotoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "Arquivo acima do limite."
+          },
+          "415": {
+            "description": "Tipo de arquivo nao suportado (so JPEG, PNG ou WebP)."
+          },
+          "422": {
+            "description": "Campo invalido ou item com 3 fotos."
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Enviar Foto",
+        "tags": [
+          "estoque"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/estoque/fotos/{foto_id}": {
+      "delete": {
+        "operationId": "remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "foto_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Foto Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Foto nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Remover Foto",
+        "tags": [
+          "estoque"
+        ]
+      }
+    },
     "/lojas/{loja_id}/eventos": {
       "get": {
         "description": "`text/event-stream`: cada `data:` e um JSON do schema `EventoPainel` (uniao discriminada por `evento`).",
@@ -5947,6 +6945,103 @@
           }
         ],
         "summary": "Envia uma mensagem como vendedor (exige ter assumido a conversa)",
+        "tags": [
+          "painel"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/leads/{lead_id}/rastro": {
+      "get": {
+        "description": "Cada turno com entradas (sem numero de cartao), mudancas no estado, ferramentas, chamadas ao LLM, texto final, eventos e custo estimado. Do mais antigo ao mais recente; `limite` pega os mais recentes. O rastro vence apos `RASTRO_DIAS` dias.",
+        "operationId": "rastro_do_lead_lojas__loja_id__leads__lead_id__rastro_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limite",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limite",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RastroLeadSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Rastro dos turnos do agente neste lead",
         "tags": [
           "painel"
         ]

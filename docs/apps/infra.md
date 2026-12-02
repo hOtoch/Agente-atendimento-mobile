@@ -359,7 +359,7 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 | Smoke da infra | `infra/smoke.sh` (manual) | Healthchecks, portas, Evolution e ERP simulado. |
 | Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/infra`. |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
-| Deploy | sem teste automatizado | `deploy.ps1` e `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
+| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
 
 ## Pegadinhas e dívidas técnicas
 
@@ -368,6 +368,7 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 - **`SERVER_URL` da Evolution é `http://localhost:8080`** também em produção (compose base, sem override). Funciona porque o webhook é definido por instância, mas qualquer URL absoluta gerada pela Evolution (ex.: mídia) sai com `localhost`.
 - **`EVOLUTION_API_KEY` default `troque-esta-chave`**: em dev fica aberto de propósito; em produção o `.env` precisa trocar (o compose não falha se esquecerem).
 - **Portas publicadas furam o ufw**: por isso o override de produção e o guarda no CI. Todo serviço novo do compose que publique porta e suba na VPS precisa entrar no override **e** na lista `prod` do passo do CI (que lista os 5 serviços pelo nome).
+- **Modo seco roda no `pwsh` do Linux no CI**: nada que só exista no Windows (`$env:SystemRoot`, caminho do `tar.exe`) pode ser avaliado antes do `exit 0` do `-ModoSeco`; por isso `$Tar` é montado só depois dele, logo antes de empacotar o `.next`. O teste `test_nada_so_do_windows_e_avaliado_antes_do_modo_seco` quebra se alguém voltar isso para o topo do script.
 - **Build do painel só pelo PowerShell**: o Git Bash converte `/api` em caminho do Windows; o deploy confere o bundle (`Program Files`, `localhost:8000`) justamente por isso.
 - **`rodar_carga.sh` presume nomes de contêiner** (`atendimento-postgres-test-1`, `atendimento-redis-1`) e o `.venv` em `backend/.venv/bin`; mudar o nome do projeto compose quebra o script (há as variáveis `CONTAINER_*`). Ele usa o Redis de dev (DB 5): o guarda impede apagar um DB com dados, mas o servidor é **compartilhado** com o desenvolvimento.
 - **Placeholders no compose**: `backend`, `worker` e `frontend` comentados não refletem a realidade (rodam fora do Docker); `infra/README.md` também diz que ainda são placeholders.

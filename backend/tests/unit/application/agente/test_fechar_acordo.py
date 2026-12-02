@@ -16,6 +16,7 @@ from .apoio_ferramentas import (
     INTERESSE_16,
     USADO_EXEMPLO,
     Ambiente,
+    agendar,
     confirmar,
     criar_ambiente,
 )
@@ -39,7 +40,7 @@ async def _com_proposta(
         ("calcular_proposta", {}),
     )
     assert estado.proposta_apresentada
-    return await confirmar(amb, estado)  # o cliente aceitou a ficha
+    return await agendar(amb, await confirmar(amb, estado))  # o cliente aceitou a ficha
 
 
 async def _chave_pix(amb: Ambiente, *, com_chave: bool) -> None:
@@ -120,6 +121,16 @@ async def test_proposta_velha_depois_de_mudar_a_ficha_e_recusada() -> None:
     assert "calcular_proposta" in r.conteudo["erro"]
 
 
+async def test_mensagem_final_trata_o_cliente_como_ele_pediu() -> None:
+    amb = await criar_ambiente()
+    estado = await _com_proposta(amb)
+    r = await amb.rodar("fechar_acordo", {}, replace(estado, tratamento="o senhor"))
+    assert not r.erro, r.conteudo
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "continuar o atendimento com o senhor" in msg
+    assert "com você" not in msg
+
+
 # --- acordo gravado ------------------------------------------------------------------------
 
 
@@ -169,7 +180,7 @@ async def test_acordo_leva_o_desconto_liberado() -> None:
     estado = await _com_proposta(amb)
     estado, _ = await amb.seq(estado, ("liberar_desconto", {"motivo": "pediu desconto"}))
     assert not estado.pedido_confirmado  # a ficha refeita pede nova confirmacao
-    r = await amb.rodar("fechar_acordo", {}, await confirmar(amb, estado))
+    r = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, estado)))
     assert not r.erro
     assert r.estado.acordo["desconto_liberado"] == "R$ 50,00"  # type: ignore[index]
     assert r.estado.acordo["desconto"]["negociado"] == "R$ 50,00"  # type: ignore[index]
@@ -243,7 +254,9 @@ async def test_chamar_de_novo_com_algo_diferente_atualiza() -> None:
         ("calcular_proposta", {}),
     )
     assert refeito.acordo is None  # mudar a ficha derruba o acordo antigo
-    segundo = await amb.rodar("fechar_acordo", {}, await confirmar(amb, refeito))
+    segundo = await amb.rodar(
+        "fechar_acordo", {}, await agendar(amb, await confirmar(amb, refeito))
+    )
     assert not segundo.erro, segundo.conteudo
     assert segundo.estado.acordo["pagamento"]["tipo"] == "pix"  # type: ignore[index]
     assert segundo.estado.acordo != primeiro.estado.acordo

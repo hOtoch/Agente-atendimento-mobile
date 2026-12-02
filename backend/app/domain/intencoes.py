@@ -1,0 +1,370 @@
+"""Perguntas do cliente (por regras, sem LLM) e respostas de FAQ com os dados da loja.
+
+`extrair_perguntas` le o que o cliente escreveu e devolve o que ele quer saber (horario de um dia,
+endereco, garantia, entrega, brinde, desconto, preco, troca). `responder_faq` monta a resposta
+dos quatro tipos de FAQ com os dados do perfil da loja; campo vazio devolve `None` (a IA diz que
+o vendedor confirma: nunca um texto de "nao cadastrado"). `resposta_cobre` diz se um texto ja
+traz a resposta do FAQ (para o codigo acrescentar so o que faltou).
+
+Funcoes puras: sem IO e sem importar nada do projeto (o perfil entra por `PerfilFaq`).
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, timedelta
+from enum import StrEnum
+from typing import Protocol
+
+
+class TipoPergunta(StrEnum):
+    HORARIO_DIA = "horario_dia"
+    ENDERECO = "endereco"
+    GARANTIA = "garantia"
+    ENTREGA = "entrega"
+    BRINDE = "brinde"
+    DESCONTO = "desconto"
+    PRECO = "preco"
+    TROCA = "troca"
+    OUTRA = "outra"
+
+
+FAQ: frozenset[TipoPergunta] = frozenset(
+    {
+        TipoPergunta.HORARIO_DIA,
+        TipoPergunta.ENDERECO,
+        TipoPergunta.GARANTIA,
+        TipoPergunta.ENTREGA,
+    }
+)
+"""Tipos que o codigo responde com dados da loja."""
+
+
+@dataclass(frozen=True, slots=True)
+class Pergunta:
+    tipo: TipoPergunta
+    dia: str | None = None
+    """So no `horario_dia`: `segunda`..`domingo` (sem acento), `hoje` ou `amanha`; None = geral."""
+    trecho: str = ""
+    """A frase do cliente de onde veio (para o rastro)."""
+
+
+class PerfilFaq(Protocol):
+    """O que o FAQ le do perfil da loja (o `PerfilLoja` da aplicacao atende)."""
+
+    @property
+    def endereco(self) -> str: ...
+    @property
+    def horarios(self) -> Mapping[str, str]: ...
+    @property
+    def garantia(self) -> str | None: ...
+    @property
+    def entrega_motoboy(self) -> bool: ...
+    @property
+    def entrega_observacao(self) -> str | None: ...
+
+
+# --- texto -----------------------------------------------------------------------------------
+
+
+def _normalizar(texto: str) -> str:
+    sem_acento = "".join(
+        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+    )
+    return re.sub(r"\s+", " ", sem_acento.lower()).strip()
+
+
+_DIAS = ("segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo")
+_NOME_DIA = {
+    "segunda": "segunda",
+    "terca": "terça",
+    "quarta": "quarta",
+    "quinta": "quinta",
+    "sexta": "sexta",
+    "sabado": "sábado",
+    "domingo": "domingo",
+}
+_ARTIGO_DIA = {d: "Na" for d in _DIAS} | {"sabado": "No", "domingo": "No"}
+_DIAS_TOKEN = "segunda|seg|terca|ter|quarta|qua|quinta|qui|sexta|sex|sabado|sab|domingo|dom"
+_RE_FEIRA = re.compile(r"[- ]?feiras?")
+
+# --- extracao --------------------------------------------------------------------------------
+
+_RE_FRASE = re.compile(r"[^.?!\n;]+[?.!]?")
+_RE_CUE = re.compile(
+    r"\b(tem|tera|da (pra|para)|pode|posso|podem|aceita|aceitam|qual|quais|quanto|como|onde|"
+    r"quando|que horas|a que horas|abre|abrem|funciona|funcionam|atende|atendem|faz|fazem|"
+    r"consegue|conseguem|existe|vem com|inclui|incluso|me (passa|manda|envia|diz|fala|informa)|"
+    r"queria saber|gostaria de saber|quero saber|tem como)\b"
+)
+_RE_DIA = re.compile(r"\b(segunda|terca|quarta|quinta|sexta|sabado|domingo|hoje|amanha)\b")
+_RE_CONTEXTO_DIA = re.compile(
+    r"\b(busc\w*|retir\w*|peg\w*|pass\w*|ir|vou|visit\w*|abr\w*|abert\w*|funcion\w*|atend\w*|"
+    r"fecha\w*|horario\w*|hora\w*)\b"
+)
+_RE_VIR_BUSCAR = re.compile(
+    r"\b(busc\w*|retir\w*|pegar|pego|passar na loja|passo na loja|ir na loja|ir ai|vou ai)\b"
+)
+"""Plano de vir a loja num dia ("quero buscar no domingo"): mesmo sem "?", se a loja nao abre
+nesse dia o cliente precisa saber; entao conta como pergunta do horario do dia."""
+_RE_HORARIO_GERAL = re.compile(r"\b(horarios?|que horas|funcionamento|abre|abrem)\b")
+_RE_TIPOS: tuple[tuple[TipoPergunta, re.Pattern[str]], ...] = (
+    (
+        TipoPergunta.ENDERECO,
+        re.compile(
+            r"\b(endereco|onde fica|onde voces (ficam|estao)|onde e a loja|localizacao|"
+            r"como (eu )?(chego|chegar))\b"
+        ),
+    ),
+    (TipoPergunta.GARANTIA, re.compile(r"\bgarantia\b")),
+    (TipoPergunta.ENTREGA, re.compile(r"\b(entrega\w*|entregar|motoboy|delivery|frete)\b")),
+    (
+        TipoPergunta.BRINDE,
+        re.compile(
+            r"\b(brindes?|mimos?|cortesia)\b|"
+            r"\b(capinha|pelicula|carregador|fone|acessorio\w*)\b.{0,20}"
+            r"\b(de graca|gratis|junto|incluso|de brinde)\b"
+        ),
+    ),
+    (
+        TipoPergunta.DESCONTO,
+        re.compile(
+            r"\b(desconto\w*|abatimento|mais barato|baratinho|precinho|abaixa\w*|"
+            r"baixa\w* (o )?(preco|valor)|ultimo preco|melhor preco|melhorar o preco|"
+            r"faz por|faz (um )?preco)\b"
+        ),
+    ),
+    (
+        TipoPergunta.PRECO,
+        re.compile(
+            r"\b(preco|valor|custa)\b|\bquanto (custa|fica|sai|e|esta|ta|vai ficar|ficaria|"
+            r"pago|cobram|cobra|sairia|vale)\b"
+        ),
+    ),
+    (
+        TipoPergunta.TROCA,
+        re.compile(r"\b(trocas?|trocar|trocando|dar de entrada)\b"),
+    ),
+)
+
+
+def extrair_perguntas(texto: str) -> list[Pergunta]:
+    """As perguntas do cliente no texto, na ordem em que aparecem e sem repeticao.
+
+    So frase com jeito de pergunta conta (`?` ou palavra de pergunta): "nao tenho troca, compro
+    hoje" nao e pergunta. Excecao: o plano de vir buscar num dia ("vou retirar no domingo") vira a
+    pergunta do horario desse dia. Frase com `?` sem tipo conhecido vira `outra`.
+    """
+    achadas: list[Pergunta] = []
+    vistas: set[tuple[TipoPergunta, str | None]] = set()
+
+    def juntar(p: Pergunta) -> None:
+        if (p.tipo, p.dia) not in vistas:
+            vistas.add((p.tipo, p.dia))
+            achadas.append(p)
+
+    for frase in _RE_FRASE.findall(texto):
+        trecho = frase.strip()
+        n = _RE_FEIRA.sub("", _normalizar(frase))
+        if not n:
+            continue
+        tem_interrogacao = "?" in frase
+        if not (tem_interrogacao or _RE_CUE.search(n)):
+            dia = _RE_DIA.search(n)
+            if dia and _RE_VIR_BUSCAR.search(n):
+                juntar(Pergunta(TipoPergunta.HORARIO_DIA, dia.group(1), trecho))
+            continue
+        ocorrencias: list[tuple[int, Pergunta]] = []
+        dias = list(_RE_DIA.finditer(n))
+        if dias and _RE_CONTEXTO_DIA.search(n):
+            ocorrencias.extend(
+                (m.start(), Pergunta(TipoPergunta.HORARIO_DIA, m.group(1), trecho)) for m in dias
+            )
+        elif m_geral := _RE_HORARIO_GERAL.search(n):
+            ocorrencias.append((m_geral.start(), Pergunta(TipoPergunta.HORARIO_DIA, None, trecho)))
+        desconto = False
+        for tipo, padrao in _RE_TIPOS:
+            if tipo is TipoPergunta.PRECO and desconto:
+                continue
+            if m := padrao.search(n):
+                desconto = desconto or tipo is TipoPergunta.DESCONTO
+                ocorrencias.append((m.start(), Pergunta(tipo, None, trecho)))
+        if not ocorrencias and tem_interrogacao and len(n.split()) >= 3:
+            ocorrencias.append((0, Pergunta(TipoPergunta.OUTRA, None, trecho)))
+        for _, p in sorted(ocorrencias, key=lambda o: o[0]):
+            juntar(p)
+    return achadas
+
+
+# --- horarios --------------------------------------------------------------------------------
+
+_RE_INTERVALO = re.compile(rf"\b({_DIAS_TOKEN})\b\s*(?:ate|a|ao|-|/)\s*\b({_DIAS_TOKEN})\b")
+_RE_DIA_SOLTO = re.compile(rf"\b({_DIAS_TOKEN})\b")
+_RE_TODOS = re.compile(r"\b(todos os dias|todo dia|diariamente)\b")
+_RE_FECHADO = re.compile(r"^(fechad[oa]|nao (abre|abrimos|funciona|atende)|sem atendimento|folga)")
+
+
+def _indice(token: str) -> int:
+    return ("seg", "ter", "qua", "qui", "sex", "sab", "dom").index(token[:3])
+
+
+def _dias_da_chave(chave: str) -> set[int]:
+    n = _RE_FEIRA.sub("", _normalizar(chave))
+    if _RE_TODOS.search(n):
+        return set(range(7))
+    dias: set[int] = set()
+    for m in _RE_INTERVALO.finditer(n):
+        ini, fim = _indice(m.group(1)), _indice(m.group(2))
+        dias.update(range(ini, fim + 1) if ini <= fim else [*range(ini, 7), *range(0, fim + 1)])
+    resto = _RE_INTERVALO.sub(" ", n)
+    dias.update(_indice(m.group(1)) for m in _RE_DIA_SOLTO.finditer(resto))
+    return dias
+
+
+_FECHADO = object()
+
+
+def _situacao(horarios: Mapping[str, str], dia: int) -> str | object | None:
+    """A faixa do dia, `_FECHADO`, ou None quando nenhuma chave diz respeito a um dia."""
+    entradas = [
+        (dias, valor.strip())
+        for chave, valor in horarios.items()
+        if valor.strip() and (dias := _dias_da_chave(chave))
+    ]
+    if not entradas:
+        return None
+    for dias, valor in entradas:
+        if dia in dias:
+            return _FECHADO if _RE_FECHADO.search(_normalizar(valor)) else valor
+    return _FECHADO
+
+
+def _dia_da_semana(dia: str, hoje: date | None) -> tuple[int, str] | None:
+    """(indice 0=segunda, rotulo) do dia citado; `hoje`/`amanha` precisam da data."""
+    if dia in _DIAS:
+        return _DIAS.index(dia), ""
+    if hoje is None or dia not in ("hoje", "amanha"):
+        return None
+    alvo = hoje if dia == "hoje" else hoje + timedelta(days=1)
+    nome = _NOME_DIA[_DIAS[alvo.weekday()]]
+    return alvo.weekday(), f"{'Hoje' if dia == 'hoje' else 'Amanhã'} ({nome})"
+
+
+# --- resposta --------------------------------------------------------------------------------
+
+
+def _frase(texto: str) -> str:
+    return texto.strip().rstrip(".!") + "."
+
+
+def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None) -> str | None:
+    horarios = {k: v for k, v in perfil.horarios.items() if k.strip() and v.strip()}
+    if not horarios:
+        return None
+    if pergunta.dia is None:
+        return "Nosso horário: " + ", ".join(f"{k}: {v}" for k, v in horarios.items()) + "."
+    achado = _dia_da_semana(pergunta.dia, hoje)
+    if achado is None:
+        return None
+    indice, rotulo = achado
+    situacao = _situacao(horarios, indice)
+    if situacao is None:
+        return None
+    if not rotulo:
+        dia = _DIAS[indice]
+        rotulo = f"{_ARTIGO_DIA[dia]} {_NOME_DIA[dia]}"
+    if situacao is _FECHADO:
+        return f"{rotulo} a loja não abre."
+    return f"{rotulo} nosso horário é {situacao}."
+
+
+def responder_faq(pergunta: Pergunta, perfil: PerfilFaq, *, hoje: date | None = None) -> str | None:
+    """A resposta com os dados da loja; None se o tipo nao tem FAQ ou o dado nao esta cadastrado."""
+    match pergunta.tipo:
+        case TipoPergunta.HORARIO_DIA:
+            return _responder_horario(pergunta, perfil, hoje)
+        case TipoPergunta.ENDERECO:
+            return f"Nosso endereço: {_frase(perfil.endereco)}" if perfil.endereco.strip() else None
+        case TipoPergunta.GARANTIA:
+            garantia = (perfil.garantia or "").strip()
+            return f"Garantia: {_frase(garantia)}" if garantia else None
+        case TipoPergunta.ENTREGA:
+            if not perfil.entrega_motoboy:
+                return "Não fazemos entrega: a retirada é na loja."
+            obs = (perfil.entrega_observacao or "").strip().rstrip(".")
+            return (
+                f"Fazemos entrega por motoboy ({obs})." if obs else "Fazemos entrega por motoboy."
+            )
+        case _:
+            return None
+
+
+# --- cobertura -------------------------------------------------------------------------------
+
+_RE_HORA = re.compile(r"(\d{1,2})(?::\d{2}|\s*h)")
+_RE_DISSE_FECHADO = re.compile(
+    r"\b(nao abre\w*|fechad[oa]s?|fechamos|fecha|sem atendimento|nao funcion\w+|nao atend\w+)\b"
+)
+_RE_ENTREGA_SIM = re.compile(r"\b(motoboy|entreg\w+|delivery)\b")
+_RE_ENTREGA_NAO = re.compile(
+    r"\b(nao (fazemos|temos|realizamos|entregamos|fazem)|sem entrega|retirada|retirar|"
+    r"buscar na loja|na loja)\b"
+)
+_RE_NEGA_ENTREGA = re.compile(r"\bnao (fazemos entrega|entreg\w+)")
+
+
+def _horas(texto: str) -> set[int]:
+    return {int(h) for h in _RE_HORA.findall(texto)}
+
+
+def _palavras(texto: str) -> set[str]:
+    return set(re.findall(r"\d+|[a-z]{3,}", texto))
+
+
+def _cobre_horario(pergunta: Pergunta, perfil: PerfilFaq, n: str, hoje: date | None) -> bool:
+    if pergunta.dia is None:
+        faixas = _horas(" ".join(_normalizar(v) for v in perfil.horarios.values()))
+        return bool(faixas & _horas(n))
+    achado = _dia_da_semana(pergunta.dia, hoje)
+    if achado is None:
+        return False
+    indice, _ = achado
+    citou = _DIAS[indice] in n or (pergunta.dia in ("hoje", "amanha") and pergunta.dia in n)
+    if not citou:
+        return False
+    situacao = _situacao(perfil.horarios, indice)
+    if situacao is _FECHADO:
+        return bool(_RE_DISSE_FECHADO.search(n))
+    if isinstance(situacao, str):
+        horas = _horas(_normalizar(situacao))
+        return horas <= _horas(n) if horas else True
+    return False
+
+
+def resposta_cobre(
+    pergunta: Pergunta, perfil: PerfilFaq, texto: str, *, hoje: date | None = None
+) -> bool:
+    """O `texto` ja traz a resposta do FAQ (os fatos da loja, ditos do jeito do modelo)?"""
+    if responder_faq(pergunta, perfil, hoje=hoje) is None:
+        return False
+    n = _RE_FEIRA.sub("", _normalizar(texto))
+    match pergunta.tipo:
+        case TipoPergunta.HORARIO_DIA:
+            return _cobre_horario(pergunta, perfil, n, hoje)
+        case TipoPergunta.ENDERECO:
+            rua = _normalizar(perfil.endereco.split(",")[0])
+            return bool(rua) and rua in n
+        case TipoPergunta.GARANTIA:
+            alvo = _palavras(_normalizar(perfil.garantia or "")) - {"garantia"}
+            dito = _palavras(n)
+            numeros = {p for p in alvo if p.isdigit()}
+            return bool(alvo) and numeros <= dito and len(alvo & dito) * 2 >= len(alvo)
+        case TipoPergunta.ENTREGA:
+            if perfil.entrega_motoboy:
+                return bool(_RE_ENTREGA_SIM.search(n)) and not _RE_NEGA_ENTREGA.search(n)
+            return bool(_RE_ENTREGA_NAO.search(n))
+        case _:
+            return False

@@ -32,12 +32,20 @@ from app.application.agente.prompt import marcas_do_estoque, mensagem_estado, mo
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.agente.texto_resposta import sem_repeticao, uma_pergunta
 from app.application.agente.transcricao import CursorEntrada, RepositorioTranscricao
+from app.application.agente.turno import (
+    ContextoTurno,
+    GanchosTurno,
+    ResumoRodada,
+    ganchos_padrao,
+)
+from app.application.agente.turno.invariante import motivo_sem_resposta
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import PerfilLoja
 from app.application.estoque import EstoquePort
+from app.application.fotos import RepositorioFotos
 from app.application.handoff import CasosHandoff
 from app.application.llm import (
     BlocoTexto,
@@ -56,11 +64,17 @@ from app.application.painel.publicador import (
     publicar_sem_falhar,
 )
 from app.application.relogio import RelogioParedePort, RelogioPort
+from app.domain.evidencia import Assunto, assuntos_perguntados
+from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
+from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
 
+# Voltas de ferramenta por turno antes da resposta segura. Com as ferramentas do M13 (comparar dois
+# modelos, foto, registro do cliente) 6 ficou curto; vale para o caso de uso e para a composicao.
+MAX_ITERACOES_PADRAO = 10
 MENSAGEM_ESPERA = "Só um instante, vou chamar um especialista para te ajudar 🙂"
 MENSAGEM_LIMITE = "Desculpe, não consegui concluir isso agora. Pode me mandar de novo, por favor?"
 MENSAGEM_PEDIR_TEXTO = (
@@ -130,13 +144,15 @@ class ProcessarConversa:
         painel: PublicadorPainel | None = None,
         handoff: CasosHandoff | None = None,
         transcrever_audio: TranscreverAudio | None = None,
-        max_iteracoes: int = 6,
+        max_iteracoes: int = MAX_ITERACOES_PADRAO,
         midia: ArmazenamentoMidia | None = None,
         audio_saida: ResponderEmAudio | None = None,
         descartes: ContadorDescartes | None = None,
         max_descartes: int = 2,
         relogio: RelogioPort | None = None,
         relogio_parede: RelogioParedePort | None = None,
+        ganchos: GanchosTurno | None = None,
+        fotos: RepositorioFotos | None = None,
     ) -> None:
         self._conversas = conversas
         self._transcricao = transcricao
@@ -159,6 +175,8 @@ class ProcessarConversa:
         # Telemetria de latencia: sem relogios injetados o agente funciona igual, sem as medidas.
         self._relogio = relogio
         self._parede = relogio_parede
+        self._ganchos = ganchos or ganchos_padrao()
+        self._fotos = fotos
 
     async def __call__(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
@@ -195,8 +213,19 @@ class _Turno:
         self._latencia_llm_s = 0.0
         self._mensagem_pronta: str | None = None
         """Texto que o codigo ja montou para o cliente (ex.: fechamento do acordo)."""
+        # --- o que o `ResumoRodada` precisa (montado sempre, tambem quando a rodada falha) ---
+        self._perfil: PerfilLoja = _PERFIL_PADRAO
+        self._textos: tuple[str, ...] = ()
+        self._estado_antes: EstadoAtendimento | None = None
+        self._ferramentas: list[dict[str, Any]] = []
+        self._detalhe_llm: list[dict[str, Any]] = []
+        self._eventos_rodada: list[tuple[str, dict[str, Any]]] = []
+        self._texto_final: str | None = None
+        self._saidas_enviadas = 0
+        self._descartada = False
 
     async def _evento(self, tipo: str, payload: dict[str, Any]) -> None:
+        self._eventos_rodada.append((tipo, payload))
         await self._c._eventos.registrar(
             self._conversa.loja_id, self._conversa.lead_id, tipo, payload
         )
@@ -205,8 +234,173 @@ class _Turno:
         self._ultima_foi_audio = entradas[-1].tipo is TipoMensagem.AUDIO
         self._inicio_rodada = self._c._relogio.agora() if self._c._relogio else None
         self._primeira_entrada_em = entradas[0].criado_em
-        await self._conversar(entradas, ate)
+        erro: Exception | None = None
+        try:
+            await self._conversar(entradas, ate)
+        except Exception as exc:
+            erro = exc
+        # o aviso de transferencia ao cliente (garantia) so e verdade se o vendedor for chamado,
+        # tambem quando a rodada falhou depois de pedir o handoff
         await self._passar_ao_vendedor()
+        garantiu = await self._fechar_rodada(erro)
+        if erro is None:
+            return
+        if not garantiu:
+            raise erro
+        log.error(
+            "rodada da conversa %s falhou; a garantia respondeu ao cliente",
+            self._conversa.conversa_id,
+            exc_info=erro,
+        )
+
+    # --- ganchos do turno --------------------------------------------------------------------
+
+    def _contexto_turno(self) -> ContextoTurno:
+        conversa = self._conversa
+        return ContextoTurno(
+            loja_id=conversa.loja_id,
+            lead_id=conversa.lead_id,
+            conversa_id=conversa.conversa_id,
+            perfil=self._perfil,
+            textos=self._textos,
+            hoje=self._c._hoje(),
+            agora=self._agora_parede() or datetime.now(UTC),
+        )
+
+    def _resumo(self, erro: Exception | None) -> ResumoRodada:
+        estado = self._estado
+        return ResumoRodada(
+            entradas=self._textos,
+            estado_antes=self._estado_antes or estado,
+            estado_depois=estado,
+            ferramentas=tuple(self._ferramentas),
+            chamadas_llm=tuple(self._detalhe_llm),
+            texto_final=self._texto_final,
+            saidas_enviadas=self._saidas_enviadas,
+            handoff_solicitado=estado.handoff_solicitado,
+            motivo_handoff=estado.motivo_handoff,
+            eventos=tuple(self._eventos_rodada),
+            erro=None if erro is None else f"{type(erro).__name__}: {erro}",
+        )
+
+    async def _fechar_rodada(self, erro: Exception | None) -> bool:
+        """Garantia e observador do fim da rodada. True se a garantia enviou um texto.
+
+        A garantia nao e acionada quando a resposta foi descartada de proposito (chegou mensagem
+        nova do cliente): a proxima rodada responde. O observador sempre recebe o resumo.
+        """
+        ganchos = self._c._ganchos
+        ctx = self._contexto_turno()
+        resumo = self._resumo(erro)
+        garantiu = False
+        if ganchos.garantia is not None and not self._descartada:
+            texto: str | None = None
+            try:
+                texto = await ganchos.garantia(ctx, resumo)
+            except Exception:
+                log.exception("gancho da garantia de saida falhou")
+            if texto:
+                motivo = motivo_sem_resposta(resumo)
+                garantiu = await self._enviar_garantia(texto)
+                if garantiu:
+                    await self._evento(
+                        EVENTO_SEM_RESPOSTA,
+                        {
+                            "motivo": motivo,
+                            "erro": resumo.erro,
+                            "handoff": resumo.motivo_handoff if resumo.handoff_solicitado else None,
+                        },
+                    )
+                    resumo = self._resumo(erro)
+        if ganchos.observador is not None:
+            try:
+                await ganchos.observador(ctx, resumo)
+            except Exception:
+                log.exception("gancho do observador da rodada falhou")
+        return garantiu
+
+    async def _enviar_garantia(self, texto: str) -> bool:
+        """Envia o texto da garantia (sem LLM, sem audio). False se o envio falhar."""
+        conversa = self._conversa
+        try:
+            canal = self._c._canais.get(conversa.canal)
+            if canal is None:
+                raise CanalNaoConfigurado(conversa.canal.value)
+            await self._enviar(canal, TipoMensagem.TEXTO, texto, None)
+        except Exception:
+            log.exception("falha ao enviar o texto da garantia (conversa %s)", conversa.conversa_id)
+            return False
+        self._texto_final = texto
+        try:
+            await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(texto)])])
+        except Exception:
+            log.exception("falha ao gravar o texto da garantia na transcricao")
+        return True
+
+    async def _aplicar_estado(self, estado: EstadoAtendimento) -> None:
+        if estado == self._estado:
+            return
+        self._estado = estado
+        await self._c._atendimento.salvar(
+            self._conversa.loja_id, self._conversa.lead_id, self._estado
+        )
+
+    async def _rodar_antes(self) -> tuple[tuple[str, ...], str | None]:
+        """Processadores de entrada, na ordem fixa: as notas e a resposta direta (se houver).
+
+        Um gancho que levanta excecao so vira log. `resposta_direta` encerra a cadeia;
+        `forcar_handoff` (o primeiro motivo) marca o handoff e o LLM ainda escreve o aviso.
+        """
+        notas: list[str] = []
+        resposta: str | None = None
+        motivo: str | None = None
+        for gancho in self._c._ganchos.antes:
+            try:
+                r = await gancho(self._contexto_turno(), self._estado)
+            except Exception:
+                log.exception("gancho de entrada %r falhou", gancho)
+                continue
+            await self._aplicar_estado(r.estado)
+            notas.extend(r.notas)
+            for tipo, payload in r.eventos:
+                await self._evento(tipo, payload)
+            if r.forcar_handoff and motivo is None:
+                motivo = r.forcar_handoff
+            if r.resposta_direta is not None:
+                resposta = r.resposta_direta
+                break
+        if motivo is not None:
+            await self._forcar_handoff(motivo)
+        return tuple(notas), resposta
+
+    async def _forcar_handoff(self, motivo: str) -> None:
+        await self._aplicar_estado(
+            replace(self._estado, handoff_solicitado=True, motivo_handoff=motivo)
+        )
+        await self._evento("handoff", {"motivo": motivo})
+        await self._recalcular_etapa()
+
+    async def _processar_saida(self, texto: str) -> str:
+        """Processadores de saida, na ordem fixa, sobre o texto final. Falha so vira log."""
+        for gancho in self._c._ganchos.depois:
+            try:
+                saida = await gancho(
+                    self._contexto_turno(), self._estado, texto, tuple(self._ferramentas)
+                )
+            except Exception:
+                log.exception("gancho de saida %r falhou", gancho)
+                continue
+            texto = saida.texto
+            for tipo, payload in saida.eventos:
+                await self._evento(tipo, payload)
+        return texto
+
+    async def _enviar_imagem(self, midia_url: str) -> None:
+        """Imagem ao cliente pelo canal da conversa (usada pelas ferramentas via o contexto)."""
+        canal = self._c._canais.get(self._conversa.canal)
+        if canal is None:
+            raise CanalNaoConfigurado(self._conversa.canal.value)
+        await self._enviar(canal, TipoMensagem.IMAGEM, None, midia_url)
 
     async def _passar_ao_vendedor(self) -> None:
         """Depois de responder ao cliente: se a IA pediu o vendedor (ferramenta ou falha do
@@ -224,7 +418,9 @@ class _Turno:
         c, conversa = self._c, self._conversa
         loja_id, lead_id = conversa.loja_id, conversa.lead_id
         self._estado = await c._atendimento.obter(loja_id, lead_id)
+        self._estado_antes = self._estado
         perfil = await c._config.obter_perfil(loja_id) or _PERFIL_PADRAO
+        self._perfil = perfil
         self._loja_quer_audio = perfil.responder_em_audio
         config_preco = await c._config.obter_preco(loja_id)
         marcas = marcas_do_estoque(await c._config.obter_estoque(loja_id))
@@ -232,10 +428,15 @@ class _Turno:
         sistema = montar_sistema(perfil, config_preco, marcas, formas)
 
         textos, so_falhas_de_audio = await self._textos_das_entradas(entradas)
+        self._textos = tuple(textos)
         blocos_texto = [BlocoTexto(t) for t in textos]
         usuario = MensagemLLM("user", await anexar_imagens(entradas, blocos_texto, c._midia))
         if so_falhas_de_audio:
-            await self._pedir_texto(usuario, ate)
+            await self._resposta_direta(usuario, MENSAGEM_PEDIR_TEXTO, ate)
+            return
+        notas, resposta_direta = await self._rodar_antes()
+        if resposta_direta is not None:
+            await self._resposta_direta(usuario, resposta_direta, ate)
             return
         liberado = self._estado.desconto.liberado
         estado_msg = MensagemLLM(
@@ -254,6 +455,7 @@ class _Turno:
                         confirmacao_mostrada=self._estado.confirmacao is not None,
                         pedido_confirmado=self._estado.pedido_confirmado,
                         desconto_pedido_antes=self._estado.desconto_pedido_antes,
+                        notas=notas,
                     )
                 )
             ],
@@ -271,7 +473,12 @@ class _Turno:
             hoje=c._hoje(),
             fala_do_cliente="\n".join(textos),
             rodada=self._rodada,
+            enviar_imagem=self._enviar_imagem,
+            fotos=c._fotos,
         )
+        if c._parede is not None:
+            # com relogio injetado (testes, eval), as ferramentas comparam horarios com ele
+            ctx = replace(ctx, agora=c._parede.agora)
         definicoes = c._catalogo.definicoes()
 
         for _ in range(c._max_iteracoes):
@@ -284,21 +491,26 @@ class _Turno:
             self._uso = self._uso + resposta.uso
             if not resposta.chamadas:
                 pronta = self._mensagem_pronta
-                final = (
-                    pronta or uma_pergunta(sem_repeticao(resposta.texto.strip())) or MENSAGEM_LIMITE
-                )
-                if await self._descartar_se_chegou_mensagem(ate, final):
+                final = pronta or uma_pergunta(sem_repeticao(resposta.texto.strip()))
+                if not final:
+                    # sem texto para o cliente: a garantia do fim da rodada responde (aviso da
+                    # transferencia ou mensagem padrao) e grava o evento `sem_resposta`
                     await self._registrar_uso()
                     return
-                # mensagem pronta (fechamento do acordo): o texto do modelo da lugar a ela
+                tratado = await self._processar_saida(final)
+                if await self._descartar_se_chegou_mensagem(ate, tratado):
+                    await self._registrar_uso()
+                    return
+                # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
+                # saida: o que o cliente ve e o que fica na transcricao
                 registro = (
-                    MensagemLLM("assistant", [BlocoTexto(pronta)])
-                    if pronta
+                    MensagemLLM("assistant", [BlocoTexto(tratado)])
+                    if pronta or tratado != final
                     else resposta.mensagem_assistente
                 )
                 await self._acrescentar([registro])
-                await self._marcar_pergunta_da_troca(final)
-                await self._responder(final)
+                await self._marcar_perguntas(tratado)
+                await self._responder(tratado)
                 return
             resultados: list[ResultadoFerramenta] = []
             for chamada in resposta.chamadas:
@@ -317,11 +529,25 @@ class _Turno:
         """Uma chamada ao LLM; o tempo gasto entra na rodada mesmo quando ela falha."""
         relogio = self._c._relogio
         inicio = relogio.agora() if relogio else None
+        gasto: float | None = None
         try:
-            return await self._c._llm.responder(sistema, self._historico, definicoes)
+            resposta = await self._c._llm.responder(sistema, self._historico, definicoes)
         finally:
             if relogio is not None and inicio is not None:
-                self._latencia_llm_s += relogio.agora() - inicio
+                gasto = relogio.agora() - inicio
+                self._latencia_llm_s += gasto
+        uso = resposta.uso
+        self._detalhe_llm.append(
+            {
+                "modelo": uso.modelo,
+                "entrada": uso.entrada,
+                "saida": uso.saida,
+                "cache_leitura": uso.cache_leitura,
+                "cache_escrita": uso.cache_escrita,
+                "latencia_ms": None if gasto is None else _ms(gasto),
+            }
+        )
+        return resposta
 
     async def _descartar_se_chegou_mensagem(self, ate: CursorEntrada, texto: str) -> bool:
         """O cliente escreveu depois do cursor desta rodada? Entao a resposta pronta fica velha.
@@ -350,6 +576,7 @@ class _Turno:
             )
             return False
         await self._esquecer_ficha_nao_vista()
+        self._descartada = True
         seguidos = await c._descartes.registrar(conversa.conversa_id)
         log.info(
             "conversa %s: resposta descartada, chegaram %s mensagem(ns) do cliente (%s/%s)",
@@ -424,26 +651,36 @@ class _Turno:
                 "stt_falha", {"mensagem_id": str(entrada.id), "erro": type(exc).__name__}
             )
             return None
+        # cartao ditado no audio: o mascaramento da entrada (#99) so ve o texto da mensagem
+        texto = mascarar_cartao(texto)
         await c._conversas.salvar_transcricao(entrada.id, texto)
         return texto
 
-    async def _pedir_texto(self, usuario: MensagemLLM, ate: CursorEntrada) -> None:
-        """So havia audio que nao deu para transcrever: o codigo pede que digite (sem LLM)."""
+    async def _resposta_direta(self, usuario: MensagemLLM, texto: str, ate: CursorEntrada) -> None:
+        """O codigo responde sem LLM (audio sem transcricao, resposta direta de um gancho)."""
         await self._c._transcricao.acrescentar(
             self._conversa.conversa_id,
-            [usuario, MensagemLLM("assistant", [BlocoTexto(MENSAGEM_PEDIR_TEXTO)])],
+            [usuario, MensagemLLM("assistant", [BlocoTexto(texto)])],
             consumido_ate=ate,
         )
-        await self._responder(MENSAGEM_PEDIR_TEXTO)
+        await self._responder(texto)
 
-    async def _marcar_pergunta_da_troca(self, resposta: str) -> None:
-        """A resposta perguntou da troca? Entao um "nao" curto do cliente vale como sem troca."""
+    async def _marcar_perguntas(self, resposta: str) -> None:
+        """Grava o que a resposta perguntou: a resposta do cliente vale como prova desses campos
+        (`domain/evidencia`). Uma resposta que fala de troca tambem marca `troca_perguntada`
+        (fixo): um "nao" curto do cliente vale como sem troca."""
         estado = self._estado
-        if estado.troca_perguntada or estado.ficha.tem_troca is not None:
+        assuntos = tuple(a.value for a in Assunto if a in assuntos_perguntados(resposta))
+        novo = replace(estado, assuntos_perguntados=assuntos)
+        if (
+            not estado.troca_perguntada
+            and estado.ficha.tem_troca is None
+            and "troca" in resposta.lower()
+        ):
+            novo = replace(novo, troca_perguntada=True)
+        if novo == estado:
             return
-        if "troca" not in resposta.lower():
-            return
-        self._estado = replace(estado, troca_perguntada=True)
+        self._estado = novo
         await self._c._atendimento.salvar(
             self._conversa.loja_id, self._conversa.lead_id, self._estado
         )
@@ -456,10 +693,12 @@ class _Turno:
         self, id_: str, nome: str, entrada: dict[str, Any], ctx: ContextoFerramentas
     ) -> ResultadoFerramenta:
         c = self._c
+        inicio = c._relogio.agora() if c._relogio else None
         try:
             res = await c._catalogo.executar(nome, entrada, self._estado, ctx)
         except Exception:
             log.exception("ferramenta %s falhou", nome)
+            self._anotar_ferramenta(nome, entrada, {"erro": _ERRO_FERRAMENTA}, True, inicio)
             await self._evento(
                 "ferramenta_erro",
                 {
@@ -480,6 +719,7 @@ class _Turno:
                 },
             )
             return ResultadoFerramenta(id_, json.dumps({"erro": _ERRO_FERRAMENTA}), True)
+        self._anotar_ferramenta(nome, entrada, res.conteudo, res.erro, inicio)
         for ev in res.eventos:
             await self._evento(
                 str(ev.get("tipo", "ferramenta")), {k: v for k, v in ev.items() if k != "tipo"}
@@ -496,6 +736,26 @@ class _Turno:
         elif nome in _FERRAMENTAS_DA_FICHA and not res.erro:
             self._mensagem_pronta = None  # a ficha antiga da rodada ficou velha (ex.: vendedor)
         return ResultadoFerramenta(id_, json.dumps(res.conteudo, ensure_ascii=False), res.erro)
+
+    def _anotar_ferramenta(
+        self,
+        nome: str,
+        entrada: dict[str, Any],
+        saida: dict[str, Any],
+        erro: bool,
+        inicio: float | None,
+    ) -> None:
+        relogio = self._c._relogio
+        gasto = relogio.agora() - inicio if relogio is not None and inicio is not None else None
+        self._ferramentas.append(
+            {
+                "nome": nome,
+                "entrada": entrada,
+                "saida": saida,
+                "erro": erro,
+                "latencia_ms": None if gasto is None else _ms(gasto),
+            }
+        )
 
     async def _recalcular_etapa(self) -> None:
         nova, mudou = atualizar_etapa(self._etapa, fatos_do_lead(self._estado), Ator.IA)
@@ -541,6 +801,7 @@ class _Turno:
         canal = c._canais.get(conversa.canal)
         if canal is None:
             raise CanalNaoConfigurado(conversa.canal.value)
+        self._texto_final = texto
         if not await self._enviar_audio(canal, texto):
             await self._enviar(canal, TipoMensagem.TEXTO, texto, None)
         enviada_em = self._agora_parede()
@@ -617,6 +878,7 @@ class _Turno:
         )
         await canal.enviar(saida)
         await c._conversas.registrar_saida(conversa.conversa_id, saida)
+        self._saidas_enviadas += 1
         await publicar_sem_falhar(
             c._painel,
             conversa.loja_id,

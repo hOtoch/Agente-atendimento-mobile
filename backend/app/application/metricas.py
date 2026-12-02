@@ -109,6 +109,10 @@ class TotaisPeriodo:
     erros_llm_por_tipo: tuple[ContagemPorTipo, ...] = ()
     limite_iteracoes: int = 0
     respostas_descartadas: int = 0
+    sem_resposta: int = 0
+    """Rodadas que terminaram sem texto e precisaram da garantia (evento `sem_resposta`)."""
+    vigia_disparou: int = 0
+    """Vezes em que o vigia de 60 s avisou o cliente (evento `vigia_disparou`)."""
     ferramentas: tuple[UsoFerramenta, ...] = ()
     modelos_procurados: tuple[ModeloProcurado, ...] = ()
     mapa_horario: tuple[CelulaHorario, ...] = ()
@@ -228,6 +232,8 @@ class ErrosPeriodo:
     limite_iteracoes: int
     respostas_descartadas: int
     llm_por_tipo: tuple[ContagemPorTipo, ...]
+    sem_resposta: int = 0
+    vigia_disparou: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,12 +307,21 @@ def _erros(t: TotaisPeriodo) -> ErrosPeriodo:
     llm = sum(e.quantidade for e in t.erros_llm_por_tipo)
     ferramentas = sum(f.erros for f in t.ferramentas)
     return ErrosPeriodo(
-        total=llm + ferramentas + t.limite_iteracoes + t.respostas_descartadas,
+        total=(
+            llm
+            + ferramentas
+            + t.limite_iteracoes
+            + t.respostas_descartadas
+            + t.sem_resposta
+            + t.vigia_disparou
+        ),
         llm=llm,
         ferramentas=ferramentas,
         limite_iteracoes=t.limite_iteracoes,
         respostas_descartadas=t.respostas_descartadas,
         llm_por_tipo=t.erros_llm_por_tipo,
+        sem_resposta=t.sem_resposta,
+        vigia_disparou=t.vigia_disparou,
     )
 
 

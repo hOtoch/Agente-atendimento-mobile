@@ -161,6 +161,10 @@ async def _popular(c: Cenario) -> None:
     await c.evento("limite_iteracoes", "2026-11-12T13:00", {"max_iteracoes": 8}, "L1")
     await c.evento("resposta_descartada", "2026-11-12T14:00", {"motivo": "x"}, "L1")
     await c.evento("resposta_descartada", "2026-11-13T14:00", {"motivo": "x"}, "L1")
+    await c.evento("sem_resposta", "2026-11-13T15:00", {"motivo": "texto_vazio"}, "L1")
+    await c.evento("vigia_disparou", "2026-11-13T16:00", {"dono": "ia"}, "L1")
+    await c.evento("vigia_disparou", "2026-11-13T17:00", {"dono": "vendedor"}, "L1")
+    await c.evento("sem_resposta", "2026-11-16T17:00", {"motivo": "excecao"}, "L1")  # fora
     # --- ferramentas ---
     await c.evento(
         "ferramenta",
@@ -325,6 +329,8 @@ async def test_erros_ferramentas_e_atritos(cenario) -> None:  # type: ignore[no-
     assert t.erros_llm_por_tipo[0].tipo == "RateLimit"  # ordenado por quantidade
     assert t.limite_iteracoes == 1
     assert t.respostas_descartadas == 2
+    assert t.sem_resposta == 1
+    assert t.vigia_disparou == 2
     uso = {f.nome: (f.execucoes, f.erros) for f in t.ferramentas}
     assert uso["consultar_estoque"] == (3, 1)
     assert uso["registrar_usado"] == (1, 0)  # evento antigo sem `erro`
@@ -383,6 +389,7 @@ async def test_series_diarias_no_fuso_de_sao_paulo(cenario) -> None:  # type: ig
     assert d10.erros == 1  # Timeout
     assert d10.latencia_llm.media_ms is None
     assert dias[date(2026, 11, 12)].erros == 2  # limite_iteracoes + 1 descarte
+    assert dias[date(2026, 11, 13)].erros == 1 + 1 + 2  # descarte + sem_resposta + 2 vigias
     assert dias[date(2026, 11, 14)].conversas_novas == 1  # L3, 23:00 em SP
 
 

@@ -311,6 +311,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/estoque/fotos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Fotos */
+        get: operations["listar_fotos_lojas__loja_id__estoque_fotos_get"];
+        put?: never;
+        /** Enviar Foto */
+        post: operations["enviar_foto_lojas__loja_id__estoque_fotos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/estoque/fotos/{foto_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remover Foto */
+        delete: operations["remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/eventos": {
         parameters: {
             query?: never;
@@ -451,6 +486,26 @@ export interface paths {
         put?: never;
         /** Envia uma mensagem como vendedor (exige ter assumido a conversa) */
         post: operations["enviar_mensagem_lojas__loja_id__leads__lead_id__mensagens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/leads/{lead_id}/rastro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rastro dos turnos do agente neste lead
+         * @description Cada turno com entradas (sem numero de cartao), mudancas no estado, ferramentas, chamadas ao LLM, texto final, eventos e custo estimado. Do mais antigo ao mais recente; `limite` pega os mais recentes. O rastro vence apos `RASTRO_DIAS` dias.
+         */
+        get: operations["rastro_do_lead_lojas__loja_id__leads__lead_id__rastro_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -718,6 +773,17 @@ export interface components {
              */
             vendedor_id: string;
         };
+        /** Body_enviar_foto_lojas__loja_id__estoque_fotos_post */
+        Body_enviar_foto_lojas__loja_id__estoque_fotos_post: {
+            /** Arquivo */
+            arquivo: string;
+            /** Cor */
+            cor?: string | null;
+            /** Modelo */
+            modelo: string;
+            /** Sku */
+            sku?: string | null;
+        };
         /** Body_enviar_midia_webchat__loja_id__midias_post */
         Body_enviar_midia_webchat__loja_id__midias_post: {
             /** Arquivo */
@@ -777,6 +843,32 @@ export interface components {
             hora: number;
             /** Mensagens */
             mensagens: number;
+        };
+        /** ChamadaLLMRastroSchema */
+        ChamadaLLMRastroSchema: {
+            /** Cache Escrita */
+            cache_escrita?: number | null;
+            /** Cache Leitura */
+            cache_leitura?: number | null;
+            /**
+             * Custo Usd
+             * @description US$; nulo se o modelo nao tem preco.
+             */
+            custo_usd?: string | null;
+            /**
+             * Entrada
+             * @description Tokens de entrada.
+             */
+            entrada?: number | null;
+            /** Latencia Ms */
+            latencia_ms?: number | null;
+            /** Modelo */
+            modelo?: string | null;
+            /**
+             * Saida
+             * @description Tokens de saida.
+             */
+            saida?: number | null;
         };
         /** ChecklistSchema */
         ChecklistSchema: {
@@ -875,6 +967,16 @@ export interface components {
         /** DetalheLeadSchema */
         DetalheLeadSchema: {
             card: components["schemas"]["CardLeadSchema"];
+            /**
+             * Data Retorno
+             * @description Recontato combinado com o cliente.
+             */
+            data_retorno?: string | null;
+            /**
+             * Decisor
+             * @description sim, nao ou desconhecido.
+             */
+            decisor?: string | null;
             /** Eventos */
             eventos: components["schemas"]["EventoLeadSchema"][];
             /**
@@ -886,21 +988,59 @@ export interface components {
             };
             /** Handoff Solicitado */
             handoff_solicitado: boolean;
+            /** Indicacoes */
+            indicacoes?: components["schemas"]["IndicacaoLeadSchema"][];
             /** Mensagens */
             mensagens: components["schemas"]["MensagemSchema"][];
             /** Motivo Handoff */
             motivo_handoff: string | null;
+            /** Motivo Retorno */
+            motivo_retorno?: string | null;
+            /** Nome Cliente */
+            nome_cliente?: string | null;
+            /**
+             * Orcamento Max
+             * @description Teto de gasto citado pelo cliente.
+             */
+            orcamento_max?: string | null;
             /**
              * Pendencias
              * @description Codigos do que falta para liberar o preco.
              */
             pendencias: string[];
+            /**
+             * Perfil Cliente
+             * @description direto, comunicativo, cauteloso, detalhista ou indefinido.
+             */
+            perfil_cliente?: string | null;
             /** Proposta */
             proposta: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Recontato Em
+             * @description Dia do recontato: `data_retorno` ou, sem ela, o derivado da compra futura.
+             */
+            recontato_em?: string | null;
+            /**
+             * Registro Cliente
+             * @description Tom do cliente: formal, neutro, informal ou giria.
+             */
+            registro_cliente?: string | null;
             /** @description Resumo gerado quando a IA chamou o vendedor; null caso contrario. */
             resumo_handoff: components["schemas"]["ResumoHandoffSchema"] | null;
+            /** @description Retirada ou entrega combinada; null se não houve. */
+            retirada?: components["schemas"]["RetiradaLeadSchema"] | null;
+            /**
+             * Tratamento
+             * @description Como chamar o cliente (ex.: você, senhor).
+             */
+            tratamento?: string | null;
+            /**
+             * Uso
+             * @description Para que o cliente vai usar o aparelho.
+             */
+            uso?: string | null;
         };
         /** EnvioMensagemSchema */
         EnvioMensagemSchema: {
@@ -1119,6 +1259,37 @@ export interface components {
             tipo: "texto" | "audio" | "imagem";
         };
         EventoPainel: components["schemas"]["EventoEtapaMudouSchema"] | components["schemas"]["EventoMensagemNovaSchema"] | components["schemas"]["EventoDonoMudouSchema"] | components["schemas"]["EventoLeadRemovidoSchema"];
+        /** EventoRastroSchema */
+        EventoRastroSchema: {
+            /** Payload */
+            payload?: unknown;
+            /** Tipo */
+            tipo: string;
+        };
+        /** FerramentaRastroSchema */
+        FerramentaRastroSchema: {
+            /** Entrada */
+            entrada?: unknown;
+            /**
+             * Erro
+             * @default false
+             */
+            erro: boolean;
+            /** Latencia Ms */
+            latencia_ms?: number | null;
+            /** Nome */
+            nome: string;
+            /**
+             * Saida
+             * @description Truncada (`truncada=true`) acima do limite em KB.
+             */
+            saida?: unknown;
+            /**
+             * Truncada
+             * @default false
+             */
+            truncada: boolean;
+        };
         /** FerramentaSchema */
         FerramentaSchema: {
             /** Erros */
@@ -1152,6 +1323,15 @@ export interface components {
             max_dias_parado: number;
             /** Max Tentativas */
             max_tentativas: number;
+            /**
+             * Recontato Antecedencia Dias
+             * @default 2
+             */
+            recontato_antecedencia_dias: number;
+            /** Textos Etapas */
+            textos_etapas?: {
+                [key: string]: string;
+            } | null;
         };
         /** FollowupSchema */
         "FollowupSchema-Output": {
@@ -1171,11 +1351,53 @@ export interface components {
             max_dias_parado: number;
             /** Max Tentativas */
             max_tentativas: number;
+            /**
+             * Recontato Antecedencia Dias
+             * @default 2
+             */
+            recontato_antecedencia_dias: number;
+            /** Textos Etapas */
+            textos_etapas?: {
+                [key: string]: string;
+            } | null;
+        };
+        /** FotoSchema */
+        FotoSchema: {
+            /** Cor */
+            cor: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Midia Url */
+            midia_url: string;
+            /** Modelo */
+            modelo: string;
+            /** Ordem */
+            ordem: number;
+            /** Sku */
+            sku: string | null;
+        };
+        /** FotosSchema */
+        FotosSchema: {
+            /** Fotos */
+            fotos: components["schemas"]["FotoSchema"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HandoffRastroSchema */
+        HandoffRastroSchema: {
+            /** Motivo */
+            motivo?: string | null;
+            /**
+             * Solicitado
+             * @default false
+             */
+            solicitado: boolean;
         };
         /** HandoffsSchema */
         HandoffsSchema: {
@@ -1197,6 +1419,16 @@ export interface components {
             loja_nome: string;
             /** Senha Provisoria */
             senha_provisoria: boolean;
+        };
+        /** IndicacaoLeadSchema */
+        IndicacaoLeadSchema: {
+            /** Nome */
+            nome: string;
+            /**
+             * Telefone
+             * @description Só dígitos, com DDD.
+             */
+            telefone: string;
         };
         /**
          * IndicadorSchema
@@ -1536,6 +1768,18 @@ export interface components {
         MoverEtapaIn: {
             etapa: components["schemas"]["Etapa"];
         };
+        /** MudancaEstadoSchema */
+        MudancaEstadoSchema: {
+            /** Antes */
+            antes?: unknown;
+            /**
+             * Campo
+             * @description Caminho do campo, ex.: `ficha.interesse.modelo`.
+             */
+            campo: string;
+            /** Depois */
+            depois?: unknown;
+        };
         /** PagamentoIn */
         PagamentoIn: {
             /**
@@ -1592,16 +1836,36 @@ export interface components {
         /** PerfilSchema */
         PerfilSchema: {
             /**
+             * Comandos Cliente Ativos
+             * @default true
+             */
+            comandos_cliente_ativos: boolean;
+            /**
              * Endereco
              * @default
              */
             endereco: string;
+            /**
+             * Entrega Motoboy
+             * @default false
+             */
+            entrega_motoboy: boolean;
+            /** Entrega Observacao */
+            entrega_observacao?: string | null;
+            /** Garantia */
+            garantia?: string | null;
             /** Horarios */
             horarios?: {
                 [key: string]: string;
             };
+            /** Nome Atendente */
+            nome_atendente?: string | null;
             /** Nome Exibicao */
             nome_exibicao: string;
+            /** Papel Atendente */
+            papel_atendente?: string | null;
+            /** Programa Indicacao */
+            programa_indicacao?: string | null;
             /**
              * Responder Em Audio
              * @default true
@@ -1729,6 +1993,14 @@ export interface components {
             /** Repassa Taxa */
             repassa_taxa: boolean;
         };
+        /** RastroLeadSchema */
+        RastroLeadSchema: {
+            /**
+             * Turnos
+             * @description Do mais antigo ao mais recente.
+             */
+            turnos: components["schemas"]["TurnoRastroSchema"][];
+        };
         /** RecebidaSchema */
         RecebidaSchema: {
             /**
@@ -1824,6 +2096,51 @@ export interface components {
             /** Sem Alteracao */
             sem_alteracao: number;
         };
+        /**
+         * RetiradaLeadSchema
+         * @description Retirada na loja ou entrega por motoboy combinada pela IA com o cliente.
+         */
+        RetiradaLeadSchema: {
+            /**
+             * A Combinar
+             * @description Dia e horário ficaram para o vendedor combinar.
+             */
+            a_combinar: boolean;
+            /** Data */
+            data?: string | null;
+            /**
+             * Descricao
+             * @description Frase pronta (ex.: Retirada na loja: sábado, 28/11).
+             */
+            descricao: string | null;
+            /**
+             * Endereco
+             * @description Endereço da entrega (só no motoboy).
+             */
+            endereco?: string | null;
+            /**
+             * Hora
+             * @description HH:MM; null quando só há período ou a combinar.
+             */
+            hora?: string | null;
+            /**
+             * Horario A Confirmar
+             * @default false
+             */
+            horario_a_confirmar: boolean;
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "loja" | "motoboy";
+            /** Periodo */
+            periodo?: ("manha" | "tarde" | "noite") | null;
+            /**
+             * Quando
+             * @description Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar.
+             */
+            quando: string | null;
+        };
         /** SessaoSchema */
         SessaoSchema: {
             /** Sessao */
@@ -1899,6 +2216,51 @@ export interface components {
             senha_atual: string;
             /** Senha Nova */
             senha_nova: string;
+        };
+        /** TurnoRastroSchema */
+        TurnoRastroSchema: {
+            /** Chamadas Llm */
+            chamadas_llm: components["schemas"]["ChamadaLLMRastroSchema"][];
+            /**
+             * Conversa Id
+             * Format: uuid
+             */
+            conversa_id: string;
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /**
+             * Custo Usd
+             * @description Soma das chamadas ao LLM com preco.
+             */
+            custo_usd?: string | null;
+            /** Entradas */
+            entradas: string[];
+            /** Erro */
+            erro?: string | null;
+            /** Estado */
+            estado: components["schemas"]["MudancaEstadoSchema"][];
+            /** Eventos */
+            eventos: components["schemas"]["EventoRastroSchema"][];
+            /** Ferramentas */
+            ferramentas: components["schemas"]["FerramentaRastroSchema"][];
+            handoff: components["schemas"]["HandoffRastroSchema"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rodada */
+            rodada: number;
+            /**
+             * Saidas Enviadas
+             * @default 0
+             */
+            saidas_enviadas: number;
+            /** Texto Final */
+            texto_final?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -2887,6 +3249,127 @@ export interface operations {
             };
         };
     };
+    listar_fotos_lojas__loja_id__estoque_fotos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_foto_lojas__loja_id__estoque_fotos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_enviar_foto_lojas__loja_id__estoque_fotos_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FotoSchema"];
+                };
+            };
+            /** @description Arquivo acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tipo de arquivo nao suportado (so JPEG, PNG ou WebP). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Campo invalido ou item com 3 fotos. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remover_foto_lojas__loja_id__estoque_fotos__foto_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                foto_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Foto nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     eventos_lojas__loja_id__eventos_get: {
         parameters: {
             query?: never;
@@ -3286,6 +3769,51 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rastro_do_lead_lojas__loja_id__leads__lead_id__rastro_get: {
+        parameters: {
+            query?: {
+                limite?: number;
+            };
+            header?: never;
+            path: {
+                loja_id: string;
+                lead_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RastroLeadSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

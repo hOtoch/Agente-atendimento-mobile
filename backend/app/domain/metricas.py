@@ -103,6 +103,19 @@ _NOMES_MOTIVO: dict[MotivoHandoff, str] = {
 MOTIVO_ACORDO_FECHADO = "acordo_fechado"
 MOTIVO_FALHA_LLM = "falha_llm"
 MOTIVO_NEGOCIACAO = "negociacao"
+MOTIVO_PEDIDO_DO_CLIENTE = "pedido_do_cliente"
+"""Motivo que o CODIGO usa quando detecta o cliente pedindo para falar com uma pessoa."""
+
+EVENTO_SEM_RESPOSTA = "sem_resposta"
+EVENTO_VIGIA_DISPAROU = "vigia_disparou"
+EVENTOS_DE_ATRITO = (
+    "limite_iteracoes",
+    "resposta_descartada",
+    EVENTO_SEM_RESPOSTA,
+    EVENTO_VIGIA_DISPAROU,
+)
+"""Eventos da conversa que o painel de desempenho conta como erro do agente (fora o `erro_llm` e
+as ferramentas com erro, que tem as proprias contagens)."""
 
 # O motivo de uma chamada da IA e texto livre; reconhecemos so o pedido explicito de falar com
 # uma pessoa (trechos sem acento, em minusculas).
@@ -133,6 +146,8 @@ def classificar_motivo_handoff(motivo: str) -> MotivoHandoff:
         return MotivoHandoff.FALHA_TECNICA
     if texto == MOTIVO_NEGOCIACAO:
         return MotivoHandoff.NEGOCIACAO
+    if texto == MOTIVO_PEDIDO_DO_CLIENTE:
+        return MotivoHandoff.PEDIDO_CLIENTE
     if any(trecho in texto for trecho in _PEDIDO_DO_CLIENTE):
         return MotivoHandoff.PEDIDO_CLIENTE
     return MotivoHandoff.OUTROS

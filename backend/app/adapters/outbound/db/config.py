@@ -162,6 +162,13 @@ class RepositorioConfigLojaSql:
             horarios={str(k): str(v) for k, v in r.horarios.items()},
             whatsapp_contato=r.whatsapp_contato,
             responder_em_audio=r.responder_em_audio,
+            garantia=r.garantia,
+            entrega_motoboy=r.entrega_motoboy,
+            entrega_observacao=r.entrega_observacao,
+            nome_atendente=r.nome_atendente,
+            papel_atendente=r.papel_atendente,
+            comandos_cliente_ativos=r.comandos_cliente_ativos,
+            programa_indicacao=r.programa_indicacao,
         )
 
     async def salvar_perfil(self, loja_id: uuid.UUID, perfil: PerfilLoja) -> None:
@@ -175,6 +182,13 @@ class RepositorioConfigLojaSql:
         r.horarios = dict(perfil.horarios)
         r.whatsapp_contato = perfil.whatsapp_contato
         r.responder_em_audio = perfil.responder_em_audio
+        r.garantia = perfil.garantia
+        r.entrega_motoboy = perfil.entrega_motoboy
+        r.entrega_observacao = perfil.entrega_observacao
+        r.nome_atendente = perfil.nome_atendente
+        r.papel_atendente = perfil.papel_atendente
+        r.comandos_cliente_ativos = perfil.comandos_cliente_ativos
+        r.programa_indicacao = perfil.programa_indicacao
         await self._s.flush()
 
     async def obter_config_preco(self, loja_id: uuid.UUID) -> ConfigPreco | None:

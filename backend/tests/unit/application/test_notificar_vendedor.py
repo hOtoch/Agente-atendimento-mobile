@@ -468,3 +468,59 @@ async def test_lead_inexistente_so_loga() -> None:
     await c.vendedor("Carla", "11900000001")
     await c.caso.handoff_solicitado(c.loja, uuid4(), resumo_completo())
     assert c.gateway.enviados == []
+
+
+# --- retirada ou entrega combinada (#95) ----------------------------------------------------
+
+
+def test_aviso_traz_a_retirada_na_loja_no_lugar_da_data_da_compra() -> None:
+    retirada = {"modo": "loja", "a_combinar": False, "data": "2026-11-21", "hora": "10:00"}
+    texto = _mensagem(resumo_rico(acordo=_acordo(retirada=retirada)))
+    assert "- Retirada na loja: sábado, 21/11, às 10h" in texto
+    assert "- Cliente vai à loja em" not in texto
+    assert "- Endereço informado: Rua das Palmeiras, 123" in texto
+
+
+def test_aviso_traz_a_entrega_por_motoboy_sem_endereco_da_loja() -> None:
+    retirada = {
+        "modo": "motoboy",
+        "a_combinar": False,
+        "data": "2026-11-21",
+        "hora": None,
+        "periodo": "tarde",
+        "endereco": "Rua das Flores, 45",
+    }
+    texto = _mensagem(resumo_rico(acordo=_acordo(retirada=retirada)))
+    assert "- Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45" in texto
+    assert "taxa e o horário" in texto  # o vendedor sabe que falta confirmar
+    assert "Endereço informado" not in texto
+    assert "Cliente vai à loja" not in texto
+
+
+def test_aviso_sem_retirada_continua_como_antes() -> None:
+    assert "- Cliente vai à loja em 25/11/2026" in _mensagem(resumo_rico(acordo=_acordo()))
+
+
+def test_aviso_ao_vendedor_mostra_orcamento_e_uso() -> None:
+    """#109: o vendedor recebe no WhatsApp o perfil de compra que o painel ja mostra."""
+    texto = montar_mensagem_vendedor(
+        lead_id=uuid4(),
+        lead_nome="Paula",
+        lead_telefone="5511999990000",
+        canal=Canal.WHATSAPP,
+        resumo=resumo_completo(orcamento_max=D("2500"), uso="fotos"),
+        url_painel=PAINEL,
+    )
+    assert "Orçamento: até R$ 2.500 · Usa para: fotos" in texto
+
+
+def test_aviso_sem_orcamento_nem_uso_nao_tem_a_linha() -> None:
+    texto = montar_mensagem_vendedor(
+        lead_id=uuid4(),
+        lead_nome="Paula",
+        lead_telefone="5511999990000",
+        canal=Canal.WHATSAPP,
+        resumo=resumo_completo(),
+        url_painel=PAINEL,
+    )
+    assert "Orçamento" not in texto and "Usa para" not in texto

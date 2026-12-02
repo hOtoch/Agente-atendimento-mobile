@@ -16,6 +16,7 @@ from enum import Enum, StrEnum
 from typing import Any, Self
 
 from app.domain.estoque import Condicao
+from app.domain.preferencia import CampoPreferencia, campos_de
 from app.domain.valores import Bandeira, Capacidade, Dinheiro, ModeloAparelho
 
 
@@ -26,13 +27,18 @@ def _atualizar[T](objeto: T, campos: dict[str, Any]) -> T:
 
 @dataclass(frozen=True, slots=True)
 class InteresseInformado:
-    """Aparelho desejado. `cor` e `condicao` (novo/seminovo) sao opcionais, sem pendencia."""
+    """Aparelho desejado. `cor` e `condicao` (novo/seminovo) sao opcionais, sem pendencia.
+
+    `sem_preferencia`: campos que o cliente deixou em aberto ("tanto faz"); o codigo escolhe e a
+    pendencia do campo (capacidade) some.
+    """
 
     modelo: ModeloAparelho | None = None
     capacidade: Capacidade | None = None
     cor: str | None = None
     sku_estoque_confirmado: str | None = None
     condicao: Condicao | None = None
+    sem_preferencia: frozenset[CampoPreferencia] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +118,10 @@ class Ficha:
     usado: UsadoInformado = field(default_factory=UsadoInformado)
     data_prevista_compra: date | None = None
     pagamento: PagamentoInformado = field(default_factory=PagamentoInformado)
+    orcamento_max: Dinheiro | None = None
+    """Teto de gasto que o cliente citou. So informativo: nao entra nas pendencias."""
+    uso: str | None = None
+    """Para que o cliente vai usar o aparelho. So informativo: nao entra nas pendencias."""
 
     @classmethod
     def vazia(cls) -> Self:
@@ -128,13 +138,24 @@ class Ficha:
     def com_pagamento(self, **campos: Any) -> Self:
         return replace(self, pagamento=_atualizar(self.pagamento, campos))
 
-    def com(self, *, tem_troca: Any = ..., data_prevista_compra: Any = ...) -> Self:
+    def com(
+        self,
+        *,
+        tem_troca: Any = ...,
+        data_prevista_compra: Any = ...,
+        orcamento_max: Any = ...,
+        uso: Any = ...,
+    ) -> Self:
         """Atualiza os campos escalares. Use `com_interesse/usado/pagamento` para os blocos."""
         campos: dict[str, Any] = {}
         if tem_troca is not ...:
             campos["tem_troca"] = tem_troca
         if data_prevista_compra is not ...:
             campos["data_prevista_compra"] = data_prevista_compra
+        if orcamento_max is not ...:
+            campos["orcamento_max"] = orcamento_max
+        if uso is not ...:
+            campos["uso"] = uso
         return replace(self, **campos)
 
     # --- serializacao (JSONB) -----------------------------------------------------
@@ -148,6 +169,7 @@ class Ficha:
                 "cor": i.cor,
                 "sku_estoque_confirmado": i.sku_estoque_confirmado,
                 "condicao": None if i.condicao is None else i.condicao.value,
+                "sem_preferencia": sorted(c.value for c in i.sem_preferencia),
             },
             "tem_troca": self.tem_troca,
             "usado": {
@@ -171,6 +193,8 @@ class Ficha:
                 "bandeira": None if p.bandeira is None else p.bandeira.value,
                 "entrada": None if p.entrada is None else str(p.entrada.valor),
             },
+            "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max.valor),
+            "uso": self.uso,
         }
 
     @classmethod
@@ -181,6 +205,7 @@ class Ficha:
         p = dados.get("pagamento") or {}
         defeitos = u.get("outros_defeitos")
         data = dados.get("data_prevista_compra")
+        orcamento = dados.get("orcamento_max")
         return cls(
             interesse=InteresseInformado(
                 modelo=_modelo_de_dict(i.get("modelo")),
@@ -188,6 +213,7 @@ class Ficha:
                 cor=i.get("cor"),
                 sku_estoque_confirmado=i.get("sku_estoque_confirmado"),
                 condicao=None if i.get("condicao") is None else Condicao(i["condicao"]),
+                sem_preferencia=campos_de(i.get("sem_preferencia") or ()),
             ),
             tem_troca=dados.get("tem_troca"),
             usado=UsadoInformado(
@@ -209,6 +235,8 @@ class Ficha:
                 bandeira=None if p.get("bandeira") is None else Bandeira(p["bandeira"]),
                 entrada=None if p.get("entrada") is None else Dinheiro(Decimal(p["entrada"])),
             ),
+            orcamento_max=None if orcamento is None else Dinheiro(Decimal(orcamento)),
+            uso=dados.get("uso"),
         )
 
 
@@ -263,7 +291,7 @@ def pendencias(ficha: Ficha) -> list[Pendencia]:
     faltas: list[Pendencia] = []
     if i.modelo is None:
         faltas.append(_P.APARELHO_MODELO)
-    if i.capacidade is None:
+    if i.capacidade is None and CampoPreferencia.CAPACIDADE not in i.sem_preferencia:
         faltas.append(_P.APARELHO_CAPACIDADE)
     if i.sku_estoque_confirmado is None:
         faltas.append(_P.ESTOQUE_CONFIRMADO)

@@ -117,7 +117,9 @@ async def test_fluxo_com_banco_real_e_fake_llm(db_url: str, session: AsyncSessio
     await caso(conversa)
 
     msg = await anext(publicadas)
-    assert msg["texto"] == "Temos sim! Você vai dar algum aparelho na troca?"
+    # a 1a resposta da conversa ganha a frase de apresentacao (#111)
+    assert msg["texto"].startswith("Aqui é Lucas, especialista em iPhone da ")
+    assert msg["texto"].endswith(" Temos sim! Você vai dar algum aparelho na troca?")
     # as duas entradas viraram UM turno user
     primeiro = llm.chamadas[0].mensagens
     assert [m.papel for m in primeiro] == ["user", "system"]
@@ -194,7 +196,7 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
 ) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
-    await _entrada(session, LOJA_DEMO_ID, conversa, "quero falar com uma pessoa")
+    await _entrada(session, LOJA_DEMO_ID, conversa, "tenho uma duvida sobre o pagamento")
     llm = FakeLLM(
         [
             RespostaRoteirizada(

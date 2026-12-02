@@ -42,6 +42,11 @@ pytestmark = pytest.mark.integration
 AGORA = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)
 
 
+def _distinto(erp_id: int, **campos: Any) -> dict[str, Any]:
+    """Item de capacidade propria: o catalogo soma itens iguais (modelo, capacidade, cor...)."""
+    return item(erp_id, capacidade=f"{erp_id}gb", **campos)
+
+
 def _fonte(mcp: McpFalso) -> FonteEstoqueMercadoPhone:
     return FonteEstoqueMercadoPhone(
         ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
@@ -112,13 +117,13 @@ async def test_sincroniza_grava_o_estoque_com_o_id_do_erp_e_o_agente_encontra_o_
 
 async def test_falha_na_pagina_n_nao_apaga_nem_altera_o_estoque(session: AsyncSession) -> None:
     loja_id = await _loja_com_conexao(session)
-    bom = McpFalso({4: [item(i) for i in range(1, 651)]})
+    bom = McpFalso({4: [_distinto(i) for i in range(1, 651)]})
     await _caso(session, bom).sincronizar(await _conexao(session, loja_id))
     antes = await RepositorioEstoqueLocalSql(session).listar(loja_id)
     assert len(antes) == 650
 
     quebrado = McpFalso(
-        {4: [item(i, preco=1.5) for i in range(1, 701)]},
+        {4: [_distinto(i, preco=1.5) for i in range(1, 701)]},
         falha_na_pagina={3: httpx.Response(503)},
     )
     resultado = await _caso(session, quebrado, AGORA + timedelta(minutes=15)).sincronizar(
@@ -137,7 +142,7 @@ async def test_falha_na_pagina_n_nao_apaga_nem_altera_o_estoque(session: AsyncSe
 
 async def test_rodar_duas_vezes_da_o_mesmo_estoque(session: AsyncSession) -> None:
     loja_id = await _loja_com_conexao(session)
-    mcp = McpFalso({4: [item(i) for i in range(1, 21)]})
+    mcp = McpFalso({4: [_distinto(i) for i in range(1, 21)]})
     await _caso(session, mcp).sincronizar(await _conexao(session, loja_id))
     primeiro = await RepositorioEstoqueLocalSql(session).listar(loja_id)
     await _caso(session, mcp).sincronizar(await _conexao(session, loja_id))
@@ -153,7 +158,9 @@ async def test_item_removido_do_erp_sai_do_estoque_local(session: AsyncSession) 
     await _caso(session, McpFalso({4: [item(1), item(2)]})).sincronizar(
         await _conexao(session, loja_id)
     )
-    await _caso(session, McpFalso({4: [item(2)]})).sincronizar(await _conexao(session, loja_id))
+    await _caso(session, McpFalso({4: [_distinto(2)]})).sincronizar(
+        await _conexao(session, loja_id)
+    )
     assert await _skus(session, loja_id) == ["TESTE-00002"]
 
 
@@ -173,7 +180,11 @@ async def test_cron_duas_lojas_na_mesma_unidade_leem_uma_vez_e_filtram(
     loja_a = await _loja_com_conexao(session, filtro_loja="Loja A")
     loja_b = await _loja_com_conexao(session, filtro_loja="Loja B")
     inativa = await _loja_com_conexao(session, ativo=False)
-    itens = [item(1, obs="Loja A"), item(2, obs="Loja A | vitrine"), item(3, obs="Loja B")]
+    itens = [
+        _distinto(1, obs="Loja A"),
+        _distinto(2, obs="Loja A | vitrine"),
+        _distinto(3, obs="Loja B"),
+    ]
     mcp = McpFalso({4: itens})
 
     resultados = await _caso(session, mcp).sincronizar_vencidas()
@@ -201,7 +212,7 @@ async def test_hook_do_cron_abre_sessao_propria_e_devolve_quantas_lojas_sincroni
 ) -> None:
     async with factory() as s:
         loja_id = await _loja_com_conexao(s)
-    mcp = McpFalso({4: [item(1), item(2)]})
+    mcp = McpFalso({4: [_distinto(1), _distinto(2)]})
 
     sincronizar = criar_sincronizador_erp(factory, fonte=_fonte(mcp), agora=lambda: AGORA)
     assert await sincronizar() == 1

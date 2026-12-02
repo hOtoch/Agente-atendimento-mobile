@@ -10,10 +10,11 @@ from __future__ import annotations
 import re
 import unicodedata
 
-_MAX_PALAVRAS = 12
+_MAX_PALAVRAS = 20
 _EMOJIS = ("👍", "✅", "👌", "🤝", "🙌", "🤙", "💪")
 _AFIRMATIVOS = re.compile(
-    r"\b(sim|isso|pode|pode fechar|fechado|fechou|confirmo|confirmado|certo|correto|beleza|bora|"
+    r"\b(sim|isso|pode|pode fechar|fechado|fechou|confirmo|confirmado|confirma|confirmar|certo|"
+    r"correto|beleza|bora|"
     r"ok|okay|okey|perfeito|show|combinado|aceito|vamos|topo|positivo|tudo certo|ta bom|"
     r"esta bom|esta certo|isso mesmo)\b"
 )

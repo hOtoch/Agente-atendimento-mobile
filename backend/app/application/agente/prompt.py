@@ -123,6 +123,20 @@ def _rotulo_marca(marca: str) -> str:
     return "iPhone (Apple)" if marca == "Apple" else marca
 
 
+def _linha_atendente(perfil: PerfilLoja) -> str:
+    """A persona: como o agente se apresenta (nome e papel); sem nome, da equipe da loja."""
+    loja = perfil.nome_exibicao
+    papel = (perfil.papel_atendente or "").strip()
+    if not papel:
+        papel = f"da equipe da {loja}"
+    elif loja.lower() not in papel.lower():
+        papel = f"{papel} da {loja}"
+    nome = (perfil.nome_atendente or "").strip()
+    if nome:
+        return f"Atendente (como você se apresenta): {nome}, {papel}"
+    return f"Atendente (como você se apresenta): {papel} (sem nome próprio: não invente um)"
+
+
 def _bloco_loja(
     perfil: PerfilLoja,
     config: ConfigPreco | None,
@@ -134,11 +148,14 @@ def _bloco_loja(
         "# Dados da loja",
         "",
         f"Nome: {perfil.nome_exibicao}",
+        _linha_atendente(perfil),
         f"Tom de voz: {perfil.tom_de_voz}",
         f"Endereço: {perfil.endereco}",
         f"Horários: {horarios or 'não informados'}",
         f"WhatsApp da loja: {perfil.whatsapp_contato}",
     ]
+    if perfil.garantia:
+        linhas.append(f"Garantia da loja: {perfil.garantia}")
     if marcas:
         linhas.append(f"Marcas no estoque: {', '.join(_rotulo_marca(m) for m in marcas)}")
     if formas is None and config is not None:
@@ -180,6 +197,7 @@ def mensagem_estado(
     confirmacao_mostrada: bool = False,
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
+    notas: Sequence[str] = (),
 ) -> str:
     """Mensagem de sistema do turno: data, ficha, pendencias, proxima pergunta e lembretes.
 
@@ -187,6 +205,7 @@ def mensagem_estado(
     `acordo_fechado`: `fechar_acordo` ja gravou o acordo (falta so agradecer e chamar o vendedor).
     `confirmacao_mostrada`: a ficha esta com o cliente; `pedido_confirmado`: ele aceitou.
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
+    `notas`: linhas extras que os ganchos do turno juntam (so nesta mensagem; o prefixo nao muda).
     """
     faltas = pendencias(ficha)
     linhas = [
@@ -238,6 +257,9 @@ def mensagem_estado(
         )
     elif _pede_estoque(ficha, estoque_consultado):
         linhas.append("Ainda não consultou o estoque: chame consultar_estoque antes de oferecer.")
+    if notas:
+        linhas.append("Notas deste turno:")
+        linhas.extend(f"- {nota}" for nota in notas)
     linhas.extend(
         [
             "Lembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.",
@@ -260,8 +282,10 @@ def _lembrete_acordo(
         )
     if pedido_confirmado:
         return (
-            "O cliente já confirmou o pedido (confirmar_pedido): chame fechar_acordo, depois "
-            "chamar_vendedor com motivo 'acordo_fechado'."
+            "O cliente já confirmou o pedido (confirmar_pedido): combine como ele recebe o "
+            "aparelho (retirada na loja ou, se a loja entrega, motoboy; dia e horário), uma "
+            "pergunta por mensagem, e registre com agendar_retirada. Só então chame "
+            "fechar_acordo, depois chamar_vendedor com motivo 'acordo_fechado'."
         )
     if confirmacao_mostrada:
         return (

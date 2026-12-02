@@ -19,6 +19,14 @@ from .apoio_processar import (
 )
 
 SEM_TROCA = {"tem_troca": False}
+RETIRADA = {
+    "modo": "loja",
+    "data": "2026-11-21",
+    "hora": "10:00",
+    "periodo": None,
+    "endereco_entrega": None,
+    "sem_data": False,
+}
 COMPRA_SEM_PARCELAS = {**COMPRA_HOJE_12X, "parcelas": None}
 
 
@@ -101,6 +109,7 @@ async def test_sim_na_rodada_seguinte_confirma_fecha_e_passa_ao_vendedor() -> No
         [
             _chamadas(
                 ("c1", "confirmar_pedido", None),
+                ("c1b", "agendar_retirada", RETIRADA),
                 ("c2", "fechar_acordo", None),
                 ("c3", "chamar_vendedor", {"motivo": "acordo_fechado"}),
             ),

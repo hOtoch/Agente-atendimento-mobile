@@ -5,20 +5,25 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.inbound.http import schemas_painel as s
+from app.adapters.inbound.http import schemas_rastro as sr
 from app.adapters.inbound.http.sse import SSE_HEADERS, eventos_sse
 from app.adapters.outbound.barramento.painel import topico_painel
+from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.application.canal import BarramentoMensagens
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
 from app.application.painel.casos_de_uso import CasosPainel
+from app.application.painel.rastro import LIMITE_PADRAO, ConsultarRastro
 from app.infra.dependencias import (
     get_barramento,
     get_casos_painel,
     get_lojas,
+    get_session,
     loja_autorizada,
 )
 
@@ -28,6 +33,13 @@ router = APIRouter(
 
 Casos = Annotated[CasosPainel, Depends(get_casos_painel)]
 Lojas = Annotated[RepositorioLojas, Depends(get_lojas)]
+
+
+def get_consultar_rastro(session: Annotated[AsyncSession, Depends(get_session)]) -> ConsultarRastro:
+    return ConsultarRastro(LeitorRastroSql(session))
+
+
+CasosRastro = Annotated[ConsultarRastro, Depends(get_consultar_rastro)]
 
 
 async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
@@ -119,6 +131,27 @@ async def enviar_mensagem(
     loja_id: UUID, lead_id: UUID, corpo: s.MensagemVendedorIn, casos: Casos
 ) -> s.EnvioMensagemSchema:
     return s.EnvioMensagemSchema.de(await casos.enviar_mensagem(loja_id, lead_id, corpo.texto))
+
+
+@router.get(
+    "/leads/{lead_id}/rastro",
+    response_model=sr.RastroLeadSchema,
+    summary="Rastro dos turnos do agente neste lead",
+    description=(
+        "Cada turno com entradas (sem numero de cartao), mudancas no estado, ferramentas, "
+        "chamadas ao LLM, texto final, eventos e custo estimado. Do mais antigo ao mais recente; "
+        "`limite` pega os mais recentes. O rastro vence apos `RASTRO_DIAS` dias."
+    ),
+    responses={404: {"model": s.ErrosSchema}},
+)
+async def rastro_do_lead(
+    loja_id: UUID,
+    lead_id: UUID,
+    casos: CasosRastro,
+    limite: Annotated[int, Query(ge=1, le=200)] = LIMITE_PADRAO,
+) -> sr.RastroLeadSchema:
+    turnos = await casos.listar(loja_id, lead_id, limite)
+    return sr.RastroLeadSchema(turnos=[sr.TurnoRastroSchema.de(t) for t in turnos])
 
 
 @router.get(

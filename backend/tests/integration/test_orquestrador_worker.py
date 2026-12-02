@@ -133,7 +133,9 @@ async def test_post_no_webchat_vira_resposta_no_topico(
         recebida.cancel()
         await ouvinte.aclose()  # type: ignore[attr-defined]
 
-    assert msg["texto"] == "Temos o iPhone 16 128GB! Vai dar algum aparelho na troca?"
+    # a 1a resposta da conversa ganha a frase de apresentacao (#111)
+    assert msg["texto"].startswith("Aqui é Lucas, especialista em iPhone da ")
+    assert msg["texto"].endswith(" Temos o iPhone 16 128GB! Vai dar algum aparelho na troca?")
     assert len(llm.chamadas) == 2  # as duas mensagens viraram UM atendimento
     async with factory() as s:
         etapa = (await s.execute(select(Lead.etapa))).scalar_one()

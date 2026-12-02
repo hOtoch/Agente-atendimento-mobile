@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.estoque import EstoquePort
+from app.application.fotos import RepositorioFotos
 
 
 def _agora() -> datetime:
@@ -33,6 +34,10 @@ class ContextoFerramentas:
     rodada: str | None = None
     """Id da rodada (uma execucao de `ProcessarConversa`). A ficha de confirmacao guarda a rodada em
     que foi mostrada: o aceite so vale numa rodada POSTERIOR, depois de o cliente ver a ficha."""
+    enviar_imagem: Callable[[str], Awaitable[None]] | None = None
+    """Envia uma imagem (URL da midia) ao cliente pelo canal (None fora de uma conversa)."""
+    fotos: RepositorioFotos | None = None
+    """Fotos do estoque (porta da #127). None enquanto nao houver repositorio ligado."""
 
 
 class ErroFerramenta(Exception):
@@ -41,3 +46,12 @@ class ErroFerramenta(Exception):
     def __init__(self, mensagem: str, **extras: Any) -> None:
         super().__init__(mensagem)
         self.extras = extras
+
+
+class RecusaDeNegocio(ErroFerramenta):
+    """O codigo recusou de proposito por uma regra de negocio (o cliente nao aceitou a ficha, o
+    horario ja passou, o cliente nao disse aquilo): o LLM tentou cedo demais e recebe o caminho
+    certo. Vai com `recusa: true` no resultado, para o eval separar trava de defeito."""
+
+    def __init__(self, mensagem: str, **extras: Any) -> None:
+        super().__init__(mensagem, recusa=True, **extras)

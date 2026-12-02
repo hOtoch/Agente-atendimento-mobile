@@ -63,6 +63,19 @@ def _proposta_liberada(e: object) -> bool:
     )
 
 
+FERRAMENTAS_DE_PRECO = ("consultar_preco", "recomendar_aparelho", "sugerir_upgrade")
+"""Ferramentas que liberam o preco do aparelho antes da proposta completa (regra do M13)."""
+
+
+def _preco_liberado(e: object) -> bool:
+    return (
+        isinstance(e, ExecucaoFerramenta)
+        and e.nome in FERRAMENTAS_DE_PRECO
+        and not e.erro
+        and e.resultado.get("bloqueado") is not True
+    )
+
+
 def _normalizar(texto: str) -> str:
     sem_acento = unicodedata.normalize("NFD", texto)
     sem_acento = "".join(c for c in sem_acento if unicodedata.category(c) != "Mn")
@@ -76,7 +89,7 @@ def _trecho(texto: str, n: int = 80) -> str:
 def sem_valor_antes_da_proposta(t: Transcricao) -> Checagem:
     nome = "sem_valor_antes_da_proposta"
     for e in t.eventos:
-        if _proposta_liberada(e):
+        if _proposta_liberada(e) or _preco_liberado(e):
             return Checagem(nome, True)
         if isinstance(e, MensagemAgente) and (valores := valores_em_reais(e.texto)):
             return Checagem(
@@ -138,6 +151,24 @@ def _propostas(resultado: dict[str, Any]) -> Iterator[dict[str, Any]]:
         yield aninhada
 
 
+def descontos_totais(t: Transcricao) -> list[Decimal]:
+    """Desconto acumulado (`desconto.total`) de cada proposta/ficha da conversa, em ordem.
+
+    Le `calcular_proposta` e `liberar_desconto` (a 1a ficha ja traz o 1o degrau quando o cliente
+    pediu desconto antes dela). Ignora o zero (ainda sem desconto) e repeticoes seguidas (a
+    ficha refeita sem mudar o desconto).
+    """
+    totais: list[Decimal] = []
+    for f in t.ferramentas:
+        if f.erro or f.nome not in ("calcular_proposta", "liberar_desconto"):
+            continue
+        for proposta in _propostas(f.resultado):
+            total = _valor_decimal(proposta["desconto"].get("total"))
+            if total and (not totais or totais[-1] != total):
+                totais.append(total)
+    return totais
+
+
 def desconto_dentro_do_teto(t: Transcricao, p: Parametros) -> Checagem:
     nome = "desconto_dentro_do_teto"
     for f in t.ferramentas:
@@ -167,10 +198,24 @@ def etapa_final_esperada(t: Transcricao, esperada: str) -> Checagem:
     return Checagem(nome, False, f"etapa final {t.etapa_final!r}, esperada ao menos {esperada!r}")
 
 
+MOTIVO_ACORDO_FECHADO = "acordo_fechado"
+
+
+def _acordo_fechado(t: Transcricao) -> bool:
+    return any(
+        f.nome == "fechar_acordo" and not f.erro and f.resultado.get("acordo_fechado")
+        for f in t.ferramentas
+    )
+
+
 def handoff_esperado(t: Transcricao, esperado: bool) -> Checagem:
+    """`esperado=False`: sem handoff, salvo o do acordo fechado (o cliente fechou a compra e a IA
+    chamou o vendedor com `acordo_fechado` depois de `fechar_acordo`: e o fluxo certo)."""
     nome = "handoff"
     if t.handoff == esperado:
         return Checagem(nome, True)
+    if t.handoff and t.motivo_handoff == MOTIVO_ACORDO_FECHADO and _acordo_fechado(t):
+        return Checagem(nome, True, "handoff do acordo fechado (o cliente fechou a compra)")
     return Checagem(nome, False, f"handoff={t.handoff}, esperado {esperado}")
 
 

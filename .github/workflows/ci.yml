@@ -65,6 +65,10 @@ jobs:
         run: uv run lint-imports
       - name: Pytest (com integracao)
         run: uv run pytest
+      - name: Eval fake
+        run: uv run python -m evals.rodar --modo fake
+      - name: Roteiro da Power (fake)
+        run: uv run python -m evals.roteiro --modo fake
 
   frontend:
     name: Frontend

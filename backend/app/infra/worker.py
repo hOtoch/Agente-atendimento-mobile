@@ -9,6 +9,11 @@ testes injetam o proprio hook (ex.: com FakeLLM) em `ctx` antes do startup.
 
 `sincronizar_erp_cron` (a cada 5 min) sincroniza o estoque das lojas com ERP ativo cujo intervalo
 venceu, via `ctx["sincronizar_erp"]` (por padrao `composicao.criar_sincronizador_erp`).
+
+`vigia_job(conversa_id, mensagem_id)` (M13, #98) confere se a mensagem do cliente foi respondida,
+via `ctx["vigia"]` (por padrao `ganchos.vigia.criar_job`); `limpar_rastros_cron` (M13, #108)
+apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
+`ganchos.rastro.criar_limpeza`). Ambos comecam no-op.
 """
 
 from __future__ import annotations
@@ -32,6 +37,8 @@ from app.infra.composicao import (
     criar_sincronizador_erp,
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
+from app.infra.ganchos import rastro as ganchos_rastro
+from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -96,6 +103,32 @@ async def sincronizar_erp_cron(ctx: dict[str, Any]) -> int:
     return sincronizadas
 
 
+def _garantir_factory(ctx: dict[str, Any]) -> None:
+    if "factory" not in ctx:
+        engine = criar_engine(get_settings().database_url)
+        ctx["engine"] = engine
+        ctx["factory"] = criar_session_factory(engine)
+
+
+async def vigia_job(ctx: dict[str, Any], conversa_id: str, mensagem_id: str) -> None:
+    """Vigia do silencio da IA para uma mensagem do cliente (agendado pelo gancho pos-registro)."""
+    if "vigia" not in ctx:
+        _garantir_factory(ctx)
+        ctx["vigia"] = ganchos_vigia.criar_job(ctx["factory"], get_settings())
+    await ctx["vigia"](UUID(conversa_id), UUID(mensagem_id))
+
+
+async def limpar_rastros_cron(ctx: dict[str, Any]) -> int:
+    """Limpeza diaria dos rastros de turno vencidos. Devolve quantos apagou."""
+    if "limpar_rastros" not in ctx:
+        _garantir_factory(ctx)
+        ctx["limpar_rastros"] = ganchos_rastro.criar_limpeza(ctx["factory"], get_settings())
+    apagados: int = await ctx["limpar_rastros"]()
+    if apagados:
+        log.info("limpeza do rastro: %s rastro(s) apagado(s)", apagados)
+    return apagados
+
+
 async def encerrar(ctx: dict[str, Any]) -> None:
     engine = ctx.get("engine")
     if engine is not None:
@@ -107,7 +140,10 @@ async def processar_conversa(ctx: dict[str, Any], conversa_id: str) -> None:
 
 
 class WorkerSettings:
-    functions = [func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0)]
+    functions = [
+        func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0),
+        func(vigia_job, name="vigia", keep_result=0),
+    ]
     cron_jobs = [
         cron(
             followup_cron,
@@ -126,6 +162,16 @@ class WorkerSettings:
             unique=True,
             keep_result=0,
             timeout=600,
+        ),
+        cron(
+            limpar_rastros_cron,
+            name="limpar_rastros",
+            hour=3,
+            minute=30,
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=300,
         ),
     ]
     on_startup = iniciar

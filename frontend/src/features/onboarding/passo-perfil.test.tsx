@@ -58,3 +58,69 @@ describe("PassoPerfil: resposta em áudio", () => {
     expect(await screen.findByRole("checkbox", { name: /responder em áudio/i })).toBeChecked()
   })
 })
+
+describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
+  it("mostra os campos como vieram da API", async () => {
+    preparar({
+      ...PERFIL,
+      garantia: "90 dias no seminovo",
+      entrega_motoboy: true,
+      entrega_observacao: "só na cidade",
+      nome_atendente: "Lucas",
+      papel_atendente: "especialista em iPhone",
+    })
+    expect(await screen.findByLabelText("Garantia")).toHaveValue("90 dias no seminovo")
+    expect(screen.getByRole("checkbox", { name: /entrega por motoboy/i })).toBeChecked()
+    expect(screen.getByLabelText("Observação da entrega")).toHaveValue("só na cidade")
+    expect(screen.getByLabelText("Nome do atendente")).toHaveValue("Lucas")
+    expect(screen.getByLabelText("Papel do atendente")).toHaveValue("especialista em iPhone")
+  })
+
+  it("salva os campos novos pelo PUT", async () => {
+    const { enviados } = preparar({ ...PERFIL, comandos_cliente_ativos: false, programa_indicacao: "10%" })
+    await userEvent.type(await screen.findByLabelText("Garantia"), "1 ano no novo")
+    await userEvent.click(screen.getByRole("checkbox", { name: /entrega por motoboy/i }))
+    await userEvent.type(screen.getByLabelText("Observação da entrega"), "taxa a combinar")
+    await userEvent.type(screen.getByLabelText("Nome do atendente"), "Lucas")
+    await userEvent.type(screen.getByLabelText("Papel do atendente"), "especialista em iPhone")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({
+      garantia: "1 ano no novo",
+      entrega_motoboy: true,
+      entrega_observacao: "taxa a combinar",
+      nome_atendente: "Lucas",
+      papel_atendente: "especialista em iPhone",
+      // campos de outras telas voltam intactos
+      comandos_cliente_ativos: false,
+      programa_indicacao: "10%",
+    })
+  })
+
+  it("campo em branco vai como null", async () => {
+    const { enviados } = preparar({ ...PERFIL, garantia: "90 dias", nome_atendente: "Lucas" })
+    await userEvent.clear(await screen.findByLabelText("Garantia"))
+    await userEvent.clear(screen.getByLabelText("Nome do atendente"))
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ garantia: null, nome_atendente: null, papel_atendente: null })
+  })
+
+  it("sem entrega por motoboy começa desligado e sem observação preenchida", async () => {
+    preparar(PERFIL)
+    expect(await screen.findByRole("checkbox", { name: /entrega por motoboy/i })).not.toBeChecked()
+    expect(screen.getByLabelText("Observação da entrega")).toHaveValue("")
+  })
+
+  it("mostra o erro de validação do campo", async () => {
+    const fetchFalso = vi.fn(async (req: Request) => {
+      if (req.method === "PUT") {
+        return json({ erros: [{ caminho: "garantia", mensagem: "Máximo de 500 caracteres." }] }, 422)
+      }
+      return json(PERFIL)
+    })
+    render(<PassoPerfil cliente={criarCliente("http://api.local", fetchFalso)} lojaId={LOJA} aoSalvar={vi.fn()} />)
+    await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
+    expect(await screen.findByText("Máximo de 500 caracteres.")).toBeInTheDocument()
+  })
+})

@@ -10,6 +10,7 @@ import pytest
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import (
+    MAX_ITERACOES_PADRAO,
     MENSAGEM_ESPERA,
     MENSAGEM_LIMITE,
 )
@@ -44,7 +45,7 @@ def _roteiro_completo() -> list[Any]:
                 chamada("t2", "consultar_estoque", INTERESSE_16),
             ]
         ),
-        texto("Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"),
+        texto("Ótima escolha! Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"),
         # turno 2
         RespostaRoteirizada(chamadas=[chamada("t3", "registrar_usado", USADO_EXEMPLO)]),
         texto("Anotado! Quando pretende comprar e como vai pagar?"),
@@ -67,7 +68,10 @@ async def test_fluxo_completo_etapas_canal_e_transcricao_por_acrescimo() -> None
 
     await c.turno("oi, quero um iphone 16 128")
     assert c.etapa() is Etapa.INTERESSE_IDENTIFICADO
-    assert c.canal.textos == ["Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"]
+    # o texto ja aprova a escolha: nenhum gancho mexe e o `bruto` (thinking) fica intacto
+    assert c.canal.textos == [
+        "Ótima escolha! Temos o iPhone 16 128GB. Você tem aparelho para dar na troca?"
+    ]
     assert c.canal.enviadas[0].destinatario == "sessao-1"
     assert c.canal.enviadas[0].loja_id == c.loja_id
 
@@ -196,6 +200,30 @@ async def test_resposta_sem_falar_de_troca_nao_marca_a_pergunta() -> None:
     assert not (await c.atendimento.obter(c.loja_id, c.lead_id)).troca_perguntada
 
 
+async def test_troca_presumida_e_recusada_e_a_resposta_marca_o_que_foi_perguntado() -> None:
+    """Teste manual (2026-12-01): "quero o cinza" e a IA gravou troca e pediu o modelo do usado."""
+    troca = {"tem_troca": True, "modelo": "iPhone 12"}
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "registrar_usado", troca)]),
+            texto("Ótima escolha! Você vai dar algum aparelho usado na troca?"),
+            RespostaRoteirizada(chamadas=[chamada("t2", "registrar_usado", troca)]),
+            texto("Anotado! Para quando você pensa em comprar?"),
+        ]
+    )
+    await c.turno("quero o cinza")
+    resultado = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
+    assert "não presuma" in resultado["erro"]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ficha.tem_troca is None
+    assert estado.assuntos_perguntados == ("troca",)
+
+    await c.turno("sim, um iphone 12")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ficha.tem_troca is True
+    assert estado.assuntos_perguntados == ("data",)  # vale so a ultima resposta
+
+
 async def test_dono_vendedor_ia_nao_responde_e_marca_como_consumidas() -> None:
     c = await criar_cenario([texto("nao deveria")], dono="vendedor")
     await c.turno("oi")
@@ -244,6 +272,16 @@ async def test_limite_de_iteracoes_responde_com_seguranca() -> None:
     # a resposta segura tambem entra na transcricao, para o modelo saber o que o cliente viu
     final = await c.transcricao.listar(c.conversa_id)
     assert final[-1].papel == "assistant"
+
+
+async def test_oito_voltas_de_ferramenta_ainda_terminam_com_o_texto_do_modelo() -> None:
+    assert MAX_ITERACOES_PADRAO == 10
+    laco = [RespostaRoteirizada(chamadas=[chamada(f"t{i}", "calcular_proposta")]) for i in range(8)]
+    c = await criar_cenario([*laco, texto("Fechado! Qual iPhone você procura?")])
+    await c.turno("compara o 15 com o 16")
+    assert len(c.llm.chamadas) == 9
+    assert MENSAGEM_LIMITE not in c.canal.textos
+    assert "limite_iteracoes" not in c.tipos_de_evento()
 
 
 async def test_duas_mensagens_antes_do_processamento_viram_um_turno() -> None:
@@ -392,8 +430,26 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
             RespostaRoteirizada(chamadas=[chamada("t4", "registrar_compra", COMPRA_HOJE_12X)]),
             RespostaRoteirizada(chamadas=[chamada("t5", "calcular_proposta")]),
             texto("Aqui está a proposta. Pré-avaliação, valor final confirmado na loja."),
-            # turno 2: o cliente aceita a ficha
+            # turno 2: o cliente aceita a ficha e a IA pergunta o dia e o horario da retirada
             RespostaRoteirizada(chamadas=[chamada("t6", "confirmar_pedido")]),
+            texto("Perfeito! Qual dia e horário fica bom para você retirar na loja?"),
+            # turno 3: o cliente escolhe; a IA agenda e fecha
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t6a",
+                        "agendar_retirada",
+                        {
+                            "modo": "loja",
+                            "data": "2026-11-21",
+                            "hora": "10:00",
+                            "periodo": None,
+                            "endereco_entrega": None,
+                            "sem_data": False,
+                        },
+                    )
+                ]
+            ),
             RespostaRoteirizada(chamadas=[chamada("t6b", "fechar_acordo")]),
             RespostaRoteirizada(
                 chamadas=[chamada("t7", "chamar_vendedor", {"motivo": "acordo_fechado"})]
@@ -409,13 +465,19 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
     assert not (await c.atendimento.obter(c.loja_id, c.lead_id)).handoff_solicitado
 
     await c.turno("fechado, pode ser assim!")
+    assert "retirar na loja" in c.canal.textos[1]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.pedido_confirmado and estado.acordo is None and not estado.handoff_solicitado
 
-    assert len(c.canal.textos) == 2
-    resposta = c.canal.textos[1]
+    await c.turno("sábado às 10h")
+
+    assert len(c.canal.textos) == 3
+    resposta = c.canal.textos[2]
     # o codigo manda a mensagem de fechamento pronta, nao o texto do modelo
     assert not resposta.startswith("Fechado! Te esperamos")
     assert "\n\n📍 Rua das Palmeiras, 123" in resposta
     assert "🕘 Segunda a sexta, das 9h às 18h" in resposta
+    assert "📅 Retirada: sábado, 21/11, às 10h" in resposta
     assert "preferência" in resposta
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.acordo is not None and estado.handoff_solicitado
@@ -424,8 +486,11 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
 
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
     assert resumo is not None
-    assert resumo.motivo.startswith("Acordo fechado pela IA: cliente vai à loja em 20/11/2026")
+    assert resumo.motivo.startswith(
+        "Acordo fechado pela IA: cliente vai retirar na loja (sábado, 21/11, às 10h)"
+    )
     assert resumo.acordo is not None
+    assert resumo.acordo.descricao_retirada == "Retirada na loja: sábado, 21/11, às 10h"
     assert resumo.acordo.forma == "Cartão de crédito em 12x Mastercard"
     assert resumo.acordo.endereco.startswith("Rua das Palmeiras, 123")  # type: ignore[union-attr]
     assert resumo.valor_proposta is not None  # exportacao ao ERP segue usando a ultima proposta
@@ -451,7 +516,9 @@ async def test_estado_do_turno_lembra_de_fechar_o_acordo_depois_da_proposta() ->
             texto("ok"),
         ]
     )
-    await c.turno("quero tudo")
+    await c.turno(
+        "quero o 16 de 128, tenho um 16 pra dar na troca, compro hoje em 12x no mastercard"
+    )
     await c.turno("pode ser")
     ultima = c.llm.chamadas[-1].mensagens
     estados = [

@@ -8,21 +8,44 @@
   aqui no PowerShell (o Git Bash converteria /api num caminho do Windows). Na VPS, cada deploy vira um
   release novo; se a API ou o painel nao subirem, o deploy anterior volta sozinho.
 
+  Antes de publicar, roda o roteiro de regressao da Power com a LLM REAL (backend, `python -m
+  evals.roteiro --modo real`), com teto de custo por rodada (-TetoUS, padrao US$ 0,50): se a estimativa
+  passar do teto, o roteiro nem comeca. Enquanto o M13 nao termina, o resultado so AVISA; a ultima issue
+  liga o bloqueio (-RegressaoBloqueia). -SemRegressao pula o roteiro (emergencia) e fica registrado no
+  log do deploy (infra\prod\deploy.log, fora do git). Decisao do dono (2026-11-30): a execucao no deploy
+  com esse teto ja esta autorizada, por isso o script passa --confirmo-custo.
+
+.PARAMETER TetoUS
+  Teto de custo do roteiro real, em dolares (padrao 0.50).
+
+.PARAMETER SemRegressao
+  Pula o roteiro de regressao (emergencia). Registrado no log do deploy.
+
+.PARAMETER RegressaoBloqueia
+  Se o roteiro reprovar (ou a estimativa passar do teto), aborta o deploy. Desligado por padrao.
+
+.PARAMETER ModoSeco
+  Mostra o plano da regressao e sai, sem SSH, git, build nem custo.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1
   powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -Ref main -SemConfirmar
+  powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -ModoSeco -TetoUS 0.30
 #>
 param(
   [string]$Ref = 'origin/main',
   [string]$Servidor = 'root@189.24.10.237',
   [string]$Chave = (Join-Path $env:USERPROFILE '.ssh\id_ed25519_vps'),
   [string]$Dominio = '189-24-10-237.sslip.io',
-  [switch]$SemConfirmar
+  [switch]$SemConfirmar,
+  [decimal]$TetoUS = 0.50,
+  [switch]$SemRegressao,
+  [switch]$RegressaoBloqueia,
+  [switch]$ModoSeco
 )
 
 $ErrorActionPreference = 'Stop'
 $Raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 $SshOpts = @('-i', $Chave, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20')
 
 function Write-Passo([string]$Texto) { Write-Host "`n== $Texto" -ForegroundColor Cyan }
@@ -42,6 +65,45 @@ function Get-Saida {
   $saida = & $Exe @Argumentos
   if ($LASTEXITCODE -ne 0) { throw "falhou ($LASTEXITCODE): $Exe $($Argumentos -join ' ')" }
   return $saida
+}
+
+# Log do deploy (infra\prod\deploy.log, ignorado pelo git): o que foi pulado ou avisado fica registrado.
+$LogDeploy = Join-Path $PSScriptRoot 'deploy.log'
+function Write-LogDeploy([string]$Texto) {
+  Write-Host $Texto
+  $linha = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Texto
+  Add-Content -Path $LogDeploy -Value $linha -Encoding ascii
+}
+
+function ConvertTo-TetoTexto([decimal]$Valor) {
+  return $Valor.ToString([Globalization.CultureInfo]::InvariantCulture)
+}
+
+# Argumentos do roteiro real (uv run ... python -m evals.roteiro). O teto vai junto: a estimativa
+# acima dele para antes de gastar (codigo 4). A autorizacao de custo vem da decisao do dono.
+function Get-ArgumentosRegressao([string]$EnvFile, [string]$Saida) {
+  $a = @('run')
+  if ($EnvFile -and (Test-Path $EnvFile)) { $a += @('--env-file', $EnvFile) }
+  $a += @('python', '-m', 'evals.roteiro', '--modo', 'real', '--teto-us', (ConvertTo-TetoTexto $TetoUS), '--confirmo-custo')
+  if ($Saida) { $a += @('--saida', $Saida) }
+  return $a
+}
+
+if ($ModoSeco) {
+  Write-Passo 'modo seco: plano da regressao (nada e executado)'
+  Write-Host "Ref: $Ref"
+  Write-Host ("TetoUS: " + (ConvertTo-TetoTexto $TetoUS))
+  Write-Host ("SemRegressao: " + $(if ($SemRegressao) { 'sim' } else { 'nao' }))
+  Write-Host ("RegressaoBloqueia: " + $(if ($RegressaoBloqueia) { 'ligado' } else { 'desligado' }))
+  if ($SemRegressao) {
+    Write-Host 'Regressao PULADA (-SemRegressao): o log do deploy registraria o pulo.'
+  } else {
+    Write-Host ('uv ' + ((Get-ArgumentosRegressao (Join-Path $Raiz '.env') $null) -join ' '))
+    Write-Host 'Codigos do roteiro: 0 ok, 1 reprovou, 2 uso/sem chave, 3 falta confirmar, 4 acima do teto.'
+    if ($RegressaoBloqueia) { Write-Host 'Se reprovar ou passar do teto: o deploy e abortado.' }
+    else { Write-Host 'Se reprovar ou passar do teto: so avisa e o deploy segue.' }
+  }
+  exit 0
 }
 
 if (-not (Test-Path $Chave)) { throw "chave SSH nao encontrada: $Chave" }
@@ -82,6 +144,40 @@ if (-not (Test-Path (Join-Path $Wt '.git'))) {
 }
 $Front = Join-Path $Wt 'frontend'
 
+Write-Passo "regressao do roteiro da Power (LLM real, teto US$ $(ConvertTo-TetoTexto $TetoUS))"
+Write-LogDeploy "deploy de $Curto ($Ref) para $Dominio"
+if ($SemRegressao) {
+  Write-LogDeploy "ATENCAO: -SemRegressao: roteiro de regressao PULADO no deploy de $Curto (emergencia)"
+} else {
+  $SaidaRegressao = Join-Path $Raiz '.worktrees\deploy-regressao'
+  $ArgsRegressao = Get-ArgumentosRegressao (Join-Path $Raiz '.env') $SaidaRegressao
+  Push-Location (Join-Path $Wt 'backend')
+  try {
+    $ErrorActionPreference = 'Continue'
+    & uv @ArgsRegressao | Out-Host
+    $CodigoRegressao = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = 'Stop'
+    Pop-Location
+  }
+  if ($CodigoRegressao -eq 0) {
+    Write-LogDeploy "regressao OK ($Curto); relatorio em $SaidaRegressao"
+  } else {
+    $Motivo = switch ($CodigoRegressao) {
+      1 { 'o roteiro reprovou' }
+      2 { 'uso invalido ou sem chave da LLM (.env)' }
+      3 { 'faltou confirmar o custo' }
+      4 { "estimativa ou gasto acima do teto (US$ $(ConvertTo-TetoTexto $TetoUS))" }
+      default { "falha inesperada (codigo $CodigoRegressao)" }
+    }
+    if ($RegressaoBloqueia) {
+      Write-LogDeploy "regressao BLOQUEOU o deploy de ${Curto}: $Motivo"
+      throw "deploy bloqueado pela regressao: $Motivo"
+    }
+    Write-LogDeploy "AVISO: regressao nao passou ($Motivo); o deploy de $Curto segue (-RegressaoBloqueia desligado)"
+  }
+}
+
 $HashLock = (Get-FileHash (Join-Path $Front 'package-lock.json')).Hash
 $MarcaLock = Join-Path $Front 'node_modules\.deploy-lock-hash'
 if (-not (Test-Path $MarcaLock) -or (Get-Content $MarcaLock -Raw).Trim() -ne $HashLock) {
@@ -114,6 +210,8 @@ New-Item -ItemType Directory -Path $Tmp | Out-Null
 $PacoteApp = Join-Path $Tmp 'app.tar.gz'
 $PacoteNext = Join-Path $Tmp 'next.tar.gz'
 Invoke-Nativo git @('-C', $Raiz, 'archive', '--format=tar.gz', '-o', $PacoteApp, $Sha)
+# tar.exe do Windows (montado aqui, depois do modo seco, que tambem roda no pwsh do Linux no CI)
+$Tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 Invoke-Nativo $Tar @('-czf', $PacoteNext, '-C', $Front, '--exclude', '.next/cache', '--exclude', '.next/dev', '.next')
 Get-ChildItem $Tmp | ForEach-Object { Write-Host ("{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
 
@@ -136,3 +234,4 @@ $login = Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 "https://$Dominio/log
 Write-Host "api/health: $($saude.StatusCode) $($saude.Content)"
 Write-Host "login: $($login.StatusCode)"
 Write-Host "`nDeploy de $Curto concluido em https://$Dominio" -ForegroundColor Green
+Write-LogDeploy "deploy de $Curto concluido em https://$Dominio"
