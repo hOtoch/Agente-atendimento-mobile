@@ -51,7 +51,7 @@ def _confirmar(item: dict[str, Any] = ITEM_14, *, erro: bool = False) -> dict[st
 
 def test_entra_antes_da_apresentacao() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes == ["perguntas", "aprovacao", "apresentacao", "validacao_saida"]
+    assert nomes == ["perguntas", "aprovacao", "troca_presumida", "apresentacao", "validacao_saida"]
 
 
 async def test_item_confirmado_sem_elogio_ganha_o_elogio_no_comeco() -> None:
