@@ -33,7 +33,7 @@ O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da l
 
 | Situação | O que a faixa diz | O que fazer |
 |---|---|---|
-| Aguardando onboarding | "Complete o onboarding da sua loja", com a barra de progresso e o botão **Continuar** (que leva ao Onboarding; some quando você já está nele) | Preencher e **enviar** o onboarding |
+| Aguardando onboarding | "Complete o onboarding da sua loja", com a barra de progresso e o botão **Continuar** (que leva ao Onboarding). Dentro do próprio Onboarding a faixa não mostra a barra nem o botão, porque a tela já tem o progresso no topo | Preencher e **enviar** o onboarding |
 | Aguardando liberação | "Aguardando liberação: a IA começa a atender depois da reunião com a nossa equipe" | Esperar a reunião; dá para continuar testando no Simulador |
 | Suspenso | "O atendimento da IA está pausado. Fale com a equipe EquAItor" | Falar com a equipe |
 | Liberado | (nada) | |
@@ -173,7 +173,7 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 **Para que serve:** colocar a loja "no ar" em poucos passos e **avisar a nossa equipe quando estiver pronta**. É a primeira tela que um cliente novo vê. O que você salva fica guardado (pode sair e voltar) e as regras da loja (preço, pagamento, taxas, troca...) valem já na próxima mensagem do cliente. Depois de enviado, a tela continua no menu para ajustes do dia a dia.
 
-No topo: o título **"Bem-vindo! Vamos colocar a sua loja no ar"**, a **barra de progresso** ("X de 10") e as **abas** com ícone. Uma aba completa ganha um ✓; uma deixada para a reunião mostra "adiada". No celular as abas rolam na horizontal. Ao abrir, a tela cai na primeira aba pendente. Sob o título de cada aba, em amarelo, o painel diz o que ainda falta.
+No topo: o título **"Bem-vindo! Vamos colocar a sua loja no ar"**, a **barra de progresso** ("X de 10") e as **abas** com ícone. Uma aba completa ganha um ✓; uma deixada para a reunião mostra "adiada" (se você preencher a aba depois, ela passa a valer como completa e o "adiada" some). No celular as abas rolam na horizontal. Ao abrir, a tela cai na primeira aba pendente. Sob o título de cada aba, em amarelo, o painel diz o que ainda falta.
 
 Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes** (um só, ou vários quando a pergunta diz "marque todas"). No rodapé: **Voltar** e **Salvar e continuar** (salva a aba e vai para a próxima; se algo estiver errado, fica na aba e marca o problema). Dá para pular de aba clicando nela.
 
@@ -190,7 +190,7 @@ Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes*
 | 9 | WhatsApp | Ligar o número da loja lendo um QR Code |
 | 10 | Revisão ("Revisão e envio") | Resumo do que está **Completo**, **Para a reunião** e **Pendente** (clique numa pendente para voltar a ela), atalho **Testar no Simulador** e o botão **Enviar onboarding** |
 
-**"Vou ver isso na reunião".** As abas **Taxas, Troca, Estoque e WhatsApp** perguntam "Como você prefere fazer isto?" com três opções: **enviar a planilha modelo** (só nas três primeiras), **preencher na grade** (no WhatsApp, "conectar agora pelo QR") ou **"Vou ver isso na reunião"**. Escolher a última marca a aba como **adiada**, e ela conta como completa; dá para mudar de ideia a qualquer momento escolhendo outra opção. As outras abas (Negócio, Loja, Vendedores, Preço e Pagamento) não podem ser adiadas.
+**"Vou ver isso na reunião".** As abas **Taxas, Troca, Estoque e WhatsApp** perguntam "Como você prefere fazer isto?" com três opções: **enviar a planilha modelo** (só nas três primeiras), **preencher na grade** (no WhatsApp, "conectar agora pelo QR") ou **"Vou ver isso na reunião"**. Escolher a última marca a aba como **adiada**, e ela conta como completa; dá para mudar de ideia a qualquer momento escolhendo outra opção; se a aba já estiver toda preenchida, ela fica completa sem o selo "adiada". As outras abas (Negócio, Loja, Vendedores, Preço e Pagamento) não podem ser adiadas.
 
 Cada grade tem **Adicionar linha**, edição direta nas células, busca e paginação quando a lista é grande. Se algo estiver errado (por exemplo, percentuais que não somam 100), o painel avisa e marca a célula; nada é gravado até corrigir. Nas abas em que o rodapé salva, o botão **Salvar** da própria grade some e o **Salvar e continuar** faz tudo de uma vez.
 
