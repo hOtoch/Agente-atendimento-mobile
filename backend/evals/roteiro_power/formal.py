@@ -45,6 +45,9 @@ CENARIO = Cenario(
         "Sou o Ricardo. Prefiro que me trate por senhor.",
         "Não tenho aparelho para a troca. Pagarei no Pix, hoje.",
     ),
+    # 5a rodada real (#111): o cliente simulado esqueceu o pedido e so chamou o atendente de
+    # "senhor Lucas"; o pedido de tratamento e o que o caso mede, entao vai literal
+    falas_fixas={1: "Sou o Ricardo. Prefiro que me trate por senhor."},
     sabe={
         "nome": "Ricardo",
         "tratamento": "quer ser tratado por 'senhor' durante toda a conversa",

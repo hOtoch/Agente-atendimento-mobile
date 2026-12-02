@@ -582,7 +582,16 @@ async def test_cliente_simulado_sabe_a_data_de_hoje_do_eval() -> None:
     from evals.modelos import HOJE
 
     llm = FakeLLM([RespostaRoteirizada(texto="hoje mesmo")])
-    cliente = ClienteLLM(llm, caso_por_id("formal").cenario)
+    # caso sem fala fixa no turno 1 (o formal entrega o pedido de "senhor" literal)
+    cliente = ClienteLLM(llm, caso_por_id("troca").cenario)
     await cliente.proxima_fala([cli("oi"), ag("Para quando você pensa em comprar?")])
     sistema = "\n".join(llm.chamadas[0].sistema)
     assert HOJE.strftime("%d/%m/%Y") in sistema
+
+
+def test_formal_entrega_o_pedido_de_tratamento_literal() -> None:
+    """5a rodada real: o cliente simulado esqueceu de pedir "senhor"; agora a fala vai literal."""
+    from evals.roteiro_power.formal import CENARIO as FORMAL
+
+    assert FORMAL.falas_fixas[1] == FORMAL.roteiro[1]
+    assert "senhor" in FORMAL.falas_fixas[1]

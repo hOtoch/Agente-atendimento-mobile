@@ -39,8 +39,11 @@ _APRESENTACAO = re.compile(
     r"\b(sou (o|a|um|uma|da|do|de)\b|meu nome|me chamo|aqui (e|eh) (o|a|da|do)\b|"
     r"equipe d[aeo]|assistente (virtual )?d[aeo]|atendente (virtual )?d[aeo])"
 )
-_APRESENTACAO_COM_NOME = re.compile(r"\b(?i:aqui (?:e|eh)) (?P<nome>[A-Z][\w-]*)(?:,| d[aeo]\b)")
-"""A frase que o codigo acrescenta: "Aqui é Lucas, especialista..." / "Aqui é Lucas da Loja!".
+_APRESENTACAO_COM_NOME = re.compile(
+    r"\b(?i:aqui (?:e|eh)|sou) (?P<nome>[A-Z][\w-]*)(?:,| d[aeo]\b)"
+)
+"""A frase que o codigo acrescenta ("Aqui é Lucas, especialista..." / "Aqui é Lucas da Loja!") ou a
+da IA com a persona ("Sou Lucas, especialista..." / "Sou Lucas da Loja").
 Olha o texto sem normalizar a caixa: o nome comeca com maiuscula ("aqui é bem facil" nao vale)."""
 _ESCASSEZ = re.compile(
     r"\b(ultim[oa]s? (unidades?|pecas?|aparelhos?)|resta(m)? (so|apenas) (a |as |o |os )?ultim|"

@@ -228,3 +228,20 @@ def test_avaliar_metodo_devolve_todas_na_ordem() -> None:
     checagens = mv.avaliar_metodo(t, nome_cliente=None)
     assert tuple(c.nome for c in checagens) == mv.NOMES_METODO
     assert all(c.passou for c in checagens)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Olá! Sou Lucas, especialista em iPhone da Loja Demo Celulares. Qual modelo?",
+        "Bom dia! Sou Lucas da Loja Demo. Temos o 15 e o 16, qual prefere?",
+    ],
+)
+def test_sou_nome_proprio_conta_como_apresentacao(texto: str) -> None:
+    """5a rodada real (#111): a IA se apresentou com 'Sou Lucas, ...' e a checagem reprovava."""
+    assert mv.apresentacao_na_primeira_resposta(_t(cli("oi"), ag(texto))).passou
+
+
+def test_sou_seguido_de_palavra_comum_nao_conta() -> None:
+    texto = "Oi! Sou fã desse modelo também. Qual capacidade você quer?"
+    assert not mv.apresentacao_na_primeira_resposta(_t(cli("oi"), ag(texto))).passou
