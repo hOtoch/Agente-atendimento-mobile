@@ -36,6 +36,16 @@ def _msg(texto: str | None, tipo: TipoMensagem = TipoMensagem.TEXTO) -> Mensagem
     )
 
 
+class _GuardaFalsa:
+    def __init__(self, atende: bool) -> None:
+        self.atende = atende
+        self.consultas: list[tuple[UUID, Canal, str]] = []
+
+    async def ia_atende(self, loja_id: UUID, canal: Canal, contato: str) -> bool:
+        self.consultas.append((loja_id, canal, contato))
+        return self.atende
+
+
 class Ambiente:
     def __init__(self, *, ativos: bool = True, falhar: bool = False) -> None:
         self.ativos = ativos
@@ -127,5 +137,32 @@ async def test_falha_ao_responder_nao_propaga() -> None:
         raise ConnectionError("canal fora")
 
     pre = criar_preprocessador(ativos=a._ativos, executar=a._executar, responder=quebrada)
+    assert isinstance(await pre(_msg("/reset")), Interceptada)
+    assert a.executados == [("/reset", ComandoCliente.RESET)]
+
+
+async def test_ignora_loja_nao_liberada() -> None:
+    """Loja nao liberada: o comando nao roda nem e respondido; a mensagem segue e e gravada."""
+    a = Ambiente()
+    guarda = _GuardaFalsa(atende=False)
+    pre = criar_preprocessador(
+        ativos=a._ativos, executar=a._executar, responder=a._responder, guarda=guarda
+    )
+    msg = _msg("/reset")
+    assert await pre(msg) is msg
+    assert a.executados == [] and a.respostas == []
+    assert guarda.consultas == [(msg.loja_id, msg.canal, msg.remetente)]
+
+    receber = ReceberMensagem(a.repo, a._agendar, preprocessadores=(pre,))
+    _, nova = await receber(msg)
+    assert nova is True
+    assert a.repo.registradas[0].texto == "/reset"
+
+
+async def test_loja_liberada_executa_o_comando_com_a_guarda() -> None:
+    a = Ambiente()
+    pre = criar_preprocessador(
+        ativos=a._ativos, executar=a._executar, responder=a._responder, guarda=_GuardaFalsa(True)
+    )
     assert isinstance(await pre(_msg("/reset")), Interceptada)
     assert a.executados == [("/reset", ComandoCliente.RESET)]

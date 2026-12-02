@@ -3,7 +3,8 @@
 Intercepta ANTES de registrar e de agendar o agente: o comando nunca chega ao LLM nem vira
 mensagem do cliente. A resposta ao cliente sai daqui (`responder`), pelo canal da mensagem; por
 isso devolve `Interceptada(resposta=None)` (o `responder_interceptada` do `ReceberMensagem` nao
-e necessario). Com a opcao da loja desligada, o texto segue como mensagem comum.
+e necessario). Com a opcao da loja desligada, o texto segue como mensagem comum. Com `guarda` e
+a loja ainda nao liberada (fora do simulador) tambem: nada e executado nem respondido.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from uuid import UUID
 from app.application.canal import MensagemEntrada, TipoMensagem
 from app.application.comandos_cliente import RESPOSTA_FALHA
 from app.application.entrada import Interceptada, PreprocessadorEntrada
+from app.application.onboarding.guarda import GuardaLiberacao
 from app.domain.comandos import ComandoCliente, comando_do_cliente
 
 log = logging.getLogger(__name__)
@@ -25,6 +27,7 @@ def criar_preprocessador(
     ativos: Callable[[UUID], Awaitable[bool]],
     executar: Callable[[MensagemEntrada, ComandoCliente], Awaitable[str]],
     responder: Callable[[MensagemEntrada, str], Awaitable[None]],
+    guarda: GuardaLiberacao | None = None,
 ) -> PreprocessadorEntrada:
     async def processar(msg: MensagemEntrada) -> MensagemEntrada | Interceptada:
         if msg.tipo is not TipoMensagem.TEXTO:
@@ -32,6 +35,8 @@ def criar_preprocessador(
         comando = comando_do_cliente(msg.texto)
         if comando is None or not await ativos(msg.loja_id):
             return msg
+        if guarda is not None and not await guarda.ia_atende(msg.loja_id, msg.canal, msg.remetente):
+            return msg  # loja nao liberada: o comando nao roda nem e respondido, so e gravado
         try:
             resposta = await executar(msg, comando)
         except Exception:

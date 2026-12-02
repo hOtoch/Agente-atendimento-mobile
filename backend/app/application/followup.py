@@ -31,6 +31,7 @@ from app.application.config.modelos import (
 )
 from app.application.config.portas import RepositorioLojas
 from app.application.llm import BlocoImagem, BlocoTexto, ErroLLM, LLMPort, MensagemLLM
+from app.application.onboarding.guarda import GuardaLiberacao
 from app.application.painel.eventos import EventoMensagemNova
 from app.application.painel.publicador import (
     PublicadorPainel,
@@ -361,6 +362,7 @@ class EnviarFollowups:
         trava: TravaConversa | None = None,
         audio: GerarAudio | None = None,
         loja_com_voz: Callable[[UUID], Awaitable[bool]] | None = None,
+        guarda: GuardaLiberacao | None = None,
     ) -> None:
         """`audio` + `loja_com_voz`: nota de voz so na reabordagem (etapa 1) e so para a loja que
         ligou a voz; sem os dois (o padrao) vai sempre texto."""
@@ -376,6 +378,7 @@ class EnviarFollowups:
         self._trava = trava
         self._audio = audio
         self._loja_com_voz = loja_com_voz
+        self._guarda = guarda
 
     async def __call__(self) -> int:
         enviados = 0
@@ -390,6 +393,8 @@ class EnviarFollowups:
         config = await self._configs.obter(loja_id)
         if not config.ligado:
             return 0
+        if self._guarda is not None and not await self._guarda.loja_liberada(loja_id):
+            return 0  # loja nao liberada: nenhum follow-up automatico
         agora = self._agora().astimezone(UTC)
         horas = [*config.horas_por_etapa.values(), RECONTATO_PARADO_MIN_HORAS]
         corte = agora - timedelta(hours=min(horas))

@@ -57,6 +57,7 @@ from app.application.llm import (
     UsoTokens,
 )
 from app.application.midia import ArmazenamentoMidia
+from app.application.onboarding.guarda import GuardaLiberacao
 from app.application.painel.eventos import EventoEtapaMudou, EventoMensagemNova
 from app.application.painel.publicador import (
     PublicadorPainel,
@@ -153,6 +154,7 @@ class ProcessarConversa:
         relogio_parede: RelogioParedePort | None = None,
         ganchos: GanchosTurno | None = None,
         fotos: RepositorioFotos | None = None,
+        guarda: GuardaLiberacao | None = None,
     ) -> None:
         self._conversas = conversas
         self._transcricao = transcricao
@@ -177,6 +179,7 @@ class ProcessarConversa:
         self._parede = relogio_parede
         self._ganchos = ganchos or ganchos_padrao()
         self._fotos = fotos
+        self._guarda = guarda
 
     async def __call__(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
@@ -188,10 +191,17 @@ class ProcessarConversa:
         if not entradas:
             return
         ate = entradas[-1].cursor
-        if conversa.dono == DONO_VENDEDOR:
+        # dono vendedor ou loja ainda nao liberada (fora do simulador): a mensagem fica gravada e
+        # consumida, sem resposta; liberar depois so vale para as mensagens seguintes
+        if conversa.dono == DONO_VENDEDOR or not await self._ia_atende(conversa):
             await self._transcricao.marcar_consumidas(conversa_id, ate)
             return
         await _Turno(self, conversa).rodar(entradas, ate)
+
+    async def _ia_atende(self, conversa: ConversaLead) -> bool:
+        if self._guarda is None:
+            return True
+        return await self._guarda.ia_atende(conversa.loja_id, conversa.canal, conversa.contato)
 
 
 class _Turno:
