@@ -81,9 +81,14 @@ function ConvertTo-TetoTexto([decimal]$Valor) {
 
 # Argumentos do roteiro real (uv run ... python -m evals.roteiro). O teto vai junto: a estimativa
 # acima dele para antes de gastar (codigo 4). A autorizacao de custo vem da decisao do dono.
-function Get-ArgumentosRegressao([string]$EnvFile, [string]$Saida) {
+# O uv le o --env-file como uma linha de shell: a contrabarra vira escape e o espaco separa
+# ("D:\Otoch IA Solutions\PS Power\.env" vira "Power.env"). O roteiro roda em $Wt\backend
+# ($Raiz\.worktrees\deploy\backend) e recebe o .env da raiz pelo caminho relativo com barra normal.
+$EnvRaiz = Join-Path $Raiz '.env'
+$EnvRegressao = '../../../.env'
+function Get-ArgumentosRegressao([string]$Saida) {
   $a = @('run')
-  if ($EnvFile -and (Test-Path $EnvFile)) { $a += @('--env-file', $EnvFile) }
+  if (Test-Path $EnvRaiz) { $a += @('--env-file', $EnvRegressao) }
   $a += @('python', '-m', 'evals.roteiro', '--modo', 'real', '--teto-us', (ConvertTo-TetoTexto $TetoUS), '--confirmo-custo')
   if ($Saida) { $a += @('--saida', $Saida) }
   return $a
@@ -98,7 +103,7 @@ if ($ModoSeco) {
   if ($SemRegressao) {
     Write-Host 'Regressao PULADA (-SemRegressao): o log do deploy registraria o pulo.'
   } else {
-    Write-Host ('uv ' + ((Get-ArgumentosRegressao (Join-Path $Raiz '.env') $null) -join ' '))
+    Write-Host ('uv ' + ((Get-ArgumentosRegressao $null) -join ' '))
     Write-Host 'Codigos do roteiro: 0 ok, 1 reprovou, 2 uso/sem chave, 3 falta confirmar, 4 acima do teto.'
     if ($RegressaoBloqueia) { Write-Host 'Se reprovar ou passar do teto: o deploy e abortado.' }
     else { Write-Host 'Se reprovar ou passar do teto: so avisa e o deploy segue.' }
@@ -150,7 +155,7 @@ if ($SemRegressao) {
   Write-LogDeploy "ATENCAO: -SemRegressao: roteiro de regressao PULADO no deploy de $Curto (emergencia)"
 } else {
   $SaidaRegressao = Join-Path $Raiz '.worktrees\deploy-regressao'
-  $ArgsRegressao = Get-ArgumentosRegressao (Join-Path $Raiz '.env') $SaidaRegressao
+  $ArgsRegressao = Get-ArgumentosRegressao $SaidaRegressao
   Push-Location (Join-Path $Wt 'backend')
   try {
     $ErrorActionPreference = 'Continue'
