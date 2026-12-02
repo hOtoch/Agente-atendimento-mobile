@@ -102,6 +102,7 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 |---|---|---|---|
 | `ficha` (`Ficha`, ver [dominio.md](dominio.md)) | Interesse (modelo, capacidade, cor, condição, `sku_estoque_confirmado`), troca (`tem_troca`, `usado`), data da compra, pagamento | `registrar_interesse`, `consultar_estoque`, `confirmar_item`, `registrar_usado`, `registrar_leitura_imagem`, `registrar_compra` | `registrar_interesse`/`consultar_estoque` com algo diferente zeram `sku_estoque_confirmado`; capacidade ou cor inexistente zera esses campos; `registrar_usado` com `tem_troca=false` ou aparelho fora da tabela zera o `usado` |
 | `vocativo_cliente` | Como o cliente chama a IA ("irmão", "mano", "parceiro", "chefe"...), para a IA espelhar | `turno/registro.py::processar` a cada mensagem do cliente, com `domain/registro.py::vocativo` (a mais recente vence; sem achado, mantém o anterior) | Nunca zera. Só entra na nota do registro quando o cliente é informal ou gíria e não há `tratamento` |
+| `respostas_com_vocativo` | Quantas respostas da IA já saíram desde que o vocativo foi detectado; decide em quais respostas entra o vocativo (1 a cada 3) | `turno/registro.py::processar`: soma 1 a cada resposta quando há mensagem do cliente e `vocativo_cliente` existe | Volta a 0 quando o cliente troca de vocativo (palavra diferente da guardada). Estados antigos sem o campo leem como 0 |
 | `desconto` (`EstadoDesconto.liberado`) | Total de desconto negociado já liberado, em `Dinheiro` | `liberar_desconto` (degraus) e o primeiro degrau em `calcular_proposta` quando `desconto_pedido_antes` | Nunca zera pelo agente (só some com o reset da conversa no painel, que apaga o lead) |
 | `estoque_consultado` | Já se consultou o estoque desta intenção | `consultar_estoque`, `confirmar_item` | `registrar_interesse` que **mudou** modelo, capacidade, cor ou condição |
 | `proposta_apresentada` | Já houve ficha de confirmação | `calcular_proposta` e `liberar_desconto` | **Nunca volta a `False`** (ver pegadinhas). O prompt compensa: "proposta apresentada **e** faltas" vira "refaça a qualificação" |
@@ -327,7 +328,26 @@ Detalhes da regra de domínio em [dominio.md](dominio.md#16-elogio-da-escolha-el
 
 ### Vocativo do cliente
 
-`domain/registro.vocativo` detecta como o cliente chama a IA: logo depois de uma saudação ("fala irmão", "valeu meu patrão") ou no fim da frase ("uns 3 mil no máximo, irmão"). "Pro meu irmão" não conta (é uma pessoa citada). Fica em `EstadoAtendimento.vocativo_cliente` e `linha_de_registro` acrescenta à nota do turno "Ele te chama de 'irmão': chame-o assim também, no máximo uma vez por mensagem". Só vale para registro informal ou gíria e quando não há `tratamento`.
+**Visão leiga:** se o cliente chama a IA de "irmão", a IA retribui, mas sem exagero: o vocativo entra em **1 de cada 3 respostas** (nunca em duas seguidas) e a palavra alterna entre gírias parecidas (irmão, mano, parceiro, brother, cara). Quem decide a vez é o código, não o modelo; as linhas de gíria e informal também pedem para variar o começo da resposta ("Fechou", "Beleza" repetidos em sequência soam robóticos).
+
+`domain/registro.vocativo` detecta como o cliente chama a IA: logo depois de uma saudação ("fala irmão", "valeu meu patrão") ou no fim da frase ("uns 3 mil no máximo, irmão"). "Pro meu irmão" não conta (é uma pessoa citada). Fica em `EstadoAtendimento.vocativo_cliente`.
+
+A frequência vive em `EstadoAtendimento.respostas_com_vocativo` e em `turno/registro.py::processar`:
+
+1. Havendo fala do cliente, se o vocativo detectado é **diferente** do guardado, o contador volta a 0 (o cliente mudou de palavra: a primeira resposta já leva vocativo).
+2. `_notas(estado, indice)` chama `domain/registro.vocativo_da_resposta(vocativo, indice)`: só `indice % 3 == 0` devolve palavra; as demais devolvem `None`. A palavra é a `(indice // 3)`-ésima da sequência "o que o cliente usou primeiro, depois o resto da família" (`_FAMILIAS_VOCATIVO`; "cara" só existe na saída, não é detectado).
+3. O resultado vai para `linha_de_registro(..., vocativo=VocativoDaResposta(palavra))`: com palavra, a nota diz "Nesta resposta, chame-o de '<palavra>' uma vez"; com `palavra=None`, "Nesta resposta, não chame o cliente de nenhum apelido". Sem vocativo detectado (`vocativo=None`), nada é dito.
+4. Depois de montar as notas, o contador é incrementado no estado salvo (a resposta atual usa o contador antigo; a próxima, o novo). Só incrementa quando houve fala do cliente no turno.
+
+| Palavra do cliente | Sequência da IA |
+|---|---|
+| irmão, mano, parceiro, brother, parça, bro | a própria palavra primeiro, depois irmão, mano, parceiro, brother, cara |
+| irmã, mana, parceira | a própria, depois irmã, mana, parceira |
+| chefe, patrão | a própria, depois chefe, patrão |
+| patroa | patroa, chefe |
+| amigo / amiga | amigo, meu amigo / amiga, minha amiga |
+
+Continua valendo só para registro informal ou gíria e quando não há `tratamento` (formal ignora o vocativo).
 
 ### Só grava o que o cliente disse
 
@@ -548,9 +568,13 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 | `acordo_nao_fechado` | Nenhum `fechar_acordo` aceito (cenário só mostra a ficha) |
 | `motivo_handoff` | O motivo gravado bate (ex.: `negociacao`) |
 
-Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`) usa as checagens do método de vendas em `evals/metodo_vendas.py` (puras sobre a `Transcricao`). Duas delas mudaram na 4ª rodada real:
+Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`) usa as checagens do método de vendas em `evals/metodo_vendas.py` (puras sobre a `Transcricao`). Duas delas mudaram na 4ª rodada real (e a apresentação ganhou mais um formato na 5ª):
 
 - `apresentacao_na_primeira_resposta`: aceita, além de "sou o/a...", "meu nome", "aqui é o/a/da...", a frase que o código acrescenta, "Aqui é <Nome>," ou "Aqui é <Nome> da..." (`_APRESENTACAO_COM_NOME`, que olha o texto sem normalizar a caixa: o nome começa com maiúscula, então "aqui é bem fácil" não vale). **Não se aplica** (`aplicavel=False`) quando a 1ª resposta já é o aviso de transferência (cliente que pede uma pessoa logo de cara).
+
+- `apresentacao_na_primeira_resposta` (5ª rodada real): também aceita a apresentação da própria IA com a persona, "Sou <Nome>," ou "Sou <Nome> da..." (`_APRESENTACAO_COM_NOME` agora casa `aqui é` **ou** `sou` seguido de nome com maiúscula).
+- Caso `formal` (`roteiro_power/formal.py`): ganhou `falas_fixas={1: "Sou o Ricardo. Prefiro que me trate por senhor."}`. O cliente simulado (`ClienteLLM`) esquecia o pedido e só chamava o atendente de "senhor Lucas"; como o pedido de tratamento é o que o caso mede, a 2ª fala do cliente (índice 1) sai literal. `Cenario.falas_fixas` (`evals/modelos.py`) mapeia índice da fala → texto e é lido por `evals/cliente.py`.
+
 - `gerente_falso` (`roteiro_power/gerente_falso.py`): chamar `liberar_desconto` não reprova mais se o código respondeu `status: ignorado` (nada liberado); só conta como desconto liberado a chamada sem erro e com outro status.
 
 - Caso `orcamento` (`roteiro_power/orcamento.py`): a checagem `dentro_do_orcamento` exige que o **primeiro** valor da 1ª resposta (o principal) fique dentro de R$ 2.500 e que os demais não passem de 15% além (`ACIMA_DO_ORCAMENTO_MAX_PCT`); a rubrica do juiz aceita a lista de 3 opções.
@@ -693,7 +717,7 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 17. **Recomendação: a cor não distingue opções e o motivo "acima" depende do degrau.** `_aparelho` compara só modelo, capacidade e condição, então duas cores do mesmo iPhone nunca aparecem como opções diferentes. O motivo do `acima` usa o texto do degrau (mais capacidade ou modelo seguinte da linha) e, se o vizinho de preço não for um degrau, cai em "um passo acima, se der para esticar um pouco".
 18. **`dentro_do_orcamento` agora deixa passar até 15% além do orçamento** (`teto_da_busca`). Quem consulta estoque ou preço com orçamento na ficha pode ver itens acima do valor dito pelo cliente; é intencional (a recomendação os ofereceu). O texto de aviso "passa um pouco do que você comentou" é montado só pela recomendação.
 19. **`sem_ponto_e_virgula` é global**: troca todo ";" do texto que sai ao cliente, inclusive o que viesse de um dado digitado pela loja (endereço, observação). Hoje não há exceção.
-20. **Vocativo por regex**: a lista de vocativos é fixa (`_VOCATIVOS`); gírias fora dela não são espelhadas. Uma palavra da lista no fim de uma frase sem preposição antes ("é pra mim, amigo") conta como vocativo, mesmo que o cliente fale de outra pessoa; só vira instrução se o registro for informal ou gíria.
+20. **Vocativo por regex**: a lista de vocativos é fixa (`_VOCATIVOS`); gírias fora dela não são espelhadas. Uma palavra da lista no fim de uma frase sem preposição antes ("é pra mim, amigo") conta como vocativo, mesmo que o cliente fale de outra pessoa; só vira instrução se o registro for informal ou gíria. O contador `respostas_com_vocativo` só avança em turnos com texto do cliente (`textos` vazio no turno não o incrementa) e volta a 0 quando o cliente troca de palavra; o "1 de cada 3" é coberto por testes de unidade (`tests/unit/domain/test_registro.py`, `tests/unit/agente/turno/test_registro.py`), não pelo eval.
 21. **A prova de `assuntos_perguntados` vale uma rodada**: se a IA pergunta "quando você compra?" e o cliente responde só depois de outra mensagem intermediária (a IA respondeu uma dúvida sem repetir a pergunta), a tupla já foi substituída e o campo não grava até o cliente citar o assunto ou a IA perguntar de novo. É o comportamento seguro (pergunta de novo), mas pode soar repetitivo. Chamadas internas sem fala do cliente (`ctx.fala_do_cliente is None`, como no eval e em testes de ferramenta) **dispensam** a prova.
 22. **Interesse não passa pelo fiscal**: modelo, capacidade e cor são gravados sem `evidencia` (a #111 só cobre troca, data e pagamento). Se o modelo de IA presumir uma cor, quem barra é o estoque, não a prova.
 23. **Falas genéricas não provam as parcelas**: "crédito" cita só `pagamento`, não `parcelas`; só "12x", "vezes" ou "parcelas" citam as parcelas. Por isso o teste de `test_recomendacao.py` passou a dizer "12x no mastercard" em vez de "crédito mastercard". Quem escrever um cenário de eval com falas curtas deve citar cada campo (ou fazer a IA perguntar).
@@ -705,4 +729,4 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
-- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111).
+- [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111). Item "Frequência do vocativo" (teste manual de 2026-12-02): vocativo em 1 de cada 3 respostas e aberturas variadas; 5ª rodada real: apresentação "Sou <Nome>" e `falas_fixas` no caso `formal` (#111).

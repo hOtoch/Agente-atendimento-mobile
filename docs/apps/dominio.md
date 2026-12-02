@@ -62,7 +62,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima` e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
-| `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo` e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
+| `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
 | `backend/app/domain/elogio.py` | `aprova_a_escolha` e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
@@ -416,7 +416,7 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
 
 ### 14. Recomendação por orçamento e vocativo (`recomendacao.py`, `registro.py`)
 
-**Visão leiga:** se o cliente diz quanto quer gastar, o código escolhe o aparelho que mais aproveita esse valor e mais duas opções: uma um pouco acima (passa do orçamento em no máximo 15%) e uma um pouco abaixo. E se o cliente chama o atendente de "irmão" ou "mano", a IA passa a chamá-lo assim também (sem exagero).
+**Visão leiga:** se o cliente diz quanto quer gastar, o código escolhe o aparelho que mais aproveita esse valor e mais duas opções: uma um pouco acima (passa do orçamento em no máximo 15%) e uma um pouco abaixo. E se o cliente chama o atendente de "irmão" ou "mano", a IA passa a chamá-lo assim também, em 1 de cada 3 respostas e alternando gírias parecidas.
 
 - `parse_orcamento` aceita "até 2.500", "2,5 mil", "3k"; abaixo de R$ 100 é erro (`ORCAMENTO_MINIMO`).
 - `recomendar(itens, orcamento_max, uso, condicao) -> Recomendacao | None` (os itens já vêm com o preço à vista no Pix):
@@ -425,7 +425,8 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
   - Nada dentro do orçamento: o principal é o mais barato do estoque, `acima_do_orcamento=True`, sem alternativas.
 - `teto_da_busca(orcamento)` = orçamento × 1,15: o limite da busca de estoque, para a opção "um pouco acima" continuar aparecendo.
 - `candidato_de_upgrade` (depois da ficha) não mudou; `UPSELL_MAX_PCT` (25%) vale só para ele. `Upsell` continua existindo para esse caso.
-- `registro.vocativo(texto)`: acha o vocativo (`_VOCATIVOS`: irmão, irmã, mano, mana, parceiro/a, parça, brother, bro, amigo/a, chefe, patrão/patroa) logo depois de uma saudação ou no fim da frase; ignora "pro meu irmão" (`_ANTES_DE_PESSOA`). `linha_de_registro(..., vocativo=)` só o usa para registro informal ou gíria e sem `tratamento`.
+- `registro.vocativo(texto)`: acha o vocativo (`_VOCATIVOS`: irmão, irmã, mano, mana, parceiro/a, parça, brother, bro, amigo/a, chefe, patrão/patroa) logo depois de uma saudação ou no fim da frase; ignora "pro meu irmão" (`_ANTES_DE_PESSOA`). `linha_de_registro(..., vocativo=)` recebe um `VocativoDaResposta(palavra)` (não mais a string) e só o usa para registro informal ou gíria e sem `tratamento`.
+- **Frequência do vocativo**: `vocativo_da_resposta(vocativo, indice)` devolve a palavra só quando `indice % RESPOSTAS_POR_VOCATIVO == 0` (3), senão `None`; a palavra alterna pela família de gírias parecidas (`_FAMILIAS_VOCATIVO`, `_FAMILIA_DA_PALAVRA`; a palavra do cliente vem primeiro e "cara" só aparece na saída). `VocativoDaResposta(palavra)` diz "o cliente tem vocativo; esta é a palavra da vez (ou nenhuma)". Com palavra, a nota pede "chame-o de '<palavra>' uma vez"; com `None`, pede para não usar apelido. As linhas base de gíria e informal (`_BASE_REGISTRO`) agora também pedem para variar o começo da resposta. Quem guarda o índice é `EstadoAtendimento.respostas_com_vocativo` (ver [agente.md](agente.md)).
 
 ### 15. Evidência: só grava o que o cliente disse (`evidencia.py`)
 
