@@ -137,7 +137,7 @@ sequenceDiagram
     participant S as GET /lojas/ID/eventos (API)
     participant F as Frontend (EventSource)
     F->>S: abre o stream (cookie de sessao, withCredentials)
-    S->>S: loja_autorizada + lojas.existe
+    S->>S: loja_autorizada + lojas.existe (a sessao do banco fecha aqui)
     S->>R: SUBSCRIBE painel:LOJA (ao iniciar a leitura)
     X->>X: grava o estado no banco (ja commitado)
     X->>P: publicar_sem_falhar(loja_id, evento)
@@ -155,6 +155,7 @@ Pontos de projeto:
 - **O estado é gravado antes de publicar.** O aviso é só uma dica de atualização: se o Redis estiver fora, `publicar_sem_falhar` registra a falha no log e o atendimento segue (teste `test_falha_do_publicador_nao_derruba_o_caso_de_uso`, `test_resetar_com_barramento_fora_do_ar_ainda_apaga`).
 - **A API e o worker são processos diferentes**, por isso o barramento é Redis pub/sub (`BarramentoRedis`); `BarramentoEmMemoria` só existe nos testes porque não cruza processos.
 - `eventos_sse` (`sse.py`) usa `asyncio.wait` com timeout para o heartbeat e, ao desconectar o cliente, cancela o `anext` pendente e fecha o iterador sob `anyio.CancelScope(shield=True)` (para o cancelamento do Starlette não interromper a limpeza e deixar a assinatura Redis aberta). `SSE_HEADERS`: `Cache-Control: no-cache, no-transform` (proxy com gzip seguraria o stream) e `X-Accel-Buffering: no`.
+- **O stream não segura conexão do banco.** `eventos` (`painel.py`) recebe `lojas` por `get_lojas_antes_do_stream` (`Depends(..., scope="function")`): a sessão fecha quando a rota retorna, antes do stream, e o pool (5 + 10) não depende do número de abas abertas. Com o `get_lojas` padrão (escopo de requisição) ~12 abas esgotaram o pool em produção (2026-12-02) e toda rota com banco, inclusive o webhook, deu 500. Ver [nucleo-backend.md](nucleo-backend.md).
 - Para o `uvicorn --reload` não travar esperando streams abertos, a API sobe com `--timeout-graceful-shutdown 3` (CLAUDE.md §5).
 
 ### Assumir e devolver
@@ -354,6 +355,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 
 ## Pegadinhas e dívidas técnicas
 
+0. **Rota SSE nunca usa dependência de banco com escopo de requisição.** Em `eventos` use só `get_lojas_antes_do_stream`; `get_lojas`/`get_session`/`get_casos_painel` seguram a conexão do pool enquanto a aba estiver aberta. Não há teste de varredura: só os testes de integração do pool (`test_painel_api.py`, `test_webchat_api.py`) cobrem as duas rotas existentes.
 1. **Docstring e `summary` do SSE estão desatualizados.** A rota `eventos` (`painel.py`) descreve "EtapaMudou, MensagemNova, DonoMudou", mas existe um quarto evento, `LeadRemovido`. O schema/OpenAPI estão corretos; só o texto de resumo ficou para trás.
 2. **O SSE não tem replay.** Redis pub/sub é "dispare e esqueça": eventos publicados com o cliente desconectado (queda de rede, reconexão do `EventSource`) **se perdem**; não há `id:` nem `Last-Event-ID`. Depois de reconectar, o frontend precisa recarregar o kanban/detalhe. Além disso, `BarramentoRedis.assinar` só faz `SUBSCRIBE` quando o iterador é consumido pela primeira vez, ao contrário do barramento em memória (que registra a fila na hora): há uma janela mínima entre abrir o stream e assinar.
 3. **A sessão não é revalidada num stream já aberto**: o SSE autentica uma vez; se a sessão expirar ou for encerrada, a conexão continua recebendo eventos da loja até cair ([auth.md](auth.md)).

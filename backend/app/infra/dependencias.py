@@ -150,6 +150,17 @@ def get_lojas(session: Annotated[AsyncSession, Depends(get_session)]) -> Reposit
     return RepositorioLojasSql(session)
 
 
+def get_lojas_antes_do_stream(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> RepositorioLojas:
+    """Lojas para rotas SSE: a sessao fecha quando a rota retorna, antes do stream comecar.
+
+    Com o escopo padrao ("request") a conexao ficava presa enquanto a aba estivesse aberta, e
+    ~12 abas esgotavam o pool (5 + 10): toda rota com banco dava 500 (incidente de 2026-12-02).
+    """
+    return RepositorioLojasSql(session)
+
+
 @lru_cache
 def _redis_arq() -> ArqRedis:
     return cast(ArqRedis, ArqRedis.from_url(get_settings().redis_url))

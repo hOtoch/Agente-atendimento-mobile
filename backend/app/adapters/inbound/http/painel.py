@@ -23,6 +23,7 @@ from app.infra.dependencias import (
     get_barramento,
     get_casos_painel,
     get_lojas,
+    get_lojas_antes_do_stream,
     get_session,
     loja_autorizada,
 )
@@ -165,7 +166,7 @@ async def rastro_do_lead(
 )
 async def eventos(
     loja_id: UUID,
-    lojas: Lojas,
+    lojas: Annotated[RepositorioLojas, Depends(get_lojas_antes_do_stream, scope="function")],
     barramento: Annotated[BarramentoMensagens, Depends(get_barramento)],
 ) -> StreamingResponse:
     await _exigir_loja(lojas, loja_id)

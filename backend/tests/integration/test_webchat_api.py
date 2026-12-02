@@ -173,6 +173,29 @@ async def test_sse_entrega_mensagem_publicada(amb: Ambiente) -> None:
     assert dados[0]["texto"] == "resposta"
 
 
+async def test_sse_nao_segura_conexao_do_banco_enquanto_o_stream_esta_aberto(
+    amb: Ambiente,
+) -> None:
+    """Cada aba aberta segurava uma conexao do pool ate o stream acabar: com ~12 abas o pool
+    (5 + 10) esgotava e toda rota com banco dava 500 (incidente de 2026-12-02)."""
+    loja = await _loja(amb.client)
+    sessao = await _sessao_web(amb.client, loja)
+    topico = topico_webchat(UUID(loja), sessao)
+    pool = amb.factory.kw["bind"].pool
+
+    async def ler() -> int:
+        async with amb.client.stream("GET", f"/webchat/{loja}/sessoes/{sessao}/stream") as r:
+            assert r.status_code == 200
+            return len([linha async for linha in r.aiter_lines()])
+
+    tarefa = asyncio.create_task(ler())
+    await asyncio.sleep(0.3)
+    emprestadas = pool.checkedout()
+    amb.barramento.fechar(topico)
+    await asyncio.wait_for(tarefa, 5)
+    assert emprestadas == 0
+
+
 async def test_primeira_mensagem_cria_lead_em_novo_contato_no_kanban(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)

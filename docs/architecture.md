@@ -514,7 +514,7 @@ Exceções **não** mapeadas (bug, banco fora) caem no `ServerErrorMiddleware` d
 
 ### 8.5 SSE
 
-Dois streams usam `eventos_sse` (`adapters/inbound/http/sse.py`): `GET /lojas/{loja_id}/eventos` (painel, exige login) e `GET /webchat/{loja}/sessoes/{sessao}/stream` (cliente, público). Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`; comentário `: heartbeat` a cada 15 s; ao desconectar, a assinatura do Redis é fechada sob `CancelScope(shield=True)`. No Caddy, `flush_interval -1` evita buffer. O frontend usa `EventSource` com `withCredentials` (`frontend/src/lib/api/eventos.ts`).
+Dois streams usam `eventos_sse` (`adapters/inbound/http/sse.py`): `GET /lojas/{loja_id}/eventos` (painel, exige login) e `GET /webchat/{loja}/sessoes/{sessao}/stream` (cliente, público). Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`; comentário `: heartbeat` a cada 15 s; ao desconectar, a assinatura do Redis é fechada sob `CancelScope(shield=True)`. No Caddy, `flush_interval -1` evita buffer. O frontend usa `EventSource` com `withCredentials` (`frontend/src/lib/api/eventos.ts`). **As duas rotas devolvem a conexão do banco antes do stream:** usam `get_lojas_antes_do_stream` (`infra/dependencias.py`, `Depends(..., scope="function")`), cuja sessão fecha quando a rota retorna. Com o escopo padrão de requisição, cada aba aberta segurava uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 em 2026-12-02. Regra: rota SSE nunca usa dependência de banco com escopo de requisição.
 
 ---
 

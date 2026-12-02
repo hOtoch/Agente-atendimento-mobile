@@ -43,7 +43,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
-| `backend/app/infra/dependencias.py` (311 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), autenticação (`sessao_atual`, `loja_autorizada`). |
+| `backend/app/infra/dependencias.py` (335 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`). |
 | `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
 | `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `followup_cron`, `sincronizar_erp_cron`. |
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
@@ -212,6 +212,8 @@ sequenceDiagram
 ```
 
 Convenção de sessão (`dependencias.get_session`): **uma sessão por requisição**; quem grava chama `await session.commit()` antes de responder; em exceção, `rollback` e re-raise. A engine, o `Redis`, o `ArqRedis` e o gateway da Evolution são singletons por processo (`@lru_cache`).
+
+**Exceção: rotas SSE.** O escopo padrão de uma dependência com `yield` é "request": o FastAPI só fecha a sessão (e devolve a conexão ao pool) quando a resposta termina, e um stream SSE só termina quando a aba fecha. Por isso `GET /webchat/{loja}/sessoes/{sessao}/stream` e `GET /lojas/{loja}/eventos` usam `get_lojas_antes_do_stream` (`dependencias.py`), que depende de `get_session` com `Depends(..., scope="function")`: a sessão fecha quando a função da rota retorna (com o `StreamingResponse` já criado), antes de o stream começar. O stream só fala com o Redis; o banco é usado apenas na checagem inicial `lojas.existe`.
 
 ### Autorização por loja
 
@@ -430,6 +432,7 @@ Rodar: `cd backend && uv run pytest -m "not integration"` (rápido, sem IO) ou `
 
 ## Pegadinhas e dívidas técnicas
 
+0. **Rota SSE nunca usa dependência de banco com escopo de requisição.** `Depends(get_session)` (ou `get_lojas`, `get_casos_painel` etc., que dependem dele) segura a conexão do pool até o stream acabar. A engine usa o pool padrão do SQLAlchemy (5 + 10 de overflow): ~12 abas abertas do chat web/painel esgotaram o pool em produção (2026-12-02) e toda rota com banco, inclusive o webhook da Evolution, passou a dar 500. Rota de stream deve usar `get_lojas_antes_do_stream` (escopo `function`) e nada mais que toque o banco; se precisar de outra dependência com banco, crie uma variante com `scope="function"`. Os testes `test_sse_nao_segura_conexao_do_banco_enquanto_o_stream_esta_aberto` (`tests/integration/test_webchat_api.py`, `test_painel_api.py`) conferem que o pool não tem conexão emprestada com o stream aberto. Nada impede uma rota SSE nova de voltar ao `get_lojas`: não há teste de varredura para isso.
 1. **Sem `lifespan` e sem fechamento de recursos.** Engine da API, `Redis`, `ArqRedis`, o `EvolutionGateway` (`_gateway_whatsapp`) e o `ClienteMercadoPhone` (`httpx.AsyncClient`) são `lru_cache` e nunca são fechados no shutdown; o worker só faz `engine.dispose()` (não fecha o gateway da Evolution nem o cliente do MCP). Inócuo com `--timeout-graceful-shutdown 3`, mas é dívida.
 2. **Duas convenções de transação nos repositórios.** `conversas.py`, `processamento.py`, `transcricao.py`, `atendimento.py`, `painel.py`, `followup.py` e `metricas.py` **commitam dentro do método** (o worker é outro processo e precisa enxergar o que a API gravou). `config.py`, `distribuicao.py`, `vinculo_erp.py` e `conexao_erp.py` só fazem `flush`/`execute`: **o chamador commita**. Misturar os dois na mesma sessão exige atenção; `RepositorioEstoqueLocalSql` e a distribuição ainda usam `pg_advisory_xact_lock`, que só é liberado no commit/rollback.
 3. **Settings lidas na importação.** `main.py` (CORS) e `worker.py` (`redis_settings`) chamam `get_settings()` ao importar; `lru_cache` impede mudar o `.env` sem reiniciar. Testes que mudam `CORS_ORIGINS` precisam limpar o cache.
