@@ -116,7 +116,7 @@ graph TD
 Notas das rotas:
 
 - Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `chat/[loja]`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
-- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); o chat público define "Chat com a loja" na própria `page.tsx`. Testes: `src/app/titulos.test.ts`.
+- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); o chat público define "Chat com a loja" e a vitrine define "Design system" na própria `page.tsx` (sem o nome antigo do produto; o sufixo vem do template). Testes: `src/app/titulos.test.ts` (que também confere que `icon.svg` existe e que não sobrou `favicon.ico` nem SVG de exemplo do Next).
 - `/chat/[loja]` lê `params` (uma `Promise` no Next 16) dentro de um componente assíncrono embrulhado em `Suspense`.
 - `/conversas`, `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
 - O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes (**Inter** `--font-inter` para o texto, **Sora** `--font-sora` para títulos e marca, **Geist Mono** para preços e códigos), injeta o `SCRIPT_TEMA` no `<head>` (antes da primeira pintura, para o tema não piscar; o `<html>` leva `suppressHydrationWarning`) e monta `SessaoProvider > AppShell` e o `Toaster`.
@@ -235,7 +235,7 @@ Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens
 2. Componente reutilizável novo vai para `components/ui`, não para a feature. Adicionar do shadcn: `cd frontend && npx shadcn@latest add <componente>`.
 3. Cor comunica estado: `stage-*` (etapas), `success`, `warning`, `danger`. Cor de marca (`brand`, `ia`) nunca indica estado.
 4. Tema escuro é a classe `dark` no `<html>` (bloco `.dark` em `tokens.css`); nenhum componente ramifica por tema. Quem alterna é `useTema` (ver "Marca e tema").
-5. Títulos usam `font-heading` (Sora): `PageHeader`, `EmptyState`, `CartaoGrafico`.
+5. Títulos usam `font-heading` (Sora): `PageHeader`, `EmptyState`, `CartaoGrafico`, o `<h1>` "Entrar" do `login-form.tsx` e os subtítulos (`Subsecao`) da vitrine. Ícone que sinaliza aviso usa `text-warning` (ex.: `WifiOff` do "Tempo real indisponível" no kanban).
 
 ### Tokens
 
