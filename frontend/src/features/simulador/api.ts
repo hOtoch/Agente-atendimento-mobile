@@ -1,4 +1,4 @@
-import { apiPublica, mensagemDeErro, URL_API, type criarCliente } from "@/lib/api"
+import { api, apiPublica, mensagemDeErro, URL_API, type criarCliente } from "@/lib/api"
 
 /** Resposta publicada no stream da sessão (IA ou vendedor); ver `WebChatAdapter` no backend. */
 export type MensagemWebchat = {
@@ -121,3 +121,25 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
 }
 
 export const servicoWebchat: ServicoChat = criarServicoWebchat()
+
+/**
+ * Serviço do Simulador do painel: abre a sessão pela rota autenticada da loja (registra a sessão como
+ * simulador, o que libera a IA antes da liberação da loja); o resto da conversa segue pelo webchat público.
+ */
+export function criarServicoSimulador(
+  autenticado: ReturnType<typeof criarCliente> = api,
+  publico: ReturnType<typeof criarCliente> = apiPublica,
+): ServicoChat {
+  return {
+    ...criarServicoWebchat(publico),
+    async criarSessao(lojaId) {
+      const { data, error } = await autenticado.POST("/lojas/{loja_id}/simulador/sessoes", {
+        params: { path: { loja_id: lojaId } },
+      })
+      if (!data) throw new Error(mensagemDeErro(error))
+      return data.sessao
+    },
+  }
+}
+
+export const servicoSimulador: ServicoChat = criarServicoSimulador()

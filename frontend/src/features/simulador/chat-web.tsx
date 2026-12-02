@@ -51,6 +51,8 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
   const toast = useToast()
   const gravador = useGravadorAudio()
   const publico = titulo === undefined
+  // O simulador do painel guarda a sessão à parte: reaproveitar a do chat público (não registrada) deixaria a IA calada.
+  const chaveArmazem = publico ? lojaId : `painel:${lojaId}`
   // Guarda a loja junto do nome: se `lojaId` mudar, vale "carregando" (undefined) até chegar o novo.
   // `nome` null = a rota falhou (usa o título padrão).
   const [nomeBuscado, setNomeBuscado] = useState<{ lojaId: string; nome: string | null } | null>(null)
@@ -72,9 +74,9 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
       const novo = proximo(itensRef.current)
       itensRef.current = novo
       setItens(novo)
-      if (sessaoRef.current) guardarMensagens(lojaId, sessaoRef.current, novo)
+      if (sessaoRef.current) guardarMensagens(chaveArmazem, sessaoRef.current, novo)
     },
-    [lojaId],
+    [chaveArmazem],
   )
 
   // Nome da loja para o cabeçalho (só no chat público).
@@ -100,12 +102,12 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
 
     async function abrir() {
       try {
-        const guardada = lerSessao(lojaId)
+        const guardada = lerSessao(chaveArmazem)
         const id = guardada ?? (await servico.criarSessao(lojaId))
         if (!ativo) return
-        if (!guardada) guardarSessao(lojaId, id)
+        if (!guardada) guardarSessao(chaveArmazem, id)
         sessaoRef.current = id
-        itensRef.current = guardada ? lerMensagens(lojaId, id) : []
+        itensRef.current = guardada ? lerMensagens(chaveArmazem, id) : []
         setItens(itensRef.current)
         setSessao(id)
       } catch (e) {
@@ -116,7 +118,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
     return () => {
       ativo = false
     }
-  }, [lojaId, servico, geracao])
+  }, [lojaId, chaveArmazem, servico, geracao])
 
   // Respostas em tempo real.
   useEffect(() => {
@@ -234,7 +236,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
 
   function novaConversa() {
     if (gravador.gravando) void gravador.parar()
-    esquecerSessao(lojaId)
+    esquecerSessao(chaveArmazem)
     setImagem(null)
     setTexto("")
     setSessao(null)

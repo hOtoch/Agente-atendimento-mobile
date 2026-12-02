@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { TrocarSenhaForm } from "./trocar-senha-form"
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), definir: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  replace: vi.fn(),
+  definir: vi.fn(),
+  situacao: "liberado" as string,
+}))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
@@ -19,7 +23,7 @@ const IDENTIDADE = {
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
-  useSessao: () => ({ ...IDENTIDADE, definirIdentidade: mocks.definir }),
+  useSessao: () => ({ ...IDENTIDADE, situacaoAgente: mocks.situacao, definirIdentidade: mocks.definir }),
 }))
 
 const cliente = { PUT: vi.fn() }
@@ -40,6 +44,7 @@ function erro400(motivo: string) {
 }
 
 beforeEach(() => {
+  mocks.situacao = "liberado"
   mocks.replace.mockReset()
   mocks.definir.mockReset()
   cliente.PUT.mockReset()
@@ -71,7 +76,17 @@ describe("TrocarSenhaForm", () => {
       loja_nome: IDENTIDADE.lojaNome,
       email: IDENTIDADE.email,
       senha_provisoria: false,
+      situacao_agente: "liberado",
     })
+  })
+
+  it("sucesso com onboarding pendente leva para /onboarding", async () => {
+    mocks.situacao = "aguardando_onboarding"
+    cliente.PUT.mockResolvedValue({ response: new Response(null, { status: 204 }) })
+    await preencher("provisoria-1", "senha-nova-123", "senha-nova-123")
+
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/onboarding"))
+    expect(mocks.replace).not.toHaveBeenCalledWith("/kanban")
   })
 
   it.each([

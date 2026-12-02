@@ -13,6 +13,7 @@ import { ehRotaPublica, useSessao } from "@/lib/sessao"
 import { useTema } from "@/lib/tema"
 import { cn } from "@/lib/utils"
 
+import { AvisoSituacao } from "./aviso-situacao"
 import { NAV_ITEMS } from "./nav-items"
 import { useBarraRecolhida } from "./use-barra-recolhida"
 
@@ -40,7 +41,10 @@ function Casca({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col bg-background text-foreground lg:flex-row">
       <BarraSuperiorCelular />
       <BarraLateral />
-      <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">{children}</main>
+      <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">
+        <AvisoSituacao />
+        {children}
+      </main>
     </div>
   )
 }
