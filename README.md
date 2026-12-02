@@ -27,7 +27,7 @@ Depois: [o que já funciona](#o-que-já-funciona), [integração com o ERP](#int
 - **Visão**: lê foto do aparelho e print da saúde da bateria.
 - **Áudio**: entende áudio recebido (STT) e, se a loja quiser, responde a áudio só com nota de voz (TTS); o texto sai só se a voz falhar ([docs/audio.md](docs/audio.md)).
 - **Follow-up automático** para o lead que parou de responder (padrão desligado; configurável por loja).
-- **Onboarding** de loja no painel: 9 passos com importação das planilhas modelo.
+- **Onboarding** guiado no painel: 10 abas com perguntas de opção pronta, importação das planilhas modelo e envio para a equipe; a IA só atende clientes reais depois que a equipe libera a loja (`scripts/liberar_loja.py`).
 - **Painel de desempenho da IA** (`/desempenho`): volume, funil, handoffs por motivo, custo e tokens por modelo, latência, erros, aparelhos procurados ([docs/desempenho.md](docs/desempenho.md)).
 - **ERP Mercado Phone**: estoque, preços e vendedores sincronizados do ERP real (só leitura validada).
 - **Qualidade**: 2.641 testes automatizados, eval do agente com LLM real, CI com lint, tipos e verificação de camadas.
@@ -228,7 +228,7 @@ O teste **não** cobre o LLM real, a Evolution real nem várias lojas no mesmo w
 
 ## 4. Loja nova no ar em menos de 1 dia
 
-A plataforma é multi-loja: loja nova é **dados**, não código nem deploy de backend. Tudo o que a loja precisa preencher está num assistente de 9 passos em `/onboarding`, com checklist de progresso (vem da API e persiste ao recarregar), grades editáveis com erro por célula e importação de planilha (validar → aplicar; nunca grava dados inválidos). As planilhas modelo vazias estão em [docs/modelos](docs/modelos): `modelo-troca.xlsx`, `modelo-taxas.xlsx` e `modelo-estoque.xlsx`.
+A plataforma é multi-loja: loja nova é **dados**, não código nem deploy de backend. Tudo o que a loja precisa preencher está no onboarding em abas em `/onboarding` (abre sozinho no primeiro acesso), com barra de progresso (vem da API e persiste ao recarregar), "vou ver isso na reunião" nas abas de tabela, grades editáveis com erro por célula e importação de planilha (validar → aplicar; nunca grava dados inválidos). As planilhas modelo vazias estão em [docs/modelos](docs/modelos): `modelo-troca.xlsx`, `modelo-taxas.xlsx` e `modelo-estoque.xlsx`.
 
 **Passo 0 (nosso, ~10 min)**: criar a loja e o login do dono com `uv run python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com` (em `backend/`; imprime a loja e uma senha provisória, uma vez). O dono entra no painel com esse e-mail e troca a senha no primeiro acesso; a loja do painel vem da sessão, sem variável de build. Plataforma já instalada; a primeira instalação (servidor, `.env`, Evolution) é uma vez só, na ordem de 1 a 2 h.
 
@@ -321,7 +321,7 @@ npm run dev                     # http://localhost:3000
 - Limite de tentativas: 5 falhas por e-mail e 20 por IP em 15 min viram `429` com `Retry-After` (`LOGIN_*` no `.env`).
 - Produção na VPS (HTTPS, um domínio, cookie `Secure`): [docs/deploy-vps.md](docs/deploy-vps.md).
 
-Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece no **Kanban** e na **Conversas** (inbox). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o chat público fica em `http://localhost:3000/chat/00000000-0000-4000-8000-00000000de30`. Para o WhatsApp, conecte o número pelo QR no passo 8 do onboarding. Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
+Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece no **Kanban** e na **Conversas** (inbox). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o chat público fica em `http://localhost:3000/chat/00000000-0000-4000-8000-00000000de30`. Para o WhatsApp, conecte o número pelo QR na aba WhatsApp do onboarding (loja nova só responde clientes reais depois de `scripts/liberar_loja.py --liberar`; a loja demo já nasce liberada). Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
 
 **Conversar pelo terminal, sem painel, sem Redis e sem custo:**
 

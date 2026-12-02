@@ -142,3 +142,4 @@ Exemplo: marcou "outro" no ERP e deixou o "qual?" vazio → a aba fica incomplet
 | Data | Mudança |
 |---|---|
 | 2026-12-02 | Rascunho inicial |
+| 2026-12-02 | Aprovado; implementado no M16 (rodapé "Salvar e continuar" em todas as abas de configuração confirmado pelo dono) |
