@@ -75,7 +75,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `whatsapp` | WhatsApp conectado (consulta à Evolution); `None` = não deu para consultar, conta como pendente | Sim |
 | `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) | Não |
 
-Uma aba **adiada** conta como completa (`completa = adiada or not pendencias`). O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). A aba `revisao` nunca entra nas pendências de envio.
+Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: se os dados já a completam, `adiada` vira `False` e `completa` continua `True` (`completa_pelos_dados = not pendencias`; `adiada = adiavel and aba in adiadas and not completa_pelos_dados`; `completa = adiada or completa_pelos_dados`). Assim a marcação "para a reunião" deixa de aparecer depois que o dono preenche a aba, e voltaria a valer se ela deixasse de estar completa. O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). A aba `revisao` nunca entra nas pendências de envio.
 
 ## Interfaces
 
@@ -84,7 +84,7 @@ Uma aba **adiada** conta como completa (`completa = adiada or not pendencias`). 
 | Método e rota | Handler | O que faz | Erros |
 |---|---|---|---|
 | `GET /lojas/{loja_id}/onboarding` | `obter_estado` | `EstadoOnboardingSchema`: situação, `enviado_em`, 10 abas (`completa`, `adiada`, `adiavel`, `pendencias`), `concluidas`/`total`, `pode_enviar`, `pendencias_envio`, `negocio`, `negocio_editavel` | 404 loja inexistente |
-| `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`); 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
+| `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`), com "A loja já foi liberada: as respostas do negócio ficam só para consulta."; 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
 | `PUT /lojas/{loja_id}/onboarding/adiadas` | `salvar_adiadas` | Grava o **conjunto inteiro** de abas adiadas (substitui o anterior). Devolve o estado | 404; 422 se alguma aba não for adiável |
 | `POST /lojas/{loja_id}/onboarding/enviar` | `enviar` | `aguardando_onboarding` -> `aguardando_liberacao` e grava `onboarding_enviado_em` | 404; 409 `OnboardingIncompleto` (um erro `onboarding` por pendência) ou "Onboarding já enviado." |
 | `POST /lojas/{loja_id}/simulador/sessoes` | `criar_sessao` | Cria `uuid4().hex` (32 caracteres: cabe no `SessaoPath` do webchat e em `leads.telefone`) e registra no Redis. Devolve `{sessao}` (201) | |
