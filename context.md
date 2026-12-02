@@ -239,7 +239,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M14 | API oficial da Meta e Instagram | `milestone/m14-meta-oficial` | 2026-12-11 | 🟡 planejado (issues #112–#114, sem spec ainda) |
 | M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
-| M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | — | 🟡 planejado (spec `docs/specs/003-onboarding-guiado/`) |
+| M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -365,6 +365,12 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-01 | Marca "equilíbrio sóbrio": azul-petróleo (`--brand`) e âmbar só para a IA (`--ia`); Sora nos títulos e na marca, Inter no texto. Para o âmbar não se confundir, `--warning` virou amarelo e a etapa "com o vendedor" virou rosa | Validação de contraste e daltonismo (dataviz) nos dois temas |
 | 2026-12-01 | Assinatura da IA = símbolo do equador em âmbar + texto "IA"; sobre o petróleo, o símbolo vai num chip `bg-card` | Âmbar sobre petróleo some no tema escuro (~1,1:1) |
 | 2026-12-01 | Tema segue o sistema, com botão na barra (`equaitor:tema`); script inline no `<head>` vindo de `lib/tema-base.ts` (sem React, para o layout de servidor) | Evita o piscar e o erro de build de hook em Server Component |
+| 2026-12-02 | Loja tem **situação do agente** (`aguardando_onboarding` → `aguardando_liberacao` → `liberado` ⇄ `suspenso`); só `liberado` faz a IA responder cliente real. Lojas existentes migradas como `liberado`; loja nova nasce calada | A IA só atende depois da reunião de fechamento do contrato |
+| 2026-12-02 | Liberação/suspensão por comando da equipe (`scripts/liberar_loja.py`), sem tela de admin até existir o perfil admin (#115) | Simples e seguro; sem papel de admin no painel |
+| 2026-12-02 | Uma única trava (`GuardaLiberacao`) para todo envio automático: turno da IA, vigia, `/reset` e `/ia`, follow-up. A mensagem do cliente é gravada e o vendedor pode responder pelo painel | Nada sai sem querer antes do contrato; nada se perde |
+| 2026-12-02 | Simulador isento da trava por sessão aberta numa rota autenticada e registrada no Redis (30 dias) | Simulador e chat público eram indistinguíveis no servidor |
+| 2026-12-02 | Ao liberar, a IA não responde mensagens acumuladas; responde a próxima | Evita respostas com dias de atraso |
+| 2026-12-02 | Onboarding em 10 abas no topo; "Salvar e continuar" em todas as abas de configuração (o botão Salvar interno some no onboarding); Taxas, Troca, Estoque e WhatsApp aceitam "vou ver isso na reunião" | Decisão do dono na entrevista e na integração da onda 4 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -539,6 +545,14 @@ _Atualizado ao final de cada milestone._
   - Pontos de atenção: a barra recolhida aparece aberta por um instante antes de recolher; o skeleton da sessão usa a largura da barra também no celular; dica da barra recolhida é `title` (não há Tooltip no design system); títulos das features (ex.: "Entrar") seguem em Inter; conferência visual em 390 px ainda manual.
   - Ambiente: `npm ci` em várias worktrees de `/mnt/d` ao mesmo tempo derruba o vitest (timeout de worker); mover um `node_modules` pronto entre worktrees (symlink não funciona com vitest/Turbopack).
   - Próximo: polimento de UX tela a tela (fora do escopo da spec 002).
+- **2026-12-02 — M16 Onboarding guiado e liberação do agente concluído** (#144–#152, spec 003).
+  - Domínio e casos de uso do onboarding e da liberação (`domain/onboarding.py`, `application/onboarding/`), migration 0011 (`lojas.situacao_agente`, `onboarding_enviado_em`, tabela `onboarding_lojas`), API `/lojas/{id}/onboarding*` e `/lojas/{id}/simulador/sessoes`, `situacao_agente` no login.
+  - Trava da IA no turno, vigia, comandos e follow-up; Simulador com sessão autenticada; comando `liberar_loja` (listar, ver, liberar, suspender).
+  - Painel: onboarding em 10 abas com barra de progresso, aba "Sobre o seu negócio", "vou ver isso na reunião", Revisão e envio; abertura automática no primeiro acesso; aviso da situação no topo; passos em cartões com opções prontas; componentes `Progresso`, `GrupoOpcoes` e `CartaoPergunta` no design system.
+  - Correção na integração: rodapé "Salvar e continuar" unificado e situação recarregada após o envio (dois testes quebraram ao juntar #150 e #152: título repetido).
+  - Testes: frontend ~170 novos/ajustados no onboarding; backend ~150 novos (unit + integração). CI verde em todas as ondas. Localmente, `test_servidor` e `test_script_conversar` falham por ambiente (máquina carregada e `.env` com chave), verdes no CI.
+  - Pontos de atenção: conferência visual em 390 px e no tema escuro ainda manual; liberar não avisa o dono; mensagens anteriores à liberação não são respondidas; o `node_modules` do checkout é do Windows (rodar vitest pelo PowerShell); docs do M13 (fotos, rastro, colunas da 0010) atrasadas, pedir rodada de doc-sync dedicada.
+  - Próximo: conferência manual do onboarding no navegador e liberar a Power/demo conforme o caso.
 
 ---
 
