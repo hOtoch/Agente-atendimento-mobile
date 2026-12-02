@@ -86,7 +86,7 @@ Toda leitura/gravação de storage está em `try/catch`: se o navegador bloquear
 ```mermaid
 graph TD
   RAIZ["layout.tsx (SessaoProvider + AppShell + Toaster)"]
-  RAIZ --> HOME["/ (redirect para /kanban)"]
+  RAIZ --> HOME["/ (redireciona: onboarding se a IA aguarda onboarding, senão kanban)"]
   RAIZ --> LOGIN["/login (publica)"]
   RAIZ --> CHAT["/chat/[loja] (publica)"]
   RAIZ --> KAN["/kanban"]
@@ -101,12 +101,12 @@ graph TD
 
 | Rota | Arquivo da página | Feature / componente | O que faz |
 |---|---|---|---|
-| `/` | `src/app/page.tsx` | (redirect) | `redirect("/kanban")`. |
-| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban`. Pública. |
+| `/` | `src/app/page.tsx` | (redirecionamento no cliente) | `"use client"`: `router.replace` para `/onboarding` se `situacaoAgente === "aguardando_onboarding"`, senão `/kanban`. |
+| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban`. Pública. (Quem ainda não enviou o onboarding cai nele pela raiz `/`.) |
 | `/kanban` | `src/app/kanban/page.tsx` | `features/kanban/kanban-board.tsx` | Funil em colunas, arrastar para mudar etapa, filtro por vendedor, tempo real. |
 | `/conversas` | `src/app/conversas/page.tsx` | `features/inbox/inbox-da-pagina.tsx` -> `inbox.tsx` | Lista + conversa + ficha; `?lead=<id>` abre uma conversa (o kanban linka assim). |
-| `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Assistente de 9 passos com checklist de progresso; `?passo=<id>` abre um passo. |
-| `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `link-compartilhavel.tsx` | Chat de teste como cliente + link público para copiar. |
+| `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Onboarding guiado em 10 abas com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma aba. |
+| `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `link-compartilhavel.tsx` | Chat de teste como cliente (sessão aberta pela rota autenticada, `servicoSimulador`) + link público para copiar. |
 | `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
 | `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Follow-up automático e conexão com o ERP. |
 | `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
@@ -125,13 +125,13 @@ Notas das rotas:
 
 | Tela | Chamadas (método e caminho) |
 |---|---|
-| Sessão / login | `GET /auth/eu`, `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
+| Sessão / login | `GET /auth/eu` (inclui `situacao_agente`), `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
 | Kanban | `GET /lojas/{loja_id}/leads`, `POST /lojas/{loja_id}/leads/{lead_id}/etapa`, SSE `GET /lojas/{loja_id}/eventos` |
 | Conversas | `GET /lojas/{loja_id}/leads`, `GET /lojas/{loja_id}/leads/{lead_id}`, `POST .../assumir`, `POST .../devolver`, `POST .../mensagens`, `DELETE /lojas/{loja_id}/leads/{lead_id}`, `GET /lojas/{loja_id}/config/vendedores`, SSE de eventos |
-| Onboarding | `GET /lojas/{loja_id}/onboarding/checklist`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
+| Onboarding | `GET /lojas/{loja_id}/onboarding` (estado das abas), `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas`, `POST .../onboarding/enviar`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
 | Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
 | Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
-| Chat público / simulador | `GET /webchat/{loja_id}` (nome da loja, só no chat público), `POST /webchat/{loja_id}/sessoes`, `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
+| Chat público / simulador | `POST /lojas/{loja_id}/simulador/sessoes` (só o simulador do painel, autenticada), `GET /webchat/{loja_id}` (nome da loja, só no chat público), `POST /webchat/{loja_id}/sessoes` (só o chat público), `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
 
 Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
 
@@ -181,30 +181,55 @@ Regras de habilitação (em `regras.ts`):
 
 ### `features/onboarding`
 
-Assistente de 9 passos (`passos.ts`): `perfil`, `vendedores`, `preco`, `pagamento`, `taxas`, `troca`, `estoque`, `whatsapp`, `teste`. O progresso vem do **checklist da API** (`GET /onboarding/checklist`): cada passo mapeia chaves do checklist (`chaves`), e `passoCompleto` devolve `true`/`false`/`null` (null = passo sem checklist: WhatsApp e Teste). Sem `?passo=` abre o primeiro pendente.
+Onboarding guiado em **10 abas** (M16). O estado inteiro vem do backend: `GET /lojas/{id}/onboarding` devolve, para cada aba, `completa`, `adiada`, `adiavel` e `pendencias`, mais `concluidas`/`total`, `pode_enviar`, `pendencias_envio`, `negocio` e `negocio_editavel` (tipos de `lib/api/schema.d.ts`: `EstadoOnboardingSchema`, `EstadoAbaSchema`, `RespostasNegocioSchema`). O front não decide o que é completo. As abas, na ordem de `PASSOS` em `passos.ts` (a mesma de `Aba` no backend): `negocio`, `loja`, `vendedores`, `preco`, `pagamento`, `taxas`, `troca`, `estoque`, `whatsapp`, `revisao`. Sem `?passo=` abre a primeira pendente (`primeiroPendente`); tudo completo, a Revisão. Trocar de aba faz `router.replace(?passo=...)` e recarrega o estado.
+
+```mermaid
+graph TD
+  PG["/onboarding (page.tsx)"] --> ON["Onboarding (onboarding.tsx)"]
+  ON --> HK["useOnboarding: GET /onboarding (recarregar, aplicar)"]
+  ON --> PR["Progresso (ui)"]
+  ON --> TB["Tabs: 10 abas com icone, check e 'adiada'"]
+  TB --> NEG["AbaNegocio: 10 CartaoPergunta + GrupoOpcoes, PUT /negocio"]
+  TB --> CFG["Loja, Vendedores, Preco, Pagamento: formularios e grades (registram o salvar)"]
+  TB --> ADI["AdiarReuniao em Taxas, Troca, Estoque e WhatsApp: planilha, preencher ou reuniao, PUT /adiadas"]
+  TB --> REV["RevisaoEnvio: resumo, Simulador, POST /enviar"]
+  ON --> ROD["RodapeAba: Voltar e Salvar e continuar"]
+  REV -->|"recarregarIdentidade"| SES["SessaoProvider: GET /auth/eu"]
+  SES --> AV["AvisoSituacao (topo do painel)"]
+```
 
 | Arquivo | Papel |
 |---|---|
-| `onboarding.tsx` | Barra de progresso, navegação por passos (links `?passo=`), `ConteudoDoPasso` decide o componente do passo; recarrega o checklist a cada salvamento. |
-| `passo-perfil.tsx` | Nome da loja, WhatsApp de contato, endereço, tom de voz, "responder em áudio", grade de horários de funcionamento. |
-| `passo-preco.tsx` | Máximo de parcelas, desconto Pix/dinheiro (nenhum/percentual/valor), escada de desconto (degrau e teto) e "oportunidade única". |
-| `passo-pagamento.tsx` | Formas aceitas (Pix, débito, crédito) e chave Pix (tipo, chave, favorecido). |
-| `passo-grade.tsx` + `grades.ts` | Componente genérico de **grade editável** (`DataGrid`) dirigido por uma `DefinicaoGrade`: `GRADE_VENDEDORES`, `GRADE_TAXAS`, `GRADE_TROCA`, `GRADE_ESTOQUE`, `GRADE_MAPEAMENTO`. Cada definição traz colunas, `carregar`, `salvar`, `validarLocal` e, se houver, o tipo de planilha para importar. |
-| `colunas.ts`, `conversores.ts`, `erros.ts`, `formulario.ts` | Rótulos pt-BR, conversão linhas <-> corpo da API, tradução de caminhos de erro (`tabela_troca[3].desconto_tela` -> linha 3, coluna certa) e de erros por campo. |
-| `importar-planilha.tsx` | Importar `.xlsx`: primeiro **valida** (`modo=validar`, nada é gravado) e lista erros por célula; só com a planilha válida habilita **Aplicar importação** (`modo=aplicar`), que **substitui** o conteúdo do passo. Link "Baixar modelo" (`/modelos/<tipo>`). |
-| `importar-vendedores-erp.tsx` | Botão "Importar do ERP" (vendedores do Mercado Phone); resume criados/atualizados/desativados; novos entram com 0%. |
-| `passo-whatsapp.tsx` | Mostra a situação (conectado, conectando, desconectado), pede o QR (`POST /whatsapp/conectar`), consulta o status a cada 3 s e renova o QR a cada ~20 s até conectar. |
+| `onboarding.tsx` | Título de boas-vindas, `Progresso`, `Tabs` com as 10 abas (ícone, ✓ de completa, "adiada"; rolam na horizontal no celular), pendências da aba atual em amarelo, `ConteudoDaAba` (decide o componente de cada aba) e o rodapé. Guarda os "salvadores" registrados pelas abas e, em **Salvar e continuar**, roda todos em paralelo e só avança se todos deram certo |
+| `use-onboarding.ts` | `useOnboarding(cliente, lojaId)`: `estado`, `falha`, `recarregar` (busca de novo) e `aplicar` (usa o estado que um PUT/POST já devolveu). Falha depois de já ter carregado mantém o último estado |
+| `passos.ts` | `PASSOS` (id, rótulo, título, descrição, ícone), `passoPorId`, `estadoDaAba`, `primeiroPendente` e os tipos do schema |
+| `aba-negocio.tsx` | "Sobre o seu negócio": 10 cartões de resposta pronta (`GrupoOpcoes` de escolha única ou várias; "Outro: qual?" no ERP; `Textarea` opcional de até 500 caracteres). `PUT /onboarding/negocio` aceita salvar parcial; 409 mostra "As respostas desta aba não podem mais ser alteradas"; erros 422 caem no cartão certo. Somente leitura quando `negocio_editavel` é falso |
+| `adiar-reuniao.tsx` | Taxas, Troca, Estoque e WhatsApp: "Como você prefere fazer isto?" com planilha modelo / preencher (no WhatsApp, "Conectar agora pelo QR") / "Vou ver isso na reunião". `PUT /onboarding/adiadas` envia o **conjunto inteiro** de abas adiadas. Adiada conta como completa |
+| `revisao-envio.tsx` | Última aba: resumo (Completas, Para a reunião, Pendentes com atalho para a aba), cartão "Teste a IA antes de enviar" (link ao Simulador), "O que falta para enviar" e **Enviar onboarding** (`POST /onboarding/enviar`, habilitado só com `pode_enviar`). Depois do envio mostra "Recebemos suas respostas" e chama `recarregarIdentidade()` para o aviso do topo mudar sem recarregar a página |
+| `rodape-aba.tsx` | Voltar (desabilitado na primeira aba) e o botão de avançar ("Salvar e continuar" ou "Continuar") |
+| `salvar-aba.ts` | `useRegistrarSalvar`: o passo com formulário/grade entrega o seu `salvar()` ao rodapé; sem hospedeiro, o passo mostra o próprio botão Salvar. `salvar` devolve `true` só se salvou sem erro |
+| `passo-perfil.tsx` | Aba Loja em cartões: nome, WhatsApp de contato, endereço, tom de voz (Amigável, Profissional, Descontraído, Outro com descrição), responder em áudio, garantia, entrega por motoboy, atendente e horários |
+| `passo-preco.tsx` | Aba Preço em cartões: parcelas máximas (10x, 12x, 18x, Outro), desconto Pix (nenhum, percentual, valor), degrau, teto e oportunidade única |
+| `passo-pagamento.tsx` | Aba Pagamento em cartões: formas aceitas (Pix, Débito, Cartão de crédito), tipo, chave e favorecido do Pix |
+| `passo-grade.tsx` + `grades.ts` | Grade editável (`DataGrid`) dirigida por `DefinicaoGrade`: `GRADE_VENDEDORES`, `GRADE_TAXAS`, `GRADE_TROCA`, `GRADE_ESTOQUE`, `GRADE_MAPEAMENTO`. Hospedada no onboarding, registra o `salvar` no rodapé; grade vazia e intocada não é enviada |
+| `colunas.ts`, `conversores.ts`, `erros.ts`, `formulario.ts` | Rótulos pt-BR, conversão linhas <-> corpo da API, tradução de caminhos de erro e de erros por campo |
+| `importar-planilha.tsx` | Importar `.xlsx`: **valida** (`modo=validar`) e só então **Aplicar importação** (`modo=aplicar`), que **substitui** o conteúdo da aba. "Baixar modelo" em `/modelos/<tipo>` |
+| `importar-vendedores-erp.tsx`, `fotos-estoque.tsx` | "Importar do ERP" (vendedores; novos entram com 0%) e fotos do estoque (M13) |
+| `passo-whatsapp.tsx` | Situação da conexão, QR (`POST /whatsapp/conectar`), consulta a cada 3 s e QR renovado a cada ~20 s |
+| `api-falsa.ts` | Cliente falso para os testes (`vitest`), não entra no build de produção |
 
 Pontos finos:
 
-- A grade de vendedores exige soma de percentuais = 100 (`somaPercentuais` calcula em centésimos para não acumular erro de ponto flutuante) e mostra "Soma: X%" ao vivo.
-- Em `linhasParaVendedores` o front envia sempre `ativo: true`; remover uma linha da grade faz o **backend** desativar (nunca apagar) o vendedor ausente (`application/config/casos_de_uso.py:181`).
+- A grade de vendedores exige soma de percentuais = 100 (`somaPercentuais` calcula em centésimos) e mostra "Soma: X%" ao vivo.
+- Em `linhasParaVendedores` o front envia sempre `ativo: true`; remover uma linha faz o **backend** desativar o vendedor ausente (`application/config/casos_de_uso.py:181`).
 - Ao importar do ERP, o backend nunca desativa nem funde por nome um vendedor criado à mão (sem `codigo_erp`); ver [estoque-erp.md](estoque-erp.md).
+- `?passo=` mudou por fora (link do aviso do topo): `Onboarding` acompanha. Sem `?passo=`, abre a primeira pendente **uma vez só** (salvar não "pula" a aba sozinho).
+- Regras do onboarding, da situação do agente e da API: [onboarding.md](onboarding.md).
 
 ### `features/simulador` (simulador e chat público)
 
-- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. **Duas versões pela prop `titulo`**: sem ela é o **chat público** (o título do cabeçalho é o nome da loja, buscado por `servico.obterNomeLoja` com esqueleto enquanto carrega e "Atendimento da loja" como reserva se a rota falhar; o rodapé leva o `SeloEquaitor`); com `titulo` (o simulador do painel passa "Cliente (simulador)") não busca o nome e não mostra o selo. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. Mensagem que falha fica marcada "Não enviada".
-- `api.ts`: `criarServicoWebchat` (cliente público sem cookies, `apiPublica`; `obterNomeLoja` chama `GET /webchat/{loja_id}` e devolve `null` em qualquer falha, nunca lança) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
+- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. **Duas versões pela prop `titulo`**: sem ela é o **chat público** (o título do cabeçalho é o nome da loja, buscado por `servico.obterNomeLoja` com esqueleto enquanto carrega e "Atendimento da loja" como reserva se a rota falhar; o rodapé leva o `SeloEquaitor`); com `titulo` (o simulador do painel passa "Cliente (simulador)") não busca o nome e não mostra o selo. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. No simulador (com `titulo`) a sessão e as mensagens ficam no `sessionStorage` sob a chave `painel:<lojaId>` (`chaveArmazem`), separada da do chat público: reaproveitar a sessão pública (não registrada) deixaria a IA calada numa loja não liberada. Mensagem que falha fica marcada "Não enviada".
+- `api.ts`: `criarServicoSimulador` / `servicoSimulador` (usado por `app/simulador/page.tsx`): igual ao serviço do webchat, mas `criarSessao` chama `POST /lojas/{loja_id}/simulador/sessoes` com o cliente **autenticado** (registra a sessão como simulador, liberando a IA antes da liberação da loja); o resto da conversa segue pelo webchat público. `criarServicoWebchat` (cliente público sem cookies, `apiPublica`; `obterNomeLoja` chama `GET /webchat/{loja_id}` e devolve `null` em qualquer falha, nunca lança) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
 - `link-compartilhavel.tsx`: monta `<origem>/chat/<lojaId>` e copia para a área de transferência.
 - `sessao-storage.ts`: persistência no `sessionStorage` (ver tabela de dados).
 - Backend: [canais.md](canais.md) (webchat).
@@ -261,9 +286,12 @@ Paleta EquAItor (matiz frio 220–235 nas superfícies; valores nos dois temas e
 | `data-grid` | Grade editável (linhas e colunas tipadas, erros por célula, filtro e paginação opcionais) usada nas planilhas do onboarding. |
 | `message-bubble` | Balão de mensagem (texto, imagem ou áudio, com horário, lado e transcrição). Prop `origem` (`"ia"` \| `"pessoa"`): com `"ia"` o balão leva o símbolo âmbar num chip `bg-card` e, sem `autor`, o texto "IA" só para leitor de tela (`sr-only`). |
 | `toast` | `Toaster` (sonner, montado uma vez no layout) e `useToast()` (`sucesso`, `erro`). |
+| `progresso` | Barra `role="progressbar"` "N de M" (`atual`, `total`, `rotulo`). Usada no onboarding e no aviso do topo. |
+| `grupo-opcoes` | Opções prontas em botões grandes: `modo="unica"` (radiogroup, setas movem foco e marcação) ou `"varias"` (checkboxes); `campoTexto` na opção ("Outro: qual?"), `somenteLeitura`, `desabilitado`, `erro`. Quebra linha a 390 px. |
+| `cartao-pergunta` | Cartão de uma pergunta (`titulo`, `dica`, `erro`); `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para o `GrupoOpcoes`. |
 | `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token). |
 
-A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
+A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progresso`, `GrupoOpcoes` e `CartaoPergunta`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
 
 ### Marca e tema
 
@@ -280,6 +308,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 ## `components/layout`
 
 - `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide.
+- `aviso-situacao.tsx`: `AvisoSituacao`, faixa no topo do `<main>` (dentro do `AppShell`) com a situação da IA lida de `useSessao().situacaoAgente`: "Complete o onboarding da sua loja" (com `Progresso` buscado em `GET /onboarding` e botão Continuar, escondido na própria tela), "Aguardando liberação..." ou "...pausado"; `liberado` não mostra nada. Cor de estado (`warning`), nunca a da IA.
 - `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Nas **rotas públicas** (`/login`, `/chat`, `/chat/...`) renderiza só o conteúdo, sem barra; nas demais há três peças:
 
 | Modo | Quando | Como |
@@ -326,7 +355,8 @@ stateDiagram-v2
 - **Rotas públicas** (`ehRotaPublica` em `volta.ts`): `/login`, `/chat` e `/chat/...`. Não chamam `/auth/eu` nem redirecionam.
 - **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
 - `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
-- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `definirIdentidade` e `sair`. Fora do provider, lança erro.
+- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
+- Depois do login e da troca de senha, `TrocarSenhaForm` e a raiz `/` levam para `/onboarding` quando `situacaoAgente === "aguardando_onboarding"`.
 - Tela "Carregando" (esqueleto) enquanto a sessão carrega; "Não foi possível carregar a sessão" com botão para tentar de novo.
 
 ## SSE no cliente (tempo real)
@@ -462,10 +492,10 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 57 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 68 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
-- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
+- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta` em `components/ui/*.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
 - Nenhum teste chama API paga; o front não fala com LLM, STT ou TTS.
 - Os arquivos `fixtures.ts` de `kanban`, `inbox` e `desempenho` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
 
@@ -487,7 +517,12 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 14. **Logo duplicado no DOM.** `Logotipo` aparece no `<header>` do celular e no `<aside>` do computador (um fica escondido por CSS); `getByRole("img", { name: "EquAItor" })` em testes de layout precisa levar isso em conta.
 15. **O `SCRIPT_TEMA` duplica a regra de `temaInicial`** (em texto, para rodar antes da pintura). Mudar uma exige mudar a outra; `lib/tema.test.ts` cobre os dois.
 16. **DESIGN.md foi renumerado** (§1 Marca … §8 Design system). Referências antigas a "§2 Tokens", "§3 Regras de uso" e "§9 Componentes base" agora são §8.1, §8.2 e §8.3 (comentário de `tokens.css` já atualizado).
+17. **A situação da IA é lida uma vez por carga de página** (`GET /auth/eu` no `SessaoProvider`). Se a equipe liberar ou suspender com o painel aberto, o aviso do topo só muda ao recarregar; o envio do onboarding atualiza na hora porque chama `recarregarIdentidade()`.
+18. **A raiz `/` virou cliente** (`useRouter` + `useSessao`): antes era um `redirect` no servidor. Enquanto a sessão carrega ela renderiza `null`, e o destino depende de `situacaoAgente`.
+19. **O Simulador e o chat público guardam sessões separadas** (`painel:<lojaId>` x `<lojaId>` no `sessionStorage`). Se o Redis perder a chave da sessão do simulador, o chat do painel continua mostrando a conversa mas a IA fica calada numa loja não liberada até **Nova conversa**.
+20. **O onboarding espalha o salvar por passo**: cada formulário/grade registra o seu `salvar` (`useRegistrarSalvar`) e o rodapé roda todos em paralelo (`Promise.all`); se um falhar, os que deram certo já gravaram (não há transação entre abas).
 
 ## Specs relacionadas
 
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — onboarding em abas, aviso da situação no topo, simulador autenticado e componentes `progresso`, `grupo-opcoes`, `cartao-pergunta` (#145, #150, #151, #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — identidade visual EquAItor (milestone M15): tokens e fontes, logo e favicon, shell recolhível e tema, login/chat público/títulos por rota, assinatura da IA e vitrine ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).

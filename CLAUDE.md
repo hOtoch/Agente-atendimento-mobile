@@ -89,6 +89,7 @@ Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classifica�
 | Smoke do Mercado Phone (só leitura, chave no `.env`) | `cd backend && uv run python scripts/mercadophone_smoke.py [--unidade N] [--filtro-loja "Loja A"]... [--conferir N]` (sem chave: exit 2; ver `docs/mercadophone.md`) |
 | Seed da loja demo | `cd backend && uv run python -m app.infra.seed` (idempotente; `LOJA_DEMO_ID` fixo; com `SEED_SENHA_DEMO` no `.env` cria o login `demo@atendimento.local`) |
 | Criar loja + login | `cd backend && uv run python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com` (imprime a senha provisória uma vez; não há cadastro público) |
+| Liberar/suspender a IA de uma loja | `cd backend && uv run python scripts/liberar_loja.py --listar` (também `--ver --email x`, `--liberar --email x [--forcar]`, `--suspender --email x`; loja nova nasce com a IA desligada até `--liberar`; ver `docs/apps/onboarding.md`) |
 | Redefinir senha | `cd backend && uv run python scripts/redefinir_senha.py --email dono@loja.com` (nova senha provisória e derruba as sessões) |
 | Dados de demonstração do painel de desempenho | `cd backend && uv run python scripts/popular_metricas_demo.py --loja <uuid> --dias 30 [--seed N]` (`--remover` apaga só o que ele criou; recusa o banco de teste; ver `docs/desempenho.md`) |
 | Regerar modelos xlsx | `cd backend && PYTHONPATH=. uv run python scripts/gerar_modelos_xlsx.py` |

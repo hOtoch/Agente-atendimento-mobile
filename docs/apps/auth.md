@@ -36,7 +36,7 @@ Pontos de segurança em linguagem simples:
 | `backend/app/adapters/outbound/auth/hasher.py` | `HasherSenhaArgon2`: argon2id (`argon2-cffi`, parâmetros padrão) rodando em thread (`anyio.to_thread`) |
 | `backend/app/adapters/outbound/auth/sessoes.py` | `SessoesRedis`: sessões com token opaco; no Redis só o SHA-256 do token |
 | `backend/app/adapters/outbound/auth/limite.py` | `LimiteTentativasRedis`: contador de falhas com TTL = janela |
-| `backend/app/adapters/outbound/auth/usuarios.py` | `RepositorioUsuariosSql`: consulta `usuarios` + `lojas` (nome da loja) |
+| `backend/app/adapters/outbound/auth/usuarios.py` | `RepositorioUsuariosSql`: consulta `usuarios` + `lojas` (nome da loja e `situacao_agente`) |
 | `backend/app/adapters/inbound/http/auth.py` | Router `/auth/*`: `login`, `logout`, `eu`, `trocar_senha`; cookie; extração do IP do cliente |
 | `backend/app/infra/dependencias.py` | `COOKIE_SESSAO = "sessao"`, `sessao_atual`, `loja_autorizada`, `get_sessoes`, `get_limite_tentativas`, `get_hasher_senha`, `get_repositorio_usuarios` |
 | `backend/app/adapters/inbound/http/erros.py` | Converte as exceções de auth em 401/403/429/400 com corpo `{"erros": [...]}` |
@@ -67,7 +67,7 @@ Pontos de segurança em linguagem simples:
 | `login_falhas:email:<email>` | contador | falhas de login desse e-mail | `LOGIN_JANELA_MIN` minutos a partir da **primeira** falha |
 | `login_falhas:ip:<ip>` | contador | falhas de login desse IP | idem |
 
-Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1024)}`, `TrocaSenhaEntrada {senha_atual, senha_nova}`, `IdentidadeSchema {loja_id, loja_nome, email, senha_provisoria}`.
+Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1024)}`, `TrocaSenhaEntrada {senha_atual, senha_nova}`, `IdentidadeSchema {loja_id, loja_nome, email, senha_provisoria, situacao_agente}`. `situacao_agente` (`SituacaoAgente`: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso`) vem de `lojas.situacao_agente` por join em `RepositorioUsuariosSql` (`Usuario` e `Identidade` ganharam o campo, padrão `liberado` nas implementações em memória). O painel usa para decidir se abre no onboarding e mostrar o aviso do topo; é só informação, **não** autoriza nem bloqueia nada no backend (a trava da IA é `GuardaLiberacao`, ver [onboarding.md](onboarding.md)).
 
 ## Interfaces (rotas: método/rota → handler → o que faz; portas: Protocol → adaptadores)
 
@@ -210,7 +210,7 @@ stateDiagram-v2
 
 | Script | Comando | Efeito | Saída/códigos |
 |---|---|---|---|
-| `criar_loja.py` | `cd backend && uv run python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com [--senha-provisoria ...] [--database-url ...]` | Numa transação só: cria `lojas` + `usuarios` (`senha_provisoria=true`). Sem `--senha-provisoria`, gera 20 caracteres aleatórios (`secrets`, alfabeto sem 0/O/1/l/I) | Imprime loja, login e a senha **uma vez**. Exit 1 se o e-mail já existe (nada é criado); 2 para dados inválidos (senha < 10 ou nome vazio) |
+| `criar_loja.py` | `cd backend && uv run python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com [--senha-provisoria ...] [--database-url ...]` | Numa transação só: cria `lojas` + `usuarios` (`senha_provisoria=true`). Sem `--senha-provisoria`, gera 20 caracteres aleatórios (`secrets`, alfabeto sem 0/O/1/l/I) | Imprime loja, login e a senha **uma vez**, e avisa que a IA fica desligada até a liberação (a loja nasce `aguardando_onboarding`; liberar é `scripts/liberar_loja.py`, ver [onboarding.md](onboarding.md)). Exit 1 se o e-mail já existe (nada é criado); 2 para dados inválidos (senha < 10 ou nome vazio) |
 | `redefinir_senha.py` | `cd backend && uv run python scripts/redefinir_senha.py --email dono@loja.com` | Nova senha provisória (`senha_provisoria=true`) e `encerrar_do_usuario` no Redis (usa `REDIS_URL` e `SESSAO_TTL_HORAS` do `.env`) | Imprime a senha uma vez. Exit 1 se o e-mail não existe |
 
 Ambos usam o banco de `DATABASE_URL` (ou `--database-url`). O seed (`python -m app.infra.seed`) também cria o login `demo@atendimento.local` se `SEED_SENHA_DEMO` estiver definida ([nucleo-backend.md](nucleo-backend.md)).
@@ -292,4 +292,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — `situacao_agente` na identidade (`GET /auth/eu`), loja nova com a IA desligada e redirecionamento ao onboarding após a troca de senha (#148, #151) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

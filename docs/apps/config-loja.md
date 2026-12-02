@@ -195,6 +195,8 @@ Referências no código: `backend/app/application/agente/processar_conversa.py:2
 | `estoque` | Estoque | Há ERP configurado **ou** ao menos um item no estoque local |
 | `mapeamento_sku` | Mapeamento de SKU | Nenhum SKU externo pendente |
 
+**Quem consome o checklist:** `GET /lojas/{loja_id}/onboarding/checklist` (este router; o painel novo já não o usa) e, desde o M16, o `CasosOnboarding` (porta `ChecklistLoja`), que mapeia estas 8 chaves nas abas `loja`, `vendedores`, `preco`, `pagamento`, `taxas`, `troca` e `estoque` (esta exige `estoque` **e** `mapeamento_sku`) em `domain/onboarding.py::_POR_CHECKLIST`. Renomear uma chave aqui exige ajustar o domínio. As respostas de "Sobre o seu negócio", as abas adiadas e o envio vivem em [onboarding.md](onboarding.md), não neste módulo.
+
 ### Validação: o que cada bloco exige
 
 Os erros são **coletados** (não para no primeiro) e levam um `caminho` estilo `tabela_troca[3].desconto_tela`, que o painel usa para marcar a célula. Lançados como `ErrosDeValidacao` e convertidos em **422** (`backend/app/adapters/inbound/http/erros.py`).
@@ -278,3 +280,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 ## Specs relacionadas
 
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — porta `RepositorioLojas.obter_nome` (e adaptadores SQL/memória), consumida pelo `GET /webchat/{loja_id}` ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — o checklist alimenta as abas do onboarding guiado; as telas de configuração ganharam cartões com opções prontas (#144, #150, #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

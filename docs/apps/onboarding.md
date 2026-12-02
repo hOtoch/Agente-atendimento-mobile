@@ -1,0 +1,264 @@
+# Onboarding guiado e liberação do agente
+
+> Código: `backend/app/domain/onboarding.py`, `backend/app/application/onboarding/`, `backend/app/adapters/inbound/http/{onboarding,schemas_onboarding,simulador}.py`, `backend/app/adapters/outbound/db/onboarding.py`, `backend/app/adapters/outbound/simulador/`, `backend/app/infra/{situacao_lojas,simulador}.py`, `backend/scripts/liberar_loja.py`. A tela vive em `frontend/src/features/onboarding/` e `frontend/src/components/layout/aviso-situacao.tsx` (ver [frontend.md](frontend.md) e [../painel.md](../painel.md)).
+
+## Visão geral (para quem não é técnico)
+
+Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em abas**: dez abas, uma barra de progresso e perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp) e **envia**. Tudo o que for difícil de preencher na hora ele pode marcar como "vou ver isso na reunião".
+
+Depois do envio, a equipe lê as respostas, marca a **reunião** com o cliente e, fechado o contrato, **libera** o agente por um comando no servidor. Até lá o cliente usa o painel inteiro (Kanban, Conversas, Desempenho, Configurações) e pode **testar a IA no Simulador**, que responde normalmente; mas os clientes reais da loja (WhatsApp e chat público) **não recebem resposta da IA**: a conversa entra no Kanban e em Conversas, e o vendedor pode assumir e responder pelo painel.
+
+Analogia: a loja nova é uma **loja com a porta fechada e o letreiro apagado**. O dono arruma tudo lá dentro (onboarding) e pode ensaiar o atendimento com um cliente de mentira (Simulador). Só quando a equipe vira a placa para "aberto" (liberar) é que o público entra e a IA atende.
+
+As quatro situações do agente de cada loja:
+
+| Situação | Quando | A IA responde cliente real? |
+|---|---|---|
+| `aguardando_onboarding` | Loja nova; onboarding ainda não enviado | Não |
+| `aguardando_liberacao` | Onboarding enviado, reunião ainda não feita | Não |
+| `liberado` | A equipe liberou | Sim |
+| `suspenso` | A equipe suspendeu | Não |
+
+Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam atendendo). A loja demo (`seed`) é forçada a `liberado` a cada execução.
+
+## Responsabilidades
+
+- Guardar a **situação do agente** por loja e as regras de transição (`enviar`, `liberar`, `suspender`) no domínio, nunca na tela.
+- Calcular o estado das 10 abas (completa, adiada, pendências em frases para o usuário) e o que impede o envio.
+- Guardar as respostas de "Sobre o seu negócio" e as abas adiadas (`onboarding_lojas`).
+- Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`).
+- Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática.
+- Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender).
+- **Não** faz: tela de administração (a equipe usa só o comando), cadastro de loja (continua em `criar_loja.py`), nem recalcula nada de preço ou troca.
+
+## Arquivos (tabela: arquivo → papel)
+
+| Arquivo | Papel |
+|---|---|
+| `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`, `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
+| `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`; `ResumoLoja` |
+| `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`, `suspender`), `EstadoOnboarding` |
+| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `ia_atende(loja, canal, contato)` e `loja_liberada(loja)` |
+| `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
+| `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
+| `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas) |
+| `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador` (1 rota) |
+| `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
+| `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql`, conversão `respostas_para_json`/`respostas_de_json` |
+| `backend/app/adapters/outbound/simulador/sessoes_redis.py` | `SessoesSimuladorRedis`: chave `[prefixo]simulador:<loja>:<sessao>`, TTL 30 dias |
+| `backend/app/infra/situacao_lojas.py` | `SituacaoLojasPorFabrica`: `SituacaoLojas` com sessão curta por consulta, para quem não tem sessão própria (gancho dos comandos do cliente) |
+| `backend/app/infra/simulador.py` | `PREFIXO_SIMULADOR = ""`: prefixo comum de API e worker (constante, não é variável de ambiente) |
+| `backend/app/infra/composicao.py` | `montar_guarda`, `montar_casos_onboarding`; a guarda é injetada no processador da conversa e no follow-up |
+| `backend/app/infra/dependencias.py` | `get_casos_onboarding`, `get_sessoes_simulador` |
+| `backend/scripts/liberar_loja.py` | CLI da equipe (`--listar`, `--ver`, `--liberar [--forcar]`, `--suspender`) |
+| `backend/migrations/versions/0011_onboarding_liberacao.py` | Colunas de `lojas` e a tabela `onboarding_lojas` ([../database.md](../database.md)) |
+
+## Entidades e dados (resumo + link para ../database.md)
+
+- **`lojas.situacao_agente`** (texto com CHECK) e **`lojas.onboarding_enviado_em`**: a situação e a data do envio.
+- **`onboarding_lojas`** (uma linha por loja, criada na primeira gravação): `respostas_negocio` (JSONB com as 11 respostas) e `abas_adiadas` (JSONB com a lista de abas "para a reunião").
+- **Redis** `[prefixo]simulador:<loja>:<sessao>`: marca uma sessão de chat web como sendo do simulador autenticado do painel.
+- Detalhes de campos, defaults e a migration em [../database.md](../database.md) (seções 3.1, 3.18, 5 e 6).
+
+### As 10 abas (ordem de exibição = ordem de `Aba`)
+
+| Aba | De onde vem "completa" | Adiável? |
+|---|---|---|
+| `negocio` | As 9 perguntas obrigatórias respondidas (`desafio` é opcional) e `validar_respostas` sem erro | Não |
+| `loja` | Item `perfil` do checklist da configuração | Não |
+| `vendedores` | Item `vendedores` | Não |
+| `preco` | Item `regras_preco` | Não |
+| `pagamento` | Item `pagamento` | Não |
+| `taxas` | Item `taxas` | Sim |
+| `troca` | Item `tabela_troca` | Sim |
+| `estoque` | Itens `estoque` **e** `mapeamento_sku` | Sim |
+| `whatsapp` | WhatsApp conectado (consulta à Evolution); `None` = não deu para consultar, conta como pendente | Sim |
+| `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) | Não |
+
+Uma aba **adiada** conta como completa (`completa = adiada or not pendencias`). O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). A aba `revisao` nunca entra nas pendências de envio.
+
+## Interfaces
+
+### Rotas (todas com `loja_autorizada`)
+
+| Método e rota | Handler | O que faz | Erros |
+|---|---|---|---|
+| `GET /lojas/{loja_id}/onboarding` | `obter_estado` | `EstadoOnboardingSchema`: situação, `enviado_em`, 10 abas (`completa`, `adiada`, `adiavel`, `pendencias`), `concluidas`/`total`, `pode_enviar`, `pendencias_envio`, `negocio`, `negocio_editavel` | 404 loja inexistente |
+| `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`); 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
+| `PUT /lojas/{loja_id}/onboarding/adiadas` | `salvar_adiadas` | Grava o **conjunto inteiro** de abas adiadas (substitui o anterior). Devolve o estado | 404; 422 se alguma aba não for adiável |
+| `POST /lojas/{loja_id}/onboarding/enviar` | `enviar` | `aguardando_onboarding` -> `aguardando_liberacao` e grava `onboarding_enviado_em` | 404; 409 `OnboardingIncompleto` (um erro `onboarding` por pendência) ou "Onboarding já enviado." |
+| `POST /lojas/{loja_id}/simulador/sessoes` | `criar_sessao` | Cria `uuid4().hex` (32 caracteres: cabe no `SessaoPath` do webchat e em `leads.telefone`) e registra no Redis. Devolve `{sessao}` (201) | |
+
+O contrato dos erros segue o padrão `{"erros": [{"campo", "mensagem"}]}` (handlers em `adapters/inbound/http/erros.py`: `OnboardingIncompleto` e `TransicaoInvalida` viram 409; `_MENSAGEM_TRANSICAO` traduz as ações `enviar` e `salvar o negócio`). `IdentidadeSchema` de `GET /auth/eu` ganhou `situacao_agente` ([auth.md](auth.md)).
+
+### Perguntas de "Sobre o seu negócio"
+
+| Campo | Tipo | Opções |
+|---|---|---|
+| `atendimentos_mes` | uma | `ate_100`, `de_100_a_500`, `de_500_a_2000`, `mais_de_2000` |
+| `vendedores` | uma | `um`, `de_2_a_5`, `de_6_a_10`, `mais_de_10` |
+| `condicao` | uma | `novos`, `seminovos`, `ambos` |
+| `marcas` | várias | `apple`, `samsung`, `motorola`, `xiaomi`, `outras` |
+| `aceita_troca` | sim/não | boolean |
+| `ticket_medio` | uma | `ate_1500`, `de_1500_a_3000`, `de_3000_a_6000`, `mais_de_6000` |
+| `erp` / `erp_outro` | uma + texto | `mercado_phone`, `outro` (exige `erp_outro`, máx. 100), `nenhum` |
+| `canais` | várias | `whatsapp`, `instagram`, `site`, `loja_fisica` |
+| `objetivos` | várias | `responder_rapido`, `fora_do_horario`, `qualificar`, `vender_troca` |
+| `desafio` | texto opcional | máx. 500 caracteres |
+
+### Portas -> adaptadores
+
+| Porta | Adaptador | Observação |
+|---|---|---|
+| `RepositorioOnboarding` | `RepositorioOnboardingSql` | só faz `flush`/`execute`; quem comita é o router (`db.commit()`) |
+| `SituacaoLojas` | `SituacaoLojasSql` (dentro de uma sessão da requisição) e `SituacaoLojasPorFabrica` (sessão curta por consulta) | `definir(..., enviado_em=None)` **não** apaga a data já gravada |
+| `SessoesSimulador` | `SessoesSimuladorRedis` | API registra, worker consulta; mesmo prefixo |
+| `ConexaoWhatsapp` | `ConexaoWhatsappGateway` | `ErroGateway` (Evolution fora) vira `None`; loja sem instância vira `False` |
+| `ChecklistLoja` | `CasosDeUsoConfig` | já existia |
+
+### Comando da equipe (`scripts/liberar_loja.py`)
+
+```text
+cd backend
+uv run python scripts/liberar_loja.py --listar
+uv run python scripts/liberar_loja.py --ver --email dono@loja.com
+uv run python scripts/liberar_loja.py --liberar --email dono@loja.com [--forcar]
+uv run python scripts/liberar_loja.py --suspender --email dono@loja.com
+```
+
+| Ação | O que faz | Saída |
+|---|---|---|
+| `--listar` | Tabela: loja, e-mail do dono, situação e quando enviou (fuso America/Sao_Paulo) | 0 |
+| `--ver` | Situação e as respostas de "Sobre o seu negócio" em português, para ler antes da reunião | 0; 1 e-mail não encontrado |
+| `--liberar` | Qualquer situação vira `liberado`, **exceto** `aguardando_onboarding` sem `--forcar` | 2 (`LiberacaoSemEnvio`) |
+| `--suspender` | Só de `liberado` (ou já `suspenso`); outras situações são erro | 2 (`TransicaoInvalida`) |
+
+`--email` é obrigatório menos em `--listar`; `--forcar` só vale com `--liberar`; usa o banco das settings ou `--database-url`. Só comita se deu certo.
+
+## Fluxos principais
+
+### Máquina de estados da situação
+
+```mermaid
+stateDiagram-v2
+    [*] --> aguardando_onboarding: criar_loja
+    aguardando_onboarding --> aguardando_liberacao: dono envia (todas as abas completas)
+    aguardando_onboarding --> liberado: liberar --forcar
+    aguardando_liberacao --> liberado: liberar
+    liberado --> suspenso: suspender
+    suspenso --> liberado: liberar
+    suspenso --> suspenso: suspender (idempotente)
+    liberado --> liberado: liberar (idempotente)
+```
+
+### Do primeiro acesso ao envio
+
+```mermaid
+sequenceDiagram
+    participant D as Dono (painel)
+    participant API as API (onboarding)
+    participant CFG as CasosDeUsoConfig
+    participant EV as Evolution
+    participant PG as Postgres
+    D->>API: GET /onboarding
+    API->>PG: situacao + respostas + abas adiadas
+    API->>CFG: checklist da configuracao
+    API->>EV: status da conexao (None se fora)
+    API-->>D: abas, pendencias, pode_enviar
+    D->>API: PUT /onboarding/negocio e /adiadas (varias vezes)
+    D->>API: POST /onboarding/enviar
+    API->>API: dominio.enviar(situacao, pendencias)
+    API->>PG: situacao = aguardando_liberacao + enviado_em
+    API-->>D: estado novo
+    D->>API: GET /auth/eu (recarregarIdentidade)
+    Note over D: o aviso do topo passa a "Aguardando liberacao"
+```
+
+O envio **recalcula** as pendências no servidor: um cliente que ignore o botão desabilitado leva 409 igual.
+
+### A trava `GuardaLiberacao`
+
+```mermaid
+graph TD
+    MSG["mensagem do cliente (WhatsApp ou chat web)"] --> REG["ReceberMensagem grava e agenda"]
+    REG --> CMD["comandos /reset e /ia"]
+    REG --> TURNO["ProcessarConversa (worker)"]
+    REG --> VIG["Vigia do silencio"]
+    CRON["cron de follow-up"] --> FU["EnviarFollowups"]
+    CMD --> G{"GuardaLiberacao"}
+    TURNO --> G
+    VIG --> G
+    FU --> G2{"loja_liberada"}
+    G --> S["situacao liberado?"]
+    S -- sim --> OK["IA atende"]
+    S -- nao --> SIM{"canal webchat e sessao registrada como simulador?"}
+    SIM -- sim --> OK
+    SIM -- nao --> MUDO["IA calada"]
+    G2 -- liberado --> OK2["envia follow-up"]
+    G2 -- nao --> MUDO2["0 enviados"]
+```
+
+| Quem consulta | Arquivo | Se a loja não está liberada (fora do simulador) |
+|---|---|---|
+| Turno da IA | `application/agente/processar_conversa.py` (`_ia_atende`) | Marca as entradas como consumidas e **não responde** (liberar depois vale só para as mensagens seguintes). O lead, a conversa e a mensagem do cliente continuam gravados e aparecem no painel |
+| Vigia do silêncio | `application/vigia.py` (`_vigiar`) | Não manda "Recebi sua mensagem, já te respondo" nem o aviso do vendedor |
+| Comandos do cliente (`/reset`, `/ia`) | `application/entrada/comandos.py`, montado em `infra/ganchos/comandos.py` | O texto segue como mensagem comum: o comando não roda nem é respondido |
+| Follow-up | `application/followup.py` (`EnviarFollowups`, `loja_liberada`) | Devolve 0: nenhum follow-up (aqui o simulador **não** conta) |
+
+`ia_atende` lê a situação a cada chamada (sem cache): liberar ou suspender vale na próxima mensagem. Loja inexistente conta como não liberada. Sem `guarda` injetada (testes antigos, `None`) tudo atende como antes.
+
+### O simulador antes da liberação
+
+O Simulador do painel deixou de abrir a sessão pelo webchat público: chama `POST /lojas/{id}/simulador/sessoes` (autenticado), que registra a sessão no Redis; as mensagens seguem pelas rotas públicas do webchat. A trava reconhece a sessão pela chave `simulador:<loja>:<sessao>` (só para `Canal.WEBCHAT`, usando o `contato` da conversa, que no webchat é o id da sessão). O chat público (`/chat/<loja>`) cria suas sessões pela rota pública e **nunca** é simulador: com a loja não liberada, ele fica mudo.
+
+## Integração com outros módulos
+
+```mermaid
+graph LR
+    FE["frontend: onboarding, aviso, simulador"] -->|"HTTP"| API["onboarding (este modulo)"]
+    API --> DOM["dominio/onboarding.py"]
+    API -->|"checklist"| CFG["config-loja"]
+    API -->|"status da conexao"| CAN["canais: WhatsAppGateway"]
+    API --> NUC["nucleo: SituacaoLojasSql, Redis"]
+    AUTH["auth: /auth/eu traz situacao_agente"] --> NUC
+    AGE["agente: ProcessarConversa"] -->|"GuardaLiberacao"| API
+    ATD["atendimento-handoff: follow-up"] -->|"loja_liberada"| API
+    VIG["vigia e comandos do cliente"] -->|"GuardaLiberacao"| API
+    EQ["equipe: liberar_loja.py"] --> API
+```
+
+## Configuração (variáveis de ambiente)
+
+Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIXO_SIMULADOR` (`""`); os testes de integração injetam um prefixo próprio (`prefixo_simulador`) em `criar_processador`, `criar_followups`, `infra/ganchos/comandos.py::criar` e `infra/ganchos/vigia.py::criar_job`. `.env.example` não mudou.
+
+## Testes (onde estão e o que cobrem)
+
+| Arquivo | Cobre |
+|---|---|
+| `backend/tests/unit/domain/test_onboarding.py` | Estados das abas, pendências, adiamento, transições, `ia_pode_responder`, `negocio_editavel` |
+| `backend/tests/unit/application/test_onboarding.py` | `CasosOnboarding` e `CasosLiberacao` em memória |
+| `backend/tests/unit/application/test_guarda_liberacao.py`, `agente/test_processar_conversa_guarda.py`, `test_vigia.py`, `test_followup.py`, `entrada/test_comandos_entrada.py` | A trava no turno, vigia, follow-up e comandos |
+| `backend/tests/unit/application/test_conexao_whatsapp.py` | `ConexaoWhatsappGateway` |
+| `backend/tests/unit/adapters/test_onboarding_api.py`, `test_simulador_api.py`, `test_auth_api.py` | Rotas, 404/409/422, autorização e `situacao_agente` em `/auth/eu` |
+| `backend/tests/unit/scripts/test_liberar_loja.py` | Parser, saídas e textos do comando |
+| `backend/tests/integration/test_onboarding_sql.py`, `test_liberar_loja_sql.py`, `test_sessoes_simulador_redis.py`, `test_banco.py`, `test_usuarios_sql.py`, `test_seed.py`, `test_contas_scripts.py` | Repositórios, comando, Redis e migration contra Postgres/Redis reais |
+| `backend/tests/integration/test_webchat_guarda.py`, `test_comandos_cliente_api.py` | Ponta a ponta: webchat de loja não liberada fica mudo; com sessão de simulador, responde |
+
+## Pegadinhas e dívidas técnicas
+
+1. **Loja nova nasce calada; INSERT direto também.** O default final da coluna é `aguardando_onboarding` (a migration só usa `liberado` na criação da coluna, para as lojas antigas). Quem criar loja por SQL ou fixture de teste sem informar a situação terá a IA desligada; por isso `seed.py` define `liberado` explicitamente.
+2. **Mensagens recebidas antes da liberação não são respondidas depois.** A guarda marca as entradas como consumidas. Quem escreveu enquanto a loja estava calada precisa ser atendido por um vendedor (ou escrever de novo).
+3. **Liberar pelo comando não avisa ninguém.** Não há e-mail nem notificação ao dono; o painel só deixa de mostrar o aviso na próxima carga de `/auth/eu`.
+4. **`--forcar` pula o envio do onboarding**, mas não confere nenhuma configuração: uma loja liberada sem regras de preço responde com o que o agente tiver (padrões do código). A única proteção é a equipe.
+5. **`situacao` no frontend vem da sessão** (`GET /auth/eu`, carregado uma vez). Se a equipe liberar com o painel aberto, o aviso só some ao recarregar; o envio do onboarding chama `recarregarIdentidade` para atualizar na hora.
+6. **A única "permissão" do simulador é existir a chave no Redis** (30 dias, renovada só ao registrar). `FLUSHDB` no Redis cala o Simulador numa loja não liberada até abrir uma sessão nova ("Nova conversa"); o front guarda a sessão em `sessionStorage` e não a reabre sozinho.
+7. **Simulador cria leads de verdade** no Kanban e em Conversas (mesma regra do webchat), inclusive antes da liberação.
+8. **Instagram e `canal != webchat` nunca são simulador.** Hoje só há WhatsApp e webchat ligados, então a regra basta; um canal novo ficaria calado até a liberação.
+9. **Uma consulta de situação por mensagem, sem cache de propósito** (liberar tem de valer já). O gancho dos comandos do cliente roda na API, sem sessão própria, e por isso usa `SituacaoLojasPorFabrica` (abre e fecha uma sessão por consulta); o turno, o vigia e o follow-up usam `SituacaoLojasSql` sobre a sessão do job.
+10. **Vários usuários por loja**: `por_email` e `listar` assumem um dono (`min(email)` na listagem). Ver a dívida de `usuarios` em [../database.md](../database.md).
+11. **Comandos do cliente (`/reset`, `/ia`) e o vigia (M13)** só estão descritos aqui e em [atendimento-handoff.md](atendimento-handoff.md) no que toca à trava; o restante dessas peças ainda não tem documento próprio.
+12. **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
+
+## Specs relacionadas
+
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — onboarding em abas, perguntas do negócio, situação do agente e liberação pela equipe (milestone M16, issues #144 a #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

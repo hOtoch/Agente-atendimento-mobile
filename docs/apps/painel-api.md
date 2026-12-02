@@ -285,6 +285,8 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
 | `MovimentoEtapaInvalido` | 409 | `etapa` |
 | `ConflitoDono` | 409 | `dono` |
+| `OnboardingIncompleto` | 409 (um erro por pendência) | `onboarding` |
+| `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "O onboarding já foi enviado: o negócio fica só para consulta.") | 409 | `onboarding` |
 | `ErpNaoConfigurado` (estoque), `ConexaoErpNaoConfigurada`, e erros de integração do ERP | 409 / 502 / 503 | `erp`, `conexao` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
@@ -371,4 +373,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — handlers 409 de `OnboardingIncompleto`/`TransicaoInvalida` em `erros.py`; as rotas do onboarding e do simulador ficam em [onboarding.md](onboarding.md) (#148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

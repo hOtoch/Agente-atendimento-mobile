@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0009), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0011), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-17 tabelas de negócio (mais `alembic_version`, controlada pelo Alembic). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+18 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a dívida 14 da seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -46,6 +46,7 @@ erDiagram
     lojas ||--o{ estoque_local : "guarda"
     lojas ||--o{ mapeamento_sku : "guarda"
     lojas ||--o{ usuarios : "tem login"
+    lojas ||--o| onboarding_lojas : "respostas do onboarding"
     vendedores |o--o{ leads : "atende (SET NULL)"
     leads ||--o{ conversas : "tem"
     conversas ||--o{ mensagens : "contem"
@@ -56,6 +57,14 @@ erDiagram
         uuid id PK
         string nome
         timestamptz criado_em
+        string situacao_agente
+        timestamptz onboarding_enviado_em
+    }
+    onboarding_lojas {
+        uuid loja_id PK
+        jsonb respostas_negocio
+        jsonb abas_adiadas
+        timestamptz atualizado_em
     }
     vendedores {
         uuid id PK
@@ -175,9 +184,10 @@ Agrupamento lógico:
 
 | Grupo | Tabelas |
 |---|---|
-| Raiz (tenant) | `lojas` |
+| Raiz (tenant) | `lojas` (inclui a situação do agente: liberado ou não) |
 | Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos` |
 | Equipe | `vendedores`, `usuarios` |
+| Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
 
@@ -198,11 +208,14 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `id` | uuid | não | app (`uuid4`) | PK. É o `loja_id` usado em todas as outras tabelas. |
 | `nome` | varchar(200) | não | | Nome interno da loja (diferente de `perfil_loja.nome_exibicao`). |
 | `criado_em` | timestamptz | não | `now()` | Criação. |
+| `situacao_agente` | varchar(30) | não | `'aguardando_onboarding'` | Se a IA atende clientes reais desta loja (migration 0011). Valores: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso` (enum `SituacaoAgente` em `app/domain/onboarding.py`). Só `liberado` faz a IA responder (fora do simulador do painel). Veja [apps/onboarding.md](apps/onboarding.md). |
+| `onboarding_enviado_em` | timestamptz | sim | | Quando o dono apertou "Enviar onboarding". Nunca é apagado ao liberar ou suspender (`SituacaoLojasSql.definir` com `enviado_em=None` preserva a data). |
 
 - **Chaves/índices:** `pk_lojas`.
+- **Constraints:** `ck_lojas_situacao_agente_valida` (`situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', 'liberado', 'suspenso')`).
 - **FKs:** nenhuma (é a raiz).
-- **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo). Não existe `POST /lojas` (cadastro público não existe).
-- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK, alimenta `GET /webchat/{loja_id}`); `RepositorioUsuariosSql` (join para trazer `Loja.nome` junto do usuário).
+- **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo; o seed força `situacao_agente = liberado` a cada execução). Não existe `POST /lojas` (cadastro público não existe). `situacao_agente` e `onboarding_enviado_em` mudam por `SituacaoLojasSql.definir` (`db/onboarding.py`): o dono envia pelo painel (`POST /lojas/{id}/onboarding/enviar`) e a equipe libera/suspende por `scripts/liberar_loja.py`.
+- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK, alimenta `GET /webchat/{loja_id}`); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
 
 ### 3.2 `vendedores`
 
@@ -571,6 +584,21 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 - **Observação do modelo:** não há unicidade em `loja_id`; o schema aceita **mais de um usuário por loja**, embora os scripts criem um por loja.
 - **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `atualizar_senha`, `registrar_login`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`. Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
 
+### 3.18 `onboarding_lojas`
+
+**Para que serve:** guarda o que o dono respondeu na aba "Sobre o seu negócio" do onboarding guiado e quais abas ele deixou "para a reunião" (migration 0011). É a "ficha de entrevista" que a equipe lê antes da reunião. Uma linha por loja, criada na primeira gravação (upsert). **Sem linha = nenhuma resposta e nenhuma aba adiada.**
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `respostas_negocio` | jsonb | não | `'{}'::jsonb` | Objeto com as 11 respostas (`atendimentos_mes`, `vendedores`, `condicao`, `marcas`, `aceita_troca`, `ticket_medio`, `erp`, `erp_outro`, `canais`, `objetivos`, `desafio`). Enums viram string e conjuntos viram lista ordenada (JSONB estável: `respostas_para_json`/`respostas_de_json` em `db/onboarding.py`). |
+| `abas_adiadas` | jsonb | não | `'[]'::jsonb` | Lista de abas adiáveis marcadas "vou ver isso na reunião" (`taxas`, `troca`, `estoque`, `whatsapp`). |
+| `atualizado_em` | timestamptz | não | `now()` | Última gravação (o upsert reescreve com `func.now()`). |
+
+- **Chaves/índices:** `pk_onboarding_lojas`. **FK:** `fk_onboarding_lojas_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
+- **Escreve:** `RepositorioOnboardingSql.salvar_negocio` e `salvar_adiadas` (`INSERT ... ON CONFLICT DO UPDATE`; cada um mexe só na sua coluna). **Lê:** `RepositorioOnboardingSql.obter` (`populate_existing=True`, para não devolver objeto velho da sessão). Veja [apps/onboarding.md](apps/onboarding.md).
+- **Sem validação no banco:** o conteúdo do JSON é validado pelo domínio (`validar_respostas`) antes de gravar; o banco aceita qualquer objeto. Valor desconhecido ao ler (enum removido do código) levanta `ValueError` em `respostas_de_json`.
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -588,11 +616,11 @@ graph TD
 Regras do schema:
 
 1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
-2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
+2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
 3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
 5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
-6. **Chaves do Redis e tópicos do barramento** também carregam o `loja_id` quando é relevante (`painel:<loja_id>`, `webchat:<loja_id>:<sessao>`, `whatsapp:enviada:<loja_id>:<id>`). As chaves de fila/trava usam o `conversa_id` (único globalmente).
+6. **Chaves do Redis e tópicos do barramento** também carregam o `loja_id` quando é relevante (`painel:<loja_id>`, `webchat:<loja_id>:<sessao>`, `whatsapp:enviada:<loja_id>:<id>`, `simulador:<loja_id>:<sessao>`). As chaves de fila/trava usam o `conversa_id` (único globalmente).
 
 ---
 
@@ -611,6 +639,8 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0007 | `0007_conexao_erp.py` | Cria `conexao_erp`; adiciona `estoque_local.erp_produto_id`, `vendedores.codigo_erp`, `leads.erp_cliente_id`, `leads.erp_orcamento_id`. |
 | 0008 | `0008_pagamento_da_loja.py` | Cria `pagamento_loja` (sem backfill: sem linha vale o padrão do código). |
 | 0009 | `0009_usuarios.py` | Cria `usuarios` (+ `ix_usuarios_loja_id`, UNIQUE de e-mail e CHECK de minúsculas). |
+| 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (dívida 14). |
+| 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -635,7 +665,7 @@ O Postgres de desenvolvimento sobe com `bash infra/dev.sh up` (porta 5432). Em p
 
 ## 6. Dados no Redis
 
-Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende cinco usos. Nada aqui é fonte de verdade de negócio.
+Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende vários usos (a tabela abaixo lista cada chave). Nada aqui é fonte de verdade de negócio.
 
 | Uso | Chave / tópico | Tipo e formato | TTL | Quem usa |
 |---|---|---|---|---|
@@ -649,6 +679,7 @@ Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende cinco u
 | Eco de mensagem enviada | `whatsapp:enviada:<loja_id>:<id_whatsapp>` | string `"1"` | 1 h (`TTL_PADRAO_S`) | `RegistroEnviadasRedis` (`adapters/outbound/canal/enviadas.py`): marca ids que a própria API enviou para ignorar o eco `fromMe` do webhook; também usado ao avisar vendedor |
 | Barramento (pub/sub) | canal `painel:<loja_id>` | JSON do `EventoPainel.para_dict()` (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; discriminador no campo `evento`) | não persiste (pub/sub puro; quem não está assinando perde) | `BarramentoRedis` (`barramento/redis.py`) + `PublicadorPainelBarramento`; consumido pelo SSE do painel |
 | Barramento do webchat | canal `webchat:<loja_id>:<sessao>` | JSON `{"tipo", "texto", "midia_url", ...}` da saída | não persiste | `WebChatAdapter` publica; o SSE do webchat assina |
+| Sessão do simulador | `[prefixo]simulador:<loja_id>:<sessao>` | string `"1"` | 30 dias (`TTL_PADRAO_S`), **renovado a cada `registrar`** (não a cada mensagem) | `SessoesSimuladorRedis` (`adapters/outbound/simulador/sessoes_redis.py`): `POST /lojas/{id}/simulador/sessoes` (API) registra; a trava `GuardaLiberacao` (worker, vigia, comandos) consulta `e_simulador`. Só existir a chave libera a IA numa loja ainda não liberada. Prefixo padrão vazio (`PREFIXO_SIMULADOR` em `app/infra/simulador.py`), igual em API e worker |
 
 Notas:
 
@@ -723,3 +754,7 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápidos) e `uv ru
 11. **Estoque e tabela de troca são "apaga e reinsere"**: `substituir`/`salvar_*` fazem `DELETE` + `INSERT` na mesma transação; os UUIDs das linhas mudam a cada importação (nada hoje referencia `estoque_local.id` ou `tabela_troca.id`, mas qualquer FK futura para essas tabelas quebraria).
 12. **Redis compartilhado:** sessões, limite de login, fila e barramento dividem o mesmo Redis e o mesmo banco lógico (`/0`). Um `FLUSHDB` derruba sessões (todos precisam logar de novo), contadores de limite, fila de conversas pendentes e o cache de ecos. Dados de negócio permanecem no Postgres.
 13. **`ConexaoErpRow.provedor` só aceita `mercadophone`** por CHECK; adicionar outro ERP exige migration que altere a constraint.
+14. **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `perfil_loja`/`config_followup` não têm seção nas tabelas acima (só a linha da migration). Os modelos em `models.py` são a fonte até alguém detalhá-los.
+15. **`lojas.situacao_agente` é texto com CHECK, não enum do Postgres**, e a migration 0011 **troca o default depois de criar a coluna**: um `INSERT` direto na tabela (script, teste) sem informar a coluna cria a loja **calada** (`aguardando_onboarding`). Lojas criadas por `criar_loja.py` também nascem assim; só o seed (`demo`) força `liberado`.
+16. **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
+17. **A chave `simulador:<loja>:<sessao>` é a única "permissão" do simulador**: se o Redis for limpo (`FLUSHDB`), o Simulador do painel deixa de ser respondido numa loja não liberada até a pessoa abrir uma nova sessão (o painel guarda a sessão no navegador e não a reabre sozinho; use "Nova conversa").
