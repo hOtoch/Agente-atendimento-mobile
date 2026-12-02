@@ -51,6 +51,11 @@ describe("/design (vitrine)", () => {
       return within(screen.getByRole("region", { name: "Marca" }))
     }
 
+    it("os subtítulos (h3) da vitrine usam a fonte de títulos da marca", () => {
+      const marca = secaoMarca()
+      for (const h of marca.getAllByRole("heading", { level: 3 })) expect(h).toHaveClass("font-heading")
+    })
+
     it("abre a vitrine, antes dos componentes base", () => {
       render(<DesignPage />)
       const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)

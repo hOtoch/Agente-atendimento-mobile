@@ -72,7 +72,7 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
       </div>
       <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
         <div>
-          <h1 className="text-xl font-semibold">Entrar</h1>
+          <h1 className="font-heading text-xl font-semibold">Entrar</h1>
           <p className="mt-1 text-sm text-muted-foreground">Acesse o painel de atendimento da loja.</p>
         </div>
         <Campo label="E-mail">
