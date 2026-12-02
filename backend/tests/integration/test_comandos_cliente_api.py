@@ -20,10 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.canal.enviadas import RegistroEnviadasMemoria
 from app.adapters.outbound.db.config import RepositorioConfigLojaSql
-from app.adapters.outbound.db.models import Evento, Lead, Mensagem
+from app.adapters.outbound.db.models import Evento, Lead, Loja, Mensagem
 from app.application.canal import MensagemSaida
 from app.application.config.modelos import PerfilLoja
 from app.application.whatsapp import nome_instancia
+from app.domain.onboarding import SituacaoAgente
 from app.infra import dependencias
 from app.infra.dependencias import (
     get_agendar,
@@ -69,8 +70,13 @@ class Ambiente:
         self.agendadas: list[UUID] = []
         self.n = 0
 
-    async def loja(self) -> UUID:
-        return UUID(await criar_loja_no_banco("Loja Comandos"))
+    async def loja(self, situacao: SituacaoAgente = SituacaoAgente.LIBERADO) -> UUID:
+        """Loja nova nasce `aguardando_onboarding`: aqui vale liberada, salvo pedido."""
+        loja = UUID(await criar_loja_no_banco("Loja Comandos"))
+        async with self.factory() as s:
+            await s.execute(update(Loja).where(Loja.id == loja).values(situacao_agente=situacao))
+            await s.commit()
+        return loja
 
     async def contar(self, modelo: type) -> int:
         async with self.factory() as s:
@@ -250,3 +256,12 @@ async def test_webchat_responde_pelo_barramento(amb: Ambiente) -> None:
     assert recebido["texto"] == "Conversa reiniciada. Como posso te ajudar?"
     barramento.fechar(topico_webchat(loja, "sessao1"))
     await fluxo.aclose()
+
+
+async def test_loja_nao_liberada_o_comando_vira_mensagem_comum(amb: Ambiente) -> None:
+    loja = await amb.loja(SituacaoAgente.AGUARDANDO_LIBERACAO)
+    r = await amb.web(loja, "/reset", "w1")
+    assert r["nova"] is True
+    assert await amb.contar(Lead) == 1  # nao reiniciou nada: o texto foi gravado como mensagem
+    assert await amb.contar(Mensagem) == 1
+    assert amb.canal.enviadas == []

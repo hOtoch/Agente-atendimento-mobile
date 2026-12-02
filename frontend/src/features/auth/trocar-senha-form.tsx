@@ -51,6 +51,7 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
           loja_nome: sessao.lojaNome,
           email: sessao.email,
           senha_provisoria: false,
+          situacao_agente: sessao.situacaoAgente,
         })
         router.replace("/kanban")
         return

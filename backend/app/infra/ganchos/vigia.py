@@ -33,6 +33,7 @@ from app.application.entrada.vigia import AgendarVigia, id_do_job
 from app.application.vigia import Vigia
 from app.infra.fila import TravaRedis
 from app.infra.settings import Settings
+from app.infra.simulador import PREFIXO_SIMULADOR
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +139,10 @@ def criar(factory: async_sessionmaker[AsyncSession], settings: Settings) -> Apos
 
 
 def criar_job(
-    factory: async_sessionmaker[AsyncSession], settings: Settings
+    factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    *,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
 ) -> Callable[[UUID, UUID], Awaitable[None]]:
     """Executor do `vigia_job(conversa_id, mensagem_id)` do worker."""
     # import tardio: a composicao importa este modulo
@@ -161,6 +165,7 @@ def criar_job(
                     trava=TravaRedis(cast(ArqRedis, redis), prefixo=composicao.PREFIXO_FILA),
                     agora=composicao.agora_utc,
                     painel=painel,
+                    guarda=composicao.montar_guarda(session, redis, prefixo_simulador),
                 )
                 if not await vigia(conversa_id, mensagem_id):
                     raise Retry(defer=ESPERA_TRAVA_S)
