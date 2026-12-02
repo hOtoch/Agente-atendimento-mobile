@@ -1,12 +1,14 @@
 import uuid
 
 import pytest
-from sqlalchemy import inspect, select
+from alembic import command
+from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.adapters.outbound.db.models import Conversa, Lead, Loja, Mensagem
 from app.adapters.outbound.db.repositorios import MensagemRepositorio
-from tests.integration.conftest import aplicar_migrations
+from tests.integration.conftest import alembic_config, aplicar_migrations
 
 pytestmark = pytest.mark.integration
 
@@ -30,6 +32,7 @@ TABELAS = {
     "usuarios",
     "rastro_turno",
     "fotos_estoque",
+    "onboarding_lojas",
 }
 
 
@@ -123,3 +126,68 @@ async def test_idempotencia_mensagem(session: AsyncSession) -> None:
     assert outro_canal is True
     total = (await session.execute(select(Mensagem))).scalars().all()
     assert len(total) == 2
+
+
+async def _executar(url: str, sql: str, **params: object) -> list[dict[str, object]]:
+    engine = create_async_engine(url)
+    try:
+        async with engine.begin() as conn:
+            r = await conn.execute(text(sql), params)
+            return [dict(m) for m in r.mappings()] if r.returns_rows else []
+    finally:
+        await engine.dispose()
+
+
+async def test_0011_lojas_existentes_liberadas(db_url: str) -> None:
+    """Lojas que ja existiam no deploy nao podem parar de atender; as novas nascem aguardando."""
+    await aplicar_migrations(db_url, "0010")
+    antiga = uuid.uuid4()
+    await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, 'Antiga')", id=antiga)
+
+    await aplicar_migrations(db_url, "head")
+    nova = uuid.uuid4()
+    await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, 'Nova')", id=nova)
+
+    linhas = {
+        r["id"]: r
+        for r in await _executar(
+            db_url, "SELECT id, situacao_agente, onboarding_enviado_em FROM lojas"
+        )
+    }
+    assert linhas[antiga]["situacao_agente"] == "liberado"
+    assert linhas[nova]["situacao_agente"] == "aguardando_onboarding"
+    assert linhas[antiga]["onboarding_enviado_em"] is None
+
+
+async def test_0011_check_recusa_situacao_invalida(db_url: str) -> None:
+    await aplicar_migrations(db_url, "head")
+    with pytest.raises(IntegrityError):
+        await _executar(
+            db_url,
+            "INSERT INTO lojas (id, nome, situacao_agente) VALUES (:id, 'X', 'qualquer')",
+            id=uuid.uuid4(),
+        )
+
+
+async def test_0011_downgrade_e_upgrade_de_novo(db_url: str) -> None:
+    await aplicar_migrations(db_url, "head")
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.connect() as conn:
+
+            def _descer(sync_conn) -> None:  # type: ignore[no-untyped-def]
+                cfg = alembic_config(db_url)
+                cfg.attributes["connection"] = sync_conn
+                command.downgrade(cfg, "0010")
+
+            await conn.run_sync(_descer)
+            await conn.commit()
+            colunas = await conn.run_sync(
+                lambda c: {col["name"] for col in inspect(c).get_columns("lojas")}
+            )
+            tabelas = await conn.run_sync(lambda c: set(inspect(c).get_table_names()))
+    finally:
+        await engine.dispose()
+    assert not {"situacao_agente", "onboarding_enviado_em"} & colunas
+    assert "onboarding_lojas" not in tabelas
+    await aplicar_migrations(db_url, "head")

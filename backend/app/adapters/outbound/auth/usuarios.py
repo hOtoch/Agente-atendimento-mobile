@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.outbound.db.models import Loja, UsuarioRow
 from app.application.auth.modelos import Usuario, normalizar_email
+from app.domain.onboarding import SituacaoAgente
 
 
-def _para_usuario(row: UsuarioRow, loja_nome: str) -> Usuario:
+def _para_usuario(row: UsuarioRow, loja_nome: str, situacao: str) -> Usuario:
     return Usuario(
         id=row.id,
         loja_id=row.loja_id,
@@ -22,6 +23,7 @@ def _para_usuario(row: UsuarioRow, loja_nome: str) -> Usuario:
         senha_provisoria=row.senha_provisoria,
         ativo=row.ativo,
         ultimo_login_em=row.ultimo_login_em,
+        situacao_agente=SituacaoAgente(situacao),
     )
 
 
@@ -31,12 +33,12 @@ class RepositorioUsuariosSql:
 
     async def _um(self, *condicoes: object) -> Usuario | None:
         consulta = (
-            select(UsuarioRow, Loja.nome)
+            select(UsuarioRow, Loja.nome, Loja.situacao_agente)
             .join(Loja, Loja.id == UsuarioRow.loja_id)
             .where(*condicoes)  # type: ignore[arg-type]
         )
         achado = (await self._s.execute(consulta)).first()
-        return None if achado is None else _para_usuario(achado[0], achado[1])
+        return None if achado is None else _para_usuario(achado[0], achado[1], achado[2])
 
     async def obter_por_email(self, email: str) -> Usuario | None:
         return await self._um(UsuarioRow.email == normalizar_email(email))

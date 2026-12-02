@@ -7,6 +7,8 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from app.domain.onboarding import SituacaoAgente
+
 SENHA_MIN_CARACTERES = 10
 
 
@@ -20,6 +22,7 @@ class Usuario:
     senha_provisoria: bool
     ativo: bool
     ultimo_login_em: datetime | None = None
+    situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,7 @@ class Identidade:
     loja_nome: str
     email: str
     senha_provisoria: bool
+    situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
 
 
 @dataclass(frozen=True)

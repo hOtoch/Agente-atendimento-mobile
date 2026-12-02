@@ -29,6 +29,7 @@ def identidade_de(usuario: Usuario) -> Identidade:
         loja_nome=usuario.loja_nome,
         email=usuario.email,
         senha_provisoria=usuario.senha_provisoria,
+        situacao_agente=usuario.situacao_agente,
     )
 
 

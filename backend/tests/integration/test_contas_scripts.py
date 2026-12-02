@@ -46,6 +46,8 @@ async def test_cria_loja_e_usuario_numa_transacao(db_url: str, session: AsyncSes
     usuario = await RepositorioUsuariosSql(session).obter_por_email("dono@loja.com")
     assert usuario is not None and usuario.senha_provisoria and usuario.loja_nome == "Loja X"
     assert await HasherSenhaArgon2().conferir(conta.senha, usuario.senha_hash)
+    loja = await session.get(Loja, conta.loja_id)
+    assert loja is not None and loja.situacao_agente == "aguardando_onboarding"
 
 
 async def test_email_repetido_nao_cria_nada(db_url: str, session: AsyncSession) -> None:
@@ -69,6 +71,7 @@ async def test_executar_imprime_a_senha_uma_vez(
     codigo = await criar_loja.executar(["--nome", "Z", "--email", "z@z.com"], db_url)
     saida = capsys.readouterr().out
     assert codigo == 0 and "z@z.com" in saida
+    assert "IA desligada até a liberação" in saida
     usuario = await RepositorioUsuariosSql(session).obter_por_email("z@z.com")
     assert usuario is not None
     senha = saida.split("Senha provisoria:")[1].split()[0]
