@@ -170,6 +170,18 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
   uv run --no-sync python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com
 ```
 
+A loja nova nasce com a **IA desligada** ("aguardando onboarding"): o dono preenche o onboarding no painel e envia, e a
+equipe libera depois da reunião (mesmo padrão do comando acima, com o script `liberar_loja.py`):
+
+```bash
+cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
+  uv run --no-sync python scripts/liberar_loja.py --listar
+```
+
+Troque `--listar` por `--ver --email dono@loja.com` (respostas do onboarding, para a reunião), `--liberar --email
+dono@loja.com` (a IA passa a atender; `--forcar` libera sem o envio do onboarding) ou `--suspender --email dono@loja.com`
+(pausa). As lojas que já existiam quando a migration 0011 foi aplicada ficam `liberado`. Detalhes em [apps/onboarding.md](apps/onboarding.md).
+
 Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`. Logs:
 `journalctl -u atendimento-api -f` (idem `-worker`, `-painel`, `caddy`).
 

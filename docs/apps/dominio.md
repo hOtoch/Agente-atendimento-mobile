@@ -20,6 +20,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Devo mandar um lembrete a quem sumiu?" | `followup.py` |
 | "Quanto custou essa conversa?" | `precos.py` |
 | "A chave Pix da loja é válida?" | `chave_pix.py` |
+| "A IA já pode atender os clientes dessa loja? O onboarding está pronto para enviar?" | `onboarding.py` |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -66,6 +67,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/elogio.py` | `aprova_a_escolha` e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
+| `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 10 `Aba`s, `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -459,6 +461,24 @@ Funções puras, sem IO (`backend/app/domain/elogio.py`; o gancho que as usa é 
 
 Na linha de registro (`registro._BASE_REGISTRO`), informal e gíria agora trazem exemplos ("pra", "tá", "beleza"; "show" no informal, "fechou" na gíria) e o que evitar ("Olá", "disponível", "gostaria", frases de formulário); a gíria ainda pede para repetir as palavras do cliente.
 
+### 17. Onboarding guiado e liberação do agente (`onboarding.py`)
+
+**Visão leiga:** é o "regulamento da porta da loja". Decide se a IA já pode falar com clientes reais (só depois que a equipe libera), quais abas do onboarding estão prontas, o que ainda falta para o dono poder enviar e quem pode mexer nas respostas. A tela só mostra o que estas funções dizem.
+
+| Item | O que faz |
+|---|---|
+| `SituacaoAgente` | `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso` (bate com o CHECK de `lojas.situacao_agente`) |
+| `Aba`, `ABAS_ADIAVEIS`, `ABAS_OBRIGATORIAS`, `ROTULOS_ABA` | As 10 abas na ordem de exibição; `taxas`, `troca`, `estoque` e `whatsapp` podem ficar "para a reunião" |
+| `RespostasNegocio` + enums (`FaixaAtendimentos`, `FaixaVendedores`, `Condicao`, `Marca`, `FaixaTicket`, `Erp`, `CanalAtendimento`, `Objetivo`) | As 11 respostas de "Sobre o seu negócio", todas opcionais (salvar parcial vale). Atenção: `onboarding.Condicao` (`novos`/`seminovos`/`ambos`) **não** é o `estoque.Condicao` (`novo`/`seminovo`) |
+| `validar_respostas`, `faltantes_negocio` | Coerência (`erp_outro` obrigatório com ERP "outro", textos até 100 e 500 caracteres) e rótulos das perguntas sem resposta (`desafio` é opcional) |
+| `FatosOnboarding`, `avaliar_abas` -> `EstadoAba` | Com o checklist da configuração, as respostas, as abas adiadas, o WhatsApp (`None` = não deu para consultar) e a situação, devolve `completa`, `adiada`, `adiavel` e `pendencias` de cada aba. Adiada conta como completa |
+| `pendencias_envio` | Uma frase por pendência com o nome da aba na frente (`"Taxas: preencha as taxas do cartão"`) |
+| `enviar`, `liberar`, `suspender` | Transições; erros tipados `OnboardingIncompleto(pendencias)`, `TransicaoInvalida(situacao, acao)`, `LiberacaoSemEnvio` |
+| `ia_pode_responder(situacao, e_simulador=)` | `e_simulador or situacao is LIBERADO`: a regra que a trava `GuardaLiberacao` aplica |
+| `negocio_editavel` | A aba "Sobre o seu negócio" só edita em `aguardando_onboarding` e `aguardando_liberacao` |
+
+Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/http/{onboarding,schemas_onboarding}.py`, `application/auth` (`situacao_agente` na identidade) e `scripts/liberar_loja.py`. Fluxos, rotas e pegadinhas em [onboarding.md](onboarding.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -556,6 +576,7 @@ graph LR
 | `metricas`, `precos` | `application/metricas.py`, `application/handoff.py`, `adapters/outbound/db/metricas.py`, schemas de métricas |
 | `chave_pix` | `application/config/modelos.py`, `validacao.py`, `adapters/outbound/db/config.py` |
 | `conexao_erp` | `application/config/conexao_erp.py`, `adapters/outbound/mercadophone/*`, `db/conexao_erp.py`, HTTP `conexao_erp.py` |
+| `onboarding` | `application/onboarding/*`, `application/auth/*`, `adapters/outbound/db/onboarding.py`, `adapters/inbound/http/{onboarding,schemas_onboarding,auth,erros}.py`, `scripts/liberar_loja.py` |
 
 Dependências **internas** do domínio (só entre arquivos do próprio `app.domain`): `valores` reexporta `aparelho`, `bandeira`, `dinheiro`; `ficha` importa `estoque.Condicao`; `formas_pagamento` importa `ficha.TipoPagamento`; `followup` importa `kanban.Etapa`; `oferta` e `parser_sku` importam `estoque`/`valores`. Documentos relacionados: [agente.md](agente.md), [atendimento-handoff.md](atendimento-handoff.md), [estoque-erp.md](estoque-erp.md), [config-loja.md](config-loja.md), [painel-api.md](painel-api.md), [../architecture.md](../architecture.md).
 
@@ -622,9 +643,12 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 13. **Acoplamento interno.** `formas_pagamento.py` depende de `ficha.TipoPagamento` e `ficha.py` de `estoque.Condicao`; o enum de pagamento poderia viver em módulo próprio se a ficha crescer.
 14. **`evidencia.py` é heurística de regex**: falso negativo (o cliente disse e a regex não casa, como uma data por extenso fora da lista) só faz a IA perguntar de novo, é seguro; falso positivo deixa passar um valor sem prova real. `Assunto.DATA` aceita palavras soltas como "mes", "agora", "logo" e "semana", e `Assunto.PAGAMENTO` aceita "link" e "entrada". `_APARELHO` casa até um número solto ("12"), mas só vale quando a IA perguntou da troca (`perguntou=True`). Ajustou o vocabulário? Atualize `test_evidencia.py`.
 15. **`elogio.py` é heurística de texto e de limiar**: os limiares (90% de bateria, 256GB) estão no código, não na config da loja, e a regex de aprovação só conhece as expressões listadas.
+16. **Dois `Condicao` no domínio**: `onboarding.Condicao` (resposta do dono sobre o que a loja vende: novos, seminovos, ambos) e `estoque.Condicao` (estado de um aparelho: novo, seminovo). Importe sempre pelo módulo certo.
+17. **O domínio de onboarding conhece os nomes do checklist** (`perfil`, `vendedores`, `regras_preco`, `pagamento`, `taxas`, `tabela_troca`, `estoque`, `mapeamento_sku`) como strings (`_POR_CHECKLIST`). Renomear uma chave em `application/config` sem mexer aqui faz a aba parecer sempre pendente (`checklist.get(chave, False)`).
 
 ## Specs relacionadas
 
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Ajustes do teste manual (2026-12-01)": `recomendar` com `acima`/`abaixo`, `ACIMA_DO_ORCAMENTO_MAX_PCT`, `teto_da_busca` e `vocativo` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": `domain/elogio.py` e a linha de registro informal/gíria com exemplos (#111).
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): `domain/onboarding.py`, regras do onboarding e da liberação do agente (#144) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

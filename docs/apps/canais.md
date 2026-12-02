@@ -113,7 +113,7 @@ No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`applicati
 | `GET /webchat/{loja_id}/sessoes/{sessao}/stream` | `stream` | Pública | SSE com as respostas do agente/vendedor para a sessão (assina o tópico `webchat:{loja_id}:{sessao}`) |
 | `GET /midias/{nome}` | `obter_midia` (`http/midias.py`) | Pública | Devolve a mídia; 404 se o nome é inválido ou inexistente. Cabeçalhos `X-Content-Type-Options: nosniff` e `Cache-Control: public, max-age=31536000` |
 
-O webchat é o mesmo para o widget público e para o **simulador do painel** (`frontend/src/features/simulador/api.ts` chama estas rotas; só o chat público chama `GET /webchat/{loja_id}`, o simulador usa título fixo).
+O webchat é o mesmo para o widget público e para o **simulador do painel** (`frontend/src/features/simulador/api.ts` chama estas rotas; só o chat público chama `GET /webchat/{loja_id}`, o simulador usa título fixo). **Diferença desde o M16:** o simulador abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada, registra a sessão no Redis) em vez de `POST /webchat/{loja_id}/sessoes`; as mensagens, mídias e o stream seguem pelas rotas públicas do webchat. Com a loja ainda **não liberada**, só a sessão registrada recebe resposta da IA: o chat público grava a conversa e fica mudo ([onboarding.md](onboarding.md)).
 
 A rota nova é a única do router sem sufixo (`/webchat/{loja_id}`, sem barra final). O teste de varredura `backend/tests/unit/test_rotas_protegidas.py` precisou do prefixo extra `"/webchat/{loja_id}"` em `PUBLICAS_COM_LOJA`, senão acusaria a rota como "de loja sem autenticação". Não existe rota de webhook do Instagram (ver Pegadinhas).
 
@@ -421,9 +421,11 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 9. **Webhook responde 200 a tudo** (exceto token errado) para evitar reenvio; a exceção é só a autenticação (401) e o payload ignorado. Um erro interno não tratado ao processar (ex.: Postgres fora) sobe como 500 e a política de reenvio fica por conta da Evolution (não verificado no código; confira o comportamento dela antes de depender disso). O token pode vir na query (`?token=`), que tende a aparecer em logs de proxy.
 10. **Padrões de segredo versionados:** `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são os defaults em `settings.py` e `.env.example`; produção precisa sobrescrevê-los (o token vazio é recusado, mas o padrão "troque-este-token" é aceito).
 11. **Preços e versão da Graph API** (`VERSAO_GRAPH_PADRAO = "v21.0"`, `TTSOpenAI`/`STTOpenAI` com preços de referência no docstring) são de memória do projeto e precisam ser conferidos antes de ir para produção, conforme os próprios comentários.
-12. **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
-13. **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do webchat usa `get_lojas_antes_do_stream` (escopo `function`) para devolver a conexão ao pool antes de começar; uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
+12. **Loja não liberada fica muda no WhatsApp e no chat público**: a mensagem entra (lead, conversa e Kanban), mas a IA não responde e o vigia não manda "Recebi sua mensagem"; o vendedor pode assumir pelo painel. Ver [onboarding.md](onboarding.md).
+13. **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
+14. **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do webchat usa `get_lojas_antes_do_stream` (escopo `function`) para devolver a conexão ao pool antes de começar; uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
 
 ## Specs relacionadas
 
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — chat público mudo em loja não liberada e sessão autenticada do simulador (#147, #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

@@ -13,3 +13,9 @@ Rota pública nova com `{loja_id}` exige entrada em `PUBLICAS_COM_LOJA` de `back
 **How to apply:** ao documentar rotas públicas, conferir esse teste e citar a pegadinha.
 
 `context.md` e `docs/specs/**` aparecem como modificados no `git status` durante a sincronização porque o orquestrador edita em paralelo; não são alterações do doc-sync e não devem ser tocados.
+
+Módulo novo (ex.: `docs/apps/onboarding.md`): além do doc, atualizar a linha na tabela de `docs/index.md` (coluna Código) e ajustar a coluna Código de `nucleo-backend` quando o arquivo novo cair em `db/` ou `infra/` (ex.: `db/onboarding.py`).
+
+Contagens que ficam defasadas e precisam de conferência a cada sync: nº de routers de `main.py` (`architecture.md` seção 8 e `nucleo-backend.md`), nº de migrations (`architecture.md` seções 2 e 3.1, `database.md` seção 5, `nucleo-backend.md`), nº de arquivos de teste do front (`frontend.md` "Testes"). Em 2026-12-02 os docs ainda não cobriam a migration 0010 (M13: `rastro_turno`, `fotos_estoque`), o router `fotos`, o vigia e os comandos do cliente; ficou registrado como dívida em `database.md` e `architecture.md` (13.2).
+
+`README.md` da raiz fala em "assistente de 9 passos" no onboarding; está fora da lista de arquivos do doc-sync, então só sinalizar ao orquestrador.

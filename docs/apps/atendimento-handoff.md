@@ -253,6 +253,7 @@ Caso contrário: `enviar=True` com `tentativa = tentativas + 1`.
 
 Observações de execução:
 
+- **Loja não liberada = nenhum follow-up.** `EnviarFollowups` consulta `GuardaLiberacao.loja_liberada(loja)` em cada loja com follow-up ligado e devolve 0 se a situação não for `liberado` (aqui o simulador **não** vale: lead de teste não recebe follow-up). Ver [onboarding.md](onboarding.md).
 - **Texto** redigido por `RedatorFollowupLLM` com o prompt do sistema da loja (`montar_sistema`), um resumo "o que já sabemos" da ficha e as últimas 6 mensagens; a instrução pede até 2 frases, sem preços, descontos, prazos ou disponibilidade, tom da loja e, na última tentativa, "deixe a porta aberta". Sem ferramentas (`max_tokens=300`). `ErroLLM` vira "não envia agora".
 - **Sempre texto** (nunca áudio), canal do lead; canal sem adaptador no mapa é pulado em silêncio.
 - **Trava por conversa**: usa a mesma `TravaRedis` do processamento (`_TRAVA_TTL_S = 120`), então nunca colide com o agente respondendo.
@@ -380,4 +381,4 @@ graph TD
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): follow-up e vigia do silêncio respeitam a liberação do agente (`followup.py`, `vigia.py`, #147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

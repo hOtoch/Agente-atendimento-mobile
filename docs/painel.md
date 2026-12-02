@@ -11,14 +11,14 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 ## Como entrar e se movimentar
 
 1. Abra o endereço do painel e informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
-2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto.
+2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a raiz `/` também leva para lá); as demais lojas vão para o Kanban.
 3. A **barra lateral** à esquerda tem sempre as mesmas áreas:
 
 | Item do menu | Para que serve |
 |---|---|
 | Kanban | Ver todos os clientes por etapa do funil, em tempo real. |
 | Conversas | Ler conversas, assumir o atendimento e responder como vendedor. |
-| Onboarding | Preencher os dados e as regras da loja (passo a passo). |
+| Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
 | Simulador | Conversar como se fosse um cliente, para testar a IA. |
 | Desempenho | Números e gráficos do atendimento da IA. |
 | Configurações | Follow-up automático e conexão com o ERP. |
@@ -28,6 +28,17 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | (rodapé) Recolher menu / Expandir menu | Só no computador: encolhe a barra para mostrar só os ícones (passe o mouse para ver o nome). A escolha também fica salva neste navegador. |
 
 O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da loja logo abaixo. O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
+
+**Aviso no topo do painel (situação da IA da loja).** Enquanto a IA não está liberada para clientes reais, uma faixa aparece acima de qualquer tela:
+
+| Situação | O que a faixa diz | O que fazer |
+|---|---|---|
+| Aguardando onboarding | "Complete o onboarding da sua loja", com a barra de progresso e o botão **Continuar** (que leva ao Onboarding; some quando você já está nele) | Preencher e **enviar** o onboarding |
+| Aguardando liberação | "Aguardando liberação: a IA começa a atender depois da reunião com a nossa equipe" | Esperar a reunião; dá para continuar testando no Simulador |
+| Suspenso | "O atendimento da IA está pausado. Fale com a equipe EquAItor" | Falar com a equipe |
+| Liberado | (nada) | |
+
+Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp ou no chat público entram no Kanban e em Conversas, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
 
 Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
 
@@ -160,29 +171,55 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 ## Tela: Onboarding (`/onboarding`)
 
-**Para que serve:** colocar a loja "no ar" em poucos passos. **Tudo o que você salva vale já na próxima mensagem do cliente.** Pode voltar e editar quando quiser; não é uma tela de uso único.
+**Para que serve:** colocar a loja "no ar" em poucos passos e **avisar a nossa equipe quando estiver pronta**. É a primeira tela que um cliente novo vê. O que você salva fica guardado (pode sair e voltar) e as regras da loja (preço, pagamento, taxas, troca...) valem já na próxima mensagem do cliente. Depois de enviado, a tela continua no menu para ajustes do dia a dia.
 
-À esquerda há uma **barra de progresso** ("X de Y itens concluídos") e a lista de passos, cada um com a etiqueta **Concluído** ou **Pendente**. Ao abrir a tela, ela já cai no primeiro passo pendente. Sob o título de cada passo, o painel diz o que ainda falta.
+No topo: o título **"Bem-vindo! Vamos colocar a sua loja no ar"**, a **barra de progresso** ("X de 10") e as **abas** com ícone. Uma aba completa ganha um ✓; uma deixada para a reunião mostra "adiada". No celular as abas rolam na horizontal. Ao abrir, a tela cai na primeira aba pendente. Sob o título de cada aba, em amarelo, o painel diz o que ainda falta.
 
-| # | Passo | O que preencher |
+Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes** (um só, ou vários quando a pergunta diz "marque todas"). No rodapé: **Voltar** e **Salvar e continuar** (salva a aba e vai para a próxima; se algo estiver errado, fica na aba e marca o problema). Dá para pular de aba clicando nela.
+
+| # | Aba | O que preencher |
 |---|---|---|
-| 1 | Dados da loja e tom | Nome da loja, WhatsApp de contato, endereço, **tom de voz** (como a IA fala), caixa "Responder em áudio quando o cliente mandar áudio" e a tabela de **horários de funcionamento** (Segunda a sexta, Sábado, Domingo e feriados). |
-| 2 | Vendedores e distribuição | Nome, telefone e **percentual** de leads de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP**. |
-| 3 | Regras de preço | **Máximo de parcelas** no cartão, **desconto Pix/dinheiro** (nenhum, em % ou em R$), **desconto por pedido (degrau)**, **desconto máximo (teto)** e a "oportunidade única" (dias mínimos até a compra e valor). |
-| 4 | Formas de pagamento | O que a loja aceita (Pix, Débito, Cartão de crédito) e a **chave Pix** (tipo, chave e favorecido) que a IA passa ao cliente. |
-| 5 | Taxas da maquininha | Taxa por número de parcelas e por bandeira (Mastercard, Visa, Elo, Hipercard, Amex). |
-| 6 | Tabela de troca | Quanto a loja paga por cada aparelho usado, com os descontos por defeito (tela, traseira, carcaça, bateria). |
-| 7 | Estoque e SKU | Itens à venda (SKU, modelo, capacidade, cor, condição, preço Pix, quantidade, bateria) e o **mapeamento de SKU** do ERP. |
-| 8 | Conectar WhatsApp | Ligar o número da loja lendo um QR Code. |
-| 9 | Conversa de teste | Atalho para o Simulador. |
+| 1 | Negócio ("Sobre o seu negócio") | 10 perguntas de resposta pronta: atendimentos por mês, quantos vendedores, novos/seminovos/ambos, marcas, se aceita troca, ticket médio, qual ERP (com "Outro: qual?"), onde atende (WhatsApp, Instagram, site, loja física), o que espera da IA e, opcional, o maior desafio (texto livre, até 500 caracteres). Pode salvar com perguntas em branco, mas **todas, menos o desafio, são necessárias para enviar** |
+| 2 | Loja ("Dados da loja e tom") | Nome, WhatsApp de contato, endereço, **tom de voz** (Amigável, Profissional, Descontraído ou Outro, com campo para descrever), "responder em áudio?" (sim/não), garantia, entrega por motoboy (e observação), nome e papel do atendente e a tabela de **horários de funcionamento** |
+| 3 | Vendedores | Nome, telefone e **percentual** de leads de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP** |
+| 4 | Preço ("Regras de preço") | **Máximo de parcelas** (opções prontas 10x, 12x, 18x ou "Outro" de 1 a 21), **desconto Pix/dinheiro** (sem desconto, em % ou em R$, com o valor ao lado), **desconto por pedido (degrau)**, **desconto máximo (teto)** e a "oportunidade única" |
+| 5 | Pagamento | O que a loja aceita (Pix, Débito, Cartão de crédito) e a **chave Pix** (tipo, chave e favorecido) que a IA passa ao cliente |
+| 6 | Taxas ("Taxas da maquininha") | Taxa por número de parcelas e por bandeira |
+| 7 | Troca ("Tabela de troca") | Quanto a loja paga por cada aparelho usado, com os descontos por defeito |
+| 8 | Estoque ("Estoque e SKU") | Itens à venda, fotos e o **mapeamento de SKU** do ERP |
+| 9 | WhatsApp | Ligar o número da loja lendo um QR Code |
+| 10 | Revisão ("Revisão e envio") | Resumo do que está **Completo**, **Para a reunião** e **Pendente** (clique numa pendente para voltar a ela), atalho **Testar no Simulador** e o botão **Enviar onboarding** |
 
-Cada grade tem **Adicionar linha**, edição direta nas células, busca e paginação quando a lista é grande, e botão **Salvar**. Se algo estiver errado (por exemplo, percentuais que não somam 100), o painel avisa e marca a célula; nada é gravado até corrigir.
+**"Vou ver isso na reunião".** As abas **Taxas, Troca, Estoque e WhatsApp** perguntam "Como você prefere fazer isto?" com três opções: **enviar a planilha modelo** (só nas três primeiras), **preencher na grade** (no WhatsApp, "conectar agora pelo QR") ou **"Vou ver isso na reunião"**. Escolher a última marca a aba como **adiada**, e ela conta como completa; dá para mudar de ideia a qualquer momento escolhendo outra opção. As outras abas (Negócio, Loja, Vendedores, Preço e Pagamento) não podem ser adiadas.
+
+Cada grade tem **Adicionar linha**, edição direta nas células, busca e paginação quando a lista é grande. Se algo estiver errado (por exemplo, percentuais que não somam 100), o painel avisa e marca a célula; nada é gravado até corrigir. Nas abas em que o rodapé salva, o botão **Salvar** da própria grade some e o **Salvar e continuar** faz tudo de uma vez.
+
+### Tarefa: enviar o onboarding para a equipe
+
+1. Preencha as abas (ou marque as quatro adiáveis como "vou ver isso na reunião"). A barra chega a **9 de 10**: a décima aba é a própria Revisão, que só conta como completa depois do envio. O botão **Enviar onboarding** libera quando as 9 primeiras estão completas.
+2. Abra **Revisão e envio**. Se faltar algo, a lista **"O que falta para enviar"** diz o que (por exemplo, "Taxas: preencha as taxas do cartão").
+3. Se quiser, clique em **Testar no Simulador** e converse com a IA para conferir preço, troca e tom.
+4. Clique em **Enviar onboarding**. Aparece **"Recebemos suas respostas"**: a equipe entra em contato para marcar a reunião e a IA começa a atender depois dela. O aviso do topo muda para "Aguardando liberação".
+5. Você pode continuar ajustando as abas depois do envio. A aba **Negócio** continua editável até a loja ser liberada e vira **somente leitura** depois ("A loja já foi liberada: estas respostas ficam somente leitura. Para mudar algo, fale com a equipe"). Enviar de novo não é possível ("Onboarding já enviado.").
+
+### Para a equipe EquAItor: ler as respostas, liberar e suspender a IA
+
+Não existe tela de administração: a equipe usa um comando no servidor (`backend/scripts/liberar_loja.py`, a partir da pasta `backend`).
+
+| Quero... | Comando | O que acontece |
+|---|---|---|
+| Ver todas as lojas e a situação | `uv run python scripts/liberar_loja.py --listar` | Tabela com loja, e-mail do dono, situação e quando enviou o onboarding |
+| Ler as respostas antes da reunião | `uv run python scripts/liberar_loja.py --ver --email dono@loja.com` | Situação e as respostas de "Sobre o seu negócio" |
+| Liberar a IA depois da reunião | `uv run python scripts/liberar_loja.py --liberar --email dono@loja.com` | A IA passa a atender clientes reais na próxima mensagem. Recusa lojas que ainda não enviaram o onboarding; use `--forcar` se a reunião já aconteceu |
+| Pausar a IA de uma loja | `uv run python scripts/liberar_loja.py --suspender --email dono@loja.com` | A IA para de responder (a conversa continua entrando); liberar de novo retoma |
+
+Códigos de saída: 0 ok; 1 e-mail não encontrado; 2 transição inválida. A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
 
 ### Tarefa: ajustar a distribuição de leads entre vendedores
 
 A distribuição define **que fatia dos novos clientes cada vendedor recebe**. Vendedor com 0% fica fora do rodízio.
 
-1. Abra **Onboarding** e entre no passo **Vendedores e distribuição**.
+1. Abra **Onboarding** e entre na aba **Vendedores**.
 2. Edite o campo **Percentual (%)** de cada vendedor. O contador **"Soma: X%"** fica verde quando chega a 100.
 3. Para tirar alguém do rodízio, ponha 0% (ele continua cadastrado). Para remover o vendedor da lista, apague a linha: o sistema o **desativa** (nunca apaga o histórico).
 4. Para adicionar alguém, **Adicionar vendedor**, preencha nome, telefone e percentual.
@@ -190,7 +227,7 @@ A distribuição define **que fatia dos novos clientes cada vendedor recebe**. V
 
 ### Tarefa: importar vendedores do ERP
 
-1. No passo **Vendedores e distribuição**, **salve antes** qualquer edição pendente (a importação recarrega a lista).
+1. Na aba **Vendedores**, **salve antes** qualquer edição pendente (a importação recarrega a lista).
 2. Clique em **Importar do ERP**.
 3. Leia o resumo ("N criados, N atualizados, N desativados" ou "Nenhuma mudança...").
 4. **Vendedores novos entram com 0%**: defina o percentual de cada um e salve.
@@ -199,28 +236,28 @@ A conexão com o ERP precisa estar configurada (tela Configurações).
 
 ### Tarefa: importar planilhas (troca, taxas e estoque)
 
-Os passos **Taxas da maquininha**, **Tabela de troca** e **Estoque local** aceitam planilha `.xlsx`.
+As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 
-1. No passo, clique em **Baixar modelo** e preencha a planilha **mantendo as abas e a ordem das colunas**.
+1. Na aba, escolha **Enviar a planilha modelo**, clique em **Baixar modelo** e preencha a planilha **mantendo as abas e a ordem das colunas**.
 2. Clique em **Importar planilha** e escolha o arquivo. O painel **só valida**: nada é gravado ainda.
 3. Se houver erros, aparece "N erros na planilha. Corrija o arquivo e importe de novo; nada foi gravado", com cada erro dizendo a aba, a linha e a coluna. Corrija e importe de novo.
 4. Se estiver tudo certo, aparece "Planilha válida" com um resumo (por exemplo "120 linhas (80 Apple, 40 outras marcas)").
-5. Clique em **Aplicar importação**. **Atenção: o conteúdo atual do passo é substituído** pelo da planilha.
+5. Clique em **Aplicar importação**. **Atenção: o conteúdo atual da aba é substituído** pelo da planilha.
 
 ### Tarefa: conectar o WhatsApp da loja
 
-1. Abra o passo **Conectar WhatsApp**. Se aparecer "Conectado", já está pronto.
+1. Abra a aba **WhatsApp** e escolha **Conectar agora pelo QR**. Se aparecer "Conectado", já está pronto.
 2. Clique em **Conectar**: o painel mostra um **QR Code**.
 3. No celular da loja: WhatsApp, **Aparelhos conectados**, **Conectar aparelho**, e leia o QR. O QR é renovado sozinho (a cada ~20 s) e a situação se atualiza (a cada 3 s) até aparecer **Conectado**.
 4. Se aparecer "Evolution indisponível...", o serviço de WhatsApp está fora do ar: use **Tentar de novo** e, persistindo, avise o time técnico.
 
-**Bloco técnico:** `frontend/src/features/onboarding/` (assistente `onboarding.tsx`; passos em `passos.ts`; grades dirigidas por `grades.ts`; importação em `importar-planilha.tsx`). Progresso: `GET /lojas/{id}/onboarding/checklist`. Configuração em `GET/PUT /lojas/{id}/config/{perfil,vendedores,preco,pagamento,taxas,troca,estoque,mapeamento-sku}`; planilhas em `POST /lojas/{id}/importar/{tipo}?modo=validar|aplicar` e modelos em `GET /modelos/{tipo}`; WhatsApp em `GET .../whatsapp/status` e `POST .../whatsapp/conectar`. Ver [apps/frontend.md](apps/frontend.md#featuresonboarding), [apps/config-loja.md](apps/config-loja.md), [apps/estoque-erp.md](apps/estoque-erp.md), [apps/canais.md](apps/canais.md) e [whatsapp-oficial.md](whatsapp-oficial.md).
+**Bloco técnico:** `frontend/src/features/onboarding/` (abas em `onboarding.tsx`; as 10 abas em `passos.ts`; pergunta do negócio em `aba-negocio.tsx`; adiar para a reunião em `adiar-reuniao.tsx`; revisão e envio em `revisao-envio.tsx`; rodapé em `rodape-aba.tsx` e `salvar-aba.ts`; grades dirigidas por `grades.ts`; importação em `importar-planilha.tsx`). O aviso do topo é `components/layout/aviso-situacao.tsx`. Estado e progresso: `GET /lojas/{id}/onboarding` (abas, pendências, `pode_enviar`); `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas` e `POST .../onboarding/enviar`. A situação da IA vem de `GET /auth/eu` (`situacao_agente`). Configuração em `GET/PUT /lojas/{id}/config/{perfil,vendedores,preco,pagamento,taxas,troca,estoque,mapeamento-sku}`; planilhas em `POST /lojas/{id}/importar/{tipo}?modo=validar|aplicar` e modelos em `GET /modelos/{tipo}`; WhatsApp em `GET .../whatsapp/status` e `POST .../whatsapp/conectar`. Ver [apps/onboarding.md](apps/onboarding.md) (regras, API e liberação), [apps/frontend.md](apps/frontend.md#featuresonboarding), [apps/config-loja.md](apps/config-loja.md), [apps/estoque-erp.md](apps/estoque-erp.md), [apps/canais.md](apps/canais.md) e [whatsapp-oficial.md](whatsapp-oficial.md).
 
 ---
 
 ## Tela: Simulador (`/simulador`)
 
-**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Cada conversa nova vira um lead no Kanban** (e aparece em Conversas), então dá para testar também o assumir/devolver.
+**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um lead no Kanban** (e aparece em Conversas), então dá para testar também o assumir/devolver.
 
 **O que tem:**
 
@@ -229,6 +266,8 @@ Os passos **Taxas da maquininha**, **Tabela de troca** e **Estoque local** aceit
 - **Link para o avaliador (sem login)**: o endereço público do chat, com o botão **Copiar link**.
 
 A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegador); **Nova conversa** a apaga.
+
+> **Link para o avaliador antes da liberação:** o chat público (`/chat/<código da loja>`) **não** responde enquanto a loja não está liberada; a mensagem chega ao Kanban, mas a IA fica calada. Para mostrar a IA a alguém antes da liberação, use o próprio Simulador.
 
 ### Tarefa: compartilhar o chat com outra pessoa testar
 
@@ -240,7 +279,7 @@ A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegad
 
 Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conversa** em Conversas.
 
-**Bloco técnico:** `frontend/src/features/simulador/` (`chat-web.tsx`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`, `link-compartilhavel.tsx`). Usa `POST /webchat/{loja}/sessoes`, `.../mensagens`, `POST /webchat/{loja}/midias` e o SSE `/webchat/{loja}/sessoes/{sessao}/stream`. Ver [apps/frontend.md](apps/frontend.md#featuressimulador-simulador-e-chat-publico), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
+**Bloco técnico:** `frontend/src/features/simulador/` (`chat-web.tsx`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`, `link-compartilhavel.tsx`). Abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada: registra a sessão como simulador, o que libera a IA antes da liberação; o chat guarda essa sessão sob a chave `painel:<loja>` no `sessionStorage`, separada da do chat público) e usa `.../mensagens` (`POST /webchat/{loja}/sessoes/{sessao}/mensagens`), `POST /webchat/{loja}/midias` e o SSE `/webchat/{loja}/sessoes/{sessao}/stream`. Ver [apps/frontend.md](apps/frontend.md#featuressimulador-simulador-e-chat-publico), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
 
 ---
 
@@ -331,7 +370,7 @@ Duas áreas, cada uma com seu botão **Salvar**.
 
 1. Informe a **Senha atual** (no primeiro acesso, a provisória).
 2. Digite a **Nova senha** (mínimo de **10 caracteres**, diferente da atual) e repita em **Confirmar nova senha**.
-3. Clique em **Trocar senha**. Em caso de sucesso você vai para o Kanban.
+3. Clique em **Trocar senha**. Em caso de sucesso você vai para o Kanban (ou para o Onboarding, se a loja ainda não o enviou).
 
 Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo menos 10 caracteres.", "A nova senha precisa ser diferente da atual.", "A confirmação não é igual à nova senha.".
 
@@ -358,7 +397,8 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar quem recebe quantos leads | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
 | Ligar o follow-up | Configurações | Ligar, preencher horas e **Salvar**. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
-| Testar a IA | Simulador | Conversar; **Nova conversa** para recomeçar. |
+| Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
+| Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |
 | Compartilhar um teste | Simulador | **Copiar link** e enviar. |
 | Ver custo e qualidade | Desempenho | Escolher o período. |
 | Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |
@@ -373,13 +413,16 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Não consigo assumir a conversa | Nenhum vendedor ativo em "Atendendo como". | Cadastre vendedores ativos no Onboarding. |
 | Campo de resposta bloqueado | A conversa está com a IA ou com outro vendedor. | **Assumir conversa** (se for sua vez) ou aguarde. |
 | Mensagem do vendedor com "o canal ainda não envia" | O canal do cliente não está conectado ou não envia. | Conecte o WhatsApp ou fale pelo canal original. |
-| Passo do Onboarding "Pendente" | Falta algum item (o texto sob o título diz qual). | Complete e salve; o progresso atualiza sozinho. |
+| Aba do Onboarding sem ✓ | Falta algum item (o texto amarelo sob o título diz qual). | Complete e use **Salvar e continuar**; o progresso atualiza sozinho. |
+| **Enviar onboarding** desabilitado | Há pendências nas outras abas (a lista "O que falta para enviar" mostra quais). | Complete, ou marque as abas adiáveis como "vou ver isso na reunião". |
+| A IA não responde clientes reais | A situação da loja não é Liberado (veja o aviso no topo). | Enviar o onboarding e aguardar a liberação da equipe; se estava liberada, ver se foi suspensa. No Simulador a IA responde mesmo assim. |
+| A IA não responde nem no Simulador | A sessão do Simulador não está registrada (ex.: o Redis foi limpo) ou a loja não tem LLM configurado. | Clique em **Nova conversa** e tente de novo. |
 | Planilha rejeitada | Erro de formato ou valor (aba, linha e coluna indicadas). | Corrija o arquivo e importe de novo; nada foi gravado. |
 
 ## Notas para quem mantém o painel
 
 - Estrutura de pastas, rotas, hooks e design system: [apps/frontend.md](apps/frontend.md).
 - O que o servidor devolve (kanban, eventos em tempo real, métricas): [apps/painel-api.md](apps/painel-api.md).
-- Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail.
+- Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail. **Loja criada por `criar_loja.py` nasce com a IA desligada**; liberar, suspender e ler as respostas do onboarding é `scripts/liberar_loja.py` (ver [apps/onboarding.md](apps/onboarding.md)).
 - Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
 - Deploy do painel: [deploy-vps.md](deploy-vps.md).

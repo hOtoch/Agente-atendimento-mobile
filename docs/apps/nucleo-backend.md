@@ -39,7 +39,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 14 routers. **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 17 routers (os 14 antigos, mais `onboarding_router`, `simulador_router` e `fotos_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
@@ -49,7 +49,8 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
 | `backend/app/infra/mercadophone.py` | `get_cliente_mercadophone()` (`lru_cache`); sem chave levanta `MercadoPhoneNaoConfigurado`. |
 | `backend/app/infra/relogio.py` | `RelogioSistema` (monotônico, `RelogioPort`) e `RelogioParedeSistema` (UTC, `RelogioParedePort`). |
-| `backend/app/infra/seed.py` | CLI `python -m app.infra.seed`; `LOJA_DEMO_ID`, `EMAIL_DEMO`, `semear()`. |
+| `backend/app/infra/seed.py` | CLI `python -m app.infra.seed`; `LOJA_DEMO_ID`, `EMAIL_DEMO`, `semear()`. A loja demo é sempre `situacao_agente = liberado` (cria e corrige a cada execução). |
+| `backend/app/infra/situacao_lojas.py`, `backend/app/infra/simulador.py` | `SituacaoLojasPorFabrica` (situação da loja com sessão curta por consulta) e `PREFIXO_SIMULADOR` (prefixo das sessões do simulador no Redis). Documentados em [onboarding.md](onboarding.md). |
 | `backend/app/infra/seed_data/*.py` | Dados da loja demo: `perfil`, `preco`, `pagamento`, `taxas`, `troca`, `estoque`, `vendedores`. |
 
 ### Repositórios SQL (`backend/app/adapters/outbound/db/`)
@@ -57,7 +58,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno` e `fotos_estoque` nas migrations 0010 e 0011) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -69,6 +70,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `distribuicao.py` | `AtribuicoesLeadSql` | Distribuição de leads: `travar_loja` (`pg_advisory_xact_lock` por loja), `contar_por_vendedor`, `atribuir`. |
 | `conexao_erp.py` | `RepositorioConexaoErpSql` | Uma linha por loja em `conexao_erp`: `obter`, `salvar` (upsert), `registrar_sincronizacao`, `listar_ativas`. |
 | `vinculo_erp.py` | `VinculosErpLeadSql` | `leads.erp_cliente_id` / `erp_orcamento_id`: `obter` e `gravar`. |
+| `onboarding.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` | Respostas do onboarding e abas adiadas (upsert em `onboarding_lojas`), situação do agente e data de envio em `lojas`; listagem e busca por e-mail do dono para o comando `liberar_loja`. Ver [onboarding.md](onboarding.md). |
 | `metricas.py` | `LeitorMetricasSql` | SQL puro (`text`) agregando `eventos`/`leads`/`mensagens`; recorte por dia no fuso `America/Sao_Paulo`; p95 com `percentile_cont`. |
 
 ### Migrations e scripts
@@ -77,7 +79,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0009_*.py` | Nove revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0011_*.py` | Onze revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -102,8 +104,11 @@ Este módulo não define regras de negócio; ele **persiste** as entidades do do
 | `auth_router` | `adapters/inbound/http/auth.py` | login/logout/sessão ([auth.md](auth.md)) |
 | `config_router` | `http/config.py` | configuração da loja ([config-loja.md](config-loja.md)) |
 | `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
+| `fotos_router` | `http/fotos.py` | fotos do estoque (M13; ainda sem documento próprio) |
 | `conexao_erp_router`, `vendedores_erp_router` | `http/conexao_erp.py`, `http/vendedores_erp.py` | ERP ([estoque-erp.md](estoque-erp.md)) |
 | `importacao_router`, `importacao_loja_router` | `http/importacao.py` | modelos e importação xlsx |
+| `onboarding_router` | `http/onboarding.py` | onboarding guiado: `/lojas/{id}/onboarding*` ([onboarding.md](onboarding.md)) |
+| `simulador_router` | `http/simulador.py` | `POST /lojas/{id}/simulador/sessoes` ([onboarding.md](onboarding.md)) |
 | `webchat_router` | `http/webchat.py` | chat web/simulador ([canais.md](canais.md)) |
 | `painel_router` | `http/painel.py` (inclui o SSE) | kanban, inbox ([painel-api.md](painel-api.md)) |
 | `metricas_router` | `http/metricas.py` | desempenho do agente |
@@ -140,6 +145,7 @@ O **Instagram não é montado** (só existe `adapters/inbound/instagram/normaliz
 | `ArmazenamentoMidia` | `application/midia.py` | `ArmazenamentoMidiaDisco(MIDIA_DIR)` | `composicao` e `dependencias` |
 | `GeradorModelo` / leitor xlsx | `application/importacao/portas.py` | `GeradorModeloXlsx`, `LeitorXlsx` | `dependencias` |
 | Repositórios (config, painel, conversas, followup, métricas, ERP, usuários) | `application/...` | `Repositorio*Sql` / `LeitorMetricasSql` / `AtribuicoesLeadSql` / `VinculosErpLeadSql` | `composicao.montar_*` e `dependencias.get_*` |
+| Onboarding: `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja` | `application/onboarding/portas.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` / `SituacaoLojasPorFabrica`, `SessoesSimuladorRedis`, `ConexaoWhatsappGateway`, `CasosDeUsoConfig` | `composicao.montar_casos_onboarding`, `montar_guarda`; `dependencias.get_casos_onboarding`, `get_sessoes_simulador` |
 | Auth: `HasherSenha`, `Sessoes`, `LimiteTentativas`, `RepositorioUsuarios` | `application/auth/portas.py` | `HasherSenhaArgon2`, `SessoesRedis`, `LimiteTentativasRedis`, `RepositorioUsuariosSql` | `dependencias` |
 
 ```mermaid
@@ -300,6 +306,8 @@ graph TD
 
 Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` e re-raise. LLM, canais e barramento são compartilhados entre jobs do processo.
 
+**Trava da liberação** (`montar_guarda`): o `ProcessarConversa` e o `EnviarFollowups` recebem uma `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis) montada sobre a sessão do job; o gancho dos comandos do cliente (`infra/ganchos/comandos.py`) monta a sua com `SituacaoLojasPorFabrica`, e o vigia (`infra/ganchos/vigia.py`) com `montar_guarda`. Loja que não está `liberado` fica sem resposta automática (exceto o simulador). Ver [onboarding.md](onboarding.md).
+
 **Gancho de handoff** (`criar_gancho_handoff`): `GanchosHandoff([aviso ao vendedor, exportação ao ERP])`, nessa ordem — a exportação roda **depois** da atribuição do vendedor. O aviso (`montar_aviso_handoff`) usa **sessão própria** com commit ao fim (solta a trava de distribuição da loja antes do envio HTTP); a exportação (`montar_exportar_handoff_erp`) usa sessões curtas e a chamada ao ERP não segura transação. Só age com `conexao_erp.exportar_handoff` ligado (desligado por padrão); sem `MERCADOPHONE_API_KEY` o `PedidoPort` falha com `FalhaPedidoErp` tipada, sem rede.
 
 **Estoque do agente** (`montar_estoque_do_agente`): `EstoqueConferidoAoVivo` por fora do `EstoqueResiliente` (cache de ~60 s) para o cache não esconder a conferência do SKU no ERP antes da proposta. Só age com conexão ERP ativa **e** chave no servidor; senão o comportamento é o de sempre (banco → planilha → resiliente).
@@ -313,6 +321,8 @@ Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` 
 3. `aplicar_dados`: perfil, preço, pagamento, taxas, troca e estoque passam pelos **casos de uso** (`CasosDeUsoConfig`), com a mesma validação do painel.
 4. `_garantir_usuario_demo`: cria `demo@atendimento.local` com a senha de `SEED_SENHA_DEMO` (hash Argon2). Sem a variável, pula e avisa no stderr. Se o usuário já existe, **não recria nem troca a senha**.
 5. Calcula o checklist de onboarding e imprime o resumo.
+
+A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda execução), para a demonstração atender sem passar pelo onboarding.
 
 É idempotente: rodar de novo atualiza valores sem duplicar (`tests/integration/test_seed.py`).
 
@@ -329,6 +339,8 @@ Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` 
 | `0007` | conexão com o ERP (Mercado Phone) e colunas de vínculo em `leads` |
 | `0008` | formas de pagamento aceitas e chave Pix |
 | `0009` | usuários (login por loja) |
+| `0010` | conversa pronta para produção (M13): colunas de perfil e follow-up, `rastro_turno`, `fotos_estoque` |
+| `0011` | onboarding guiado: `lojas.situacao_agente`, `lojas.onboarding_enviado_em`, `onboarding_lojas` |
 
 Como funciona:
 
@@ -450,6 +462,7 @@ Rodar: `cd backend && uv run pytest -m "not integration"` (rápido, sem IO) ou `
 15. **`unidade_de_trabalho` (`db/session.py`) não é usada pelo código de produção** (API e worker abrem a sessão e fazem commit/rollback manualmente).
 16. **`hoje_brasil()` usa UTC-3 fixo** (sem DST desde 2019); se o Brasil voltar ao horário de verão, quebra.
 17. **`scripts/amostrar_fila.py` e o `analisar_carga.py` são acoplados** ao formato interno do arq (`arq:queue`, `arq:in-progress:*`) e ao CSV; mudar a versão do arq pode exigir ajuste.
+18. **Duas composições da `GuardaLiberacao` com o mesmo prefixo**: API (`get_sessoes_simulador`) e worker (`montar_guarda`) usam `PREFIXO_SIMULADOR`; mudar um sem o outro cala o simulador. O gancho dos comandos mantém um `Redis` próprio (`_redis_da_guarda`, `lru_cache`, nunca fechado), como os demais singletons (dívida 1).
 
 ## Como adicionar uma porta/adaptador novo
 
@@ -472,4 +485,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — migration 0011, repositórios `db/onboarding.py`, `GuardaLiberacao` na composição e dependências, routers `onboarding` e `simulador`, seed `liberado` (#146 a #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

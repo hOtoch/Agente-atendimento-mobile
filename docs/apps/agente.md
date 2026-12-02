@@ -166,6 +166,8 @@ Contrato de `LLMPort`: `sistema[0]` é o prefixo estável e cacheável; os demai
 
 ### Ciclo de uma rodada em `ProcessarConversa`
 
+**Trava da liberação (M16).** Logo depois de ler as entradas novas, o caso de uso consulta a `GuardaLiberacao` (`application/onboarding/guarda.py`, injetada pela composição; sem ela tudo atende como antes): se a situação da loja não é `liberado` e a conversa não é de uma sessão registrada do simulador, as entradas são marcadas como consumidas e **nenhuma resposta sai** (mesmo caminho do dono vendedor: `ProcessarConversa._ia_atende`). Liberar depois só vale para as mensagens seguintes. Detalhes em [onboarding.md](onboarding.md).
+
 O worker (arq) só chama o caso de uso depois do **debounce** de 10 s sem mensagem nova (`fila_janela_s`) e com a trava da conversa (ver [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md)). Cada execução é uma "rodada"; tudo o que o cliente mandou desde a última rodada vira **um turno**.
 
 ```mermaid
@@ -185,6 +187,8 @@ sequenceDiagram
     alt sem entradas novas
         PC-->>W: retorna sem fazer nada
     else dono = vendedor
+        PC->>R: marcar_consumidas e sai (IA em silencio)
+    else loja nao liberada (e nao e o simulador)
         PC->>R: marcar_consumidas e sai (IA em silencio)
     end
     PC->>R: obter estado do atendimento
@@ -747,3 +751,4 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111). Item "Frequência do vocativo" (teste manual de 2026-12-02): vocativo em 1 de cada 3 respostas e aberturas variadas; 5ª rodada real: apresentação "Sou <Nome>" e `falas_fixas` no caso `formal` (#111).
+- [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): trava `GuardaLiberacao` no turno do agente (`processar_conversa.py`): loja não liberada fica sem resposta da IA, exceto no simulador (#147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
