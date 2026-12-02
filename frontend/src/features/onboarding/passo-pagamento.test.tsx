@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -47,8 +47,8 @@ describe("PassoPagamento", () => {
     expect(await screen.findByRole("checkbox", { name: /^pix/i })).toBeChecked()
     expect(screen.getByRole("checkbox", { name: /débito/i })).not.toBeChecked()
     expect(screen.getByRole("checkbox", { name: /^cartão de crédito/i })).toBeChecked()
-    expect(screen.getByLabelText("Chave Pix")).toHaveValue("pix@lojademo.exemplo")
-    expect(screen.getByLabelText("Favorecido")).toHaveValue("Loja Demo Celulares")
+    expect(screen.getByRole("textbox", { name: "Chave Pix" })).toHaveValue("pix@lojademo.exemplo")
+    expect(screen.getByRole("textbox", { name: "Favorecido" })).toHaveValue("Loja Demo Celulares")
     expect(screen.getByRole("combobox", { name: "Tipo da chave" })).toHaveTextContent("E-mail")
   })
 
@@ -81,7 +81,7 @@ describe("PassoPagamento", () => {
       chave_pix: null,
       chave_pix_favorecido: null,
     })
-    await screen.findByLabelText("Chave Pix")
+    await screen.findByRole("textbox", { name: "Chave Pix" })
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0]).toMatchObject({
@@ -103,6 +103,31 @@ describe("PassoPagamento", () => {
     }))
     await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
     expect(await screen.findByText("CPF inválido: informe 11 dígitos.")).toBeInTheDocument()
-    expect(screen.getByLabelText("Chave Pix")).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("textbox", { name: "Chave Pix" })).toHaveAttribute("aria-invalid", "true")
+  })
+})
+
+describe("PassoPagamento: cartões e opções prontas", () => {
+  it("as formas aceitas ficam num grupo de várias opções e a chave Pix em cartão", async () => {
+    preparar(PAGAMENTO)
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    expect(screen.getAllByRole("group", { name: "Formas aceitas" })).toHaveLength(2) // cartão + grupo de opções
+    expect(screen.getByRole("group", { name: "Chave Pix" })).toBeInTheDocument()
+  })
+
+  it("marcar Pix e crédito envia as duas formas", async () => {
+    const { enviados } = preparar({
+      ...PAGAMENTO,
+      aceita_pix: false,
+      aceita_debito: false,
+      aceita_credito: false,
+    })
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    const formas = within(screen.getAllByRole("group", { name: "Formas aceitas" })[0])
+    await userEvent.click(formas.getByRole("checkbox", { name: "Pix" }))
+    await userEvent.click(formas.getByRole("checkbox", { name: /^cartão de crédito/i }))
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ aceita_pix: true, aceita_credito: true, aceita_debito: false })
   })
 })

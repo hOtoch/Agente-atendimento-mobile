@@ -561,7 +561,7 @@ describe("Onboarding: aba Pagamento", () => {
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     expect(await screen.findByText(/falta cadastrar a chave pix/i)).toBeInTheDocument()
-    expect(await screen.findByLabelText("Chave Pix")).toBeInTheDocument()
+    expect(await screen.findByRole("textbox", { name: "Chave Pix" })).toBeInTheDocument()
   })
 })
 
