@@ -21,7 +21,12 @@ from app.application.agente.processar_conversa import (
 )
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
-from app.application.agente.turno import GanchosTurno, apresentacao, ganchos_padrao
+from app.application.agente.turno import (
+    GanchosTurno,
+    apresentacao,
+    ganchos_padrao,
+    troca_presumida,
+)
 from app.application.audio_entrada import TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
@@ -184,7 +189,8 @@ class Cenario:
 
 def _ganchos_sem_apresentacao() -> GanchosTurno:
     padrao = ganchos_padrao()
-    depois = tuple(g for g in padrao.depois if g is not apresentacao.processar)
+    fora = (apresentacao.processar, troca_presumida.processar)
+    depois = tuple(g for g in padrao.depois if g not in fora)
     return replace(padrao, depois=depois)
 
 
@@ -205,8 +211,8 @@ async def criar_cenario(
     ganchos: GanchosTurno | None = None,
     fotos: RepositorioFotos | None = None,
 ) -> Cenario:
-    """`ganchos` None: a cadeia padrao SEM a `apresentacao` (a frase de abertura mudaria o texto
-    da 1a resposta de todo teste do orquestrador; ela tem os seus testes)."""
+    """`ganchos` None: a cadeia padrao SEM a `apresentacao` e a `troca_presumida` (mudariam o texto
+    das respostas roteirizadas de todo teste do orquestrador; elas tem os seus testes)."""
     amb = await criar_ambiente()
     conversas = ConversasEmMemoria()
     conversa_id = conversas.criar_conversa(
