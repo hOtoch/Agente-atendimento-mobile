@@ -174,7 +174,7 @@ def registrar_handlers(app: FastAPI) -> None:
 
 _MENSAGEM_TRANSICAO = {
     "enviar": "Onboarding já enviado.",
-    "salvar o negócio": "O onboarding já foi enviado: o negócio fica só para consulta.",
+    "salvar o negócio": "A loja já foi liberada: as respostas do negócio ficam só para consulta.",
 }
 
 _STATUS_ERP: dict[type[ErroIntegracaoErp], int] = {
