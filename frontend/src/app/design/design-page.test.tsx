@@ -18,6 +18,7 @@ describe("/design (vitrine)", () => {
       "Tabs",
       "Table",
       "DataGrid",
+      "Formulário guiado",
       "Toast",
       "Skeleton",
       "Gráficos",
@@ -25,6 +26,17 @@ describe("/design (vitrine)", () => {
     ]) {
       expect(screen.getByRole("heading", { name: nome })).toBeInTheDocument()
     }
+  })
+
+  it("mostra Progresso, CartaoPergunta e GrupoOpcoes na vitrine", async () => {
+    const user = userEvent.setup()
+    render(<DesignPage />)
+    expect(screen.getByRole("progressbar", { name: "Andamento do cadastro" })).toHaveAttribute("aria-valuenow", "3")
+    expect(screen.getByRole("group", { name: "Como você recebe dos clientes?" })).toBeInTheDocument()
+    const radio = screen.getByRole("radio", { name: "Loja física" })
+    await user.click(radio)
+    expect(radio).toHaveAttribute("aria-checked", "true")
+    expect(screen.getAllByRole("checkbox", { name: "Cartão" }).length).toBeGreaterThan(0)
   })
 
   it("exibe as 5 etapas e os donos na vitrine de badges", () => {

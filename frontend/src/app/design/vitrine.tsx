@@ -25,12 +25,15 @@ import {
 } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { GraficoBarras, GraficoSerie } from "@/components/ui/graficos"
+import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
+import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { Input } from "@/components/ui/input"
 import { Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
 import { Medidor } from "@/components/ui/medidor"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { PageHeader } from "@/components/ui/page-header"
+import { Progresso } from "@/components/ui/progresso"
 import {
   Select,
   SelectContent,
@@ -194,6 +197,80 @@ function GradeDemo() {
       onAddRow={() => setLinhas((a) => [...a, { bandeira: "visa", parcelas: null, taxa: null, nota: "" }])}
       onRemoveRow={(i) => setLinhas((a) => a.filter((_, idx) => idx !== i))}
     />
+  )
+}
+
+const OPCOES_PAGAMENTO: OpcaoGrupo[] = [
+  { valor: "pix", rotulo: "Pix" },
+  { valor: "cartao", rotulo: "Cartão" },
+  { valor: "dinheiro", rotulo: "Dinheiro" },
+  { valor: "outro", rotulo: "Outro", campoTexto: { rotulo: "Qual?", placeholder: "Ex.: transferência" } },
+]
+
+function FormularioGuiadoDemo() {
+  const [canal, setCanal] = useState<string | null>(null)
+  const [formas, setFormas] = useState<string[]>(["pix"])
+  const [textos, setTextos] = useState<Record<string, string>>({})
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="Progresso">
+        <Progresso atual={3} total={10} rotulo="Andamento do cadastro" />
+        <Progresso atual={10} total={10} rotulo="Cadastro completo" />
+      </Subsecao>
+      <Subsecao titulo="Cartão com escolha única">
+        <CartaoPergunta titulo="Como você recebe dos clientes?" dica="Escolha a opção mais comum.">
+          {(p) => (
+            <GrupoOpcoes
+              {...p}
+              modo="unica"
+              opcoes={[
+                { valor: "fisica", rotulo: "Loja física" },
+                { valor: "online", rotulo: "Online" },
+                { valor: "ambos", rotulo: "Os dois" },
+              ]}
+              valor={canal}
+              onChange={setCanal}
+            />
+          )}
+        </CartaoPergunta>
+      </Subsecao>
+      <Subsecao titulo="Várias opções, com texto extra">
+        <CartaoPergunta titulo="Formas de pagamento aceitas" dica="Marque todas.">
+          {(p) => (
+            <GrupoOpcoes
+              {...p}
+              modo="varias"
+              opcoes={OPCOES_PAGAMENTO}
+              valor={formas}
+              onChange={setFormas}
+              textos={textos}
+              onTextoChange={(v, t) => setTextos((a) => ({ ...a, [v]: t }))}
+            />
+          )}
+        </CartaoPergunta>
+      </Subsecao>
+      <Subsecao titulo="Erro, só leitura e desabilitado">
+        <CartaoPergunta titulo="Com erro" erro="Escolha ao menos uma opção.">
+          {(p) => <GrupoOpcoes {...p} modo="varias" opcoes={OPCOES_PAGAMENTO.slice(0, 3)} valor={[]} onChange={() => {}} />}
+        </CartaoPergunta>
+        <GrupoOpcoes
+          modo="unica"
+          rotulo="Somente leitura"
+          opcoes={OPCOES_PAGAMENTO.slice(0, 3)}
+          valor="cartao"
+          onChange={() => {}}
+          somenteLeitura
+        />
+        <GrupoOpcoes
+          modo="varias"
+          rotulo="Desabilitado"
+          opcoes={OPCOES_PAGAMENTO.slice(0, 3)}
+          valor={["pix"]}
+          onChange={() => {}}
+          desabilitado
+        />
+      </Subsecao>
+    </div>
   )
 }
 
@@ -558,6 +635,13 @@ export function Vitrine() {
           Células editáveis, erro por célula (aria-invalid), adicionar e remover linha.
         </p>
         <GradeDemo />
+      </Secao>
+
+      <Secao titulo="Formulário guiado">
+        <p className="text-sm text-muted-foreground">
+          Progresso, CartaoPergunta e GrupoOpcoes (setas movem o foco; espaço marca).
+        </p>
+        <FormularioGuiadoDemo />
       </Secao>
 
       <Secao titulo="Toast">
