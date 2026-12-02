@@ -282,6 +282,9 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, depois todos os componen
 | DataGrid | `data-grid.tsx` | tabela editável (base do onboarding): colunas tipadas, `onChange` por célula, erro por célula, adicionar/remover linha |
 | Campo | `campo.tsx` | rótulo + controle + dica + erro; `children` recebe `{ id, aria-labelledby, aria-invalid, aria-describedby }` para espalhar no `Input`, `Textarea` ou `SelectTrigger` |
 | SeletorCampo | `seletor-campo.tsx` | `Select` de lista fechada pronto para dentro de um `Campo`: `controle` (do `Campo`), `valor`, `itens` `{ value, label }[]`, `aoMudar(valor)` |
+| Progresso | `progresso.tsx` | barra `role="progressbar"` com `atual`, `total`, `rotulo` (nome acessível) e o texto "N de M" |
+| GrupoOpcoes | `grupo-opcoes.tsx` | opções em botões grandes; `modo="unica"` (radiogroup, setas movem foco e marcação) ou `"varias"` (checkboxes); `valor`/`onChange`, `desabilitado`, `somenteLeitura`, `erro`, e `campoTexto` na opção ("Outro: qual?") com `textos`/`onTextoChange`. Quebra linha a 390 px |
+| CartaoPergunta | `cartao-pergunta.tsx` | cartão da pergunta: `titulo`, `dica`, `erro`, conteúdo; `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para espalhar no `GrupoOpcoes` |
 | Toast | `toast.tsx` | `<Toaster />` no layout raiz; `useToast()` com `sucesso`, `aviso`, `erro`, `info`, `fechar` (pt-BR) |
 | Skeleton | `skeleton.tsx` | `aria-hidden`; pulsa sobre `bg-muted` |
 | PageHeader | `page-header.tsx` | cabeçalho padrão de página: `title` (h1), `description`, `children` (ações) |
