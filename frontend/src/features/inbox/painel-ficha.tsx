@@ -4,7 +4,8 @@ import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { SimboloEquador } from "@/components/ui/marca"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge, EtapaBadge } from "@/components/ui/badge"
 import {
   Dialog,
@@ -48,7 +49,11 @@ function ResumoHandoff({ detalhe }: { detalhe: DetalheLead }) {
     <section aria-label="Resumo do handoff">
       <Card size="sm">
         <CardHeader>
-          <CardTitle>Resumo do handoff</CardTitle>
+          <CardTitle className="flex items-center gap-1.5">
+            <SimboloEquador tamanho="xs" tom="ia" />
+            Resumo do handoff
+          </CardTitle>
+          <CardDescription>Preparado pela IA</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-foreground">{r.motivo}</p>

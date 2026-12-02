@@ -1,7 +1,7 @@
 "use client"
 
 import { Inbox, Moon, Sun } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge, DonoBadge, EtapaBadge } from "@/components/ui/badge"
@@ -26,8 +26,10 @@ import {
 import { EmptyState } from "@/components/ui/empty-state"
 import { GraficoBarras, GraficoSerie } from "@/components/ui/graficos"
 import { Input } from "@/components/ui/input"
+import { Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
 import { Medidor } from "@/components/ui/medidor"
+import { MessageBubble } from "@/components/ui/message-bubble"
 import { PageHeader } from "@/components/ui/page-header"
 import {
   Select,
@@ -51,6 +53,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/toast"
 import { ETAPAS } from "@/lib/etapas"
+import { useTema } from "@/lib/tema"
 
 const DIAS_EXEMPLO = Array.from({ length: 14 }, (_, i) => ({
   dia: `2026-11-${String(i + 1).padStart(2, "0")}`,
@@ -146,11 +149,23 @@ const LINHAS_INICIAIS: DataGridRow[] = [
 ]
 
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  const id = useId()
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="border-b border-border pb-1 text-base font-semibold">{titulo}</h2>
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2 id={id} className="border-b border-border pb-1 font-heading text-base font-semibold">
+        {titulo}
+      </h2>
       {children}
     </section>
+  )
+}
+
+function Subsecao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="font-heading text-sm font-medium text-muted-foreground">{titulo}</h3>
+      {children}
+    </div>
   )
 }
 
@@ -204,14 +219,154 @@ function ToastDemo() {
   )
 }
 
-export function Vitrine() {
-  const [escuro, setEscuro] = useState(false)
+type Amostra = { token: string; classe: string; uso: string }
 
-  function alternarTema() {
-    const proximo = !escuro
-    document.documentElement.classList.toggle("dark", proximo)
-    setEscuro(proximo)
-  }
+// Classes literais (o Tailwind só gera o que enxerga no código). Valores nos dois temas: DESIGN.md §3.
+const PALETA_MARCA: Amostra[] = [
+  { token: "--brand", classe: "bg-brand", uso: "A marca e a ação principal (--primary aponta para ela)." },
+  { token: "--ia", classe: "bg-ia", uso: "Só a IA: símbolo e realce pequeno, nunca fundo de alerta." },
+  { token: "--ia-muted", classe: "bg-ia-muted", uso: "Fundo suave sob o selo da IA." },
+]
+
+const PALETA_FUNCIONAL: Amostra[] = [
+  { token: "--success", classe: "bg-success", uso: "Sucesso e indicador bom." },
+  { token: "--warning", classe: "bg-warning", uso: "Atenção (ícone ou fundo, não texto)." },
+  { token: "--danger", classe: "bg-danger", uso: "Erro e indicador ruim." },
+  { token: "--stage-novo-contato", classe: "bg-stage-novo-contato", uso: "Etapa: novo contato." },
+  { token: "--stage-interesse-identificado", classe: "bg-stage-interesse-identificado", uso: "Etapa: interesse identificado." },
+  { token: "--stage-interesse-qualificado", classe: "bg-stage-interesse-qualificado", uso: "Etapa: interesse qualificado." },
+  { token: "--stage-com-vendedor", classe: "bg-stage-com-vendedor", uso: "Etapa: com o vendedor." },
+  { token: "--stage-venda-fechada", classe: "bg-stage-venda-fechada", uso: "Etapa: venda fechada." },
+  { token: "--chart-1", classe: "bg-chart-1", uso: "Gráfico: 1ª série." },
+  { token: "--chart-2", classe: "bg-chart-2", uso: "Gráfico: 2ª série." },
+  { token: "--chart-3", classe: "bg-chart-3", uso: "Gráfico: 3ª série." },
+  { token: "--chart-4", classe: "bg-chart-4", uso: "Gráfico: 4ª série." },
+  { token: "--chart-5", classe: "bg-chart-5", uso: "Gráfico: 5ª série (cinza)." },
+]
+
+const TAMANHOS_SIMBOLO = [
+  { tamanho: "xs", px: 16 },
+  { tamanho: "sm", px: 20 },
+  { tamanho: "md", px: 24 },
+  { tamanho: "lg", px: 32 },
+] as const
+
+const FAMILIAS = [
+  { nome: "Sora", classe: "font-heading", papel: "Títulos e a marca", amostra: "Atendimento que fecha venda" },
+  { nome: "Inter", classe: "font-sans", papel: "Texto da interface", amostra: "Maria Souza quer um iPhone 15 de 128 GB." },
+  { nome: "Geist Mono", classe: "font-mono", papel: "Preços, códigos e IDs", amostra: "R$ 4.599,00 · 12x de R$ 383,25" },
+] as const
+
+function Amostras({ itens }: { itens: Amostra[] }) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {itens.map((a) => (
+        <li key={a.token} className="flex items-center gap-3">
+          <span aria-hidden="true" className={`size-10 shrink-0 rounded-md border border-border ${a.classe}`} />
+          <span className="flex min-w-0 flex-col">
+            <code className="font-mono text-xs">{a.token}</code>
+            <span className="text-xs text-muted-foreground">{a.uso}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function MarcaDemo() {
+  return (
+    <div className="flex flex-col gap-6">
+      <Subsecao titulo="Logo">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-background p-4">
+            <Logotipo tamanho="lg" />
+          </div>
+          <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-card p-4">
+            <Logotipo />
+          </div>
+          <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-sidebar p-4">
+            <Logotipo tamanho="sm" />
+          </div>
+        </div>
+        <Linha>
+          <span className="text-sm text-muted-foreground">Compacto:</span>
+          <Logotipo compacto />
+          <span className="ml-4 text-sm text-muted-foreground">Selo:</span>
+          <SeloEquaitor />
+        </Linha>
+      </Subsecao>
+
+      <Subsecao titulo="Símbolo">
+        <Linha>
+          {TAMANHOS_SIMBOLO.map(({ tamanho, px }) => (
+            <span key={tamanho} className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2">
+              <SimboloEquador tamanho={tamanho} />
+              <span className="font-mono text-xs text-muted-foreground">{`${tamanho} · ${px} px`}</span>
+            </span>
+          ))}
+          <span className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2">
+            <SimboloEquador tamanho="lg" tom="ia" />
+            <span className="font-mono text-xs text-muted-foreground">tom ia</span>
+          </span>
+        </Linha>
+      </Subsecao>
+
+      <Subsecao titulo="Paleta da marca">
+        <Amostras itens={PALETA_MARCA} />
+      </Subsecao>
+
+      <Subsecao titulo="Paleta funcional">
+        <Amostras itens={PALETA_FUNCIONAL} />
+        <p className="text-xs text-muted-foreground">Cor de marca nunca indica estado, e cor de estado nunca enfeita.</p>
+      </Subsecao>
+
+      <Subsecao titulo="Tipografia">
+        <ul className="grid gap-3 sm:grid-cols-3">
+          {FAMILIAS.map((f) => (
+            <li key={f.nome} className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3">
+              <span className={`${f.classe} text-xl font-semibold`}>{f.nome}</span>
+              <span className="text-xs text-muted-foreground">{f.papel}</span>
+              <span className={`${f.classe} text-sm`}>{f.amostra}</span>
+            </li>
+          ))}
+        </ul>
+      </Subsecao>
+
+      <Subsecao titulo="Assinatura da IA">
+        <Linha>
+          <DonoBadge dono="ia" />
+          <DonoBadge dono="vendedor" />
+        </Linha>
+        <div className="flex max-w-md flex-col gap-2 rounded-lg border border-border bg-card p-3">
+          <MessageBubble lado="cliente" tipo="texto" texto="Oi, tem iPhone 15 de 128 GB?" horario="2026-12-01T14:05:00" />
+          <MessageBubble
+            lado="atendente"
+            origem="ia"
+            autor="IA"
+            tipo="texto"
+            texto="Tenho sim! Posso te passar as condições de pagamento?"
+            horario="2026-12-01T14:05:30"
+          />
+          <MessageBubble
+            lado="atendente"
+            origem="pessoa"
+            autor="Carla"
+            tipo="texto"
+            texto="Oi, aqui é a Carla. Assumi a conversa daqui."
+            horario="2026-12-01T14:12:00"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          O símbolo âmbar marca o que a IA fez; o que é do vendedor não leva o símbolo.
+        </p>
+      </Subsecao>
+    </div>
+  )
+}
+
+export function Vitrine() {
+  const { tema, alternar: alternarTema } = useTema()
+  const escuro = tema === "escuro"
 
   return (
     <div className="flex flex-col gap-8">
@@ -224,6 +379,10 @@ export function Vitrine() {
           {escuro ? "Tema claro" : "Tema escuro"}
         </Button>
       </PageHeader>
+
+      <Secao titulo="Marca">
+        <MarcaDemo />
+      </Secao>
 
       <Secao titulo="Button">
         <Linha>

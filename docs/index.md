@@ -56,7 +56,7 @@ A coluna **Código** diz qual documento cobre cada pasta. O agente `doc-sync-onb
 | [black-friday.md](black-friday.md) | Plano de capacidade para picos |
 | [deploy-vps.md](deploy-vps.md) | Preparo e deploy na VPS |
 | [roteiro-demo.md](roteiro-demo.md) | Roteiro de demonstração |
-| [`DESIGN.md`](../DESIGN.md) | Fonte da verdade visual do painel |
+| [`DESIGN.md`](../DESIGN.md) | Fonte da verdade visual e guia da marca EquAItor (marca, logo, cor, tipografia, voz, assinatura da IA, layout e design system) |
 
 ## Convenções desta documentação
 - **Regra de ouro**: todo documento começa com uma visão em linguagem não técnica e só depois entra no detalhe técnico.

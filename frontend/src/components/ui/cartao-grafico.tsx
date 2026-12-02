@@ -31,7 +31,7 @@ export function CartaoGrafico({
     <Card data-slot="cartao-grafico" role="region" aria-labelledby={id} className={cn("min-w-0", className)}>
       <CardHeader>
         <CardTitle>
-          <h3 id={id}>{titulo}</h3>
+          <h3 id={id} className="font-heading">{titulo}</h3>
         </CardTitle>
         <CardDescription>{descricao}</CardDescription>
       </CardHeader>

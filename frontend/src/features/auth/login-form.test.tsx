@@ -55,6 +55,20 @@ beforeEach(() => {
 })
 
 describe("LoginForm", () => {
+  it("o título 'Entrar' usa a fonte de títulos da marca", () => {
+    render(<LoginForm cliente={cliente as never} />)
+    expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toHaveClass("font-heading")
+  })
+
+  it("mostra o logotipo EquAItor e a frase da marca acima do formulário", () => {
+    render(<LoginForm cliente={cliente as never} />)
+    expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+    expect(
+      screen.getByText("A IA que atende, qualifica e entrega a venda pronta para o seu time."),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText("E-mail")).toBeInTheDocument()
+  })
+
   it("login ok envia e-mail e senha, guarda a identidade e vai para o kanban", async () => {
     ok()
     await entrar()

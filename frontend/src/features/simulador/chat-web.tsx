@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
+import { SeloEquaitor } from "@/components/ui/marca"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
@@ -35,14 +36,25 @@ type Props = {
   lojaId: string
   /** Troca o acesso à API/SSE (testes). */
   servico?: ServicoChat
+  /**
+   * Título fixo (simulador do painel): não busca o nome da loja e não mostra o selo.
+   * Sem ele, é o chat público: o título é o nome da loja e o rodapé leva o selo EquAItor.
+   */
   titulo?: string
   className?: string
 }
 
+const TITULO_PADRAO = "Atendimento da loja"
+
 /** Chat do cliente: simula o WhatsApp no navegador. Respostas da IA/vendedor chegam por SSE. */
-export function ChatWeb({ lojaId, servico = servicoWebchat, titulo = "Atendimento da loja", className }: Props) {
+export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }: Props) {
   const toast = useToast()
   const gravador = useGravadorAudio()
+  const publico = titulo === undefined
+  // Guarda a loja junto do nome: se `lojaId` mudar, vale "carregando" (undefined) até chegar o novo.
+  // `nome` null = a rota falhou (usa o título padrão).
+  const [nomeBuscado, setNomeBuscado] = useState<{ lojaId: string; nome: string | null } | null>(null)
+  const nomeLoja = nomeBuscado?.lojaId === lojaId ? nomeBuscado.nome : undefined
   const [sessao, setSessao] = useState<string | null>(null)
   const [falhaInicio, setFalhaInicio] = useState<string | null>(null)
   const [geracao, setGeracao] = useState(0)
@@ -64,6 +76,21 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo = "Atendiment
     },
     [lojaId],
   )
+
+  // Nome da loja para o cabeçalho (só no chat público).
+  useEffect(() => {
+    if (!publico) return
+    let ativo = true
+    servico
+      .obterNomeLoja(lojaId)
+      .catch(() => null)
+      .then((nome) => {
+        if (ativo) setNomeBuscado({ lojaId, nome })
+      })
+    return () => {
+      ativo = false
+    }
+  }, [lojaId, servico, publico])
 
   // Abre (ou retoma) a sessão da loja.
   useEffect(() => {
@@ -232,7 +259,14 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo = "Atendiment
           <AvatarFallback>IA</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-semibold">{titulo}</h1>
+          {publico && nomeLoja === undefined ? (
+            <h1 className="text-base font-semibold">
+              <Skeleton className="h-5 w-32" />
+              <span className="sr-only">{TITULO_PADRAO}</span>
+            </h1>
+          ) : (
+            <h1 className="truncate text-base font-semibold">{titulo ?? nomeLoja ?? TITULO_PADRAO}</h1>
+          )}
           <p className="text-xs text-muted-foreground">Responde em instantes</p>
         </div>
         <Button variant="outline" size="sm" onClick={novaConversa}>
@@ -359,6 +393,12 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo = "Atendiment
           </>
         )}
       </form>
+
+      {publico ? (
+        <footer className="flex justify-center border-t border-border px-4 py-2">
+          <SeloEquaitor />
+        </footer>
+      ) : null}
     </section>
   )
 }

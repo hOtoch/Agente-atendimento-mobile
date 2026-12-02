@@ -82,6 +82,13 @@ async def test_loja_existe(session: AsyncSession) -> None:
     assert not await repo.existe(UUID(int=1))
 
 
+async def test_loja_obter_nome(session: AsyncSession) -> None:
+    repo = RepositorioLojasSql(session)
+    loja = await _loja(session)
+    assert await repo.obter_nome(loja) == "Loja X"
+    assert await repo.obter_nome(UUID(int=1)) is None
+
+
 async def test_perfil_ida_e_volta_e_upsert(session: AsyncSession) -> None:
     loja = await _loja(session)
     repo = RepositorioConfigLojaSql(session)

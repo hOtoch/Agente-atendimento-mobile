@@ -238,6 +238,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M13 | Conversa pronta para produção | `milestone/m13-conversa-producao` | 2026-12-04 | 🟡 planejado (spec `docs/specs/001-conversa-producao/`) |
 | M14 | API oficial da Meta e Instagram | `milestone/m14-meta-oficial` | 2026-12-11 | 🟡 planejado (issues #112–#114, sem spec ainda) |
 | M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
+| M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -257,6 +258,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M10 | #76 telemetria (latência e erros), #77 métricas e API | #78 tela `/desempenho`, #79 dados de demonstração | | |
 | M11 | #83 autenticação (usuários, senha, sessão) | #84 rotas exigem a sessão da loja, #85 limite de tentativas, #86 script de loja + seed, #87 login no painel | #88 docs, deploy VPS e teste de isolamento | |
 | M13 | #129 ferramentas em pacote, #130 ganchos do turno/entrada + estado, #131 migration + config, #104 roteiro de regressão | #98 nunca sem resposta, #99 guarda de entrada, #100 registro e perfil, #105 preço em 2 mensagens, #101 catálogo, #102 checagem da saída, #107 perguntas paralelas, #103 /reset e /ia, #108 rastro, #128 recontato | #106 "tanto faz", #95 retirada ou motoboy, #127 foto | #109 orçamento e recomendação, #132 inbox (ficha nova e rastro) — **onda 5:** #110 prompt com o método de vendas; **onda 6:** #111 roteiro real 14/14 |
+| M15 | #133 tokens e fontes, #134 logo e favicon, #135 rota do nome da loja | #136 shell e tema, #137 login, chat público e títulos, #138 assinatura da IA | #139 vitrine e DESIGN.md | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
@@ -357,6 +359,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-11-30 | Roteiro de regressão da Power: FakeLLM no CI e LLM real no `deploy.ps1` com teto de US$ 0,50 por rodada, autorização permanente só para essa execução (registrar em `CLAUDE.md` §1.6 no commit da #104) | Rodar a cada deploy sem pedir OK a cada vez, com custo limitado |
 | 2026-11-30 | Emoji espelha o uso do próprio cliente; a regra do método por gênero não foi adotada | Estereótipo e palpite pelo nome |
 | 2026-11-30 | M13 com onda 1 de contratos: `ferramentas.py` vira pacote, ganchos no turno e na entrada (módulos no-op com dono por issue), estado e ficha com os campos novos, migration única | Regra de posse de arquivos com 17 issues que mexem no mesmo núcleo |
+| 2026-12-01 | O painel vira o produto **EquAItor** (para várias lojas; a loja aparece como a conta logada). Chat público: nome da loja em destaque + selo "feito com EquAItor". O agente continua falando como a loja | Sistema deixa de ser protótipo; sem white-label por enquanto |
+| 2026-12-01 | Marca "equilíbrio sóbrio": azul-petróleo (`--brand`) e âmbar só para a IA (`--ia`); Sora nos títulos e na marca, Inter no texto. Para o âmbar não se confundir, `--warning` virou amarelo e a etapa "com o vendedor" virou rosa | Validação de contraste e daltonismo (dataviz) nos dois temas |
+| 2026-12-01 | Assinatura da IA = símbolo do equador em âmbar + texto "IA"; sobre o petróleo, o símbolo vai num chip `bg-card` | Âmbar sobre petróleo some no tema escuro (~1,1:1) |
+| 2026-12-01 | Tema segue o sistema, com botão na barra (`equaitor:tema`); script inline no `<head>` vindo de `lib/tema-base.ts` (sem React, para o layout de servidor) | Evita o piscar e o erro de build de hook em Server Component |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -521,6 +527,16 @@ _Atualizado ao final de cada milestone._
   - Verificado pelo domínio: HTTPS e redirect, `/api/health`, 401 sem sessão, chat público, SSE passando pelo Caddy (heartbeat a cada 15 s), portas internas fechadas por fora.
   - Achados: o Git Bash converte `NEXT_PUBLIC_API_URL=/api` em `C:/Program Files/Git/api` no build (usar PowerShell); `uv`/`npm` saem com 143 no stop (systemd com `SuccessExitStatus=143`).
   - Pendências: backup do Postgres; domínio próprio; parear o WhatsApp; o dono conferir o cookie `Secure` no primeiro login.
+- **2026-12-01 — M15 Identidade visual EquAItor concluído** (#133–#139, spec 002).
+  - Tokens da marca (`brand`, `ia`, `ia-muted`, barra recolhida) validados nos dois temas; fontes Sora/Inter/Geist Mono; título "%s · EquAItor" por rota.
+  - `components/ui/marca.tsx` (símbolo, logotipo, selo) e favicon `src/app/icon.svg`; arquivos padrão do Next removidos.
+  - Shell: logo + loja, barra recolhível (lembrada), menu do celular por `Sheet`, botão de tema que segue o sistema.
+  - Login com marca; chat público com o nome da loja (`GET /webchat/{loja_id}`) e o selo; assinatura da IA no `DonoBadge`, nos balões e no resumo do handoff.
+  - `DESIGN.md` reescrito como guia da marca (8 partes) e seção "Marca" na vitrine `/design`.
+  - Testes: frontend 536 (57 arquivos); backend 2541 + 1 falha local de ambiente (`test_servidor`, import lento em /mnt/d), verde no CI.
+  - Pontos de atenção: a barra recolhida aparece aberta por um instante antes de recolher; o skeleton da sessão usa a largura da barra também no celular; dica da barra recolhida é `title` (não há Tooltip no design system); títulos das features (ex.: "Entrar") seguem em Inter; conferência visual em 390 px ainda manual.
+  - Ambiente: `npm ci` em várias worktrees de `/mnt/d` ao mesmo tempo derruba o vitest (timeout de worker); mover um `node_modules` pronto entre worktrees (symlink não funciona com vitest/Turbopack).
+  - Próximo: polimento de UX tela a tela (fora do escopo da spec 002).
 
 ---
 

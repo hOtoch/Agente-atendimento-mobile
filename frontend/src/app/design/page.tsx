@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { Vitrine } from "./vitrine"
 
 export const metadata: Metadata = {
-  title: "Design system — Atendimento Mobile",
+  title: "Design system",
 }
 
 export default function DesignPage() {

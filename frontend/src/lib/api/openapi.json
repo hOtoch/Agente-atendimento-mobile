@@ -2390,6 +2390,19 @@
         "title": "LoginEntrada",
         "type": "object"
       },
+      "LojaPublicaSchema": {
+        "properties": {
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nome"
+        ],
+        "title": "LojaPublicaSchema",
+        "type": "object"
+      },
       "MapeamentoSchema": {
         "properties": {
           "mapeamento_sku": {
@@ -7489,6 +7502,52 @@
         "summary": "Baixar Modelo",
         "tags": [
           "importacao"
+        ]
+      }
+    },
+    "/webchat/{loja_id}": {
+      "get": {
+        "operationId": "obter_loja_publica_webchat__loja_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LojaPublicaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Nome publico da loja, para o cabecalho do chat",
+        "tags": [
+          "webchat"
         ]
       }
     },

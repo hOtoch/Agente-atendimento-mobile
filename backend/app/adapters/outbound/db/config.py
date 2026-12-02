@@ -67,6 +67,10 @@ class RepositorioLojasSql:
     async def existe(self, loja_id: uuid.UUID) -> bool:
         return (await self._s.get(Loja, loja_id)) is not None
 
+    async def obter_nome(self, loja_id: uuid.UUID) -> str | None:
+        loja = await self._s.get(Loja, loja_id)
+        return loja.nome if loja is not None else None
+
 
 # --- config (perfil, preco, taxas, troca) -----------------------------------------------------
 

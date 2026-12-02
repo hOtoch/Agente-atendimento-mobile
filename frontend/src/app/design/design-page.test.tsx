@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 
@@ -43,5 +43,63 @@ describe("/design (vitrine)", () => {
     expect(document.documentElement).toHaveClass("dark")
     await user.click(screen.getByRole("button", { name: /tema claro/i }))
     expect(document.documentElement).not.toHaveClass("dark")
+  })
+
+  describe("seção Marca", () => {
+    function secaoMarca() {
+      render(<DesignPage />)
+      return within(screen.getByRole("region", { name: "Marca" }))
+    }
+
+    it("os subtítulos (h3) da vitrine usam a fonte de títulos da marca", () => {
+      const marca = secaoMarca()
+      for (const h of marca.getAllByRole("heading", { level: 3 })) expect(h).toHaveClass("font-heading")
+    })
+
+    it("abre a vitrine, antes dos componentes base", () => {
+      render(<DesignPage />)
+      const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)
+      expect(titulos[0]).toBe("Marca")
+      expect(titulos.indexOf("Marca")).toBeLessThan(titulos.indexOf("Button"))
+    })
+
+    it("mostra o logo completo e compacto, o selo e o símbolo nos tamanhos", () => {
+      const marca = secaoMarca()
+      // completo, compacto e selo: cada um é um único role="img" "EquAItor"
+      expect(marca.getAllByRole("img", { name: "EquAItor" }).length).toBeGreaterThanOrEqual(3)
+      expect(marca.getByText(/feito com/i)).toBeInTheDocument()
+      for (const tamanho of ["xs", "sm", "md", "lg"]) {
+        expect(marca.getByText(new RegExp(`^${tamanho} · \\d+ px$`))).toBeInTheDocument()
+      }
+    })
+
+    it("mostra a paleta da marca separada da funcional, com os tokens", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Paleta da marca" })).toBeInTheDocument()
+      expect(marca.getByRole("heading", { name: "Paleta funcional" })).toBeInTheDocument()
+      for (const token of ["--brand", "--ia", "--ia-muted", "--success", "--warning", "--danger", "--stage-com-vendedor", "--chart-1"]) {
+        expect(marca.getByText(token)).toBeInTheDocument()
+      }
+    })
+
+    it("mostra as três famílias tipográficas", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Tipografia" })).toBeInTheDocument()
+      for (const familia of ["Sora", "Inter", "Geist Mono"]) {
+        expect(marca.getByText(familia)).toBeInTheDocument()
+      }
+    })
+
+    it("mostra a assinatura da IA: badge e balão com o símbolo, e o vendedor sem", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Assinatura da IA" })).toBeInTheDocument()
+      const ia = marca.getByText("IA", { selector: "[data-dono='ia']" })
+      expect(ia.querySelector("[data-slot='simbolo-equador']")).not.toBeNull()
+      const vendedor = marca.getByText("Vendedor", { selector: "[data-dono='vendedor']" })
+      expect(vendedor.querySelector("[data-slot='simbolo-equador']")).toBeNull()
+      const baloes = marca.getAllByTestId("balao")
+      expect(baloes.some((b) => b.querySelector("[data-slot='simbolo-equador']"))).toBe(true)
+      expect(baloes.some((b) => !b.querySelector("[data-slot='simbolo-equador']"))).toBe(true)
+    })
   })
 })

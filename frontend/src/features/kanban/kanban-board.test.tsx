@@ -67,6 +67,18 @@ beforeEach(() => {
 })
 
 describe("KanbanBoard", () => {
+  it("sem tempo real, o aviso fica em texto neutro com o ícone em amarelo (warning)", async () => {
+    mocks.assinar.mockImplementation((_loja: string, _cb: unknown, opcoes?: { onErro?: () => void }) => {
+      opcoes?.onErro?.()
+      return vi.fn()
+    })
+    await abrir()
+    const aviso = await screen.findByRole("status")
+    expect(aviso).toHaveTextContent("Tempo real indisponível")
+    expect(aviso).toHaveClass("text-muted-foreground")
+    expect(aviso.querySelector("svg")).toHaveClass("text-warning")
+  })
+
   it("mostra carregamento e depois as 5 colunas com contagem", async () => {
     await abrir()
     expect(mocks.GET).toHaveBeenCalledWith("/lojas/{loja_id}/leads", { params: { path: { loja_id: LOJA } } })

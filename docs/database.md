@@ -202,7 +202,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 - **Chaves/índices:** `pk_lojas`.
 - **FKs:** nenhuma (é a raiz).
 - **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo). Não existe `POST /lojas` (cadastro público não existe).
-- **Quem lê:** `RepositorioLojasSql.existe`; `RepositorioUsuariosSql` (join para trazer `Loja.nome` junto do usuário).
+- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK, alimenta `GET /webchat/{loja_id}`); `RepositorioUsuariosSql` (join para trazer `Loja.nome` junto do usuário).
 
 ### 3.2 `vendedores`
 

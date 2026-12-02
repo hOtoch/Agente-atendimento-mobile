@@ -39,6 +39,21 @@ describe("EtapaBadge", () => {
 })
 
 describe("DonoBadge", () => {
+  it("com a IA mostra o símbolo do equador em âmbar (text-ia) junto do texto IA", () => {
+    const { container } = render(<DonoBadge dono="ia" />)
+    const simbolo = container.querySelector('[data-slot="simbolo-equador"]')
+    expect(simbolo).not.toBeNull()
+    expect(simbolo).toHaveClass("text-ia")
+    expect(screen.getByText("IA")).toBeInTheDocument()
+  })
+
+  it("com o vendedor fica neutro: nenhum elemento em âmbar nem símbolo", () => {
+    const { container } = render(<DonoBadge dono="vendedor" />)
+    expect(container.querySelector(".text-ia")).toBeNull()
+    expect(container.querySelector('[data-slot="simbolo-equador"]')).toBeNull()
+    expect(container.innerHTML).not.toMatch(/\bia\b|ia-muted/)
+  })
+
   it("distingue IA de vendedor", () => {
     const { rerender } = render(<DonoBadge dono="ia" />)
     expect(screen.getByText("IA")).toHaveAttribute("data-dono", "ia")

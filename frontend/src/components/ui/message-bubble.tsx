@@ -1,8 +1,10 @@
 import { Fragment, type ReactNode } from "react"
 
+import { SimboloEquador } from "@/components/ui/marca"
 import { cn } from "@/lib/utils"
 
 export type LadoMensagem = "cliente" | "atendente"
+export type OrigemMensagem = "ia" | "pessoa"
 export type TipoMensagemBalao = "texto" | "imagem" | "audio"
 
 type Props = {
@@ -16,6 +18,8 @@ type Props = {
   horario?: Date | string | null
   /** Nome exibido acima do conteúdo (ex.: "IA", "Carla"). */
   autor?: string
+  /** Quem produziu a mensagem; com `"ia"` o balão leva o símbolo do equador em âmbar. */
+  origem?: OrigemMensagem
   /** Mensagem de falha exibida abaixo do conteúdo (cor `danger`). */
   erro?: string
   /**
@@ -63,6 +67,7 @@ export function MessageBubble({
   transcricao,
   horario,
   autor,
+  origem,
   erro,
   perspectiva = "atendente",
   className,
@@ -86,7 +91,20 @@ export function MessageBubble({
             : "rounded-bl-sm bg-muted text-foreground",
         )}
       >
-        {autor ? <span className="text-xs font-medium opacity-80">{autor}</span> : null}
+        {autor || origem === "ia" ? (
+          <span className="flex items-center gap-1 text-xs font-medium">
+            {origem === "ia" ? (
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-card p-0.5">
+                <SimboloEquador tamanho="xs" tom="ia" className="size-3" />
+              </span>
+            ) : null}
+            {autor ? (
+              <span className="opacity-80">{autor}</span>
+            ) : (
+              <span className="sr-only">IA</span>
+            )}
+          </span>
+        ) : null}
         {tipo === "imagem" && midiaUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- mídia vem da API, sem otimização do Next
           <img

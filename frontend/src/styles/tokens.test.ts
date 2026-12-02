@@ -50,7 +50,6 @@ describe("tokens de design", () => {
     for (const name of [
       "--background",
       "--foreground",
-      "--primary",
       "--muted",
       "--border",
       "--success",
@@ -67,5 +66,38 @@ describe("tokens de design", () => {
     expect(document.documentElement.matches(".dark")).toBe(true)
     document.documentElement.classList.remove("dark")
     expect(document.documentElement.matches(".dark")).toBe(false)
+  })
+
+  it("a ação principal segue a marca nos dois temas", () => {
+    expect(root["--primary"]).toBe("var(--brand)")
+    expect(dark["--primary"]).toBe("var(--brand)")
+    expect(root["--primary-foreground"]).toBe("var(--brand-foreground)")
+    expect(dark["--primary-foreground"]).toBe("var(--brand-foreground)")
+    expect(root["--sidebar-primary"]).toBe("var(--primary)")
+  })
+})
+
+const MARCA = ["--brand", "--brand-foreground", "--ia", "--ia-foreground", "--ia-muted"]
+
+describe("tokens da marca EquAItor", () => {
+  it.each(MARCA)("define %s nos dois temas", (name) => {
+    expect(root[name], `${name} claro`).toBeTruthy()
+    expect(dark[name], `${name} escuro`).toBeTruthy()
+  })
+
+  it.each(["--brand", "--brand-foreground", "--ia", "--ia-foreground", "--ia-muted"])(
+    "%s tem valor diferente em cada tema",
+    (name) => {
+      expect(dark[name], name).not.toBe(root[name])
+    },
+  )
+
+  it("a largura da barra recolhida é 3.5rem", () => {
+    expect(root["--sidebar-width-recolhida"]).toBe("3.5rem")
+  })
+
+  it("o foco (ring) segue o matiz da marca, não o azul antigo", () => {
+    expect(root["--ring"]).not.toContain("255")
+    expect(dark["--ring"]).not.toContain("255")
   })
 })

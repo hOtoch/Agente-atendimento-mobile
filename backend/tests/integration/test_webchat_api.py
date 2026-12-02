@@ -92,6 +92,19 @@ async def test_loja_inexistente_404(amb: Ambiente) -> None:
     assert (await amb.client.get(f"/webchat/{ghost}/sessoes/abc/stream")).status_code == 404
 
 
+async def test_nome_da_loja_publico_sem_sessao(amb: Ambiente) -> None:
+    loja = await criar_loja_no_banco("Power")
+    r = await amb.client.get(f"/webchat/{loja}")
+    assert r.status_code == 200
+    assert r.json() == {"nome": "Power"}
+
+
+async def test_nome_da_loja_inexistente_404_uniforme(amb: Ambiente) -> None:
+    r = await amb.client.get(f"/webchat/{uuid4()}")
+    assert r.status_code == 404
+    assert r.json() == {"erros": [{"caminho": "loja_id", "mensagem": "Loja não encontrada."}]}
+
+
 async def test_post_persiste_agenda_e_responde_202(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
