@@ -9,8 +9,9 @@
 | | 5 | `perguntas.antes` (#107) |
 | depois do texto | 1 | `perguntas.depois` (#107) |
 | | 2 | `aprovacao` (#111) |
-| | 3 | `apresentacao` (#111) |
-| | 4 | `validacao_saida` (#102) |
+| | 3 | `troca_presumida` (caso real 2026-12-02) |
+| | 4 | `apresentacao` (#111) |
+| | 5 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
@@ -56,6 +57,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         perguntas,
         rastro,
         registro,
+        troca_presumida,
         validacao_saida,
     )
 
@@ -70,6 +72,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         depois=(
             perguntas.depois,
             aprovacao.processar,
+            troca_presumida.processar,
             apresentacao.processar,
             validacao_saida.processar,
         ),

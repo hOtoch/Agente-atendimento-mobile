@@ -54,7 +54,7 @@ async def _rodar(
 
 def test_entra_na_ordem_depois_das_perguntas_e_antes_da_validacao() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes == ["perguntas", "aprovacao", "apresentacao", "validacao_saida"]
+    assert nomes == ["perguntas", "aprovacao", "troca_presumida", "apresentacao", "validacao_saida"]
 
 
 async def test_primeira_resposta_sem_apresentacao_ganha_a_frase_com_nome_e_papel() -> None:

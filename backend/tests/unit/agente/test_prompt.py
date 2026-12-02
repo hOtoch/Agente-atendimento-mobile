@@ -525,3 +525,12 @@ def test_prefixo_conduz_ate_o_fechamento_do_acordo() -> None:
     for trecho in ("pedir para falar com uma pessoa", "reclamação", "fugir do escopo"):
         assert trecho in secao, trecho
     assert "quiser fechar a compra" not in secao
+
+
+def test_prompt_nao_manda_presumir_a_troca() -> None:
+    """Caso real 2026-12-02: "ola" virou "vou ajudar você com a troca"."""
+    from app.application.agente.prompt import carregar_prefixo
+
+    prefixo = carregar_prefixo()
+    assert "não presuma a troca" in prefixo
+    assert "não fale de troca na abertura" in prefixo
