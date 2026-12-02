@@ -1,6 +1,6 @@
 # Infra (Docker local, produção na VPS, teste de carga e CI)
 
-> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`) e `.github/workflows/ci.yml`
+> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`), `.github/workflows/ci.yml` e `backend/scripts/precisa_regressao.py` (decisão do roteiro real no deploy)
 
 ## Visão geral (para quem não é técnico)
 
@@ -14,7 +14,9 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
   servidor e troca a versão no ar. Cada envio vira uma "pasta de versão" (release); se a nova versão não subir, o
   servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do endereço https e do certificado. Antes de publicar,
   o mesmo comando roda o **ensaio de conversas da Power com a IA de verdade** (custo limitado a US$ 0,50 por rodada): é o
-  "teste de direção" antes de entregar o carro. Por enquanto, se o ensaio reprovar, o deploy só avisa e segue.
+  "teste de direção" antes de entregar o carro. Como custa dinheiro, ele só roda quando a IA mudou (prompt, ferramentas,
+  regras de negócio, LLM ou o próprio ensaio); deploy só de painel, canal ou infra pula. Por enquanto, se o ensaio reprovar,
+  o deploy só avisa e segue.
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
 - **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build.
@@ -185,6 +187,7 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `-SemConfirmar` | desligado | Não pergunta `s/N` antes de enviar. |
 | `-TetoUS` | `0.50` | Teto de custo (US$) do roteiro real, repassado como `--teto-us`. Se a estimativa passar dele, o roteiro nem começa (código 4). |
 | `-SemRegressao` | desligado | Pula o roteiro (emergência). Grava `ATENCAO: -SemRegressao: roteiro de regressao PULADO ...` em `infra/prod/deploy.log`. |
+| `-ForcarRegressao` | desligado | Roda o roteiro mesmo sem mudança no agente (ex.: troca de modelo no `.env`, que não aparece no git). Com `-SemRegressao` junto, o roteiro é pulado e `-ForcarRegressao` é ignorado. |
 | `-RegressaoBloqueia` | **desligado** | Ligado, qualquer código de saída diferente de 0 do roteiro aborta o deploy (`throw`). Desligado, só registra `AVISO` no log e o deploy segue. |
 | `-ModoSeco` | desligado | Imprime o plano da regressão (parâmetros, comando `uv ...` e códigos) e sai com 0, **sem SSH, git, build nem custo**. |
 
@@ -193,7 +196,11 @@ Passos:
 1. Confere a chave SSH e testa a conexão **antes** do build (falha em segundos).
 2. `git fetch` e resolve o commit; avisa se ainda não está no origin; pede confirmação (`s/N`) salvo `-SemConfirmar`.
 3. Cria/atualiza a worktree `.worktrees/deploy` no commit exato (envia sempre um commit, nunca alterações locais soltas).
-4. **Regressão do roteiro da Power com a LLM real** (antes do `npm ci` e do build, depois da worktree existir): entra em
+4. **Regressão do roteiro da Power com a LLM real** (antes do `npm ci` e do build, depois da worktree existir). Primeiro **decide se roda**
+   (salvo `-SemRegressao` ou `-ForcarRegressao`): `Get-CommitNoAr` faz `ssh ... readlink -f /opt/atendimento/app` e extrai o `<sha7>` do final do nome do release;
+   em `.worktrees/deploy/backend` roda `uv run --no-project python scripts/precisa_regressao.py --repo .. "--de=<no ar>" --para <sha>`.
+   Código 0 = RODAR (log `regressao vai rodar ...: <motivo>`), 10 = PULAR (log `regressao PULADA no deploy de <sha> (commit no ar: <sha>): PULAR: <motivo>` e segue para o build),
+   outro = `AVISO: nao deu para decidir a regressao (codigo N); roda por seguranca`. Se rodar, entra em
    `.worktrees/deploy/backend` e roda `uv run [--env-file ../../../.env] python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo --saida <raiz>\.worktrees\deploy-regressao`.
    O `--confirmo-custo` é passado pelo próprio script porque o dono autorizou essa execução com esse teto (decisão de 2026-11-30;
    ver `CLAUDE.md` §1.6). O relatório vai para `.worktrees/deploy-regressao`. O `.env` só entra no comando se existir na raiz do repo.
@@ -391,7 +398,7 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 | Smoke da infra | `infra/smoke.sh` (manual) | Healthchecks, portas, Evolution e ERP simulado. |
 | Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/infra`. |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
-| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). Cobre parâmetros e padrões, script só ASCII, regressão antes do build, registro do `-SemRegressao` no log e o `--env-file` relativo. O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
+| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). Cobre parâmetros e padrões, script só ASCII, regressão antes do build, registro do `-SemRegressao` no log, o `--env-file` relativo e a decisão "só roda se o agente mudou" (`-ForcarRegressao`, `readlink`, `precisa_regressao.py`, log de pulo). A lógica de decisão tem testes próprios em `backend/tests/unit/scripts/test_precisa_regressao.py`. O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
 
 ## Pegadinhas e dívidas técnicas
 
@@ -402,7 +409,8 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 - **Portas publicadas furam o ufw**: por isso o override de produção e o guarda no CI. Todo serviço novo do compose que publique porta e suba na VPS precisa entrar no override **e** na lista `prod` do passo do CI (que lista os 5 serviços pelo nome).
 - **Modo seco roda no `pwsh` do Linux no CI**: nada que só exista no Windows (`$env:SystemRoot`, caminho do `tar.exe`) pode ser avaliado antes do `exit 0` do `-ModoSeco`; por isso `$Tar` é montado só depois dele, logo antes de empacotar o `.next`. O teste `test_nada_so_do_windows_e_avaliado_antes_do_modo_seco` quebra se alguém voltar isso para o topo do script.
 - **`--env-file` do `uv` é lido como linha de shell (#104)**: contrabarra vira escape e espaço separa argumentos. Com o projeto em `D:\Otoch IA Solutions\PS Power`, o caminho absoluto virava `Power.env` e o `uv` falhava com `No environment file found at: Power.env`; como o `-RegressaoBloqueia` é desligado, o roteiro **nunca rodava e o deploy só avisava**. Por isso o `deploy.ps1` passa `--env-file ../../../.env`: relativo ao diretório de trabalho do roteiro (`.worktrees/deploy/backend`), com barra normal, sem espaço. Nunca passe o caminho absoluto do `.env`; mover a worktree de deploy de lugar exige ajustar `$EnvRegressao`. Os testes `test_env_file_vai_relativo_para_o_uv_nao_quebrar_o_caminho_no_espaco` e `test_modo_seco_mostra_o_env_file_relativo` guardam isso. Dica: o `-ModoSeco` mostra o comando `uv` exato.
-- **Regressão do deploy não bloqueia ainda**: `-RegressaoBloqueia` vem desligado (decisão: até o M13 terminar a reprovação só avisa). Reprovação, falta de chave e estouro de teto ficam apenas no `infra/prod/deploy.log` e no console; quem não ler o log publica mesmo assim. Cada rodada paga LLM real (até `-TetoUS`).
+- **Regressão do deploy não bloqueia ainda**: `-RegressaoBloqueia` vem desligado (decisão: até o M13 terminar a reprovação só avisa). Reprovação, falta de chave e estouro de teto ficam apenas no `infra/prod/deploy.log` e no console; quem não ler o log publica mesmo assim. Cada rodada paga LLM real (até `-TetoUS`), e só ocorre quando o agente mudou (ver a pegadinha acima).
+- **Regressão pulada quando só o `.env` mudou**: `scripts/precisa_regressao.py` compara arquivos do git (`backend/app/application/agente/`, `backend/app/domain/`, `backend/app/adapters/outbound/llm/`, `backend/app/application/llm.py`, `backend/evals/`). Modelo da LLM e demais variáveis ficam no `.env`, fora do git: trocou o modelo, use `-ForcarRegressao` ou o deploy pula o roteiro. Mudar a lista `CAMINHOS_DO_AGENTE` quando surgir outro módulo que influencie a IA (ex.: um adaptador novo fora desses caminhos). Sem saber o commit no ar (primeiro deploy, release sem `-<sha>` no nome, SSH falhou, commit desconhecido localmente) o script manda rodar; o `Get-CommitNoAr` depende do formato `releases/<data>-<sha7>`. O `--de=` vai colado porque o PowerShell 5.1 descarta argumento vazio. Cada pulo fica só no `deploy.log`.
 - **Build do painel só pelo PowerShell**: o Git Bash converte `/api` em caminho do Windows; o deploy confere o bundle (`Program Files`, `localhost:8000`) justamente por isso.
 - **`rodar_carga.sh` presume nomes de contêiner** (`atendimento-postgres-test-1`, `atendimento-redis-1`) e o `.venv` em `backend/.venv/bin`; mudar o nome do projeto compose quebra o script (há as variáveis `CONTAINER_*`). Ele usa o Redis de dev (DB 5): o guarda impede apagar um DB com dados, mas o servidor é **compartilhado** com o desenvolvimento.
 - **Placeholders no compose**: `backend`, `worker` e `frontend` comentados não refletem a realidade (rodam fora do Docker); `infra/README.md` também diz que ainda são placeholders.
