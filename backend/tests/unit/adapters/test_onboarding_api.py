@@ -152,6 +152,8 @@ async def test_negocio_409_liberado(amb: Ambiente) -> None:
 
 
 async def test_adiar_abas_guarda_o_conjunto_inteiro(amb: Ambiente) -> None:
+    amb.checklist.itens["taxas"] = False  # aba ja preenchida pelos dados nao conta como adiada
+    amb.checklist.itens["tabela_troca"] = False
     r = await amb.client.put(amb.url("/adiadas"), json={"abas": ["taxas", "troca"]})
     assert r.status_code == 200
     adiadas = {a["aba"] for a in r.json()["abas"] if a["adiada"]}

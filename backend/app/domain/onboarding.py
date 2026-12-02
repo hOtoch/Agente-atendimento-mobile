@@ -263,9 +263,11 @@ def avaliar_abas(f: FatosOnboarding) -> list[EstadoAba]:
             estados.append(EstadoAba(aba, enviado, False, False, ()))
             continue
         adiavel = aba in ABAS_ADIAVEIS
-        adiada = adiavel and aba in f.adiadas
         pendencias = _pendencias_da_aba(aba, f)
-        completa = adiada or not pendencias
+        completa_pelos_dados = not pendencias
+        # aba ja preenchida deixa de contar como adiada: a marcacao nao importa mais
+        adiada = adiavel and aba in f.adiadas and not completa_pelos_dados
+        completa = adiada or completa_pelos_dados
         estados.append(EstadoAba(aba, completa, adiada, adiavel, () if completa else pendencias))
     return estados
 

@@ -186,6 +186,15 @@ def test_adiada_completa_aba() -> None:
     assert pendencias_envio(abas) == []
 
 
+def test_aba_adiada_ja_preenchida_deixa_de_contar_como_adiada() -> None:
+    fatos = _fatos(checklist={"tabela_troca": True}, adiadas=frozenset({Aba.TROCA}))
+    estado = _aba(avaliar_abas(fatos), Aba.TROCA)
+    assert estado.completa
+    assert not estado.adiada
+    assert estado.adiavel
+    assert estado.pendencias == ()
+
+
 def test_adiar_aba_obrigatoria_nao_vale() -> None:
     fatos = _fatos(checklist={"perfil": False}, adiadas=frozenset({Aba.LOJA, Aba.NEGOCIO}))
     estado = _aba(avaliar_abas(fatos), Aba.LOJA)
