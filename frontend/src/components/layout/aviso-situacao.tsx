@@ -42,9 +42,12 @@ export function AvisoSituacao({ cliente = api }: { cliente?: Cliente }) {
 function ProgressoOnboarding({ cliente }: { cliente: Cliente }) {
   const { lojaId } = useSessao()
   const pathname = usePathname()
+  const naOnboarding = pathname === "/onboarding"
   const [progresso, setProgresso] = useState<{ concluidas: number; total: number } | null>(null)
 
+  // busca de novo a cada mudança de rota: o aviso mora no layout e fica montado na navegação
   useEffect(() => {
+    if (naOnboarding) return
     let ativo = true
     cliente
       .GET("/lojas/{loja_id}/onboarding", { params: { path: { loja_id: lojaId } } })
@@ -57,7 +60,10 @@ function ProgressoOnboarding({ cliente }: { cliente: Cliente }) {
     return () => {
       ativo = false
     }
-  }, [cliente, lojaId])
+  }, [cliente, lojaId, pathname, naOnboarding])
+
+  // o cabeçalho do onboarding já mostra o progresso e o botão Continuar não faz sentido lá
+  if (naOnboarding) return null
 
   return (
     <>
@@ -69,11 +75,9 @@ function ProgressoOnboarding({ cliente }: { cliente: Cliente }) {
           className="w-40"
         />
       ) : null}
-      {pathname === "/onboarding" ? null : (
-        <Link href="/onboarding" className={buttonVariants()}>
-          Continuar
-        </Link>
-      )}
+      <Link href="/onboarding" className={buttonVariants()}>
+        Continuar
+      </Link>
     </>
   )
 }
