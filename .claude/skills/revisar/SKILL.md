@@ -19,7 +19,8 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
 1. Prepare o ambiente:
    - `git fetch origin` e worktree de revisão no HEAD do PR:
      `git worktree remove --force .worktrees/review-<pr> 2>/dev/null; git worktree add --detach .worktrees/review-<pr> origin/<branch-do-PR>`
-   - Postgres de teste no ar (os testes de integração pulados reprovam a revisão): `wsl -u root service docker start` e
+   - CI do HEAD do PR terminado (`gh pr checks <n> --watch`): o revisor confere o resultado em vez de rodar a suíte inteira.
+   - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `wsl -u root service docker start` e
      `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"`.
 2. Lance o revisor:
    - `subagent_type: "revisor"`, `description: "Revisão PR #<n> — rodada <k>"`;
@@ -47,9 +48,9 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
    - Ponto que muda o que o usuário aprovou na spec → pergunte ao usuário antes.
    IMPORTANTES: corrija os baratos; os outros viram issue de dívida (`gh issue create`, label do módulo) citada no PR.
    SUGESTÕES: só se forem triviais.
-6. Rode a bateria completa (CLAUDE.md §5). Se as correções mudaram código, rode o `doc-sync-onboarding` com o intervalo
+6. Rode a bateria rápida (`/executar`, etapa 2.6). Se as correções mudaram código, rode o `doc-sync-onboarding` com o intervalo
    `<HEAD antes das correções>...HEAD` e commite `docs(onboarding): ...` (mesma conferência da `/executar`, etapa 3.0).
-   `git push` e vá para a rodada seguinte.
+   `git push`, espere o CI verde e vá para a rodada seguinte.
 
 ## Depois da 3ª rodada reprovada
 Pare. Não faça merge. Mostre ao usuário os bloqueantes que restaram, o que você tentou e o que você recomenda
