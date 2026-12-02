@@ -175,3 +175,22 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
     expect(await screen.findByText("Máximo de 500 caracteres.")).toBeInTheDocument()
   })
 })
+
+describe("PassoPerfil: dentro do onboarding em abas", () => {
+  it("com registrarSalvar o botão Salvar some", async () => {
+    const fetchFalso = vi.fn(
+      async () =>
+        new Response(JSON.stringify(PERFIL), { status: 200, headers: { "Content-Type": "application/json" } }),
+    )
+    render(
+      <PassoPerfil
+        cliente={criarCliente("http://api.local", fetchFalso)}
+        lojaId={LOJA}
+        aoSalvar={vi.fn()}
+        registrarSalvar={vi.fn()}
+      />,
+    )
+    await screen.findByRole("textbox", { name: "Nome da loja" })
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+  })
+})

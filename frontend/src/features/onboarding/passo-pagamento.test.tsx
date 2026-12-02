@@ -131,3 +131,19 @@ describe("PassoPagamento: cartões e opções prontas", () => {
     expect(enviados[0]).toMatchObject({ aceita_pix: true, aceita_credito: true, aceita_debito: false })
   })
 })
+
+describe("PassoPagamento: dentro do onboarding em abas", () => {
+  it("com registrarSalvar o botão Salvar some", async () => {
+    const fetchFalso = vi.fn(async () => new Response(JSON.stringify(PAGAMENTO), { status: 200, headers: { "Content-Type": "application/json" } }))
+    render(
+      <PassoPagamento
+        cliente={criarCliente("http://api.local", fetchFalso)}
+        lojaId={LOJA}
+        aoSalvar={vi.fn()}
+        registrarSalvar={vi.fn()}
+      />,
+    )
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
+  })
+})

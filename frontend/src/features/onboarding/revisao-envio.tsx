@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useSessao } from "@/lib/sessao/sessao"
 import { cn } from "@/lib/utils"
 
 import { errosDoCorpo, type Cliente } from "./grades"
@@ -83,6 +84,7 @@ export function RevisaoEnvio({
   aoAtualizar: (estado: EstadoOnboarding) => void
   aoIrParaAba: (aba: IdPasso) => void
 }) {
+  const { recarregarIdentidade } = useSessao()
   const [enviando, setEnviando] = useState(false)
   const [erros, setErros] = useState<string[]>([])
 
@@ -101,6 +103,8 @@ export function RevisaoEnvio({
       })
       if (response.ok && data) {
         aoAtualizar(data)
+        // O aviso do topo lê a situação da sessão: passa para "Aguardando liberação" sem recarregar a página.
+        await recarregarIdentidade()
         return
       }
       const lista = errosDoCorpo(error)

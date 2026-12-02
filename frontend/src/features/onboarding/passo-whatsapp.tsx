@@ -140,10 +140,7 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-lg font-semibold">Conectar WhatsApp</h2>
-        <p className="text-sm text-muted-foreground">Leia o QR Code com o celular da loja.</p>
-      </div>
+      <p className="text-sm text-muted-foreground">Leia o QR Code com o celular da loja.</p>
       <CartaoPergunta titulo="Situação da conexão">
         <div className="flex items-center gap-2">
           {rotulo ? <Badge variant={rotulo.variante}>{rotulo.texto}</Badge> : !indisponivel && <Skeleton className="h-5 w-24" />}

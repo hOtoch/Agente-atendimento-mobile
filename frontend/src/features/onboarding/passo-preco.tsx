@@ -13,6 +13,7 @@ import { parseNumero } from "./conversores"
 import { errosPorCampo } from "./formulario"
 import { type Cliente } from "./grades"
 import { ImportarPlanilha } from "./importar-planilha"
+import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
 type Form = {
   max_parcelas: string
@@ -120,10 +121,13 @@ export function PassoPreco({
   cliente,
   lojaId,
   aoSalvar,
+  registrarSalvar,
 }: {
   cliente: Cliente
   lojaId: string
   aoSalvar: () => void
+  /** No onboarding em abas o rodapé salva (some o botão Salvar do passo). */
+  registrarSalvar?: RegistrarSalvar
 }) {
   const toast = useToast()
   const [form, setForm] = useState<Form | null>(null)
@@ -166,8 +170,8 @@ export function PassoPreco({
     })
   }
 
-  async function salvar() {
-    if (!form) return
+  async function salvar(): Promise<boolean> {
+    if (!form) return true
     setSalvando(true)
     try {
       const { response, error } = await cliente.PUT("/lojas/{loja_id}/config/preco", {
@@ -179,14 +183,16 @@ export function PassoPreco({
         setGerais([])
         toast.sucesso("Regras de preço: salvo.")
         aoSalvar()
-      } else {
-        const r = errosPorCampo(error)
-        setErros(r.campos)
-        setGerais(r.gerais)
-        toast.erro("Corrija os campos destacados e salve de novo.")
+        return true
       }
+      const r = errosPorCampo(error)
+      setErros(r.campos)
+      setGerais(r.gerais)
+      toast.erro("Corrija os campos destacados e salve de novo.")
+      return false
     } catch {
       toast.erro("Não foi possível salvar. Verifique a conexão e tente de novo.")
+      return false
     } finally {
       setSalvando(false)
     }
@@ -232,15 +238,14 @@ export function PassoPreco({
 
   const valorPix = form?.desconto_pix_tipo === "nenhum" ? "" : (form?.desconto_pix_valor ?? "")
 
+  useRegistrarSalvar(registrarSalvar, "preco", salvar)
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-lg font-semibold">Regras de preço</h2>
-        <p className="text-sm text-muted-foreground">
-          Parcelamento, desconto à vista e limite de desconto que o atendimento pode oferecer.
-          Quem decide é o sistema, não a IA.
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Parcelamento, desconto à vista e limite de desconto que o atendimento pode oferecer.
+        Quem decide é o sistema, não a IA.
+      </p>
       <ImportarPlanilha
         tipo="taxas"
         lojaId={lojaId}
@@ -320,11 +325,13 @@ export function PassoPreco({
               ))}
             </div>
           ) : null}
-          <div>
-            <Button onClick={() => void salvar()} disabled={salvando}>
-              {salvando ? "Salvando…" : "Salvar"}
-            </Button>
-          </div>
+          {registrarSalvar ? null : (
+            <div>
+              <Button onClick={() => void salvar()} disabled={salvando}>
+                {salvando ? "Salvando…" : "Salvar"}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>

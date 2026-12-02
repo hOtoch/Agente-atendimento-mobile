@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast"
 
 import { errosPorCampo } from "./formulario"
 import type { Cliente } from "./grades"
+import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
 type Dados = {
   aceita_pix: boolean
@@ -98,10 +99,13 @@ export function PassoPagamento({
   cliente,
   lojaId,
   aoSalvar,
+  registrarSalvar,
 }: {
   cliente: Cliente
   lojaId: string
   aoSalvar: () => void
+  /** No onboarding em abas o rodapé salva (some o botão Salvar do passo). */
+  registrarSalvar?: RegistrarSalvar
 }) {
   const toast = useToast()
   const [form, setForm] = useState<Form | null>(null)
@@ -140,8 +144,8 @@ export function PassoPagamento({
     })
   }
 
-  async function salvar() {
-    if (!form) return
+  async function salvar(): Promise<boolean> {
+    if (!form) return true
     setSalvando(true)
     try {
       const { data, response, error } = await cliente.PUT("/lojas/{loja_id}/config/pagamento", {
@@ -155,14 +159,16 @@ export function PassoPagamento({
         setGerais([])
         toast.sucesso("Formas de pagamento: salvo.")
         aoSalvar()
-      } else {
-        const r = errosPorCampo(error)
-        setErros(r.campos)
-        setGerais(r.gerais)
-        toast.erro("Corrija os campos destacados e salve de novo.")
+        return true
       }
+      const r = errosPorCampo(error)
+      setErros(r.campos)
+      setGerais(r.gerais)
+      toast.erro("Corrija os campos destacados e salve de novo.")
+      return false
     } catch {
       toast.erro("Não foi possível salvar. Verifique a conexão e tente de novo.")
+      return false
     } finally {
       setSalvando(false)
     }
@@ -171,15 +177,14 @@ export function PassoPagamento({
   const pixSemChave =
     form !== null && form.aceita_pix && form.chave_pix.trim() === "" && form.chave_pix_tipo === SEM_CHAVE
 
+  useRegistrarSalvar(registrarSalvar, "pagamento", salvar)
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-lg font-semibold">Formas de pagamento</h2>
-        <p className="text-sm text-muted-foreground">
-          A IA só oferece as formas ligadas aqui e recusa as demais. A chave Pix fica guardada no
-          sistema e só é passada ao cliente quando ele escolhe pagar no Pix.
-        </p>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        A IA só oferece as formas ligadas aqui e recusa as demais. A chave Pix fica guardada no
+        sistema e só é passada ao cliente quando ele escolhe pagar no Pix.
+      </p>
       {falha ? (
         <p role="alert" className="text-sm text-danger">
           {falha}
@@ -266,11 +271,13 @@ export function PassoPagamento({
               ))}
             </div>
           ) : null}
-          <div>
-            <Button onClick={() => void salvar()} disabled={salvando}>
-              {salvando ? "Salvando…" : "Salvar"}
-            </Button>
-          </div>
+          {registrarSalvar ? null : (
+            <div>
+              <Button onClick={() => void salvar()} disabled={salvando}>
+                {salvando ? "Salvando…" : "Salvar"}
+              </Button>
+            </div>
+          )}
         </>
       )}
     </div>

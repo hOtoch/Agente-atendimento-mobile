@@ -39,6 +39,7 @@ import {
 } from "./passos"
 import { RevisaoEnvio } from "./revisao-envio"
 import { RodapeAba } from "./rodape-aba"
+import type { RegistrarSalvar, SalvarAba } from "./salvar-aba"
 import { useOnboarding } from "./use-onboarding"
 
 type Contexto = {
@@ -49,6 +50,8 @@ type Contexto = {
   aoSalvar: () => void
   /** Estado devolvido por um PUT/POST. */
   aplicar: (estado: EstadoOnboarding) => void
+  /** Os passos com formulário/grade entregam o salvar ao rodapé "Salvar e continuar". */
+  registrarSalvar: RegistrarSalvar
 }
 
 function PlanilhaDaAba({
@@ -112,15 +115,28 @@ function ConteudoDaAba({
   c: Contexto
   aoIrParaAba: (aba: IdPasso) => void
 }) {
-  const { cliente, lojaId, aoSalvar } = c
+  const { cliente, lojaId, aoSalvar, registrarSalvar } = c
   const grade = (definicao: Parameters<typeof PassoGrade>[0]["definicao"]) => (
-    <PassoGrade definicao={definicao} cliente={cliente} lojaId={lojaId} aoSalvar={aoSalvar} />
+    <PassoGrade
+      definicao={definicao}
+      cliente={cliente}
+      lojaId={lojaId}
+      aoSalvar={aoSalvar}
+      registrarSalvar={registrarSalvar}
+    />
   )
   switch (passo.id) {
     case "negocio":
       return null // renderizado em `Aba`, com o próprio rodapé
     case "loja":
-      return <PassoPerfil cliente={cliente} lojaId={lojaId} aoSalvar={aoSalvar} />
+      return (
+        <PassoPerfil
+          cliente={cliente}
+          lojaId={lojaId}
+          aoSalvar={aoSalvar}
+          registrarSalvar={registrarSalvar}
+        />
+      )
     case "vendedores":
       return (
         <PassoGrade
@@ -128,6 +144,7 @@ function ConteudoDaAba({
           cliente={cliente}
           lojaId={lojaId}
           aoSalvar={aoSalvar}
+          registrarSalvar={registrarSalvar}
           mostrarSoma
           acoes={(recarregar) => (
             <ImportarVendedoresErp cliente={cliente} lojaId={lojaId} aoImportar={recarregar} />
@@ -135,9 +152,23 @@ function ConteudoDaAba({
         />
       )
     case "preco":
-      return <PassoPreco cliente={cliente} lojaId={lojaId} aoSalvar={aoSalvar} />
+      return (
+        <PassoPreco
+          cliente={cliente}
+          lojaId={lojaId}
+          aoSalvar={aoSalvar}
+          registrarSalvar={registrarSalvar}
+        />
+      )
     case "pagamento":
-      return <PassoPagamento cliente={cliente} lojaId={lojaId} aoSalvar={aoSalvar} />
+      return (
+        <PassoPagamento
+          cliente={cliente}
+          lojaId={lojaId}
+          aoSalvar={aoSalvar}
+          registrarSalvar={registrarSalvar}
+        />
+      )
     case "taxas":
       return (
         <Adiavel
@@ -215,6 +246,21 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   const { estado, falha, recarregar, aplicar } = useOnboarding(cliente, lojaId)
   const [escolhida, setEscolhida] = useState<IdPasso | null>(passoDaUrl)
   const [urlVista, setUrlVista] = useState(passoDaUrl)
+  // Salvar de cada passo montado (grades, perfil, preço, pagamento): o rodapé salva todos e só avança se todos deram certo.
+  const [salvadores, setSalvadores] = useState<Record<string, SalvarAba>>({})
+  const [salvandoRodape, setSalvandoRodape] = useState(false)
+
+  const registrarSalvar = useCallback<RegistrarSalvar>((id, salvar) => {
+    setSalvadores((atual) => {
+      if (!salvar) {
+        if (!(id in atual)) return atual
+        const resto = { ...atual }
+        delete resto[id]
+        return resto
+      }
+      return { ...atual, [id]: salvar }
+    })
+  }, [])
 
   // `?passo=` mudou por fora (ex.: link do aviso no topo): acompanha.
   if (passoDaUrl !== urlVista) {
@@ -249,9 +295,21 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   const proxima = indice < PASSOS.length - 1 ? PASSOS[indice + 1] : null
   const estadoAba = estadoDaAba(estado, passo.id)
   const pendencias = estadoAba && !estadoAba.completa && !estadoAba.adiada ? estadoAba.pendencias : []
-  const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar }
+  const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar, registrarSalvar }
   const voltar = anterior ? () => irPara(anterior.id) : undefined
   const continuar = proxima ? () => irPara(proxima.id) : undefined
+  const funcoesSalvar = Object.values(salvadores)
+  const temSalvar = funcoesSalvar.length > 0
+
+  async function salvarEContinuar() {
+    setSalvandoRodape(true)
+    try {
+      const resultados = await Promise.all(funcoesSalvar.map((salvar) => salvar()))
+      if (resultados.every(Boolean)) continuar?.()
+    } finally {
+      setSalvandoRodape(false)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -307,7 +365,12 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
           ) : (
             <>
               <ConteudoDaAba key={passo.id} passo={passo} c={contexto} aoIrParaAba={irPara} />
-              <RodapeAba aoVoltar={voltar} aoContinuar={continuar} />
+              <RodapeAba
+                aoVoltar={voltar}
+                aoContinuar={temSalvar ? () => void salvarEContinuar() : continuar}
+                rotuloContinuar={temSalvar ? "Salvar e continuar" : "Continuar"}
+                salvando={salvandoRodape}
+              />
             </>
           )}
         </TabsContent>

@@ -16,6 +16,7 @@ import { useToast } from "@/components/ui/toast"
 import { somaPercentuais } from "./conversores"
 import { type Cliente, type DefinicaoGrade } from "./grades"
 import { ImportarPlanilha } from "./importar-planilha"
+import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
 function formatarPercentual(n: number): string {
   return String(n).replace(".", ",")
@@ -47,6 +48,7 @@ export function PassoGrade({
   aoSalvar,
   mostrarSoma = false,
   acoes,
+  registrarSalvar,
 }: {
   definicao: DefinicaoGrade
   cliente: Cliente
@@ -56,6 +58,8 @@ export function PassoGrade({
   mostrarSoma?: boolean
   /** Ações extras do passo (ex.: importar do ERP); recebem `recarregar` para atualizar a grade. */
   acoes?: (recarregar: () => void) => ReactNode
+  /** No onboarding em abas o rodapé salva (some o botão Salvar do passo). */
+  registrarSalvar?: RegistrarSalvar
 }) {
   const toast = useToast()
   const [linhas, setLinhas] = useState<DataGridRow[] | null>(null)
@@ -64,6 +68,8 @@ export function PassoGrade({
   const [gerais, setGerais] = useState<string[]>([])
   const [salvando, setSalvando] = useState(false)
   const [versao, setVersao] = useState(0)
+  // Grade que o dono ainda não mexeu desde a última carga/gravação.
+  const [alterada, setAlterada] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -75,6 +81,7 @@ export function PassoGrade({
         setFalhaAoCarregar(null)
         setErros({})
         setGerais([])
+        setAlterada(false)
       })
       .catch((e: unknown) => {
         if (ativo) setFalhaAoCarregar(e instanceof Error ? e.message : "Erro ao carregar.")
@@ -89,13 +96,15 @@ export function PassoGrade({
     aoSalvar()
   }, [aoSalvar])
 
-  async function salvar() {
-    if (!linhas) return
+  async function salvar(): Promise<boolean> {
+    if (!linhas) return true
+    // Pelo rodapé, grade vazia e intocada não tem o que salvar (o servidor não precisa ouvir falar dela).
+    if (registrarSalvar && !alterada && linhas.length === 0) return true
     const local = definicao.validarLocal?.(linhas) ?? null
     if (local) {
       setErros({})
       setGerais([local])
-      return
+      return false
     }
     setSalvando(true)
     try {
@@ -103,19 +112,24 @@ export function PassoGrade({
       if (r.ok) {
         setErros({})
         setGerais([])
+        setAlterada(false)
         toast.sucesso(`${definicao.titulo}: salvo.`)
         aoSalvar()
-      } else {
-        setErros(errosDeCelulas(r.celulas))
-        setGerais(r.gerais)
-        toast.erro("Corrija os campos destacados e salve de novo.")
+        return true
       }
+      setErros(errosDeCelulas(r.celulas))
+      setGerais(r.gerais)
+      toast.erro("Corrija os campos destacados e salve de novo.")
+      return false
     } catch {
       toast.erro("Não foi possível salvar. Verifique a conexão e tente de novo.")
+      return false
     } finally {
       setSalvando(false)
     }
   }
+
+  useRegistrarSalvar(registrarSalvar, definicao.id, salvar)
 
   return (
     <Card>
@@ -156,6 +170,7 @@ export function PassoGrade({
               errors={erros}
               onChange={({ rowIndex, columnKey, row }) => {
                 setLinhas((atual) => atual?.map((l, i) => (i === rowIndex ? row : l)) ?? atual)
+                setAlterada(true)
                 setErros((atual) => {
                   if (!atual[rowIndex]?.[columnKey]) return atual
                   const resto = { ...atual[rowIndex] }
@@ -163,9 +178,13 @@ export function PassoGrade({
                   return { ...atual, [rowIndex]: resto }
                 })
               }}
-              onAddRow={() => setLinhas((atual) => [...(atual ?? []), definicao.linhaVazia()])}
+              onAddRow={() => {
+                setLinhas((atual) => [...(atual ?? []), definicao.linhaVazia()])
+                setAlterada(true)
+              }}
               onRemoveRow={(i) => {
                 setLinhas((atual) => atual?.filter((_, j) => j !== i) ?? atual)
+                setAlterada(true)
                 setErros({})
               }}
               addRowLabel={definicao.rotuloAdicionar}
@@ -179,11 +198,13 @@ export function PassoGrade({
                 ))}
               </div>
             ) : null}
-            <div>
-              <Button onClick={() => void salvar()} disabled={salvando}>
-                {salvando ? "Salvando…" : "Salvar"}
-              </Button>
-            </div>
+            {registrarSalvar ? null : (
+              <div>
+                <Button onClick={() => void salvar()} disabled={salvando}>
+                  {salvando ? "Salvando…" : "Salvar"}
+                </Button>
+              </div>
+            )}
           </>
         )}
       </CardContent>
