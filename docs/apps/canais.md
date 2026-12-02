@@ -284,6 +284,8 @@ sequenceDiagram
 
 O stream não tem "id de evento" nem reenvio: se o navegador estiver desconectado quando a resposta é publicada, o pub/sub do Redis não guarda (a mensagem fica só no histórico do banco). A sessão é um segredo implícito: quem sabe `loja_id` + `sessao` lê o stream.
 
+**O stream não segura conexão do banco.** A rota (`webchat.py`, `stream`) checa que a loja existe (`_exigir_loja`) com `get_lojas_antes_do_stream` (`Depends(..., scope="function")`, em `infra/dependencias.py`): a sessão do banco fecha quando a rota retorna, antes de o SSE começar, e a aba aberta só mantém a assinatura do Redis. Com o escopo padrão cada aba prendia uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 (2026-12-02). Ver [nucleo-backend.md](nucleo-backend.md).
+
 ### Instagram (esqueleto, canal não ligado)
 
 ```mermaid
@@ -420,6 +422,7 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 10. **Padrões de segredo versionados:** `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são os defaults em `settings.py` e `.env.example`; produção precisa sobrescrevê-los (o token vazio é recusado, mas o padrão "troque-este-token" é aceito).
 11. **Preços e versão da Graph API** (`VERSAO_GRAPH_PADRAO = "v21.0"`, `TTSOpenAI`/`STTOpenAI` com preços de referência no docstring) são de memória do projeto e precisam ser conferidos antes de ir para produção, conforme os próprios comentários.
 12. **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
+13. **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do webchat usa `get_lojas_antes_do_stream` (escopo `function`) para devolver a conexão ao pool antes de começar; uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
 
 ## Specs relacionadas
 
