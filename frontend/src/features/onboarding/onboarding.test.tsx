@@ -2,54 +2,196 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { criarCliente } from "@/lib/api"
-
+import { ESTADO, LOJA, apiFalsa, estadoFalso } from "./api-falsa"
 import { Onboarding } from "./onboarding"
 
 let params = new URLSearchParams()
+const replace = vi.fn()
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => params,
   usePathname: () => "/onboarding",
+  useRouter: () => ({ replace, push: replace }),
 }))
 
-const LOJA = "00000000-0000-4000-8000-00000000de30"
+beforeEach(() => {
+  params = new URLSearchParams()
+  replace.mockReset()
+})
 
-type Resposta = { status?: number; corpo: unknown }
-type Rotas = Record<string, Resposta | ((req: Request) => Promise<Resposta> | Resposta)>
-
-function json(corpo: unknown, status = 200) {
-  return new Response(JSON.stringify(corpo), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  })
-}
-
-/** Cliente com fetch falso; rotas no formato "MÉTODO /caminho". Registra as chamadas. */
-function apiFalsa(rotas: Rotas) {
-  const chamadas: Request[] = []
-  const fetchFalso = vi.fn(async (req: Request) => {
-    chamadas.push(req.clone())
-    const { pathname } = new URL(req.url)
-    const rota = rotas[`${req.method} ${pathname}`]
-    if (!rota) return json({ erros: [{ caminho: "rota", mensagem: `sem rota ${req.method} ${pathname}` }] }, 404)
-    const r = typeof rota === "function" ? await rota(req) : rota
-    return json(r.corpo, r.status ?? 200)
-  })
-  return { cliente: criarCliente("http://api.local", fetchFalso), chamadas }
-}
-
-const ITENS = [
-  { chave: "perfil", rotulo_ptbr: "Perfil da loja", completo: true, detalhe: "Perfil preenchido." },
-  { chave: "vendedores", rotulo_ptbr: "Vendedores e distribuição", completo: false, detalhe: "Nenhum vendedor ativo cadastrado." },
-  { chave: "regras_preco", rotulo_ptbr: "Regras de preço", completo: true, detalhe: "Até 18x no cartão." },
-  { chave: "taxas", rotulo_ptbr: "Taxas da maquininha", completo: false, detalhe: "Faltam taxas." },
-  { chave: "tabela_troca", rotulo_ptbr: "Tabela de troca", completo: true, detalhe: "2 linha(s)." },
-  { chave: "estoque", rotulo_ptbr: "Estoque", completo: false, detalhe: "Nenhum item." },
-  { chave: "mapeamento_sku", rotulo_ptbr: "Mapeamento de SKU", completo: true, detalhe: "Nenhum SKU externo pendente." },
+const NOMES_DAS_ABAS = [
+  /negócio/i,
+  /loja/i,
+  /vendedores/i,
+  /preço/i,
+  /pagamento/i,
+  /taxas/i,
+  /troca/i,
+  /estoque/i,
+  /whatsapp/i,
+  /revisão/i,
 ]
 
-const CHECKLIST = `/lojas/${LOJA}/onboarding/checklist`
+describe("Onboarding: abas e progresso", () => {
+  it("abas_e_progresso: barra N de 10, 10 abas na ordem, ✓ nas completas e adiada visível", async () => {
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({
+          abas: { negocio: { completa: true }, loja: { completa: true }, taxas: { adiada: true } },
+        }),
+      },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const barra = await screen.findByRole("progressbar", { name: /progresso do onboarding/i })
+    expect(barra).toHaveAttribute("aria-valuetext", "3 de 10")
+    expect(screen.getByText("3 de 10")).toBeInTheDocument()
+
+    const abas = screen.getAllByRole("tab")
+    expect(abas).toHaveLength(10)
+    NOMES_DAS_ABAS.forEach((nome, i) => expect(abas[i]).toHaveAccessibleName(nome))
+    expect(within(abas[0]).getByText(/concluída/i)).toBeInTheDocument()
+    expect(within(abas[1]).getByText(/concluída/i)).toBeInTheDocument()
+    expect(within(abas[2]).queryByText(/concluída/i)).not.toBeInTheDocument()
+    expect(within(abas[5]).getByText("adiada")).toBeInTheDocument()
+    expect(within(abas[5]).getByText(/concluída/i)).toBeInTheDocument()
+  })
+
+  it("mostra o boas-vindas", async () => {
+    const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso() } })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("heading", { level: 2, name: /bem-vindo/i })).toBeInTheDocument()
+  })
+
+  it("sem ?passo= abre a primeira aba pendente", async () => {
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({ abas: { negocio: { completa: true }, loja: { completa: true } } }),
+      },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /vendedores/i })).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("?passo= abre a aba pedida; valor desconhecido cai na primeira pendente", async () => {
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "desconectado" } },
+    })
+    params = new URLSearchParams("passo=whatsapp")
+    const { unmount } = render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("heading", { name: "Conectar WhatsApp", level: 2 })).toBeInTheDocument()
+    unmount()
+
+    params = new URLSearchParams("passo=teste")
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("tab", { name: /negócio/i })).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("abas_rolam: a lista de abas rola na horizontal (celular de 390 px)", async () => {
+    const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso() } })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    const lista = await screen.findByRole("tablist")
+    expect(lista.parentElement).toHaveClass("overflow-x-auto")
+    expect(lista).toHaveClass("w-max")
+  })
+
+  it("não carregou: mostra o erro", async () => {
+    const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { status: 500, corpo: { erros: [] } } })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("alert")).toHaveTextContent(/não foi possível carregar/i)
+  })
+})
+
+describe("Onboarding: navegação", () => {
+  const rotas = (extra = {}) => ({
+    [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { negocio: { completa: true }, loja: { completa: true } } }) },
+    [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    [`GET /lojas/${LOJA}/config/perfil`]: { corpo: null },
+    [`GET /lojas/${LOJA}/config/regras-preco`]: { corpo: null },
+    ...extra,
+  })
+
+  it("clicar numa aba troca o conteúdo e guarda a aba na URL", async () => {
+    const { cliente } = apiFalsa(rotas())
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
+    await user.click(screen.getByRole("tab", { name: /loja/i }))
+
+    expect(await screen.findByRole("heading", { name: "Dados da loja e tom", level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: /loja/i })).toHaveAttribute("aria-selected", "true")
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
+  })
+
+  it("Continuar abre a próxima aba e Voltar a anterior", async () => {
+    const { cliente } = apiFalsa(rotas())
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
+    await user.click(screen.getByRole("button", { name: "Continuar" }))
+    expect(await screen.findByRole("heading", { name: "Regras de preço", level: 2 })).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Voltar" }))
+    expect(await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })).toBeInTheDocument()
+  })
+
+  it("na primeira aba o Voltar fica desabilitado; mostra as pendências da aba", async () => {
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({ abas: { negocio: { pendencias: ["falta responder: Ticket médio da loja"] } } }),
+      },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("button", { name: "Voltar" })).toBeDisabled()
+    expect(screen.getByText(/falta responder: ticket médio da loja/i)).toBeInTheDocument()
+  })
+
+  it("Salvar e continuar na aba Negócio salva e abre a próxima aba", async () => {
+    let salvo: unknown = null
+    const completo = estadoFalso({ abas: { negocio: { completa: true } } })
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: () => ({ corpo: salvo ? completo : estadoFalso() }),
+      [`PUT ${ESTADO}/negocio`]: async (req) => {
+        salvo = await req.json()
+        return { corpo: completo }
+      },
+      [`GET /lojas/${LOJA}/config/perfil`]: { corpo: null },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("radio", { name: "Até 100" }))
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).toMatchObject({ atendimentos_mes: "ate_100" }))
+    expect(await screen.findByRole("heading", { name: "Dados da loja e tom", level: 2 })).toBeInTheDocument()
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
+    expect(within(screen.getByRole("tab", { name: /negócio/i })).getByText(/concluída/i)).toBeInTheDocument()
+  })
+})
+
+describe("Onboarding: a aba trocada recarrega o estado", () => {
+  it("trocar de aba busca o estado de novo (ex.: WhatsApp conectado)", async () => {
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("heading", { level: 2, name: "Sobre o seu negócio" })
+    const gets = () => chamadas.filter((c) => c.method === "GET" && c.url.endsWith("/onboarding")).length
+    expect(gets()).toBe(1)
+    await user.click(screen.getByRole("tab", { name: /vendedores/i }))
+    await waitFor(() => expect(gets()).toBe(2))
+  })
+})
 
 const LINHA_TROCA = {
   marca: "Apple",
@@ -71,67 +213,12 @@ function trocaComDuasLinhas() {
   return { tabela_troca: [LINHA_TROCA, { ...LINHA_TROCA, modelo: "iPhone 15", valor_sem_detalhes: "2500.00" }] }
 }
 
-beforeEach(() => {
-  params = new URLSearchParams()
-})
-
-describe("Onboarding: checklist", () => {
-  it("mostra o progresso e o estado de cada passo vindos da API", async () => {
-    const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
-      [`GET /lojas/${LOJA}/config/perfil`]: { corpo: null },
-    })
-    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-
-    expect(await screen.findByText("4 de 7 itens concluídos")).toBeInTheDocument()
-    const nav = screen.getByRole("navigation", { name: /passos/i })
-    expect(within(nav).getByRole("link", { name: /vendedores/i })).toHaveAttribute(
-      "href",
-      "/onboarding?passo=vendedores",
-    )
-    const vendedores = within(nav).getByRole("link", { name: /vendedores/i })
-    expect(within(vendedores).getByText("Pendente")).toBeInTheDocument()
-    const perfil = within(nav).getByRole("link", { name: /dados da loja/i })
-    expect(within(perfil).getByText("Concluído")).toBeInTheDocument()
-    expect(within(nav).getByRole("link", { name: /whatsapp/i })).toBeInTheDocument()
-    expect(within(nav).getByRole("link", { name: /conversa de teste/i })).toBeInTheDocument()
-  })
-
-  it("sem ?passo= abre o primeiro passo pendente (progresso persiste ao recarregar)", async () => {
-    const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
-      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
-    })
-    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-
-    expect(await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })).toBeInTheDocument()
-    expect(
-      within(screen.getByRole("navigation", { name: /passos/i })).getByRole("link", { name: /vendedores/i }),
-    ).toHaveAttribute("aria-current", "step")
-  })
-
-  it("o passo do WhatsApp mostra a conexão e o de teste leva ao simulador", async () => {
-    const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
-      [`GET /lojas/${LOJA}/whatsapp/status`]: { corpo: { status: "desconectado" } },
-    })
-    params = new URLSearchParams("passo=whatsapp")
-    const { unmount } = render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    expect(await screen.findByRole("button", { name: "Conectar" })).toBeInTheDocument()
-    unmount()
-
-    params = new URLSearchParams("passo=teste")
-    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    expect(await screen.findByRole("link", { name: /abrir o simulador/i })).toHaveAttribute("href", "/simulador")
-  })
-})
-
 describe("Onboarding: tabela de troca (grade editável)", () => {
   it("edita uma célula e salva com PUT; depois atualiza o checklist", async () => {
     params = new URLSearchParams("passo=troca")
     let salvo: unknown = null
     const { cliente, chamadas } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/troca`]: { corpo: trocaComDuasLinhas() },
       [`PUT /lojas/${LOJA}/config/troca`]: async (req) => {
         salvo = await req.json()
@@ -153,14 +240,14 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
     expect(corpo.tabela_troca[1]).toMatchObject({ modelo: "iPhone 15", valor_sem_detalhes: 2600.5 })
     expect(corpo.tabela_troca[0]).toMatchObject({ desconto_tela: 600, desconto_tela_sem: false })
     await waitFor(() =>
-      expect(chamadas.filter((c) => c.method === "GET" && c.url.endsWith("/onboarding/checklist"))).toHaveLength(2),
+      expect(chamadas.filter((c) => c.method === "GET" && c.url.endsWith("/onboarding"))).toHaveLength(2),
     )
   })
 
   it("erro de validação da API aparece na célula certa (linha e coluna)", async () => {
     params = new URLSearchParams("passo=troca")
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/troca`]: { corpo: trocaComDuasLinhas() },
       [`PUT /lojas/${LOJA}/config/troca`]: {
         status: 422,
@@ -185,7 +272,7 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
   it("erro de taxas na API vai para a célula da bandeira correta", async () => {
     params = new URLSearchParams("passo=taxas")
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/taxas`]: {
         corpo: {
           taxas: [
@@ -225,7 +312,7 @@ describe("Onboarding: vendedores e percentuais", () => {
   it("não salva quando a soma dos % não dá 100 e mostra quanto falta", async () => {
     params = new URLSearchParams("passo=vendedores")
     const { cliente, chamadas } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: VENDEDORES },
       [`PUT /lojas/${LOJA}/config/vendedores`]: { corpo: VENDEDORES },
     })
@@ -247,7 +334,7 @@ describe("Onboarding: vendedores e percentuais", () => {
     params = new URLSearchParams("passo=vendedores")
     let corpoPut: { vendedores: Record<string, unknown>[] } | null = null
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: VENDEDORES },
       [`PUT /lojas/${LOJA}/config/vendedores`]: async (req) => {
         corpoPut = await req.json()
@@ -276,7 +363,7 @@ describe("Onboarding: vendedores e percentuais", () => {
   it("erro do servidor no percentual cai na célula da linha", async () => {
     params = new URLSearchParams("passo=vendedores")
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: VENDEDORES },
       [`PUT /lojas/${LOJA}/config/vendedores`]: {
         status: 422,
@@ -309,7 +396,7 @@ describe("Onboarding: vendedores do ERP", () => {
     }
     let importou = false
     const { cliente, chamadas } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/vendedores`]: () => ({ corpo: importou ? importado : { vendedores: [] } }),
       [`POST /lojas/${LOJA}/vendedores/importar-erp`]: () => {
         importou = true
@@ -327,13 +414,13 @@ describe("Onboarding: vendedores do ERP", () => {
     expect(screen.getByRole("status")).toHaveTextContent("1 criado")
     const gets = (fim: string) => chamadas.filter((c) => c.method === "GET" && c.url.endsWith(fim))
     expect(gets("/config/vendedores")).toHaveLength(2)
-    expect(gets("/onboarding/checklist").length).toBeGreaterThanOrEqual(2)
+    expect(gets("/onboarding").length).toBeGreaterThanOrEqual(2)
   })
 
   it("só o passo de vendedores oferece a importação do ERP", async () => {
     params = new URLSearchParams("passo=taxas")
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
     })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
@@ -352,7 +439,7 @@ describe("Onboarding: importar planilha", () => {
   it("valida primeiro e lista os erros por célula, sem oferecer aplicar", async () => {
     params = new URLSearchParams("passo=troca")
     const { cliente, chamadas } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/troca`]: { corpo: trocaComDuasLinhas() },
       [`POST /lojas/${LOJA}/importar/troca`]: {
         status: 422,
@@ -384,7 +471,7 @@ describe("Onboarding: importar planilha", () => {
     params = new URLSearchParams("passo=troca")
     const modos: string[] = []
     const { cliente, chamadas } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/troca`]: { corpo: trocaComDuasLinhas() },
       [`POST /lojas/${LOJA}/importar/troca`]: (req) => {
         modos.push(new URL(req.url).searchParams.get("modo") ?? "")
@@ -411,7 +498,7 @@ describe("Onboarding: importar planilha", () => {
   it("oferece o download do modelo vazio", async () => {
     params = new URLSearchParams("passo=estoque")
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque: [] } },
       [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
     })
@@ -435,7 +522,7 @@ describe("Onboarding: importar planilha", () => {
       bateria_pct: null,
     }))
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens: ITENS } },
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
       [`GET /lojas/${LOJA}/config/estoque`]: { corpo: { estoque } },
       [`GET /lojas/${LOJA}/config/mapeamento-sku`]: { corpo: { mapeamento_sku: [] } },
     })
@@ -449,14 +536,15 @@ describe("Onboarding: importar planilha", () => {
   })
 })
 
-describe("Onboarding: passo Pagamento", () => {
-  it("lista o passo Pagamento e usa o item do checklist", async () => {
-    const itens = [
-      ...ITENS,
-      { chave: "pagamento", rotulo_ptbr: "Formas de pagamento", completo: false, detalhe: "O Pix está aceito, mas falta cadastrar a chave Pix." },
-    ]
+
+describe("Onboarding: aba Pagamento", () => {
+  it("mostra a pendência da API e o campo da chave Pix", async () => {
     const { cliente } = apiFalsa({
-      [`GET ${CHECKLIST}`]: { corpo: { itens } },
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({
+          abas: { pagamento: { pendencias: ["O Pix está aceito, mas falta cadastrar a chave Pix."] } },
+        }),
+      },
       [`GET /lojas/${LOJA}/config/pagamento`]: {
         corpo: {
           aceita_pix: true,
@@ -472,11 +560,32 @@ describe("Onboarding: passo Pagamento", () => {
     params = new URLSearchParams("passo=pagamento")
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    const nav = await screen.findByRole("navigation", { name: /passos/i })
-    const link = within(nav).getByRole("link", { name: /formas de pagamento/i })
-    expect(link).toHaveAttribute("href", "/onboarding?passo=pagamento")
-    expect(within(link).getByText("Pendente")).toBeInTheDocument()
     expect(await screen.findByText(/falta cadastrar a chave pix/i)).toBeInTheDocument()
     expect(await screen.findByLabelText("Chave Pix")).toBeInTheDocument()
+  })
+})
+
+describe("Onboarding: adiar (vou ver isso na reunião)", () => {
+  it("adiar: marcar na aba Taxas envia o conjunto inteiro de abas adiadas e completa a aba", async () => {
+    params = new URLSearchParams("passo=taxas")
+    let corpo: unknown = null
+    const depois = estadoFalso({ abas: { troca: { adiada: true }, taxas: { adiada: true } } })
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { troca: { adiada: true } } }) },
+      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
+      [`PUT ${ESTADO}/adiadas`]: async (req) => {
+        corpo = await req.json()
+        return { corpo: depois }
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("radio", { name: /vou ver isso na reunião/i }))
+
+    await waitFor(() => expect(corpo).toEqual({ abas: ["troca", "taxas"] }))
+    await waitFor(() =>
+      expect(within(screen.getByRole("tab", { name: /taxas/i })).getByText(/concluída/i)).toBeInTheDocument(),
+    )
   })
 })

@@ -1,0 +1,120 @@
+import { render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
+
+import { ESTADO, LOJA, apiFalsa, estadoFalso, type Estado } from "./api-falsa"
+import { RevisaoEnvio } from "./revisao-envio"
+
+function montar(estado: Estado, rotas = {}) {
+  const api = apiFalsa(rotas)
+  const aoAtualizar = vi.fn()
+  const aoIrParaAba = vi.fn()
+  render(
+    <RevisaoEnvio
+      estado={estado}
+      cliente={api.cliente}
+      lojaId={LOJA}
+      aoAtualizar={aoAtualizar}
+      aoIrParaAba={aoIrParaAba}
+    />,
+  )
+  return { ...api, aoAtualizar, aoIrParaAba }
+}
+
+const TUDO_OK = {
+  negocio: { completa: true },
+  loja: { completa: true },
+  vendedores: { completa: true },
+  preco: { completa: true },
+  pagamento: { completa: true },
+  taxas: { adiada: true },
+  troca: { adiada: true },
+  estoque: { adiada: true },
+  whatsapp: { adiada: true },
+} as const
+
+describe("RevisaoEnvio", () => {
+  it("resume completas, adiadas e pendentes", () => {
+    montar(
+      estadoFalso({
+        abas: { ...TUDO_OK, whatsapp: { completa: false }, vendedores: { completa: false } },
+      }),
+    )
+    const completas = screen.getByRole("region", { name: /completas/i })
+    expect(within(completas).getAllByRole("listitem")).toHaveLength(4)
+    expect(within(completas).getByText("Sobre o seu negócio")).toBeInTheDocument()
+    const adiadas = screen.getByRole("region", { name: /para a reunião/i })
+    expect(within(adiadas).getAllByRole("listitem")).toHaveLength(3)
+    const pendentes = screen.getByRole("region", { name: /pendentes/i })
+    expect(within(pendentes).getAllByRole("listitem")).toHaveLength(2)
+  })
+
+  it("clicar numa pendente leva para a aba", async () => {
+    const { aoIrParaAba } = montar(estadoFalso({ abas: { ...TUDO_OK, whatsapp: { completa: false } } }))
+    const pendentes = screen.getByRole("region", { name: /pendentes/i })
+    await userEvent.click(within(pendentes).getByRole("button", { name: /whatsapp/i }))
+    expect(aoIrParaAba).toHaveBeenCalledWith("whatsapp")
+  })
+
+  it("desabilitado_lista_pendencias: Enviar fica desabilitado e lista o que falta", () => {
+    montar(
+      estadoFalso({
+        abas: { ...TUDO_OK, whatsapp: { completa: false } },
+        pendencias_envio: ["WhatsApp: conecte ou marque 'vou ver isso na reunião'"],
+      }),
+    )
+    expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeDisabled()
+    const lista = screen.getByRole("list", { name: /o que falta/i })
+    expect(within(lista).getByText("WhatsApp: conecte ou marque 'vou ver isso na reunião'")).toBeInTheDocument()
+  })
+
+  it("oferece o atalho para testar a IA no Simulador", () => {
+    montar(estadoFalso())
+    expect(screen.getByRole("link", { name: /simulador/i })).toHaveAttribute("href", "/simulador")
+  })
+
+  it("enviado: habilitado quando pode_enviar; depois do envio mostra 'Recebemos suas respostas'", async () => {
+    const enviado = estadoFalso({
+      abas: { ...TUDO_OK, revisao: { completa: true } },
+      situacao: "aguardando_liberacao",
+      enviado_em: "2026-12-02T12:00:00Z",
+    })
+    const { aoAtualizar, chamadas } = montar(estadoFalso({ abas: TUDO_OK }), {
+      [`POST ${ESTADO}/enviar`]: { corpo: enviado },
+    })
+    const botao = screen.getByRole("button", { name: "Enviar onboarding" })
+    expect(botao).toBeEnabled()
+    expect(screen.queryByRole("list", { name: /o que falta/i })).not.toBeInTheDocument()
+
+    await userEvent.click(botao)
+    await waitFor(() => expect(aoAtualizar).toHaveBeenCalledWith(enviado))
+    expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/onboarding/enviar"))).toBe(true)
+  })
+
+  it("já enviado: mostra 'Recebemos suas respostas' e a IA começa depois da reunião", () => {
+    montar(estadoFalso({ abas: TUDO_OK, situacao: "aguardando_liberacao", enviado_em: "2026-12-02T12:00:00Z" }))
+    expect(screen.getByRole("heading", { name: "Recebemos suas respostas" })).toBeInTheDocument()
+    expect(screen.getByText(/equipe equaitor vai entrar em contato/i)).toBeInTheDocument()
+    expect(screen.getByText(/a ia começa a atender depois da reunião/i)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar onboarding" })).not.toBeInTheDocument()
+  })
+
+  it("loja liberada: avisa que o atendimento já está liberado", () => {
+    montar(estadoFalso({ abas: TUDO_OK, situacao: "liberado", enviado_em: "2026-12-02T12:00:00Z" }))
+    expect(screen.getByRole("heading", { name: /atendimento da ia está liberado/i })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar onboarding" })).not.toBeInTheDocument()
+  })
+
+  it("a API recusou o envio: mostra os motivos e não troca de tela", async () => {
+    const { aoAtualizar } = montar(estadoFalso({ abas: TUDO_OK }), {
+      [`POST ${ESTADO}/enviar`]: {
+        status: 409,
+        corpo: { erros: [{ caminho: "onboarding", mensagem: "WhatsApp: conecte ou marque 'vou ver isso na reunião'" }] },
+      },
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Enviar onboarding" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("WhatsApp: conecte ou marque")
+    expect(aoAtualizar).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeEnabled()
+  })
+})
