@@ -74,6 +74,8 @@ powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1
 O [`deploy.ps1`](../infra/prod/deploy.ps1) envia um **commit** (padrão `origin/main`; outro com
 `-Ref main` ou `-Ref <sha>`), nunca alterações locais soltas, e:
 
+0. **antes de qualquer build**, roda o roteiro de regressão da Power com a **LLM real** (veja
+   "Regressão antes do deploy", abaixo);
 1. faz o build do painel numa worktree própria (`.worktrees/deploy`) no commit exato, com
    `NEXT_PUBLIC_API_URL=/api` (só refaz o `npm ci` se o `package-lock.json` mudou);
 2. recusa o bundle se ele tiver `Program Files` ou `localhost:8000`;
@@ -87,6 +89,33 @@ O [`deploy.ps1`](../infra/prod/deploy.ps1) envia um **commit** (padrão `origin/
 O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada
 release tem links para eles). Rollback manual: `ln -sfn /opt/atendimento/releases/<anterior>
 /opt/atendimento/app && systemctl restart atendimento-api atendimento-worker atendimento-painel`.
+
+### Regressão antes do deploy (LLM real)
+
+Para não publicar uma versão que piorou a conversa, o `deploy.ps1` roda, na worktree do commit
+(`.worktrees/deploy/backend`), `uv run python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo`.
+Isso **gasta dinheiro de verdade** (LLM paga), por isso há um teto: se a estimativa passar de `-TetoUS`
+(padrão US$ 0,50), o roteiro nem começa. A execução com esse teto foi autorizada pelo dono em 2026-11-30.
+A chave da LLM vem do `.env` da raiz do repositório (na sua máquina, não o da VPS). Relatório em
+`.worktrees/deploy-regressao`; o resultado de cada deploy fica em `infra/prod/deploy.log` (fora do git).
+
+| Parâmetro | Padrão | Para que serve |
+|---|---|---|
+| `-TetoUS <valor>` | `0.50` | Teto de custo do roteiro, em dólares. |
+| `-SemRegressao` | desligado | Pula o roteiro (emergência). O pulo fica registrado no `deploy.log`. |
+| `-RegressaoBloqueia` | **desligado** | Ligado, reprovação, falta de chave ou estouro do teto **abortam** o deploy. Desligado, só aparece `AVISO` no console e no `deploy.log`, e o deploy segue. |
+| `-ModoSeco` | desligado | Só mostra o plano da regressão e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
+
+Exemplo de ensaio sem custo: `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -ModoSeco -TetoUS 0.30`.
+
+Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
+acima do teto. **Se o log disser que a regressão nao passou, o deploy já seguiu** (a não ser com `-RegressaoBloqueia`): leia o
+`deploy.log` depois de cada deploy.
+
+Pegadinha do `.env`: o `uv` lê o `--env-file` como linha de shell, então caminho com espaço ou contrabarra
+(`D:\Otoch IA Solutions\PS Power\.env`) quebra ("No environment file found at: Power.env") e o roteiro não roda. O script passa
+o caminho relativo com barra normal, `--env-file ../../../.env`; não troque por um caminho absoluto. Detalhes em
+[apps/infra.md](apps/infra.md).
 
 As seções abaixo descrevem o que o script faz, passo a passo (útil para entender ou fazer à mão).
 
