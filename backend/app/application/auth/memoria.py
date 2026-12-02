@@ -9,6 +9,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from app.application.auth.modelos import ChaveLimite, DadosSessao, Usuario, normalizar_email
+from app.domain.onboarding import SituacaoAgente
 
 
 class SenhaSemHash:
@@ -25,10 +26,23 @@ class MemoriaUsuarios:
     def __init__(self) -> None:
         self.por_id: dict[UUID, Usuario] = {}
         self.lojas: dict[UUID, str] = {}
+        self.situacoes: dict[UUID, SituacaoAgente] = {}
         self.logins: list[UUID] = []
 
     def adicionar_loja(self, loja_id: UUID, nome: str) -> None:
         self.lojas[loja_id] = nome
+
+    def definir_situacao(self, loja_id: UUID, situacao: SituacaoAgente) -> None:
+        """Muda a situacao do agente da loja (vale para todos os usuarios dela)."""
+        self.situacoes[loja_id] = situacao
+
+    def _situacao(self, loja_id: UUID) -> SituacaoAgente:
+        return self.situacoes.get(loja_id, SituacaoAgente.LIBERADO)
+
+    def _com_situacao(self, usuario: Usuario | None) -> Usuario | None:
+        if usuario is None:
+            return None
+        return replace(usuario, situacao_agente=self._situacao(usuario.loja_id))
 
     def adicionar(
         self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool = False
@@ -41,6 +55,7 @@ class MemoriaUsuarios:
             senha_hash=senha_hash,
             senha_provisoria=senha_provisoria,
             ativo=True,
+            situacao_agente=self._situacao(loja_id),
         )
         self.por_id[usuario.id] = usuario
         return usuario
@@ -49,10 +64,10 @@ class MemoriaUsuarios:
         self.por_id[usuario_id] = replace(self.por_id[usuario_id], ativo=False)
 
     async def obter_por_email(self, email: str) -> Usuario | None:
-        return next((u for u in self.por_id.values() if u.email == email), None)
+        return self._com_situacao(next((u for u in self.por_id.values() if u.email == email), None))
 
     async def obter_por_id(self, usuario_id: UUID) -> Usuario | None:
-        return self.por_id.get(usuario_id)
+        return self._com_situacao(self.por_id.get(usuario_id))
 
     async def criar(
         self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool

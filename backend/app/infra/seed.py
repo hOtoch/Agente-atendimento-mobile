@@ -37,6 +37,7 @@ from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao
 from app.application.config.portas import SemIntegracaoEstoque
 from app.application.config.validacao import validar_pesos_vendedores
+from app.domain.onboarding import SituacaoAgente
 from app.infra.seed_data.estoque import ESTOQUE
 from app.infra.seed_data.pagamento import PAGAMENTO
 from app.infra.seed_data.perfil import NOME_LOJA, PERFIL
@@ -73,9 +74,10 @@ async def aplicar_dados(casos: CasosDeUsoConfig, loja_id: uuid.UUID) -> None:
 async def _garantir_loja(session: AsyncSession) -> None:
     loja = await session.get(Loja, LOJA_DEMO_ID)
     if loja is None:
-        session.add(Loja(id=LOJA_DEMO_ID, nome=NOME_LOJA))
+        session.add(Loja(id=LOJA_DEMO_ID, nome=NOME_LOJA, situacao_agente=SituacaoAgente.LIBERADO))
     else:
         loja.nome = NOME_LOJA
+        loja.situacao_agente = SituacaoAgente.LIBERADO  # a demo sempre atende (sem onboarding)
     await session.flush()
 
 

@@ -76,6 +76,7 @@ async def executar(argv: Sequence[str] | None = None, database_url: str | None =
     print(f"Login: {conta.usuario.email}")
     print(f"Senha provisoria: {conta.senha}")
     print("Anote agora: a senha nao sera exibida de novo. O dono troca no primeiro acesso.")
+    print("IA desligada até a liberação: o dono preenche o onboarding e a equipe libera a loja.")
     return 0
 
 

@@ -55,10 +55,21 @@ def _loja_fk() -> Mapped[uuid.UUID]:
 
 class Loja(Base):
     __tablename__ = "lojas"
+    __table_args__ = (
+        CheckConstraint(
+            "situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', "
+            "'liberado', 'suspenso')",
+            name="situacao_agente_valida",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _pk()
     nome: Mapped[str] = mapped_column(String(200), nullable=False)
     criado_em: Mapped[datetime] = _agora()
+    situacao_agente: Mapped[str] = mapped_column(
+        String(30), nullable=False, server_default=text("'aguardando_onboarding'")
+    )
+    onboarding_enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Vendedor(Base):
@@ -512,3 +523,20 @@ class FotoEstoqueRow(Base):
     midia_url: Mapped[str] = mapped_column(Text, nullable=False)
     ordem: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     criado_em: Mapped[datetime] = _agora()
+
+
+class OnboardingLojaRow(Base):
+    """Respostas de "Sobre o seu negocio" e abas adiadas do onboarding (uma linha por loja)."""
+
+    __tablename__ = "onboarding_lojas"
+
+    loja_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), primary_key=True
+    )
+    respostas_negocio: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    abas_adiadas: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    atualizado_em: Mapped[datetime] = _agora()

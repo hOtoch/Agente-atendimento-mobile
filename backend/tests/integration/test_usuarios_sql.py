@@ -82,3 +82,19 @@ async def test_migration_0009_sobe_e_desce(db_url: str) -> None:
             await conn.commit()
     finally:
         await engine.dispose()
+
+
+async def test_usuario_traz_a_situacao_do_agente_da_loja(session: AsyncSession) -> None:
+    from app.application.auth.casos_de_uso import identidade_de
+    from app.domain.onboarding import SituacaoAgente
+
+    loja = await RepositorioLojasSql(session).criar("Loja X")
+    repo = RepositorioUsuariosSql(session)
+    u = await repo.criar(loja, "a@a.com", "h", senha_provisoria=False)
+    assert u.situacao_agente is SituacaoAgente.AGUARDANDO_ONBOARDING
+    await session.execute(
+        text("UPDATE lojas SET situacao_agente = 'liberado' WHERE id = :id"), {"id": loja}
+    )
+    novo = await repo.obter_por_email("a@a.com")
+    assert novo is not None and novo.situacao_agente is SituacaoAgente.LIBERADO
+    assert identidade_de(novo).situacao_agente is SituacaoAgente.LIBERADO

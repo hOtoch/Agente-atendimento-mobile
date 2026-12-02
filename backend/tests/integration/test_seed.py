@@ -129,3 +129,13 @@ async def test_estoque_vale_mais_que_troca_no_banco(db_url: str, session: AsyncS
         linha = tabela.buscar(e.modelo, e.capacidade)
         if linha is not None and linha.capacidade == e.capacidade:
             assert e.preco_pix > linha.valor_sem_detalhes, e.sku
+
+
+async def test_loja_demo_fica_liberada_mesmo_rodando_duas_vezes(
+    db_url: str, session: AsyncSession
+) -> None:
+    await semear(db_url)
+    await semear(db_url)
+    session.expire_all()
+    loja = await session.get(Loja, LOJA_DEMO_ID)
+    assert loja is not None and loja.situacao_agente == "liberado"
