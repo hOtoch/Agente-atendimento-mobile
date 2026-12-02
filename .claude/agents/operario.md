@@ -29,10 +29,14 @@ o número e o corpo da issue, o caminho absoluto da worktree, o SHA base e o cam
 1. **Red**: escreva os testes dos critérios de aceite (tabela "Testes primeiro" da issue). Rode e confirme que FALHAM pelo motivo certo. Guarde a saída resumida.
 2. **Green**: implemente o mínimo para passar. Rode e confirme que PASSAM.
 3. **Refactor**: limpe mantendo verde.
-4. Rode a bateria do pacote afetado (CLAUDE.md §5):
-   - backend: `uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports && uv run pytest`
-     (o `uv sync` cria o `.venv` da worktree na primeira vez; os testes de integração usam o Postgres de teste na porta 5433 — se estiver fora, eles são pulados: diga isso no relatório).
-   - frontend (se mexeu): `npm ci` (primeira vez) `&& npm run lint && npm run typecheck && npm test -- --run && npm run build`.
+4. Verificação **focada** (a suíte completa roda uma vez só, no CI do PR; não rode `uv run pytest` inteiro nem `npm run build`):
+   - backend: `uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports` (rápidos, no repo inteiro)
+     e `uv run pytest <os arquivos de teste que você criou ou alterou> <os testes dos módulos que você mexeu>`
+     (ex.: mexeu em `app/domain/registro.py` → `tests/unit/domain/test_registro.py` e quem importa o módulo: `grep -rl "registro" tests`).
+     Mexeu em repositório/adaptador de banco → inclua os testes de integração dele (Postgres de teste na 5433; se estiver fora, diga no relatório).
+     O `uv sync` cria o `.venv` da worktree na primeira vez.
+   - frontend (se mexeu; sem `node_modules` na worktree, `npm ci` antes): `npm run lint && npm run typecheck && npm test -- --run <pastas/arquivos que você mexeu>`.
+   - Mexeu no agente ou no prompt: `uv run python -m evals.roteiro --modo fake`.
    - Mudou rota/schema da API? `uv run python scripts/exportar_openapi.py` e `npm run gerar:api` (o `test_openapi.py` quebra se ficar defasado).
 5. **Exatamente UM commit** sobre o SHA base:
    ```

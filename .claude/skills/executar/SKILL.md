@@ -47,10 +47,13 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
    Conflito: mantenha as duas intenções; `uv.lock` → junte o `pyproject.toml` e rode `uv lock`; `openapi.json`/cliente TS → regenere
    (`uv run python scripts/exportar_openapi.py && cd ../frontend && npm run gerar:api`); migrations com duas heads → ajuste o `down_revision`.
    Se o conflito mudou comportamento, rode os testes das duas issues.
-6. **Bateria completa** (CLAUDE.md §5): backend (ruff, format, mypy, lint-imports, pytest com o Postgres de teste), frontend
-   (lint, typecheck, testes, build) se a onda mexeu nele, ERP simulado se mexeu, eval fake se mexeu no agente.
+6. **Bateria rápida** (a suíte completa fica para o CI): backend `uv run ruff check . && uv run ruff format --check . &&
+   uv run mypy app evals && uv run lint-imports && uv run pytest -m "not integration"`; frontend `npm run lint && npm run typecheck &&
+   npm test -- --run` se a onda mexeu nele (sem `build`); ERP simulado se mexeu; `evals.roteiro --modo fake` se mexeu no agente.
    Quebrou → corrija antes da próxima onda (`git commit --amend` se o culpado é o último commit; senão `fix(<escopo>): ... (#N)`).
-7. `git push`. Limpe: `git worktree remove .worktrees/issue-<N>` e `git branch -D issue/<N>-<slug>`.
+7. `git push` e espere o CI da branch (`gh run watch $(gh run list --branch <branch> --limit 1 --json databaseId --jq '.[0].databaseId')`):
+   é ele que roda a bateria completa, com integração e build. Vermelho → corrija como no passo 6.
+   Limpe: `git worktree remove .worktrees/issue-<N>` e `git branch -D issue/<N>-<slug>`.
 8. A próxima onda parte do novo HEAD.
 
 ## 3. Sincronizar a documentação e abrir o PR
@@ -71,7 +74,7 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
    - resumo e link da spec;
    - `Closes #N` para cada issue;
    - **Evidência TDD** por issue (red e green, copiados dos relatórios dos operários);
-   - resultado da bateria completa;
+   - resultado da bateria rápida local e o link do CI verde;
    - como testar manualmente (a partir dos critérios de aceite do PRD).
 
 ## 4. Revisão independente
@@ -80,11 +83,11 @@ Siga a skill `/revisar` com o número do PR (loop de até 3 rodadas com o agente
 ## 5. Merge e relatório
 - **APROVADO** → pergunte ao usuário com `AskUserQuestion` se pode fazer o merge (até existir CD, o merge é decisão dele).
   Sim → `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`), `git checkout main && git pull`,
-  `git worktree prune`.
+  `git worktree prune`. Se a branch tem um merge da `main` (`canBeRebased` falso no GraphQL), use `--merge`.
 - **REPROVADO após 3 rodadas** → não faça merge; relate os bloqueantes restantes e pergunte como seguir.
 - Relate: issues fechadas, link do PR, veredito final e rodadas, o que ficou pendente.
 
 ## Regras
-- Nunca faça merge com bateria vermelha ou sem `VEREDITO: APROVADO` da rodada mais recente.
+- Nunca faça merge com o CI vermelho ou pendente, nem sem `VEREDITO: APROVADO` da rodada mais recente.
 - Nunca rode eval real, nada pago, nem `deploy.ps1` sem o OK explícito do usuário (CLAUDE.md §1.6).
 - Operário não fala com o usuário: perguntas passam por você.

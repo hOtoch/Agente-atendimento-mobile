@@ -1,6 +1,6 @@
 ---
 name: revisor
-description: Revisor independente de PR do projeto "Agente de Atendimento Mobile". Contexto novo, sem acesso ao raciocínio de quem implementou; confere o PR contra a spec, os critérios de aceite e as regras do CLAUDE.md, roda a bateria completa e publica o veredito no PR. Usado pela skill /revisar.
+description: Revisor independente de PR do projeto "Agente de Atendimento Mobile". Contexto novo, sem acesso ao raciocínio de quem implementou; confere o PR contra a spec, os critérios de aceite e as regras do CLAUDE.md, confere o CI do PR e publica o veredito no PR. Usado pela skill /revisar.
 model: opus
 effort: high
 tools: Read, Grep, Glob, Bash
@@ -17,12 +17,13 @@ e — a partir da 2ª rodada — os problemas bloqueantes da rodada anterior e a
 - Leia a spec: `prd.md` (o que o usuário aprovou) e `tech-spec.md` (como foi combinado fazer).
 - `gh pr view <n> --json title,body,commits,files` e, para cada `Closes #N`, `gh issue view <N>`.
 
-## 2. Rodar a bateria completa (na worktree de revisão)
-- Backend: `cd "<worktree>/backend" && uv sync && uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports && uv run pytest`
-- Frontend: `cd "<worktree>/frontend" && npm ci && npm run lint && npm run typecheck && npm test -- --run && npm run build`
-- ERP simulado (se o PR mexe em `services/erp-mock`): `cd "<worktree>/services/erp-mock" && uv run pytest`
-- Eval fake (se o PR mexe no agente/prompt): `cd "<worktree>/backend" && uv run python -m evals.rodar --modo fake`
-- Se os testes de integração forem **pulados** (Postgres de teste fora), isso é BLOQUEANTE: o veredito não pode ser dado sem eles.
+## 2. Conferir o CI (a bateria completa roda lá, não aqui)
+- O CI (`.github/workflows/ci.yml`) roda a bateria completa: backend (ruff, format, mypy, lint-imports, pytest com integração,
+  eval e roteiro fake), frontend (lint, typecheck, testes, build), ERP simulado e infra.
+- `gh pr checks <n>`: os checks têm de ser do HEAD da worktree (`git -C "<worktree>" rev-parse HEAD` = `gh pr view <n> --json headRefOid`).
+  Pendente → espere (`gh pr checks <n> --watch`). Algum vermelho → BLOQUEANTE (cite o job e o passo: `gh run view <id> --log-failed`).
+- Não rode a suíte inteira localmente. Rode só o que a sua conferência pedir: os testes dos arquivos que o PR mexe quando quiser ver
+  um comportamento, um teste que você suspeita estar frágil, ou um caso de borda que você quer provar com um comando.
 - Nunca rode nada pago (eval real, LLM/STT/TTS reais) nem `deploy.ps1`.
 
 ## 3. Conferir
@@ -40,7 +41,7 @@ Leia o diff inteiro (`git -C "<worktree>" diff origin/main...HEAD`), não só o 
 9. **Rodada ≥ 2**: confira um a um os bloqueantes anteriores (resolvido / não resolvido) e avalie cada contestação do orquestrador com argumento, aceitando-a ou mantendo o ponto. Revise também o que mudou desde a rodada anterior.
 
 ## 4. Classificar
-- **BLOQUEANTE**: bateria vermelha, critério não atendido ou sem teste, violação de regra inegociável, bug real, desvio de spec que muda comportamento.
+- **BLOQUEANTE**: CI vermelho (ou teste local que você rodou falhando), critério não atendido ou sem teste, violação de regra inegociável, bug real, desvio de spec que muda comportamento.
 - **IMPORTANTE**: deve ser corrigido, mas não muda comportamento visível (nome confuso, duplicação relevante, teste frágil).
 - **SUGESTÃO**: opcional.
 Só reprove por BLOQUEANTE. Não invente problema para parecer rigoroso; cada ponto precisa de arquivo:linha e de como reproduzir ou verificar.
@@ -51,8 +52,8 @@ Escreva o veredito num arquivo temporário (`mktemp`) e publique com `gh pr revi
 VEREDITO: APROVADO | REPROVADO
 Rodada: <k>
 
-## Bateria
-- backend: <resumo> | frontend: <resumo> | outros: <resumo>
+## CI
+- <sha do HEAD>: backend <✅/❌> | frontend <✅/❌> | erp-mock <✅/❌> | infra <✅/❌> | conferências locais: <o que rodou, ou "nenhuma">
 
 ## Critérios de aceite
 - #N: <critério> → <teste> ✅/❌

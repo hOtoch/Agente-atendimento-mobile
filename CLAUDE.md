@@ -32,7 +32,7 @@ Papéis:
 |---|---|---|---|
 | 1. Entrevista → PRD → tech-spec | `/nova-task <pedido>` | `docs/specs/NNN-slug/{prd,tech-spec}.md` | o usuário aprova o PRD e depois a tech-spec (loop até aprovar) |
 | 2. Publicar | `/nova-task` (fase 4) | issue única ou milestone com ondas, branch e commit `docs(spec)` | — |
-| 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria §5 | bateria verde |
+| 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
 | 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
 | 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | até 3 rodadas; depois escala para o usuário |
 | 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | OK do usuário (até existir CD) |
@@ -43,7 +43,7 @@ Regras do fluxo:
 - **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
 - **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
 - **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: este repo está aninhado dentro de outro repo git em `D:\Otoch IA Solutions`, e a isolação automática cria a worktree no repo errado). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga.
-- O CI (`.github/workflows/ci.yml`) já roda a bateria no push; o CD é futuro.
+- O CI (`.github/workflows/ci.yml`) roda a bateria completa no push e é o único lugar onde ela roda inteira (pytest com integração, build). Operário roda só os testes do que mexeu; a integração roda a bateria rápida (`pytest -m "not integration"`, sem build); o revisor confere o CI do PR e só roda localmente o que a conferência pedir. O CD é futuro.
 - O GitHub não deixa aprovar o próprio PR (mesma conta): o revisor publica o veredito com `gh pr review <n> --comment`; o merge depende do veredito da rodada mais recente.
 
 ### ⚠ OBRIGATÓRIO: sincronização da documentação
@@ -60,7 +60,7 @@ integrações, variáveis de ambiente, telas do painel, scripts, Docker/CI/deplo
 Está em `.claude/agents/operario.md` (regras, TDD, formato do commit e do relatório). O prompt de cada operário leva só a issue, a worktree, o SHA base e a pasta da spec (ver `/executar`).
 
 ## 4. Brief do revisor
-Está em `.claude/agents/revisor.md` (bateria, checklist, classificação BLOQUEANTE/IMPORTANTE/SUGESTÃO e formato do veredito). O prompt de cada rodada leva só fatos verificáveis (ver `/revisar`).
+Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classificação BLOQUEANTE/IMPORTANTE/SUGESTÃO e formato do veredito). O prompt de cada rodada leva só fatos verificáveis (ver `/revisar`).
 
 ---
 
