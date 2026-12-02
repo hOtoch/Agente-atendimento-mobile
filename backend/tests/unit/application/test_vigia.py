@@ -18,8 +18,14 @@ from app.application.agente.conversa_portas import (
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.canal import Canal, MensagemEntrada, MensagemSaida, TipoMensagem
 from app.application.entrada.vigia import AgendadorVigiaEmMemoria, AgendarVigia, id_do_job
+from app.application.onboarding import (
+    GuardaLiberacao,
+    SessoesSimuladorEmMemoria,
+    SituacaoLojasEmMemoria,
+)
 from app.application.relogio import RelogioFalso, RelogioParedeFalso
 from app.application.vigia import AVISO_VENDEDOR, MENSAGEM_VIGIA, Vigia
+from app.domain.onboarding import SituacaoAgente
 from tests.unit.application.agente.apoio_processar import CanalEmMemoria
 
 LOJA = uuid4()
@@ -83,7 +89,7 @@ class Ambiente:
         return [e.tipo for e in self.eventos.registrados]
 
 
-def _ambiente(dono: str = DONO_IA) -> Ambiente:
+def _ambiente(dono: str = DONO_IA, guarda: GuardaLiberacao | None = None) -> Ambiente:
     conversas = ConversasComHorario()
     conversa_id = conversas.criar_conversa(
         loja_id=LOJA, lead_id=LEAD, canal=Canal.WEBCHAT, contato="sessao-1", dono=dono
@@ -101,6 +107,7 @@ def _ambiente(dono: str = DONO_IA) -> Ambiente:
         canais={Canal.WEBCHAT: canal},
         trava=trava,
         agora=conversas.parede.agora,
+        guarda=guarda,
     )
     return Ambiente(conversas, conversa_id, canal, eventos, atendimento, trava, relogio, vigia)
 
@@ -344,3 +351,41 @@ async def test_do_gancho_ao_job_a_mensagem_sem_resposta_recebe_o_aviso() -> None
 
     # a primeira entrada tambem ficou coberta pela resposta que saiu depois dela
     assert a.canal.enviadas == []
+
+
+def _guarda(situacao: SituacaoAgente, *, simulador: bool = False) -> GuardaLiberacao:
+    situacoes = SituacaoLojasEmMemoria()
+    situacoes.adicionar(LOJA, "Loja", "d@x.com", situacao)
+    sessoes = SessoesSimuladorEmMemoria()
+    if simulador:
+        sessoes.sessoes.add((LOJA, "sessao-1"))
+    return GuardaLiberacao(situacoes, sessoes)
+
+
+@pytest.mark.parametrize("dono", [DONO_IA, DONO_VENDEDOR])
+async def test_nao_envia_loja_nao_liberada(dono: str) -> None:
+    a = _ambiente(dono, _guarda(SituacaoAgente.AGUARDANDO_LIBERACAO))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+
+    assert await a.vigia(a.conversa_id, mensagem_id) is True
+
+    assert a.canal.enviadas == []
+    assert a.tipos() == []
+    assert a.conversas.saidas == []
+
+
+async def test_vigia_da_sessao_do_simulador_envia_mesmo_sem_liberacao() -> None:
+    a = _ambiente(DONO_IA, _guarda(SituacaoAgente.AGUARDANDO_LIBERACAO, simulador=True))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+    await a.vigia(a.conversa_id, mensagem_id)
+    assert a.canal.textos == [MENSAGEM_VIGIA]
+
+
+async def test_vigia_envia_com_a_loja_liberada() -> None:
+    a = _ambiente(DONO_IA, _guarda(SituacaoAgente.LIBERADO))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+    await a.vigia(a.conversa_id, mensagem_id)
+    assert a.canal.textos == [MENSAGEM_VIGIA]

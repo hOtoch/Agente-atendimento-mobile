@@ -24,10 +24,16 @@ from app.application.followup import (
 )
 from app.application.followup_memoria import ConfigFollowupEmMemoria, FollowupEmMemoria
 from app.application.llm import BlocoTexto, ErroLLM, MensagemLLM
+from app.application.onboarding import (
+    GuardaLiberacao,
+    SessoesSimuladorEmMemoria,
+    SituacaoLojasEmMemoria,
+)
 from app.application.painel.eventos import EventoMensagemNova
 from app.application.painel.memoria import PublicadorEmMemoria
 from app.domain.followup import ConfigFollowup
 from app.domain.kanban import Etapa
+from app.domain.onboarding import SituacaoAgente
 from app.infra.seed import aplicar_dados
 
 # sexta 2026-11-20, 12:00 em Sao Paulo (UTC-3)
@@ -732,3 +738,30 @@ async def test_configurar_followup_aceita_textos_e_antecedencia() -> None:
     )
     assert salvo.textos_etapas == {"encerramento": "Fico à disposição."}
     assert salvo.recontato_antecedencia_dias == 4
+
+
+def _guarda(loja_id: UUID, situacao: SituacaoAgente) -> GuardaLiberacao:
+    situacoes = SituacaoLojasEmMemoria()
+    situacoes.adicionar(loja_id, "Loja", "d@x.com", situacao)
+    return GuardaLiberacao(situacoes, SessoesSimuladorEmMemoria())
+
+
+@pytest.mark.parametrize(
+    "situacao", [s for s in SituacaoAgente if s is not SituacaoAgente.LIBERADO]
+)
+async def test_pula_loja_nao_liberada(situacao: SituacaoAgente) -> None:
+    c = montar()
+    c.caso._guarda = _guarda(c.loja_id, situacao)
+    await c.configurar()
+    lead = c.lead()
+    assert await c.caso() == 0
+    assert c.canal.enviadas == []
+    assert not c.repo.followups_enviados(lead)
+
+
+async def test_loja_liberada_segue_enviando_com_a_guarda() -> None:
+    c = montar()
+    c.caso._guarda = _guarda(c.loja_id, SituacaoAgente.LIBERADO)
+    await c.configurar()
+    c.lead()
+    assert await c.caso() == 1

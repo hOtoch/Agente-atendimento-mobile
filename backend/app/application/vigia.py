@@ -29,6 +29,7 @@ from app.application.agente.conversa_portas import (
 )
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
+from app.application.onboarding.guarda import GuardaLiberacao
 from app.application.painel.eventos import EventoMensagemNova
 from app.application.painel.publicador import (
     PublicadorPainel,
@@ -76,6 +77,7 @@ class Vigia:
         painel: PublicadorPainel | None = None,
         janela_aviso_s: float = JANELA_AVISO_VENDEDOR_S,
         trava_ttl_s: float = TRAVA_TTL_S,
+        guarda: GuardaLiberacao | None = None,
     ) -> None:
         self._conversas = conversas
         self._leitura = leitura
@@ -87,6 +89,7 @@ class Vigia:
         self._painel = painel or PublicadorPainelNulo()
         self._janela_aviso_s = janela_aviso_s
         self._trava_ttl_s = trava_ttl_s
+        self._guarda = guarda
 
     async def __call__(self, conversa_id: UUID, mensagem_id: UUID) -> bool:
         if not await self._trava.adquirir(conversa_id, self._trava_ttl_s):
@@ -102,6 +105,10 @@ class Vigia:
         entrada_em = await self._leitura.momento_da_entrada(conversa_id, mensagem_id)
         if conversa is None or entrada_em is None:
             return
+        if self._guarda is not None and not await self._guarda.ia_atende(
+            conversa.loja_id, conversa.canal, conversa.contato
+        ):
+            return  # loja nao liberada (fora do simulador): nenhum envio automatico
         if await self._leitura.houve_saida_apos(conversa_id, entrada_em):
             return
         agora = self._agora()
