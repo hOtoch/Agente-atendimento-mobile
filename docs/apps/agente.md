@@ -50,6 +50,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim` e `escolha_sem_opcoes`) |
 | `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
 | `turno/aprovacao.py` | Gancho de saída `aprovacao`: acrescenta o elogio da escolha (`domain/elogio.py`) quando um item foi confirmado no turno e o texto não aprova a escolha; ver "Elogio da escolha" |
+| `turno/troca_presumida.py` | Gancho de saída `troca_presumida`: tira da resposta a afirmação de troca que o cliente não trouxe; ver "Troca presumida" |
 | `descartes.py` | Porta `ContadorDescartes` e `DescartesEmMemoria` (a versão Redis vive em `app/infra/fila.py`) |
 | `transcricao.py` | Porta `RepositorioTranscricao`, `CursorEntrada`, (de)serialização de `MensagemLLM` e a versão em memória |
 | `repositorio.py` | Porta `RepositorioAtendimento` (estado versionado) e a versão em memória |
@@ -300,7 +301,7 @@ O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, c
 
 **Visão leiga:** o método de vendas manda aprovar a escolha do cliente com um elogio verdadeiro ("ótima escolha: a bateria em 94% está ótima"). O prompt já pede isso, mas o modelo às vezes só descreve o aparelho. Então o código confere: se neste turno um aparelho foi confirmado e o texto não elogia, ele põe o elogio no começo, sempre ligado a algo que o aparelho realmente tem. Mensagem pronta de ferramenta (a ficha, o fechamento) nunca é tocada.
 
-Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `perguntas.depois`, `aprovacao`, `apresentacao`, `validacao_saida`. A `aprovacao` vem antes da `apresentacao` porque esta, na primeira resposta, entra na frente do texto ("Aqui é <Nome>, ...").
+Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `perguntas.depois`, `aprovacao`, `troca_presumida`, `apresentacao`, `validacao_saida`. A `aprovacao` e a `troca_presumida` vêm antes da `apresentacao` porque esta, na primeira resposta, entra na frente do texto ("Aqui é <Nome>, ..."); assim a limpeza da troca nunca mexe na apresentação.
 
 ```mermaid
 flowchart TD
@@ -320,6 +321,20 @@ flowchart TD
 | `domain/elogio.py::elogio_do_item` | Atributo, em ordem: seminovo com bateria ≥ 90% (`BATERIA_BOA`), capacidade ≥ 256GB (`CAPACIDADE_GRANDE_GB`), novo, cor. Formal/neutro: "Ótima escolha: <atributo>." Cliente `INFORMAL` ou `GIRIA` (`estado.registro_cliente`): versão leve "Boa escolha! <Atributo>." Sem atributo: "Ótima escolha!" |
 
 Detalhes da regra de domínio em [dominio.md](dominio.md#16-elogio-da-escolha-elogiopy).
+
+### Troca presumida (gancho `troca_presumida`)
+
+**Visão leiga:** o foco da loja é a troca, mas o cliente não sabe disso. Caso real (2026-12-02): o cliente mandou só "ola" e a IA respondeu "Sou da equipe da Loja Demo Celulares e vou ajudar você com a troca". Quem decide se existe um aparelho para dar é o cliente, e a pergunta vem depois que ele escolhe o aparelho. Então, enquanto a troca não entrou na conversa, o código tira da resposta qualquer frase que **afirme** troca. Perguntas ficam.
+
+Duas camadas protegem isso: o prompt (`templates/sistema_base.md`, parágrafo "Papel") diz que o foco na troca é da loja, que a abertura não fala de troca e que só se pergunta por aparelho para dar depois da escolha (ou se o cliente falar de troca); o gancho é a garantia de código para quando o modelo desobedece.
+
+| Peça | Papel |
+|---|---|
+| `turno/troca_presumida.py::_troca_em_aberto` | A troca ainda não entrou na conversa: `ficha.tem_troca is None`, `troca_perguntada` falso, `Assunto.TROCA` fora de `assuntos_perguntados` e nenhuma fala do turno (`ctx.textos`) cita troca (`fala_cita`). Qualquer sinal em contrário e o gancho não mexe |
+| `turno/troca_presumida.py::_sem_troca` | Por frase: com "?" ou sem a raiz `troc\w*`, fica; se a oração final começa com "e (eu) vou/posso/irei/quero/vamos/estou aqui para..." e é ela que tem "troca", sai só a oração; senão a frase inteira sai |
+| `turno/troca_presumida.py::tirar_troca_presumida` | Aplica `_sem_troca` frase a frase; se não sobrar nada, devolve o texto original (nunca resposta vazia) |
+
+Exemplo: "Sou da equipe da Loja X e vou ajudar você com a troca." vira "Sou da equipe da Loja X." Roda depois da `aprovacao` e antes da `apresentacao` (ordem na seção "Elogio da escolha").
 
 ### Relógio e recusa de negócio
 
@@ -682,6 +697,7 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `.../test_processar_telemetria.py` | `llm_uso`, latências e tempo de resposta |
 | `.../test_processar_audio.py`, `test_processar_conversa_audio.py` | STT, falha de transcrição, resposta em áudio |
 | `backend/tests/unit/agente/turno/test_aprovacao.py`, `tests/unit/domain/test_elogio.py` | Gancho `aprovacao` (item confirmado, mensagem pronta intocada, versão leve para informal) e as regras do elogio |
+| `backend/tests/unit/agente/turno/test_troca_presumida.py`, `test_ganchos.py` | Gancho `troca_presumida` (regressão com o texto real do caso de 2026-12-02, oração x frase, perguntas preservadas, troca já na conversa, texto que ficaria vazio) e a ordem dos ganchos |
 | `backend/tests/unit/evals/test_recusas.py`, `test_relogio_do_eval.py` | `RecusaDeNegocio` como aviso em `ferramentas_sem_erro` (erro de verdade ainda reprova) e o relógio fixo do eval (`ctx.agora`) |
 | `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
@@ -724,6 +740,7 @@ Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run
 24. **Elogio escolhido por regra, não pelo gosto do cliente.** `elogio_do_item` escolhe o atributo por ordem fixa (bateria, capacidade, novo, cor), mesmo que o cliente tenha pedido o aparelho por outro motivo. A deteção de "já aprovou" (`aprova_a_escolha`) é regex: uma aprovação com outras palavras ("perfeito", "ótima opção") ainda recebe o elogio, e o texto pode ficar com dois elogios.
 25. **`aprovacao` depende do formato dos resultados.** `_item_confirmado` lê `saida.item` de `confirmar_item` e `saida.opcoes[0]` de `consultar_estoque` com `confirmado: true`; se esses campos mudarem, o gancho para de elogiar sem erro. A capacidade é lida por regex (`_GB`: "256GB", "1TB" vira 1024).
 26. **Relógio do eval só vale com `hoje` fixo.** `montar_ambiente` só injeta o `RelogioParedeFalso` quando recebe `hoje`; sem ele o agente usa o relógio real. `RecusaDeNegocio` marca só as quatro travas listadas em "Relógio e recusa de negócio": uma trava nova que continue `ErroFerramenta` reprova o `ferramentas_sem_erro` do roteiro.
+27. **`troca_presumida` é regex e só olha a raiz "troc".** Uma frase afirmativa que mencione "troca" e não seja pergunta sai inteira (se a oração final não resolver), mesmo quando é informação legítima (por exemplo, uma resposta sobre a política de troca de um cliente que ainda não citou troca, mas cuja fala não casou com `fala_cita`). O gancho confia em `fala_cita(Assunto.TROCA)`: palavras que o cliente use para troca e que a regex de `domain/evidencia.py` não cubra deixam o gancho ativo. Frase com "?" nunca é tocada, então pergunta sobre troca antes da hora ainda passa (quem trata é o prompt). Mensagens prontas de ferramenta que falem de troca também passam pelo gancho: só chegam com a troca já na ficha, mas vale lembrar se uma nova mensagem pronta citar troca antes disso.
 
 ## Specs relacionadas
 
