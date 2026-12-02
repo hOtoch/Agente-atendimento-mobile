@@ -347,6 +347,21 @@ async def test_sse_404_para_loja_inexistente(amb: Ambiente) -> None:
     assert (await amb.client.get(f"/lojas/{uuid4()}/eventos")).status_code == 404
 
 
+async def test_sse_nao_segura_conexao_do_banco_enquanto_o_stream_esta_aberto(
+    amb: Ambiente,
+) -> None:
+    """O painel aberto segurava uma conexao do pool ate o stream acabar (incidente 2026-12-02)."""
+    loja = await amb.loja()
+    pool = amb.factory.kw["bind"].pool
+    emprestadas: list[int] = []
+
+    async def medir() -> None:
+        emprestadas.append(pool.checkedout())
+
+    await amb.ler_sse(f"/lojas/{loja}/eventos", medir, topico_painel(UUID(loja)))
+    assert emprestadas == [0]
+
+
 async def test_sse_nao_entrega_eventos_de_outra_loja(amb: Ambiente) -> None:
     a, b = await amb.loja(), await amb.loja()
     lead_b, _ = await amb.lead(b)
