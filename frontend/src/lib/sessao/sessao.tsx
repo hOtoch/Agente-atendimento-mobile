@@ -26,6 +26,7 @@ export type Sessao = {
   lojaNome: string
   email: string
   senhaProvisoria: boolean
+  situacaoAgente: Identidade["situacao_agente"]
   /** Atualiza a identidade em memória (login, troca de senha). */
   definirIdentidade: (identidade: Identidade) => void
   /** Encerra a sessão no servidor e volta ao login. */
@@ -148,6 +149,7 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
             lojaNome: identidade.loja_nome,
             email: identidade.email,
             senhaProvisoria: identidade.senha_provisoria,
+            situacaoAgente: identidade.situacao_agente,
             definirIdentidade,
             sair,
           }
@@ -181,5 +183,13 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
 }
 
 function semIdentidade(definirIdentidade: Sessao["definirIdentidade"], sair: Sessao["sair"]): Sessao {
-  return { lojaId: "", lojaNome: "", email: "", senhaProvisoria: false, definirIdentidade, sair }
+  return {
+    lojaId: "",
+    lojaNome: "",
+    email: "",
+    senhaProvisoria: false,
+    situacaoAgente: "liberado",
+    definirIdentidade,
+    sair,
+  }
 }

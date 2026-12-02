@@ -13,6 +13,7 @@ from app.application.auth.memoria import (
     MemoriaUsuarios,
     SenhaSemHash,
 )
+from app.domain.onboarding import SituacaoAgente
 from app.infra.dependencias import (
     get_hasher_senha,
     get_limite_tentativas,
@@ -245,3 +246,14 @@ async def test_x_forwarded_for_usado_com_proxy_confiavel(ambiente: Ambiente) -> 
         headers={"X-Forwarded-For": "198.51.100.1"},
     )
     assert r.status_code == 429
+
+
+async def test_login_e_eu_trazem_a_situacao_do_agente(ambiente: Ambiente) -> None:
+    c, usuarios, _ = ambiente
+    loja = next(iter(usuarios.lojas))
+    corpo = (await _login(c)).json()
+    assert corpo["situacao_agente"] == "liberado"  # padrao do fake: lojas existentes
+    usuarios.definir_situacao(loja, SituacaoAgente.AGUARDANDO_ONBOARDING)
+    assert (await c.get("/auth/eu")).json()["situacao_agente"] == "aguardando_onboarding"
+    usuarios.definir_situacao(loja, SituacaoAgente.SUSPENSO)
+    assert (await c.get("/auth/eu")).json()["situacao_agente"] == "suspenso"

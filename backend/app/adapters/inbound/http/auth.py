@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.auth.casos_de_uso import Entrar, QuemSouEu, Sair, TrocarSenha
 from app.application.auth.modelos import Identidade, SessaoAtual
 from app.application.auth.portas import HasherSenha, LimiteTentativas, RepositorioUsuarios, Sessoes
+from app.domain.onboarding import SituacaoAgente
 from app.infra.dependencias import (
     COOKIE_SESSAO,
     get_hasher_senha,
@@ -41,11 +42,16 @@ class IdentidadeSchema(BaseModel):
     loja_nome: str
     email: str
     senha_provisoria: bool
+    situacao_agente: SituacaoAgente
 
 
 def _out(i: Identidade) -> IdentidadeSchema:
     return IdentidadeSchema(
-        loja_id=i.loja_id, loja_nome=i.loja_nome, email=i.email, senha_provisoria=i.senha_provisoria
+        loja_id=i.loja_id,
+        loja_nome=i.loja_nome,
+        email=i.email,
+        senha_provisoria=i.senha_provisoria,
+        situacao_agente=i.situacao_agente,
     )
 
 

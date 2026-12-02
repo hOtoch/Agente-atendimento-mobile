@@ -534,6 +534,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obter Estado */
+        get: operations["obter_estado_lojas__loja_id__onboarding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/onboarding/adiadas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Define o conjunto inteiro de abas deixadas para a reuniao */
+        put: operations["salvar_adiadas_lojas__loja_id__onboarding_adiadas_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/onboarding/checklist": {
         parameters: {
             query?: never;
@@ -545,6 +579,57 @@ export interface paths {
         get: operations["checklist_lojas__loja_id__onboarding_checklist_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/onboarding/enviar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Envia o onboarding para a liberacao do agente */
+        post: operations["enviar_lojas__loja_id__onboarding_enviar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/onboarding/negocio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Salva as respostas de 'Sobre o seu negocio' (parcial vale) */
+        put: operations["salvar_negocio_lojas__loja_id__onboarding_negocio_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/simulador/sessoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Abre uma sessao do simulador (mesmo formato da sessao do webchat) */
+        post: operations["criar_sessao_lojas__loja_id__simulador_sessoes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -726,6 +811,12 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * Aba
+         * @description A ordem das abas e a ordem de exibicao.
+         * @enum {string}
+         */
+        Aba: "negocio" | "loja" | "vendedores" | "preco" | "pagamento" | "taxas" | "troca" | "estoque" | "whatsapp" | "revisao";
+        /**
          * AcordoFechadoSchema
          * @description Acordo que a IA fechou com o cliente antes de chamar o vendedor.
          */
@@ -765,6 +856,11 @@ export interface components {
             /** Valor Total */
             valor_total?: string | null;
         };
+        /** AdiadasIn */
+        AdiadasIn: {
+            /** Abas */
+            abas: components["schemas"]["Aba"][];
+        };
         /** AssumirIn */
         AssumirIn: {
             /**
@@ -794,6 +890,11 @@ export interface components {
             /** Arquivo */
             arquivo: string;
         };
+        /**
+         * CanalAtendimento
+         * @enum {string}
+         */
+        CanalAtendimento: "whatsapp" | "instagram" | "site" | "loja_fisica";
         /** CardLeadSchema */
         CardLeadSchema: {
             /** Aparelho Desejado */
@@ -883,6 +984,11 @@ export interface components {
             /** Nome */
             nome: string;
         };
+        /**
+         * Condicao
+         * @enum {string}
+         */
+        Condicao: "novos" | "seminovos" | "ambos";
         /** ConexaoErpEntrada */
         ConexaoErpEntrada: {
             /**
@@ -1051,6 +1157,11 @@ export interface components {
             enviada: boolean;
             mensagem: components["schemas"]["MensagemSchema"];
         };
+        /**
+         * Erp
+         * @enum {string}
+         */
+        Erp: "mercado_phone" | "outro" | "nenhum";
         /** ErroCampoSchema */
         ErroCampoSchema: {
             /** Caminho */
@@ -1095,11 +1206,42 @@ export interface components {
             /** Erros */
             erros: components["schemas"]["ErroCampoSchema"][];
         };
+        /** EstadoAbaSchema */
+        EstadoAbaSchema: {
+            aba: components["schemas"]["Aba"];
+            /** Adiada */
+            adiada: boolean;
+            /** Adiavel */
+            adiavel: boolean;
+            /** Completa */
+            completa: boolean;
+            /** Pendencias */
+            pendencias: string[];
+        };
         /**
          * EstadoConexao
          * @enum {string}
          */
         EstadoConexao: "conectado" | "conectando" | "desconectado" | "inexistente";
+        /** EstadoOnboardingSchema */
+        EstadoOnboardingSchema: {
+            /** Abas */
+            abas: components["schemas"]["EstadoAbaSchema"][];
+            /** Concluidas */
+            concluidas: number;
+            /** Enviado Em */
+            enviado_em: string | null;
+            negocio: components["schemas"]["RespostasNegocioSchema"];
+            /** Negocio Editavel */
+            negocio_editavel: boolean;
+            /** Pendencias Envio */
+            pendencias_envio: string[];
+            /** Pode Enviar */
+            pode_enviar: boolean;
+            situacao: components["schemas"]["SituacaoAgente"];
+            /** Total */
+            total: number;
+        };
         /** EstoqueSchema */
         "EstoqueSchema-Input": {
             /** Estoque */
@@ -1266,6 +1408,21 @@ export interface components {
             /** Tipo */
             tipo: string;
         };
+        /**
+         * FaixaAtendimentos
+         * @enum {string}
+         */
+        FaixaAtendimentos: "ate_100" | "de_100_a_500" | "de_500_a_2000" | "mais_de_2000";
+        /**
+         * FaixaTicket
+         * @enum {string}
+         */
+        FaixaTicket: "ate_1500" | "de_1500_a_3000" | "de_3000_a_6000" | "mais_de_6000";
+        /**
+         * FaixaVendedores
+         * @enum {string}
+         */
+        FaixaVendedores: "um" | "de_2_a_5" | "de_6_a_10" | "mais_de_10";
         /** FerramentaRastroSchema */
         FerramentaRastroSchema: {
             /** Entrada */
@@ -1419,6 +1576,7 @@ export interface components {
             loja_nome: string;
             /** Senha Provisoria */
             senha_provisoria: boolean;
+            situacao_agente: components["schemas"]["SituacaoAgente"];
         };
         /** IndicacaoLeadSchema */
         IndicacaoLeadSchema: {
@@ -1664,6 +1822,11 @@ export interface components {
             /** Mapeamento Sku */
             mapeamento_sku: components["schemas"]["LinhaMapeamentoSchema"][];
         };
+        /**
+         * Marca
+         * @enum {string}
+         */
+        Marca: "apple" | "samsung" | "motorola" | "xiaomi" | "outras";
         /** MensagemIn */
         MensagemIn: {
             /** Id Cliente */
@@ -1780,6 +1943,11 @@ export interface components {
             /** Depois */
             depois?: unknown;
         };
+        /**
+         * Objetivo
+         * @enum {string}
+         */
+        Objetivo: "responder_rapido" | "fora_do_horario" | "qualificar" | "vender_troca";
         /** PagamentoIn */
         PagamentoIn: {
             /**
@@ -2023,6 +2191,29 @@ export interface components {
             };
         };
         /**
+         * RespostasNegocioSchema
+         * @description Respostas de "Sobre o seu negocio". Tudo opcional: salvar parcial e permitido.
+         */
+        RespostasNegocioSchema: {
+            /** Aceita Troca */
+            aceita_troca?: boolean | null;
+            atendimentos_mes?: components["schemas"]["FaixaAtendimentos"] | null;
+            /** Canais */
+            canais?: components["schemas"]["CanalAtendimento"][];
+            condicao?: components["schemas"]["Condicao"] | null;
+            /** Desafio */
+            desafio?: string | null;
+            erp?: components["schemas"]["Erp"] | null;
+            /** Erp Outro */
+            erp_outro?: string | null;
+            /** Marcas */
+            marcas?: components["schemas"]["Marca"][];
+            /** Objetivos */
+            objetivos?: components["schemas"]["Objetivo"][];
+            ticket_medio?: components["schemas"]["FaixaTicket"] | null;
+            vendedores?: components["schemas"]["FaixaVendedores"] | null;
+        };
+        /**
          * ResumoHandoffSchema
          * @description Resumo para o vendedor: campos estruturados (deterministicos) + observacoes do LLM.
          */
@@ -2146,6 +2337,17 @@ export interface components {
             /** Sessao */
             sessao: string;
         };
+        /** SessaoSimuladorSchema */
+        SessaoSimuladorSchema: {
+            /** Sessao */
+            sessao: string;
+        };
+        /**
+         * SituacaoAgente
+         * @description Valores batem com o CHECK de `lojas.situacao_agente`.
+         * @enum {string}
+         */
+        SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             status: components["schemas"]["EstadoConexao"];
@@ -3870,6 +4072,97 @@ export interface operations {
             };
         };
     };
+    obter_estado_lojas__loja_id__onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoOnboardingSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    salvar_adiadas_lojas__loja_id__onboarding_adiadas_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdiadasIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoOnboardingSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onboarding ja enviado, ou incompleto no envio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     checklist_lojas__loja_id__onboarding_checklist_get: {
         parameters: {
             query?: never;
@@ -3890,6 +4183,137 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChecklistSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_lojas__loja_id__onboarding_enviar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoOnboardingSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onboarding ja enviado, ou incompleto no envio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    salvar_negocio_lojas__loja_id__onboarding_negocio_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespostasNegocioSchema"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoOnboardingSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onboarding ja enviado, ou incompleto no envio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    criar_sessao_lojas__loja_id__simulador_sessoes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessaoSimuladorSchema"];
                 };
             };
             /** @description Validation Error */

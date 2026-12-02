@@ -40,6 +40,7 @@ from app.adapters.outbound.db.followup import (
     RepositorioConfigFollowupSql,
     RepositorioFollowupSql,
 )
+from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
@@ -51,6 +52,7 @@ from app.adapters.outbound.mercadophone.conferencia import ConferenciaItemMercad
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
+from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.agendamento import TravaConversa
 from app.application.agente.descartes import ContadorDescartes
 from app.application.agente.ferramentas import CatalogoFerramentas
@@ -78,6 +80,8 @@ from app.application.handoff import AoSolicitarHandoff, CasosHandoff, GanchosHan
 from app.application.llm import LLMPort
 from app.application.midia import ArmazenamentoMidia
 from app.application.notificar_vendedor import NotificarVendedorNoHandoff, ServicosDaDistribuicao
+from app.application.onboarding import CasosOnboarding, GuardaLiberacao
+from app.application.onboarding.conexao import ConexaoWhatsappGateway
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.publicador import PublicadorPainel, PublicadorPainelNulo
 from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp, PedidoPort, RegistroErp
@@ -92,6 +96,7 @@ from app.infra.llm import criar_llm
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
 from app.infra.relogio import RelogioParedeSistema, RelogioSistema
 from app.infra.settings import Settings, get_settings
+from app.infra.simulador import PREFIXO_SIMULADOR
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +113,23 @@ def hoje_brasil() -> date:
 def criar_agendador(redis: ArqRedis, settings: Settings | None = None) -> AgendadorArq:
     settings = settings or get_settings()
     return AgendadorArq(redis, janela_s=settings.fila_janela_s, prefixo=PREFIXO_FILA)
+
+
+def montar_guarda(
+    session: AsyncSession, redis: Redis, prefixo: str = PREFIXO_SIMULADOR
+) -> GuardaLiberacao:
+    """Trava da IA: so responde com a loja liberada (ou no simulador autenticado do painel)."""
+    return GuardaLiberacao(SituacaoLojasSql(session), SessoesSimuladorRedis(redis, prefixo=prefixo))
+
+
+def montar_casos_onboarding(session: AsyncSession, gateway: WhatsAppGateway) -> CasosOnboarding:
+    return CasosOnboarding(
+        RepositorioOnboardingSql(session),
+        SituacaoLojasSql(session),
+        montar_casos_config(session),
+        ConexaoWhatsappGateway(gateway),
+        RelogioParedeSistema(),
+    )
 
 
 def criar_ganchos_entrada(
@@ -417,6 +439,7 @@ def montar_processar_conversa(
     max_descartes: int = 2,
     ganchos: GanchosTurno | None = None,
     fotos: RepositorioFotos | None = None,
+    guarda: GuardaLiberacao | None = None,
 ) -> ProcessarConversa:
     """Caso de uso real sobre uma sessao: estoque = banco -> planilha -> resiliente -> ao vivo."""
     casos = montar_casos_config(session)
@@ -449,6 +472,7 @@ def montar_processar_conversa(
         relogio_parede=RelogioParedeSistema(),
         ganchos=ganchos,
         fotos=fotos,
+        guarda=guarda,
     )
 
 
@@ -461,6 +485,7 @@ def criar_processador(
     barramento: BarramentoMensagens | None = None,
     aviso_handoff: AoSolicitarHandoff | None = None,
     stt: STTPort | None = None,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
 ) -> Callable[[UUID], Awaitable[None]]:
     """`processar(conversa_id)` do worker: uma sessao nova por job, LLM/canal compartilhados."""
     settings = settings or get_settings()
@@ -491,6 +516,7 @@ def criar_processador(
                     max_descartes=settings.fila_max_descartes,
                     ganchos=ganchos,
                     fotos=fotos,
+                    guarda=montar_guarda(session, redis, prefixo_simulador),
                 )(conversa_id)
             except BaseException:
                 await session.rollback()
@@ -511,6 +537,7 @@ def montar_enviar_followups(
     painel: PublicadorPainel | None = None,
     trava: TravaConversa | None = None,
     agora: Callable[[], datetime] = agora_utc,
+    guarda: GuardaLiberacao | None = None,
 ) -> EnviarFollowups:
     """Rodada de follow-up automatico sobre uma sessao (SQL + LLM so para redigir o texto)."""
     followups = RepositorioFollowupSql(session)
@@ -531,6 +558,7 @@ def montar_enviar_followups(
         agora=agora,
         painel=painel,
         trava=trava,
+        guarda=guarda,
     )
 
 
@@ -542,6 +570,7 @@ def criar_followups(
     llm: LLMPort | None = None,
     barramento: BarramentoMensagens | None = None,
     agora: Callable[[], datetime] = agora_utc,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
 ) -> Callable[[], Awaitable[int]]:
     """`followups()` do cron do worker: uma sessao nova por rodada; devolve quantos enviou."""
     settings = settings or get_settings()
@@ -560,6 +589,7 @@ def criar_followups(
                     painel=painel,
                     trava=TravaRedis(redis),
                     agora=agora,
+                    guarda=montar_guarda(session, redis, prefixo_simulador),
                 )()
             except BaseException:
                 await session.rollback()

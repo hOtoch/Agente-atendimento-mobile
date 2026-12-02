@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import lru_cache
+from typing import cast
 from uuid import UUID
 
 import httpx
@@ -24,6 +26,7 @@ from app.adapters.outbound.db.config import RepositorioConfigLojaSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
+from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.canal import (
     BarramentoMensagens,
     Canal,
@@ -35,10 +38,18 @@ from app.application.canal import (
 from app.application.comandos_cliente import ExecutarComandoCliente
 from app.application.entrada import PreprocessadorEntrada
 from app.application.entrada.comandos import criar_preprocessador
+from app.application.onboarding import GuardaLiberacao
 from app.domain.comandos import ComandoCliente
 from app.infra.settings import Settings
+from app.infra.simulador import PREFIXO_SIMULADOR
+from app.infra.situacao_lojas import SituacaoLojasPorFabrica
 
 log = logging.getLogger(__name__)
+
+
+@lru_cache
+def _redis_da_guarda(url: str) -> Redis:
+    return cast(Redis, Redis.from_url(url))
 
 
 @asynccontextmanager
@@ -89,8 +100,16 @@ def criar(
     *,
     barramento: BarramentoMensagens | None = None,
     canal_whatsapp: CanalPort | None = None,
+    redis: Redis | None = None,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
 ) -> PreprocessadorEntrada:
-    """`barramento` e `canal_whatsapp` so existem para os testes injetarem fakes."""
+    """`barramento`, `canal_whatsapp` e `redis` so existem para os testes injetarem fakes."""
+    guarda = GuardaLiberacao(
+        SituacaoLojasPorFabrica(factory),
+        SessoesSimuladorRedis(
+            redis or _redis_da_guarda(settings.redis_url), prefixo=prefixo_simulador
+        ),
+    )
 
     async def ativos(loja_id: UUID) -> bool:
         async with factory() as session:
@@ -125,4 +144,6 @@ def criar(
                 )
             )
 
-    return criar_preprocessador(ativos=ativos, executar=executar, responder=responder)
+    return criar_preprocessador(
+        ativos=ativos, executar=executar, responder=responder, guarda=guarda
+    )

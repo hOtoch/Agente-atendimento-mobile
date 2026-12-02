@@ -1,6 +1,23 @@
 {
   "components": {
     "schemas": {
+      "Aba": {
+        "description": "A ordem das abas e a ordem de exibicao.",
+        "enum": [
+          "negocio",
+          "loja",
+          "vendedores",
+          "preco",
+          "pagamento",
+          "taxas",
+          "troca",
+          "estoque",
+          "whatsapp",
+          "revisao"
+        ],
+        "title": "Aba",
+        "type": "string"
+      },
       "AcordoFechadoSchema": {
         "description": "Acordo que a IA fechou com o cliente antes de chamar o vendedor.",
         "properties": {
@@ -104,6 +121,22 @@
         "title": "AcordoFechadoSchema",
         "type": "object"
       },
+      "AdiadasIn": {
+        "properties": {
+          "abas": {
+            "items": {
+              "$ref": "#/components/schemas/Aba"
+            },
+            "title": "Abas",
+            "type": "array"
+          }
+        },
+        "required": [
+          "abas"
+        ],
+        "title": "AdiadasIn",
+        "type": "object"
+      },
       "AssumirIn": {
         "properties": {
           "vendedor_id": {
@@ -186,6 +219,16 @@
         ],
         "title": "Body_importar_lojas__loja_id__importar__tipo__post",
         "type": "object"
+      },
+      "CanalAtendimento": {
+        "enum": [
+          "whatsapp",
+          "instagram",
+          "site",
+          "loja_fisica"
+        ],
+        "title": "CanalAtendimento",
+        "type": "string"
       },
       "CardLeadSchema": {
         "properties": {
@@ -448,6 +491,15 @@
         ],
         "title": "ColunaKanbanSchema",
         "type": "object"
+      },
+      "Condicao": {
+        "enum": [
+          "novos",
+          "seminovos",
+          "ambos"
+        ],
+        "title": "Condicao",
+        "type": "string"
       },
       "ConexaoErpEntrada": {
         "additionalProperties": false,
@@ -934,6 +986,15 @@
         "title": "EnvioMensagemSchema",
         "type": "object"
       },
+      "Erp": {
+        "enum": [
+          "mercado_phone",
+          "outro",
+          "nenhum"
+        ],
+        "title": "Erp",
+        "type": "string"
+      },
       "ErroCampoSchema": {
         "properties": {
           "caminho": {
@@ -1046,6 +1107,41 @@
         "title": "ErrosSchema",
         "type": "object"
       },
+      "EstadoAbaSchema": {
+        "properties": {
+          "aba": {
+            "$ref": "#/components/schemas/Aba"
+          },
+          "adiada": {
+            "title": "Adiada",
+            "type": "boolean"
+          },
+          "adiavel": {
+            "title": "Adiavel",
+            "type": "boolean"
+          },
+          "completa": {
+            "title": "Completa",
+            "type": "boolean"
+          },
+          "pendencias": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pendencias",
+            "type": "array"
+          }
+        },
+        "required": [
+          "aba",
+          "completa",
+          "adiada",
+          "adiavel",
+          "pendencias"
+        ],
+        "title": "EstadoAbaSchema",
+        "type": "object"
+      },
       "EstadoConexao": {
         "enum": [
           "conectado",
@@ -1055,6 +1151,71 @@
         ],
         "title": "EstadoConexao",
         "type": "string"
+      },
+      "EstadoOnboardingSchema": {
+        "properties": {
+          "abas": {
+            "items": {
+              "$ref": "#/components/schemas/EstadoAbaSchema"
+            },
+            "title": "Abas",
+            "type": "array"
+          },
+          "concluidas": {
+            "title": "Concluidas",
+            "type": "integer"
+          },
+          "enviado_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado Em"
+          },
+          "negocio": {
+            "$ref": "#/components/schemas/RespostasNegocioSchema"
+          },
+          "negocio_editavel": {
+            "title": "Negocio Editavel",
+            "type": "boolean"
+          },
+          "pendencias_envio": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pendencias Envio",
+            "type": "array"
+          },
+          "pode_enviar": {
+            "title": "Pode Enviar",
+            "type": "boolean"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoAgente"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "situacao",
+          "enviado_em",
+          "abas",
+          "concluidas",
+          "total",
+          "pode_enviar",
+          "pendencias_envio",
+          "negocio",
+          "negocio_editavel"
+        ],
+        "title": "EstadoOnboardingSchema",
+        "type": "object"
       },
       "EstoqueSchema-Input": {
         "properties": {
@@ -1405,6 +1566,36 @@
         "title": "EventoRastroSchema",
         "type": "object"
       },
+      "FaixaAtendimentos": {
+        "enum": [
+          "ate_100",
+          "de_100_a_500",
+          "de_500_a_2000",
+          "mais_de_2000"
+        ],
+        "title": "FaixaAtendimentos",
+        "type": "string"
+      },
+      "FaixaTicket": {
+        "enum": [
+          "ate_1500",
+          "de_1500_a_3000",
+          "de_3000_a_6000",
+          "mais_de_6000"
+        ],
+        "title": "FaixaTicket",
+        "type": "string"
+      },
+      "FaixaVendedores": {
+        "enum": [
+          "um",
+          "de_2_a_5",
+          "de_6_a_10",
+          "mais_de_10"
+        ],
+        "title": "FaixaVendedores",
+        "type": "string"
+      },
       "FerramentaRastroSchema": {
         "properties": {
           "entrada": {
@@ -1742,13 +1933,17 @@
           "senha_provisoria": {
             "title": "Senha Provisoria",
             "type": "boolean"
+          },
+          "situacao_agente": {
+            "$ref": "#/components/schemas/SituacaoAgente"
           }
         },
         "required": [
           "loja_id",
           "loja_nome",
           "email",
-          "senha_provisoria"
+          "senha_provisoria",
+          "situacao_agente"
         ],
         "title": "IdentidadeSchema",
         "type": "object"
@@ -2419,6 +2614,17 @@
         "title": "MapeamentoSchema",
         "type": "object"
       },
+      "Marca": {
+        "enum": [
+          "apple",
+          "samsung",
+          "motorola",
+          "xiaomi",
+          "outras"
+        ],
+        "title": "Marca",
+        "type": "string"
+      },
       "MensagemIn": {
         "properties": {
           "id_cliente": {
@@ -2735,6 +2941,16 @@
         ],
         "title": "MudancaEstadoSchema",
         "type": "object"
+      },
+      "Objetivo": {
+        "enum": [
+          "responder_rapido",
+          "fora_do_horario",
+          "qualificar",
+          "vender_troca"
+        ],
+        "title": "Objetivo",
+        "type": "string"
       },
       "PagamentoIn": {
         "properties": {
@@ -3313,6 +3529,117 @@
         "title": "RelatorioSchema",
         "type": "object"
       },
+      "RespostasNegocioSchema": {
+        "description": "Respostas de \"Sobre o seu negocio\". Tudo opcional: salvar parcial e permitido.",
+        "properties": {
+          "aceita_troca": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aceita Troca"
+          },
+          "atendimentos_mes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaixaAtendimentos"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canais": {
+            "items": {
+              "$ref": "#/components/schemas/CanalAtendimento"
+            },
+            "title": "Canais",
+            "type": "array"
+          },
+          "condicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Condicao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "desafio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desafio"
+          },
+          "erp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Erp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "erp_outro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp Outro"
+          },
+          "marcas": {
+            "items": {
+              "$ref": "#/components/schemas/Marca"
+            },
+            "title": "Marcas",
+            "type": "array"
+          },
+          "objetivos": {
+            "items": {
+              "$ref": "#/components/schemas/Objetivo"
+            },
+            "title": "Objetivos",
+            "type": "array"
+          },
+          "ticket_medio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaixaTicket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vendedores": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaixaVendedores"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "RespostasNegocioSchema",
+        "type": "object"
+      },
       "ResumoHandoffSchema": {
         "description": "Resumo para o vendedor: campos estruturados (deterministicos) + observacoes do LLM.",
         "properties": {
@@ -3695,6 +4022,30 @@
         ],
         "title": "SessaoSchema",
         "type": "object"
+      },
+      "SessaoSimuladorSchema": {
+        "properties": {
+          "sessao": {
+            "title": "Sessao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessao"
+        ],
+        "title": "SessaoSimuladorSchema",
+        "type": "object"
+      },
+      "SituacaoAgente": {
+        "description": "Valores batem com o CHECK de `lojas.situacao_agente`.",
+        "enum": [
+          "aguardando_onboarding",
+          "aguardando_liberacao",
+          "liberado",
+          "suspenso"
+        ],
+        "title": "SituacaoAgente",
+        "type": "string"
       },
       "StatusWhatsAppSchema": {
         "properties": {
@@ -7150,6 +7501,153 @@
         ]
       }
     },
+    "/lojas/{loja_id}/onboarding": {
+      "get": {
+        "operationId": "obter_estado_lojas__loja_id__onboarding_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoOnboardingSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Obter Estado",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/onboarding/adiadas": {
+      "put": {
+        "operationId": "salvar_adiadas_lojas__loja_id__onboarding_adiadas_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdiadasIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoOnboardingSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "409": {
+            "description": "Onboarding ja enviado, ou incompleto no envio."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Define o conjunto inteiro de abas deixadas para a reuniao",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
     "/lojas/{loja_id}/onboarding/checklist": {
       "get": {
         "operationId": "checklist_lojas__loja_id__onboarding_checklist_get",
@@ -7211,6 +7709,220 @@
         "summary": "Checklist",
         "tags": [
           "config"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/onboarding/enviar": {
+      "post": {
+        "operationId": "enviar_lojas__loja_id__onboarding_enviar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoOnboardingSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "409": {
+            "description": "Onboarding ja enviado, ou incompleto no envio."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Envia o onboarding para a liberacao do agente",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/onboarding/negocio": {
+      "put": {
+        "operationId": "salvar_negocio_lojas__loja_id__onboarding_negocio_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespostasNegocioSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoOnboardingSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "409": {
+            "description": "Onboarding ja enviado, ou incompleto no envio."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Salva as respostas de 'Sobre o seu negocio' (parcial vale)",
+        "tags": [
+          "onboarding"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/simulador/sessoes": {
+      "post": {
+        "operationId": "criar_sessao_lojas__loja_id__simulador_sessoes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessaoSimuladorSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Abre uma sessao do simulador (mesmo formato da sessao do webchat)",
+        "tags": [
+          "simulador"
         ]
       }
     },

@@ -32,6 +32,7 @@ from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNao
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
 from app.application.whatsapp import ErroGateway
+from app.domain.onboarding import OnboardingIncompleto, TransicaoInvalida
 
 
 def _caminho(loc: Sequence[str | int]) -> str:
@@ -103,6 +104,16 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _loja(_: Request, exc: LojaNaoEncontrada) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("loja_id", "Loja não encontrada.")]), status_code=404)
 
+    @app.exception_handler(OnboardingIncompleto)
+    async def _onboarding_incompleto(_: Request, exc: OnboardingIncompleto) -> JSONResponse:
+        erros = [ErroCampo("onboarding", p) for p in exc.pendencias]
+        return JSONResponse(_corpo(erros), status_code=409)
+
+    @app.exception_handler(TransicaoInvalida)
+    async def _transicao_invalida(_: Request, exc: TransicaoInvalida) -> JSONResponse:
+        mensagem = _MENSAGEM_TRANSICAO.get(exc.acao, str(exc))
+        return JSONResponse(_corpo([ErroCampo("onboarding", mensagem)]), status_code=409)
+
     @app.exception_handler(LeadNaoEncontrado)
     async def _lead(_: Request, exc: LeadNaoEncontrado) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("lead_id", "Lead não encontrado.")]), status_code=404)
@@ -160,6 +171,11 @@ def registrar_handlers(app: FastAPI) -> None:
         status = _STATUS_ERP.get(type(exc), 502)
         return JSONResponse(_corpo([ErroCampo("erp", exc.mensagem)]), status_code=status)
 
+
+_MENSAGEM_TRANSICAO = {
+    "enviar": "Onboarding já enviado.",
+    "salvar o negócio": "O onboarding já foi enviado: o negócio fica só para consulta.",
+}
 
 _STATUS_ERP: dict[type[ErroIntegracaoErp], int] = {
     LojaSemConexaoErp: 409,

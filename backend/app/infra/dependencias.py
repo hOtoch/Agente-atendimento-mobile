@@ -31,6 +31,7 @@ from app.adapters.outbound.mercadophone.vendedores import LeitorVendedoresMercad
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
+from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.auth.modelos import LojaNaoAutorizada, SessaoAtual, SessaoInvalida
 from app.application.auth.portas import HasherSenha, LimiteTentativas, RepositorioUsuarios, Sessoes
 from app.application.canal import BarramentoMensagens, ReceberMensagem
@@ -48,6 +49,7 @@ from app.application.importacao.importar import ImportarPlanilha
 from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
 from app.application.midia import ArmazenamentoMidia, ReceberMidia
+from app.application.onboarding import CasosOnboarding, SessoesSimulador
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.pausar_ia import PausarIAProvisorio
 from app.application.whatsapp import (
@@ -62,11 +64,13 @@ from app.infra.composicao import (
     criar_ganchos_entrada,
     criar_gateway_whatsapp,
     montar_casos_config,
+    montar_casos_onboarding,
     montar_casos_painel,
     montar_sincronizar_estoque_erp,
 )
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
 from app.infra.settings import Settings, get_settings
+from app.infra.simulador import PREFIXO_SIMULADOR
 
 
 @lru_cache
@@ -261,6 +265,18 @@ def get_processar_whatsapp(
         painel=painel,
         graca_eco_s=settings.whatsapp_eco_graca_s,
     )
+
+
+def get_casos_onboarding(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    gateway: Annotated[WhatsAppGateway, Depends(get_whatsapp_gateway)],
+) -> CasosOnboarding:
+    return montar_casos_onboarding(session, gateway)
+
+
+def get_sessoes_simulador() -> SessoesSimulador:
+    """Sessoes do simulador no Redis (a API registra; o worker consulta, mesmo prefixo)."""
+    return SessoesSimuladorRedis(_redis(), prefixo=PREFIXO_SIMULADOR)
 
 
 def get_gerador_modelo() -> GeradorModelo:
