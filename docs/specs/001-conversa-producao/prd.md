@@ -46,6 +46,7 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 | "salve mano, qnt ta o 16 pro max, parcela no cartão da mina mulher?" | responde no mesmo tom até o fim; não aceita dado de cartão (nem de terceiro) e diz que o pagamento no cartão é na loja ou por link enviado pelo vendedor |
 | "presente para filha de 15 anos, foto boa, até R$ 2.500" | sugere, sem perguntar o modelo, o aparelho mais próximo de R$ 2.500 e mais duas opções em tópicos (uma até 15% acima, uma abaixo); avisa se o parcelado estourar |
 | "uns 3 mil no máximo, irmão" (presente) | o principal fica perto de R$ 3.000, não num aparelho bem mais barato; a IA passa a chamar o cliente de "irmão" também |
+| "bom dia irmão" e a conversa segue por várias mensagens | a IA usa um vocativo em 1 de cada 3 respostas, nunca em duas seguidas, alternando gírias parecidas (irmão, mano, parceiro, brother, cara), e não começa toda resposta com a mesma palavra ("Fechou") |
 | Qualquer resposta com opções | lista em tópicos, uma opção por linha, e nenhuma mensagem com ponto e vírgula |
 | "quero o cinza" (sem falar de troca, data nem pagamento) | a ficha não ganha troca, data nem pagamento: a IA pergunta "Você vai dar um aparelho usado na troca?" em vez de presumir |
 | Cliente diz que a cor é indiferente | não pergunta a cor de novo; o sistema escolhe a de mais estoque |
@@ -107,3 +108,4 @@ Passar no roteiro inteiro da Power sem falha, com a conversa no nível da melhor
 | 2026-11-30 | Aprovado pelo usuário |
 | 2026-12-01 | Teste manual do dono: recomendação perto do orçamento com 3 opções (até 15% acima, preço mais próximo vence também para presente), opções em tópicos, sem ponto e vírgula e espelho do vocativo do cliente ("irmão") |
 | 2026-12-01 | Teste manual do dono: a ficha só grava troca, data e pagamento que o cliente disse (ou respondeu à pergunta da IA) |
+| 2026-12-02 | Teste manual do dono: o "irmão" saía em toda resposta; vocativo em 1 de cada 3 respostas, alternando gírias parecidas, e aberturas variadas |
