@@ -44,14 +44,28 @@ describe("AvisoSituacao", () => {
     })
   })
 
-  it("aguardando onboarding na própria /onboarding: sem o botão Continuar", async () => {
+  it("aguardando onboarding na própria /onboarding: sem barra, sem botão e sem buscar o progresso", async () => {
     mocks.situacao = "aguardando_onboarding"
     mocks.pathname = "/onboarding"
     render(<AvisoSituacao cliente={cliente as never} />)
 
     expect(screen.getByText("Complete o onboarding da sua loja")).toBeInTheDocument()
-    await screen.findByRole("progressbar")
+    expect(screen.queryByRole("progressbar")).toBeNull()
     expect(screen.queryByRole("link", { name: "Continuar" })).toBeNull()
+    expect(mocks.GET).not.toHaveBeenCalled()
+  })
+
+  it("trocar de rota busca o progresso de novo e atualiza a barra", async () => {
+    mocks.situacao = "aguardando_onboarding"
+    const { rerender } = render(<AvisoSituacao cliente={cliente as never} />)
+    expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow", "3")
+
+    mocks.GET.mockResolvedValue({ data: { concluidas: 5, total: 8 }, response: new Response(null, { status: 200 }) })
+    mocks.pathname = "/estoque"
+    rerender(<AvisoSituacao cliente={cliente as never} />)
+
+    await waitFor(() => expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "5"))
+    expect(mocks.GET).toHaveBeenCalledTimes(2)
   })
 
   it("falha ao buscar o progresso: mantém o aviso sem a barra", async () => {
