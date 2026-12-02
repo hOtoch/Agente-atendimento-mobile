@@ -11,12 +11,14 @@ from app.domain.registro import (
     MIN_MENSAGENS_PERFIL,
     PerfilCliente,
     Registro,
+    VocativoDaResposta,
     aplicar_perfil,
     detectar_registro,
     instrucao_perfil,
     linha_de_registro,
     usa_emoji,
     vocativo,
+    vocativo_da_resposta,
 )
 
 F, N, G = Registro.FORMAL, Registro.NEUTRO, Registro.GIRIA
@@ -284,9 +286,84 @@ def test_vocativo_do_cliente(texto: str, esperado: str | None) -> None:
     assert vocativo(texto) == esperado
 
 
-def test_linha_de_registro_manda_espelhar_o_vocativo() -> None:
-    linha = linha_de_registro(G, tratamento=None, usa_emoji=False, vocativo="irmão")
+def test_linha_de_registro_com_a_vez_manda_chamar_pela_palavra() -> None:
+    linha = linha_de_registro(
+        G, tratamento=None, usa_emoji=False, vocativo=VocativoDaResposta("irmão")
+    )
+    assert "Nesta resposta" in linha
     assert "'irmão'" in linha
+    assert "Fechou, irmão" not in linha
+
+
+def test_linha_de_registro_sem_a_vez_proibe_o_apelido() -> None:
+    linha = linha_de_registro(
+        G, tratamento=None, usa_emoji=False, vocativo=VocativoDaResposta(None)
+    )
+    assert "nenhum apelido" in linha
+    assert "irmão" in linha  # so como exemplo do que nao usar
+    assert "chame-o de" not in linha
+
+
+def test_linha_de_registro_sem_vocativo_do_cliente_nao_fala_de_apelido() -> None:
+    linha = linha_de_registro(G, tratamento=None, usa_emoji=False)
+    assert "apelido" not in linha
+
+
+@pytest.mark.parametrize("registro", [Registro.INFORMAL, Registro.GIRIA])
+def test_linha_de_gíria_e_informal_pedem_para_variar_o_comeco(registro: Registro) -> None:
+    linha = linha_de_registro(registro, tratamento=None, usa_emoji=False)
+    assert "Varie o começo" in linha
+    assert "'Fechou'" in linha and "'Beleza'" in linha
+
+
+@pytest.mark.parametrize("vez", [VocativoDaResposta("mano"), VocativoDaResposta(None)])
+def test_tratamento_tem_prioridade_sobre_o_vocativo(vez: VocativoDaResposta) -> None:
+    linha = linha_de_registro(G, tratamento="o senhor", usa_emoji=False, vocativo=vez)
+    assert "'o senhor'" in linha
+    assert "apelido" not in linha
+    assert "Nesta resposta" not in linha
+
+
+@pytest.mark.parametrize(
+    ("usado", "esperado"),
+    [
+        ("irmão", ["irmão", "mano", "parceiro", "brother", "cara", "irmão"]),
+        ("mano", ["mano", "irmão", "parceiro", "brother", "cara", "mano"]),
+        ("parça", ["parça", "irmão", "mano", "parceiro", "brother", "cara", "parça"]),
+        ("bro", ["bro", "irmão", "mano", "parceiro", "brother", "cara", "bro"]),
+        ("irmã", ["irmã", "mana", "parceira", "irmã"]),
+        ("mana", ["mana", "irmã", "parceira", "mana"]),
+        ("chefe", ["chefe", "patrão", "chefe"]),
+        ("patrão", ["patrão", "chefe", "patrão"]),
+        ("patroa", ["patroa", "chefe", "patroa"]),
+        ("amigo", ["amigo", "meu amigo", "amigo"]),
+        ("amiga", ["amiga", "minha amiga", "amiga"]),
+        ("outro", ["outro", "outro"]),  # fora das familias: so a palavra do cliente
+    ],
+)
+def test_vocativo_da_resposta_alterna_a_familia_comecando_pela_palavra_do_cliente(
+    usado: str, esperado: list[str]
+) -> None:
+    sequencia = [vocativo_da_resposta(usado, i * 3) for i in range(len(esperado))]
+    assert sequencia == esperado
+
+
+def test_vocativo_da_resposta_so_na_vez_de_cada_tres() -> None:
+    resultado = [vocativo_da_resposta("irmão", i) for i in range(10)]
+    assert resultado == [
+        "irmão", None, None, "mano", None, None, "parceiro", None, None, "brother"
+    ]  # fmt: skip
+    assert vocativo_da_resposta("irmão", 12) == "cara"
+    assert vocativo_da_resposta("irmão", 15) == "irmão"
+
+
+@pytest.mark.parametrize("usado", ["irmão", "mano", "parça", "irmã", "chefe", "amiga", "x"])
+def test_vocativo_da_resposta_nunca_em_duas_respostas_seguidas(usado: str) -> None:
+    anterior = None
+    for i in range(60):
+        atual = vocativo_da_resposta(usado, i)
+        assert not (atual and anterior)
+        anterior = atual
 
 
 def test_vocativo_nao_vale_para_cliente_formal() -> None:

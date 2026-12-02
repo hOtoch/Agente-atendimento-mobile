@@ -211,25 +211,80 @@ def vocativo(texto: str) -> str | None:
     return None
 
 
+_FAMILIAS_VOCATIVO: tuple[tuple[str, ...], ...] = (
+    ("irmão", "mano", "parceiro", "brother", "cara"),
+    ("irmã", "mana", "parceira"),
+    ("chefe", "patrão"),
+    ("patroa", "chefe"),
+    ("amigo", "meu amigo"),
+    ("amiga", "minha amiga"),
+)
+_FAMILIA_DA_PALAVRA: dict[str, tuple[str, ...]] = {
+    **{palavra: _FAMILIAS_VOCATIVO[0] for palavra in ("irmão", "mano", "parceiro", "brother")},
+    "parça": _FAMILIAS_VOCATIVO[0],
+    "bro": _FAMILIAS_VOCATIVO[0],
+    **{palavra: _FAMILIAS_VOCATIVO[1] for palavra in ("irmã", "mana", "parceira")},
+    **{palavra: _FAMILIAS_VOCATIVO[2] for palavra in ("chefe", "patrão")},
+    "patroa": _FAMILIAS_VOCATIVO[3],
+    "amigo": _FAMILIAS_VOCATIVO[4],
+    "amiga": _FAMILIAS_VOCATIVO[5],
+}
+"""Gírias parecidas por palavra do cliente ("cara" so existe aqui, na saida: nao e detectada)."""
+RESPOSTAS_POR_VOCATIVO = 3
+"""Um vocativo a cada tres respostas da IA (nunca em duas seguidas)."""
+
+
+def _sequencia_do_vocativo(usado: str) -> tuple[str, ...]:
+    """A palavra do cliente primeiro; o resto da familia na ordem, sem repetir."""
+    familia = _FAMILIA_DA_PALAVRA.get(usado, ())
+    return (usado, *(p for p in familia if p != usado))
+
+
+def vocativo_da_resposta(vocativo: str, indice: int) -> str | None:
+    """Palavra a usar na resposta de numero `indice` (0 = a 1a depois de detectado), ou None.
+
+    So `indice % 3 == 0` leva vocativo; a palavra alterna pela familia do que o cliente usou.
+    """
+    if indice % RESPOSTAS_POR_VOCATIVO != 0:
+        return None
+    sequencia = _sequencia_do_vocativo(vocativo)
+    return sequencia[(indice // RESPOSTAS_POR_VOCATIVO) % len(sequencia)]
+
+
+@dataclass(frozen=True, slots=True)
+class VocativoDaResposta:
+    """O cliente tem vocativo; `palavra` e a da vez (None: nesta resposta nao vai nenhuma)."""
+
+    palavra: str | None
+
+
 # --- linha da mensagem de estado ---------------------------------------------------------------
 
 _BASE_REGISTRO: dict[Registro, str] = {
     Registro.GIRIA: (
         "Cliente escreve em gíria: espelhe o jeito dele, sem palavrão, mensagens curtas, "
         "sem saudação formal. Escreva como ele: 'pra', 'tá', 'fechou', 'beleza', repetindo as "
-        "palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário."
+        "palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. "
+        "Varie o começo da resposta: não comece respostas seguidas com a mesma palavra "
+        "('Fechou', 'Beleza')."
     ),
     Registro.INFORMAL: (
         "Cliente escreve de modo informal: seja leve e próximo, mensagens curtas, "
         "sem formalidade excessiva. Escreva como numa conversa: 'pra', 'tá', 'beleza', "
-        "'show'. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário."
+        "'show'. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. "
+        "Varie o começo da resposta: não comece respostas seguidas com a mesma palavra "
+        "('Fechou', 'Beleza')."
     ),
     Registro.NEUTRO: "Cliente escreve de forma neutra: seja cordial e direto, sem gíria.",
 }
 
 
 def linha_de_registro(
-    registro: Registro, *, tratamento: str | None, usa_emoji: bool, vocativo: str | None = None
+    registro: Registro,
+    *,
+    tratamento: str | None,
+    usa_emoji: bool,
+    vocativo: VocativoDaResposta | None = None,
 ) -> str:
     """Instrucao curta e concreta do turno sobre como falar com este cliente."""
     if registro is Registro.FORMAL:
@@ -248,10 +303,11 @@ def linha_de_registro(
         base = _BASE_REGISTRO[registro]
         if tratamento:
             base += f" Trate o cliente por '{tratamento}' em todas as respostas."
-        elif vocativo:
+        elif vocativo is not None and vocativo.palavra:
+            base += f" Nesta resposta, chame-o de '{vocativo.palavra}' uma vez."
+        elif vocativo is not None:
             base += (
-                f" Ele te chama de '{vocativo}': chame-o assim também (ex.: 'Fechou, {vocativo}!'),"
-                " no máximo uma vez por mensagem."
+                " Nesta resposta, não chame o cliente de nenhum apelido (irmão, mano, parceiro...)."
             )
     libera = usa_emoji and registro is not Registro.FORMAL
     emoji = (

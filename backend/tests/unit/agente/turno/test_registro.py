@@ -192,7 +192,83 @@ async def test_vocativo_do_cliente_fica_no_estado_e_vai_para_a_nota() -> None:
         EstadoAtendimento(),
     )
     assert r1.estado.vocativo_cliente == "irmão"
-    assert any("'irmão'" in n for n in r1.notas)
+    assert any("'irmão'" in n and "Nesta resposta" in n for n in r1.notas)  # 1a resposta: vez
     # a mensagem seguinte sem vocativo nao apaga o que ja foi visto
     r2 = await gancho_registro.processar(_ctx("acho que uns 3 mil no maximo"), r1.estado)
     assert r2.estado.vocativo_cliente == "irmão"
+
+
+def _notas_de_registro(r: object) -> str:
+    return "\n".join(r.notas)  # type: ignore[attr-defined]
+
+
+async def test_vocativo_aparece_em_1_de_cada_3_respostas_e_alterna() -> None:
+    estado = EstadoAtendimento()
+    palavras: list[str | None] = []
+    for i in range(7):
+        texto_cliente = (
+            "bom dia irmao, bora fechar um iphone 15 tmj" if i == 0 else "e o 16 pro, quanto fica"
+        )
+        r = await gancho_registro.processar(_ctx(texto_cliente), estado)
+        estado = r.estado
+        notas = _notas_de_registro(r)
+        assert estado.respostas_com_vocativo == i + 1
+        assert estado.registro_cliente == "giria"
+        assert "Varie o começo" in notas
+        if "chame-o de" in notas:
+            palavras.append(next(p for p in ("irmão", "mano", "parceiro") if f"'{p}'" in notas))
+        else:
+            palavras.append(None)
+            assert "nenhum apelido" in notas
+            assert "chame-o de" not in notas
+    assert palavras == ["irmão", None, None, "mano", None, None, "parceiro"]
+
+
+async def test_trocar_de_vocativo_reinicia_o_contador() -> None:
+    estado = EstadoAtendimento()
+    for texto_cliente in ("salve irmao", "e o 15?", "e o 16?"):
+        estado = (await gancho_registro.processar(_ctx(texto_cliente), estado)).estado
+    assert estado.vocativo_cliente == "irmão"
+    assert estado.respostas_com_vocativo == 3
+    r = await gancho_registro.processar(_ctx("valeu parceiro"), estado)
+    assert r.estado.vocativo_cliente == "parceiro"
+    assert r.estado.respostas_com_vocativo == 1  # voltou a 0 e esta resposta contou
+    assert "'parceiro'" in _notas_de_registro(r) and "Nesta resposta" in _notas_de_registro(r)
+
+
+async def test_repetir_o_mesmo_vocativo_nao_reinicia_o_contador() -> None:
+    estado = EstadoAtendimento()
+    for texto_cliente in ("salve irmao", "e o 15 irmao?"):
+        estado = (await gancho_registro.processar(_ctx(texto_cliente), estado)).estado
+    assert estado.respostas_com_vocativo == 2
+
+
+async def test_turno_sem_texto_nao_conta_a_resposta() -> None:
+    estado = replace(
+        EstadoAtendimento(),
+        registro_cliente="giria",
+        vocativo_cliente="irmão",
+        respostas_com_vocativo=2,
+    )
+    r = await gancho_registro.processar(_ctx(), estado)
+    assert r.estado.respostas_com_vocativo == 2
+
+
+async def test_sem_vocativo_o_contador_nao_anda() -> None:
+    r = await gancho_registro.processar(_ctx("salve mano, tem o 15?"), EstadoAtendimento())
+    # "mano" no meio da frase, depois da saudacao, e vocativo; sem ele o contador ficaria em 0
+    assert r.estado.vocativo_cliente == "mano"
+    r2 = await gancho_registro.processar(_ctx("quanto fica"), EstadoAtendimento())
+    assert r2.estado.vocativo_cliente is None
+    assert r2.estado.respostas_com_vocativo == 0
+
+
+def test_estado_antigo_sem_o_campo_le_zero() -> None:
+    estado = EstadoAtendimento.de_dict({"vocativo_cliente": "irmão"})
+    assert estado.respostas_com_vocativo == 0
+    assert (
+        EstadoAtendimento.de_dict(
+            EstadoAtendimento(respostas_com_vocativo=4).para_dict()
+        ).respostas_com_vocativo
+        == 4
+    )
