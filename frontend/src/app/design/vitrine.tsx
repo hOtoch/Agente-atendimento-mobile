@@ -163,7 +163,7 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
 function Subsecao({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium text-muted-foreground">{titulo}</h3>
+      <h3 className="font-heading text-sm font-medium text-muted-foreground">{titulo}</h3>
       {children}
     </div>
   )
