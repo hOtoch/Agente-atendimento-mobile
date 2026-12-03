@@ -38,4 +38,4 @@ bash infra/smoke.sh        # healthchecks + portas + GET / da Evolution
 
 ## Windows (WSL)
 
-O Docker roda dentro do WSL; no Git Bash/PowerShell não existe `docker`. Ligue o daemon uma vez por boot com `wsl -u root service docker start` e rode os mesmos scripts por `wsl -e sh -c "cd '/mnt/<letra>/<caminho do repo>' && bash infra/dev.sh up"` (D:\x\y vira /mnt/d/x/y). As portas publicadas ficam acessíveis no Windows em `localhost`.
+Tudo roda dentro do WSL, com o repositório no disco do próprio WSL (`~/projetos/ps-power`, nunca em `/mnt/<letra>`: o drvfs deixa testes e instalações dezenas de vezes mais lentos). Ligue o daemon uma vez por boot com `service docker start` (dentro do WSL; do Windows, `wsl -u root service docker start`) e rode `bash infra/dev.sh up` da raiz do repo. API, worker e painel também rodam no WSL, então a Evolution alcança o webhook pelo `host-gateway` padrão. As portas publicadas ficam acessíveis no Windows em `localhost`. O clone em `D:\` existe só para o `deploy.ps1` (ver `docs/deploy-vps.md`).
