@@ -20,14 +20,13 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
    - `git fetch origin` e worktree de revisão no HEAD do PR:
      `git worktree remove --force .worktrees/review-<pr> 2>/dev/null; git worktree add --detach .worktrees/review-<pr> origin/<branch-do-PR>`
    - CI do HEAD do PR terminado (`gh pr checks <n> --watch`): o revisor confere o resultado em vez de rodar a suíte inteira.
-   - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `wsl -u root service docker start` e
-     `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"`.
+   - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `bash infra/dev.sh up`.
 2. Lance o revisor:
    - `subagent_type: "revisor"`, `description: "Revisão PR #<n> — rodada <k>"`;
    - `prompt`:
      ```
      PR #<n> — rodada <k> de 3
-     Worktree de revisão: D:\Otoch IA Solutions\PS Power\.worktrees\review-<pr> (HEAD do PR)
+     Worktree de revisão: <raiz do repo>/.worktrees/review-<pr> (HEAD do PR, caminho absoluto)
      Spec: docs/specs/<NNN>-<slug>/
      Issues: #A, #B, ...
      <rodada ≥ 2:>
@@ -37,7 +36,8 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      <lista ou "nenhuma">
      ```
 3. Confira que o veredito foi publicado: `gh pr view <n> --json reviews --jq '.reviews[-1].body' | head -1`.
-4. **APROVADO** → remova a worktree de revisão e volte para quem chamou (na `/executar`: etapa de merge).
+4. **APROVADO** → abra as issues `pos-revisao` dos IMPORTANTES e SUGESTÕES (passo 5), remova a worktree de revisão e volte
+   para quem chamou (na `/executar`: merge automático).
 5. **REPROVADO** → triagem de cada BLOQUEANTE:
    - Concorda → corrija com TDD: primeiro um teste que reproduz o problema (vermelho), depois a correção (verde).
      Correção pequena: você mesmo, na branch do PR. Correção grande ou várias independentes: operários em worktrees a partir do HEAD
@@ -46,10 +46,11 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
    - Discorda (falso positivo, fora do escopo aprovado) → não corrija em silêncio: responda no PR
      (`gh pr comment <n> --body-file <arquivo>`) com o argumento e leve a contestação para a próxima rodada.
    - Ponto que muda o que o usuário aprovou na spec → pergunte ao usuário antes.
-   IMPORTANTES: corrija os baratos; os outros viram issue de dívida (`gh issue create`, label do módulo) citada no PR.
-   SUGESTÕES: só se forem triviais.
-6. Rode a bateria rápida (`/executar`, etapa 2.6). Se as correções mudaram código, rode o `doc-sync-onboarding` com o intervalo
-   `<HEAD antes das correções>...HEAD` e commite `docs(onboarding): ...` (mesma conferência da `/executar`, etapa 3.0).
+   **IMPORTANTES e SUGESTÕES não geram rodada nem correção neste PR**: cada um vira uma issue
+   (`gh issue create --label pos-revisao --label <módulo> --title "..." --body "<ponto do revisor, arquivo:linha> (PR #<n>)"`),
+   listada num comentário do PR.
+6. Rode a bateria rápida (`/executar`, etapa 2.6). **Não rode o `doc-sync-onboarding` de novo** (ele roda uma vez por PR): se a
+   correção mudou algo documentado (rota, coluna, variável, comportamento descrito), ajuste a linha do doc no mesmo commit `fix(...)`.
    `git push`, espere o CI verde e vá para a rodada seguinte.
 
 ## Depois da 3ª rodada reprovada

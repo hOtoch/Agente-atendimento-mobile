@@ -54,13 +54,15 @@ Faça no máximo 3 rodadas. Se algo continuar em aberto, registre em "Questões 
      uma tarefa da onda 1 cria esse contrato e as outras vão para a onda seguinte;
    - cada tarefa declara **Arquivos (posse)**; duas tarefas da mesma onda nunca têm arquivo em comum;
    - arquivos compartilhados (`pyproject.toml`/`uv.lock`, migrations do Alembic, `openapi.json`, cliente TS gerado) têm **um dono por onda**;
-   - onda = conjunto de tarefas sem dependência pendente entre si; numere a partir de 1 (labels `onda-1` … `onda-5`).
+   - onda = conjunto de tarefas sem dependência pendente entre si; numere a partir de 1 (labels `onda-1` … `onda-3`);
+   - **no máximo 3 ondas**: passou disso, divida em duas milestones (a segunda só começa depois do merge da primeira).
 5. Mostre ao usuário: link + resumo (solução, formato issue/milestone, tabela de tarefas e ondas, riscos).
    Aprovação com `AskUserQuestion` ("Aprovar tech-spec", "Ajustar"). **Repita até aprovar.** Mudou algo do PRD? Atualize e avise.
 
 ## Fase 4 — Publicar
 Só depois das duas aprovações.
-1. **Branch**: `git fetch origin` e crie a branch a partir de `origin/main` (sem trocar a do usuário se a árvore estiver suja — nesse caso, pergunte):
+1. **Branch**: `git fetch origin` e crie a branch a partir de `origin/main` (sem trocar a do usuário se a árvore estiver suja — nesse caso, pergunte).
+   Nunca a partir de outra branch de trabalho: se o PR de outra milestone estiver aberto, avise o usuário que esta só começa depois do merge dele (CLAUDE.md §2, sem empilhar):
    - milestone: `milestone/m<NN>-<slug>` (NN = próximo número depois do último milestone do GitHub: `gh api repos/{owner}/{repo}/milestones?state=all --jq '.[].title'`);
    - issue única: `task/<NNN>-<slug>` (NNN da spec).
 2. **GitHub**:

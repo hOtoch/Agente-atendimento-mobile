@@ -371,6 +371,11 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-02 | Simulador isento da trava por sessão aberta numa rota autenticada e registrada no Redis (30 dias) | Simulador e chat público eram indistinguíveis no servidor |
 | 2026-12-02 | Ao liberar, a IA não responde mensagens acumuladas; responde a próxima | Evita respostas com dias de atraso |
 | 2026-12-02 | Onboarding em 10 abas no topo; "Salvar e continuar" em todas as abas de configuração (o botão Salvar interno some no onboarding); Taxas, Troca, Estoque e WhatsApp aceitam "vou ver isso na reunião" | Decisão do dono na entrevista e na integração da onda 4 |
+| 2026-12-03 | Ambiente único no WSL: desenvolvimento em `~/projetos/ps-power` (ext4); `D:\Otoch IA Solutions\PS Power` vira só o clone de deploy do `deploy.ps1` | No drvfs a bateria rápida levava 11 min (52 s no ext4) e `npm ci` mais de 25 min (49 s); binários Windows/WSL misturados e um `next dev` do Windows travado custaram voltas |
+| 2026-12-03 | Merge automático: veredito APROVADO + CI verde → `gh pr merge --rebase` na hora, sem pedir OK ao dono; milestones nunca empilhadas (branch sempre da `main` atual, a próxima só depois do merge da anterior), no máximo 3 ondas | O M17 nasceu em cima do M16 sem merge e custou dois rebases com conflito |
+| 2026-12-03 | Revisão enxuta: só BLOQUEANTE reprova; IMPORTANTE e SUGESTÃO viram issues `pos-revisao`; rodada ≥ 2 olha só o que mudou. Doc-sync uma vez por PR (correção de revisão ajusta o doc no próprio commit) | Rodadas extras por pontos que não quebram nada |
+| 2026-12-03 | Bateria rápida em paralelo (`pytest-xdist`, `-n auto`, ~15 s); integração continua serial, no CI. `--testmon` descartado | Ganho pequeno sobre 15 s e estado local a manter |
+| 2026-12-03 | Listas que só crescem na documentação (pegadinhas, dívidas) com marcadores, item novo no fim | Lista numerada aumentada nos dois lados gerou o conflito do M16 em `docs/apps/canais.md` |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -553,12 +558,18 @@ _Atualizado ao final de cada milestone._
   - Testes: frontend ~170 novos/ajustados no onboarding; backend ~150 novos (unit + integração). CI verde em todas as ondas. Localmente, `test_servidor` e `test_script_conversar` falham por ambiente (máquina carregada e `.env` com chave), verdes no CI.
   - Pontos de atenção: conferência visual em 390 px e no tema escuro ainda manual; liberar não avisa o dono; mensagens anteriores à liberação não são respondidas; o `node_modules` do checkout é do Windows (rodar vitest pelo PowerShell); docs do M13 (fotos, rastro, colunas da 0010) atrasadas, pedir rodada de doc-sync dedicada.
   - Próximo: conferência manual do onboarding no navegador e liberar a Power/demo conforme o caso.
+- **2026-12-03 — Fluxo mais rápido** (sem milestone; branch `chore/fluxo-agil`).
+  - Repositório de desenvolvimento movido para o WSL (`~/projetos/ps-power`); D: só para deploy. Bateria rápida: 11 min 31 s → 15 s (ext4 + `pytest-xdist`); `npm ci`: 25+ min → 49 s.
+  - `infra/dev.sh` usa `host-gateway` por padrão (a API roda no WSL); `API_HOST_IP` só para API fora do host do Docker.
+  - Fluxo: merge automático após APROVADO + CI, sem empilhar milestones, revisão enxuta com issues `pos-revisao`, doc-sync uma vez por PR, pegadinhas com marcadores.
+  - Worktrees antigas removidas. Cuidado: `git worktree prune` rodado no WSL dentro do clone D: apaga o registro das worktrees do Windows (aconteceu e foi refeito à mão).
+  - Próximo: rebase do M17 sobre a `main` e ondas 2 e 3.
 
 ---
 
 ## 13. Retomar em outra máquina
 
-1. Pré-requisitos: Git, `gh` autenticado (conta com acesso ao repo), Python 3.12 + `uv`, Node 24 + npm (com nvm: `nvm use 24`), Docker (na máquina original ele roda dentro do WSL; em Linux/macOS use `docker compose` direto, ex. `bash infra/dev.sh up`).
+1. Clone num disco nativo do Linux (no Windows, dentro do WSL, ex. `~/projetos/ps-power`; nunca em `/mnt/c` ou `/mnt/d`, que é dezenas de vezes mais lento). Pré-requisitos: Git, `gh` autenticado (conta com acesso ao repo), Python 3.12 + `uv`, Node 24 + npm (com nvm: `nvm use 24`), Docker (na máquina original ele roda dentro do WSL; em Linux/macOS use `docker compose` direto, ex. `bash infra/dev.sh up`).
 2. `git clone https://github.com/hOtoch/Agente-atendimento-mobile.git && cd Agente-atendimento-mobile`
 3. `cp .env.example .env` e preencher `ANTHROPIC_API_KEY` (só necessário para conversar com a LLM real ou rodar o eval real).
 4. Infra: `bash infra/dev.sh up` e `bash infra/smoke.sh` (7 containers: Postgres dev/teste, Redis, Evolution + seus serviços, ERP simulado).

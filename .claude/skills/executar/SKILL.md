@@ -15,15 +15,16 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
 1. `git status`. Árvore suja com mudanças que não são suas → pergunte ao usuário antes de trocar de branch (stash ou esperar).
 2. Branch de trabalho (criada pela `/nova-task`): `milestone/m<NN>-<slug>` ou `task/<NNN>-<slug>`.
    `git fetch origin && git checkout <branch> && git pull`. Se não existir, crie a partir de `origin/main` e faça `git push -u origin <branch>`.
+   **Sem empilhar**: a branch tem de partir da `main` atual (`git merge-base --is-ancestor origin/main HEAD`). Se a `main` andou,
+   `git rebase origin/main` antes da 1ª onda. Se houver PR de outra milestone aberto, termine-o (revisão e merge) antes de começar esta.
 3. Issues abertas: milestone → `gh issue list --milestone "<título>" --state open --json number,title,labels,body`; issue única → `gh issue view <N>`.
 4. Monte as **ondas** pelo label `onda-N` e pela linha `Depende de:`. Antes de lançar, confira que nenhuma issue da mesma onda
    divide arquivo em **Arquivos (posse)**; se dividir, mova uma para a onda seguinte e avise o usuário em uma linha.
-5. Precisa de Postgres/Redis (testes de integração)? Ligue antes: `wsl -u root service docker start` e
-   `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"`.
+5. Precisa de Postgres/Redis (testes de integração)? Ligue antes: `bash infra/dev.sh up` (daemon parado: ver CLAUDE.md §5).
 
 ## 2. Executar cada onda
 1. `SHA_BASE=$(git rev-parse HEAD)`.
-2. Crie uma worktree por issue, **à mão** (nunca `isolation: "worktree"`: o repo está aninhado em outro repo git):
+2. Crie uma worktree por issue, **à mão** (nunca `isolation: "worktree"`: você escolhe o SHA base e a branch):
    `git worktree add .worktrees/issue-<N> -b issue/<N>-<slug> $SHA_BASE`
 3. Lance **um operário por issue, todos na mesma mensagem** (em paralelo), com o Agent tool:
    - `subagent_type: "operario"`, sem `isolation`, `description: "Issue #<N> — <título curto>"`;
@@ -32,7 +33,7 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
      Issue #<N>: <título>
      <corpo completo da issue>
 
-     Worktree: D:\Otoch IA Solutions\PS Power\.worktrees\issue-<N> (branch issue/<N>-<slug>)
+     Worktree: <raiz do repo>/.worktrees/issue-<N> (branch issue/<N>-<slug>)  ← caminho absoluto, ex. /root/projetos/ps-power/.worktrees/issue-<N>
      SHA base: <SHA_BASE>
      Spec: docs/specs/<NNN>-<slug>/ (prd.md e tech-spec.md)
      <só se houver: decisões já tomadas com o usuário que não estão na spec>
@@ -48,7 +49,7 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
    (`uv run python scripts/exportar_openapi.py && cd ../frontend && npm run gerar:api`); migrations com duas heads → ajuste o `down_revision`.
    Se o conflito mudou comportamento, rode os testes das duas issues.
 6. **Bateria rápida** (a suíte completa fica para o CI): backend `uv run ruff check . && uv run ruff format --check . &&
-   uv run mypy app evals && uv run lint-imports && uv run pytest -m "not integration"`; frontend `npm run lint && npm run typecheck &&
+   uv run mypy app evals && uv run lint-imports && uv run pytest -m "not integration" -n auto`; frontend `npm run lint && npm run typecheck &&
    npm test -- --run` se a onda mexeu nele (sem `build`); ERP simulado se mexeu; `evals.roteiro --modo fake` se mexeu no agente.
    Quebrou → corrija antes da próxima onda (`git commit --amend` se o culpado é o último commit; senão `fix(<escopo>): ... (#N)`).
 7. `git push` e espere o CI da branch (`gh run watch $(gh run list --branch <branch> --limit 1 --json databaseId --jq '.[0].databaseId')`):
@@ -57,7 +58,7 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
 8. A próxima onda parte do novo HEAD.
 
 ## 3. Sincronizar a documentação e abrir o PR
-0. **Documentação** (obrigatório, CLAUDE.md §2): lance o agente `subagent_type: "doc-sync-onboarding"` com
+0. **Documentação** (obrigatório, CLAUDE.md §2; **uma vez por PR**, só aqui): lance o agente `subagent_type: "doc-sync-onboarding"` com
    `description: "Doc-sync — <branch>"` e o prompt:
    ```
    Branch: <branch> · Intervalo: origin/main...HEAD
@@ -81,13 +82,16 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
 Siga a skill `/revisar` com o número do PR (loop de até 3 rodadas com o agente `revisor`, contexto novo a cada rodada).
 
 ## 5. Merge e relatório
-- **APROVADO** → pergunte ao usuário com `AskUserQuestion` se pode fazer o merge (até existir CD, o merge é decisão dele).
-  Sim → `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`), `git checkout main && git pull`,
-  `git worktree prune`. Se a branch tem um merge da `main` (`canBeRebased` falso no GraphQL), use `--merge`.
+- **APROVADO e CI verde** → merge na hora, sem perguntar (decisão do dono, 2026-12-03: aprovou, entra):
+  `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`), `git checkout main && git pull`,
+  remova as worktrees que sobraram (`git worktree remove .worktrees/<nome>`). Se a branch tem um merge da `main`
+  (`canBeRebased` falso no GraphQL), use `--merge`. Conflito com a `main` → `git rebase origin/main`, bateria rápida, push com
+  `--force-with-lease` e espere o CI antes do merge.
 - **REPROVADO após 3 rodadas** → não faça merge; relate os bloqueantes restantes e pergunte como seguir.
 - Relate: issues fechadas, link do PR, veredito final e rodadas, o que ficou pendente.
 
 ## Regras
 - Nunca faça merge com o CI vermelho ou pendente, nem sem `VEREDITO: APROVADO` da rodada mais recente.
+- IMPORTANTES e SUGESTÕES do revisor não seguram o merge: viram issues `pos-revisao` (ver `/revisar`).
 - Nunca rode eval real, nada pago, nem `deploy.ps1` sem o OK explícito do usuário (CLAUDE.md §1.6).
 - Operário não fala com o usuário: perguntas passam por você.
