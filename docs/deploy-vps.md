@@ -196,8 +196,9 @@ Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`
 - `https://dominio.com/api/health` responde `{"status":"ok",...}` e `http://` redireciona para `https://`.
 - `https://dominio.com/login` abre; entrar com o e-mail e a senha provisória pede a troca de senha.
 - O cookie `sessao` aparece com `Secure` e `HttpOnly` nas ferramentas do navegador.
-- O SSE passa pelo Caddy sem travar: `curl -sN --compressed https://dominio.com/api/webchat/<loja>/sessoes/<sessao>/stream`
-  mostra `: heartbeat` a cada 15 s (abrir sessão de chat não cria lead; só a primeira mensagem).
+- O SSE passa pelo Caddy sem travar: `curl -sN --compressed -b "sessao=<cookie de login>" https://dominio.com/api/lojas/<loja>/eventos`
+  mostra `: heartbeat` a cada 15 s (a rota exige o cookie de login; o stream do chat do Simulador,
+  `/api/lojas/<loja>/simulador/sessoes/<sessao>/stream`, também, e exige sessão registrada). Abrir sessão de chat não cria lead; só a primeira mensagem.
 - De fora, só 22, 80 e 443 respondem (5432, 6379, 8080, 8000 e 3000 fechadas).
 
 ## 7. Pendências de operação

@@ -20,7 +20,7 @@ Depois: [o que já funciona](#o-que-já-funciona), [integração com o ERP](#int
 
 - **Atendimento**: entende o aparelho, consulta o estoque (capacidade primeiro, depois cor), qualifica (usado: tela, traseira, carcaça, bateria, câmera; data da compra; forma de pagamento) e só então passa preço, troca e parcelas.
 - **Fechamento pela IA**: quando o cliente aceita, a IA registra o acordo, combina endereço/horário, passa a chave Pix da loja, agradece e entrega ao vendedor com o acordo no resumo.
-- **Canais**: WhatsApp via Evolution API e chat web (simulador no painel e página pública `/chat/{loja}`). Instagram: adaptador testado com fixtures e com teste de paridade com o WhatsApp, não ligado à Graph API; plano de ação em [docs/instagram.md](docs/instagram.md).
+- **Canais**: WhatsApp via Evolution API e chat web (Simulador do painel, com login e barra de depuração). Instagram: adaptador testado com fixtures e com teste de paridade com o WhatsApp, não ligado à Graph API; plano de ação em [docs/instagram.md](docs/instagram.md).
 - **Kanban** de 5 etapas (`Novo contato → Interesse identificado → Interesse qualificado → Com o vendedor → Venda fechada`), atualizado em tempo real por SSE.
 - **Inbox** com ficha do cliente, resumo do handoff, **Assumir** e **Devolver para a IA**. O vendedor também pode responder direto pelo celular: a IA percebe o `fromMe` e silencia.
 - **Distribuição de leads por porcentagem** entre vendedores (ex.: 50/30/20), com resumo e link da conversa enviados ao WhatsApp do vendedor.
@@ -61,7 +61,7 @@ Consequência prática: como o modelo só conversa, um modelo barato basta (ver 
 flowchart LR
     subgraph Canais
         WA[WhatsApp<br/>Evolution API]
-        WEB[Chat web<br/>simulador / página pública]
+        WEB[Chat web<br/>Simulador do painel]
         IG[Instagram<br/>esqueleto]
     end
 
@@ -312,16 +312,16 @@ npm ci
 npm run dev                     # http://localhost:3000
 ```
 
-**Entrar no painel.** O painel exige login (exceto `/login` e o chat público `/chat/{loja}`). O seed cria o usuário da loja demo: e-mail `demo@atendimento.local` e a senha de `SEED_SENHA_DEMO` no `.env` (o `.env.example` já traz um valor de dev; sem a variável o seed pula o usuário e avisa). Abra <http://localhost:3000>, entre e use o botão **Sair** quando quiser encerrar a sessão. No dev, painel (`localhost:3000`) e API (`localhost:8000`) contam como o mesmo "site" para o cookie de sessão (`SameSite=Lax`), e `CORS_ORIGINS` precisa conter `http://localhost:3000` (já está no `.env.example`).
+**Entrar no painel.** O painel exige login (exceto `/login`). O seed cria o usuário da loja demo: e-mail `demo@atendimento.local` e a senha de `SEED_SENHA_DEMO` no `.env` (o `.env.example` já traz um valor de dev; sem a variável o seed pula o usuário e avisa). Abra <http://localhost:3000>, entre e use o botão **Sair** quando quiser encerrar a sessão. No dev, painel (`localhost:3000`) e API (`localhost:8000`) contam como o mesmo "site" para o cookie de sessão (`SameSite=Lax`), e `CORS_ORIGINS` precisa conter `http://localhost:3000` (já está no `.env.example`).
 
 - **Criar outra loja** (não há cadastro público): `cd backend && uv run python scripts/criar_loja.py --nome "Loja X" --email dono@loja.com [--senha-provisoria ...]`. Sem `--senha-provisoria` gera uma senha forte e a imprime uma única vez; o dono troca no primeiro acesso (`/conta/senha`).
 - **Redefinir senha** (dono esqueceu): `uv run python scripts/redefinir_senha.py --email dono@loja.com` gera uma nova senha provisória, imprime uma vez e encerra as sessões abertas.
-- **Público, sem login**: `/login`, o chat do cliente (`/chat/{loja}`, `POST /webchat/{loja}/...`), os webhooks (Evolution), `/health` e os arquivos de mídia.
+- **Público, sem login**: `/login`, os webhooks (Evolution), `/health` e os arquivos de mídia.
 - **Exige login da própria loja**: todo o resto do painel e toda rota `/lojas/{loja_id}/...` da API (kanban, leads, conversas, configuração, métricas, onboarding, importação, WhatsApp e o stream SSE `/lojas/{loja_id}/eventos`). Sem sessão a API responde 401; com a sessão de outra loja, 403 (ou 404 para um lead de outra loja). O teste `backend/tests/integration/test_isolamento_lojas.py` prova isso com duas lojas.
 - Limite de tentativas: 5 falhas por e-mail e 20 por IP em 15 min viram `429` com `Retry-After` (`LOGIN_*` no `.env`).
 - Produção na VPS (HTTPS, um domínio, cookie `Secure`): [docs/deploy-vps.md](docs/deploy-vps.md).
 
-Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece no **Kanban** e na **Conversas** (inbox). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o chat público fica em `http://localhost:3000/chat/00000000-0000-4000-8000-00000000de30`. Para o WhatsApp, conecte o número pelo QR na aba WhatsApp do onboarding (loja nova só responde clientes reais depois de `scripts/liberar_loja.py --liberar`; a loja demo já nasce liberada). Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
+Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece no **Kanban** e na **Conversas** (inbox). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o Simulador mostra, ao lado do chat, a barra de depuração (rastro, ficha, estado e custo de cada resposta). Para o WhatsApp, conecte o número pelo QR na aba WhatsApp do onboarding (loja nova só responde clientes reais depois de `scripts/liberar_loja.py --liberar`; a loja demo já nasce liberada). Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
 
 **Conversar pelo terminal, sem painel, sem Redis e sem custo:**
 

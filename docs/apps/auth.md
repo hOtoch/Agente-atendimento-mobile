@@ -106,11 +106,11 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 
 | Dependência | Faz |
 |---|---|
-| `sessao_atual` | Lê o cookie `sessao`; sem ele ou sem sessão no Redis -> `SessaoInvalida` (401); **renova o TTL** (`sessoes.renovar`); devolve `SessaoAtual(usuario_id, loja_id, token)` |
-| `loja_autorizada(loja_id, sessao)` | Compara `sessao.loja_id` com o `loja_id` da URL; diferente -> `LojaNaoAutorizada` (403) |
+| `sessao_atual` | Lê o cookie `sessao` (parâmetro `token` com `Cookie(alias="sessao")`: o nome `sessao` colidiria com o `{sessao}` do caminho das rotas do chat do Simulador); sem ele ou sem sessão no Redis -> `SessaoInvalida` (401); **renova o TTL** (`sessoes.renovar`); devolve `SessaoAtual(usuario_id, loja_id, token)` |
+| `loja_autorizada(loja_id, atual)` | Compara `atual.loja_id` com o `loja_id` da URL; diferente -> `LojaNaoAutorizada` (403) |
 | `get_limite_tentativas` | `LimiteTentativasRedis(janela_s = LOGIN_JANELA_MIN * 60)` |
 
-Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]`. Os routers atuais que o fazem: `config`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao` (`router_loja`), `metricas`, `painel` e `whatsapp` (`router_loja`). O webchat do cliente final (`/webchat/{loja_id}/...`) é a exceção deliberada: público.
+Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]`. Os routers atuais que o fazem: `config`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao` (`router_loja`), `metricas`, `painel`, `whatsapp` (`router_loja`), `onboarding`, `simulador` e `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`). Desde o M17 **não há mais exceção pública**: o chat web deixou de ser aberto (`/webchat/{loja_id}/...` foi removido).
 
 ## Fluxos principais (com diagramas)
 
@@ -238,7 +238,7 @@ graph LR
 
 - CORS (`backend/app/main.py:26`): `allow_credentials=True` com origens explícitas (`CORS_ORIGINS`), nunca `*`. Teste: `backend/tests/unit/test_cors_credenciais.py`.
 - O SSE do painel (`/lojas/{id}/eventos`) usa o mesmo cookie: o `EventSource` é aberto com `withCredentials: true` ([painel-api.md](painel-api.md)).
-- Webhooks (`/webhooks/evolution`, Instagram), webchat do cliente final (`/webchat/{loja_id}/...`), `/health` e `/modelos/*` **não** usam sessão (cada um tem seu mecanismo; ver [canais.md](canais.md)).
+- Webhooks (`/webhooks/evolution`, Instagram), `/health` e `/modelos/*` **não** usam sessão (cada um tem seu mecanismo; ver [canais.md](canais.md)).
 
 ## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
 
@@ -269,7 +269,7 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 | `backend/tests/unit/adapters/test_hasher_argon2.py` | Hash argon2id |
 | `backend/tests/unit/adapters/test_auth_api.py` | API de auth com ASGI e memória: cookie (`Secure` opcional), 401 igual, logout idempotente, troca de senha (400 com motivo), 429 + `Retry-After`, limite por IP, `X-Forwarded-For` ignorado/usado |
 | `backend/tests/unit/adapters/test_loja_autorizada.py` | `loja_autorizada` isolada |
-| `backend/tests/unit/test_rotas_protegidas.py` | **Varredura**: lê o OpenAPI, e para cada rota com `{loja_id}` (exceto `/webchat/{loja_id}/`) exige 401 sem cookie e 403 com sessão de outra loja; confirma rotas públicas e que `POST /lojas` não existe; marcado `autenticacao_real` (desliga a fixture autouse que libera `loja_autorizada`) |
+| `backend/tests/unit/test_rotas_protegidas.py` | **Varredura**: lê o OpenAPI, e para **toda** rota com `{loja_id}` (sem exceção desde o M17) exige 401 sem cookie e 403 com sessão de outra loja; confirma rotas públicas e que `POST /lojas` não existe; marcado `autenticacao_real` (desliga a fixture autouse que libera `loja_autorizada`) |
 | `backend/tests/integration/test_auth_api.py`, `test_usuarios_sql.py` | API e repositório com Postgres/Redis reais |
 | `backend/tests/integration/test_sessoes_redis.py`, `test_limite_tentativas_redis.py` | Sessões e limite no Redis real |
 | `backend/tests/integration/test_contas_scripts.py` | `criar_loja` e `redefinir_senha` de ponta a ponta |
@@ -293,3 +293,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — `situacao_agente` na identidade (`GET /auth/eu`), loja nova com a IA desligada e redirecionamento ao onboarding após a troca de senha (#148, #151) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — fim da única exceção pública (`/webchat/{loja_id}/...`): o chat do Simulador passa a exigir `loja_autorizada`; o parâmetro do cookie em `sessao_atual` virou `token` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).

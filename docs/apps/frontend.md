@@ -13,7 +13,7 @@ O que a pessoa enxerga:
 - **Kanban**: quadro do funil, com um cartão por cliente, que se movimenta sozinho conforme a IA atende (tempo real).
 - **Conversas**: caixa de entrada para ler a conversa, assumir o atendimento da IA e responder como vendedor.
 - **Onboarding**: assistente em passos para colocar a loja no ar (dados, vendedores, preços, taxas, troca, estoque, WhatsApp).
-- **Simulador**: um chat de teste, como se fosse o cliente, e um link público (`/chat/{loja}`) para outras pessoas testarem sem login. O chat público mostra o nome da loja no cabeçalho e o selo "feito com EquAItor" no rodapé.
+- **Simulador**: um chat de teste, como se fosse o cliente, com uma **barra de depuração** ao lado (custo, rastro das rodadas, ficha e estado em JSON; numa gaveta no celular). Não existe mais chat público: o link `/chat/{loja}` foi removido no M17 e só quem tem login conversa com a IA pelo navegador. Detalhes em [simulador.md](simulador.md).
 - **Desempenho**: gráficos de como a IA está atendendo.
 - **Configurações**: follow-up automático e conexão com o ERP.
 
@@ -21,7 +21,7 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 
 ## Responsabilidades
 
-- Renderizar as telas do painel e o chat público, em pt-BR, usando só o design system (tokens + componentes de `components/ui`).
+- Renderizar as telas do painel (incluindo o chat do Simulador e a barra de depuração), em pt-BR, usando só o design system (tokens + componentes de `components/ui`).
 - Manter a sessão do usuário (guarda de rota no cliente, redirecionamento para login, troca de senha obrigatória).
 - Falar com a API por um **cliente tipado gerado do OpenAPI** (`openapi-fetch`), nunca com `fetch` escrito à mão (exceção: SSE com `EventSource`).
 - Manter o estado das telas em tempo real por **SSE** (kanban e conversas) com reconciliação (recarrega quando a conexão volta).
@@ -72,8 +72,8 @@ Estado só no navegador:
 | Chave | Onde | Para quê |
 |---|---|---|
 | `inbox:vendedor-atual:<lojaId>` | `localStorage` | Vendedor escolhido em "Atendendo como" (`features/inbox/vendedor-atual.ts`). |
-| `simulador:sessao:<lojaId>` | `sessionStorage` | Id da sessão do chat web, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`). |
-| `simulador:mensagens:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
+| `simulador:sessao:painel:<lojaId>` | `sessionStorage` | Id da sessão do chat do Simulador, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`; o `chat-web.tsx` passa `painel:<lojaId>` como chave). |
+| `simulador:mensagens:painel:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
 | `equaitor:tema` | `localStorage` | Escolha explícita do tema (`"claro"` ou `"escuro"`); ausente ou inválido = segue o sistema (`lib/tema-base.ts`). |
 | `equaitor:barra-recolhida` | `localStorage` | `"1"` = barra lateral recolhida; ausente = expandida (`components/layout/use-barra-recolhida.ts`). |
 
@@ -88,7 +88,6 @@ graph TD
   RAIZ["layout.tsx (SessaoProvider + AppShell + Toaster)"]
   RAIZ --> HOME["/ (redireciona: onboarding se a IA aguarda onboarding, senão kanban)"]
   RAIZ --> LOGIN["/login (publica)"]
-  RAIZ --> CHAT["/chat/[loja] (publica)"]
   RAIZ --> KAN["/kanban"]
   RAIZ --> CONV["/conversas?lead=id"]
   RAIZ --> ONB["/onboarding?passo=id"]
@@ -106,18 +105,17 @@ graph TD
 | `/kanban` | `src/app/kanban/page.tsx` | `features/kanban/kanban-board.tsx` | Funil em colunas, arrastar para mudar etapa, filtro por vendedor, tempo real. |
 | `/conversas` | `src/app/conversas/page.tsx` | `features/inbox/inbox-da-pagina.tsx` -> `inbox.tsx` | Lista + conversa + ficha; `?lead=<id>` abre uma conversa (o kanban linka assim). |
 | `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Onboarding guiado em 10 abas com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma aba. |
-| `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `link-compartilhavel.tsx` | Chat de teste como cliente (sessão aberta pela rota autenticada, `servicoSimulador`) + link público para copiar. |
+| `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `barra-depuracao.tsx` | Chat de teste como cliente (tudo pelo cliente autenticado, `servicoSimulador`) em duas colunas com a barra de depuração (Rastro / Ficha / Estado); abaixo de `lg` a barra abre numa gaveta (`Sheet`) pelo botão "Depuração". Ver [simulador.md](simulador.md). |
 | `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
 | `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Follow-up automático e conexão com o ERP. |
 | `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
-| `/chat/[loja]` | `src/app/chat/[loja]/page.tsx` | `features/simulador/chat-web.tsx` | Chat público do cliente da loja, sem login e sem barra lateral. |
 | `/design` | `src/app/design/page.tsx`, `vitrine.tsx` | `Vitrine` | Vitrine do design system (todos os componentes e tokens). Exige login; não aparece no menu. |
 
 Notas das rotas:
 
-- Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `chat/[loja]`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
-- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); o chat público define "Chat com a loja" e a vitrine define "Design system" na própria `page.tsx` (sem o nome antigo do produto; o sufixo vem do template). Testes: `src/app/titulos.test.ts` (que também confere que `icon.svg` existe e que não sobrou `favicon.ico` nem SVG de exemplo do Next).
-- `/chat/[loja]` lê `params` (uma `Promise` no Next 16) dentro de um componente assíncrono embrulhado em `Suspense`.
+- Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
+- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); a vitrine define "Design system" na própria `page.tsx` (sem o nome antigo do produto; o sufixo vem do template). Testes: `src/app/titulos.test.ts` (que também confere que `icon.svg` existe e que não sobrou `favicon.ico` nem SVG de exemplo do Next).
+- `/chat/<loja>` **não existe mais** (removido no M17): a rota responde "não encontrado"; `app/titulos.test.ts` garante que a pasta `app/chat` não volta.
 - `/conversas`, `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
 - O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes (**Inter** `--font-inter` para o texto, **Sora** `--font-sora` para títulos e marca, **Geist Mono** para preços e códigos), injeta o `SCRIPT_TEMA` no `<head>` (antes da primeira pintura, para o tema não piscar; o `<html>` leva `suppressHydrationWarning`) e monta `SessaoProvider > AppShell` e o `Toaster`.
 
@@ -131,7 +129,7 @@ Notas das rotas:
 | Onboarding | `GET /lojas/{loja_id}/onboarding` (estado das abas), `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas`, `POST .../onboarding/enviar`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
 | Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
 | Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
-| Chat público / simulador | `POST /lojas/{loja_id}/simulador/sessoes` (só o simulador do painel, autenticada), `GET /webchat/{loja_id}` (nome da loja, só no chat público), `POST /webchat/{loja_id}/sessoes` (só o chat público), `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens`, `POST /webchat/{loja_id}/midias`, SSE `GET /webchat/{loja_id}/sessoes/{sessao}/stream` |
+| Simulador (chat e depuração) | `POST /lojas/{loja_id}/simulador/sessoes`, `POST /lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens`, `POST /lojas/{loja_id}/simulador/midias`, SSE `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/stream` (com cookie), `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao` |
 
 Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
 
@@ -226,13 +224,19 @@ Pontos finos:
 - `?passo=` mudou por fora (link do aviso do topo): `Onboarding` acompanha. Sem `?passo=`, abre a primeira pendente **uma vez só** (salvar não "pula" a aba sozinho).
 - Regras do onboarding, da situação do agente e da API: [onboarding.md](onboarding.md).
 
-### `features/simulador` (simulador e chat público)
+### `features/simulador` (chat do Simulador e barra de depuração)
 
-- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp. **Duas versões pela prop `titulo`**: sem ela é o **chat público** (o título do cabeçalho é o nome da loja, buscado por `servico.obterNomeLoja` com esqueleto enquanto carrega e "Atendimento da loja" como reserva se a rota falhar; o rodapé leva o `SeloEquaitor`); com `titulo` (o simulador do painel passa "Cliente (simulador)") não busca o nome e não mostra o selo. Abre ou retoma a sessão (`sessionStorage`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. No simulador (com `titulo`) a sessão e as mensagens ficam no `sessionStorage` sob a chave `painel:<lojaId>` (`chaveArmazem`), separada da do chat público: reaproveitar a sessão pública (não registrada) deixaria a IA calada numa loja não liberada. Mensagem que falha fica marcada "Não enviada".
-- `api.ts`: `criarServicoSimulador` / `servicoSimulador` (usado por `app/simulador/page.tsx`): igual ao serviço do webchat, mas `criarSessao` chama `POST /lojas/{loja_id}/simulador/sessoes` com o cliente **autenticado** (registra a sessão como simulador, liberando a IA antes da liberação da loja); o resto da conversa segue pelo webchat público. `criarServicoWebchat` (cliente público sem cookies, `apiPublica`; `obterNomeLoja` chama `GET /webchat/{loja_id}` e devolve `null` em qualquer falha, nunca lança) e `assinarSessao` (`EventSource` sem credenciais). O serviço é injetável (`ServicoChat`) para testes.
-- `link-compartilhavel.tsx`: monta `<origem>/chat/<lojaId>` e copia para a área de transferência.
+Visão do módulo inteiro em [simulador.md](simulador.md); aqui, o que importa a quem mexe no front.
+
+- `chat-web.tsx` (`ChatWeb`): chat que imita o WhatsApp, **só no modo simulador** (título fixo "Cliente (simulador)"; a prop `titulo`, o modo público, o nome da loja e o `SeloEquaitor` saíram no M17). Abre ou retoma a sessão (`sessionStorage`, chave `painel:<lojaId>`), assina o stream SSE da sessão, envia texto, **imagem** (`image/jpeg,png,webp`, com prévia e confirmação) e **áudio** (gravador `gravador-audio.ts`). Botão "Nova conversa" esquece a sessão e abre outra. Mensagem que falha fica marcada "Não enviada". Props novas: `onSessao(sessao | null)` (abriu, retomou ou, com `null`, pediu "Nova conversa" antes de abrir a próxima) e `onResposta()` (chegou mensagem pelo SSE); ficam em `ref` para trocar de função a cada render do pai não reabrir a sessão nem o stream.
+- `api.ts`: `criarServicoSimulador` / `servicoSimulador` (serviço único, cliente **autenticado** `api`; as rotas ficam sob `/lojas/{loja_id}/simulador`); `assinarSessao` (`EventSource` com `withCredentials: true`); `obterDepuracao(lojaId, sessao, cliente?)` (erro, inclusive 404, vira exceção); tipo `Depuracao` (do schema gerado). `criarServicoWebchat`, `servicoWebchat` e `obterNomeLoja` foram removidos. O serviço é injetável (`ServicoChat`) para testes.
+- `use-depuracao.ts` (`useDepuracao(lojaId, sessao, cliente?)`): devolve `{ status, dados, atualizar, sinalizarResposta }`; `status` é `vazio` | `carregando` | `pronto` | `erro`. Busca ao receber a sessão; `sinalizarResposta` agenda novas buscas após ~800 ms e ~3 s; um contador de sequência descarta resposta fora de ordem ou de sessão antiga. Vive na página (a barra é renderizada na coluna e na gaveta).
+- `barra-depuracao.tsx` (`BarraDepuracao`): só apresentação (`status`, `dados`, `onAtualizar`). Resumo (custo, tokens, rodadas, etapa), abas **Rastro** (lista de `CartaoTurno`: a mais recente aberta, as antigas recolhidas; a chave inclui a posição para a antiga remontar recolhida), **Ficha** (`PainelFicha` do inbox) e **Estado (JSON)** (com Copiar).
+- `resumo-depuracao.ts`: `formatarCustoResumo` (acrescenta "custo parcial"), `formatarTokensResumo`, `formatarRodadas`.
 - `sessao-storage.ts`: persistência no `sessionStorage` (ver tabela de dados).
-- Backend: [canais.md](canais.md) (webchat).
+- `features/inbox/rastro.tsx` exporta `CartaoTurno({ turno, recolhido? })`; sem `recolhido` é sempre aberto (o "Ver rastro" de Conversas não mudou).
+- `link-compartilhavel.tsx` (link `/chat/<loja>`) foi removido.
+- Backend: [simulador.md](simulador.md) (depuração) e [canais.md](canais.md) (webchat).
 
 ### `features/desempenho`
 
@@ -299,7 +303,7 @@ A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progres
 |---|---|---|
 | `SimboloEquador` | `components/ui/marca.tsx` | Globo (círculo) cortado por uma linha horizontal, SVG inline com `currentColor`. Props: `tamanho` (`xs` 16 px, `sm` 20, `md` 24, `lg` 32), `tom` (`marca` = `text-brand`, `ia` = `text-ia`, `atual`) e `titulo` (vira `role="img"` com `<title>`; sem ele é `aria-hidden`). |
 | `Logotipo` | idem | Símbolo + "EquAItor" com o "AI" em destaque (`text-ia`), fonte Sora. É um único `role="img"` com `aria-label="EquAItor"`. `compacto` = só o símbolo; `tamanho` `sm`/`md`/`lg`. |
-| `SeloEquaitor` | idem | "feito com" + `Logotipo sm`; rodapé do chat público. |
+| `SeloEquaitor` | idem | "feito com" + `Logotipo sm`. Sem uso em tela desde o fim do chat público (M17); fica na vitrine do design system. |
 | `useTema` | `lib/tema.ts` | Devolve `{ tema, alternar }`. A fonte da verdade é a classe `dark` do `<html>` (via `useSyncExternalStore` e o evento `equaitor:tema-mudou`); `alternar` aplica o tema e grava `equaitor:tema`. Sem o script (testes) ou depois de um remonte do modo dev, um `useLayoutEffect` resolve o tema inicial por `temaInicial(salvo, sistemaEscuro)`. |
 | `useBarraRecolhida` | `components/layout/use-barra-recolhida.ts` | `{ recolhida, alternar }` da barra lateral, guardado em `equaitor:barra-recolhida`; no servidor e na hidratação é "expandida". Com o storage bloqueado, vale uma variável em memória até recarregar. |
 
@@ -309,7 +313,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 - `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide.
 - `aviso-situacao.tsx`: `AvisoSituacao`, faixa no topo do `<main>` (dentro do `AppShell`) com a situação da IA lida de `useSessao().situacaoAgente`: "Complete o onboarding da sua loja" (com `Progresso` buscado em `GET /onboarding` e botão Continuar; em `/onboarding` o componente `ProgressoOnboarding` não renderiza nada nem busca o progresso, porque o cabeçalho da tela já o mostra; fora dela, o progresso é buscado de novo a cada troca de rota, pois o aviso mora no layout e fica montado na navegação), "Aguardando liberação..." ou "...pausado"; `liberado` não mostra nada. Cor de estado (`warning`), nunca a da IA.
-- `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Nas **rotas públicas** (`/login`, `/chat`, `/chat/...`) renderiza só o conteúdo, sem barra; nas demais há três peças:
+- `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Na **rota pública** (`/login`) renderiza só o conteúdo, sem barra; nas demais há três peças:
 
 | Modo | Quando | Como |
 |---|---|---|
@@ -321,7 +325,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 ## `lib/api` (cliente gerado do OpenAPI)
 
-- `cliente.ts`: `criarCliente()` usa `openapi-fetch` tipado por `paths` (de `schema.d.ts`), com `credentials: "include"` (envia o cookie de sessão). Um *middleware* de resposta avisa o handler registrado em qualquer **401/403** (exceto no próprio `/auth/login`). `criarClientePublico()` é o cliente sem cookie nem tratamento de sessão (chat público). Instâncias prontas: `api` e `apiPublica`. `URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"`.
+- `cliente.ts`: `criarCliente()` usa `openapi-fetch` tipado por `paths` (de `schema.d.ts`), com `credentials: "include"` (envia o cookie de sessão). Um *middleware* de resposta avisa o handler registrado em qualquer **401/403** (exceto no próprio `/auth/login`). `criarClientePublico()` é o cliente sem cookie nem tratamento de sessão (`apiPublica`); desde o M17 **nada o usa** (era do chat público). Instâncias prontas: `api` e `apiPublica`. `URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"`.
 - `registrarAoNaoAutorizado(fn)` / `notificarNaoAutorizado()`: um único handler global (o `SessaoProvider` registra o seu).
 - `eventos.ts`: `assinarEventosLoja(lojaId, onEvento, { onErro })` abre `EventSource(<URL_API>/lojas/<id>/eventos, { withCredentials: true })`, valida o campo `evento` contra a lista conhecida (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; heartbeat e lixo são ignorados) e devolve a função que fecha a conexão.
 - `openapi.json` e `schema.d.ts` ficam **versionados**.
@@ -352,7 +356,7 @@ stateDiagram-v2
   ok --> ok: senha provisoria redireciona para /conta/senha
 ```
 
-- **Rotas públicas** (`ehRotaPublica` em `volta.ts`): `/login`, `/chat` e `/chat/...`. Não chamam `/auth/eu` nem redirecionam.
+- **Rotas públicas** (`ehRotaPublica` em `volta.ts`): só `/login`. Não chamam `/auth/eu` nem redirecionam.
 - **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
 - `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
 - `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
@@ -366,7 +370,7 @@ Dois fluxos de eventos, ambos via `EventSource` (que reconecta sozinho):
 | Fluxo | Quem assina | Endpoint | Eventos |
 |---|---|---|---|
 | Painel da loja | `useKanban`, `useInbox` (via `assinarEventosLoja`) | `/lojas/{loja_id}/eventos` (com cookie) | `EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido` |
-| Chat web do cliente | `ChatWeb` (via `assinarSessao`) | `/webchat/{loja_id}/sessoes/{sessao}/stream` (sem cookie) | mensagens da IA/vendedor (`tipo` texto, audio, imagem) |
+| Chat do Simulador | `ChatWeb` (via `assinarSessao`) | `/lojas/{loja_id}/simulador/sessoes/{sessao}/stream` (com cookie, `withCredentials`) | mensagens da IA/vendedor (`tipo` texto, audio, imagem) |
 
 Padrão de uso (kanban e inbox): carga inicial por GET + assinatura; ao receber evento, atualiza o estado local; em erro marca "Tempo real indisponível, reconectando..." e, **no primeiro evento depois da queda**, recarrega a lista para reconciliar o que foi perdido. Cada tela abre a sua própria conexão e fecha no *cleanup* do `useEffect`.
 
@@ -462,7 +466,8 @@ graph TD
   FE -->|"HTTP + cookie"| AUTH["auth (/auth/*)"]
   FE -->|"HTTP + cookie"| ERP["estoque-erp (importar, erp)"]
   FE -->|"HTTP + cookie"| ATD["atendimento-handoff (followup)"]
-  FE -->|"HTTP + SSE sem cookie"| CAN["canais (webchat)"]
+  FE -->|"HTTP + SSE com cookie"| CAN["canais (chat do Simulador)"]
+  FE -->|"HTTP + cookie"| SIM["simulador (depuracao)"]
   FE -.->|"OpenAPI gerado"| NUC["nucleo-backend (app/main.py, openapi)"]
 ```
 
@@ -492,7 +497,7 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 68 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 71 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
 - Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta` em `components/ui/*.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
@@ -513,16 +518,17 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 - **`id` provisório `sse-<n>` nas mensagens**: o evento SSE não traz o id da mensagem, então a conversa usa um id local até recarregar; a fusão com a resposta do POST é por texto e janela de 15 s (`incorporarMensagem`). Dois envios idênticos do vendedor em menos de 15 s podem ser fundidos.
 - **Next.js 16 com Cache Components**: por isso `Suspense` ao redor de `usePathname`/`useSearchParams`; remover um `Suspense` pode quebrar o `next build`. Consulte `node_modules/next/dist/docs/` antes de mexer em convenções (`frontend/AGENTS.md`).
 - **`icon.svg` com cor fixa.** O favicon repete `oklch(...)` literais (globo e equador, claro e escuro) porque a aba do navegador não enxerga as variáveis CSS. É a única exceção à regra "só tokens"; se `--brand` ou `--ia` mudarem em `tokens.css`, o arquivo precisa ser atualizado à mão (o `design-system.test.ts` só varre `.ts`/`.tsx`, então não avisa).
-- **Nome da loja no chat público é "melhor esforço".** `obterNomeLoja` engole qualquer erro e devolve `null`, e o cabeçalho cai em "Atendimento da loja". Loja inexistente (404) e API fora do ar ficam iguais para o visitante.
 - **Logo duplicado no DOM.** `Logotipo` aparece no `<header>` do celular e no `<aside>` do computador (um fica escondido por CSS); `getByRole("img", { name: "EquAItor" })` em testes de layout precisa levar isso em conta.
 - **O `SCRIPT_TEMA` duplica a regra de `temaInicial`** (em texto, para rodar antes da pintura). Mudar uma exige mudar a outra; `lib/tema.test.ts` cobre os dois.
 - **DESIGN.md foi renumerado** (§1 Marca … §8 Design system). Referências antigas a "§2 Tokens", "§3 Regras de uso" e "§9 Componentes base" agora são §8.1, §8.2 e §8.3 (comentário de `tokens.css` já atualizado).
 - **A situação da IA é lida uma vez por carga de página** (`GET /auth/eu` no `SessaoProvider`). Se a equipe liberar ou suspender com o painel aberto, o aviso do topo só muda ao recarregar; o envio do onboarding atualiza na hora porque chama `recarregarIdentidade()`.
 - **A raiz `/` virou cliente** (`useRouter` + `useSessao`): antes era um `redirect` no servidor. Enquanto a sessão carrega ela renderiza `null`, e o destino depende de `situacaoAgente`.
-- **O Simulador e o chat público guardam sessões separadas** (`painel:<lojaId>` x `<lojaId>` no `sessionStorage`). Se o Redis perder a chave da sessão do simulador, o chat do painel continua mostrando a conversa mas a IA fica calada numa loja não liberada até **Nova conversa**.
+- **A sessão do Simulador vive no Redis e no `sessionStorage`.** Se o Redis perder a chave da sessão, o chat continua mostrando a conversa local, mas mensagem e stream dão 404 (e a barra mostra "Não foi possível carregar") até **Nova conversa**. Chaves antigas `<lojaId>` do chat público (sem `painel:`) ficam órfãs no `sessionStorage` e nunca mais são lidas.
+- **A barra de depuração refaz a consulta, não recebe push.** Depois de cada resposta busca em ~0,8 s e ~3 s; se o rastro demorar mais, falta até clicar em **Atualizar**. O resumo cobre só os 50 turnos mais recentes ([simulador.md](simulador.md)).
 - **O onboarding espalha o salvar por passo**: cada formulário/grade registra o seu `salvar` (`useRegistrarSalvar`) e o rodapé roda todos em paralelo (`Promise.all`); se um falhar, os que deram certo já gravaram (não há transação entre abas).
 
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — onboarding em abas, aviso da situação no topo, simulador autenticado e componentes `progresso`, `grupo-opcoes`, `cartao-pergunta` (#145, #150, #151, #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — identidade visual EquAItor (milestone M15): tokens e fontes, logo e favicon, shell recolhível e tema, login/chat público/títulos por rota, assinatura da IA e vitrine ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
+- [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat do Simulador autenticado, fim do chat público e barra de depuração (milestone M17, issues #162 e #163) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).

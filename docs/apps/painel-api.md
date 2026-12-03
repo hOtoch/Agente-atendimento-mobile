@@ -288,6 +288,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `OnboardingIncompleto` | 409 (um erro por pendência) | `onboarding` |
 | `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "A loja já foi liberada: as respostas do negócio ficam só para consulta.") | 409 | `onboarding` |
 | `ErpNaoConfigurado` (estoque), `ConexaoErpNaoConfigurada`, e erros de integração do ERP | 409 / 502 / 503 | `erp`, `conexao` |
+| `SessaoSimuladorNaoEncontrada` (depuração do Simulador, [simulador.md](simulador.md)) | 404 | `sessao` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
 | `ErroGateway` (Evolution/WhatsApp) | 502 | `whatsapp` |
@@ -323,6 +324,7 @@ graph LR
 
 - O agente grava os eventos técnicos (`llm_uso`, `ferramenta`, `erro_llm`...) que as métricas consomem ([agente.md](agente.md)).
 - Fiação: `get_casos_painel` e `get_barramento` em `backend/app/infra/dependencias.py`; `montar_casos_painel` em `backend/app/infra/composicao.py:329`; `get_metricas_agente` monta `MetricasAgente(RepositorioLojasSql, LeitorMetricasSql)` ([nucleo-backend.md](nucleo-backend.md)).
+- O Simulador reaproveita `CasosPainel.detalhe` e `ConsultarRastro` (e o `LeitorRastroSql`) na rota de depuração `GET /lojas/{id}/simulador/sessoes/{sessao}/depuracao` ([simulador.md](simulador.md)); o rastro lido é o mesmo do "Ver rastro" de Conversas.
 - Uso do painel pelo lojista, passo a passo: [../painel.md](../painel.md).
 
 ## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
@@ -374,3 +376,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — handlers 409 de `OnboardingIncompleto`/`TransicaoInvalida` em `erros.py`; as rotas do onboarding e do simulador ficam em [onboarding.md](onboarding.md) (#148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — handler 404 de `SessaoSimuladorNaoEncontrada` em `erros.py`; a rota de depuração reaproveita `CasosPainel.detalhe` e `ConsultarRastro` (#161) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).

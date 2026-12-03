@@ -30,12 +30,12 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 
 **O que existe hoje (resumo do que o sistema faz):**
 
-- Atendimento pelo **WhatsApp** (via Evolution API) e pelo **chat web** público (`/chat/<loja>`); o canal Instagram tem adaptador pronto, mas **não está ligado** (seção 7 e 13).
+- Atendimento pelo **WhatsApp** (via Evolution API) e pelo **chat web** do Simulador do painel (só com login; o chat público `/chat/<loja>` foi removido no M17); o canal Instagram tem adaptador pronto, mas **não está ligado** (seção 7 e 13).
 - Entende **áudio** (transcreve) e **imagens** (lê o estado do aparelho do cliente) e pode responder em **voz**.
 - **Estoque** vindo do banco da loja (importado por planilha) ou sincronizado do ERP **Mercado Phone**.
 - **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
 - **Follow-up automático** para leads parados.
-- **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente, configurações e desempenho.
+- **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
@@ -117,7 +117,8 @@ backend/app/
 │   ├── config/                   casos de uso da configuração da loja (perfil, preço, taxas, troca, estoque, vendedores, ERP)
 │   ├── importacao/               importação/validação de planilhas
 │   ├── onboarding/               onboarding guiado, liberação do agente e a trava `GuardaLiberacao`
-│   └── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
+│   ├── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
+│   └── simulador/                depuração do Simulador (resumo do rastro, `ConsultarDepuracao`)
 ├── adapters/
 │   ├── inbound/                  entradas: HTTP (FastAPI), webhooks
 │   │   ├── http/                 routers e schemas de cada área + SSE, erros, OpenAPI
@@ -240,13 +241,14 @@ graph TD
     end
 
     subgraph Front["Frontend (Next.js)"]
-        FE["Painel e chat web<br/>docs/apps/frontend.md"]
+        FE["Painel e chat do Simulador<br/>docs/apps/frontend.md"]
     end
 
     subgraph Back["Backend (Python)"]
         CAN["Canais<br/>docs/apps/canais.md"]
         AUTH["Autenticação<br/>docs/apps/auth.md"]
         ONB["Onboarding e liberação<br/>docs/apps/onboarding.md"]
+        SIM["Simulador e depuração<br/>docs/apps/simulador.md"]
         PAI["API do painel e métricas<br/>docs/apps/painel-api.md"]
         CFG["Configuração da loja<br/>docs/apps/config-loja.md"]
         AGE["Agente (IA)<br/>docs/apps/agente.md"]
@@ -268,7 +270,10 @@ graph TD
     DONO --> FE
     FE --> AUTH
     FE --> ONB
+    FE --> SIM
     FE --> PAI
+    SIM --> PAI
+    SIM --> ONB
     ONB --> CFG
     AGE -->|"GuardaLiberacao"| ONB
     ONB --> NUC
@@ -298,6 +303,7 @@ Links diretos para cada documento de módulo:
 | Estoque e ERP | [apps/estoque-erp.md](apps/estoque-erp.md) | Estoque, sincronização e conferência no Mercado Phone, importação de planilhas |
 | Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
 | Onboarding e liberação | [apps/onboarding.md](apps/onboarding.md) | Onboarding em abas, situação do agente por loja, trava da IA, simulador autenticado, comando `liberar_loja` |
+| Simulador | [apps/simulador.md](apps/simulador.md) | Chat do Simulador e barra de depuração (rota de depuração, resumo de custo, painel) |
 | Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, scripts de conta |
 | API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
 | Núcleo do backend | [apps/nucleo-backend.md](apps/nucleo-backend.md) | `main.py`, `infra/`, repositórios SQL, migrations, health |
@@ -321,7 +327,10 @@ graph LR
     AGE -->|"GuardaLiberacao"| ONB
     ATD -->|"loja_liberada"| ONB
     FE -->|"HTTP"| CFG["config-loja"]
-    FE -->|"HTTP sem login: chat web"| CAN["canais"]
+    FE -->|"HTTP + cookie: chat do Simulador"| CAN["canais"]
+    FE -->|"HTTP: depuracao"| SIM["simulador"]
+    SIM -->|"detalhe e rastro"| PAI
+    SIM -->|"e_simulador"| ONB
     EVO["Evolution API"] -->|"webhook com token"| CAN
     CAN -->|"ReceberMensagem: grava e agenda"| NUC["nucleo-backend: fila Redis e banco"]
     NUC -->|"arq executa o job"| AGE["agente"]
@@ -353,7 +362,9 @@ graph LR
 | agente, vigia, comandos do cliente | onboarding | `GuardaLiberacao.ia_atende` | Só responde com a loja `liberado` (ou sessão do simulador) |
 | núcleo (cron de follow-up) | onboarding | `GuardaLiberacao.loja_liberada` | Sem follow-up para loja não liberada |
 | frontend | config-loja, estoque-erp | HTTP `/lojas/{id}/config/*`, importação, conexão ERP | Onboarding e configurações |
-| frontend (chat web) | canais | HTTP `/webchat/{loja}/*` + SSE (sem login) | Conversa do cliente e simulador; `GET /webchat/{loja}` devolve o nome da loja para o cabeçalho do chat público |
+| frontend (Simulador) | canais | HTTP `/lojas/{loja}/simulador/{midias,sessoes/{sessao}/mensagens,sessoes/{sessao}/stream}` + SSE, com cookie de login | Chat do dono como cliente; sessão não registrada no Redis dá 404 |
+| frontend (Simulador) | simulador | HTTP `GET /lojas/{loja}/simulador/sessoes/{sessao}/depuracao` | Barra de depuração: ficha, estado bruto, rastro e custo da sessão |
+| simulador | painel-api, onboarding | `CasosPainel.detalhe`, `ConsultarRastro`, `SessoesSimulador.e_simulador` | Montar a depuração a partir do que já existe |
 | Evolution API | canais | `POST /webhooks/evolution` com token | Mensagens do WhatsApp |
 | canais (entrada) | núcleo (fila/banco) | `ReceberMensagem` → repositório SQL + `AgendadorArq` | Persistir a mensagem e agendar o processamento |
 | worker (núcleo) | agente | `ProcessarQuandoQuieto` → `ProcessarConversa` | Responder a conversa |
@@ -375,7 +386,7 @@ graph LR
 
 ### 7.1 Em linguagem simples
 
-1. O cliente manda uma mensagem. Ela chega ao servidor por **um de três caminhos** (WhatsApp, chat web, Instagram).
+1. O cliente manda uma mensagem. Ela chega ao servidor por **um de três caminhos** (WhatsApp, chat web do Simulador, Instagram).
 2. O servidor **não responde na hora**: só guarda a mensagem (sem duplicar) e anota "tem conversa para atender".
 3. O sistema **espera uns 10 segundos** de silêncio, porque o cliente costuma mandar várias mensagens seguidas. Se ele escrever de novo, a espera recomeça.
 4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
@@ -405,8 +416,8 @@ sequenceDiagram
         EV->>API: POST /webhooks/evolution com token
         API->>API: normalizar payload ou Ignorado
         Note over API: fromMe sem eco da API vira mensagem do vendedor e pausa a IA
-    else Chat web
-        C->>API: POST /webchat/loja/sessoes/sessao/mensagens
+    else Chat web (Simulador)
+        C->>API: POST /lojas/loja/simulador/sessoes/sessao/mensagens (cookie de login)
     end
     API->>PG: obter_ou_criar lead e conversa
     API->>PG: registrar_entrada idempotente por canal e id_externo
@@ -454,7 +465,7 @@ sequenceDiagram
 
 Observações para ler o diagrama (todas conferidas no código):
 
-- **Resposta imediata na entrada.** O webchat devolve **202** com `{conversa_id, nova}`; o webhook da Evolution devolve **200** com `{resultado}` (`processada`, `duplicada`, `eco`, `ignorada`), inclusive para eventos que não interessam, para a Evolution não reenviar. Só token inválido devolve 401.
+- **Resposta imediata na entrada.** O chat do Simulador devolve **202** com `{conversa_id, nova}`; o webhook da Evolution devolve **200** com `{resultado}` (`processada`, `duplicada`, `eco`, `ignorada`), inclusive para eventos que não interessam, para a Evolution não reenviar. Só token inválido devolve 401.
 - **Normalização.** `normalizar` (WhatsApp) nunca estoura: grupo, status, figurinha, reação, vídeo, instância desconhecida e tipo não suportado viram `Ignorado(motivo)`. Documento vira texto `[documento recebido: nome]`. Contato com `@lid` usa o número real quando a Evolution o fornece.
 - **Idempotência.** `mensagens` tem `UNIQUE (canal, id_externo)` e o registro usa `ON CONFLICT DO NOTHING`. No WhatsApp o `id_externo` é `{loja}:{id_whatsapp}`; no webchat, `{loja}:{sessao}:{id_cliente}`. Mensagem repetida devolve `nova=false` e **não** reagenda.
 - **Debounce.** `AgendadorArq.agendar` grava `ultima_mensagem:{conversa}` (TTL 24 h) e enfileira o job `processar_conversa` com `_job_id = conversa:{id}:{ts_ms}` e `_defer_by = FILA_JANELA_S` (padrão 10 s). Cada mensagem nova cria um job novo; os antigos, ao dispararem, veem que há mensagem mais nova e só reagendam. O raciocínio completo está no docstring de `infra/fila.py`.
@@ -470,7 +481,7 @@ Observações para ler o diagrama (todas conferidas no código):
 
 | Canal | Como a resposta chega ao cliente |
 |---|---|
-| Webchat | `WebChatAdapter.enviar` publica no tópico Redis `webchat:{loja}:{sessao}`; o navegador está ouvindo `GET /webchat/{loja}/sessoes/{sessao}/stream` (SSE, com heartbeat de 15 s). |
+| Webchat (Simulador) | `WebChatAdapter.enviar` publica no tópico Redis `webchat:{loja}:{sessao}`; o navegador está ouvindo `GET /lojas/{loja}/simulador/sessoes/{sessao}/stream` (SSE autenticado, com heartbeat de 15 s). |
 | WhatsApp | `EvolutionAdapter.enviar` chama a Evolution (texto, áudio ou imagem), registra o id enviado em `RegistroEnviadas` (Redis, TTL 1 h) para reconhecer o eco `fromMe` depois. Mídia nossa vai em base64. |
 | Instagram | `InstagramAdapter` existe, mas não é registrado (acima). |
 
@@ -497,7 +508,6 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 |---|---|
 | `GET /health` | nenhuma |
 | `POST /auth/login` | limite de tentativas (abaixo) |
-| `POST /webchat/{loja}/sessoes`, `.../midias`, `.../sessoes/{sessao}/mensagens`, `GET .../sessoes/{sessao}/stream` | nenhuma; a "senha" do cliente é o id da sessão (`uuid4().hex`) |
 | `GET /midias/{nome}` | nenhuma (nome opaco; `X-Content-Type-Options: nosniff`, cache de 1 ano) |
 | `POST /webhooks/evolution` | token compartilhado em `X-Webhook-Token` ou `?token=` (`secrets.compare_digest`; token vazio nunca autoriza). Fora do OpenAPI (`include_in_schema=False`). |
 | `GET` do modelo de planilha em branco (`importacao.router`) | nenhuma |
@@ -517,6 +527,7 @@ Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limit
 | `SessaoInvalida` | 401 | `sessao` |
 | `LojaNaoAutorizada` | 403 | `loja_id` |
 | `OnboardingIncompleto`, `TransicaoInvalida` (onboarding) | 409 | `onboarding` |
+| `SessaoSimuladorNaoEncontrada` (depuração) | 404 | `sessao` |
 | `MuitasTentativas` | 429 | `login` (+ `Retry-After`) |
 | `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` (+ `motivo`) |
 | `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
@@ -535,7 +546,7 @@ Exceções **não** mapeadas (bug, banco fora) caem no `ServerErrorMiddleware` d
 
 ### 8.5 SSE
 
-Dois streams usam `eventos_sse` (`adapters/inbound/http/sse.py`): `GET /lojas/{loja_id}/eventos` (painel, exige login) e `GET /webchat/{loja}/sessoes/{sessao}/stream` (cliente, público). Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`; comentário `: heartbeat` a cada 15 s; ao desconectar, a assinatura do Redis é fechada sob `CancelScope(shield=True)`. No Caddy, `flush_interval -1` evita buffer. O frontend usa `EventSource` com `withCredentials` (`frontend/src/lib/api/eventos.ts`). **As duas rotas devolvem a conexão do banco antes do stream:** usam `get_lojas_antes_do_stream` (`infra/dependencias.py`, `Depends(..., scope="function")`), cuja sessão fecha quando a rota retorna. Com o escopo padrão de requisição, cada aba aberta segurava uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 em 2026-12-02. Regra: rota SSE nunca usa dependência de banco com escopo de requisição.
+Dois streams usam `eventos_sse` (`adapters/inbound/http/sse.py`): `GET /lojas/{loja_id}/eventos` (painel, exige login) e `GET /lojas/{loja}/simulador/sessoes/{sessao}/stream` (chat do Simulador, exige login). Cabeçalhos `Cache-Control: no-cache, no-transform` e `X-Accel-Buffering: no`; comentário `: heartbeat` a cada 15 s; ao desconectar, a assinatura do Redis é fechada sob `CancelScope(shield=True)`. No Caddy, `flush_interval -1` evita buffer. O frontend usa `EventSource` com `withCredentials` (`frontend/src/lib/api/eventos.ts`). **Nenhuma segura a conexão do banco durante o stream:** o do painel usa `get_lojas_antes_do_stream` (`infra/dependencias.py`, `Depends(..., scope="function")`), cuja sessão fecha quando a rota retorna; o do Simulador só toca o Redis (login e sessão do simulador). Com o escopo padrão de requisição, cada aba aberta segurava uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 em 2026-12-02. Regra: rota SSE nunca usa dependência de banco com escopo de requisição.
 
 ---
 
@@ -717,7 +728,7 @@ Itens verificados no código nesta geração da documentação:
 - **`ErpSimuladoAdapter` não é usado na composição.** `adapters/outbound/estoque/erp_simulado.py` só aparece em testes de contrato e no caso marcado `erp`; o agente lê do banco/planilha e do Mercado Phone. O context.md §4.2 ainda o lista entre os adaptadores de estoque.
 - **Contratos do import-linter cobrem só o miolo.** `adapters/inbound/http/*` importa `app.infra.dependencias`/`settings`, e `infra` importa adaptadores. Nada impede `inbound` de importar `outbound`, nem um adaptador de importar outro.
 - **Timeouts desalinhados no worker.** `FILA_TRAVA_TTL_S` = 120 s, mas o job herda o `job_timeout` padrão do arq (300 s, não configurado). Um turno que dure mais que 120 s perde a trava (outro worker poderia entrar na mesma conversa); a proteção real é o cursor da transcrição, não a trava. Também não há `max_tries`/`max_jobs` explícitos.
-- **Rotas públicas sensíveis a abuso.** `/webchat/*` e `GET /midias/{nome}` não têm login nem limite de taxa (qualquer um pode criar sessões, enviar mensagens e consumir LLM pago, ou subir mídia até 10 MB por arquivo). `/docs`, `/redoc` e `/openapi.json` ficam públicos (em produção, em `/api/docs`). O webhook aceita o token também em `?token=` (query pode aparecer em logs de proxy).
+- **Rotas públicas sensíveis a abuso.** `GET /midias/{nome}` não tem login nem limite de taxa. O chat web deixou de ser público no M17 (`/lojas/{loja}/simulador/...` exige login e sessão registrada), então anônimos não consomem mais LLM pago; um login válido ainda não tem limite de taxa nas mensagens do Simulador. `/docs`, `/redoc` e `/openapi.json` ficam públicos (em produção, em `/api/docs`). O webhook aceita o token também em `?token=` (query pode aparecer em logs de proxy).
 - **Padrões inseguros que dependem do operador.** `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_TOKEN` e `COOKIE_SECURE=false` têm padrão de desenvolvimento; `CONFIAR_PROXY` tem de ser ligado só atrás do Caddy (sem proxy, qualquer um forja o IP). Nenhum segredo real está versionado (`.env` ignorado; só `.env.example`, com valores de dev como `SEED_SENHA_DEMO`).
 - **Exceções não mapeadas viram 500 sem o corpo padrão `{"erros": [...]}`** e não há middleware de logging/ID de requisição.
 - **Pausa do vendedor no celular é "provisória".** `get_pausar_ia` usa `PausarIAProvisorio` (documentado como "sera religada ao handoff (#32)"): define `dono=vendedor` sem atribuir quem falou. O handoff completo (`CasosHandoff`) é outro caminho.
@@ -731,3 +742,4 @@ Itens verificados no código nesta geração da documentação:
 ### 13.3 Specs relacionadas
 
 - [003-onboarding-guiado](specs/003-onboarding-guiado/prd.md): onboarding em abas, situação do agente por loja e trava da IA até a liberação (mapa de módulos, fluxo da mensagem e pipeline HTTP) ([tech-spec](specs/003-onboarding-guiado/tech-spec.md)).
+- [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
