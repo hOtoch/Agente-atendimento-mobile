@@ -33,6 +33,7 @@ TABELAS = {
     "rastro_turno",
     "fotos_estoque",
     "onboarding_lojas",
+    "perfis_atendimento",
 }
 
 
