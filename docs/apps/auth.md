@@ -277,18 +277,18 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 
 ## Pegadinhas e dívidas técnicas
 
-1. **Esta varredura só cobre caminhos com `{loja_id}`.** Uma rota nova fora de `/lojas/{loja_id}` (ex.: `/midias`, `/modelos`) não é verificada: quem a cria precisa pensar na autenticação sozinho. Rotas intencionalmente públicas estão listadas em `test_rotas_publicas_continuam_abertas`.
-2. **O cookie só é validado no Redis, não no banco.** `sessao_atual` não confere `usuarios.ativo` a cada requisição (só `GET /auth/eu`/`QuemSouEu` e `TrocarSenha` conferem). Desativar um usuário (`ativo=false`) **não** derruba a sessão aberta; hoje não há script para desativar usuário, só SQL manual (e `redefinir_senha.py` derruba sessões).
-3. **Limite de tentativas não é atômico** (checa e só depois incrementa): requisições paralelas podem passar do máximo por uma pequena margem. E o contador do IP **não** é limpo em login bem-sucedido (só o do e-mail); lojas atrás de um mesmo IP (NAT) dividem o limite de 20 falhas.
-4. **`registrar_falha` não é totalmente atômica**: `INCR`+`TTL` numa transação, depois `EXPIRE` separado; se o processo cair no meio, a chave fica sem TTL até a próxima falha (que corrige). Janela é **fixa**, não deslizante.
-5. **A chave de limite contém o e-mail em claro** (`login_falhas:email:<email>`) no Redis (dado pessoal em chave); também vale para e-mails inexistentes (não vaza no HTTP, mas entra no Redis).
-6. **`CONFIAR_PROXY=true` sem proxy na frente permite forjar o IP** (o cliente controlaria o último elemento do `X-Forwarded-For`) e fugir do limite por IP. Em produção o Caddy está na frente; em dev, deixe `false`.
-7. **O backend não impõe a troca da senha provisória.** `senha_provisoria` é só uma informação em `/auth/eu`; quem força a ida a `/conta/senha` é o frontend. Um cliente de API pode usar a provisória indefinidamente.
-8. **`COOKIE_SECURE` vem `false` por padrão** (e nenhum arquivo de `infra/prod` o define: o valor vem do `.env` do servidor, ver `docs/deploy-vps.md`). Esquecer de ligar em produção deixa o cookie trafegar em HTTP.
-9. **SSE e TTL deslizante.** O stream de eventos autentica só ao abrir; uma conexão longa não renova a sessão (renovação acontece nas requisições REST) nem é derrubada ao expirar/encerrar a sessão.
-10. **`Entrar._hashes_falsos`** é um cache de classe, por tipo de hasher, do hash usado para igualar o tempo de e-mails inexistentes. Se alguém trocar os parâmetros do argon2, o hash falso só muda ao reiniciar o processo (sem efeito prático, mas é estado global).
-11. **Sem papéis**: qualquer usuário da loja pode tudo (inclusive ver a chave Pix, resetar conversas, mudar regras de preço). `usuarios.loja_id` sem unicidade permite mais de um, mas os scripts só criam o dono.
-12. **`redefinir_senha.py` precisa alcançar o Redis** de produção (mesmo `REDIS_URL` da API); se rodar com Redis diferente, a senha muda mas as sessões antigas continuam vivas.
+- **Esta varredura só cobre caminhos com `{loja_id}`.** Uma rota nova fora de `/lojas/{loja_id}` (ex.: `/midias`, `/modelos`) não é verificada: quem a cria precisa pensar na autenticação sozinho. Rotas intencionalmente públicas estão listadas em `test_rotas_publicas_continuam_abertas`.
+- **O cookie só é validado no Redis, não no banco.** `sessao_atual` não confere `usuarios.ativo` a cada requisição (só `GET /auth/eu`/`QuemSouEu` e `TrocarSenha` conferem). Desativar um usuário (`ativo=false`) **não** derruba a sessão aberta; hoje não há script para desativar usuário, só SQL manual (e `redefinir_senha.py` derruba sessões).
+- **Limite de tentativas não é atômico** (checa e só depois incrementa): requisições paralelas podem passar do máximo por uma pequena margem. E o contador do IP **não** é limpo em login bem-sucedido (só o do e-mail); lojas atrás de um mesmo IP (NAT) dividem o limite de 20 falhas.
+- **`registrar_falha` não é totalmente atômica**: `INCR`+`TTL` numa transação, depois `EXPIRE` separado; se o processo cair no meio, a chave fica sem TTL até a próxima falha (que corrige). Janela é **fixa**, não deslizante.
+- **A chave de limite contém o e-mail em claro** (`login_falhas:email:<email>`) no Redis (dado pessoal em chave); também vale para e-mails inexistentes (não vaza no HTTP, mas entra no Redis).
+- **`CONFIAR_PROXY=true` sem proxy na frente permite forjar o IP** (o cliente controlaria o último elemento do `X-Forwarded-For`) e fugir do limite por IP. Em produção o Caddy está na frente; em dev, deixe `false`.
+- **O backend não impõe a troca da senha provisória.** `senha_provisoria` é só uma informação em `/auth/eu`; quem força a ida a `/conta/senha` é o frontend. Um cliente de API pode usar a provisória indefinidamente.
+- **`COOKIE_SECURE` vem `false` por padrão** (e nenhum arquivo de `infra/prod` o define: o valor vem do `.env` do servidor, ver `docs/deploy-vps.md`). Esquecer de ligar em produção deixa o cookie trafegar em HTTP.
+- **SSE e TTL deslizante.** O stream de eventos autentica só ao abrir; uma conexão longa não renova a sessão (renovação acontece nas requisições REST) nem é derrubada ao expirar/encerrar a sessão.
+- **`Entrar._hashes_falsos`** é um cache de classe, por tipo de hasher, do hash usado para igualar o tempo de e-mails inexistentes. Se alguém trocar os parâmetros do argon2, o hash falso só muda ao reiniciar o processo (sem efeito prático, mas é estado global).
+- **Sem papéis**: qualquer usuário da loja pode tudo (inclusive ver a chave Pix, resetar conversas, mudar regras de preço). `usuarios.loja_id` sem unicidade permite mais de um, mas os scripts só criam o dono.
+- **`redefinir_senha.py` precisa alcançar o Redis** de produção (mesmo `REDIS_URL` da API); se rodar com Redis diferente, a senha muda mas as sessões antigas continuam vivas.
 
 ## Specs relacionadas
 

@@ -246,18 +246,18 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 
 ## Pegadinhas e dívidas técnicas
 
-1. **Loja nova nasce calada; INSERT direto também.** O default final da coluna é `aguardando_onboarding` (a migration só usa `liberado` na criação da coluna, para as lojas antigas). Quem criar loja por SQL ou fixture de teste sem informar a situação terá a IA desligada; por isso `seed.py` define `liberado` explicitamente.
-2. **Mensagens recebidas antes da liberação não são respondidas depois.** A guarda marca as entradas como consumidas. Quem escreveu enquanto a loja estava calada precisa ser atendido por um vendedor (ou escrever de novo).
-3. **Liberar pelo comando não avisa ninguém.** Não há e-mail nem notificação ao dono; o painel só deixa de mostrar o aviso na próxima carga de `/auth/eu`.
-4. **`--forcar` pula o envio do onboarding**, mas não confere nenhuma configuração: uma loja liberada sem regras de preço responde com o que o agente tiver (padrões do código). A única proteção é a equipe.
-5. **`situacao` no frontend vem da sessão** (`GET /auth/eu`, carregado uma vez). Se a equipe liberar com o painel aberto, o aviso só some ao recarregar; o envio do onboarding chama `recarregarIdentidade` para atualizar na hora.
-6. **A única "permissão" do simulador é existir a chave no Redis** (30 dias, renovada só ao registrar). `FLUSHDB` no Redis cala o Simulador numa loja não liberada até abrir uma sessão nova ("Nova conversa"); o front guarda a sessão em `sessionStorage` e não a reabre sozinho.
-7. **Simulador cria leads de verdade** no Kanban e em Conversas (mesma regra do webchat), inclusive antes da liberação.
-8. **Instagram e `canal != webchat` nunca são simulador.** Hoje só há WhatsApp e webchat ligados, então a regra basta; um canal novo ficaria calado até a liberação.
-9. **Uma consulta de situação por mensagem, sem cache de propósito** (liberar tem de valer já). O gancho dos comandos do cliente roda na API, sem sessão própria, e por isso usa `SituacaoLojasPorFabrica` (abre e fecha uma sessão por consulta); o turno, o vigia e o follow-up usam `SituacaoLojasSql` sobre a sessão do job.
-10. **Vários usuários por loja**: `por_email` e `listar` assumem um dono (`min(email)` na listagem). Ver a dívida de `usuarios` em [../database.md](../database.md).
-11. **Comandos do cliente (`/reset`, `/ia`) e o vigia (M13)** só estão descritos aqui e em [atendimento-handoff.md](atendimento-handoff.md) no que toca à trava; o restante dessas peças ainda não tem documento próprio.
-12. **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
+- **Loja nova nasce calada; INSERT direto também.** O default final da coluna é `aguardando_onboarding` (a migration só usa `liberado` na criação da coluna, para as lojas antigas). Quem criar loja por SQL ou fixture de teste sem informar a situação terá a IA desligada; por isso `seed.py` define `liberado` explicitamente.
+- **Mensagens recebidas antes da liberação não são respondidas depois.** A guarda marca as entradas como consumidas. Quem escreveu enquanto a loja estava calada precisa ser atendido por um vendedor (ou escrever de novo).
+- **Liberar pelo comando não avisa ninguém.** Não há e-mail nem notificação ao dono; o painel só deixa de mostrar o aviso na próxima carga de `/auth/eu`.
+- **`--forcar` pula o envio do onboarding**, mas não confere nenhuma configuração: uma loja liberada sem regras de preço responde com o que o agente tiver (padrões do código). A única proteção é a equipe.
+- **`situacao` no frontend vem da sessão** (`GET /auth/eu`, carregado uma vez). Se a equipe liberar com o painel aberto, o aviso só some ao recarregar; o envio do onboarding chama `recarregarIdentidade` para atualizar na hora.
+- **A única "permissão" do simulador é existir a chave no Redis** (30 dias, renovada só ao registrar). `FLUSHDB` no Redis cala o Simulador numa loja não liberada até abrir uma sessão nova ("Nova conversa"); o front guarda a sessão em `sessionStorage` e não a reabre sozinho.
+- **Simulador cria leads de verdade** no Kanban e em Conversas (mesma regra do webchat), inclusive antes da liberação.
+- **Instagram e `canal != webchat` nunca são simulador.** Hoje só há WhatsApp e webchat ligados, então a regra basta; um canal novo ficaria calado até a liberação.
+- **Uma consulta de situação por mensagem, sem cache de propósito** (liberar tem de valer já). O gancho dos comandos do cliente roda na API, sem sessão própria, e por isso usa `SituacaoLojasPorFabrica` (abre e fecha uma sessão por consulta); o turno, o vigia e o follow-up usam `SituacaoLojasSql` sobre a sessão do job.
+- **Vários usuários por loja**: `por_email` e `listar` assumem um dono (`min(email)` na listagem). Ver a dívida de `usuarios` em [../database.md](../database.md).
+- **Comandos do cliente (`/reset`, `/ia`) e o vigia (M13)** só estão descritos aqui e em [atendimento-handoff.md](atendimento-handoff.md) no que toca à trava; o restante dessas peças ainda não tem documento próprio.
+- **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
 
 ## Specs relacionadas
 
