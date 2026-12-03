@@ -1,8 +1,9 @@
-"""Ponta a ponta: webchat publico de loja nao liberada grava a conversa e a IA fica calada.
+"""Ponta a ponta: conversa web de loja nao liberada grava e a IA fica calada, salvo no simulador.
 
 A API recebe a mensagem, o processador do worker (`criar_processador`, com a trava real ligada
-na composicao) roda o turno e nada sai no canal. Com a sessao do simulador (aberta pela rota
-autenticada), a mesma loja responde. LLM falso; Postgres e Redis de teste.
+na composicao) roda o turno e nada sai no canal. A sessao registrada no Redis (simulador)
+faz a mesma loja responder; uma sessao que so a API conhece (ex.: registro expirado) nao.
+LLM falso; Postgres e Redis de teste.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.db.models import Loja, Mensagem
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.domain.onboarding import SituacaoAgente
 from app.infra.composicao import criar_processador
 from app.infra.dependencias import get_agendar, get_barramento, get_session, get_sessoes_simulador
@@ -109,16 +111,22 @@ async def amb(db_url: str, redis_pool: ArqRedis, prefixo_redis: str) -> AsyncIte
 
 async def _mensagem(a: Ambiente, sessao: str, texto: str = "oi, quero um iphone") -> UUID:
     r = await a.client.post(
-        f"/webchat/{LOJA_DEMO_ID}/sessoes/{sessao}/mensagens",
+        f"/lojas/{LOJA_DEMO_ID}/simulador/sessoes/{sessao}/mensagens",
         json={"id_cliente": "c1", "tipo": "texto", "texto": texto},
     )
     assert r.status_code == 202
     return UUID(r.json()["conversa_id"])
 
 
-async def test_webchat_publico_de_loja_nao_liberada_grava_e_nao_responde(amb: Ambiente) -> None:
-    r = await amb.client.post(f"/webchat/{LOJA_DEMO_ID}/sessoes")
-    conversa = await _mensagem(amb, r.json()["sessao"])
+async def test_sessao_fora_do_redis_de_loja_nao_liberada_grava_e_nao_responde(
+    amb: Ambiente,
+) -> None:
+    # a API aceita a sessao (registrada so na memoria dela); o worker consulta o Redis e nao a acha
+    sessao = "sessao-expirada"
+    memoria = SessoesSimuladorEmMemoria()
+    await memoria.registrar(LOJA_DEMO_ID, sessao)
+    app.dependency_overrides[get_sessoes_simulador] = lambda: memoria
+    conversa = await _mensagem(amb, sessao)
     llm = FakeLLM([RespostaRoteirizada(texto="nao deveria sair")])
 
     await amb.processar(conversa, llm)

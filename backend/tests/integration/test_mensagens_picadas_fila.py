@@ -27,8 +27,9 @@ from app.adapters.outbound.db.models import Lead
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agendamento import ProcessarQuandoQuieto
 from app.application.llm import BlocoTexto, ChamadaFerramenta, MensagemLLM
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.infra.composicao import criar_processador
-from app.infra.dependencias import get_agendar, get_barramento, get_session
+from app.infra.dependencias import get_agendar, get_barramento, get_session, get_sessoes_simulador
 from app.infra.fila import FUNCAO_PROCESSAR, AgendadorArq, RelogioParede, TravaRedis
 from app.infra.seed import LOJA_DEMO_ID, semear
 from app.infra.settings import get_settings
@@ -37,6 +38,8 @@ from tests.integration.conftest import aplicar_migrations
 
 pytestmark = pytest.mark.integration
 
+# sessoes do simulador registradas pelos testes (o chat web so aceita sessao registrada)
+SESSOES = SessoesSimuladorEmMemoria()
 JANELA = 0.8
 INTERVALO = 0.25  # 3 mensagens em 0,5 s: dentro da janela, como "3 em 5 s" com a janela de 10 s
 FALAS = ["oi", "quero um iphone 16", "de 128gb, preto"]
@@ -60,6 +63,7 @@ async def ambiente(
     app.dependency_overrides[get_session] = _sessao
     app.dependency_overrides[get_barramento] = lambda: BarramentoRedis(redis_pool)
     app.dependency_overrides[get_agendar] = lambda: agendador.agendar
+    app.dependency_overrides[get_sessoes_simulador] = lambda: SESSOES
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c, factory, agendador, fila
     app.dependency_overrides.clear()
@@ -150,9 +154,10 @@ async def test_tres_mensagens_seguidas_viram_uma_resposta_unica_e_completa(
 
     worker = _worker(redis_pool, factory, agendador, fila, prefixo_redis, llm)
     rodando = asyncio.create_task(worker.main())
+    await SESSOES.registrar(LOJA_DEMO_ID, sessao)
     for n, texto in enumerate(FALAS):
         r = await cliente.post(
-            f"/webchat/{LOJA_DEMO_ID}/sessoes/{sessao}/mensagens",
+            f"/lojas/{LOJA_DEMO_ID}/simulador/sessoes/{sessao}/mensagens",
             json={"id_cliente": f"m{n}", "tipo": "texto", "texto": texto},
         )
         assert r.status_code == 202

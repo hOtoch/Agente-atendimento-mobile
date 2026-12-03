@@ -619,6 +619,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/simulador/midias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Envia uma imagem ou audio do cliente */
+        post: operations["enviar_midia_lojas__loja_id__simulador_midias_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/simulador/sessoes": {
         parameters: {
             query?: never;
@@ -630,6 +647,40 @@ export interface paths {
         put?: never;
         /** Abre uma sessao do simulador (mesmo formato da sessao do webchat) */
         post: operations["criar_sessao_lojas__loja_id__simulador_sessoes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enviar Mensagem */
+        post: operations["enviar_mensagem_lojas__loja_id__simulador_sessoes__sessao__mensagens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream */
+        get: operations["stream_lojas__loja_id__simulador_sessoes__sessao__stream_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -721,91 +772,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webchat/{loja_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Nome publico da loja, para o cabecalho do chat */
-        get: operations["obter_loja_publica_webchat__loja_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/webchat/{loja_id}/midias": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Envia uma imagem ou audio do cliente */
-        post: operations["enviar_midia_webchat__loja_id__midias_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/webchat/{loja_id}/sessoes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Criar Sessao */
-        post: operations["criar_sessao_webchat__loja_id__sessoes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/webchat/{loja_id}/sessoes/{sessao}/mensagens": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Enviar Mensagem */
-        post: operations["enviar_mensagem_webchat__loja_id__sessoes__sessao__mensagens_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/webchat/{loja_id}/sessoes/{sessao}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Stream */
-        get: operations["stream_webchat__loja_id__sessoes__sessao__stream_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -880,8 +846,8 @@ export interface components {
             /** Sku */
             sku?: string | null;
         };
-        /** Body_enviar_midia_webchat__loja_id__midias_post */
-        Body_enviar_midia_webchat__loja_id__midias_post: {
+        /** Body_enviar_midia_lojas__loja_id__simulador_midias_post */
+        Body_enviar_midia_lojas__loja_id__simulador_midias_post: {
             /** Arquivo */
             arquivo: string;
         };
@@ -1812,11 +1778,6 @@ export interface components {
             /** Senha */
             senha: string;
         };
-        /** LojaPublicaSchema */
-        LojaPublicaSchema: {
-            /** Nome */
-            nome: string;
-        };
         /** MapeamentoSchema */
         MapeamentoSchema: {
             /** Mapeamento Sku */
@@ -2331,11 +2292,6 @@ export interface components {
              * @description Só o momento (ex.: sábado, 28/11, às 10h) ou o aviso de dia a combinar.
              */
             quando: string | null;
-        };
-        /** SessaoSchema */
-        SessaoSchema: {
-            /** Sessao */
-            sessao: string;
         };
         /** SessaoSimuladorSchema */
         SessaoSimuladorSchema: {
@@ -4294,6 +4250,57 @@ export interface operations {
             };
         };
     };
+    enviar_midia_lojas__loja_id__simulador_midias_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_enviar_midia_lojas__loja_id__simulador_midias_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MidiaSchema"];
+                };
+            };
+            /** @description Arquivo acima do limite. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tipo de arquivo nao suportado. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     criar_sessao_lojas__loja_id__simulador_sessoes_post: {
         parameters: {
             query?: never;
@@ -4315,6 +4322,92 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessaoSimuladorSchema"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_mensagem_lojas__loja_id__simulador_sessoes__sessao__mensagens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                sessao: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MensagemIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecebidaSchema"];
+                };
+            };
+            /** @description Sessao do simulador nao registrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stream_lojas__loja_id__simulador_sessoes__sessao__stream_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                sessao: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Sessao do simulador nao registrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -4511,199 +4604,6 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    obter_loja_publica_webchat__loja_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LojaPublicaSchema"];
-                };
-            };
-            /** @description Loja nao encontrada. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    enviar_midia_webchat__loja_id__midias_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_enviar_midia_webchat__loja_id__midias_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MidiaSchema"];
-                };
-            };
-            /** @description Loja nao encontrada. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Arquivo acima do limite. */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Tipo de arquivo nao suportado. */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    criar_sessao_webchat__loja_id__sessoes_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SessaoSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    enviar_mensagem_webchat__loja_id__sessoes__sessao__mensagens_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-                sessao: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MensagemIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecebidaSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    stream_webchat__loja_id__sessoes__sessao__stream_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loja_id: string;
-                sessao: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -16,12 +16,14 @@ from app.adapters.outbound.db.config import RepositorioLojasSql
 from app.adapters.outbound.db.models import Conversa, Lead, Mensagem
 from app.application.auth.contas import CriarLojaComLogin
 from app.application.auth.memoria import LimiteTentativasMemoria, MemoriaSessoes
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.infra.dependencias import (
     get_agendar,
     get_barramento,
     get_limite_tentativas,
     get_session,
     get_sessoes,
+    get_sessoes_simulador,
 )
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
@@ -148,8 +150,14 @@ PRECO: dict[str, object] = {
 
 class DuasLojas:
     def __init__(
-        self, cliente_a: httpx.AsyncClient, cliente_b: httpx.AsyncClient, loja_a: UUID, loja_b: UUID
+        self,
+        cliente_a: httpx.AsyncClient,
+        cliente_b: httpx.AsyncClient,
+        loja_a: UUID,
+        loja_b: UUID,
+        simulador: SessoesSimuladorEmMemoria,
     ) -> None:
+        self.simulador = simulador
         self.a = cliente_a
         self.b = cliente_b
         self.loja_a = loja_a
@@ -164,6 +172,7 @@ async def duas(db_url: str) -> AsyncIterator[DuasLojas]:
     sessoes = MemoriaSessoes()
     limite = LimiteTentativasMemoria(janela_s=60)
     barramento = BarramentoEmMemoria()
+    simulador = SessoesSimuladorEmMemoria()
 
     async def _sessao() -> AsyncIterator[AsyncSession]:
         async with factory() as s:
@@ -179,6 +188,7 @@ async def duas(db_url: str) -> AsyncIterator[DuasLojas]:
     app.dependency_overrides[get_session] = _sessao
     app.dependency_overrides[get_sessoes] = lambda: sessoes
     app.dependency_overrides[get_limite_tentativas] = lambda: limite
+    app.dependency_overrides[get_sessoes_simulador] = lambda: simulador
     app.dependency_overrides[get_barramento] = lambda: barramento
     app.dependency_overrides[get_agendar] = lambda: _agendar
     hasher = HasherSenhaArgon2()
@@ -205,7 +215,7 @@ async def duas(db_url: str) -> AsyncIterator[DuasLojas]:
         ):
             r = await cliente.post("/auth/login", json={"email": email, "senha": senha})
             assert r.status_code == 200, r.text
-        yield DuasLojas(a, b, ids[0], ids[1])
+        yield DuasLojas(a, b, ids[0], ids[1], simulador)
     app.dependency_overrides.clear()
     await engine.dispose()
 
@@ -251,22 +261,28 @@ async def test_eventos_sse_da_outra_loja_e_403_e_sem_sessao_401(duas: DuasLojas)
         assert (await anonimo.get(f"/lojas/{duas.loja_b}/eventos")).status_code == 401
 
 
-async def test_webchat_publico_de_cada_loja_funciona_sem_cookie(duas: DuasLojas) -> None:
-    transport = httpx.ASGITransport(app=app)
-    for loja in (duas.loja_a, duas.loja_b):
-        async with httpx.AsyncClient(transport=transport, base_url="http://t") as anonimo:
-            r = await anonimo.post(f"/webchat/{loja}/sessoes")
-            assert r.status_code == 201, r.text
-            sessao = r.json()["sessao"]
-            r = await anonimo.post(
-                f"/webchat/{loja}/sessoes/{sessao}/mensagens",
-                json={"id_cliente": "m1", "tipo": "texto", "texto": "oi"},
-            )
-            assert r.status_code == 202, r.text
-            assert not anonimo.cookies
+async def test_chat_do_simulador_exige_login_e_e_da_propria_loja(duas: DuasLojas) -> None:
+    async def _mandar(c: httpx.AsyncClient, loja: UUID, sessao: str) -> httpx.Response:
+        return await c.post(
+            f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens",
+            json={"id_cliente": "m1", "tipo": "texto", "texto": "oi"},
+        )
 
-    # a mensagem entrou como lead da loja certa: cada painel ve so o seu
-    leads_a = (await duas.a.get(f"/lojas/{duas.loja_a}/leads")).text
-    leads_b = (await duas.b.get(f"/lojas/{duas.loja_b}/leads")).text
-    assert "oi" in leads_a or "webchat" in leads_a
-    assert leads_a != leads_b
+    # sem cookie: 401, mesmo com a sessao registrada
+    sessao_b = uuid4().hex
+    duas.simulador.sessoes.add((duas.loja_b, sessao_b))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://t"
+    ) as anonimo:
+        assert (await _mandar(anonimo, duas.loja_b, sessao_b)).status_code == 401
+
+    # logado na loja A: a loja B e 403
+    assert (await _mandar(duas.a, duas.loja_b, sessao_b)).status_code == 403
+
+    # a loja A conversa pela propria sessao e o lead cai so no painel dela
+    r = await duas.a.post(f"/lojas/{duas.loja_a}/simulador/sessoes")
+    assert r.status_code == 201, r.text
+    r = await _mandar(duas.a, duas.loja_a, r.json()["sessao"])
+    assert r.status_code == 202, r.text
+    assert "webchat" in (await duas.a.get(f"/lojas/{duas.loja_a}/leads")).text
+    assert "webchat" not in (await duas.b.get(f"/lojas/{duas.loja_b}/leads")).text

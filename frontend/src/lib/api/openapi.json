@@ -192,7 +192,7 @@
         "title": "Body_enviar_foto_lojas__loja_id__estoque_fotos_post",
         "type": "object"
       },
-      "Body_enviar_midia_webchat__loja_id__midias_post": {
+      "Body_enviar_midia_lojas__loja_id__simulador_midias_post": {
         "properties": {
           "arquivo": {
             "contentMediaType": "application/octet-stream",
@@ -203,7 +203,7 @@
         "required": [
           "arquivo"
         ],
-        "title": "Body_enviar_midia_webchat__loja_id__midias_post",
+        "title": "Body_enviar_midia_lojas__loja_id__simulador_midias_post",
         "type": "object"
       },
       "Body_importar_lojas__loja_id__importar__tipo__post": {
@@ -2585,19 +2585,6 @@
         "title": "LoginEntrada",
         "type": "object"
       },
-      "LojaPublicaSchema": {
-        "properties": {
-          "nome": {
-            "title": "Nome",
-            "type": "string"
-          }
-        },
-        "required": [
-          "nome"
-        ],
-        "title": "LojaPublicaSchema",
-        "type": "object"
-      },
       "MapeamentoSchema": {
         "properties": {
           "mapeamento_sku": {
@@ -4008,19 +3995,6 @@
           "a_combinar"
         ],
         "title": "RetiradaLeadSchema",
-        "type": "object"
-      },
-      "SessaoSchema": {
-        "properties": {
-          "sessao": {
-            "title": "Sessao",
-            "type": "string"
-          }
-        },
-        "required": [
-          "sessao"
-        ],
-        "title": "SessaoSchema",
         "type": "object"
       },
       "SessaoSimuladorSchema": {
@@ -7862,6 +7836,86 @@
         ]
       }
     },
+    "/lojas/{loja_id}/simulador/midias": {
+      "post": {
+        "operationId": "enviar_midia_lojas__loja_id__simulador_midias_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enviar_midia_lojas__loja_id__simulador_midias_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MidiaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "description": "Arquivo acima do limite."
+          },
+          "415": {
+            "description": "Tipo de arquivo nao suportado."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Envia uma imagem ou audio do cliente",
+        "tags": [
+          "simulador"
+        ]
+      }
+    },
     "/lojas/{loja_id}/simulador/sessoes": {
       "post": {
         "operationId": "criar_sessao_lojas__loja_id__simulador_sessoes_post",
@@ -7921,6 +7975,170 @@
           }
         ],
         "summary": "Abre uma sessao do simulador (mesmo formato da sessao do webchat)",
+        "tags": [
+          "simulador"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens": {
+      "post": {
+        "operationId": "enviar_mensagem_lojas__loja_id__simulador_sessoes__sessao__mensagens_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessao",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "minLength": 1,
+              "title": "Sessao",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MensagemIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecebidaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Sessao do simulador nao registrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Enviar Mensagem",
+        "tags": [
+          "simulador"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/stream": {
+      "get": {
+        "operationId": "stream_lojas__loja_id__simulador_sessoes__sessao__stream_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessao",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "minLength": 1,
+              "title": "Sessao",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Sessao do simulador nao registrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Stream",
         "tags": [
           "simulador"
         ]
@@ -8214,273 +8432,6 @@
         "summary": "Baixar Modelo",
         "tags": [
           "importacao"
-        ]
-      }
-    },
-    "/webchat/{loja_id}": {
-      "get": {
-        "operationId": "obter_loja_publica_webchat__loja_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LojaPublicaSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Loja nao encontrada."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Nome publico da loja, para o cabecalho do chat",
-        "tags": [
-          "webchat"
-        ]
-      }
-    },
-    "/webchat/{loja_id}/midias": {
-      "post": {
-        "operationId": "enviar_midia_webchat__loja_id__midias_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_enviar_midia_webchat__loja_id__midias_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MidiaSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Loja nao encontrada."
-          },
-          "413": {
-            "description": "Arquivo acima do limite."
-          },
-          "415": {
-            "description": "Tipo de arquivo nao suportado."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Envia uma imagem ou audio do cliente",
-        "tags": [
-          "webchat"
-        ]
-      }
-    },
-    "/webchat/{loja_id}/sessoes": {
-      "post": {
-        "operationId": "criar_sessao_webchat__loja_id__sessoes_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessaoSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Criar Sessao",
-        "tags": [
-          "webchat"
-        ]
-      }
-    },
-    "/webchat/{loja_id}/sessoes/{sessao}/mensagens": {
-      "post": {
-        "operationId": "enviar_mensagem_webchat__loja_id__sessoes__sessao__mensagens_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "sessao",
-            "required": true,
-            "schema": {
-              "maxLength": 32,
-              "minLength": 1,
-              "title": "Sessao",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MensagemIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecebidaSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Enviar Mensagem",
-        "tags": [
-          "webchat"
-        ]
-      }
-    },
-    "/webchat/{loja_id}/sessoes/{sessao}/stream": {
-      "get": {
-        "operationId": "stream_webchat__loja_id__sessoes__sessao__stream_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loja_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Loja Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "sessao",
-            "required": true,
-            "schema": {
-              "maxLength": 32,
-              "minLength": 1,
-              "title": "Sessao",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Stream",
-        "tags": [
-          "webchat"
         ]
       }
     }

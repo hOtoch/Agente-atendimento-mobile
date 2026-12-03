@@ -23,6 +23,7 @@ from app.adapters.outbound.db.config import RepositorioConfigLojaSql
 from app.adapters.outbound.db.models import Evento, Lead, Loja, Mensagem
 from app.application.canal import MensagemSaida
 from app.application.config.modelos import PerfilLoja
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.application.whatsapp import nome_instancia
 from app.domain.onboarding import SituacaoAgente
 from app.infra import dependencias
@@ -31,6 +32,7 @@ from app.infra.dependencias import (
     get_barramento,
     get_registro_enviadas,
     get_session,
+    get_sessoes_simulador,
     get_whatsapp_gateway,
 )
 from app.infra.ganchos import comandos as ganchos_comandos
@@ -68,6 +70,7 @@ class Ambiente:
         self.factory = factory
         self.canal = canal
         self.agendadas: list[UUID] = []
+        self.simulador = SessoesSimuladorEmMemoria()
         self.n = 0
 
     async def loja(self, situacao: SituacaoAgente = SituacaoAgente.LIBERADO) -> UUID:
@@ -112,8 +115,9 @@ class Ambiente:
         return dict(r.json())
 
     async def web(self, loja: UUID, texto: str, id_cliente: str) -> dict[str, Any]:
+        await self.simulador.registrar(loja, "sessao1")
         r = await self.client.post(
-            f"/webchat/{loja}/sessoes/sessao1/mensagens",
+            f"/lojas/{loja}/simulador/sessoes/sessao1/mensagens",
             json={"id_cliente": id_cliente, "tipo": "texto", "texto": texto},
         )
         assert r.status_code == 202
@@ -149,6 +153,7 @@ async def amb(db_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Amb
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
         a = Ambiente(c, factory, canal)
+        simulador = a.simulador
 
         async def agendar(conversa_id: UUID) -> None:
             a.agendadas.append(conversa_id)
@@ -156,6 +161,7 @@ async def amb(db_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Amb
         app.dependency_overrides[get_session] = _sessao
         app.dependency_overrides[get_barramento] = lambda: barramento
         app.dependency_overrides[get_agendar] = lambda: agendar
+        app.dependency_overrides[get_sessoes_simulador] = lambda: simulador
         app.dependency_overrides[get_whatsapp_gateway] = lambda: GatewayInerte()
         app.dependency_overrides[get_registro_enviadas] = lambda: registro
         app.dependency_overrides[get_settings] = lambda: settings

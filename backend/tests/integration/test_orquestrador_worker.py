@@ -19,8 +19,9 @@ from app.adapters.outbound.db.models import Lead
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agendamento import ProcessarQuandoQuieto
 from app.application.llm import ChamadaFerramenta
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.infra.composicao import criar_processador
-from app.infra.dependencias import get_agendar, get_barramento, get_session
+from app.infra.dependencias import get_agendar, get_barramento, get_session, get_sessoes_simulador
 from app.infra.fila import FUNCAO_PROCESSAR, AgendadorArq, RelogioParede, TravaRedis
 from app.infra.seed import LOJA_DEMO_ID, semear
 from app.infra.settings import get_settings
@@ -29,6 +30,8 @@ from tests.integration.conftest import aplicar_migrations
 
 pytestmark = pytest.mark.integration
 
+# sessoes do simulador registradas pelos testes (o chat web so aceita sessao registrada)
+SESSOES = SessoesSimuladorEmMemoria()
 JANELA = 0.4
 
 
@@ -50,6 +53,7 @@ async def ambiente(
     app.dependency_overrides[get_session] = _sessao
     app.dependency_overrides[get_barramento] = lambda: BarramentoRedis(redis_pool)
     app.dependency_overrides[get_agendar] = lambda: agendador.agendar
+    app.dependency_overrides[get_sessoes_simulador] = lambda: SESSOES
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c, factory, agendador, fila
     app.dependency_overrides.clear()
@@ -117,9 +121,10 @@ async def test_post_no_webchat_vira_resposta_no_topico(
     recebida = asyncio.create_task(anext(ouvinte))
     await asyncio.sleep(0.3)  # da tempo do SUBSCRIBE chegar ao Redis
 
+    await SESSOES.registrar(LOJA_DEMO_ID, sessao)
     for n, texto in enumerate(["oi", "quero um iphone 16 128"]):
         r = await cliente.post(
-            f"/webchat/{LOJA_DEMO_ID}/sessoes/{sessao}/mensagens",
+            f"/lojas/{LOJA_DEMO_ID}/simulador/sessoes/{sessao}/mensagens",
             json={"id_cliente": f"m{n}", "tipo": "texto", "texto": texto},
         )
         assert r.status_code == 202
@@ -148,8 +153,9 @@ async def test_api_enfileira_e_worker_processa_separadamente(
     prefixo_redis: str,
 ) -> None:
     cliente, factory, agendador, fila = ambiente
+    await SESSOES.registrar(LOJA_DEMO_ID, "s-sep")
     r = await cliente.post(
-        f"/webchat/{LOJA_DEMO_ID}/sessoes/s-sep/mensagens",
+        f"/lojas/{LOJA_DEMO_ID}/simulador/sessoes/s-sep/mensagens",
         json={"id_cliente": "m1", "tipo": "texto", "texto": "oi"},
     )
     conversa_id = UUID(r.json()["conversa_id"])

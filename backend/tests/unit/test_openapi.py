@@ -49,5 +49,8 @@ def test_rotas_de_loja_declaram_o_cookie_de_sessao() -> None:
     }
     paths = esquema["paths"]
     assert paths["/lojas/{loja_id}/leads"]["get"]["security"] == [{"sessao": []}]
-    assert "security" not in paths["/webchat/{loja_id}/sessoes"]["post"]
+    assert paths["/lojas/{loja_id}/simulador/sessoes/{sessao}/stream"]["get"]["security"] == [
+        {"sessao": []}
+    ]
+    assert not [p for p in paths if p.startswith("/webchat")]
     assert "security" not in paths["/health"]["get"]

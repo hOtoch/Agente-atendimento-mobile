@@ -1,4 +1,4 @@
-"""API do webchat com o app real e Postgres isolado; barramento em memoria."""
+"""Chat web do Simulador (autenticado) com o app real e Postgres isolado; barramento em memoria."""
 
 import asyncio
 import json
@@ -13,8 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
 from app.adapters.outbound.canal.webchat import WebChatAdapter, topico_webchat
 from app.adapters.outbound.db.models import Mensagem
+from app.application.auth.memoria import MemoriaSessoes
 from app.application.canal import Canal, MensagemSaida, TipoMensagem
-from app.infra.dependencias import get_agendar, get_barramento, get_session
+from app.application.onboarding import SessoesSimuladorEmMemoria
+from app.infra.dependencias import (
+    get_agendar,
+    get_barramento,
+    get_session,
+    get_sessoes,
+    get_sessoes_simulador,
+)
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 from tests.integration.lojas import criar_loja_no_banco
@@ -33,6 +41,8 @@ class Ambiente:
         self.barramento = barramento
         self.factory = factory
         self.agendadas: list[UUID] = []
+        self.simulador = SessoesSimuladorEmMemoria()
+        self.sessoes = MemoriaSessoes()
 
 
 @pytest.fixture
@@ -60,6 +70,8 @@ async def amb(db_url: str) -> AsyncIterator[Ambiente]:
         app.dependency_overrides[get_session] = _sessao
         app.dependency_overrides[get_barramento] = lambda: barramento
         app.dependency_overrides[get_agendar] = lambda: agendar
+        app.dependency_overrides[get_sessoes_simulador] = lambda: a.simulador
+        app.dependency_overrides[get_sessoes] = lambda: a.sessoes
         yield a
     app.dependency_overrides.clear()
     await engine.dispose()
@@ -70,7 +82,7 @@ async def _loja(c: httpx.AsyncClient) -> str:
 
 
 async def _sessao_web(c: httpx.AsyncClient, loja: str) -> str:
-    r = await c.post(f"/webchat/{loja}/sessoes")
+    r = await c.post(f"/lojas/{loja}/simulador/sessoes")
     assert r.status_code == 201
     return str(r.json()["sessao"])
 
@@ -84,31 +96,80 @@ async def test_cria_sessao_uuid(amb: Ambiente) -> None:
     UUID(await _sessao_web(amb.client, loja))
 
 
-async def test_loja_inexistente_404(amb: Ambiente) -> None:
-    ghost = uuid4()
-    assert (await amb.client.post(f"/webchat/{ghost}/sessoes")).status_code == 404
-    r = await amb.client.post(f"/webchat/{ghost}/sessoes/abc/mensagens", json=_corpo())
+@pytest.mark.autenticacao_real
+async def test_sem_login_401(amb: Ambiente) -> None:
+    loja = await _loja(amb.client)
+    sessao = uuid4().hex
+    amb.simulador.sessoes.add((UUID(loja), sessao))
+    base = f"/lojas/{loja}/simulador"
+    r = await amb.client.post(f"{base}/sessoes/{sessao}/mensagens", json=_corpo())
+    assert r.status_code == 401
+    r = await amb.client.post(f"{base}/midias", files={"arquivo": ("a.png", b"x", "image/png")})
+    assert r.status_code == 401
+    assert (await amb.client.get(f"{base}/sessoes/{sessao}/stream")).status_code == 401
+    assert amb.agendadas == []
+
+
+@pytest.mark.autenticacao_real
+async def test_login_de_outra_loja_403(amb: Ambiente) -> None:
+    loja = await _loja(amb.client)
+    amb.client.cookies.set("sessao", await amb.sessoes.criar(uuid4(), uuid4()))
+    sessao = uuid4().hex
+    r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
+    assert r.status_code == 403
+    assert amb.agendadas == []
+
+
+@pytest.mark.autenticacao_real
+async def test_login_valido_envia_mensagem_202(amb: Ambiente) -> None:
+    loja = await _loja(amb.client)
+    amb.client.cookies.set("sessao", await amb.sessoes.criar(uuid4(), UUID(loja)))
+    sessao = await _sessao_web(amb.client, loja)
+    r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
+    assert r.status_code == 202
+
+
+async def test_sessao_nao_registrada_404_sem_enfileirar(amb: Ambiente) -> None:
+    loja = await _loja(amb.client)
+    url = f"/lojas/{loja}/simulador/sessoes/{uuid4().hex}"
+    r = await amb.client.post(f"{url}/mensagens", json=_corpo())
     assert r.status_code == 404
-    assert (await amb.client.get(f"/webchat/{ghost}/sessoes/abc/stream")).status_code == 404
+    assert (await amb.client.get(f"{url}/stream")).status_code == 404
+    assert amb.agendadas == []
+    async with amb.factory() as s:
+        total = (await s.execute(select(func.count()).select_from(Mensagem))).scalar_one()
+    assert total == 0
 
 
-async def test_nome_da_loja_publico_sem_sessao(amb: Ambiente) -> None:
-    loja = await criar_loja_no_banco("Power")
-    r = await amb.client.get(f"/webchat/{loja}")
-    assert r.status_code == 200
-    assert r.json() == {"nome": "Power"}
-
-
-async def test_nome_da_loja_inexistente_404_uniforme(amb: Ambiente) -> None:
-    r = await amb.client.get(f"/webchat/{uuid4()}")
+async def test_sessao_de_outra_loja_404(amb: Ambiente) -> None:
+    loja = await _loja(amb.client)
+    sessao = uuid4().hex
+    amb.simulador.sessoes.add((uuid4(), sessao))
+    r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
     assert r.status_code == 404
-    assert r.json() == {"erros": [{"caminho": "loja_id", "mensagem": "Loja não encontrada."}]}
+    assert amb.agendadas == []
+
+
+@pytest.mark.parametrize(
+    ("metodo", "caminho"),
+    [
+        ("GET", "/webchat/{loja}"),
+        ("POST", "/webchat/{loja}/sessoes"),
+        ("POST", "/webchat/{loja}/midias"),
+        ("POST", "/webchat/{loja}/sessoes/abc/mensagens"),
+        ("GET", "/webchat/{loja}/sessoes/abc/stream"),
+    ],
+)
+async def test_rotas_publicas_removidas(amb: Ambiente, metodo: str, caminho: str) -> None:
+    loja = await _loja(amb.client)
+    r = await amb.client.request(metodo, caminho.format(loja=loja), json=_corpo())
+    assert r.status_code == 404
 
 
 async def test_post_persiste_agenda_e_responde_202(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
-    r = await amb.client.post(f"/webchat/{loja}/sessoes/{sessao}/mensagens", json=_corpo())
+    r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
     assert r.status_code == 202
     corpo = r.json()
     assert corpo["nova"] is True
@@ -121,7 +182,7 @@ async def test_post_persiste_agenda_e_responde_202(amb: Ambiente) -> None:
 async def test_mesmo_id_cliente_nao_duplica_nem_reagenda(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
-    url = f"/webchat/{loja}/sessoes/{sessao}/mensagens"
+    url = f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens"
     r1 = await amb.client.post(url, json=_corpo())
     r2 = await amb.client.post(url, json=_corpo())
     assert r2.status_code == 202
@@ -133,7 +194,7 @@ async def test_texto_obrigatorio_para_tipo_texto(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
     r = await amb.client.post(
-        f"/webchat/{loja}/sessoes/{sessao}/mensagens",
+        f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens",
         json={"id_cliente": "c1", "tipo": "texto"},
     )
     assert r.status_code == 422
@@ -146,7 +207,9 @@ async def test_sse_entrega_mensagem_publicada(amb: Ambiente) -> None:
 
     async def ler() -> list[str]:
         linhas: list[str] = []
-        async with amb.client.stream("GET", f"/webchat/{loja}/sessoes/{sessao}/stream") as r:
+        async with amb.client.stream(
+            "GET", f"/lojas/{loja}/simulador/sessoes/{sessao}/stream"
+        ) as r:
             assert r.status_code == 200
             assert r.headers["content-type"].startswith("text/event-stream")
             async for linha in r.aiter_lines():
@@ -184,7 +247,9 @@ async def test_sse_nao_segura_conexao_do_banco_enquanto_o_stream_esta_aberto(
     pool = amb.factory.kw["bind"].pool
 
     async def ler() -> int:
-        async with amb.client.stream("GET", f"/webchat/{loja}/sessoes/{sessao}/stream") as r:
+        async with amb.client.stream(
+            "GET", f"/lojas/{loja}/simulador/sessoes/{sessao}/stream"
+        ) as r:
             assert r.status_code == 200
             return len([linha async for linha in r.aiter_lines()])
 
@@ -202,7 +267,7 @@ async def test_primeira_mensagem_cria_lead_em_novo_contato_no_kanban(amb: Ambien
     antes = (await amb.client.get(f"/lojas/{loja}/leads")).json()["etapas"]
     assert all(e["leads"] == [] for e in antes)
 
-    r = await amb.client.post(f"/webchat/{loja}/sessoes/{sessao}/mensagens", json=_corpo())
+    r = await amb.client.post(f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens", json=_corpo())
     assert r.status_code == 202
 
     etapas = (await amb.client.get(f"/lojas/{loja}/leads")).json()["etapas"]
