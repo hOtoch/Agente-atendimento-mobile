@@ -1,6 +1,6 @@
 "use client"
 
-import { History } from "lucide-react"
+import { ChevronDown, ChevronRight, History } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -39,120 +39,155 @@ function Codigo({ children, testId }: { children: string; testId?: string }) {
   )
 }
 
-function Turno({ turno }: { turno: TurnoRastro }) {
+type PropsCartaoTurno = {
+  turno: TurnoRastro
+  /**
+   * Sem a prop, o cartão é sempre aberto (o "Ver rastro" de Conversas). Com ela, o título vira um botão que
+   * abre e fecha o corpo, começando recolhido (`true`) ou aberto (`false`).
+   */
+  recolhido?: boolean
+}
+
+/** Uma rodada do rastro: entradas, mudanças de estado, ferramentas, chamadas ao LLM e eventos. */
+export function CartaoTurno({ turno, recolhido }: PropsCartaoTurno) {
+  const expansivel = recolhido !== undefined
+  const [aberto, setAberto] = useState(!recolhido)
   const custo = formatarCustoUsd(turno.custo_usd)
+  const titulo = (
+    <>
+      <span className="flex items-center gap-1">
+        {expansivel ? (
+          aberto ? <ChevronDown aria-hidden className="size-4" /> : <ChevronRight aria-hidden className="size-4" />
+        ) : null}
+        Rodada {turno.rodada}
+      </span>
+      <span className="text-xs font-normal text-muted-foreground">
+        {formatarQuando(turno.criado_em)}
+        {custo ? ` · ${custo}` : ""}
+      </span>
+    </>
+  )
   return (
     <article aria-label={`Rodada ${turno.rodada}`}>
       <Card size="sm">
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2">
-            <span>Rodada {turno.rodada}</span>
-            <span className="text-xs font-normal text-muted-foreground">
-              {formatarQuando(turno.criado_em)}
-              {custo ? ` · ${custo}` : ""}
-            </span>
+            {expansivel ? (
+              <button
+                type="button"
+                aria-expanded={aberto}
+                onClick={() => setAberto((a) => !a)}
+                className="flex w-full items-center justify-between gap-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                {titulo}
+              </button>
+            ) : (
+              titulo
+            )}
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {turno.erro ? (
-            <p role="note" className="text-sm text-danger">
-              {turno.erro}
-            </p>
-          ) : null}
+        {aberto ? (
+          <CardContent className="flex flex-col gap-3">
+            {turno.erro ? (
+              <p role="note" className="text-sm text-danger">
+                {turno.erro}
+              </p>
+            ) : null}
 
-          {turno.entradas.length ? (
-            <Secao titulo="Entradas">
-              <ul className="flex flex-col gap-1">
-                {turno.entradas.map((e, i) => (
-                  <li key={i} className="text-sm text-foreground">
-                    {e}
-                  </li>
-                ))}
-              </ul>
-            </Secao>
-          ) : null}
+            {turno.entradas.length ? (
+              <Secao titulo="Entradas">
+                <ul className="flex flex-col gap-1">
+                  {turno.entradas.map((e, i) => (
+                    <li key={i} className="text-sm text-foreground">
+                      {e}
+                    </li>
+                  ))}
+                </ul>
+              </Secao>
+            ) : null}
 
-          {turno.estado.length ? (
-            <Secao titulo="Mudanças no estado">
-              <ul className="flex flex-col gap-1">
-                {turno.estado.map((m, i) => (
-                  <li key={i} className="flex flex-col text-xs">
-                    <span className="font-mono text-muted-foreground">{m.campo}</span>
-                    <span className="text-foreground">
-                      <span data-testid="estado-antes">{resumirValor(m.antes, 80)}</span>
-                      {" → "}
-                      <span data-testid="estado-depois">{resumirValor(m.depois, 80)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Secao>
-          ) : null}
-
-          {turno.ferramentas.length ? (
-            <Secao titulo="Ferramentas">
-              <ul className="flex flex-col gap-2">
-                {turno.ferramentas.map((f, i) => (
-                  <li key={i} className="flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm text-foreground">{f.nome}</span>
-                      {f.erro ? <Badge variant="danger">Erro na ferramenta</Badge> : null}
-                      {f.latencia_ms !== null && f.latencia_ms !== undefined ? (
-                        <span className="text-xs text-muted-foreground">{f.latencia_ms} ms</span>
-                      ) : null}
-                    </div>
-                    <Codigo testId="ferramenta-entrada">{resumirValor(f.entrada)}</Codigo>
-                    <Codigo testId="ferramenta-saida">{resumirValor(f.saida)}</Codigo>
-                  </li>
-                ))}
-              </ul>
-            </Secao>
-          ) : null}
-
-          {turno.chamadas_llm.length ? (
-            <Secao titulo="Chamadas ao LLM">
-              <ul className="flex flex-col gap-1">
-                {turno.chamadas_llm.map((c, i) => {
-                  const custoChamada = formatarCustoUsd(c.custo_usd)
-                  return (
+            {turno.estado.length ? (
+              <Secao titulo="Mudanças no estado">
+                <ul className="flex flex-col gap-1">
+                  {turno.estado.map((m, i) => (
                     <li key={i} className="flex flex-col text-xs">
-                      <span className="font-mono text-foreground">{c.modelo ?? "modelo desconhecido"}</span>
-                      <span className="text-muted-foreground">
-                        {`${formatarTokens(c.entrada) ?? 0} entrada · ${formatarTokens(c.saida) ?? 0} saída`}
-                        {c.cache_leitura ? ` · ${formatarTokens(c.cache_leitura)} do cache` : ""}
-                        {c.latencia_ms !== null && c.latencia_ms !== undefined ? ` · ${c.latencia_ms} ms` : ""}
-                        {custoChamada ? ` · ${custoChamada}` : ""}
+                      <span className="font-mono text-muted-foreground">{m.campo}</span>
+                      <span className="text-foreground">
+                        <span data-testid="estado-antes">{resumirValor(m.antes, 80)}</span>
+                        {" → "}
+                        <span data-testid="estado-depois">{resumirValor(m.depois, 80)}</span>
                       </span>
                     </li>
-                  )
-                })}
-              </ul>
-            </Secao>
-          ) : null}
-
-          {turno.texto_final ? (
-            <Secao titulo="Texto final">
-              <p className="text-sm text-foreground">{turno.texto_final}</p>
-            </Secao>
-          ) : null}
-
-          {turno.handoff.solicitado || turno.eventos.length ? (
-            <Secao titulo="Eventos e correções">
-              <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-foreground">
-                {turno.handoff.solicitado ? (
-                  <li>
-                    {descreverEvento("handoff", turno.handoff.motivo ? { motivo: turno.handoff.motivo } : null)}
-                  </li>
-                ) : null}
-                {turno.eventos
-                  .filter((e) => !(e.tipo === "handoff" && turno.handoff.solicitado))
-                  .map((e, i) => (
-                    <li key={i}>{descreverEvento(e.tipo, e.payload)}</li>
                   ))}
-              </ul>
-            </Secao>
-          ) : null}
-        </CardContent>
+                </ul>
+              </Secao>
+            ) : null}
+
+            {turno.ferramentas.length ? (
+              <Secao titulo="Ferramentas">
+                <ul className="flex flex-col gap-2">
+                  {turno.ferramentas.map((f, i) => (
+                    <li key={i} className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm text-foreground">{f.nome}</span>
+                        {f.erro ? <Badge variant="danger">Erro na ferramenta</Badge> : null}
+                        {f.latencia_ms !== null && f.latencia_ms !== undefined ? (
+                          <span className="text-xs text-muted-foreground">{f.latencia_ms} ms</span>
+                        ) : null}
+                      </div>
+                      <Codigo testId="ferramenta-entrada">{resumirValor(f.entrada)}</Codigo>
+                      <Codigo testId="ferramenta-saida">{resumirValor(f.saida)}</Codigo>
+                    </li>
+                  ))}
+                </ul>
+              </Secao>
+            ) : null}
+
+            {turno.chamadas_llm.length ? (
+              <Secao titulo="Chamadas ao LLM">
+                <ul className="flex flex-col gap-1">
+                  {turno.chamadas_llm.map((c, i) => {
+                    const custoChamada = formatarCustoUsd(c.custo_usd)
+                    return (
+                      <li key={i} className="flex flex-col text-xs">
+                        <span className="font-mono text-foreground">{c.modelo ?? "modelo desconhecido"}</span>
+                        <span className="text-muted-foreground">
+                          {`${formatarTokens(c.entrada) ?? 0} entrada · ${formatarTokens(c.saida) ?? 0} saída`}
+                          {c.cache_leitura ? ` · ${formatarTokens(c.cache_leitura)} do cache` : ""}
+                          {c.latencia_ms !== null && c.latencia_ms !== undefined ? ` · ${c.latencia_ms} ms` : ""}
+                          {custoChamada ? ` · ${custoChamada}` : ""}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Secao>
+            ) : null}
+
+            {turno.texto_final ? (
+              <Secao titulo="Texto final">
+                <p className="text-sm text-foreground">{turno.texto_final}</p>
+              </Secao>
+            ) : null}
+
+            {turno.handoff.solicitado || turno.eventos.length ? (
+              <Secao titulo="Eventos e correções">
+                <ul className="flex list-disc flex-col gap-1 pl-4 text-xs text-foreground">
+                  {turno.handoff.solicitado ? (
+                    <li>
+                      {descreverEvento("handoff", turno.handoff.motivo ? { motivo: turno.handoff.motivo } : null)}
+                    </li>
+                  ) : null}
+                  {turno.eventos
+                    .filter((e) => !(e.tipo === "handoff" && turno.handoff.solicitado))
+                    .map((e, i) => (
+                      <li key={i}>{descreverEvento(e.tipo, e.payload)}</li>
+                    ))}
+                </ul>
+              </Secao>
+            ) : null}
+          </CardContent>
+        ) : null}
       </Card>
     </article>
   )
@@ -232,7 +267,7 @@ export function VerRastro({ lojaId, leadId, cliente = api }: Props) {
                 description="O rastro de cada rodada fica guardado por alguns dias e some depois disso."
               />
             ) : null}
-            {status === "pronto" ? turnos.map((t) => <Turno key={t.id} turno={t} />) : null}
+            {status === "pronto" ? turnos.map((t) => <CartaoTurno key={t.id} turno={t} />) : null}
           </div>
         </SheetContent>
       </Sheet>
