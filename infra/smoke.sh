@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test da infra local: healthchecks dos containers + portas + Evolution.
-# Uso (Windows): wsl -e sh -c "cd '/mnt/d/.../repo' && bash infra/smoke.sh"
+# Uso (no WSL, da raiz do repo): bash infra/smoke.sh
 set -u
 PROJECT="${COMPOSE_PROJECT_NAME:-atendimento}"
 fail=0

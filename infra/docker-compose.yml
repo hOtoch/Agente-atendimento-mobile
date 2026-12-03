@@ -103,7 +103,7 @@ services:
       WEBHOOK_GLOBAL_ENABLED: "false"
       LOG_LEVEL: ERROR,WARN,INFO
     # Alcanca a API no host (webhook por instancia: http://host.docker.internal:8000/...).
-    # API_HOST_IP: IP do Windows quando o Docker roda no WSL (definido por infra/dev.sh).
+    # API_HOST_IP: so para a API fora do host do Docker (ex.: no Windows); padrao host-gateway (API no WSL).
     extra_hosts:
       - "host.docker.internal:${API_HOST_IP:-host-gateway}"
     ports:
