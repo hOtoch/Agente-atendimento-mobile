@@ -9,8 +9,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 
 from app.adapters.inbound.http.schemas_onboarding import SessaoSimuladorSchema
+from app.adapters.inbound.http.schemas_painel import ErrosSchema
+from app.adapters.inbound.http.schemas_simulador import DepuracaoSchema
 from app.application.onboarding import SessoesSimulador
-from app.infra.dependencias import get_sessoes_simulador, loja_autorizada
+from app.application.simulador.depuracao import ConsultarDepuracao
+from app.infra.dependencias import (
+    get_consultar_depuracao,
+    get_sessoes_simulador,
+    loja_autorizada,
+)
 
 router = APIRouter(
     prefix="/lojas/{loja_id}/simulador",
@@ -33,3 +40,17 @@ async def criar_sessao(
     sessao = uuid.uuid4().hex
     await simulador.registrar(loja_id, sessao)
     return SessaoSimuladorSchema(sessao=sessao)
+
+
+@router.get(
+    "/sessoes/{sessao}/depuracao",
+    response_model=DepuracaoSchema,
+    summary="Ficha, estado bruto, rastro dos turnos e resumo de custo da sessao",
+    responses={404: {"model": ErrosSchema, "description": "Sessao nao registrada."}},
+)
+async def depuracao(
+    loja_id: UUID,
+    sessao: str,
+    casos: Annotated[ConsultarDepuracao, Depends(get_consultar_depuracao)],
+) -> DepuracaoSchema:
+    return DepuracaoSchema.de(await casos.consultar(loja_id, sessao))

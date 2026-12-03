@@ -25,7 +25,9 @@ from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
+from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
+from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.adapters.outbound.mercadophone.vendedores import LeitorVendedoresMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
@@ -50,8 +52,11 @@ from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
 from app.application.midia import ArmazenamentoMidia, ReceberMidia
 from app.application.onboarding import CasosOnboarding, SessoesSimulador
-from app.application.painel.casos_de_uso import CasosPainel
+from app.application.painel.casos_de_uso import CasosPainel, DetalheLead
 from app.application.painel.pausar_ia import PausarIAProvisorio
+from app.application.painel.portas import LeadRegistro
+from app.application.painel.rastro import ConsultarRastro
+from app.application.simulador.depuracao import ConsultarDepuracao
 from app.application.whatsapp import (
     PausarIA,
     ProcessarMensagemWhatsApp,
@@ -277,6 +282,33 @@ def get_casos_onboarding(
 def get_sessoes_simulador() -> SessoesSimulador:
     """Sessoes do simulador no Redis (a API registra; o worker consulta, mesmo prefixo)."""
     return SessoesSimuladorRedis(_redis(), prefixo=PREFIXO_SIMULADOR)
+
+
+class _PainelDepuracao:
+    """`PainelDepuracao`: o detalhe vem dos casos do painel, o lead cru do repositorio."""
+
+    def __init__(self, casos: CasosPainel, repo: RepositorioPainelSql) -> None:
+        self._casos = casos
+        self._repo = repo
+
+    async def detalhe(self, loja_id: UUID, lead_id: UUID) -> DetalheLead:
+        return await self._casos.detalhe(loja_id, lead_id)
+
+    async def obter_lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro | None:
+        return await self._repo.obter_lead(loja_id, lead_id)
+
+
+def get_consultar_depuracao(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    simulador: Annotated[SessoesSimulador, Depends(get_sessoes_simulador)],
+    casos: Annotated[CasosPainel, Depends(get_casos_painel)],
+) -> ConsultarDepuracao:
+    return ConsultarDepuracao(
+        simulador,
+        LocalizadorLeadSimuladorSql(session),
+        _PainelDepuracao(casos, RepositorioPainelSql(session)),
+        ConsultarRastro(LeitorRastroSql(session)),
+    )
 
 
 def get_gerador_modelo() -> GeradorModelo:

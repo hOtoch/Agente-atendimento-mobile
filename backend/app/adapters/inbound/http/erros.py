@@ -31,6 +31,7 @@ from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
+from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
 from app.application.whatsapp import ErroGateway
 from app.domain.onboarding import OnboardingIncompleto, TransicaoInvalida
 
@@ -149,6 +150,11 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(FotoNaoEncontrada)
     async def _foto(_: Request, exc: FotoNaoEncontrada) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("foto_id", "Foto não encontrada.")]), status_code=404)
+
+    @app.exception_handler(SessaoSimuladorNaoEncontrada)
+    async def _sessao_simulador(_: Request, exc: SessaoSimuladorNaoEncontrada) -> JSONResponse:
+        erro = ErroCampo("sessao", "Sessão do simulador não encontrada.")
+        return JSONResponse(_corpo([erro]), status_code=404)
 
     @app.exception_handler(ErroGateway)
     async def _gateway(_: Request, exc: ErroGateway) -> JSONResponse:
