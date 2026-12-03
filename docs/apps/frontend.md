@@ -303,7 +303,7 @@ A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progres
 |---|---|---|
 | `SimboloEquador` | `components/ui/marca.tsx` | Globo (círculo) cortado por uma linha horizontal, SVG inline com `currentColor`. Props: `tamanho` (`xs` 16 px, `sm` 20, `md` 24, `lg` 32), `tom` (`marca` = `text-brand`, `ia` = `text-ia`, `atual`) e `titulo` (vira `role="img"` com `<title>`; sem ele é `aria-hidden`). |
 | `Logotipo` | idem | Símbolo + "EquAItor" com o "AI" em destaque (`text-ia`), fonte Sora. É um único `role="img"` com `aria-label="EquAItor"`. `compacto` = só o símbolo; `tamanho` `sm`/`md`/`lg`. |
-| `SeloEquaitor` | idem | "feito com" + `Logotipo sm`. Sem uso em tela desde o fim do chat público (M17); fica na vitrine do design system. |
+| `SeloEquaitor` | idem | "feito com" + `Logotipo sm`. Só aparece na vitrine do design system (`/design`); o chat público, que a usava, saiu no M17. |
 | `useTema` | `lib/tema.ts` | Devolve `{ tema, alternar }`. A fonte da verdade é a classe `dark` do `<html>` (via `useSyncExternalStore` e o evento `equaitor:tema-mudou`); `alternar` aplica o tema e grava `equaitor:tema`. Sem o script (testes) ou depois de um remonte do modo dev, um `useLayoutEffect` resolve o tema inicial por `temaInicial(salvo, sistemaEscuro)`. |
 | `useBarraRecolhida` | `components/layout/use-barra-recolhida.ts` | `{ recolhida, alternar }` da barra lateral, guardado em `equaitor:barra-recolhida`; no servidor e na hidratação é "expandida". Com o storage bloqueado, vale uma variável em memória até recarregar. |
 
@@ -325,7 +325,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 ## `lib/api` (cliente gerado do OpenAPI)
 
-- `cliente.ts`: `criarCliente()` usa `openapi-fetch` tipado por `paths` (de `schema.d.ts`), com `credentials: "include"` (envia o cookie de sessão). Um *middleware* de resposta avisa o handler registrado em qualquer **401/403** (exceto no próprio `/auth/login`). `criarClientePublico()` é o cliente sem cookie nem tratamento de sessão (`apiPublica`); desde o M17 **nada o usa** (era do chat público). Instâncias prontas: `api` e `apiPublica`. `URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"`.
+- `cliente.ts`: `criarCliente()` usa `openapi-fetch` tipado por `paths` (de `schema.d.ts`), com `credentials: "include"` (envia o cookie de sessão). Um *middleware* de resposta avisa o handler registrado em qualquer **401/403** (exceto no próprio `/auth/login`). O cliente sem cookie do chat público foi removido: só existe a instância pronta `api`. `URL_API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"`.
 - `registrarAoNaoAutorizado(fn)` / `notificarNaoAutorizado()`: um único handler global (o `SessaoProvider` registra o seu).
 - `eventos.ts`: `assinarEventosLoja(lojaId, onEvento, { onErro })` abre `EventSource(<URL_API>/lojas/<id>/eventos, { withCredentials: true })`, valida o campo `evento` contra a lista conhecida (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; heartbeat e lixo são ignorados) e devolve a função que fecha a conexão.
 - `openapi.json` e `schema.d.ts` ficam **versionados**.

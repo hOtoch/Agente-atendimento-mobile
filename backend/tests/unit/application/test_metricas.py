@@ -37,9 +37,6 @@ class LojasFalso:
     async def existe(self, loja_id: UUID) -> bool:
         return self._existe
 
-    async def obter_nome(self, loja_id: UUID) -> str | None:
-        return "Loja" if self._existe else None
-
 
 class LeitorFalso:
     def __init__(

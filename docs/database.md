@@ -215,7 +215,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 - **Constraints:** `ck_lojas_situacao_agente_valida` (`situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', 'liberado', 'suspenso')`).
 - **FKs:** nenhuma (é a raiz).
 - **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo; o seed força `situacao_agente = liberado` a cada execução). Não existe `POST /lojas` (cadastro público não existe). `situacao_agente` e `onboarding_enviado_em` mudam por `SituacaoLojasSql.definir` (`db/onboarding.py`): o dono envia pelo painel (`POST /lojas/{id}/onboarding/enviar`) e a equipe libera/suspende por `scripts/liberar_loja.py`.
-- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK; `obter_nome` não tem mais consumidor desde o fim do chat público, M17); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
+- **Quem lê:** `RepositorioLojasSql.existe` (`db/config.py`; um `get` por PK); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
 
 ### 3.2 `vendedores`
 

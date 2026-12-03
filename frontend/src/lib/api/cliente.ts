@@ -38,13 +38,7 @@ export function criarCliente(baseUrl: string = URL_API, fetchImpl?: Fetch) {
   return cliente
 }
 
-/** Cliente sem cookies nem tratamento de sessão: chat web público do cliente da loja. */
-export function criarClientePublico(baseUrl: string = URL_API, fetchImpl?: Fetch) {
-  return createClient<paths>({ baseUrl, fetch: fetchImpl })
-}
-
 export const api = criarCliente()
-export const apiPublica = criarClientePublico()
 
 type Schemas = components["schemas"]
 

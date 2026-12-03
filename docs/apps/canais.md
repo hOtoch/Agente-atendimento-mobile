@@ -413,7 +413,6 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **`EvolutionAdapter.digitando` é código morto**: ninguém o chama (a porta `WhatsAppGateway.digitando` existe e é testada).
 - **Webchat sem reenvio.** O chat agora é autenticado (M17), então o consumo de LLM pago por anônimos acabou; sobra `GET /midias/{nome}` público. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas do chat (um login válido pode mandar quantas mensagens quiser).
 - **Cookie e `{sessao}` no mesmo nome.** O parâmetro do cookie em `sessao_atual` chamava-se `sessao` e colidiria com o `{sessao}` do caminho das rotas do chat; virou `token` com `Cookie(alias="sessao")` (o cookie continua `sessao`). Ao criar dependência nova de cookie, não reutilize o nome de um parâmetro de caminho.
-- **`RepositorioLojas.obter_nome` ficou sem consumidor.** Foi criado só para o cabeçalho do chat público (spec 002) e continua na porta e nos adaptadores, sem uso em rota alguma.
 - **Leads de sessões antigas.** Sessões públicas anteriores ao M17 não estão registradas no Redis: não entra mais mensagem por elas, mas os leads e mensagens do canal `webchat` ficam no banco.
 - **O tipo do arquivo vem do `Content-Type` declarado** pelo cliente (`ReceberMidia` não inspeciona o conteúdo). O servidor entrega com o tipo derivado da extensão e `nosniff`, o que mitiga, mas não valida que o arquivo é mesmo uma imagem/áudio.
 - **Mídia sem retenção.** Nada apaga arquivos de `MIDIA_DIR` (cresce para sempre) e a pasta é local do processo: com mais de um servidor de API/worker é preciso volume compartilhado (ver [infra.md](infra.md)). O cache `max-age=31536000` depende de os nomes serem imutáveis (são).
@@ -428,6 +427,6 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 
 ## Specs relacionadas
 
-- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; removida na 004; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
+- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; rota removida na 004 e, depois, a porta que a servia; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — chat público mudo em loja não liberada e sessão autenticada do simulador (#147, #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat web autenticado sob `/lojas/{id}/simulador` e fim das rotas públicas `/webchat/...` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).

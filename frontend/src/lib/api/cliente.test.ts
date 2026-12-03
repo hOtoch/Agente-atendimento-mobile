@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   criarCliente,
-  criarClientePublico,
   mensagemDeErro,
   registrarAoNaoAutorizado,
   type DetalheLead,
@@ -84,12 +83,6 @@ describe("cookies de sessão e 401", () => {
     const fetchFalso = vi.fn<(req: Request) => Promise<Response>>(async () => respostaJson({ etapas: [] }))
     await criarCliente("http://api.local", fetchFalso).GET("/lojas/{loja_id}/leads", rota)
     expect(fetchFalso.mock.calls[0][0].credentials).toBe("include")
-  })
-
-  it("o cliente público (chat web) usa o credentials padrão, sem cookies", async () => {
-    const fetchFalso = vi.fn<(req: Request) => Promise<Response>>(async () => respostaJson({ etapas: [] }))
-    await criarClientePublico("http://api.local", fetchFalso).GET("/lojas/{loja_id}/leads", rota)
-    expect(fetchFalso.mock.calls[0][0].credentials).toBe("same-origin")
   })
 
   it("401 e 403 avisam o handler registrado; login com senha errada não", async () => {
