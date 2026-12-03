@@ -13,6 +13,7 @@
           "troca",
           "estoque",
           "whatsapp",
+          "atendimento",
           "revisao"
         ],
         "title": "Aba",
@@ -204,6 +205,56 @@
           "arquivo"
         ],
         "title": "Body_enviar_midia_lojas__loja_id__simulador_midias_post",
+        "type": "object"
+      },
+      "Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post": {
+        "properties": {
+          "arquivos": {
+            "anyOf": [
+              {
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ate 5 `.txt`, 1 MB cada.",
+            "title": "Arquivos"
+          },
+          "consentimento": {
+            "default": false,
+            "title": "Consentimento",
+            "type": "boolean"
+          },
+          "participantes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quem e a loja em cada arquivo, na mesma ordem.",
+            "title": "Participantes"
+          },
+          "respostas": {
+            "description": "O questionario, em JSON.",
+            "title": "Respostas",
+            "type": "string"
+          }
+        },
+        "required": [
+          "respostas"
+        ],
+        "title": "Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post",
         "type": "object"
       },
       "Body_importar_lojas__loja_id__importar__tipo__post": {
@@ -1025,6 +1076,16 @@
         "title": "DetalheLeadSchema",
         "type": "object"
       },
+      "Diferencial": {
+        "enum": [
+          "garantia_propria",
+          "assistencia_propria",
+          "entrega_mesmo_dia",
+          "aparelhos_revisados"
+        ],
+        "title": "Diferencial",
+        "type": "string"
+      },
       "EnvioMensagemSchema": {
         "properties": {
           "enviada": {
@@ -1041,6 +1102,53 @@
           "enviada"
         ],
         "title": "EnvioMensagemSchema",
+        "type": "object"
+      },
+      "EnvioPerfilSchema": {
+        "description": "Resposta do envio de uma versao: o estado e um aviso que nao bloqueia.",
+        "properties": {
+          "ativo": {
+            "title": "Ativo",
+            "type": "boolean"
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso"
+          },
+          "em_andamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersaoPerfilSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vigente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersaoPerfilSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ativo",
+          "vigente",
+          "em_andamento"
+        ],
+        "title": "EnvioPerfilSchema",
         "type": "object"
       },
       "Erp": {
@@ -1272,6 +1380,41 @@
           "negocio_editavel"
         ],
         "title": "EstadoOnboardingSchema",
+        "type": "object"
+      },
+      "EstadoPerfilSchema": {
+        "properties": {
+          "ativo": {
+            "title": "Ativo",
+            "type": "boolean"
+          },
+          "em_andamento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersaoPerfilSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vigente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersaoPerfilSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ativo",
+          "vigente",
+          "em_andamento"
+        ],
+        "title": "EstadoPerfilSchema",
         "type": "object"
       },
       "EstoqueSchema-Input": {
@@ -3573,6 +3716,48 @@
         "title": "RelatorioSchema",
         "type": "object"
       },
+      "RespostasAtendimentoSchema": {
+        "description": "O questionario \"Como sua loja atende\". Os limites de tamanho vem do dominio (422).",
+        "properties": {
+          "diferenciais": {
+            "items": {
+              "$ref": "#/components/schemas/Diferencial"
+            },
+            "title": "Diferenciais",
+            "type": "array"
+          },
+          "diferenciais_extras": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Diferenciais Extras",
+            "type": "array"
+          },
+          "emoji": {
+            "$ref": "#/components/schemas/UsoEmoji"
+          },
+          "expressoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expressoes",
+            "type": "array"
+          },
+          "ritmo": {
+            "$ref": "#/components/schemas/Ritmo"
+          },
+          "tom": {
+            "$ref": "#/components/schemas/TomPartida"
+          }
+        },
+        "required": [
+          "tom",
+          "emoji",
+          "ritmo"
+        ],
+        "title": "RespostasAtendimentoSchema",
+        "type": "object"
+      },
       "RespostasNegocioSchema": {
         "description": "Respostas de \"Sobre o seu negocio\". Tudo opcional: salvar parcial e permitido.",
         "properties": {
@@ -4089,6 +4274,14 @@
         "title": "RetiradaLeadSchema",
         "type": "object"
       },
+      "Ritmo": {
+        "enum": [
+          "direto",
+          "consultivo"
+        ],
+        "title": "Ritmo",
+        "type": "string"
+      },
       "SessaoSimuladorSchema": {
         "properties": {
           "sessao": {
@@ -4111,6 +4304,18 @@
           "suspenso"
         ],
         "title": "SituacaoAgente",
+        "type": "string"
+      },
+      "SituacaoPerfil": {
+        "enum": [
+          "em_leitura",
+          "falha_leitura",
+          "em_revisao",
+          "aprovado",
+          "recusado",
+          "substituido"
+        ],
+        "title": "SituacaoPerfil",
         "type": "string"
       },
       "StatusWhatsAppSchema": {
@@ -4288,6 +4493,15 @@
         "title": "TokensSchema",
         "type": "object"
       },
+      "TomPartida": {
+        "enum": [
+          "formal",
+          "neutro",
+          "descontraido"
+        ],
+        "title": "TomPartida",
+        "type": "string"
+      },
       "TrocaSchema-Input": {
         "properties": {
           "tabela_troca": {
@@ -4453,6 +4667,15 @@
         ],
         "title": "TurnoRastroSchema",
         "type": "object"
+      },
+      "UsoEmoji": {
+        "enum": [
+          "nenhum",
+          "poucos",
+          "bastante"
+        ],
+        "title": "UsoEmoji",
+        "type": "string"
       },
       "ValidationError": {
         "properties": {
@@ -4629,6 +4852,110 @@
           "vendedores"
         ],
         "title": "VendedoresSchema",
+        "type": "object"
+      },
+      "VersaoPerfilSchema": {
+        "properties": {
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "motivo_recusa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Recusa"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "respostas": {
+            "$ref": "#/components/schemas/RespostasAtendimentoSchema"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoPerfil"
+          },
+          "texto_prompt": {
+            "title": "Texto Prompt",
+            "type": "string"
+          },
+          "voz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VozExtraidaSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "numero",
+          "situacao",
+          "respostas",
+          "voz",
+          "motivo_recusa",
+          "texto_prompt",
+          "criado_em"
+        ],
+        "title": "VersaoPerfilSchema",
+        "type": "object"
+      },
+      "VozExtraidaSchema": {
+        "description": "O que a leitura das conversas tirou (ja filtrado); o dono ve, a equipe confere.",
+        "properties": {
+          "cumprimento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cumprimento"
+          },
+          "despedida": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Despedida"
+          },
+          "expressoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expressoes",
+            "type": "array"
+          },
+          "frases_exemplo": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frases Exemplo",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cumprimento",
+          "despedida",
+          "expressoes",
+          "frases_exemplo"
+        ],
+        "title": "VozExtraidaSchema",
         "type": "object"
       }
     },
@@ -7925,6 +8252,265 @@
         "summary": "Salva as respostas de 'Sobre o seu negocio' (parcial vale)",
         "tags": [
           "onboarding"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/perfil-atendimento": {
+      "get": {
+        "operationId": "obter_estado_lojas__loja_id__perfil_atendimento_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPerfilSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Obter Estado",
+        "tags": [
+          "perfil-atendimento"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/perfil-atendimento/ativar": {
+      "post": {
+        "operationId": "ativar_lojas__loja_id__perfil_atendimento_ativar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPerfilSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Liga o perfil da loja",
+        "tags": [
+          "perfil-atendimento"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/perfil-atendimento/desativar": {
+      "post": {
+        "operationId": "desativar_lojas__loja_id__perfil_atendimento_desativar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoPerfilSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Volta ao atendimento padrao da Power",
+        "tags": [
+          "perfil-atendimento"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/perfil-atendimento/versoes": {
+      "post": {
+        "operationId": "enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioPerfilSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Questionario, arquivo, participante ou consentimento invalido."
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Envia uma versao do perfil: questionario e, se quiser, conversas do WhatsApp",
+        "tags": [
+          "perfil-atendimento"
         ]
       }
     },

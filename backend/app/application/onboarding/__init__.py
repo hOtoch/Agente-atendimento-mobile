@@ -16,6 +16,7 @@ from app.application.onboarding.memoria import (
 from app.application.onboarding.portas import (
     ChecklistLoja,
     ConexaoWhatsapp,
+    ConsultaPerfilAtendimento,
     RepositorioOnboarding,
     ResumoLoja,
     SessoesSimulador,
@@ -29,6 +30,7 @@ __all__ = [
     "ChecklistLoja",
     "ConexaoWhatsapp",
     "ConexaoWhatsappFalsa",
+    "ConsultaPerfilAtendimento",
     "EstadoOnboarding",
     "GuardaLiberacao",
     "RepositorioOnboarding",

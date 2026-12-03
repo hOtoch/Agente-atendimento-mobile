@@ -11,6 +11,7 @@ from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoE
 from app.application.onboarding.portas import (
     ChecklistLoja,
     ConexaoWhatsapp,
+    ConsultaPerfilAtendimento,
     RepositorioOnboarding,
     ResumoLoja,
     SituacaoLojas,
@@ -19,6 +20,7 @@ from app.application.relogio import RelogioParedePort
 from app.domain import onboarding as dominio
 from app.domain.onboarding import (
     ABAS_ADIAVEIS,
+    ABAS_OPCIONAIS,
     Aba,
     EstadoAba,
     FatosOnboarding,
@@ -48,12 +50,14 @@ class CasosOnboarding:
         checklist: ChecklistLoja,
         whatsapp: ConexaoWhatsapp,
         relogio: RelogioParedePort,
+        perfis: ConsultaPerfilAtendimento | None = None,
     ) -> None:
         self.repositorio = repositorio
         self.situacoes = situacoes
         self.checklist_loja = checklist
         self.whatsapp = whatsapp
         self.relogio = relogio
+        self.perfis = perfis
 
     async def estado(self, loja_id: UUID) -> EstadoOnboarding:
         situacao, enviado_em = await self._situacao(loja_id)
@@ -66,15 +70,20 @@ class CasosOnboarding:
             adiadas=adiadas,
             whatsapp_conectado=await self.whatsapp.conectado(loja_id),
             situacao=situacao,
+            perfil_atendimento_enviado=(
+                await self.perfis.tem_versao(loja_id) if self.perfis is not None else False
+            ),
         )
         abas = dominio.avaliar_abas(fatos)
         pendencias = dominio.pendencias_envio(abas)
+        # o progresso so conta as abas que o dono precisa fazer (a do perfil e opcional)
+        contadas = [a for a in abas if a.aba not in ABAS_OPCIONAIS]
         return EstadoOnboarding(
             situacao=situacao,
             enviado_em=enviado_em,
             abas=abas,
-            concluidas=sum(1 for a in abas if a.completa),
-            total=len(abas),
+            concluidas=sum(1 for a in contadas if a.completa),
+            total=len(contadas),
             pode_enviar=situacao is SituacaoAgente.AGUARDANDO_ONBOARDING and not pendencias,
             pendencias_envio=pendencias,
             negocio=negocio,

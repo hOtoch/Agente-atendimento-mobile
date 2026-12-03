@@ -33,13 +33,19 @@ class Aba(StrEnum):
     TROCA = "troca"
     ESTOQUE = "estoque"
     WHATSAPP = "whatsapp"
+    ATENDIMENTO = "atendimento"
     REVISAO = "revisao"
 
 
 ABAS_ADIAVEIS: frozenset[Aba] = frozenset({Aba.TAXAS, Aba.TROCA, Aba.ESTOQUE, Aba.WHATSAPP})
 """Abas que o dono pode deixar para a reuniao ("vou ver isso na reuniao")."""
 
-ABAS_OBRIGATORIAS: tuple[Aba, ...] = tuple(a for a in Aba if a is not Aba.REVISAO)
+ABAS_OPCIONAIS: frozenset[Aba] = frozenset({Aba.ATENDIMENTO})
+"""Abas que nunca impedem o envio e nao entram na contagem de progresso (nem sao adiaveis)."""
+
+ABAS_OBRIGATORIAS: tuple[Aba, ...] = tuple(
+    a for a in Aba if a is not Aba.REVISAO and a not in ABAS_OPCIONAIS
+)
 
 ROTULOS_ABA: Mapping[Aba, str] = {
     Aba.NEGOCIO: "Sobre o seu negócio",
@@ -51,6 +57,7 @@ ROTULOS_ABA: Mapping[Aba, str] = {
     Aba.TROCA: "Troca",
     Aba.ESTOQUE: "Estoque",
     Aba.WHATSAPP: "WhatsApp",
+    Aba.ATENDIMENTO: "Como sua loja atende",
     Aba.REVISAO: "Revisão",
 }
 
@@ -184,6 +191,8 @@ class FatosOnboarding:
     whatsapp_conectado: bool | None
     """None = nao deu para consultar."""
     situacao: SituacaoAgente
+    perfil_atendimento_enviado: bool = False
+    """A loja ja mandou alguma versao do perfil de atendimento (aba opcional)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,18 +258,21 @@ def _pendencias_da_aba(aba: Aba, f: FatosOnboarding) -> tuple[str, ...]:
         return _pendencias_negocio(f.negocio)
     if aba is Aba.WHATSAPP:
         return _pendencias_whatsapp(f)
-    if aba is Aba.REVISAO:
-        return ()
+    if aba in (Aba.REVISAO, Aba.ATENDIMENTO):
+        return ()  # a aba do perfil e opcional: nunca vira pendencia de envio
     return _pendencias_checklist(f, _POR_CHECKLIST[aba])
 
 
 def avaliar_abas(f: FatosOnboarding) -> list[EstadoAba]:
-    """Estado das 10 abas, na ordem de exibicao."""
+    """Estado das 11 abas, na ordem de exibicao."""
     estados: list[EstadoAba] = []
     for aba in Aba:
         if aba is Aba.REVISAO:
             enviado = f.situacao is not SituacaoAgente.AGUARDANDO_ONBOARDING
             estados.append(EstadoAba(aba, enviado, False, False, ()))
+            continue
+        if aba is Aba.ATENDIMENTO:
+            estados.append(EstadoAba(aba, f.perfil_atendimento_enviado, False, False, ()))
             continue
         adiavel = aba in ABAS_ADIAVEIS
         pendencias = _pendencias_da_aba(aba, f)

@@ -62,3 +62,9 @@ class ChecklistLoja(Protocol):
     """`CasosDeUsoConfig` satisfaz esta porta."""
 
     async def checklist(self, loja_id: UUID) -> list[ItemChecklist]: ...
+
+
+class ConsultaPerfilAtendimento(Protocol):
+    """Se a loja ja mandou alguma versao do perfil de atendimento (aba opcional do onboarding)."""
+
+    async def tem_versao(self, loja_id: UUID) -> bool: ...
