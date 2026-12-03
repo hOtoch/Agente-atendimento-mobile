@@ -102,7 +102,7 @@ describe("SessaoProvider", () => {
     expect(nav.replace).not.toHaveBeenCalled()
   })
 
-  it.each(["/login", "/chat/abc"])("rota pública %s não chama /auth/eu nem redireciona", async (rota) => {
+  it.each(["/login"])("rota pública %s não chama /auth/eu nem redireciona", async (rota) => {
     nav.pathname = rota
     render(
       <SessaoProvider cliente={cliente as never}>

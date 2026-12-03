@@ -18,7 +18,7 @@ import { NAV_ITEMS } from "./nav-items"
 import { useBarraRecolhida } from "./use-barra-recolhida"
 
 /**
- * Em rotas dinâmicas (`/chat/[loja]`) `usePathname()` só resolve em runtime; o Suspense permite
+ * `usePathname()` só resolve em runtime em rotas dinâmicas; o Suspense permite
  * pré-renderizar o restante sem bloquear o build (Cache Components).
  */
 export function AppShell({ children }: { children: ReactNode }) {
@@ -32,7 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Casca({ children }: { children: ReactNode }) {
   const pathname = usePathname()
 
-  // Rotas públicas (login e chat do cliente): sem sidebar nem padding do painel.
+  // Rotas públicas (login): sem sidebar nem padding do painel.
   if (ehRotaPublica(pathname)) {
     return <div className="min-h-screen bg-background text-foreground">{children}</div>
   }

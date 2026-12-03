@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { criarCliente } from "@/lib/api"
 
-import { assinarSessao, criarServicoSimulador, criarServicoWebchat, type MensagemWebchat } from "./api"
+import { assinarSessao, criarServicoSimulador, type MensagemWebchat } from "./api"
 
 const LOJA = "11111111-1111-1111-1111-111111111111"
 const BASE = "http://api.local"
@@ -54,18 +54,16 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe("servico do webchat", () => {
+describe("serviço do chat do Simulador", () => {
   it("cria a sessão", async () => {
     const f = fetchFalso({ [`POST /lojas/${LOJA}/simulador/sessoes`]: { status: 201, corpo: { sessao: "abc" } } })
-    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    const servico = criarServicoSimulador(criarCliente(BASE, f.impl))
     expect(await servico.criarSessao(LOJA)).toBe("abc")
   })
 
-  it("não há mais nome público da loja: devolve null sem chamar a API", async () => {
-    const f = fetchFalso({})
-    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
-    expect(await servico.obterNomeLoja(LOJA)).toBeNull()
-    expect(f.chamadas).toHaveLength(0)
+  it("não expõe mais o nome público da loja (rota pública removida)", () => {
+    const servico = criarServicoSimulador(criarCliente(BASE, fetchFalso({}).impl))
+    expect("obterNomeLoja" in servico).toBe(false)
   })
 
   it("envia texto com id do cliente", async () => {
@@ -75,7 +73,7 @@ describe("servico do webchat", () => {
         corpo: { conversa_id: "c", nova: true },
       },
     })
-    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    const servico = criarServicoSimulador(criarCliente(BASE, f.impl))
     await servico.enviarTexto(LOJA, "s1", "id1", "oi")
     expect(f.chamadas[0].corpo).toEqual({ id_cliente: "id1", tipo: "texto", texto: "oi" })
   })
@@ -88,7 +86,7 @@ describe("servico do webchat", () => {
         corpo: { conversa_id: "c", nova: false },
       },
     })
-    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    const servico = criarServicoSimulador(criarCliente(BASE, f.impl))
     const arquivo = new File(["x"], "foto.png", { type: "image/png" })
 
     const url = await servico.enviarMidia(LOJA, "s1", "id2", arquivo, "imagem")
@@ -110,7 +108,7 @@ describe("servico do webchat", () => {
         corpo: { erros: [{ caminho: "arquivo", mensagem: "Arquivo acima do limite de 10 MB." }] },
       },
     })
-    const servico = criarServicoWebchat(criarCliente(BASE, f.impl))
+    const servico = criarServicoSimulador(criarCliente(BASE, f.impl))
     const arquivo = new File(["x"], "foto.png", { type: "image/png" })
     await expect(servico.enviarMidia(LOJA, "s1", "id", arquivo, "imagem")).rejects.toThrow(
       "Arquivo acima do limite de 10 MB.",

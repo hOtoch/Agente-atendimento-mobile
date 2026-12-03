@@ -44,10 +44,13 @@ describe("urlLogin", () => {
 })
 
 describe("ehRotaPublica", () => {
-  it("login e chat público são públicos", () => {
+  it("só o login é público", () => {
     expect(ehRotaPublica("/login")).toBe(true)
-    expect(ehRotaPublica("/chat")).toBe(true)
-    expect(ehRotaPublica("/chat/abc")).toBe(true)
+  })
+
+  it("o chat deixou de ser público (a rota /chat não existe mais)", () => {
+    expect(ehRotaPublica("/chat")).toBe(false)
+    expect(ehRotaPublica("/chat/abc")).toBe(false)
   })
 
   it("o resto do painel não é", () => {
