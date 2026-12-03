@@ -19,7 +19,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Kanban | Ver todos os clientes por etapa do funil, em tempo real. |
 | Conversas | Ler conversas, assumir o atendimento e responder como vendedor. |
 | Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
-| Simulador | Conversar como se fosse um cliente, para testar a IA. |
+| Simulador | Conversar como se fosse um cliente, para testar a IA, e ver na barra de depuração o que ela fez (custo, rastro, ficha e estado). |
 | Desempenho | Números e gráficos do atendimento da IA. |
 | Configurações | Follow-up automático e conexão com o ERP. |
 | (rodapé) Trocar senha | Mudar a sua senha. |
@@ -38,7 +38,7 @@ O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da l
 | Suspenso | "O atendimento da IA está pausado. Fale com a equipe EquAItor" | Falar com a equipe |
 | Liberado | (nada) | |
 
-Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp ou no chat público entram no Kanban e em Conversas, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
+Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp entram no Kanban e em Conversas, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
 
 Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
 
@@ -259,35 +259,32 @@ As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 
 **Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um lead no Kanban** (e aparece em Conversas), então dá para testar também o assumir/devolver.
 
-**O que tem:**
+**O que tem** (duas colunas; no celular a barra de depuração abre numa gaveta pelo botão **Depuração**):
 
-- **Chat "Cliente (simulador)"** (título fixo: não busca o nome da loja nem mostra o selo da marca): escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
-- **Nova conversa**: começa uma sessão do zero (novo lead).
-- **Link para o avaliador (sem login)**: o endereço público do chat, com o botão **Copiar link**.
+- **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
+- **Nova conversa**: começa uma sessão do zero (novo lead); a barra de depuração esvazia e passa a acompanhar a sessão nova.
+- **Barra de depuração** (só leitura, ao lado do chat), com o botão **Atualizar**:
+  - **Resumo**: custo em dólar da conversa, tokens de entrada e saída, número de rodadas e a etapa do Kanban. Se algum modelo não tem preço cadastrado, aparece "custo parcial".
+  - **Rastro**: uma cartela por rodada (resposta da IA), a mais recente em cima e aberta, as antigas recolhidas (clique no título para abrir). Mostra o que entrou, o que mudou na ficha, as ferramentas chamadas, as chamadas ao LLM e eventos como handoff.
+  - **Ficha**: a ficha de qualificação do cliente, igual à de Conversas.
+  - **Estado (JSON)**: o estado interno do atendimento; **Copiar** leva o JSON para a área de transferência (útil para anexar a um relato de erro).
+  - Antes da primeira resposta aparece "Aguardando a primeira resposta"; se não carregar, "Não foi possível carregar" com **Tentar de novo** (o chat segue funcionando).
 
-A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegador); **Nova conversa** a apaga.
+A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegador); **Nova conversa** a apaga. O rastro de cada rodada fica guardado por 30 dias.
 
-> **Link para o avaliador antes da liberação:** o chat público (`/chat/<código da loja>`) **não** responde enquanto a loja não está liberada; a mensagem chega ao Kanban, mas a IA fica calada. Para mostrar a IA a alguém antes da liberação, use o próprio Simulador.
+> **Não existe mais link público para o avaliador.** Antes (até o M16) havia um link `/chat/<código da loja>` que qualquer pessoa abria sem login; ele foi removido. Quem precisa ver a IA (um avaliador, um sócio) entra no painel com um login da loja e usa o Simulador; endereços `/chat/...` antigos mostram "não encontrado". Antes da liberação da loja, só o Simulador recebe resposta da IA.
 
-### Tarefa: compartilhar o chat com outra pessoa testar
+### Tarefa: investigar por que a IA respondeu algo estranho
 
-1. Em **Simulador**, clique em **Copiar link**.
-2. Envie o endereço (`/chat/<código da loja>`). Quem abrir **não precisa de login** e vê só o chat, sem o painel.
-3. Acompanhe a conversa pelo **Kanban** e por **Conversas**.
+1. Em **Simulador**, reproduza a conversa (ou use **Nova conversa** e repita as mensagens).
+2. Na barra, abra a rodada em **Rastro** e confira as ferramentas chamadas e o texto final.
+3. Em **Estado (JSON)**, confira o que a IA tinha anotado; use **Copiar** para mandar ao time técnico.
 
 ### Tarefa: refazer um teste do zero
 
 Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conversa** em Conversas.
 
-**Bloco técnico:** `frontend/src/features/simulador/` (`chat-web.tsx`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`, `link-compartilhavel.tsx`). Abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada: registra a sessão como simulador, o que libera a IA antes da liberação; o chat guarda essa sessão sob a chave `painel:<loja>` no `sessionStorage`, separada da do chat público) e usa `.../mensagens` (`POST /webchat/{loja}/sessoes/{sessao}/mensagens`), `POST /webchat/{loja}/midias` e o SSE `/webchat/{loja}/sessoes/{sessao}/stream`. Ver [apps/frontend.md](apps/frontend.md#featuressimulador-simulador-e-chat-publico), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
-
----
-
-## Tela: Chat público (`/chat/<código da loja>`)
-
-**Para que serve:** o mesmo chat do simulador, em tela cheia, **sem login e sem menu**, para um avaliador ou cliente de teste abrir no celular. O título no cabeçalho é o **nome da loja** (enquanto carrega aparece um espaço reservado; se o nome não puder ser buscado ou a loja não existir, aparece "Atendimento da loja"). No rodapé fica o selo **"feito com EquAItor"**. O chat público fala como a loja e não menciona a IA nem a marca nas mensagens. Mesmas funções do simulador: texto, imagem, áudio e **Nova conversa**.
-
-**Bloco técnico:** `frontend/src/app/chat/[loja]/page.tsx` renderiza `ChatWeb` (sem `titulo`) com o `loja` da URL; rota pública (`ehRotaPublica`), usa o cliente sem cookie (`apiPublica`). O nome vem de `GET /webchat/{loja_id}` (pública, 404 se a loja não existe; ver [apps/canais.md](apps/canais.md)). A aba do navegador mostra "Chat com a loja · EquAItor".
+**Bloco técnico:** `frontend/src/app/simulador/page.tsx` e `frontend/src/features/simulador/` (`chat-web.tsx`, `barra-depuracao.tsx`, `use-depuracao.ts`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`). Abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada: registra a sessão como simulador, o que libera a IA antes da liberação; o chat guarda essa sessão sob a chave `painel:<loja>` no `sessionStorage`); mensagens, mídia e SSE passam por `/lojas/{loja}/simulador/...` com o cookie de login, e a barra lê `GET /lojas/{loja}/simulador/sessoes/{sessao}/depuracao`. Ver [apps/simulador.md](apps/simulador.md), [apps/frontend.md](apps/frontend.md#featuressimulador-chat-do-simulador-e-barra-de-depuração), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
 
 ---
 
@@ -399,7 +396,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |
-| Compartilhar um teste | Simulador | **Copiar link** e enviar. |
+| Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
 | Ver custo e qualidade | Desempenho | Escolher o período. |
 | Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |
 

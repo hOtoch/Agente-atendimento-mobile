@@ -215,7 +215,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 - **Constraints:** `ck_lojas_situacao_agente_valida` (`situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', 'liberado', 'suspenso')`).
 - **FKs:** nenhuma (é a raiz).
 - **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo; o seed força `situacao_agente = liberado` a cada execução). Não existe `POST /lojas` (cadastro público não existe). `situacao_agente` e `onboarding_enviado_em` mudam por `SituacaoLojasSql.definir` (`db/onboarding.py`): o dono envia pelo painel (`POST /lojas/{id}/onboarding/enviar`) e a equipe libera/suspende por `scripts/liberar_loja.py`.
-- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK, alimenta `GET /webchat/{loja_id}`); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
+- **Quem lê:** `RepositorioLojasSql.existe` e `RepositorioLojasSql.obter_nome` (`db/config.py`; um `get` por PK; `obter_nome` não tem mais consumidor desde o fim do chat público, M17); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
 
 ### 3.2 `vendedores`
 
@@ -248,7 +248,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `id` | uuid | não | app | PK. |
 | `loja_id` | uuid | não | | FK para `lojas`. |
 | `nome` | varchar(200) | sim | | Nome do cliente (preenchido por `definir_nome_se_vazio`, truncado em 200). |
-| `telefone` | varchar(32) | não | | Identificador do contato **no canal**: telefone no WhatsApp; id de sessão no webchat; id do usuário no Instagram. O nome da coluna é histórico. |
+| `telefone` | varchar(32) | não | | Identificador do contato **no canal**: telefone no WhatsApp; id de sessão no webchat (chat do Simulador; a barra de depuração acha o lead por `canal='webchat'` + `telefone=<sessão>`); id do usuário no Instagram. O nome da coluna é histórico. |
 | `canal` | varchar(32) | não | | `whatsapp`, `webchat`, `instagram` (valor de `Canal`). Sem CHECK no banco. |
 | `etapa` | varchar(32) | não | `'novo_contato'` | Etapa do kanban, **texto livre no banco** (veja seção 8). Valores do domínio: `novo_contato`, `interesse_identificado`, `interesse_qualificado`, `com_o_vendedor`, `venda_fechada` (`app/domain/kanban.py:13`). |
 | `dono` | varchar(16) | não | `'ia'` | Quem atende: `ia` ou `vendedor`. |
@@ -678,7 +678,7 @@ Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende vários
 | Descartes seguidos | `[prefixo]descartes:<conversa_id>` | inteiro (`INCR`) | 1 h | `DescartesRedis`: conta respostas descartadas porque o cliente escreveu de novo (limite `FILA_MAX_DESCARTES`, padrão 2) |
 | Eco de mensagem enviada | `whatsapp:enviada:<loja_id>:<id_whatsapp>` | string `"1"` | 1 h (`TTL_PADRAO_S`) | `RegistroEnviadasRedis` (`adapters/outbound/canal/enviadas.py`): marca ids que a própria API enviou para ignorar o eco `fromMe` do webhook; também usado ao avisar vendedor |
 | Barramento (pub/sub) | canal `painel:<loja_id>` | JSON do `EventoPainel.para_dict()` (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; discriminador no campo `evento`) | não persiste (pub/sub puro; quem não está assinando perde) | `BarramentoRedis` (`barramento/redis.py`) + `PublicadorPainelBarramento`; consumido pelo SSE do painel |
-| Barramento do webchat | canal `webchat:<loja_id>:<sessao>` | JSON `{"tipo", "texto", "midia_url", ...}` da saída | não persiste | `WebChatAdapter` publica; o SSE do webchat assina |
+| Barramento do webchat | canal `webchat:<loja_id>:<sessao>` | JSON `{"tipo", "texto", "midia_url", ...}` da saída | não persiste | `WebChatAdapter` publica; o SSE do chat do Simulador (`/lojas/<id>/simulador/sessoes/<sessao>/stream`) assina |
 | Sessão do simulador | `[prefixo]simulador:<loja_id>:<sessao>` | string `"1"` | 30 dias (`TTL_PADRAO_S`), **renovado a cada `registrar`** (não a cada mensagem) | `SessoesSimuladorRedis` (`adapters/outbound/simulador/sessoes_redis.py`): `POST /lojas/{id}/simulador/sessoes` (API) registra; a trava `GuardaLiberacao` (worker, vigia, comandos) consulta `e_simulador`. Só existir a chave libera a IA numa loja ainda não liberada. Prefixo padrão vazio (`PREFIXO_SIMULADOR` em `app/infra/simulador.py`), igual em API e worker |
 
 Notas:

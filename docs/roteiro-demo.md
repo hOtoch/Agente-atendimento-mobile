@@ -8,8 +8,7 @@ Links rápidos (loja demo, `LOJA_DEMO_ID` = `00000000-0000-4000-8000-00000000de3
 | O quê | URL |
 |---|---|
 | Login do painel (antes de qualquer tela abaixo) | `http://localhost:3000/login` com `demo@atendimento.local` e a senha de `SEED_SENHA_DEMO` |
-| Chat do cliente (público, sem barra lateral) | `http://localhost:3000/chat/00000000-0000-4000-8000-00000000de30` |
-| Simulador (mesmo chat, dentro do painel) | `http://localhost:3000/simulador` |
+| Simulador (chat como cliente + barra de depuração; exige login) | `http://localhost:3000/simulador` |
 | Kanban | `http://localhost:3000/kanban` |
 | Inbox (conversas, ficha, Assumir/Devolver) | `http://localhost:3000/conversas` |
 | Onboarding (passo WhatsApp: `?passo=whatsapp`, vendedores: `?passo=vendedores`) | `http://localhost:3000/onboarding` |
@@ -51,7 +50,7 @@ O que o ensaio mostra:
 
 ## 2. Vídeo de backup (limite 10:00, meta 8:45)
 
-Gravação sugerida: uma janela de navegador com duas abas lado a lado (chat do cliente à esquerda,
+Gravação sugerida: uma janela de navegador com duas abas lado a lado (Simulador à esquerda, com a barra de depuração,
 kanban à direita) e, se o WhatsApp estiver no ar, o celular espelhado ou o WhatsApp Web ao lado.
 Fale devagar e não leia número por número: aponte.
 
@@ -70,7 +69,7 @@ Fale devagar e não leia número por número: aponte.
 (Soma: 0:45 + 2:15 + 1:15 + 1:15 + 1:15 + 0:45 + 0:45 + 0:30 = 8:45.)
 
 ### Bloco 1 (0:00 a 0:45): abertura e tese
-- Antes de gravar: faça o login em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`); o painel já abre logado e o chat público fica na outra janela.
+- Antes de gravar: faça o login em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`); o painel já abre logado; se quiser mostrar o chat e o painel lado a lado, abra o Simulador numa janela e o Kanban em outra (não existe mais link público de chat).
 - Tela: kanban vazio (ou com poucos leads) e o chat do cliente ao lado.
 - Fala: "Esta é uma IA que atende leads de loja de iPhone com troca do usado e entrega a venda
   pronta para o vendedor. A tese do projeto cabe numa frase: **a IA conduz a conversa, o código
@@ -185,11 +184,11 @@ da integração em [mercadophone.md](mercadophone.md).
 ## 3. Apresentação de 30 min (avaliador testando ao vivo)
 
 ### Abas abertas (nesta ordem, para trocar com Ctrl+1..7)
-0. **Antes de tudo, entre no painel** em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`) na janela das abas 2 a 6; o chat do cliente (aba 1) é público e não precisa de login. A sessão dura 7 dias, mas confira que não caiu antes de começar.
-1. Chat do cliente da loja demo (a aba que o avaliador usa, ou o WhatsApp no celular de teste).
+0. **Antes de tudo, entre no painel** em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`) em todas as abas (desde o M17 o chat do cliente também exige login: não há mais link público). A sessão dura 7 dias, mas confira que não caiu antes de começar.
+1. Simulador (`/simulador`), o chat do cliente da loja demo (a aba que o avaliador usa, logado; ou o WhatsApp no celular de teste).
 2. Kanban (`/kanban`), ao lado do chat, em tela dividida.
 3. Inbox (`/conversas`), com "Atendendo como" já em um vendedor.
-4. Simulador (`/simulador`), plano B do chat.
+4. Segunda janela do Simulador, plano B do chat (ou o WhatsApp).
 5. Onboarding (`/onboarding`) e 6. Configurações (`/configuracoes`).
 7. `docs/custos.md` e `docs/black-friday.md` renderizados (ou o README).
 8. Terminal com os logs do worker (só para você; se der erro, é aqui que se vê).
@@ -286,8 +285,8 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
       (sem worker o cliente manda mensagem e nada responde).
 - [ ] Painel: `cd frontend && npm run dev` (http://localhost:3000; `NEXT_PUBLIC_API_URL` apontando para
       a API).
-- [ ] Se o avaliador usar o próprio aparelho no chat web, precisa de URL pública (túnel cloudflared ou
-      ngrok): ajuste `NEXT_PUBLIC_API_URL`, `CORS_ORIGINS` e `PAINEL_URL`, e suba o painel de novo.
+- [ ] Se o avaliador usar o próprio aparelho no chat web, ele precisa de URL pública (túnel cloudflared ou
+      ngrok) **e de um login da loja** (o chat deixou de ser público): ajuste `NEXT_PUBLIC_API_URL`, `CORS_ORIGINS` e `PAINEL_URL`, e suba o painel de novo.
 
 ### WhatsApp
 - [ ] Número de teste ou chip secundário (a Evolution não é oficial: risco de bloqueio no número
@@ -311,8 +310,8 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
       125% para a gravação; microfone testado se for mostrar áudio.
 
 ### Plano B, C e falhas
-- **Plano B (WhatsApp caiu, QR expirou, celular sem rede):** usar o **chat web**. O avaliador acessa
-  `/chat/<loja>` (público) ou você usa `/simulador` no painel. Tudo o que o WhatsApp faz (kanban,
+- **Plano B (WhatsApp caiu, QR expirou, celular sem rede):** usar o **chat web**. Use o
+  `/simulador` no painel (o chat público `/chat/<loja>` não existe mais; quem testa precisa de login). Tudo o que o WhatsApp faz (kanban,
   inbox, handoff, Assumir/Devolver) funciona igual; só o aviso ao vendedor no celular não chega. Diga
   isso com naturalidade ("o canal é uma porta; o agente é o mesmo").
 - **Plano C (tudo caiu):** o **vídeo de backup** (seção 2), já aberto em outra janela, e o repositório

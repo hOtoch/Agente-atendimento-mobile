@@ -6,7 +6,7 @@
 
 Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em abas**: dez abas, uma barra de progresso e perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp) e **envia**. Tudo o que for difícil de preencher na hora ele pode marcar como "vou ver isso na reunião".
 
-Depois do envio, a equipe lê as respostas, marca a **reunião** com o cliente e, fechado o contrato, **libera** o agente por um comando no servidor. Até lá o cliente usa o painel inteiro (Kanban, Conversas, Desempenho, Configurações) e pode **testar a IA no Simulador**, que responde normalmente; mas os clientes reais da loja (WhatsApp e chat público) **não recebem resposta da IA**: a conversa entra no Kanban e em Conversas, e o vendedor pode assumir e responder pelo painel.
+Depois do envio, a equipe lê as respostas, marca a **reunião** com o cliente e, fechado o contrato, **libera** o agente por um comando no servidor. Até lá o cliente usa o painel inteiro (Kanban, Conversas, Desempenho, Configurações) e pode **testar a IA no Simulador**, que responde normalmente; mas os clientes reais da loja (WhatsApp) **não recebem resposta da IA**: a conversa entra no Kanban e em Conversas, e o vendedor pode assumir e responder pelo painel.
 
 Analogia: a loja nova é uma **loja com a porta fechada e o letreiro apagado**. O dono arruma tudo lá dentro (onboarding) e pode ensaiar o atendimento com um cliente de mentira (Simulador). Só quando a equipe vira a placa para "aberto" (liberar) é que o público entra e a IA atende.
 
@@ -26,7 +26,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 - Guardar a **situação do agente** por loja e as regras de transição (`enviar`, `liberar`, `suspender`) no domínio, nunca na tela.
 - Calcular o estado das 10 abas (completa, adiada, pendências em frases para o usuário) e o que impede o envio.
 - Guardar as respostas de "Sobre o seu negócio" e as abas adiadas (`onboarding_lojas`).
-- Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`).
+- Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`). O restante do Simulador (chat autenticado e barra de depuração) está em [simulador.md](simulador.md).
 - Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática.
 - Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender).
 - **Não** faz: tela de administração (a equipe usa só o comando), cadastro de loja (continua em `criar_loja.py`), nem recalcula nada de preço ou troca.
@@ -42,7 +42,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
 | `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas) |
-| `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador` (1 rota) |
+| `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` (aqui) e `GET /sessoes/{sessao}/depuracao` (ver [simulador.md](simulador.md)) |
 | `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
 | `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql`, conversão `respostas_para_json`/`respostas_de_json` |
 | `backend/app/adapters/outbound/simulador/sessoes_redis.py` | `SessoesSimuladorRedis`: chave `[prefixo]simulador:<loja>:<sessao>`, TTL 30 dias |
@@ -87,7 +87,7 @@ Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: 
 | `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`), com "A loja já foi liberada: as respostas do negócio ficam só para consulta."; 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
 | `PUT /lojas/{loja_id}/onboarding/adiadas` | `salvar_adiadas` | Grava o **conjunto inteiro** de abas adiadas (substitui o anterior). Devolve o estado | 404; 422 se alguma aba não for adiável |
 | `POST /lojas/{loja_id}/onboarding/enviar` | `enviar` | `aguardando_onboarding` -> `aguardando_liberacao` e grava `onboarding_enviado_em` | 404; 409 `OnboardingIncompleto` (um erro `onboarding` por pendência) ou "Onboarding já enviado." |
-| `POST /lojas/{loja_id}/simulador/sessoes` | `criar_sessao` | Cria `uuid4().hex` (32 caracteres: cabe no `SessaoPath` do webchat e em `leads.telefone`) e registra no Redis. Devolve `{sessao}` (201) | |
+| `POST /lojas/{loja_id}/simulador/sessoes` | `criar_sessao` | Cria `uuid4().hex` (32 caracteres: cabe no `SessaoPath` do chat do Simulador e em `leads.telefone`) e registra no Redis. Devolve `{sessao}` (201) | |
 
 O contrato dos erros segue o padrão `{"erros": [{"campo", "mensagem"}]}` (handlers em `adapters/inbound/http/erros.py`: `OnboardingIncompleto` e `TransicaoInvalida` viram 409; `_MENSAGEM_TRANSICAO` traduz as ações `enviar` e `salvar o negócio`). `IdentidadeSchema` de `GET /auth/eu` ganhou `situacao_agente` ([auth.md](auth.md)).
 
@@ -209,7 +209,7 @@ graph TD
 
 ### O simulador antes da liberação
 
-O Simulador do painel deixou de abrir a sessão pelo webchat público: chama `POST /lojas/{id}/simulador/sessoes` (autenticado), que registra a sessão no Redis; as mensagens seguem pelas rotas públicas do webchat. A trava reconhece a sessão pela chave `simulador:<loja>:<sessao>` (só para `Canal.WEBCHAT`, usando o `contato` da conversa, que no webchat é o id da sessão). O chat público (`/chat/<loja>`) cria suas sessões pela rota pública e **nunca** é simulador: com a loja não liberada, ele fica mudo.
+O Simulador do painel abre a sessão por `POST /lojas/{id}/simulador/sessoes` (autenticado), que registra a sessão no Redis; desde o M17 o chat inteiro (mensagem, mídia e stream) também é autenticado e vive sob `/lojas/{id}/simulador/...` ([canais.md](canais.md)): o chat público (`/chat/<loja>` e `/webchat/...`) **foi removido**, e uma sessão não registrada recebe 404 antes de qualquer gravação. A trava reconhece a sessão pela chave `simulador:<loja>:<sessao>` (só para `Canal.WEBCHAT`, usando o `contato` da conversa, que no webchat é o id da sessão). A checagem na `GuardaLiberacao` continua como estava e deixou de ser a única barreira.
 
 ## Integração com outros módulos
 
@@ -262,3 +262,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — onboarding em abas, perguntas do negócio, situação do agente e liberação pela equipe (milestone M16, issues #144 a #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — o chat do Simulador passa a ser o único chat web, autenticado; o chat público some (milestone M17) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).

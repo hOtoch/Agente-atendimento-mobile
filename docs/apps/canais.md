@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-"Canal" é o caminho por onde o cliente fala com a loja: o **WhatsApp**, o **chat do site** (webchat, que também é usado pelo simulador do painel) e, no futuro, o **Instagram Direct**. Este módulo é a "recepção" e o "malote" do sistema:
+"Canal" é o caminho por onde o cliente fala com a loja: o **WhatsApp**, o **chat web** (webchat, hoje usado **só pelo Simulador do painel**, com login; deixou de existir o chat público do site) e, no futuro, o **Instagram Direct**. Este módulo é a "recepção" e o "malote" do sistema:
 
 - **Recepção (entrada).** Quando o cliente escreve, o canal entrega a mensagem a este módulo. Ele confere se a mensagem é legítima, transforma o formato de cada canal (que são todos diferentes) num formato único, guarda no banco e avisa a fila de que há trabalho a fazer. Ele **não responde**: quem responde é o worker do agente, em outro processo, depois de alguns segundos de silêncio do cliente (para juntar mensagens picadas).
 - **Malote (saída).** Quando o agente (ou o vendedor, pelo painel) quer responder, o módulo pega a resposta e a entrega pelo canal certo: via Evolution API no WhatsApp, via "sinal em tempo real" (SSE) no chat web.
@@ -19,7 +19,7 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 |---|---|
 | Receber webhooks da Evolution (WhatsApp), validar token e normalizar o payload | `adapters/inbound/http/whatsapp.py`, `adapters/inbound/evolution/normalizar.py` |
 | Decidir o que fazer com a mensagem do WhatsApp (cliente, vendedor no celular, eco da própria API) | `application/whatsapp.py` (`ProcessarMensagemWhatsApp`) |
-| Chat web: nome público da loja, criar sessão, receber mensagens/mídia, stream SSE das respostas | `adapters/inbound/http/webchat.py` |
+| Chat web do Simulador (autenticado): receber mensagens/mídia e stream SSE das respostas; a sessão nasce em `http/simulador.py` | `adapters/inbound/http/webchat.py` |
 | Persistir a entrada de forma idempotente, agendar o processamento e publicar no painel | `application/canal.py` (`ReceberMensagem`) |
 | Enviar saída por WhatsApp/Evolution, webchat (barramento) e Instagram (esqueleto) | `adapters/outbound/canal/` |
 | Registrar ids das mensagens enviadas pela API (para ignorar o eco `fromMe`) | `adapters/outbound/canal/enviadas.py` |
@@ -38,7 +38,7 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 | `backend/app/application/audio_entrada.py` | Porta `STTPort`; `TranscreverAudio` (lê a mídia do armazenamento e transcreve); `FalhaTranscricao` |
 | `backend/app/application/audio_saida.py` | Porta `TTSPort`; regra `deve_responder_em_audio`; `texto_para_fala` (limpeza e limite de 1200 caracteres); `ResponderEmAudio` |
 | `backend/app/adapters/inbound/http/whatsapp.py` | `POST /webhooks/evolution` (token) e, na sessão da loja, `GET .../whatsapp/status` e `POST .../whatsapp/conectar` |
-| `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web (nome da loja, sessão, mídia, mensagem, stream SSE); `LojaPublicaSchema` (`{nome}`) |
+| `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web do Simulador sob `/lojas/{loja_id}/simulador` (mídia, mensagem, stream SSE), todas com `loja_autorizada`; recusa (404) sessão não registrada no Redis (`_exigir_sessao`). O arquivo manteve o nome `webchat.py`, o router tem tag `simulador` |
 | `backend/app/adapters/inbound/http/midias.py` | `GET /midias/{nome}`: serve a mídia guardada |
 | `backend/app/adapters/inbound/evolution/normalizar.py` | Função pura: payload `messages.upsert` da Evolution v2 -> `EventoMensagemWhatsApp` ou `Ignorado(motivo)` |
 | `backend/app/adapters/inbound/instagram/normalizar.py` | Função pura: payload `instagram` da Graph API -> lista de `MensagemEntrada`/`Ignorado` |
@@ -106,16 +106,14 @@ No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`applicati
 | `POST /webhooks/evolution` | `webhook_evolution` (`http/whatsapp.py`) | Token do webhook (`X-Webhook-Token` ou `?token=`), comparação em tempo constante; token vazio no ambiente **nunca** autoriza | Normaliza o payload; responde **200 a tudo** exceto 401. Corpo: `{"resultado": "processada"/"duplicada"/"eco"/"ignorada"}`. Fora do OpenAPI (`include_in_schema=False`) |
 | `GET /lojas/{loja_id}/whatsapp/status` | `status_whatsapp` | Sessão da loja (`loja_autorizada`) | Estado da conexão: `conectado`, `conectando`, `desconectado`, `inexistente`. 404 loja; 502 Evolution fora |
 | `POST /lojas/{loja_id}/whatsapp/conectar` | `conectar_whatsapp` | Sessão da loja | Cria a instância (se preciso, idempotente, reaplicando o webhook) e devolve o QR (`data:image/png;base64,...`) |
-| `GET /webchat/{loja_id}` | `obter_loja_publica` | Pública | 200 `{nome}`: o nome da loja (`lojas.nome`, via `RepositorioLojas.obter_nome`) para o cabeçalho do chat público. 404 se a loja não existe. Expõe só o nome, nenhum outro dado da loja |
-| `POST /webchat/{loja_id}/sessoes` | `criar_sessao` | Pública | 201 `{sessao}`: `uuid4().hex` (32 chars). 404 se a loja não existe |
-| `POST /webchat/{loja_id}/midias` | `enviar_midia` | Pública | Upload multipart (`arquivo`); 201 `{midia_url}`; 413 acima do limite; 415 tipo não suportado. Lê no máximo limite+1 bytes para não carregar arquivos gigantes na memória |
-| `POST /webchat/{loja_id}/sessoes/{sessao}/mensagens` | `enviar_mensagem` | Pública | **202** `{conversa_id, nova}`. Corpo: `id_cliente`, `tipo`, `texto`, `midia_url` (texto exige `texto`; áudio/imagem exigem `midia_url`) |
-| `GET /webchat/{loja_id}/sessoes/{sessao}/stream` | `stream` | Pública | SSE com as respostas do agente/vendedor para a sessão (assina o tópico `webchat:{loja_id}:{sessao}`) |
+| `POST /lojas/{loja_id}/simulador/midias` | `enviar_midia` | Sessão da loja (`loja_autorizada`) | Upload multipart (`arquivo`); 201 `{midia_url}`; 413 acima do limite; 415 tipo não suportado. Lê no máximo limite+1 bytes para não carregar arquivos gigantes na memória. Não exige sessão do simulador, só o login da loja |
+| `POST /lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens` | `enviar_mensagem` | Sessão da loja | **202** `{conversa_id, nova}`. Corpo: `id_cliente`, `tipo`, `texto`, `midia_url` (texto exige `texto`; áudio/imagem exigem `midia_url`). **404** se a sessão não está registrada no Redis (nada é gravado nem enfileirado) |
+| `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/stream` | `stream` | Sessão da loja | SSE com as respostas do agente/vendedor para a sessão (assina o tópico `webchat:{loja_id}:{sessao}`). 404 se a sessão não está registrada |
 | `GET /midias/{nome}` | `obter_midia` (`http/midias.py`) | Pública | Devolve a mídia; 404 se o nome é inválido ou inexistente. Cabeçalhos `X-Content-Type-Options: nosniff` e `Cache-Control: public, max-age=31536000` |
 
-O webchat é o mesmo para o widget público e para o **simulador do painel** (`frontend/src/features/simulador/api.ts` chama estas rotas; só o chat público chama `GET /webchat/{loja_id}`, o simulador usa título fixo). **Diferença desde o M16:** o simulador abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada, registra a sessão no Redis) em vez de `POST /webchat/{loja_id}/sessoes`; as mensagens, mídias e o stream seguem pelas rotas públicas do webchat. Com a loja ainda **não liberada**, só a sessão registrada recebe resposta da IA: o chat público grava a conversa e fica mudo ([onboarding.md](onboarding.md)).
+**Fim do chat público (M17).** Até o M16 o webchat era aberto ao cliente final (`/webchat/{loja_id}/...` e a página `/chat/<loja>`). No M17 o router `webchat.py` trocou o prefixo para `/lojas/{loja_id}/simulador`, passou a declarar `dependencies=[Depends(loja_autorizada)]` e as rotas públicas `GET /webchat/{loja_id}` (nome da loja) e `POST /webchat/{loja_id}/sessoes` foram **removidas** (hoje respondem 404). Quem criava a sessão agora é só `POST /lojas/{loja_id}/simulador/sessoes` ([onboarding.md](onboarding.md)), que registra `simulador:<loja>:<sessao>` no Redis; mensagem e stream numa sessão **não registrada** dão 404 (`_exigir_sessao` consulta `SessoesSimulador.e_simulador`). O `SessaoPath` (até 32 caracteres), o `id_externo` (`{loja}:{sessao}:{id_cliente}`) e o `remetente=sessao` não mudaram: leads e mensagens antigos do canal `webchat` seguem no banco e aparecem normalmente em Kanban e Conversas. A rota de depuração da sessão (`GET .../sessoes/{sessao}/depuracao`) vive em `http/simulador.py` ([painel-api.md](painel-api.md)). `PUBLICAS_COM_LOJA` saiu do teste `test_rotas_protegidas.py`: hoje **nenhuma** rota com `{loja_id}` é pública, e a varredura exige 401/403 em todas, inclusive as do chat.
 
-A rota nova é a única do router sem sufixo (`/webchat/{loja_id}`, sem barra final). O teste de varredura `backend/tests/unit/test_rotas_protegidas.py` precisou do prefixo extra `"/webchat/{loja_id}"` em `PUBLICAS_COM_LOJA`, senão acusaria a rota como "de loja sem autenticação". Não existe rota de webhook do Instagram (ver Pegadinhas).
+Rota `GET /midias/{nome}` continua pública (o navegador do dono e o WhatsApp precisam abrir a URL sem cookie). Não existe rota de webhook do Instagram (ver Pegadinhas).
 
 Rotas que **enviam** mensagem (resposta do vendedor, reset de conversa etc.) vivem em [painel-api.md](painel-api.md) e usam os mesmos `CanalPort`.
 
@@ -160,7 +158,7 @@ graph LR
     EV -- "POST /webhooks/evolution" --> WH["whatsapp.py (token)"]
     WH --> NZ["normalizar.py"]
     NZ --> PW["ProcessarMensagemWhatsApp"]
-    C2["Cliente no site / simulador"] -- "POST .../mensagens (202)" --> WC["webchat.py"]
+    C2["Dono no Simulador do painel (login)"] -- "POST /lojas/{id}/simulador/.../mensagens (202)" --> WC["webchat.py"]
     C3["Cliente no Instagram (futuro)"] -. "sem rota ainda" .-> IG["instagram/normalizar.py"]
   end
   PW --> RM["ReceberMensagem"]
@@ -257,21 +255,21 @@ Pontos importantes:
 - Com `dono = vendedor`, o worker (`ProcessarConversa.__call__`, `application/agente/processar_conversa.py:173`) marca as entradas como consumidas e **não responde**. Para a IA voltar, o vendedor usa "devolver" no painel (ver [atendimento-handoff.md](atendimento-handoff.md)).
 - `PausarIAProvisorio` (`application/painel/pausar_ia.py`) só muda o dono: preserva `vendedor_id` se já houver, não gera resumo nem aviso. Se a conversa já está com `dono=vendedor`, não faz nada.
 
-### Webchat (site e simulador)
+### Webchat (Simulador do painel)
 
 ```mermaid
 sequenceDiagram
   participant B as Navegador
-  participant A as API (webchat.py)
+  participant A as API (simulador.py / webchat.py)
   participant R as ReceberMensagem
   participant W as Worker
   participant Bar as Barramento Redis
-  B->>A: POST /webchat/{loja}/sessoes
-  A-->>B: 201 {sessao}
-  B->>A: GET .../sessoes/{sessao}/stream (SSE, fica aberto)
+  B->>A: POST /lojas/{loja}/simulador/sessoes (cookie de login)
+  A-->>B: 201 {sessao} (registrada no Redis)
+  B->>A: GET .../simulador/sessoes/{sessao}/stream (SSE com cookie, fica aberto)
   A->>Bar: assinar webchat:{loja}:{sessao}
   opt midia
-    B->>A: POST /webchat/{loja}/midias (multipart)
+    B->>A: POST /lojas/{loja}/simulador/midias (multipart)
     A-->>B: 201 {midia_url}
   end
   B->>A: POST .../mensagens {id_cliente, tipo, texto|midia_url}
@@ -282,9 +280,9 @@ sequenceDiagram
   Bar-->>B: evento SSE
 ```
 
-O stream não tem "id de evento" nem reenvio: se o navegador estiver desconectado quando a resposta é publicada, o pub/sub do Redis não guarda (a mensagem fica só no histórico do banco). A sessão é um segredo implícito: quem sabe `loja_id` + `sessao` lê o stream.
+O stream não tem "id de evento" nem reenvio: se o navegador estiver desconectado quando a resposta é publicada, o pub/sub do Redis não guarda (a mensagem fica só no histórico do banco). Para ler o stream é preciso estar logado na loja **e** a sessão estar registrada no Redis.
 
-**O stream não segura conexão do banco.** A rota (`webchat.py`, `stream`) checa que a loja existe (`_exigir_loja`) com `get_lojas_antes_do_stream` (`Depends(..., scope="function")`, em `infra/dependencias.py`): a sessão do banco fecha quando a rota retorna, antes de o SSE começar, e a aba aberta só mantém a assinatura do Redis. Com o escopo padrão cada aba prendia uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 (2026-12-02). Ver [nucleo-backend.md](nucleo-backend.md).
+**O stream não segura conexão do banco.** A rota (`webchat.py`, `stream`) só usa Redis (a checagem de login em `loja_autorizada` e `_exigir_sessao` via `get_sessoes_simulador`), sem sessão do banco: a aba aberta mantém apenas a assinatura do Redis. Antes do M17 o stream checava a loja no Postgres com `get_lojas_antes_do_stream` (`Depends(..., scope="function")`) porque, com o escopo padrão, cada aba prendia uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 (2026-12-02); essa dependência hoje só é usada pelo SSE do painel (`/lojas/{loja_id}/eventos`). Ver [nucleo-backend.md](nucleo-backend.md).
 
 ### Instagram (esqueleto, canal não ligado)
 
@@ -403,7 +401,7 @@ Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ve
 | `backend/tests/unit/adapters/test_midia_disco.py`, `test_stt_openai.py`, `test_tts_openai.py` | Disco (nomes, traversal), STT e TTS com HTTP simulado |
 | `backend/tests/unit/application/test_canal.py`, `test_whatsapp.py`, `test_midia.py`, `test_audio_entrada.py`, `test_audio_saida.py` | Casos de uso com fakes: idempotência, eco, vendedor pelo celular, mídia que falha, regra de áudio, `texto_para_fala` |
 | `backend/tests/integration/test_evolution_webhook_api.py` | Webhook ponta a ponta (token, Postgres) |
-| `backend/tests/integration/test_webchat_api.py`, `test_webchat_midia_api.py` | Rotas do webchat (inclui o nome público da loja), SSE e upload |
+| `backend/tests/integration/test_chat_simulador_api.py`, `test_webchat_midia_api.py` | Rotas do chat do Simulador (401 sem login, 404 em sessão não registrada sem enfileirar, rotas `/webchat` antigas removidas), SSE e upload |
 | `backend/tests/integration/test_registro_enviadas_redis.py` | Registro de enviadas no Redis |
 
 Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes simulados), conforme a regra 6 do `CLAUDE.md`.
@@ -413,7 +411,10 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **Instagram não está ligado.** Existem `normalizar`, `assinatura_valida`, `responder_desafio` e `InstagramAdapter`, mas **não há rota** `/webhooks/instagram`, nem token/app secret em `Settings`, nem o adaptador nos mapas `canais` (`_criar_canais`, `montar_casos_painel`). Hoje uma conversa `instagram` quebraria com `CanalNaoConfigurado` e o follow-up pularia o lead em silêncio (`canal is None -> False`). Download da mídia (URL da CDN expira) e conta ↔ loja também faltam. Plano em [../instagram.md](../instagram.md).
 - **`PausarIAProvisorio` no lugar do handoff completo.** O `fromMe` pausa a IA só trocando o dono (`dependencias.py`, docstring: "sera religada ao handoff (#32)"); não atribui vendedor, não gera resumo e não avisa ninguém.
 - **`EvolutionAdapter.digitando` é código morto**: ninguém o chama (a porta `WhatsAppGateway.digitando` existe e é testada).
-- **Webchat sem autenticação e sem reenvio.** As rotas `/webchat/...` e `/midias/...` são públicas; o único controle é o `loja_id` existir (e `GET /webchat/{loja_id}` confirma, a quem tiver um `loja_id`, se ele existe e qual o nome da loja). A sessão (UUID de 32 chars) funciona como segredo do stream. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas públicas.
+- **Webchat sem reenvio.** O chat agora é autenticado (M17), então o consumo de LLM pago por anônimos acabou; sobra `GET /midias/{nome}` público. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas do chat (um login válido pode mandar quantas mensagens quiser).
+- **Cookie e `{sessao}` no mesmo nome.** O parâmetro do cookie em `sessao_atual` chamava-se `sessao` e colidiria com o `{sessao}` do caminho das rotas do chat; virou `token` com `Cookie(alias="sessao")` (o cookie continua `sessao`). Ao criar dependência nova de cookie, não reutilize o nome de um parâmetro de caminho.
+- **`RepositorioLojas.obter_nome` ficou sem consumidor.** Foi criado só para o cabeçalho do chat público (spec 002) e continua na porta e nos adaptadores, sem uso em rota alguma.
+- **Leads de sessões antigas.** Sessões públicas anteriores ao M17 não estão registradas no Redis: não entra mais mensagem por elas, mas os leads e mensagens do canal `webchat` ficam no banco.
 - **O tipo do arquivo vem do `Content-Type` declarado** pelo cliente (`ReceberMidia` não inspeciona o conteúdo). O servidor entrega com o tipo derivado da extensão e `nosniff`, o que mitiga, mas não valida que o arquivo é mesmo uma imagem/áudio.
 - **Mídia sem retenção.** Nada apaga arquivos de `MIDIA_DIR` (cresce para sempre) e a pasta é local do processo: com mais de um servidor de API/worker é preciso volume compartilhado (ver [infra.md](infra.md)). O cache `max-age=31536000` depende de os nomes serem imutáveis (são).
 - **Tipos de mídia do WhatsApp são limitados.** Só texto, imagem, áudio e documento (este vira o texto `[documento recebido: nome]`, sem baixar o arquivo). Vídeo, figurinha, localização, contato e reação viram `Ignorado("tipo de mensagem nao suportado")`: o cliente não recebe resposta a isso. Mídia que falha ao baixar vira mensagem **sem** `midia_url` (a IA vê um áudio/imagem sem conteúdo; no áudio cai no pedido para digitar).
@@ -421,11 +422,12 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **Webhook responde 200 a tudo** (exceto token errado) para evitar reenvio; a exceção é só a autenticação (401) e o payload ignorado. Um erro interno não tratado ao processar (ex.: Postgres fora) sobe como 500 e a política de reenvio fica por conta da Evolution (não verificado no código; confira o comportamento dela antes de depender disso). O token pode vir na query (`?token=`), que tende a aparecer em logs de proxy.
 - **Padrões de segredo versionados:** `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são os defaults em `settings.py` e `.env.example`; produção precisa sobrescrevê-los (o token vazio é recusado, mas o padrão "troque-este-token" é aceito).
 - **Preços e versão da Graph API** (`VERSAO_GRAPH_PADRAO = "v21.0"`, `TTSOpenAI`/`STTOpenAI` com preços de referência no docstring) são de memória do projeto e precisam ser conferidos antes de ir para produção, conforme os próprios comentários.
-- **Loja não liberada fica muda no WhatsApp e no chat público**: a mensagem entra (lead, conversa e Kanban), mas a IA não responde e o vigia não manda "Recebi sua mensagem"; o vendedor pode assumir pelo painel. Ver [onboarding.md](onboarding.md).
+- **Loja não liberada fica muda no WhatsApp**: a mensagem entra (lead, conversa e Kanban), mas a IA não responde e o vigia não manda "Recebi sua mensagem"; o vendedor pode assumir pelo painel. Ver [onboarding.md](onboarding.md).
 - **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
-- **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do webchat usa `get_lojas_antes_do_stream` (escopo `function`) para devolver a conexão ao pool antes de começar; uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
+- **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do chat do Simulador não usa banco (só Redis) e o do painel usa `get_lojas_antes_do_stream` (escopo `function`); uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
 
 ## Specs relacionadas
 
-- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
+- [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; removida na 004; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — chat público mudo em loja não liberada e sessão autenticada do simulador (#147, #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat web autenticado sob `/lojas/{id}/simulador` e fim das rotas públicas `/webchat/...` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
