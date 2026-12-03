@@ -1,4 +1,8 @@
 import { api, mensagemDeErro, URL_API, type criarCliente } from "@/lib/api"
+import type { components } from "@/lib/api/schema"
+
+/** Rastro, ficha, estado e custo da sessão (rota de depuração do Simulador). */
+export type Depuracao = components["schemas"]["DepuracaoSchema"]
 
 /** Resposta publicada no stream da sessão (IA ou vendedor); ver `WebChatAdapter` no backend. */
 export type MensagemWebchat = {
@@ -114,3 +118,16 @@ export function criarServicoSimulador(cliente: ReturnType<typeof criarCliente> =
 }
 
 export const servicoSimulador: ServicoChat = criarServicoSimulador()
+
+/** Busca a depuração da sessão; erro (inclui 404 de sessão não registrada) vira exceção. */
+export async function obterDepuracao(
+  lojaId: string,
+  sessao: string,
+  cliente: ReturnType<typeof criarCliente> = api,
+): Promise<Depuracao> {
+  const { data, error } = await cliente.GET("/lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao", {
+    params: { path: { loja_id: lojaId, sessao } },
+  })
+  if (!data) throw new Error(mensagemDeErro(error))
+  return data
+}

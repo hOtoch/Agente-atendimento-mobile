@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { criarCliente } from "@/lib/api"
 
-import { assinarSessao, criarServicoSimulador, type MensagemWebchat } from "./api"
+import { assinarSessao, criarServicoSimulador, obterDepuracao, type MensagemWebchat } from "./api"
 
 const LOJA = "11111111-1111-1111-1111-111111111111"
 const BASE = "http://api.local"
@@ -175,5 +175,28 @@ describe("serviço do simulador", () => {
     const servico = criarServicoSimulador(criarCliente(BASE, f.impl))
     await servico.enviarTexto(LOJA, "s1", "id1", "oi")
     expect(f.chamadas[0].corpo).toEqual({ id_cliente: "id1", tipo: "texto", texto: "oi" })
+  })
+})
+
+describe("obterDepuracao", () => {
+  const ROTA = `GET /lojas/${LOJA}/simulador/sessoes/s1/depuracao`
+
+  it("busca a depuração da sessão pela rota autenticada da loja", async () => {
+    const corpo = {
+      lead_id: null,
+      turnos: [],
+      resumo: { custo_usd: "0.000000", custo_parcial: false, rodadas: 0, tokens_entrada: 0, tokens_saida: 0 },
+    }
+    const f = fetchFalso({ [ROTA]: { status: 200, corpo } })
+    const dados = await obterDepuracao(LOJA, "s1", criarCliente(BASE, f.impl))
+    expect(dados).toEqual(corpo)
+    expect(f.chamadas).toHaveLength(1)
+  })
+
+  it("sessão não registrada (404) vira exceção com a mensagem da API", async () => {
+    const f = fetchFalso({
+      [ROTA]: { status: 404, corpo: { erros: [{ caminho: "sessao", mensagem: "Sessão não registrada." }] } },
+    })
+    await expect(obterDepuracao(LOJA, "s1", criarCliente(BASE, f.impl))).rejects.toThrow("Sessão não registrada.")
   })
 })
