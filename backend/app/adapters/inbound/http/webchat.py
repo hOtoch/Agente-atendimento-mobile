@@ -1,13 +1,16 @@
-"""Rotas do chat web: sessao, envio de mensagem (202) e stream SSE da saida."""
+"""Chat web do Simulador (autenticado): midia, envio de mensagem (202) e stream SSE da saida.
+
+A sessao nasce em `POST /lojas/{id}/simulador/sessoes` (ver `simulador.py`); mensagem e stream
+sao recusados (404) numa sessao que nao esta registrada.
+"""
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Path, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Path, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
@@ -20,29 +23,24 @@ from app.application.canal import (
     ReceberMensagem,
     TipoMensagem,
 )
-from app.application.config.modelos import LojaNaoEncontrada
-from app.application.config.portas import RepositorioLojas
 from app.application.midia import ReceberMidia
+from app.application.onboarding import SessoesSimulador
 from app.infra.dependencias import (
     get_barramento,
-    get_lojas,
-    get_lojas_antes_do_stream,
     get_receber_mensagem,
     get_receber_midia,
+    get_sessoes_simulador,
+    loja_autorizada,
 )
 
-router = APIRouter(prefix="/webchat/{loja_id}", tags=["webchat"])
+router = APIRouter(
+    prefix="/lojas/{loja_id}/simulador",
+    tags=["simulador"],
+    dependencies=[Depends(loja_autorizada)],
+)
 
 # leads.telefone e VARCHAR(32) e a sessao vira o contato: uuid4().hex tem exatos 32 chars.
 SessaoPath = Annotated[str, Path(min_length=1, max_length=32)]
-
-
-class SessaoSchema(BaseModel):
-    sessao: str
-
-
-class LojaPublicaSchema(BaseModel):
-    nome: str
 
 
 class MensagemIn(BaseModel):
@@ -69,32 +67,9 @@ class RecebidaSchema(BaseModel):
     nova: bool
 
 
-async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
-    if not await lojas.existe(loja_id):
-        raise LojaNaoEncontrada(loja_id)
-
-
-@router.get(
-    "",
-    response_model=LojaPublicaSchema,
-    summary="Nome publico da loja, para o cabecalho do chat",
-    responses={404: {"description": "Loja nao encontrada."}},
-)
-async def obter_loja_publica(
-    loja_id: UUID, lojas: Annotated[RepositorioLojas, Depends(get_lojas)]
-) -> LojaPublicaSchema:
-    nome = await lojas.obter_nome(loja_id)
-    if nome is None:
-        raise LojaNaoEncontrada(loja_id)
-    return LojaPublicaSchema(nome=nome)
-
-
-@router.post("/sessoes", status_code=201, response_model=SessaoSchema)
-async def criar_sessao(
-    loja_id: UUID, lojas: Annotated[RepositorioLojas, Depends(get_lojas)]
-) -> SessaoSchema:
-    await _exigir_loja(lojas, loja_id)
-    return SessaoSchema(sessao=uuid.uuid4().hex)
+async def _exigir_sessao(simulador: SessoesSimulador, loja_id: UUID, sessao: str) -> None:
+    if not await simulador.e_simulador(loja_id, sessao):
+        raise HTTPException(status_code=404, detail="Sessão do simulador não encontrada.")
 
 
 @router.post(
@@ -103,7 +78,6 @@ async def criar_sessao(
     response_model=MidiaSchema,
     summary="Envia uma imagem ou audio do cliente",
     responses={
-        404: {"description": "Loja nao encontrada."},
         413: {"description": "Arquivo acima do limite."},
         415: {"description": "Tipo de arquivo nao suportado."},
     },
@@ -112,25 +86,28 @@ async def enviar_midia(
     request: Request,
     loja_id: UUID,
     arquivo: Annotated[UploadFile, File()],
-    lojas: Annotated[RepositorioLojas, Depends(get_lojas)],
     receber: Annotated[ReceberMidia, Depends(get_receber_midia)],
 ) -> MidiaSchema:
-    await _exigir_loja(lojas, loja_id)
     # Le so ate o limite + 1 byte: um arquivo gigante nao vai inteiro para a memoria.
     dados = await arquivo.read(receber.limite_bytes + 1)
     nome = await receber(dados, arquivo.content_type or "")
     return MidiaSchema(midia_url=str(request.url_for("obter_midia", nome=nome)))
 
 
-@router.post("/sessoes/{sessao}/mensagens", status_code=202, response_model=RecebidaSchema)
+@router.post(
+    "/sessoes/{sessao}/mensagens",
+    status_code=202,
+    response_model=RecebidaSchema,
+    responses={404: {"description": "Sessao do simulador nao registrada."}},
+)
 async def enviar_mensagem(
     loja_id: UUID,
     sessao: SessaoPath,
     corpo: MensagemIn,
-    lojas: Annotated[RepositorioLojas, Depends(get_lojas)],
+    simulador: Annotated[SessoesSimulador, Depends(get_sessoes_simulador)],
     receber: Annotated[ReceberMensagem, Depends(get_receber_mensagem)],
 ) -> RecebidaSchema:
-    await _exigir_loja(lojas, loja_id)
+    await _exigir_sessao(simulador, loja_id, sessao)
     conversa_id, nova = await receber(
         MensagemEntrada(
             loja_id=loja_id,
@@ -147,14 +124,17 @@ async def enviar_mensagem(
     return RecebidaSchema(conversa_id=conversa_id, nova=nova)
 
 
-@router.get("/sessoes/{sessao}/stream")
+@router.get(
+    "/sessoes/{sessao}/stream",
+    responses={404: {"description": "Sessao do simulador nao registrada."}},
+)
 async def stream(
     loja_id: UUID,
     sessao: SessaoPath,
-    lojas: Annotated[RepositorioLojas, Depends(get_lojas_antes_do_stream, scope="function")],
+    simulador: Annotated[SessoesSimulador, Depends(get_sessoes_simulador)],
     barramento: Annotated[BarramentoMensagens, Depends(get_barramento)],
 ) -> StreamingResponse:
-    await _exigir_loja(lojas, loja_id)
+    await _exigir_sessao(simulador, loja_id, sessao)
     return StreamingResponse(
         eventos_sse(barramento.assinar(topico_webchat(loja_id, sessao))),
         media_type="text/event-stream",

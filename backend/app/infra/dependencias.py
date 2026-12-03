@@ -323,26 +323,30 @@ def get_sessoes(settings: Annotated[Settings, Depends(get_settings)]) -> Sessoes
 
 async def sessao_atual(
     sessoes: Annotated[Sessoes, Depends(get_sessoes)],
-    sessao: Annotated[str | None, Cookie()] = None,
+    token: Annotated[str | None, Cookie(alias="sessao")] = None,
 ) -> SessaoAtual:
-    """Le o cookie de sessao, renova o TTL e devolve quem esta logado; sem sessao valida, 401."""
-    if not sessao:
+    """Le o cookie de sessao, renova o TTL e devolve quem esta logado; sem sessao valida, 401.
+
+    O parametro nao se chama `sessao` para nao colidir com o `{sessao}` do caminho das rotas
+    do chat do Simulador (o cookie continua se chamando `sessao`).
+    """
+    if not token:
         raise SessaoInvalida
-    dados = await sessoes.obter(sessao)
+    dados = await sessoes.obter(token)
     if dados is None:
         raise SessaoInvalida
-    await sessoes.renovar(sessao)
-    return SessaoAtual(usuario_id=dados.usuario_id, loja_id=dados.loja_id, token=sessao)
+    await sessoes.renovar(token)
+    return SessaoAtual(usuario_id=dados.usuario_id, loja_id=dados.loja_id, token=token)
 
 
 async def loja_autorizada(
     loja_id: UUID,
-    sessao: Annotated[SessaoAtual, Depends(sessao_atual)],
+    atual: Annotated[SessaoAtual, Depends(sessao_atual)],
 ) -> SessaoAtual:
     """Exige que a loja da URL seja a loja da sessao (sem sessao 401; de outra loja 403)."""
-    if sessao.loja_id != loja_id:
+    if atual.loja_id != loja_id:
         raise LojaNaoAutorizada
-    return sessao
+    return atual
 
 
 def get_limite_tentativas(

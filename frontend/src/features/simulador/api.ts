@@ -1,4 +1,4 @@
-import { api, apiPublica, mensagemDeErro, URL_API, type criarCliente } from "@/lib/api"
+import { api, mensagemDeErro, URL_API, type criarCliente } from "@/lib/api"
 
 /** Resposta publicada no stream da sessão (IA ou vendedor); ver `WebChatAdapter` no backend. */
 export type MensagemWebchat = {
@@ -17,7 +17,7 @@ export type OpcoesStream = {
 }
 
 export type ServicoChat = {
-  /** Nome público da loja (cabeçalho do chat); `null` se a loja não existe ou a rota falhou. */
+  /** Nome público da loja (cabeçalho do chat público). A rota pública deixou de existir: sempre `null`. */
   obterNomeLoja(lojaId: string): Promise<string | null>
   criarSessao(lojaId: string): Promise<string>
   enviarTexto(lojaId: string, sessao: string, idCliente: string, texto: string): Promise<void>
@@ -58,7 +58,10 @@ export function assinarSessao(
   onMensagem: (mensagem: MensagemWebchat) => void,
   { baseUrl = URL_API, onErro }: OpcoesStream = {},
 ): () => void {
-  const fonte = new EventSource(`${baseUrl}/webchat/${lojaId}/sessoes/${sessao}/stream`)
+  // Rota autenticada da loja: o cookie de sessão vai junto (`withCredentials`).
+  const fonte = new EventSource(`${baseUrl}/lojas/${lojaId}/simulador/sessoes/${sessao}/stream`, {
+    withCredentials: true,
+  })
   fonte.onmessage = (evento: MessageEvent<string>) => {
     const mensagem = interpretar(evento.data)
     if (mensagem) onMensagem(mensagem)
@@ -67,19 +70,15 @@ export function assinarSessao(
   return () => fonte.close()
 }
 
-export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = apiPublica): ServicoChat {
+/** Chat web do Simulador: tudo pelo cliente autenticado, sob `/lojas/{loja_id}/simulador`. */
+export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = api): ServicoChat {
   return {
-    async obterNomeLoja(lojaId) {
-      try {
-        const { data } = await cliente.GET("/webchat/{loja_id}", { params: { path: { loja_id: lojaId } } })
-        return data?.nome ?? null
-      } catch {
-        return null
-      }
+    async obterNomeLoja() {
+      return null
     },
 
     async criarSessao(lojaId) {
-      const { data, error } = await cliente.POST("/webchat/{loja_id}/sessoes", {
+      const { data, error } = await cliente.POST("/lojas/{loja_id}/simulador/sessoes", {
         params: { path: { loja_id: lojaId } },
       })
       if (!data) throw new Error(mensagemDeErro(error))
@@ -87,7 +86,7 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
     },
 
     async enviarTexto(lojaId, sessao, idCliente, texto) {
-      const { error } = await cliente.POST("/webchat/{loja_id}/sessoes/{sessao}/mensagens", {
+      const { error } = await cliente.POST("/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens", {
         params: { path: { loja_id: lojaId, sessao } },
         body: { id_cliente: idCliente, tipo: "texto", texto },
       })
@@ -95,7 +94,7 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
     },
 
     async enviarMidia(lojaId, sessao, idCliente, arquivo, tipo) {
-      const upload = await cliente.POST("/webchat/{loja_id}/midias", {
+      const upload = await cliente.POST("/lojas/{loja_id}/simulador/midias", {
         params: { path: { loja_id: lojaId } },
         // O tipo gerado para `UploadFile` é `string`; o serializador monta o multipart real.
         body: { arquivo: arquivo as unknown as string },
@@ -108,7 +107,7 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
       if (!upload.data) throw new Error(mensagemDeErro(upload.error))
       const midiaUrl = upload.data.midia_url
 
-      const { error } = await cliente.POST("/webchat/{loja_id}/sessoes/{sessao}/mensagens", {
+      const { error } = await cliente.POST("/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens", {
         params: { path: { loja_id: lojaId, sessao } },
         body: { id_cliente: idCliente, tipo, midia_url: midiaUrl },
       })
@@ -122,24 +121,7 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
 
 export const servicoWebchat: ServicoChat = criarServicoWebchat()
 
-/**
- * Serviço do Simulador do painel: abre a sessão pela rota autenticada da loja (registra a sessão como
- * simulador, o que libera a IA antes da liberação da loja); o resto da conversa segue pelo webchat público.
- */
-export function criarServicoSimulador(
-  autenticado: ReturnType<typeof criarCliente> = api,
-  publico: ReturnType<typeof criarCliente> = apiPublica,
-): ServicoChat {
-  return {
-    ...criarServicoWebchat(publico),
-    async criarSessao(lojaId) {
-      const { data, error } = await autenticado.POST("/lojas/{loja_id}/simulador/sessoes", {
-        params: { path: { loja_id: lojaId } },
-      })
-      if (!data) throw new Error(mensagemDeErro(error))
-      return data.sessao
-    },
-  }
-}
+/** Serviço do Simulador do painel (o mesmo serviço autenticado; a limpeza do nome vem na #162). */
+export const criarServicoSimulador = criarServicoWebchat
 
-export const servicoSimulador: ServicoChat = criarServicoSimulador()
+export const servicoSimulador: ServicoChat = servicoWebchat

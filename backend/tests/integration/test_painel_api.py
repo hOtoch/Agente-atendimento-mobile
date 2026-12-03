@@ -22,9 +22,10 @@ from app.adapters.outbound.barramento.painel import topico_painel
 from app.adapters.outbound.canal.webchat import topico_webchat
 from app.adapters.outbound.db.models import Conversa, Evento, Ficha, Lead, Mensagem, Vendedor
 from app.application.agente.estado import EstadoAtendimento
+from app.application.onboarding import SessoesSimuladorEmMemoria
 from app.domain.aparelho import Capacidade, ModeloAparelho
 from app.domain.ficha import Ficha as FichaDominio
-from app.infra.dependencias import get_agendar, get_barramento, get_session
+from app.infra.dependencias import get_agendar, get_barramento, get_session, get_sessoes_simulador
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 from tests.integration.lojas import criar_loja_no_banco
@@ -128,6 +129,7 @@ async def amb(db_url: str) -> AsyncIterator[Ambiente]:
     engine = create_async_engine(db_url)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     barramento = BarramentoEmMemoria()
+    simulador = SessoesSimuladorEmMemoria()
 
     async def _sessao() -> AsyncIterator[AsyncSession]:
         async with factory() as s:
@@ -143,6 +145,7 @@ async def amb(db_url: str) -> AsyncIterator[Ambiente]:
     app.dependency_overrides[get_session] = _sessao
     app.dependency_overrides[get_barramento] = lambda: barramento
     app.dependency_overrides[get_agendar] = lambda: _agendar
+    app.dependency_overrides[get_sessoes_simulador] = lambda: simulador
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield Ambiente(c, barramento, factory)
     app.dependency_overrides.clear()
@@ -521,9 +524,9 @@ async def test_mensagem_do_cliente_pelo_webchat_publica_mensagem_nova_no_painel(
     loja = await amb.loja()
 
     async def cliente_fala() -> None:
-        sessao = (await amb.client.post(f"/webchat/{loja}/sessoes")).json()["sessao"]
+        sessao = (await amb.client.post(f"/lojas/{loja}/simulador/sessoes")).json()["sessao"]
         r = await amb.client.post(
-            f"/webchat/{loja}/sessoes/{sessao}/mensagens",
+            f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens",
             json={"id_cliente": "c1", "tipo": "texto", "texto": "quero um iphone"},
         )
         assert r.status_code == 202
