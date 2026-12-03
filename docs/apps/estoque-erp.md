@@ -590,7 +590,7 @@ Em `backend/tests/` (as regras do projeto: nada chama API paga; o ERP real nunca
 | `integration/test_erp_simulado_real.py` | `ErpSimuladoAdapter` contra o [ERP simulado](erp-mock.md) real em `localhost:8090` (pula se estiver fora) |
 | `tests/mercadophone_falso.py` | servidor MCP falso usado pelos testes |
 
-Comandos: `cd backend && uv run pytest -m "not integration"` (rápidos) ou `uv run pytest` (precisa do Postgres de teste).
+Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) ou `uv run pytest` (precisa do Postgres de teste).
 
 ### Scripts
 

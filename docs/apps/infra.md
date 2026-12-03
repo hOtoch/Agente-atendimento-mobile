@@ -8,7 +8,7 @@ O sistema precisa de várias "peças de apoio" para funcionar: um banco de dados
 memória rápida para a fila de trabalho (Redis) e o programa que fala com o WhatsApp (Evolution API). Esta pasta é a
 **caixa de ferramentas que monta e liga tudo isso**:
 
-- **No computador do desenvolvedor**: um comando (`dev.sh up`) liga todas as peças de apoio em contêineres Docker. É como
+- **No computador do desenvolvedor** (tudo dentro do WSL, no disco do próprio Linux): um comando (`dev.sh up`) liga todas as peças de apoio em contêineres Docker. É como
   ligar a bancada de trabalho inteira com um único interruptor. Outro comando (`smoke.sh`) confere se tudo está de pé.
 - **Na produção (a VPS, o servidor alugado)**: um único comando no Windows (`deploy.ps1`) empacota o código, envia ao
   servidor e troca a versão no ar. Cada envio vira uma "pasta de versão" (release); se a nova versão não subir, o
@@ -39,9 +39,9 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | Arquivo | Papel |
 |---|---|
 | `infra/docker-compose.yml` | Projeto compose `atendimento`: Postgres dev e de teste, Redis, Evolution (com Postgres/Redis próprios) e ERP simulado. |
-| `infra/dev.sh` | Wrapper do compose (`up`, `down`, `logs`, `ps`, `reset`); descobre `API_HOST_IP` no WSL. |
+| `infra/dev.sh` | Wrapper do compose (`up`, `down`, `logs`, `ps`, `reset`); usa `host-gateway` por padrão; `API_HOST_IP` só para uma API fora do host do Docker. |
 | `infra/smoke.sh` | Smoke da infra local: healthchecks, portas TCP, Evolution e ERP simulado. |
-| `infra/README.md` | Resumo curto da infra local e do uso via WSL. |
+| `infra/README.md` | Resumo curto da infra local e do uso no WSL (repositório em `~/projetos/ps-power`). |
 | `infra/k6/rodar_carga.sh` | Orquestra a pilha isolada do teste de carga e a limpeza. |
 | `infra/k6/carga-webhook.js` | Cenário k6 (taxa constante de chegada de webhooks da Evolution). |
 | `infra/k6/stub_evolution.py` | Evolution falsa (só biblioteca padrão) que registra os envios. |
@@ -72,7 +72,7 @@ aplicação está em [../database.md](../database.md) e é criado pelas migratio
 
 Todos têm `healthcheck`; `dev.sh up` usa `up -d --wait`, que só retorna quando todos estão saudáveis. Os valores vêm de
 `.env` (ver `.env.example`) e todos têm default de dev. A Evolution usa `extra_hosts: host.docker.internal:${API_HOST_IP:-host-gateway}`
-para alcançar a API que roda no host. Backend, worker e frontend aparecem no compose só como **placeholders comentados**
+para alcançar a API que roda no host (no WSL, a API e o Docker estão no mesmo host, então vale o `host-gateway`). Backend, worker e frontend aparecem no compose só como **placeholders comentados**
 (não são contêineres hoje; rodam no host em dev e como systemd em produção).
 
 ## Interfaces
@@ -88,12 +88,12 @@ para alcançar a API que roda no host. Backend, worker e frontend aparecem no co
 | `reset` | `down --volumes && up -d --wait` (**apaga os dados dev**). |
 | (outro) | Imprime o uso e sai com código 2. |
 
-Detalhes: o script faz `cd` para a raiz do repo e passa `--env-file .env` se o arquivo existir. **`API_HOST_IP`**: se não
-estiver definida e `/proc/version` indicar WSL (`microsoft`), ele lê o gateway padrão (`ip route | awk '/^default/ ...'`),
-que no WSL em modo NAT é o IP do Windows, e exporta. Sem isso, `host-gateway` aponta para a VM do WSL (não para o Windows) e o
-webhook da Evolution leva `ECONNREFUSED 172.17.0.1:8000`, porque a API roda no Windows. O IP muda a cada boot, por isso é
-descoberto a cada execução. Por isso **sempre suba/recrie a Evolution pelo `dev.sh`** (regra do CLAUDE.md §5). Fora do WSL o
-valor fica `host-gateway`.
+Detalhes: o script faz `cd` para a raiz do repo e passa `--env-file .env` se o arquivo existir. **`API_HOST_IP`**: o `dev.sh`
+**não descobre mais o IP do Windows** (era assim enquanto a API rodava no Windows e o Docker no WSL). Hoje API, worker, painel e
+Docker rodam no mesmo lugar (WSL ou Linux), então a Evolution alcança o webhook pelo `host-gateway` padrão do compose, sem
+nenhuma variável. A `API_HOST_IP` continua existindo só para o caso de a API estar **fora do host do Docker** (ex.: uma API
+no Windows): `API_HOST_IP="$(ip route | awk '/^default/ {print $3; exit}')" bash infra/dev.sh up` (o IP muda a cada boot, por isso
+é calculado na hora). Suba/recrie a Evolution pelo `dev.sh`, como sempre.
 
 ### `infra/smoke.sh`
 
@@ -176,7 +176,7 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `/opt/atendimento/shared/.env` | `.env` de produção (fora dos releases, `chmod 600`; linkado em cada release). |
 | `/opt/atendimento/shared/midias/` | Mídias do chat (`backend/.midias` de cada release aponta para cá). |
 
-**`deploy.ps1`** (PowerShell no Windows). Parâmetros:
+**`deploy.ps1`** (PowerShell no Windows, rodado do **clone de deploy** `D:\Otoch IA Solutions\PS Power`; o desenvolvimento fica em `~/projetos/ps-power`, no WSL). Parâmetros:
 
 | Parâmetro | Padrão | Efeito |
 |---|---|---|
@@ -251,17 +251,14 @@ Dispara em todo `push` e em `pull_request` para `main`; `concurrency` cancela ex
 
 ## Fluxos principais
 
-### Ambiente local (Windows + WSL/Docker)
+### Ambiente local (tudo no WSL)
 
 ```mermaid
 graph TD
-    subgraph Windows["Windows (host de desenvolvimento)"]
+    subgraph WSL["WSL Ubuntu (repo em ~/projetos/ps-power)"]
         API["API uvicorn :8000"]
         WRK["Worker arq"]
         PAINEL["Painel Next.js :3000"]
-        PS["PowerShell / Git Bash"]
-    end
-    subgraph WSL["WSL Ubuntu com Docker"]
         DEVSH["infra/dev.sh up"]
         subgraph Compose["docker compose projeto atendimento"]
             PG["postgres :5432"]
@@ -273,8 +270,7 @@ graph TD
             ERP["erp-mock :8090"]
         end
     end
-    PS -->|"wsl -e sh -c ... dev.sh"| DEVSH
-    DEVSH -->|"API_HOST_IP = gateway do WSL = IP do Windows"| EV
+    DEVSH -->|"host-gateway (padrao)"| EV
     DEVSH --> Compose
     EV --> EVPG
     EV --> EVRD
@@ -287,8 +283,12 @@ graph TD
     PAINEL -->|"NEXT_PUBLIC_API_URL"| API
 ```
 
-No Windows não existe `docker` no Git Bash/PowerShell: o daemon roda no WSL (ligue com `wsl -u root service docker start` uma vez por boot) e as portas
-publicadas ficam acessíveis em `localhost`. Comandos prontos estão no CLAUDE.md §5.
+Desde 2026-12-03 o desenvolvimento é **todo no WSL**, com o repositório em `~/projetos/ps-power` (ext4). Nunca desenvolva em `/mnt/d`
+(drvfs): a bateria rápida levava ~11 min ali e leva menos de 1 min no ext4; `node_modules` e `.venv` instalados pelo Windows também
+não servem no WSL. O navegador do Windows abre `localhost:3000`/`8000` normalmente, porque as portas são encaminhadas. Se o
+daemon do Docker estiver parado, `service docker start` (se o init falhar com erro de `ulimit`, `nohup dockerd >> /var/log/docker.log 2>&1 &`).
+O clone em `D:\Otoch IA Solutions\PS Power` é **só o clone de deploy**: de lá o `deploy.ps1` roda no PowerShell do Windows (ver abaixo).
+Comandos prontos estão no CLAUDE.md §5.
 
 ### Produção (VPS)
 
@@ -377,7 +377,7 @@ Variáveis lidas pelo compose (todas com default de dev; valores reais em `.env`
 | `EVOLUTION_DB_PASSWORD` | `evolution` | `evolution-postgres` e a URI da Evolution |
 | `EVOLUTION_API_KEY` | `troque-esta-chave` | `AUTHENTICATION_API_KEY` da Evolution (header `apikey`) |
 | `EVOLUTION_IMAGE` | `evoapicloud/evolution-api:v2.3.7` | Imagem da Evolution |
-| `API_HOST_IP` | `host-gateway` (no WSL o `dev.sh` define) | `extra_hosts` da Evolution |
+| `API_HOST_IP` | `host-gateway` | `extra_hosts` da Evolution; só defina com a API fora do host do Docker (ver `dev.sh`) |
 | `ERP_MOCK_TOKEN` / `ERP_MOCK_LATENCIA_MS` / `ERP_MOCK_ERRO_PCT` | `token-dev` / `0` / `0` | `erp-mock` |
 | `COMPOSE_PROJECT_NAME` | `atendimento` | prefixo dos contêineres no `smoke.sh` |
 
@@ -409,6 +409,8 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 - **Sem teste do deploy**: troca de release e rollback nunca são exercitados no CI; só `shellcheck`.
 - **`ERP_MOCK_URL` do `.env.example` não é lida pelo `app`** (ver [erp-mock.md](erp-mock.md)).
 - **Teste de carga só local**: roda em Linux/WSL (usa `docker exec`, `ip route` etc.) e não está no CI.
+- **Dois clones, um só lugar para editar**: o código se edita só em `~/projetos/ps-power` (WSL); o clone em `D:` serve apenas ao `deploy.ps1` (que faz `fetch` e publica `origin/main`). Nunca rode `git worktree prune` nesse clone a partir do WSL: o git do WSL não enxerga os caminhos `D:/...` das worktrees do Windows (`.worktrees/deploy`) e apaga o registro delas. Também não misture binários: `node_modules`/`.venv` do Windows não servem no WSL.
+- **API fora do host do Docker volta a quebrar o webhook**: com a API no Windows (fluxo antigo) e sem `API_HOST_IP`, a Evolution leva `ECONNREFUSED 172.17.0.1:8000`, porque `host-gateway` aponta para a VM do WSL e não para o Windows.
 
 ## Specs relacionadas
 

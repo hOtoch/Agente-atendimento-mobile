@@ -718,7 +718,7 @@ sequenceDiagram
 - **Fixture global autouse** (`backend/tests/conftest.py`): libera `loja_autorizada` por override, exceto nos testes marcados `autenticacao_real`. O arquivo também zera as chaves de API (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MERCADOPHONE_API_KEY`) e fixa `LLM_PROVIDER=anthropic`: **testes nunca chamam APIs pagas**.
 - **Cobertura relevante ao banco:** `test_banco.py` (migrations sobem e descem; CRUD básico; idempotência de `(canal, id_externo)`), `test_config_repositorios.py`, `test_atendimento_sql.py`, `test_conversas_sql.py`, `test_distribuicao_sql.py`, `test_followup_sql.py`, `test_painel_sql.py`, `test_metricas_sql.py`, `test_usuarios_sql.py`, `test_isolamento_lojas.py`, `test_sessoes_redis.py`, `test_limite_tentativas_redis.py`, `test_fila_redis.py`, `test_barramento_redis.py`, `test_registro_enviadas_redis.py`, `test_seed.py`, `test_popular_metricas_demo.py`.
 
-Comandos: `cd backend && uv run pytest -m "not integration"` (rápidos) e `uv run pytest` (tudo; exige o Postgres de teste e o Redis no ar).
+Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) e `uv run pytest` (tudo; exige o Postgres de teste e o Redis no ar).
 
 ---
 

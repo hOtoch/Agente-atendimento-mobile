@@ -370,7 +370,7 @@ graph TD
 - **Agente** ([agente.md](agente.md)): consome as mensagens, usa `TranscreverAudio`, `ResponderEmAudio` e o mapa `canais: Mapping[Canal, CanalPort]`; levanta `CanalNaoConfigurado` se o canal da conversa não está no mapa.
 - **Painel** ([painel-api.md](painel-api.md)): recebe os eventos `EventoMensagemNova` e envia as respostas do vendedor pelo mesmo `CanalPort` (WhatsApp e webchat; `montar_casos_painel` só registra esses dois).
 - **Atendimento/handoff** ([atendimento-handoff.md](atendimento-handoff.md)): o aviso ao vendedor usa `WhatsAppGateway.enviar_texto` e `RegistroEnviadas`; o follow-up usa `CanalPort`.
-- **Infra** ([infra.md](infra.md)): container da Evolution, `API_HOST_IP` e o webhook; o `infra/dev.sh up` ajusta o IP no WSL.
+- **Infra** ([infra.md](infra.md)): container da Evolution, `API_HOST_IP` e o webhook; a API roda no WSL junto com o Docker, então o webhook usa o `host-gateway` padrão do compose (o `infra/dev.sh up` não descobre mais o IP do Windows; `API_HOST_IP` só para uma API fora do host do Docker).
 
 ## Configuração
 

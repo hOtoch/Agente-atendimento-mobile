@@ -335,7 +335,7 @@ uv run python scripts/conversar.py           # LLM real: pago, usa o LLM_PROVIDE
 
 ```bash
 cd backend
-uv run pytest -m "not integration"                      # rápidos, sem banco
+uv run pytest -m "not integration" -n auto              # rápidos, sem banco, em paralelo
 uv run pytest                                           # todos; precisa do Postgres de teste (5433)
 uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports
 uv run python -m evals.rodar --modo fake                # eval sem custo (usado no CI)

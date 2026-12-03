@@ -440,7 +440,7 @@ Como subir (ver CLAUDE.md §5): API `cd backend && uv run uvicorn app.main:app -
 | `backend/tests/integration/test_seed.py` | Idempotência, atualização, exemplos oficiais de troca e parcela, checklist 100 %. |
 | `backend/tests/integration/test_*_sql.py`, `test_config_repositorios.py`, `test_isolamento_lojas.py` | Cada repositório SQL e o isolamento entre lojas. |
 
-Rodar: `cd backend && uv run pytest -m "not integration"` (rápido, sem IO) ou `uv run pytest` (precisa do Postgres de teste na 5433 e do Redis). Os testes nunca chamam APIs pagas: `tests/conftest.py` zera `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MERCADOPHONE_API_KEY` e força `LLM_PROVIDER=anthropic`.
+Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem IO; `-n auto` paraleliza com `pytest-xdist`, dependência de dev, ~15 s; a integração roda serial, no CI) ou `uv run pytest` (precisa do Postgres de teste na 5433 e do Redis). Os testes nunca chamam APIs pagas: `tests/conftest.py` zera `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MERCADOPHONE_API_KEY` e força `LLM_PROVIDER=anthropic`.
 
 ## Pegadinhas e dívidas técnicas
 

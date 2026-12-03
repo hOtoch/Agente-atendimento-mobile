@@ -714,7 +714,7 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `backend/tests/unit/test_script_conversar.py`, `tests/unit/scripts/test_custos.py` | Scripts |
 | `backend/tests/integration/test_processar_conversa_sql.py`, `test_atendimento_sql.py`, `test_orquestrador_worker.py` | Orquestrador com Postgres e fila |
 
-Comandos: `cd backend && uv run pytest -m "not integration"` (rápido) e `uv run pytest` (precisa do Postgres de teste). O `tests/conftest.py` zera chaves pagas e força `LLM_PROVIDER=anthropic`.
+Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e `uv run pytest` (precisa do Postgres de teste). O `tests/conftest.py` zera chaves pagas e força `LLM_PROVIDER=anthropic`.
 
 ## Pegadinhas e dívidas técnicas
 
