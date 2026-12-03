@@ -93,16 +93,22 @@ uv run uvicorn app.main:app
 uv run arq app.infra.worker.WorkerSettings
 ```
 
-Conversar pelo webchat com `curl` (loja demo `00000000-0000-4000-8000-00000000de30`):
+Conversar pelo chat do Simulador com `curl` (loja demo `00000000-0000-4000-8000-00000000de30`;
+as rotas exigem o login da loja, aqui o `demo@atendimento.local` com a senha de `SEED_SENHA_DEMO`):
 
 ```
 LOJA=00000000-0000-4000-8000-00000000de30
-SESSAO=$(curl -s -X POST localhost:8000/webchat/$LOJA/sessoes | python -c "import sys,json;print(json.load(sys.stdin)['sessao'])")
-curl -N localhost:8000/webchat/$LOJA/sessoes/$SESSAO/stream &          # respostas (SSE)
-curl -X POST localhost:8000/webchat/$LOJA/sessoes/$SESSAO/mensagens \
+curl -s -c /tmp/cj -X POST localhost:8000/auth/login -H 'content-type: application/json' \
+  -d "{\"email\":\"demo@atendimento.local\",\"senha\":\"$SEED_SENHA_DEMO\"}"         # cookie de sessão
+SESSAO=$(curl -s -b /tmp/cj -X POST localhost:8000/lojas/$LOJA/simulador/sessoes | python -c "import sys,json;print(json.load(sys.stdin)['sessao'])")
+curl -N -b /tmp/cj localhost:8000/lojas/$LOJA/simulador/sessoes/$SESSAO/stream &          # respostas (SSE)
+curl -b /tmp/cj -X POST localhost:8000/lojas/$LOJA/simulador/sessoes/$SESSAO/mensagens \
   -H 'content-type: application/json' \
   -d '{"id_cliente":"m1","tipo":"texto","texto":"oi, quero um iphone 16 128"}'   # 202
+curl -s -b /tmp/cj localhost:8000/lojas/$LOJA/simulador/sessoes/$SESSAO/depuracao   # rastro, estado e custo
 ```
+
+Sessão não aberta por `POST .../simulador/sessoes` dá 404; não há mais chat público (`/webchat/...` saiu no M17).
 
 Conversar pelo terminal, sem Postgres/Redis (loja demo em memória, ferramentas reais):
 
@@ -159,8 +165,8 @@ Sessao: cookie `sessao` (HttpOnly, SameSite=Lax) guardada no Redis, validade `SE
 (`LOGIN_MAX_FALHAS_EMAIL`, `LOGIN_MAX_FALHAS_IP`, `LOGIN_JANELA_MIN`; resposta 429 com
 `Retry-After`); atras de proxy, `CONFIAR_PROXY=true` usa o ultimo IP do `X-Forwarded-For`.
 
-Rotas: publicas `/auth/login`, `/webchat/{loja}/...`, webhooks, `/health` e midias; todas as
+Rotas: publicas `/auth/login`, webhooks, `/health` e midias; todas as
 `/lojas/{loja_id}/...` exigem a sessao da propria loja (401 sem sessao, 403 de outra loja).
 `backend/tests/integration/test_isolamento_lojas.py` cobre o isolamento ponta a ponta com duas
-lojas criadas pelo mesmo caso de uso do `criar_loja` (leads, config, metricas, SSE e webchat).
+lojas criadas pelo mesmo caso de uso do `criar_loja` (leads, config, metricas, SSE e chat do Simulador).
 No dev, `CORS_ORIGINS` deve conter `http://localhost:3000` (cookies com credenciais).

@@ -26,7 +26,7 @@ Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatur
 **O que a marca é.** Um colega competente: calmo, direto, que mostra o que a IA fez e deixa a decisão com a pessoa.
 **O que a marca não é.** Futurista (nada de brilho, gradiente, robô), alarmista (nada de vermelho ou âmbar para chamar atenção) nem informal demais (sem gíria, sem emoji na interface).
 
-Personalização de marca por loja está fora do escopo: o painel é sempre EquAItor. O chat público fala como a loja e leva só o selo "feito com EquAItor".
+Personalização de marca por loja está fora do escopo: o painel é sempre EquAItor. O chat web existe só dentro do painel (Simulador); não há tela pública com a marca da loja.
 
 ---
 
@@ -38,7 +38,7 @@ Componentes em `frontend/src/components/ui/marca.tsx` (SVG inline, `currentColor
 |---|---|---|
 | Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta, barra do celular, login (`lg`) |
 | Compacto | `<Logotipo compacto />` | Barra recolhida e qualquer espaço estreito; só o símbolo, com o nome acessível "EquAItor" |
-| Selo | `<SeloEquaitor />` | Rodapé do chat público ("feito com" + logotipo `sm`) |
+| Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`); a tela pública que o usava saiu no M17 |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
 
 - **Acessibilidade.** O logotipo é um único `role="img"` com nome "EquAItor"; o texto e o símbolo dentro dele são decorativos. `SimboloEquador` é `aria-hidden` por padrão; passe `titulo` para virar `role="img"`. Em telas com o logo no celular e na barra lateral, o nome aparece duas vezes no DOM (cada um em seu `header`/`aside`).
@@ -198,7 +198,7 @@ Tudo o que é obra da IA leva o **símbolo do equador em âmbar (`text-ia`) + o 
 **Onde não aparece**
 - No que é do vendedor (`DonoBadge vendedor`, balões `origem="pessoa"`, mensagens do cliente).
 - Como **fundo de alerta**, indicador de estado, etapa do kanban ou cor de botão: o âmbar é só assinatura.
-- No chat público do cliente: as mensagens falam como a loja e não mencionam EquAItor.
+- Nas conversas com o cliente (WhatsApp e Simulador): as mensagens falam como a loja e não mencionam EquAItor.
 
 O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA".
 
@@ -221,7 +221,7 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 - **Larguras de referência**:
   - **390 px** (celular): sem rolagem horizontal da página; o login cabe sem rolagem vertical; botões e itens de menu com área de toque confortável.
   - **1280 px** (computador): barra aberta de 240 px e conteúdo de ~1000 px; kanban e inbox usam a largura toda.
-- **Login e chat público**: telas sem shell. O login mostra `<Logotipo tamanho="lg" />` e a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time."; o chat público mostra o nome da loja em destaque (`GET /webchat/{loja_id}`; sem nome, "Atendimento da loja") e o `SeloEquaitor` no rodapé.
+- **Login**: única tela sem shell. Mostra `<Logotipo tamanho="lg" />` e a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.".
 
 ---
 
