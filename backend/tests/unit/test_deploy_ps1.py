@@ -102,3 +102,22 @@ def test_modo_seco_sem_regressao_nao_roda_o_roteiro(tmp_path: Path) -> None:
     assert "SemRegressao: sim" in r.stdout
     assert "PULADA" in r.stdout
     assert "evals.roteiro --modo real" not in r.stdout
+
+
+def test_env_file_vai_relativo_para_o_uv_nao_quebrar_o_caminho_no_espaco() -> None:
+    """O `uv` le o `--env-file` como uma linha de shell: contrabarra vira escape e o espaco separa
+    ("D:\\Otoch IA Solutions\\PS Power\\.env" vira `Power.env`, "..\\..\\.env" vira "....env").
+    O roteiro roda em `.worktrees/deploy/backend` e recebe o `.env` da raiz pelo caminho relativo
+    com barra normal. O absoluto nunca vai para o `--env-file`."""
+    texto = _texto()
+    assert "$EnvRegressao = '../../../.env'" in texto
+    assert "Get-ArgumentosRegressao (Join-Path $Raiz '.env')" not in texto
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="PowerShell indisponivel")
+def test_modo_seco_mostra_o_env_file_relativo(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text("X=1\n", encoding="ascii")
+    r = _rodar_seco(tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "--env-file ../../../.env" in r.stdout
+    assert str(tmp_path) not in r.stdout

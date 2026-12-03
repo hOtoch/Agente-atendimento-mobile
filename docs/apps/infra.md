@@ -12,7 +12,9 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
   ligar a bancada de trabalho inteira com um único interruptor. Outro comando (`smoke.sh`) confere se tudo está de pé.
 - **Na produção (a VPS, o servidor alugado)**: um único comando no Windows (`deploy.ps1`) empacota o código, envia ao
   servidor e troca a versão no ar. Cada envio vira uma "pasta de versão" (release); se a nova versão não subir, o
-  servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do endereço https e do certificado.
+  servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do endereço https e do certificado. Antes de publicar,
+  o mesmo comando roda o **ensaio de conversas da Power com a IA de verdade** (custo limitado a US$ 0,50 por rodada): é o
+  "teste de direção" antes de entregar o carro. Por enquanto, se o ensaio reprovar, o deploy só avisa e segue.
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
 - **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build.
@@ -174,16 +176,44 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `/opt/atendimento/shared/.env` | `.env` de produção (fora dos releases, `chmod 600`; linkado em cada release). |
 | `/opt/atendimento/shared/midias/` | Mídias do chat (`backend/.midias` de cada release aponta para cá). |
 
-**`deploy.ps1`** (PowerShell no Windows; parâmetros `-Ref` (padrão `origin/main`), `-Servidor`, `-Chave`, `-Dominio`, `-SemConfirmar`):
+**`deploy.ps1`** (PowerShell no Windows). Parâmetros:
+
+| Parâmetro | Padrão | Efeito |
+|---|---|---|
+| `-Ref` | `origin/main` | Commit a enviar. |
+| `-Servidor`, `-Chave`, `-Dominio` | IP da VPS (`root@...`), `%USERPROFILE%\.ssh\id_ed25519_vps`, domínio `*.sslip.io` | Destino e chave SSH. |
+| `-SemConfirmar` | desligado | Não pergunta `s/N` antes de enviar. |
+| `-TetoUS` | `0.50` | Teto de custo (US$) do roteiro real, repassado como `--teto-us`. Se a estimativa passar dele, o roteiro nem começa (código 4). |
+| `-SemRegressao` | desligado | Pula o roteiro (emergência). Grava `ATENCAO: -SemRegressao: roteiro de regressao PULADO ...` em `infra/prod/deploy.log`. |
+| `-RegressaoBloqueia` | **desligado** | Ligado, qualquer código de saída diferente de 0 do roteiro aborta o deploy (`throw`). Desligado, só registra `AVISO` no log e o deploy segue. |
+| `-ModoSeco` | desligado | Imprime o plano da regressão (parâmetros, comando `uv ...` e códigos) e sai com 0, **sem SSH, git, build nem custo**. |
+
+Passos:
 
 1. Confere a chave SSH e testa a conexão **antes** do build (falha em segundos).
 2. `git fetch` e resolve o commit; avisa se ainda não está no origin; pede confirmação (`s/N`) salvo `-SemConfirmar`.
 3. Cria/atualiza a worktree `.worktrees/deploy` no commit exato (envia sempre um commit, nunca alterações locais soltas).
-4. `npm ci` só se o hash do `package-lock.json` mudou (marca em `node_modules/.deploy-lock-hash`).
-5. Build do painel com `NEXT_PUBLIC_API_URL=/api` definido no PowerShell (o Git Bash converteria `/api` num caminho do Windows).
-6. **Conferência do bundle**: falha se o JS do navegador contém `Program Files` ou `localhost:8000`.
-7. Empacota (`git archive` do commit + `.next` sem cache) e envia por `scp`; extrai em `releases/<yyyyMMdd-HHmmss>-<sha7>` e chama `deploy-remoto.sh`.
-8. Confere `https://<dominio>/api/health` e `/login`.
+4. **Regressão do roteiro da Power com a LLM real** (antes do `npm ci` e do build, depois da worktree existir): entra em
+   `.worktrees/deploy/backend` e roda `uv run [--env-file ../../../.env] python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo --saida <raiz>\.worktrees\deploy-regressao`.
+   O `--confirmo-custo` é passado pelo próprio script porque o dono autorizou essa execução com esse teto (decisão de 2026-11-30;
+   ver `CLAUDE.md` §1.6). O relatório vai para `.worktrees/deploy-regressao`. O `.env` só entra no comando se existir na raiz do repo.
+   Cada resultado é escrito no `infra/prod/deploy.log` (ignorado pelo git, regra `*.log`), junto com o commit e o domínio:
+
+   | Código do roteiro | Significado (texto do log) |
+   |---|---|
+   | 0 | `regressao OK` (log com o caminho do relatório) |
+   | 1 | o roteiro reprovou |
+   | 2 | uso inválido ou sem chave da LLM (`.env`) |
+   | 3 | faltou confirmar o custo |
+   | 4 | estimativa ou gasto acima do teto |
+   | outro | falha inesperada |
+
+   Código diferente de 0: com `-RegressaoBloqueia` o deploy aborta (`regressao BLOQUEOU o deploy`); sem ele registra `AVISO: regressao nao passou (...)` e segue.
+5. `npm ci` só se o hash do `package-lock.json` mudou (marca em `node_modules/.deploy-lock-hash`).
+6. Build do painel com `NEXT_PUBLIC_API_URL=/api` definido no PowerShell (o Git Bash converteria `/api` num caminho do Windows).
+7. **Conferência do bundle**: falha se o JS do navegador contém `Program Files` ou `localhost:8000`.
+8. Empacota (`git archive` do commit + `.next` sem cache) e envia por `scp`; extrai em `releases/<yyyyMMdd-HHmmss>-<sha7>` e chama `deploy-remoto.sh`.
+9. Confere `https://<dominio>/api/health` e `/login`.
 
 **`deploy-remoto.sh`** (roda como root na VPS, de dentro do release):
 
@@ -298,7 +328,9 @@ sequenceDiagram
     participant VPS as VPS (root)
     participant SD as systemd
     Dev->>VPS: ssh true (testa a conexao)
-    Dev->>Git: checkout do commit e npm run build com /api
+    Dev->>Git: checkout do commit na worktree deploy
+    Dev->>Dev: uv run evals.roteiro --modo real (LLM real, teto US$ 0,50; resultado no deploy.log)
+    Dev->>Git: npm run build com /api
     Dev->>Dev: confere bundle sem Program Files e localhost:8000
     Dev->>VPS: scp app.tar.gz e next.tar.gz
     Dev->>VPS: ssh deploy-remoto.sh release dominio
@@ -359,7 +391,7 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 | Smoke da infra | `infra/smoke.sh` (manual) | Healthchecks, portas, Evolution e ERP simulado. |
 | Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/infra`. |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
-| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
+| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). Cobre parâmetros e padrões, script só ASCII, regressão antes do build, registro do `-SemRegressao` no log e o `--env-file` relativo. O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
 
 ## Pegadinhas e dívidas técnicas
 
@@ -369,6 +401,8 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 - **`EVOLUTION_API_KEY` default `troque-esta-chave`**: em dev fica aberto de propósito; em produção o `.env` precisa trocar (o compose não falha se esquecerem).
 - **Portas publicadas furam o ufw**: por isso o override de produção e o guarda no CI. Todo serviço novo do compose que publique porta e suba na VPS precisa entrar no override **e** na lista `prod` do passo do CI (que lista os 5 serviços pelo nome).
 - **Modo seco roda no `pwsh` do Linux no CI**: nada que só exista no Windows (`$env:SystemRoot`, caminho do `tar.exe`) pode ser avaliado antes do `exit 0` do `-ModoSeco`; por isso `$Tar` é montado só depois dele, logo antes de empacotar o `.next`. O teste `test_nada_so_do_windows_e_avaliado_antes_do_modo_seco` quebra se alguém voltar isso para o topo do script.
+- **`--env-file` do `uv` é lido como linha de shell (#104)**: contrabarra vira escape e espaço separa argumentos. Com o projeto em `D:\Otoch IA Solutions\PS Power`, o caminho absoluto virava `Power.env` e o `uv` falhava com `No environment file found at: Power.env`; como o `-RegressaoBloqueia` é desligado, o roteiro **nunca rodava e o deploy só avisava**. Por isso o `deploy.ps1` passa `--env-file ../../../.env`: relativo ao diretório de trabalho do roteiro (`.worktrees/deploy/backend`), com barra normal, sem espaço. Nunca passe o caminho absoluto do `.env`; mover a worktree de deploy de lugar exige ajustar `$EnvRegressao`. Os testes `test_env_file_vai_relativo_para_o_uv_nao_quebrar_o_caminho_no_espaco` e `test_modo_seco_mostra_o_env_file_relativo` guardam isso. Dica: o `-ModoSeco` mostra o comando `uv` exato.
+- **Regressão do deploy não bloqueia ainda**: `-RegressaoBloqueia` vem desligado (decisão: até o M13 terminar a reprovação só avisa). Reprovação, falta de chave e estouro de teto ficam apenas no `infra/prod/deploy.log` e no console; quem não ler o log publica mesmo assim. Cada rodada paga LLM real (até `-TetoUS`).
 - **Build do painel só pelo PowerShell**: o Git Bash converte `/api` em caminho do Windows; o deploy confere o bundle (`Program Files`, `localhost:8000`) justamente por isso.
 - **`rodar_carga.sh` presume nomes de contêiner** (`atendimento-postgres-test-1`, `atendimento-redis-1`) e o `.venv` em `backend/.venv/bin`; mudar o nome do projeto compose quebra o script (há as variáveis `CONTAINER_*`). Ele usa o Redis de dev (DB 5): o guarda impede apagar um DB com dados, mas o servidor é **compartilhado** com o desenvolvimento.
 - **Placeholders no compose**: `backend`, `worker` e `frontend` comentados não refletem a realidade (rodam fora do Docker); `infra/README.md` também diz que ainda são placeholders.
