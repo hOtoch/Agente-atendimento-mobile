@@ -57,8 +57,19 @@ class LeitorPerfilAtivo(Protocol):
         ...
 
 
+class ErroExtracao(Exception):
+    """A resposta do extrator nao serve (fora do formato, vazia, campo invalido)."""
+
+
 class ExtratorVoz(Protocol):
-    async def extrair(self, conversas: Sequence[ConversaExtracao]) -> ResultadoExtracao: ...
+    async def extrair(self, conversas: Sequence[ConversaExtracao]) -> ResultadoExtracao:
+        """Preenche so os campos da `VozExtraida` a partir das conversas anonimizadas.
+
+        Falha com `ErroExtracao` (resposta inutilizavel) ou `ErroLLM` (de
+        `app.application.llm`, falha ao falar com o modelo); a leitura trata os dois como
+        `falha_leitura`.
+        """
+        ...
 
 
 class FilaLeituraPerfil(Protocol):
