@@ -19,6 +19,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
 1. Prepare o ambiente:
    - `git fetch origin` e worktree de revisão no HEAD do PR:
      `git worktree remove --force .worktrees/review-<pr> 2>/dev/null; git worktree add --detach .worktrees/review-<pr> origin/<branch-do-PR>`
+     Anote `git -C .worktrees/review-<pr> rev-parse HEAD`: é o "HEAD revisado na rodada anterior" do prompt da próxima rodada.
    - CI do HEAD do PR terminado (`gh pr checks <n> --watch`): o revisor confere o resultado em vez de rodar a suíte inteira.
    - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `bash infra/dev.sh up`.
 2. Lance o revisor:
@@ -30,6 +31,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      Spec: docs/specs/<NNN>-<slug>/
      Issues: #A, #B, ...
      <rodada ≥ 2:>
+     HEAD revisado na rodada anterior: <sha> (o revisor olha só `git diff <sha>..HEAD`)
      Bloqueantes da rodada anterior (texto do revisor anterior):
      <lista>
      Contestações do orquestrador (pontos que ele não corrigiu, com o argumento):
