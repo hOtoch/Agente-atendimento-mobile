@@ -653,6 +653,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ficha, estado bruto, rastro dos turnos e resumo de custo da sessao */
+        get: operations["depuracao_lojas__loja_id__simulador_sessoes__sessao__depuracao_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens": {
         parameters: {
             query?: never;
@@ -1035,6 +1052,28 @@ export interface components {
             por_modelo: components["schemas"]["CustoModeloSchema"][];
             /** Total Usd */
             total_usd: string;
+        };
+        /** DepuracaoSchema */
+        DepuracaoSchema: {
+            detalhe?: components["schemas"]["DetalheLeadSchema"] | null;
+            /**
+             * Estado
+             * @description `EstadoAtendimento` bruto do lead.
+             */
+            estado?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Lead Id
+             * @description Nulo ate a primeira mensagem da sessao.
+             */
+            lead_id?: string | null;
+            resumo: components["schemas"]["ResumoRastroSchema"];
+            /**
+             * Turnos
+             * @description Do mais recente ao mais antigo.
+             */
+            turnos: components["schemas"]["TurnoRastroSchema"][];
         };
         /** DetalheLeadSchema */
         DetalheLeadSchema: {
@@ -2247,6 +2286,25 @@ export interface components {
             desativados: number;
             /** Sem Alteracao */
             sem_alteracao: number;
+        };
+        /** ResumoRastroSchema */
+        ResumoRastroSchema: {
+            /**
+             * Custo Parcial
+             * @description True se alguma chamada ao LLM ficou sem custo (modelo sem preco).
+             */
+            custo_parcial: boolean;
+            /**
+             * Custo Usd
+             * @description US$ somados, com 6 casas.
+             */
+            custo_usd: string;
+            /** Rodadas */
+            rodadas: number;
+            /** Tokens Entrada */
+            tokens_entrada: number;
+            /** Tokens Saida */
+            tokens_saida: number;
         };
         /**
          * RetiradaLeadSchema
@@ -4321,6 +4379,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessaoSimuladorSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    depuracao_lojas__loja_id__simulador_sessoes__sessao__depuracao_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                sessao: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepuracaoSchema"];
+                };
+            };
+            /** @description Sessao nao registrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
                 };
             };
             /** @description Validation Error */

@@ -744,6 +744,63 @@
         "title": "CustoSchema",
         "type": "object"
       },
+      "DepuracaoSchema": {
+        "properties": {
+          "detalhe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DetalheLeadSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`EstadoAtendimento` bruto do lead.",
+            "title": "Estado"
+          },
+          "lead_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nulo ate a primeira mensagem da sessao.",
+            "title": "Lead Id"
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ResumoRastroSchema"
+          },
+          "turnos": {
+            "description": "Do mais recente ao mais antigo.",
+            "items": {
+              "$ref": "#/components/schemas/TurnoRastroSchema"
+            },
+            "title": "Turnos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turnos",
+          "resumo"
+        ],
+        "title": "DepuracaoSchema",
+        "type": "object"
+      },
       "DetalheLeadSchema": {
         "properties": {
           "card": {
@@ -3888,6 +3945,41 @@
           "sem_alteracao"
         ],
         "title": "ResumoImportacaoVendedoresSchema",
+        "type": "object"
+      },
+      "ResumoRastroSchema": {
+        "properties": {
+          "custo_parcial": {
+            "description": "True se alguma chamada ao LLM ficou sem custo (modelo sem preco).",
+            "title": "Custo Parcial",
+            "type": "boolean"
+          },
+          "custo_usd": {
+            "description": "US$ somados, com 6 casas.",
+            "title": "Custo Usd",
+            "type": "string"
+          },
+          "rodadas": {
+            "title": "Rodadas",
+            "type": "integer"
+          },
+          "tokens_entrada": {
+            "title": "Tokens Entrada",
+            "type": "integer"
+          },
+          "tokens_saida": {
+            "title": "Tokens Saida",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rodadas",
+          "custo_usd",
+          "custo_parcial",
+          "tokens_entrada",
+          "tokens_saida"
+        ],
+        "title": "ResumoRastroSchema",
         "type": "object"
       },
       "RetiradaLeadSchema": {
@@ -7975,6 +8067,89 @@
           }
         ],
         "summary": "Abre uma sessao do simulador (mesmo formato da sessao do webchat)",
+        "tags": [
+          "simulador"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao": {
+      "get": {
+        "operationId": "depuracao_lojas__loja_id__simulador_sessoes__sessao__depuracao_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sessao",
+            "required": true,
+            "schema": {
+              "title": "Sessao",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepuracaoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Sessao nao registrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Ficha, estado bruto, rastro dos turnos e resumo de custo da sessao",
         "tags": [
           "simulador"
         ]
