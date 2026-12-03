@@ -120,6 +120,7 @@ ESCOLHA_SEM_OPCOES = "escolha_sem_opcoes"
 CHAVE_PIX = "chave_pix"
 PERGUNTA_NO_FIM = "pergunta_no_fim"
 SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
+SEM_EMOJI = "sem_emoji"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
@@ -187,6 +188,8 @@ class ContextoSaida:
     """Chaves Pix da loja ja conhecidas pela rodada ou pelo acordo."""
     fechamento: str | None = None
     """A mensagem pronta do `fechar_acordo` desta rodada: so nela a chave Pix pode sair."""
+    sem_emoji: bool = False
+    """O perfil da loja diz "emojis: nenhum": o codigo tira todo emoji, ate da mensagem pronta."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,7 +197,7 @@ class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
     """Tipos das correcoes, na ordem (`termo_proibido`, `chave_pix`, `pergunta_no_fim`,
-    `escolha_sem_opcoes`)."""
+    `escolha_sem_opcoes`, `sem_emoji`)."""
 
 
 def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tuple[str, bool]:
@@ -226,6 +229,50 @@ def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tupl
                 continue
         limpas.append(linha)
     return re.sub(r"\n{3,}", "\n\n", "\n".join(limpas)).strip(), True
+
+
+# Emoji: o que o codigo trata como emoji (ver `tests/unit/agente/test_texto_resposta.py`).
+# Faixas de pictogramas, bandeiras, simbolos/dingbats e os emojis soltos de outros blocos, mais o
+# ZWJ, o seletor de emoji, a marca de teclado e as tags de bandeira regional. Letras, digitos,
+# acentos, "*", "•", travessao, setas comuns, "®", "©" e "™" ficam.
+_EMOJI = (
+    "[\U0001f000-\U0001faff"  # pictogramas, emoticons, bandeiras, cartas, extensoes
+    "\u2600-\u27bf"  # simbolos diversos e dingbats
+    "\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55\u2934\u2935"
+    "\u231a\u231b\u2328\u23cf\u23e9-\u23fa\u24c2\u25aa\u25ab\u25b6\u25c0\u25fb-\u25fe"
+    "\u203c\u2049\u3030\u303d\u3297\u3299"
+    "\u200d\ufe0f\u20e3\U000e0020-\U000e007f]"
+)
+_EMOJI_ISOLADO = re.compile(rf"[0-9#*](?=[\uFE0F]?\u20E3)|{_EMOJI}")
+_EMOJI_EM_SEQUENCIA = re.compile(
+    rf"(?P<antes>[ \t]*)(?:{_EMOJI_ISOLADO.pattern})(?:[ \t]*(?:{_EMOJI_ISOLADO.pattern}))*"
+    r"(?P<depois>[ \t]*)"
+)
+_FECHA_FRASE = ".,!?;:)]}"
+
+
+def _trocar_emoji(m: re.Match[str]) -> str:
+    texto, i, j = m.string, m.start(), m.end()
+    antes = texto[i - 1] if i > 0 else "\n"
+    depois = texto[j] if j < len(texto) else "\n"
+    if antes == "\n" or depois == "\n":
+        return ""
+    if m.group("antes") or m.group("depois"):
+        return "" if depois in _FECHA_FRASE else " "
+    return " " if antes.isalnum() and depois.isalnum() else ""
+
+
+def sem_emoji(texto: str) -> str:
+    """Tira os emojis, sem deixar espaco sobrando nem linha em branco no lugar.
+
+    "Oi 😍!" vira "Oi!". O negrito do WhatsApp (`*texto*`), o marcador "• ", os acentos e as
+    quebras de linha ficam como estao.
+    """
+    if _EMOJI_ISOLADO.search(texto) is None:
+        return texto
+    limpo = _EMOJI_EM_SEQUENCIA.sub(_trocar_emoji, texto)
+    limpo = "\n".join(linha.rstrip() for linha in limpo.split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", limpo).strip()
 
 
 def _so_alfanumerico(texto: str) -> str:
@@ -321,7 +368,8 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
        (ate 3) antes da pergunta.
     Antes do passo 3, todo ponto e virgula vira ponto final (`sem_ponto_e_virgula`) e a unica
     pergunta da mensagem vai para o fim (`pergunta_no_fim`).
-    O negrito do WhatsApp (`*texto*`) nao e tocado.
+    Com `contexto.sem_emoji` (perfil "emojis: nenhum"), o ultimo passo tira os emojis (`sem_emoji`),
+    tambem das mensagens prontas do codigo. O negrito do WhatsApp (`*texto*`) nao e tocado.
     """
     contexto = contexto or ContextoSaida()
     correcoes: list[str] = []
@@ -352,5 +400,12 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     if com_lista is not None:
         texto = com_lista
         correcoes.append(ESCOLHA_SEM_OPCOES)
+
+    if contexto.sem_emoji:
+        # por ultimo: a mensagem pronta do fechamento ainda e reconhecida nos passos de cima
+        sem = sem_emoji(texto)
+        if sem != texto:
+            texto = sem
+            correcoes.append(SEM_EMOJI)
 
     return SaidaValidada(texto=texto, correcoes=tuple(correcoes))

@@ -22,6 +22,14 @@ from app.application.agente.pergunta_pagamento import (
 from app.application.config.modelos import ConfigPreco, LinhaEstoqueLocal, PerfilLoja
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
+from app.domain.perfil_atendimento import (
+    Diferencial,
+    PerfilAtendimento,
+    Ritmo,
+    TomPartida,
+    UsoEmoji,
+    expressoes_efetivas,
+)
 
 _DIAS_SEMANA: Final = (
     "segunda-feira",
@@ -103,14 +111,111 @@ def montar_sistema(
     config: ConfigPreco | None,
     marcas: Sequence[str] = (),
     formas: FormasAceitas | None = None,
+    voz: PerfilAtendimento | None = None,
 ) -> list[str]:
     """`[prefixo_estavel, bloco_da_loja]`; so o prefixo (indice 0) e cacheado.
 
     `marcas` sao as do estoque da loja (de `marcas_do_estoque`): ficam no bloco da loja.
     `formas` sao as formas de pagamento aceitas (de `obter_pagamento`); sem elas, vale o padrao
     das regras de preco. A chave Pix nunca entra aqui: ela so sai por ferramenta.
+    `voz` e o perfil de atendimento aprovado e ativo da loja: o bloco "Voz da loja" vai no fim do
+    bloco da loja (o prefixo nao muda) e a linha "Tom de voz:" sai, porque o perfil a substitui.
+    Sem `voz` o texto e o de sempre.
     """
-    return [carregar_prefixo(), _bloco_loja(perfil, config, marcas, formas)]
+    bloco = _bloco_loja(perfil, config, marcas, formas, com_tom=voz is None)
+    if voz is not None:
+        bloco = f"{bloco}\n\n{bloco_voz(voz)}"
+    return [carregar_prefixo(), bloco]
+
+
+# --- voz da loja (perfil de atendimento) ---------------------------------------------------
+
+_TOM: Final[dict[TomPartida, str]] = {
+    TomPartida.FORMAL: "formal, educado e cuidadoso, sem gírias nem abreviações",
+    TomPartida.NEUTRO: "cordial e claro, sem formalidade excessiva e sem gírias",
+    TomPartida.DESCONTRAIDO: "descontraído e próximo, com linguagem do dia a dia",
+}
+
+_EMOJI: Final[dict[UsoEmoji, str]] = {
+    UsoEmoji.NENHUM: "nunca use emoji, mesmo que o cliente use.",
+    UsoEmoji.POUCOS: "use poucos, no máximo um por mensagem e só quando combinar com o assunto.",
+    UsoEmoji.BASTANTE: "pode usar com frequência, de forma natural e ligada ao que a frase diz.",
+}
+
+_RITMO: Final[dict[Ritmo, str]] = {
+    Ritmo.DIRETO: "direto. Vá aos passos sem rodeios.",
+    Ritmo.CONSULTIVO: (
+        "consultivo. Antes de mostrar as opções, faça uma pergunta a mais sobre o uso que o "
+        "cliente dará ao aparelho, sem mudar a ordem dos passos (continua uma pergunta por "
+        "mensagem)."
+    ),
+}
+
+_DIFERENCIAL: Final[dict[Diferencial, str]] = {
+    Diferencial.GARANTIA_PROPRIA: "garantia própria",
+    Diferencial.ASSISTENCIA_PROPRIA: "assistência técnica própria",
+    Diferencial.ENTREGA_MESMO_DIA: "entrega no mesmo dia",
+    Diferencial.APARELHOS_REVISADOS: "aparelhos revisados antes da venda",
+}
+
+_ASPAS: Final = str.maketrans(
+    {'"': "'", "\u201c": "'", "\u201d": "'", "\u201e": "'", "\u00ab": "'", "\u00bb": "'"}
+)
+
+
+def _citar(texto: str) -> str | None:
+    """O campo entre aspas, numa linha so e sem aspas dentro: nao abre espaco para instrucao.
+
+    None se o campo ficar vazio.
+    """
+    limpo = " ".join(texto.translate(_ASPAS).split())
+    return f'"{limpo}"' if limpo else None
+
+
+def _citados(textos: Iterable[str]) -> list[str]:
+    return [c for t in textos if (c := _citar(t)) is not None]
+
+
+def bloco_voz(perfil: PerfilAtendimento) -> str:
+    """O bloco "Voz da loja": texto fixo por valor de enum, montado pelo codigo.
+
+    So as frases fixas daqui e os campos do perfil (entre aspas) entram; nada lido das conversas
+    vira instrucao. O que foi so observado (`tom_observado`, `emoji_observado`) nao entra. O
+    tom e so o ponto de partida: o registro do cliente tem prioridade. O "nunca" de emoji o
+    codigo garante de novo na saida (`ContextoSaida.sem_emoji`).
+    """
+    r, v = perfil.respostas, perfil.voz
+    linhas = [
+        "# Voz da loja",
+        "",
+        "Estas preferências ajustam só o estilo; os passos, as regras e as ferramentas acima "
+        "valem sempre.",
+        "",
+        f"Tom de partida: {_TOM[r.tom]}. Mas o registro do cliente tem prioridade: se ele "
+        "escrever diferente, acompanhe-o.",
+        f"Emojis: {_EMOJI[r.emoji]}",
+        f"Ritmo: {_RITMO[r.ritmo]}",
+    ]
+    fatos = [rotulo for d, rotulo in _DIFERENCIAL.items() if d in r.diferenciais]
+    fatos += _citados(r.diferenciais_extras)
+    if fatos:
+        linhas.append(
+            "Diferenciais da loja (fatos para citar quando fizerem sentido, nunca como oferta, "
+            f"promoção ou promessa de preço): {'; '.join(fatos)}."
+        )
+    if expressoes := _citados(expressoes_efetivas(perfil)):
+        linhas.append(
+            "Expressões da loja (use no máximo uma por mensagem, só quando combinar): "
+            f"{', '.join(expressoes)}."
+        )
+    if v.cumprimento and (cumprimento := _citar(v.cumprimento)):
+        linhas.append(f"Cumprimento da loja (inspire-se, não copie): {cumprimento}")
+    if v.despedida and (despedida := _citar(v.despedida)):
+        linhas.append(f"Despedida da loja (inspire-se, não copie): {despedida}")
+    if frases := _citados(v.frases_exemplo):
+        linhas.append("Frases de exemplo da loja (inspire-se, não copie):")
+        linhas.extend(f"- {frase}" for frase in frases)
+    return "\n".join(linhas)
 
 
 def marcas_do_estoque(linhas: Iterable[LinhaEstoqueLocal]) -> list[str]:
@@ -142,6 +247,8 @@ def _bloco_loja(
     config: ConfigPreco | None,
     marcas: Sequence[str],
     formas: FormasAceitas | None,
+    *,
+    com_tom: bool = True,
 ) -> str:
     horarios = "; ".join(f"{dia}: {faixa}" for dia, faixa in perfil.horarios.items())
     linhas = [
@@ -149,7 +256,7 @@ def _bloco_loja(
         "",
         f"Nome: {perfil.nome_exibicao}",
         _linha_atendente(perfil),
-        f"Tom de voz: {perfil.tom_de_voz}",
+        *([f"Tom de voz: {perfil.tom_de_voz}"] if com_tom else []),
         f"Endereço: {perfil.endereco}",
         f"Horários: {horarios or 'não informados'}",
         f"WhatsApp da loja: {perfil.whatsapp_contato}",
