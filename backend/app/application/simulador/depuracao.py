@@ -13,6 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.application.handoff import LeadNaoEncontrado
 from app.application.onboarding.portas import SessoesSimulador
 from app.application.painel.casos_de_uso import DetalheLead
 from app.application.painel.portas import LeadRegistro
@@ -128,8 +129,12 @@ class ConsultarDepuracao:
         lead = await self._painel.obter_lead(loja_id, lead_id)
         if lead is None:
             return _vazia()
-        detalhe = await self._painel.detalhe(loja_id, lead_id)
-        turnos = list(reversed(await self._rastro.listar(loja_id, lead_id)))
+        try:
+            detalhe = await self._painel.detalhe(loja_id, lead_id)
+            turnos = list(reversed(await self._rastro.listar(loja_id, lead_id)))
+        except LeadNaoEncontrado:
+            # "Recomecar do zero" apagou o lead no meio da consulta: barra vazia, nao 404.
+            return _vazia()
         return Depuracao(
             lead_id=lead_id,
             detalhe=detalhe,
