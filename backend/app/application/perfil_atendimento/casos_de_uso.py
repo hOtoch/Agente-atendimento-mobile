@@ -56,13 +56,15 @@ class VersaoNaoEncontrada(Exception):
 
 
 class AprovacaoBloqueada(Exception):
-    """Sem teste ou com caso quebrado pelo perfil; `forcar` passa por cima."""
+    """Sem teste, teste incompleto, controle do juiz falho ou caso quebrado pelo perfil;
+    `forcar` passa por cima."""
 
-    def __init__(self, casos: tuple[str, ...]) -> None:
-        if casos:
-            motivo = "O perfil quebrou o método nestes casos: " + ", ".join(casos)
-        else:
-            motivo = "A versão ainda não foi testada"
+    def __init__(self, casos: tuple[str, ...], motivo: str | None = None) -> None:
+        if motivo is None:
+            if casos:
+                motivo = "O perfil quebrou o método nestes casos: " + ", ".join(casos)
+            else:
+                motivo = "A versão ainda não foi testada"
         super().__init__(motivo)
         self.casos = casos
 
@@ -276,6 +278,18 @@ class CasosPerfilEquipe:
             quebrados = tuple(str(c) for c in versao.teste.get("quebrados", ()))
             if quebrados:
                 raise AprovacaoBloqueada(quebrados)
+            if versao.teste.get("completo") is False:
+                raise AprovacaoBloqueada(
+                    (),
+                    "O teste ficou incompleto (parou antes de avaliar todos os casos): "
+                    "rode --testar de novo",
+                )
+            if versao.teste.get("controle_ok") is False:
+                raise AprovacaoBloqueada(
+                    (),
+                    "O controle do juiz falhou (ele aprovou a resposta ruim de propósito), "
+                    "então os vereditos não valem: rode --testar de novo",
+                )
         aprovada = dominio.aprovar(versao, self.relogio.agora())
         await self.repositorio.salvar(aprovada)
         for antiga in await self.repositorio.versoes(loja_id):
