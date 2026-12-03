@@ -462,7 +462,7 @@ Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem 
 - **`unidade_de_trabalho` (`db/session.py`) não é usada pelo código de produção** (API e worker abrem a sessão e fazem commit/rollback manualmente).
 - **`hoje_brasil()` usa UTC-3 fixo** (sem DST desde 2019); se o Brasil voltar ao horário de verão, quebra.
 - **`scripts/amostrar_fila.py` e o `analisar_carga.py` são acoplados** ao formato interno do arq (`arq:queue`, `arq:in-progress:*`) e ao CSV; mudar a versão do arq pode exigir ajuste.
-- **Duas composições da `GuardaLiberacao` com o mesmo prefixo**: API (`get_sessoes_simulador`) e worker (`montar_guarda`) usam `PREFIXO_SIMULADOR`; mudar um sem o outro cala o simulador. O gancho dos comandos mantém um `Redis` próprio (`_redis_da_guarda`, `lru_cache`, nunca fechado), como os demais singletons (dívida 1).
+- **Duas composições da `GuardaLiberacao` com o mesmo prefixo**: API (`get_sessoes_simulador`) e worker (`montar_guarda`) usam `PREFIXO_SIMULADOR`; mudar um sem o outro cala o simulador. O gancho dos comandos mantém um `Redis` próprio (`_redis_da_guarda`, `lru_cache`, nunca fechado), como os demais singletons (ver a dívida **Sem `lifespan` e sem fechamento de recursos**).
 
 ## Como adicionar uma porta/adaptador novo
 

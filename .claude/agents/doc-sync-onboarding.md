@@ -1,6 +1,6 @@
 ---
 name: doc-sync-onboarding
-description: Atualiza a documentação de onboarding (docs/ e o resumo no CLAUDE.md) a partir do que mudou no código. Use como última etapa de toda alteração de código — na /executar antes de abrir o PR, depois das correções da /revisar, ou ao final de qualquer mudança feita fora do fluxo. Só edita arquivos .md de documentação.
+description: Atualiza a documentação de onboarding (docs/ e o resumo no CLAUDE.md) a partir do que mudou no código. Use como última etapa de toda alteração de código — na /executar antes de abrir o PR (uma vez por PR) ou ao final de qualquer mudança feita fora do fluxo. Só edita arquivos .md de documentação.
 model: sonnet
 effort: high
 tools: Read, Grep, Glob, Bash, Edit, Write

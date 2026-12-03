@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-18 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a dívida 14 da seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+18 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -639,7 +639,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0007 | `0007_conexao_erp.py` | Cria `conexao_erp`; adiciona `estoque_local.erp_produto_id`, `vendedores.codigo_erp`, `leads.erp_cliente_id`, `leads.erp_orcamento_id`. |
 | 0008 | `0008_pagamento_da_loja.py` | Cria `pagamento_loja` (sem backfill: sem linha vale o padrão do código). |
 | 0009 | `0009_usuarios.py` | Cria `usuarios` (+ `ix_usuarios_loja_id`, UNIQUE de e-mail e CHECK de minúsculas). |
-| 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (dívida 14). |
+| 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (ver **Documentação do banco atrasada em relação à migration 0010** na seção 8). |
 | 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
