@@ -240,7 +240,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 | M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
-| M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | — | 🟡 planejado (spec `docs/specs/004-simulador-depuracao/`; depois do PR #156) |
+| M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -378,6 +378,8 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-03 | Revisão enxuta: só BLOQUEANTE reprova; IMPORTANTE e SUGESTÃO viram issues `pos-revisao`; rodada ≥ 2 olha só o que mudou. Doc-sync uma vez por PR (correção de revisão ajusta o doc no próprio commit) | Rodadas extras por pontos que não quebram nada |
 | 2026-12-03 | Bateria rápida em paralelo (`pytest-xdist`, `-n auto`, ~15 s); integração continua serial, no CI. `--testmon` descartado | Ganho pequeno sobre 15 s e estado local a manter |
 | 2026-12-03 | Listas que só crescem na documentação (pegadinhas, dívidas) com marcadores, item novo no fim | Lista numerada aumentada nos dois lados gerou o conflito do M16 em `docs/apps/canais.md` |
+| 2026-12-03 | Fim do chat público `/chat/<loja>`: o chat web só existe no Simulador, autenticado, sob `/lojas/{id}/simulador/...` (SSE com cookie); sem link para o avaliador | Pedido do dono; upload e envio abertos a qualquer um eram risco sem uso |
+| 2026-12-03 | Barra de depuração do Simulador alimentada por uma rota só (`/simulador/sessoes/{sessao}/depuracao`) com custo somado no backend em `Decimal`; o painel rebusca ~800 ms e ~3 s após cada resposta | Uma chamada por resposta; dinheiro nunca somado em `float`; o rastro é gravado depois de a resposta chegar |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -566,6 +568,13 @@ _Atualizado ao final de cada milestone._
   - Fluxo: merge automático após APROVADO + CI, sem empilhar milestones, revisão enxuta com issues `pos-revisao`, doc-sync uma vez por PR, pegadinhas com marcadores.
   - Worktrees antigas removidas. Cuidado: `git worktree prune` rodado no WSL dentro do clone D: apaga o registro das worktrees do Windows (aconteceu e foi refeito à mão).
   - Próximo: rebase do M17 sobre a `main` e ondas 2 e 3.
+- **2026-12-03 — M17 Simulador com barra de depuração concluído** (#159–#163, spec 004).
+  - Chat web movido para `/lojas/{id}/simulador/...` com `loja_autorizada` e SSE `withCredentials`; rotas `/webchat/...`, a página `/chat/[loja]` e o "Link para o avaliador" removidos.
+  - `resumir_rastro` (custo em `Decimal`, `custo_parcial` quando falta preço do modelo), porta `PainelDepuracao` e caso `ConsultarDepuracao`; rota `GET /lojas/{id}/simulador/sessoes/{sessao}/depuracao` (detalhe do lead, estado, rodadas recentes primeiro, resumo).
+  - Painel: Simulador em duas colunas (chat maior + barra com Rastro, Ficha e Estado JSON com Copiar); abaixo de `lg` a barra abre numa gaveta; atualiza sozinha a cada resposta; `CartaoTurno` exportado do rastro de Conversas.
+  - Primeira milestone no fluxo novo (WSL, merge automático): bateria rápida ~22 s; frontend 725 testes; CI verde nas três ondas.
+  - Pontos de atenção: conferência visual em 390 px e no tema escuro ainda manual; sessão expirada (404 na depuração) mostra erro com "Tentar de novo"; leads e mensagens antigas do canal `webchat` continuam no banco.
+  - Próximo: issues `pos-revisao` (#168, #169) e conferência do Simulador no navegador.
 
 ---
 
