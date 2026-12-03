@@ -42,6 +42,7 @@ from app.adapters.outbound.db.followup import (
 )
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
+from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabrica
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
@@ -85,6 +86,7 @@ from app.application.onboarding.conexao import ConexaoWhatsappGateway
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.publicador import PublicadorPainel, PublicadorPainelNulo
 from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp, PedidoPort, RegistroErp
+from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
 from app.domain.conexao_erp import ConexaoErp
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
@@ -94,6 +96,7 @@ from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.llm import criar_llm
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
+from app.infra.perfil_atendimento import ConsultaPerfilSql
 from app.infra.relogio import RelogioParedeSistema, RelogioSistema
 from app.infra.settings import Settings, get_settings
 from app.infra.simulador import PREFIXO_SIMULADOR
@@ -129,6 +132,7 @@ def montar_casos_onboarding(session: AsyncSession, gateway: WhatsAppGateway) -> 
         montar_casos_config(session),
         ConexaoWhatsappGateway(gateway),
         RelogioParedeSistema(),
+        ConsultaPerfilSql(session),
     )
 
 
@@ -440,6 +444,7 @@ def montar_processar_conversa(
     ganchos: GanchosTurno | None = None,
     fotos: RepositorioFotos | None = None,
     guarda: GuardaLiberacao | None = None,
+    perfis: LeitorPerfilAtivo | None = None,
 ) -> ProcessarConversa:
     """Caso de uso real sobre uma sessao: estoque = banco -> planilha -> resiliente -> ao vivo."""
     casos = montar_casos_config(session)
@@ -473,6 +478,7 @@ def montar_processar_conversa(
         ganchos=ganchos,
         fotos=fotos,
         guarda=guarda,
+        perfis=perfis,
     )
 
 
@@ -499,6 +505,7 @@ def criar_processador(
     descartes = DescartesRedis(redis, prefixo=PREFIXO_FILA)
     ganchos = ganchos_padrao(observador=ganchos_rastro.criar(factory, settings))
     fotos = ganchos_fotos.criar(factory, settings)
+    perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta: falha aqui nao suja o turno
 
     async def processar(conversa_id: UUID) -> None:
         async with factory() as session:
@@ -517,6 +524,7 @@ def criar_processador(
                     ganchos=ganchos,
                     fotos=fotos,
                     guarda=montar_guarda(session, redis, prefixo_simulador),
+                    perfis=perfis,
                 )(conversa_id)
             except BaseException:
                 await session.rollback()

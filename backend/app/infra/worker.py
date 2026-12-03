@@ -14,6 +14,11 @@ venceu, via `ctx["sincronizar_erp"]` (por padrao `composicao.criar_sincronizador
 via `ctx["vigia"]` (por padrao `ganchos.vigia.criar_job`); `limpar_rastros_cron` (M13, #108)
 apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
 `ganchos.rastro.criar_limpeza`). Ambos comecam no-op.
+
+`ler_perfil_atendimento(versao_id)` (M18, #184) le as conversas de uma versao do perfil de
+atendimento e a leva para revisao, via `ctx["ler_perfil"]` (por padrao
+`perfil_atendimento.criar_leitor_perfil_padrao`, com o LLM configurado). Sem nova tentativa
+(`max_tries=1`): a chamada ao LLM e paga e a versao ja vira `falha_leitura` em caso de erro.
 """
 
 from __future__ import annotations
@@ -39,6 +44,11 @@ from app.infra.composicao import (
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import vigia as ganchos_vigia
+from app.infra.perfil_atendimento import (
+    FUNCAO_LER_PERFIL,
+    TIMEOUT_LER_PERFIL_S,
+    criar_leitor_perfil_padrao,
+)
 from app.infra.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -129,6 +139,14 @@ async def limpar_rastros_cron(ctx: dict[str, Any]) -> int:
     return apagados
 
 
+async def ler_perfil_atendimento(ctx: dict[str, Any], versao_id: str) -> None:
+    """Le as conversas anonimizadas de uma versao do perfil e a leva para revisao."""
+    if "ler_perfil" not in ctx:
+        _garantir_factory(ctx)
+        ctx["ler_perfil"] = criar_leitor_perfil_padrao(ctx["factory"], get_settings())
+    await ctx["ler_perfil"](UUID(versao_id))
+
+
 async def encerrar(ctx: dict[str, Any]) -> None:
     engine = ctx.get("engine")
     if engine is not None:
@@ -143,6 +161,13 @@ class WorkerSettings:
     functions = [
         func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0),
         func(vigia_job, name="vigia", keep_result=0),
+        func(
+            ler_perfil_atendimento,
+            name=FUNCAO_LER_PERFIL,
+            keep_result=0,
+            timeout=TIMEOUT_LER_PERFIL_S,
+            max_tries=1,
+        ),
     ]
     cron_jobs = [
         cron(

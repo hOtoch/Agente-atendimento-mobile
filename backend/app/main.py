@@ -16,6 +16,7 @@ from app.adapters.inbound.http.midias import router as midias_router
 from app.adapters.inbound.http.onboarding import router as onboarding_router
 from app.adapters.inbound.http.openapi import registrar_openapi
 from app.adapters.inbound.http.painel import router as painel_router
+from app.adapters.inbound.http.perfil_atendimento import router as perfil_atendimento_router
 from app.adapters.inbound.http.simulador import router as simulador_router
 from app.adapters.inbound.http.vendedores_erp import router as vendedores_erp_router
 from app.adapters.inbound.http.webchat import router as webchat_router
@@ -46,6 +47,7 @@ app.include_router(importacao_router)
 app.include_router(importacao_loja_router)
 app.include_router(webchat_router)
 app.include_router(painel_router)
+app.include_router(perfil_atendimento_router)
 app.include_router(metricas_router)
 app.include_router(midias_router)
 app.include_router(whatsapp_router)

@@ -619,6 +619,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/perfil-atendimento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obter Estado */
+        get: operations["obter_estado_lojas__loja_id__perfil_atendimento_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/perfil-atendimento/ativar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Liga o perfil da loja */
+        post: operations["ativar_lojas__loja_id__perfil_atendimento_ativar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/perfil-atendimento/desativar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Volta ao atendimento padrao da Power */
+        post: operations["desativar_lojas__loja_id__perfil_atendimento_desativar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/perfil-atendimento/versoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Envia uma versao do perfil: questionario e, se quiser, conversas do WhatsApp */
+        post: operations["enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/simulador/midias": {
         parameters: {
             query?: never;
@@ -798,7 +866,7 @@ export interface components {
          * @description A ordem das abas e a ordem de exibicao.
          * @enum {string}
          */
-        Aba: "negocio" | "loja" | "vendedores" | "preco" | "pagamento" | "taxas" | "troca" | "estoque" | "whatsapp" | "revisao";
+        Aba: "negocio" | "loja" | "vendedores" | "preco" | "pagamento" | "taxas" | "troca" | "estoque" | "whatsapp" | "atendimento" | "revisao";
         /**
          * AcordoFechadoSchema
          * @description Acordo que a IA fechou com o cliente antes de chamar o vendedor.
@@ -867,6 +935,29 @@ export interface components {
         Body_enviar_midia_lojas__loja_id__simulador_midias_post: {
             /** Arquivo */
             arquivo: string;
+        };
+        /** Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post */
+        Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post: {
+            /**
+             * Arquivos
+             * @description Ate 5 `.txt`, 1 MB cada.
+             */
+            arquivos?: string[] | null;
+            /**
+             * Consentimento
+             * @default false
+             */
+            consentimento: boolean;
+            /**
+             * Participantes
+             * @description Quem e a loja em cada arquivo, na mesma ordem.
+             */
+            participantes?: string[] | null;
+            /**
+             * Respostas
+             * @description O questionario, em JSON.
+             */
+            respostas: string;
         };
         /** Body_importar_lojas__loja_id__importar__tipo__post */
         Body_importar_lojas__loja_id__importar__tipo__post: {
@@ -1153,6 +1244,11 @@ export interface components {
              */
             uso?: string | null;
         };
+        /**
+         * Diferencial
+         * @enum {string}
+         */
+        Diferencial: "garantia_propria" | "assistencia_propria" | "entrega_mesmo_dia" | "aparelhos_revisados";
         /** EnvioMensagemSchema */
         EnvioMensagemSchema: {
             /**
@@ -1161,6 +1257,18 @@ export interface components {
              */
             enviada: boolean;
             mensagem: components["schemas"]["MensagemSchema"];
+        };
+        /**
+         * EnvioPerfilSchema
+         * @description Resposta do envio de uma versao: o estado e um aviso que nao bloqueia.
+         */
+        EnvioPerfilSchema: {
+            /** Ativo */
+            ativo: boolean;
+            /** Aviso */
+            aviso?: string | null;
+            em_andamento: components["schemas"]["VersaoPerfilSchema"] | null;
+            vigente: components["schemas"]["VersaoPerfilSchema"] | null;
         };
         /**
          * Erp
@@ -1246,6 +1354,13 @@ export interface components {
             situacao: components["schemas"]["SituacaoAgente"];
             /** Total */
             total: number;
+        };
+        /** EstadoPerfilSchema */
+        EstadoPerfilSchema: {
+            /** Ativo */
+            ativo: boolean;
+            em_andamento: components["schemas"]["VersaoPerfilSchema"] | null;
+            vigente: components["schemas"]["VersaoPerfilSchema"] | null;
         };
         /** EstoqueSchema */
         "EstoqueSchema-Input": {
@@ -2191,6 +2306,21 @@ export interface components {
             };
         };
         /**
+         * RespostasAtendimentoSchema
+         * @description O questionario "Como sua loja atende". Os limites de tamanho vem do dominio (422).
+         */
+        RespostasAtendimentoSchema: {
+            /** Diferenciais */
+            diferenciais?: components["schemas"]["Diferencial"][];
+            /** Diferenciais Extras */
+            diferenciais_extras?: string[];
+            emoji: components["schemas"]["UsoEmoji"];
+            /** Expressoes */
+            expressoes?: string[];
+            ritmo: components["schemas"]["Ritmo"];
+            tom: components["schemas"]["TomPartida"];
+        };
+        /**
          * RespostasNegocioSchema
          * @description Respostas de "Sobre o seu negocio". Tudo opcional: salvar parcial e permitido.
          */
@@ -2351,6 +2481,11 @@ export interface components {
              */
             quando: string | null;
         };
+        /**
+         * Ritmo
+         * @enum {string}
+         */
+        Ritmo: "direto" | "consultivo";
         /** SessaoSimuladorSchema */
         SessaoSimuladorSchema: {
             /** Sessao */
@@ -2362,6 +2497,11 @@ export interface components {
          * @enum {string}
          */
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
+        /**
+         * SituacaoPerfil
+         * @enum {string}
+         */
+        SituacaoPerfil: "em_leitura" | "falha_leitura" | "em_revisao" | "aprovado" | "recusado" | "substituido";
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             status: components["schemas"]["EstadoConexao"];
@@ -2416,6 +2556,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * TomPartida
+         * @enum {string}
+         */
+        TomPartida: "formal" | "neutro" | "descontraido";
         /** TrocaSchema */
         "TrocaSchema-Input": {
             /** Tabela Troca */
@@ -2478,6 +2623,11 @@ export interface components {
             /** Texto Final */
             texto_final?: string | null;
         };
+        /**
+         * UsoEmoji
+         * @enum {string}
+         */
+        UsoEmoji: "nenhum" | "poucos" | "bastante";
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2534,6 +2684,37 @@ export interface components {
         VendedoresSchema: {
             /** Vendedores */
             vendedores: components["schemas"]["VendedorSchema"][];
+        };
+        /** VersaoPerfilSchema */
+        VersaoPerfilSchema: {
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /** Motivo Recusa */
+            motivo_recusa: string | null;
+            /** Numero */
+            numero: number;
+            respostas: components["schemas"]["RespostasAtendimentoSchema"];
+            situacao: components["schemas"]["SituacaoPerfil"];
+            /** Texto Prompt */
+            texto_prompt: string;
+            voz: components["schemas"]["VozExtraidaSchema"] | null;
+        };
+        /**
+         * VozExtraidaSchema
+         * @description O que a leitura das conversas tirou (ja filtrado); o dono ve, a equipe confere.
+         */
+        VozExtraidaSchema: {
+            /** Cumprimento */
+            cumprimento: string | null;
+            /** Despedida */
+            despedida: string | null;
+            /** Expressoes */
+            expressoes: string[];
+            /** Frases Exemplo */
+            frases_exemplo: string[];
         };
     };
     responses: never;
@@ -4305,6 +4486,140 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    obter_estado_lojas__loja_id__perfil_atendimento_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPerfilSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ativar_lojas__loja_id__perfil_atendimento_ativar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPerfilSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    desativar_lojas__loja_id__perfil_atendimento_desativar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPerfilSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvioPerfilSchema"];
+                };
+            };
+            /** @description Questionario, arquivo, participante ou consentimento invalido. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

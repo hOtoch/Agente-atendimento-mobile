@@ -25,6 +25,7 @@ from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
+from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
@@ -56,6 +57,7 @@ from app.application.painel.casos_de_uso import CasosPainel, DetalheLead
 from app.application.painel.pausar_ia import PausarIAProvisorio
 from app.application.painel.portas import LeadRegistro
 from app.application.painel.rastro import ConsultarRastro
+from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
 from app.application.simulador.depuracao import ConsultarDepuracao
 from app.application.whatsapp import (
     PausarIA,
@@ -64,6 +66,7 @@ from app.application.whatsapp import (
     WhatsAppGateway,
 )
 from app.infra.composicao import (
+    PREFIXO_FILA,
     criar_agendador,
     criar_canal_whatsapp,
     criar_ganchos_entrada,
@@ -74,6 +77,7 @@ from app.infra.composicao import (
     montar_sincronizar_estoque_erp,
 )
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
+from app.infra.perfil_atendimento import FilaLeituraAposCommit, FilaLeituraArq
 from app.infra.settings import Settings, get_settings
 from app.infra.simulador import PREFIXO_SIMULADOR
 
@@ -178,6 +182,18 @@ def _redis_arq() -> ArqRedis:
 def get_agendar() -> Callable[[UUID], Awaitable[None]]:
     """`agendar(conversa_id)` da fila arq (mesmo prefixo e janela do worker); so enfileira."""
     return criar_agendador(_redis_arq()).agendar
+
+
+def get_fila_leitura_perfil() -> FilaLeituraAposCommit:
+    """Fila do job de leitura do perfil: so enfileira depois que a rota comitar (`liberar`)."""
+    return FilaLeituraAposCommit(FilaLeituraArq(_redis_arq, prefixo=PREFIXO_FILA))
+
+
+def get_casos_perfil_dono(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    fila: Annotated[FilaLeituraAposCommit, Depends(get_fila_leitura_perfil)],
+) -> CasosPerfilDono:
+    return CasosPerfilDono(RepositorioPerfisSql(session), fila)
 
 
 def get_receber_mensagem(

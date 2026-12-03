@@ -9,6 +9,7 @@ import pytest
 from app.domain.onboarding import (
     ABAS_ADIAVEIS,
     ABAS_OBRIGATORIAS,
+    ABAS_OPCIONAIS,
     Aba,
     CanalAtendimento,
     Condicao,
@@ -72,6 +73,7 @@ def _fatos(
     adiadas: frozenset[Aba] = frozenset(),
     whatsapp: bool | None = True,
     situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
+    perfil_enviado: bool = False,
 ) -> FatosOnboarding:
     completo = {c: True for c in CHAVES}
     completo.update(checklist or {})
@@ -82,6 +84,7 @@ def _fatos(
         adiadas=adiadas,
         whatsapp_conectado=whatsapp,
         situacao=situacao,
+        perfil_atendimento_enviado=perfil_enviado,
     )
 
 
@@ -125,17 +128,19 @@ def test_faltantes_negocio_lista_rotulos() -> None:
 # --- abas ---------------------------------------------------------------------------------------
 
 
-def test_dez_abas_em_ordem() -> None:
+def test_onze_abas_em_ordem() -> None:
     abas = avaliar_abas(_fatos())
     assert [a.aba for a in abas] == list(Aba)
-    assert len(abas) == 10
-    assert tuple(a for a in Aba if a is not Aba.REVISAO) == ABAS_OBRIGATORIAS
+    assert len(abas) == 11
+    assert list(Aba)[-2:] == [Aba.ATENDIMENTO, Aba.REVISAO]
+    assert tuple(a for a in Aba if a not in (Aba.REVISAO, Aba.ATENDIMENTO)) == ABAS_OBRIGATORIAS
+    assert frozenset({Aba.ATENDIMENTO}) == ABAS_OPCIONAIS
     assert frozenset({Aba.TAXAS, Aba.TROCA, Aba.ESTOQUE, Aba.WHATSAPP}) == ABAS_ADIAVEIS
 
 
 def test_tudo_completo_sem_pendencias_de_envio() -> None:
     abas = avaliar_abas(_fatos())
-    assert all(a.completa for a in abas if a.aba is not Aba.REVISAO)
+    assert all(a.completa for a in abas if a.aba not in (Aba.REVISAO, Aba.ATENDIMENTO))
     assert not _aba(abas, Aba.REVISAO).completa
     assert pendencias_envio(abas) == []
 
@@ -279,3 +284,29 @@ def test_ia_pode_responder() -> None:
 def test_negocio_editavel() -> None:
     assert negocio_editavel(AO) and negocio_editavel(AL)
     assert not negocio_editavel(LB) and not negocio_editavel(SP)
+
+
+# --- aba opcional "Como sua loja atende" (M18) ---------------------------------------------------
+
+
+def test_aba_atendimento_so_fica_completa_com_alguma_versao() -> None:
+    sem = _aba(avaliar_abas(_fatos()), Aba.ATENDIMENTO)
+    com = _aba(avaliar_abas(_fatos(perfil_enviado=True)), Aba.ATENDIMENTO)
+    assert not sem.completa and com.completa
+    assert not sem.adiavel and not sem.adiada
+
+
+def test_aba_atendimento_nunca_e_pendencia() -> None:
+    """Sem nenhuma versao do perfil o onboarding continua podendo ser enviado."""
+    abas = avaliar_abas(_fatos(perfil_enviado=False))
+    assert _aba(abas, Aba.ATENDIMENTO).pendencias == ()
+    assert pendencias_envio(abas) == []
+    assert enviar(SituacaoAgente.AGUARDANDO_ONBOARDING, pendencias_envio(abas)) is (
+        SituacaoAgente.AGUARDANDO_LIBERACAO
+    )
+
+
+def test_aba_atendimento_nao_e_adiavel() -> None:
+    assert Aba.ATENDIMENTO not in ABAS_ADIAVEIS
+    abas = avaliar_abas(_fatos(adiadas=frozenset({Aba.ATENDIMENTO})))
+    assert not _aba(abas, Aba.ATENDIMENTO).adiada
