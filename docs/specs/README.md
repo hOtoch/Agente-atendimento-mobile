@@ -16,3 +16,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [002-identidade-equaitor](002-identidade-equaitor/prd.md) | Identidade visual EquAItor | milestone M15 | implementada |
 | [003-onboarding-guiado](003-onboarding-guiado/prd.md) | Onboarding guiado e liberação do agente | milestone M16 | implementada |
 | [004-simulador-depuracao](004-simulador-depuracao/prd.md) | Simulador com barra de depuração e fim do chat público | milestone M17 | implementada |
+| [005-perfil-atendimento](005-perfil-atendimento/prd.md) | Perfil de atendimento da loja | milestone M18 | planejada |

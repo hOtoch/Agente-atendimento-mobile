@@ -241,6 +241,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 | M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
 | M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
+| M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | — | 🟡 planejado (spec `docs/specs/005-perfil-atendimento/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -263,6 +264,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M15 | #133 tokens e fontes, #134 logo e favicon, #135 rota do nome da loja | #136 shell e tema, #137 login, chat público e títulos, #138 assinatura da IA | #139 vitrine e DESIGN.md | |
 | M16 | #144 domínio e casos de uso, #145 componentes do design system | #146 persistência, #147 trava da IA + sessões do simulador | #148 API e composição, #149 comando liberar_loja | #150 onboarding em abas, #151 abertura automática e aviso, #152 passos em cartões |
 | M17 | #159 chat web autenticado (fim do chat público), #160 resumo e caso de uso da depuração | #161 rota de depuração, #162 painel: chat autenticado e remoção do chat público | #163 barra de depuração e layout | |
+| M18 | #178 domínio do perfil e portas, #179 export do WhatsApp | #180 voz no prompt e emoji, #181 casos de uso, #182 migration e SQL, #183 extrator LLM | #184 API, job e aba (backend), #185 roteiro com perfil | #186 comando da equipe, #187 página em Configurações — **onda 5:** #188 aba no onboarding |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
