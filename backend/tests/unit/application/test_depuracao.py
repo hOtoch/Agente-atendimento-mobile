@@ -211,3 +211,45 @@ async def test_lead_sem_turnos_tem_resumo_zerado() -> None:
     assert dep.detalhe is not None
     assert dep.turnos == []
     assert dep.resumo.rodadas == 0
+
+
+class _PainelLeadSomeNoDetalhe(_Painel):
+    """Lead existe em `obter_lead`, mas some antes de `detalhe` ("Recomecar do zero")."""
+
+    async def detalhe(self, loja_id: UUID, lead_id: UUID) -> DetalheLead:
+        raise LeadNaoEncontrado(lead_id)
+
+
+class _LeitorLeadSome(_Leitor):
+    """Lead apagado entre `obter_lead`/`detalhe` e `rastro.listar`."""
+
+    async def lead_existe(self, loja_id: UUID, lead_id: UUID) -> bool:
+        return False
+
+
+def _dep_vazia_esperada(dep: Any) -> None:
+    assert dep.lead_id is None
+    assert dep.detalhe is None
+    assert dep.estado is None
+    assert dep.turnos == []
+    assert dep.resumo == ResumoRastro(0, Decimal("0"), False, 0, 0)
+
+
+async def test_lead_apagado_antes_do_detalhe_devolve_vazia() -> None:
+    caso = ConsultarDepuracao(
+        _Sessoes({(LOJA, "s1")}),
+        LocalizadorLeadSimuladorFake({(LOJA, "s1"): LEAD}),
+        _PainelLeadSomeNoDetalhe(),
+        ConsultarRastro(_Leitor([])),
+    )
+    _dep_vazia_esperada(await caso.consultar(LOJA, "s1"))
+
+
+async def test_lead_apagado_antes_do_rastro_devolve_vazia() -> None:
+    caso = ConsultarDepuracao(
+        _Sessoes({(LOJA, "s1")}),
+        LocalizadorLeadSimuladorFake({(LOJA, "s1"): LEAD}),
+        _Painel(),
+        ConsultarRastro(_LeitorLeadSome([_turno(1)])),
+    )
+    _dep_vazia_esperada(await caso.consultar(LOJA, "s1"))

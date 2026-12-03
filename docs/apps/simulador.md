@@ -109,7 +109,7 @@ sequenceDiagram
   Redis-->>C: não -> 404
   C->>L: lead_da_sessao
   L-->>C: sem lead -> Depuracao vazia (lead_id nulo)
-  C->>P: obter_lead (estado) + detalhe (ficha)
+  C->>P: obter_lead (estado) + detalhe (ficha); lead sumiu -> vazia
   C->>T: listar (50 mais recentes), inverte
   C->>C: resumir_rastro (soma Decimal)
   C-->>FE: DepuracaoSchema
@@ -175,7 +175,7 @@ Nenhuma variável nova. `RASTRO_DIAS` (padrão 30) define até quando o rastro e
 - **O rastro some em `RASTRO_DIAS` (30 dias)**, mas a sessão do Simulador vive até 30 dias no Redis e a do front fica no `sessionStorage`: uma conversa antiga pode ter a barra vazia.
 - **A barra não atualiza sozinha por SSE.** Ela refaz a consulta depois de cada resposta (~0,8 s e ~3 s). Se o fim da rodada demorar mais que isso, falta o rastro até clicar em **Atualizar**.
 - **Sessão do Redis perdida (`FLUSHDB`, expiração) gera 404** no chat e na barra; o painel mostra erro na barra e o chat segue mostrando o histórico local, mas a IA fica calada até "Nova conversa" (mesma pegadinha de [onboarding.md](onboarding.md)).
-- **O lead é achado por `telefone = sessão` no canal `webchat`.** Depende de `uuid4().hex` ter 32 caracteres (limite de `leads.telefone`). "Recomeçar do zero" apaga o lead e a barra volta a "vazio".
+- **O lead é achado por `telefone = sessão` no canal `webchat`.** Depende de `uuid4().hex` ter 32 caracteres (limite de `leads.telefone`). "Recomeçar do zero" apaga o lead e a barra volta a "vazio"; se o lead some no meio de uma consulta (entre `obter_lead` e `detalhe`/`rastro.listar`), o `LeadNaoEncontrado` é tratado como `Depuracao` vazia, sem 404.
 - **`SeloEquaitor` ficou sem uso em tela** (só na vitrine do design system) depois do fim do chat público.
 - **Leads antigos do chat público** continuam no banco (canal `webchat`) e aparecem em Kanban e Conversas; não são apagados.
 
