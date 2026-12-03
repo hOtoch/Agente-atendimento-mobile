@@ -15,11 +15,19 @@
   log do deploy (infra\prod\deploy.log, fora do git). Decisao do dono (2026-11-30): a execucao no deploy
   com esse teto ja esta autorizada, por isso o script passa --confirmo-custo.
 
+  O roteiro real so roda quando o agente mudou: o deploy le o commit no ar (link /opt/atendimento/app
+  na VPS) e `backend/scripts/precisa_regressao.py` compara com o novo (prompt, ferramentas, dominio,
+  LLM ou o proprio roteiro). Deploy so de painel, canal ou infra pula e registra o motivo no log. Sem
+  saber o commit no ar, roda. Trocou o modelo no .env (fora do git)? Use -ForcarRegressao.
+
 .PARAMETER TetoUS
   Teto de custo do roteiro real, em dolares (padrao 0.50).
 
 .PARAMETER SemRegressao
   Pula o roteiro de regressao (emergencia). Registrado no log do deploy.
+
+.PARAMETER ForcarRegressao
+  Roda o roteiro real mesmo que o agente nao tenha mudado (ex.: troca de modelo no .env).
 
 .PARAMETER RegressaoBloqueia
   Se o roteiro reprovar (ou a estimativa passar do teto), aborta o deploy. Desligado por padrao.
@@ -40,6 +48,7 @@ param(
   [switch]$SemConfirmar,
   [decimal]$TetoUS = 0.50,
   [switch]$SemRegressao,
+  [switch]$ForcarRegressao,
   [switch]$RegressaoBloqueia,
   [switch]$ModoSeco
 )
@@ -94,15 +103,32 @@ function Get-ArgumentosRegressao([string]$Saida) {
   return $a
 }
 
+# Commit no ar: o link /opt/atendimento/app aponta para releases/<data>-<sha7>. Vazio se nao der.
+function Get-CommitNoAr {
+  $ErrorActionPreference = 'Continue'
+  $alvo = & ssh @SshOpts $Servidor 'readlink -f /opt/atendimento/app 2>/dev/null || true'
+  if ($LASTEXITCODE -ne 0 -or -not $alvo) { return '' }
+  $m = [regex]::Match((@($alvo) | Select-Object -Last 1).ToString().Trim(), '-([0-9a-f]{7,40})$')
+  if ($m.Success) { return $m.Groups[1].Value }
+  return ''
+}
+
 if ($ModoSeco) {
   Write-Passo 'modo seco: plano da regressao (nada e executado)'
   Write-Host "Ref: $Ref"
   Write-Host ("TetoUS: " + (ConvertTo-TetoTexto $TetoUS))
   Write-Host ("SemRegressao: " + $(if ($SemRegressao) { 'sim' } else { 'nao' }))
   Write-Host ("RegressaoBloqueia: " + $(if ($RegressaoBloqueia) { 'ligado' } else { 'desligado' }))
+  Write-Host ("ForcarRegressao: " + $(if ($ForcarRegressao) { 'sim' } else { 'nao' }))
   if ($SemRegressao) {
     Write-Host 'Regressao PULADA (-SemRegressao): o log do deploy registraria o pulo.'
   } else {
+    if ($ForcarRegressao) {
+      Write-Host 'Regressao FORCADA (-ForcarRegressao): roda mesmo sem mudanca no agente.'
+    } else {
+      Write-Host ('Decisao no deploy: uv run --no-project python scripts/precisa_regressao.py --repo .. ' +
+        '--de=<commit no ar> --para <commit novo> (roda so se o agente mudou).')
+    }
     Write-Host ('uv ' + ((Get-ArgumentosRegressao $null) -join ' '))
     Write-Host 'Codigos do roteiro: 0 ok, 1 reprovou, 2 uso/sem chave, 3 falta confirmar, 4 acima do teto.'
     if ($RegressaoBloqueia) { Write-Host 'Se reprovar ou passar do teto: o deploy e abortado.' }
@@ -151,8 +177,37 @@ $Front = Join-Path $Wt 'frontend'
 
 Write-Passo "regressao do roteiro da Power (LLM real, teto US$ $(ConvertTo-TetoTexto $TetoUS))"
 Write-LogDeploy "deploy de $Curto ($Ref) para $Dominio"
+$RodaRegressao = $true
+$MotivoPulo = ''
+if (-not $SemRegressao) {
+  if ($ForcarRegressao) {
+    Write-LogDeploy "regressao forcada (-ForcarRegressao) no deploy de $Curto"
+  } else {
+    $NoAr = Get-CommitNoAr
+    Push-Location (Join-Path $Wt 'backend')
+    try {
+      $ErrorActionPreference = 'Continue'
+      $SaidaDecisao = & uv run --no-project python scripts/precisa_regressao.py --repo .. "--de=$NoAr" --para $Sha 2>&1
+      $CodigoDecisao = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = 'Stop'
+      Pop-Location
+    }
+    $LinhaDecisao = @($SaidaDecisao | ForEach-Object { "$_" } | Where-Object { $_ -match '^(RODAR|PULAR):' }) | Select-Object -Last 1
+    if ($CodigoDecisao -eq 10) {
+      $RodaRegressao = $false
+      $MotivoPulo = $LinhaDecisao
+    } elseif ($CodigoDecisao -eq 0) {
+      Write-LogDeploy "regressao vai rodar no deploy de ${Curto}: $LinhaDecisao"
+    } else {
+      Write-LogDeploy "AVISO: nao deu para decidir a regressao (codigo $CodigoDecisao); roda por seguranca"
+    }
+  }
+}
 if ($SemRegressao) {
   Write-LogDeploy "ATENCAO: -SemRegressao: roteiro de regressao PULADO no deploy de $Curto (emergencia)"
+} elseif (-not $RodaRegressao) {
+  Write-LogDeploy "regressao PULADA no deploy de ${Curto} (commit no ar: $NoAr): $MotivoPulo"
 } else {
   $SaidaRegressao = Join-Path $Raiz '.worktrees\deploy-regressao'
   $ArgsRegressao = Get-ArgumentosRegressao $SaidaRegressao

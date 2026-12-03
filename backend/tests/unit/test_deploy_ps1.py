@@ -121,3 +121,32 @@ def test_modo_seco_mostra_o_env_file_relativo(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     assert "--env-file ../../../.env" in r.stdout
     assert str(tmp_path) not in r.stdout
+
+
+def test_regressao_so_roda_quando_o_agente_mudou() -> None:
+    """O roteiro real (pago) so roda se `scripts/precisa_regressao.py` disser que o agente mudou
+    entre o commit no ar (link /opt/atendimento/app) e o novo; -ForcarRegressao roda sempre."""
+    texto = _texto()
+    assert "[switch]$ForcarRegressao" in texto
+    assert "readlink -f /opt/atendimento/app" in texto
+    assert "scripts/precisa_regressao.py" in texto
+    assert '"--de=$NoAr"' in texto  # PowerShell 5.1 descarta argumento vazio: vai no formato --de=
+    assert 'Write-LogDeploy "regressao PULADA' in texto
+    decisao = texto.index("scripts/precisa_regressao.py", texto.index("if ($ModoSeco) {"))
+    decisao = texto.index("scripts/precisa_regressao.py", decisao + 1)
+    assert decisao < texto.index("Get-ArgumentosRegressao $SaidaRegressao")
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="PowerShell indisponivel")
+def test_modo_seco_explica_quando_a_regressao_roda(tmp_path: Path) -> None:
+    r = _rodar_seco(tmp_path)
+    assert r.returncode == 0, r.stderr
+    assert "ForcarRegressao: nao" in r.stdout
+    assert "precisa_regressao.py" in r.stdout
+
+
+@pytest.mark.skipif(POWERSHELL is None, reason="PowerShell indisponivel")
+def test_modo_seco_com_forcar_regressao(tmp_path: Path) -> None:
+    r = _rodar_seco(tmp_path, "-ForcarRegressao")
+    assert r.returncode == 0, r.stderr
+    assert "ForcarRegressao: sim" in r.stdout

@@ -74,8 +74,8 @@ powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1
 O [`deploy.ps1`](../infra/prod/deploy.ps1) envia um **commit** (padrão `origin/main`; outro com
 `-Ref main` ou `-Ref <sha>`), nunca alterações locais soltas, e:
 
-0. **antes de qualquer build**, roda o roteiro de regressão da Power com a **LLM real** (veja
-   "Regressão antes do deploy", abaixo);
+0. **antes de qualquer build**, roda o roteiro de regressão da Power com a **LLM real**, mas só se o
+   agente mudou desde a versão que está no ar (veja "Regressão antes do deploy", abaixo);
 1. faz o build do painel numa worktree própria (`.worktrees/deploy`) no commit exato, com
    `NEXT_PUBLIC_API_URL=/api` (só refaz o `npm ci` se o `package-lock.json` mudou);
 2. recusa o bundle se ele tiver `Program Files` ou `localhost:8000`;
@@ -92,7 +92,8 @@ release tem links para eles). Rollback manual: `ln -sfn /opt/atendimento/release
 
 ### Regressão antes do deploy (LLM real)
 
-Para não publicar uma versão que piorou a conversa, o `deploy.ps1` roda, na worktree do commit
+Para não publicar uma versão que piorou a conversa, o `deploy.ps1` roda, **quando o agente mudou** (próxima
+subseção), na worktree do commit
 (`.worktrees/deploy/backend`), `uv run python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo`.
 Isso **gasta dinheiro de verdade** (LLM paga), por isso há um teto: se a estimativa passar de `-TetoUS`
 (padrão US$ 0,50), o roteiro nem começa. A execução com esse teto foi autorizada pelo dono em 2026-11-30.
@@ -103,14 +104,42 @@ A chave da LLM vem do `.env` da raiz do repositório (na sua máquina, não o da
 |---|---|---|
 | `-TetoUS <valor>` | `0.50` | Teto de custo do roteiro, em dólares. |
 | `-SemRegressao` | desligado | Pula o roteiro (emergência). O pulo fica registrado no `deploy.log`. |
+| `-ForcarRegressao` | desligado | Roda o roteiro mesmo que o agente não tenha mudado (ex.: você trocou o modelo da LLM no `.env`). Ignorado se `-SemRegressao` estiver ligado. |
 | `-RegressaoBloqueia` | **desligado** | Ligado, reprovação, falta de chave ou estouro do teto **abortam** o deploy. Desligado, só aparece `AVISO` no console e no `deploy.log`, e o deploy segue. |
-| `-ModoSeco` | desligado | Só mostra o plano da regressão e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
+| `-ModoSeco` | desligado | Só mostra o plano da regressão (inclusive se está forçada) e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
 
 Exemplo de ensaio sem custo: `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -ModoSeco -TetoUS 0.30`.
 
 Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
 acima do teto. **Se o log disser que a regressão nao passou, o deploy já seguiu** (a não ser com `-RegressaoBloqueia`): leia o
 `deploy.log` depois de cada deploy.
+
+#### Só roda quando o agente mudou
+
+O roteiro real mede o comportamento da IA e custa dinheiro; num deploy só de painel, canal ou infra o
+resultado seria o mesmo e o gasto, inútil. Por isso o deploy decide antes:
+
+1. lê o commit no ar na VPS: `readlink -f /opt/atendimento/app` aponta para `releases/<data>-<sha7>`, e o
+   `<sha7>` é o commit no ar (se o SSH falhar ou o formato não bater, fica vazio);
+2. roda `uv run --no-project python scripts/precisa_regressao.py --repo .. --de=<no ar> --para <novo>` na worktree
+   `.worktrees/deploy/backend`, que faz `git diff --name-only <no ar>..<novo>`;
+3. **roda** se algum arquivo alterado estiver em `backend/app/application/agente/` (prompt e ferramentas),
+   `backend/app/domain/`, `backend/app/adapters/outbound/llm/`, `backend/app/application/llm.py` ou
+   `backend/evals/` (o próprio roteiro); caso contrário, **pula** e registra o motivo no `deploy.log`
+   (`regressao PULADA no deploy de <sha> (commit no ar: <sha>): PULAR: ...`).
+
+| Situação | Decisão |
+|---|---|
+| Algum arquivo do agente mudou | RODAR (código 0); o log lista até 5 arquivos |
+| Nada do agente mudou (ou nenhum arquivo mudou) | PULAR (código 10) |
+| Não sei o commit no ar (primeiro deploy, release legado sem `-<sha>` no nome, SSH falhou) | RODAR, por segurança |
+| O commit no ar não existe no repositório local (`git diff` falha) | RODAR, por segurança |
+| Qualquer outro código do script de decisão | `AVISO` no log e RODAR |
+| `-ForcarRegressao` | RODAR sem consultar nada |
+
+Pegadinha: **o modelo da LLM vem do `.env` e não entra no git**, então trocar `LLM_MODEL`/`LLM_FALLBACK_MODEL` não
+aparece no diff e o deploy pularia o roteiro. Trocou o modelo? Use `-ForcarRegressao`. O `--de=` vai colado
+(`"--de=$NoAr"`) porque o PowerShell 5.1 descarta um argumento vazio, e o `--de` vazio é como o script recebe "não sei".
 
 Pegadinha do `.env`: o `uv` lê o `--env-file` como linha de shell, então caminho com espaço ou contrabarra
 (`D:\Otoch IA Solutions\PS Power\.env`) quebra ("No environment file found at: Power.env") e o roteiro não roda. O script passa
