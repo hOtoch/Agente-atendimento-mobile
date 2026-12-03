@@ -1,6 +1,6 @@
 # PRD 004 — Simulador com barra de depuração e fim do chat público
 
-- **Status:** aprovado em 2026-12-02
+- **Status:** aprovado em 2026-12-02 · implementado em 2026-12-03 (M17)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M17 — Simulador com barra de depuração (#159–#163)
 
