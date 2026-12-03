@@ -240,6 +240,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M15 | Painel e operação da loja | `milestone/m15-painel-operacao` | — | 🟡 backlog (issues #115–#126, sem spec ainda) |
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 | M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
+| M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | — | 🟡 planejado (spec `docs/specs/004-simulador-depuracao/`; depois do PR #156) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -261,6 +262,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M13 | #129 ferramentas em pacote, #130 ganchos do turno/entrada + estado, #131 migration + config, #104 roteiro de regressão | #98 nunca sem resposta, #99 guarda de entrada, #100 registro e perfil, #105 preço em 2 mensagens, #101 catálogo, #102 checagem da saída, #107 perguntas paralelas, #103 /reset e /ia, #108 rastro, #128 recontato | #106 "tanto faz", #95 retirada ou motoboy, #127 foto | #109 orçamento e recomendação, #132 inbox (ficha nova e rastro) — **onda 5:** #110 prompt com o método de vendas; **onda 6:** #111 roteiro real 14/14 |
 | M15 | #133 tokens e fontes, #134 logo e favicon, #135 rota do nome da loja | #136 shell e tema, #137 login, chat público e títulos, #138 assinatura da IA | #139 vitrine e DESIGN.md | |
 | M16 | #144 domínio e casos de uso, #145 componentes do design system | #146 persistência, #147 trava da IA + sessões do simulador | #148 API e composição, #149 comando liberar_loja | #150 onboarding em abas, #151 abertura automática e aviso, #152 passos em cartões |
+| M17 | #159 chat web autenticado (fim do chat público), #160 resumo e caso de uso da depuração | #161 rota de depuração, #162 painel: chat autenticado e remoção do chat público | #163 barra de depuração e layout | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
