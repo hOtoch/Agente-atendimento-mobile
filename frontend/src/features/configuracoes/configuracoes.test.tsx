@@ -67,6 +67,16 @@ function clienteFalso(perfil: Record<string, unknown> | null = PERFIL) {
 }
 
 describe("Configuracoes", () => {
+  it("tem o cartão que leva à página 'Como sua IA atende'", () => {
+    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
+    expect(
+      screen.getByRole("heading", { name: "Como sua IA atende" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir Como sua IA atende" }),
+    ).toHaveAttribute("href", "/configuracoes/atendimento");
+  });
+
   it("mostra a seção de follow-up automático", async () => {
     render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
     expect(
