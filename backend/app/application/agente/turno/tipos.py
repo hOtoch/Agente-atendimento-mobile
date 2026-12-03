@@ -14,6 +14,7 @@ from uuid import UUID
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.modelos import PerfilLoja
+from app.domain.perfil_atendimento import PerfilAtendimento
 
 Eventos = tuple[tuple[str, dict[str, Any]], ...]
 """Eventos da conversa como `(tipo, payload)`; o turno os registra."""
@@ -29,6 +30,8 @@ class ContextoTurno:
     """O que o cliente escreveu neste turno (audios ja transcritos), um item por mensagem."""
     hoje: date
     agora: datetime
+    voz: PerfilAtendimento | None = None
+    """O perfil de atendimento em vigor neste turno (aprovado e ativo), ou None = padrao."""
 
 
 @dataclass(frozen=True, slots=True)

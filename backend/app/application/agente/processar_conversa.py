@@ -64,11 +64,13 @@ from app.application.painel.publicador import (
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.relogio import RelogioParedePort, RelogioPort
 from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
+from app.domain.perfil_atendimento import PerfilAtendimento
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
@@ -155,6 +157,7 @@ class ProcessarConversa:
         ganchos: GanchosTurno | None = None,
         fotos: RepositorioFotos | None = None,
         guarda: GuardaLiberacao | None = None,
+        perfis: LeitorPerfilAtivo | None = None,
     ) -> None:
         self._conversas = conversas
         self._transcricao = transcricao
@@ -180,6 +183,7 @@ class ProcessarConversa:
         self._ganchos = ganchos or ganchos_padrao()
         self._fotos = fotos
         self._guarda = guarda
+        self._perfis = perfis
 
     async def __call__(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
@@ -225,6 +229,7 @@ class _Turno:
         """Texto que o codigo ja montou para o cliente (ex.: fechamento do acordo)."""
         # --- o que o `ResumoRodada` precisa (montado sempre, tambem quando a rodada falha) ---
         self._perfil: PerfilLoja = _PERFIL_PADRAO
+        self._voz: PerfilAtendimento | None = None
         self._textos: tuple[str, ...] = ()
         self._estado_antes: EstadoAtendimento | None = None
         self._ferramentas: list[dict[str, Any]] = []
@@ -275,6 +280,7 @@ class _Turno:
             textos=self._textos,
             hoje=self._c._hoje(),
             agora=self._agora_parede() or datetime.now(UTC),
+            voz=self._voz,
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:
@@ -435,7 +441,8 @@ class _Turno:
         config_preco = await c._config.obter_preco(loja_id)
         marcas = marcas_do_estoque(await c._config.obter_estoque(loja_id))
         formas = (await c._config.obter_pagamento(loja_id)).formas
-        sistema = montar_sistema(perfil, config_preco, marcas, formas)
+        self._voz = await self._ler_voz(loja_id)
+        sistema = montar_sistema(perfil, config_preco, marcas, formas, voz=self._voz)
 
         textos, so_falhas_de_audio = await self._textos_das_entradas(entradas)
         self._textos = tuple(textos)
@@ -534,6 +541,17 @@ class _Turno:
         await self._evento("limite_iteracoes", {"max_iteracoes": c._max_iteracoes})
         await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(MENSAGEM_LIMITE)])])
         await self._responder(MENSAGEM_LIMITE)
+
+    async def _ler_voz(self, loja_id: UUID) -> PerfilAtendimento | None:
+        """O perfil de atendimento em vigor, lido a cada turno; sem ele (ou se a leitura falhar)
+        vale o padrao: o estilo da loja nunca derruba a conversa."""
+        if self._c._perfis is None:
+            return None
+        try:
+            return await self._c._perfis.perfil_ativo(loja_id)
+        except Exception:
+            log.exception("falha ao ler o perfil de atendimento da loja %s", loja_id)
+            return None
 
     async def _chamar_llm(self, sistema: list[str], definicoes: list[DefinicaoFerramenta]) -> Any:
         """Uma chamada ao LLM; o tempo gasto entra na rodada mesmo quando ela falha."""
