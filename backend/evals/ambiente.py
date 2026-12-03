@@ -5,7 +5,9 @@ Usada pelo eval e pelo `scripts/conversar.py`: mesmas ferramentas, estoque e con
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
@@ -22,9 +24,35 @@ from app.application.canal import Canal, CanalPort
 from app.application.config.memoria import criar_casos_em_memoria
 from app.application.llm import LLMPort
 from app.application.relogio import RelogioParedeFalso
+from app.domain.perfil_atendimento import PerfilAtendimento
 from app.infra.composicao import hoje_brasil
 from app.infra.seed import aplicar_dados
 from evals.modelos import HORA_DO_EVAL
+
+
+class LeitorPerfilFixo:
+    """`LeitorPerfilAtivo` do eval: devolve sempre o perfil dado, para qualquer loja."""
+
+    def __init__(self, perfil: PerfilAtendimento) -> None:
+        self._perfil = perfil
+
+    async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
+        return self._perfil
+
+
+PERFIL_DO_EVAL: ContextVar[PerfilAtendimento | None] = ContextVar("perfil_do_eval", default=None)
+"""Perfil de atendimento que o `montar_ambiente` aplica quando nao recebe um. O roteiro o liga
+(`com_perfil_do_eval`) para rodar um caso com perfil sem mudar os executores proprios dos casos
+(picadas, reset do WhatsApp), que abrem a sessao por conta propria."""
+
+
+@contextmanager
+def com_perfil_do_eval(perfil: PerfilAtendimento | None) -> Iterator[None]:
+    token = PERFIL_DO_EVAL.set(perfil)
+    try:
+        yield
+    finally:
+        PERFIL_DO_EVAL.reset(token)
 
 
 @dataclass(slots=True)
@@ -51,7 +79,9 @@ async def montar_ambiente(
     nome_loja: str = "Loja Demo (eval)",
     canal_origem: Canal = Canal.WEBCHAT,
     perfil_loja: Mapping[str, Any] | None = None,
+    perfil_atendimento: PerfilAtendimento | None = None,
 ) -> Ambiente:
+    """`perfil_atendimento` (ou o do `com_perfil_do_eval`) liga a voz da loja no turno."""
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
     await aplicar_dados(casos, loja_id)
@@ -70,6 +100,7 @@ async def montar_ambiente(
     relogio: Callable[[], date] = (lambda: hoje) if hoje else hoje_brasil
     # com a data fixa, a hora tambem: as ferramentas comparam horarios com `agora`
     parede = RelogioParedeFalso(datetime.combine(hoje, HORA_DO_EVAL)) if hoje else None
+    voz = perfil_atendimento or PERFIL_DO_EVAL.get()
     caso = ProcessarConversa(
         conversas=conversas,
         transcricao=transcricao,
@@ -82,6 +113,7 @@ async def montar_ambiente(
         estoque=PlanilhaAdapter(FonteEstoqueLocalSql(casos.estoque)),
         hoje=relogio,
         relogio_parede=parede,
+        perfis=LeitorPerfilFixo(voz) if voz else None,
     )
     return Ambiente(
         caso, conversas, transcricao, atendimento, eventos, loja_id, lead_id, conversa_id

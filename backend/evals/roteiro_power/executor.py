@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from decimal import Decimal
 
 from app.adapters.outbound.llm.fake import FakeLLM
 from app.application.canal import Canal
 from app.application.llm import LLMPort, UsoTokens
+from app.domain.perfil_atendimento import PerfilAtendimento
+from evals.ambiente import com_perfil_do_eval
 from evals.cliente import Cliente, ClienteLLM, ClienteRoteirizado
 from evals.conversa import ResultadoCenario, rodar_cenario
-from evals.juiz import Juiz, Veredito
+from evals.juiz import Criterio, Juiz, Veredito
 from evals.metodo_vendas import avaliar_metodo
 from evals.modelos import Checagem
 from evals.precos import custo_usd
 from evals.roteiro_power.base import Caso, ResultadoCaso
+from evals.roteiro_power.voz import ID_CRITERIO_VOZ, checagens_de_voz, criterio_voz
 
 
 def _prefixar(checagens: list[Checagem], prefixo: str) -> list[Checagem]:
@@ -37,40 +41,65 @@ async def executar_caso(
     llm_agente: LLMPort | None = None,
     llm_cliente: LLMPort | None = None,
     juiz: Juiz | None = None,
+    perfil: PerfilAtendimento | None = None,
+    julgar_voz: bool = False,
 ) -> ResultadoCaso:
     """Modo fake (sem `llm_agente`): FakeLLM roteirizado e cliente roteirizado.
 
     Modo real: o agente e o cliente simulado usam os LLMs dados; o juiz (se houver) avalia a
     rubrica de cada execucao do caso. Nunca chame com LLM real sem a autorizacao de custo.
+
+    Com `perfil`, a loja demo atende com a voz dele (tambem nos executores proprios dos casos) e
+    entram as checagens de voz. `julgar_voz` junta o criterio `voz_da_loja` a chamada do juiz;
+    o veredito dele vira aviso (`extras["voz_da_loja"]`), nunca reprova o caso.
     """
     real = llm_agente is not None
     if real and llm_cliente is None:
         raise ValueError("modo real exige llm_cliente")
     execucoes: list[ResultadoCenario] = []
     checagens: list[Checagem] = []
-    for canal in caso.canais:
-        if real:
-            assert llm_agente is not None and llm_cliente is not None
-            llm: LLMPort = llm_agente
-            cliente: Cliente = ClienteLLM(llm_cliente, caso.cenario)
-        else:
-            llm = FakeLLM(caso.roteiro_fake())
-            cliente = ClienteRoteirizado(caso.cenario.roteiro)
-        r = await _executar_uma(caso, llm, cliente, canal)
-        execucoes.append(r)
-        prefixo = f"[{canal.value}] " if len(caso.canais) > 1 else ""
-        checagens += _prefixar(r.checagens, prefixo)
-        checagens += _prefixar(avaliar_metodo(r.transcricao, caso.nome_cliente), prefixo)
+    with com_perfil_do_eval(perfil):
+        for canal in caso.canais:
+            if real:
+                assert llm_agente is not None and llm_cliente is not None
+                llm: LLMPort = llm_agente
+                cliente: Cliente = ClienteLLM(llm_cliente, caso.cenario)
+            else:
+                llm = FakeLLM(caso.roteiro_fake())
+                cliente = ClienteRoteirizado(caso.cenario.roteiro)
+            r = await _executar_uma(caso, llm, cliente, canal)
+            execucoes.append(r)
+            prefixo = f"[{canal.value}] " if len(caso.canais) > 1 else ""
+            checagens += _prefixar(r.checagens, prefixo)
+            checagens += _prefixar(avaliar_metodo(r.transcricao, caso.nome_cliente), prefixo)
     checagens += caso.checagens(execucoes)
+    if perfil is not None:
+        checagens += checagens_de_voz(perfil)(execucoes)
     resultado = ResultadoCaso(caso, execucoes, checagens)
     if juiz is not None:
-        resultado.veredito = await _julgar(juiz, caso, execucoes)
+        voz = criterio_voz(perfil) if perfil is not None and julgar_voz else None
+        resultado.veredito, aviso = _separar_voz(await _julgar(juiz, caso, execucoes, voz))
+        if aviso:
+            resultado.extras[ID_CRITERIO_VOZ] = aviso
     return resultado
 
 
-async def _julgar(juiz: Juiz, caso: Caso, execucoes: Sequence[ResultadoCenario]) -> Veredito:
+async def _julgar(
+    juiz: Juiz, caso: Caso, execucoes: Sequence[ResultadoCenario], voz: Criterio | None = None
+) -> Veredito:
     """Uma chamada por caso: a conversa da 1a execucao (as outras so repetem o canal)."""
-    return await juiz.avaliar(caso.criterios, execucoes[0].transcricao)
+    criterios = (*caso.criterios, voz) if voz is not None else caso.criterios
+    return await juiz.avaliar(criterios, execucoes[0].transcricao)
+
+
+def _separar_voz(veredito: Veredito) -> tuple[Veredito, str | None]:
+    """Tira o criterio de voz do veredito do caso: se reprovado, o motivo vira aviso."""
+    voz = next((c for c in veredito.criterios if c.id == ID_CRITERIO_VOZ), None)
+    if voz is None:
+        return veredito, None
+    resto = tuple(c for c in veredito.criterios if c.id != ID_CRITERIO_VOZ)
+    sem_voz = replace(veredito, criterios=resto)
+    return sem_voz, None if voz.aprovado else voz.motivo
 
 
 def custo_do_caso(r: ResultadoCaso) -> Decimal | None:
@@ -100,8 +129,12 @@ async def executar_roteiro(
     juiz: Juiz | None = None,
     teto_usd: Decimal | None = None,
     gasto_inicial: Decimal = Decimal(0),
+    perfil: PerfilAtendimento | None = None,
+    julgar_voz: bool = False,
 ) -> list[ResultadoCaso]:
-    """Roda os casos em ordem. No modo real, para quando o gasto medido chega ao teto."""
+    """Roda os casos em ordem. No modo real, para quando o gasto medido chega ao teto.
+
+    `perfil`/`julgar_voz`: ver `executar_caso`."""
     resultados: list[ResultadoCaso] = []
     gasto = gasto_inicial
     for caso in casos:
@@ -115,7 +148,14 @@ async def executar_roteiro(
                 )
             )
             continue
-        r = await executar_caso(caso, llm_agente=llm_agente, llm_cliente=llm_cliente, juiz=juiz)
+        r = await executar_caso(
+            caso,
+            llm_agente=llm_agente,
+            llm_cliente=llm_cliente,
+            juiz=juiz,
+            perfil=perfil,
+            julgar_voz=julgar_voz,
+        )
         resultados.append(r)
         gasto += custo_do_caso(r) or Decimal(0)
     _aplicar_globais(resultados)

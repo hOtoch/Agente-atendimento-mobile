@@ -9,6 +9,13 @@ resposta, desconto R$ 50 -> R$ 100 -> vendedor, nenhuma rodada sem resposta, met
 Os casos que dependem de issues abertas do M13 sao `xfail` (campo `xfail` do `Caso`): falhar e o
 esperado; passar (XPASS) quebra o roteiro, para lembrar de tirar a marca.
 
+Modo fake e perfis: alem do padrao, roda os mesmos casos com cada um dos 3 perfis de atendimento
+representativos (`roteiro_power/perfis.py`: formal sem emoji, descontraido com emoji, neutro
+consultivo). O perfil so muda a voz, entao os casos e as regras valem igual; o relatorio mostra o
+padrao no corpo e os perfis agrupados na secao "Perfis" (e na chave `perfis` do JSON). O teste de
+um perfil de verdade (com repeticao e comparacao com o padrao) esta em
+`roteiro_power/teste_perfil.py`.
+
 Modo real (pago): agente, cliente simulado e juiz usam o provedor configurado (`LLM_PROVIDER`).
 Modelos do cliente simulado e do juiz: `--modelo-cliente`/`--modelo-juiz`, ou as variaveis
 `ROTEIRO_MODELO_CLIENTE`/`ROTEIRO_MODELO_JUIZ`; sem nenhum, o cliente usa o modelo barato do
@@ -31,10 +38,11 @@ import argparse
 import asyncio
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 from app.domain.precos import PRECOS
 from evals.juiz import Juiz, ResultadoControle, verificar_controle_negativo
@@ -42,6 +50,7 @@ from evals.rodar import ChaveAusente, FabricaLLM, fabrica_real
 from evals.roteiro_power import CASOS
 from evals.roteiro_power.base import Caso, ResultadoCaso
 from evals.roteiro_power.executor import custo_de, executar_roteiro
+from evals.roteiro_power.perfis import PERFIS
 from evals.roteiro_power.relatorio import (
     estimar_controle,
     estimar_roteiro,
@@ -100,6 +109,12 @@ def _escolher(ids: str | None, base: Sequence[Caso]) -> list[Caso] | str:
 
 
 def _modelos(args: argparse.Namespace) -> tuple[str, str, str]:
+    return resolver_modelos(args.modelo, args.modelo_cliente, args.modelo_juiz)
+
+
+def resolver_modelos(
+    modelo: str | None, cliente: str | None, juiz: str | None
+) -> tuple[str, str, str]:
     """Agente, cliente e juiz. Precedencia: linha de comando, variavel de ambiente
     (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`), modelo do provedor configurado.
 
@@ -108,9 +123,8 @@ def _modelos(args: argparse.Namespace) -> tuple[str, str, str]:
     (gpt-4o-mini) contradizia o proprio motivo na 3a rodada real; o juiz precisa ler direito.
     O modelo precisa ter preco em `app/domain/precos.py`.
     """
-    modelo = args.modelo
-    cliente = args.modelo_cliente or os.environ.get(ENV_MODELO_CLIENTE) or None
-    juiz = args.modelo_juiz or os.environ.get(ENV_MODELO_JUIZ) or None
+    cliente = cliente or os.environ.get(ENV_MODELO_CLIENTE) or None
+    juiz = juiz or os.environ.get(ENV_MODELO_JUIZ) or None
     if modelo and cliente and juiz:
         return modelo, cliente, juiz
     from app.infra.settings import get_settings
@@ -159,10 +173,64 @@ def _fora_do_esperado(resultados: list[ResultadoCaso]) -> list[str]:
     return msgs
 
 
+def _celula(r: ResultadoCaso) -> str:
+    if r.nao_executado:
+        return "⏭"
+    if r.aprovado:
+        return "✅"
+    return "xfail" if r.como_esperado else "❌"
+
+
+def _secao_perfis(
+    padrao: list[ResultadoCaso], por_perfil: Mapping[str, list[ResultadoCaso]]
+) -> list[str]:
+    """Tabela caso x (padrao + perfis) e, do que saiu do esperado, as checagens que falharam."""
+    nomes = list(por_perfil)
+    out = [
+        "## Perfis",
+        "",
+        "O mesmo roteiro com cada perfil de atendimento (o perfil só muda a voz; "
+        "✅ aprovado, xfail esperado, ❌ fora do esperado).",
+        "",
+        "| Caso | padrão | " + " | ".join(f"`{n}`" for n in nomes) + " |",
+        "|---|---|" + "---|" * len(nomes),
+    ]
+    for i, base in enumerate(padrao):
+        celulas = [_celula(base), *(_celula(por_perfil[n][i]) for n in nomes)]
+        out.append(f"| `{base.caso.id}` | " + " | ".join(celulas) + " |")
+    falhas = [
+        f"- `{n}` / `{r.caso.id}`: "
+        + ", ".join(c.nome for c in r.checagens if c.aplicavel and not c.passou)
+        for n in nomes
+        for r in por_perfil[n]
+        if not r.como_esperado and not r.nao_executado
+    ]
+    return [*out, "", *falhas, ""] if falhas else [*out, ""]
+
+
+def _resumo_perfis(por_perfil: Mapping[str, list[ResultadoCaso]]) -> dict[str, Any]:
+    return {
+        nome: {
+            "total_cenarios": len(rs),
+            "aprovados": sum(r.aprovado for r in rs),
+            "fora_do_esperado": [r.caso.id for r in rs if not r.como_esperado],
+        }
+        for nome, rs in por_perfil.items()
+    }
+
+
+async def _rodar_fake(
+    escolha: Sequence[Caso],
+) -> tuple[list[ResultadoCaso], dict[str, list[ResultadoCaso]]]:
+    padrao = await executar_roteiro(escolha)
+    return padrao, {n: await executar_roteiro(escolha, perfil=p) for n, p in PERFIS.items()}
+
+
 def _gravar(
     args: argparse.Namespace,
     resultados: list[ResultadoCaso],
     *,
+    por_perfil: Mapping[str, list[ResultadoCaso]] | None = None,
     modelo: str,
     cliente: str | None,
     juiz: str | None,
@@ -181,8 +249,12 @@ def _gravar(
         teto_usd=teto,
     )
     args.saida.mkdir(parents=True, exist_ok=True)
+    markdown = montar_markdown(dados, resultados)
+    if por_perfil:
+        dados["perfis"] = _resumo_perfis(por_perfil)
+        markdown += "\n" + "\n".join(_secao_perfis(resultados, por_perfil))
     base: Path = args.saida / f"{data}-roteiro-{args.modo}-{modelo}"
-    base.with_suffix(".md").write_text(montar_markdown(dados, resultados), encoding="utf-8")
+    base.with_suffix(".md").write_text(markdown, encoding="utf-8")
     base.with_suffix(".json").write_text(para_json(dados), encoding="utf-8")
     return base
 
@@ -200,12 +272,21 @@ def main(
         return 2
 
     if args.modo == "fake":
-        resultados = asyncio.run(executar_roteiro(escolha))
+        resultados, por_perfil = asyncio.run(_rodar_fake(escolha))
         base = _gravar(
-            args, resultados, modelo="fake", cliente=None, juiz=None, controle=None, teto=None
+            args,
+            resultados,
+            por_perfil=por_perfil,
+            modelo="fake",
+            cliente=None,
+            juiz=None,
+            controle=None,
+            teto=None,
         )
-        print(f"{_resumo(resultados)}; relatorio: {base}.md")
+        print(f"{_resumo(resultados)}; mais {len(por_perfil)} perfis; relatorio: {base}.md")
         problemas = _fora_do_esperado(resultados)
+        for nome, rs in por_perfil.items():
+            problemas += [f"[perfil {nome}] {m}" for m in _fora_do_esperado(rs)]
         for m in problemas:
             print(m, file=sys.stderr)
         return 1 if problemas else 0
