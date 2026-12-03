@@ -100,6 +100,41 @@ async def test_aprovar_com_teste_limpo_aprova_sem_forcar() -> None:
     assert aprovada.id == v.id
 
 
+async def test_aprovar_teste_incompleto_bloqueia_salvo_forcar() -> None:
+    """O teto de custo parou o teste no meio: nao da para aprovar sem olhar."""
+    amb = Ambiente()
+    v = await _em_revisao(amb)
+    await amb.equipe.registrar_teste(
+        v.id, {**TESTE_OK, "completo": False, "interrompido": "gasto passou do teto"}
+    )
+    with pytest.raises(AprovacaoBloqueada) as exc:
+        await amb.equipe.aprovar(amb.loja, forcar=False)
+    assert exc.value.casos == ()
+    assert "incompleto" in str(exc.value)
+    aprovada = await amb.equipe.aprovar(amb.loja, forcar=True)
+    assert aprovada.situacao is SituacaoPerfil.APROVADO
+
+
+async def test_aprovar_com_controle_do_juiz_reprovado_bloqueia_salvo_forcar() -> None:
+    """O juiz aprovou a resposta ruim de proposito: os vereditos dele nao valem."""
+    amb = Ambiente()
+    v = await _em_revisao(amb)
+    await amb.equipe.registrar_teste(v.id, {**TESTE_OK, "completo": True, "controle_ok": False})
+    with pytest.raises(AprovacaoBloqueada) as exc:
+        await amb.equipe.aprovar(amb.loja, forcar=False)
+    assert "controle" in str(exc.value)
+    aprovada = await amb.equipe.aprovar(amb.loja, forcar=True)
+    assert aprovada.situacao is SituacaoPerfil.APROVADO
+
+
+async def test_aprovar_teste_completo_com_controle_ok_aprova() -> None:
+    amb = Ambiente()
+    v = await _em_revisao(amb)
+    await amb.equipe.registrar_teste(v.id, {**TESTE_OK, "completo": True, "controle_ok": True})
+    aprovada = await amb.equipe.aprovar(amb.loja, forcar=False)
+    assert aprovada.situacao is SituacaoPerfil.APROVADO
+
+
 async def test_aprovar_substitui_a_aprovada_anterior() -> None:
     amb = Ambiente()
     v1 = await _em_revisao(amb)
