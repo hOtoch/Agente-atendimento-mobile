@@ -17,7 +17,7 @@ o número e o corpo da issue, o caminho absoluto da worktree, o SHA base e o cam
 
 ## Regras
 - Trabalhe **SOMENTE** dentro da worktree: `cd "<worktree>" && ...` em todo comando, ou caminhos absolutos dela.
-  Nunca edite o checkout principal (`D:\Otoch IA Solutions\PS Power` fora de `.worktrees/`).
+  Nunca edite o checkout principal (a raiz do repo fora de `.worktrees/`) nem o clone de deploy em `/mnt/d/...` (CLAUDE.md §5).
 - Mexa só nos arquivos listados em **Arquivos (posse)** da issue. Precisou de outro? Pode, se for inevitável, mas avise no relatório (pode gerar conflito com outra issue da onda).
 - Arquivos compartilhados (`pyproject.toml`/`uv.lock`, migrations do Alembic, `openapi.json`, cliente TS gerado) só se a issue disser que você é o dono deles.
 - Respeite as camadas (domain → application → adapters/infra) e o design system no frontend (só tokens e `components/ui`).

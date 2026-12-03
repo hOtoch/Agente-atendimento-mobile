@@ -58,6 +58,9 @@ Todo conteúdo novo ou reescrito segue: **visão leiga primeiro** (o que é, par
 - Caminhos relativos à raiz; nomes reais de função/classe.
 - Completo, não superficial.
 - **Preserve a estrutura e o estilo existentes** de cada documento; não toque em seções não afetadas.
+- **Listas que só crescem** (pegadinhas, dívidas, decisões, avisos) usam marcadores (`- `), nunca números, e o item novo entra
+  **no fim** da lista. Não renumere nem reordene itens existentes: dois PRs que acrescentam na mesma lista não podem conflitar.
+  Lista numerada só para passo a passo em que a ordem importa.
 
 ## Quando tocar cada documento
 - `docs/architecture.md`: mudou dependência entre módulos, fluxo da mensagem (canal → fila → worker → agente → resposta), portas,

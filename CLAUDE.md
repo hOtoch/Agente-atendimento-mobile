@@ -35,24 +35,28 @@ Papéis:
 | 2. Publicar | `/nova-task` (fase 4) | issue única ou milestone com ondas, branch e commit `docs(spec)` | — |
 | 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
 | 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
-| 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | até 3 rodadas; depois escala para o usuário |
-| 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | OK do usuário (até existir CD) |
+| 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | só BLOQUEANTE reprova; até 3 rodadas, depois escala para o usuário |
+| 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | automático: veredito APROVADO + CI verde (decisão do dono, 2026-12-03) |
 
 Regras do fluxo:
 - **SDD**: a spec em `docs/specs/` é a fonte da verdade da task. Mudou algo no caminho? Atualiza a spec no mesmo PR.
-- **Issue única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`).
+- **Issue única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira milestones pequenas: no máximo 3 ondas; passou disso, divida em duas milestones.
+- **Nunca empilhar milestones**: toda branch de trabalho parte da `origin/main` atualizada. Milestone nova só começa depois que o PR da anterior entrou na `main` (aprovou → merge na hora). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
 - **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
 - **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
-- **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: este repo está aninhado dentro de outro repo git em `D:\Otoch IA Solutions`, e a isolação automática cria a worktree no repo errado). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga.
-- O CI (`.github/workflows/ci.yml`) roda a bateria completa no push e é o único lugar onde ela roda inteira (pytest com integração, build). Operário roda só os testes do que mexeu; a integração roda a bateria rápida (`pytest -m "not integration"`, sem build); o revisor confere o CI do PR e só roda localmente o que a conferência pedir. O CD é futuro.
+- **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: o orquestrador escolhe o SHA base e o nome da branch de cada operário). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga. Remova a worktree assim que a issue for integrada.
+- O CI (`.github/workflows/ci.yml`) roda a bateria completa no push e é o único lugar onde ela roda inteira (pytest com integração, build). Operário roda só os testes do que mexeu; a integração roda a bateria rápida (`pytest -m "not integration" -n auto`, sem build); o revisor confere o CI do PR e só roda localmente o que a conferência pedir. O CD é futuro.
 - O GitHub não deixa aprovar o próprio PR (mesma conta): o revisor publica o veredito com `gh pr review <n> --comment`; o merge depende do veredito da rodada mais recente.
+- **Revisão enxuta**: só BLOQUEANTE reprova e gera nova rodada. IMPORTANTE e SUGESTÃO viram issue com o label `pos-revisao` (citada no PR) e não seguram o merge.
+- **Doc-sync uma vez por PR**: roda na `/executar` antes de abrir o PR. Correção de revisão que muda algo documentado leva a linha do doc no próprio commit `fix(...)`, sem rodar o agente de novo.
+- **Documentação sem conflito**: seções que só crescem (pegadinhas, dívidas, decisões) usam lista com marcadores, nunca numerada; item novo entra no fim da lista.
 
 ### ⚠ OBRIGATÓRIO: sincronização da documentação
 **Ao finalizar QUALQUER alteração de código neste repositório, a última etapa é rodar o agente `doc-sync-onboarding`**
 (`.claude/agents/doc-sync-onboarding.md`) para atualizar `docs/` e o resumo no `CLAUDE.md` com o que mudou. Vale para toda
 mudança: tabelas/colunas/migrations, rotas, ferramentas e prompt do agente, portas e adaptadores, tarefas do worker, eventos SSE,
 integrações, variáveis de ambiente, telas do painel, scripts, Docker/CI/deploy. **Nenhuma tarefa de código está concluída antes disso.**
-- No fluxo: a `/executar` roda o agente antes de abrir o PR, e a `/revisar` roda de novo se as correções mexerem em código.
+- No fluxo: a `/executar` roda o agente uma vez, antes de abrir o PR. Nas correções da `/revisar`, o próprio commit `fix(...)` ajusta a linha do doc afetada.
 - Fora do fluxo (correção avulsa): rode o agente informando o intervalo de commits e commite `docs(onboarding): ...`.
 - Papéis: **specs** (`docs/specs/`) = o que foi pedido e aprovado; **docs** = o que existe hoje; **`context.md`** = plano, decisões e status.
   O agente só edita docs (e a tabela §5 e o link do topo do `CLAUDE.md`); specs e `context.md` são do orquestrador.
@@ -67,15 +71,15 @@ Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classifica�
 
 ## 5. Comandos
 
-> Docker roda dentro do WSL. Se o daemon estiver parado: `wsl -u root service docker start`.
-> Em Linux/macOS (fora do WSL): `bash infra/dev.sh up` direto, `uv` no PATH (`~/.local/bin`) e Node 24 (`nvm use 24`; o Node 20 quebra o vitest).
-> Comandos Docker: `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && docker compose -f infra/docker-compose.yml <cmd>"`.
-> Suba/recrie a Evolution sempre pelo `infra/dev.sh up`: no WSL ele define `API_HOST_IP` (IP do Windows), sem o qual o webhook da Evolution não alcança a API que roda no Windows (`ECONNREFUSED 172.17.0.1:8000`).
+> **Ambiente único no WSL** (decisão do dono, 2026-12-03): o repositório de desenvolvimento fica em `~/projetos/ps-power` (ext4 do WSL; no Windows, `\\wsl$\<distro>\root\projetos\ps-power`). Git, `uv`, Node 24 (`nvm use 24`; o Node 20 quebra o vitest), Docker, API, worker e painel rodam todos no WSL; o navegador do Windows abre `localhost:3000`/`8000` normalmente.
+> Nunca desenvolva em `/mnt/d` (drvfs): a bateria rápida levava 11 min ali e leva menos de 1 min no ext4. Não misture binários: `node_modules` e `.venv` instalados pelo Windows não servem no WSL (e vice-versa).
+> **`D:\Otoch IA Solutions\PS Power` é só o clone de deploy**: o `deploy.ps1` roda dali, no PowerShell, e publica `origin/main` (faz `fetch` sozinho). Ninguém edita código nesse clone, e nunca rode `git worktree prune` nele a partir do WSL (o git do WSL não enxerga os caminhos `D:/...` das worktrees do Windows e apaga o registro delas).
+> Docker: se o daemon estiver parado, `service docker start` (se o init falhar com erro de `ulimit`, `nohup dockerd >> /var/log/docker.log 2>&1 &`). A API roda no WSL, então o webhook da Evolution usa `host-gateway` (padrão do `infra/dev.sh`).
 
 | O quê | Comando |
 |---|---|
-| Subir infra local | `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"` (também: `down`, `logs [servico]`, `ps`, `reset`) |
-| Smoke da infra | `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/smoke.sh"` |
+| Subir infra local | `bash infra/dev.sh up` (também: `down`, `logs [servico]`, `ps`, `reset`) |
+| Smoke da infra | `bash infra/smoke.sh` |
 | Migrations | `cd backend && uv run alembic upgrade head` (`downgrade base`, `revision --autogenerate -m "..."`) |
 | Subir API | `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3` (0.0.0.0 para a Evolution, no Docker, alcançar o webhook; `--reload-dir app` ignora edições em testes/docs e o timeout evita que o reload trave esperando os streams SSE do painel/webchat) |
 | Subir worker (agente) | `cd backend && uv run arq app.infra.worker.WorkerSettings` |
@@ -93,12 +97,12 @@ Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classifica�
 | Redefinir senha | `cd backend && uv run python scripts/redefinir_senha.py --email dono@loja.com` (nova senha provisória e derruba as sessões) |
 | Dados de demonstração do painel de desempenho | `cd backend && uv run python scripts/popular_metricas_demo.py --loja <uuid> --dias 30 [--seed N]` (`--remover` apaga só o que ele criou; recusa o banco de teste; ver `docs/desempenho.md`) |
 | Regerar modelos xlsx | `cd backend && PYTHONPATH=. uv run python scripts/gerar_modelos_xlsx.py` |
-| Deploy na VPS | `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1` (envia `origin/main`; `-Ref <ref>` para outro commit; release novo com rollback automático; roda antes o roteiro real com `-TetoUS 0.50`, só avisa se reprovar até `-RegressaoBloqueia`; `-SemRegressao` pula e fica no `deploy.log`; `-ModoSeco` só mostra os passos). Preparo e detalhes em `docs/deploy-vps.md`. Build do painel sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows) |
+| Deploy na VPS | no **clone de deploy** (`D:\Otoch IA Solutions\PS Power`, PowerShell do Windows): `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1` (envia `origin/main`; `-Ref <ref>` para outro commit; release novo com rollback automático; roda antes o roteiro real com `-TetoUS 0.50`, só avisa se reprovar até `-RegressaoBloqueia`; `-SemRegressao` pula e fica no `deploy.log`; `-ModoSeco` só mostra os passos). Preparo e detalhes em `docs/deploy-vps.md`. Build do painel sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows) |
 | Componente do design system | `cd frontend && npx shadcn@latest add <componente>` |
 | Subir painel | `cd frontend && npm run dev` (http://localhost:3000; API em `NEXT_PUBLIC_API_URL`; exige login — `CORS_ORIGINS` precisa da origem do painel) |
 | Exportar OpenAPI + gerar cliente TS | `cd backend && uv run python scripts/exportar_openapi.py && cd ../frontend && npm run gerar:api` (o teste `test_openapi.py` quebra se ficar defasado) |
 | Backend — deps | `cd backend && uv sync` |
-| Backend — testes rápidos | `cd backend && uv run pytest -m "not integration"` |
+| Backend — testes rápidos | `cd backend && uv run pytest -m "not integration" -n auto` (paralelo com `pytest-xdist`, ~15 s; a integração roda serial, no CI) |
 | Backend — todos os testes | `cd backend && uv run pytest` (precisa do Postgres de teste) |
 | Backend — lint/tipos/camadas | `cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports` |
 | Frontend — deps | `cd frontend && npm ci` |

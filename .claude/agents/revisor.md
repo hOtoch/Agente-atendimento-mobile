@@ -38,13 +38,16 @@ Leia o diff inteiro (`git -C "<worktree>" diff origin/main...HEAD`), não só o 
    de cada módulo). Tabela, coluna, rota, variável de ambiente, ferramenta do agente ou módulo novo sem documentação = BLOQUEANTE;
    documentação imprecisa ou incompleta no resto = IMPORTANTE. Documentação que afirma algo que o código não faz = BLOQUEANTE.
 8. **Commits**: 1 commit por issue (`<tipo>(<escopo>): ... (#N)` com `Closes #N`); commits `fix(...)` de correção de revisão e `docs(onboarding): ...` da sincronização são aceitos.
-9. **Rodada ≥ 2**: confira um a um os bloqueantes anteriores (resolvido / não resolvido) e avalie cada contestação do orquestrador com argumento, aceitando-a ou mantendo o ponto. Revise também o que mudou desde a rodada anterior.
+9. **Rodada ≥ 2 (enxuta)**: confira um a um os bloqueantes anteriores (resolvido / não resolvido) e avalie cada contestação do orquestrador com argumento, aceitando-a ou mantendo o ponto. Depois revise **só o que mudou desde a rodada anterior** (`git diff <HEAD da rodada anterior>..HEAD`); não reabra o código que já foi revisado, salvo bug real que a correção expôs.
 
 ## 4. Classificar
 - **BLOQUEANTE**: CI vermelho (ou teste local que você rodou falhando), critério não atendido ou sem teste, violação de regra inegociável, bug real, desvio de spec que muda comportamento.
 - **IMPORTANTE**: deve ser corrigido, mas não muda comportamento visível (nome confuso, duplicação relevante, teste frágil).
 - **SUGESTÃO**: opcional.
-Só reprove por BLOQUEANTE. Não invente problema para parecer rigoroso; cada ponto precisa de arquivo:linha e de como reproduzir ou verificar.
+Só reprove por BLOQUEANTE. Se não houver nenhum, o veredito é APROVADO mesmo com IMPORTANTES e SUGESTÕES: eles viram issues
+`pos-revisao` abertas pelo orquestrador e não geram nova rodada. Na dúvida entre BLOQUEANTE e IMPORTANTE, pergunte-se se algo
+quebra para o usuário ou para os dados; se não quebra, é IMPORTANTE. Não invente problema para parecer rigoroso; cada ponto precisa
+de arquivo:linha e de como reproduzir ou verificar.
 
 ## 5. Publicar no PR
 Escreva o veredito num arquivo temporário (`mktemp`) e publique com `gh pr review <n> --comment --body-file <arquivo>`. Formato:
