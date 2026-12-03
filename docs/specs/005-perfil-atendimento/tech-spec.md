@@ -132,10 +132,10 @@ class FilaLeituraPerfil(Protocol):
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
 | Sem perfil, prompt idêntico ao de hoje | `tests/unit/agente/test_prompt.py::test_sem_voz_bloco_da_loja_identico` + snapshot `sistema_loja_demo.txt` intacto | unit |
-| Aba opcional não impede o envio | `tests/unit/dominio/test_onboarding.py::test_aba_atendimento_nunca_e_pendencia` | unit |
-| Questionário cria versão em revisão e mostra o texto | `tests/unit/perfil_atendimento/test_casos_dono.py::test_so_questionario_vai_para_revisao`; `frontend/src/features/perfil-atendimento/pagina-perfil.test.tsx` | unit / componente |
-| Telefones, R$ e nomes fora de tudo que é guardado; arquivo bruto não existe | `tests/unit/dominio/test_exportacao_whatsapp.py`; `tests/unit/perfil_atendimento/test_casos_leitura.py::test_conversas_apagadas_ao_fim_da_leitura`; `tests/integration/test_perfil_atendimento_api.py::test_nada_bruto_no_banco` | unit / integration |
-| Frase com R$, dígito ou promoção não entra | `tests/unit/dominio/test_perfil_atendimento.py::test_frase_aceitavel_*` | unit |
+| Aba opcional não impede o envio | `tests/unit/domain/test_onboarding.py::test_aba_atendimento_nunca_e_pendencia` | unit |
+| Questionário cria versão em revisão e mostra o texto | `tests/unit/application/perfil_atendimento/test_casos_dono.py::test_so_questionario_vai_para_revisao`; `frontend/src/features/perfil-atendimento/pagina-perfil.test.tsx` | unit / componente |
+| Telefones, R$ e nomes fora de tudo que é guardado; arquivo bruto não existe | `tests/unit/domain/test_exportacao_whatsapp.py`; `tests/unit/application/perfil_atendimento/test_casos_leitura.py::test_conversas_apagadas_ao_fim_da_leitura`; `tests/integration/test_perfil_atendimento_api.py::test_nada_bruto_no_banco` | unit / integration |
+| Frase com R$, dígito ou promoção não entra | `tests/unit/domain/test_perfil_atendimento.py::test_frase_aceitavel_*` | unit |
 | Injeção nas conversas não chega ao prompt | `tests/unit/agente/test_prompt.py::test_bloco_voz_so_com_campos` + `test_casos_leitura.py::test_extracao_com_injecao_vira_so_campos` | unit |
 | Vale o aprovado (ou o padrão) com versão em revisão | `test_perfil_atendimento.py::test_perfil_vigente_*`; `tests/contract/test_repositorio_perfis.py` | unit / contract |
 | `--testar` roda 14 casos, repete, compara, respeita o teto | `tests/unit/evals/test_teste_perfil.py` (com `FakeLLM`); `tests/unit/scripts/test_perfil_atendimento_cli.py::test_testar_exige_confirmo_custo` | unit |
@@ -149,13 +149,13 @@ class FilaLeituraPerfil(Protocol):
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Issue |
 |---|---|---|---|---|---|
-| T1 | Domínio do perfil, portas e suíte de contrato | 1 | — | `backend/app/domain/perfil_atendimento.py`, `backend/app/application/perfil_atendimento/{__init__,portas}.py`, `backend/tests/unit/dominio/test_perfil_atendimento.py`, `backend/tests/contract/contrato_repositorio_perfis.py` | #178 |
-| T2 | Leitura e anonimização do export do WhatsApp | 1 | — | `backend/app/domain/exportacao_whatsapp.py`, `backend/tests/unit/dominio/test_exportacao_whatsapp.py` | #179 |
+| T1 | Domínio do perfil, portas e suíte de contrato | 1 | — | `backend/app/domain/perfil_atendimento.py`, `backend/app/application/perfil_atendimento/{__init__,portas}.py`, `backend/tests/unit/domain/test_perfil_atendimento.py`, `backend/tests/contract/contrato_repositorio_perfis.py` | #178 |
+| T2 | Leitura e anonimização do export do WhatsApp | 1 | — | `backend/app/domain/exportacao_whatsapp.py`, `backend/tests/unit/domain/test_exportacao_whatsapp.py` | #179 |
 | T3 | Bloco "Voz da loja" no prompt e remoção de emoji | 2 | T1 | `backend/app/application/agente/{prompt,texto_resposta,processar_conversa}.py`, `backend/app/application/agente/turno/validacao_saida.py`, testes em `backend/tests/unit/agente/` (novos e os destes módulos) | #180 |
-| T4 | Casos de uso (dono, leitura, equipe) e memória | 2 | T1, T2 | `backend/app/application/perfil_atendimento/{casos_de_uso,memoria}.py`, `backend/tests/unit/perfil_atendimento/`, `backend/tests/contract/test_repositorio_perfis.py` | #181 |
+| T4 | Casos de uso (dono, leitura, equipe) e memória | 2 | T1, T2 | `backend/app/application/perfil_atendimento/{casos_de_uso,memoria}.py`, `backend/tests/unit/application/perfil_atendimento/`, `backend/tests/contract/test_repositorio_perfis.py` | #181 |
 | T5 | Persistência: migration 0012 e repositórios SQL | 2 | T1 | `backend/migrations/versions/0012_perfil_atendimento.py`, `backend/app/adapters/outbound/db/perfil_atendimento.py`, `backend/tests/integration/test_repositorio_perfis_sql.py` | #182 |
 | T6 | Extrator de voz com o LLM (saída estruturada) | 2 | T1 | `backend/app/adapters/outbound/llm/extrator_voz.py`, `backend/tests/unit/adapters/test_extrator_voz.py` | #183 |
-| T7 | API, job de leitura, composição e aba do onboarding (backend) | 3 | T3, T4, T5, T6 | `backend/app/adapters/inbound/http/{perfil_atendimento,schemas_perfil_atendimento}.py`, `backend/app/infra/{worker,composicao,dependencias}.py`, `backend/app/main.py`, `backend/app/domain/onboarding.py`, `backend/tests/integration/test_perfil_atendimento_api.py`, `backend/tests/unit/dominio/test_onboarding.py`, `openapi.json`, `frontend/src/lib/api/` (cliente gerado) | #184 |
+| T7 | API, job de leitura, composição e aba do onboarding (backend) | 3 | T3, T4, T5, T6 | `backend/app/adapters/inbound/http/{perfil_atendimento,schemas_perfil_atendimento}.py`, `backend/app/infra/{worker,composicao,dependencias}.py`, `backend/app/main.py`, `backend/app/domain/onboarding.py`, `backend/tests/integration/test_perfil_atendimento_api.py`, `backend/tests/unit/domain/test_onboarding.py`, `openapi.json`, `frontend/src/lib/api/` (cliente gerado) | #184 |
 | T8 | Roteiro da Power com perfil: checagens de voz, juiz, teste do perfil e 3 perfis no CI | 3 | T3 | `backend/evals/{ambiente,roteiro}.py`, `backend/evals/roteiro_power/{perfis,voz,teste_perfil,executor}.py`, `backend/tests/unit/evals/test_teste_perfil.py`, `backend/tests/unit/evals/test_roteiro_perfis.py` | #185 |
 | T9 | Comando da equipe `perfil_atendimento.py` | 4 | T4, T5, T8 | `backend/scripts/perfil_atendimento.py`, `backend/tests/unit/scripts/test_perfil_atendimento_cli.py` | #186 |
 | T10 | Painel: feature do perfil e página em Configurações | 4 | T7 | `frontend/src/features/perfil-atendimento/`, `frontend/src/app/configuracoes/atendimento/`, `frontend/src/features/configuracoes/configuracoes.tsx` (cartão com link) | #187 |
@@ -195,3 +195,4 @@ class FilaLeituraPerfil(Protocol):
 |---|---|
 | 2026-12-03 | Rascunho inicial |
 | 2026-12-03 | Aprovada pelo dono |
+| 2026-12-03 | Desvios da onda 1: testes de domínio em `tests/unit/domain/` e de aplicação em `tests/unit/application/perfil_atendimento/` (caminhos reais do repo). `VersaoPerfil.conversas` é `ConversasAnonimizadas = tuple[tuple[tuple[str, str], ...], ...]` (autor, texto) e `ExtratorVoz.extrair` recebe `Sequence[ConversaExtracao]` (pares autor/texto), para o domínio do perfil não depender de `exportacao_whatsapp`; a T4 converte `MensagemExportada` em pares na fronteira. `ErroCampo` é o de `domain/onboarding.py`. As expressões efetivas (questionário primeiro, sem repetir, até 5) saem de `expressoes_efetivas(perfil)`, que o `bloco_voz` usa. |
