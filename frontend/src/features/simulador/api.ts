@@ -17,8 +17,6 @@ export type OpcoesStream = {
 }
 
 export type ServicoChat = {
-  /** Nome público da loja (cabeçalho do chat público). A rota pública deixou de existir: sempre `null`. */
-  obterNomeLoja(lojaId: string): Promise<string | null>
   criarSessao(lojaId: string): Promise<string>
   enviarTexto(lojaId: string, sessao: string, idCliente: string, texto: string): Promise<void>
   /** Sobe o arquivo e envia a mensagem; devolve a `midia_url` guardada pela API. */
@@ -71,12 +69,8 @@ export function assinarSessao(
 }
 
 /** Chat web do Simulador: tudo pelo cliente autenticado, sob `/lojas/{loja_id}/simulador`. */
-export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = api): ServicoChat {
+export function criarServicoSimulador(cliente: ReturnType<typeof criarCliente> = api): ServicoChat {
   return {
-    async obterNomeLoja() {
-      return null
-    },
-
     async criarSessao(lojaId) {
       const { data, error } = await cliente.POST("/lojas/{loja_id}/simulador/sessoes", {
         params: { path: { loja_id: lojaId } },
@@ -119,9 +113,4 @@ export function criarServicoWebchat(cliente: ReturnType<typeof criarCliente> = a
   }
 }
 
-export const servicoWebchat: ServicoChat = criarServicoWebchat()
-
-/** Serviço do Simulador do painel (o mesmo serviço autenticado; a limpeza do nome vem na #162). */
-export const criarServicoSimulador = criarServicoWebchat
-
-export const servicoSimulador: ServicoChat = servicoWebchat
+export const servicoSimulador: ServicoChat = criarServicoSimulador()

@@ -96,17 +96,10 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Desempenho" })).toHaveAttribute("href", "/desempenho")
   })
 
-  it("nas rotas públicas /chat renderiza só o conteúdo, sem navegação do painel", () => {
+  it("o chat não é mais rota pública: /chat/<loja> leva a navegação do painel", () => {
     rota.atual = "/chat/00000000-0000-4000-8000-00000000de30"
-    render(
-      <AppShell>
-        <p>chat público</p>
-      </AppShell>,
-    )
-
-    expect(screen.getByText("chat público")).toBeInTheDocument()
-    expect(screen.queryByRole("navigation")).toBeNull()
-    expect(screen.queryByText("Atendimento Mobile")).toBeNull()
+    render(<AppShell>x</AppShell>)
+    expect(screen.getByRole("navigation", { name: /principal/i })).toBeInTheDocument()
   })
 
   it("não confunde rotas do painel parecidas com /chat", () => {

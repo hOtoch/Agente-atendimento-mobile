@@ -1,12 +1,8 @@
 const PADRAO = "/kanban"
 
-/** Rotas que não exigem sessão: a tela de login e o chat web público do cliente da loja. */
+/** Rotas que não exigem sessão: só a tela de login. */
 export function ehRotaPublica(pathname: string): boolean {
-  return (
-    pathname === "/login" ||
-    pathname === "/chat" ||
-    pathname.startsWith("/chat/")
-  )
+  return pathname === "/login"
 }
 
 /**

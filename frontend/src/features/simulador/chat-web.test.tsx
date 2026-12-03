@@ -38,13 +38,12 @@ vi.mock("./gravador-audio", async () => {
   }
 })
 
-function servicoFalso(nomeLoja: string | null = "Power") {
+function servicoFalso() {
   let entrega: ((m: MensagemWebchat) => void) | null = null
   const cancelar = vi.fn()
   let n = 0
   const servico = {
     criarSessao: vi.fn(async () => `sessao-${++n}`),
-    obterNomeLoja: vi.fn(async (): Promise<string | null> => nomeLoja),
     enviarTexto: vi.fn(async () => {}),
     enviarMidia: vi.fn(async () => "http://api/midias/enviada.png"),
     assinar: vi.fn((_l: string, _s: string, onMensagem: (m: MensagemWebchat) => void) => {
@@ -78,26 +77,10 @@ async function montar(f = servicoFalso()) {
   return f
 }
 
-describe("ChatWeb: marca e título", () => {
-  it("usa o nome da loja como título e mostra o selo EquAItor no rodapé", async () => {
-    const f = await montar()
-    expect(await screen.findByRole("heading", { level: 1, name: "Power" })).toBeInTheDocument()
-    expect(f.servico.obterNomeLoja).toHaveBeenCalledWith(LOJA)
-    const selo = screen.getByText("feito com").parentElement as HTMLElement
-    expect(within(selo).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
-  })
-
-  it("sem nome (falha na rota) o título fica 'Atendimento da loja'", async () => {
-    await montar(servicoFalso(null))
-    expect(await screen.findByRole("heading", { level: 1, name: "Atendimento da loja" })).toBeInTheDocument()
-  })
-
-  it("com `titulo` fixo (simulador do painel): usa o título, não busca o nome e não mostra o selo", async () => {
-    const f = servicoFalso()
-    render(<ChatWeb lojaId={LOJA} servico={f.servico} titulo="Cliente (simulador)" />)
-    await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
+describe("ChatWeb: título", () => {
+  it("é só o simulador: título fixo, sem selo EquAItor e sem buscar nome da loja", async () => {
+    await montar()
     expect(screen.getByRole("heading", { level: 1, name: "Cliente (simulador)" })).toBeInTheDocument()
-    expect(f.servico.obterNomeLoja).not.toHaveBeenCalled()
     expect(screen.queryByText("feito com")).not.toBeInTheDocument()
   })
 })
@@ -233,25 +216,14 @@ describe("ChatWeb", () => {
       expect(f.servico.assinar).toHaveBeenLastCalledWith(LOJA, "sessao-2", expect.any(Function), expect.anything()),
     )
     expect(screen.queryByText("resposta antiga")).toBeNull()
-    expect(window.sessionStorage.getItem(`simulador:sessao:${LOJA}`)).toBe("sessao-2")
+    expect(window.sessionStorage.getItem(`simulador:sessao:painel:${LOJA}`)).toBe("sessao-2")
   })
 
   it("reaproveita a sessão guardada no sessionStorage após recarregar", async () => {
-    window.sessionStorage.setItem(`simulador:sessao:${LOJA}`, "sessao-guardada")
+    window.sessionStorage.setItem(`simulador:sessao:painel:${LOJA}`, "sessao-guardada")
     const f = await montar()
     expect(f.servico.criarSessao).not.toHaveBeenCalled()
     expect(f.servico.assinar).toHaveBeenCalledWith(LOJA, "sessao-guardada", expect.any(Function), expect.anything())
-  })
-
-  it("no simulador do painel, não reaproveita a sessão guardada pelo chat público da mesma loja", async () => {
-    window.sessionStorage.setItem(`simulador:sessao:${LOJA}`, "sessao-publica")
-    const f = servicoFalso()
-    render(<ChatWeb lojaId={LOJA} servico={f.servico} titulo="Cliente (simulador)" />)
-    await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
-
-    expect(f.servico.criarSessao).toHaveBeenCalledWith(LOJA)
-    expect(f.servico.assinar).toHaveBeenCalledWith(LOJA, "sessao-1", expect.any(Function), expect.anything())
-    expect(window.sessionStorage.getItem(`simulador:sessao:${LOJA}`)).toBe("sessao-publica")
   })
 
   it("funciona mesmo se o sessionStorage lançar erro", async () => {
@@ -280,6 +252,46 @@ describe("ChatWeb", () => {
     render(<ChatWeb lojaId={LOJA} servico={f.servico} />)
     expect(await screen.findByText(/não foi possível iniciar a conversa/i)).toBeInTheDocument()
     expect(screen.getByText("Loja não encontrada.")).toBeInTheDocument()
+  })
+
+  describe("callbacks para a barra de depuração", () => {
+    async function montarCom(f = servicoFalso()) {
+      const onSessao = vi.fn()
+      const onResposta = vi.fn()
+      render(<ChatWeb lojaId={LOJA} servico={f.servico} onSessao={onSessao} onResposta={onResposta} />)
+      await waitFor(() => expect(f.servico.assinar).toHaveBeenCalled())
+      return { f, onSessao, onResposta }
+    }
+
+    it("onSessao recebe a sessão nova ao abrir", async () => {
+      const { onSessao } = await montarCom()
+      expect(onSessao).toHaveBeenCalledWith("sessao-1")
+    })
+
+    it("onSessao recebe a sessão retomada do sessionStorage", async () => {
+      window.sessionStorage.setItem(`simulador:sessao:painel:${LOJA}`, "sessao-guardada")
+      const { onSessao } = await montarCom()
+      expect(onSessao).toHaveBeenCalledWith("sessao-guardada")
+    })
+
+    it("onResposta é chamado a cada mensagem recebida pelo SSE", async () => {
+      const { f, onResposta } = await montarCom()
+      expect(onResposta).not.toHaveBeenCalled()
+      await f.emitir({ texto: "um" })
+      await f.emitir({ texto: "dois" })
+      expect(onResposta).toHaveBeenCalledTimes(2)
+    })
+
+    it("Nova conversa chama onSessao(null) e depois com a próxima sessão", async () => {
+      const user = userEvent.setup()
+      const { onSessao } = await montarCom()
+      onSessao.mockClear()
+
+      await user.click(screen.getByRole("button", { name: /nova conversa/i }))
+
+      await waitFor(() => expect(onSessao).toHaveBeenCalledWith("sessao-2"))
+      expect(onSessao.mock.calls.map((c) => c[0])).toEqual([null, "sessao-2"])
+    })
   })
 
   describe("layout responsivo (celular, 375px)", () => {

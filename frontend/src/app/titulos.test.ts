@@ -25,9 +25,10 @@ describe("títulos por rota (o template '%s · EquAItor' vem do layout raiz)", (
     expect(Layout({ children: "x" })).toBe("x")
   })
 
-  it("o chat público usa 'Chat com a loja'", async () => {
-    const { metadata } = await import("./chat/[loja]/page")
-    expect(metadata.title).toBe("Chat com a loja")
+  it("a página pública /chat/[loja] não existe mais", async () => {
+    const { existsSync } = await import("node:fs")
+    const { join } = await import("node:path")
+    expect(existsSync(join(__dirname, "chat"))).toBe(false)
   })
 
   it("a vitrine usa 'Design system' (sem o nome antigo do produto)", async () => {

@@ -7,13 +7,12 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
-import { SeloEquaitor } from "@/components/ui/marca"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
-import { servicoWebchat, type MensagemWebchat, type ServicoChat, type TipoMidia } from "./api"
+import { servicoSimulador, type MensagemWebchat, type ServicoChat, type TipoMidia } from "./api"
 import { useGravadorAudio } from "./gravador-audio"
 import {
   esquecerSessao,
@@ -36,27 +35,20 @@ type Props = {
   lojaId: string
   /** Troca o acesso à API/SSE (testes). */
   servico?: ServicoChat
-  /**
-   * Título fixo (simulador do painel): não busca o nome da loja e não mostra o selo.
-   * Sem ele, é o chat público: o título é o nome da loja e o rodapé leva o selo EquAItor.
-   */
-  titulo?: string
+  /** Sessão aberta, retomada ou trocada; `null` ao pedir "Nova conversa", antes de abrir a próxima. */
+  onSessao?: (sessao: string | null) => void
+  /** Chega uma resposta (IA ou vendedor) pelo SSE: a barra de depuração busca o rastro de novo. */
+  onResposta?: () => void
   className?: string
 }
 
-const TITULO_PADRAO = "Atendimento da loja"
+const TITULO = "Cliente (simulador)"
 
-/** Chat do cliente: simula o WhatsApp no navegador. Respostas da IA/vendedor chegam por SSE. */
-export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }: Props) {
+/** Chat do Simulador do painel: o dono conversa como cliente. Respostas da IA/vendedor chegam por SSE. */
+export function ChatWeb({ lojaId, servico = servicoSimulador, onSessao, onResposta, className }: Props) {
   const toast = useToast()
   const gravador = useGravadorAudio()
-  const publico = titulo === undefined
-  // O simulador do painel guarda a sessão à parte: reaproveitar a do chat público (não registrada) deixaria a IA calada.
-  const chaveArmazem = publico ? lojaId : `painel:${lojaId}`
-  // Guarda a loja junto do nome: se `lojaId` mudar, vale "carregando" (undefined) até chegar o novo.
-  // `nome` null = a rota falhou (usa o título padrão).
-  const [nomeBuscado, setNomeBuscado] = useState<{ lojaId: string; nome: string | null } | null>(null)
-  const nomeLoja = nomeBuscado?.lojaId === lojaId ? nomeBuscado.nome : undefined
+  const chaveArmazem = `painel:${lojaId}`
   const [sessao, setSessao] = useState<string | null>(null)
   const [falhaInicio, setFalhaInicio] = useState<string | null>(null)
   const [geracao, setGeracao] = useState(0)
@@ -66,6 +58,13 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
   const [enviandoMidia, setEnviandoMidia] = useState(false)
   const itensRef = useRef<Item[]>([])
   const sessaoRef = useRef<string | null>(null)
+  // Callbacks por ref: trocar de função a cada render do pai não pode reabrir a sessão nem o stream.
+  const onSessaoRef = useRef(onSessao)
+  const onRespostaRef = useRef(onResposta)
+  useEffect(() => {
+    onSessaoRef.current = onSessao
+    onRespostaRef.current = onResposta
+  })
   const lista = useRef<HTMLDivElement>(null)
   const seletorImagem = useRef<HTMLInputElement>(null)
 
@@ -78,21 +77,6 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
     },
     [chaveArmazem],
   )
-
-  // Nome da loja para o cabeçalho (só no chat público).
-  useEffect(() => {
-    if (!publico) return
-    let ativo = true
-    servico
-      .obterNomeLoja(lojaId)
-      .catch(() => null)
-      .then((nome) => {
-        if (ativo) setNomeBuscado({ lojaId, nome })
-      })
-    return () => {
-      ativo = false
-    }
-  }, [lojaId, servico, publico])
 
   // Abre (ou retoma) a sessão da loja.
   useEffect(() => {
@@ -110,6 +94,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
         itensRef.current = guardada ? lerMensagens(chaveArmazem, id) : []
         setItens(itensRef.current)
         setSessao(id)
+        onSessaoRef.current?.(id)
       } catch (e) {
         if (ativo) setFalhaInicio(e instanceof Error ? e.message : "Erro inesperado.")
       }
@@ -126,7 +111,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
     return servico.assinar(
       lojaId,
       sessao,
-      (m: MensagemWebchat) =>
+      (m: MensagemWebchat) => {
         definirItens((atual) => [
           ...atual,
           {
@@ -137,7 +122,9 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
             midiaUrl: m.midia_url,
             horario: m.enviada_em,
           },
-        ]),
+        ])
+        onRespostaRef.current?.()
+      },
       {},
     )
   }, [lojaId, sessao, servico, definirItens])
@@ -240,6 +227,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
     setImagem(null)
     setTexto("")
     setSessao(null)
+    onSessaoRef.current?.(null)
     setFalhaInicio(null)
     setItens([])
     setGeracao((g) => g + 1)
@@ -261,14 +249,7 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
           <AvatarFallback>IA</AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          {publico && nomeLoja === undefined ? (
-            <h1 className="text-base font-semibold">
-              <Skeleton className="h-5 w-32" />
-              <span className="sr-only">{TITULO_PADRAO}</span>
-            </h1>
-          ) : (
-            <h1 className="truncate text-base font-semibold">{titulo ?? nomeLoja ?? TITULO_PADRAO}</h1>
-          )}
+          <h1 className="truncate text-base font-semibold">{TITULO}</h1>
           <p className="text-xs text-muted-foreground">Responde em instantes</p>
         </div>
         <Button variant="outline" size="sm" onClick={novaConversa}>
@@ -395,12 +376,6 @@ export function ChatWeb({ lojaId, servico = servicoWebchat, titulo, className }:
           </>
         )}
       </form>
-
-      {publico ? (
-        <footer className="flex justify-center border-t border-border px-4 py-2">
-          <SeloEquaitor />
-        </footer>
-      ) : null}
     </section>
   )
 }
