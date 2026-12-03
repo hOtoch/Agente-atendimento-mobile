@@ -36,9 +36,6 @@ class MemoriaLojas:
     async def existe(self, loja_id: UUID) -> bool:
         return loja_id in self.nomes
 
-    async def obter_nome(self, loja_id: UUID) -> str | None:
-        return self.nomes.get(loja_id)
-
 
 class MemoriaConfigLoja:
     def __init__(self) -> None:

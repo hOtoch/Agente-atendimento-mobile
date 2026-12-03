@@ -95,7 +95,7 @@ export function Logotipo({
   )
 }
 
-/** Selo "feito com EquAItor" (chat público). */
+/** Selo "feito com EquAItor" (hoje só aparece na vitrine do design system). */
 export function SeloEquaitor({ className }: { className?: string }) {
   return (
     <span
