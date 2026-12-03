@@ -70,6 +70,9 @@ class Loja(Base):
         String(30), nullable=False, server_default=text("'aguardando_onboarding'")
     )
     onboarding_enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    perfil_atendimento_ativo: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
 
 
 class Vendedor(Base):
@@ -540,3 +543,43 @@ class OnboardingLojaRow(Base):
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
     atualizado_em: Mapped[datetime] = _agora()
+
+
+SITUACOES_PERFIL = (
+    "em_leitura",
+    "falha_leitura",
+    "em_revisao",
+    "aprovado",
+    "recusado",
+    "substituido",
+)
+
+
+class PerfilAtendimentoRow(Base):
+    """Versao do perfil de atendimento da loja (o arquivo bruto nunca vem para ca)."""
+
+    __tablename__ = "perfis_atendimento"
+    __table_args__ = (
+        UniqueConstraint("loja_id", "numero"),
+        CheckConstraint(
+            "situacao IN (" + ", ".join(f"'{s}'" for s in SITUACOES_PERFIL) + ")",
+            name="situacao_valida",
+        ),
+        Index("ix_perfis_atendimento_loja_id_numero", "loja_id", text("numero DESC")),
+        Index("ix_perfis_atendimento_situacao", "situacao"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    numero: Mapped[int] = mapped_column(Integer, nullable=False)
+    situacao: Mapped[str] = mapped_column(String(30), nullable=False)
+    respostas: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    voz: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    divergencias: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    conversas: Mapped[list[Any] | None] = mapped_column(JSONB)
+    motivo_recusa: Mapped[str | None] = mapped_column(Text)
+    teste: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    criado_em: Mapped[datetime] = _agora()
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
