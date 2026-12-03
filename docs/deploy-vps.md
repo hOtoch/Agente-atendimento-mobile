@@ -64,8 +64,8 @@ copie os do dev. Troque `dominio.com` pelo seu domínio.
 
 ## Atualizar a versão no ar (dia a dia)
 
-Depois do preparo (seções 2 e 3) e do primeiro deploy, toda atualização é um comando, no PowerShell,
-na raiz do repo:
+Depois do preparo (seções 2 e 3) e do primeiro deploy, toda atualização é um comando, no PowerShell do
+Windows, na raiz do **clone de deploy** (`D:\Otoch IA Solutions\PS Power`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1
@@ -106,6 +106,12 @@ A chave da LLM vem do `.env` da raiz do repositório (na sua máquina, não o da
 | `-RegressaoBloqueia` | **desligado** | Ligado, reprovação, falta de chave ou estouro do teto **abortam** o deploy. Desligado, só aparece `AVISO` no console e no `deploy.log`, e o deploy segue. |
 | `-ModoSeco` | desligado | Só mostra o plano da regressão e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
 
+> **De onde rodar.** O desenvolvimento acontece no WSL (`~/projetos/ps-power`), mas o `deploy.ps1` é PowerShell e usa o
+> `ssh`/`scp`, o `tar.exe` e o Node do Windows. Por isso ele roda do clone em `D:\Otoch IA Solutions\PS Power`, que serve só
+> para isso: ninguém edita código ali e o script faz o `git fetch` sozinho e publica `origin/main` (ou `-Ref`). Então o fluxo é:
+> o PR entra na `main` pelo WSL, e o deploy sai do clone do Windows, sem `git pull` manual. Nunca rode `git worktree prune`
+> nesse clone a partir do WSL (apagaria o registro da worktree `.worktrees/deploy`).
+
 Exemplo de ensaio sem custo: `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -ModoSeco -TetoUS 0.30`.
 
 Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
@@ -124,7 +130,7 @@ As seções abaixo descrevem o que o script faz, passo a passo (útil para enten
 O repositório é privado: em vez de clonar na VPS (o que exigiria credencial do GitHub lá), envie um
 pacote do `main`.
 
-1. **Build do painel na sua máquina** (1 vCPU não aguenta o `next build` com folga), com a API em `/api`.
+1. **Build do painel na sua máquina, a partir do clone de deploy** (1 vCPU não aguenta o `next build` com folga), com a API em `/api`.
    No Windows, **rode pelo PowerShell**: o Git Bash converte `/api` num caminho do Windows
    (`C:/Program Files/Git/api`) e esse valor vai parar no bundle.
    ```powershell

@@ -602,7 +602,7 @@ O modelo de LLM efetivamente usado vem de `LLM_MODEL`/`LLM_FALLBACK_MODEL` (ver 
 
 ## Testes (onde estão e o que cobrem)
 
-Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend && uv run pytest -m "not integration"`). Há propriedades com **Hypothesis** em vários.
+Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend && uv run pytest -m "not integration" -n auto`). Há propriedades com **Hypothesis** em vários.
 
 | Arquivo | Cobre |
 |---|---|

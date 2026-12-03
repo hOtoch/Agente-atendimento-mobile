@@ -259,7 +259,7 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
 
 ### Infra
 - [ ] Docker ligado. Em Linux: `bash infra/dev.sh up` (sobe Postgres dev 5432, Postgres de teste 5433,
-      Redis, Evolution e ERP simulado). No WSL: `wsl -u root service docker start` antes.
+      Redis, Evolution e ERP simulado). No WSL: `service docker start` antes (do Windows: `wsl -u root service docker start`).
 - [ ] `bash infra/smoke.sh` sem nenhum `[FAIL]` (a Evolution leva ~60 s no primeiro boot).
 - [ ] `.env` na raiz (a partir de `.env.example`), nunca commitado.
 - [ ] Login do painel funcionando: `SEED_SENHA_DEMO` no `.env`, seed rodado e entrada em `http://localhost:3000/login` com `demo@atendimento.local`. Para a gravação, entre antes de começar (a tela de login não faz parte do roteiro).

@@ -181,7 +181,7 @@ Como rodar e testar:
 
 | O quê | Comando |
 |---|---|
-| Subir pelo compose | `bash infra/dev.sh up` (WSL no Windows; ver [infra.md](infra.md)) |
+| Subir pelo compose | `bash infra/dev.sh up` (no Windows, dentro do WSL; ver [infra.md](infra.md)) |
 | Subir local | `cd services/erp-mock && uv sync && uv run uvicorn app.main:app --port 8090` |
 | Testes e qualidade | `cd services/erp-mock && uv run pytest && uv run ruff check . && uv run mypy app tests` |
 | Chamada manual | `curl -H "Authorization: Bearer token-dev" "http://localhost:8090/produtos?tamanho=1"` |

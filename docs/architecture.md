@@ -60,14 +60,14 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | WhatsApp | Evolution API (Docker) | imagem `evoapicloud/evolution-api:v2.3.7` (`EVOLUTION_IMAGE`) | Grátis, conexão por QR, `fromMe` para pausar a IA. Risco: API não oficial (ver [whatsapp-oficial.md](whatsapp-oficial.md)). |
 | ERP | Mercado Phone via MCP (JSON-RPC sobre HTTP) | cliente próprio (`httpx`) | ERP real do lojista; o backend fala direto, com allowlist de ferramentas. |
 | Senhas / planilhas | argon2-cffi, openpyxl, python-multipart | `>=25.1.0` / `>=3.1.5` / `>=0.0.34` | Hash argon2id; importar/gerar `.xlsx`; upload de arquivos. |
-| Qualidade (backend) | pytest, pytest-asyncio, hypothesis, respx, ruff, mypy (strict), import-linter | pytest 9.2.0, ruff 0.17.6, mypy 2.4.1, import-linter 2.17 | TDD, tipos estritos e verificação automática das camadas. |
+| Qualidade (backend) | pytest, pytest-asyncio, pytest-xdist (bateria rápida em paralelo), hypothesis, respx, ruff, mypy (strict), import-linter | pytest 9.2.0, ruff 0.17.6, mypy 2.4.1, import-linter 2.17 | TDD, tipos estritos e verificação automática das camadas. |
 | Painel (frontend) | Next.js (App Router) + React + TypeScript | Next `16.4.6`, React `19.3.0`, TypeScript `^5` | Produtividade e SSR/rotas; Node 24 no CI. |
 | Estilo / design system | Tailwind CSS 4 + shadcn/ui (base-nova) + `@base-ui/react` + `class-variance-authority` + `lucide-react` | Tailwind `4.3.3` | Tokens em CSS variables; componentes em `frontend/src/components/ui`. Fonte da verdade visual e guia da marca EquAItor (nome do painel, logo, paleta, tipografia Inter/Sora/Geist Mono, tema claro/escuro): [DESIGN.md](../DESIGN.md). |
 | Dados no painel | `openapi-fetch` + `openapi-typescript` | `^0.17.0` / `^7.13.0` | Cliente tipado gerado do OpenAPI do backend (contrato único). |
 | Gráficos / arrastar | recharts, @dnd-kit/core, sonner | `^3.8.0` / `^6.3.1` / `^2.0.8` | Painel de desempenho, kanban com arrastar-e-soltar, avisos (toast). |
 | Testes (frontend) | Vitest + Testing Library + jsdom | vitest `^5.1.1` | Testes por comportamento. |
 | ERP simulado | FastAPI separado (`services/erp-mock`) | fastapi `>=0.165.0`, uvicorn `>=0.30` | ERP de brinquedo (auth, paginação, nomes sujos, latência e falhas) para testar sem o ERP real. |
-| Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (Docker roda dentro do WSL no Windows). |
+| Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (no Windows, o desenvolvimento inteiro roda dentro do WSL, no disco do próprio WSL). |
 | Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution) | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
 | Carga | k6 | (imagem `grafana/k6`) | Teste de carga sem custo (LLM simulado). |
 | CI | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | Jobs: backend, frontend, erp-mock, infra. |
@@ -634,7 +634,7 @@ Variáveis lidas **fora** da classe `Settings`:
 | `EXIGIR_INTEGRACAO` (=`1`) | `backend/tests/integration/conftest.py`; definida no CI | Em vez de pular, falha o teste de integração se o banco/Redis de teste estiver fora |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_TEST_USER`, `POSTGRES_TEST_PASSWORD` | `infra/docker-compose.yml` | Credenciais dos containers Postgres (têm padrão) |
 | `EVOLUTION_IMAGE`, `EVOLUTION_DB_PASSWORD` | `infra/docker-compose.yml` | Imagem e senha do banco interno da Evolution |
-| `API_HOST_IP` | `infra/dev.sh` → compose (`extra_hosts`) | No WSL, IP do Windows para a Evolution alcançar a API |
+| `API_HOST_IP` | compose (`extra_hosts`; `infra/dev.sh` não define mais) | Padrão `host-gateway` (API no mesmo host do Docker, caso do WSL). Só defina se a API rodar fora desse host, ex.: no Windows |
 | `ERP_MOCK_URL`, `ERP_MOCK_TOKEN`, `ERP_MOCK_LATENCIA_MS`, `ERP_MOCK_ERRO_PCT`, `ERP_MOCK_SEED` | `.env.example`, compose e `services/erp-mock/app/config.py` | ERP simulado (`ERP_MOCK_URL` e `ERP_MOCK_TOKEN` são lidos pelos testes/contrato, não pelo `Settings`) |
 | `WORKERS`, `RATE_POR_MIN`, `DURACAO_S` | `infra/k6/rodar_carga.sh` | Parâmetros do teste de carga |
 
@@ -665,12 +665,12 @@ Variáveis lidas **fora** da classe `Settings`:
 
 | Peça | Como sobe | Porta |
 |---|---|---|
-| Postgres dev, Postgres de teste (tmpfs), Redis, Evolution (+ banco e Redis próprios), ERP simulado | `bash infra/dev.sh up` (`down`, `logs`, `ps`, `reset`); no Windows, dentro do WSL: `wsl -e sh -c "cd '/mnt/d/Otoch IA Solutions/PS Power' && bash infra/dev.sh up"` | 5432, 5433, 6379, 8080, 8090 |
+| Postgres dev, Postgres de teste (tmpfs), Redis, Evolution (+ banco e Redis próprios), ERP simulado | `bash infra/dev.sh up` (`down`, `logs`, `ps`, `reset`), no WSL, da raiz do repo (`~/projetos/ps-power`) | 5432, 5433, 6379, 8080, 8090 |
 | API | `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3` | 8000 |
 | Worker | `cd backend && uv run arq app.infra.worker.WorkerSettings` | (sem porta) |
 | Painel | `cd frontend && npm run dev` | 3000 |
 
-`0.0.0.0` é necessário para a Evolution (em Docker) alcançar o webhook; no WSL o `dev.sh` descobre o IP do Windows (`API_HOST_IP`). O Compose tem blocos comentados de `backend`/`worker`/`frontend` (placeholders): **a API, o worker e o painel não rodam em container**, nem em dev nem em produção.
+`0.0.0.0` é necessário para a Evolution (em Docker) alcançar o webhook; a API roda no mesmo host do Docker (WSL ou Linux), então a Evolution usa o `host-gateway` padrão do compose e o `dev.sh` não descobre mais o IP do Windows (`API_HOST_IP` só serve para uma API fora desse host). O repositório de desenvolvimento fica no ext4 do WSL (`~/projetos/ps-power`); o clone em `D:\Otoch IA Solutions\PS Power` é só o clone de deploy, de onde o `deploy.ps1` roda no PowerShell. O Compose tem blocos comentados de `backend`/`worker`/`frontend` (placeholders): **a API, o worker e o painel não rodam em container**, nem em dev nem em produção.
 
 ### Produção (VPS)
 
