@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import {
@@ -9,12 +10,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import type { Cliente } from "@/features/onboarding/grades";
 import { api } from "@/lib/api";
 import type { components } from "@/lib/api/schema";
+import { cn } from "@/lib/utils";
 
 import { ErpConfig } from "./erp-config";
 import { FollowupConfig } from "./followup-config";
@@ -118,6 +121,33 @@ function ComandosClienteConfig({
   );
 }
 
+/** Cartão que leva à página do perfil de atendimento ("Como sua IA atende"). */
+function AtendimentoConfig() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Como sua IA atende</h2>
+        </CardTitle>
+        <CardDescription>
+          Dê a voz da sua loja à IA: tom, emojis, diferenciais e, se quiser, o
+          jeito da sua equipe a partir de conversas reais. O método de vendas da
+          Power continua valendo.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Link
+          href="/configuracoes/atendimento"
+          aria-label="Abrir Como sua IA atende"
+          className={cn(buttonVariants({ variant: "outline" }))}
+        >
+          Abrir
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** Tela Configurações: preferências da loja que não fazem parte do onboarding. */
 export function Configuracoes({
   lojaId,
@@ -128,6 +158,7 @@ export function Configuracoes({
 }) {
   return (
     <div className="flex flex-col gap-6">
+      <AtendimentoConfig />
       <FollowupConfig cliente={cliente} lojaId={lojaId} />
       <ComandosClienteConfig cliente={cliente} lojaId={lojaId} />
       <ErpConfig cliente={cliente} lojaId={lojaId} />
