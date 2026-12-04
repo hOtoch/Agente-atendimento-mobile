@@ -416,6 +416,10 @@ class ConfigFollowupRow(Base):
             "recontato_antecedencia_dias >= 0 AND recontato_antecedencia_dias <= 30",
             name="recontato_antecedencia_ok",
         ),
+        CheckConstraint(
+            "retorno_ia_minutos IS NULL OR (retorno_ia_minutos BETWEEN 2 AND 60)",
+            name="retorno_ia_ok",
+        ),
     )
 
     loja_id: Mapped[uuid.UUID] = mapped_column(
@@ -435,6 +439,8 @@ class ConfigFollowupRow(Base):
     recontato_antecedencia_dias: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("2")
     )
+    retorno_ia_minutos: Mapped[int | None] = mapped_column(Integer, server_default=text("5"))
+    """Minutos de silencio do vendedor ate a IA voltar (2 a 60); nulo = a IA nunca volta."""
 
 
 class ConexaoErpRow(Base):

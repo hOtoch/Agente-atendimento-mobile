@@ -36,6 +36,7 @@ const CORPO = {
   max_dias_parado: 7,
   textos_etapas: null,
   recontato_antecedencia_dias: 2,
+  retorno_ia_minutos: 5,
 }
 
 type Resposta = { status?: number; corpo: unknown }
@@ -193,6 +194,80 @@ describe("FollowupConfig", () => {
     await user.type(await screen.findByLabelText("Encerramento (última tentativa)"), "x")
     await user.click(screen.getByRole("button", { name: "Salvar" }))
     expect(await screen.findByText("no máximo 500 caracteres")).toBeInTheDocument()
+  })
+})
+
+const PRAZO = "Se o vendedor não responder, a IA volta a atender depois de (minutos)"
+
+describe("Prazo para a IA voltar a atender", () => {
+  it("mostra o prazo da loja e a caixa desmarcada", async () => {
+    const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: 10 } })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByLabelText(PRAZO)).toHaveValue(10)
+    expect(screen.getByLabelText("A IA nunca volta sozinha")).not.toBeChecked()
+  })
+
+  it("salva o prazo alterado no PUT", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    const prazo = await screen.findByLabelText(PRAZO)
+    await user.clear(prazo)
+    await user.type(prazo, "15")
+    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({ ...CORPO, retorno_ia_minutos: 15 })
+  })
+
+  it("marcar 'A IA nunca volta sozinha' desabilita o campo e salva null", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    const prazo = await screen.findByLabelText(PRAZO)
+    await user.click(screen.getByLabelText("A IA nunca volta sozinha"))
+    expect(prazo).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect((puts[0] as { retorno_ia_minutos: unknown }).retorno_ia_minutos).toBeNull()
+  })
+
+  it("ao recarregar com null, a caixa vem marcada e o campo desabilitado", async () => {
+    const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: null } })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByLabelText("A IA nunca volta sozinha")).toBeChecked()
+    expect(screen.getByLabelText(PRAZO)).toBeDisabled()
+  })
+
+  it("desmarcar a caixa reabilita o campo", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: null } })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await user.click(await screen.findByLabelText("A IA nunca volta sozinha"))
+    expect(screen.getByLabelText(PRAZO)).toBeEnabled()
+  })
+
+  it("com 70 digitado, mostra o erro no campo e não envia", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    const prazo = await screen.findByLabelText(PRAZO)
+    await user.clear(prazo)
+    await user.type(prazo, "70")
+    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    expect(await screen.findByText(/entre 2 e 60/)).toBeInTheDocument()
+    expect(puts).toHaveLength(0)
+  })
+
+  it("mostra o erro por campo devolvido pela API", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: CORPO }, () => ({
+      status: 422,
+      corpo: { erros: [{ caminho: "retorno_ia_minutos", mensagem: "deve estar entre 2 e 60" }] },
+    }))
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText(PRAZO)
+    await user.click(screen.getByRole("button", { name: "Salvar" }))
+    expect(await screen.findByText("deve estar entre 2 e 60")).toBeInTheDocument()
   })
 })
 

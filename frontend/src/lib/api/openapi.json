@@ -1839,6 +1839,18 @@
             "title": "Recontato Antecedencia Dias",
             "type": "integer"
           },
+          "retorno_ia_minutos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 5,
+            "title": "Retorno Ia Minutos"
+          },
           "textos_etapas": {
             "anyOf": [
               {
@@ -1902,6 +1914,18 @@
             "default": 2,
             "title": "Recontato Antecedencia Dias",
             "type": "integer"
+          },
+          "retorno_ia_minutos": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 5,
+            "title": "Retorno Ia Minutos"
           },
           "textos_etapas": {
             "anyOf": [

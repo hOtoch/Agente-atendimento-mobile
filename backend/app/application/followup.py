@@ -177,6 +177,7 @@ class EntradaFollowup:
     max_dias_parado: int
     textos_etapas: Mapping[str, str] | None = None
     recontato_antecedencia_dias: int = 2
+    retorno_ia_minutos: int | None = 5
 
 
 class ConfigurarFollowup:
@@ -222,6 +223,7 @@ def _montar_config(entrada: EntradaFollowup) -> ConfigFollowup:
             max_dias_parado=entrada.max_dias_parado,
             textos_etapas=entrada.textos_etapas,
             recontato_antecedencia_dias=entrada.recontato_antecedencia_dias,
+            retorno_ia_minutos=entrada.retorno_ia_minutos,
         )
     except ConfigFollowupInvalida as exc:
         raise ErrosDeValidacao([ErroCampo(exc.campo, exc.mensagem)]) from exc

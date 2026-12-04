@@ -183,3 +183,23 @@ def test_config_padrao_vem_desligada() -> None:
     padrao = ConfigFollowup.padrao()
     assert padrao.ligado is False
     assert Etapa.INTERESSE_QUALIFICADO in padrao.horas_por_etapa
+
+
+# --- prazo para a IA voltar a atender (retorno_ia_minutos) ------------------------------------
+
+
+def test_retorno_ia_tem_padrao_de_5_minutos() -> None:
+    assert ConfigFollowup().retorno_ia_minutos == 5
+    assert ConfigFollowup.padrao().retorno_ia_minutos == 5
+
+
+@pytest.mark.parametrize("minutos", [2, 5, 60, None])
+def test_retorno_ia_valido_e_none_significa_nunca(minutos: int | None) -> None:
+    assert ConfigFollowup(retorno_ia_minutos=minutos).retorno_ia_minutos == minutos
+
+
+@pytest.mark.parametrize("minutos", [-1, 0, 1, 61, 1000])
+def test_retorno_ia_fora_de_2_a_60_e_recusado_no_campo(minutos: int) -> None:
+    with pytest.raises(ConfigFollowupInvalida) as exc:
+        ConfigFollowup(retorno_ia_minutos=minutos)
+    assert exc.value.campo == "retorno_ia_minutos"
