@@ -42,23 +42,6 @@ def sem_repeticao(texto: str) -> str:
     return limpo if unica is None else unica
 
 
-def uma_pergunta(texto: str) -> str:
-    """Uma pergunta por mensagem: depois da primeira linha com pergunta, linhas com `?` saem.
-
-    O modelo as vezes reescreve a mesma pergunta numa segunda linha (ou emenda outra pergunta).
-    O que vem antes da primeira pergunta e as linhas sem pergunta depois dela ficam.
-    """
-    linhas = texto.split("\n")
-    primeira = next((i for i, linha in enumerate(linhas) if "?" in linha), None)
-    if primeira is None:
-        return texto
-    resto = [linha for linha in linhas[primeira + 1 :] if "?" not in linha]
-    if len(resto) == len(linhas) - primeira - 1:
-        return texto
-    limpo = "\n".join([*linhas[: primeira + 1], *resto])
-    return re.sub(r"\n{3,}", "\n\n", limpo).strip()
-
-
 _PERGUNTA_DE_VERDADE = re.compile(r"\?(?=\s|$)")  # o "?" de uma URL (a?id=3) nao e pergunta
 _ITEM_DE_LISTA = re.compile(r"^\s*(?:[•\-–]\s|\*\s|\d+[.)]\s)")
 _TEM_PALAVRA = re.compile(r"\w")
@@ -80,6 +63,75 @@ def _frases_da_linha(linha: str) -> list[str]:
                 continue
         frases.append(frase)
     return frases
+
+
+_CUMPRIMENTO_CURTO = re.compile(
+    r"(?:^|\W)(?:tudo\s+bem|tudo\s+bom|tudo\s+certo|como\s+vai|beleza)"
+    r"(?:\s+(?:com\s+)?(?:voc[eê]|vc|o\s+senhor|a\s+senhora))?\s*\?+\W*$",
+    re.IGNORECASE,
+)
+_MAX_PALAVRAS_CUMPRIMENTO = 6
+
+
+def _e_cumprimento(frase: str) -> bool:
+    """ "Tudo bem?", "Oi, tudo bom?": cumprimento curto, nao e pergunta de qualificacao."""
+    return (
+        len(frase.split()) <= _MAX_PALAVRAS_CUMPRIMENTO
+        and _CUMPRIMENTO_CURTO.search(frase) is not None
+    )
+
+
+def _sem_perguntas(linha: str) -> str | None:
+    """A linha sem as frases com pergunta; None se nada saiu (a linha fica como esta)."""
+    frases = _frases_da_linha(linha)
+    mantidas = [f for f in frases if not _PERGUNTA_DE_VERDADE.search(f)]
+    if len(mantidas) == len(frases):
+        return None
+    indentacao = linha[: len(linha) - len(linha.lstrip())]
+    return indentacao + " ".join(mantidas) if mantidas else ""
+
+
+def uma_pergunta(texto: str) -> str:
+    """Uma pergunta por mensagem, por frase: fica a primeira frase com pergunta de verdade.
+
+    As frases com pergunta depois dela saem, na mesma linha ou nas seguintes (o modelo reescreve
+    a pergunta ou emenda outra: "...retirar hoje? Que horario fica melhor?"). Cumprimento curto
+    antes dela ("tudo bem?") nao conta e fica. Frases e linhas sem pergunta ficam onde estao;
+    com uma pergunta (ou nenhuma) o texto sai igual.
+    """
+    linhas = texto.split("\n")
+    achada: tuple[int, int] | None = None
+    for i, linha in enumerate(linhas):
+        for k, frase in enumerate(_frases_da_linha(linha)):
+            if _PERGUNTA_DE_VERDADE.search(frase) and not _e_cumprimento(frase):
+                achada = (i, k)
+                break
+        if achada is not None:
+            break
+    if achada is None:
+        return texto
+    i, k = achada
+    frases = _frases_da_linha(linhas[i])
+    depois = _sem_perguntas(" ".join(frases[k + 1 :]))
+    novas: list[str] = []
+    mudou = depois is not None
+    if depois is not None:
+        indentacao = linhas[i][: len(linhas[i]) - len(linhas[i].lstrip())]
+        novas.append(" ".join([indentacao + " ".join(frases[: k + 1]), depois.strip()]).rstrip())
+    else:
+        novas.append(linhas[i])
+    for linha in linhas[i + 1 :]:
+        limpa = _sem_perguntas(linha)
+        if limpa is None:
+            novas.append(linha)
+            continue
+        mudou = True
+        if limpa.strip():
+            novas.append(limpa)
+    if not mudou:
+        return texto
+    limpo = "\n".join([*linhas[:i], *novas])
+    return re.sub(r"\n{3,}", "\n\n", limpo).strip()
 
 
 def pergunta_no_fim(texto: str) -> str:

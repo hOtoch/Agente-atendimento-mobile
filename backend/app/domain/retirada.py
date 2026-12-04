@@ -203,6 +203,57 @@ def validar_retirada(
     )
 
 
+# --- pergunta pronta da retirada ------------------------------------------------------------
+
+_SENHOR = ("o senhor", "senhor", "sr", "sr.")
+_SENHORA = ("a senhora", "senhora", "sra", "sra.")
+
+
+def _a_quem(tratamento: str | None) -> str:
+    chave = (tratamento or "").strip().lower()
+    if chave in _SENHOR:
+        return "o senhor"
+    return "a senhora" if chave in _SENHORA else "você"
+
+
+def _hora_curta(hora: time) -> str:
+    """9h, 18h30."""
+    return f"{hora.hour}h" if hora.minute == 0 else f"{hora.hour}h{hora.minute:02d}"
+
+
+def _quando_da_pergunta(data: date, agora: datetime) -> str:
+    if data == agora.date():
+        return "hoje"
+    if data == agora.date() + timedelta(days=1):
+        return "amanhã"
+    return f"no dia {data:%d/%m}"
+
+
+def pergunta_da_retirada(
+    data_prevista: date | None,
+    agora: datetime,
+    horarios: HorarioFuncionamento,
+    tratamento: str | None = None,
+) -> str:
+    """A pergunta pronta para combinar a retirada na loja: sempre exatamente uma.
+
+    Com a data prevista valida (nao passou, a loja tem horario, abre nesse dia e, se for hoje,
+    ainda nao fechou), pergunta so o horario e cita o da loja. Senao, pergunta dia e horario.
+    `tratamento` aceita "o senhor"/"senhor"/"sr." e "a senhora"/"senhora"/"sra."; outro valor
+    ou None e "voce".
+    """
+    quem = _a_quem(tratamento)
+    if data_prevista is not None and data_prevista >= agora.date() and horarios.cadastrado:
+        faixa = horarios.faixa_do_dia(data_prevista)
+        if faixa is not None and (data_prevista > agora.date() or agora.time() < faixa.fecha):
+            return (
+                f"Que horas fica melhor para {quem} retirar "
+                f"{_quando_da_pergunta(data_prevista, agora)} na loja? "
+                f"Ela abre das {_hora_curta(faixa.abre)} às {_hora_curta(faixa.fecha)}."
+            )
+    return f"Qual dia e horário fica bom para {quem} retirar na loja?"
+
+
 # --- dia e periodo (entrega por motoboy; retirada sem horario exato) -------------------------
 
 

@@ -20,6 +20,7 @@ from app.application.agente.acordo import (
 )
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
+from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.retirada import (
     ANTECEDENCIA_MIN_PADRAO,
@@ -30,6 +31,7 @@ from app.domain.retirada import (
     Periodo,
     PeriodoInvalido,
     RetiradaInvalida,
+    pergunta_da_retirada,
     periodo_da_hora,
     validar_entrega,
     validar_periodo,
@@ -80,6 +82,17 @@ def _agora_local(ctx: ContextoFerramentas) -> datetime:
     """A data da conversa (`ctx.hoje`) com a hora do relogio em Brasilia (sem fuso)."""
     relogio = ctx.agora().astimezone(_BRASILIA)
     return datetime.combine(ctx.hoje, relogio.time().replace(second=0, microsecond=0))
+
+
+def pergunta_da_retirada_na_loja(
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    perfil: PerfilLoja | None,
+    data_prevista: date | None,
+) -> str:
+    """A pergunta pronta da retirada, com o relogio e os horarios da loja e o tratamento."""
+    horarios = HorarioFuncionamento.de_mapa(perfil.horarios if perfil else {})
+    return pergunta_da_retirada(data_prevista, _agora_local(ctx), horarios, estado.tratamento)
 
 
 def _sem_acento(texto: str) -> str:
@@ -271,6 +284,7 @@ async def _agendar_retirada(
                             f"(a loja funciona: {faixa}) e chame de novo com 'hora'."
                         ),
                         "horarios_do_dia": faixa,
+                        "proxima_pergunta": pergunta_da_retirada_na_loja(ctx, estado, perfil, data),
                     },
                     estado,
                 )

@@ -73,6 +73,78 @@ def test_texto_sem_pergunta_ou_com_uma_so_nao_muda() -> None:
         assert uma_pergunta(texto) == texto
 
 
+# --- uma pergunta por frase (M20, #206) --------------------------------------------------------
+
+
+def test_uma_pergunta_na_mesma_linha_fica_a_primeira() -> None:
+    """Evals reais de 2026-12-04 (roteiro `troca`): duas perguntas na mesma frase/linha."""
+    texto = (
+        "Fechou, pedido confirmado. Como você vai comprar hoje, prefere retirar na loja hoje? "
+        "Que horário fica melhor?"
+    )
+    assert uma_pergunta(texto) == (
+        "Fechou, pedido confirmado. Como você vai comprar hoje, prefere retirar na loja hoje?"
+    )
+
+
+def test_uma_pergunta_na_mesma_linha_com_o_texto_de_quer_24x() -> None:
+    """Evals reais de 2026-12-04 (roteiro `quer_24x`): a retirada e o horario na mesma linha."""
+    texto = (
+        "Pedido confirmado! Pra retirar na loja, você consegue passar hoje? "
+        "Se sim, qual horário fica melhor?"
+    )
+    assert uma_pergunta(texto) == (
+        "Pedido confirmado! Pra retirar na loja, você consegue passar hoje?"
+    )
+
+
+def test_uma_pergunta_bateria_e_print() -> None:
+    """Evals reais de 2026-12-04 (roteiro `troca`, WhatsApp): bateria e print na mesma linha."""
+    texto = (
+        "Anotei que tem algumas marquinhas leves na carcaça. Qual a saúde da bateria? "
+        "Você consegue mandar um print?"
+    )
+    assert uma_pergunta(texto) == (
+        "Anotei que tem algumas marquinhas leves na carcaça. Qual a saúde da bateria?"
+    )
+
+
+def test_frase_sem_pergunta_entre_duas_perguntas_fica() -> None:
+    texto = "Qual a cor? Temos todas em estoque. E o armazenamento? Só pergunto isso."
+    assert uma_pergunta(texto) == "Qual a cor? Temos todas em estoque. Só pergunto isso."
+
+
+def test_segunda_pergunta_em_linhas_seguintes_com_frase_sem_pergunta_junto() -> None:
+    texto = "Qual a cor?\nTemos todas. E o armazenamento?\n\nVeja a foto."
+    assert uma_pergunta(texto) == "Qual a cor?\nTemos todas.\n\nVeja a foto."
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Oi, tudo bem? Qual modelo você procura?",
+        "Oi! Tudo bem? Qual modelo você procura?",
+        "Olá, tudo bom? Qual modelo você procura?",
+        "Oi, tudo certo? Qual modelo você procura?",
+        "Oi, como vai? Qual modelo você procura?",
+        "Oi, beleza? Qual modelo você procura?",
+        "Oi, tudo bem? 😊 Qual modelo você procura?",
+        "Oi, tudo bem?\nQual modelo você procura?",
+    ],
+)
+def test_cumprimento_antes_da_pergunta_nao_conta(texto: str) -> None:
+    assert uma_pergunta(texto) == texto
+
+
+def test_cumprimento_depois_da_pergunta_e_a_segunda_pergunta() -> None:
+    assert uma_pergunta("Qual modelo você procura? Tudo bem?") == "Qual modelo você procura?"
+
+
+def test_interrogacao_de_url_nao_e_pergunta() -> None:
+    texto = "Veja em https://loja.com/a?id=3. Qual você prefere?"
+    assert uma_pergunta(texto) == texto
+
+
 # --- a pergunta vai para o fim (#111) ---------------------------------------------------------
 
 

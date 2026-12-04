@@ -17,6 +17,7 @@ from app.domain.retirada import (
     PeriodoValido,
     RetiradaInvalida,
     RetiradaValida,
+    pergunta_da_retirada,
     periodo_da_hora,
     validar_entrega,
     validar_retirada,
@@ -275,3 +276,67 @@ def test_sugestoes_de_entrega_sempre_sao_validas(
 )
 def test_periodo_da_hora(hora: time, esperado: Periodo) -> None:
     assert periodo_da_hora(hora) is esperado
+
+
+# --- pergunta pronta da retirada (M20) --------------------------------------------------------
+
+HOJE_DATA = AGORA.date()  # sexta
+GENERICA = "Qual dia e horário fica bom para você retirar na loja?"
+
+
+def test_pergunta_da_retirada_hoje_so_o_horario() -> None:
+    texto = pergunta_da_retirada(HOJE_DATA, AGORA, HORARIOS)
+    assert texto == (
+        "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
+    )
+    assert texto.count("?") == 1
+
+
+def test_pergunta_da_retirada_com_tratamento() -> None:
+    senhor = pergunta_da_retirada(HOJE_DATA, AGORA, HORARIOS, "o senhor")
+    assert senhor.startswith("Que horas fica melhor para o senhor retirar hoje na loja?")
+    senhora = pergunta_da_retirada(HOJE_DATA, AGORA, HORARIOS, "a senhora")
+    assert "para a senhora retirar" in senhora
+    assert "para você retirar" in pergunta_da_retirada(HOJE_DATA, AGORA, HORARIOS, "Sr. Ricardo")
+    assert "para o senhor" in pergunta_da_retirada(HOJE_DATA, AGORA, HORARIOS, "Senhor")
+
+
+@pytest.mark.parametrize(
+    ("data", "esperado"),
+    [
+        (date(2026, 11, 21), "retirar amanhã na loja? Ela abre das 9h às 14h."),
+        (date(2026, 11, 23), "retirar no dia 23/11 na loja? Ela abre das 9h às 18h."),
+        (date(2026, 12, 10), "retirar no dia 10/12 na loja? Ela abre das 9h às 18h."),
+    ],
+)
+def test_pergunta_da_retirada_quando(data: date, esperado: str) -> None:
+    assert esperado in pergunta_da_retirada(data, AGORA, HORARIOS)
+
+
+def test_pergunta_da_retirada_horario_com_minutos() -> None:
+    horarios = HorarioFuncionamento.de_mapa({"sex": "08:30-18:30"})
+    texto = pergunta_da_retirada(HOJE_DATA, AGORA, horarios)
+    assert texto.endswith("Ela abre das 8h30 às 18h30.")
+
+
+@pytest.mark.parametrize(
+    ("data", "agora", "horarios"),
+    [
+        (None, AGORA, HORARIOS),  # sem data
+        (date(2026, 11, 22), AGORA, HORARIOS),  # domingo: a loja fecha
+        (HOJE_DATA, datetime(2026, 11, 20, 18, 0), HORARIOS),  # hoje, depois do fechamento
+        (HOJE_DATA, datetime(2026, 11, 20, 21, 30), HORARIOS),
+        (date(2026, 11, 19), AGORA, HORARIOS),  # data passada
+        (HOJE_DATA, AGORA, SEM_HORARIOS),  # loja sem horario cadastrado
+    ],
+)
+def test_pergunta_da_retirada_generica(
+    data: date | None, agora: datetime, horarios: HorarioFuncionamento
+) -> None:
+    assert pergunta_da_retirada(data, agora, horarios) == GENERICA
+
+
+def test_pergunta_da_retirada_generica_com_tratamento() -> None:
+    assert pergunta_da_retirada(None, AGORA, HORARIOS, "o senhor") == (
+        "Qual dia e horário fica bom para o senhor retirar na loja?"
+    )
