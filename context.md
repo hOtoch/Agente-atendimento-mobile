@@ -244,7 +244,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | 2026-12-03 | ✅ concluído (PR do M18; spec `docs/specs/005-perfil-atendimento/`) |
 | M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | ✅ concluído (PR do M19; spec `docs/specs/007-rapport-perfil-formulario/`) |
 | M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | ✅ concluído (PR do M20; spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
-| M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-05 | 🟡 planejado (spec `docs/specs/009-nao-perder-lead/`) |
+| M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-04 | ✅ concluído (PR do M21; spec `docs/specs/009-nao-perder-lead/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -400,6 +400,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-04 | Depois do "sim" ao pedido, a retirada é combinada com a pergunta pronta do domínio (`pergunta_da_retirada`): só o horário, propondo o dia, quando a data prevista está combinada e a loja abre; senão, dia e horário numa frase | A instrução "pergunte o dia e o horário" induzia duas perguntas. Decisão do dono |
 | 2026-12-04 | Preço garantido pelo código na resposta quando o cliente pediu e `consultar_preco` devolveu o valor no turno (gancho `preco_pedido`, 1º de saída); o elogio do código entra depois do cumprimento e da apresentação | Caso `formal` (eval real de 2026-12-04): o preço liberado só saiu na 3ª resposta, e o elogio entrou antes do "Boa tarde" e em dobro |
 | 2026-12-04 | A mensagem final do fechamento continua com 🎉📅📍🕘 para todos (menos a loja "emojis: nenhum") | Decisão do dono na entrevista da spec 008 |
+| 2026-12-04 | Plano B no transbordo: com o cliente esperando além do prazo da loja (`config_followup.retorno_ia_minutos`, 2 a 60 min, padrão 5, `null` = nunca) e sem fala do vendedor desde a transferência, a IA assume a conversa de vez (inclusive fora do horário, dizendo quando a loja abre) e o vendedor é avisado. Depois disso, novo pedido de pessoa só avisa o vendedor de novo | Bateria de testes de 2026-12-03: 7 de 22 conversas terminaram com o cliente sem resposta depois do transbordo. Decisão do dono na entrevista da spec 009 |
+| 2026-12-04 | `chamar_vendedor` só aceita motivos fechados, conferidos pelo código: pedido de pessoa (na fala), pós-venda (na fala), avaliação na loja e acordo fechado; desconto acima do teto segue por `liberar_desconto`. Brinde, acessório, outra marca, dado não cadastrado e palavrão não transferem | A IA transferia por "assunto fora do escopo" e o cliente ficava sem resposta |
+| 2026-12-04 | Acordo fechado não transfere mais a conversa: a IA segue respondendo as dúvidas; o vendedor é escolhido, avisado com o resumo e o lead vai para "Com o vendedor" | Decisão do dono na entrevista da spec 009 |
+| 2026-12-04 | Frase da IA que fala de erro, falha ou sistema fora do ar vira "Não consegui ver isso agora, já te confirmo." | No teste, "a consulta ao estoque apresentou um erro" chegou ao cliente |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -641,6 +645,19 @@ _Atualizado ao final de cada milestone._
     - `domain/abertura.py` duplica os regex do gancho `apresentacao`, e `pergunta_da_retirada` duplica o `_a_quem` do `acordo.py` (dívidas);
     - a melhora ainda não foi medida com a LLM real: uma rodada do roteiro (cerca de US$ 0,05) só com OK do dono.
   - Fora: mensagem final do fechamento (decisão do dono), elogio genérico de `picadas`/`reset_whatsapp`, juiz do `pedido_humano`, erro de ferramenta do `orcamento`.
+- **2026-12-04 — M21 Não perder lead concluído** (#218–#224, spec 009). Origem: bateria de testes externa de 2026-12-03 (22 personas no chat web, carga e WhatsApp; o relatório não entra no repositório).
+  - Domínio: `retorno_ia.py` (decisão e frase do retorno pelo horário da loja), `transferencia.py` (motivos fechados e pós-venda por regras), `AnotarBrinde`, prazo na `ConfigFollowup`.
+  - Retorno automático: cron `retorno_ia_cron` (1 min), `RetornarIA` sob a trava da conversa, `devolver(automatico=True)`, evento `ia_retornou`, gancho de saída `retorno`; prazo em Configurações (migration 0014).
+  - Transbordo: `chamar_vendedor` com motivo fechado; brinde anotado; acordo e retorno avisam o vendedor sem transferir (`avisar_sem_transferir`, `conversa_com_ia`).
+  - Saída: frases de falha técnica trocadas; erros de ferramenta com `mensagem_ao_cliente`.
+  - Prompt "Quando chamar o vendedor" reescrito; roteiro da Power com 18 casos (acessório, palavrão com preço, pós-venda, acordo e pergunta). CI verde.
+  - Pontos de atenção:
+    - o roteiro real com `gpt-5.4-mini` ficou em ~US$ 0,48, perto do teto de US$ 0,50 (deploy e teste de perfil); mais casos exigem rever o teto ou o modelo;
+    - toda fala do vendedor conta como resposta (o banco não guarda falha de envio);
+    - brindes pedidos ainda não aparecem no WhatsApp do vendedor nem no painel; o card não mostra o vendedor avisado sem transferência até recarregar;
+    - cada retorno da IA chama a LLM para as observações do resumo;
+    - nada medido com a LLM real: uma rodada do roteiro real (~US$ 0,5) só com OK do dono.
+  - Fora: preço sem trava e anti-repetição (spec B), catálogo e cadastro (spec C), pool do banco e workers (issue de infra).
 ---
 
 ## 13. Retomar em outra máquina

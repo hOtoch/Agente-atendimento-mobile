@@ -1,6 +1,6 @@
 # Tech-spec 009 — Não perder lead: plano B no transbordo, menos transbordo e nenhum termo técnico
 
-- **Status:** aprovado em 2026-12-04
+- **Status:** aprovado em 2026-12-04 · implementado em 2026-12-04 (M21)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M21 — Não perder lead`
 - **Branch:** `milestone/m21-nao-perder-lead`
@@ -146,3 +146,38 @@ class RetornarIA:  # __call__(conversa_id) -> bool (False = trava ocupada)
 | Data | Mudança |
 |---|---|
 | 2026-12-04 | Rascunho inicial |
+| 2026-12-04 | Decisões da implementação (ver abaixo) |
+
+## Decisões da implementação
+- **#218:** `deve_retornar` e `frase_retorno` trabalham na hora local da loja, sem fuso, como `retirada.py`. A aplicação converte para UTC-3 antes de chamar.
+- **#219:** o campo do prazo fica no mesmo formulário do follow-up e usa o mesmo "Salvar".
+- **#220:**
+  - criou-se uma regex própria (`_FALHA_TECNICA`, `tem_falha_tecnica`), com tratamento de negação ("sem erro"), em vez de ampliar `_VAZAMENTO_TECNICO`;
+  - essa etapa roda antes da de termo proibido, e "erro no sistema" passa a virar `FRASE_FALHA`;
+  - todo resultado de ferramenta com erro ganha `mensagem_ao_cliente` e `instrucao` via `setdefault`.
+- **#221:** `atribuir_sem_dono` é igual ao `atribuir` que já existia (que só grava o `vendedor_id`). `DistribuirLead` passa a usar o novo, e `atribuir` fica como alias. O aviso sem transferência não publica `DonoMudou`, então o card mostra o vendedor só depois de recarregar.
+- **#222:**
+  - **Envio da mensagem do vendedor:** `mensagens` não guarda se ela foi enviada, então toda fala do vendedor conta como resposta. O caso de borda "mensagem do vendedor que falhou no envio não conta" fica fora.
+  - **Marco da transferência:** é o primeiro `dono_mudou` para vendedor depois do último para `ia`. Assim o "Assumir" de uma conversa que já esperava o vendedor não zera a espera.
+  - **Saídas da IA:** não zeram a espera (aviso do vigia e follow-up).
+  - **Cursor da transcrição:** `RetornarIA` volta o cursor para antes da primeira mensagem sem resposta, para a IA responder o que ficou pendente.
+  - **Estado devolvido pelos ganchos de saída:** `SaidaProcessada` ganha `estado`, aplicado por `_processar_saida`. Se a resposta é descartada por mensagem nova, a frase de retorno volta para a próxima rodada.
+  - **Resumo:** `brindes_pedidos` entra no resumo do handoff, mas ainda não aparece no WhatsApp do vendedor nem no painel.
+  - **Custo:** cada retorno chama a LLM uma vez, para as observações do resumo.
+- **#223:**
+  - **Sem a fala do cliente** (testes antigos e ferramenta fora de conversa): `pedido_do_cliente` e `pos_venda` valem sem conferir a fala.
+  - **Acordo recém-fechado:** a resposta não é descartada por mensagem nova do cliente.
+  - **Transbordo comum com acordo já fechado:** marca `acordo_avisado`.
+  - **Resumo para o vendedor:** os motivos `pedido_do_cliente`, `pos_venda` e `avaliacao_na_loja` chegam em texto legível (correção do orquestrador).
+- **#224:**
+  - **Roteiro da Power:** passa de 14 para 18 casos (`brinde` já existia).
+  - **Custo do roteiro real:** a estimativa com `gpt-5.4-mini` foi de US$ 0,395 para US$ 0,483, abaixo do teto de US$ 0,50. Com `gpt-4.1-mini`, US$ 0,307.
+  - **Teto de tamanho do prompt:** ganha um acréscimo fixo documentado (`EXTRA_M21_*`).
+  - **Lembrete por turno em `prompt.py`:** perde "sair do escopo".
+  - **`MOTIVO_POR_CASO`:** ganha os 4 casos novos.
+  - **Fim da conversa simulada:** acaba no acordo, salvo com `segue_apos_acordo`.
+- **Orquestrador, na integração:**
+  - **Rótulo do rastro:** o `ia_retornou` não foi criado, porque o evento é gravado pelo cron, fora das rodadas que o rastro mostra.
+  - **Índice:** a migration 0014 não cria índice. Rever se a consulta do cron pesar.
+  - **Dica do prazo na tela:** corrigida para "contados da primeira mensagem do cliente que ficou sem resposta do vendedor".
+
