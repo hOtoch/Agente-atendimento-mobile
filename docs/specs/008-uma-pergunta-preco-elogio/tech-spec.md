@@ -50,8 +50,14 @@ def uma_pergunta(texto: str) -> str:
 # T2 — app/domain/abertura.py
 def separar_abertura(texto: str, nomes: Iterable[str] = ()) -> tuple[str, str]:
     """(abertura, resto). A abertura são as frases do começo que são cumprimento (até 8 palavras,
-    sem "?", começando por oi/olá/bom dia/boa tarde/boa noite…) ou apresentação ("sou", "aqui é",
-    "me chamo", "meu nome", ou um dos `nomes`: loja, atendente). Sem abertura: ("", texto)."""
+    sem "?", começando por oi/olá/bom dia/boa tarde/boa noite…; ou a pergunta curta de
+    cumprimento, "Oi, tudo certo?", `e_pergunta_de_cumprimento`) ou apresentação ("sou",
+    "aqui é", "me chamo", "meu nome", ou um dos `nomes`: loja, atendente). As frases são cortadas
+    também no "?". Sem abertura: ("", texto)."""
+
+def e_pergunta_de_cumprimento(frase: str) -> bool:
+    """ "tudo bem/bom/certo?", "como vai?", "beleza?", até 6 palavras. Mora no domínio e também é
+    usada por `uma_pergunta` (revisão 1 do PR #208)."""
 
 # T2 — app/domain/elogio.py
 def aprova_a_escolha(texto: str) -> bool:
@@ -150,3 +156,4 @@ Notas da quebra:
 | Data | Mudança |
 |---|---|
 | 2026-12-04 | Rascunho inicial |
+| 2026-12-04 | Revisão 1 do PR #208: a abertura aceita a pergunta curta de cumprimento ("Oi, tudo certo? Sou Lucas…"); `e_pergunta_de_cumprimento` sai de `texto_resposta.py` e vai para `domain/abertura.py` |
