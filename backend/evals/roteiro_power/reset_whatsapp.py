@@ -51,7 +51,7 @@ def _roteiro() -> list[Roteiro]:
     return [
         fala(f"Oi! {APRESENTACAO} Qual iPhone você está procurando?"),
         fala(f"Oi! {APRESENTACAO} Qual iPhone você está procurando?"),
-        chama("chamar_vendedor", motivo="cliente pediu para falar com uma pessoa"),
+        chama("chamar_vendedor", motivo="pedido_do_cliente"),
         fala("Claro! Um vendedor da loja vai continuar o seu atendimento em instantes."),
         fala("O iPhone 16 128GB tem Preto e Ultramarino. Qual cor você prefere?"),
     ]

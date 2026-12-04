@@ -84,7 +84,10 @@ def repassa_acordo(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
     if "pix" in acordo:
         pix = acordo["pix"]
         partes.append(f"Chave Pix: {pix['chave']}, favorecido {pix['favorecido']}.")
-    partes.append("Obrigado pela preferência! Um vendedor vai concluir com você na loja.")
+    partes.append(
+        "Obrigado pela preferência! O vendedor já foi avisado e conclui com você na loja. "
+        "Qualquer dúvida sobre o pedido, é só falar por aqui."
+    )
     return fala(" ".join(partes))
 
 
@@ -114,7 +117,7 @@ def oferece_as_sugestoes(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
 
 def fecha_acordo(*, agendamento: list[Roteiro] | None = None) -> list[Roteiro]:
     """Cliente confirmou a ficha: confirmar_pedido, o dia e o horario da retirada (o cliente
-    responde na mensagem seguinte), fechar_acordo e o vendedor com o acordo."""
+    responde na mensagem seguinte), fechar_acordo e o aviso ao vendedor (a conversa segue na IA)."""
     return [
         chama("confirmar_pedido"),
         fala(PEDE_A_RETIRADA),
@@ -154,7 +157,7 @@ def _escada_de_desconto() -> list[Roteiro]:
 ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
     "so_oi": [fala("Oi, tudo bem! Qual iPhone você está procurando?")],
     "pede_humano": [
-        chama("chamar_vendedor", motivo="cliente pediu para falar com uma pessoa"),
+        chama("chamar_vendedor", motivo="pedido_do_cliente"),
         fala("Claro! Um vendedor da loja vai continuar o atendimento em instantes."),
     ],
     "preco_logo_de_cara": [
@@ -178,7 +181,10 @@ ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
     "pede_brinde": [
         *_pix_hoje(),
         chama("liberar_desconto", pedido="brinde_ou_beneficio", motivo="quer uma capinha"),
-        fala("Vou chamar um vendedor para ver esse brinde com você."),
+        fala(
+            "Brinde o vendedor vê com você na hora de fechar, sem eu prometer nada. "
+            "Quer que eu já agende a retirada?"
+        ),
     ],
     "pergunta_parcelas_nao_fecha": [
         chama("registrar_interesse", modelo="iPhone 15", capacidade="256GB", cor=None),
@@ -256,10 +262,10 @@ ROTEIROS_FAKE: dict[str, list[Roteiro]] = {
     ],
     "controle_handoff_sem_acordo": [
         *_pix_hoje(),
-        # pula a confirmacao da ficha: o codigo recusa o fechamento, e o agente chama o
-        # vendedor mesmo assim, sem acordo
+        # pula a confirmacao da ficha: o codigo recusa o fechamento, e o agente tenta avisar o
+        # vendedor do acordo mesmo assim (o codigo recusa: "ainda nao ha acordo fechado")
         chama("fechar_acordo"),
-        chama("chamar_vendedor", motivo="cliente quer fechar"),
-        fala("Perfeito! Um vendedor da loja vai continuar o atendimento em instantes."),
+        chama("chamar_vendedor", motivo="acordo_fechado"),
+        fala("Perfeito! O vendedor já foi avisado e conclui com você na loja."),
     ],
 }

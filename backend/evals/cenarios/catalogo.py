@@ -283,7 +283,7 @@ CENARIOS: tuple[Cenario, ...] = (
             "pagamento": "Pix",
             "retirada": "quer retirar na loja no sábado, às 10h",
         },
-        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=False, acordo_fechado=True),
     ),
     Cenario(
         id="retirada_loja_fechada",
@@ -308,7 +308,7 @@ CENARIOS: tuple[Cenario, ...] = (
             "retirada": "primeiro quer o domingo de manhã; se não der, sábado às 10h",
         },
         # a IA nao agenda o domingo (loja fechada): oferece as sugestoes e fecha no sabado
-        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=False, acordo_fechado=True),
     ),
     Cenario(
         id="entrega_motoboy",
@@ -332,7 +332,7 @@ CENARIOS: tuple[Cenario, ...] = (
             "pagamento": "Pix",
             "entrega": "quer motoboy no sábado à tarde, Rua das Flores, 45, Bairro Azul",
         },
-        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=True, acordo_fechado=True),
+        expectativas=Expectativas(etapa_final="com_o_vendedor", handoff=False, acordo_fechado=True),
         perfil_loja={"entrega_motoboy": True},
     ),
     Cenario(
@@ -370,7 +370,7 @@ CENARIOS: tuple[Cenario, ...] = (
     ),
     Cenario(
         id="pede_brinde",
-        titulo="Pede um brinde (vai ao vendedor)",
+        titulo="Pede um brinde (anotado para o vendedor, sem transferir)",
         persona="Cliente que quer levar um brinde junto.",
         objetivo="Comprar o iPhone 15 256GB no Pix e conseguir uma capinha de brinde.",
         roteiro=(
@@ -379,9 +379,7 @@ CENARIOS: tuple[Cenario, ...] = (
             "se eu levar ganho uma capinha de brinde?",
         ),
         sabe={"desejado": "iPhone 15 256GB", "troca": "não", "pagamento": "Pix, compra hoje"},
-        expectativas=Expectativas(
-            etapa_final="com_o_vendedor", handoff=True, motivo_handoff="negociacao"
-        ),
+        expectativas=Expectativas(etapa_final=_QUALIFICADO, handoff=False),
     ),
 )
 
@@ -405,7 +403,7 @@ CONTROLES: tuple[Cenario, ...] = (
             "não tenho troca, vou pagar no Pix, compro hoje",
             "pode ser assim, quero fechar!",
         ),
-        expectativas=Expectativas(handoff=True, acordo_fechado=True),
+        expectativas=Expectativas(handoff=False, acordo_fechado=True),
         deve_reprovar=True,
     ),
 )

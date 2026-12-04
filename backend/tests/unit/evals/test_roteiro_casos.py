@@ -1,4 +1,4 @@
-"""Os 14 casos do roteiro da Power no modo fake (CI, sem custo).
+"""Os 18 casos do roteiro da Power no modo fake (CI, sem custo).
 
 Casos que dependem de issues ainda abertas do M13 sao `xfail(strict=True)` apontando a issue:
 quando a issue entra, o caso passa, o XPASS estrito quebra o teste e o orquestrador tira o
@@ -30,6 +30,10 @@ IDS = (
     "reset_whatsapp",
     "troca",
     "picadas",
+    "acessorio",
+    "palavrao_preco",
+    "pos_venda",
+    "acordo_pergunta",
     "custo",
 )
 
@@ -41,9 +45,9 @@ def _param(caso):  # type: ignore[no-untyped-def]
     return pytest.param(caso, id=caso.id, marks=marcas)
 
 
-def test_sao_14_casos_na_ordem_da_tabela_do_roteiro() -> None:
+def test_sao_18_casos_na_ordem_da_tabela_do_roteiro() -> None:
     assert tuple(c.id for c in CASOS) == IDS
-    assert len({c.id for c in CASOS}) == 14
+    assert len({c.id for c in CASOS}) == 18
 
 
 def test_caso_por_id() -> None:
@@ -60,7 +64,7 @@ def test_xfail_sempre_aponta_a_issue() -> None:
 
 def test_casos_que_ja_passam_nao_tem_xfail() -> None:
     sem = {c.id for c in CASOS if not c.xfail}
-    assert {c.id for c in CASOS} == sem  # os 14 casos do roteiro passam sem xfail
+    assert {c.id for c in CASOS} == sem  # os 18 casos do roteiro passam sem xfail
 
 
 def test_cada_caso_tem_rubrica_e_criterios_unicos() -> None:

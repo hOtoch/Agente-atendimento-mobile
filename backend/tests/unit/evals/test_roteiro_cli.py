@@ -79,13 +79,13 @@ def _fabrica_custo(*, controle_reprova: bool = True, gasto: int = 5_000) -> Fabr
 # --- modo fake ----------------------------------------------------------------------------------
 
 
-def test_fake_roda_os_14_casos_e_os_xfail_falham_como_esperado(
+def test_fake_roda_os_18_casos_e_os_xfail_falham_como_esperado(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     codigo = roteiro.main(["--modo", "fake", "--saida", str(tmp_path), "--data", "2026-11-30"])
     assert codigo == 0, capsys.readouterr()
     dados = json.loads((tmp_path / "2026-11-30-roteiro-fake-fake.json").read_text(encoding="utf-8"))
-    assert len(dados["cenarios"]) == 14
+    assert len(dados["cenarios"]) == 18
     assert dados["fora_do_esperado"] == []
     xfails = {c["id"] for c in dados["cenarios"] if c["xfail"]}
     assert xfails == {c.id for c in CASOS if c.xfail}
@@ -93,7 +93,7 @@ def test_fake_roda_os_14_casos_e_os_xfail_falham_como_esperado(
     assert all(c["aprovado"] for c in dados["cenarios"] if not c["xfail"])
     md = (tmp_path / "2026-11-30-roteiro-fake-fake.md").read_text(encoding="utf-8")
     assert "Custo por caso" in md
-    assert "14 casos" in capsys.readouterr().out
+    assert "18 casos" in capsys.readouterr().out
 
 
 def test_fake_filtra_casos(tmp_path: Path) -> None:

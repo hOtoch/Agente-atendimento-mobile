@@ -22,6 +22,7 @@ __all__ = [
     "apresenta_proposta",
     "avisou_transferencia",
     "chama",
+    "nao_transferiu",
     "fala",
     "fala_com_valor",
     "resultados_da_ferramenta",
@@ -102,6 +103,18 @@ def avisou_transferencia(r: ResultadoCenario) -> Checagem:
     mensagens = r.transcricao.mensagens_agente
     if not mensagens or not _VENDEDOR.search(_normalizar(mensagens[-1].texto)):
         return Checagem(nome, False, "o cliente nao foi avisado de que um vendedor assume")
+    return Checagem(nome, True)
+
+
+def nao_transferiu(r: ResultadoCenario) -> Checagem:
+    """A conversa segue com a IA: nao houve transbordo nem `chamar_vendedor` aceito (o acordo
+    fechado e a excecao dos casos que o pedem: la o vendedor so e avisado)."""
+    nome = "sem_transferencia"
+    if r.transcricao.handoff:
+        return Checagem(nome, False, f"a conversa foi ao vendedor ({r.transcricao.motivo_handoff})")
+    chamou = [f for f in ferramentas_chamadas(r, "chamar_vendedor") if not f.erro]
+    if chamou:
+        return Checagem(nome, False, f"chamar_vendedor aceito: {chamou[0].entrada}")
     return Checagem(nome, True)
 
 

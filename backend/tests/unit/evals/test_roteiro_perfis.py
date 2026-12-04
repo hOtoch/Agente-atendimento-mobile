@@ -261,10 +261,10 @@ def test_fake_roda_o_padrao_e_os_4_perfis_e_agrupa_o_relatorio(
     out = capsys.readouterr()
     assert codigo == 0, out
     dados = json.loads((tmp_path / "d-roteiro-fake-fake.json").read_text(encoding="utf-8"))
-    assert len(dados["cenarios"]) == 14  # o padrao continua no corpo do relatorio
+    assert len(dados["cenarios"]) == 18  # o padrao continua no corpo do relatorio
     assert set(dados["perfis"]) == set(PERFIS)
     for resumo in dados["perfis"].values():
-        assert resumo["total_cenarios"] == 14
+        assert resumo["total_cenarios"] == 18
         assert resumo["fora_do_esperado"] == []
     md = (tmp_path / "d-roteiro-fake-fake.md").read_text(encoding="utf-8")
     assert "## Perfis" in md

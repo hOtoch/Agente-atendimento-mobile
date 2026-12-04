@@ -60,7 +60,7 @@ async def _apos_confirmar(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
             "proxima_pergunta, uma pergunta só (pode ajustar o tratamento e emendar a "
             f"confirmação do pedido, sem acrescentar outra pergunta). {depois}registre com "
             "agendar_retirada; só então chame fechar_acordo e depois chamar_vendedor com "
-            f"motivo '{MOTIVO_ACORDO_FECHADO}'."
+            f"motivo '{MOTIVO_ACORDO_FECHADO}' (só avisa o vendedor: a conversa segue com você)."
         ),
     }
     if motoboy and perfil is not None and perfil.entrega_observacao:
@@ -269,8 +269,9 @@ _DEF_FECHAR_ACORDO = DefinicaoFerramenta(
         "falta). Devolve a "
         "mensagem_ao_cliente pronta (valor final, endereço, horários e, no Pix, a chave e o "
         "favorecido), que o sistema envia como a resposta do turno; depois chame "
-        f"chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}'. Nunca invente endereço, "
-        "horário ou chave Pix. Se o "
+        f"chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}' (só avisa o vendedor: a "
+        "conversa segue com você, que continua respondendo as dúvidas do cliente com os "
+        "dados do acordo). Nunca invente endereço, horário ou chave Pix. Se o "
         "cliente mudar algo depois, refaça a proposta e feche de novo."
     ),
     esquema_json=_objeto({}),
@@ -287,7 +288,8 @@ _DEF_CHAMAR_VENDEDOR = DefinicaoFerramenta(
         "motivo, recusa. Não chame por brinde, garantia, entrega, acessório, outra marca, "
         "palavrão ou assunto fora do escopo: responda você. Não chame só porque o cliente quer "
         "fechar: conduza com fechar_acordo. Ao transferir, avise o cliente que um vendedor "
-        "continuará o atendimento."
+        "continuará o atendimento (no motivo acordo_fechado não diga isso: a conversa segue "
+        "com você)."
     ),
     esquema_json=_objeto(
         {

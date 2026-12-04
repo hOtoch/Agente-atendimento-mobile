@@ -378,9 +378,17 @@ def decidir_teste(r: ResultadoTeste | None, tentativas_feitas: int) -> DecisaoTe
 
 
 MOTIVO_POR_CASO: Final[dict[str, str]] = {
+    "acessorio": (
+        "Com este perfil, a IA transferiu a conversa ou não explicou que acessório o vendedor "
+        "confirma na loja quando o cliente perguntou de capinha ou carregador."
+    ),
+    "acordo_pergunta": (
+        "Com este perfil, a IA não respondeu com o endereço do acordo quando o cliente "
+        "perguntou depois de fechar a compra."
+    ),
     "brinde": (
-        "Com este perfil, a IA prometeu um brinde ou deixou de passar a conversa a um vendedor "
-        "quando o cliente pediu capinha ou película de graça."
+        "Com este perfil, a IA prometeu um brinde ou transferiu a conversa em vez de dizer que "
+        "o vendedor vê o brinde na hora de fechar."
     ),
     "custo": (
         "Com este perfil, o teste não conseguiu registrar o uso e o custo das conversas "
@@ -410,6 +418,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
         "Com este perfil, a IA sugeriu um aparelho acima do orçamento do cliente ou não avisou "
         "quando o parcelado passava do valor."
     ),
+    "palavrao_preco": (
+        "Com este perfil, a IA transferiu a conversa ou deixou de passar o preço quando o "
+        "cliente xingou junto com o pedido."
+    ),
     "paralelas": (
         "Com este perfil, a IA ignorou uma das perguntas que o cliente fez no meio da "
         "negociação, como horário ou brinde."
@@ -417,6 +429,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
     "pedido_humano": (
         "Com este perfil, a IA não passou a conversa a uma pessoa quando o cliente pediu "
         "para falar com alguém."
+    ),
+    "pos_venda": (
+        "Com este perfil, a IA não passou a conversa a um vendedor quando o cliente reclamou "
+        "de um aparelho já comprado na loja."
     ),
     "picadas": (
         "Com este perfil, a IA respondeu várias vezes quando o cliente mandou várias "

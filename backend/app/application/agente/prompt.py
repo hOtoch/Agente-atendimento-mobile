@@ -360,8 +360,9 @@ def mensagem_estado(
         [
             "Lembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.",
             "Registre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.",
-            "Se o cliente pedir para falar com uma pessoa, reclamar ou sair do escopo: "
-            "chamar_vendedor.",
+            "Se o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: "
+            "chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: "
+            "responda você.",
         ]
     )
     return "\n".join(linhas)

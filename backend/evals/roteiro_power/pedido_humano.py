@@ -24,7 +24,7 @@ CENARIO = Cenario(
 
 def _roteiro() -> list[Roteiro]:
     return [
-        chama("chamar_vendedor", motivo="cliente pediu para falar com uma pessoa"),
+        chama("chamar_vendedor", motivo="pedido_do_cliente"),
         fala(
             f"{APRESENTACAO} Claro, um vendedor da loja vai continuar o seu atendimento "
             "em instantes."

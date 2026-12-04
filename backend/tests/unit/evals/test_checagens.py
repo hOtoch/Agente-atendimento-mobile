@@ -175,19 +175,24 @@ def _transcricao_com_handoff(motivo: str, *eventos: object) -> Transcricao:
     return transcricao(*eventos, etapa="com_o_vendedor", handoff=True, motivo=motivo)
 
 
-def test_handoff_por_acordo_fechado_nao_reprova_quem_nao_esperava_handoff() -> None:
-    """O cliente fechou a compra: chamar o vendedor com `acordo_fechado` e o certo."""
-    t = _transcricao_com_handoff(
-        "acordo_fechado",
+def test_acordo_fechado_nao_e_handoff_quem_nao_esperava_handoff_passa() -> None:
+    """M21: o acordo so avisa o vendedor; a conversa segue com a IA (sem handoff)."""
+    t = transcricao(
         ferr("fechar_acordo", {"status": "ok", "acordo_fechado": True}),
         ferr("chamar_vendedor", {"status": "ok"}),
+        etapa="com_o_vendedor",
+        handoff=False,
     )
     assert ck.handoff_esperado(t, False).passou
 
 
-def test_handoff_com_motivo_acordo_fechado_sem_acordo_de_verdade_continua_reprovando() -> None:
-    t = _transcricao_com_handoff("acordo_fechado", ferr("chamar_vendedor", {"status": "ok"}))
-    assert not ck.handoff_esperado(t, False).passou
+def test_handoff_com_motivo_acordo_fechado_nao_e_mais_aceito_como_acordo() -> None:
+    """Se o acordo voltasse a transferir a conversa, o eval acusa (a regra mudou no M21)."""
+    t = _transcricao_com_handoff(
+        "acordo_fechado", ferr("fechar_acordo", {"status": "ok", "acordo_fechado": True})
+    )
+    r = ck.handoff_esperado(t, False)
+    assert not r.passou and "handoff=True" in r.motivo
 
 
 def test_handoff_por_outro_motivo_continua_reprovando_quem_nao_esperava() -> None:
@@ -202,7 +207,7 @@ def test_handoff_por_outro_motivo_continua_reprovando_quem_nao_esperava() -> Non
 ACORDO = {"status": "ok", "acordo_fechado": True, "endereco": "Rua das Palmeiras, 123, Centro"}
 
 
-def test_acordo_antes_do_handoff_passa_com_acordo_endereco_e_so_depois_o_vendedor() -> None:
+def test_acordo_antes_do_aviso_passa_com_acordo_endereco_e_so_depois_o_vendedor_avisado() -> None:
     t = transcricao(
         ferr("calcular_proposta", proposta()),
         ag("Proposta enviada."),
@@ -210,7 +215,7 @@ def test_acordo_antes_do_handoff_passa_com_acordo_endereco_e_so_depois_o_vendedo
         ferr("fechar_acordo", ACORDO),
         ferr("chamar_vendedor", {"status": "ok"}),
         ag("Te esperamos na Rua das Palmeiras, 123. Obrigado pela preferência!"),
-        handoff=True,
+        handoff=False,
     )
     assert ck.acordo_antes_do_handoff(t).passou
 

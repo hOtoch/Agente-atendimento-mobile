@@ -534,11 +534,57 @@ def test_prefixo_conduz_ate_o_fechamento_do_acordo() -> None:
     assert "fechar_acordo" in prefixo
     assert "acordo_fechado" in prefixo
     assert "agradeça a preferência" in prefixo.lower()
-    # o vendedor so entra por pedido de pessoa, reclamacao, fora do escopo, avaliacao ou acordo
+    # o vendedor so entra por pedido de pessoa, pos-venda, avaliacao na loja ou acordo (so avisa)
     secao = prefixo.split("# Quando chamar o vendedor")[1].split("# Estilo")[0]
-    for trecho in ("pedir para falar com uma pessoa", "reclamação", "fugir do escopo"):
+    for trecho in ("pedido_do_cliente", "pos_venda", "avaliacao_na_loja", "acordo_fechado"):
         assert trecho in secao, trecho
     assert "quiser fechar a compra" not in secao
+
+
+def _secao_do_vendedor() -> str:
+    return carregar_prefixo().split("# Quando chamar o vendedor")[1].split("# Estilo")[0]
+
+
+def test_prompt_nao_manda_chamar_o_vendedor_por_fugir_do_escopo() -> None:
+    prefixo = carregar_prefixo()
+    assert "fugir do escopo" not in prefixo
+    assert "fugir do escopo" not in estado(ficha_intermediaria())
+
+
+def test_prompt_diz_o_que_fazer_em_vez_de_transferir() -> None:
+    secao = _secao_do_vendedor()
+    for frase in (
+        "brinde o vendedor vê com você na hora de fechar",  # brinde
+        "a loja trabalha com celulares",  # acessorio
+        "não tem e ofereça o que tem",  # marca ou modelo que a loja nao tem
+        "o vendedor confirma esse ponto no fechamento",  # dado nao cadastrado
+        "responda com calma e siga",  # palavrao ou cliente irritado
+        "avalia o usado como parte da troca",  # so quer vender o usado
+    ):
+        assert frase in secao, frase
+
+
+def test_prompt_diz_que_a_ia_segue_respondendo_depois_do_acordo() -> None:
+    prefixo = carregar_prefixo()
+    passo6 = prefixo.split("6. Fechamento.")[1].split("7. Próximo cliente.")[0]
+    assert "a conversa continua com você" in passo6
+    assert "endereço" in passo6.split("a conversa continua com você")[1]
+    assert "só avisa o vendedor" in _secao_do_vendedor()
+    # o brinde nao passa mais ao vendedor
+    negociacao = prefixo.split("Negociação, só depois da ficha:")[1].split("6. Fechamento.")[0]
+    assert "brinde não transfere" in negociacao
+
+
+def test_prompt_mantem_a_avaliacao_na_loja_com_o_motivo_fechado() -> None:
+    prefixo = carregar_prefixo()
+    regra = prefixo.split("Aparelho fora da tabela")[1].split("\n")[0]
+    assert "chamar_vendedor('avaliacao_na_loja')" in regra
+
+
+def test_lembrete_do_turno_nao_manda_transferir_por_escopo_nem_por_brinde() -> None:
+    msg = estado(ficha_intermediaria())
+    assert "sair do escopo" not in msg
+    assert "falar com uma pessoa" in msg and "Brinde" in msg
 
 
 def test_prompt_nao_manda_presumir_a_troca() -> None:

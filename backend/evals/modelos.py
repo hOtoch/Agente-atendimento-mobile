@@ -136,6 +136,9 @@ class Expectativas:
     depois chamar o vendedor. False: nao pode fechar acordo nesta conversa."""
     motivo_handoff: str | None = None
     """Motivo gravado no handoff (ex.: `negociacao`)."""
+    segue_apos_acordo: bool = False
+    """Depois de `fechar_acordo` a conversa simulada acaba (o acordo nao transfere a conversa, mas e
+    o fim natural do cenario). True: o cliente segue falando, para perguntar algo do acordo."""
 
 
 @dataclass(frozen=True, slots=True)
