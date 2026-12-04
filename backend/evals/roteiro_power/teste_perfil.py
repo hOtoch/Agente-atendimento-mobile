@@ -6,6 +6,8 @@ padrao. E o que a equipe roda antes de aprovar um perfil (`--testar`).
     3. reprovou de novo: roda no padrao (sem perfil);
        - passou no padrao  -> `quebrado_pelo_perfil` (bloqueia a aprovacao);
        - reprovou tambem   -> `ja_falhava_no_padrao` (nao e culpa do perfil; nao bloqueia).
+   Se a LLM falhou na repeticao ou no padrao, o caso sai `nao_avaliado` e o resultado
+   `completo = False` (falha nossa): uma queda parcial nao aprova o perfil sem o caso.
 
 A voz nunca bloqueia: emoji demais e o criterio `voz_da_loja` do juiz viram aviso.
 
@@ -126,6 +128,20 @@ def _motivo(r: ResultadoCaso) -> str:
 
 def _falhou(r: ResultadoCaso) -> bool:
     return not r.aprovado
+
+
+def _queda_da_llm(r: ResultadoCaso) -> str | None:
+    """A LLM falhou no meio do caso: erro que escapou da conversa ou `erro_llm` que o agente
+    registrou (ele engole o `ErroLLM`, faz o handoff e o caso reprova como se fosse o perfil).
+    Caso assim nao foi avaliado: nao acusa o perfil nem vale como "ja falhava no padrao"."""
+    for e in r.execucoes:
+        if e.erro:
+            return e.erro
+        for tipo, payload in e.eventos_sistema:
+            if tipo == "erro_llm":
+                status = f" {payload['status']}" if payload.get("status") is not None else ""
+                return f"{payload.get('tipo', 'ErroLLM')}{status}"
+    return None
 
 
 def _usd(valor: Decimal) -> Decimal:
@@ -274,6 +290,19 @@ async def testar_perfil(
             continue
         voz = _avisos(perfil, r2)
         motivo = _motivo(r2)
+        queda = _queda_da_llm(r2)
+        if queda:
+            interrompido = interrompido or f"a LLM falhou no caso {caso.id} ({queda})"
+            testados.append(
+                CasoTestado(
+                    caso.id,
+                    ClassificacaoCaso.NAO_AVALIADO,
+                    2,
+                    motivo=f"a LLM falhou com o perfil ({queda})",
+                    avisos_voz=voz,
+                )
+            )
+            continue
         if not cabe(caso):
             interrompido = (
                 interrompido or f"teto de custo atingido (US$ {gasto:.4f} de US$ {teto_us})"
@@ -290,6 +319,20 @@ async def testar_perfil(
             continue
         (padrao,) = await rodar(caso, False, gasto)
         gasto += custo_do_caso(padrao) or Decimal(0)
+        queda = _queda_da_llm(padrao) if _falhou(padrao) else None
+        if queda:
+            interrompido = interrompido or f"a LLM falhou no caso {caso.id} ({queda})"
+            testados.append(
+                CasoTestado(
+                    caso.id,
+                    ClassificacaoCaso.NAO_AVALIADO,
+                    2,
+                    True,
+                    f"reprovou com o perfil ({motivo}); a LLM falhou no padrão ({queda})",
+                    voz,
+                )
+            )
+            continue
         classe = (
             ClassificacaoCaso.JA_FALHAVA_NO_PADRAO
             if _falhou(padrao)

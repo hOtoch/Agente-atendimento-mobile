@@ -193,7 +193,7 @@ Cron a cada 10 minutos. Uma versão `em_teste` cuja última tentativa (`coalesce
 ### O que protege o worker e o bolso
 
 - `TestadorPerfilRoteiro` testa **modelo sem preço** antes de gastar e capta `ChaveAusente`/`ErroLLM` como falha nossa.
-- **Trava de segurança:** se o teste é "completo" mas **nenhum caso passou** (nem no padrão), o resultado vira incompleto (`interrompido = "nenhum caso passou: o teste não vale (falha da LLM?)"`). O roteiro engole o `ErroLLM` dentro do caso; sem a trava, um agente fora do ar viraria "já falhava no padrão" em todos os casos e **aprovaria o perfil sozinho**.
+- **Trava de segurança:** se o teste é "completo" mas **nenhum caso passou** (nem no padrão), o resultado vira incompleto (`interrompido = "nenhum caso passou: o teste não vale (falha da LLM?)"`). O roteiro engole o `ErroLLM` dentro do caso; sem a trava, um agente fora do ar viraria "já falhava no padrão" em todos os casos e **aprovaria o perfil sozinho**. Para a queda parcial, o roteiro (`_queda_da_llm`) reconhece o caso em que a LLM falhou (erro que escapou da conversa ou evento `erro_llm` do agente, que engole o `ErroLLM` e faz o handoff) na repetição ou no padrão: o caso sai `nao_avaliado` e o resultado `completo = false`. A trava fica de segunda rede.
 - Um teste por vez por processo (`asyncio.Semaphore(1)` em `ctx["semaforo_teste_perfil"]`) e `timeout = 1800 s`: com outro teste rodando, o job volta para a fila (60 s, `ESPERA_TESTE_OCUPADO_S`, id novo a cada volta) e termina na hora, sem prender uma vaga do arq; o `timeout` conta só o teste.
 - Pior caso por loja: 3 envios + 3 repetições = US$ 3,00 por dia (o teto é por teste).
 
@@ -250,7 +250,7 @@ graph TD
 
 1. Estima o custo (roteiro com o perfil mais 2 controles do juiz). Se passar do teto, não chama a LLM e devolve um resultado "interrompido" (no teste automático, falha nossa).
 2. Roda o **controle negativo** do juiz (a resposta ruim de propósito precisa ser reprovada) e o **controle de voz** (resposta no tom oposto ao do perfil). Se o primeiro falha, os vereditos do juiz são ignorados; se o segundo falha, só os de voz.
-3. Roda os 14 casos com o perfil (`Caso.para_perfil` troca a rubrica e as checagens por uma variante sem rapport quando o perfil não espelha). Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (recusa); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não recusa); sem como comparar por teto de custo = `nao_avaliado` e `completo = false`.
+3. Roda os 14 casos com o perfil (`Caso.para_perfil` troca a rubrica e as checagens por uma variante sem rapport quando o perfil não espelha). Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (recusa); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não recusa); sem como comparar por teto de custo, ou porque a LLM falhou na repetição ou no padrão = `nao_avaliado` e `completo = false`.
 4. A **voz nunca bloqueia**, exceto uma checagem de código: com `emoji = nenhum`, qualquer emoji na saída reprova o caso (`voz_sem_emoji`). Emoji demais com "poucos" (3 ou mais numa mensagem) e o critério `voz_da_loja` do juiz viram avisos.
 
 O resultado (`ResultadoTestePerfil.para_dict`) vai para `perfis_atendimento.teste` com as chaves `quebrados`, `casos`, `detalhes`, `avisos_voz`, `avisos`, `controle_ok`, `controle_voz_ok`, `completo`, `interrompido`, `custo_us`, `teto_us`. O custo real é gravado ali.
