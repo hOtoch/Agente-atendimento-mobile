@@ -33,9 +33,6 @@ class SituacaoPerfil(StrEnum):
 
     @classmethod
     def de_dominio(cls, situacao: SituacaoDominio) -> SituacaoPerfil:
-        # versoes lidas de conversas ja viraram `substituido` na migration 0013
-        if situacao in (SituacaoDominio.EM_LEITURA, SituacaoDominio.FALHA_LEITURA):
-            return cls.SUBSTITUIDO
         return cls(situacao.value)
 
 

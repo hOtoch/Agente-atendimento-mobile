@@ -17,7 +17,6 @@ from app.domain.perfil_atendimento import (
     Ritmo,
     TomPartida,
     UsoEmoji,
-    VozExtraida,
     frase_aceitavel,
     validar_respostas,
 )
@@ -75,8 +74,7 @@ def test_quatro_perfis_validos_pelo_dominio_com_os_campos_do_formulario() -> Non
     for perfil in PERFIS.values():
         r = perfil.respostas
         assert validar_respostas(r) == []
-        # os perfis do CI usam os campos novos, nao a voz extraida das conversas
-        assert perfil.voz == VozExtraida()
+        # os perfis do CI usam os campos novos do formulario
         assert r.cumprimentos and r.despedidas and r.frases
         for frase in (*r.cumprimentos, *r.despedidas, *r.frases, *r.expressoes):
             assert frase_aceitavel(frase)

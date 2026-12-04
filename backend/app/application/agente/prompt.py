@@ -161,8 +161,8 @@ def _citados(textos: Iterable[str]) -> list[str]:
 def bloco_voz(perfil: PerfilAtendimento) -> str:
     """O bloco "Voz da loja": texto fixo por valor de enum, montado pelo codigo.
 
-    So as frases fixas daqui e os campos do formulario (`respostas`, entre aspas) entram; nada lido
-    das conversas vira instrucao e `perfil.voz` nao e lido. O tom e o emoji da loja ficam
+    So as frases fixas daqui e os campos do formulario (`respostas`, entre aspas) entram; nada
+    lido das conversas vira instrucao. O tom e o emoji da loja ficam
     informados, mas quem decide em cada resposta e a linha "Estilo desta resposta" do estado do
     turno (`estilo_do_turno`). O "nunca" de emoji o codigo garante de novo na saida
     (`ContextoSaida.sem_emoji`).

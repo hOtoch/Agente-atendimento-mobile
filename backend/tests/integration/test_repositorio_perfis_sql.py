@@ -67,8 +67,6 @@ async def test_ida_e_volta_depois_do_commit(session: AsyncSession) -> None:
     assert lida is not None
     assert lida.respostas == RESPOSTAS
     assert lida.criado_em.tzinfo is not None
-    # a leitura de conversas saiu do banco: o adaptador devolve o dominio com esses campos vazios
-    assert (lida.voz, lida.divergencias, lida.conversas) == (None, (), None)
 
 
 async def test_jsonb_guarda_enums_como_texto_e_conjunto_ordenado(session: AsyncSession) -> None:
