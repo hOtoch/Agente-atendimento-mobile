@@ -87,6 +87,17 @@ class EstadoAtendimento:
     devolvida_a_ia: bool = False
     """A conversa voltou do vendedor para a IA (`/ia` ou o painel): so volta ao vendedor com um
     novo pedido de pessoa ou com o acordo fechado (`chamar_vendedor` decide)."""
+    # --- plano B do transbordo (spec 009): todos com padrao, estado antigo le igual ---
+    ia_retornou: bool = False
+    """True so na devolucao automatica (prazo vencido); a devolucao manual grava False."""
+    frase_retorno: str | None = None
+    """Frase do retorno da IA, consumida na 1a resposta depois dele."""
+    reavisar_vendedor: bool = False
+    """O cliente pediu uma pessoa depois do retorno: avisa o vendedor sem transferir."""
+    acordo_avisado: bool = False
+    """O vendedor ja foi avisado do acordo fechado (uma vez so)."""
+    brindes_pedidos: tuple[str, ...] = ()
+    """Brindes e beneficios que o cliente pediu (vao ao resumo do vendedor)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -126,6 +137,11 @@ class EstadoAtendimento:
             "ultima_mensagem_ia_em": _datahora_para_str(self.ultima_mensagem_ia_em),
             "aviso_vendedor_em": _datahora_para_str(self.aviso_vendedor_em),
             "devolvida_a_ia": self.devolvida_a_ia,
+            "ia_retornou": self.ia_retornou,
+            "frase_retorno": self.frase_retorno,
+            "reavisar_vendedor": self.reavisar_vendedor,
+            "acordo_avisado": self.acordo_avisado,
+            "brindes_pedidos": list(self.brindes_pedidos),
         }
 
     @classmethod
@@ -171,6 +187,11 @@ class EstadoAtendimento:
             ultima_mensagem_ia_em=_datahora_de_str(dados.get("ultima_mensagem_ia_em")),
             aviso_vendedor_em=_datahora_de_str(dados.get("aviso_vendedor_em")),
             devolvida_a_ia=bool(dados.get("devolvida_a_ia", False)),
+            ia_retornou=bool(dados.get("ia_retornou", False)),
+            frase_retorno=dados.get("frase_retorno"),
+            reavisar_vendedor=bool(dados.get("reavisar_vendedor", False)),
+            acordo_avisado=bool(dados.get("acordo_avisado", False)),
+            brindes_pedidos=tuple(dados.get("brindes_pedidos") or ()),
         )
 
 
@@ -186,7 +207,7 @@ def fatos_do_lead(estado: EstadoAtendimento) -> FatosDoLead:
         aparelho_definido=interesse.modelo is not None and interesse.capacidade is not None,
         estoque_consultado=estado.estoque_consultado,
         qualificado=pode_passar_preco(estado.ficha),
-        handoff_realizado=estado.handoff_solicitado,
+        handoff_realizado=estado.handoff_solicitado or estado.acordo is not None,
     )
 
 

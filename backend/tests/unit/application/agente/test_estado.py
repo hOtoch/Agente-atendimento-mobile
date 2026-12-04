@@ -106,3 +106,44 @@ def test_troca_perguntada_comeca_falsa_e_vai_e_volta() -> None:
     estado = EstadoAtendimento(troca_perguntada=True)
     assert EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict()))) == estado
     assert EstadoAtendimento.de_dict({}).troca_perguntada is False
+
+
+def test_campos_do_plano_b_comecam_no_padrao() -> None:
+    estado = EstadoAtendimento()
+    assert estado.ia_retornou is False
+    assert estado.frase_retorno is None
+    assert estado.reavisar_vendedor is False
+    assert estado.acordo_avisado is False
+    assert estado.brindes_pedidos == ()
+
+
+def test_campos_do_plano_b_fazem_ida_e_volta() -> None:
+    estado = EstadoAtendimento(
+        ia_retornou=True,
+        frase_retorno="O vendedor está ocupado agora; enquanto isso eu sigo com você.",
+        reavisar_vendedor=True,
+        acordo_avisado=True,
+        brindes_pedidos=("capinha", "fone"),
+    )
+    volta = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert volta == estado
+
+
+def test_estado_antigo_le_com_o_padrao_dos_campos_novos() -> None:
+    antigo = EstadoAtendimento(handoff_solicitado=True).para_dict()
+    for chave in (
+        "ia_retornou",
+        "frase_retorno",
+        "reavisar_vendedor",
+        "acordo_avisado",
+        "brindes_pedidos",
+    ):
+        antigo.pop(chave, None)
+    lido = EstadoAtendimento.de_dict(antigo)
+    assert lido == EstadoAtendimento(handoff_solicitado=True)
+
+
+def test_acordo_e_handoff_realizado() -> None:
+    estado = replace(EstadoAtendimento(), acordo={"fechado_em": "2026-12-04T10:00:00+00:00"})
+    assert not estado.handoff_solicitado
+    assert fatos_do_lead(estado).handoff_realizado
