@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -383,13 +384,13 @@ async def test_chamar_vendedor_passa_a_conversa_para_aguardando_vendedor() -> No
     c = await criar_cenario(
         [
             RespostaRoteirizada(
-                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "quer fechar"})]
+                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "pedido_do_cliente"})]
             ),
             texto("Vou chamar um vendedor para você 🙂"),
             texto("Cliente quer fechar. Sem objeções. Passar ao vendedor."),  # resumo do handoff
         ]
     )
-    await c.turno("quero fechar a compra")
+    await c.turno("quero falar com um atendente")
 
     assert c.canal.textos == ["Vou chamar um vendedor para você 🙂"]
     lead = c.painel_repo.leads[c.lead_id]
@@ -397,13 +398,17 @@ async def test_chamar_vendedor_passa_a_conversa_para_aguardando_vendedor() -> No
     donos = [e for _, e in c.painel.publicados if e.nome == "DonoMudou"]
     assert len(donos) == 1 and donos[0].dono == "vendedor"  # type: ignore[union-attr]
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
-    assert resumo is not None and resumo.motivo == "quer fechar"
+    assert resumo is not None and resumo.motivo == "pedido_do_cliente"
     assert resumo.observacoes == "Cliente quer fechar. Sem objeções. Passar ao vendedor."
     # a IA fica em silencio dali em diante
     chamadas_antes = len(c.llm.chamadas)
     await c.turno("alguem ai?")
     assert len(c.llm.chamadas) == chamadas_antes
     assert len(c.canal.enviadas) == 1
+
+
+def _resumos(c: Any) -> list[Any]:
+    return [e for e in c.painel_repo.eventos_de(c.lead_id) if e.tipo == "handoff_resumo"]
 
 
 def _diz_o_endereco(msgs: list[MensagemLLM]) -> RespostaRoteirizada:
@@ -417,7 +422,7 @@ def _diz_o_endereco(msgs: list[MensagemLLM]) -> RespostaRoteirizada:
     )
 
 
-async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedor() -> None:
+async def test_acordo_fechado_avisa_o_vendedor_sem_transferir_e_a_ia_segue() -> None:
     c = await criar_cenario(
         [
             RespostaRoteirizada(
@@ -456,6 +461,7 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
             ),
             _diz_o_endereco,
             texto("Cliente aceitou a proposta e vai à loja."),  # observacoes do resumo
+            texto("Fica na Rua das Palmeiras, 123, te esperamos sábado às 10h."),
         ]
     )
     await c.turno("quero o iphone 16, tenho um 13 pra troca, 12x no master, compro hoje")
@@ -480,9 +486,10 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
     assert "📅 Retirada: sábado, 21/11, às 10h" in resposta
     assert "preferência" in resposta
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
-    assert estado.acordo is not None and estado.handoff_solicitado
-    assert estado.motivo_handoff == "acordo_fechado"
-    assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
+    assert estado.acordo is not None and not estado.handoff_solicitado
+    assert estado.acordo_avisado
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
+    assert not [e for _, e in c.painel.publicados if e.nome == "DonoMudou"]
 
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
     assert resumo is not None
@@ -491,13 +498,60 @@ async def test_acordo_fechado_pela_ia_envia_endereco_agradece_e_passa_ao_vendedo
     )
     assert resumo.acordo is not None
     assert resumo.acordo.descricao_retirada == "Retirada na loja: sábado, 21/11, às 10h"
+    assert resumo.conversa_com_ia is True
     assert resumo.acordo.forma == "Cartão de crédito em 12x Mastercard"
     assert resumo.acordo.endereco.startswith("Rua das Palmeiras, 123")  # type: ignore[union-attr]
     assert resumo.valor_proposta is not None  # exportacao ao ERP segue usando a ultima proposta
-    # a IA fica em silencio dali em diante
-    antes = len(c.llm.chamadas)
-    await c.turno("obrigado!")
-    assert len(c.llm.chamadas) == antes
+    # a conversa segue com a IA: responde a duvida seguinte e o vendedor nao e avisado de novo
+    await c.turno("qual o endereço mesmo?")
+    assert c.canal.textos[-1].startswith("Fica na Rua das Palmeiras")
+    assert len(_resumos(c)) == 1
+
+
+async def test_reaviso_sem_transferir_depois_do_retorno_da_ia() -> None:
+    c = await criar_cenario(
+        [
+            texto("Já avisei o vendedor, e enquanto isso sigo com você. Qual iPhone você quer?"),
+            texto("Cliente pediu uma pessoa de novo."),  # observacoes do resumo
+            texto("Avisei de novo o vendedor. Qual iPhone você quer?"),
+            texto("Cliente insiste."),  # observacoes do resumo
+        ]
+    )
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.atendimento.salvar(c.loja_id, c.lead_id, replace(estado, ia_retornou=True))
+
+    await c.turno("quero falar com uma pessoa")
+
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert not estado.handoff_solicitado and not estado.reavisar_vendedor
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
+    assert c.canal.textos == [
+        "Já avisei o vendedor, e enquanto isso sigo com você. Qual iPhone você quer?"
+    ]
+    (resumo,) = _resumos(c)
+    assert resumo.payload["motivo"].startswith("O cliente pediu de novo para falar com uma pessoa")
+    # um novo pedido avisa de novo (o vendedor nao fica sem saber), sem transferir
+    await c.turno("alô, quero falar com um atendente")
+    assert len(_resumos(c)) == 2
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
+
+
+async def test_transbordo_normal_continua_transferindo_e_nao_reavisa() -> None:
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "pos_venda"})]
+            ),
+            texto("Vou chamar um vendedor para ver isso com você 🙂"),
+            texto("Cliente com defeito."),  # observacoes do resumo
+        ]
+    )
+    await c.turno("o iphone que comprei aí parou de carregar")
+
+    assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
+    (resumo,) = _resumos(c)
+    assert resumo.payload["motivo"] == "pos_venda"
+    assert resumo.payload["conversa_com_ia"] is False
 
 
 async def test_estado_do_turno_lembra_de_fechar_o_acordo_depois_da_proposta() -> None:
@@ -568,7 +622,7 @@ async def test_devolver_a_ia_nao_repete_pergunta_ja_respondida_ao_vendedor() -> 
     c = await criar_cenario(
         [
             RespostaRoteirizada(
-                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "quer ajuda"})]
+                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "pedido_do_cliente"})]
             ),
             texto("Vou chamar um vendedor 🙂"),
             texto("Cliente pediu ajuda."),  # resumo do handoff
@@ -577,7 +631,7 @@ async def test_devolver_a_ia_nao_repete_pergunta_ja_respondida_ao_vendedor() -> 
             terceiro_turno,
         ]
     )
-    await c.turno("oi, preciso de ajuda")
+    await c.turno("oi, quero falar com uma pessoa")
     assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
 
     # o vendedor assume, conversa e o cliente responde o que a ficha pede (qual iPhone)

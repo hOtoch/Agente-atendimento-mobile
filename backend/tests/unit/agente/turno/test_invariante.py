@@ -54,33 +54,31 @@ def _brinde() -> RespostaRoteirizada:
 
 
 async def test_texto_vazio_depois_de_chamar_vendedor_manda_o_aviso_fixo() -> None:
-    c = await criar_cenario(
-        [_chamar_vendedor("cliente quer falar com humano"), texto(""), RESUMO_DO_HANDOFF]
-    )
-    await c.turno("preciso de ajuda")
+    c = await criar_cenario([_chamar_vendedor("pedido_do_cliente"), texto(""), RESUMO_DO_HANDOFF])
+    await c.turno("preciso de um atendente")
 
-    assert c.canal.textos == [aviso_de_handoff("cliente quer falar com humano")]
+    assert c.canal.textos == [aviso_de_handoff("pedido_do_cliente")]
     assert "vendedor" in c.canal.textos[0].lower()
     assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
     (evento,) = _eventos(c, "sem_resposta")
     assert evento["motivo"] == "handoff_sem_texto"
-    assert evento["handoff"] == "cliente quer falar com humano"
+    assert evento["handoff"] == "pedido_do_cliente"
 
 
-async def test_desconto_acima_do_teto_ou_brinde_avisa_a_transferencia_nunca_silencio() -> None:
-    c = await criar_cenario([_brinde(), texto(""), RESUMO_DO_HANDOFF])
+async def test_brinde_nao_transfere_e_a_ia_responde() -> None:
+    c = await criar_cenario([_brinde(), texto("O brinde o vendedor vê na hora de fechar 🙂")])
     await c.turno("e se você me der uma capinha de brinde?")
 
-    assert c.canal.textos == [aviso_de_handoff("negociacao")]
+    assert c.canal.textos == ["O brinde o vendedor vê na hora de fechar 🙂"]
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
-    assert estado.handoff_solicitado and estado.motivo_handoff == "negociacao"
-    assert _eventos(c, "sem_resposta")[0]["motivo"] == "handoff_sem_texto"
+    assert not estado.handoff_solicitado and estado.brindes_pedidos == ("quer uma capinha",)
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
 
 
 async def test_texto_do_modelo_que_ja_avisa_nao_ganha_um_segundo_aviso() -> None:
     c = await criar_cenario(
         [
-            _chamar_vendedor("negociacao"),
+            _chamar_vendedor("pedido_do_cliente"),
             texto("Vou chamar um vendedor da loja para continuar com você 🙂"),
             RESUMO_DO_HANDOFF,
         ]
@@ -93,11 +91,15 @@ async def test_texto_do_modelo_que_ja_avisa_nao_ganha_um_segundo_aviso() -> None
 
 async def test_texto_do_modelo_que_nao_avisa_ganha_o_aviso_fixo_depois() -> None:
     c = await criar_cenario(
-        [_chamar_vendedor("negociacao"), texto("O iPhone 15 custa R$ 4.299."), RESUMO_DO_HANDOFF]
+        [
+            _chamar_vendedor("pedido_do_cliente"),
+            texto("O iPhone 15 custa R$ 4.299."),
+            RESUMO_DO_HANDOFF,
+        ]
     )
-    await c.turno("quero mais desconto")
+    await c.turno("quero falar com um atendente")
 
-    assert c.canal.textos == ["O iPhone 15 custa R$ 4.299.", aviso_de_handoff("negociacao")]
+    assert c.canal.textos == ["O iPhone 15 custa R$ 4.299.", aviso_de_handoff("pedido_do_cliente")]
     assert _eventos(c, "sem_resposta")[0]["motivo"] == "handoff_sem_aviso"
 
 

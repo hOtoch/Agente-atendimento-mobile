@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
 
@@ -20,8 +21,9 @@ from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
 from app.domain.pedido_atendente import pede_atendente
+from app.domain.transferencia import MotivoTransferencia, fala_de_pos_venda, motivo_valido
 
-from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
+from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio
 from .compra import _exigir_forma_aceita
 from .retirada import pergunta_da_retirada_na_loja
 
@@ -159,42 +161,81 @@ async def _fechar_acordo(
     return _Saida(conteudo_para_ia(acordo, tipo, estado.tratamento), replace(estado, acordo=acordo))
 
 
-_NAO_TRANSFERIDO: dict[str, Any] = {
-    "status": "nao_transferido",
+_ACORDO_AVISADO: dict[str, Any] = {
+    "status": "ok",
     "mensagem": (
-        "A conversa voltou para você (o cliente ou a loja devolveu) e ele não pediu uma pessoa "
-        "de novo: não transfira e não diga que um vendedor vai assumir. Responda o que ele "
-        "perguntou e siga a venda."
+        "Ok, o vendedor foi avisado do acordo. A conversa segue com você: continue respondendo "
+        "as dúvidas do cliente (endereço, horário, forma de pagamento) e não diga que um "
+        "vendedor vai assumir."
     ),
 }
+_VENDEDOR_JA_AVISADO: dict[str, Any] = {
+    "status": "ok",
+    "mensagem": (
+        "O vendedor já foi avisado de que o cliente quer falar com uma pessoa. Diga isso ao "
+        "cliente em uma frase e siga ajudando com o que ele perguntar."
+    ),
+}
+_MOTIVOS_TEXTO = ", ".join(m.value for m in MotivoTransferencia)
 
 
-def _pediu_pessoa(ctx: ContextoFerramentas) -> bool:
-    """O cliente pediu uma pessoa nesta rodada (sem a fala, como nos testes antigos: sim)."""
-    return ctx.fala_do_cliente is None or pede_atendente(ctx.fala_do_cliente)
+def _recusar(mensagem: str) -> RecusaDeNegocio:
+    return RecusaDeNegocio(
+        f"{mensagem} Não transfira: responda o que o cliente perguntou e siga a conversa.",
+    )
 
 
-async def _chamar_vendedor(
-    entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
-) -> _Saida:
-    motivo = _texto_obrigatorio(entrada, "motivo")
-    if estado.handoff_solicitado:
-        return _Saida(
-            {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
-            estado,
-        )
-    if motivo.strip().lower() == MOTIVO_ACORDO_FECHADO and estado.acordo is None:
+def _fala_confere(ctx: ContextoFerramentas, confere: Callable[[str], bool]) -> bool:
+    """A fala do turno tem a evidencia? Sem a fala (ferramenta fora de uma conversa), vale."""
+    return ctx.fala_do_cliente is None or confere(ctx.fala_do_cliente)
+
+
+def _exigir_evidencia(
+    motivo: MotivoTransferencia, estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> None:
+    """O codigo confere o que o modelo alega: so transfere com a evidencia do motivo."""
+    if motivo is MotivoTransferencia.ACORDO_FECHADO and estado.acordo is None:
         raise ErroFerramenta(
             "Ainda não há acordo fechado: o motivo 'acordo_fechado' só vale depois de "
             "fechar_acordo, que exige o 'sim' do cliente à ficha do pedido. Siga o fluxo: "
             "calcular_proposta, ficha, confirmação do cliente, confirmar_pedido e fechar_acordo."
         )
-    if estado.acordo is not None:
-        # acordo fechado: o motivo e do codigo, nao a frase do modelo (metricas e eval leem)
-        motivo = MOTIVO_ACORDO_FECHADO
-    elif estado.devolvida_a_ia and not _pediu_pessoa(ctx):
-        return _Saida(_NAO_TRANSFERIDO, estado)
-    novo = replace(estado, handoff_solicitado=True, motivo_handoff=motivo, devolvida_a_ia=False)
+    if motivo is MotivoTransferencia.PEDIDO_DO_CLIENTE and not _fala_confere(ctx, pede_atendente):
+        raise _recusar("O cliente não pediu para falar com uma pessoa nesta mensagem.")
+    if motivo is MotivoTransferencia.POS_VENDA and not _fala_confere(ctx, fala_de_pos_venda):
+        raise _recusar(
+            "A mensagem do cliente não é sobre uma compra já feita (defeito ou reclamação)."
+        )
+    if motivo is MotivoTransferencia.AVALIACAO_NA_LOJA and not estado.ficha.usado.avaliacao_na_loja:
+        raise _recusar("O aparelho do cliente não está marcado para avaliação na loja.")
+
+
+async def _chamar_vendedor(
+    entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> _Saida:
+    texto = _texto_obrigatorio(entrada, "motivo")
+    if estado.handoff_solicitado:
+        return _Saida(
+            {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
+            estado,
+        )
+    motivo = motivo_valido(texto)
+    if motivo is None:
+        raise _recusar(
+            f"Motivo inválido. Use só um destes: {_MOTIVOS_TEXTO}. Assunto fora do escopo, "
+            "brinde, garantia, entrega, acessório, outra marca ou um palavrão não são motivo "
+            "para transferir."
+        )
+    _exigir_evidencia(motivo, estado, ctx)
+    if motivo is MotivoTransferencia.ACORDO_FECHADO:
+        # o aviso ao vendedor sai ao fim da rodada (`acordo_avisado`), sem tirar a conversa da IA
+        return _Saida(dict(_ACORDO_AVISADO), estado)
+    if motivo is MotivoTransferencia.PEDIDO_DO_CLIENTE and estado.ia_retornou:
+        # a IA voltou sozinha depois de esperar: o pedido de novo so avisa o vendedor
+        return _Saida(dict(_VENDEDOR_JA_AVISADO), replace(estado, reavisar_vendedor=True))
+    novo = replace(
+        estado, handoff_solicitado=True, motivo_handoff=motivo.value, devolvida_a_ia=False
+    )
     return _Saida(
         {
             "status": "ok",
@@ -238,14 +279,25 @@ _DEF_FECHAR_ACORDO = DefinicaoFerramenta(
 _DEF_CHAMAR_VENDEDOR = DefinicaoFerramenta(
     nome="chamar_vendedor",
     descricao=(
-        "Aciona um vendedor humano da loja. Use quando o cliente pedir para falar com uma "
-        "pessoa, fizer uma reclamação, quando a situação fugir do que você pode resolver, "
-        "para avaliação na loja, ou depois de fechar o acordo (motivo "
-        f"'{MOTIVO_ACORDO_FECHADO}'). Não chame só porque o cliente quer fechar: conduza com "
-        "fechar_acordo. Depois de chamar, avise o cliente que um vendedor continuará o "
-        "atendimento."
+        "Aciona um vendedor humano da loja, só com um destes motivos: 'pedido_do_cliente' (ele "
+        "pediu para falar com uma pessoa nesta mensagem), 'pos_venda' (defeito ou reclamação de "
+        "uma compra já feita), 'avaliacao_na_loja' (o aparelho dele só pode ser avaliado na "
+        f"loja) ou '{MOTIVO_ACORDO_FECHADO}' (depois de fechar_acordo; avisa o vendedor e a "
+        "conversa segue com você). O sistema confere a mensagem do cliente: sem a evidência do "
+        "motivo, recusa. Não chame por brinde, garantia, entrega, acessório, outra marca, "
+        "palavrão ou assunto fora do escopo: responda você. Não chame só porque o cliente quer "
+        "fechar: conduza com fechar_acordo. Ao transferir, avise o cliente que um vendedor "
+        "continuará o atendimento."
     ),
-    esquema_json=_objeto({"motivo": _txt("Motivo do acionamento, em uma frase.", nulo=False)}),
+    esquema_json=_objeto(
+        {
+            "motivo": {
+                "type": "string",
+                "enum": [m.value for m in MotivoTransferencia],
+                "description": "Motivo do acionamento (um dos valores permitidos).",
+            }
+        }
+    ),
 )
 
 

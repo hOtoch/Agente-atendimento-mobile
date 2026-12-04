@@ -279,7 +279,7 @@ async def test_ferramentas_que_nao_mudam_nada_mantem_o_acordo() -> None:
     assert r.estado.acordo == fechado.estado.acordo
     v = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, fechado.estado)
     assert v.estado.acordo == fechado.estado.acordo
-    assert v.estado.handoff_solicitado
+    assert not v.estado.handoff_solicitado  # o acordo avisa o vendedor, sem transferir
 
 
 async def test_sem_retirada_devolve_a_pergunta_pronta() -> None:

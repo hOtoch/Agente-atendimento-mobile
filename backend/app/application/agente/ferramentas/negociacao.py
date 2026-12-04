@@ -16,7 +16,6 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.desconto import (
     AnotarBrinde,
     DescontoLiberado,
-    MotivoPassagem,
     PassarAoVendedor,
     PedidoCliente,
     PoliticaDesconto,
@@ -39,6 +38,7 @@ _AGUARDAR_CONFIRMACAO = (
     "confirmar_pedido."
 )
 _TEXTO_PEDIDO_MAX = 140
+_BRINDES_MAX = 5
 _APOS_CONFIRMAR = (
     "Pedido confirmado pelo cliente. Chame fechar_acordo agora, depois chamar_vendedor com "
     f"motivo '{MOTIVO_ACORDO_FECHADO}'."
@@ -191,6 +191,25 @@ def _passar_negociacao(
     return _Saida(conteudo, novo)
 
 
+def _anotar_brinde(estado: EstadoAtendimento, texto: str) -> _Saida:
+    """Brinde ou beneficio nao transfere: anota o pedido para o resumo e a IA segue."""
+    brinde = " ".join(texto.split())[:_TEXTO_PEDIDO_MAX]
+    anotados = estado.brindes_pedidos
+    if brinde and brinde not in anotados and len(anotados) < _BRINDES_MAX:
+        estado = replace(estado, brindes_pedidos=(*anotados, brinde))
+    return _Saida(
+        {
+            "status": "ok",
+            "brinde_anotado": True,
+            "mensagem": (
+                "Brinde anotado. Diga ao cliente que o brinde o vendedor vê na hora de fechar, "
+                "sem prometer nada, e siga a conversa com a próxima pergunta. Não transfira."
+            ),
+        },
+        estado,
+    )
+
+
 async def _liberar_desconto(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -232,8 +251,7 @@ async def _liberar_desconto(
         )
     decisao = decidir_pedido_desconto(politica, estado.desconto, pedido)
     if isinstance(decisao, AnotarBrinde):
-        # provisorio (T6/#223 troca por "anota e segue"): por ora o brinde passa ao vendedor
-        decisao = PassarAoVendedor(MotivoPassagem.BRINDE_OU_BENEFICIO, decisao.liberado)
+        return _anotar_brinde(estado, motivo)
     if isinstance(decisao, PassarAoVendedor):
         return _passar_negociacao(estado, decisao, pedido, motivo, str(politica.teto))
     novo = replace(estado, desconto=decisao.estado)
