@@ -376,6 +376,7 @@ graph LR
 | perfil-atendimento | núcleo (worker) | job arq `ler_perfil_atendimento`, enfileirado depois do commit | Ler as conversas anonimizadas fora da requisição |
 | perfil-atendimento | agente (`LLMPort`) | `ExtratorVozLLM` (ferramenta `registrar_voz`) | Preencher a voz da loja a partir das conversas |
 | agente | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada turno | Bloco "Voz da loja" no prompt e remoção de emoji na saída |
+| atendimento (vigia e follow-up) | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada mensagem enviada (`perfis` opcional) | Remoção de emoji nos textos que não passam pelo turno da IA |
 | onboarding | perfil-atendimento | `ConsultaPerfilAtendimento.tem_versao` | Aba opcional `atendimento` |
 | onboarding | config-loja | `ChecklistLoja` (`CasosDeUsoConfig.checklist`) | Saber quais abas estão completas |
 | onboarding | canais | `WhatsAppGateway.status_conexao` | Aba WhatsApp conectada ou não |
@@ -410,7 +411,7 @@ graph LR
 2. O servidor **não responde na hora**: só guarda a mensagem (sem duplicar) e anota "tem conversa para atender".
 3. O sistema **espera uns 10 segundos** de silêncio, porque o cliente costuma mandar várias mensagens seguidas. Se ele escrever de novo, a espera recomeça.
 4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
-5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja" e, com "sem emoji", o código tira os emojis do texto antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
+5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja" e, com "sem emoji", o código tira os emojis de tudo o que vai ao cliente (a resposta, os avisos prontos, o vigia e o follow-up) antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 6. A resposta volta ao cliente pelo mesmo canal e o **painel** da loja se atualiza em tempo real.
 7. Se a IA pediu um vendedor (ou o acordo foi fechado), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp.
 
@@ -758,7 +759,7 @@ Itens verificados no código nesta geração da documentação:
 - **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação).
 - **Compose sem backend/worker/frontend.** O repositório não tem Dockerfile da API; produção depende de systemd e `uv run --no-sync`. Containerizar é trabalho futuro.
 - **Loja nova nasce com a IA desligada (M16).** Quem criar loja por SQL direto, fixture ou script novo sem informar `situacao_agente` obtém uma loja muda (`aguardando_onboarding`); só o seed força `liberado`. A trava consulta o banco a cada mensagem e o Redis (sessão do simulador); sem Redis, o simulador também fica mudo antes da liberação. Detalhes e outras pegadinhas em [apps/onboarding.md](apps/onboarding.md).
-- **Perfil de atendimento (M18).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código na saída. O texto das conversas do dono fica anonimizado no banco só até a leitura terminar (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py --testar` é **pago** (LLM real, teto padrão de US$ 0,50) e roda na VPS, como o `liberar_loja.py`.
+- **Perfil de atendimento (M18).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código em toda saída ao cliente (turno, vigia e follow-up, cada um com sua própria leitura do perfil). O texto das conversas do dono fica anonimizado no banco só até a leitura terminar (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py --testar` é **pago** (LLM real, teto padrão de US$ 0,50) e roda na VPS, como o `liberar_loja.py`.
 - **Documentação do M13 ainda incompleta**: vigia do silêncio, comandos do cliente (`/reset`, `/ia`), `rastro_turno`, `fotos_estoque` e o router `fotos` existem no código e só aparecem de passagem nestes documentos.
 
 ### 13.3 Specs relacionadas

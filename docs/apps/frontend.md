@@ -260,12 +260,12 @@ Perfil de atendimento da loja (M18). O dono vê a situação do perfil, refaz o 
 | `perfil-atendimento.tsx` | `PerfilAtendimento`: busca o estado, cartão "Situação" (usando o perfil, no padrão da Power ou desativado), botões **Refazer**, **Ativar/Desativar** (`POST .../ativar` e `/desativar`) e **Atualizar** (só com versão em leitura), aviso de envio e as versões (`VersaoDoPerfil` para a mais nova e para a aprovada); `EmptyState` "A IA atende no padrão da Power" sem versão |
 | `versao-do-perfil.tsx` | `VersaoDoPerfil` e `SELOS` (selo e explicação de cada situação, em linguagem leiga): respostas, o que a IA leu e o texto exato do prompt (`BlocoLeitura`) |
 | `formulario-perfil.tsx`, `questionario.tsx` | `FormularioPerfil` (questionário + conversas + envio) e `QuestionarioAtendimento` (5 perguntas: tom, emoji, ritmo, diferenciais com até 3 extras, até 5 expressões); `ListaTextos` nos campos de texto |
-| `envio-conversas.tsx`, `participantes.ts` | `EnvioConversas`: escolher até 5 `.txt` (1 MB cada), marcar quem é a loja em cada conversa (o arquivo é lido no navegador só para listar os participantes) e confirmar o consentimento |
+| `envio-conversas.tsx`, `participantes.ts` | `EnvioConversas`: escolher até 5 `.txt` (1 MB cada), marcar quem é a loja em cada conversa (o arquivo é lido no navegador só para listar os participantes; `participantesDoTxt` aceita data com `/` ou `.` e nome de até 80 caracteres, o mesmo formato do backend) e confirmar o consentimento |
 | `formulario.ts` | `FormPerfil`, `validar`, `corpoRespostas`, `enviarVersao` (monta o multipart), `distribuirErros` (erros 422 por campo) |
 | `rotulos.ts` | Opções e limites do questionário (espelham o domínio: 3 extras de 60, 5 expressões de 30, 5 arquivos de 1 MB) |
 | `testes.ts` | Dados e cliente falso só para testes |
 
-Há dois componentes novos do design system, usados aqui: `lista-textos` e `bloco-leitura` (ver "Componentes").
+Há dois componentes novos do design system, usados aqui: `lista-textos` e `bloco-leitura` (ver "Componentes"); os dois constam do `DESIGN.md` (§8.3) e da vitrine `/design` (conferidos em `app/design/design-page.test.tsx`).
 
 ### `features/configuracoes`
 
@@ -318,7 +318,7 @@ Paleta EquAItor (matiz frio 220–235 nas superfícies; valores nos dois temas e
 | `bloco-leitura` | `BlocoLeitura`: texto longo exatamente como é (quebras preservadas), fonte mono, região rolável por teclado (`role="region"`, `tabIndex=0`). Usada para mostrar o texto que entra no prompt. |
 | `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token). |
 
-A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progresso`, `GrupoOpcoes` e `CartaoPergunta`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
+A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progresso`, `GrupoOpcoes`, `CartaoPergunta`, `ListaTextos` e `BlocoLeitura`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
 
 ### Marca e tema
 

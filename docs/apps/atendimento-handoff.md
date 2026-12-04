@@ -255,7 +255,8 @@ Observações de execução:
 
 - **Loja não liberada = nenhum follow-up.** `EnviarFollowups` consulta `GuardaLiberacao.loja_liberada(loja)` em cada loja com follow-up ligado e devolve 0 se a situação não for `liberado` (aqui o simulador **não** vale: lead de teste não recebe follow-up). Ver [onboarding.md](onboarding.md).
 - **Texto** redigido por `RedatorFollowupLLM` com o prompt do sistema da loja (`montar_sistema`), um resumo "o que já sabemos" da ficha e as últimas 6 mensagens; a instrução pede até 2 frases, sem preços, descontos, prazos ou disponibilidade, tom da loja e, na última tentativa, "deixe a porta aberta". Sem ferramentas (`max_tokens=300`). `ErroLLM` vira "não envia agora".
-- **Sempre texto** (nunca áudio), canal do lead; canal sem adaptador no mapa é pulado em silêncio.
+- **Voz da loja e emoji (M18).** `EnviarFollowups`, `RedatorFollowupLLM` e o `Vigia` recebem `perfis: LeitorPerfilAtivo | None` (ligado a `LeitorPerfilAtivoPorFabrica` em `criar_followups` e `ganchos/vigia.criar_job`). O redator passa a voz ao `montar_sistema`; com o perfil "emojis: nenhum", a instrução da reabordagem deixa de sugerir "UM emoji" e diz "não use emoji" (o recontato também), e **todo** texto enviado sai sem emoji: o da LLM e o modelo fixo `textos_etapas` da loja (`_sem_emoji_do_perfil`). O vigia aplica o mesmo filtro em "Recebi sua mensagem, já te respondo" e no aviso do vendedor. Sem perfil (o padrão) nada muda; falha ao ler o perfil vale o padrão. Ver [perfil-atendimento.md](perfil-atendimento.md).
+- **Texto**, no canal do lead; a reabordagem (etapa 1) vira nota de voz só para loja com voz ligada (`audio` + `loja_com_voz`). Canal sem adaptador no mapa é pulado em silêncio.
 - **Trava por conversa**: usa a mesma `TravaRedis` do processamento (`_TRAVA_TTL_S = 120`), então nunca colide com o agente respondendo.
 - **Registro antes do envio**: o evento `followup` é gravado antes de `canal.enviar`. Na dúvida, prefere **não repetir** a mensagem ao cliente (ao custo de gastar uma tentativa se o envio falhar).
 - Uma exceção em um lead ou loja é logada e não impede os demais. A rodada devolve quantos follow-ups enviou (`followup_cron` loga).
@@ -323,6 +324,7 @@ graph TD
   CRON["worker: followup_cron"] --> EF["EnviarFollowups"]
   EF --> DF["domain/followup.decidir_followup"]
   EF --> LLM["LLMPort (so redige)"]
+  EF -->|"sem emoji se o perfil proibe"| PERF["perfil-atendimento: LeitorPerfilAtivo"]
   EF --> CP["CanalPort (canais)"]
   CFG["config-loja: vendedores e pesos"] --> DI
   FILA["canais -> AgendadorArq"] --> PQ["ProcessarQuandoQuieto"] --> AG
@@ -355,6 +357,7 @@ graph TD
 | `backend/tests/unit/application/test_notificar_vendedor.py` | Texto do aviso, normalização do telefone, falhas não fatais |
 | `backend/tests/unit/application/test_distribuir_lead.py`, `backend/tests/unit/domain/test_distribuicao.py` | Orquestração com `MemoriaAtribuicoes`; algoritmo de déficit, empates, inelegíveis |
 | `backend/tests/unit/application/test_followup.py`, `backend/tests/unit/domain/test_followup.py` | Rodada completa com relógio falso, redator, trava; regras de decisão e horário comercial |
+| `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: follow-up (LLM e modelo fixo) e vigia sem emoji com o perfil "emojis: nenhum" |
 | `backend/tests/unit/application/test_agendamento.py` | Debounce, reagendamento, trava ocupada, `AgendadorEmMemoria` |
 | `backend/tests/unit/infra/test_worker_followup.py` | Cron a cada 5 minutos, hook do `ctx` |
 | `backend/tests/integration/test_distribuicao_sql.py` | Contagem, atribuição e trava por loja no Postgres |
@@ -382,3 +385,4 @@ graph TD
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): follow-up e vigia do silêncio respeitam a liberação do agente (`followup.py`, `vigia.py`, #147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): o "nunca emoji" do perfil vale também no follow-up e no vigia (`perfis`, #180) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
