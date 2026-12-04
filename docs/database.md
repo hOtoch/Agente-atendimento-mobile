@@ -417,7 +417,7 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 |---|---|---|---|---|
 | `loja_id` | uuid | não | | PK e FK para `lojas` (CASCADE). |
 | `nome_exibicao` | varchar(200) | não | | Nome que a IA usa ao falar com o cliente. |
-| `tom_de_voz` | text | não | `''` | Instruções de tom. Deixa de entrar no prompt quando a loja tem um perfil de atendimento vigente ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)). |
+| `tom_de_voz` | text | não | `''` | Instruções de tom (legado: o painel não pergunta mais, mas o `PUT` da aba Loja devolve o valor intacto). Não entra no prompt quando está vazio/só espaços nem quando a loja tem um perfil de atendimento vigente ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)). |
 | `endereco` | text | não | `''` | Endereço da loja. |
 | `horarios` | jsonb | não | `'{}'::jsonb` | Mapa texto->texto, ex.: `{"seg-sex": "09:00-18:00"}`; o repositório converte chaves e valores para `str`. |
 | `whatsapp_contato` | varchar(32) | não | `''` | Contato exibido. |

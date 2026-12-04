@@ -54,3 +54,4 @@ Nenhuma migration. A coluna `perfil_loja.tom_de_voz` fica; lojas novas gravam `"
 |---|---|
 | 2026-12-03 | Rascunho inicial |
 | 2026-12-03 | Aprovada pelo dono |
+| 2026-12-03 | Implementada (#192), sem desvios |

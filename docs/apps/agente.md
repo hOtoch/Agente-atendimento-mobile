@@ -440,7 +440,7 @@ O prompt tem quatro camadas, da mais estável à mais volátil:
 |---|---|---|---|
 | 1. Ferramentas | `CatalogoFerramentas.definicoes()` | Sim (breakpoint na última) | Esquemas e descrições das 11 ferramentas |
 | 2. Prefixo estável (`sistema[0]`) | `templates/sistema_base.md`, lido uma vez por processo (`@cache` em `carregar_prefixo`) | Sim (breakpoint) | Papel, metodologia em 6 etapas (acolher, estoque, qualificar, ficha de confirmação, negociar, fechar), regras invioláveis, quando chamar o vendedor, estilo de WhatsApp, uso das ferramentas. **Idêntico para todas as lojas**, sem data nem nome de loja (testes `test_prefixo_identico_entre_lojas_diferentes`, `test_prefixo_sem_data_e_sem_nome_de_loja`) |
-| 3. Bloco da loja (`sistema[1]`) | `_bloco_loja` (+ `bloco_voz` no fim, se houver perfil) | Coberto pelo breakpoint incremental da conversa | Nome, tom de voz (a linha `Tom de voz:` **sai** quando há perfil de atendimento), endereço, horários, WhatsApp da loja, marcas em estoque (ordenadas por unidades), formas de pagamento aceitas e máximo de parcelas. **Nunca** inclui a chave Pix nem taxas |
+| 3. Bloco da loja (`sistema[1]`) | `_bloco_loja` (+ `bloco_voz` no fim, se houver perfil) | Coberto pelo breakpoint incremental da conversa | Nome, tom de voz (a linha `Tom de voz:` **sai** quando há perfil de atendimento **ou** quando `tom_de_voz` está vazio/só espaços), endereço, horários, WhatsApp da loja, marcas em estoque (ordenadas por unidades), formas de pagamento aceitas e máximo de parcelas. **Nunca** inclui a chave Pix nem taxas |
 | 4. Mensagem de estado (`MensagemLLM("system")` no meio da conversa) | `mensagem_estado`, uma por turno | Entra no histórico (acréscimo) | Data de hoje com o dia da semana, "o que já sabemos", pendências em ordem, **PRÓXIMA PERGUNTA** (derivada da primeira pendência), se pode ou não chamar `calcular_proposta`, lembretes |
 
 ### Voz da loja (perfil de atendimento, M18)
@@ -690,7 +690,7 @@ Parâmetros do construtor (sem variável): `max_iteracoes=6`, `tentativas=2`, `b
 
 | Config (painel) | Onde o agente usa |
 |---|---|
-| Perfil (nome, tom de voz, endereço, horários, WhatsApp, `responder_em_audio`) | Bloco da loja (o `tom_de_voz` só entra se a loja **não** tiver perfil de atendimento vigente); mensagem de fechamento; decisão de responder em áudio |
+| Perfil (nome, tom de voz, endereço, horários, WhatsApp, `responder_em_audio`) | Bloco da loja (o `tom_de_voz` só entra se a loja **não** tiver perfil de atendimento vigente **e** o texto não for vazio); mensagem de fechamento; decisão de responder em áudio |
 | Perfil de atendimento (versão aprovada e liga/desliga) | Bloco "Voz da loja" e remoção de emoji na saída (lido a cada turno; ver [perfil-atendimento.md](perfil-atendimento.md)) |
 | Regras de preço (`max_parcelas`, `aceita_entrada_mais_cartao`, política de desconto com teto e degraus, oportunidade única) | `registrar_compra`, `calcular_proposta`, `liberar_desconto`, bloco da loja |
 | Taxas da maquininha | `calcular_proposta` (nunca vai ao prompt) |
@@ -767,4 +767,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111). Item "Frequência do vocativo" (teste manual de 2026-12-02): vocativo em 1 de cada 3 respostas e aberturas variadas; 5ª rodada real: apresentação "Sou <Nome>" e `falas_fixas` no caso `formal` (#111).
+- [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md): `_bloco_loja` não escreve `Tom de voz:` quando o tom salvo é vazio ou só espaços (#192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): trava `GuardaLiberacao` no turno do agente (`processar_conversa.py`): loja não liberada fica sem resposta da IA, exceto no simulador (#147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
