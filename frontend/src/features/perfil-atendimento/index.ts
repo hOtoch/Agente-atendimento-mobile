@@ -18,3 +18,4 @@ export {
 export { PerfilAtendimento } from "./perfil-atendimento"
 export { QuestionarioAtendimento } from "./questionario"
 export type { EnvioPerfil, EstadoPerfil, RespostasAtendimento, VersaoPerfil } from "./tipos"
+export { VersaoDoPerfil } from "./versao-do-perfil"

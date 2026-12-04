@@ -42,11 +42,15 @@ const ORDEM: Aba[] = [
   "troca",
   "estoque",
   "whatsapp",
+  "atendimento",
   "revisao",
 ]
 const ADIAVEIS: Aba[] = ["taxas", "troca", "estoque", "whatsapp"]
 
 type OverrideAba = { completa?: boolean; adiada?: boolean; pendencias?: string[] }
+
+/** Abas fora da conta (como no backend): nunca têm pendência e não entram em `concluidas`/`total`. */
+const OPCIONAIS: Aba[] = ["atendimento"]
 
 /** Estado do onboarding: por padrão todas as abas pendentes. `abas` ajusta abas específicas. */
 export function estadoFalso(
@@ -61,11 +65,12 @@ export function estadoFalso(
       completa,
       adiada: a.adiada ?? false,
       adiavel: ADIAVEIS.includes(aba),
-      pendencias: a.pendencias ?? (completa ? [] : ["falta preencher"]),
+      pendencias: a.pendencias ?? (completa || OPCIONAIS.includes(aba) ? [] : ["falta preencher"]),
     }
   })
-  const concluidas = abas.filter((a) => a.completa).length
-  const pendencias = abas.filter((a) => !a.completa && a.aba !== "revisao").map((a) => `${a.aba}: falta`)
+  const contadas = abas.filter((a) => !OPCIONAIS.includes(a.aba))
+  const concluidas = contadas.filter((a) => a.completa).length
+  const pendencias = contadas.filter((a) => !a.completa && a.aba !== "revisao").map((a) => `${a.aba}: falta`)
   return {
     situacao: "aguardando_onboarding",
     enviado_em: null,

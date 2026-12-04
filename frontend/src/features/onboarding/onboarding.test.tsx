@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { apiEnvio, versao } from "@/features/perfil-atendimento/testes"
+
 import { ESTADO, LOJA, apiFalsa, estadoFalso } from "./api-falsa"
 import { Onboarding } from "./onboarding"
 
@@ -32,11 +34,12 @@ const NOMES_DAS_ABAS = [
   /troca/i,
   /estoque/i,
   /whatsapp/i,
+  /atendimento/i,
   /revisão/i,
 ]
 
 describe("Onboarding: abas e progresso", () => {
-  it("abas_e_progresso: barra N de 10, 10 abas na ordem, ✓ nas completas e adiada visível", async () => {
+  it("abas_e_progresso: barra N de 10, 11 abas na ordem, ✓ nas completas e adiada visível", async () => {
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: {
         corpo: estadoFalso({
@@ -52,7 +55,7 @@ describe("Onboarding: abas e progresso", () => {
     expect(screen.getByText("3 de 10")).toBeInTheDocument()
 
     const abas = screen.getAllByRole("tab")
-    expect(abas).toHaveLength(10)
+    expect(abas).toHaveLength(11)
     NOMES_DAS_ABAS.forEach((nome, i) => expect(abas[i]).toHaveAccessibleName(nome))
     expect(within(abas[0]).getByText(/concluída/i)).toBeInTheDocument()
     expect(within(abas[1]).getByText(/concluída/i)).toBeInTheDocument()
@@ -768,5 +771,137 @@ describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", ()
     await user.click(await screen.findByRole("button", { name: "Adicionar SKU" }))
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/onboarding?passo=whatsapp", { scroll: false }))
+  })
+})
+
+describe("Onboarding: aba opcional Como sua loja atende", () => {
+  const PERFIL = `/lojas/${LOJA}/perfil-atendimento`
+  const VERSOES = `${PERFIL}/versoes`
+  const SEM_PERFIL = { ativo: false, vigente: null, em_andamento: null }
+  const TUDO_OK = {
+    negocio: { completa: true },
+    loja: { completa: true },
+    vendedores: { completa: true },
+    preco: { completa: true },
+    pagamento: { completa: true },
+    taxas: { completa: true },
+    troca: { completa: true },
+    estoque: { completa: true },
+    whatsapp: { completa: true },
+  } as const
+
+  it("fica antes da Revisão, marcada como opcional, e não conta na barra de progresso", async () => {
+    const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK }) } })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const barra = await screen.findByRole("progressbar", { name: /progresso do onboarding/i })
+    expect(barra).toHaveAttribute("aria-valuetext", "9 de 10")
+    const abas = screen.getAllByRole("tab")
+    const atendimento = abas[9]
+    expect(atendimento).toHaveAccessibleName(/atendimento/i)
+    expect(within(atendimento).getByText("opcional")).toBeInTheDocument()
+    expect(within(atendimento).queryByText(/concluída/i)).not.toBeInTheDocument()
+    expect(abas[10]).toHaveAccessibleName(/revisão/i)
+    // Só a aba opcional tem a marcação.
+    expect(screen.getAllByText("opcional")).toHaveLength(1)
+  })
+
+  it("com todo o resto pronto, sem ?passo=, abre a Revisão (a opcional não é pendência)", async () => {
+    const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK }) } })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("heading", { level: 2, name: "Revisão e envio" })).toBeInTheDocument()
+  })
+
+  it("pular: a Revisão não lista a aba como pendente e o envio continua liberado", async () => {
+    params = new URLSearchParams("passo=revisao")
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK, pode_enviar: true }) },
+      [`POST ${ESTADO}/enviar`]: {
+        corpo: estadoFalso({ abas: TUDO_OK, pode_enviar: true, situacao: "aguardando_liberacao" }),
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("heading", { level: 2, name: "Revisão e envio" })
+    expect(screen.queryByRole("region", { name: "Pendentes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /como sua loja atende/i })).not.toBeInTheDocument()
+    const enviar = screen.getByRole("button", { name: "Enviar onboarding" })
+    expect(enviar).toBeEnabled()
+    await user.click(enviar)
+    await waitFor(() => expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/onboarding/enviar"))).toBe(true))
+  })
+
+  it("o rodapé segue para a Revisão sem enviar o perfil", async () => {
+    params = new URLSearchParams("passo=atendimento")
+    const { cliente, chamadas } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK }) },
+      [`GET ${PERFIL}`]: { corpo: SEM_PERFIL },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Como sua loja atende" })).toBeInTheDocument()
+    expect(await screen.findByRole("radio", { name: "Formal" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Pular por agora" }))
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=revisao", { scroll: false })
+    expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/versoes"))).toBe(false)
+    expect(screen.getByRole("button", { name: "Voltar" })).toBeEnabled()
+  })
+
+  it("responder o questionário cria a versão, mostra a situação e a aba aparece como preenchida", async () => {
+    params = new URLSearchParams("passo=atendimento")
+    let enviado = false
+    const emRevisao = {
+      ativo: false,
+      vigente: null,
+      em_andamento: versao({ situacao: "em_revisao" }),
+    }
+    const rotas: Record<string, { status?: number; corpo: unknown }> = {
+      get [`GET ${PERFIL}`]() {
+        return { corpo: enviado ? emRevisao : SEM_PERFIL }
+      },
+      get [`GET ${ESTADO}`]() {
+        return {
+          corpo: estadoFalso({ abas: { ...TUDO_OK, atendimento: { completa: enviado } } }),
+        }
+      },
+      get [`POST ${VERSOES}`]() {
+        enviado = true
+        return { status: 201, corpo: { ...emRevisao, aviso: null } }
+      },
+    }
+    const { cliente, chamadas } = apiEnvio(rotas)
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("radio", { name: "Formal" }))
+    await user.click(screen.getByRole("radio", { name: "Nenhum" }))
+    await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
+    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+
+    expect(await screen.findByText("Em revisão pela equipe", { selector: "span" })).toBeInTheDocument()
+    expect(chamadas.filter((c) => c === `POST ${VERSOES}`)).toHaveLength(1)
+    const aba = screen.getByRole("tab", { name: /atendimento/i })
+    await waitFor(() => expect(within(aba).getByText(/concluída/i)).toBeInTheDocument())
+    expect(screen.queryByRole("button", { name: "Enviar para revisão" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled()
+  })
+
+  it("já com versão enviada, mostra a situação e deixa refazer", async () => {
+    params = new URLSearchParams("passo=atendimento")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { ...TUDO_OK, atendimento: { completa: true } } }) },
+      [`GET ${PERFIL}`]: {
+        corpo: { ativo: true, vigente: versao(), em_andamento: null },
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    expect(await screen.findByText("Aprovado", { selector: "span" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Refazer" }))
+    expect(screen.getByRole("radio", { name: "Descontraído" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument()
   })
 })

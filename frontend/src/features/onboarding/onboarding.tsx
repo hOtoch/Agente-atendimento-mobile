@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 
+import { AbaAtendimento } from "./aba-atendimento"
 import { AbaNegocio } from "./aba-negocio"
 import { AdiarReuniao } from "./adiar-reuniao"
 import {
@@ -211,6 +212,8 @@ function ConteudoDaAba({
           rotuloPreencher="Conectar agora pelo QR"
         />
       )
+    case "atendimento":
+      return <AbaAtendimento cliente={cliente} lojaId={lojaId} aoEnviado={aoSalvar} />
     case "revisao":
       return (
         <RevisaoEnvio
@@ -224,7 +227,15 @@ function ConteudoDaAba({
   }
 }
 
-function IndicadorDaAba({ completa, adiada }: { completa: boolean; adiada: boolean }) {
+function IndicadorDaAba({
+  completa,
+  adiada,
+  opcional,
+}: {
+  completa: boolean
+  adiada: boolean
+  opcional: boolean
+}) {
   return (
     <>
       {completa ? (
@@ -234,11 +245,14 @@ function IndicadorDaAba({ completa, adiada }: { completa: boolean; adiada: boole
         </>
       ) : null}
       {adiada ? <span className="text-xs font-normal text-muted-foreground">adiada</span> : null}
+      {opcional && !completa ? (
+        <span className="text-xs font-normal text-muted-foreground">opcional</span>
+      ) : null}
     </>
   )
 }
 
-/** Onboarding guiado: 10 abas no topo, barra de progresso, perguntas de opção pronta e envio. */
+/** Onboarding guiado: 11 abas no topo (uma opcional), barra de progresso, perguntas de opção pronta e envio. */
 export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?: Cliente }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -298,8 +312,11 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar, registrarSalvar }
   const voltar = anterior ? () => irPara(anterior.id) : undefined
   const continuar = proxima ? () => irPara(proxima.id) : undefined
+  const pularOpcional = passo.opcional && !estadoAba?.completa
   const funcoesSalvar = Object.values(salvadores)
   const temSalvar = funcoesSalvar.length > 0
+
+  const rotuloContinuar = temSalvar ? "Salvar e continuar" : pularOpcional ? "Pular por agora" : "Continuar"
 
   async function salvarEContinuar() {
     setSalvandoRodape(true)
@@ -333,7 +350,11 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
                 <TabsTrigger key={p.id} value={p.id} className="h-auto flex-none gap-2 px-3 py-2">
                   <Icone aria-hidden="true" />
                   {p.rotulo}
-                  <IndicadorDaAba completa={e?.completa ?? false} adiada={e?.adiada ?? false} />
+                  <IndicadorDaAba
+                    completa={e?.completa ?? false}
+                    adiada={e?.adiada ?? false}
+                    opcional={p.opcional ?? false}
+                  />
                 </TabsTrigger>
               )
             })}
@@ -368,7 +389,7 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
               <RodapeAba
                 aoVoltar={voltar}
                 aoContinuar={temSalvar ? () => void salvarEContinuar() : continuar}
-                rotuloContinuar={temSalvar ? "Salvar e continuar" : "Continuar"}
+                rotuloContinuar={rotuloContinuar}
                 salvando={salvandoRodape}
               />
             </>
