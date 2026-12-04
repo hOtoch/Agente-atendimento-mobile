@@ -1,6 +1,6 @@
 # PRD 009 — Não perder lead: plano B no transbordo, menos transbordo e nenhum termo técnico
 
-- **Status:** aprovado em 2026-12-04
+- **Status:** aprovado em 2026-12-04 · implementado em 2026-12-04 (M21)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M21 — Não perder lead (#218–#224)
 
@@ -127,3 +127,4 @@ Nenhum cliente fica sem resposta por mais do que o tempo configurado (padrão 5 
 |---|---|
 | 2026-12-04 | Rascunho inicial |
 | 2026-12-04 | Aprovado pelo dono |
+| 2026-12-04 | Implementado. O caso de borda "mensagem do vendedor que falhou no envio não conta" ficou fora: o banco não guarda se a mensagem foi enviada (ver decisões da tech-spec) |
