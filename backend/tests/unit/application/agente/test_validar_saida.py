@@ -7,6 +7,8 @@ import pytest
 from app.application.agente.texto_resposta import (
     CHAVE_PIX,
     ESCOLHA_SEM_OPCOES,
+    FALHA_TECNICA,
+    FRASE_FALHA,
     FRASE_NEUTRA,
     FRASE_PIX_NEUTRA,
     PERGUNTA_NO_FIM,
@@ -230,3 +232,59 @@ def test_ponto_e_virgula_vira_ponto_final(texto: str, esperado: str) -> None:
     v = validar_saida(texto)
     assert v.texto == esperado
     assert (SEM_PONTO_E_VIRGULA in v.correcoes) is (texto != esperado)
+
+
+# --- falha tecnica (M21, #220): o cliente nao ouve falar de erro, consulta ou sistema ---------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        (
+            "Opa, a consulta ao estoque apresentou um erro. Pode repetir a cor?",
+            f"{FRASE_FALHA} Pode repetir a cor?",
+        ),
+        ("O sistema caiu aqui.", FRASE_FALHA),
+        ("Deu problema na busca, desculpa.", FRASE_FALHA),
+        ("Estamos com instabilidade no sistema.", FRASE_FALHA),
+        ("A consulta deu erro agora.", FRASE_FALHA),
+        ("Estamos com um problema técnico.", FRASE_FALHA),
+        ("O sistema está fora do ar.", FRASE_FALHA),
+        ("A ferramenta falhou na consulta.", FRASE_FALHA),
+        ("O sistema travou. O sistema caiu de novo.", FRASE_FALHA),
+    ],
+)
+def test_falha_tecnica_vira_frase_nossa(texto: str, esperado: str) -> None:
+    r = validar_saida(texto)
+    assert r.texto == esperado
+    assert r.correcoes == (FALHA_TECNICA,)
+
+
+def test_frase_de_falha_nao_e_a_neutra() -> None:
+    assert FRASE_FALHA == "Não consegui ver isso agora, já te confirmo."
+    assert FRASE_FALHA != FRASE_NEUTRA
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "O iPhone 16 vem com o sistema iOS 18.",
+        "Ele chega sem erro nenhum na tela.",
+        "O sistema de câmera é ótimo.",
+        "Sem problema nenhum, eu te ajudo.",
+        "Esse aparelho não tem problema de bateria.",
+        "O sistema operacional é o iOS.",
+        "A consulta não apresentou erro nenhum, tá tudo certo.",
+        "Não tem problema no sistema iOS desse aparelho.",
+    ],
+)
+def test_sistema_ios_passa(texto: str) -> None:
+    r = validar_saida(texto)
+    assert r.texto == texto
+    assert r.correcoes == ()
+
+
+def test_erro_interno_continua_na_frase_neutra() -> None:
+    r = validar_saida("Ocorreu um erro interno. A consulta ao estoque apresentou um erro.")
+    assert r.texto == f"{FRASE_NEUTRA} {FRASE_FALHA}"
+    assert set(r.correcoes) == {TERMO_PROIBIDO, FALHA_TECNICA}

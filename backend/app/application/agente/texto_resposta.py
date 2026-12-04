@@ -159,8 +159,10 @@ CHAVE_PIX = "chave_pix"
 PERGUNTA_NO_FIM = "pergunta_no_fim"
 SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
 SEM_EMOJI = "sem_emoji"
+FALHA_TECNICA = "falha_tecnica"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
+FRASE_FALHA = "Não consegui ver isso agora, já te confirmo."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
 MAX_OPCOES_ACRESCENTADAS = 3
 
@@ -192,15 +194,48 @@ _CLASSE_DE_ERRO = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b")
 _NOME_DE_FERRAMENTA = re.compile(r"(?<![\w@./:-])[a-z]{2,}(?:_[a-z0-9]+)+(?![\w@])")
 
 
+# falha tecnica contada ao cliente ("a consulta ao estoque apresentou um erro", "o sistema caiu"):
+# so a combinacao de erro/falha/problema com consulta/sistema/estoque/busca/ferramenta, ou o
+# sistema/ferramenta dito fora do ar. "Sistema iOS", "sem erro" e "sistema de camera" ficam.
+_ALVO = (
+    r"(?:consulta|sistema(?!\s+(?:ios|android|operacional|de\b))|estoque|busca|pesquisa|ferramenta)"
+)
+_PROBLEMA = r"(?:erro|falha|problema|instabilidade)s?"
+_FALHA_TECNICA = re.compile(
+    rf"\b{_PROBLEMA}\s+(?:\w+\s+){{0,2}}?(?:na|no|em|de|do|da|com|ao|à)\s+(?:\w+\s+){{0,2}}?{_ALVO}\b"
+    rf"|\b{_ALVO}\s+(?:\w+\s+){{0,3}}?(?:apresentou|deu|teve|retornou|gerou|acusou|mostrou)"
+    rf"\s+(?:um\s+|uma\s+)?{_PROBLEMA}\b"
+    r"|\bsistema\s+(?:\w+\s+)?(?:caiu|travou|falhou|ca[ií]do|inst[aá]vel|offline|indispon[ií]vel"
+    r"|fora\b)"
+    r"|\b(?:ferramenta|consulta|busca)\s+(?:\w+\s+){0,2}?(?:falhou|travou|caiu)\b"
+    r"|\bfora\s+do\s+ar\b"
+    r"|\b(?:problemas?|dificuldades?)\s+t[eé]cnic[oa]s?\b",
+    re.IGNORECASE,
+)
+_NEGACAO_ANTES = re.compile(r"\b(?:sem|n[ãa]o|nenhum|nunca)\b(?:\s+\w+)?\s*$", re.IGNORECASE)
+
+
+def tem_falha_tecnica(frase: str) -> bool:
+    """A frase conta ao cliente uma falha tecnica ("a consulta apresentou um erro")."""
+    for m in _FALHA_TECNICA.finditer(frase):
+        if re.search(r"\b(?:sem|n[ãa]o|nunca)\b", m.group(0), re.IGNORECASE):
+            continue
+        if _NEGACAO_ANTES.search(frase[: m.start()]):
+            continue
+        return True
+    return False
+
+
 def tem_campo_vazio_no_texto(frase: str) -> bool:
     """A frase repassa a falta de um dado ("sem percentual cadastrado", "None")."""
     return _CAMPO_VAZIO.search(frase) is not None
 
 
 def tem_termo_proibido(frase: str) -> bool:
-    """Campo vazio, erro interno, JSON, o sistema informou ou nome de ferramenta."""
+    """Campo vazio, erro interno, JSON, o sistema informou, falha tecnica ou nome de ferramenta."""
     return (
-        _CAMPO_VAZIO.search(frase) is not None
+        tem_falha_tecnica(frase)
+        or _CAMPO_VAZIO.search(frase) is not None
         or _VAZAMENTO_TECNICO.search(frase) is not None
         or _CLASSE_DE_ERRO.search(frase) is not None
         or _NOME_DE_FERRAMENTA.search(frase) is not None
@@ -234,8 +269,17 @@ class ContextoSaida:
 class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
-    """Tipos das correcoes, na ordem (`termo_proibido`, `chave_pix`, `pergunta_no_fim`,
-    `escolha_sem_opcoes`, `sem_emoji`)."""
+    """Tipos das correcoes, na ordem (`falha_tecnica`, `termo_proibido`, `chave_pix`,
+    `sem_ponto_e_virgula`, `pergunta_no_fim`, `escolha_sem_opcoes`, `sem_emoji`)."""
+
+
+def _termo_proibido_sem_falha(frase: str) -> bool:
+    return (
+        _CAMPO_VAZIO.search(frase) is not None
+        or _VAZAMENTO_TECNICO.search(frase) is not None
+        or _CLASSE_DE_ERRO.search(frase) is not None
+        or _NOME_DE_FERRAMENTA.search(frase) is not None
+    )
 
 
 def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tuple[str, bool]:
@@ -398,6 +442,8 @@ def sem_ponto_e_virgula(texto: str) -> str:
 def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaValidada:
     """Barra o que nao pode chegar ao cliente e devolve o texto corrigido e o que foi feito.
 
+    0. falha tecnica contada ao cliente ("a consulta ao estoque apresentou um erro", "o sistema
+       caiu"): a frase inteira vira `FRASE_FALHA` (correcao `falha_tecnica`);
     1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
        vira `FRASE_NEUTRA`;
     2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
@@ -412,7 +458,11 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     contexto = contexto or ContextoSaida()
     correcoes: list[str] = []
 
-    texto, mudou = _trocar_frases(texto, tem_termo_proibido, FRASE_NEUTRA)
+    texto, mudou = _trocar_frases(texto, tem_falha_tecnica, FRASE_FALHA)
+    if mudou:
+        correcoes.append(FALHA_TECNICA)
+
+    texto, mudou = _trocar_frases(texto, _termo_proibido_sem_falha, FRASE_NEUTRA)
     if mudou:
         correcoes.append(TERMO_PROIBIDO)
 

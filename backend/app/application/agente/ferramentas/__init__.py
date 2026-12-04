@@ -56,6 +56,15 @@ __all__ = [
 
 _RESUMO_MAX = 400
 
+# Erros das ferramentas: o LLM recebe a frase pronta para o cliente (sem termo tecnico) e a ordem de
+# nunca falar de erro ou sistema (M21, #220). So vai em resultado com `erro=True`.
+INSTRUCAO_SEM_TERMO_TECNICO = (
+    "Nunca fale de erro ou sistema ao cliente: use a mensagem_ao_cliente (ou algo parecido, "
+    "curto e natural), sem citar valores, e siga a conversa."
+)
+MSG_CLIENTE_ESTOQUE = "Não consegui ver isso agora, já te confirmo."
+MSG_CLIENTE_GENERICA = "Só um instante, já te confirmo isso."
+
 # Ordem fixa das definicoes oferecidas ao LLM (cache do prefixo: nunca reordenar). Primeiro as
 # ferramentas que ja existiam, na ordem de sempre; depois as dos modulos reservados.
 _ORDEM_ORIGINAL = (
@@ -94,6 +103,15 @@ FERRAMENTAS: list[Ferramenta] = _juntar(
     foto.FERRAMENTAS,
     recontato.FERRAMENTAS,
 )
+
+
+def _erro_ao_cliente(
+    conteudo: dict[str, Any], mensagem: str = MSG_CLIENTE_GENERICA
+) -> dict[str, Any]:
+    """O conteudo de erro com a frase para o cliente e a instrucao; o que ja veio fica."""
+    conteudo.setdefault("mensagem_ao_cliente", mensagem)
+    conteudo.setdefault("instrucao", INSTRUCAO_SEM_TERMO_TECNICO)
+    return conteudo
 
 
 def _resumir(conteudo: dict[str, Any]) -> str:
@@ -136,28 +154,33 @@ class CatalogoFerramentas:
     ) -> tuple[dict[str, Any], EstadoAtendimento, bool]:
         handler = self._handlers.get(nome)
         if handler is None:
-            return {"erro": f"Ferramenta desconhecida: {nome}."}, estado, True
+            return _erro_ao_cliente({"erro": f"Ferramenta desconhecida: {nome}."}), estado, True
         if not isinstance(entrada, dict):
-            return {"erro": "A entrada da ferramenta deve ser um objeto JSON."}, estado, True
+            erro = {"erro": "A entrada da ferramenta deve ser um objeto JSON."}
+            return _erro_ao_cliente(erro), estado, True
         try:
             saida = await handler(entrada, estado, ctx)
             conteudo = await _com_formas_na_pergunta(saida, ctx)
         except ErroFerramenta as exc:
-            return {"erro": str(exc), **exc.extras}, estado, True
+            return _erro_ao_cliente({"erro": str(exc), **exc.extras}), estado, True
         except EstoqueIndisponivel:
             return (
-                {
-                    "erro": "estoque indisponível",
-                    "status": "estoque_indisponivel",
-                    "mensagem": (
-                        "Não consegui consultar o estoque agora. Avise o cliente, sem citar "
-                        "valores, e tente de novo em instantes ou chame o vendedor."
-                    ),
-                },
+                _erro_ao_cliente(
+                    {
+                        "erro": "estoque indisponível",
+                        "status": "estoque_indisponivel",
+                        "mensagem": (
+                            "Não consegui consultar o estoque agora. Avise o cliente, sem citar "
+                            "valores, e tente de novo em instantes ou chame o vendedor."
+                        ),
+                    },
+                    MSG_CLIENTE_ESTOQUE,
+                ),
                 estado,
                 True,
             )
         except LojaNaoEncontrada:
-            return {"erro": "Loja não encontrada. Chame o vendedor."}, estado, True
+            erro = {"erro": "Loja não encontrada. Chame o vendedor."}
+            return _erro_ao_cliente(erro), estado, True
         novo = _sem_confirmacao_velha(estado, saida.estado)
         return conteudo, _sem_acordo_velho(estado, novo), False
