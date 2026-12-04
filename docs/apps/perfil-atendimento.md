@@ -181,7 +181,7 @@ graph TD
 ```
 
 - O bloco "Voz da loja" (`bloco_voz`) usa **frases fixas por valor de escolha** e só cita, entre aspas e numa linha, os textos do perfil (diferenciais extras, expressões, cumprimento, despedida, frases de exemplo). Nada lido das conversas vira instrução; `tom_observado` e `emoji_observado` (só para divergência) não entram.
-- Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é exatamente o de sempre.
+- Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é o de sempre (a linha `Tom de voz:` só some se o tom salvo estiver vazio).
 - O bloco vai no **bloco da loja** (índice 1 de `montar_sistema`), então o prefixo cacheado (índice 0) não muda.
 - Falha ao ler o perfil (`_ler_voz`, que agora delega a `ler_voz` de `emoji_saida.py`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
 - **O "nunca emoji" cobre tudo o que sai ao cliente** (correção da revisão 1 do PR #189, #180). O gancho `validacao_saida` só vê o texto da LLM; o resto passa por `sem_emoji_se_proibido(texto, voz)`:
