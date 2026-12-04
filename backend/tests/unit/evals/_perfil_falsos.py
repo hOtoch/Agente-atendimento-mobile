@@ -14,6 +14,7 @@ from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.llm import (
     BlocoTexto,
     DefinicaoFerramenta,
+    ErroLLM,
     LLMPort,
     MensagemLLM,
     RespostaLLM,
@@ -51,14 +52,18 @@ def _texto(mensagens: list[MensagemLLM]) -> str:
 
 class AgenteFalso:
     """`ruins`: (id do caso, com_perfil) -> quantas vezes a resposta vem ruim (reprova o caso);
+    `quedas`: o mesmo, mas a LLM cai (`ErroLLM`) na primeira resposta da rodada;
     `sempre(...)` para as que valem em toda rodada."""
 
     def __init__(
         self,
         ruins: Mapping[tuple[str, bool], int] | None = None,
         uso: tuple[int, int] = (1_000, 100),
+        *,
+        quedas: Mapping[tuple[str, bool], int] | None = None,
     ) -> None:
         self.ruins = dict(ruins or {})
+        self.quedas = dict(quedas or {})
         self.uso = uso
         self.rodadas: list[tuple[str, bool]] = []
         self.sistemas: list[list[str]] = []
@@ -79,7 +84,11 @@ class AgenteFalso:
             com_perfil = any("# Voz da loja" in s for s in sistema)
             chave = (id_.group(1), com_perfil)
             ruim = self.rodadas.count(chave) < self.ruins.get(chave, 0)
+            cai = self.rodadas.count(chave) < self.quedas.get(chave, 0)
             self.rodadas.append(chave)
+            if cai:
+                self._atual = None
+                raise ErroLLM("LLM fora do ar (falso)", status=529)
             self.sistemas.append(list(sistema))
             resposta = RespostaRoteirizada(
                 texto=RUIM if ruim else BOA,

@@ -112,7 +112,9 @@ async def test_llm_do_agente_fora_do_ar_nao_aprova() -> None:
     assert r.quebrados == ()
     assert r.completo is False
     assert r.detalhes["completo"] is False
-    assert "nenhum caso passou" in r.detalhes["interrompido"]
+    # o roteiro ja marca o caso em que a LLM caiu como nao avaliado; a trava de "nenhum caso
+    # passou" fica de segunda rede (as duas mensagens citam a LLM)
+    assert "LLM" in r.detalhes["interrompido"]
 
 
 async def test_erro_da_llm_que_sobe_e_erro_de_teste() -> None:

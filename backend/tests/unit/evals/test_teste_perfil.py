@@ -185,3 +185,43 @@ async def test_perfil_sem_rapport_manda_ao_juiz_a_rubrica_sem_rapport_e_o_padrao
     no_padrao = [p for p in do_caso if comum in p]
     assert len(com_perfil) == 2 and len(no_padrao) == 1  # 1a rodada e repeticao; padrao
     assert all(comum not in p for p in com_perfil) and all(sem not in p for p in no_padrao)
+
+
+async def test_caso_em_que_a_llm_cai_nas_tres_rodadas_nao_e_avaliado() -> None:
+    """Revisao 1 do PR do M19 (2026-12-04): numa queda parcial da LLM, o caso que dava erro com o
+    perfil e no padrao virava "ja falhava no padrao", e o perfil era aprovado sem ele."""
+    agente = AgenteFalso(quedas=sempre(("troca", True), ("troca", False)))
+    r = await _testar(Fabrica(agente))
+    por_id = {c.id: c for c in r.casos}
+    assert por_id["troca"].classificacao is ClassificacaoCaso.NAO_AVALIADO
+    assert "ErroLLM" in por_id["troca"].motivo
+    assert r.quebrados == []
+    assert r.completo is False
+    assert r.interrompido and "troca" in r.interrompido
+    for ok in ("abertura", "desconto_degraus"):
+        assert por_id[ok].classificacao is ClassificacaoCaso.OK
+
+
+async def test_queda_na_repeticao_com_o_perfil_nao_gasta_o_padrao() -> None:
+    agente = AgenteFalso(quedas=sempre(("troca", True)))
+    r = await _testar(Fabrica(agente))
+    assert {c.id: c for c in r.casos}["troca"].classificacao is ClassificacaoCaso.NAO_AVALIADO
+    assert agente.rodadas_de("troca", com_perfil=False) == 0
+    assert r.completo is False
+
+
+async def test_queda_so_no_padrao_nao_vira_ja_falhava() -> None:
+    # com o perfil reprovou pelas checagens, mas o padrao nao rodou: nao ha com que comparar
+    agente = AgenteFalso(sempre(("troca", True)), quedas=sempre(("troca", False)))
+    r = await _testar(Fabrica(agente))
+    caso_troca = {c.id: c for c in r.casos}["troca"]
+    assert caso_troca.classificacao is ClassificacaoCaso.NAO_AVALIADO
+    assert caso_troca.rodou_no_padrao is True
+    assert r.completo is False
+
+
+async def test_queda_na_primeira_rodada_e_passou_na_repeticao_e_ok() -> None:
+    agente = AgenteFalso(quedas={("troca", True): 1})
+    r = await _testar(Fabrica(agente))
+    assert {c.id: c for c in r.casos}["troca"].classificacao is ClassificacaoCaso.OK
+    assert r.completo is True
