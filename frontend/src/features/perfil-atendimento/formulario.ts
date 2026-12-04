@@ -8,7 +8,7 @@ export type CampoPerfil =
 /**
  * O questionário em edição: as três perguntas de escolha começam sem resposta. Os campos de
  * exemplos (cumprimentos, despedidas, frases) e o rapport ainda não têm tela: são só repassados
- * ao refazer, para a tela nova (M19, #199) não perder o que já foi enviado.
+ * ao refazer, para a tela nova (M19, issue 199) não perder o que já foi enviado.
  */
 export type FormPerfil = {
   tom: string | null
