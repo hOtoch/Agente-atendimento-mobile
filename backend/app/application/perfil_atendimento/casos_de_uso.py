@@ -119,6 +119,7 @@ class CasosPerfilDono:
         erros = _erros_de_dominio(dominio.validar_respostas(respostas))
         if erros:
             raise ErrosDeValidacao(erros)
+        respostas = dominio.sem_repetidos(respostas)
 
         # Trava a loja antes de ler as versoes anteriores: num duplo clique, o segundo envio
         # espera o primeiro comitar, o conta no limite e o encontra para substituir.

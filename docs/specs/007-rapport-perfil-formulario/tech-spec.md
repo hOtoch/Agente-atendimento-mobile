@@ -225,7 +225,7 @@ Notas da quebra:
 - `decidir_teste(r, tentativas_feitas)`: quem chama passa `v.tentativas_teste + 1` (a tentativa que acabou de rodar). A 1ª falha nossa dá `REPETIR` e a 2ª dá `EQUIPE`. `aplicar_decisao` só soma `tentativas_teste` em `REPETIR`. `EQUIPE` vai para `EM_REVISAO` com `conta_no_limite = False`. `RECUSAR` sem resultado levanta `ValueError`. Com resultado `None`, `teste` mantém o que havia.
 - Caminhos dos erros: nos campos novos, o erro de item vai em `campo.i` (`frases.2`) e o de quantidade em `campo`. Em `expressoes` e `diferenciais_extras`, o palavrão fica sem índice, como os erros que já existiam.
 - Dígito: recusado nos campos novos; `diferenciais_extras` continua aceitando, como antes.
-- Texto repetido não é erro: a quantidade máxima conta os itens distintos (normalizados).
+- Texto repetido não é erro: a quantidade máxima conta os itens distintos (normalizados), e `sem_repetidos` (domínio) tira o repetido antes de gravar, dentro do campo e entre campos (fica a primeira ocorrência, na ordem do formulário). Corrigido na revisão 1: antes a versão guardava todos os itens.
 - `aprovar` de uma `RECUSADO` limpa `motivo_recusa`; `recusar` de uma `APROVADO` mantém `aprovado_em`. `anterior_a_restaurar` escolhe a `SUBSTITUIDO` com maior `(aprovado_em, numero)`.
 - `motivo_para_o_dono` junta as frases dos casos quebrados sem repetir, e o id nunca aparece no texto. A lista de palavrões (~80 termos, por palavra inteira) deixa "rola" e "pau" de fora de propósito.
 - `linha_de_estilo` com fonte `LOJA`: "Estilo desta resposta (o da loja): <FRASE_TOM>. <frase da PoliticaEmoji>", mais o tratamento ou o vocativo. Com fonte `LOJA` exige `loja` (senão `ValueError`). Com fonte `CLIENTE`, delega para `linha_de_registro` com `usa_emoji = (emoji is UM)`.

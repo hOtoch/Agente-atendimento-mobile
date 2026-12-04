@@ -31,6 +31,22 @@ async def test_envio_cria_em_teste_e_enfileira() -> None:
     assert amb.fila.enfileirados[0].atraso_s == 0 and amb.fila.enfileirados[0].tentativa == 0
 
 
+async def test_envio_grava_o_texto_repetido_uma_vez_so() -> None:
+    """Revisao 1 do PR do M19 (2026-12-04): 5 cumprimentos com 3 distintos passavam na
+    validacao e os 5 iam para a versao (e para o prompt)."""
+    amb = Ambiente()
+    repetidas = replace(
+        RESPOSTAS,
+        cumprimentos=("Opa, tudo certo?", "opa, tudo certo?", "Opa, tudo certo?", "Olá", "Oi"),
+        frases=("Opa, tudo certo?", "Bora fechar?"),
+    )
+    v = await amb.dono.enviar_versao(amb.loja, repetidas)
+    (gravada,) = await amb.repo.versoes(amb.loja)
+    for versao in (v, gravada):
+        assert versao.respostas.cumprimentos == ("Opa, tudo certo?", "Olá", "Oi")
+        assert versao.respostas.frases == ("Bora fechar?",)
+
+
 async def test_respostas_invalidas_sao_erro_de_validacao_e_nada_e_gravado() -> None:
     amb = Ambiente()
     invalidas = replace(RESPOSTAS, expressoes=("a", "b", "c", "d", "e", "f"))
