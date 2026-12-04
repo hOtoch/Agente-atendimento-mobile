@@ -32,6 +32,7 @@ from app.domain.perfil_atendimento import (
     motivo_para_o_dono,
     perfil_vigente,
     recusar,
+    sem_repetidos,
     substituir,
     validar_respostas,
 )
@@ -350,6 +351,41 @@ def test_campos_novos_repetido_conta_uma_vez(campo: str) -> None:
     # 5 itens, mas so 3 distintos: cabe no limite de 3 (e de 5)
     itens = ("Fala!", "fala!", " FALA! ", "Opa", "Eita")
     assert validar_respostas(respostas(**{campo: itens})) == []
+
+
+@pytest.mark.parametrize(
+    ("campo", "maximo"), [("cumprimentos", 3), ("despedidas", 3), ("frases", 5)]
+)
+def test_sem_repetidos_nunca_passa_do_limite(campo: str, maximo: int) -> None:
+    # revisao 1 do PR do M19: a API aceitava 5 itens com 3 distintos e gravava os 5
+    itens = ("Fala!", "fala!", " FALA! ", "Opa", "Eita", "Opa", "Olá", "Valeu")[: maximo + 2]
+    r = respostas(**{campo: itens})
+    assert validar_respostas(r) == []
+    limpo = getattr(sem_repetidos(r), campo)
+    assert len(limpo) <= maximo
+    assert len({t.casefold() for t in limpo}) == len(limpo)
+
+
+def test_sem_repetidos_tira_o_repetido_do_campo_e_entre_campos() -> None:
+    """Revisao 1 do PR do M19 (2026-12-04): o repetido entrava no prompt quantas vezes
+    estivesse no formulario. Fica a primeira ocorrencia, na ordem dos campos do formulario."""
+    r = respostas(
+        expressoes=("show", "Show "),
+        cumprimentos=("Opa, tudo certo?", "opa, tudo certo?", " Opa, tudo certo? ", "Olá", "Oi"),
+        despedidas=("Valeu!", "olá"),
+        frases=("Opa, tudo certo?", "Qualquer coisa me chama"),
+    )
+    limpo = sem_repetidos(r)
+    assert limpo.expressoes == ("show",)
+    assert limpo.cumprimentos == ("Opa, tudo certo?", "Olá", "Oi")
+    assert limpo.despedidas == ("Valeu!",)
+    assert limpo.frases == ("Qualquer coisa me chama",)
+    assert (limpo.tom, limpo.emoji, limpo.rapport) == (r.tom, r.emoji, r.rapport)
+
+
+def test_sem_repetidos_sem_repeticao_devolve_igual() -> None:
+    r = respostas(cumprimentos=("Oi",), despedidas=("Até mais",), frases=("Bora fechar?",))
+    assert sem_repetidos(r) == r
 
 
 @pytest.mark.parametrize("campo", ["cumprimentos", "despedidas", "frases"])

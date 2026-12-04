@@ -75,7 +75,7 @@ O que o código garante (e a LLM não decide): frase ou expressão com número, 
 | `frases` | até 5 textos | até 140 caracteres; mesmas recusas |
 | `rapport` | sim/não | padrão `true` (recomendado). `false` = a IA mantém o tom da loja e não usa apelido |
 
-Nos campos novos (`cumprimentos`, `despedidas`, `frases`) o erro de item leva o índice no caminho (`frases.2`) e o de quantidade o nome do campo; texto repetido não é erro (a quantidade máxima conta os itens distintos, normalizados).
+Nos campos novos (`cumprimentos`, `despedidas`, `frases`) o erro de item leva o índice no caminho (`frases.2`) e o de quantidade o nome do campo; texto repetido não é erro (a quantidade máxima conta os itens distintos, normalizados), e `sem_repetidos` o tira antes de gravar: dentro do campo e entre campos fica a primeira ocorrência, na ordem do formulário, então a versão e o prompt nunca trazem o mesmo texto duas vezes nem mais itens que o limite.
 
 ### Situações de uma versão
 

@@ -254,6 +254,38 @@ def validar_respostas(r: RespostasAtendimento) -> list[ErroCampo]:
     return erros
 
 
+def sem_repetidos(r: RespostasAtendimento) -> RespostasAtendimento:
+    """Tira o texto repetido (sem diferenca de maiuscula, acento ou espaco nas pontas), dentro de
+    um campo e entre campos: fica a primeira ocorrencia, na ordem do formulario. E o que se grava,
+    entao a versao e o prompt nunca trazem o mesmo texto duas vezes nem mais itens que o limite
+    (a validacao conta os distintos de cada campo)."""
+    vistos: set[str] = set()
+
+    def novos(textos: Sequence[str]) -> tuple[str, ...]:
+        ficam: list[str] = []
+        for bruto in textos:
+            chave = _normalizar(bruto).strip()
+            if chave not in vistos:
+                vistos.add(chave)
+                ficam.append(bruto.strip())
+        return tuple(ficam)
+
+    # a ordem das chamadas e a do formulario: quem aparece primeiro fica
+    diferenciais_extras = novos(r.diferenciais_extras)
+    expressoes = novos(r.expressoes)
+    cumprimentos = novos(r.cumprimentos)
+    despedidas = novos(r.despedidas)
+    frases = novos(r.frases)
+    return replace(
+        r,
+        diferenciais_extras=diferenciais_extras,
+        expressoes=expressoes,
+        cumprimentos=cumprimentos,
+        despedidas=despedidas,
+        frases=frases,
+    )
+
+
 # --- transicoes --------------------------------------------------------------------------------
 
 
