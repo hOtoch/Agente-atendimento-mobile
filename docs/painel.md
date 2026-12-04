@@ -325,7 +325,7 @@ O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas á
 **Como usar:**
 1. Em **Configurações**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
-3. Clique em **Enviar para revisão**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 14 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
+3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 14 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
 5. **Limite:** até **3 envios por dia** (dia de Brasília). No quarto, a tela avisa "Você já enviou 3 perfis hoje. Pode reenviar amanhã." e nada é enviado.
 

@@ -82,7 +82,7 @@ export function FormularioPerfil({
 
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={enviando} onClick={() => void enviar()}>
-          {enviando ? "Enviando..." : "Enviar para revisão"}
+          {enviando ? "Enviando..." : "Enviar e testar"}
         </Button>
         {aoCancelar ? (
           <Button type="button" variant="outline" disabled={enviando} onClick={aoCancelar}>
