@@ -1,3 +1,4 @@
+export { INTERVALO_TESTE_MS, useAtualizarEmTeste } from "./atualizar-em-teste"
 export { FormularioPerfil } from "./formulario-perfil"
 export {
   FORM_VAZIO,

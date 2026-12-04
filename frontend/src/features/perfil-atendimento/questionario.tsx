@@ -6,6 +6,14 @@ import { ListaTextos } from "@/components/ui/lista-textos"
 
 import type { CampoPerfil, FormPerfil } from "./formulario"
 import {
+  AVISO_SEM_RAPPORT,
+  CUMPRIMENTOS_MAX,
+  CUMPRIMENTO_TAMANHO_MAX,
+  DESPEDIDAS_MAX,
+  DESPEDIDA_TAMANHO_MAX,
+  FRASES_MAX,
+  FRASE_TAMANHO_MAX,
+  OPCOES_RAPPORT,
   DIFERENCIAIS_EXTRAS_MAX,
   DIFERENCIAL_EXTRA_TAMANHO_MAX,
   EXPRESSAO_TAMANHO_MAX,
@@ -17,7 +25,7 @@ import {
 } from "./rotulos"
 
 /**
- * As 5 perguntas do "Como sua loja atende", em cartões com botões grandes. Controlado: quem usa
+ * As 9 perguntas do "Como sua loja atende", em cartões com botões grandes. Controlado: quem usa
  * guarda o `FormPerfil` e os erros por campo (a aba do onboarding reaproveita este componente).
  */
 export function QuestionarioAtendimento({
@@ -121,6 +129,86 @@ export function QuestionarioAtendimento({
             tamanhoMax={EXPRESSAO_TAMANHO_MAX}
             aria-describedby={p["aria-describedby"]}
           />
+        )}
+      </CartaoPergunta>
+
+      <CartaoPergunta
+        titulo="Como sua equipe cumprimenta o cliente"
+        dica={`Opcional: até ${CUMPRIMENTOS_MAX} exemplos, do jeito que a equipe fala de verdade.`}
+        erro={erros.cumprimentos}
+      >
+        {(p) => (
+          <ListaTextos
+            {...comum}
+            rotulo="Cumprimento"
+            rotuloAdicionar="Adicionar cumprimento"
+            placeholder="Ex.: Opa, tudo certo? Aqui é da Loja X"
+            valor={valor.cumprimentos}
+            onChange={(v) => onChange({ ...valor, cumprimentos: v })}
+            max={CUMPRIMENTOS_MAX}
+            tamanhoMax={CUMPRIMENTO_TAMANHO_MAX}
+            aria-describedby={p["aria-describedby"]}
+          />
+        )}
+      </CartaoPergunta>
+
+      <CartaoPergunta
+        titulo="Como sua equipe se despede"
+        dica={`Opcional: até ${DESPEDIDAS_MAX} exemplos.`}
+        erro={erros.despedidas}
+      >
+        {(p) => (
+          <ListaTextos
+            {...comum}
+            rotulo="Despedida"
+            rotuloAdicionar="Adicionar despedida"
+            placeholder="Ex.: Qualquer coisa chama aqui, tamo junto!"
+            valor={valor.despedidas}
+            onChange={(v) => onChange({ ...valor, despedidas: v })}
+            max={DESPEDIDAS_MAX}
+            tamanhoMax={DESPEDIDA_TAMANHO_MAX}
+            aria-describedby={p["aria-describedby"]}
+          />
+        )}
+      </CartaoPergunta>
+
+      <CartaoPergunta
+        titulo="Frases típicas da sua equipe"
+        dica={`Opcional: até ${FRASES_MAX} frases que a equipe costuma dizer. Sem preços, números nem promoções.`}
+        erro={erros.frases}
+      >
+        {(p) => (
+          <ListaTextos
+            {...comum}
+            rotulo="Frase"
+            rotuloAdicionar="Adicionar frase"
+            placeholder="Ex.: Esse aqui tá saindo muito, quer que eu separe pra você?"
+            valor={valor.frases}
+            onChange={(v) => onChange({ ...valor, frases: v })}
+            max={FRASES_MAX}
+            tamanhoMax={FRASE_TAMANHO_MAX}
+            aria-describedby={p["aria-describedby"]}
+          />
+        )}
+      </CartaoPergunta>
+
+      <CartaoPergunta titulo="A IA deve se adaptar ao jeito de cada cliente?">
+        {(p) => (
+          <div className="flex flex-col gap-3">
+            <GrupoOpcoes
+              {...p}
+              {...comum}
+              modo="unica"
+              opcoes={OPCOES_RAPPORT}
+              valor={valor.rapport ? "sim" : "nao"}
+              onChange={(v) => onChange({ ...valor, rapport: v === "sim" })}
+            />
+            {valor.rapport ? null : (
+              <p role="note" className="rounded-lg bg-muted px-3 py-2 text-sm">
+                {AVISO_SEM_RAPPORT}
+              </p>
+            )}
+          </div>
         )}
       </CartaoPergunta>
     </div>

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { act } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { LOJA, apiFalsa } from "@/features/onboarding/api-falsa"
 
@@ -43,7 +44,7 @@ describe("PerfilAtendimento", () => {
         }),
       },
     })
-    expect(await screen.findByText("Recusado")).toBeInTheDocument()
+    expect(await screen.findByText("Não aprovado")).toBeInTheDocument()
     expect(screen.getByText(/frases de exemplo pouco naturais/)).toBeInTheDocument()
     expect(screen.getByText(/atende no padrão da Power/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Refazer" }))
@@ -99,11 +100,71 @@ describe("PerfilAtendimento", () => {
         }),
       },
     })
-    expect(await screen.findByText("Em revisão pela equipe")).toBeInTheDocument()
+    expect(await screen.findByText("Em análise pela equipe")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Ativar|Desativar/ })).not.toBeInTheDocument()
   })
 
-  it("em teste: oferece Atualizar, que busca o estado de novo", async () => {
+  it("não pede envio de conversas, consentimento nem participante", async () => {
+    const user = userEvent.setup()
+    montar({ [`GET ${BASE}`]: { corpo: estado() } })
+    await user.click(await screen.findByRole("button", { name: "Montar o perfil" }))
+    expect(screen.queryByText(/consentimento|participante|conversas/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Escolher conversas (.txt)")).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Sim (recomendado)" })).toBeChecked()
+  })
+
+  it("refazer com perfil aprovado abre o formulário preenchido, com os campos novos", async () => {
+    const user = userEvent.setup()
+    montar({ [`GET ${BASE}`]: { corpo: estado({ ativo: true, vigente: versao() }) } })
+    await user.click(await screen.findByRole("button", { name: "Refazer" }))
+    expect(screen.getByRole("radio", { name: "Descontraído" })).toBeChecked()
+    expect(screen.getByRole("textbox", { name: "Cumprimento 1" })).toHaveValue("Opa, tudo certo?")
+    expect(screen.getByRole("textbox", { name: "Despedida 1" })).toHaveValue(
+      "Qualquer coisa chama aqui",
+    )
+    expect(screen.getByRole("textbox", { name: "Frase 1" })).toHaveValue(
+      "Esse aqui tá saindo muito",
+    )
+  })
+
+  it("refazer com uma versão recusada mais nova parte do perfil vigente", async () => {
+    const user = userEvent.setup()
+    montar({
+      [`GET ${BASE}`]: {
+        corpo: estado({
+          ativo: true,
+          vigente: versao({ respostas: { ...versao().respostas, tom: "formal" } }),
+          em_andamento: versao({
+            numero: 2,
+            situacao: "recusado",
+            motivo_recusa: "algo quebrou",
+            respostas: { ...versao().respostas, tom: "neutro" },
+          }),
+        }),
+      },
+    })
+    await user.click(await screen.findByRole("button", { name: "Refazer" }))
+    expect(screen.getByRole("radio", { name: "Formal" })).toBeChecked()
+  })
+
+  it("mostra os exemplos da equipe e o rapport nas respostas", async () => {
+    montar({
+      [`GET ${BASE}`]: {
+        corpo: estado({
+          ativo: true,
+          vigente: versao({ respostas: { ...versao().respostas, rapport: false } }),
+        }),
+      },
+    })
+    await screen.findByText(/atende com o perfil da sua loja/)
+    expect(screen.getByText("Opa, tudo certo?")).toBeInTheDocument()
+    expect(screen.getByText("Qualquer coisa chama aqui")).toBeInTheDocument()
+    expect(screen.getByText("Esse aqui tá saindo muito")).toBeInTheDocument()
+    const rapport = screen.getByText("Adapta-se ao jeito do cliente").closest("div")
+    expect(rapport).toHaveTextContent("Não")
+  })
+
+  it("em teste: mostra que está testando e oferece Atualizar, que busca o estado de novo", async () => {
     const user = userEvent.setup()
     let chamadas = 0
     montar({
@@ -113,10 +174,89 @@ describe("PerfilAtendimento", () => {
         return { corpo: estado({ em_andamento: versao({ situacao }) }) }
       },
     })
-    expect(await screen.findByText("Em teste")).toBeInTheDocument()
+    expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
+    expect(screen.getByText(/leva alguns minutos/i)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Atualizar" }))
     expect(await screen.findByText("Aprovado")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument()
+  })
+
+  describe("atualização a cada 15 s durante o teste", () => {
+    afterEach(() => vi.useRealTimers())
+
+    async function passar(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    }
+
+    it("busca de novo a cada 15 s até sair de em_teste e então para", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+      let gets = 0
+      montar({
+        [`GET ${BASE}`]: () => {
+          gets += 1
+          const situacao = gets >= 3 ? "aprovado" : "em_teste"
+          return { corpo: estado({ em_andamento: versao({ situacao }) }) }
+        },
+      })
+      expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
+      expect(gets).toBe(1)
+
+      await passar(14_000)
+      expect(gets).toBe(1)
+      await passar(1_000)
+      expect(gets).toBe(2)
+      expect(screen.getByText("Testando seu perfil")).toBeInTheDocument()
+
+      await passar(15_000)
+      expect(await screen.findByText("Aprovado")).toBeInTheDocument()
+      expect(gets).toBe(3)
+
+      await passar(60_000)
+      expect(gets).toBe(3)
+    })
+
+    it("mostra o motivo quando o teste termina recusado", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+      let gets = 0
+      montar({
+        [`GET ${BASE}`]: () => {
+          gets += 1
+          return {
+            corpo: estado({
+              em_andamento:
+                gets === 1
+                  ? versao({ situacao: "em_teste" })
+                  : versao({
+                      situacao: "recusado",
+                      motivo_recusa: "a IA deixou de perguntar para quando é a compra",
+                    }),
+            }),
+          }
+        },
+      })
+      await screen.findByText("Testando seu perfil")
+      await passar(15_000)
+      expect(await screen.findByText("Não aprovado")).toBeInTheDocument()
+      expect(screen.getByText(/deixou de perguntar para quando é a compra/)).toBeInTheDocument()
+    })
+
+    it("para de buscar quando a página sai da tela", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
+      let gets = 0
+      const api = apiFalsa({
+        [`GET ${BASE}`]: () => {
+          gets += 1
+          return { corpo: estado({ em_andamento: versao({ situacao: "em_teste" }) }) }
+        },
+      })
+      const { unmount } = render(<PerfilAtendimento cliente={api.cliente} lojaId={LOJA} />)
+      await screen.findByText("Testando seu perfil")
+      unmount()
+      await passar(60_000)
+      expect(gets).toBe(1)
+    })
   })
 
   it("depois de enviar mostra a versão em teste", async () => {
@@ -134,7 +274,7 @@ describe("PerfilAtendimento", () => {
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
     await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
 
-    expect(await screen.findByText("Em teste")).toBeInTheDocument()
+    expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Enviar para revisão" })).not.toBeInTheDocument()
   })
 

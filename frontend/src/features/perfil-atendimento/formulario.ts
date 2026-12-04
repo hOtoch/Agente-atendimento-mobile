@@ -3,12 +3,19 @@ import { errosDoCorpo } from "@/features/onboarding/grades"
 import type { Cliente, EnvioPerfil, RespostasAtendimento } from "./tipos"
 
 export type CampoPerfil =
-  "tom" | "emoji" | "ritmo" | "diferenciais" | "diferenciais_extras" | "expressoes"
+  | "tom"
+  | "emoji"
+  | "ritmo"
+  | "diferenciais"
+  | "diferenciais_extras"
+  | "expressoes"
+  | "cumprimentos"
+  | "despedidas"
+  | "frases"
 
 /**
- * O questionário em edição: as três perguntas de escolha começam sem resposta. Os campos de
- * exemplos (cumprimentos, despedidas, frases) e o rapport ainda não têm tela: são só repassados
- * ao refazer, para a tela nova (M19, issue 199) não perder o que já foi enviado.
+ * O questionário em edição: as três perguntas de escolha começam sem resposta; o rapport
+ * (a IA se adapta ao jeito do cliente) começa ligado, que é a recomendação.
  */
 export type FormPerfil = {
   tom: string | null
@@ -66,6 +73,9 @@ const CAMPOS: CampoPerfil[] = [
   "diferenciais",
   "diferenciais_extras",
   "expressoes",
+  "cumprimentos",
+  "despedidas",
+  "frases",
 ]
 
 export function temErros(e: ErrosPerfil): boolean {
@@ -99,15 +109,16 @@ export function corpoRespostas(f: FormPerfil): RespostasAtendimento {
 }
 
 /**
- * Distribui os erros 422 e 429 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela;
- * o que não é de um campo das três perguntas (ex.: `frases.1`, `limite`) vira mensagem geral.
+ * Distribui os erros 422 e 429 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela.
+ * O caminho de um item de lista (`frases.1`) vale para o campo inteiro (`frases`); o que não é de
+ * um campo (ex.: `limite`) vira mensagem geral.
  */
 export function distribuirErros(corpo: unknown): ErrosPerfil {
   const erros: ErrosPerfil = { campos: {}, gerais: [] }
   const lista = errosDoCorpo(corpo)
   if (!lista) return { ...erros, gerais: ["Não foi possível enviar. Tente de novo."] }
   for (const { caminho, mensagem } of lista) {
-    const campo = caminho as CampoPerfil
+    const campo = caminho.split(".")[0] as CampoPerfil
     if (CAMPOS.includes(campo)) erros.campos[campo] ??= mensagem
     else erros.gerais.push(mensagem)
   }

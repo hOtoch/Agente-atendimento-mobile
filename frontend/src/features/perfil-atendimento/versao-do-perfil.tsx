@@ -12,15 +12,16 @@ export const SELOS: Record<
   { rotulo: string; variante: Variante; explicacao: string }
 > = {
   em_teste: {
-    rotulo: "Em teste",
+    rotulo: "Testando seu perfil",
     variante: "secondary",
-    explicacao: "Estamos testando este perfil. Em alguns minutos ele é aprovado ou recusado.",
+    explicacao:
+      "O teste leva alguns minutos e esta página atualiza sozinha. Enquanto isso, a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.",
   },
   em_revisao: {
-    rotulo: "Em revisão pela equipe",
+    rotulo: "Em análise pela equipe",
     variante: "warning",
     explicacao:
-      "A equipe da Power está analisando este perfil. Enquanto isso, a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.",
+      "O teste automático não terminou e a equipe da Power está analisando este perfil. Enquanto isso, a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.",
   },
   aprovado: {
     rotulo: "Aprovado",
@@ -28,10 +29,10 @@ export const SELOS: Record<
     explicacao: "Aprovado no teste. A IA já atende com este perfil.",
   },
   recusado: {
-    rotulo: "Recusado",
+    rotulo: "Não aprovado",
     variante: "danger",
     explicacao:
-      "Esta versão não foi aprovada. A IA segue com o perfil anterior ou com o padrão da Power.",
+      "Esta versão não passou no teste. A IA segue com o perfil anterior ou com o padrão da Power.",
   },
   substituido: {
     rotulo: "Substituído",
@@ -85,7 +86,7 @@ export function VersaoDoPerfil({ versao, titulo }: { versao: VersaoPerfil; titul
       <CardContent className="flex flex-col gap-5">
         {versao.situacao === "recusado" && versao.motivo_recusa ? (
           <p role="note" className="rounded-lg bg-muted px-3 py-2 text-sm">
-            <span className="font-medium">Motivo da recusa:</span> {versao.motivo_recusa}
+            <span className="font-medium">Motivo:</span> {versao.motivo_recusa}
           </p>
         ) : null}
 
@@ -105,6 +106,18 @@ export function VersaoDoPerfil({ versao, titulo }: { versao: VersaoPerfil; titul
             </Item>
             <Item rotulo="Expressões da equipe">
               <Lista itens={respostas.expressoes ?? []} />
+            </Item>
+            <Item rotulo="Como a equipe cumprimenta">
+              <Lista itens={respostas.cumprimentos ?? []} />
+            </Item>
+            <Item rotulo="Como a equipe se despede">
+              <Lista itens={respostas.despedidas ?? []} />
+            </Item>
+            <Item rotulo="Frases típicas da equipe">
+              <Lista itens={respostas.frases ?? []} />
+            </Item>
+            <Item rotulo="Adapta-se ao jeito do cliente">
+              {respostas.rapport === false ? "Não" : "Sim"}
             </Item>
           </dl>
         </section>
