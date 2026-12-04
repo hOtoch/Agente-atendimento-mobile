@@ -1,19 +1,17 @@
 """Perfil de atendimento da loja: portas e casos de uso."""
 
 from app.application.perfil_atendimento.portas import (
-    ErroExtracao,
-    ExtratorVoz,
-    FilaLeituraPerfil,
+    ErroTeste,
+    FilaTestePerfil,
     LeitorPerfilAtivo,
     RepositorioPerfis,
-    ResultadoExtracao,
+    TestadorPerfil,
 )
 
 __all__ = [
-    "ErroExtracao",
-    "ExtratorVoz",
-    "FilaLeituraPerfil",
+    "ErroTeste",
+    "FilaTestePerfil",
     "LeitorPerfilAtivo",
     "RepositorioPerfis",
-    "ResultadoExtracao",
+    "TestadorPerfil",
 ]

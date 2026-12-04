@@ -1,178 +1,121 @@
-"""Casos de uso do dono: enviar versao, estado, ativar e desativar."""
+"""Casos de uso do dono: enviar versao (formulario, limite diario), estado, ativar e desativar."""
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
 from app.application.config.modelos import ErrosDeValidacao
-from app.application.perfil_atendimento.casos_de_uso import ArquivoConversa
+from app.application.perfil_atendimento.casos_de_uso import LimiteDeTestesAtingido
 from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.domain.perfil_atendimento import (
+    LIMITE_TESTES_DIA,
     NovaVersao,
     SituacaoPerfil,
-    TomPartida,
     VersaoPerfil,
-    aprovar,
 )
-from tests.unit.application.perfil_atendimento.apoio import (
-    AGORA,
-    RESPOSTAS,
-    VOZ,
-    Ambiente,
-    arquivo,
-)
+from tests.unit.application.perfil_atendimento.apoio import AGORA, RESPOSTAS, Ambiente
 
 
-async def test_so_questionario_cria_versao_em_revisao_sem_enfileirar() -> None:
+async def test_envio_cria_em_teste_e_enfileira() -> None:
     amb = Ambiente()
-    resultado = await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
-    assert resultado.versao.situacao is SituacaoPerfil.EM_REVISAO
-    assert resultado.versao.numero == 1
-    assert resultado.versao.respostas == RESPOSTAS
-    assert resultado.versao.conversas is None
-    assert amb.fila.enfileiradas == []
-    assert resultado.aviso is None
+    v = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    assert v.situacao is SituacaoPerfil.EM_TESTE
+    assert v.numero == 1
+    assert v.respostas == RESPOSTAS
+    assert v.tentativas_teste == 0 and v.conta_no_limite is True
+    assert amb.fila.ids == [v.id]
+    assert amb.fila.enfileirados[0].atraso_s == 0 and amb.fila.enfileirados[0].tentativa == 0
 
 
-async def test_dois_arquivos_sem_consentimento_e_erro_e_nada_e_gravado() -> None:
-    amb = Ambiente()
-    with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(
-            amb.loja, RESPOSTAS, [arquivo(), arquivo()], consentimento=False
-        )
-    assert "consentimento" in {e.caminho for e in exc.value.erros}
-    assert await amb.repo.versoes(amb.loja) == []
-    assert amb.fila.enfileiradas == []
-
-
-async def test_mais_de_cinco_arquivos_e_erro() -> None:
-    amb = Ambiente()
-    with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()] * 6, consentimento=True)
-    assert "arquivos" in {e.caminho for e in exc.value.erros}
-    assert await amb.repo.versoes(amb.loja) == []
-
-
-async def test_respostas_invalidas_sao_erro_de_validacao() -> None:
+async def test_respostas_invalidas_sao_erro_de_validacao_e_nada_e_gravado() -> None:
     amb = Ambiente()
     invalidas = replace(RESPOSTAS, expressoes=("a", "b", "c", "d", "e", "f"))
     with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, invalidas, [], consentimento=False)
+        await amb.dono.enviar_versao(amb.loja, invalidas)
     assert "expressoes" in {e.caminho for e in exc.value.erros}
     assert await amb.repo.versoes(amb.loja) == []
+    assert amb.fila.ids == []
 
 
-async def test_arquivo_que_nao_e_export_e_erro_apontando_o_arquivo() -> None:
+async def test_palavrao_e_erro_com_o_caminho_do_campo() -> None:
     amb = Ambiente()
-    ruim = ArquivoConversa(texto="isto não é uma conversa", participante="Loja Ana")
+    ruim = replace(RESPOSTAS, frases=("Tudo certo", "Seu merda, volta aqui"))
     with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo(), ruim], consentimento=True)
-    assert [e.caminho for e in exc.value.erros] == ["arquivos[1]"]
-    assert await amb.repo.versoes(amb.loja) == []
+        await amb.dono.enviar_versao(amb.loja, ruim)
+    assert [e.caminho for e in exc.value.erros] == ["frases.1"]
 
 
-async def test_participante_ausente_e_erro() -> None:
+async def test_limite_diario() -> None:
     amb = Ambiente()
-    errado = ArquivoConversa(texto=arquivo().texto, participante="Outra Loja")
-    with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [errado], consentimento=True)
-    assert [e.caminho for e in exc.value.erros] == ["arquivos[0]"]
+    for _ in range(LIMITE_TESTES_DIA):
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    enfileirados = len(amb.fila.enfileirados)
+    with pytest.raises(LimiteDeTestesAtingido) as exc:
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    assert str(exc.value) == "Você já enviou 3 perfis hoje. Pode reenviar amanhã."
+    assert len(await amb.repo.versoes(amb.loja)) == LIMITE_TESTES_DIA  # nada criado
+    assert len(amb.fila.enfileirados) == enfileirados  # nada enfileirado
 
 
-async def test_com_arquivos_cria_em_leitura_anonimizada_e_enfileira() -> None:
+async def test_limite_e_por_loja() -> None:
     amb = Ambiente()
-    resultado = await amb.dono.enviar_versao(
-        amb.loja, RESPOSTAS, [arquivo(), arquivo(cliente="João Lima")], consentimento=True
+    for _ in range(LIMITE_TESTES_DIA):
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    v = await amb.dono.enviar_versao(uuid4(), RESPOSTAS)
+    assert v.situacao is SituacaoPerfil.EM_TESTE
+
+
+async def test_limite_recomeca_no_dia_seguinte_em_brasilia() -> None:
+    amb = Ambiente()
+    for _ in range(LIMITE_TESTES_DIA):
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    # 02:59 UTC do dia 5 ainda e 23:59 do dia 4 em Brasilia: segue no mesmo dia
+    amb.relogio.definir(AGORA.replace(day=5, hour=2, minute=59))
+    with pytest.raises(LimiteDeTestesAtingido):
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    amb.relogio.definir(AGORA.replace(day=5, hour=3, minute=0))
+    assert (await amb.dono.enviar_versao(amb.loja, RESPOSTAS)).numero == LIMITE_TESTES_DIA + 1
+
+
+async def test_falha_nossa_nao_conta_no_limite() -> None:
+    amb = Ambiente()
+    ultima = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    for _ in range(LIMITE_TESTES_DIA - 1):
+        ultima = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    await amb.repo.salvar(
+        replace(ultima, situacao=SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
     )
-    v = resultado.versao
-    assert v.situacao is SituacaoPerfil.EM_LEITURA
-    assert amb.fila.enfileiradas == [v.id]
-    assert v.conversas is not None and len(v.conversas) == 2
-    texto_guardado = " ".join(t for conversa in v.conversas for _, t in conversa)
-    for proibido in ("Maria", "Souza", "João", "Lima", "3500"):
-        assert proibido not in texto_guardado
-    assert v.conversas[0][0][0] == "cliente"
-    assert v.conversas[0][1][0] == "loja"
+    assert (await amb.dono.enviar_versao(amb.loja, RESPOSTAS)).numero == LIMITE_TESTES_DIA + 1
 
 
-async def test_aviso_quando_ha_menos_de_20_mensagens_da_loja_no_total() -> None:
+async def test_reenvio_substitui_a_que_estava_em_teste_ou_em_revisao_e_a_aprovada_segue() -> None:
     amb = Ambiente()
-    resultado = await amb.dono.enviar_versao(
-        amb.loja, RESPOSTAS, [arquivo(10), arquivo(9)], consentimento=True
-    )
-    assert resultado.aviso is not None
-    assert "20" in resultado.aviso
-    assert resultado.versao.situacao is SituacaoPerfil.EM_LEITURA  # nao bloqueia
-
-
-async def test_sem_aviso_com_20_ou_mais_mensagens_da_loja() -> None:
-    amb = Ambiente()
-    resultado = await amb.dono.enviar_versao(
-        amb.loja, RESPOSTAS, [arquivo(10), arquivo(10)], consentimento=True
-    )
-    assert resultado.aviso is None
-
-
-async def test_versao_nova_substitui_a_que_estava_em_revisao_e_a_aprovada_segue() -> None:
-    amb = Ambiente()
-    v1 = await amb.repo.criar_versao(
-        amb.loja, NovaVersao(SituacaoPerfil.EM_REVISAO, RESPOSTAS, voz=VOZ)
-    )
-    await amb.repo.salvar(aprovar(v1, AGORA))
-    v2 = (await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)).versao
-    v3 = (await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)).versao
+    v1 = await amb.criar(SituacaoPerfil.APROVADO, aprovado_em=AGORA)
+    v2 = await amb.criar(SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
+    v3 = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    v4 = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
     situacoes = {v.numero: v.situacao for v in await amb.repo.versoes(amb.loja)}
     assert situacoes == {
-        1: SituacaoPerfil.APROVADO,
-        2: SituacaoPerfil.SUBSTITUIDO,
-        3: SituacaoPerfil.EM_REVISAO,
+        v1.numero: SituacaoPerfil.APROVADO,
+        v2.numero: SituacaoPerfil.SUBSTITUIDO,
+        v3.numero: SituacaoPerfil.SUBSTITUIDO,
+        v4.numero: SituacaoPerfil.EM_TESTE,
     }
-    assert (v2.numero, v3.numero) == (2, 3)
     estado = await amb.dono.estado(amb.loja)
-    assert estado.vigente is not None and estado.vigente.numero == 1
-    assert estado.em_andamento is not None and estado.em_andamento.numero == 3
-
-
-async def test_versao_nova_substitui_a_que_estava_em_leitura_e_apaga_as_conversas() -> None:
-    amb = Ambiente()
-    v1 = (await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True)).versao
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
-    antiga = await amb.repo.obter(v1.id)
-    assert antiga is not None
-    assert antiga.situacao is SituacaoPerfil.SUBSTITUIDO
-    assert antiga.conversas is None
+    assert estado.vigente is not None and estado.vigente.numero == v1.numero
+    assert estado.em_andamento is not None and estado.em_andamento.numero == v4.numero
 
 
 async def test_recusada_nao_e_substituida() -> None:
     amb = Ambiente()
-    v1 = (await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)).versao
-    await amb.equipe.recusar(amb.loja, "pouco natural")
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
+    v1 = await amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="pouco natural")
+    await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
     antiga = await amb.repo.obter(v1.id)
     assert antiga is not None and antiga.situacao is SituacaoPerfil.RECUSADO
-
-
-async def test_sem_arquivos_reaproveita_a_voz_da_versao_vigente() -> None:
-    amb = Ambiente()
-    v1 = await amb.repo.criar_versao(
-        amb.loja, NovaVersao(SituacaoPerfil.EM_REVISAO, RESPOSTAS, voz=VOZ)
-    )
-    await amb.repo.salvar(aprovar(v1, AGORA))
-    novas = replace(RESPOSTAS, tom=TomPartida.FORMAL)
-    v2 = (await amb.dono.enviar_versao(amb.loja, novas, [], consentimento=False)).versao
-    assert v2.voz == VOZ
-    # o tom observado (descontraido) agora diverge do questionario (formal)
-    assert len(v2.divergencias) == 1 and v2.divergencias[0].startswith("Tom")
-
-
-async def test_sem_vigente_a_voz_fica_vazia() -> None:
-    amb = Ambiente()
-    v = (await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)).versao
-    assert v.voz is None
 
 
 async def test_estado_de_loja_sem_perfil() -> None:
@@ -183,22 +126,22 @@ async def test_estado_de_loja_sem_perfil() -> None:
     assert estado.em_andamento is None
 
 
-async def test_estado_mostra_recusada_com_motivo() -> None:
+async def test_estado_mostra_em_teste_em_revisao_e_recusada_com_motivo() -> None:
     amb = Ambiente()
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
-    await amb.equipe.recusar(amb.loja, "frases pouco naturais")
+    v = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    assert (await amb.dono.estado(amb.loja)).em_andamento == v
+    recusada = replace(v, situacao=SituacaoPerfil.RECUSADO, motivo_recusa="não deu")
+    await amb.repo.salvar(recusada)
     estado = await amb.dono.estado(amb.loja)
     assert estado.em_andamento is not None
     assert estado.em_andamento.situacao is SituacaoPerfil.RECUSADO
-    assert estado.em_andamento.motivo_recusa == "frases pouco naturais"
+    assert estado.em_andamento.motivo_recusa == "não deu"
 
 
 async def test_recusada_antiga_nao_aparece_depois_de_uma_aprovacao_mais_nova() -> None:
     amb = Ambiente()
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
-    await amb.equipe.recusar(amb.loja, "não")
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [], consentimento=False)
-    await amb.equipe.aprovar(amb.loja, forcar=True)
+    await amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="não")
+    await amb.criar(SituacaoPerfil.APROVADO, aprovado_em=AGORA)
     estado = await amb.dono.estado(amb.loja)
     assert estado.vigente is not None and estado.vigente.numero == 2
     assert estado.em_andamento is None
@@ -229,32 +172,27 @@ class _RepoQueRegistra(RepositorioPerfisEmMemoria):
         return await super().criar_versao(loja_id, nova)
 
 
-@pytest.mark.parametrize("com_arquivo", [True, False])
-async def test_enviar_trava_a_loja_antes_de_ler_as_versoes_anteriores(com_arquivo: bool) -> None:
+async def test_enviar_trava_a_loja_antes_de_ler_as_versoes_anteriores() -> None:
     """Revisao 1 do PR #189: com dois envios simultaneos, ler as anteriores antes da trava
-    deixava as duas versoes novas vivas (nenhuma substituia a outra)."""
-    amb = Ambiente(repo=_RepoQueRegistra())
-    await amb.dono.enviar_versao(
-        amb.loja, RESPOSTAS, [arquivo()] if com_arquivo else [], consentimento=com_arquivo
-    )
+    deixava as duas versoes novas vivas (nenhuma substituia a outra). Agora tambem protege o
+    limite diario: a contagem tem de vir depois da trava."""
+    amb = Ambiente()
+    amb.repo = _RepoQueRegistra()
+    await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
     chamadas = amb.repo.chamadas  # type: ignore[attr-defined]
     assert chamadas[0] == "travar_loja"
-    assert "versoes" in chamadas
     assert chamadas.index("travar_loja") < chamadas.index("versoes")
     assert chamadas.index("travar_loja") < chamadas.index("criar_versao")
-    # a lista das anteriores (que decide quem e substituido) vem depois da trava
-    assert chamadas[chamadas.index("criar_versao") - 1] == "versoes"
 
 
 async def test_envios_simultaneos_deixam_so_a_ultima_versao_viva() -> None:
     amb = Ambiente()
     await asyncio.gather(
-        amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True),
-        amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True),
+        amb.dono.enviar_versao(amb.loja, RESPOSTAS), amb.dono.enviar_versao(amb.loja, RESPOSTAS)
     )
     vivas = [
         v
         for v in await amb.repo.versoes(amb.loja)
-        if v.situacao in (SituacaoPerfil.EM_LEITURA, SituacaoPerfil.EM_REVISAO)
+        if v.situacao in (SituacaoPerfil.EM_TESTE, SituacaoPerfil.EM_REVISAO)
     ]
     assert [v.numero for v in vivas] == [2]

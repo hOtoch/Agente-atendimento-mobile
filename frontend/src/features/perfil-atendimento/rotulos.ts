@@ -30,8 +30,6 @@ export const DIFERENCIAIS_EXTRAS_MAX = 3
 export const DIFERENCIAL_EXTRA_TAMANHO_MAX = 60
 export const EXPRESSOES_MAX = 5
 export const EXPRESSAO_TAMANHO_MAX = 30
-export const ARQUIVOS_MAX = 5
-export const TAMANHO_ARQUIVO_MAX = 1024 * 1024
 
 export function rotuloDe(opcoes: OpcaoGrupo[], valor: string): string {
   return opcoes.find((o) => o.valor === valor)?.rotulo ?? valor

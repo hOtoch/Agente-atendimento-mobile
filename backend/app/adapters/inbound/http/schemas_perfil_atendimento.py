@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
@@ -13,16 +14,33 @@ from app.domain.perfil_atendimento import (
     PerfilAtendimento,
     RespostasAtendimento,
     Ritmo,
-    SituacaoPerfil,
     TomPartida,
     UsoEmoji,
     VersaoPerfil,
-    VozExtraida,
 )
+from app.domain.perfil_atendimento import SituacaoPerfil as SituacaoDominio
+
+
+class SituacaoPerfil(StrEnum):
+    """Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma
+    leitura de conversas que nao existe mais)."""
+
+    EM_TESTE = "em_teste"
+    EM_REVISAO = "em_revisao"
+    APROVADO = "aprovado"
+    RECUSADO = "recusado"
+    SUBSTITUIDO = "substituido"
+
+    @classmethod
+    def de_dominio(cls, situacao: SituacaoDominio) -> SituacaoPerfil:
+        # versoes lidas de conversas ja viraram `substituido` na migration 0013
+        if situacao in (SituacaoDominio.EM_LEITURA, SituacaoDominio.FALHA_LEITURA):
+            return cls.SUBSTITUIDO
+        return cls(situacao.value)
 
 
 class RespostasAtendimentoSchema(BaseModel):
-    """O questionario "Como sua loja atende". Os limites de tamanho vem do dominio (422)."""
+    """O formulario "Como sua loja atende". Os limites de tamanho vem do dominio (422)."""
 
     tom: TomPartida
     emoji: UsoEmoji
@@ -30,6 +48,11 @@ class RespostasAtendimentoSchema(BaseModel):
     diferenciais: list[Diferencial] = Field(default_factory=list)
     diferenciais_extras: list[str] = Field(default_factory=list)
     expressoes: list[str] = Field(default_factory=list)
+    cumprimentos: list[str] = Field(default_factory=list)
+    despedidas: list[str] = Field(default_factory=list)
+    frases: list[str] = Field(default_factory=list)
+    rapport: bool = True
+    """A IA acompanha o jeito do cliente (quando ele escreve diferente da loja)?"""
 
     def para_dominio(self) -> RespostasAtendimento:
         return RespostasAtendimento(
@@ -39,6 +62,10 @@ class RespostasAtendimentoSchema(BaseModel):
             diferenciais=frozenset(self.diferenciais),
             diferenciais_extras=tuple(self.diferenciais_extras),
             expressoes=tuple(self.expressoes),
+            cumprimentos=tuple(self.cumprimentos),
+            despedidas=tuple(self.despedidas),
+            frases=tuple(self.frases),
+            rapport=self.rapport,
         )
 
     @classmethod
@@ -50,24 +77,10 @@ class RespostasAtendimentoSchema(BaseModel):
             diferenciais=sorted(r.diferenciais),
             diferenciais_extras=list(r.diferenciais_extras),
             expressoes=list(r.expressoes),
-        )
-
-
-class VozExtraidaSchema(BaseModel):
-    """O que a leitura das conversas tirou (ja filtrado); o dono ve, a equipe confere."""
-
-    cumprimento: str | None
-    despedida: str | None
-    expressoes: list[str]
-    frases_exemplo: list[str]
-
-    @classmethod
-    def de_dominio(cls, v: VozExtraida) -> VozExtraidaSchema:
-        return cls(
-            cumprimento=v.cumprimento,
-            despedida=v.despedida,
-            expressoes=list(v.expressoes),
-            frases_exemplo=list(v.frases_exemplo),
+            cumprimentos=list(r.cumprimentos),
+            despedidas=list(r.despedidas),
+            frases=list(r.frases),
+            rapport=r.rapport,
         )
 
 
@@ -75,7 +88,6 @@ class VersaoPerfilSchema(BaseModel):
     numero: int
     situacao: SituacaoPerfil
     respostas: RespostasAtendimentoSchema
-    voz: VozExtraidaSchema | None
     motivo_recusa: str | None
     texto_prompt: str
     """O bloco "Voz da loja" desta versao, exatamente como entra no prompt da IA."""
@@ -83,12 +95,11 @@ class VersaoPerfilSchema(BaseModel):
 
     @classmethod
     def de_dominio(cls, v: VersaoPerfil) -> VersaoPerfilSchema:
-        perfil = PerfilAtendimento(v.respostas, v.voz or VozExtraida())
+        perfil = PerfilAtendimento(v.respostas)
         return cls(
             numero=v.numero,
-            situacao=v.situacao,
+            situacao=SituacaoPerfil.de_dominio(v.situacao),
             respostas=RespostasAtendimentoSchema.de_dominio(v.respostas),
-            voz=VozExtraidaSchema.de_dominio(v.voz) if v.voz is not None else None,
             motivo_recusa=v.motivo_recusa,
             texto_prompt=bloco_voz(perfil),
             criado_em=v.criado_em,
@@ -100,7 +111,7 @@ class EstadoPerfilSchema(BaseModel):
     vigente: VersaoPerfilSchema | None
     """A versao aprovada em uso (vale quando `ativo`); None = vale o padrao."""
     em_andamento: VersaoPerfilSchema | None
-    """A versao mais recente ainda sem desfecho: em leitura, com falha, em revisao ou recusada."""
+    """A versao mais recente ainda sem desfecho: em teste, em revisao pela equipe ou recusada."""
 
     @classmethod
     def de_dominio(cls, e: EstadoPerfil) -> EstadoPerfilSchema:
@@ -112,6 +123,4 @@ class EstadoPerfilSchema(BaseModel):
 
 
 class EnvioPerfilSchema(EstadoPerfilSchema):
-    """Resposta do envio de uma versao: o estado e um aviso que nao bloqueia."""
-
-    aviso: str | None = None
+    """Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`."""

@@ -1,4 +1,3 @@
-export { EnvioConversas } from "./envio-conversas"
 export { FormularioPerfil } from "./formulario-perfil"
 export {
   FORM_VAZIO,
@@ -10,7 +9,6 @@ export {
   temErros,
   validar,
   type CampoPerfil,
-  type ConversaEscolhida,
   type ErrosPerfil,
   type FormPerfil,
   type ResultadoEnvio,

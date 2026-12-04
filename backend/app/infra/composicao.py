@@ -96,10 +96,16 @@ from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.llm import criar_llm
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
-from app.infra.perfil_atendimento import ConsultaPerfilSql
+from app.infra.perfil_atendimento import (
+    ConsultaPerfilSql,
+    FilaTesteArq,
+    criar_executor_de_teste,
+    criar_executor_de_varredura,
+)
 from app.infra.relogio import RelogioParedeSistema, RelogioSistema
 from app.infra.settings import Settings, get_settings
 from app.infra.simulador import PREFIXO_SIMULADOR
+from app.infra.teste_perfil import TestadorPerfilRoteiro
 
 log = logging.getLogger(__name__)
 
@@ -570,6 +576,25 @@ def montar_enviar_followups(
         trava=trava,
         guarda=guarda,
         perfis=perfis,
+    )
+
+
+def criar_teste_de_perfil(
+    factory: async_sessionmaker[AsyncSession], *, redis: ArqRedis
+) -> Callable[[UUID], Awaitable[None]]:
+    """`testar(versao_id)` do job `testar_perfil_atendimento`: o roteiro da Power com a LLM real
+    (`TestadorPerfilRoteiro`, teto de US$ 0,50) e a repeticao pela fila arq."""
+    return criar_executor_de_teste(
+        factory, TestadorPerfilRoteiro(), FilaTesteArq(lambda: redis, prefixo=PREFIXO_FILA)
+    )
+
+
+def criar_varredura_de_testes(
+    factory: async_sessionmaker[AsyncSession], *, redis: ArqRedis
+) -> Callable[[], Awaitable[int]]:
+    """`varrer()` do cron `varrer_testes_perfil`: trata os testes de perfil parados."""
+    return criar_executor_de_varredura(
+        factory, TestadorPerfilRoteiro(), FilaTesteArq(lambda: redis, prefixo=PREFIXO_FILA)
     )
 
 

@@ -679,7 +679,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Envia uma versao do perfil: questionario e, se quiser, conversas do WhatsApp */
+        /** Envia o formulario do perfil: nasce em teste e o teste automatico comeca sozinho */
         post: operations["enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"];
         delete?: never;
         options?: never;
@@ -935,29 +935,6 @@ export interface components {
         Body_enviar_midia_lojas__loja_id__simulador_midias_post: {
             /** Arquivo */
             arquivo: string;
-        };
-        /** Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post */
-        Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post: {
-            /**
-             * Arquivos
-             * @description Ate 5 `.txt`, 1 MB cada.
-             */
-            arquivos?: string[] | null;
-            /**
-             * Consentimento
-             * @default false
-             */
-            consentimento: boolean;
-            /**
-             * Participantes
-             * @description Quem e a loja em cada arquivo, na mesma ordem.
-             */
-            participantes?: string[] | null;
-            /**
-             * Respostas
-             * @description O questionario, em JSON.
-             */
-            respostas: string;
         };
         /** Body_importar_lojas__loja_id__importar__tipo__post */
         Body_importar_lojas__loja_id__importar__tipo__post: {
@@ -1260,13 +1237,11 @@ export interface components {
         };
         /**
          * EnvioPerfilSchema
-         * @description Resposta do envio de uma versao: o estado e um aviso que nao bloqueia.
+         * @description Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`.
          */
         EnvioPerfilSchema: {
             /** Ativo */
             ativo: boolean;
-            /** Aviso */
-            aviso?: string | null;
             em_andamento: components["schemas"]["VersaoPerfilSchema"] | null;
             vigente: components["schemas"]["VersaoPerfilSchema"] | null;
         };
@@ -2307,9 +2282,13 @@ export interface components {
         };
         /**
          * RespostasAtendimentoSchema
-         * @description O questionario "Como sua loja atende". Os limites de tamanho vem do dominio (422).
+         * @description O formulario "Como sua loja atende". Os limites de tamanho vem do dominio (422).
          */
         RespostasAtendimentoSchema: {
+            /** Cumprimentos */
+            cumprimentos?: string[];
+            /** Despedidas */
+            despedidas?: string[];
             /** Diferenciais */
             diferenciais?: components["schemas"]["Diferencial"][];
             /** Diferenciais Extras */
@@ -2317,6 +2296,13 @@ export interface components {
             emoji: components["schemas"]["UsoEmoji"];
             /** Expressoes */
             expressoes?: string[];
+            /** Frases */
+            frases?: string[];
+            /**
+             * Rapport
+             * @default true
+             */
+            rapport: boolean;
             ritmo: components["schemas"]["Ritmo"];
             tom: components["schemas"]["TomPartida"];
         };
@@ -2499,9 +2485,11 @@ export interface components {
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
         /**
          * SituacaoPerfil
+         * @description Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma
+         *     leitura de conversas que nao existe mais).
          * @enum {string}
          */
-        SituacaoPerfil: "em_teste" | "em_leitura" | "falha_leitura" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             status: components["schemas"]["EstadoConexao"];
@@ -2700,21 +2688,6 @@ export interface components {
             situacao: components["schemas"]["SituacaoPerfil"];
             /** Texto Prompt */
             texto_prompt: string;
-            voz: components["schemas"]["VozExtraidaSchema"] | null;
-        };
-        /**
-         * VozExtraidaSchema
-         * @description O que a leitura das conversas tirou (ja filtrado); o dono ve, a equipe confere.
-         */
-        VozExtraidaSchema: {
-            /** Cumprimento */
-            cumprimento: string | null;
-            /** Despedida */
-            despedida: string | null;
-            /** Expressoes */
-            expressoes: string[];
-            /** Frases Exemplo */
-            frases_exemplo: string[];
         };
     };
     responses: never;
@@ -4601,7 +4574,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": components["schemas"]["Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"];
+                "application/json": components["schemas"]["RespostasAtendimentoSchema"];
             };
         };
         responses: {
@@ -4614,8 +4587,15 @@ export interface operations {
                     "application/json": components["schemas"]["EnvioPerfilSchema"];
                 };
             };
-            /** @description Questionario, arquivo, participante ou consentimento invalido. */
+            /** @description Formulario invalido (valor, numero, promocao ou palavrao). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A loja ja enviou 3 perfis hoje (dia de Brasilia). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

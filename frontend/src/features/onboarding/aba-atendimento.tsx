@@ -16,8 +16,8 @@ import type { Cliente } from "./grades"
 const ROTA = "/lojas/{loja_id}/perfil-atendimento"
 
 /**
- * Aba opcional "Como sua loja atende": o mesmo questionário e envio de conversas da página
- * "Como sua IA atende" (Configurações). Enviar cria uma versão que vai para a revisão da equipe;
+ * Aba opcional "Como sua loja atende": o mesmo questionário da página
+ * "Como sua IA atende" (Configurações). Enviar cria uma versão que é testada sozinha;
  * pular não impede o envio do onboarding. `aoEnviado` recarrega o estado, que marca a aba como preenchida.
  */
 export function AbaAtendimento({
@@ -33,7 +33,6 @@ export function AbaAtendimento({
   const [falha, setFalha] = useState(false)
   const [tentativa, setTentativa] = useState(0)
   const [editando, setEditando] = useState(false)
-  const [aviso, setAviso] = useState<string | null>(null)
 
   useEffect(() => {
     let ativo = true
@@ -52,9 +51,8 @@ export function AbaAtendimento({
     }
   }, [cliente, lojaId, tentativa])
 
-  function enviado({ aviso: avisoDoEnvio, ...novo }: EnvioPerfil) {
+  function enviado(novo: EnvioPerfil) {
     setEstado(novo)
-    setAviso(avisoDoEnvio ?? null)
     setEditando(false)
     aoEnviado()
   }
@@ -94,12 +92,10 @@ export function AbaAtendimento({
 
   return (
     <div className="flex flex-col gap-4">
-      {aviso ? (
-        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
-          {aviso}
-        </p>
-      ) : null}
-      <VersaoDoPerfil versao={ultima} titulo={emAndamento ? "Versão mais nova" : "Perfil aprovado"} />
+      <VersaoDoPerfil
+        versao={ultima}
+        titulo={emAndamento ? "Versão mais nova" : "Perfil aprovado"}
+      />
       <div>
         <Button variant="outline" onClick={() => setEditando(true)}>
           Refazer

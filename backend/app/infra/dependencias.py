@@ -77,7 +77,8 @@ from app.infra.composicao import (
     montar_sincronizar_estoque_erp,
 )
 from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
-from app.infra.perfil_atendimento import FilaLeituraAposCommit, FilaLeituraArq
+from app.infra.perfil_atendimento import FilaTesteAposCommit, FilaTesteArq
+from app.infra.relogio import RelogioParedeSistema
 from app.infra.settings import Settings, get_settings
 from app.infra.simulador import PREFIXO_SIMULADOR
 
@@ -184,16 +185,16 @@ def get_agendar() -> Callable[[UUID], Awaitable[None]]:
     return criar_agendador(_redis_arq()).agendar
 
 
-def get_fila_leitura_perfil() -> FilaLeituraAposCommit:
-    """Fila do job de leitura do perfil: so enfileira depois que a rota comitar (`liberar`)."""
-    return FilaLeituraAposCommit(FilaLeituraArq(_redis_arq, prefixo=PREFIXO_FILA))
+def get_fila_teste_perfil() -> FilaTesteAposCommit:
+    """Fila do job de teste do perfil: so enfileira depois que a rota comitar (`liberar`)."""
+    return FilaTesteAposCommit(FilaTesteArq(_redis_arq, prefixo=PREFIXO_FILA))
 
 
 def get_casos_perfil_dono(
     session: Annotated[AsyncSession, Depends(get_session)],
-    fila: Annotated[FilaLeituraAposCommit, Depends(get_fila_leitura_perfil)],
+    fila: Annotated[FilaTesteAposCommit, Depends(get_fila_teste_perfil)],
 ) -> CasosPerfilDono:
-    return CasosPerfilDono(RepositorioPerfisSql(session), fila)
+    return CasosPerfilDono(RepositorioPerfisSql(session), fila, RelogioParedeSistema())
 
 
 def get_receber_mensagem(

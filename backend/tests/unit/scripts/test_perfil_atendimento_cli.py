@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from dataclasses import replace
 from types import ModuleType
 from uuid import UUID, uuid4
 
@@ -19,7 +18,7 @@ from app.domain.perfil_atendimento import SituacaoPerfil, VersaoPerfil
 from evals.rodar import ChaveAusente
 from evals.roteiro_power.voz import ID_CRITERIO_VOZ
 from tests.unit.application.perfil_atendimento.apoio import RESPOSTAS as RESPOSTAS_PERFIL
-from tests.unit.application.perfil_atendimento.apoio import Ambiente, arquivo
+from tests.unit.application.perfil_atendimento.apoio import Ambiente
 from tests.unit.evals._perfil_falsos import MODELOS, AgenteFalso, Fabrica, caso, sempre
 from tests.unit.scripts.carregar import BACKEND
 
@@ -51,21 +50,8 @@ class Cenario:
         self.fabrica = Fabrica(self.agente)
 
     async def versao_em_revisao(self) -> VersaoPerfil:
-        resultado = await self.amb.dono.enviar_versao(
-            self.amb.loja, RESPOSTAS_PERFIL, [], consentimento=False
-        )
-        return resultado.versao
-
-    async def versao_lida(self) -> VersaoPerfil:
-        """Versao que passou pela leitura das conversas (tem a voz extraida)."""
-        await self.amb.dono.enviar_versao(
-            self.amb.loja, RESPOSTAS_PERFIL, [arquivo()], consentimento=True
-        )
-        (versao,) = [v for v in await self.amb.repo.versoes(self.amb.loja)]
-        await self.amb.leitura.ler(versao.id)
-        lida = await self.amb.repo.obter(versao.id)
-        assert lida is not None and lida.situacao is SituacaoPerfil.EM_REVISAO
-        return lida
+        """Versao que a equipe analisa (o teste automatico falhou duas vezes)."""
+        return await self.amb.criar(SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
 
     async def rodar(self, *argv: str, **kwargs: object) -> int:
         args = script.analisar(list(argv))
@@ -125,12 +111,12 @@ async def test_listar_mostra_as_versoes_em_revisao(
     v = await cenario.versao_em_revisao()
     outra: UUID = uuid4()
     cenario.situacoes.adicionar(outra, "Loja Y", "dono@y.com", SituacaoAgente.LIBERADO)
-    await cenario.amb.dono.enviar_versao(outra, RESPOSTAS_PERFIL, [arquivo()], consentimento=True)
+    await cenario.amb.dono.enviar_versao(outra, RESPOSTAS_PERFIL)
     codigo = await cenario.rodar("--listar")
     saida = capsys.readouterr().out
     assert codigo == 0
     assert "Loja X" in saida and "dono@x.com" in saida and f"v{v.numero}" in saida
-    assert "Loja Y" not in saida  # em leitura nao entra
+    assert "Loja Y" not in saida  # em teste nao entra
 
 
 async def test_listar_vazio(cenario: Cenario, capsys: pytest.CaptureFixture[str]) -> None:
@@ -138,10 +124,10 @@ async def test_listar_vazio(cenario: Cenario, capsys: pytest.CaptureFixture[str]
     assert "Nenhuma versão em revisão" in capsys.readouterr().out
 
 
-async def test_ver_mostra_respostas_voz_divergencias_prompt_e_teste(
+async def test_ver_mostra_respostas_prompt_e_teste(
     cenario: Cenario, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    v = await cenario.versao_lida()
+    v = await cenario.versao_em_revisao()
     await cenario.amb.equipe.registrar_teste(
         v.id,
         {
@@ -158,24 +144,10 @@ async def test_ver_mostra_respostas_voz_divergencias_prompt_e_teste(
     saida = capsys.readouterr().out
     assert codigo == 0
     assert "Loja X" in saida and "em_revisao" in saida
-    assert "Fala, tudo bem?" in saida  # cumprimento lido
-    assert "Qualquer coisa é só chamar" in saida  # despedida
-    assert "bora" in saida and "Já separo pra você" in saida
-    assert "show" in saida  # expressao do questionario
+    assert "show" in saida  # expressao do formulario
     assert "# Voz da loja" in saida  # o texto exato do prompt
     assert "emoji demais" in saida
     assert "0.071234" in saida
-
-
-async def test_ver_mostra_divergencias(
-    cenario: Cenario, capsys: pytest.CaptureFixture[str]
-) -> None:
-    v = await cenario.versao_em_revisao()
-    await cenario.amb.repo.salvar(
-        replace(v, divergencias=("Questionário diz formal, conversas descontraídas",))
-    )
-    assert await cenario.rodar("--ver", "--email", "dono@x.com") == 0
-    assert "Questionário diz formal, conversas descontraídas" in capsys.readouterr().out
 
 
 async def test_ver_loja_sem_versao_sai_1(

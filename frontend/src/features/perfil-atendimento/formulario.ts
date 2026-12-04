@@ -1,12 +1,15 @@
 import { errosDoCorpo } from "@/features/onboarding/grades"
-import { lerCaminhoApi } from "@/features/onboarding/erros"
 
-import { TAMANHO_ARQUIVO_MAX } from "./rotulos"
 import type { Cliente, EnvioPerfil, RespostasAtendimento } from "./tipos"
 
-export type CampoPerfil = "tom" | "emoji" | "ritmo" | "diferenciais" | "diferenciais_extras" | "expressoes"
+export type CampoPerfil =
+  "tom" | "emoji" | "ritmo" | "diferenciais" | "diferenciais_extras" | "expressoes"
 
-/** O questionário em edição: as três perguntas de escolha começam sem resposta. */
+/**
+ * O questionário em edição: as três perguntas de escolha começam sem resposta. Os campos de
+ * exemplos (cumprimentos, despedidas, frases) e o rapport ainda não têm tela: são só repassados
+ * ao refazer, para a tela nova (M19, #199) não perder o que já foi enviado.
+ */
 export type FormPerfil = {
   tom: string | null
   emoji: string | null
@@ -14,6 +17,10 @@ export type FormPerfil = {
   diferenciais: string[]
   diferenciais_extras: string[]
   expressoes: string[]
+  cumprimentos: string[]
+  despedidas: string[]
+  frases: string[]
+  rapport: boolean
 }
 
 export const FORM_VAZIO: FormPerfil = {
@@ -23,6 +30,10 @@ export const FORM_VAZIO: FormPerfil = {
   diferenciais: [],
   diferenciais_extras: [],
   expressoes: [],
+  cumprimentos: [],
+  despedidas: [],
+  frases: [],
+  rapport: true,
 }
 
 export function formDe(respostas?: RespostasAtendimento | null): FormPerfil {
@@ -34,61 +45,43 @@ export function formDe(respostas?: RespostasAtendimento | null): FormPerfil {
     diferenciais: respostas.diferenciais ?? [],
     diferenciais_extras: respostas.diferenciais_extras ?? [],
     expressoes: respostas.expressoes ?? [],
+    cumprimentos: respostas.cumprimentos ?? [],
+    despedidas: respostas.despedidas ?? [],
+    frases: respostas.frases ?? [],
+    rapport: respostas.rapport ?? true,
   }
-}
-
-/** Uma conversa escolhida para envio: o arquivo, quem fala nele e quem o dono marcou como loja. */
-export type ConversaEscolhida = {
-  id: string
-  arquivo: File
-  participantes: string[]
-  loja: string | null
 }
 
 export type ErrosPerfil = {
   campos: Partial<Record<CampoPerfil, string>>
-  /** Erro do conjunto de conversas (ex.: mais de 5). */
-  conversas?: string
-  /** Erro de uma conversa, pelo índice na lista. */
-  porConversa: Record<number, string>
-  consentimento?: string
   gerais: string[]
 }
 
-export const SEM_ERROS: ErrosPerfil = { campos: {}, porConversa: {}, gerais: [] }
+export const SEM_ERROS: ErrosPerfil = { campos: {}, gerais: [] }
 
-const CAMPOS: CampoPerfil[] = ["tom", "emoji", "ritmo", "diferenciais", "diferenciais_extras", "expressoes"]
+const CAMPOS: CampoPerfil[] = [
+  "tom",
+  "emoji",
+  "ritmo",
+  "diferenciais",
+  "diferenciais_extras",
+  "expressoes",
+]
 
 export function temErros(e: ErrosPerfil): boolean {
-  return (
-    Object.keys(e.campos).length > 0 ||
-    Object.keys(e.porConversa).length > 0 ||
-    Boolean(e.conversas || e.consentimento) ||
-    e.gerais.length > 0
-  )
+  return Object.keys(e.campos).length > 0 || e.gerais.length > 0
 }
 
 /** Confere no navegador o que dá para conferir antes de enviar (o backend valida de novo). */
-export function validar(
-  f: FormPerfil,
-  conversas: ConversaEscolhida[],
-  consentimento: boolean,
-): ErrosPerfil {
-  const erros: ErrosPerfil = { campos: {}, porConversa: {}, gerais: [] }
+export function validar(f: FormPerfil): ErrosPerfil {
+  const erros: ErrosPerfil = { campos: {}, gerais: [] }
   for (const campo of ["tom", "emoji", "ritmo"] as const) {
     if (!f[campo]) erros.campos[campo] = "Escolha uma opção."
-  }
-  conversas.forEach((c, i) => {
-    if (c.arquivo.size > TAMANHO_ARQUIVO_MAX) erros.porConversa[i] = "Arquivo maior que 1 MB."
-    else if (!c.loja) erros.porConversa[i] = "Marque quem é a loja nesta conversa."
-  })
-  if (conversas.length > 0 && !consentimento) {
-    erros.consentimento = "Confirme que você pode compartilhar estas conversas."
   }
   return erros
 }
 
-/** O JSON do campo `respostas`: textos aparados, itens em branco descartados. */
+/** O corpo do envio: textos aparados, itens em branco descartados. */
 export function corpoRespostas(f: FormPerfil): RespostasAtendimento {
   const limpar = (lista: string[]) => lista.map((t) => t.trim()).filter(Boolean)
   return {
@@ -98,22 +91,24 @@ export function corpoRespostas(f: FormPerfil): RespostasAtendimento {
     diferenciais: f.diferenciais as RespostasAtendimento["diferenciais"],
     diferenciais_extras: limpar(f.diferenciais_extras),
     expressoes: limpar(f.expressoes),
+    cumprimentos: limpar(f.cumprimentos),
+    despedidas: limpar(f.despedidas),
+    frases: limpar(f.frases),
+    rapport: f.rapport,
   }
 }
 
-/** Distribui os erros 422 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela. */
+/**
+ * Distribui os erros 422 e 429 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela;
+ * o que não é de um campo das três perguntas (ex.: `frases.1`, `limite`) vira mensagem geral.
+ */
 export function distribuirErros(corpo: unknown): ErrosPerfil {
-  const erros: ErrosPerfil = { campos: {}, porConversa: {}, gerais: [] }
+  const erros: ErrosPerfil = { campos: {}, gerais: [] }
   const lista = errosDoCorpo(corpo)
   if (!lista) return { ...erros, gerais: ["Não foi possível enviar. Tente de novo."] }
   for (const { caminho, mensagem } of lista) {
-    const campo = caminho.replace(/^respostas\./, "") as CampoPerfil
-    const posicao = lerCaminhoApi(caminho)
+    const campo = caminho as CampoPerfil
     if (CAMPOS.includes(campo)) erros.campos[campo] ??= mensagem
-    else if (posicao && (posicao.lista === "arquivos" || posicao.lista === "participantes")) {
-      erros.porConversa[posicao.indice] ??= mensagem
-    } else if (caminho === "arquivos" || caminho === "participantes") erros.conversas ??= mensagem
-    else if (caminho === "consentimento") erros.consentimento ??= mensagem
     else erros.gerais.push(mensagem)
   }
   return erros
@@ -122,36 +117,40 @@ export function distribuirErros(corpo: unknown): ErrosPerfil {
 export type ResultadoEnvio = { ok: true; envio: EnvioPerfil } | { ok: false; erros: ErrosPerfil }
 
 /**
- * `POST /perfil-atendimento/versoes` (multipart): o questionário e, se houver, as conversas com a
- * loja marcada em cada uma. Os arquivos só saem do navegador aqui.
+ * `POST /perfil-atendimento/versoes` (JSON): a versão nasce "em teste" e o teste automático
+ * começa sozinho. 422 = formulário inválido; 429 = limite de 3 envios por dia.
  */
 export async function enviarVersao(
   cliente: Cliente,
   lojaId: string,
   f: FormPerfil,
-  conversas: ConversaEscolhida[],
-  consentimento: boolean,
 ): Promise<ResultadoEnvio> {
-  const corpo = new FormData()
-  corpo.append("respostas", JSON.stringify(corpoRespostas(f)))
-  for (const c of conversas) {
-    corpo.append("arquivos", c.arquivo)
-    corpo.append("participantes", c.loja ?? "")
-  }
-  corpo.append("consentimento", consentimento ? "true" : "false")
   try {
-    const { data, error, response } = await cliente.POST("/lojas/{loja_id}/perfil-atendimento/versoes", {
-      params: { path: { loja_id: lojaId } },
-      body: { respostas: "", consentimento },
-      bodySerializer: () => corpo,
-    })
+    const { data, error, response } = await cliente.POST(
+      "/lojas/{loja_id}/perfil-atendimento/versoes",
+      {
+        params: { path: { loja_id: lojaId } },
+        body: corpoRespostas(f),
+      },
+    )
     if (response.ok && data) return { ok: true, envio: data }
-    if (response.status === 422) return { ok: false, erros: distribuirErros(error) }
-    return { ok: false, erros: { ...SEM_ERROS, gerais: ["Não foi possível enviar. Tente de novo."] } }
+    if (response.status === 422 || response.status === 429) {
+      return { ok: false, erros: distribuirErros(error) }
+    }
+    return {
+      ok: false,
+      erros: {
+        ...SEM_ERROS,
+        gerais: ["Não foi possível enviar. Tente de novo."],
+      },
+    }
   } catch {
     return {
       ok: false,
-      erros: { ...SEM_ERROS, gerais: ["Não foi possível enviar. Verifique a conexão e tente de novo."] },
+      erros: {
+        ...SEM_ERROS,
+        gerais: ["Não foi possível enviar. Verifique a conexão e tente de novo."],
+      },
     }
   }
 }

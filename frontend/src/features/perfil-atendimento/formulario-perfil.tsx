@@ -3,16 +3,14 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 
-import { EnvioConversas } from "./envio-conversas"
 import {
   SEM_ERROS,
   enviarVersao,
   formDe,
   temErros,
   validar,
-  type ConversaEscolhida,
+  type CampoPerfil,
   type ErrosPerfil,
   type FormPerfil,
 } from "./formulario"
@@ -20,9 +18,8 @@ import { QuestionarioAtendimento } from "./questionario"
 import type { Cliente, EnvioPerfil, RespostasAtendimento } from "./tipos"
 
 /**
- * Questionário + conversas + envio: cria uma versão do perfil (vai para a revisão da equipe).
- * `inicial` preenche o questionário ao refazer; os arquivos nunca ficam guardados, então as
- * conversas precisam ser escolhidas de novo.
+ * Questionário + envio: cria uma versão do perfil, que nasce em teste (o teste automático roda
+ * sozinho). `inicial` preenche o questionário ao refazer.
  */
 export function FormularioPerfil({
   cliente,
@@ -38,8 +35,6 @@ export function FormularioPerfil({
   aoCancelar?: () => void
 }) {
   const [form, setForm] = useState<FormPerfil>(() => formDe(inicial))
-  const [conversas, setConversas] = useState<ConversaEscolhida[]>([])
-  const [consentimento, setConsentimento] = useState(false)
   const [erros, setErros] = useState<ErrosPerfil>(SEM_ERROS)
   const [enviando, setEnviando] = useState(false)
 
@@ -47,27 +42,22 @@ export function FormularioPerfil({
     setForm(proximo)
     setErros((atual) => {
       const campos = { ...atual.campos }
-      for (const k of Object.keys(campos) as (keyof FormPerfil)[]) {
+      for (const k of Object.keys(campos) as CampoPerfil[]) {
         if (proximo[k] !== form[k]) delete campos[k]
       }
       return { ...atual, campos }
     })
   }
 
-  function mudarConversas(proximas: ConversaEscolhida[]) {
-    setConversas(proximas)
-    setErros((atual) => ({ ...atual, conversas: undefined, porConversa: {}, gerais: [] }))
-  }
-
   async function enviar() {
-    const locais = validar(form, conversas, consentimento)
+    const locais = validar(form)
     if (temErros(locais)) {
       setErros(locais)
       return
     }
     setErros(SEM_ERROS)
     setEnviando(true)
-    const r = await enviarVersao(cliente, lojaId, form, conversas, consentimento)
+    const r = await enviarVersao(cliente, lojaId, form)
     setEnviando(false)
     if (r.ok) aoEnviado(r.envio)
     else setErros(r.erros)
@@ -81,23 +71,6 @@ export function FormularioPerfil({
         erros={erros.campos}
         desabilitado={enviando}
       />
-
-      <CartaoPergunta
-        titulo="Conversas de vendas da sua loja"
-        dica="Opcional: a IA aprende o jeito da sua equipe com até 5 conversas exportadas do WhatsApp."
-      >
-        <EnvioConversas
-          conversas={conversas}
-          onChange={mudarConversas}
-          consentimento={consentimento}
-          onConsentimentoChange={(v) => {
-            setConsentimento(v)
-            setErros((atual) => ({ ...atual, consentimento: undefined }))
-          }}
-          erros={erros}
-          desabilitado={enviando}
-        />
-      </CartaoPergunta>
 
       {erros.gerais.length > 0 ? (
         <div role="alert" className="flex flex-col gap-1 text-sm text-danger">

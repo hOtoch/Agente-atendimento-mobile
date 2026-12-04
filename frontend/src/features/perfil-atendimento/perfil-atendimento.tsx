@@ -18,8 +18,8 @@ const BASE = "/lojas/{loja_id}/perfil-atendimento"
 
 /**
  * Página "Como sua IA atende" (Configurações): a situação do perfil de atendimento da loja, as
- * respostas, o que foi lido das conversas e o texto exato que a IA recebe. O dono não edita:
- * refaz o questionário e/ou reenvia as conversas, e a nova versão vai para a revisão da equipe.
+ * respostas e o texto exato que a IA recebe. O dono não edita: refaz o questionário, e a nova
+ * versão é testada sozinha (aprovada ou recusada em alguns minutos).
  */
 export function PerfilAtendimento({
   lojaId,
@@ -33,7 +33,6 @@ export function PerfilAtendimento({
   const [falha, setFalha] = useState(false)
   const [carregando, setCarregando] = useState(true)
   const [editando, setEditando] = useState(false)
-  const [aviso, setAviso] = useState<string | null>(null)
   const [trocando, setTrocando] = useState(false)
 
   // Cada `tentativa` busca o estado de novo (botões "Atualizar" e "Tentar de novo").
@@ -85,11 +84,10 @@ export function PerfilAtendimento({
     }
   }
 
-  function aoEnviado({ aviso: avisoDoEnvio, ...novo }: EnvioPerfil) {
+  function aoEnviado(novo: EnvioPerfil) {
     setEstado(novo)
-    setAviso(avisoDoEnvio ?? null)
     setEditando(false)
-    toast.sucesso("Perfil enviado para a revisão da equipe.")
+    toast.sucesso("Perfil enviado. O teste começou.")
   }
 
   if (carregando && !estado) {
@@ -129,7 +127,7 @@ export function PerfilAtendimento({
         <EmptyState
           icon={UserRoundPen}
           title="A IA atende no padrão da Power"
-          description="Responda 5 perguntas, e se quiser mande conversas de vendas da sua loja, para a IA falar com a voz da sua equipe sem mudar o método de vendas."
+          description="Responda 5 perguntas para a IA falar com a voz da sua equipe sem mudar o método de vendas."
           action={<Button onClick={() => setEditando(true)}>Montar o perfil</Button>}
         />
       ) : (
@@ -147,12 +145,6 @@ export function PerfilAtendimento({
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {aviso ? (
-              <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
-                {aviso}
-              </p>
-            ) : null}
-
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => setEditando(true)}>
                 Refazer
@@ -166,7 +158,7 @@ export function PerfilAtendimento({
                   {usandoPerfil ? "Desativar" : "Ativar"}
                 </Button>
               ) : null}
-              {emAndamento?.situacao === "em_leitura" ? (
+              {emAndamento?.situacao === "em_teste" ? (
                 <Button variant="outline" disabled={carregando} onClick={() => carregar()}>
                   Atualizar
                 </Button>

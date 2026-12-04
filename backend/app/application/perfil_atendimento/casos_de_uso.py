@@ -1,58 +1,58 @@
-"""Casos de uso do perfil de atendimento: dono, leitura das conversas (worker) e equipe.
+"""Casos de uso do perfil de atendimento: dono, teste automatico (worker) e equipe.
 
-O dono envia uma versao (questionario + conversas opcionais); o worker le as conversas e
-a equipe aprova ou recusa. Versao nova substitui a que estava em leitura ou em revisao; a
-aprovada segue valendo ate a nova ser aprovada. O codigo decide: filtros, divergencias,
-transicoes e a trava do teste ficam no dominio e aqui; a LLM so preenche campos.
+O dono envia o formulario e a versao nasce `em_teste`; o worker roda o roteiro da Power com o
+perfil e o dominio decide: aprova, recusa com o motivo, repete (falha nossa) ou manda para a
+equipe. Versao nova substitui a que estava em teste ou em revisao; a aprovada segue valendo ate a
+nova ser aprovada. O codigo decide (limite diario, transicoes, trava); a LLM so conversa.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao
-from app.application.llm import ErroLLM
 from app.application.perfil_atendimento.portas import (
-    ErroExtracao,
-    ExtratorVoz,
-    FilaLeituraPerfil,
+    ErroTeste,
+    FilaTestePerfil,
     RepositorioPerfis,
+    TestadorPerfil,
 )
 from app.application.relogio import RelogioParedePort
 from app.domain import perfil_atendimento as dominio
-from app.domain.exportacao_whatsapp import (
-    ExportacaoInvalida,
-    MensagemExportada,
-    anonimizar,
-    contar_mensagens_loja,
-)
 from app.domain.perfil_atendimento import (
+    LIMITE_TESTES_DIA,
+    TETO_TESTE_US,
+    DecisaoTeste,
     NovaVersao,
+    PerfilAtendimento,
     RespostasAtendimento,
+    ResultadoTeste,
     SituacaoPerfil,
     VersaoPerfil,
-    VozExtraida,
 )
 
 logger = logging.getLogger(__name__)
 
-ARQUIVOS_MAX: Final = 5
-MENSAGENS_LOJA_MINIMO: Final = 20
+ATRASO_REPETICAO_S: Final = 300  # espera antes de repetir um teste que falhou por culpa nossa
+PARADO_APOS: Final = timedelta(minutes=40)  # `em_teste` sem sinal de vida por mais que isso
 
-# O que a anonimizacao deixa no lugar do que tirou. Frase com isso continha dado do cliente.
-_NOMES_PROIBIDOS: Final = ("Cliente",)
-_MARCADOR_DE_DADO: Final = re.compile(r"\[(?:valor|telefone|email)\]")
-
-_AINDA_NAO_DECIDIDAS: Final = (SituacaoPerfil.EM_LEITURA, SituacaoPerfil.EM_REVISAO)
+_AINDA_NAO_DECIDIDAS: Final = (SituacaoPerfil.EM_TESTE, SituacaoPerfil.EM_REVISAO)
 
 
 class VersaoNaoEncontrada(Exception):
     """Nao ha a versao (ou nenhuma versao em revisao da loja) que a operacao pede."""
+
+
+class LimiteDeTestesAtingido(Exception):
+    """A loja ja usou os testes automaticos do dia (3, no horario de Brasilia)."""
+
+    def __init__(self) -> None:
+        super().__init__(f"Você já enviou {LIMITE_TESTES_DIA} perfis hoje. Pode reenviar amanhã.")
 
 
 class AprovacaoBloqueada(Exception):
@@ -70,37 +70,18 @@ class AprovacaoBloqueada(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class ArquivoConversa:
-    """Uma conversa exportada do WhatsApp e quem, nela, e a loja."""
-
-    texto: str
-    participante: str
-
-
-@dataclass(frozen=True, slots=True)
 class EstadoPerfil:
     ativo: bool
     vigente: VersaoPerfil | None  # a aprovada em uso (vale quando `ativo`)
-    # A versao mais recente ainda sem desfecho de aprovacao (em leitura, com falha, em revisao
+    # A versao mais recente ainda sem desfecho de aprovacao (em teste, em revisao pela equipe
     # ou recusada), se for mais nova que a vigente.
     em_andamento: VersaoPerfil | None
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoEnvio:
-    versao: VersaoPerfil
-    aviso: str | None = None  # nao bloqueia: o dono pode mandar mesmo assim
 
 
 async def _estado(repositorio: RepositorioPerfis, loja_id: UUID) -> EstadoPerfil:
     versoes = await repositorio.versoes(loja_id)  # mais recente primeiro
     vigente = next((v for v in versoes if v.situacao is SituacaoPerfil.APROVADO), None)
-    sem_desfecho = {
-        SituacaoPerfil.EM_LEITURA,
-        SituacaoPerfil.FALHA_LEITURA,
-        SituacaoPerfil.EM_REVISAO,
-        SituacaoPerfil.RECUSADO,
-    }
+    sem_desfecho = {SituacaoPerfil.EM_TESTE, SituacaoPerfil.EM_REVISAO, SituacaoPerfil.RECUSADO}
     em_andamento = next(
         (
             v
@@ -118,78 +99,43 @@ def _erros_de_dominio(erros: Sequence[Any]) -> list[ErroCampo]:
     return [ErroCampo(e.campo, e.mensagem) for e in erros]
 
 
-def _pares(mensagens: Sequence[MensagemExportada]) -> tuple[tuple[str, str], ...]:
-    return tuple((m.autor, m.texto) for m in mensagens)
-
-
 class CasosPerfilDono:
-    def __init__(self, repositorio: RepositorioPerfis, fila: FilaLeituraPerfil) -> None:
+    def __init__(
+        self, repositorio: RepositorioPerfis, fila: FilaTestePerfil, relogio: RelogioParedePort
+    ) -> None:
         self.repositorio = repositorio
         self.fila = fila
+        self.relogio = relogio
 
     async def estado(self, loja_id: UUID) -> EstadoPerfil:
         return await _estado(self.repositorio, loja_id)
 
-    async def enviar_versao(
-        self,
-        loja_id: UUID,
-        respostas: RespostasAtendimento,
-        arquivos: Sequence[ArquivoConversa],
-        consentimento: bool,
-    ) -> ResultadoEnvio:
+    async def enviar_versao(self, loja_id: UUID, respostas: RespostasAtendimento) -> VersaoPerfil:
+        """Valida o formulario, confere o limite do dia e cria a versao `em_teste`.
+
+        `ErrosDeValidacao` (422) para texto invalido; `LimiteDeTestesAtingido` (429) no quarto
+        envio do dia. A fila so e avisada aqui; quem comita decide quando liberar o job.
+        """
         erros = _erros_de_dominio(dominio.validar_respostas(respostas))
-        if len(arquivos) > ARQUIVOS_MAX:
-            erros.append(ErroCampo("arquivos", f"Envie no máximo {ARQUIVOS_MAX} conversas"))
-        if arquivos and not consentimento:
-            erros.append(
-                ErroCampo("consentimento", "Confirme que a loja autoriza o uso das conversas")
-            )
-        conversas: list[tuple[MensagemExportada, ...]] = []
-        if len(arquivos) <= ARQUIVOS_MAX:
-            for i, arquivo in enumerate(arquivos):
-                try:
-                    conversas.append(anonimizar(arquivo.texto, arquivo.participante))
-                except ExportacaoInvalida as e:
-                    erros.append(ErroCampo(f"arquivos[{i}]", _frase(e.motivo)))
         if erros:
             raise ErrosDeValidacao(erros)
 
         # Trava a loja antes de ler as versoes anteriores: num duplo clique, o segundo envio
-        # espera o primeiro comitar e o encontra para substituir.
+        # espera o primeiro comitar, o conta no limite e o encontra para substituir.
         await self.repositorio.travar_loja(loja_id)
-        aviso = None
-        if conversas:
-            total = sum(contar_mensagens_loja(c) for c in conversas)
-            if total < MENSAGENS_LOJA_MINIMO:
-                aviso = (
-                    f"As conversas têm só {total} mensagens da loja, menos de "
-                    f"{MENSAGENS_LOJA_MINIMO}: a leitura pode ficar pobre."
-                )
-            nova = NovaVersao(
-                situacao=SituacaoPerfil.EM_LEITURA,
-                respostas=respostas,
-                conversas=tuple(_pares(c) for c in conversas),
-            )
-        else:
-            nova = await self._sem_conversas(loja_id, respostas)
-
         anteriores = await self.repositorio.versoes(loja_id)
-        versao = await self.repositorio.criar_versao(loja_id, nova)
+        desde = dominio.inicio_do_dia(self.relogio.agora())
+        if dominio.testes_no_dia(anteriores, desde) >= LIMITE_TESTES_DIA:
+            raise LimiteDeTestesAtingido
+
+        versao = await self.repositorio.criar_versao(
+            loja_id, NovaVersao(situacao=SituacaoPerfil.EM_TESTE, respostas=respostas)
+        )
         for antiga in anteriores:
             if antiga.situacao in _AINDA_NAO_DECIDIDAS:
                 await self.repositorio.salvar(dominio.substituir(antiga))
-        if versao.situacao is SituacaoPerfil.EM_LEITURA:
-            await self.fila.enfileirar(versao.id)
-        return ResultadoEnvio(versao=versao, aviso=aviso)
-
-    async def _sem_conversas(self, loja_id: UUID, respostas: RespostasAtendimento) -> NovaVersao:
-        """So o questionario: a voz da versao vigente (se houver) segue valendo."""
-        estado = await _estado(self.repositorio, loja_id)
-        voz = estado.vigente.voz if estado.vigente is not None else None
-        achados = dominio.divergencias(respostas, voz) if voz is not None else ()
-        return NovaVersao(
-            situacao=SituacaoPerfil.EM_REVISAO, respostas=respostas, voz=voz, divergencias=achados
-        )
+        await self.fila.enfileirar(versao.id)
+        return versao
 
     async def ativar(self, loja_id: UUID) -> EstadoPerfil:
         await self.repositorio.definir_ativo(loja_id, True)
@@ -200,65 +146,89 @@ class CasosPerfilDono:
         return await _estado(self.repositorio, loja_id)
 
 
-def _frase(motivo: str) -> str:
-    return motivo[:1].upper() + motivo[1:]
+class CasosTestePerfil:
+    """O que o job e a varredura do worker executam."""
 
-
-def _sem_marcadores(voz: VozExtraida) -> VozExtraida:
-    """Tira da extracao o que ainda carrega marcador de dado removido na anonimizacao."""
-
-    def limpo(texto: str | None) -> str | None:
-        return None if texto is None or _MARCADOR_DE_DADO.search(texto) else texto
-
-    return replace(
-        voz,
-        cumprimento=limpo(voz.cumprimento),
-        despedida=limpo(voz.despedida),
-        expressoes=tuple(e for e in voz.expressoes if limpo(e) is not None),
-        frases_exemplo=tuple(f for f in voz.frases_exemplo if limpo(f) is not None),
-    )
-
-
-class CasosLeituraPerfil:
-    """O que o job do worker executa."""
-
-    def __init__(self, repositorio: RepositorioPerfis, extrator: ExtratorVoz) -> None:
+    def __init__(
+        self,
+        repositorio: RepositorioPerfis,
+        testador: TestadorPerfil,
+        fila: FilaTestePerfil,
+        relogio: RelogioParedePort,
+    ) -> None:
         self.repositorio = repositorio
-        self.extrator = extrator
+        self.testador = testador
+        self.fila = fila
+        self.relogio = relogio
 
-    async def ler(self, versao_id: UUID) -> VersaoPerfil | None:
-        """Le as conversas da versao e a leva para revisao (ou `falha_leitura`).
+    async def testar(self, versao_id: UUID) -> VersaoPerfil | None:
+        """Testa a versao com o perfil dela e aplica a decisao do dominio.
 
-        As conversas anonimizadas sao apagadas sempre, com sucesso ou erro. Versao que nao
-        esta mais em leitura (substituida enquanto esperava na fila) nao gasta chamada. O
-        resultado so e gravado se a versao continuar em leitura; se o dono reenviou enquanto o
-        LLM respondia, o resultado e descartado (devolve None) e a versao segue substituida.
-        `ErroExtracao` e `ErroLLM` viram `falha_leitura` e nao sobem (sem reenfileirar um gasto
-        pago); erro inesperado sobe, mas as conversas ja foram apagadas.
+        Versao que nao esta mais `em_teste` (substituida na fila) sai sem gastar. O teste roda
+        fora de transacao (o chamador fecha a de leitura antes: pode levar minutos); depois a
+        loja e travada, a versao relida e o resultado so vale se ela continua `em_teste`: um
+        reenvio no meio descarta o resultado (devolve None). `ErroTeste` e falha nossa.
         """
         versao = await self.repositorio.obter(versao_id)
-        if versao is None or versao.situacao is not SituacaoPerfil.EM_LEITURA:
+        if versao is None or versao.situacao is not SituacaoPerfil.EM_TESTE:
             return None
-        resultado = dominio.falhar_leitura(versao)
+        resultado: ResultadoTeste | None
         try:
-            extracao = await self.extrator.extrair(versao.conversas or ())
-            voz = dominio.combinar(
-                versao.respostas, _sem_marcadores(extracao.voz), _NOMES_PROIBIDOS
-            ).voz
-            achados = dominio.divergencias(versao.respostas, extracao.voz)
-            resultado = dominio.concluir_leitura(versao, voz, achados)
-        except (ErroExtracao, ErroLLM):
-            logger.exception("Falha ao ler as conversas da versao %s do perfil", versao_id)
-        finally:
-            gravou = await self.repositorio.salvar_se_situacao(resultado, SituacaoPerfil.EM_LEITURA)
-        if not gravou:
+            resultado = await self.testador.testar(
+                PerfilAtendimento(respostas=versao.respostas), TETO_TESTE_US
+            )
+        except ErroTeste:
+            logger.warning("Teste da versao %s do perfil falhou por culpa nossa", versao_id)
+            resultado = None
+        return await self._aplicar(versao, resultado, atraso_s=ATRASO_REPETICAO_S)
+
+    async def varrer(self, agora: datetime) -> list[VersaoPerfil]:
+        """`em_teste` parado ha mais de 40 min (worker morreu no meio) conta como falha nossa:
+        repete ou vai para a equipe. Devolve as versoes que tratou."""
+        tratadas: list[VersaoPerfil] = []
+        for _, parada in await self.repositorio.em_teste_desde(agora - PARADO_APOS):
+            aplicada = await self._aplicar(parada, None, atraso_s=0)
+            if aplicada is not None:
+                tratadas.append(aplicada)
+        return tratadas
+
+    async def _aplicar(
+        self, versao: VersaoPerfil, resultado: ResultadoTeste | None, *, atraso_s: int
+    ) -> VersaoPerfil | None:
+        await self.repositorio.travar_loja(versao.loja_id)
+        atual = await self.repositorio.obter(versao.id)
+        if atual is None or atual.situacao is not SituacaoPerfil.EM_TESTE:
             logger.warning(
-                "Versao %s do perfil deixou de estar em leitura (substituida enquanto lia): "
+                "Versao %s do perfil deixou de estar em teste (substituida enquanto testava): "
                 "resultado descartado",
-                versao_id,
+                versao.id,
             )
             return None
-        return resultado
+        agora = self.relogio.agora()
+        # tentativas_feitas = a que acabou de rodar (a primeira falha repete, a segunda vai)
+        decisao = dominio.decidir_teste(resultado, atual.tentativas_teste + 1)
+        aplicada = dominio.aplicar_decisao(atual, decisao, resultado, agora)
+        if decisao is DecisaoTeste.REPETIR:
+            # `decidido_em` marca a ultima tentativa: a varredura conta o atraso a partir dela
+            aplicada = replace(aplicada, decidido_em=agora)
+        if not await self.repositorio.salvar_se_situacao(aplicada, SituacaoPerfil.EM_TESTE):
+            return None
+        if decisao is DecisaoTeste.APROVAR:
+            for antiga in await self.repositorio.versoes(atual.loja_id):
+                if antiga.situacao is SituacaoPerfil.APROVADO and antiga.id != atual.id:
+                    await self.repositorio.salvar(dominio.substituir(antiga))
+        elif decisao is DecisaoTeste.REPETIR:
+            await self.fila.enfileirar(
+                atual.id, atraso_s=atraso_s, tentativa=aplicada.tentativas_teste
+            )
+        elif decisao is DecisaoTeste.EQUIPE:
+            logger.warning(
+                "Perfil da loja %s (versao %s) em analise pela equipe: o teste automatico "
+                "falhou duas vezes",
+                atual.loja_id,
+                atual.id,
+            )
+        return aplicada
 
 
 class CasosPerfilEquipe:
@@ -283,7 +253,8 @@ class CasosPerfilEquipe:
         return atualizada
 
     async def aprovar(self, loja_id: UUID, forcar: bool = False) -> VersaoPerfil:
-        versao = await self._em_revisao(loja_id)
+        """Aprova a versao em revisao ou a recusada (so as mais novas que a aprovada em uso)."""
+        versao = await self._a_aprovar(loja_id)
         if not forcar:
             if versao.teste is None:
                 raise AprovacaoBloqueada(())
@@ -310,15 +281,33 @@ class CasosPerfilEquipe:
         return aprovada
 
     async def recusar(self, loja_id: UUID, motivo: str) -> VersaoPerfil:
-        versao = await self._em_revisao(loja_id)
+        """Recusa a versao em revisao ou a aprovada em uso (a mais recente das duas). Recusar a
+        aprovada devolve o valor a aprovada anterior (ou ao padrao, se nao houver)."""
+        versoes = await self.repositorio.versoes(loja_id)  # mais recente primeiro
+        versao = next(
+            (
+                v
+                for v in versoes
+                if v.situacao in (SituacaoPerfil.EM_REVISAO, SituacaoPerfil.APROVADO)
+            ),
+            None,
+        )
+        if versao is None:
+            raise VersaoNaoEncontrada("A loja não tem versão em revisão nem aprovada")
         if not motivo.strip():
             raise ErrosDeValidacao([ErroCampo("motivo", "Diga o motivo da recusa")])
         recusada = dominio.recusar(versao, motivo, self.relogio.agora())
         await self.repositorio.salvar(recusada)
+        if versao.situacao is SituacaoPerfil.APROVADO:
+            anterior = dominio.anterior_a_restaurar(versoes)
+            if anterior is not None:
+                await self.repositorio.salvar(replace(anterior, situacao=SituacaoPerfil.APROVADO))
         return recusada
 
-    async def _em_revisao(self, loja_id: UUID) -> VersaoPerfil:
+    async def _a_aprovar(self, loja_id: UUID) -> VersaoPerfil:
         for versao in await self.repositorio.versoes(loja_id):  # mais recente primeiro
-            if versao.situacao is SituacaoPerfil.EM_REVISAO:
+            if versao.situacao in (SituacaoPerfil.EM_REVISAO, SituacaoPerfil.RECUSADO):
                 return versao
+            if versao.situacao is SituacaoPerfil.APROVADO:
+                break  # o que vem depois e mais velho que a aprovada em uso
         raise VersaoNaoEncontrada("A loja não tem versão em revisão")
