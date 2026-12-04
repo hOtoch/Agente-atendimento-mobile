@@ -77,6 +77,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "perguntas.antes",
     ]
     assert [_nome(x) for x in g.depois] == [
+        "preco_pedido",
         "perguntas.depois",
         "aprovacao",
         "troca_presumida",

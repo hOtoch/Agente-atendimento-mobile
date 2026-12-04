@@ -3,9 +3,10 @@
 O prompt e o `proximo_passo` de `confirmar_item`/`enviar_foto` pedem um elogio curto ligado a um
 atributo real, mas o modelo as vezes so descreve o aparelho. Se neste turno um item foi confirmado
 (`confirmar_item`, ou `consultar_estoque` com uma opcao so) e o texto nao aprova a escolha, o
-codigo poe no comeco o elogio de `domain/elogio` (versao leve para cliente informal ou de giria).
-Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
-Roda antes da `apresentacao`, que entra na frente dele na primeira resposta.
+codigo acrescenta o elogio de `domain/elogio` (versao leve para cliente informal ou de giria)
+DEPOIS da abertura da resposta (`domain/abertura`: cumprimento e apresentacao; sem abertura, no
+comeco). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+Roda antes da `apresentacao`, que entra logo depois do cumprimento, antes do elogio.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
+from app.domain.abertura import separar_abertura
 from app.domain.elogio import aprova_a_escolha, elogio_do_item
 from app.domain.registro import Registro
 
@@ -78,4 +80,7 @@ async def processar(
         cor=item.get("cor") if isinstance(item.get("cor"), str) else None,
         leve=tom_da_resposta(estado) in (Registro.INFORMAL, Registro.GIRIA),
     )
-    return SaidaProcessada(texto=f"{elogio} {texto.lstrip()}")
+    abertura, resto = separar_abertura(
+        texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
+    )
+    return SaidaProcessada(texto=" ".join(p for p in (abertura, elogio, resto) if p))

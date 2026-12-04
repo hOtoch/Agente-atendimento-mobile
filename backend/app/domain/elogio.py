@@ -18,6 +18,17 @@ _APROVA = re.compile(
     r"\b(boa|otima|excelente|bela|grande|linda) escolha\b|\bescolha certa\b|\bacertou\b|"
     r"\bmandou bem\b|\bcurti\b|\bboa pedida\b"
 )
+# Elogio a um atributo do aparelho ("a cor e muito elegante", "a camera e excelente").
+_ATRIBUTO = r"(?:cor|camera|bateria|tela|armazenamento|memoria|desempenho|design|acabamento|visual)"
+_ADJETIVO = (
+    r"(?:elegante|linda|lindo|bonita|bonito|excelente|otima|otimo|perfeita|perfeito|incrivel|"
+    r"show|top|maravilhosa|maravilhoso|sensacional|espetacular|impecavel)"
+)
+_APROVA_ATRIBUTO = re.compile(
+    rf"\b{_ATRIBUTO}\b(?:\s+\w+){{0,3}}?\s+(?:muito |super |bem |realmente )?{_ADJETIVO}\b"
+    r"|\b(?:otima|excelente|bela|linda|boa) (?:opcao|unidade)\b(?! d[eao]\b)"
+    r"|\b(?:otimo|excelente|belo|lindo) (?:aparelho|modelo|produto)\b"
+)
 
 
 def _normalizar(texto: str) -> str:
@@ -26,8 +37,9 @@ def _normalizar(texto: str) -> str:
 
 
 def aprova_a_escolha(texto: str) -> bool:
-    """O texto ja aprova a escolha ("boa escolha", "mandou bem", "acertou")?"""
-    return _APROVA.search(_normalizar(texto)) is not None
+    """O texto ja aprova a escolha ("boa escolha", "mandou bem", "acertou", "a cor e linda")?"""
+    limpo = _normalizar(texto)
+    return _APROVA.search(limpo) is not None or _APROVA_ATRIBUTO.search(limpo) is not None
 
 
 def _atributo(

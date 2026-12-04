@@ -66,3 +66,31 @@ def test_texto_que_ja_aprova(texto: str) -> None:
 )
 def test_texto_que_so_descreve(texto: str) -> None:
     assert not aprova_a_escolha(texto)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "A cor é muito elegante.",
+        "A câmera é excelente, tira fotos lindas.",
+        "Ótima opção, esse tem bateria em 89%.",
+        "A bateria está ótima nesse.",
+        "A cor azul é linda!",
+    ],
+)
+def test_elogio_a_atributo_aprova_a_escolha(texto: str) -> None:
+    """Eval real de 2026-12-04 (roteiro `formal`): "A cor é muito elegante." era elogio, mas o
+    codigo nao reconheceu e acrescentou outro."""
+    assert aprova_a_escolha(texto)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "A cor é Titânio Azul e a bateria está em 89%.",
+        "A câmera tem 48 megapixels. Vai dar um usado na troca?",
+        "Tem boa opção de parcelamento em até 18x.",
+    ],
+)
+def test_atributo_sem_elogio_nao_aprova(texto: str) -> None:
+    assert not aprova_a_escolha(texto)
