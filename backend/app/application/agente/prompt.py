@@ -256,7 +256,7 @@ def _bloco_loja(
         "",
         f"Nome: {perfil.nome_exibicao}",
         _linha_atendente(perfil),
-        *([f"Tom de voz: {perfil.tom_de_voz}"] if com_tom else []),
+        *([f"Tom de voz: {perfil.tom_de_voz}"] if com_tom and perfil.tom_de_voz.strip() else []),
         f"Endereço: {perfil.endereco}",
         f"Horários: {horarios or 'não informados'}",
         f"WhatsApp da loja: {perfil.whatsapp_contato}",

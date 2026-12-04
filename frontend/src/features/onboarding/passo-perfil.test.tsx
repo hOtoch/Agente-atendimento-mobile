@@ -46,43 +46,30 @@ describe("PassoPerfil: cartões", () => {
   it("cada pergunta fica num cartão", async () => {
     preparar(PERFIL)
     await screen.findByRole("textbox", { name: "Nome da loja" })
-    for (const titulo of ["Nome da loja", "WhatsApp de contato", "Endereço", "Tom de voz"]) {
+    for (const titulo of ["Nome da loja", "WhatsApp de contato", "Endereço"]) {
       expect(screen.getByRole("group", { name: titulo })).toBeInTheDocument()
     }
   })
 })
 
-describe("PassoPerfil: tom de voz", () => {
-  it("escolher uma opção pronta grava o texto da opção", async () => {
-    const { enviados } = preparar(PERFIL)
+describe("PassoPerfil: sem pergunta de tom", () => {
+  // Caso reportado pelo dono em 2026-12-03: o onboarding perguntava o tom da IA duas vezes (aba Loja e
+  // aba Atendimento). O tom fica só no Atendimento; esta aba não pode voltar a perguntar.
+  it("a aba não pergunta o tom de voz", async () => {
+    preparar(PERFIL)
     await screen.findByRole("textbox", { name: "Nome da loja" })
-    await userEvent.click(within(grupo(/tom de voz/i)).getByRole("radio", { name: "Profissional" }))
+    expect(screen.queryByRole("group", { name: "Tom de voz" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("radiogroup", { name: /tom de voz/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Descreva o tom de voz")).not.toBeInTheDocument()
+  })
+
+  it("salvar preserva o tom de voz que a loja já tinha", async () => {
+    const { enviados } = preparar({ ...PERFIL, tom_de_voz: "Amigável e acolhedor" })
+    const nome = await screen.findByRole("textbox", { name: "Nome da loja" })
+    await userEvent.type(nome, " 2")
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
-    expect(enviados[0]).toMatchObject({ tom_de_voz: "Profissional e objetivo" })
-  })
-
-  it("texto salvo que é uma opção pronta abre com ela marcada", async () => {
-    preparar({ ...PERFIL, tom_de_voz: "Amigável e acolhedor" })
-    await screen.findByRole("textbox", { name: "Nome da loja" })
-    expect(within(grupo(/tom de voz/i)).getByRole("radio", { name: "Amigável" })).toBeChecked()
-  })
-
-  it("texto salvo que não é opção pronta abre em Outro com o texto", async () => {
-    preparar({ ...PERFIL, tom_de_voz: "simpático e direto, sem gírias" })
-    await screen.findByRole("textbox", { name: "Nome da loja" })
-    expect(within(grupo(/tom de voz/i)).getByRole("radio", { name: "Outro" })).toBeChecked()
-    expect(screen.getByLabelText("Descreva o tom de voz")).toHaveValue("simpático e direto, sem gírias")
-  })
-
-  it("Outro grava o texto digitado", async () => {
-    const { enviados } = preparar(PERFIL)
-    await screen.findByRole("textbox", { name: "Nome da loja" })
-    await userEvent.click(within(grupo(/tom de voz/i)).getByRole("radio", { name: "Outro" }))
-    await userEvent.type(screen.getByLabelText("Descreva o tom de voz"), "formal, sem emojis")
-    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
-    await waitFor(() => expect(enviados).toHaveLength(1))
-    expect(enviados[0]).toMatchObject({ tom_de_voz: "formal, sem emojis" })
+    expect(enviados[0]).toMatchObject({ nome_exibicao: "Loja Centro 2", tom_de_voz: "Amigável e acolhedor" })
   })
 })
 

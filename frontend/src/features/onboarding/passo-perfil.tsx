@@ -18,6 +18,7 @@ import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
 type Perfil = {
   nome_exibicao: string
+  // Não é perguntado aqui (o tom é do Atendimento), mas volta intacto no PUT: salvar não apaga o tom antigo.
   tom_de_voz: string
   endereco: string
   whatsapp_contato: string
@@ -56,36 +57,10 @@ function textosOpcionais(perfil: Perfil): Partial<Perfil> {
   return saida
 }
 
-const OUTRO = "outro"
-
-/** Texto gravado em `tom_de_voz` quando a loja escolhe a opção pronta (o prompt lê esse texto). */
-const TONS_PRONTOS = [
-  { valor: "amigavel", rotulo: "Amigável", texto: "Amigável e acolhedor" },
-  { valor: "profissional", rotulo: "Profissional", texto: "Profissional e objetivo" },
-  { valor: "descontraido", rotulo: "Descontraído", texto: "Descontraído e informal" },
-]
-
-const OPCOES_TOM: OpcaoGrupo[] = [
-  ...TONS_PRONTOS.map(({ valor, rotulo }) => ({ valor, rotulo })),
-  {
-    valor: OUTRO,
-    rotulo: "Outro",
-    campoTexto: { rotulo: "Descreva o tom de voz", placeholder: "Ex.: simpático e direto, sem gírias" },
-  },
-]
-
 const OPCOES_SIM_NAO: OpcaoGrupo[] = [
   { valor: "sim", rotulo: "Sim" },
   { valor: "nao", rotulo: "Não" },
 ]
-
-/** Opção que representa o texto salvo: a pronta de mesmo texto, "outro" se houver outro texto, nada se vazio. */
-function opcaoDoTom(texto: string, outroEscolhido: boolean): string | null {
-  if (outroEscolhido) return OUTRO
-  const pronta = TONS_PRONTOS.find((t) => t.texto === texto.trim())
-  if (pronta) return pronta.valor
-  return texto.trim() === "" ? null : OUTRO
-}
 
 const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]
 
@@ -125,8 +100,6 @@ export function PassoPerfil({
   const [gerais, setGerais] = useState<string[]>([])
   const [falha, setFalha] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
-  // "Outro" escolhido sem texto ainda: sem isso a opção desmarcaria ao limpar o campo.
-  const [tomOutro, setTomOutro] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -154,16 +127,6 @@ export function PassoPerfil({
       delete resto[campo]
       return resto
     })
-  }
-
-  function escolherTom(valor: string) {
-    const pronta = TONS_PRONTOS.find((t) => t.valor === valor)
-    setTomOutro(!pronta)
-    if (pronta) {
-      alterar("tom_de_voz", pronta.texto)
-    } else if (TONS_PRONTOS.some((t) => t.texto === perfil?.tom_de_voz)) {
-      alterar("tom_de_voz", "") // "Outro" começa vazio quando havia uma opção pronta
-    }
   }
 
   async function salvar(): Promise<boolean> {
@@ -199,7 +162,7 @@ export function PassoPerfil({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Como a loja aparece para o cliente e como o atendimento deve soar.
+        Como a loja aparece para o cliente.
       </p>
       {falha ? (
         <p role="alert" className="text-sm text-danger">
@@ -241,26 +204,6 @@ export function PassoPerfil({
                 {...p}
                 value={perfil.endereco}
                 onChange={(e) => alterar("endereco", e.target.value)}
-              />
-            )}
-          </CartaoPergunta>
-          <CartaoPergunta
-            titulo="Tom de voz"
-            dica="Como o atendimento deve soar nas conversas."
-            erro={erros.tom_de_voz}
-          >
-            {(p) => (
-              <GrupoOpcoes
-                {...p}
-                modo="unica"
-                opcoes={OPCOES_TOM}
-                valor={opcaoDoTom(perfil.tom_de_voz, tomOutro)}
-                onChange={escolherTom}
-                textos={{ [OUTRO]: perfil.tom_de_voz }}
-                onTextoChange={(_, texto) => {
-                  setTomOutro(true)
-                  alterar("tom_de_voz", texto)
-                }}
               />
             )}
           </CartaoPergunta>
