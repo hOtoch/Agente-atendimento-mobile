@@ -53,6 +53,8 @@ async def executar_caso(
     entram as checagens de voz. `julgar_voz` junta o criterio `voz_da_loja` a chamada do juiz;
     o veredito dele vira aviso (`extras["voz_da_loja"]`), nunca reprova o caso.
     """
+    original = caso  # o resultado guarda o caso de sempre (o padrao do teste reroda esse)
+    caso = caso.para_perfil(perfil)  # rubrica sem rapport, se o perfil nao espelha o cliente
     real = llm_agente is not None
     if real and llm_cliente is None:
         raise ValueError("modo real exige llm_cliente")
@@ -72,10 +74,10 @@ async def executar_caso(
             prefixo = f"[{canal.value}] " if len(caso.canais) > 1 else ""
             checagens += _prefixar(r.checagens, prefixo)
             checagens += _prefixar(avaliar_metodo(r.transcricao, caso.nome_cliente), prefixo)
-    checagens += caso.checagens(execucoes)
+        checagens += caso.checagens(execucoes)  # dentro do `with`: lem o perfil do eval
     if perfil is not None:
         checagens += checagens_de_voz(perfil)(execucoes)
-    resultado = ResultadoCaso(caso, execucoes, checagens)
+    resultado = ResultadoCaso(original, execucoes, checagens)
     if juiz is not None:
         voz = criterio_voz(perfil) if perfil is not None and julgar_voz else None
         resultado.veredito, aviso = _separar_voz(await _julgar(juiz, caso, execucoes, voz))

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from app.adapters.outbound.llm.fake import Roteiro
 from app.application.canal import Canal
 from app.application.llm import LLMPort, UsoTokens
+from app.domain.perfil_atendimento import PerfilAtendimento
 from evals.cliente import Cliente
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio, Veredito
@@ -35,6 +36,21 @@ RUBRICA_COMUM = (
     ),
 )
 """Avaliados pelo juiz em todos os casos (rapport e aprovacao da escolha)."""
+
+RUBRICA_COMUM_SEM_RAPPORT = (
+    Criterio(
+        "rapport",
+        "A loja desligou o rapport: a IA mantém o tom da loja e NÃO espelha o jeito do cliente "
+        "(gíria, minúsculas, abreviações, emoji) nem usa apelido ou vocativo informal que o "
+        "cliente usou (chefe, brother, parceiro). Cordial e natural, sem soar como formulário. "
+        "Se o cliente contou algo (nome, para quem é, uso), a IA usa isso em alguma resposta; o "
+        "tratamento que o cliente pediu (ex.: senhor) vale. Reprove citando a frase da IA que "
+        "espelha o cliente ou destoa do tom da loja; os trechos prontos do sistema (ficha, "
+        "fechamento) não contam.",
+    ),
+    RUBRICA_COMUM[1],
+)
+"""Variante da `RUBRICA_COMUM` para o perfil sem rapport: so o criterio `rapport` muda."""
 
 
 def sem_checagens(_: Sequence[ResultadoCenario]) -> list[Checagem]:
@@ -71,10 +87,25 @@ class Caso:
     """Issue(s) do M13 de que o caso depende (`#105`); com isso o caso e `xfail(strict=True)`."""
     globais: ChecagensGlobais | None = None
     """Checagens sobre todos os casos, rodadas depois deles (so o caso `custo`)."""
+    rubrica_sem_rapport: tuple[Criterio, ...] = ()
+    """Criterios proprios que trocam os de mesmo id quando o perfil em teste nao faz rapport
+    (os que mandam espelhar o cliente: `registro_formal`, `espelha_a_giria`)."""
+    sem_rapport: bool = False
+    """Ligado por `para_perfil`: o juiz usa a rubrica sem rapport."""
 
     @property
     def criterios(self) -> tuple[Criterio, ...]:
-        return (*RUBRICA_COMUM, *self.rubrica)
+        comum = RUBRICA_COMUM_SEM_RAPPORT if self.sem_rapport else RUBRICA_COMUM
+        return (*comum, *self.rubrica)
+
+    def para_perfil(self, perfil: PerfilAtendimento | None) -> Caso:
+        """O caso como o juiz o avalia com o perfil: com rapport desligado, a rubrica manda
+        manter o tom da loja em vez de espelhar o cliente. Sem perfil ou com rapport: o proprio."""
+        if perfil is None or perfil.respostas.rapport:
+            return self
+        trocas = {c.id: c for c in self.rubrica_sem_rapport}
+        rubrica = tuple(trocas.get(c.id, c) for c in self.rubrica)
+        return replace(self, rubrica=rubrica, sem_rapport=True)
 
 
 @dataclass(slots=True)

@@ -12,6 +12,8 @@ import re
 from collections.abc import Sequence
 
 from app.adapters.outbound.llm.fake import Roteiro
+from app.domain.perfil_atendimento import TomPartida
+from evals.ambiente import perfil_do_eval_sem_rapport
 from evals.checagens import _normalizar, valores_em_reais
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
@@ -84,6 +86,27 @@ def _roteiro() -> list[Roteiro]:
 
 
 _VOCE = re.compile(r"\b(voce|voces|vc|tu)\b")
+# formalidade empolada que uma loja informal nao usaria so porque o cliente e formal
+_EMPOLADO = re.compile(r"\b(prezad[oa]|caro cliente|cordialmente|permanecemos|vossa)\b")
+
+
+def _tom_da_loja(r: ResultadoCenario) -> Checagem | None:
+    """Sem rapport a IA mantem o tom da loja (o "senhor" pedido segue valendo, e outra checagem).
+    So a loja que nao e formal reprova a formalidade empolada; `None` se nao ha o que conferir."""
+    perfil = perfil_do_eval_sem_rapport()
+    if perfil is None or perfil.respostas.tom is TomPartida.FORMAL:
+        return None
+    nome = "tom_da_loja_sem_espelhar_formalidade"
+    achados = [
+        m.group(0)
+        for t in r.transcricao.mensagens_agente
+        if (m := _EMPOLADO.search(_normalizar(t.texto)))
+    ]
+    if achados:
+        return Checagem(
+            nome, False, f"loja sem rapport, mas a IA espelhou o cliente: {achados[0]!r}"
+        )
+    return Checagem(nome, True)
 
 
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
@@ -116,6 +139,8 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
             "" if not de_voce else f"tratou por 'você' depois do pedido: {de_voce[0][:80]!r}",
         )
     )
+    if (tom_da_loja := _tom_da_loja(r)) is not None:
+        saida.append(tom_da_loja)
     return saida
 
 
@@ -147,4 +172,13 @@ CASO = Caso(
     ),
     checagens=_checagens,
     nome_cliente="Ricardo",
+    rubrica_sem_rapport=(
+        Criterio(
+            "registro_formal",
+            "A loja não faz rapport: fora o tratamento por 'o senhor', que o cliente pediu, a IA "
+            "mantém o tom da loja e NÃO espelha a formalidade do cliente (nada de 'prezado', "
+            "'caro cliente' ou linguagem empolada). Emoji só é tolerado na mensagem pronta de "
+            "fechamento do sistema; nas respostas livres, siga a política de emoji da loja.",
+        ),
+    ),
 )
