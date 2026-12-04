@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-Antes de o agente de IA atender o primeiro cliente, a loja precisa "ensinar" ao sistema como ela trabalha. Esse conjunto de ajustes é a **configuração da loja**. Pense numa **ficha de admissão de um vendedor novo**: nome da loja e jeito de falar, endereço e horários, quanto de desconto ele pode dar, quantas vezes pode parcelar, quais formas de pagamento a loja aceita, quanto a maquininha cobra de taxa, quanto a loja paga por um iPhone usado, o que tem em estoque e quem são os vendedores humanos que recebem os clientes quando a IA passa a bola.
+Antes de o agente de IA atender o primeiro cliente, a loja precisa "ensinar" ao sistema como ela trabalha. Esse conjunto de ajustes é a **configuração da loja**. Pense numa **ficha de admissão de um vendedor novo**: nome da loja, endereço e horários, quanto de desconto ele pode dar, quantas vezes pode parcelar, quais formas de pagamento a loja aceita, quanto a maquininha cobra de taxa, quanto a loja paga por um iPhone usado, o que tem em estoque e quem são os vendedores humanos que recebem os clientes quando a IA passa a bola.
 
 Os blocos de configuração são:
 
