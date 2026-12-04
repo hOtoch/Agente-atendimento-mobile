@@ -178,27 +178,27 @@ class FilaTestePerfil(Protocol):
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
-| Sem perfil (ou desativado), o que a IA recebe é idêntico | `tests/unit/domain/test_estilo.py::test_sem_perfil_linha_igual_a_de_hoje` (todas as combinações de `Registro` × emoji × tratamento × vocativo contra `linha_de_registro`); `tests/unit/agente/test_prompt.py` (snapshot sem voz intacto) | unit |
-| Rapport ligado + cliente neutro → estilo da loja | `test_estilo.py::test_rapport_ligado_cliente_neutro_vale_a_loja`; `tests/unit/agente/test_registro_estilo.py::test_nota_do_turno_com_loja_descontraida` | unit |
-| Rapport ligado + cliente não neutro → estilo do cliente | `test_estilo.py::test_rapport_ligado_cliente_com_jeito_proprio` | unit |
-| Rapport desligado → loja e sem apelido | `test_estilo.py::test_rapport_desligado_vale_a_loja_sem_vocativo`; `test_registro_estilo.py::test_sem_rapport_nao_conta_vocativo` | unit |
-| Rapport desligado + "me chame de senhor" | `test_estilo.py::test_tratamento_pedido_vale_sem_rapport` | unit |
+| Sem perfil (ou desativado), o que a IA recebe é idêntico | `tests/unit/domain/test_estilo.py::test_sem_perfil_a_linha_e_a_de_registro` (todas as combinações de `Registro` × emoji × tratamento × vocativo contra `linha_de_registro`); `tests/unit/agente/test_registro_estilo.py::test_sem_perfil_a_nota_e_a_linha_de_registro_de_sempre`; `tests/unit/agente/test_prompt.py::test_sem_voz_bloco_da_loja_identico` e o snapshot sem voz | unit |
+| Rapport ligado + cliente neutro → estilo da loja | `test_estilo.py::test_rapport_e_cliente_neutro_vale_a_loja`, `test_rapport_loja_bastante_cliente_neutro_emoji_livre`; `test_registro_estilo.py::test_rapport_ligado_cliente_neutro_vale_a_linha_da_loja` | unit |
+| Rapport ligado + cliente não neutro → estilo do cliente | `test_estilo.py::test_rapport_e_cliente_marcado_vale_o_cliente`, `test_rapport_loja_formal_cliente_giria_com_emoji`; `test_registro_estilo.py::test_rapport_ligado_cliente_de_giria_e_espelhado` | unit |
+| Rapport desligado → loja e sem apelido | `test_estilo.py::test_sem_rapport_vale_sempre_a_loja_e_sem_vocativo`, `test_sem_rapport_nunca_cita_apelido_sem_tratamento`; `test_registro_estilo.py::test_rapport_desligado_nao_manda_chamar_de_apelido_e_o_contador_nao_anda` | unit |
+| Rapport desligado + "me chame de senhor" | `test_estilo.py::test_sem_rapport_cliente_formal_com_tratamento_e_sem_apelido`; `test_registro_estilo.py::test_rapport_desligado_mantem_o_tratamento_pedido` | unit |
 | "emoji: nenhum" sempre removido | `tests/unit/agente/test_emoji_todas_as_saidas.py` (parametrizado com `rapport` falso e verdadeiro) | unit |
-| Uma única instrução de tom e emoji por turno | `test_registro_estilo.py::test_uma_linha_de_estilo_por_turno`; `test_prompt.py::test_bloco_voz_manda_seguir_a_linha_de_estilo` (o bloco não traz mais "acompanhe-o") | unit |
+| Uma única instrução de tom e emoji por turno | `test_registro_estilo.py::test_com_perfil_uma_unica_linha_de_tom_e_emoji_por_turno` (rapport × tom × emoji × jeito do cliente); `test_prompt.py::test_bloco_voz_manda_seguir_a_linha_de_estilo_do_turno` (o bloco não traz mais "acompanhe-o") | unit |
 | Elogio, apresentação e preço seguem o tom efetivo | `tests/unit/agente/test_tom_resposta.py` (aprovação, apresentação e `preco._leve` com loja formal sem rapport e cliente em gíria) | unit |
-| Formulário com 3/3/5 textos → `em_teste` e texto exato | `tests/unit/application/perfil_atendimento/test_casos_dono.py::test_envio_cria_em_teste_e_enfileira`; `test_prompt.py::test_bloco_voz_cita_cumprimentos_despedidas_frases`; `tests/integration/test_perfil_atendimento_api.py::test_envio_json` | unit / integration |
-| Valor, dígito, promoção ou palavrão → 422 no campo certo | `tests/unit/domain/test_perfil_atendimento.py::test_validar_campos_novos`; `tests/unit/domain/test_palavroes.py`; `test_perfil_atendimento_api.py::test_422_com_caminho` | unit / integration |
-| Refazer abre preenchido | `frontend/src/features/perfil-atendimento/formulario-perfil.test.tsx::abre preenchido com o perfil vigente` | componente |
+| Formulário com 3/3/5 textos → `em_teste` e texto exato | `tests/unit/application/perfil_atendimento/test_casos_dono.py::test_envio_cria_em_teste_e_enfileira`; `test_casos_dono.py::test_envio_grava_o_texto_repetido_uma_vez_so`; `test_prompt.py::test_bloco_voz_cumprimentos_despedidas_e_frases_do_formulario`; `tests/integration/test_perfil_atendimento_api.py::test_envio_json` | unit / integration |
+| Valor, dígito, promoção ou palavrão → 422 no campo certo | `tests/unit/domain/test_perfil_atendimento.py::test_campos_novos_recusam_valor_promocao_e_palavrao`, `test_campos_novos_quantidade_e_tamanho`, `test_sem_repetidos_tira_o_repetido_do_campo_e_entre_campos`; `tests/unit/domain/test_palavroes.py`; `test_perfil_atendimento_api.py::test_422_com_caminho` | unit / integration |
+| Refazer abre preenchido | `frontend/src/features/perfil-atendimento/formulario-perfil.test.tsx` ("vem preenchido com as respostas anteriores ao refazer") | componente |
 | Sem envio de conversas na página e na aba | `perfil-atendimento.test.tsx`; `frontend/src/features/onboarding/onboarding.test.tsx` | componente |
-| Teste passa → aprovado sem comando | `tests/unit/application/perfil_atendimento/test_casos_teste.py::test_aprovado_substitui_o_anterior`; `tests/unit/domain/test_perfil_atendimento.py::test_decidir_teste` | unit |
-| Caso quebrado → recusado com motivo simples | `test_casos_teste.py::test_quebrado_recusa_com_motivo`; `test_perfil_atendimento.py::test_motivo_para_o_dono` | unit |
-| Falha nossa duas vezes → em análise, fora do limite, no `--listar` | `test_casos_teste.py::test_erro_repete_uma_vez_e_vai_para_equipe`; `test_casos_teste.py::test_varredura_de_teste_parado`; `tests/unit/scripts/test_perfil_atendimento_cli.py::test_listar_em_analise` | unit |
+| Teste passa → aprovado sem comando | `tests/unit/application/perfil_atendimento/test_casos_teste.py::test_aprovado_substitui_o_anterior`; `tests/unit/domain/test_perfil_atendimento.py::test_decidir_completo_sem_quebrados_aprova` | unit |
+| Caso quebrado → recusado com motivo simples | `test_casos_teste.py::test_quebrado_recusa_com_motivo`; `test_perfil_atendimento.py::test_decidir_quebrado_recusa_mesmo_incompleto`, `test_motivo_para_o_dono_usa_o_texto_do_caso` | unit |
+| Falha nossa duas vezes → em análise, fora do limite, no `--listar` | `test_casos_teste.py::test_erro_repete_uma_vez_e_vai_para_equipe`; `test_casos_teste.py::test_varredura_de_teste_parado`; `tests/unit/evals/test_teste_perfil.py::test_caso_em_que_a_llm_cai_nas_tres_rodadas_nao_e_avaliado`; `tests/unit/infra/test_teste_perfil.py::test_llm_do_agente_fora_do_ar_nao_aprova`; `tests/unit/scripts/test_perfil_atendimento_cli.py::test_listar_em_analise` | unit |
 | Quarto envio do dia → 429 sem teste | `test_casos_dono.py::test_limite_diario`; `test_perfil_atendimento.py::test_testes_no_dia_fuso_brasilia`; `test_perfil_atendimento_api.py::test_429` | unit / integration |
 | Teste nunca passa de US$ 0,50 e grava o custo | `tests/unit/infra/test_teste_perfil.py::test_teto_e_custo_gravados` (LLM falsa); `test_casos_teste.py::test_grava_detalhes_do_teste` | unit |
-| Rapport desligado: `formal` e `giria` conferem o tom da loja | `tests/unit/evals/test_roteiro_perfis.py::test_formal_e_giria_sem_rapport` | eval fake |
-| CI roda o perfil sem rapport; testes do teste automático só com LLM falsa | `tests/unit/evals/test_roteiro_perfis.py::test_perfis_do_ci_incluem_sem_rapport`; `python -m evals.roteiro --modo fake` no CI | eval fake |
+| Rapport desligado: `formal` e `giria` conferem o tom da loja | `tests/unit/evals/test_roteiro_perfis.py::test_casos_formal_e_giria_passam_no_fake_com_o_perfil_sem_rapport`, `test_controle_negativo_giria_sem_rapport_reprova_quem_espelha_o_cliente`, `test_formal_sem_rapport_reprova_rigidez_que_nao_e_da_loja`, `test_juiz_recebe_a_variante_sem_rapport_so_com_o_perfil_sem_rapport` | eval fake |
+| CI roda o perfil sem rapport; testes do teste automático só com LLM falsa | `tests/unit/evals/test_roteiro_perfis.py::test_fake_roda_o_padrao_e_os_4_perfis_e_agrupa_o_relatorio`; `python -m evals.roteiro --modo fake` no CI | eval fake |
 | Reenvio durante o teste descarta o resultado | `test_casos_teste.py::test_reenvio_no_meio_descarta` | unit |
-| Equipe recusa aprovado → volta o anterior | `test_perfil_atendimento.py::test_anterior_a_restaurar`; `tests/unit/application/perfil_atendimento/test_casos_equipe.py::test_recusar_aprovado_restaura_anterior` | unit |
+| Equipe recusa aprovado → volta o anterior | `test_perfil_atendimento.py::test_anterior_a_restaurar_e_a_substituida_mais_recente_com_aprovado_em`; `test_perfil_atendimento_cli.py::test_recusar_perfil_aprovado_restaura_a_anterior`; `tests/unit/application/perfil_atendimento/test_casos_equipe.py::test_recusar_aprovado_restaura_anterior` | unit |
 | Migration converte e reverte | `tests/integration/test_banco.py::test_0013_converte_voz_e_reverte` | integration |
 
 ## Plano de tarefas
@@ -220,6 +220,13 @@ Notas da quebra:
 - **O T4 é a maior tarefa** (~450 linhas de produção). Ela fica inteira porque a API, a migration e o job dependem do mesmo caso de uso e precisam fechar juntas para o `openapi.json` sair na onda 2. Do diff, um terço é remoção (export, extrator, leitura).
 
 ## Decisões tomadas na implementação
+
+### Revisão 1 do PR (2026-12-04)
+- **Texto repetido:** `sem_repetidos` tira o repetido antes de gravar (ver a regra do formulário acima).
+- **Teste com outro rodando** volta para a fila em vez de esperar numa vaga do arq (ver os riscos).
+- **Queda parcial da LLM:** o caso em que a LLM falhou na repetição ou no padrão sai `nao_avaliado`, e o teste fica incompleto (falha nossa).
+- **Mensagens de erro:** seguem o padrão que já valia para expressões e diferenciais: "Não use números, valores nem palavras de promoção" e "Não use palavrão nem ofensa". O PRD (tabela "Formulário e aprovação") cita "Sem valores, números ou promoções nas frases" e "Sem palavrões ou termos ofensivos" como exemplo; o sentido é o mesmo e a tela fica com uma mensagem só por tipo de erro.
+- A tabela "Critério de aceite → teste" aponta para os nomes reais dos testes.
 
 ### Onda 1 (#194, #195)
 - `decidir_teste(r, tentativas_feitas)`: quem chama passa `v.tentativas_teste + 1` (a tentativa que acabou de rodar). A 1ª falha nossa dá `REPETIR` e a 2ª dá `EQUIPE`. `aplicar_decisao` só soma `tentativas_teste` em `REPETIR`. `EQUIPE` vai para `EM_REVISAO` com `conta_no_limite = False`. `RECUSAR` sem resultado levanta `ValueError`. Com resultado `None`, `teste` mantém o que havia.
