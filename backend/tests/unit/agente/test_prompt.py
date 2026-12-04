@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -586,6 +587,18 @@ def test_sem_voz_bloco_da_loja_identico() -> None:
     )
     # e o snapshot `sistema_loja_demo.txt` (test_snapshot_sistema_loja_demo) segue intacto
     assert "Tom de voz: Amigável e direto" in montar_sistema(perfil_demo(), config_demo())[1]
+
+
+@pytest.mark.parametrize("tom", ["", "   "])
+def test_sem_tom_salvo_nao_escreve_linha_de_tom(tom: str) -> None:
+    """Caso de 2026-12-03 (tom perguntado nas abas Loja e Atendimento): o tom e so do Atendimento.
+
+    Loja sem tom antigo (vazio ou so espacos) nao ganha a linha "Tom de voz".
+    """
+    perfil = replace(perfil_demo(), tom_de_voz=tom)
+    bloco = montar_sistema(perfil, config_demo())[1]
+    assert "Tom de voz" not in bloco
+    assert "Nome: Loja Demo Celulares" in bloco
 
 
 def test_com_voz_anexa_o_bloco_ao_fim_da_loja_e_tira_a_linha_de_tom() -> None:

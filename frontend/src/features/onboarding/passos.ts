@@ -46,8 +46,8 @@ export const PASSOS: Passo[] = [
   {
     id: "loja",
     rotulo: "Loja",
-    titulo: "Dados da loja e tom",
-    descricao: "Nome, endereço, horários e o jeito de falar do atendimento.",
+    titulo: "Dados da loja",
+    descricao: "Nome, endereço e horários.",
     icone: Store,
   },
   {

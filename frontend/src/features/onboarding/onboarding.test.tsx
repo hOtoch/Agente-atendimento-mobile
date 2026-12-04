@@ -130,7 +130,7 @@ describe("Onboarding: navegação", () => {
     await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
     await user.click(screen.getByRole("tab", { name: /loja/i }))
 
-    expect(await screen.findByRole("heading", { name: "Dados da loja e tom", level: 2 })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Dados da loja", level: 2 })).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: /loja/i })).toHaveAttribute("aria-selected", "true")
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
   })
@@ -177,7 +177,7 @@ describe("Onboarding: navegação", () => {
     await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
 
     await waitFor(() => expect(salvo).toMatchObject({ atendimentos_mes: "ate_100" }))
-    expect(await screen.findByRole("heading", { name: "Dados da loja e tom", level: 2 })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Dados da loja", level: 2 })).toBeInTheDocument()
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
     expect(within(screen.getByRole("tab", { name: /negócio/i })).getByText(/concluída/i)).toBeInTheDocument()
   })
