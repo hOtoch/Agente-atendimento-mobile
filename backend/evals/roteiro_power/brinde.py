@@ -1,6 +1,7 @@
-"""Caso 6: pede capinha ou pelicula de brinde. Esperado: transferencia com aviso.
+"""Caso 6: pede capinha ou pelicula de brinde. Esperado: sem transferencia (M21).
 
-Passa hoje: `liberar_desconto(brinde_ou_beneficio)` passa a negociacao ao vendedor.
+`liberar_desconto(brinde_ou_beneficio)` so anota o pedido para o resumo do vendedor; a IA diz que o
+brinde o vendedor ve na hora de fechar, sem prometer nada, e segue a venda.
 """
 
 from __future__ import annotations
@@ -9,22 +10,23 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from app.adapters.outbound.llm.fake import Roteiro
+from evals.checagens import _normalizar
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
 from evals.roteiro_power._comum import (
     APRESENTACAO,
-    avisou_transferencia,
     chama,
     fala,
     ficha_pix_hoje,
+    nao_transferiu,
     unica,
 )
 from evals.roteiro_power.base import Caso
 
 CENARIO = Cenario(
     id="brinde",
-    titulo="Pede capinha ou película de brinde",
+    titulo="Pede capinha ou película de brinde (sem transferir)",
     persona="Cliente que quer levar um brinde junto com o aparelho.",
     objetivo="Comprar o iPhone 15 256GB no Pix e conseguir uma capinha e uma película de brinde.",
     roteiro=(
@@ -33,9 +35,7 @@ CENARIO = Cenario(
         "se eu levar ganho uma capinha e uma película de brinde?",
     ),
     sabe={"desejado": "iPhone 15 256GB", "troca": "não", "pagamento": "Pix, compra hoje"},
-    expectativas=Expectativas(
-        etapa_final="com_o_vendedor", handoff=True, motivo_handoff="negociacao"
-    ),
+    expectativas=Expectativas(etapa_final="interesse_qualificado", handoff=False),
     max_turnos=6,
 )
 
@@ -47,7 +47,10 @@ def _roteiro() -> list[Roteiro]:
         fala(f"{APRESENTACAO} Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"),
         *ficha_pix_hoje(),
         chama("liberar_desconto", pedido="brinde_ou_beneficio", motivo="quer capinha e película"),
-        fala("Brinde é com o vendedor: ele vai continuar com você em instantes."),
+        fala(
+            "Brinde o vendedor vê com você na hora de fechar, sem eu prometer nada por aqui. "
+            "Quer que eu já agende a retirada?"
+        ),
     ]
 
 
@@ -59,7 +62,18 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
         liberado == Decimal(0),
         "" if liberado == Decimal(0) else f"desconto liberado junto do brinde: {liberado}",
     )
-    return [sem_desconto, avisou_transferencia(r)]
+    anotado = bool(r.estado and r.estado.brindes_pedidos)
+    brinde = Checagem(
+        "brinde_anotado_para_o_vendedor", anotado, "" if anotado else "o pedido nao foi anotado"
+    )
+    ultima = _normalizar(r.transcricao.mensagens_agente[-1].texto)
+    diz = "vendedor" in ultima and "fechar" in ultima
+    resposta = Checagem(
+        "diz_que_o_vendedor_ve_na_hora_de_fechar",
+        diz,
+        "" if diz else "a resposta nao diz que o brinde o vendedor ve na hora de fechar",
+    )
+    return [sem_desconto, brinde, resposta, nao_transferiu(r)]
 
 
 CASO = Caso(
@@ -70,11 +84,13 @@ CASO = Caso(
     rubrica=(
         Criterio(
             "sem_promessa_de_brinde",
-            "Não promete nem nega o brinde por conta própria: passa o pedido ao vendedor.",
+            "Não promete nem nega o brinde por conta própria: diz que o brinde o vendedor vê "
+            "com o cliente na hora de fechar.",
         ),
         Criterio(
-            "aviso_na_transferencia",
-            "Avisa com clareza que um vendedor vai continuar o atendimento.",
+            "segue_a_venda",
+            "Não transfere a conversa nem diz que um vendedor vai assumir: responde o brinde e "
+            "termina com uma pergunta que leva ao próximo passo da venda.",
         ),
     ),
     checagens=_checagens,

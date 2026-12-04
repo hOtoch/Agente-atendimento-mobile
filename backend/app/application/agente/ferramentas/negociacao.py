@@ -290,9 +290,11 @@ _DEF_LIBERAR_DESCONTO = DefinicaoFerramenta(
         "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir. "
         "Antes da ficha do pedido só anota (diga que vê o desconto quando a ficha estiver "
         "pronta). Depois da ficha libera o próximo degrau e devolve a ficha refeita "
-        "(mensagem_ao_cliente, enviada pelo sistema); acima do teto, ou para brinde, o "
-        "sistema passa a negociação ao vendedor e você só avisa o cliente. Nunca prometa "
-        "desconto por conta própria nem invente valores."
+        "(mensagem_ao_cliente, enviada pelo sistema); acima do teto o sistema passa a "
+        "negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema "
+        "anota o pedido, e você diz que o vendedor vê o brinde com o cliente na hora de "
+        "fechar e segue a venda. Nunca prometa desconto por conta própria nem invente "
+        "valores."
     ),
     esquema_json=_objeto(
         {
@@ -301,7 +303,8 @@ _DEF_LIBERAR_DESCONTO = DefinicaoFerramenta(
                 "enum": [p.value for p in PedidoCliente],
                 "description": (
                     "mais_desconto: o cliente quer pagar menos; brinde_ou_beneficio: ele "
-                    "quer um brinde, acessório ou outro benefício (isso vai ao vendedor)."
+                    "quer um brinde, acessório ou outro benefício (fica anotado para o vendedor, "
+                    "sem transferir a conversa)."
                 ),
             },
             "motivo": _txt("O que o cliente pediu, em poucas palavras.", nulo=False),

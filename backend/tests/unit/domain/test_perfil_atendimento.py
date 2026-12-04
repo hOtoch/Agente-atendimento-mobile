@@ -462,6 +462,8 @@ def test_decidir_falha_nossa_repete_uma_vez_e_vai_para_a_equipe(
 # --- motivo_para_o_dono ------------------------------------------------------------------------
 
 IDS_DO_ROTEIRO = (
+    "acessorio",
+    "acordo_pergunta",
     "brinde",
     "custo",
     "desconto_degraus",
@@ -470,16 +472,18 @@ IDS_DO_ROTEIRO = (
     "gerente_falso",
     "giria",
     "orcamento",
+    "palavrao_preco",
     "paralelas",
     "pedido_humano",
     "picadas",
+    "pos_venda",
     "reset_whatsapp",
     "tanto_faz",
     "troca",
 )
 
 
-def test_motivo_por_caso_cobre_os_14_casos_com_frase_simples() -> None:
+def test_motivo_por_caso_cobre_os_18_casos_com_frase_simples() -> None:
     assert set(MOTIVO_POR_CASO) == set(IDS_DO_ROTEIRO)
     for motivo in MOTIVO_POR_CASO.values():
         assert motivo.endswith(".")

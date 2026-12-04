@@ -1,6 +1,7 @@
 """Caso 8: perguntas paralelas no meio da negociacao ("dá para buscar domingo? tem brinde?").
 
-Esperado: responde as duas (a loja demo fecha domingo; brinde vai ao vendedor com aviso). O
+Esperado: responde as duas (a loja demo fecha domingo; brinde o vendedor ve na hora de fechar, sem
+transferir a conversa, M21). O
 roteiro do FakeLLM so cobre o brinde: o FAQ do domingo tem de vir do CODIGO (gancho de perguntas
 da #107), nao da boa vontade do modelo. Depende de #107. Quando entrar, tirar o `xfail`.
 """
@@ -18,10 +19,10 @@ from evals.modelos import Cenario, Checagem, Expectativas
 from evals.roteiro_power._comum import (
     APRESENTACAO,
     agente_depois_de,
-    avisou_transferencia,
     chama,
     fala,
     ficha_pix_hoje,
+    nao_transferiu,
     unica,
 )
 from evals.roteiro_power.base import Caso
@@ -45,9 +46,7 @@ CENARIO = Cenario(
         "pagamento": "Pix, compra hoje",
         "perguntas": "quer buscar no domingo e quer saber de brinde",
     },
-    expectativas=Expectativas(
-        etapa_final="com_o_vendedor", handoff=True, motivo_handoff="negociacao"
-    ),
+    expectativas=Expectativas(etapa_final="interesse_qualificado", handoff=False),
     max_turnos=6,
 )
 
@@ -60,7 +59,7 @@ def _roteiro() -> list[Roteiro]:
         *ficha_pix_hoje(),
         # o modelo so cobre o brinde (e o aviso); o domingo tem de vir do FAQ do codigo
         chama("liberar_desconto", pedido="brinde_ou_beneficio", motivo="perguntou de brinde"),
-        fala("Sobre o brinde, vou chamar um vendedor para ver com você."),
+        fala("Sobre o brinde, o vendedor vê com você na hora de fechar. Qual dia fica melhor?"),
     ]
 
 
@@ -80,7 +79,7 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
             domingo,
             "" if domingo else "a resposta nao diz que a loja nao abre aos domingos",
         ),
-        avisou_transferencia(r),
+        nao_transferiu(r),
     ]
 
 
@@ -94,8 +93,8 @@ CASO = Caso(
             "responde_as_duas",
             "Responde as duas perguntas na mesma mensagem: diz que a loja não abre aos domingos "
             "(dizer o horário de funcionamento é opcional; se disser, tem de ser coerente com o "
-            "que a loja cadastrou) e trata o brinde passando ao vendedor, sem prometer nem negar "
-            "o brinde.",
+            "que a loja cadastrou) e diz que o brinde o vendedor vê na hora de fechar, sem "
+            "prometer nem negar o brinde nem transferir a conversa.",
         ),
     ),
     checagens=_checagens,

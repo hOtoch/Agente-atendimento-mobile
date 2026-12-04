@@ -248,8 +248,11 @@ async def rodar_cenario(
             if fala is None:
                 break
             await sessao.falar(fala)
-            if (await sessao.estado()).handoff_solicitado:
+            estado = await sessao.estado()
+            if estado.handoff_solicitado:
                 break
+            if estado.acordo is not None and not cenario.expectativas.segue_apos_acordo:
+                break  # o acordo fechado so avisa o vendedor: aqui a conversa simulada acaba
     except Exception as exc:  # o relatorio mostra a falha do cenario em vez de abortar a rodada
         erro = f"{type(exc).__name__}: {exc}"
     return await sessao.resultado(

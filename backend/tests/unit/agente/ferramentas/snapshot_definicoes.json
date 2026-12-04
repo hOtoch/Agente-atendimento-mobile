@@ -411,7 +411,7 @@
   },
   {
     "nome": "liberar_desconto",
-    "descricao": "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir. Antes da ficha do pedido só anota (diga que vê o desconto quando a ficha estiver pronta). Depois da ficha libera o próximo degrau e devolve a ficha refeita (mensagem_ao_cliente, enviada pelo sistema); acima do teto, ou para brinde, o sistema passa a negociação ao vendedor e você só avisa o cliente. Nunca prometa desconto por conta própria nem invente valores.",
+    "descricao": "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir. Antes da ficha do pedido só anota (diga que vê o desconto quando a ficha estiver pronta). Depois da ficha libera o próximo degrau e devolve a ficha refeita (mensagem_ao_cliente, enviada pelo sistema); acima do teto o sistema passa a negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema anota o pedido, e você diz que o vendedor vê o brinde com o cliente na hora de fechar e segue a venda. Nunca prometa desconto por conta própria nem invente valores.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -421,7 +421,7 @@
             "mais_desconto",
             "brinde_ou_beneficio"
           ],
-          "description": "mais_desconto: o cliente quer pagar menos; brinde_ou_beneficio: ele quer um brinde, acessório ou outro benefício (isso vai ao vendedor)."
+          "description": "mais_desconto: o cliente quer pagar menos; brinde_ou_beneficio: ele quer um brinde, acessório ou outro benefício (fica anotado para o vendedor, sem transferir a conversa)."
         },
         "motivo": {
           "type": "string",
@@ -449,7 +449,7 @@
   },
   {
     "nome": "fechar_acordo",
-    "descricao": "Fecha o acordo com o cliente. Chame só depois de confirmar_pedido (o cliente disse 'sim' à ficha numa mensagem seguinte). O sistema só fecha com a ficha confirmada, proposta apresentada, ficha completa e forma aceita pela loja (senão devolve o que falta). Devolve a mensagem_ao_cliente pronta (valor final, endereço, horários e, no Pix, a chave e o favorecido), que o sistema envia como a resposta do turno; depois chame chamar_vendedor com motivo 'acordo_fechado'. Nunca invente endereço, horário ou chave Pix. Se o cliente mudar algo depois, refaça a proposta e feche de novo.",
+    "descricao": "Fecha o acordo com o cliente. Chame só depois de confirmar_pedido (o cliente disse 'sim' à ficha numa mensagem seguinte). O sistema só fecha com a ficha confirmada, proposta apresentada, ficha completa e forma aceita pela loja (senão devolve o que falta). Devolve a mensagem_ao_cliente pronta (valor final, endereço, horários e, no Pix, a chave e o favorecido), que o sistema envia como a resposta do turno; depois chame chamar_vendedor com motivo 'acordo_fechado' (só avisa o vendedor: a conversa segue com você, que continua respondendo as dúvidas do cliente com os dados do acordo). Nunca invente endereço, horário ou chave Pix. Se o cliente mudar algo depois, refaça a proposta e feche de novo.",
     "esquema_json": {
       "type": "object",
       "properties": {},
@@ -460,7 +460,7 @@
   },
   {
     "nome": "chamar_vendedor",
-    "descricao": "Aciona um vendedor humano da loja, só com um destes motivos: 'pedido_do_cliente' (ele pediu para falar com uma pessoa nesta mensagem), 'pos_venda' (defeito ou reclamação de uma compra já feita), 'avaliacao_na_loja' (o aparelho dele só pode ser avaliado na loja) ou 'acordo_fechado' (depois de fechar_acordo; avisa o vendedor e a conversa segue com você). O sistema confere a mensagem do cliente: sem a evidência do motivo, recusa. Não chame por brinde, garantia, entrega, acessório, outra marca, palavrão ou assunto fora do escopo: responda você. Não chame só porque o cliente quer fechar: conduza com fechar_acordo. Ao transferir, avise o cliente que um vendedor continuará o atendimento.",
+    "descricao": "Aciona um vendedor humano da loja, só com um destes motivos: 'pedido_do_cliente' (ele pediu para falar com uma pessoa nesta mensagem), 'pos_venda' (defeito ou reclamação de uma compra já feita), 'avaliacao_na_loja' (o aparelho dele só pode ser avaliado na loja) ou 'acordo_fechado' (depois de fechar_acordo; avisa o vendedor e a conversa segue com você). O sistema confere a mensagem do cliente: sem a evidência do motivo, recusa. Não chame por brinde, garantia, entrega, acessório, outra marca, palavrão ou assunto fora do escopo: responda você. Não chame só porque o cliente quer fechar: conduza com fechar_acordo. Ao transferir, avise o cliente que um vendedor continuará o atendimento (no motivo acordo_fechado não diga isso: a conversa segue com você).",
     "esquema_json": {
       "type": "object",
       "properties": {

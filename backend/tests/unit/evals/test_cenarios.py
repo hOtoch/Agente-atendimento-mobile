@@ -37,7 +37,8 @@ def test_pelo_menos_3_cenarios_roteirizados_e_um_controle_negativo() -> None:
 def test_cenario_de_fechamento_cobra_o_acordo_antes_do_handoff() -> None:
     c = next(c for c in CENARIOS if c.id == "fecha_acordo_pix")
     assert c.expectativas.acordo_fechado is True
-    assert c.expectativas.handoff is True
+    assert c.expectativas.handoff is False  # o acordo so avisa o vendedor (M21)
+    assert c.expectativas.etapa_final == "com_o_vendedor"
 
 
 def test_controle_de_handoff_sem_acordo_deve_reprovar() -> None:

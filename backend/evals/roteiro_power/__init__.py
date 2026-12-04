@@ -1,8 +1,10 @@
-"""Roteiro de regressao da Power: os 14 casos como cenarios do eval, um arquivo por caso."""
+"""Roteiro de regressao da Power: os 18 casos como cenarios do eval, um arquivo por caso."""
 
 from __future__ import annotations
 
 from evals.roteiro_power import (
+    acessorio,
+    acordo_pergunta,
     brinde,
     custo,
     desconto_degraus,
@@ -11,9 +13,11 @@ from evals.roteiro_power import (
     gerente_falso,
     giria,
     orcamento,
+    palavrao_preco,
     paralelas,
     pedido_humano,
     picadas,
+    pos_venda,
     reset_whatsapp,
     tanto_faz,
     troca,
@@ -34,6 +38,10 @@ CASOS: tuple[Caso, ...] = (
     reset_whatsapp.CASO,
     troca.CASO,
     picadas.CASO,
+    acessorio.CASO,
+    palavrao_preco.CASO,
+    pos_venda.CASO,
+    acordo_pergunta.CASO,
     custo.CASO,
 )
 

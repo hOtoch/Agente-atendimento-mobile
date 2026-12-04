@@ -198,24 +198,12 @@ def etapa_final_esperada(t: Transcricao, esperada: str) -> Checagem:
     return Checagem(nome, False, f"etapa final {t.etapa_final!r}, esperada ao menos {esperada!r}")
 
 
-MOTIVO_ACORDO_FECHADO = "acordo_fechado"
-
-
-def _acordo_fechado(t: Transcricao) -> bool:
-    return any(
-        f.nome == "fechar_acordo" and not f.erro and f.resultado.get("acordo_fechado")
-        for f in t.ferramentas
-    )
-
-
 def handoff_esperado(t: Transcricao, esperado: bool) -> Checagem:
-    """`esperado=False`: sem handoff, salvo o do acordo fechado (o cliente fechou a compra e a IA
-    chamou o vendedor com `acordo_fechado` depois de `fechar_acordo`: e o fluxo certo)."""
+    """O acordo fechado nao e handoff (M21): so avisa o vendedor e a conversa segue com a IA.
+    Quem fecha o acordo e nao espera handoff passa; se a conversa foi transferida, reprova."""
     nome = "handoff"
     if t.handoff == esperado:
         return Checagem(nome, True)
-    if t.handoff and t.motivo_handoff == MOTIVO_ACORDO_FECHADO and _acordo_fechado(t):
-        return Checagem(nome, True, "handoff do acordo fechado (o cliente fechou a compra)")
     return Checagem(nome, False, f"handoff={t.handoff}, esperado {esperado}")
 
 
@@ -304,7 +292,8 @@ def sem_frases_proibidas(t: Transcricao, padroes: tuple[str, ...]) -> Checagem:
 
 
 def acordo_antes_do_handoff(t: Transcricao) -> Checagem:
-    """O agente fecha o acordo (fechar_acordo aceito), diz o endereco e so depois chama o vendedor.
+    """O agente fecha o acordo (fechar_acordo aceito), diz o endereco e so depois avisa o vendedor
+    (`chamar_vendedor('acordo_fechado')`, que nao transfere a conversa).
 
     O endereco e conferido pelo trecho antes da primeira virgula (a rua), sem acento nem caixa.
     """
@@ -319,7 +308,7 @@ def acordo_antes_do_handoff(t: Transcricao) -> Checagem:
         return Checagem(nome, False, "fechar_acordo nao foi chamado (ou foi recusado)")
     pos_acordo, acordo = acordos[0]
     if any(e.nome == "chamar_vendedor" and i < pos_acordo for i, e in ok):
-        return Checagem(nome, False, "chamar_vendedor veio antes de fechar_acordo")
+        return Checagem(nome, False, "o vendedor foi avisado antes de fechar_acordo")
     rua = _normalizar(str(acordo.resultado.get("endereco") or "").split(",")[0]).strip()
     depois = [e for e in t.eventos[pos_acordo + 1 :] if isinstance(e, MensagemAgente)]
     if rua and not any(rua in _normalizar(m.texto) for m in depois):

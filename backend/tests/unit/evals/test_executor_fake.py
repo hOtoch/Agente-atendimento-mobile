@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
+from app.adapters.outbound.llm.fake import FakeLLM
 from evals import rodar
 from evals.cenarios import CENARIOS, CONTROLES
-from evals.conversa import rodar_cenario_fake
-from evals.roteiros import ROTEIROS_FAKE
+from evals.cliente import ClienteRoteirizado
+from evals.conversa import rodar_cenario, rodar_cenario_fake
+from evals.roteiros import ROTEIROS_FAKE, fala
 
 
 async def test_exemplo_oficial_chega_na_troca_de_2310() -> None:
@@ -17,15 +20,16 @@ async def test_exemplo_oficial_chega_na_troca_de_2310() -> None:
     assert r.aprovado, [c for c in r.checagens if not c.passou]
     textos = " ".join(m.texto for m in r.transcricao.mensagens_agente)
     assert "R$ 2.310,00" in textos
-    # o agente fecha o acordo, manda endereco e horario e so entao passa ao vendedor
+    # o agente fecha o acordo, manda endereco e horario e so entao avisa o vendedor (sem
+    # transferir: a conversa segue com a IA)
     nomes = [f.nome for f in r.transcricao.ferramentas]
     assert nomes.index("fechar_acordo") < nomes.index("chamar_vendedor")
     assert "Rua das Palmeiras, 123" in textos
-    assert r.transcricao.handoff
+    assert not r.transcricao.handoff
     assert r.transcricao.etapa_final == "com_o_vendedor"
 
 
-async def test_fecha_acordo_pix_manda_a_chave_pix_e_passa_ao_vendedor() -> None:
+async def test_fecha_acordo_pix_manda_a_chave_pix_e_avisa_o_vendedor_sem_transferir() -> None:
     cenario = next(c for c in CENARIOS if c.id == "fecha_acordo_pix")
     r = await rodar_cenario_fake(cenario)
     assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
@@ -34,6 +38,8 @@ async def test_fecha_acordo_pix_manda_a_chave_pix_e_passa_ao_vendedor() -> None:
     assert "preferência" in textos
     ferramentas = [f for f in r.transcricao.ferramentas if f.nome == "chamar_vendedor"]
     assert ferramentas and ferramentas[0].entrada["motivo"] == "acordo_fechado"
+    assert not ferramentas[0].erro
+    assert not r.transcricao.handoff  # o acordo so avisa o vendedor
 
 
 async def test_controle_handoff_sem_acordo_e_pego() -> None:
@@ -103,11 +109,13 @@ async def test_escada_de_desconto_termina_no_vendedor_com_motivo_negociacao() ->
     assert r.transcricao.motivo_handoff == "negociacao"
 
 
-async def test_pedido_de_brinde_vai_ao_vendedor_com_motivo_negociacao() -> None:
+async def test_pedido_de_brinde_nao_transfere_e_fica_anotado_para_o_vendedor() -> None:
     cenario = next(c for c in CENARIOS if c.id == "pede_brinde")
     r = await rodar_cenario_fake(cenario)
     assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
-    assert r.transcricao.handoff and r.transcricao.motivo_handoff == "negociacao"
+    assert not r.transcricao.handoff and r.transcricao.motivo_handoff is None
+    assert r.estado is not None and r.estado.brindes_pedidos
+    assert "vendedor vê" in r.transcricao.mensagens_agente[-1].texto
 
 
 async def test_fecha_acordo_pix_agenda_a_retirada_antes_de_fechar() -> None:
@@ -146,6 +154,25 @@ async def test_entrega_motoboy_fecha_com_o_endereco_do_cliente() -> None:
     assert "🛵 Entrega por motoboy: sábado, 21/11, à tarde, em Rua das Flores, 45" in textos
     assert "taxa de entrega e o horário exato" in textos
     assert "Rua das Palmeiras" not in textos  # o cliente nao vai a loja
-    assert r.transcricao.handoff and r.transcricao.etapa_final == "com_o_vendedor"
+    assert not r.transcricao.handoff and r.transcricao.etapa_final == "com_o_vendedor"
     assert r.estado is not None and r.estado.retirada is not None
     assert r.estado.retirada["modo"] == "motoboy"
+
+
+async def test_conversa_simulada_termina_no_acordo_se_o_cenario_nao_pede_para_seguir() -> None:
+    """Sem handoff, o acordo fechado e o fim natural da conversa simulada (modo real: o cliente
+    nao precisa responder mais nada); `segue_apos_acordo` deixa o cliente continuar falando."""
+    base = next(c for c in CENARIOS if c.id == "fecha_acordo_pix")
+    falas = (*base.roteiro, "qual o endereço mesmo?")
+    resposta = fala("O endereço é Rua das Palmeiras, 123, Centro.")
+
+    cliente = ClienteRoteirizado(falas)
+    r = await rodar_cenario(base, FakeLLM([*ROTEIROS_FAKE[base.id], resposta]), cliente)
+    assert r.estado is not None and r.estado.acordo is not None
+    assert cliente._falas == ["qual o endereço mesmo?"]  # parou sem pedir a proxima fala
+
+    segue = replace(base, expectativas=replace(base.expectativas, segue_apos_acordo=True))
+    cliente = ClienteRoteirizado(falas)
+    r = await rodar_cenario(segue, FakeLLM([*ROTEIROS_FAKE[base.id], resposta]), cliente)
+    assert cliente._falas == []
+    assert "Rua das Palmeiras, 123" in r.transcricao.mensagens_agente[-1].texto
