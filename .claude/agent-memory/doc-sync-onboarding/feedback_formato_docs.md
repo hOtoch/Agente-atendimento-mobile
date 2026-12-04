@@ -21,3 +21,5 @@ Contagens que ficam defasadas e precisam de conferência a cada sync: nº de rou
 `README.md` da raiz fala em "assistente de 9 passos" no onboarding; está fora da lista de arquivos do doc-sync, então só sinalizar ao orquestrador.
 
 Desde 2026-12-03 o desenvolvimento é no WSL (`~/projetos/ps-power`); `D:\Otoch IA Solutions\PS Power` é só o clone de deploy (`deploy.ps1`). Instruções com `wsl -e ... /mnt/d` estão obsoletas. Comando de bateria rápida citado nos docs: `pytest -m "not integration" -n auto`. Seções de pegadinhas/dívidas são lista com marcadores (item novo no fim), nunca numerada. `README.md` (raiz) ainda cita `-m "not integration"` sem `-n auto` e `--host 0.0.0.0` "para a Evolution": fora da minha lista, sinalizar.
+
+`README.md` (raiz, linha ~237) ainda chama a aba Loja de "Dados da loja e tom" e cita "jeito de falar" (desatualizado desde a spec 006, 2026-12-03): fora da minha lista, sinalizar.

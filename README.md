@@ -234,7 +234,7 @@ A plataforma é multi-loja: loja nova é **dados**, não código nem deploy de b
 
 | # | Passo | O que fazer | Tempo estimado |
 |---|---|---|---|
-| 1 | Dados da loja e tom | Nome, endereço, horários, jeito de falar, opção de responder em áudio | 5 min |
+| 1 | Dados da loja | Nome, endereço, horários, opção de responder em áudio (o tom fica na aba Atendimento) | 5 min |
 | 2 | Vendedores e distribuição | Cadastrar vendedores (ou importar do ERP), WhatsApp de cada um e porcentagens (soma 100) | 5 min |
 | 3 | Regras de preço | Máximo de parcelas, repasse de taxa, desconto Pix, teto de desconto, "oportunidade única" | 10 min |
 | 4 | Formas de pagamento | O que a loja aceita e a chave Pix que a IA passa no fechamento | 5 min |

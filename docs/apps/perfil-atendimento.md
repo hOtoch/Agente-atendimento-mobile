@@ -262,7 +262,9 @@ Nenhuma variável nova. A leitura usa o LLM já configurado (`LLM_PROVIDER`, `LL
 - **O custo do `--testar` é real** (LLM do agente, do cliente simulado e do juiz). O teto vale para a estimativa e para o gasto medido; as repetições e a comparação com o padrão só acontecem quando um caso reprova, e param antes de passar do teto (resultado incompleto, bloqueia `--aprovar`).
 - **O perfil muda só a voz, e isso é testado só com LLM falsa no CI.** O comportamento real do modelo com cada perfil só aparece no `--testar` pago (e nos avisos de voz, que não bloqueiam).
 - **`tom_de_voz` do `perfil_loja` fica "mudo" com perfil ativo.** O campo continua existindo na configuração da loja ([config-loja.md](config-loja.md)), mas a linha sai do prompt enquanto houver perfil vigente.
+- **O tom só é perguntado aqui.** Desde a spec 006 a aba Loja do onboarding não pergunta mais o tom; `tom_de_voz` só existe como legado (lojas que o salvaram antes) e continua valendo sem perfil. Loja nova sem perfil fica com `tom_de_voz = ""` e o prompt não leva a linha `Tom de voz:` (padrão da Power). Não há conversão do tom antigo para o perfil, nem tela que o mostre.
 
 ## Specs relacionadas
 
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — voz da loja por cima do método da Power, leitura de conversas do WhatsApp e aprovação pela equipe (milestone M18, issues #178 a #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
+- [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — o tom da IA passa a ser perguntado só no Atendimento; a aba Loja não pergunta mais (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
