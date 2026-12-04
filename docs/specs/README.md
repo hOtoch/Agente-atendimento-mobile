@@ -18,4 +18,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [004-simulador-depuracao](004-simulador-depuracao/prd.md) | Simulador com barra de depuração e fim do chat público | milestone M17 | implementada |
 | [005-perfil-atendimento](005-perfil-atendimento/prd.md) | Perfil de atendimento da loja | milestone M18 | implementada |
 | [006-tom-so-no-atendimento](006-tom-so-no-atendimento/prd.md) | Tom da IA perguntado num lugar só | issue #192 | implementada |
-| [007-rapport-perfil-formulario](007-rapport-perfil-formulario/prd.md) | Opção de rapport, perfil só por formulário e aprovação automática | milestone M19 | planejada |
+| [007-rapport-perfil-formulario](007-rapport-perfil-formulario/prd.md) | Opção de rapport, perfil só por formulário e aprovação automática | milestone M19 | implementada |

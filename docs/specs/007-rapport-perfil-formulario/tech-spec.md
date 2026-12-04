@@ -1,6 +1,6 @@
 # Tech-spec 007 — Opção de rapport, perfil só por formulário e aprovação automática
 
-- **Status:** aprovado em 2026-12-04
+- **Status:** aprovado em 2026-12-04 · implementado em 2026-12-04 (M19)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M19 — Rapport e perfil por formulário`
 - **Branch:** `milestone/m19-rapport-perfil-formulario`
@@ -273,3 +273,4 @@ Notas da quebra:
 |---|---|
 | 2026-12-04 | Rascunho inicial |
 | 2026-12-04 | Aprovado pelo dono |
+| 2026-12-04 | Implementado no M19 (#194–#200) |
