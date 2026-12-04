@@ -475,7 +475,7 @@ graph TD
 - **PUT de follow-up sem `retorno_ia_minutos` reativa o padrão 5.** O campo tem padrão no schema: um cliente da API antigo (ou script) que omite o campo transforma "a IA nunca volta" em 5 minutos. A tela do painel sempre envia o campo.
 - **Lead `dono=ia` com `vendedor_id` preenchido é estado normal** (acordo fechado e retorno). Quem assumia "dono ia sem vendedor" nas consultas (ex.: a distribuição conta por `vendedor_id`) precisa lembrar disso; o kanban usa `fatos_do_lead` (`handoff_realizado = handoff_solicitado or acordo is not None`), então o lead com acordo vai a "Com o vendedor" mesmo com a IA respondendo.
 - **A tech-spec 009 previu `mensagens.enviada`, que não existe.** O código usa só `autor='vendedor'` e `direcao='saida'` (ver Retorno automático). Atualizar a spec ou criar a coluna é decisão do orquestrador.
-- **O texto de ajuda da tela diverge do cálculo.** A dica do campo (`followup-config.tsx`) diz "O prazo conta a partir da última mensagem do vendedor", mas o código conta da **1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`); o vendedor que fala impede o retorno de vez, não reinicia o prazo. Ajustar a dica ou o cálculo é decisão do orquestrador.
+- **O prazo conta da 1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`), como diz a dica do campo (`followup-config.tsx`); o vendedor que fala impede o retorno de vez, não reinicia o prazo.
 
 ## Specs relacionadas
 
