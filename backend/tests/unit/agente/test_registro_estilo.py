@@ -147,3 +147,29 @@ async def test_sem_perfil_e_sem_tom_detectado_nao_ha_nota_nem_tom_resposta() -> 
     r = await gancho_registro.processar(_ctx(), EstadoAtendimento())
     assert r.notas == ()
     assert r.estado.tom_resposta is None
+
+
+_JEITOS_DO_CLIENTE = (
+    "oi, quero um iphone 13",  # neutro
+    "Boa tarde, gostaria de saber o preço do iPhone 13.",  # formal
+    "salve mano, qnt ta o 16 pro max? 😎",  # giria com emoji
+    "eai blz, tem iphone 14 ai? kkk",  # informal
+    "Me chamo Ana, prefiro ser chamada de senhora. Tem iphone?",  # tratamento pedido
+)
+
+
+@pytest.mark.parametrize("rapport", [True, False])
+@pytest.mark.parametrize("tom", list(TomPartida))
+@pytest.mark.parametrize("emoji", list(UsoEmoji))
+@pytest.mark.parametrize("texto", _JEITOS_DO_CLIENTE)
+async def test_com_perfil_uma_unica_linha_de_tom_e_emoji_por_turno(
+    rapport: bool, tom: TomPartida, emoji: UsoEmoji, texto: str
+) -> None:
+    """Revisao 1 do PR do M19 (2026-12-04): so o caso sem perfil conferia a linha unica. Com
+    perfil, em qualquer combinacao, a IA recebe uma so instrucao de tom e emoji no turno."""
+    r = await gancho_registro.processar(
+        _ctx(texto, voz=_voz(tom, emoji, rapport)), EstadoAtendimento()
+    )
+    de_estilo = [n for n in r.notas if "emoji" in n.casefold()]
+    assert len(de_estilo) == 1, r.notas
+    assert not any("Voz da loja" in n for n in r.notas)
