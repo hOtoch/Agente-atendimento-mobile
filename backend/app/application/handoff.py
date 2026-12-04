@@ -57,6 +57,7 @@ from app.domain.ficha import pendencias
 from app.domain.kanban import Etapa, calcular_etapa
 from app.domain.metricas import MOTIVO_NEGOCIACAO
 from app.domain.recomendacao import formatar_orcamento
+from app.domain.transferencia import MotivoTransferencia
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
@@ -65,6 +66,17 @@ EVENTO_RESUMO = "handoff_resumo"
 MOTIVO_FALHA_LLM = "falha_llm"
 MOTIVO_IA_RETORNOU = "ia_retornou"
 MOTIVO_CLIENTE_PEDIU_DE_NOVO = "cliente_pediu_de_novo"
+# motivos aceitos por chamar_vendedor (spec 009), em texto para o vendedor
+_TEXTO_MOTIVO_FECHADO: dict[str, str] = {
+    MotivoTransferencia.PEDIDO_DO_CLIENTE.value: "O cliente pediu para falar com uma pessoa.",
+    MotivoTransferencia.POS_VENDA.value: (
+        "Pós-venda: o cliente fala de uma compra já feita ou fez uma reclamação."
+    ),
+    MotivoTransferencia.AVALIACAO_NA_LOJA.value: (
+        "O usado precisa de avaliação na loja e o cliente quer seguir."
+    ),
+}
+
 _TEXTO_IA_RETORNOU = (
     "O cliente esperou sem resposta e a IA voltou a atender. Assuma pelo painel quando puder."
 )
@@ -460,6 +472,8 @@ def _motivo_legivel(
         return _TEXTO_CLIENTE_PEDIU_DE_NOVO
     if motivo == MOTIVO_NEGOCIACAO and estado.negociacao:
         return _motivo_negociacao(estado)
+    if motivo in _TEXTO_MOTIVO_FECHADO:
+        return _TEXTO_MOTIVO_FECHADO[motivo]
     if motivo != MOTIVO_FALHA_LLM:
         return motivo
     etapa = _etapa_antes_do_handoff(estado).nome_exibicao

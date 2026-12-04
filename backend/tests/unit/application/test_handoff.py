@@ -902,3 +902,20 @@ def test_retirada_do_acordo_vai_e_volta_do_json() -> None:
     volta = ResumoHandoff.de_dict(json.loads(json.dumps(r.para_dict())))
     assert volta == r
     assert volta.acordo is not None and volta.acordo.retirada == ENTREGA_MOTOBOY
+
+
+@pytest.mark.parametrize(
+    ("motivo", "texto"),
+    [
+        ("pedido_do_cliente", "O cliente pediu para falar com uma pessoa."),
+        ("pos_venda", "Pós-venda: o cliente fala de uma compra já feita ou fez uma reclamação."),
+        (
+            "avaliacao_na_loja",
+            "O usado precisa de avaliação na loja e o cliente quer seguir.",
+        ),
+    ],
+)
+def test_motivos_fechados_da_transferencia_sao_legiveis(motivo: str, texto: str) -> None:
+    """Spec 009: os motivos aceitos por chamar_vendedor chegam ao vendedor em texto, nao cru."""
+    r = montar_resumo_estruturado(_estado_rico(), motivo=motivo, agora=AGORA)
+    assert r.motivo == texto

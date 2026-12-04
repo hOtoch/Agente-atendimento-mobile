@@ -258,7 +258,7 @@ async def test_pedido_de_pessoa_detectado_forca_o_handoff_com_aviso() -> None:
     assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
     assert _eventos(c, "handoff")[0]["motivo"] == "pedido_do_cliente"
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
-    assert resumo is not None and resumo.motivo == "pedido_do_cliente"
+    assert resumo is not None and resumo.motivo == "O cliente pediu para falar com uma pessoa."
 
 
 async def test_pedido_de_pessoa_com_modelo_ignorando_manda_o_aviso_fixo() -> None:

@@ -398,7 +398,7 @@ async def test_chamar_vendedor_passa_a_conversa_para_aguardando_vendedor() -> No
     donos = [e for _, e in c.painel.publicados if e.nome == "DonoMudou"]
     assert len(donos) == 1 and donos[0].dono == "vendedor"  # type: ignore[union-attr]
     resumo = await c.handoff.resumo_do_lead(c.loja_id, c.lead_id)
-    assert resumo is not None and resumo.motivo == "pedido_do_cliente"
+    assert resumo is not None and resumo.motivo == "O cliente pediu para falar com uma pessoa."
     assert resumo.observacoes == "Cliente quer fechar. Sem objeções. Passar ao vendedor."
     # a IA fica em silencio dali em diante
     chamadas_antes = len(c.llm.chamadas)
@@ -550,7 +550,7 @@ async def test_transbordo_normal_continua_transferindo_e_nao_reavisa() -> None:
 
     assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
     (resumo,) = _resumos(c)
-    assert resumo.payload["motivo"] == "pos_venda"
+    assert resumo.payload["motivo"].startswith("Pós-venda")
     assert resumo.payload["conversa_com_ia"] is False
 
 
