@@ -241,7 +241,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M15 | Identidade visual EquAItor (spec 002) | `milestone/m15-identidade-equaitor` | 2026-12-01 | ✅ concluído (PR do M15) |
 | M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
 | M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
-| M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | — | 🟡 planejado (spec `docs/specs/005-perfil-atendimento/`) |
+| M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | 2026-12-03 | ✅ concluído (PR do M18; spec `docs/specs/005-perfil-atendimento/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -382,6 +382,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-03 | Listas que só crescem na documentação (pegadinhas, dívidas) com marcadores, item novo no fim | Lista numerada aumentada nos dois lados gerou o conflito do M16 em `docs/apps/canais.md` |
 | 2026-12-03 | Fim do chat público `/chat/<loja>`: o chat web só existe no Simulador, autenticado, sob `/lojas/{id}/simulador/...` (SSE com cookie); sem link para o avaliador | Pedido do dono; upload e envio abertos a qualquer um eram risco sem uso |
 | 2026-12-03 | Barra de depuração do Simulador alimentada por uma rota só (`/simulador/sessoes/{sessao}/depuracao`) com custo somado no backend em `Decimal`; o painel rebusca ~800 ms e ~3 s após cada resposta | Uma chamada por resposta; dinheiro nunca somado em `float`; o rastro é gravado depois de a resposta chegar |
+| 2026-12-03 | Perfil de atendimento por loja ajusta só a **voz** (tom de partida, emojis, ritmo, diferenciais, expressões, cumprimento/despedida) por cima do método da Power; momento do preço, pressão na venda e etapas ficam fora | Não contradizer o método; tudo que é regra continua no código |
+| 2026-12-03 | O texto do perfil que entra no prompt é montado pelo código (`bloco_voz`) a partir de campos; a LLM só extrai campos das conversas, que são anonimizadas na requisição e apagadas após a leitura | Injeção e preço antigo nas conversas; privacidade (LGPD) |
+| 2026-12-03 | Precedência de tom: o cliente puxa o tom (rapport); a loja define o ponto de partida; um "nunca" da loja (emojis: nenhum) vale sempre e o código remove o emoji | Decisão do dono na entrevista da spec 005 |
+| 2026-12-03 | Todo perfil passa pela aprovação da equipe pelo comando `perfil_atendimento.py`, com o roteiro real (14 casos, teto US$ 0,50); só bloqueia caso que passava no padrão e quebrou com o perfil (repetido uma vez); teste incompleto ou controle falho também bloqueia, salvo `--forcar` | Custo medido ~US$ 0,05 por rodada; ruído da LLM separado de regressão real |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -578,6 +582,15 @@ _Atualizado ao final de cada milestone._
   - Pontos de atenção: conferência visual em 390 px e no tema escuro ainda manual; sessão expirada (404 na depuração) mostra erro com "Tentar de novo"; leads e mensagens antigas do canal `webchat` continuam no banco.
   - Próximo: issues `pos-revisao` (#168, #169) e conferência do Simulador no navegador.
 
+- **2026-12-03 — M18 Perfil de atendimento da loja concluído** (#178–#188, spec 005).
+  - Domínio: `perfil_atendimento` (respostas, voz, filtros de frase, combinação, divergências, versões e transições, `perfil_vigente`) e `exportacao_whatsapp` (Android/iOS, anonimização de telefones, valores, e-mails e nomes de clientes).
+  - Casos de uso do dono, da leitura e da equipe; migration 0012 (`perfis_atendimento`, `lojas.perfil_atendimento_ativo`); extrator de voz sobre o `LLMPort` com ferramenta strict; API `/lojas/{id}/perfil-atendimento` com upload multipart; job `ler_perfil_atendimento` enfileirado só depois do commit.
+  - Agente: bloco "Voz da loja" no fim do bloco da loja (prefixo intacto; sem perfil, prompt idêntico) e remoção de emoji pelo código com perfil "nenhum".
+  - Eval: roteiro fake com o padrão + 3 perfis no CI; `testar_perfil` (repete e compara com o padrão, teto, controle negativo de voz). Comando da equipe `scripts/perfil_atendimento.py` (`--listar/--ver/--testar/--aprovar/--recusar`).
+  - Painel: página "Como sua IA atende" em Configurações e aba opcional no onboarding (não conta no progresso nem nas pendências); componentes `lista-textos` e `bloco-leitura` no design system.
+  - CI verde nas cinco ondas.
+  - Pontos de atenção: nenhum perfil foi testado ainda com a LLM real (nem a extração nem o `--testar`); a estimativa do `--testar` com Sonnet passa do teto de US$ 0,50 (com o modelo de produção atual cabe); se o Redis cair entre o commit e o enqueue, a versão fica "em leitura" até o dono reenviar; componentes novos ainda fora da vitrine e do `DESIGN.md`; métricas por versão de perfil ficaram fora.
+  - Próximo: primeiro perfil real (exportar 3 conversas de uma loja, `--testar` com OK do dono) e conferência das telas no navegador.
 ---
 
 ## 13. Retomar em outra máquina

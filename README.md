@@ -27,7 +27,7 @@ Depois: [o que já funciona](#o-que-já-funciona), [integração com o ERP](#int
 - **Visão**: lê foto do aparelho e print da saúde da bateria.
 - **Áudio**: entende áudio recebido (STT) e, se a loja quiser, responde a áudio só com nota de voz (TTS); o texto sai só se a voz falhar ([docs/audio.md](docs/audio.md)).
 - **Follow-up automático** para o lead que parou de responder (padrão desligado; configurável por loja).
-- **Onboarding** guiado no painel: 10 abas com perguntas de opção pronta, importação das planilhas modelo e envio para a equipe; a IA só atende clientes reais depois que a equipe libera a loja (`scripts/liberar_loja.py`).
+- **Onboarding** guiado no painel: 10 abas (mais a aba opcional "Como sua loja atende", do perfil de atendimento) com perguntas de opção pronta, importação das planilhas modelo e envio para a equipe; a IA só atende clientes reais depois que a equipe libera a loja (`scripts/liberar_loja.py`).
 - **Painel de desempenho da IA** (`/desempenho`): volume, funil, handoffs por motivo, custo e tokens por modelo, latência, erros, aparelhos procurados ([docs/desempenho.md](docs/desempenho.md)).
 - **ERP Mercado Phone**: estoque, preços e vendedores sincronizados do ERP real (só leitura validada).
 - **Qualidade**: 2.641 testes automatizados, eval do agente com LLM real, CI com lint, tipos e verificação de camadas.

@@ -1,6 +1,6 @@
 # Tech-spec 005 — Perfil de atendimento da loja
 
-- **Status:** aprovado em 2026-12-03
+- **Status:** aprovado em 2026-12-03 · implementado em 2026-12-03 (M18)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M18 — Perfil de atendimento da loja`
 - **Branch:** `milestone/m18-perfil-atendimento`

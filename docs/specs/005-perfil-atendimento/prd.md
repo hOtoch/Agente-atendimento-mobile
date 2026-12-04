@@ -1,6 +1,6 @@
 # PRD 005 — Perfil de atendimento da loja
 
-- **Status:** aprovado em 2026-12-03
+- **Status:** aprovado em 2026-12-03 · implementado em 2026-12-03 (M18)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M18 — Perfil de atendimento da loja (#178–#188)
 
