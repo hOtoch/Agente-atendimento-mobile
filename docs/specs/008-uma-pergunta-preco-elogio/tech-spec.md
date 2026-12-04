@@ -121,6 +121,17 @@ Notas da quebra:
 - Decisão: a pergunta da retirada é **sugerida** pela ferramenta (`proxima_pergunta`), não enviada à força. Com o `uma_pergunta` por frase, a mensagem tem no máximo uma pergunta mesmo se a IA reescrever. Motivo: a IA precisa adaptar o tratamento e emendar a confirmação do pedido.
 - Decisão: sem mudança no prompt. O prefixo cacheado e o bloco da loja ficam iguais (o snapshot de `test_prompt.py` não muda).
 
+## Decisões tomadas na implementação
+
+### #207 (preço na hora e elogio)
+- **Frases da IA com outro valor:** o `preco_pedido` descarta também as frases da IA que têm "R$", para que um valor escrito pelo modelo nunca fique ao lado do valor da ferramenta.
+- **O que conta como citar o modelo:** o modelo vem de `entrada.modelo` do `consultar_preco`, com e sem a marca, e a palavra "iphone" também conta. Na prática, quando o gancho age, sai toda frase da IA que cite iPhone fora da abertura. É um risco aceito: o gancho só age no caminho em que a IA esqueceu o valor. Uma resposta sobre outro aparelho na mesma mensagem ("também temos o iPhone 14") se perde nesse caso.
+- **Limites de `separar_abertura`:** uma frase só vira apresentação se tiver até 15 palavras e nenhum "R$". Isso evita tomar por apresentação uma frase de conteúdo que cite a loja. `_SAUDACAO` e `_APRESENTACAO` ficaram copiados do gancho `apresentacao` (sem "equipe d…" e "assistente virtual"); a dívida está registrada na docstring.
+- **Reconhecimento do elogio:** `aprova_a_escolha` reconhece atributo + adjetivo (cor, câmera, bateria, tela…) e "ótima/excelente opção/unidade", mas não "boa opção de parcelamento".
+- **Evento `preco_acrescentado`:** leva `{"sku": ...}`, com `None` na faixa.
+- **Teste ponta a ponta:** `test_processar_preco_pedido.py` usa o iPhone 13 128GB seminovo do estoque de teste (`apoio_ferramentas`), e não o 15 Pro Max do caso real. O valor é lido da ferramenta. Os testes do gancho usam o texto real.
+- **Fora da posse:** `test_apresentacao.py` e `test_troca_presumida.py` comparam a lista dos ganchos de saída; só ganharam `"preco_pedido"` no começo dela.
+
 ## Fora do escopo técnico
 - A mensagem final do fechamento (`acordo.mensagem_fechamento`): decisão do dono.
 - O texto das saídas que não passam por `uma_pergunta` (vigia, follow-up, resposta direta): continuam como estão.
