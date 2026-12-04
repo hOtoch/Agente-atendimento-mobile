@@ -46,6 +46,12 @@ class AtribuicoesLeadSql:
     async def atribuir(
         self, loja_id: uuid.UUID, lead_id: uuid.UUID, vendedor_id: uuid.UUID
     ) -> None:
+        await self.atribuir_sem_dono(loja_id, lead_id, vendedor_id)
+
+    async def atribuir_sem_dono(
+        self, loja_id: uuid.UUID, lead_id: uuid.UUID, vendedor_id: uuid.UUID
+    ) -> None:
+        """So `vendedor_id`: o `dono` do lead nao e tocado."""
         resultado = await self._s.execute(
             update(Lead)
             .where(Lead.id == lead_id, Lead.loja_id == loja_id)

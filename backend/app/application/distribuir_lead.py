@@ -42,6 +42,11 @@ class AtribuicoesLead(Protocol):
 
     async def atribuir(self, loja_id: UUID, lead_id: UUID, vendedor_id: UUID) -> None: ...
 
+    async def atribuir_sem_dono(self, loja_id: UUID, lead_id: UUID, vendedor_id: UUID) -> None:
+        """Grava so `leads.vendedor_id` (o `dono` fica como esta); `LeadNaoEncontrado` se o lead
+        nao e da loja. E o que a distribuicao usa quando a conversa segue com a IA."""
+        ...
+
 
 class DistribuirLead:
     def __init__(self, vendedores: ListaVendedores, atribuicoes: AtribuicoesLead) -> None:
@@ -67,5 +72,5 @@ class DistribuirLead:
         escolha = escolher_vendedor(candidatos, contagem)
         if isinstance(escolha, SemVendedorDisponivel):
             return escolha
-        await self._atribuicoes.atribuir(loja_id, lead_id, escolha)
+        await self._atribuicoes.atribuir_sem_dono(loja_id, lead_id, escolha)
         return escolha

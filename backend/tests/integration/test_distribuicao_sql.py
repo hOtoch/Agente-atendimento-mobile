@@ -129,6 +129,32 @@ async def test_contagem_so_da_propria_loja(session: AsyncSession) -> None:
     assert a != b
 
 
+async def test_atribuir_sem_dono_nao_mexe_no_dono_e_entra_na_contagem(
+    session: AsyncSession,
+) -> None:
+    loja, (a, _b) = await _loja_com_vendedores(session, "50", "50")
+    (lead,) = await _novos_leads(session, loja, 1)
+    row = await session.get(Lead, lead)
+    row.dono = "vendedor"  # type: ignore[union-attr]
+    await session.commit()
+    repo = AtribuicoesLeadSql(session)
+    await repo.atribuir_sem_dono(loja, lead, a)
+    await session.commit()
+    session.expire_all()
+    row = (await session.execute(select(Lead).where(Lead.id == lead))).scalar_one()
+    assert row.dono == "vendedor" and row.vendedor_id == a
+    assert await repo.contar_por_vendedor(loja) == {a: 1}
+    assert await repo.vendedor_atribuido(loja, lead) == a
+
+
+async def test_atribuir_sem_dono_de_lead_de_outra_loja(session: AsyncSession) -> None:
+    loja, (a,) = await _loja_com_vendedores(session, "100")
+    outra, _ = await _loja_com_vendedores(session, "100")
+    (lead_outra,) = await _novos_leads(session, outra, 1)
+    with pytest.raises(LeadNaoEncontrado):
+        await AtribuicoesLeadSql(session).atribuir_sem_dono(loja, lead_outra, a)
+
+
 async def test_concorrencia_na_mesma_loja_respeita_a_proporcao(
     session: AsyncSession, db_url: str
 ) -> None:

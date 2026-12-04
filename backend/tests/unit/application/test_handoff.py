@@ -349,6 +349,88 @@ async def test_chamar_vendedor_em_lead_que_ja_e_do_vendedor_nao_republica_o_dono
     assert c.publicador.publicados == []
 
 
+# --- avisar sem transferir ----------------------------------------------------------------------
+
+
+async def test_avisar_sem_transferir_mantem_dono() -> None:
+    c = Cenario()
+    lead = c.lead()
+    await c.estado(lead, replace(_estado_rico(), acordo=_acordo()))
+
+    resumo = await c.casos.avisar_sem_transferir(c.loja, lead, "acordo_fechado")
+
+    registro = c.repo.leads[lead]
+    assert registro.dono == "ia" and registro.vendedor_id is None
+    assert c.publicador.publicados == []
+    assert resumo.conversa_com_ia is True
+    assert resumo.motivo.endswith("A IA segue tirando as dúvidas do cliente.")
+    assert await c.casos.resumo_do_lead(c.loja, lead) == resumo
+    assert c.aviso.chamadas == [(c.loja, lead, resumo)]
+
+
+async def test_avisar_sem_transferir_nao_devolve_o_dono_de_quem_ja_assumiu() -> None:
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    await c.casos.avisar_sem_transferir(c.loja, lead, "cliente_pediu_de_novo")
+    registro = c.repo.leads[lead]
+    assert registro.dono == "vendedor" and registro.vendedor_id == c.vendedor
+    assert c.publicador.publicados == []
+
+
+async def test_avisar_sem_transferir_com_falha_no_aviso_nao_desfaz() -> None:
+    c = Cenario(aviso=AvisoGravador(falhar=True))
+    lead = c.lead()
+    resumo = await c.casos.avisar_sem_transferir(c.loja, lead, "ia_retornou")
+    assert await c.casos.resumo_do_lead(c.loja, lead) == resumo
+
+
+async def test_avisar_sem_transferir_lead_inexistente() -> None:
+    from app.application.handoff import LeadNaoEncontrado
+
+    c = Cenario()
+    with pytest.raises(LeadNaoEncontrado):
+        await c.casos.avisar_sem_transferir(c.loja, uuid4(), "ia_retornou")
+
+
+def test_motivo_ia_retornou_e_legivel() -> None:
+    r = montar_resumo_estruturado(
+        _estado_rico(), motivo="ia_retornou", agora=AGORA, conversa_com_ia=True
+    )
+    assert r.motivo == (
+        "O cliente esperou sem resposta e a IA voltou a atender. Assuma pelo painel quando puder."
+    )
+
+
+def test_motivo_cliente_pediu_de_novo_e_legivel() -> None:
+    r = montar_resumo_estruturado(
+        _estado_rico(), motivo="cliente_pediu_de_novo", agora=AGORA, conversa_com_ia=True
+    )
+    assert r.motivo == (
+        "O cliente pediu de novo para falar com uma pessoa. A IA segue atendendo até você assumir."
+    )
+
+
+def test_acordo_com_conversa_com_ia_acrescenta_que_a_ia_segue() -> None:
+    estado = replace(_estado_rico(), acordo=_acordo())
+    sem = montar_resumo_estruturado(estado, motivo="acordo_fechado", agora=AGORA)
+    com = montar_resumo_estruturado(
+        estado, motivo="acordo_fechado", agora=AGORA, conversa_com_ia=True
+    )
+    assert sem.conversa_com_ia is False and "A IA segue" not in sem.motivo
+    assert com.motivo == f"{sem.motivo} A IA segue tirando as dúvidas do cliente."
+
+
+def test_conversa_com_ia_vai_e_volta_do_json_e_resumo_antigo_le_false() -> None:
+    r = montar_resumo_estruturado(
+        _estado_rico(), motivo="ia_retornou", agora=AGORA, conversa_com_ia=True
+    )
+    volta = ResumoHandoff.de_dict(json.loads(json.dumps(r.para_dict())))
+    assert volta.conversa_com_ia is True
+    antigo = r.para_dict()
+    del antigo["conversa_com_ia"]
+    assert ResumoHandoff.de_dict(antigo).conversa_com_ia is False
+
+
 # --- resumo estruturado (puro) ------------------------------------------------------------------
 
 
