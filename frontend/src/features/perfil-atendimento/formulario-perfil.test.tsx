@@ -84,7 +84,7 @@ describe("FormularioPerfil", () => {
     await user.click(screen.getByRole("button", { name: "Adicionar frase" }))
     await user.type(screen.getByRole("textbox", { name: "Frase 1" }), "Esse aqui tá saindo muito")
     await user.click(screen.getByRole("radio", { name: "Não" }))
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
 
     await waitFor(() => expect(aoEnviado).toHaveBeenCalledTimes(1))
     expect(aoEnviado.mock.calls[0][0].em_andamento.situacao).toBe("em_teste")
@@ -109,7 +109,7 @@ describe("FormularioPerfil", () => {
     const { corpos } = montar(OK)
     expect(screen.getByRole("radio", { name: "Sim (recomendado)" })).toBeChecked()
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
     await waitFor(() => expect(corpos).toHaveLength(1))
     expect(corpos[0]).toMatchObject({ rapport: true, cumprimentos: [], despedidas: [], frases: [] })
   })
@@ -141,7 +141,7 @@ describe("FormularioPerfil", () => {
   it("não envia sem responder as três perguntas de escolha", async () => {
     const user = userEvent.setup()
     const { chamadas, aoEnviado } = montar(OK)
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
     expect(screen.getAllByText("Escolha uma opção.")).toHaveLength(3)
     expect(chamadas).toHaveLength(0)
     expect(aoEnviado).not.toHaveBeenCalled()
@@ -191,7 +191,7 @@ describe("FormularioPerfil", () => {
       },
     })
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
 
     expect(
       await screen.findByText("Não use números, valores nem palavras de promoção"),
@@ -221,7 +221,7 @@ describe("FormularioPerfil", () => {
       },
     })
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("Você já enviou 3 perfis hoje.")
     expect(aoEnviado).not.toHaveBeenCalled()
   })

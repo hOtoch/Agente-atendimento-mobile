@@ -881,13 +881,13 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     await user.click(await screen.findByRole("radio", { name: "Formal" }))
     await user.click(screen.getByRole("radio", { name: "Nenhum" }))
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
 
     expect(await screen.findByText("Em análise pela equipe", { selector: "span" })).toBeInTheDocument()
     expect(chamadas.filter((c) => c === `POST ${VERSOES}`)).toHaveLength(1)
     const aba = screen.getByRole("tab", { name: /atendimento/i })
     await waitFor(() => expect(within(aba).getByText(/concluída/i)).toBeInTheDocument())
-    expect(screen.queryByRole("button", { name: "Enviar para revisão" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar e testar" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled()
   })
 

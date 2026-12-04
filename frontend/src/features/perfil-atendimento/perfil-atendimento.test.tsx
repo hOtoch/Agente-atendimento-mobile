@@ -272,10 +272,10 @@ describe("PerfilAtendimento", () => {
     await user.click(screen.getByRole("radio", { name: "Formal" }))
     await user.click(screen.getByRole("radio", { name: "Nenhum" }))
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
-    await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
+    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
 
     expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Enviar para revisão" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar e testar" })).not.toBeInTheDocument()
   })
 
   it("falha ao carregar: mostra o erro e deixa tentar de novo", async () => {
