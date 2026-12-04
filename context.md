@@ -243,6 +243,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
 | M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | 2026-12-03 | ✅ concluído (PR do M18; spec `docs/specs/005-perfil-atendimento/`) |
 | M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | ✅ concluído (PR do M19; spec `docs/specs/007-rapport-perfil-formulario/`) |
+| M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | 🟡 planejado (spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -267,6 +268,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M17 | #159 chat web autenticado (fim do chat público), #160 resumo e caso de uso da depuração | #161 rota de depuração, #162 painel: chat autenticado e remoção do chat público | #163 barra de depuração e layout | |
 | M18 | #178 domínio do perfil e portas, #179 export do WhatsApp | #180 voz no prompt e emoji, #181 casos de uso, #182 migration e SQL, #183 extrator LLM | #184 API, job e aba (backend), #185 roteiro com perfil | #186 comando da equipe, #187 página em Configurações — **onda 5:** #188 aba no onboarding |
 | M19 | #194 domínio do perfil (formulário, rapport, decisão do teste), #195 domínio do estilo do turno | #196 agente: linha de estilo e tom efetivo, #197 backend: envio, teste automático, limite e migration 0013, #198 roteiro sem rapport | #199 painel: formulário e estados do teste, #200 comando da equipe e limpeza | |
+| M20 | #206 uma pergunta por frase e pergunta pronta da retirada, #207 preço na resposta quando pedido e elogio depois da abertura | | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
