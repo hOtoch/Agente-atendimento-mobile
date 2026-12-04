@@ -194,7 +194,7 @@ Cron a cada 10 minutos. Uma versão `em_teste` cuja última tentativa (`coalesce
 
 - `TestadorPerfilRoteiro` testa **modelo sem preço** antes de gastar e capta `ChaveAusente`/`ErroLLM` como falha nossa.
 - **Trava de segurança:** se o teste é "completo" mas **nenhum caso passou** (nem no padrão), o resultado vira incompleto (`interrompido = "nenhum caso passou: o teste não vale (falha da LLM?)"`). O roteiro engole o `ErroLLM` dentro do caso; sem a trava, um agente fora do ar viraria "já falhava no padrão" em todos os casos e **aprovaria o perfil sozinho**.
-- Um teste por vez por processo (`asyncio.Semaphore(1)` em `ctx["semaforo_teste_perfil"]`) e `timeout = 1800 s`.
+- Um teste por vez por processo (`asyncio.Semaphore(1)` em `ctx["semaforo_teste_perfil"]`) e `timeout = 1800 s`: com outro teste rodando, o job volta para a fila (60 s, `ESPERA_TESTE_OCUPADO_S`, id novo a cada volta) e termina na hora, sem prender uma vaga do arq; o `timeout` conta só o teste.
 - Pior caso por loja: 3 envios + 3 repetições = US$ 3,00 por dia (o teto é por teste).
 
 ### Como o perfil chega ao agente
@@ -301,7 +301,7 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 - **O worker importa `evals`.** `app/infra/teste_perfil.py` importa `evals.rodar` e `evals.roteiro_power` de forma tardia, dentro de `TestadorPerfilRoteiro.testar`; a API não carrega `evals`. O import-linter não proíbe (`evals` fica fora de `app`) e o release da VPS já leva `backend/evals/`. Mover o roteiro para `app` seria uma refatoração grande sem ganho agora.
 - **Custo real em produção sem humano no meio.** Exceção autorizada pelo dono ao §1.6 do `CLAUDE.md`: até US$ 0,50 por teste (conferido pela estimativa e pelo gasto medido), 3 testes por loja por dia, falha nossa não conta. Pior caso: US$ 3,00 por loja por dia. Os testes do repositório usam LLM falsa; o teste real só roda em produção.
 - **Modelo do teste = modelo de produção.** Se `LLM_MODEL` for um modelo caro (ex.: Sonnet), a estimativa passa do teto, nada roda e o teste vira falha nossa (duas vezes, depois equipe). Com o modelo atual de produção cabe. Ponto de atenção do M18.
-- **Teste longo no worker das conversas.** Mitigação: semáforo (um por processo) e `timeout` de 30 min; ocupa no máximo uma vaga do arq. Se o volume crescer, fila separada é o próximo passo (fora do escopo).
+- **Teste longo no worker das conversas.** Mitigação: um teste por vez por processo e `timeout` de 30 min; o teste que chega com outro rodando volta para a fila em vez de esperar, então ocupa no máximo uma vaga do arq (das 10 do `max_jobs` padrão). Teste que espera na fila por mais de 40 min é tratado pela varredura como parado (falha nossa). Se o volume crescer, fila separada é o próximo passo (fora do escopo).
 - **Sem notificação.** Dono vê o resultado na tela (que se atualiza a cada 15 s); a equipe só descobre `em_revisao` rodando `--listar`. A falha nossa duas vezes só deixa um `log.warning` ("em análise pela equipe").
 - **`--testar` só aceita `em_revisao`.** Uma versão `recusado` pelo teste automático não pode ser retestada pelo comando; para reverter, `--aprovar` (que o teste gravado bloqueia, então só com `--forcar`). Idem versão `em_teste`.
 - **`aprovar` e `recusar` da equipe não passam pelo limite diário** nem mexem em `conta_no_limite`.

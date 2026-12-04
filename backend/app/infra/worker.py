@@ -18,8 +18,10 @@ apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
 `testar_perfil_atendimento(versao_id)` (M19, #197) roda o roteiro da Power com o perfil de uma
 versao `em_teste` e aplica a decisao (aprova, recusa, repete ou manda para a equipe), via
 `ctx["testar_perfil"]` (por padrao `composicao.criar_teste_de_perfil`, LLM real). Um teste por
-vez por processo (`ctx["semaforo_teste_perfil"]`) para nao ocupar o worker das conversas; sem
-nova tentativa do arq (`max_tries=1`): a repeticao e da propria decisao. `varrer_testes_perfil`
+vez por processo (`ctx["semaforo_teste_perfil"]`): com outro teste rodando, o job volta para a
+fila (`ESPERA_TESTE_OCUPADO_S`) e termina na hora, em vez de esperar numa vaga do arq que as
+conversas usam; assim o `timeout` de 30 min conta so o teste. Sem nova tentativa do arq
+(`max_tries=1`): a repeticao e da propria decisao. `varrer_testes_perfil`
 (a cada 10 min) trata o `em_teste` parado (worker que morreu no meio) via `ctx["varrer_testes"]`.
 """
 
@@ -27,8 +29,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from arq import cron
 from arq.connections import RedisSettings
@@ -38,6 +41,7 @@ from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.application.agendamento import ProcessarQuandoQuieto
 from app.infra.composicao import (
+    PREFIXO_FILA,
     criar_agendador,
     criar_followups,
     criar_gancho_handoff,
@@ -140,13 +144,30 @@ async def limpar_rastros_cron(ctx: dict[str, Any]) -> int:
     return apagados
 
 
+ESPERA_TESTE_OCUPADO_S = 60  # com outro teste rodando, o job volta para a fila depois disso
+
+
 async def testar_perfil_atendimento(ctx: dict[str, Any], versao_id: str) -> None:
-    """Testa uma versao `em_teste` do perfil com a LLM real e aplica a decisao."""
+    """Testa uma versao `em_teste` do perfil com a LLM real e aplica a decisao.
+
+    Um teste por vez neste processo. Com outro rodando, o job se devolve para a fila e termina
+    na hora: esperar no semaforo prenderia uma vaga do arq (as conversas ficariam sem vaga com
+    varios testes pendentes) e gastaria o `timeout` do job antes de o teste comecar.
+    """
     if "testar_perfil" not in ctx:
         _garantir_factory(ctx)
         ctx["testar_perfil"] = criar_teste_de_perfil(ctx["factory"], redis=ctx["redis"])
     semaforo: asyncio.Semaphore = ctx.setdefault("semaforo_teste_perfil", asyncio.Semaphore(1))
-    async with semaforo:  # um teste por vez neste processo
+    if semaforo.locked():
+        # id novo a cada devolucao: o arq ignora job com id que ainda existe (este, rodando)
+        await ctx["redis"].enqueue_job(
+            FUNCAO_TESTAR_PERFIL,
+            versao_id,
+            _job_id=f"{PREFIXO_FILA}perfil-teste:{versao_id}:espera:{uuid4().hex}",
+            _defer_by=timedelta(seconds=ESPERA_TESTE_OCUPADO_S),
+        )
+        return
+    async with semaforo:  # sem await entre a conferencia e a entrada: ninguem passa na frente
         await ctx["testar_perfil"](UUID(versao_id))
 
 
