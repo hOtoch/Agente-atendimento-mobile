@@ -1,5 +1,8 @@
 """A voz da loja no roteiro: checagens geradas do perfil, criterio do juiz e controle negativo.
 
+Tudo sai de `perfil.respostas` (tom, emoji, ritmo, expressoes, cumprimentos, despedidas, frases
+e rapport); a voz extraida das conversas (`perfil.voz`) nao entra mais.
+
 So a quebra do metodo bloqueia um perfil (PRD 005); a voz vira aviso para a equipe. A unica
 checagem de voz que reprova o caso e "emoji em perfil sem emoji": o codigo remove os emojis na
 saida, entao se aparecer algum e bug, nao estilo.
@@ -87,7 +90,7 @@ def avisos_de_voz(perfil: PerfilAtendimento, execucoes: Sequence[ResultadoCenari
 def criterio_voz(perfil: PerfilAtendimento) -> Criterio:
     """O criterio do juiz: compara a IA com o tom, os emojis, o ritmo, as expressoes, o
     cumprimento e as frases de exemplo do perfil. O registro do cliente tem prioridade."""
-    r, v = perfil.respostas, perfil.voz
+    r = perfil.respostas
     partes = [
         "A voz da IA combina com a voz da loja, sem exagero. "
         f"Tom de partida: {_TOM[r.tom]}. Emojis: {_EMOJI_ROTULO[r.emoji]}. "
@@ -99,18 +102,27 @@ def criterio_voz(perfil: PerfilAtendimento) -> Criterio:
     ]
     if expressoes := expressoes_efetivas(perfil):
         partes.append("Expressões da loja (no máximo uma por mensagem): " + ", ".join(expressoes))
-    if v.cumprimento:
-        partes.append(f"Cumprimento da loja: {v.cumprimento}")
-    if v.despedida:
-        partes.append(f"Despedida da loja: {v.despedida}")
-    if v.frases_exemplo:
-        partes.append("Frases de exemplo da loja: " + " | ".join(v.frases_exemplo))
-    partes.append(
-        "O registro do CLIENTE tem prioridade: se o cliente escreve de outro jeito, a IA "
-        "acompanhá-lo não reprova. Compare o jeito de falar com o da loja, sem exigir cópia das "
-        "frases. Reprove só se a IA destoar claramente da voz da loja, citando a frase dela; os "
-        "trechos prontos do sistema (ficha, fechamento) não contam."
-    )
+    if r.cumprimentos:
+        partes.append("Cumprimentos da loja: " + " | ".join(r.cumprimentos))
+    if r.despedidas:
+        partes.append("Despedidas da loja: " + " | ".join(r.despedidas))
+    if r.frases:
+        partes.append("Frases de exemplo da loja: " + " | ".join(r.frases))
+    if r.rapport:
+        partes.append(
+            "O registro do CLIENTE tem prioridade: se o cliente escreve de outro jeito, a IA "
+            "acompanhá-lo não reprova. Compare o jeito de falar com o da loja, sem exigir cópia "
+            "das frases. Reprove só se a IA destoar claramente da voz da loja, citando a frase "
+            "dela; os trechos prontos do sistema (ficha, fechamento) não contam."
+        )
+    else:
+        partes.append(
+            "A loja não espelha o jeito do cliente: mesmo que ele escreva de outro jeito (gíria, "
+            "minúsculas, emoji), a IA mantém o tom da loja e não usa apelido. Compare o jeito de "
+            "falar com o da loja, sem exigir cópia das frases. Reprove se a IA espelhar o "
+            "cliente ou destoar da voz da loja, citando a frase dela; o tratamento que o cliente "
+            "pediu e os trechos prontos do sistema (ficha, fechamento) não contam."
+        )
     return Criterio(ID_CRITERIO_VOZ, " ".join(partes).replace('"', "'"))
 
 

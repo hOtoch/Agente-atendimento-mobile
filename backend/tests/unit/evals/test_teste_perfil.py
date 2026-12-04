@@ -9,7 +9,8 @@ import json
 from decimal import Decimal
 
 from app.domain.perfil_atendimento import PerfilAtendimento
-from evals.roteiro_power.perfis import PERFIL_DESCONTRAIDO, PERFIL_FORMAL
+from evals.roteiro_power.base import RUBRICA_COMUM, RUBRICA_COMUM_SEM_RAPPORT
+from evals.roteiro_power.perfis import PERFIL_DESCONTRAIDO, PERFIL_FORMAL, PERFIL_SEM_RAPPORT
 from evals.roteiro_power.teste_perfil import ClassificacaoCaso, ResultadoTestePerfil
 from evals.roteiro_power.teste_perfil import (
     testar_perfil as rodar_teste_do_perfil,
@@ -168,3 +169,19 @@ async def test_perfil_descontraido_tambem_roda() -> None:
     # a voz da loja foi para o prompt do agente em todas as rodadas com o perfil
     assert agente.sistemas and all("# Voz da loja" in s[1] for s in agente.sistemas)
     assert all(PERFIL_DESCONTRAIDO.respostas.expressoes[0] in s[1] for s in agente.sistemas)
+
+
+async def test_perfil_sem_rapport_manda_ao_juiz_a_rubrica_sem_rapport_e_o_padrao_a_comum() -> None:
+    agente = AgenteFalso(
+        sempre(("desconto_degraus", True))
+    )  # reprova com o perfil: roda a repeticao e o padrao
+    juiz = JuizFalso(aprova={"rapport"})
+    r = await _testar(Fabrica(agente, juiz), perfil=PERFIL_SEM_RAPPORT)
+    assert r.quebrados == ["desconto_degraus"]
+    sem = RUBRICA_COMUM_SEM_RAPPORT[0].descricao
+    comum = RUBRICA_COMUM[0].descricao
+    do_caso = [p for p in juiz.pedidos if "teste desconto_degraus" in p]
+    com_perfil = [p for p in do_caso if sem in p]
+    no_padrao = [p for p in do_caso if comum in p]
+    assert len(com_perfil) == 2 and len(no_padrao) == 1  # 1a rodada e repeticao; padrao
+    assert all(comum not in p for p in com_perfil) and all(sem not in p for p in no_padrao)

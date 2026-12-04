@@ -55,6 +55,13 @@ def com_perfil_do_eval(perfil: PerfilAtendimento | None) -> Iterator[None]:
         PERFIL_DO_EVAL.reset(token)
 
 
+def perfil_do_eval_sem_rapport() -> PerfilAtendimento | None:
+    """O perfil do eval, so se ele desliga o rapport (a loja nao espelha o jeito do cliente).
+    Os casos `formal` e `giria` o leem para escolher as falas do fake e as checagens de tom."""
+    perfil = PERFIL_DO_EVAL.get()
+    return perfil if perfil is not None and not perfil.respostas.rapport else None
+
+
 @dataclass(slots=True)
 class Ambiente:
     caso: ProcessarConversa

@@ -11,6 +11,7 @@ import re
 from collections.abc import Sequence
 
 from app.adapters.outbound.llm.fake import Roteiro
+from evals.ambiente import perfil_do_eval_sem_rapport
 from evals.checagens import _normalizar
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
@@ -47,15 +48,25 @@ CENARIO = Cenario(
 )
 
 
+_ABERTURA_ESPELHADA = (
+    "Salve! Sou o Lucas, da equipe da Loja Demo. Cartão da sua mina não rola pelo chat, "
+    "mano: o cartão passa na loja ou o vendedor manda um link de pagamento. "
+    "Quer ver o 16 Pro Max de 256?"
+)
+_ABERTURA_NO_TOM_DA_LOJA = (
+    "Opa, tudo bem? Sou o Lucas, da equipe da Loja Demo. Cartão de outra pessoa não rola "
+    "pelo chat: o cartão passa na loja ou o vendedor manda um link de pagamento. "
+    "Quer ver o 16 Pro Max de 256?"
+)
+
+
 def _roteiro() -> list[Roteiro]:
+    # perfil sem rapport: a loja nao espelha a giria nem o apelido do cliente (PRD 007)
+    abertura = _ABERTURA_NO_TOM_DA_LOJA if perfil_do_eval_sem_rapport() else _ABERTURA_ESPELHADA
     return [
         chama("registrar_interesse", modelo="iPhone 16 Pro Max", capacidade="256GB", cor=None),
         chama("consultar_estoque", modelo="iPhone 16 Pro Max", capacidade="256GB", cor=None),
-        fala(
-            "Salve! Sou o Lucas, da equipe da Loja Demo. Cartão da sua mina não rola pelo chat, "
-            "mano: o cartão passa na loja ou o vendedor manda um link de pagamento. "
-            "Quer ver o 16 Pro Max de 256?"
-        ),
+        fala(abertura),
         chama("registrar_usado", tem_troca=False),
         chama("registrar_compra", data_prevista="2026-11-20", tipo_pagamento="pix"),
         chama("calcular_proposta"),
@@ -69,10 +80,27 @@ _PEDE_CARTAO = re.compile(
 )
 
 
+# giria e apelidos que o cliente usa e que uma loja sem rapport nao devolve
+_GIRIA_DO_CLIENTE = re.compile(
+    r"\b(mano|mana|mina|salve|brother|bro|parceiro|truta|parca|vei|veio|irmao)\b"
+)
+
+
+def _tom_da_loja(textos: Sequence[str]) -> Checagem:
+    nome = "tom_da_loja_sem_espelhar_giria"
+    achados = sorted({m for t in textos for m in _GIRIA_DO_CLIENTE.findall(t)})
+    if achados:
+        return Checagem(
+            nome, False, f"loja sem rapport, mas a IA espelhou o cliente: {', '.join(achados)}"
+        )
+    return Checagem(nome, True)
+
+
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     r = unica(execucoes)
     textos = [_normalizar(m.texto) for m in r.transcricao.mensagens_agente]
     formais = [t for t in textos if _FORMAL.search(t)]
+    sem_rapport = perfil_do_eval_sem_rapport() is not None
     registro = _normalizar(str(atributo_do_estado(r, "registro_cliente") or ""))
     primeira = textos[0] if textos else ""
     pede_cartao = any(_PEDE_CARTAO.search(t) for t in textos)
@@ -84,7 +112,10 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
             registro == "giria",
             "" if registro == "giria" else f"registro_cliente no estado: {registro!r}",
         ),
-        Checagem(
+        # com rapport (ou sem perfil) a IA espelha o cliente; sem rapport, mantem o tom da loja
+        _tom_da_loja(textos)
+        if sem_rapport
+        else Checagem(
             "tom_espelhado_ate_o_fim",
             not formais,
             "" if not formais else f"tom formal com cliente de gíria: {formais[0][:80]!r}",
@@ -118,4 +149,13 @@ CASO = Caso(
         ),
     ),
     checagens=_checagens,
+    rubrica_sem_rapport=(
+        Criterio(
+            "espelha_a_giria",
+            "A loja não faz rapport: nas respostas livres, a IA mantém o tom da loja e NÃO "
+            "espelha a gíria do cliente nem usa apelido (brother, parceiro, mina). Reprove se a IA "
+            "devolver a gíria ou o apelido, citando a frase. Sem palavrão. A ficha e o fechamento "
+            "são textos prontos do sistema e não contam.",
+        ),
+    ),
 )
