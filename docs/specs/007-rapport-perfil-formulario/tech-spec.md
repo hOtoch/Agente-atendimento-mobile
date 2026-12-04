@@ -219,6 +219,19 @@ Notas da quebra:
 - **Na onda 2, T3 e T4 não se tocam.** O T3 não lê `voz`, e o T4 deixa `PerfilAtendimento.voz` e `VozExtraida` no domínio (o adaptador SQL preenche `VozExtraida()` vazio) até a limpeza da T7.
 - **O T4 é a maior tarefa** (~450 linhas de produção). Ela fica inteira porque a API, a migration e o job dependem do mesmo caso de uso e precisam fechar juntas para o `openapi.json` sair na onda 2. Do diff, um terço é remoção (export, extrator, leitura).
 
+## Decisões tomadas na implementação
+
+### Onda 1 (#194, #195)
+- `decidir_teste(r, tentativas_feitas)`: quem chama passa `v.tentativas_teste + 1` (a tentativa que acabou de rodar). A 1ª falha nossa dá `REPETIR` e a 2ª dá `EQUIPE`. `aplicar_decisao` só soma `tentativas_teste` em `REPETIR`. `EQUIPE` vai para `EM_REVISAO` com `conta_no_limite = False`. `RECUSAR` sem resultado levanta `ValueError`. Com resultado `None`, `teste` mantém o que havia.
+- Caminhos dos erros: nos campos novos, o erro de item vai em `campo.i` (`frases.2`) e o de quantidade em `campo`. Em `expressoes` e `diferenciais_extras`, o palavrão fica sem índice, como os erros que já existiam.
+- Dígito: recusado nos campos novos; `diferenciais_extras` continua aceitando, como antes.
+- Texto repetido não é erro: a quantidade máxima conta os itens distintos (normalizados).
+- `aprovar` de uma `RECUSADO` limpa `motivo_recusa`; `recusar` de uma `APROVADO` mantém `aprovado_em`. `anterior_a_restaurar` escolhe a `SUBSTITUIDO` com maior `(aprovado_em, numero)`.
+- `motivo_para_o_dono` junta as frases dos casos quebrados sem repetir, e o id nunca aparece no texto. A lista de palavrões (~80 termos, por palavra inteira) deixa "rola" e "pau" de fora de propósito.
+- `linha_de_estilo` com fonte `LOJA`: "Estilo desta resposta (o da loja): <FRASE_TOM>. <frase da PoliticaEmoji>", mais o tratamento ou o vocativo. Com fonte `LOJA` exige `loja` (senão `ValueError`). Com fonte `CLIENTE`, delega para `linha_de_registro` com `usa_emoji = (emoji is UM)`.
+- A #194 acrescentou `em_teste` ao `openapi.json`, ao `schema.d.ts` e o selo "Em teste" em `versao-do-perfil.tsx`, o mínimo para o `test_openapi.py` e o `typecheck`. A T4 regenera e a T6 refaz a tela.
+- Nomes que o pytest coleta: importar `TestadorPerfil` e `testes_no_dia` com alias nos arquivos de teste.
+
 ## Riscos e decisões
 - **O worker passa a importar `evals`** (`app/infra/teste_perfil.py` → `evals.roteiro_power.teste_perfil`). O import-linter não proíbe (`evals` fica fora de `app`), e o release da VPS já leva `backend/evals/` (o comando da equipe usa). Decisão: aceitar e registrar em `docs/apps/nucleo-backend.md`. Mover o roteiro para dentro de `app` seria uma refatoração grande sem ganho agora.
 - **Custo real em produção sem humano no meio.** Decisão do dono (§1.6 do `CLAUDE.md` ganha a exceção na publicação): até US$ 0,50 por teste (`TETO_TESTE_US`, conferido antes pela estimativa e durante pelo gasto medido), 3 testes por loja por dia, e falha nossa não conta. Pior caso por loja: 3 envios + 3 repetições = US$ 3,00/dia. Os testes usam LLM falsa (`FakeLLM`, testador falso); o teste real só roda em produção.
