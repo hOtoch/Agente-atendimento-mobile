@@ -20,3 +20,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [006-tom-so-no-atendimento](006-tom-so-no-atendimento/prd.md) | Tom da IA perguntado num lugar só | issue #192 | implementada |
 | [007-rapport-perfil-formulario](007-rapport-perfil-formulario/prd.md) | Opção de rapport, perfil só por formulário e aprovação automática | milestone M19 | implementada |
 | [008-uma-pergunta-preco-elogio](008-uma-pergunta-preco-elogio/prd.md) | Uma pergunta por mensagem, preço na hora e elogio no lugar certo | milestone M20 | implementada |
+| [009-nao-perder-lead](009-nao-perder-lead/prd.md) | Não perder lead: plano B no transbordo, menos transbordo e nenhum termo técnico | milestone M21 | planejada |
