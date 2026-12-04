@@ -75,6 +75,17 @@ async def test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca() -> None:
     assert saida.eventos == (("preco_acrescentado", {"sku": "IP15PM-256-SEMI-AZUL"}),)
 
 
+async def test_cumprimento_com_pergunta_fica_na_abertura() -> None:
+    """Revisao 1 do PR #208: "Oi, tudo certo?" era descartado como pergunta da IA."""
+    abertura = "Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares."
+    saida = await _rodar(
+        f"{abertura} O iPhone 15 Pro Max está entre as últimas unidades. "
+        "Você vai dar um usado na troca?",
+        [_preco()],
+    )
+    assert saida.texto == f"{abertura} {TEXTO_PRONTO}"
+
+
 async def test_resposta_sem_abertura_fica_so_com_o_texto_pronto() -> None:
     saida = await _rodar("O iPhone 15 Pro Max é top. Você vai dar um usado na troca?", [_preco()])
     assert saida.texto == TEXTO_PRONTO

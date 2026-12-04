@@ -56,7 +56,6 @@ def test_apresentacao_pelo_nome_da_loja_ou_do_atendente() -> None:
     "texto",
     [
         "O iPhone 15 Pro Max sai por R$ 6.499,00. Para quando você pensa em comprar?",
-        "Oi, tudo bem? Qual modelo você procura?",  # cumprimento com pergunta nao e abertura
         "Boa tarde, gostaria de saber se o senhor prefere seminovo ou novo para hoje a tarde.",
         "A Loja Demo Celulares tem o iPhone 15 por R$ 4.000,00 à vista no Pix hoje mesmo.",
         "",
@@ -64,6 +63,36 @@ def test_apresentacao_pelo_nome_da_loja_ou_do_atendente() -> None:
 )
 def test_sem_abertura(texto: str) -> None:
     assert separar_abertura(texto, NOMES) == ("", texto)
+
+
+@pytest.mark.parametrize(
+    ("texto", "abertura", "resto"),
+    [
+        # abertura informal ensinada pelo prompt (`sistema_base.md`): "Oi, <nome>, tudo certo?
+        # Sou <atendente>, especialista da <loja>." (revisao 1 do PR #208)
+        (
+            f"Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares. {CORPO}",
+            "Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares.",
+            CORPO,
+        ),
+        (
+            f"Boa tarde! Tudo bem? Sou Lucas, especialista da Loja Demo Celulares. {CORPO}",
+            "Boa tarde! Tudo bem? Sou Lucas, especialista da Loja Demo Celulares.",
+            CORPO,
+        ),
+        ("Oi, tudo bem? Qual modelo você procura?", "Oi, tudo bem?", "Qual modelo você procura?"),
+        ("Olá, tudo bem com você? Qual modelo?", "Olá, tudo bem com você?", "Qual modelo?"),
+    ],
+)
+def test_pergunta_de_cumprimento_faz_parte_da_abertura(
+    texto: str, abertura: str, resto: str
+) -> None:
+    assert separar_abertura(texto, NOMES) == (abertura, resto)
+
+
+def test_pergunta_que_nao_e_cumprimento_encerra_a_abertura() -> None:
+    texto = "Oi! Qual modelo você procura? Sou Lucas."
+    assert separar_abertura(texto, NOMES) == ("Oi!", "Qual modelo você procura? Sou Lucas.")
 
 
 def test_so_as_frases_do_comeco_contam() -> None:

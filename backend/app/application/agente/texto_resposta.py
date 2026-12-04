@@ -10,6 +10,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from app.domain.abertura import e_pergunta_de_cumprimento
+
 
 def _metade_repetida(texto: str) -> str | None:
     """`X X` (separado por espaco/quebra) -> `X`; None se o texto nao e uma repeticao."""
@@ -65,22 +67,6 @@ def _frases_da_linha(linha: str) -> list[str]:
     return frases
 
 
-_CUMPRIMENTO_CURTO = re.compile(
-    r"(?:^|\W)(?:tudo\s+bem|tudo\s+bom|tudo\s+certo|como\s+vai|beleza)"
-    r"(?:\s+(?:com\s+)?(?:voc[eê]|vc|o\s+senhor|a\s+senhora))?\s*\?+\W*$",
-    re.IGNORECASE,
-)
-_MAX_PALAVRAS_CUMPRIMENTO = 6
-
-
-def _e_cumprimento(frase: str) -> bool:
-    """ "Tudo bem?", "Oi, tudo bom?": cumprimento curto, nao e pergunta de qualificacao."""
-    return (
-        len(frase.split()) <= _MAX_PALAVRAS_CUMPRIMENTO
-        and _CUMPRIMENTO_CURTO.search(frase) is not None
-    )
-
-
 def _sem_perguntas(linha: str) -> str | None:
     """A linha sem as frases com pergunta; None se nada saiu (a linha fica como esta)."""
     frases = _frases_da_linha(linha)
@@ -103,7 +89,7 @@ def uma_pergunta(texto: str) -> str:
     achada: tuple[int, int] | None = None
     for i, linha in enumerate(linhas):
         for k, frase in enumerate(_frases_da_linha(linha)):
-            if _PERGUNTA_DE_VERDADE.search(frase) and not _e_cumprimento(frase):
+            if _PERGUNTA_DE_VERDADE.search(frase) and not e_pergunta_de_cumprimento(frase):
                 achada = (i, k)
                 break
         if achada is not None:
