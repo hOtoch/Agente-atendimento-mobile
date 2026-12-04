@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0013), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0014), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -181,6 +181,7 @@ erDiagram
         uuid loja_id PK
         bool ligado
         jsonb horas_por_etapa
+        int retorno_ia_minutos
     }
     conexao_erp {
         uuid loja_id PK
@@ -356,7 +357,11 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `desconto_liberado` | string decimal (ex.: `"150.00"`); estado da escada de desconto. |
 | `estoque_consultado`, `proposta_apresentada`, `handoff_solicitado` | booleanos de marcos (alimentam o kanban via `fatos_do_lead`). |
 | `motivo_handoff` | texto ou null. |
-| `devolvida_a_ia` | bool (padrão `false`; `de_dict` tolera a chave ausente). `true` depois que o vendedor devolve a conversa à IA; `chamar_vendedor` não transfere de novo enquanto for `true`, salvo novo pedido de pessoa pelo cliente ou acordo fechado. Volta a `false` quando a transferência acontece. |
+| `devolvida_a_ia` | bool (padrão `false`; `de_dict` tolera a chave ausente). `true` depois que a conversa volta à IA (devolução manual ou automática); `false` quando a transferência acontece. Desde o M21 nenhuma regra lê o campo (a antiga trava `nao_transferido` saiu). |
+| `ia_retornou`, `frase_retorno` | bool (padrão `false`) e texto ou null. M21: `ia_retornou` é `true` só na devolução **automática** (vendedor sem responder no prazo); a devolução manual grava `false`. `frase_retorno` é o que a IA diz ao voltar; o gancho de saída `retorno` a consome na 1ª resposta. |
+| `reavisar_vendedor` | bool (padrão `false`). O cliente pediu uma pessoa depois do retorno: o vendedor é reavisado sem transferir; volta a `false` quando o aviso sai. |
+| `acordo_avisado` | bool (padrão `false`). O vendedor já foi avisado do acordo fechado (uma vez só). |
+| `brindes_pedidos` | lista de textos (até 5, 140 caracteres cada) com os brindes que o cliente pediu; vai ao resumo do vendedor. |
 | `ultima_proposta` | objeto livre (resumo JSON da última proposta; alimenta o resumo do handoff). |
 | `acordo` | snapshot do acordo fechado por `fechar_acordo`, ou null (cai se algo muda). |
 | `troca_perguntada` | a IA já perguntou pelo aparelho de troca. |
@@ -396,10 +401,11 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `ferramenta` | `CatalogoFerramentas.executar` e fallback do orquestrador | `{"nome", "entrada", "resultado_resumido", "erro" (bool)}`. |
 | `ferramenta_erro` | `ProcessarConversa._executar` | `{"nome", "entrada", "traceback"}` (cauda do traceback). |
 | `etapa_mudou` | IA (`_recalcular_etapa`) e painel (`mover_etapa`) | `{"de", "para", "ator" (ia\|vendedor\|sistema), "motivo"}`. |
-| `dono_mudou` | `CasosHandoff` (assumir/devolver/chamar_vendedor) | `{"dono": "ia"\|"vendedor"\|"vendedor:<uuid>", "vendedor_id"?, "motivo"?}`. O campo `motivo` só existe quando a IA chamou o vendedor; as métricas de handoff usam `payload->>'motivo'`. |
+| `dono_mudou` | `CasosHandoff` (assumir/devolver/chamar_vendedor) | `{"dono": "ia"\|"vendedor"\|"vendedor:<uuid>", "vendedor_id"?, "motivo"?, "origem"?}`. `origem` vale `distribuicao`, `celular_da_loja` ou, desde o M21, `retorno_automatico` (a IA voltou sozinha). O cron do retorno usa estes eventos para achar a última ida ao vendedor (consulta sem índice próprio: ver pegadinhas). O campo `motivo` só existe quando a IA chamou o vendedor; as métricas de handoff usam `payload->>'motivo'`. |
 | `handoff` | `ProcessarConversa._falha_llm` | `{"motivo": "falha_llm", "erro": <nome da exceção>}`. |
-| `handoff_resumo` | `CasosHandoff.chamar_vendedor` | `ResumoHandoff.para_dict()` (`app/application/handoff.py:~165`): `motivo`, `aparelho_desejado`, `troca`, `valor_troca`, `proposta`, `valor_proposta`, `forma_pagamento`, `data_prevista`, `pendencias`, `observacoes`, `gerado_em`, `cor`, `sku`, `troca_condicao`, `troca_status`, `valor_aparelho`, `desconto`, `parcelas`, `valor_parcela`, `ultimas_mensagens_cliente`, `acordo` (objeto ou null). Valores monetários como string. |
+| `handoff_resumo` | `CasosHandoff.chamar_vendedor` | `ResumoHandoff.para_dict()` (`app/application/handoff.py:~165`): `motivo`, `aparelho_desejado`, `troca`, `valor_troca`, `proposta`, `valor_proposta`, `forma_pagamento`, `data_prevista`, `pendencias`, `observacoes`, `gerado_em`, `cor`, `sku`, `troca_condicao`, `troca_status`, `valor_aparelho`, `desconto`, `parcelas`, `valor_parcela`, `ultimas_mensagens_cliente`, `acordo` (objeto ou null), `conversa_com_ia` (bool: o aviso não transferiu a conversa) e `brindes_pedidos` (lista). Também gravado por `avisar_sem_transferir` (acordo fechado, retorno da IA e reaviso). Valores monetários como string. |
 | `erp_handoff` | `ExportarHandoffParaErp._gravar` | `{"ok", "cliente_id", "orcamento_id", "orcamento_editado", "avisos" (lista), "erro"}`. |
+| `ia_retornou` | `RetornarIA` (`application/retorno_ia.py`, via `RegistroEventosSql`) | `{"minutos_espera", "dentro_do_horario"}`: a IA voltou a atender porque o vendedor não respondeu no prazo (M21). |
 | `followup` | `RegistroTentativasSql.registrar` | `{"tentativa": n, "etapa": "<etapa>"}`. Cada linha é uma tentativa enviada. |
 | `erro_llm` | `ProcessarConversa._falha_llm` | `{"tipo": <nome da exceção>, "status"?, "modelo"?}`. |
 | `limite_iteracoes` | orquestrador | `{"max_iteracoes"}`. |
@@ -558,9 +564,10 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 | `hora_inicio` | time | não | `'09:00'` | Início da janela de envio. |
 | `hora_fim` | time | não | `'18:00'` | Fim da janela. |
 | `max_dias_parado` | integer | não | `7` | `>= 1`; passou disso, o lead deixa de ser candidato. |
+| `retorno_ia_minutos` | integer | **sim** | `5` | Minutos de espera do cliente, sem fala do vendedor, até a IA voltar a atender (migration 0014). De 2 a 60; **`NULL` = a IA nunca volta sozinha**. Vale mesmo com `ligado = false`. Linha existente ficou com 5. |
 
-- **Constraints:** `ck_config_followup_max_tentativas_ok`, `..._intervalo_ok`, `..._horario_ok` (`hora_inicio < hora_fim`), `..._max_dias_ok`.
-- **Escreve:** `RepositorioConfigFollowupSql.salvar` (upsert nativo `ON CONFLICT DO UPDATE`). **Lê:** `obter`, `lojas_com_followup_ligado` (usado pelo cron do worker a cada 5 min). Veja [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+- **Constraints:** `ck_config_followup_max_tentativas_ok`, `..._intervalo_ok`, `..._horario_ok` (`hora_inicio < hora_fim`), `..._max_dias_ok`, `ck_config_followup_retorno_ia_ok` (`retorno_ia_minutos IS NULL OR BETWEEN 2 AND 60`, 0014).
+- **Escreve:** `RepositorioConfigFollowupSql.salvar` (upsert nativo `ON CONFLICT DO UPDATE`). **Lê:** `obter`, `lojas_com_followup_ligado` (usado pelo cron do worker a cada 5 min) e, para o retorno da IA, `LeituraRetornoSql` (SQL cru, `LEFT JOIN config_followup`; loja sem linha usa 5, a cada minuto). Veja [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
 
 ### 3.16 `conexao_erp`
 
@@ -687,6 +694,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
 | 0012 | `0012_perfil_atendimento.py` | Perfil de atendimento: adiciona `lojas.perfil_atendimento_ativo` (padrão `true`: lojas existentes ficam ligadas e sem versão, ou seja, no padrão da Power, o prompt não muda) e cria `perfis_atendimento` com o CHECK de situação, a UNIQUE `(loja_id, numero)` e os índices `(loja_id, numero DESC)` e `situacao`. O `downgrade` apaga a tabela e a coluna. |
 | 0013 | `0013_perfil_formulario.py` | Perfil só por formulário e teste automático (M19): adiciona `tentativas_teste` (padrão 0), `conta_no_limite` (padrão `true`) e `aprovado_em` (preenchida com `decidido_em` nas linhas `aprovado`); **converte** os dados antigos para `respostas` (cumprimento e despedida viram uma lista de 1 item, até 5 frases de exemplo, expressões somadas às do formulário sem repetir até 5, `rapport = true`); `em_leitura` e `falha_leitura` viram `substituido`; troca o CHECK de `situacao` para `em_teste, em_revisao, aprovado, recusado, substituido`; **remove** `voz`, `conversas` e `divergencias`. O `downgrade` recria as três colunas (`voz` e `conversas` nulas, `divergencias` `'[]'`), mapeia `em_teste` para `em_revisao`, restaura o CHECK antigo e remove as colunas novas; os textos novos ficam em `respostas`, onde o código antigo os ignora. Só havia dados de teste e demo. |
+| 0014 | `0014_retorno_ia.py` | Retorno da IA (M21): adiciona `config_followup.retorno_ia_minutos` (inteiro nulo, padrão 5 no servidor, então as lojas com linha ficam com 5) e o CHECK `ck_config_followup_retorno_ia_ok` (nulo ou de 2 a 60). `downgrade` remove o CHECK e a coluna. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -732,7 +740,7 @@ Notas:
 - O `prefixo` das chaves de fila (`PREFIXO_FILA` em `app/infra/composicao.py:87`) é `""` em produção; **só os testes usam prefixos** (`teste:<hex>:`, fixture `prefixo_redis`) para não colidirem entre si nem com o Redis de desenvolvimento. `TravaRedis` e `RegistroEnviadasRedis` instanciados na composição usam seus prefixos padrão (a trava, vazio).
 - Segurança das sessões: **só o hash SHA-256 do token** é guardado no Redis; o token em claro só existe no cookie do navegador.
 - Existe também `BarramentoEmMemoria` (`barramento/memoria.py`), usado apenas em testes e em execução de processo único; não cruza processos.
-- O worker (arq) tem dois crons de 5 em 5 minutos (`followup_automatico` e `sincronizar_estoque_erp`), ambos `unique=True`; o estado do cron também vive no Redis do arq.
+- O worker (arq) tem dois crons de 5 em 5 minutos (`followup_automatico` e `sincronizar_estoque_erp`), ambos `unique=True`, e o `retorno_ia` **a cada minuto** (também `unique=True`); o estado do cron também vive no Redis do arq.
 
 ---
 
@@ -805,3 +813,6 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
 - **`perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres** (como `lojas.situacao_agente`): situação nova exige migration que altere a constraint (a 0013 já trocou `em_leitura`/`falha_leitura` por `em_teste`). Desde o M19 o banco **não guarda mais texto de cliente** nessa tabela (as conversas anonimizadas saíram com a leitura). A migration 0013 apaga a `voz` lida: o downgrade não a recupera. `respostas` é JSON sem esquema: registro antigo sem os campos novos é lido com listas vazias e `rapport = true`.
 - **A chave `simulador:<loja>:<sessao>` é a única "permissão" do simulador**: se o Redis for limpo (`FLUSHDB`), o Simulador do painel deixa de ser respondido numa loja não liberada até a pessoa abrir uma nova sessão (o painel guarda a sessão no navegador e não a reabre sozinho; use "Nova conversa").
+- **O retorno da IA roda uma consulta sobre `eventos` e `mensagens` a cada minuto** (`LeituraRetornoSql`, M21): para cada lead com `dono = 'vendedor'` lê o `payload->>'dono'` dos `dono_mudou` e as mensagens da conversa. Filtra por `leads.dono` primeiro, então o custo cresce com o número de leads **com o vendedor**, não com o histórico da loja; mesmo assim os `eventos` do lead não têm índice (só o parcial de `followup`) e a tech-spec 009 previu criar um índice só se o `EXPLAIN` mostrasse varredura cara (não criado na 0014).
+- **`mensagens` não guarda se a mensagem do vendedor foi enviada.** Não existe coluna `enviada`: toda linha com `autor = 'vendedor'` e `direcao = 'saida'` conta como "o vendedor falou" para o retorno da IA, mesmo que o canal tenha falhado na entrega. A tech-spec 009 supunha a coluna.
+- **`retorno_ia_minutos` aceita `NULL` com sentido** ("a IA nunca volta"), ao contrário das outras colunas de `config_followup` (todas `NOT NULL`). O padrão de servidor 5 só vale para linha nova que omite a coluna; um `INSERT` que escreve `NULL` desliga o retorno.

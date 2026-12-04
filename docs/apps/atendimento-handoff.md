@@ -1,25 +1,27 @@
 # Atendimento: handoff, distribuição, follow-up e agendamento
 
-> Código: `backend/app/application/{handoff,distribuir_lead,distribuicao_memoria,notificar_vendedor,followup,followup_memoria,agendamento,relogio}.py`, `backend/app/adapters/inbound/http/{followup,schemas_followup}.py`
+> Código: `backend/app/application/{handoff,distribuir_lead,distribuicao_memoria,notificar_vendedor,retorno_ia,followup,followup_memoria,agendamento,relogio}.py`, `backend/app/adapters/inbound/http/{followup,schemas_followup}.py`, `backend/app/adapters/outbound/db/retorno_ia.py`, `backend/app/infra/ganchos/retorno_ia.py`
 
 ## Visão geral (para quem não é técnico)
 
 Este módulo cuida do "vai e vem" entre a IA e as pessoas da loja, e do ritmo das conversas:
 
-1. **Handoff (passagem de bastão).** A IA conduz o cliente até um ponto em que precisa de um humano (cliente fechou o pedido, pediu mais desconto do que a IA pode dar, ou a IA teve uma falha técnica). Ela então "chama o vendedor": a conversa passa a ficar com a pessoa, a IA fica em silêncio, e o vendedor recebe um **resumo pronto** (o que o cliente quer, troca, proposta, o que falta, últimas falas). Quando o vendedor terminar, ele pode **devolver** a conversa à IA, que continua de onde parou sem repetir perguntas.
-2. **Distribuição de leads.** Quando há vários vendedores, cada novo lead vai para um deles respeitando a **porcentagem** que o dono da loja definiu (por exemplo 60% / 40%). Quem decide é o código, com uma fórmula justa e determinística.
-3. **Aviso ao vendedor no WhatsApp.** Assim que o lead é atribuído, o vendedor recebe uma mensagem no WhatsApp pessoal com o resumo e um link que abre a conversa no painel.
-4. **Follow-up automático.** Se o cliente some no meio da conversa, a IA manda **uma** mensagem curta para retomar (poucas vezes, só em horário comercial, só enquanto o lead é da IA). Quem decide *quem* e *quando* é o código; o LLM só redige o texto.
-5. **Espera entre mensagens (debounce).** Cliente costuma mandar várias mensagens seguidas ("oi", "queria um iphone", "o 15"). O sistema espera alguns segundos de silêncio e só então responde, uma vez, a tudo.
-6. **Relógio injetado.** O tempo nunca é lido direto da máquina nas regras de negócio: passa-se um relógio que, nos testes, é falso e avança sozinho. Assim, testar "o cliente sumiu por 26 horas" leva milissegundos.
+1. **Handoff (passagem de bastão).** A IA conduz o cliente até um ponto em que precisa de um humano, e **só por um motivo da lista fechada** (cliente pediu uma pessoa, reclamação de compra já feita, usado que só se avalia na loja, desconto acima do teto, ou falha técnica da IA). Ela então "chama o vendedor": a conversa passa a ficar com a pessoa, a IA fica em silêncio, e o vendedor recebe um **resumo pronto** (o que o cliente quer, troca, proposta, o que falta, últimas falas). Quando o vendedor terminar, ele pode **devolver** a conversa à IA, que continua de onde parou sem repetir perguntas. Brinde, acessório, palavrão e assunto fora do escopo **não** transferem (a IA responde); o **acordo fechado** só **avisa** o vendedor, e a conversa segue com a IA.
+2. **Plano B do transbordo (M21).** Se o cliente fica esperando e o vendedor não responde dentro do prazo da loja (padrão 5 minutos), a IA **volta sozinha**: diz que o vendedor está ocupado (ou quando a loja abre), responde o que ficou sem resposta e avisa o vendedor de novo. Assim o lead não esfria no silêncio.
+3. **Distribuição de leads.** Quando há vários vendedores, cada novo lead vai para um deles respeitando a **porcentagem** que o dono da loja definiu (por exemplo 60% / 40%). Quem decide é o código, com uma fórmula justa e determinística.
+4. **Aviso ao vendedor no WhatsApp.** Assim que o lead é atribuído, o vendedor recebe uma mensagem no WhatsApp pessoal com o resumo e um link que abre a conversa no painel.
+5. **Follow-up automático.** Se o cliente some no meio da conversa, a IA manda **uma** mensagem curta para retomar (poucas vezes, só em horário comercial, só enquanto o lead é da IA). Quem decide *quem* e *quando* é o código; o LLM só redige o texto.
+6. **Espera entre mensagens (debounce).** Cliente costuma mandar várias mensagens seguidas ("oi", "queria um iphone", "o 15"). O sistema espera alguns segundos de silêncio e só então responde, uma vez, a tudo.
+7. **Relógio injetado.** O tempo nunca é lido direto da máquina nas regras de negócio: passa-se um relógio que, nos testes, é falso e avança sozinho. Assim, testar "o cliente sumiu por 26 horas" leva milissegundos.
 
-Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entregando uma ficha resumida; a distribuição é o sorteio justo de qual consultor atende; o follow-up é o lembrete gentil "ainda está por aí?"; o debounce é esperar o cliente terminar de falar antes de responder.
+Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entregando uma ficha resumida (se o consultor não aparece em alguns minutos, a recepcionista volta ao balcão e avisa o cliente); a distribuição é o sorteio justo de qual consultor atende; o follow-up é o lembrete gentil "ainda está por aí?"; o debounce é esperar o cliente terminar de falar antes de responder.
 
 ## Responsabilidades
 
 | Responsabilidade | Onde |
 |---|---|
-| Quem é o dono da conversa (`ia` ou `vendedor`): assumir, devolver, chamar o vendedor | `application/handoff.py` (`CasosHandoff`) |
+| Quem é o dono da conversa (`ia` ou `vendedor`): assumir, devolver (manual ou automático), chamar o vendedor, avisar o vendedor sem transferir | `application/handoff.py` (`CasosHandoff`) |
+| Retorno automático da IA quando o vendedor não responde no prazo | `application/retorno_ia.py` (`RetornarIA`); decisão e frase em `backend/app/domain/retorno_ia.py`; leitura SQL em `adapters/outbound/db/retorno_ia.py`; cron em `infra/worker.py` e `infra/ganchos/retorno_ia.py` |
 | Montar o resumo do handoff (parte estruturada determinística + observações opcionais do LLM) | `application/handoff.py` (`montar_resumo_estruturado`, `ResumoHandoff`) |
 | Encadear ações depois do handoff (avisar o vendedor, depois exportar ao ERP) sem que uma falha derrube as outras | `application/handoff.py` (`GanchosHandoff`) |
 | Escolher o vendedor por porcentagem (cálculo no domínio; orquestração aqui) | `application/distribuir_lead.py`; regra em `backend/app/domain/distribuicao.py` |
@@ -33,10 +35,13 @@ Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entr
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/handoff.py` | `CasosHandoff` (`assumir`, `devolver`, `chamar_vendedor`, `resumo_do_lead`), `ResumoHandoff`, `AcordoFechado`, `GanchosHandoff`, porta `AoSolicitarHandoff`, exceções `LeadNaoEncontrado`/`VendedorNaoEncontrado`/`ConflitoDono` |
-| `backend/app/application/distribuir_lead.py` | `DistribuirLead.executar`; portas `ListaVendedores` e `AtribuicoesLead` (`travar_loja`, `vendedor_atribuido`, `contar_por_vendedor`, `atribuir`) |
-| `backend/app/application/distribuicao_memoria.py` | `MemoriaAtribuicoes`: implementação em memória (testes) |
-| `backend/app/application/notificar_vendedor.py` | `NotificarVendedorNoHandoff` (gancho real), `montar_mensagem_vendedor`, `formatar_brl`, `numero_whatsapp` |
+| `backend/app/application/handoff.py` | `CasosHandoff` (`assumir`, `devolver(automatico=, frase_retorno=)`, `chamar_vendedor`, `avisar_sem_transferir`, `resumo_do_lead`), `ResumoHandoff` (com `conversa_com_ia` e `brindes_pedidos`), constantes `MOTIVO_IA_RETORNOU`/`MOTIVO_CLIENTE_PEDIU_DE_NOVO`/`ORIGEM_RETORNO_AUTOMATICO`, `AcordoFechado`, `GanchosHandoff`, porta `AoSolicitarHandoff`, exceções `LeadNaoEncontrado`/`VendedorNaoEncontrado`/`ConflitoDono` |
+| `backend/app/application/distribuir_lead.py` | `DistribuirLead.executar`; portas `ListaVendedores` e `AtribuicoesLead` (`travar_loja`, `vendedor_atribuido`, `contar_por_vendedor`, `atribuir`, `atribuir_sem_dono`); `executar` grava só `vendedor_id` (`atribuir_sem_dono`) |
+| `backend/app/application/distribuicao_memoria.py` | `MemoriaAtribuicoes`: implementação em memória (testes); também tem `atribuir_sem_dono` |
+| `backend/app/application/notificar_vendedor.py` | `NotificarVendedorNoHandoff` (gancho real; com `resumo.conversa_com_ia` só atribui o vendedor e avisa, sem mudar o dono), `montar_mensagem_vendedor`, `formatar_brl`, `numero_whatsapp` |
+| `backend/app/application/retorno_ia.py` | `RetornarIA` (corpo do retorno de UMA conversa, sob a trava), portas `LeituraRetorno` (`candidatas`, `situacao`), `DevolucaoAutomatica` e `LeitorPerfil`; evento `EVENTO_IA_RETORNOU` |
+| `backend/app/adapters/outbound/db/retorno_ia.py` | `LeituraRetornoSql`: uma consulta (CTE) com os candidatos ao retorno e a situação de uma conversa |
+| `backend/app/infra/ganchos/retorno_ia.py` | `criar_cron`: monta o executor do `retorno_ia_cron` (sessão nova por conversa, Redis, canais, trava e handoff reais) |
 | `backend/app/application/followup.py` | `EnviarFollowups`, `ConfigurarFollowup`, `RedatorFollowupLLM`, `CandidatoFollowup`, portas `RepositorioConfigFollowup`/`RepositorioFollowup`/`RegistroTentativas`/`RegistroSaida`/`RedatorFollowup` |
 | `backend/app/application/followup_memoria.py` | `ConfigFollowupEmMemoria`, `FollowupEmMemoria` (testes) |
 | `backend/app/application/agendamento.py` | Portas `AgendadorConversas`/`TravaConversa`; `ProcessarQuandoQuieto`; `AgendadorEmMemoria`, `TravaEmMemoria` |
@@ -53,12 +58,17 @@ Arquivos de apoio fora do escopo, mas essenciais para entender: `backend/app/dom
 | `leads.dono` | `leads` | `ia` ou `vendedor`. "Aguardando vendedor" = `dono=vendedor` **sem** `vendedor_id` |
 | `leads.vendedor_id` | `leads` | Vendedor atribuído; é o que a distribuição conta |
 | `vendedores` | tabela | `peso_percentual` (0 a 100), `ativo`, `telefone` (para o aviso). Pesos não precisam somar 100 |
-| `eventos` tipo `dono_mudou` | `eventos` | Auditoria de cada troca de dono (`origem`: `distribuicao`, `celular_da_loja`; ou vazio quando vem do painel) |
+| `eventos` tipo `dono_mudou` | `eventos` | Auditoria de cada troca de dono (`origem`: `distribuicao`, `celular_da_loja`, `retorno_automatico`; ou vazio quando vem do painel). O retorno automático lê estes eventos para achar a última ida ao vendedor |
+| `eventos` tipo `ia_retornou` | `eventos` | Uma linha quando a IA volta sozinha: `{minutos_espera, dentro_do_horario}` (`RetornarIA`) |
 | `eventos` tipo `handoff_resumo` | `eventos` | Payload = `ResumoHandoff.para_dict()`; o último é lido por `resumo_do_lead` |
 | `eventos` tipo `followup` | `eventos` | Uma linha por tentativa (`tentativa`, `etapa`), com `criado_em` explícito; é o histórico de tentativas |
-| `config_followup` | tabela (`ConfigFollowupRow`) | Uma linha por loja (`ligado`, `horas_por_etapa` JSON, `max_tentativas`, `intervalo_horas`, `hora_inicio`, `hora_fim`, `max_dias_parado`) |
-| `estado.handoff_solicitado`, `estado.motivo_handoff` | estado do atendimento (JSON versionado) | Marcados pela ferramenta `chamar_vendedor` ou pela falha do LLM; lidos por `ProcessarConversa._passar_ao_vendedor` |
-| `estado.devolvida_a_ia` | estado do atendimento (JSON versionado) | `CasosHandoff.devolver` grava `True` (sempre, mesmo sem handoff pendente); `chamar_vendedor` que transfere de verdade grava `False`. Impede a IA de transferir de novo sem novo pedido do cliente |
+| `config_followup` | tabela (`ConfigFollowupRow`) | Uma linha por loja (`ligado`, `horas_por_etapa` JSON, `max_tentativas`, `intervalo_horas`, `hora_inicio`, `hora_fim`, `max_dias_parado`, textos por etapa, antecedência do recontato e, desde a migration 0014, `retorno_ia_minutos`: 2 a 60, padrão 5, `NULL` = a IA nunca volta sozinha). Loja sem linha usa o padrão do domínio (5) também no retorno da IA |
+| `estado.handoff_solicitado`, `estado.motivo_handoff` | estado do atendimento (JSON versionado) | Marcados pela ferramenta `chamar_vendedor` (motivo fechado, em `.value`) ou pela falha do LLM; lidos por `ProcessarConversa._passar_ao_vendedor` |
+| `estado.devolvida_a_ia` | estado do atendimento (JSON versionado) | `CasosHandoff.devolver` grava `True`; `chamar_vendedor` que transfere de verdade grava `False`. **Hoje ninguém lê o campo** (a trava `nao_transferido` saiu no M21: ver Pegadinhas) |
+| `estado.ia_retornou`, `estado.frase_retorno` | estado do atendimento | `devolver(automatico=True)` grava `ia_retornou=True` e a frase de retorno; a devolução manual grava `ia_retornou=False` e `frase_retorno=None`. O gancho de saída `retorno` consome a frase (uma vez) |
+| `estado.reavisar_vendedor` | estado do atendimento | O cliente pediu uma pessoa depois do retorno: liga a flag; `_passar_ao_vendedor` avisa o vendedor sem transferir e a desliga |
+| `estado.acordo_avisado` | estado do atendimento | O vendedor já foi avisado do acordo fechado (uma vez só) |
+| `estado.brindes_pedidos` | estado do atendimento | Até 5 pedidos de brinde (140 caracteres cada), sem repetir; vão ao `ResumoHandoff.brindes_pedidos` |
 | Chaves Redis `ultima_mensagem:{id}`, `trava:{id}` | Redis | Debounce e trava (ver Fluxos) |
 
 Esquema completo em [../database.md](../database.md).
@@ -72,7 +82,7 @@ Esquema completo em [../database.md](../database.md).
 | `GET /lojas/{loja_id}/config/followup` | `obter_followup` | Lê a configuração; sem gravação anterior devolve o padrão (desligado; qualificado 2 h, interesse identificado 24 h) |
 | `PUT /lojas/{loja_id}/config/followup` | `atualizar_followup` | Valida (`ConfigurarFollowup.atualizar`) e grava; erros de validação voltam por campo (`ErrosDeValidacao`) |
 
-O router declara `dependencies=[Depends(loja_autorizada)]` (regra do `CLAUDE.md` §6). Campos de `FollowupSchema`: `ligado`, `horas_por_etapa` (etapa do kanban -> horas), `max_tentativas` (1 a 5), `intervalo_horas`, `hora_inicio`/`hora_fim` (`HH:MM`, fuso de Brasília), `max_dias_parado`.
+O router declara `dependencies=[Depends(loja_autorizada)]` (regra do `CLAUDE.md` §6). Campos de `FollowupSchema`: `ligado`, `horas_por_etapa` (etapa do kanban -> horas), `max_tentativas` (1 a 5), `intervalo_horas`, `hora_inicio`/`hora_fim` (`HH:MM`, fuso de Brasília), `max_dias_parado`, `textos_etapas`, `recontato_antecedencia_dias` e `retorno_ia_minutos` (inteiro de 2 a 60, ou `null` = "a IA nunca volta sozinha"; fora disso, 422 no campo `retorno_ia_minutos`; padrão 5).
 
 As rotas que **disparam** o handoff manual ficam no painel ([painel-api.md](painel-api.md)): `POST /lojas/{loja_id}/leads/{lead_id}/assumir` (corpo `vendedor_id`) e `POST .../leads/{lead_id}/devolver`, que chamam `CasosHandoff.assumir`/`devolver` via `CasosPainel`. A distribuição de porcentagens é configurada em `GET/PUT /lojas/{loja_id}/config/vendedores` ([config-loja.md](config-loja.md)).
 
@@ -80,14 +90,16 @@ As rotas que **disparam** o handoff manual ficam no painel ([painel-api.md](pain
 
 | Ferramenta | Definida em | Efeito |
 |---|---|---|
-| `chamar_vendedor(motivo)` | `application/agente/ferramentas.py:1186` | Marca `handoff_solicitado=True` e `motivo_handoff` no estado. Idempotente. O motivo `acordo_fechado` só é aceito depois de `fechar_acordo` (senão `ErroFerramenta`). Com `acordo` gravado o motivo é sempre `acordo_fechado`. Se a conversa foi **devolvida à IA** (`estado.devolvida_a_ia`) e o cliente não pediu uma pessoa de novo (`pede_atendente`), não transfere: devolve `status: nao_transferido` e a IA segue a venda (o acordo fechado é a exceção). Não passa a conversa ao vendedor na hora: isso acontece **depois** da resposta ao cliente (ver fluxo) |
+| `chamar_vendedor(motivo)` | `application/agente/ferramentas/fechamento.py` (`_chamar_vendedor`) | `motivo` é um **enum fechado** (`MotivoTransferencia`, `domain/transferencia.py`): `pedido_do_cliente`, `pos_venda`, `avaliacao_na_loja`, `acordo_fechado`. Texto fora da lista (ou brinde, garantia, entrega, acessório, outra marca, palavrão) é recusado (`RecusaDeNegocio`, `recusa: true`) com a ordem de não transferir. O **código confere a evidência** do motivo: `pedido_do_cliente` exige `pede_atendente` na fala do turno; `pos_venda`, `fala_de_pos_venda`; `avaliacao_na_loja`, `ficha.usado.avaliacao_na_loja`; `acordo_fechado`, um `acordo` no estado (senão `ErroFerramenta`). Efeito: `acordo_fechado` devolve "ok, vendedor avisado" **sem tocar o estado** (o aviso sai ao fim da rodada, ver fluxo); `pedido_do_cliente` com `estado.ia_retornou` só liga `reavisar_vendedor`; os demais marcam `handoff_solicitado=True` e `motivo_handoff`. Idempotente. Não passa a conversa ao vendedor na hora: isso acontece **depois** da resposta ao cliente (ver fluxo) |
 
 ### Portas (Protocol) e implementações
 
 | Porta | Definida em | Implementações |
 |---|---|---|
 | `AoSolicitarHandoff.handoff_solicitado(loja_id, lead_id, resumo)` | `handoff.py` | `NotificarVendedorNoHandoff`, `ExportarHandoffParaErp` ([estoque-erp.md](estoque-erp.md)), `GanchosHandoff` (composição), `AoSolicitarHandoffNulo` |
-| `AtribuicoesLead`, `ListaVendedores` | `distribuir_lead.py` | `AtribuicoesLeadSql`, `RepositorioVendedoresSql`; `MemoriaAtribuicoes` (testes) |
+| `AtribuicoesLead`, `ListaVendedores` | `distribuir_lead.py` | `AtribuicoesLeadSql`, `RepositorioVendedoresSql`; `MemoriaAtribuicoes` (testes). `atribuir` delega a `atribuir_sem_dono` (só `leads.vendedor_id`) |
+| `LeituraRetorno` (`candidatas`, `situacao`) | `retorno_ia.py` | `LeituraRetornoSql` (`adapters/outbound/db/retorno_ia.py`) |
+| `DevolucaoAutomatica` (`devolver`, `avisar_sem_transferir`), `LeitorPerfil` | `retorno_ia.py` | `CasosHandoff`; `CasosDeUsoConfig` (`obter_perfil`, para os horários) |
 | `RepositorioConfigFollowup`, `RepositorioFollowup`, `RegistroTentativas`, `RegistroSaida` | `followup.py` | `RepositorioConfigFollowupSql`, `RepositorioFollowupSql`, `RegistroTentativasSql`, `RepositorioProcessamentoSql`; `ConfigFollowupEmMemoria`/`FollowupEmMemoria` |
 | `RedatorFollowup` | `followup.py` | `RedatorFollowupLLM` |
 | `AgendadorConversas`, `TravaConversa` | `agendamento.py` | `AgendadorArq`, `TravaRedis` (`infra/fila.py`); `AgendadorEmMemoria`, `TravaEmMemoria` |
@@ -106,11 +118,13 @@ stateDiagram-v2
   AguardandoVendedor --> VendedorAtribuido: assumir (vendedor no painel)
   VendedorAtribuido --> IA: devolver (painel)
   AguardandoVendedor --> IA: devolver (painel)
+  AguardandoVendedor --> IA: retorno automatico (prazo vencido, cron)
+  VendedorAtribuido --> IA: retorno automatico (prazo vencido, cron)
   Vendedor_pausa --> IA: devolver (painel)
   Vendedor_pausa --> VendedorAtribuido: assumir (painel)
 ```
 
-Legenda do estado no banco: `IA` = `dono=ia`; `AguardandoVendedor` = `dono=vendedor`, `vendedor_id` vazio; `VendedorAtribuido` = `dono=vendedor`, `vendedor_id` preenchido; `Vendedor_pausa` = pausa provisória do celular (`dono=vendedor`, `vendedor_id` preservado se já houvesse; veja [canais.md](canais.md)). Enquanto `dono=vendedor`, o worker consome as mensagens do cliente e **não responde** (`ProcessarConversa.__call__`, `application/agente/processar_conversa.py:173`).
+Legenda do estado no banco: `IA` = `dono=ia`; `AguardandoVendedor` = `dono=vendedor`, `vendedor_id` vazio; `VendedorAtribuido` = `dono=vendedor`, `vendedor_id` preenchido; `Vendedor_pausa` = pausa provisória do celular (`dono=vendedor`, `vendedor_id` preservado se já houvesse; veja [canais.md](canais.md)). Duas variações do M21 **não** mudam o dono: o acordo fechado e o reaviso do cliente depois do retorno só **avisam** o vendedor (`avisar_sem_transferir`), e o lead fica `dono=ia` **com** `vendedor_id` preenchido (estado novo: o card mostra o vendedor, a IA segue respondendo). Enquanto `dono=vendedor`, o worker consome as mensagens do cliente e **não responde** (`ProcessarConversa.__call__`, `application/agente/processar_conversa.py:173`).
 
 Regras de `assumir` (`CasosHandoff.assumir`): exige vendedor existente na loja; se já é do mesmo vendedor, devolve sem publicar de novo; se é de **outro** vendedor, `ConflitoDono("A conversa ja esta com outro vendedor.")`. Aceita também a conversa "aguardando vendedor" e a pausa do celular. `devolver` só vale se `dono=vendedor` (senão `ConflitoDono("A conversa ja esta com a IA.")`).
 
@@ -126,8 +140,8 @@ sequenceDiagram
   participant N as NotificarVendedorNoHandoff
   participant D as DistribuirLead
   participant WA as Evolution (WhatsApp do vendedor)
-  Cli->>IA: mensagem que fecha o pedido ou pede mais desconto
-  IA->>IA: ferramenta chamar_vendedor(motivo) marca handoff_solicitado
+  Cli->>IA: mensagem que pede uma pessoa, reclama de compra feita ou pede desconto acima do teto
+  IA->>IA: ferramenta chamar_vendedor(motivo fechado) confere a evidencia e marca handoff_solicitado
   IA->>Cli: responde (aviso de que o vendedor vai continuar)
   IA->>H: _passar_ao_vendedor(motivo)
   H->>H: dono = vendedor sem vendedor_id (limpa vendedor antigo), publica DonoMudou
@@ -147,16 +161,21 @@ sequenceDiagram
 Detalhes que importam:
 
 - **A IA responde primeiro, o handoff vem depois** (`ProcessarConversa.rodar`: `_conversar` e então `_passar_ao_vendedor`). Falha no handoff é logada e engolida: a conversa já respondeu ao cliente.
-- **Motivos** (`motivo`), traduzidos por `_motivo_legivel` para texto que o vendedor entende:
+- **Motivos** (`motivo`), traduzidos por `_motivo_legivel` para texto que o vendedor entende (o motivo que a IA grava é o `.value` do enum, nunca frase livre; o texto livre só sobra em dados antigos):
 
 | Motivo | Quem gera | Texto no resumo |
 |---|---|---|
-| `acordo_fechado` | IA, após `fechar_acordo` | "Acordo fechado pela IA: cliente vai à loja em <data> para concluir; confira os detalhes abaixo." (precisa do bloco `acordo` no estado; senão o motivo passa direto) |
-| `negociacao` | Ferramenta de desconto quando o cliente pede mais do que o teto/brinde (`ferramentas.py:1045`) | "Negociação: o cliente pediu mais desconto/brinde ... Desconto já liberado pela IA: ... (teto da IA: ...). Proposta atual: ... A IA parou aqui: siga com o cliente." |
+| `acordo_fechado` | IA, após `fechar_acordo` (só avisa; a conversa segue com a IA) | "Acordo fechado pela IA: cliente vai à loja em <data> para concluir; confira os detalhes abaixo." Com `conversa_com_ia`, acrescenta "A IA segue tirando as dúvidas do cliente." (precisa do bloco `acordo` no estado; senão o motivo passa direto) |
+| `pedido_do_cliente` | IA (ferramenta) ou gancho de turno `pedido_atendente` | "O cliente pediu para falar com uma pessoa." |
+| `pos_venda` | IA, com `fala_de_pos_venda` na mensagem | "Pós-venda: o cliente fala de uma compra já feita ou fez uma reclamação." |
+| `avaliacao_na_loja` | IA, com o usado marcado para avaliação na loja | "O usado precisa de avaliação na loja e o cliente quer seguir." |
+| `ia_retornou` | `RetornarIA`, ao devolver a conversa à IA | "O cliente esperou sem resposta e a IA voltou a atender. Assuma pelo painel quando puder." |
+| `cliente_pediu_de_novo` | `_passar_ao_vendedor`, quando `reavisar_vendedor` | "O cliente pediu de novo para falar com uma pessoa. A IA segue atendendo até você assumir." |
+| `negociacao` | Ferramenta de desconto quando o cliente pede mais do que o teto (brinde **não** gera mais este motivo: só é anotado) | "Negociação: o cliente pediu mais desconto ... Desconto já liberado pela IA: ... (teto da IA: ...). Proposta atual: ... A IA parou aqui: siga com o cliente." |
 | `falha_llm` | `ProcessarConversa._falha_llm` quando o LLM está indisponível | "A IA teve uma falha técnica e passou o atendimento para você. O cliente estava em <etapa>; falta: ..." (até 3 pendências + "e mais N") |
 | qualquer outro texto | IA (texto livre) | Passa direto |
 
-- **Resumo (`ResumoHandoff`) é determinístico**: `montar_resumo_estruturado` só lê o estado (ficha, `ultima_proposta`, `acordo`) e as mensagens; **nenhum valor é calculado aqui** (vêm do domínio via `ultima_proposta`) e nada monetário é decidido pelo LLM. O único trecho de LLM é `observacoes` (até 600 caracteres, `max_tokens=300`, sem ferramentas; se o LLM falha, devolve vazio ou pede ferramenta, vira `None`). Conteúdo: motivo, aparelho desejado (com aviso "bateria não cadastrada" em seminovo sem dado), cor, SKU, troca e condição do usado, `troca_status` (`avaliada`/`avaliacao_na_loja`/`sem_troca`), valores (aparelho, troca, desconto, proposta, parcelas), forma de pagamento, data prevista, pendências da ficha, últimas 3 falas do cliente (140 caracteres cada) e o `AcordoFechado` (forma, total, data, endereço, horários, chave Pix). Serialização com `para_dict`/`de_dict`, tolerante a resumos antigos sem os campos novos.
+- **Resumo (`ResumoHandoff`) é determinístico**: `montar_resumo_estruturado` só lê o estado (ficha, `ultima_proposta`, `acordo`) e as mensagens; **nenhum valor é calculado aqui** (vêm do domínio via `ultima_proposta`) e nada monetário é decidido pelo LLM. O único trecho de LLM é `observacoes` (até 600 caracteres, `max_tokens=300`, sem ferramentas; se o LLM falha, devolve vazio ou pede ferramenta, vira `None`). Conteúdo: motivo, aparelho desejado (com aviso "bateria não cadastrada" em seminovo sem dado), cor, SKU, troca e condição do usado, `troca_status` (`avaliada`/`avaliacao_na_loja`/`sem_troca`), valores (aparelho, troca, desconto, proposta, parcelas), forma de pagamento, data prevista, pendências da ficha, últimas 3 falas do cliente (140 caracteres cada) o `AcordoFechado` (forma, total, data, endereço, horários, chave Pix), `conversa_com_ia` (o aviso não transferiu a conversa) e `brindes_pedidos` (o que o cliente quis levar de brinde: a IA só anota, o vendedor decide). Serialização com `para_dict`/`de_dict`, tolerante a resumos antigos sem os campos novos.
 - **Chamada repetida**: se `lead.dono` já é `vendedor`, `chamar_vendedor` não troca o dono nem republica `DonoMudou`, mas ainda grava novo resumo e roda os ganchos; o gancho de aviso retorna cedo se já há vendedor atribuído.
 - **Falha de gancho nunca desfaz o handoff**: `GanchosHandoff` captura exceção de cada gancho, loga e segue para o próximo. A ordem importa: o ERP vê a atribuição feita pelo aviso.
 
@@ -175,7 +194,67 @@ sequenceDiagram
   H->>H: definir_dono(ia); publica DonoMudou
 ```
 
-A mensagem de contexto inclui as falas do **vendedor** e as do cliente já consumidas desde a última fala da IA; entradas do cliente ainda não consumidas ficam de fora (viram a mensagem `user` do próximo turno, sem duplicar). A instrução manda registrar com a ferramenta certa qualquer dado novo passado ao vendedor antes de perguntar de novo. Se o vendedor não trocou mensagens, o texto diz isso.
+**Devolução automática** (`devolver(automatico=True, frase_retorno=...)`, usada só pelo `RetornarIA`): em vez do contexto do que o vendedor disse (ele não falou), acrescenta à transcrição uma mensagem `system` dizendo que o vendedor não respondeu no prazo, que a IA deve responder o que ficou sem resposta e que **não** fale do vendedor nem do tempo de espera (o sistema já avisa). O estado ganha `ia_retornou=True` e a `frase_retorno`; o evento `dono_mudou` leva `origem: retorno_automatico`.
+
+A mensagem de contexto (devolução manual) inclui as falas do **vendedor** e as do cliente já consumidas desde a última fala da IA; entradas do cliente ainda não consumidas ficam de fora (viram a mensagem `user` do próximo turno, sem duplicar). A instrução manda registrar com a ferramenta certa qualquer dado novo passado ao vendedor antes de perguntar de novo. Se o vendedor não trocou mensagens, o texto diz isso.
+
+### Avisar o vendedor sem transferir a conversa
+
+`CasosHandoff.avisar_sem_transferir(loja_id, lead_id, motivo)` faz o mesmo que o `chamar_vendedor` **menos** a troca de dono: monta o resumo (com `conversa_com_ia=True`), grava `handoff_resumo` e roda os ganchos. `NotificarVendedorNoHandoff`, vendo `conversa_com_ia`, aproveita o `vendedor_id` que o lead já tem (ou distribui um, gravando **só** `vendedor_id` via `atribuir_sem_dono`), **não** chama `definir_dono`, **não** publica `DonoMudou` e avisa o vendedor no WhatsApp mesmo que o lead já tivesse vendedor (no handoff comum, lead já atribuído não é avisado de novo). Quem usa:
+
+| Quando | Motivo | Quem chama |
+|---|---|---|
+| Acordo fechado (`fechar_acordo` aceito) e `acordo_avisado` ainda falso | `acordo_fechado` | `_Turno._passar_ao_vendedor`, no fim da rodada; marca `acordo_avisado=True` se o aviso saiu |
+| Cliente pediu uma pessoa depois do retorno automático (`reavisar_vendedor`) | `cliente_pediu_de_novo` | idem; desliga `reavisar_vendedor` se o aviso saiu |
+| A IA voltou sozinha | `ia_retornou` | `RetornarIA` |
+
+Falha ao avisar vira log e a flag **não** é baixada (o próximo turno tenta de novo). Se o `handoff_solicitado` está ligado na mesma rodada, vale a transferência normal e o aviso do acordo é marcado como já enviado (o resumo da transferência já leva o acordo). Enquanto o acordo não foi avisado, a IA **não descarta** a resposta por mensagem nova do cliente (precisa entregar a mensagem de fechamento).
+
+### Retorno automático da IA (M21)
+
+Problema que resolve: o cliente pediu uma pessoa, a conversa foi ao vendedor, a IA ficou em silêncio e o vendedor não apareceu. O lead esfriava.
+
+```mermaid
+sequenceDiagram
+  participant C as Cron arq retorno_ia (a cada minuto)
+  participant L as LeituraRetornoSql
+  participant R as RetornarIA
+  participant T as TravaRedis (conversa)
+  participant D as deve_retornar / frase_retorno (dominio)
+  participant H as CasosHandoff
+  participant Q as Fila (AgendadorArq)
+  C->>L: candidatas(agora)
+  loop cada conversa candidata
+    C->>R: retornar(conversa_id) (sessao nova)
+    R->>T: adquirir (ocupada = tenta no proximo minuto)
+    R->>L: situacao(conversa_id) (relida sob a trava)
+    R->>D: deve_retornar(situacao, agora local)?
+    R->>R: GuardaLiberacao.ia_atende? (loja fora do simulador: nada)
+    R->>R: rebobina o cursor da transcricao
+    R->>H: devolver(automatico=True, frase_retorno=...)
+    R->>H: avisar_sem_transferir(motivo ia_retornou)
+    R->>R: evento ia_retornou
+    R->>Q: agendar(conversa) (a IA responde o que ficou pendente)
+    R->>T: liberar
+  end
+```
+
+Regras (todas no código, conferidas):
+
+- **Quem é candidata** (`LeituraRetornoSql`, uma CTE): `leads.dono = 'vendedor'` e, desde a **última ida ao vendedor** (`transferido_em` = 1º `dono_mudou` para `vendedor*` depois do último `dono_mudou` para `ia`; sem evento, "desde sempre"), (a) **nenhuma mensagem de autor `vendedor`** (direção `saida`) e (b) a 1ª mensagem do cliente depois disso (`primeira_espera_em`) tem mais que o prazo da loja (`config_followup.retorno_ia_minutos`; sem linha = 5; `NULL` = nunca). Ordena pela espera mais antiga.
+- **Decisão** (`domain/retorno_ia.py`, `deve_retornar`): só com dono vendedor, vendedor calado, cliente esperando e prazo vencido (`agora - primeira_espera_em >= prazo`). O domínio trabalha em hora local da loja (UTC-3 fixo, `_local` em `application/retorno_ia.py`).
+- **O "Assumir" sem escrever não zera a espera**: assumir uma conversa que já estava "aguardando vendedor" não é uma ida nova, e o vendedor só conta como "falou" se **mandou mensagem**. Vendedor que assume e fica calado perde a conversa para a IA no prazo.
+- **A espera não é zerada pela IA.** O aviso do vigia ("Recebi sua mensagem, já te respondo") e o follow-up são saídas da IA e não contam como resposta: `primeira_espera_em` olha só mensagens do **cliente**.
+- **`mensagens` não guarda se a mensagem do vendedor foi realmente enviada** (não há coluna `enviada`; a tech-spec 009 supunha uma). **Toda** fala do vendedor gravada pelo painel conta como "o vendedor falou", mesmo que o canal tenha falhado: o retorno não acontece nesse caso.
+- **Frase de retorno** (`frase_retorno(horarios, agora)`, o domínio redige, o LLM só entrega): dentro do horário, "O vendedor está ocupado agora; enquanto isso eu sigo com você."; fora, "O vendedor te responde quando a loja abrir, <hoje|amanhã|na segunda...> às <9h>; enquanto isso eu sigo com você."; sem horário cadastrado (ou sem dia aberto em 7 dias), "O vendedor te responde assim que puder; ...". Fica em `estado.frase_retorno` e o gancho de saída `retorno` a põe no começo da primeira resposta (sem repetir se o texto já a traz) e limpa o campo; se a resposta for **descartada** por mensagem nova, a frase volta ao estado para a próxima rodada ([agente.md](agente.md)).
+- **Cursor da transcrição rebobinado.** Com o dono vendedor, as mensagens do cliente foram marcadas como consumidas (a IA ficava calada). Para a IA responder a elas, `_rebobinar_cursor` volta o cursor para 1 microssegundo antes da 1ª mensagem sem resposta. Se `devolver` levanta `ConflitoDono` (o vendedor devolveu antes), o cursor é restaurado.
+- **Concorrência.** `RetornarIA` roda sob a `TravaRedis` da conversa (TTL de 60 s, mesmo prefixo `PREFIXO_FILA` do processamento); trava ocupada = `False` e o minuto seguinte tenta. Relê a situação sob a trava e `devolver` exige `dono = vendedor`, então um vendedor que fala no mesmo segundo vence.
+- **Guarda da liberação.** Loja que não está `liberado` (e conversa que não é do simulador) não recebe retorno automático ([onboarding.md](onboarding.md)).
+- **Falhas isoladas.** Falha ao avisar o vendedor é só log (a IA já voltou); falha numa conversa não impede as outras.
+- **No máximo um retorno por espera**: depois do retorno a conversa vira `dono=ia`; só volta a ser candidata se for transferida de novo.
+- **Pedido de pessoa depois do retorno não transfere** (`estado.ia_retornou`): `pedido_atendente.processar` (e a ferramenta) liga `reavisar_vendedor`, a IA diz em uma frase que o vendedor já foi avisado e `_passar_ao_vendedor` o avisa com `cliente_pediu_de_novo`.
+
+Em testes: `tests/unit/domain/test_retorno_ia.py`, `tests/unit/application/test_retorno_ia.py` (relógio e portas falsas) e `tests/integration/test_retorno_ia_sql.py` / `test_retorno_ia_cron.py` (SQL e cron reais).
 
 ### Distribuição de leads por porcentagem
 
@@ -191,7 +270,7 @@ O algoritmo é o do domínio (`escolher_vendedor`, `backend/app/domain/distribui
 1. `travar_loja`: `pg_advisory_xact_lock(hashtextextended('distribuicao-leads:<loja>', 0))`, dura até o commit/rollback do chamador (serializa distribuições concorrentes da mesma loja; lojas não se bloqueiam).
 2. Se o lead já tem vendedor, devolve esse (idempotente).
 3. Lê pesos **a cada chamada** (mudança no painel vale para o próximo lead), conta `leads` por `vendedor_id` na loja (todo o histórico) e escolhe.
-4. `atribuir` grava só `leads.vendedor_id`; quem muda o `dono` é o gancho.
+4. `atribuir_sem_dono` grava só `leads.vendedor_id` (`atribuir` apenas delega a ele); quem muda o `dono` é o gancho, e só quando a conversa de fato vai ao vendedor.
 
 `NotificarVendedorNoHandoff` abre uma **sessão própria e curta** (`abrir`: commit ao sair) para distribuir e definir o dono, e só **depois de fechada** envia o WhatsApp: nenhuma chamada HTTP segura a trava da loja.
 
@@ -312,6 +391,11 @@ Handoff e follow-up usam um `agora: Callable[[], datetime]` injetado (padrão `d
 graph TD
   AG["agente: ferramenta chamar_vendedor, _passar_ao_vendedor, _falha_llm"] --> HO["CasosHandoff"]
   PA["painel-api: assumir, devolver"] --> HO
+  CRONR["worker: retorno_ia_cron"] --> RIA["RetornarIA"]
+  RIA --> HO
+  RIA --> LRS["LeituraRetornoSql"]
+  RIA --> DRI["domain/retorno_ia: deve_retornar, frase_retorno"]
+  RIA --> FILA2["AgendadorArq (a IA responde o pendente)"]
   CAN["canais: fromMe -> PausarIAProvisorio"] -.-> HO
   HO --> RES["ResumoHandoff (evento handoff_resumo)"]
   HO --> GA["GanchosHandoff"]
@@ -330,6 +414,7 @@ graph TD
   FILA["canais -> AgendadorArq"] --> PQ["ProcessarQuandoQuieto"] --> AG
 ```
 
+- O `retorno_ia_cron` monta o `CasosHandoff` **com** o gancho de aviso real (`composicao.criar_gancho_handoff`), ao contrário do painel: é assim que o vendedor é avisado do retorno.
 - O agente usa `CasosHandoff` através da porta que o `ProcessarConversa` recebe (`c._handoff`); a composição está em `infra/composicao.py` (`montar_casos_handoff`, `montar_aviso_handoff`, `montar_gancho_handoff`, `criar_gancho_handoff`) e o worker injeta `criar_gancho_handoff` em `criar_processador`.
 - Em produção, `get_casos_painel` usa `montar_casos_painel`, que cria `CasosHandoff` **sem** gancho de aviso (`aviso=None` -> `AoSolicitarHandoffNulo`): assumir/devolver pelo painel não avisam ninguém, o que é esperado, pois o aviso só vale no `chamar_vendedor`.
 - O resumo gravado também alimenta a tela do lead no painel ([painel-api.md](painel-api.md)) e a exportação ao ERP ([estoque-erp.md](estoque-erp.md)).
@@ -343,8 +428,9 @@ graph TD
 | `FILA_TRAVA_TTL_S` | `.env` | TTL da trava de conversa, padrão 120 s |
 | `FILA_MAX_DESCARTES` | `.env` | Respostas descartadas por mensagem nova durante a geração (módulo do agente) |
 | Cron `followup_automatico` | `infra/worker.py` | Minutos múltiplos de 5, `unique=True`, `timeout=300`, sem `run_at_startup` |
+| Cron `retorno_ia` (`retorno_ia_cron`) | `infra/worker.py` | **A cada minuto** (sem `minute=` o arq roda todo minuto), `unique=True`, `timeout=120`, `keep_result=0`, sem `run_at_startup`; hook `ctx["retorno_ia"]`. Devolve quantas conversas tratou. O prazo de 5 min vira, na prática, de 5 a 6 min |
 | Pesos dos vendedores | painel -> `config/vendedores` | `peso_percentual`, `ativo`, `telefone`; lidos a cada lead |
-| Config do follow-up | painel -> `config/followup` | `ligado` (padrão **desligado**), `horas_por_etapa`, `max_tentativas` (padrão 2, máx. 5), `intervalo_horas` (padrão 24), `hora_inicio`/`hora_fim` (09:00 a 18:00), `max_dias_parado` (padrão 7) |
+| Config do follow-up | painel -> `config/followup` | `ligado` (padrão **desligado**), `horas_por_etapa`, `max_tentativas` (padrão 2, máx. 5), `intervalo_horas` (padrão 24), `hora_inicio`/`hora_fim` (09:00 a 18:00), `max_dias_parado` (padrão 7), `retorno_ia_minutos` (padrão 5; 2 a 60; vazio = a IA nunca volta sozinha), editável na tela de follow-up de Configurações |
 | `EVOLUTION_*`, `API_PUBLICA_URL` | `.env` | Necessárias para o aviso ao vendedor (instância WhatsApp da loja conectada); ver [canais.md](canais.md) |
 | `LLM_*`, `ANTHROPIC_API_KEY` | `.env` | Redação do follow-up e das observações do resumo |
 
@@ -352,7 +438,9 @@ graph TD
 
 | Arquivo | Cobre |
 |---|---|
-| `backend/tests/unit/application/test_handoff.py` | Assumir/devolver (dono, conflitos, evento `DonoMudou`), contexto da devolução sem duplicar, `chamar_vendedor`, resumo estruturado completo/sem LLM, motivos legíveis, acordo, seminovo sem bateria, serialização ida e volta e compatibilidade com resumos antigos |
+| `backend/tests/unit/application/test_handoff.py` | Assumir/devolver (dono, conflitos, evento `DonoMudou`, devolução automática), `avisar_sem_transferir` (mantém o dono), contexto da devolução sem duplicar, `chamar_vendedor`, resumo estruturado completo/sem LLM, motivos legíveis, acordo, seminovo sem bateria, serialização ida e volta e compatibilidade com resumos antigos |
+| `backend/tests/unit/application/test_retorno_ia.py`, `backend/tests/unit/domain/test_retorno_ia.py`, `backend/tests/unit/domain/test_transferencia.py` | `RetornarIA` (devolve, agenda, avisa, trava ocupada, cursor rebobinado e restaurado, guarda); `deve_retornar` e as frases; motivos válidos e `fala_de_pos_venda` |
+| `backend/tests/unit/infra/test_worker_retorno.py` | Cron `retorno_ia` a cada minuto, hook do `ctx` |
 | `backend/tests/unit/application/test_ganchos_handoff.py` | Ordem dos ganchos e isolamento de falhas |
 | `backend/tests/unit/application/test_notificar_vendedor.py` | Texto do aviso, normalização do telefone, falhas não fatais |
 | `backend/tests/unit/application/test_distribuir_lead.py`, `backend/tests/unit/domain/test_distribuicao.py` | Orquestração com `MemoriaAtribuicoes`; algoritmo de déficit, empates, inelegíveis |
@@ -360,7 +448,8 @@ graph TD
 | `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: follow-up (LLM e modelo fixo) e vigia sem emoji com o perfil "emojis: nenhum" |
 | `backend/tests/unit/application/test_agendamento.py` | Debounce, reagendamento, trava ocupada, `AgendadorEmMemoria` |
 | `backend/tests/unit/infra/test_worker_followup.py` | Cron a cada 5 minutos, hook do `ctx` |
-| `backend/tests/integration/test_distribuicao_sql.py` | Contagem, atribuição e trava por loja no Postgres |
+| `backend/tests/integration/test_distribuicao_sql.py` | Contagem, atribuição (inclusive `atribuir_sem_dono`) e trava por loja no Postgres |
+| `backend/tests/integration/test_retorno_ia_sql.py`, `test_retorno_ia_cron.py`, `test_config_followup.py` | Candidatas no Postgres (assumir sem falar, vendedor que falou, prazo por loja), cron de ponta a ponta e a coluna `retorno_ia_minutos` |
 | `backend/tests/integration/test_notificar_vendedor_sql.py` | Gancho real com SQL e gateway falso |
 | `backend/tests/integration/test_followup_sql.py`, `test_followup_api.py` | Candidatos/tentativas no Postgres e rotas de configuração |
 | `backend/tests/integration/test_fila_redis.py` | `AgendadorArq`/`TravaRedis` reais (Redis) |
@@ -379,10 +468,17 @@ graph TD
 - **Horas do 1º follow-up são por etapa, mas o corte do SQL usa a menor delas** (`min(horas_por_etapa)`): lead em etapa de horas maiores aparece como candidato cedo e é filtrado pelo domínio (`ainda_nao_parado`); correto, porém consulta mais leads do que o necessário.
 - **Três relógios** (monotônico, parede `datetime`, parede epoch) e `agora: Callable` soltos em composição: ao testar algo de tempo, confira qual deles o código usa. `RelogioParede` de `infra/fila.py` não é o `RelogioParedeSistema` de `infra/relogio.py`.
 - **`chamar_vendedor` marca o estado, não muda o dono na hora**: entre a ferramenta e `_passar_ao_vendedor` a IA ainda responde ao cliente; se o processo cair nesse intervalo, o estado diz `handoff_solicitado=True` mas o `dono` continua `ia` (a conversa só passa ao vendedor na próxima rodada que chamar `_passar_ao_vendedor`, que depende de novas mensagens do cliente).
-- **`devolvida_a_ia` só volta a `false` numa transferência real**: depois de `devolver`, a IA recusa `chamar_vendedor` (`nao_transferido`) até o cliente pedir uma pessoa (`pede_atendente`, heurística por regras) ou o acordo fechar. Se o cliente pedir de forma que a heurística não reconhece, a IA não passa ao vendedor. Sem a fala do turno (`ctx.fala_do_cliente is None`, caso de testes antigos) o pedido conta como feito.
+- **`devolvida_a_ia` virou campo morto (M21).** Antes, depois de `devolver` a IA recusava `chamar_vendedor` (`status: nao_transferido`) até o cliente pedir uma pessoa. A trava saiu: hoje quem barra transferência indevida é a **evidência do motivo** conferida pelo código (`_exigir_evidencia`). `CasosHandoff.devolver` ainda grava `True` e a transferência grava `False`, mas nada mais lê o campo. Pode ser removido numa limpeza futura (o estado antigo continua legível).
 - **`MemoriaAtribuicoes`/`FollowupEmMemoria` vivem em `application/`**, apesar de serem fakes de teste (conveniência de arquitetura: o `import-linter` permite, pois não importam adapters). Não os use em produção.
+- **`ia_retornou` só volta a `false` na devolução manual.** Depois do retorno automático, qualquer novo `pedido_do_cliente` só **reavisa** o vendedor (`reavisar_vendedor`), nunca transfere, até alguém devolver manualmente pelo painel. Cada novo pedido manda outro aviso `cliente_pediu_de_novo` (não há limite nem intervalo). Reclamação de compra feita (`pos_venda`) e avaliação na loja continuam transferindo.
+- **Fala do vendedor pelo celular da loja (`fromMe`) também impede o retorno.** `ProcessarMensagemWhatsApp._do_celular` grava `registrar_saida_vendedor` (`autor='vendedor'`, `direcao='saida'`) e pausa a IA; para o cron, essa mensagem é uma fala do vendedor. Ecos de mensagens que a própria IA enviou não entram (`_e_eco`). Ver [canais.md](canais.md).
+- **PUT de follow-up sem `retorno_ia_minutos` reativa o padrão 5.** O campo tem padrão no schema: um cliente da API antigo (ou script) que omite o campo transforma "a IA nunca volta" em 5 minutos. A tela do painel sempre envia o campo.
+- **Lead `dono=ia` com `vendedor_id` preenchido é estado normal** (acordo fechado e retorno). Quem assumia "dono ia sem vendedor" nas consultas (ex.: a distribuição conta por `vendedor_id`) precisa lembrar disso; o kanban usa `fatos_do_lead` (`handoff_realizado = handoff_solicitado or acordo is not None`), então o lead com acordo vai a "Com o vendedor" mesmo com a IA respondendo.
+- **A tech-spec 009 previu `mensagens.enviada`, que não existe.** O código usa só `autor='vendedor'` e `direcao='saida'` (ver Retorno automático). Atualizar a spec ou criar a coluna é decisão do orquestrador.
+- **O texto de ajuda da tela diverge do cálculo.** A dica do campo (`followup-config.tsx`) diz "O prazo conta a partir da última mensagem do vendedor", mas o código conta da **1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`); o vendedor que fala impede o retorno de vez, não reinicia o prazo. Ajustar a dica ou o cálculo é decisão do orquestrador.
 
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): follow-up e vigia do silêncio respeitam a liberação do agente (`followup.py`, `vigia.py`, #147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): o "nunca emoji" do perfil vale também no follow-up e no vigia (`perfis`, #180) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
+- [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): retorno automático da IA (`RetornarIA`, cron `retorno_ia`), `avisar_sem_transferir`, motivos fechados de `chamar_vendedor` e prazo `retorno_ia_minutos` (#218 a #224) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).

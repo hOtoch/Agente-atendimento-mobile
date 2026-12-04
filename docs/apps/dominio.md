@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (37 arquivos) · Testes: `backend/tests/unit/domain/` (39 arquivos) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (39 arquivos) · Testes: `backend/tests/unit/domain/` (42 arquivos) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -23,6 +23,8 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "A IA já pode atender os clientes dessa loja? O onboarding está pronto para enviar?" | `onboarding.py` |
 | "Quando a loja atende para retirada? Que pergunta faço para combinar o dia e o horário?" | `retirada.py` (`validar_retirada`, `pergunta_da_retirada`) |
 | "Onde acaba o cumprimento e a apresentação e começa o conteúdo da resposta?" | `abertura.py` (`separar_abertura`) |
+| "A IA pode transferir a conversa por esse motivo? A fala do cliente é de pós-venda?" | `transferencia.py` (`motivo_valido`, `fala_de_pos_venda`) |
+| "O vendedor não respondeu: a IA já deve voltar? Que frase ela diz?" | `retorno_ia.py` (`deve_retornar`, `frase_retorno`) |
 | "Como a loja gosta de falar com o cliente? Esta frase pode entrar no perfil? Qual tom e emoji vale nesta resposta?" | `perfil_atendimento.py`, `palavroes.py`, `estilo.py` |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
@@ -30,7 +32,7 @@ Fluxo resumido de uma venda, do ponto de vista do domínio:
 1. O cliente diz o que quer. A IA **anota na ficha** (`ficha.py`). A ficha vai sendo preenchida aos poucos.
 2. Enquanto faltar alguma informação, a **trava de qualificação** (`pode_passar_preco`) impede a IA de falar preço. A função `pendencias` diz exatamente o que perguntar a seguir.
 3. Com a ficha completa, o código calcula: valor da troca (se houver), desconto liberado, e a parcela conforme a bandeira e as taxas da maquininha.
-4. Se o cliente pede mais desconto, a **escada de desconto** libera um degrau de cada vez (ex.: R$ 50, depois R$ 100) até o teto; passou do teto, a conversa vai para o vendedor.
+4. Se o cliente pede mais desconto, a **escada de desconto** libera um degrau de cada vez (ex.: R$ 50, depois R$ 100) até o teto; passou do teto, a conversa vai para o vendedor. Brinde é só anotado para o vendedor.
 5. A cada mensagem, o **kanban** recalcula a etapa do lead a partir de fatos (nunca por "achismo" do LLM).
 
 Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondando "meio para cima"). **Nunca `float`.**
@@ -52,7 +54,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/aparelho.py` | `Capacidade` (GB inteiro), lista canônica `MODELOS_IPHONE` e `ModeloAparelho` (normaliza texto livre) |
 | `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" |
 | `backend/app/domain/pagamento.py` | Pix/débito/crédito/entrada+cartão, tabela de taxas por bandeira, `Proposta`, `simular_opcoes` |
-| `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, oportunidade única |
+| `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, `AnotarBrinde` (M21), oportunidade única |
 | `backend/app/domain/ficha.py` | Ficha de qualificação parcial, `Pendencia`, trava `pode_passar_preco`, (de)serialização JSON |
 | `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
 | `backend/app/domain/kanban.py` | Etapas do funil, `calcular_etapa`, movimento manual, evento `EtapaMudou` |
@@ -60,7 +62,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente |
 | `backend/app/domain/parser_sku.py` | Parser heurístico da descrição de produto do ERP ("IPH 15 PRO 256 TIT NAT") |
 | `backend/app/domain/distribuicao.py` | Distribuição de leads por porcentagem (algoritmo de déficit) |
-| `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial |
+| `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial; `ConfigFollowup.retorno_ia_minutos` (prazo do retorno da IA, M21) |
+| `backend/app/domain/retorno_ia.py` | Retorno da IA depois do transbordo (M21): `SituacaoEspera`, `deve_retornar`, `frase_retorno`, constantes do prazo; ver a seção 20 |
+| `backend/app/domain/transferencia.py` | Quando a IA pode transferir (M21): `MotivoTransferencia`, `motivo_valido`, `fala_de_pos_venda`, `PADROES_POS_VENDA`; ver a seção 21 |
 | `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
@@ -199,14 +203,14 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 
 ### 3. Desconto em escada e oportunidade única (`desconto.py`) — context.md §3.3
 
-**Em linguagem leiga.** A loja define um **teto** de desconto por cliente (ex.: R$ 100) liberado em **degraus** (ex.: de R$ 50 em R$ 50). Cada vez que o cliente pede "mais desconto", o código libera o próximo degrau. Quando o teto já foi entregue, ou se o cliente pede brinde/benefício, a IA **para de negociar e passa ao vendedor**. Separadamente existe a **oportunidade única**: se o cliente só vai comprar daqui a muitos dias, a loja oferece um valor extra para antecipar a compra.
+**Em linguagem leiga.** A loja define um **teto** de desconto por cliente (ex.: R$ 100) liberado em **degraus** (ex.: de R$ 50 em R$ 50). Cada vez que o cliente pede "mais desconto", o código libera o próximo degrau. Quando o teto já foi entregue, a IA **para de negociar e passa ao vendedor**. Se o cliente pede brinde ou benefício, a IA **não promete nem transfere**: o domínio manda só **anotar** o pedido para o vendedor ver na hora de fechar (M21). Separadamente existe a **oportunidade única**: se o cliente só vai comprar daqui a muitos dias, a loja oferece um valor extra para antecipar a compra.
 
 **Exemplos (`test_desconto.py`).**
 
 - Teto 100, degrau 50: 1º pedido -> `DescontoLiberado(total=R$ 50)`; 2º -> `R$ 100`; 3º -> `PassarAoVendedor(ACIMA_DO_TETO, liberado=R$ 100)`.
 - Teto 120, degrau 50: libera 50, 100 e 120 (último degrau parcial).
 - Degrau maior que o teto: libera só o teto. Teto zero: vai ao vendedor no primeiro pedido.
-- Brinde/benefício a qualquer momento (liberado 0, 50 ou 100): `PassarAoVendedor(BRINDE_OU_BENEFICIO, liberado)`.
+- Brinde/benefício a qualquer momento (liberado 0, 50 ou 100): `AnotarBrinde(liberado)` (antes do M21 era `PassarAoVendedor(BRINDE_OU_BENEFICIO, liberado)`).
 - Oportunidade única com `dias_minimos=14`: data prevista a **14** dias **não** dispara; a **15** dispara (é "mais de N dias"). Data passada ou hoje: `None`. Regra inativa: `None`.
 
 **Funções e tipos.**
@@ -216,9 +220,9 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 | `PoliticaDesconto(teto, degrau)` | `degrau > 0` e `teto >= 0`, senão `ValueError` |
 | `EstadoDesconto(liberado)` | imutável: cada liberação gera novo estado (guardado por lead na conversa) |
 | `liberar_proximo(politica, estado)` | `(novo_estado, total)` ou `TetoAtingido(total)` |
-| `decidir_pedido_desconto(politica, estado, pedido)` | `DescontoLiberado(estado, total)` ou `PassarAoVendedor(motivo, liberado)` |
+| `decidir_pedido_desconto(politica, estado, pedido)` | `DescontoLiberado(estado, total)`, `PassarAoVendedor(motivo, liberado)` (só `ACIMA_DO_TETO`) ou `AnotarBrinde(liberado)` |
 | `PedidoCliente` | `MAIS_DESCONTO`, `BRINDE_OU_BENEFICIO` |
-| `MotivoPassagem` | `ACIMA_DO_TETO` (`"acima_do_teto"`), `BRINDE_OU_BENEFICIO` |
+| `MotivoPassagem` | `ACIMA_DO_TETO` (`"acima_do_teto"`), `BRINDE_OU_BENEFICIO` (continua na enumeração, mas a decisão não o produz mais) |
 | `RegraOportunidadeUnica(ativa, dias_minimos, valor, conta_no_teto=False)` | parâmetros validados (`dias_minimos >= 0`, `valor >= 0`) |
 | `oportunidade_unica(data_prevista, hoje, regra)` | `Dinheiro` ou `None` |
 | `desconto_total(politica, estado, oportunidade, regra)` | `liberado + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto, senão a oportunidade soma **por fora** do teto |
@@ -370,7 +374,7 @@ Exemplo (teste): preço **R$ 0,01 conta como "sem preço"** (ERPs usam 0,01 para
 
 **Exemplos (testes).** Etapa qualificada com 2 h configuradas: parado 3 h recebe; parado 1h59 espera; parado **exatamente** 2 h recebe. Segunda tentativa só depois de 24 h do primeiro follow-up (23 h espera). Meio-dia de São Paulo (15:00 UTC) está dentro; 19:00 BRT espera; 07:00 BRT espera e às 09:00 envia (início inclusivo, fim exclusivo: 18:00 já é fora).
 
-**Config (`ConfigFollowup`).** `ligado` (padrão `False`), `horas_por_etapa` (só `NOVO_CONTATO`, `INTERESSE_IDENTIFICADO`, `INTERESSE_QUALIFICADO`; `COM_O_VENDEDOR`/`VENDA_FECHADA` levantam `ConfigFollowupInvalida`; horas >= 1), `max_tentativas` (1..5, padrão 2), `intervalo_horas` (>= 1, padrão 24), `hora_inicio`/`hora_fim` (padrão 09:00-18:00, início < fim), `max_dias_parado` (>= 1, padrão 7). `ConfigFollowup.padrao()`: desligada; ao ligar, qualificado em 2 h e identificado em 24 h. `ConfigFollowupInvalida` carrega `campo` e `mensagem` (usado pelo painel/API).
+**Config (`ConfigFollowup`).** `ligado` (padrão `False`), `horas_por_etapa` (só `NOVO_CONTATO`, `INTERESSE_IDENTIFICADO`, `INTERESSE_QUALIFICADO`; `COM_O_VENDEDOR`/`VENDA_FECHADA` levantam `ConfigFollowupInvalida`; horas >= 1), `max_tentativas` (1..5, padrão 2), `intervalo_horas` (>= 1, padrão 24), `hora_inicio`/`hora_fim` (padrão 09:00-18:00, início < fim), `max_dias_parado` (>= 1, padrão 7), `retorno_ia_minutos` (M21: `None` ou de `RETORNO_IA_MIN_MINUTOS` 2 a `RETORNO_IA_MAX_MINUTOS` 60, padrão `RETORNO_IA_PADRAO_MINUTOS` 5; fora disso `ConfigFollowupInvalida("retorno_ia_minutos", ...)`; `None` = a IA nunca volta sozinha; **não** depende de `ligado`: vale mesmo com o follow-up desligado). `ConfigFollowup.padrao()`: desligada; ao ligar, qualificado em 2 h e identificado em 24 h. `ConfigFollowupInvalida` carrega `campo` e `mensagem` (usado pelo painel/API).
 
 **Detalhes.** `agora` precisa ter fuso (naive levanta `ValueError`). O horário usa o fuso fixo `FUSO_LOJA` = UTC-3 (sem DST desde 2019). `FatosFollowup.tentativas` conta os follow-ups enviados **depois** da última mensagem do cliente: quando ele responde, o ciclo recomeça.
 
@@ -502,7 +506,7 @@ Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/h
 | `tem_palavrao(texto)` (`palavroes.py`) | Lista fixa (~80 termos, minúsculas e sem acento), casada por **palavra inteira**: "cuscuz" e "custo" passam, "cu" não. "rola" e "pau" ficam de fora de propósito |
 | `decidir_teste(resultado, tentativas_feitas)` | `RECUSAR` se há caso quebrado; `APROVAR` se completo, controle ok e sem quebrados; senão falha nossa: `REPETIR` até a 2ª tentativa e depois `EQUIPE` |
 | `aplicar_decisao` | `em_teste` vira `aprovado`, `recusado` (com `motivo_para_o_dono`), segue `em_teste` com +1 tentativa, ou `em_revisao` com `conta_no_limite = false` |
-| `MOTIVO_POR_CASO`, `motivo_para_o_dono` | Uma frase simples por id de caso do roteiro (14); o id nunca aparece; desconhecido vira frase genérica |
+| `MOTIVO_POR_CASO`, `motivo_para_o_dono` | Uma frase simples por id de caso do roteiro (18); o id nunca aparece; desconhecido vira frase genérica |
 | `aprovar`, `recusar`, `substituir` | Transições; `aprovar` aceita `em_revisao` e `recusado` e carimba `aprovado_em`; `recusar` aceita `em_revisao` e `aprovado` e exige motivo; `TransicaoPerfilInvalida` quando a situação não permite |
 | `anterior_a_restaurar(versoes)` | A `substituido` aprovada por último (maior `(aprovado_em, numero)`): volta a valer quando a equipe recusa a aprovada em uso |
 | `perfil_vigente(versoes, ativo)` | A versão `aprovado` de maior número, se o perfil da loja estiver ativo; senão `None` (vale o padrão) |
@@ -527,6 +531,31 @@ Funções puras, sem IO, em hora local da loja (datetimes sem fuso):
 | `e_pergunta_de_cumprimento(frase)` (`abertura.py`) | `True` para "tudo bem/bom/certo?", "como vai?", "beleza?" (com "você"/"o senhor" opcional), até 6 palavras. Também usada por `uma_pergunta` (`texto_resposta.py`), para o cumprimento não contar como a primeira pergunta |
 
 Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e os ganchos `turno/aprovacao.py` e `turno/preco_pedido.py` (`separar_abertura`). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
+
+### 20. Retorno da IA depois do transbordo (`retorno_ia.py`, M21)
+
+**Visão leiga:** o cliente pediu uma pessoa, mas o vendedor não apareceu. Este módulo responde a duas perguntas do plano B: "já passou tempo demais?" e "o que a IA diz ao voltar?". É o código que decide e que escreve a frase; o modelo só a entrega.
+
+| Item | O que faz |
+|---|---|
+| `SituacaoEspera(dono_vendedor, vendedor_falou_desde_transferencia, primeira_espera_em, prazo_min)` | O que o banco sabe da conversa (montado por `LeituraRetornoSql`). `primeira_espera_em` = 1ª mensagem do cliente sem resposta desde a última ida ao vendedor; `prazo_min = None` = a IA nunca volta sozinha |
+| `deve_retornar(situacao, agora)` | `True` só se o dono é o vendedor, o vendedor **não falou**, há cliente esperando, há prazo e `agora - primeira_espera_em >= prazo` (**inclusive**: exatamente no prazo volta, pela comparação `>=` no código) |
+| `frase_retorno(horarios, agora)` | Dentro do horário: "O vendedor está ocupado agora; enquanto isso eu sigo com você." Fora, usa a **próxima abertura** (hoje, amanhã ou "na segunda"/"no sábado"...): "O vendedor te responde quando a loja abrir, amanhã às 9h; enquanto isso eu sigo com você." Sem horário cadastrado (ou sem dia aberto nos próximos 7 dias): "O vendedor te responde assim que puder; ..." Minutos só aparecem se diferentes de zero ("9h30") |
+| `PRAZO_PADRAO_MIN` 5, `PRAZO_MIN` 2, `PRAZO_MAX` 60 | Os mesmos limites de `ConfigFollowup.retorno_ia_minutos` (definidos nos dois arquivos) |
+
+Tudo em **hora local da loja** (datetime sem fuso, como `retirada.py`); quem converte do UTC é `application/retorno_ia.py`. Usa `HorarioFuncionamento` de `retirada.py`. Fluxo completo em [atendimento-handoff.md](atendimento-handoff.md).
+
+### 21. Motivos de transferência (`transferencia.py`, M21)
+
+**Visão leiga:** a IA só pode chamar o vendedor por quatro motivos. Este arquivo guarda a lista e a regra que reconhece uma fala de **pós-venda** (reclamação de compra já feita), para o código conferir o que o modelo alega.
+
+| Item | O que faz |
+|---|---|
+| `MotivoTransferencia` | `StrEnum`: `pedido_do_cliente`, `pos_venda`, `avaliacao_na_loja`, `acordo_fechado` |
+| `motivo_valido(texto)` | Normaliza (sem acento, minúsculas, espaços viram `_`) e devolve o `MotivoTransferencia`, ou `None` (recusar) |
+| `fala_de_pos_venda(texto)` | `True` se a fala (normalizada) casa algum padrão de `PADROES_POS_VENDA`: "comprei/adquiri/peguei aí|aqui|na loja|com vocês", "parou/para/parando de funcionar|carregar|ligar|ler|ouvir|tocar", "não liga/carrega/funciona mais", "veio/vem/chegou com defeito", reclamar/reclamação, procon/reclame aqui/processar/advogado/justiça, reembolso/estorno |
+
+Os padrões ficam em **dados** (tupla de regex), fáceis de ajustar sem mexer na regra. A conferência dos demais motivos (`pede_atendente`, `avaliacao_na_loja`, acordo) é feita pela ferramenta `chamar_vendedor` ([agente.md](agente.md)).
 
 ## Fluxos principais (com diagramas)
 
@@ -574,9 +603,12 @@ sequenceDiagram
     alt ainda ha degrau
         Dom-->>Fer: DescontoLiberado(estado novo, total)
         Fer-->>IA: total liberado (ex.: R$ 50)
-    else teto atingido ou brinde
-        Dom-->>Fer: PassarAoVendedor(motivo, liberado)
+    else teto atingido
+        Dom-->>Fer: PassarAoVendedor(ACIMA_DO_TETO, liberado)
         Fer-->>IA: passar ao vendedor (handoff)
+    else brinde ou beneficio
+        Dom-->>Fer: AnotarBrinde(liberado)
+        Fer-->>IA: brinde anotado, sem transferir
     end
     IA-->>Cli: resposta natural
 ```
@@ -624,6 +656,8 @@ graph LR
 | `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
 | `distribuicao` | `application/distribuir_lead.py`, `notificar_vendedor.py` |
 | `followup` | `application/followup.py`, `followup_memoria.py`, `adapters/outbound/db/followup.py`, `adapters/inbound/http/followup.py` |
+| `retorno_ia` | `application/retorno_ia.py` (`RetornarIA`), `adapters/outbound/db/retorno_ia.py` (`PRAZO_PADRAO_MIN`, `SituacaoEspera`) |
+| `transferencia` | `application/agente/ferramentas/fechamento.py` (`chamar_vendedor`), `application/handoff.py` (textos dos motivos) |
 | `metricas`, `precos` | `application/metricas.py`, `application/handoff.py`, `adapters/outbound/db/metricas.py`, schemas de métricas |
 | `chave_pix` | `application/config/modelos.py`, `validacao.py`, `adapters/outbound/db/config.py` |
 | `conexao_erp` | `application/config/conexao_erp.py`, `adapters/outbound/mercadophone/*`, `db/conexao_erp.py`, HTTP `conexao_erp.py` |
@@ -662,7 +696,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_aparelho.py`, `test_capacidade.py`, `test_bandeira.py` | normalização de modelo, `Capacidade` (GB/TB), `Bandeira.parse` |
 | `test_troca.py` | exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas |
 | `test_pagamento.py` | exemplo oficial 12x (R$ 444,92), sem repasse, entrada + cartão, Pix (% e valor), débito, bandeira "igual", troca maior que o preço, `simular_opcoes` |
-| `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde, oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
+| `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde anotado (`AnotarBrinde`), oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
 | `test_ficha.py` | pendências em ordem, sem troca, usado na loja, campos por tipo de pagamento, atualização imutável, JSON ida e volta, propriedades |
 | `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
 | `test_kanban.py` | derivação da etapa, não regressão, venda fechada, movimento manual, eventos, propriedade da cadeia |
@@ -670,7 +704,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_oferta.py` | cada motivo de descarte, precedência, R$ 0,01 |
 | `test_parser_sku.py` | os 39 SKUs do seed do `erp-mock` + acessórios + confiança baixa |
 | `test_distribuicao.py` | 1.000 leads 50/30/20, desempate, inativos, pesos, mudança de peso |
-| `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida |
+| `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida, prazo do retorno (`retorno_ia_minutos`: 2 a 60, `None`) |
+| `test_retorno_ia.py`, `test_transferencia.py` | `deve_retornar` (volta após o prazo, não volta antes, vendedor que falou, prazo `None`, dono IA), frases dentro e fora do horário, "amanhã às 9h", sem horário; motivos válidos, `fala_de_pos_venda` parametrizada (e o que **não** é pós-venda) |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
 | `test_elogio.py` | `aprova_a_escolha` (inclui o elogio a atributo), ordem dos atributos, versão leve, sem atributo |
@@ -701,6 +736,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`pergunta_da_retirada` só escreve a pergunta**: quem decide se ela é enviada é a IA (`proxima_pergunta` é sugestão). O "hoje" e o "já fechou" dependem do `agora` que o chamador passa (o relógio das ferramentas, `_agora_local`).
 - **Dois `Condicao` no domínio**: `onboarding.Condicao` (resposta do dono sobre o que a loja vende: novos, seminovos, ambos) e `estoque.Condicao` (estado de um aparelho: novo, seminovo). Importe sempre pelo módulo certo.
 - **O domínio de onboarding conhece os nomes do checklist** (`perfil`, `vendedores`, `regras_preco`, `pagamento`, `taxas`, `tabela_troca`, `estoque`, `mapeamento_sku`) como strings (`_POR_CHECKLIST`). Renomear uma chave em `application/config` sem mexer aqui faz a aba parecer sempre pendente (`checklist.get(chave, False)`).
+- **`fala_de_pos_venda` é regex sobre texto normalizado**: falso negativo (pós-venda escrito de outro jeito) só faz a IA responder em vez de transferir, e o cliente ainda pode pedir uma pessoa; falso positivo ("comprei aí e adorei") transfere sem necessidade. Ajuste `PADROES_POS_VENDA`, não a regra.
+- **O prazo do retorno tem limites duplicados**: 2, 60 e 5 existem em `domain/retorno_ia.py` (`PRAZO_MIN`/`MAX`/`PADRAO`), em `domain/followup.py` (`RETORNO_IA_*`), na CHECK da migration 0014 e no front (`frontend/src/features/configuracoes/followup.ts`). Mudou um? Mude todos.
+- **O domínio do retorno não conhece fuso**: `deve_retornar` e `frase_retorno` recebem datetimes **sem fuso** em hora local da loja; quem converte do UTC é `application/retorno_ia.py` (`_FUSO_LOJA`, UTC-3 fixo, sem fuso por loja). Passar um datetime com fuso misturado com um sem fuso levanta `TypeError` na subtração.
 
 ## Specs relacionadas
 
@@ -711,3 +749,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): `domain/perfil_atendimento.py` e a aba opcional em `domain/onboarding.py` (#178, #179, #184; o `exportacao_whatsapp.py` da época saiu no M19) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md): `domain/estilo.py`, `domain/palavroes.py`, campos novos, rapport e decisão do teste em `domain/perfil_atendimento.py` (#194, #195, #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
 - [008-uma-pergunta-preco-elogio](../specs/008-uma-pergunta-preco-elogio/prd.md): `domain/abertura.py`, `pergunta_da_retirada` em `domain/retirada.py` e o elogio a atributo em `domain/elogio.py` (#206, #207) ([tech-spec](../specs/008-uma-pergunta-preco-elogio/tech-spec.md)).
+- [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): `domain/retorno_ia.py`, `domain/transferencia.py`, `AnotarBrinde` em `domain/desconto.py` e `retorno_ia_minutos` em `domain/followup.py` (#218, #219) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).

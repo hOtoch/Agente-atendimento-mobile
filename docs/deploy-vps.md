@@ -203,7 +203,7 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 
 O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
 (respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 14 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,50 por
+--confirmo-custo` (**pago**: roda os 18 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,50 por
 `--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
 (aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
 passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).

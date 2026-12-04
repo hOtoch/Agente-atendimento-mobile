@@ -325,7 +325,7 @@ O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas á
 **Como usar:**
 1. Em **Configurações**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
-3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 14 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
+3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 18 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
 5. **Limite:** até **3 envios por dia** (dia de Brasília). No quarto, a tela avisa "Você já enviou 3 perfis hoje. Pode reenviar amanhã." e nada é enviado.
 
@@ -343,7 +343,7 @@ Também por comando no servidor, a partir da pasta `backend` (mesmo padrão do `
 |---|---|---|
 | Ver as versões em análise pela equipe | `uv run python scripts/perfil_atendimento.py --listar` | Tabela das lojas com versão em análise (o teste automático falhou duas vezes por culpa nossa), com as **tentativas** e a **falha** |
 | Ler a versão | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Respostas do formulário (com o rapport), tentativas do teste automático, se conta no limite, o texto exato do prompt e o resumo do último teste |
-| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 14 casos do roteiro com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,50) |
+| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 18 casos do roteiro com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,50) |
 | Aprovar | `uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com` | Aceita a versão em análise ou a recusada pelo teste. O perfil passa a valer na próxima mensagem. Recusa versão sem teste, com teste incompleto, com caso quebrado pelo perfil ou com o controle do juiz falho; `--forcar` aprova mesmo assim |
 | Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Aceita a versão em análise ou a **aprovada em uso**; recusar a aprovada **devolve a anterior** (ou o padrão da Power). O dono vê o motivo na tela |
 
@@ -351,7 +351,7 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 ### Follow-up automático
 
-**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA.
+**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Este bloco também define **quando a IA volta a atender** um cliente que ficou esperando o vendedor (campo abaixo), e isso vale mesmo com o follow-up **desligado**.
 
 | Campo | O que significa |
 |---|---|
@@ -361,6 +361,8 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 | Intervalo entre tentativas (horas) | Espera entre uma tentativa e a seguinte. |
 | Parar após (dias parado) | Cliente parado há mais dias que isso não recebe mais follow-up. |
 | Início / Fim do horário comercial | Janela em que o follow-up pode ser enviado (horário de Brasília). O início precisa ser antes do fim. |
+| Se o vendedor não responder, a IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem, a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. |
+| A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado. |
 
 #### Tarefa: ligar o follow-up
 
@@ -369,6 +371,14 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 3. Preencha as horas das etapas que deseja (por exemplo, 24 em "Novo contato").
 4. Ajuste tentativas, intervalo, dias e horário comercial.
 5. Clique em **Salvar**. Aparece "Follow-up automático: salvo." Campos com problema ficam destacados com a explicação.
+
+#### Tarefa: mudar o prazo para a IA voltar a atender
+
+1. Em **Configurações**, bloco **Follow-up automático**, ache **Se o vendedor não responder, a IA volta a atender depois de (minutos)**.
+2. Digite um número de 2 a 60 (ou marque **A IA nunca volta sozinha**).
+3. Clique em **Salvar**. O novo prazo vale na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
+
+**O que o vendedor precisa saber:** a conversa em que o vendedor **assumiu e não escreveu nada** também volta para a IA no prazo (assumir sozinho não conta como resposta). Ao voltar, o vendedor é avisado no WhatsApp ("o cliente esperou sem resposta e a IA voltou a atender"), e o card dele mostra a IA como dona, com o nome do vendedor no card. Para a IA parar de atender, o vendedor **assume** de novo pelo painel e responde. Quem fecha o acordo com a IA também recebe um aviso, mas a conversa **continua com a IA** (o card vai para "Com o vendedor", sem a IA ficar em silêncio).
 
 ### Conexão com o ERP (Mercado Phone)
 

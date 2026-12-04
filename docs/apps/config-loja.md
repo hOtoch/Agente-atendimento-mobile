@@ -108,7 +108,7 @@ Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depe
 | `PUT /lojas/{loja_id}/config/vendedores` | `atualizar_vendedores` | `atualizar_vendedores` | Substitui a lista: mantém ids, cria novos, desativa ausentes |
 | `GET /lojas/{loja_id}/onboarding/checklist` | `checklist` | `checklist` | Os 8 itens de onboarding |
 
-Rotas de configuração que **não** estão aqui (pertencem a outros módulos, mas usam a mesma tag/autorização): `/config/followup` ([atendimento-handoff.md](atendimento-handoff.md)), conexão com ERP e vendedores do ERP ([estoque-erp.md](estoque-erp.md)), importação de planilhas ([estoque-erp.md](estoque-erp.md)).
+Rotas de configuração que **não** estão aqui (pertencem a outros módulos, mas usam a mesma tag/autorização): `/config/followup` ([atendimento-handoff.md](atendimento-handoff.md); desde o M21 também guarda `retorno_ia_minutos`, o prazo do retorno automático da IA), conexão com ERP e vendedores do ERP ([estoque-erp.md](estoque-erp.md)), importação de planilhas ([estoque-erp.md](estoque-erp.md)).
 
 ### Schemas (`schemas_config.py`)
 
@@ -225,6 +225,7 @@ graph LR
     Casos -->|portas| Repos["db/config.py<br/>(Postgres)"]
     Agente["agente (processar_conversa,<br/>ferramentas, proposta)"] -->|obter_* a cada turno| Casos
     Followup["followup.py"] -->|obter_perfil, obter_preco| Casos
+    RetornoIA["retorno_ia.py (M21)"] -->|obter_perfil: horarios| Casos
     Import["application/importacao"] -->|validacao.montar_*| Val
     Seed["infra/seed.py"] --> Casos
     Scripts["scripts/criar_loja.py"] -->|criar_loja| Casos
@@ -283,3 +284,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — o checklist alimenta as abas do onboarding guiado; as telas de configuração ganharam cartões com opções prontas (#144, #150, #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — o perfil de atendimento vigente substitui o `tom_de_voz` no prompt; a configuração em si não mudou ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — o painel deixa de perguntar `tom_de_voz` (campo legado, preservado no `PUT`); tom vazio não entra no prompt ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
+- [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — o `RetornarIA` lê `obter_perfil` (horários da loja) para redigir a frase de retorno; o prazo `retorno_ia_minutos` mora em `/config/followup` ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
