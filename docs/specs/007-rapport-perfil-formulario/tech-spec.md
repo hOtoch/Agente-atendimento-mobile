@@ -232,6 +232,26 @@ Notas da quebra:
 - A #194 acrescentou `em_teste` ao `openapi.json`, ao `schema.d.ts` e o selo "Em teste" em `versao-do-perfil.tsx`, o mínimo para o `test_openapi.py` e o `typecheck`. A T4 regenera e a T6 refaz a tela.
 - Nomes que o pytest coleta: importar `TestadorPerfil` e `testes_no_dia` com alias nos arquivos de teste.
 
+### Onda 2 (#196, #197, #198)
+- **Posse ampliada pelo orquestrador.** A #197 fez ajustes mínimos no frontend e no comando da equipe para o CI ficar verde até a onda 3:
+  - envio em JSON, tipos sem `voz` nem `aviso`;
+  - sem `envio-conversas.tsx`, `participantes.ts` e o teste dele, que a #199 não precisa mais remover;
+  - `test_perfil_atendimento_cli.py` adaptado.
+  A #198 tocou `evals/roteiro_power/executor.py`, que nenhuma outra issue da onda usava.
+- **API:** `SituacaoPerfil` é um enum próprio do schema, com só as 5 situações novas, para o `openapi.json` não mudar na onda 3. O 429 sai como `JSONResponse` da própria rota. `CasosPerfilDono.enviar_versao` devolve `VersaoPerfil`, e `ResultadoEnvio`/`aviso` saíram.
+- **Fila:** `FilaTestePerfil.enfileirar(versao_id, *, atraso_s=0, tentativa=0)`; job id `perfil-teste:<versao>:<tentativa>`.
+- **Varredura:** `decidido_em` marca a última tentativa de uma versão `em_teste` que repetiu. `em_teste_desde(antes)` usa `coalesce(decidido_em, criado_em) < antes`, sem coluna nova.
+- **Trava de segurança no `TestadorPerfilRoteiro`:** se nenhum caso passou, o resultado é `completo = False` (falha nossa). O roteiro engole o `ErroLLM` do agente dentro do caso, e sem a trava um agente fora do ar viraria "já falhava no padrão" em todos os casos, aprovando o perfil sozinho.
+- **Envio:** `travar_loja` vem antes da contagem do limite, seguro contra dois envios simultâneos.
+- **Equipe:** `recusar` pega a mais recente entre `em_revisao` e `aprovado` (se aprovada, restaura a anterior). `aprovar` pega a mais recente `em_revisao` ou `recusado` mais nova que a aprovada em uso. As travas do teste e o `--forcar` seguem como antes.
+- **O worker importa `evals` de forma tardia,** dentro do `TestadorPerfilRoteiro`; a API não carrega `evals`.
+- **Linha de estilo:** sem perfil e sem tom detectado, continua sem nota nenhuma. O contador de vocativo só anda quando `estilo is None or estilo.espelha_vocativo`. `tom_resposta` é gravado sempre que há estilo. `tom_da_resposta` está em `estado.py`.
+- **Roteiro:**
+  - `Caso.para_perfil(perfil)` troca a rubrica e as checagens para a variante sem rapport (`RUBRICA_COMUM_SEM_RAPPORT`, `Caso.rubrica_sem_rapport`, `Caso.sem_rapport`);
+  - o `giria` sem rapport usa `tom_da_loja_sem_espelhar_giria`; o `formal` sem rapport (loja não formal) usa `tom_da_loja_sem_espelhar_formalidade`;
+  - o `JuizFalso` reprova qualquer pedido com "mano", então as rubricas sem rapport evitam o termo.
+- **Correção da integração:** o comentário "#199" em `formulario.ts` foi lido como cor hexadecimal pelo teste do design system e virou "issue 199".
+
 ## Riscos e decisões
 - **O worker passa a importar `evals`** (`app/infra/teste_perfil.py` → `evals.roteiro_power.teste_perfil`). O import-linter não proíbe (`evals` fica fora de `app`), e o release da VPS já leva `backend/evals/` (o comando da equipe usa). Decisão: aceitar e registrar em `docs/apps/nucleo-backend.md`. Mover o roteiro para dentro de `app` seria uma refatoração grande sem ganho agora.
 - **Custo real em produção sem humano no meio.** Decisão do dono (§1.6 do `CLAUDE.md` ganha a exceção na publicação): até US$ 0,50 por teste (`TETO_TESTE_US`, conferido antes pela estimativa e durante pelo gasto medido), 3 testes por loja por dia, e falha nossa não conta. Pior caso por loja: 3 envios + 3 repetições = US$ 3,00/dia. Os testes usam LLM falsa (`FakeLLM`, testador falso); o teste real só roda em produção.
