@@ -2485,8 +2485,8 @@ export interface components {
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
         /**
          * SituacaoPerfil
-         * @description Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma
-         *     leitura de conversas que nao existe mais).
+         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
+         *     recusada (com motivo) ou substituida por uma mais nova.
          * @enum {string}
          */
         SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
