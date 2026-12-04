@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (36 arquivos) · Testes: `backend/tests/unit/domain/` (19 arquivos) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (37 arquivos) · Testes: `backend/tests/unit/domain/` (39 arquivos) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -21,7 +21,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Quanto custou essa conversa?" | `precos.py` |
 | "A chave Pix da loja é válida?" | `chave_pix.py` |
 | "A IA já pode atender os clientes dessa loja? O onboarding está pronto para enviar?" | `onboarding.py` |
-| "Como a loja gosta de falar com o cliente? Esta frase lida da conversa pode entrar no perfil?" | `perfil_atendimento.py`, `exportacao_whatsapp.py` |
+| "Como a loja gosta de falar com o cliente? Esta frase pode entrar no perfil? Qual tom e emoji vale nesta resposta?" | `perfil_atendimento.py`, `palavroes.py`, `estilo.py` |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -69,8 +69,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
-| `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power): enums do questionário, `RespostasAtendimento`, `VozExtraida`, `VersaoPerfil` e suas transições, filtros de frase/expressão, `combinar`, `divergencias`, `perfil_vigente`; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
-| `backend/app/domain/exportacao_whatsapp.py` | Leitura e anonimização da conversa exportada do WhatsApp (`participantes`, `anonimizar`, `contar_mensagens_loja`); ver a seção 18 |
+| `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power), só por formulário: enums, `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `VersaoPerfil` e suas transições, filtros, `perfil_vigente`, decisão do teste automático (`decidir_teste`, `aplicar_decisao`, `MOTIVO_POR_CASO`) e limite diário; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
+| `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno` (tom do cliente combinado com o perfil da loja), `linha_de_estilo`, `FRASE_TOM`, `FRASE_EMOJI`; ver a seção 18 |
+| `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -482,24 +483,31 @@ Na linha de registro (`registro._BASE_REGISTRO`), informal e gíria agora trazem
 
 Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/http/{onboarding,schemas_onboarding}.py`, `application/auth` (`situacao_agente` na identidade) e `scripts/liberar_loja.py`. Fluxos, rotas e pegadinhas em [onboarding.md](onboarding.md).
 
-### 18. Perfil de atendimento e conversa exportada (`perfil_atendimento.py`, `exportacao_whatsapp.py`)
+### 18. Perfil de atendimento, palavrões e estilo do turno (`perfil_atendimento.py`, `palavroes.py`, `estilo.py`)
 
-**Visão leiga:** é o "manual de sotaque" da loja. O dono escolhe como a equipe fala (formal ou descontraído, com ou sem emoji, direto ou consultivo, diferenciais, expressões) e, se quiser, manda conversas reais; o domínio decide **o que da leitura dessas conversas pode virar parte do prompt** e quando uma versão do perfil vale. A LLM só preenche campos; filtros, limites e transições são código.
+**Visão leiga:** é o "manual de sotaque" da loja. O dono escolhe como a equipe fala (formal ou descontraído, com ou sem emoji, direto ou consultivo, diferenciais, expressões, cumprimentos, despedidas, frases) e se a IA **acompanha o jeito de cada cliente** (rapport). O domínio decide o que pode entrar no prompt, **quando o teste automático aprova ou recusa** uma versão, e, a cada resposta, **qual estilo vale**: o do cliente ou o da loja. A LLM só recebe a linha pronta; filtros, limites, decisões e transições são código.
 
 | Item | O que faz |
 |---|---|
-| `TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial` | Opções do questionário (`formal/neutro/descontraido`, `nenhum/poucos/bastante`, `direto/consultivo`, quatro diferenciais fixos) |
-| `RespostasAtendimento`, `VozExtraida`, `PerfilAtendimento` | O questionário, o que foi lido das conversas e os dois juntos (frozen, sem IO) |
-| `validar_respostas` | Até 3 diferenciais extras (60 caracteres, sem valor nem promoção) e até 5 expressões (30 caracteres, sem dígito, valor nem promoção); devolve `ErroCampo` (de `onboarding`) |
+| `TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial` | Opções do formulário (`formal/neutro/descontraido`, `nenhum/poucos/bastante`, `direto/consultivo`, quatro diferenciais fixos) |
+| `SituacaoPerfil` | `em_teste`, `em_revisao`, `aprovado`, `recusado`, `substituido` (`em_leitura` e `falha_leitura` saíram no M19) |
+| `RespostasAtendimento`, `PerfilAtendimento` | O formulário (tom, emoji, ritmo, diferenciais, extras, expressões, `cumprimentos`, `despedidas`, `frases`, `rapport`, padrão `true`) e o perfil (frozen, sem IO). `VozExtraida`, `combinar`, `divergencias` e `expressoes_efetivas` **saíram** com a leitura de conversas |
+| `VersaoPerfil` | Versão com `tentativas_teste`, `conta_no_limite` (falha nossa não conta) e `aprovado_em` |
+| `validar_respostas` | Quantidade e tamanho (até 3 extras de 60, 5 expressões de 30, 3 cumprimentos e 3 despedidas de 80, 5 frases de 140); recusa valor, promoção e palavrão em todos, e dígito em tudo menos nos extras; texto repetido conta uma vez; erro de item no caminho `frases.2`; devolve `ErroCampo` (de `onboarding`) |
 | `frase_aceitavel`, `expressao_aceitavel` | Recusam dígito, `R$`, palavras de promoção (grátis, desconto, promoção, brinde, oferta, "só hoje", "últimas unidades"), nome proibido e texto vazio ou acima de 140 (frase) / 30 (expressão) caracteres |
-| `combinar(respostas, extraida, nomes)` | Aplica os filtros à leitura (até 5 expressões, 8 frases de exemplo, cumprimento e despedida até 80): as respostas do questionário vencem |
-| `expressoes_efetivas` | Expressões do questionário primeiro, depois as da leitura, sem repetir, até 5 |
-| `divergencias` | Onde tom e emoji observados contradizem o questionário (a equipe vê; o questionário vale) |
-| `concluir_leitura`, `falhar_leitura`, `aprovar`, `recusar`, `substituir` | Transições de `VersaoPerfil`; `TransicaoPerfilInvalida` quando a situação não permite; `recusar` exige motivo |
+| `tem_palavrao(texto)` (`palavroes.py`) | Lista fixa (~80 termos, minúsculas e sem acento), casada por **palavra inteira**: "cuscuz" e "custo" passam, "cu" não. "rola" e "pau" ficam de fora de propósito |
+| `decidir_teste(resultado, tentativas_feitas)` | `RECUSAR` se há caso quebrado; `APROVAR` se completo, controle ok e sem quebrados; senão falha nossa: `REPETIR` até a 2ª tentativa e depois `EQUIPE` |
+| `aplicar_decisao` | `em_teste` vira `aprovado`, `recusado` (com `motivo_para_o_dono`), segue `em_teste` com +1 tentativa, ou `em_revisao` com `conta_no_limite = false` |
+| `MOTIVO_POR_CASO`, `motivo_para_o_dono` | Uma frase simples por id de caso do roteiro (14); o id nunca aparece; desconhecido vira frase genérica |
+| `aprovar`, `recusar`, `substituir` | Transições; `aprovar` aceita `em_revisao` e `recusado` e carimba `aprovado_em`; `recusar` aceita `em_revisao` e `aprovado` e exige motivo; `TransicaoPerfilInvalida` quando a situação não permite |
+| `anterior_a_restaurar(versoes)` | A `substituido` aprovada por último (maior `(aprovado_em, numero)`): volta a valer quando a equipe recusa a aprovada em uso |
 | `perfil_vigente(versoes, ativo)` | A versão `aprovado` de maior número, se o perfil da loja estiver ativo; senão `None` (vale o padrão) |
-| `participantes`, `anonimizar`, `contar_mensagens_loja` | Lê exportações Android e iOS do WhatsApp; tira telefone, e-mail, valores (`R$` e números de 3+ dígitos) e o nome de cada participante que não é a loja (viram `Cliente`); descarta linhas de sistema; `ExportacaoInvalida` se o arquivo não é conversa ou a loja não está nele |
+| `inicio_do_dia`, `testes_no_dia` | Limite de 3 envios por loja por dia: 00:00 de Brasília (UTC-3 fixo, como `metricas.py`) e contagem de versões criadas desde então com `conta_no_limite` |
+| `estilo_do_turno(registro_cliente, cliente_usa_emoji, loja)` (`estilo.py`) | Decide o `EstiloTurno` (`tom`, `emoji` como `PoliticaEmoji`, `fonte` loja/cliente, `espelha_vocativo`). Sem perfil: segue o cliente (ou `None`, sem nota, se não há tom detectado). Com rapport: cliente neutro/sem tom = loja; formal, informal ou gíria = cliente (loja "sem emoji" continua sem). Sem rapport: sempre a loja e sem apelido |
+| `linha_de_estilo(estilo, loja=, tratamento=, vocativo=)` | A frase que o turno recebe. Fonte cliente: **idêntica** a `linha_de_registro` (prompt igual ao de antes sem perfil); fonte loja: "Estilo desta resposta (o da loja): <tom>. <emoji>" mais o tratamento pedido ou o apelido do turno. Exige `loja` na fonte loja (`ValueError`) |
+| `FRASE_TOM`, `FRASE_EMOJI`, `TOM_DA_LOJA` | Frases fixas por valor (usadas por `bloco_voz`) e a tradução do tom da loja para `Registro` (`descontraido` = informal) |
 
-Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `expressoes_efetivas`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `llm/extrator_voz.py` e `evals/roteiro_power/`. `perfil_atendimento.py` importa só `domain/onboarding.py` (`ErroCampo`). Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
+Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `FRASE_TOM`, `FRASE_EMOJI`), `application/agente/turno/registro.py` (`estilo_do_turno`, `linha_de_estilo`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `evals/roteiro_power/`. `perfil_atendimento.py` importa só `domain/{onboarding,metricas,palavroes}.py`; `estilo.py` importa `perfil_atendimento` e `registro`. Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
 
 ## Fluxos principais (com diagramas)
 
@@ -628,7 +636,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 
 | Arquivo | Cobre |
 |---|---|
-| `test_perfil_atendimento.py`, `test_exportacao_whatsapp.py` | Filtros, validação, combinação, divergências, transições e `perfil_vigente`; formatos Android/iOS e anonimização |
+| `test_perfil_atendimento.py`, `test_palavroes.py`, `test_estilo.py` | Filtros, validação dos campos novos e palavrões, transições, `perfil_vigente`, `decidir_teste`, motivos, restauração do anterior e limite diário; tabela de verdade do estilo do turno (sem perfil a linha é igual à de `linha_de_registro`) |
 | `test_dinheiro.py` | arredondamento half-up, parse pt-BR, formatação, operadores, `float` rejeitado, propriedades de soma/subtração |
 | `test_aparelho.py`, `test_capacidade.py`, `test_bandeira.py` | normalização de modelo, `Capacidade` (GB/TB), `Bandeira.parse` |
 | `test_troca.py` | exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas |
@@ -675,4 +683,5 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": `domain/elogio.py` e a linha de registro informal/gíria com exemplos (#111).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): `domain/onboarding.py`, regras do onboarding e da liberação do agente (#144) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
-- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): `domain/perfil_atendimento.py`, `domain/exportacao_whatsapp.py` e a aba opcional em `domain/onboarding.py` (#178, #179, #184) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): `domain/perfil_atendimento.py` e a aba opcional em `domain/onboarding.py` (#178, #179, #184; o `exportacao_whatsapp.py` da época saiu no M19) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
+- [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md): `domain/estilo.py`, `domain/palavroes.py`, campos novos, rapport e decisão do teste em `domain/perfil_atendimento.py` (#194, #195, #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).

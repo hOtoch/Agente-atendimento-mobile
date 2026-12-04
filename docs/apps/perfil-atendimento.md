@@ -1,89 +1,101 @@
 # Perfil de atendimento da loja ("Como sua IA atende")
 
-> Código: `backend/app/domain/{perfil_atendimento,exportacao_whatsapp}.py`, `backend/app/application/perfil_atendimento/`, `backend/app/adapters/inbound/http/{perfil_atendimento,schemas_perfil_atendimento}.py`, `backend/app/adapters/outbound/db/perfil_atendimento.py`, `backend/app/adapters/outbound/llm/extrator_voz.py`, `backend/app/infra/perfil_atendimento.py`, `backend/scripts/perfil_atendimento.py`, `backend/evals/roteiro_power/{perfis,teste_perfil,voz}.py`. O bloco "Voz da loja" no prompt está em `backend/app/application/agente/prompt.py` (ver [agente.md](agente.md)). As telas vivem em `frontend/src/features/perfil-atendimento/`, `frontend/src/app/configuracoes/atendimento/` e na aba `atendimento` do onboarding (ver [frontend.md](frontend.md) e [../painel.md](../painel.md)).
+> Código: `backend/app/domain/{perfil_atendimento,estilo,palavroes}.py`, `backend/app/application/perfil_atendimento/`, `backend/app/adapters/inbound/http/{perfil_atendimento,schemas_perfil_atendimento}.py`, `backend/app/adapters/outbound/db/perfil_atendimento.py`, `backend/app/infra/{perfil_atendimento,teste_perfil}.py`, `backend/scripts/perfil_atendimento.py`, `backend/evals/roteiro_power/{perfis,teste_perfil,voz}.py`. O bloco "Voz da loja" no prompt e a linha de estilo do turno estão em `backend/app/application/agente/` (ver [agente.md](agente.md)). As telas vivem em `frontend/src/features/perfil-atendimento/`, `frontend/src/app/configuracoes/atendimento/` e na aba `atendimento` do onboarding (ver [frontend.md](frontend.md) e [../painel.md](../painel.md)).
 
 ## Visão geral (para quem não é técnico)
 
-Toda loja atende com o **método de vendas da Power** (os passos, as regras de preço, troca e parcelas). O perfil de atendimento deixa a loja dar **a própria voz** a esse método: se a equipe é formal ou descontraída, se usa emoji, se vai direto ao ponto ou pergunta mais antes de mostrar aparelhos, que diferenciais tem (garantia própria, entrega no mesmo dia...), que expressões repete ("bora", "show de bola") e, opcionalmente, **como ela cumprimenta e se despede, lido de conversas reais de WhatsApp**.
+Toda loja atende com o **método de vendas da Power** (os passos, as regras de preço, troca e parcelas). O perfil de atendimento deixa a loja dar **a própria voz** a esse método: se a equipe é formal ou descontraída, se usa emoji, se vai direto ao ponto ou pergunta mais antes de mostrar aparelhos, que diferenciais tem (garantia própria, entrega no mesmo dia...), que expressões repete ("bora", "show de bola"), como **cumprimenta e se despede**, frases típicas e se a IA deve **se adaptar ao jeito de cada cliente** (o "rapport").
 
-Analogia: o método da Power é o **roteiro do vendedor**; o perfil é o **sotaque e o uniforme**. Troca o jeito de falar, nunca o roteiro: preço, troca, parcelas e desconto continuam sendo do código.
+Analogia: o método da Power é o **roteiro do vendedor**; o perfil é o **sotaque e o uniforme**. Troca o jeito de falar, nunca o roteiro: preço, troca, parcelas e desconto continuam sendo do código. O **rapport** é a regra de "quem acompanha quem": ligado, a IA fala como a loja com um cliente neutro, mas acompanha o cliente que escreve formal, informal ou com gíria; desligado, a IA fala **sempre** no tom da loja (só o tratamento que o cliente pediu, como "senhor", vale).
 
-Como funciona, do ponto de vista do dono e da equipe:
+Como funciona, do ponto de vista do dono e da equipe (desde o M19 **tudo é por formulário**; a leitura de conversas do WhatsApp saiu):
 
-1. O dono (em **Configurações > Como sua IA atende**, ou na aba opcional **Atendimento** do onboarding) responde 5 perguntas e, se quiser, envia até 5 conversas exportadas do WhatsApp (`.txt`), marcando quem é a loja em cada uma e confirmando que a loja autoriza o uso.
-2. O sistema **apaga do texto o que identifica o cliente** (nome, telefone, e-mail, valores) e entrega as conversas a um trabalho em segundo plano, que pede à LLM só para **preencher campos** (cumprimento, despedida, expressões, frases de exemplo). Terminada a leitura, as conversas são apagadas do banco.
-3. A versão fica **em revisão**. A equipe EquAItor roda um **teste pago** (os 14 casos do roteiro da Power com o perfil) e só então **aprova** ou recusa, por comando no servidor (`scripts/perfil_atendimento.py`). Perfil que quebra o método não é aprovado sem `--forcar`.
-4. Aprovado, o perfil passa a valer **na próxima mensagem** da loja. O dono pode **desativar** (volta ao padrão da Power) e **reativar** quando quiser; refazer cria uma versão nova e a aprovada anterior segue valendo até a nova ser aprovada.
+1. O dono (em **Configurações > Como sua IA atende**, ou na aba opcional **Atendimento** do onboarding) responde **9 perguntas**: tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases típicas e rapport. Quem refaz abre o formulário **preenchido com o perfil que vale**.
+2. Ao enviar, a versão nasce **em teste** e o sistema roda sozinho, em segundo plano, o **teste automático**: os mesmos 14 casos do roteiro da Power, com a LLM real e teto de **US$ 0,50** por teste. Leva alguns minutos; a tela se atualiza sozinha.
+3. O **código decide** o resultado: o perfil não quebrou nenhum caso e o teste foi até o fim = **aprovado** (já vale na próxima mensagem da loja); algum caso quebrado pelo perfil = **recusado**, com um motivo em linguagem simples ("Com este perfil, a IA prometeu um brinde..."); falha **nossa** (sem chave, erro da LLM, teste incompleto) = repete uma vez, depois vai para **análise da equipe**, sem gastar o limite do dono.
+4. A equipe só entra no que sobrar (`em_revisao`), por comando no servidor (`scripts/perfil_atendimento.py`), e pode recusar um perfil já aprovado (volta o aprovado anterior).
+5. O dono pode **desativar** (volta ao padrão da Power) e **reativar**. Refazer cria uma versão nova; a aprovada anterior segue valendo até a nova ser aprovada. Há um limite de **3 envios por loja por dia** (dia de Brasília); falha nossa não conta.
 
-O que o código garante (e a LLM não decide): as respostas do questionário **vencem** o que foi observado nas conversas; frase ou expressão com número, valor, promoção ou nome de cliente **nunca entra**; "nenhum emoji" é um "nunca" **aplicado pelo código** em toda mensagem que sai ao cliente (resposta da IA, avisos e mensagens prontas, vigia e follow-up), não um pedido ao prompt; a LLM nunca escreve o texto do prompt (o bloco é montado pelo código, com frases fixas por valor de escolha).
+O que o código garante (e a LLM não decide): frase ou expressão com número, valor, promoção ou **palavrão** nunca entra; "nenhum emoji" é um "nunca" **aplicado pelo código** em toda mensagem que sai ao cliente (resposta da IA, avisos e mensagens prontas, vigia e follow-up); o tom, o emoji e o apelido de **cada resposta** são decididos por uma função do domínio (`estilo_do_turno`) e a LLM só recebe a linha pronta; a LLM nunca escreve o texto do prompt (o bloco é montado pelo código, com frases fixas por valor de escolha); o resultado do teste vira aprovação ou recusa por `decidir_teste`, no domínio.
 
 ## Responsabilidades
 
 - Guardar **versões** do perfil por loja (numeradas, com situação) e o liga/desliga (`lojas.perfil_atendimento_ativo`).
-- Validar o questionário, ler e anonimizar a conversa exportada do WhatsApp (domínio puro) e filtrar o que a LLM devolveu.
-- Rodar a leitura das conversas fora da requisição (worker) e apagar as conversas anonimizadas sempre que a leitura termina, com sucesso ou erro.
+- Validar o formulário (limites, número, valor, promoção, palavrão) e decidir o resultado do teste (domínio puro).
+- Aplicar o limite diário de envios (3 por loja por dia, em Brasília) com a loja travada contra envios simultâneos.
+- Rodar o teste automático fora da requisição (worker) e uma **varredura** dos testes parados.
 - Servir o perfil **vigente** (última versão aprovada, se ativo) ao agente a cada turno.
+- Decidir o **estilo do turno** (tom, emoji, apelido) a partir do tom do cliente e do perfil (`domain/estilo.py`; ver [agente.md](agente.md)).
 - Expor a API do dono (`/lojas/{id}/perfil-atendimento*`) e o comando da equipe (listar, ver, testar, aprovar, recusar).
 - Alimentar a aba opcional `atendimento` do onboarding ([onboarding.md](onboarding.md)).
-- **Não** faz: mudar preço, troca, parcelas, desconto, etapa do kanban ou as ferramentas do agente; editar o perfil campo a campo (o dono refaz o questionário); tela de administração para a equipe (só comando).
+- **Não** faz: mudar preço, troca, parcelas, desconto, etapa do kanban ou as ferramentas do agente; editar o perfil campo a campo (o dono refaz o formulário); ler conversas do WhatsApp (saiu no M19); tela de administração para a equipe (só comando); notificar dono ou equipe quando o teste termina (o dono vê na tela; a equipe usa `--listar`).
 
 ## Arquivos (tabela: arquivo → papel)
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/domain/perfil_atendimento.py` | Enums (`TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial`, `SituacaoPerfil`), `RespostasAtendimento`, `VozExtraida`, `PerfilAtendimento`, `VersaoPerfil`, `NovaVersao`; filtros (`frase_aceitavel`, `expressao_aceitavel`), `validar_respostas`, `combinar`, `expressoes_efetivas`, `divergencias`; transições (`concluir_leitura`, `falhar_leitura`, `aprovar`, `recusar`, `substituir`), `perfil_vigente`; `TransicaoPerfilInvalida` |
-| `backend/app/domain/exportacao_whatsapp.py` | `participantes(texto)`, `anonimizar(texto, participante_loja)`, `contar_mensagens_loja`, `ExportacaoInvalida`, `MensagemExportada` |
-| `backend/app/application/perfil_atendimento/portas.py` | Portas (`Protocol`): `RepositorioPerfis` (inclui `travar_loja` e `salvar_se_situacao`), `LeitorPerfilAtivo`, `ExtratorVoz`, `FilaLeituraPerfil`; `ResultadoExtracao`, `ErroExtracao` |
-| `backend/app/application/perfil_atendimento/casos_de_uso.py` | `CasosPerfilDono` (`estado`, `enviar_versao`, `ativar`, `desativar`), `CasosLeituraPerfil.ler` (o que o job executa), `CasosPerfilEquipe` (`listar_em_revisao`, `ver`, `registrar_teste`, `aprovar`, `recusar`); `EstadoPerfil`, `ResultadoEnvio`, `ArquivoConversa`; `VersaoNaoEncontrada`, `AprovacaoBloqueada`; constantes `ARQUIVOS_MAX = 5`, `MENSAGENS_LOJA_MINIMO = 20` |
-| `backend/app/application/perfil_atendimento/memoria.py` | `RepositorioPerfisEmMemoria` e extrator falso, para testes sem IO |
-| `backend/app/adapters/inbound/http/perfil_atendimento.py` | Router `/lojas/{loja_id}/perfil-atendimento` (4 rotas, multipart no envio) |
-| `backend/app/adapters/inbound/http/schemas_perfil_atendimento.py` | `RespostasAtendimentoSchema`, `VozExtraidaSchema`, `VersaoPerfilSchema` (inclui `texto_prompt`), `EstadoPerfilSchema`, `EnvioPerfilSchema` |
-| `backend/app/adapters/outbound/db/perfil_atendimento.py` | `RepositorioPerfisSql` (`travar_loja`, `salvar_se_situacao`; `obter`/`versoes` com `populate_existing`), `LeitorPerfilAtivoSql` (sessão aberta), `LeitorPerfilAtivoPorFabrica` (sessão curta por chamada), conversões JSON |
-| `backend/app/adapters/outbound/llm/extrator_voz.py` | `ExtratorVozLLM`: chama a ferramenta `registrar_voz` do `LLMPort` (saída estruturada) e converte em `VozExtraida` |
-| `backend/app/infra/perfil_atendimento.py` | `FilaLeituraArq`, `FilaLeituraAposCommit`, `ConsultaPerfilSql`, `criar_leitor_perfil`, `criar_leitor_perfil_padrao`; constantes `FUNCAO_LER_PERFIL`, `TIMEOUT_LER_PERFIL_S` |
-| `backend/app/infra/worker.py` | Tarefa `ler_perfil_atendimento` (ver [nucleo-backend.md](nucleo-backend.md)) |
-| `backend/app/infra/{composicao,dependencias}.py`, `backend/app/infra/ganchos/vigia.py` | `LeitorPerfilAtivoPorFabrica` injetado no `ProcessarConversa`, no `Vigia` (`criar_job`) e no `EnviarFollowups`/`RedatorFollowupLLM` (`criar_followups`); `get_casos_perfil_dono`, `get_fila_leitura_perfil` |
+| `backend/app/domain/perfil_atendimento.py` | Enums (`TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial`, `SituacaoPerfil`), `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `PerfilAtendimento`, `VersaoPerfil` (com `tentativas_teste`, `conta_no_limite`, `aprovado_em`), `NovaVersao`; filtros (`frase_aceitavel`, `expressao_aceitavel`), `validar_respostas`; transições (`aprovar`, `recusar`, `substituir`, `aplicar_decisao`), `perfil_vigente`, `anterior_a_restaurar`; teste automático (`ResultadoTeste`, `DecisaoTeste`, `decidir_teste`, `MOTIVO_POR_CASO`, `motivo_para_o_dono`); limite diário (`inicio_do_dia`, `testes_no_dia`); constantes `LIMITE_TESTES_DIA = 3`, `TETO_TESTE_US = 0.50`, `TENTATIVAS_TESTE_MAX = 2`; `TransicaoPerfilInvalida` |
+| `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno`, `linha_de_estilo`, `EstiloLoja`, `EstiloTurno`, `FonteEstilo`, `PoliticaEmoji`, `TOM_DA_LOJA`, `FRASE_TOM`, `FRASE_EMOJI` (ver [dominio.md](dominio.md)) |
+| `backend/app/domain/palavroes.py` | `PALAVROES` (lista fixa, ~80 termos normalizados) e `tem_palavrao(texto)`: casa por palavra inteira (`cuscuz` passa, `cu` não); "rola" e "pau" ficam de fora de propósito |
+| `backend/app/application/perfil_atendimento/portas.py` | Portas (`Protocol`): `RepositorioPerfis` (inclui `travar_loja`, `salvar_se_situacao`, `em_teste_desde`), `LeitorPerfilAtivo`, `TestadorPerfil`, `FilaTestePerfil`; `ErroTeste` |
+| `backend/app/application/perfil_atendimento/casos_de_uso.py` | `CasosPerfilDono` (`estado`, `enviar_versao`, `ativar`, `desativar`), `CasosTestePerfil` (`testar` = o que o job executa; `varrer` = o cron), `CasosPerfilEquipe` (`listar_em_revisao`, `ver`, `registrar_teste`, `aprovar`, `recusar`); `EstadoPerfil`; `VersaoNaoEncontrada`, `LimiteDeTestesAtingido`, `AprovacaoBloqueada`; `ATRASO_REPETICAO_S = 300`, `PARADO_APOS = 40 min` |
+| `backend/app/application/perfil_atendimento/memoria.py` | `RepositorioPerfisEmMemoria` (aceita um relógio, para os testes do limite), testador e fila falsos, para testes sem IO |
+| `backend/app/adapters/inbound/http/perfil_atendimento.py` | Router `/lojas/{loja_id}/perfil-atendimento` (4 rotas; envio em **JSON**; 429 devolvido pela rota) |
+| `backend/app/adapters/inbound/http/schemas_perfil_atendimento.py` | `RespostasAtendimentoSchema` (entrada e saída), `VersaoPerfilSchema` (inclui `texto_prompt`), `EstadoPerfilSchema`, `EnvioPerfilSchema`; enum `SituacaoPerfil` **próprio da API** (as 5 situações) |
+| `backend/app/adapters/outbound/db/perfil_atendimento.py` | `RepositorioPerfisSql` (`travar_loja`, `salvar_se_situacao`, `em_teste_desde`; `obter`/`versoes` com `populate_existing`), `LeitorPerfilAtivoSql` (sessão aberta), `LeitorPerfilAtivoPorFabrica` (sessão curta por chamada), conversões JSON (`respostas_para_json`, `respostas_de_json`) |
+| `backend/app/infra/perfil_atendimento.py` | `FilaTesteArq`, `FilaTesteAposCommit`, `ConsultaPerfilSql`, `criar_executor_de_teste`, `criar_executor_de_varredura`; constantes `FUNCAO_TESTAR_PERFIL`, `TIMEOUT_TESTAR_PERFIL_S = 1800` |
+| `backend/app/infra/teste_perfil.py` | `TestadorPerfilRoteiro`: embrulha `evals.roteiro_power.teste_perfil.testar_perfil` (o mesmo do `--testar`), traduz para `ResultadoTeste` e vira falha nossa (`ErroTeste`) o que não é culpa do perfil. Importa `evals` só na hora de testar |
+| `backend/app/infra/worker.py` | Job `testar_perfil_atendimento` e cron `varrer_testes_perfil` (ver [nucleo-backend.md](nucleo-backend.md)) |
+| `backend/app/infra/{composicao,dependencias}.py`, `backend/app/infra/ganchos/vigia.py` | `criar_teste_de_perfil` e `criar_varredura_de_testes` (composição do worker); `LeitorPerfilAtivoPorFabrica` injetado no `ProcessarConversa`, no `Vigia` e no `EnviarFollowups`/`RedatorFollowupLLM`; `get_casos_perfil_dono`, `get_fila_teste_perfil` |
 | `backend/app/application/agente/emoji_saida.py` | `perfil_proibe_emoji`, `sem_emoji_se_proibido` e `ler_voz`: o "nunca emoji" para os textos que não passam pelo gancho `validacao_saida` (ver [agente.md](agente.md)) |
-| `backend/scripts/perfil_atendimento.py` | CLI da equipe (`--listar`, `--ver`, `--testar`, `--aprovar`, `--recusar`) |
-| `backend/evals/roteiro_power/perfis.py` | Os 3 perfis do CI: `PERFIL_FORMAL`, `PERFIL_DESCONTRAIDO`, `PERFIL_NEUTRO_CONSULTIVO`; dicionário `PERFIS` |
-| `backend/evals/roteiro_power/voz.py` | Checagens de voz geradas do perfil, critério `voz_da_loja` do juiz e o controle negativo de voz |
-| `backend/evals/roteiro_power/teste_perfil.py` | `testar_perfil`: a lógica do `--testar` (repetição, comparação com o padrão, teto de custo) |
-| `backend/migrations/versions/0012_perfil_atendimento.py` | Coluna `lojas.perfil_atendimento_ativo` e tabela `perfis_atendimento` ([../database.md](../database.md)) |
+| `backend/scripts/perfil_atendimento.py` | CLI da equipe (`--listar`, `--ver`, `--testar`, `--aprovar`, `--recusar`): ferramenta de exceção desde o M19 |
+| `backend/evals/roteiro_power/perfis.py` | Os 4 perfis do CI: `PERFIL_FORMAL`, `PERFIL_DESCONTRAIDO`, `PERFIL_NEUTRO_CONSULTIVO`, `PERFIL_SEM_RAPPORT`; dicionário `PERFIS` |
+| `backend/evals/roteiro_power/voz.py` | Checagens de voz geradas do perfil, critério `voz_da_loja` do juiz (com texto próprio sem rapport) e o controle negativo de voz |
+| `backend/evals/roteiro_power/teste_perfil.py` | `testar_perfil`: a lógica do teste (repetição, comparação com o padrão, teto de custo); usada pelo worker e pelo `--testar` |
+| `backend/migrations/versions/0012_perfil_atendimento.py`, `0013_perfil_formulario.py` | `lojas.perfil_atendimento_ativo` e `perfis_atendimento` (0012); formulário, colunas do teste automático e fim da leitura de conversas (0013). Ver [../database.md](../database.md) |
 
 ## Entidades e dados (resumo + link para ../database.md)
 
-- **`perfis_atendimento`**: uma linha por **versão** (`numero` 1, 2... por loja). Guarda `respostas` (JSONB), `voz` (JSONB, nula até a leitura terminar), `divergencias`, `conversas` (JSONB, só o texto **anonimizado**, apagado ao fim da leitura), `motivo_recusa`, `teste` (resultado do `--testar`), `criado_em`, `decidido_em`.
+- **`perfis_atendimento`**: uma linha por **versão** (`numero` 1, 2... por loja). Guarda `respostas` (JSONB, o formulário inteiro), `motivo_recusa`, `teste` (resultado do teste, automático ou do `--testar`), `tentativas_teste`, `conta_no_limite`, `criado_em`, `decidido_em` e `aprovado_em`. As colunas `voz`, `conversas` e `divergencias` saíram na migration 0013.
 - **`lojas.perfil_atendimento_ativo`** (boolean, padrão `true`): o liga/desliga do dono. Lojas antigas ficam ligadas e **sem versão** = padrão da Power, então o prompt não muda para elas.
-- O arquivo `.txt` bruto **nunca** é gravado nem logado: o router só o decodifica e entrega ao caso de uso, que anonimiza.
-- Detalhes de campos, índices e a migration em [../database.md](../database.md) (seções 3.1, 3.19 e 5).
+- Detalhes de campos, índices e as migrations em [../database.md](../database.md) (seções 3.1, 3.19 e 5).
 
-### Valores das perguntas (questionário)
+### Valores das perguntas (formulário)
 
 | Campo | Tipo | Valores / limites |
 |---|---|---|
-| `tom` | uma | `formal`, `neutro`, `descontraido` (ponto de partida: o registro do cliente tem prioridade) |
+| `tom` | uma | `formal`, `neutro`, `descontraido` (o tom **da loja**; com rapport o cliente que escreve diferente é acompanhado) |
 | `emoji` | uma | `nenhum` (o código remove todo emoji), `poucos` (no máximo um por mensagem), `bastante` |
 | `ritmo` | uma | `direto`, `consultivo` (uma pergunta a mais sobre o uso do aparelho; a ordem dos passos não muda) |
 | `diferenciais` | várias | `garantia_propria`, `assistencia_propria`, `entrega_mesmo_dia`, `aparelhos_revisados` |
-| `diferenciais_extras` | até 3 textos | até 60 caracteres cada; recusa valor e palavra de promoção (`R$`, grátis, desconto, brinde, oferta...) |
-| `expressoes` | até 5 textos | até 30 caracteres; recusa dígito, valor e palavra de promoção |
+| `diferenciais_extras` | até 3 textos | até 60 caracteres cada; recusa valor, palavra de promoção (`R$`, grátis, desconto, brinde, oferta...) e palavrão (**aceita dígito**, como sempre) |
+| `expressoes` | até 5 textos | até 30 caracteres; recusa dígito, valor, promoção e palavrão |
+| `cumprimentos` | até 3 textos | até 80 caracteres; recusa dígito, valor, promoção e palavrão |
+| `despedidas` | até 3 textos | até 80 caracteres; mesmas recusas |
+| `frases` | até 5 textos | até 140 caracteres; mesmas recusas |
+| `rapport` | sim/não | padrão `true` (recomendado). `false` = a IA mantém o tom da loja e não usa apelido |
+
+Nos campos novos (`cumprimentos`, `despedidas`, `frases`) o erro de item leva o índice no caminho (`frases.2`) e o de quantidade o nome do campo; texto repetido não é erro (a quantidade máxima conta os itens distintos, normalizados).
 
 ### Situações de uma versão
 
 ```mermaid
 stateDiagram-v2
-    [*] --> em_leitura: envio com conversas
-    [*] --> em_revisao: envio so com questionario
-    em_leitura --> em_revisao: leitura ok (conversas apagadas)
-    em_leitura --> falha_leitura: ErroExtracao ou ErroLLM (conversas apagadas)
-    em_revisao --> aprovado: equipe aprova (teste ok ou --forcar)
-    em_revisao --> recusado: equipe recusa (motivo obrigatorio)
-    em_leitura --> substituido: nova versao do dono
+    [*] --> em_teste: envio do formulario (conta no limite do dia)
+    em_teste --> aprovado: teste completo, sem caso quebrado
+    em_teste --> recusado: caso quebrado pelo perfil (motivo para o dono)
+    em_teste --> em_teste: falha nossa, 1a vez (repete em 5 min)
+    em_teste --> em_revisao: falha nossa, 2a vez (equipe; nao conta no limite)
+    em_teste --> substituido: nova versao do dono
+    em_revisao --> aprovado: equipe aprova (--aprovar)
+    em_revisao --> recusado: equipe recusa (--recusar, motivo obrigatorio)
     em_revisao --> substituido: nova versao do dono
+    recusado --> aprovado: equipe reverte (--aprovar)
+    aprovado --> recusado: equipe recusa (volta o aprovado anterior)
     aprovado --> substituido: outra versao aprovada
 ```
 
-`recusado` e `substituido` são finais. `falha_leitura` também fica como está (o dono refaz o envio, que cria outra versão). Só a **aprovada mais recente** vale, e só se `perfil_atendimento_ativo` for `true` (`perfil_vigente`).
+`substituido` é final. Só a **aprovada mais recente** vale, e só se `perfil_atendimento_ativo` for `true` (`perfil_vigente`). `aprovar` carimba `aprovado_em` (a data usada para escolher qual aprovada restaurar); aprovar uma `recusado` limpa o `motivo_recusa`; recusar uma `aprovado` mantém o `aprovado_em`.
 
 ## Interfaces
 
@@ -91,21 +103,21 @@ stateDiagram-v2
 
 | Método e rota | Handler | O que faz | Erros |
 |---|---|---|---|
-| `GET /lojas/{loja_id}/perfil-atendimento` | `obter_estado` | `EstadoPerfilSchema`: `ativo`, `vigente` (aprovada em uso) e `em_andamento` (a mais recente ainda sem desfecho: em leitura, com falha, em revisão ou recusada, se mais nova que a vigente). Cada versão traz `numero`, `situacao`, `respostas`, `voz`, `motivo_recusa`, `texto_prompt` (o bloco "Voz da loja" exato que a IA recebe) e `criado_em` | 401 sem login; 403 loja de outra conta |
-| `POST .../perfil-atendimento/versoes` | `enviar_versao` | **Multipart**: `respostas` (JSON do questionário), `arquivos` (até 5 `.txt`, 1 MB cada), `participantes` (quem é a loja em cada arquivo, na mesma ordem) e `consentimento`. Cria a versão (201) com `aviso` opcional (menos de 20 mensagens da loja) | 422 no padrão `{"erros": [{"caminho","mensagem"}]}`: questionário inválido, arquivo que não é `.txt` ou passa de 1 MB, participante vazio ou ausente do arquivo, mais de 5 arquivos, conversas sem consentimento |
+| `GET /lojas/{loja_id}/perfil-atendimento` | `obter_estado` | `EstadoPerfilSchema`: `ativo`, `vigente` (aprovada em uso) e `em_andamento` (a mais recente ainda sem desfecho: em teste, em revisão pela equipe ou recusada, se mais nova que a vigente). Cada versão traz `numero`, `situacao` (`em_teste`, `em_revisao`, `aprovado`, `recusado`, `substituido`), `respostas` (os 10 campos), `motivo_recusa`, `texto_prompt` (o bloco "Voz da loja" exato que a IA recebe) e `criado_em` | 401 sem login; 403 loja de outra conta |
+| `POST .../perfil-atendimento/versoes` | `enviar_versao` | **JSON** `RespostasAtendimentoSchema` (`tom`, `emoji`, `ritmo`, `diferenciais`, `diferenciais_extras`, `expressoes`, `cumprimentos`, `despedidas`, `frases`, `rapport`). Cria a versão `em_teste` (201, `EnvioPerfilSchema` = estado com a versão nova em `em_andamento`) e enfileira o teste | 422 `{"erros": [{"caminho","mensagem"}]}` (valor, dígito, promoção, palavrão, quantidade, tamanho); 429 `{"erros": [{"caminho": "limite", "mensagem": "Você já enviou 3 perfis hoje. Pode reenviar amanhã."}]}` no quarto envio do dia |
 | `POST .../perfil-atendimento/ativar` | `ativar` | Liga o perfil da loja (`perfil_atendimento_ativo = true`). Devolve o estado | |
 | `POST .../perfil-atendimento/desativar` | `desativar` | Volta ao padrão da Power sem apagar versões. Devolve o estado | |
 
-Pontos do envio: o arquivo é decodificado em UTF-8 (com ou sem BOM) e, se falhar, em latin-1. O router comita **antes** de liberar a fila (`FilaLeituraAposCommit.liberar()`), para o worker nunca pegar o job antes de a versão existir. Enviar sem conversas cria direto uma versão `em_revisao`, com a voz da versão vigente (se houver) e as divergências recalculadas contra as novas respostas (`_sem_conversas`).
+Pontos do envio: o router comita **antes** de liberar a fila (`FilaTesteAposCommit.liberar()`), para o worker nunca pegar o job antes de a versão existir. O 429 é um `JSONResponse` devolvido pela própria rota (`LimiteDeTestesAtingido` não passa pelo handler global de 422). O `SituacaoPerfil` do schema é um enum **próprio da API** (só as 5 situações atuais), separado do enum do domínio, para o `openapi.json` não depender do domínio.
 
 ### Portas -> adaptadores
 
 | Porta | Adaptador | Observação |
 |---|---|---|
-| `RepositorioPerfis` | `RepositorioPerfisSql` (e `RepositorioPerfisEmMemoria`) | `travar_loja` faz `SELECT ... FOR UPDATE` na linha da loja até o fim da transação: `criar_versao` o chama para duas criações simultâneas não pegarem o mesmo número, e `CasosPerfilDono.enviar_versao` o chama **antes** de ler as versões anteriores, para que num duplo clique o segundo envio espere o primeiro comitar e o encontre para substituir. `salvar` não reescreve `respostas`. `salvar_se_situacao(versao, esperada)` é um `UPDATE ... WHERE situacao = esperada` direto no banco (devolve `False` se a situação mudou ou a versão não existe), independente da linha em cache na sessão. `obter` e `versoes` usam `populate_existing` para não devolver linha velha do identity map. Só faz `flush`: quem comita é o router (ou o leitor do job) |
+| `RepositorioPerfis` | `RepositorioPerfisSql` (e `RepositorioPerfisEmMemoria`) | `travar_loja` faz `SELECT ... FOR UPDATE` na linha da loja até o fim da transação: `criar_versao` o chama para duas criações simultâneas não pegarem o mesmo número; `CasosPerfilDono.enviar_versao` o chama **antes** de ler as versões e contar o limite, para que num duplo clique o segundo envio espere o primeiro comitar, o conte e o encontre para substituir; `CasosTestePerfil._aplicar` também o chama antes de reler a versão. `salvar` não reescreve `respostas` (só situação, motivo, teste, tentativas, limite e datas). `salvar_se_situacao(versao, esperada)` é um `UPDATE ... WHERE situacao = esperada` direto no banco (devolve `False` se a situação mudou ou a versão não existe). `em_teste_desde(antes)` usa `coalesce(decidido_em, criado_em) < antes`. Só faz `flush`: quem comita é o router ou o executor do job |
 | `LeitorPerfilAtivo` | `LeitorPerfilAtivoPorFabrica` (usado no turno: sessão curta, falha no perfil não suja a transação do turno) e `LeitorPerfilAtivoSql` | Lê só a aprovada mais recente |
-| `ExtratorVoz` | `ExtratorVozLLM` (usa o `LLMPort` configurado, o mesmo do agente) | Falha com `ErroExtracao` (resposta inutilizável) ou `ErroLLM` |
-| `FilaLeituraPerfil` | `FilaLeituraArq` (job id `perfil:<versao>`, com o prefixo de fila do ambiente), embrulhada por `FilaLeituraAposCommit` | |
+| `TestadorPerfil` | `TestadorPerfilRoteiro` (`app/infra/teste_perfil.py`) | Chama `evals.roteiro_power.teste_perfil.testar_perfil` com `fabrica_real`; modelos de `resolver_modelos` (`LLM_MODEL`, `ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`); modelo sem preço, `ChaveAusente` e `ErroLLM` viram `ErroTeste` |
+| `FilaTestePerfil` | `FilaTesteArq` (job id `perfil-teste:<versao>:<tentativa>`, com o prefixo de fila do ambiente; `atraso_s` vira `_defer_by`), embrulhada por `FilaTesteAposCommit` | A tentativa entra no id porque o arq ignora job repetido |
 | `ConsultaPerfilAtendimento` (do onboarding) | `ConsultaPerfilSql` | "A loja tem alguma versão, de qualquer situação?" |
 
 ### Comando da equipe (`scripts/perfil_atendimento.py`)
@@ -119,50 +131,71 @@ uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com [--f
 uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."
 ```
 
+Desde o M19 o comando é a **ferramenta de exceção**: o teste automático aprova ou recusa sozinho, e a equipe cuida do que sobra (versões `em_revisao`) ou de uma recusa/aprovação que queira corrigir.
+
 | Ação | O que faz | Saída |
 |---|---|---|
-| `--listar` | Versões **em revisão** de todas as lojas | 0 |
-| `--ver` | Respostas, voz lida, divergências, o texto exato do prompt e o resumo do último teste | 0; 1 sem loja ou sem versão |
-| `--testar` | Roda os 14 casos do roteiro com o perfil (**pago**). Sem `--confirmo-custo` só mostra a estimativa. Grava o resultado na versão (`teste`), mesmo quebrado ou incompleto | 0 ok; 1 caso quebrado pelo perfil ou controle do juiz falho; 2 sem chave do LLM, modelo sem preço ou uso inválido; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto (igual ao `evals.roteiro`) |
-| `--aprovar` | Aprova a versão em revisão. **Bloqueia** sem teste, com teste incompleto, com `controle_ok = false` ou com caso em `quebrados`; `--forcar` passa por cima. A aprovada anterior vira `substituido` | 1 se bloqueada |
-| `--recusar` | Recusa a versão em revisão; `--motivo` obrigatório | 2 sem motivo |
+| `--listar` | Versões **em análise pela equipe** (`em_revisao`) de todas as lojas, com loja, e-mail, versão, data, **tentativas** do teste automático e a **falha** (sem resultado = erro do testador; `interrompido`; controle do juiz falhou; teste incompleto) | 0 |
+| `--ver` | Respostas do formulário (com o rapport), situação, tentativas do teste automático, se conta no limite diário, motivo da recusa, o texto exato do prompt e o resumo do último teste. Mostra a versão em andamento ou, se não houver, a vigente | 0; 1 sem loja ou sem versão |
+| `--testar` | Roda os 14 casos do roteiro com o perfil (**pago**). Só aceita versão `em_revisao`. Sem `--confirmo-custo` só mostra a estimativa. Grava o resultado na versão (`teste`), mesmo quebrado ou incompleto | 0 ok; 1 caso quebrado pelo perfil ou controle do juiz falho; 2 sem chave do LLM, modelo sem preço ou uso inválido; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto (igual ao `evals.roteiro`) |
+| `--aprovar` | Aprova a versão **em revisão** ou a **recusada** (a mais recente, mais nova que a aprovada em uso). **Bloqueia** sem teste, com teste incompleto, com `controle_ok = false` ou com caso em `quebrados`; `--forcar` passa por cima. A aprovada anterior vira `substituido` | 1 se bloqueada |
+| `--recusar` | Recusa a versão em revisão **ou a aprovada em uso** (a mais recente das duas); `--motivo` obrigatório. Recusar a aprovada **restaura a aprovada anterior** (`anterior_a_restaurar`) ou, se não houver, volta ao padrão | 2 sem motivo |
 
 `--email` é obrigatório menos em `--listar`. Mesmo padrão do `liberar_loja.py`: roda na VPS com o `.env` do servidor (o `evals/` vai junto no release), usa o banco das settings ou `--database-url`. O teto padrão de custo é o de `evals.roteiro` (`TETO_PADRAO_US`, US$ 0,50).
 
 ## Fluxos principais
 
-### Do envio à leitura (dono -> worker)
+### Do envio à decisão (dono -> worker)
 
 ```mermaid
 sequenceDiagram
     participant D as Dono (painel)
     participant API as API perfil-atendimento
-    participant DOM as dominio (anonimizar, validar)
+    participant DOM as dominio (validar, limite, decidir)
     participant PG as Postgres
     participant R as Redis (arq)
-    participant W as Worker (ler_perfil_atendimento)
-    participant LLM as LLM (registrar_voz)
-    D->>API: POST /versoes (respostas + .txt + participantes + consentimento)
-    API->>DOM: validar_respostas, anonimizar cada conversa
-    DOM-->>API: erros (422) ou conversas sem dado de cliente
+    participant W as Worker (testar_perfil_atendimento)
+    participant T as TestadorPerfilRoteiro
+    D->>API: POST /versoes (JSON do formulario)
+    API->>DOM: validar_respostas
+    DOM-->>API: erros (422)
     API->>PG: travar_loja (FOR UPDATE) e ler as versoes anteriores
-    API->>PG: nova versao em_leitura (conversas anonimizadas) e anteriores em leitura/revisao viram substituido
+    API->>DOM: testes_no_dia >= 3 ? (429)
+    API->>PG: nova versao em_teste; anteriores em teste/revisao viram substituido
     API->>PG: commit
-    API->>R: enfileirar job perfil (so depois do commit)
-    API-->>D: estado + aviso (menos de 20 mensagens da loja)
-    R->>W: job (timeout 120 s, max_tries=1)
-    W->>PG: obter versao (se nao esta em_leitura, nao gasta chamada)
-    W->>LLM: conversas anonimizadas, uma unica chamada
-    LLM-->>W: VozExtraida (campos)
-    W->>DOM: combinar (filtros), divergencias, concluir_leitura
-    W->>PG: salvar_se_situacao(em_leitura): versao em_revisao, voz, divergencias, conversas = NULL
+    API->>R: enfileirar job perfil-teste:versao:0 (so depois do commit)
+    API-->>D: estado com a versao em_teste
+    R->>W: job (timeout 1800 s, max_tries=1, um teste por vez no processo)
+    W->>PG: obter versao (se nao esta em_teste, sai sem gastar)
+    W->>PG: commit (fecha a transacao de leitura)
+    W->>T: testar(perfil, teto US$ 0,50) (minutos, LLM real, sem transacao)
+    T-->>W: ResultadoTeste ou ErroTeste
+    W->>PG: travar_loja, reler a versao
+    W->>DOM: decidir_teste, aplicar_decisao
+    W->>PG: salvar_se_situacao(em_teste): aprovado, recusado, repete ou em_revisao
+    W->>R: se repetir: enfileirar com atraso de 300 s (tentativa + 1)
 ```
 
-O resultado da leitura só é gravado se a versão **continuar** `em_leitura` (`salvar_se_situacao`). Se o dono reenviou enquanto a LLM respondia, a versão já virou `substituido`: o resultado é descartado (log de aviso, `CasosLeituraPerfil.ler` devolve `None`) e a versão antiga **não ressuscita**. Em erro (`ErroExtracao` ou `ErroLLM`) a versão vira `falha_leitura` e o erro **não** sobe (sem reenfileirar um gasto pago). Erro inesperado sobe, mas o `finally` já salvou a versão sem as conversas e o leitor comita antes de repropagar.
+Regras de `decidir_teste(resultado, tentativas_feitas)` (quem chama passa `tentativas_teste + 1`, a tentativa que acabou de rodar):
 
-### A anonimização (`anonimizar`)
+| Resultado | Decisão |
+|---|---|
+| `quebrados` não vazio (mesmo incompleto) | `RECUSAR`: `motivo_recusa = motivo_para_o_dono(quebrados)` (as frases de `MOTIVO_POR_CASO` sem repetir; o id do caso nunca aparece; id desconhecido vira frase genérica) |
+| completo e `controle_ok is not False` e sem quebrados | `APROVAR`: a aprovada anterior vira `substituido` |
+| qualquer outra coisa (`None` = `ErroTeste`, incompleto, controle do juiz falho) | falha nossa: `REPETIR` se `tentativas_feitas < 2` (tentativas_teste + 1 e novo job em 5 min); senão `EQUIPE` (`em_revisao`, `conta_no_limite = false`) |
 
-Tira, antes de qualquer processamento: telefones, e-mails (`[telefone]`, `[email]`), valores (`R$ ...` e números de 3+ dígitos viram `[valor]`) e o nome de **cada participante que não é a loja** (nome completo e primeiro nome viram `Cliente`). Linhas de sistema saem (mídia oculta, mensagem apagada, aviso de criptografia, chamadas). Lê os formatos Android (`dd/mm/aaaa hh:mm - Nome: texto`) e iOS (`[dd/mm/aaaa, hh:mm:ss] Nome: texto`), hora de 12h, mensagens de várias linhas e os caracteres invisíveis do WhatsApp. Depois da LLM, `CasosLeituraPerfil` ainda descarta qualquer campo que contenha marcador (`[valor]`, `[telefone]`, `[email]`) ou a palavra `Cliente`.
+O resultado só é gravado se a versão **continuar** `em_teste` (`salvar_se_situacao`). Se o dono reenviou enquanto o teste rodava, a versão já virou `substituido`: o resultado é descartado (log de aviso, `CasosTestePerfil.testar` devolve `None`) e a versão antiga **não ressuscita** (o gasto já aconteceu). Com `REPETIR`, `decidido_em` marca a última tentativa.
+
+### A varredura (`varrer_testes_perfil`)
+
+Cron a cada 10 minutos. Uma versão `em_teste` cuja última tentativa (`coalesce(decidido_em, criado_em)`) tem mais de **40 minutos** conta como falha nossa (o worker morreu no meio, o job se perdeu): `_aplicar(parada, None)` repete (sem atraso) ou manda para a equipe. Cobre a "versão presa" que existia na leitura de conversas.
+
+### O que protege o worker e o bolso
+
+- `TestadorPerfilRoteiro` testa **modelo sem preço** antes de gastar e capta `ChaveAusente`/`ErroLLM` como falha nossa.
+- **Trava de segurança:** se o teste é "completo" mas **nenhum caso passou** (nem no padrão), o resultado vira incompleto (`interrompido = "nenhum caso passou: o teste não vale (falha da LLM?)"`). O roteiro engole o `ErroLLM` dentro do caso; sem a trava, um agente fora do ar viraria "já falhava no padrão" em todos os casos e **aprovaria o perfil sozinho**.
+- Um teste por vez por processo (`asyncio.Semaphore(1)` em `ctx["semaforo_teste_perfil"]`) e `timeout = 1800 s`.
+- Pior caso por loja: 3 envios + 3 repetições = US$ 3,00 por dia (o teto é por teste).
 
 ### Como o perfil chega ao agente
 
@@ -172,6 +205,9 @@ graph TD
     LEI --> SQL["lojas.perfil_atendimento_ativo + ultima versao aprovada"]
     SQL --> VOZ["PerfilAtendimento ou None"]
     VOZ --> PROMPT["montar_sistema(..., voz=)  bloco 'Voz da loja' no fim do bloco da loja"]
+    VOZ --> REG["gancho turno/registro: estilo_do_turno (tom do cliente x perfil)"]
+    REG --> LINHA["nota do turno: linha 'Estilo desta resposta' + estado.tom_resposta"]
+    LINHA --> TXT2["elogio, apresentacao e frase do preco leem tom_da_resposta"]
     VOZ --> CTX["ContextoTurno.voz"]
     CTX --> SAIDA["validacao_saida: emoji NENHUM -> ContextoSaida.sem_emoji"]
     SAIDA --> TXT["validar_saida remove todo emoji (correcao sem_emoji)"]
@@ -180,10 +216,21 @@ graph TD
     LEI2 --> FUP["Follow-up: instrucao sem emoji, texto da LLM e modelo fixo da loja sem emoji"]
 ```
 
-- O bloco "Voz da loja" (`bloco_voz`) usa **frases fixas por valor de escolha** e só cita, entre aspas e numa linha, os textos do perfil (diferenciais extras, expressões, cumprimento, despedida, frases de exemplo). Nada lido das conversas vira instrução; `tom_observado` e `emoji_observado` (só para divergência) não entram.
-- Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é o de sempre (a linha `Tom de voz:` só some se o tom salvo estiver vazio).
+- O bloco "Voz da loja" (`bloco_voz`) usa **frases fixas por valor de escolha** (`FRASE_TOM`, `FRASE_EMOJI`, agora em `domain/estilo.py`) e só cita, entre aspas e numa linha, os textos do perfil (diferenciais extras, expressões, cumprimentos, despedidas, frases). Ele informa o **tom da loja** e os **emojis da loja**, manda seguir a linha "Estilo desta resposta" do turno e, sem rapport, diz que a loja não espelha o cliente nem usa apelido. O prompt base (`sistema_base.md`) **não muda**.
+- **Estilo do turno (`estilo_do_turno`)** decide, a cada turno, o tom efetivo, a política de emoji e se o apelido do cliente é espelhado:
+
+| Perfil | Tom do cliente | Resultado |
+|---|---|---|
+| nenhum | nenhum detectado | sem nota (como antes do M19) |
+| nenhum | qualquer | o do cliente (igual ao `linha_de_registro` de sempre) |
+| com rapport | neutro ou não detectado | o tom e o emoji da loja; apelido espelhado |
+| com rapport | formal, informal ou gíria | o do cliente; mas loja com "emoji: nenhum" fica sem emoji |
+| sem rapport | qualquer | sempre o tom e o emoji da loja; **sem apelido** (só o tratamento pedido, como "senhor", vale) |
+
+- Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é o de sempre.
 - O bloco vai no **bloco da loja** (índice 1 de `montar_sistema`), então o prefixo cacheado (índice 0) não muda.
-- Falha ao ler o perfil (`_ler_voz`, que agora delega a `ler_voz` de `emoji_saida.py`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
+- O tom efetivo fica em `EstadoAtendimento.tom_resposta` (JSON do estado, sem migration; estado antigo cai no `registro_cliente`). Elogio da escolha, frase de apresentação e frase do preço leem `tom_da_resposta(estado)`.
+- Falha ao ler o perfil (`_ler_voz`, que delega a `ler_voz` de `emoji_saida.py`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
 - **O "nunca emoji" cobre tudo o que sai ao cliente** (correção da revisão 1 do PR #189, #180). O gancho `validacao_saida` só vê o texto da LLM; o resto passa por `sem_emoji_se_proibido(texto, voz)`:
 
 | Texto | Onde é filtrado |
@@ -197,74 +244,82 @@ graph TD
 
   `Vigia`, `EnviarFollowups` e `RedatorFollowupLLM` ganharam o parâmetro opcional `perfis: LeitorPerfilAtivo | None`; sem ele (o padrão e os testes antigos) nada muda.
 
-### O teste do perfil (`--testar`)
+### O teste do perfil (`testar_perfil`)
 
-1. Estima o custo (roteiro com o perfil mais 2 controles do juiz). Se passar do teto, não chama a LLM e devolve um resultado "interrompido".
+É a mesma lógica para o teste automático e o `--testar`:
+
+1. Estima o custo (roteiro com o perfil mais 2 controles do juiz). Se passar do teto, não chama a LLM e devolve um resultado "interrompido" (no teste automático, falha nossa).
 2. Roda o **controle negativo** do juiz (a resposta ruim de propósito precisa ser reprovada) e o **controle de voz** (resposta no tom oposto ao do perfil). Se o primeiro falha, os vereditos do juiz são ignorados; se o segundo falha, só os de voz.
-3. Roda os 14 casos com o perfil. Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (bloqueia a aprovação); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não bloqueia); sem como comparar por teto de custo = `nao_avaliado` e `completo = false`.
-4. A **voz nunca bloqueia**, exceto uma checagem de código: com `emoji = nenhum`, qualquer emoji na saída reprova o caso (`voz_sem_emoji`), porque o código já deveria ter removido. Emoji demais com "poucos" (3 ou mais numa mensagem) e o critério `voz_da_loja` do juiz viram avisos.
+3. Roda os 14 casos com o perfil (`Caso.para_perfil` troca a rubrica e as checagens por uma variante sem rapport quando o perfil não espelha). Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (recusa); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não recusa); sem como comparar por teto de custo = `nao_avaliado` e `completo = false`.
+4. A **voz nunca bloqueia**, exceto uma checagem de código: com `emoji = nenhum`, qualquer emoji na saída reprova o caso (`voz_sem_emoji`). Emoji demais com "poucos" (3 ou mais numa mensagem) e o critério `voz_da_loja` do juiz viram avisos.
 
-O resultado (`ResultadoTestePerfil.para_dict`) vai para `perfis_atendimento.teste` com as chaves `quebrados`, `casos`, `detalhes`, `avisos_voz`, `avisos`, `controle_ok`, `controle_voz_ok`, `completo`, `interrompido`, `custo_us`, `teto_us`. O `aprovar` lê `quebrados`, `completo` e `controle_ok`.
+O resultado (`ResultadoTestePerfil.para_dict`) vai para `perfis_atendimento.teste` com as chaves `quebrados`, `casos`, `detalhes`, `avisos_voz`, `avisos`, `controle_ok`, `controle_voz_ok`, `completo`, `interrompido`, `custo_us`, `teto_us`. O custo real é gravado ali.
 
 ### Roteiro da Power com perfis (CI, grátis)
 
-`python -m evals.roteiro --modo fake` roda os 14 casos no padrão **e** com cada um dos 3 perfis de `roteiro_power/perfis.py` (formal sem emoji, descontraído com emoji e expressões, neutro consultivo com diferenciais). O relatório mostra o padrão no corpo e uma seção "Perfis" (tabela caso x perfil; JSON na chave `perfis`); o código de saída 1 vale também para caso fora do esperado em qualquer perfil. `evals/ambiente.py` ganhou `LeitorPerfilFixo`, `PERFIL_DO_EVAL` e o gerenciador `com_perfil_do_eval`, para ligar o perfil sem mudar os executores próprios dos casos. Ver [agente.md](agente.md).
+`python -m evals.roteiro --modo fake` roda os 14 casos no padrão **e** com cada um dos 4 perfis de `roteiro_power/perfis.py` (formal sem emoji, descontraído com emoji e expressões, neutro consultivo com diferenciais e **descontraído sem rapport**). Todos já trazem cumprimentos, despedidas e frases do formulário. Com o perfil sem rapport, os casos `formal` e `giria` conferem o tom da loja (`tom_da_loja_sem_espelhar_formalidade`, `tom_da_loja_sem_espelhar_giria`, via `perfil_do_eval_sem_rapport` em `evals/ambiente.py`) e a rubrica do juiz troca o critério `rapport` e os critérios próprios (`registro_formal`, `espelha_a_giria`) pelas variantes sem rapport (`RUBRICA_COMUM_SEM_RAPPORT`, `Caso.rubrica_sem_rapport`). O `JuizFalso` reprova qualquer pedido com "mano", então as rubricas sem rapport evitam o termo. O relatório mostra o padrão no corpo e uma seção "Perfis" (tabela caso x perfil; JSON na chave `perfis`); o código de saída 1 vale também para caso fora do esperado em qualquer perfil. Um teste do T5 quebra se um caso do roteiro ficar sem motivo em `MOTIVO_POR_CASO`. Ver [agente.md](agente.md).
 
 ## Integração com outros módulos
 
 ```mermaid
 graph LR
-    FE["frontend: Configuracoes e aba do onboarding"] -->|"HTTP multipart"| API["perfil-atendimento (este modulo)"]
-    API --> DOM["dominio: perfil_atendimento, exportacao_whatsapp"]
+    FE["frontend: Configuracoes e aba do onboarding"] -->|"HTTP JSON"| API["perfil-atendimento (este modulo)"]
+    API --> DOM["dominio: perfil_atendimento, estilo, palavroes"]
     API -->|"enfileira job"| NUC["nucleo: arq, worker, Postgres"]
-    NUC -->|"ler_perfil_atendimento"| API
-    API -->|"ExtratorVoz"| LLM["agente: LLMPort"]
+    NUC -->|"testar_perfil_atendimento e varredura"| API
+    API -->|"TestadorPerfil"| EVAL["evals: roteiro da Power (testar_perfil, LLM real)"]
     AGE["agente: ProcessarConversa"] -->|"LeitorPerfilAtivo"| API
+    AGE -->|"estilo_do_turno"| DOM
     ATE["atendimento: Vigia e follow-up"] -->|"LeitorPerfilAtivo (sem emoji)"| API
     ONB["onboarding: aba atendimento"] -->|"ConsultaPerfilAtendimento"| API
     EQ["equipe: perfil_atendimento.py"] --> API
-    EQ -->|"--testar"| EVAL["evals: roteiro da Power"]
+    EQ -->|"--testar"| EVAL
 ```
 
 ## Configuração (variáveis de ambiente)
 
-Nenhuma variável nova. A leitura usa o LLM já configurado (`LLM_PROVIDER`, `LLM_MODEL`, chave do provedor); o teste da equipe usa os modelos de `evals.roteiro` (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`, ver [agente.md](agente.md)). Limites fixos no código: 5 arquivos de 1 MB, 20 mensagens da loja (só aviso), timeout do job de 120 s.
+Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_MODEL`, chave do provedor) e os modelos de `evals.roteiro` (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`, ver [agente.md](agente.md)); todos precisam ter preço em `app/domain/precos.py`, senão o teste vira falha nossa. Limites fixos no código: 3 envios por loja por dia, teto de US$ 0,50 por teste, 2 tentativas, repetição após 5 min, varredura a cada 10 min com limite de 40 min, timeout do job de 1800 s.
 
 ## Testes (onde estão e o que cobrem)
 
 | Arquivo | Cobre |
 |---|---|
-| `backend/tests/unit/domain/test_perfil_atendimento.py`, `test_exportacao_whatsapp.py` | Filtros, validação, `combinar`, divergências, transições, `perfil_vigente`; formatos de exportação e anonimização |
-| `backend/tests/unit/application/perfil_atendimento/` (`test_casos_dono.py`, `test_casos_leitura.py`, `test_casos_equipe.py`) | Envio, leitura (conversas apagadas em sucesso e erro), aprovação e trava do teste |
-| `backend/tests/unit/adapters/test_extrator_voz.py` | Conversão da saída estruturada, itens inválidos, `ErroExtracao` |
-| `backend/tests/unit/agente/test_prompt.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py` | Bloco "Voz da loja", remoção de emoji, perfil no turno e falha da leitura |
-| `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: com "emojis: nenhum", nenhuma saída ao cliente leva emoji (garantia, espera, resposta direta, vigia, follow-up com texto da LLM e modelo fixo) e sem perfil nada muda |
+| `backend/tests/unit/domain/test_perfil_atendimento.py`, `test_palavroes.py`, `test_estilo.py` | Filtros, validação dos campos novos e palavrões, transições, `perfil_vigente`, `decidir_teste`, `motivo_para_o_dono`, `anterior_a_restaurar`, limite diário (fuso de Brasília); tabela de verdade do estilo do turno |
+| `backend/tests/unit/application/perfil_atendimento/` (`test_casos_dono.py`, `test_casos_teste.py`, `test_casos_equipe.py`) | Envio (limite, substituição), job e varredura (aprova, recusa, repete, equipe, reenvio no meio), aprovação/recusa da equipe e restauração |
+| `backend/tests/unit/infra/test_teste_perfil.py`, `test_worker_perfil.py` | `TestadorPerfilRoteiro` com LLM falsa (teto, custo, trava "nenhum caso passou"), job e cron do worker |
+| `backend/tests/unit/agente/test_prompt.py`, `test_registro_estilo.py`, `test_tom_resposta.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py` | Bloco "Voz da loja", linha de estilo do turno, `tom_resposta` no elogio/apresentação/preço, remoção de emoji, perfil no turno |
+| `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: com "emojis: nenhum" (com e sem rapport), nenhuma saída ao cliente leva emoji e sem perfil nada muda |
 | `backend/tests/contract/test_repositorio_perfis.py` (suíte em `contrato_repositorio_perfis.py`) | Mesma suíte para o repositório em memória e o SQL |
-| `backend/tests/integration/test_repositorio_perfis_sql.py`, `test_perfil_atendimento_api.py`, `test_banco.py` | SQL real, rotas multipart, migration 0012 |
+| `backend/tests/integration/test_repositorio_perfis_sql.py`, `test_perfil_atendimento_api.py`, `test_banco.py` | SQL real, rotas JSON (422 com caminho, 429), migrações 0012 e 0013 (`test_0013_converte_voz_e_reverte`) |
 | `backend/tests/unit/application/test_onboarding_atendimento.py`, `domain/test_onboarding.py` | Aba opcional `atendimento` |
-| `backend/tests/unit/evals/test_roteiro_perfis.py`, `test_teste_perfil.py`, `_perfil_falsos.py` | Roteiro com 3 perfis e `testar_perfil` com LLM falso |
-| `backend/tests/unit/scripts/test_perfil_atendimento_cli.py` | Parser, saídas e textos do comando |
-| `frontend/src/features/perfil-atendimento/*.test.ts(x)`, `components/ui/{lista-textos,bloco-leitura}.test.tsx`, `features/onboarding/onboarding.test.tsx` | Telas e componentes |
+| `backend/tests/unit/evals/test_roteiro_perfis.py`, `test_teste_perfil.py`, `_perfil_falsos.py` | Roteiro com 4 perfis, variantes sem rapport, cobertura de `MOTIVO_POR_CASO` e `testar_perfil` com LLM falso |
+| `backend/tests/unit/scripts/test_perfil_atendimento_cli.py` | Parser, saídas e textos do comando (inclui `--listar` com tentativas e falha) |
+| `frontend/src/features/perfil-atendimento/*.test.tsx`, `features/onboarding/onboarding.test.tsx` | Formulário (9 perguntas, aviso do rapport, 422/429, pré-preenchimento), estados do teste e polling |
 
 ## Pegadinhas e dívidas técnicas
 
-- **A anonimização não detecta nomes que não são de participantes** (o dono de uma loja concorrente citado numa mensagem, um nome só no corpo do texto). Mitigação: a equipe lê as conversas já lidas (`--ver` mostra a voz extraída) antes de aprovar, e a LLM é instruída a não incluir nome. O texto anonimizado fica no banco até a leitura terminar.
-- **Versão presa em `em_leitura`.** O job tem `max_tries=1` e timeout de 120 s; se o processo do worker morrer no meio, a versão fica `em_leitura` com as conversas anonimizadas no banco até o dono reenviar (o envio novo marca a antiga `substituido` e apaga as conversas). Não há cron de limpeza para isso.
+- **O worker importa `evals`.** `app/infra/teste_perfil.py` importa `evals.rodar` e `evals.roteiro_power` de forma tardia, dentro de `TestadorPerfilRoteiro.testar`; a API não carrega `evals`. O import-linter não proíbe (`evals` fica fora de `app`) e o release da VPS já leva `backend/evals/`. Mover o roteiro para `app` seria uma refatoração grande sem ganho agora.
+- **Custo real em produção sem humano no meio.** Exceção autorizada pelo dono ao §1.6 do `CLAUDE.md`: até US$ 0,50 por teste (conferido pela estimativa e pelo gasto medido), 3 testes por loja por dia, falha nossa não conta. Pior caso: US$ 3,00 por loja por dia. Os testes do repositório usam LLM falsa; o teste real só roda em produção.
+- **Modelo do teste = modelo de produção.** Se `LLM_MODEL` for um modelo caro (ex.: Sonnet), a estimativa passa do teto, nada roda e o teste vira falha nossa (duas vezes, depois equipe). Com o modelo atual de produção cabe. Ponto de atenção do M18.
+- **Teste longo no worker das conversas.** Mitigação: semáforo (um por processo) e `timeout` de 30 min; ocupa no máximo uma vaga do arq. Se o volume crescer, fila separada é o próximo passo (fora do escopo).
+- **Sem notificação.** Dono vê o resultado na tela (que se atualiza a cada 15 s); a equipe só descobre `em_revisao` rodando `--listar`. A falha nossa duas vezes só deixa um `log.warning` ("em análise pela equipe").
+- **`--testar` só aceita `em_revisao`.** Uma versão `recusado` pelo teste automático não pode ser retestada pelo comando; para reverter, `--aprovar` (que o teste gravado bloqueia, então só com `--forcar`). Idem versão `em_teste`.
+- **`aprovar` e `recusar` da equipe não passam pelo limite diário** nem mexem em `conta_no_limite`.
 - **Aprovar não passa pela situação da loja.** O perfil vale também antes da liberação (no Simulador) e vale em todos os canais; ele não depende de `situacao_agente = liberado` (essa trava é só da resposta ao cliente real).
 - **`ativar` não confere se há versão aprovada**: com `perfil_atendimento_ativo = true` (o padrão) e sem versão aprovada, vale o padrão da Power. O botão do painel só aparece quando existe `vigente`.
 - **A aba `atendimento` do onboarding conta como preenchida com qualquer versão**, mesmo substituída ou recusada (`ConsultaPerfilSql.tem_versao`), e nunca é pendência de envio.
-- **Reenvio durante a leitura.** Dois reforços (#181): o envio trava a loja antes de ler as versões anteriores (`travar_loja`), então dois envios simultâneos não deixam duas versões vivas; e a leitura só grava com `salvar_se_situacao`, então um reenvio no meio da chamada à LLM não ressuscita a versão substituída. **Resíduo aceito:** um reenvio que coincide com o fim de uma leitura marca a versão como `substituido` e o resultado da leitura é descartado (a LLM já foi paga; o dono tem a versão nova em andamento).
-- **Versão só com questionário herda a voz da vigente.** Quem refaz só as respostas (sem conversas) mantém o que foi lido das conversas aprovadas (cumprimento, despedida, frases de exemplo, expressões observadas); as respostas novas valem por cima, porque o questionário tem precedência. Para trocar a voz extraída é preciso reenviar conversas. Sem versão vigente a voz fica vazia. Teste: `test_casos_dono.py::test_sem_arquivos_reaproveita_a_voz_da_versao_vigente`.
-- **Dívida #190:** o `--testar` segura uma transação aberta durante as chamadas pagas ao LLM.
-- **Participantes no navegador x API.** `frontend/src/features/perfil-atendimento/participantes.ts` repete o formato do `exportacao_whatsapp.py` (data com `/` ou `.`, nome de até 80 caracteres) só para montar a lista de quem é a loja; se o formato do backend mudar, os dois têm de mudar juntos. O backend continua sendo a autoridade (relê o arquivo e valida o nome).
-- **`respostas` é imutável depois de criada a versão** (`RepositorioPerfisSql.salvar` não as reescreve): mudar o questionário é sempre uma versão nova.
-- **A divergência (questionário x conversas) só aparece para a equipe**: não vai ao schema do dono. O questionário vence sempre.
-- **O custo do `--testar` é real** (LLM do agente, do cliente simulado e do juiz). O teto vale para a estimativa e para o gasto medido; as repetições e a comparação com o padrão só acontecem quando um caso reprova, e param antes de passar do teto (resultado incompleto, bloqueia `--aprovar`).
-- **O perfil muda só a voz, e isso é testado só com LLM falsa no CI.** O comportamento real do modelo com cada perfil só aparece no `--testar` pago (e nos avisos de voz, que não bloqueiam).
+- **Reenvio durante o teste.** O envio trava a loja antes de ler as versões anteriores (`travar_loja`), então dois envios simultâneos não deixam duas versões vivas nem furam o limite; o job só grava com `salvar_se_situacao`, então um reenvio no meio do teste não ressuscita a versão substituída. **Resíduo aceito:** o resultado é descartado e o gasto já aconteceu.
+- **Dívida: o botão do formulário ainda diz "Enviar para revisão"** (`formulario-perfil.tsx`), mas desde o M19 o envio dispara o teste automático, não uma revisão humana; os testes do painel dependem desse rótulo.
+- **Dívida #190:** o `--testar` segura uma transação aberta durante as chamadas pagas ao LLM (o job do worker, não: ele fecha a transação antes de testar, `_TestadorSemTransacao`).
+- **`respostas` é imutável depois de criada a versão** (`RepositorioPerfisSql.salvar` não as reescreve): mudar o formulário é sempre uma versão nova.
+- **Migration 0013 converte dados antigos e apaga a voz lida.** Cumprimento e despedida (um de cada) e até 5 frases viram campos do formulário, as expressões se somam às do formulário (até 5), `rapport = true`; `em_leitura` e `falha_leitura` viram `substituido`; `voz`, `conversas` e `divergencias` são **removidas**. O `downgrade` recria as colunas vazias e `em_teste` volta a `em_revisao`. Só havia dados de teste e demo.
+- **O perfil muda só a voz, e isso é testado só com LLM falsa no CI.** O comportamento real do modelo com cada perfil só aparece no teste pago (e nos avisos de voz, que não bloqueiam). O roteiro real do `deploy.ps1` roda **sem perfil** e não mudou.
+- **Lista de palavrões é fixa e curta.** Casa por palavra inteira, sem acento; não pega variações inventadas nem ofensas em sequência de palavras. Revisar no PR quando alguém reportar um caso.
 - **`tom_de_voz` do `perfil_loja` fica "mudo" com perfil ativo.** O campo continua existindo na configuração da loja ([config-loja.md](config-loja.md)), mas a linha sai do prompt enquanto houver perfil vigente.
 - **O tom só é perguntado aqui.** Desde a spec 006 a aba Loja do onboarding não pergunta mais o tom; `tom_de_voz` só existe como legado (lojas que o salvaram antes) e continua valendo sem perfil. Loja nova sem perfil fica com `tom_de_voz = ""` e o prompt não leva a linha `Tom de voz:` (padrão da Power). Não há conversão do tom antigo para o perfil, nem tela que o mostre.
 
 ## Specs relacionadas
 
-- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — voz da loja por cima do método da Power, leitura de conversas do WhatsApp e aprovação pela equipe (milestone M18, issues #178 a #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — voz da loja por cima do método da Power, leitura de conversas do WhatsApp e aprovação pela equipe, **a leitura e a aprovação só por comando foram substituídas pela spec 007** (milestone M18, issues #178 a #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — o tom da IA passa a ser perguntado só no Atendimento; a aba Loja não pergunta mais (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
+- [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — opção de rapport, perfil só por formulário (sai a leitura de conversas) e aprovação automática pelo teste da Power, com limite diário (milestone M19, issues #194 a #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).

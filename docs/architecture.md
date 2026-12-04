@@ -36,7 +36,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
 - **Follow-up automático** para leads parados.
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
-- **Perfil de atendimento (voz da loja)**: a loja responde 5 perguntas e, se quiser, envia conversas exportadas do WhatsApp; a IA passa a falar com o jeito da loja por cima do método da Power, depois que a equipe testa e aprova por comando. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
+- **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 14 casos do roteiro da Power com a LLM real, até US$ 0,50 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
@@ -53,7 +53,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 12 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 13 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -98,7 +98,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 11 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 13 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
@@ -221,7 +221,7 @@ Lacunas conhecidas (ver seção 13): o linter **não** proíbe `adapters` de imp
 | `montar_casos_config` | `CasosDeUsoConfig` (perfil, preço, taxas, troca, estoque, mapeamento SKU, vendedores) sobre uma sessão. |
 | `montar_casos_handoff`, `montar_gancho_handoff`, `criar_gancho_handoff`, `montar_aviso_handoff`, `montar_exportar_handoff_erp` | Handoff, aviso ao vendedor (sessão própria) e exportação ao ERP; nessa ordem, em `GanchosHandoff`. |
 | `montar_casos_painel` | Casos de uso do kanban/inbox com `WebChatAdapter` (+ WhatsApp quando passado). |
-| `criar_processador` (leitor de perfil) | Injeta no `ProcessarConversa` o `LeitorPerfilAtivoPorFabrica` (perfil de atendimento lido a cada turno, em sessão curta). `get_casos_perfil_dono` e `get_fila_leitura_perfil` (em `dependencias.py`) montam o caso de uso do dono e a fila do job de leitura. |
+| `criar_processador` (leitor de perfil) | Injeta no `ProcessarConversa` o `LeitorPerfilAtivoPorFabrica` (perfil de atendimento lido a cada turno, em sessão curta). `get_casos_perfil_dono` e `get_fila_teste_perfil` (em `dependencias.py`) montam o caso de uso do dono e a fila do job de teste. O worker usa `criar_teste_de_perfil` e `criar_varredura_de_testes`. |
 | `montar_guarda`, `montar_casos_onboarding` | `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis), injetada no processador da conversa, no follow-up e no vigia; casos de uso do onboarding. |
 | `criar_agendador`, `PREFIXO_FILA` | `AgendadorArq` (API e worker usam o mesmo prefixo de chaves e a mesma janela). |
 | `criar_gateway_whatsapp`, `criar_canal_whatsapp`, `_criar_canais` | Cliente da Evolution e canais. |
@@ -312,7 +312,7 @@ Links diretos para cada documento de módulo:
 | Estoque e ERP | [apps/estoque-erp.md](apps/estoque-erp.md) | Estoque, sincronização e conferência no Mercado Phone, importação de planilhas |
 | Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
 | Onboarding e liberação | [apps/onboarding.md](apps/onboarding.md) | Onboarding em abas, situação do agente por loja, trava da IA, simulador autenticado, comando `liberar_loja` |
-| Perfil de atendimento | [apps/perfil-atendimento.md](apps/perfil-atendimento.md) | Voz da loja por cima do método da Power: questionário, leitura de conversas do WhatsApp, aprovação pela equipe, comando `perfil_atendimento` |
+| Perfil de atendimento | [apps/perfil-atendimento.md](apps/perfil-atendimento.md) | Voz da loja por cima do método da Power: formulário com rapport, teste automático com aprovação, estilo do turno, comando `perfil_atendimento` para a equipe |
 | Simulador | [apps/simulador.md](apps/simulador.md) | Chat do Simulador e barra de depuração (rota de depuração, resumo de custo, painel) |
 | Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, scripts de conta |
 | API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
@@ -333,9 +333,9 @@ graph LR
     FE -->|"HTTP"| AUTH["auth"]
     FE -->|"HTTP: onboarding e simulador"| ONB["onboarding"]
     ONB -->|"checklist"| CFG
-    FE -->|"HTTP multipart: perfil de atendimento"| PER["perfil-atendimento"]
-    PER -->|"job ler_perfil_atendimento"| NUC
-    PER -->|"ExtratorVoz"| AGE
+    FE -->|"HTTP JSON: perfil de atendimento"| PER["perfil-atendimento"]
+    PER -->|"job testar_perfil_atendimento e cron de varredura"| NUC
+    PER -->|"TestadorPerfil: roteiro da Power com a LLM real"| AGE
     AGE -->|"LeitorPerfilAtivo (a cada turno)"| PER
     ONB -->|"ConsultaPerfilAtendimento"| PER
     ONB --> NUC
@@ -372,10 +372,10 @@ graph LR
 | frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
 | frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu (traz `situacao_agente`), trocar senha |
 | frontend | onboarding | HTTP `/lojas/{id}/onboarding*` e `POST /lojas/{id}/simulador/sessoes` | Abas do onboarding, envio e sessão do simulador |
-| frontend | perfil-atendimento | HTTP `/lojas/{id}/perfil-atendimento*` (multipart no envio) | Página "Como sua IA atende" e aba opcional do onboarding |
-| perfil-atendimento | núcleo (worker) | job arq `ler_perfil_atendimento`, enfileirado depois do commit | Ler as conversas anonimizadas fora da requisição |
-| perfil-atendimento | agente (`LLMPort`) | `ExtratorVozLLM` (ferramenta `registrar_voz`) | Preencher a voz da loja a partir das conversas |
-| agente | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada turno | Bloco "Voz da loja" no prompt e remoção de emoji na saída |
+| frontend | perfil-atendimento | HTTP `/lojas/{id}/perfil-atendimento*` (JSON no envio; 422 e 429) | Página "Como sua IA atende" e aba opcional do onboarding |
+| perfil-atendimento | núcleo (worker) | job arq `testar_perfil_atendimento` (enfileirado depois do commit e na repetição) e cron `varrer_testes_perfil` | Rodar o teste automático do perfil fora da requisição e tratar os testes parados |
+| perfil-atendimento | agente / evals | `TestadorPerfilRoteiro` (`infra/teste_perfil.py`) chama `evals.roteiro_power.teste_perfil.testar_perfil` com a LLM real; **o worker importa `evals`** (importação tardia) | Decidir se o perfil quebra o método (aprova ou recusa sozinho) |
+| agente | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada turno | Bloco "Voz da loja" no prompt, estilo do turno (`estilo_do_turno`: tom, emoji e apelido, conforme o rapport) e remoção de emoji na saída |
 | atendimento (vigia e follow-up) | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada mensagem enviada (`perfis` opcional) | Remoção de emoji nos textos que não passam pelo turno da IA |
 | onboarding | perfil-atendimento | `ConsultaPerfilAtendimento.tem_versao` | Aba opcional `atendimento` |
 | onboarding | config-loja | `ChecklistLoja` (`CasosDeUsoConfig.checklist`) | Saber quais abas estão completas |
@@ -411,7 +411,7 @@ graph LR
 2. O servidor **não responde na hora**: só guarda a mensagem (sem duplicar) e anota "tem conversa para atender".
 3. O sistema **espera uns 10 segundos** de silêncio, porque o cliente costuma mandar várias mensagens seguidas. Se ele escrever de novo, a espera recomeça.
 4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
-5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja" e, com "sem emoji", o código tira os emojis de tudo o que vai ao cliente (a resposta, os avisos prontos, o vigia e o follow-up) antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
+5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja", cada turno recebe uma única linha de estilo (o tom do cliente ou o da loja, conforme o rapport) e, com "sem emoji", o código tira os emojis de tudo o que vai ao cliente (a resposta, os avisos prontos, o vigia e o follow-up) antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 6. A resposta volta ao cliente pelo mesmo canal e o **painel** da loja se atualiza em tempo real.
 7. Se a IA pediu um vendedor (ou o acordo foi fechado), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp.
 
@@ -580,7 +580,8 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 | `processar_conversa` (registrada com nome `processar_conversa`, `keep_result=0`) | Job sob demanda | Enfileirado pela API em cada mensagem nova, com atraso de `FILA_JANELA_S` (10 s) | Chama `ProcessarQuandoQuieto`: checa a janela de silêncio, pega a trava da conversa, executa `ProcessarConversa` (IA) e conclui. Ver seção 7. |
 | `followup_cron` (`followup_automatico`) | Cron | A cada 5 min (minutos 0, 5, 10 ... 55); `unique=True`, `timeout=300 s`, `run_at_startup=False` | `EnviarFollowups`: acha leads parados que cumprem as regras do domínio (etapa, horas sem resposta, tentativas, intervalo, horário comercial UTC-3, dono = IA), pede à IA só a **redação** do texto (sem valores), envia pelo canal e registra a tentativa. Usa `TravaRedis` para não colidir com uma conversa em andamento. Devolve quantas mensagens enviou. |
 | `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
-| `ler_perfil_atendimento` (`keep_result=0`, `timeout=120`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar uma versão do perfil de atendimento com conversas (só depois do commit; job id `perfil:<versao>`) | Lê as conversas anonimizadas da versão com o `ExtratorVozLLM` (uma chamada ao LLM), filtra pelo domínio e leva a versão para `em_revisao` (ou `falha_leitura`), sempre apagando as conversas. Não tenta de novo: o LLM é pago. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
+| `testar_perfil_atendimento` (`keep_result=0`, `timeout=1800`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar o formulário do perfil (só depois do commit; job id `perfil-teste:<versao>:<tentativa>`) e pelo próprio job na repetição (atraso de 300 s) | Roda o roteiro da Power com o perfil e a LLM real (`TestadorPerfilRoteiro`, teto de US$ 0,50), fora de transação; o domínio decide: aprova, recusa com motivo, repete (falha nossa, 1ª vez) ou manda para a equipe (`em_revisao`, 2ª vez). Um teste por vez por processo (semáforo). Não tenta de novo pelo arq. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
+| `varrer_testes_perfil` | Cron | A cada 10 min (minutos 0, 10 ... 50); `unique=True`, `timeout=300 s`, `run_at_startup=False` | Trata como falha nossa a versão `em_teste` parada há mais de 40 min (worker que morreu no meio): repete ou manda para a equipe. |
 | `iniciar` (on_startup) | Ciclo de vida | Ao subir o worker | Cria engine/factory, o `ProcessarConversa` real (`criar_processador`, com o gancho de handoff) e o `ProcessarQuandoQuieto`. Se `ctx["processar"]` já existir (testes), usa o injetado. |
 | `encerrar` (on_shutdown) | Ciclo de vida | Ao parar | `engine.dispose()`. |
 
@@ -759,11 +760,12 @@ Itens verificados no código nesta geração da documentação:
 - **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação).
 - **Compose sem backend/worker/frontend.** O repositório não tem Dockerfile da API; produção depende de systemd e `uv run --no-sync`. Containerizar é trabalho futuro.
 - **Loja nova nasce com a IA desligada (M16).** Quem criar loja por SQL direto, fixture ou script novo sem informar `situacao_agente` obtém uma loja muda (`aguardando_onboarding`); só o seed força `liberado`. A trava consulta o banco a cada mensagem e o Redis (sessão do simulador); sem Redis, o simulador também fica mudo antes da liberação. Detalhes e outras pegadinhas em [apps/onboarding.md](apps/onboarding.md).
-- **Perfil de atendimento (M18).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código em toda saída ao cliente (turno, vigia e follow-up, cada um com sua própria leitura do perfil). O texto das conversas do dono fica anonimizado no banco só até a leitura terminar (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py --testar` é **pago** (LLM real, teto padrão de US$ 0,50) e roda na VPS, como o `liberar_loja.py`.
+- **Perfil de atendimento (M18 e M19).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código em toda saída ao cliente (turno, vigia e follow-up, cada um com sua própria leitura do perfil). Desde o M19 o perfil é só formulário (o banco não guarda mais texto de cliente) e o teste é **automático e pago em produção**: o worker roda o roteiro da Power com a LLM real, sem humano no meio, até US$ 0,50 por teste e 3 envios por loja por dia (exceção do dono ao §1.6 do `CLAUDE.md`). O worker passa a importar `evals` (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py` virou a ferramenta de exceção da equipe (`--testar` continua **pago**, teto padrão de US$ 0,50, e roda na VPS, como o `liberar_loja.py`).
 - **Documentação do M13 ainda incompleta**: vigia do silêncio, comandos do cliente (`/reset`, `/ia`), `rastro_turno`, `fotos_estoque` e o router `fotos` existem no código e só aparecem de passagem nestes documentos.
 
 ### 13.3 Specs relacionadas
 
-- [005-perfil-atendimento](specs/005-perfil-atendimento/prd.md): perfil de atendimento da loja: mapa de módulos, tarefa `ler_perfil_atendimento`, router `perfil_atendimento` e fluxo do prompt ([tech-spec](specs/005-perfil-atendimento/tech-spec.md)).
+- [007-rapport-perfil-formulario](specs/007-rapport-perfil-formulario/prd.md): perfil só por formulário, rapport e aprovação automática: tarefas `testar_perfil_atendimento` e `varrer_testes_perfil`, dependência do worker em `evals` e estilo do turno ([tech-spec](specs/007-rapport-perfil-formulario/tech-spec.md)).
+- [005-perfil-atendimento](specs/005-perfil-atendimento/prd.md): perfil de atendimento da loja: mapa de módulos, tarefa `ler_perfil_atendimento` (substituída no M19), router `perfil_atendimento` e fluxo do prompt ([tech-spec](specs/005-perfil-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](specs/003-onboarding-guiado/prd.md): onboarding em abas, situação do agente por loja e trava da IA até a liberação (mapa de módulos, fluxo da mensagem e pipeline HTTP) ([tech-spec](specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
