@@ -19,4 +19,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [005-perfil-atendimento](005-perfil-atendimento/prd.md) | Perfil de atendimento da loja | milestone M18 | implementada |
 | [006-tom-so-no-atendimento](006-tom-so-no-atendimento/prd.md) | Tom da IA perguntado num lugar só | issue #192 | implementada |
 | [007-rapport-perfil-formulario](007-rapport-perfil-formulario/prd.md) | Opção de rapport, perfil só por formulário e aprovação automática | milestone M19 | implementada |
-| [008-uma-pergunta-preco-elogio](008-uma-pergunta-preco-elogio/prd.md) | Uma pergunta por mensagem, preço na hora e elogio no lugar certo | milestone M20 | planejada |
+| [008-uma-pergunta-preco-elogio](008-uma-pergunta-preco-elogio/prd.md) | Uma pergunta por mensagem, preço na hora e elogio no lugar certo | milestone M20 | implementada |

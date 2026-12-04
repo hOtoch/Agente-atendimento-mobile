@@ -1,6 +1,6 @@
 # PRD 008 — Uma pergunta por mensagem, preço na hora e elogio no lugar certo
 
-- **Status:** aprovado em 2026-12-04
+- **Status:** aprovado em 2026-12-04 · implementado em 2026-12-04 (M20)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M20 — Uma pergunta, preço na hora e elogio no lugar (#206, #207)
 
@@ -98,3 +98,4 @@ Cada um vira teste com a resposta real da LLM (evals de 2026-12-04) como entrada
 |---|---|
 | 2026-12-04 | Rascunho inicial |
 | 2026-12-04 | Aprovado; publicado como M20 (#206, #207) |
+| 2026-12-04 | Implementado (M20) |
