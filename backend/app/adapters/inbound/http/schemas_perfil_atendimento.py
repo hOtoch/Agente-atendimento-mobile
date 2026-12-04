@@ -22,8 +22,8 @@ from app.domain.perfil_atendimento import SituacaoPerfil as SituacaoDominio
 
 
 class SituacaoPerfil(StrEnum):
-    """Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma
-    leitura de conversas que nao existe mais)."""
+    """Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
+    recusada (com motivo) ou substituida por uma mais nova."""
 
     EM_TESTE = "em_teste"
     EM_REVISAO = "em_revisao"

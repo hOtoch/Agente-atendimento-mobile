@@ -4272,7 +4272,7 @@
         "type": "string"
       },
       "SituacaoPerfil": {
-        "description": "Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma\nleitura de conversas que nao existe mais).",
+        "description": "Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,\nrecusada (com motivo) ou substituida por uma mais nova.",
         "enum": [
           "em_teste",
           "em_revisao",
