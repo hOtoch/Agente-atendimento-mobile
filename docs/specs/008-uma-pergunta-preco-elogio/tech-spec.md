@@ -85,20 +85,20 @@ Os testes usam as respostas reais da LLM dos evals de 2026-12-04 (`backend/evals
 
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
-| "…prefere retirar na loja hoje? Que horário fica melhor?" sai com a primeira pergunta | `tests/unit/agente/test_texto_resposta.py::test_uma_pergunta_na_mesma_linha_fica_a_primeira` (com o texto real de `troca` e o de `quer_24x`) | unit |
+| "…prefere retirar na loja hoje? Que horário fica melhor?" sai com a primeira pergunta | `tests/unit/application/agente/test_texto_resposta.py::test_uma_pergunta_na_mesma_linha_fica_a_primeira`, `::test_uma_pergunta_na_mesma_linha_com_o_texto_de_quer_24x` | unit |
 | "…Qual a saúde da bateria? Você consegue mandar um print?" sai com "Qual a saúde da bateria?" | `test_texto_resposta.py::test_uma_pergunta_bateria_e_print` | unit |
-| "Oi, tudo bem? Qual modelo você procura?" não muda | `test_texto_resposta.py::test_cumprimento_nao_conta_como_pergunta` | unit |
+| "Oi, tudo bem? Qual modelo você procura?" não muda | `test_texto_resposta.py::test_cumprimento_antes_da_pergunta_nao_conta` | unit |
 | Lista de opções com uma pergunta no fim não muda; os testes antigos de `uma_pergunta` seguem verdes | `test_texto_resposta.py` (os atuais) | unit |
 | Compra hoje (sexta), loja das 9h às 18h → só o horário, com o horário da loja; "o senhor" | `tests/unit/domain/test_retirada.py::test_pergunta_da_retirada_hoje_so_o_horario`, `::test_pergunta_da_retirada_com_tratamento` | unit |
-| Sem data, dia fechado, hoje depois do fechamento, data passada, sem horário cadastrado → dia e horário | `test_retirada.py::test_pergunta_da_retirada_generica` (parametrizado) | unit |
+| Sem data, dia fechado, hoje depois do fechamento, data passada, sem horário cadastrado → dia e horário | `test_retirada.py::test_pergunta_da_retirada_generica` (parametrizado), `::test_pergunta_da_retirada_generica_com_tratamento`; `tests/unit/agente/ferramentas/test_retirada.py::test_confirmar_pedido_com_data_passada_pergunta_dia_e_horario`, `::test_confirmar_pedido_com_a_loja_ja_fechada_pergunta_dia_e_horario` | unit |
 | Amanhã / daqui a 20 dias → "amanhã" / "no dia 10/12" | `test_retirada.py::test_pergunta_da_retirada_quando` | unit |
 | `confirmar_pedido` devolve a pergunta pronta e a mensagem não manda mais "o dia e o horário"; com motoboy, a pergunta da forma de entrega | `tests/unit/application/agente/test_processar_confirmacao.py::test_apos_confirmar_devolve_a_pergunta_da_retirada`, `::test_apos_confirmar_com_motoboy` | unit |
 | `fechar_acordo` sem retirada e `agendar_retirada` sem horário devolvem a mesma pergunta pronta | `tests/unit/application/agente/test_fechar_acordo.py::test_sem_retirada_devolve_a_pergunta_pronta`; `tests/unit/agente/ferramentas/test_retirada.py::test_falta_horario_devolve_a_pergunta_pronta` | unit |
-| Formal: pediu o valor à vista na 1ª mensagem, `consultar_preco` devolveu R$ 6.499,00, a IA perguntou da troca → a resposta sai com o valor e a pergunta da data, sem a da troca | `tests/unit/agente/turno/test_preco_pedido.py::test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca` (texto real); `tests/unit/application/agente/test_processar_preco_pedido.py::test_turno_formal_sai_com_o_valor` (turno inteiro com `FakeLLM`: ferramentas reais, ganchos na ordem) | unit |
-| Preço não liberado, cliente sem pedido de preço, valor já no texto, mensagem pronta → não mexe | `test_preco_pedido.py::test_nao_mexe` (parametrizado) | unit |
+| Formal: pediu o valor à vista na 1ª mensagem, `consultar_preco` devolveu R$ 6.499,00, a IA perguntou da troca → a resposta sai com o valor e a pergunta da data, sem a da troca | `tests/unit/agente/turno/test_preco_pedido.py::test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca` (texto real); `tests/unit/application/agente/test_processar_preco_pedido.py::test_turno_formal_sai_com_o_valor`, `::test_turno_formal_sem_apresentacao_da_ia_o_codigo_poe_depois_do_cumprimento` (turno inteiro com `FakeLLM`: ferramentas reais, ganchos na ordem) | unit |
+| Preço não liberado, cliente sem pedido de preço, valor já no texto, mensagem pronta → não mexe | `test_preco_pedido.py::test_nao_mexe` (parametrizado), `::test_mensagem_pronta_de_ferramenta_nao_mexe` | unit |
 | Abertura "Boa tarde. Sou Lucas, especialista…" sem elogio → elogio depois da apresentação | `tests/unit/domain/test_abertura.py::test_cumprimento_e_apresentacao`; `tests/unit/agente/turno/test_aprovacao.py::test_elogio_entra_depois_da_abertura` | unit |
 | "A cor é muito elegante." já elogia → sem outro elogio | `tests/unit/domain/test_elogio.py::test_elogio_a_atributo_aprova_a_escolha`; `test_aprovacao.py::test_ia_ja_elogiou_o_atributo` | unit |
-| Ordem dos ganchos com `preco_pedido` em 1º | `tests/unit/agente/turno/test_ganchos.py::test_ordem_dos_ganchos_de_saida` | unit |
+| Ordem dos ganchos com `preco_pedido` em 1º | `tests/unit/agente/turno/test_ganchos.py::test_ordem_fixa_dos_ganchos` | unit |
 | Eval e roteiro da Power em modo fake continuam passando | `python -m evals.rodar --modo fake` e `python -m evals.roteiro --modo fake` no CI | eval fake |
 
 ## Plano de tarefas
@@ -122,6 +122,15 @@ Notas da quebra:
 - Decisão: sem mudança no prompt. O prefixo cacheado e o bloco da loja ficam iguais (o snapshot de `test_prompt.py` não muda).
 
 ## Decisões tomadas na implementação
+
+### #206 (uma pergunta e retirada)
+- **Lugar dos testes de `uma_pergunta`:** `tests/unit/application/agente/test_texto_resposta.py`, onde já estavam os antigos. O `tests/unit/agente/test_texto_resposta.py` só testa `sem_emoji`.
+- **Cumprimento:** um cumprimento curto (até 6 palavras) **antes** da primeira pergunta não conta. **Depois** dela, "Tudo bem?" conta como segunda pergunta e sai. O "?" de URL não é pergunta (`_PERGUNTA_DE_VERDADE`).
+- **Tratamento:** `pergunta_da_retirada` normaliza o tratamento no domínio. "o senhor", "senhor", "sr", "sr." e as formas femininas viram "o senhor"/"a senhora"; o resto vira "você". A lista duplica `acordo._a_quem`, que é privado; a dívida é mover esse helper para o domínio.
+- **Helper:** `ferramentas/retirada.py::pergunta_da_retirada_na_loja(ctx, estado, perfil, data)` monta o relógio local, os horários do perfil e o tratamento. `fechamento.py` o importa.
+- **Motoboy:** a `proxima_pergunta` é "Você prefere retirar na loja ou receber por motoboy?", e a mensagem manda combinar dia e período numa pergunta seguinte.
+- **Ficha sem data:** `confirmar_pedido` e `fechar_acordo` recusam antes, por pendência. Por isso o caso "sem data" só é testado no domínio; nas ferramentas, os testes são de data passada e de loja já fechada.
+- Os roteiros fake não precisaram de ajuste.
 
 ### #207 (preço na hora e elogio)
 - **Frases da IA com outro valor:** o `preco_pedido` descarta também as frases da IA que têm "R$", para que um valor escrito pelo modelo nunca fique ao lado do valor da ferramenta.
