@@ -137,6 +137,7 @@ def montar(
     redator: RedatorFixo | None = None,
     audio: object | None = None,
     voz_da_loja: object | None = None,
+    perfis: object | None = None,
 ) -> Cenario:
     relogio = RelogioFalso()
     configs = ConfigFollowupEmMemoria()
@@ -158,6 +159,7 @@ def montar(
         trava=trava,
         audio=audio,  # type: ignore[arg-type]
         loja_com_voz=voz_da_loja,  # type: ignore[arg-type]
+        perfis=perfis,  # type: ignore[arg-type]
     )
     c = Cenario(relogio, configs, repo, redator, canal, painel, transcricao, caso)
     return c

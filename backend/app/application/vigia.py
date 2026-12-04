@@ -27,6 +27,7 @@ from app.application.agente.conversa_portas import (
     RegistroEventos,
     RepositorioProcessamento,
 )
+from app.application.agente.emoji_saida import ler_voz, sem_emoji_se_proibido
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
 from app.application.onboarding.guarda import GuardaLiberacao
@@ -36,6 +37,7 @@ from app.application.painel.publicador import (
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.domain.metricas import EVENTO_VIGIA_DISPAROU
 
 log = logging.getLogger(__name__)
@@ -78,7 +80,10 @@ class Vigia:
         janela_aviso_s: float = JANELA_AVISO_VENDEDOR_S,
         trava_ttl_s: float = TRAVA_TTL_S,
         guarda: GuardaLiberacao | None = None,
+        perfis: LeitorPerfilAtivo | None = None,
     ) -> None:
+        """`perfis`: com o perfil "emojis: nenhum" da loja em vigor, a mensagem sai sem emoji;
+        sem ele (o padrao) o texto e o de sempre."""
         self._conversas = conversas
         self._leitura = leitura
         self._atendimento = atendimento
@@ -90,6 +95,7 @@ class Vigia:
         self._janela_aviso_s = janela_aviso_s
         self._trava_ttl_s = trava_ttl_s
         self._guarda = guarda
+        self._perfis = perfis
 
     async def __call__(self, conversa_id: UUID, mensagem_id: UUID) -> bool:
         if not await self._trava.adquirir(conversa_id, self._trava_ttl_s):
@@ -121,6 +127,7 @@ class Vigia:
             texto = AVISO_VENDEDOR
         else:
             texto = MENSAGEM_VIGIA
+        texto = sem_emoji_se_proibido(texto, await ler_voz(self._perfis, conversa.loja_id))
         canal = self._canais.get(conversa.canal)
         if canal is None:
             log.warning("vigia: canal %s sem adaptador (conversa %s)", conversa.canal, conversa_id)

@@ -25,6 +25,7 @@ from app.application.agente.conversa_portas import (
     RepositorioProcessamento,
 )
 from app.application.agente.descartes import ContadorDescartes, DescartesEmMemoria
+from app.application.agente.emoji_saida import ler_voz, sem_emoji_se_proibido
 from app.application.agente.estado import EstadoAtendimento, fatos_do_lead
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.imagem import anexar_imagens
@@ -545,13 +546,7 @@ class _Turno:
     async def _ler_voz(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil de atendimento em vigor, lido a cada turno; sem ele (ou se a leitura falhar)
         vale o padrao: o estilo da loja nunca derruba a conversa."""
-        if self._c._perfis is None:
-            return None
-        try:
-            return await self._c._perfis.perfil_ativo(loja_id)
-        except Exception:
-            log.exception("falha ao ler o perfil de atendimento da loja %s", loja_id)
-            return None
+        return await ler_voz(self._c._perfis, loja_id)
 
     async def _chamar_llm(self, sistema: list[str], definicoes: list[DefinicaoFerramenta]) -> Any:
         """Uma chamada ao LLM; o tempo gasto entra na rodada mesmo quando ela falha."""
@@ -686,6 +681,7 @@ class _Turno:
 
     async def _resposta_direta(self, usuario: MensagemLLM, texto: str, ate: CursorEntrada) -> None:
         """O codigo responde sem LLM (audio sem transcricao, resposta direta de um gancho)."""
+        texto = sem_emoji_se_proibido(texto, self._voz)
         await self._c._transcricao.acrescentar(
             self._conversa.conversa_id,
             [usuario, MensagemLLM("assistant", [BlocoTexto(texto)])],
@@ -821,8 +817,9 @@ class _Turno:
         await self._evento("erro_llm", _payload_erro_llm(exc))
         await self._evento("handoff", {"motivo": "falha_llm", "erro": type(exc).__name__})
         await self._recalcular_etapa()
-        await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(MENSAGEM_ESPERA)])])
-        await self._responder(MENSAGEM_ESPERA)
+        espera = sem_emoji_se_proibido(MENSAGEM_ESPERA, self._voz)
+        await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(espera)])])
+        await self._responder(espera)
 
     async def _responder(self, texto: str) -> None:
         c, conversa = self._c, self._conversa
