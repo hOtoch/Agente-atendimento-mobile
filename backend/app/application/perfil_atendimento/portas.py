@@ -11,6 +11,7 @@ from app.application.llm import UsoTokens
 from app.domain.perfil_atendimento import (
     NovaVersao,
     PerfilAtendimento,
+    SituacaoPerfil,
     VersaoPerfil,
     VozExtraida,
 )
@@ -26,6 +27,15 @@ class ResultadoExtracao:
 
 
 class RepositorioPerfis(Protocol):
+    async def travar_loja(self, loja_id: UUID) -> None:
+        """Serializa quem mexe nas versoes da loja ate o fim da transacao.
+
+        Quem vai ler as versoes anteriores para substitui-las chama antes, para que dois
+        envios simultaneos nao deixem as duas versoes novas vivas. Quem esperou a trava ve,
+        nas leituras seguintes, o que o outro gravou.
+        """
+        ...
+
     async def criar_versao(self, loja_id: UUID, nova: NovaVersao) -> VersaoPerfil:
         """Grava a versao com o proximo numero da loja (1, 2, ...) e a data de criacao."""
         ...
@@ -38,6 +48,15 @@ class RepositorioPerfis(Protocol):
 
     async def salvar(self, versao: VersaoPerfil) -> None:
         """Persiste situacao, voz, divergencias, conversas, motivo, teste e datas."""
+        ...
+
+    async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
+        """Como `salvar`, mas so se a versao ainda estiver na situacao `esperada` no banco.
+
+        Devolve False (sem gravar nada) se a situacao mudou ou a versao nao existe. A
+        leitura das conversas usa para nao ressuscitar uma versao substituida enquanto o LLM
+        respondia.
+        """
         ...
 
     async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:

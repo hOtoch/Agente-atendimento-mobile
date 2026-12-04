@@ -37,6 +37,7 @@ from app.domain.perfil_atendimento import (
     aprovar,
     concluir_leitura,
     recusar,
+    substituir,
 )
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
@@ -220,6 +221,56 @@ class ContratoRepositorioPerfis:
         lida = await repo.obter(v1.id)
         assert lida is not None
         assert lida.situacao is SituacaoPerfil.EM_REVISAO
+
+    # --- salvar_se_situacao ----------------------------------------------------------------
+
+    async def test_salvar_se_situacao_grava_quando_a_situacao_confere(
+        self, repo: RepositorioPerfis, loja_a: UUID
+    ) -> None:
+        criada = await repo.criar_versao(loja_a, nova_em_leitura())
+        voz = VozExtraida(cumprimento="Fala!")
+        gravou = await repo.salvar_se_situacao(
+            concluir_leitura(criada, voz, ()), SituacaoPerfil.EM_LEITURA
+        )
+        assert gravou is True
+        lida = await repo.obter(criada.id)
+        assert lida is not None
+        assert lida.situacao is SituacaoPerfil.EM_REVISAO
+        assert lida.voz == voz
+        assert lida.conversas is None
+
+    async def test_salvar_se_situacao_nao_grava_se_a_situacao_mudou(
+        self, repo: RepositorioPerfis, loja_a: UUID
+    ) -> None:
+        """Versao substituida enquanto a leitura rodava: o resultado da leitura e descartado."""
+        criada = await repo.criar_versao(loja_a, nova_em_leitura())
+        await repo.salvar(substituir(criada))
+        gravou = await repo.salvar_se_situacao(
+            concluir_leitura(criada, VozExtraida(cumprimento="Fala!"), ()),
+            SituacaoPerfil.EM_LEITURA,
+        )
+        assert gravou is False
+        lida = await repo.obter(criada.id)
+        assert lida is not None
+        assert lida.situacao is SituacaoPerfil.SUBSTITUIDO
+        assert lida.voz is None
+        assert lida.conversas is None
+
+    async def test_salvar_se_situacao_de_versao_inexistente_devolve_false(
+        self, repo: RepositorioPerfis, loja_a: UUID
+    ) -> None:
+        criada = await repo.criar_versao(loja_a, nova_em_leitura())
+        fantasma = replace(criada, id=uuid4())
+        assert await repo.salvar_se_situacao(fantasma, SituacaoPerfil.EM_LEITURA) is False
+
+    # --- travar_loja -----------------------------------------------------------------------
+
+    async def test_travar_loja_nao_altera_as_versoes(
+        self, repo: RepositorioPerfis, loja_a: UUID
+    ) -> None:
+        criada = await repo.criar_versao(loja_a, nova_em_revisao())
+        await repo.travar_loja(loja_a)
+        assert await repo.versoes(loja_a) == [criada]
 
     # --- em_revisao ------------------------------------------------------------------------
 

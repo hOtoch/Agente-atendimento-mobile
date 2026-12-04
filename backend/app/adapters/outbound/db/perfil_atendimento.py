@@ -111,9 +111,13 @@ class RepositorioPerfisSql:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
 
-    async def criar_versao(self, loja_id: UUID, nova: NovaVersao) -> VersaoPerfil:
-        # Trava a linha da loja para duas criacoes simultaneas nao pegarem o mesmo numero.
+    async def travar_loja(self, loja_id: UUID) -> None:
+        # Trava a linha da loja ate o fim da transacao: duas criacoes simultaneas nao pegam o
+        # mesmo numero e o segundo envio so le as versoes anteriores depois do primeiro comitar.
         await self._s.execute(select(Loja.id).where(Loja.id == loja_id).with_for_update())
+
+    async def criar_versao(self, loja_id: UUID, nova: NovaVersao) -> VersaoPerfil:
+        await self.travar_loja(loja_id)
         ultimo = await self._s.scalar(
             select(func.max(PerfilAtendimentoRow.numero)).where(
                 PerfilAtendimentoRow.loja_id == loja_id
@@ -134,7 +138,8 @@ class RepositorioPerfisSql:
         return _versao(row)
 
     async def obter(self, versao_id: UUID) -> VersaoPerfil | None:
-        row = await self._s.get(PerfilAtendimentoRow, versao_id)
+        # populate_existing: a linha pode estar velha no identity map (outra sessao mudou).
+        row = await self._s.get(PerfilAtendimentoRow, versao_id, populate_existing=True)
         return None if row is None else _versao(row)
 
     async def versoes(self, loja_id: UUID) -> list[VersaoPerfil]:
@@ -142,6 +147,7 @@ class RepositorioPerfisSql:
             select(PerfilAtendimentoRow)
             .where(PerfilAtendimentoRow.loja_id == loja_id)
             .order_by(PerfilAtendimentoRow.numero.desc())
+            .execution_options(populate_existing=True)
         )
         return [_versao(r) for r in rows]
 
@@ -157,6 +163,27 @@ class RepositorioPerfisSql:
         row.teste = versao.teste
         row.decidido_em = versao.decidido_em
         await self._s.flush()
+
+    async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
+        # UPDATE condicional no banco: nao depende da linha em cache na sessao.
+        resultado = await self._s.execute(
+            update(PerfilAtendimentoRow)
+            .where(
+                PerfilAtendimentoRow.id == versao.id,
+                PerfilAtendimentoRow.situacao == esperada.value,
+            )
+            .values(
+                situacao=versao.situacao.value,
+                voz=voz_para_json(versao.voz),
+                divergencias=list(versao.divergencias),
+                conversas=conversas_para_json(versao.conversas),
+                motivo_recusa=versao.motivo_recusa,
+                teste=versao.teste,
+                decidido_em=versao.decidido_em,
+            )
+            .execution_options(synchronize_session="fetch")
+        )
+        return bool(resultado.rowcount)  # type: ignore[attr-defined]
 
     async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:
         rows = await self._s.scalars(

@@ -1,5 +1,6 @@
 """RepositorioPerfisSql e LeitorPerfilAtivoSql contra Postgres real, mais a migration 0012."""
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 
@@ -15,12 +16,15 @@ from app.adapters.outbound.db.perfil_atendimento import (
     LeitorPerfilAtivoSql,
     RepositorioPerfisSql,
 )
+from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
 from app.application.perfil_atendimento.portas import RepositorioPerfis
 from app.domain.perfil_atendimento import (
     PerfilAtendimento,
+    SituacaoPerfil,
     VozExtraida,
     aprovar,
     concluir_leitura,
+    substituir,
 )
 from tests.contract.contrato_repositorio_perfis import (
     AGORA,
@@ -136,6 +140,89 @@ async def test_definir_ativo_em_loja_inexistente_nao_cria_nada(session: AsyncSes
     repo = RepositorioPerfisSql(session)
     await repo.definir_ativo(uuid.uuid4(), False)
     assert await repo.ativo(uuid.uuid4()) is True
+
+
+async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
+    session: AsyncSession, fabrica: async_sessionmaker[AsyncSession]
+) -> None:
+    """A sessao do job ja tem a v1 `em_leitura` em cache quando outra sessao a substitui."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_leitura())
+    await session.commit()
+
+    job = RepositorioPerfisSql(session)
+    em_cache = await job.obter(criada.id)  # a linha fica no identity map desta sessao
+    assert em_cache is not None and em_cache.situacao is SituacaoPerfil.EM_LEITURA
+
+    async with fabrica() as outra:  # o dono reenvia: a API substitui a v1 e comita
+        repo_api = RepositorioPerfisSql(outra)
+        await repo_api.salvar(substituir(criada))
+        await outra.commit()
+
+    gravou = await job.salvar_se_situacao(
+        concluir_leitura(criada, VozExtraida(cumprimento="Fala!"), ()), SituacaoPerfil.EM_LEITURA
+    )
+    await session.commit()
+
+    assert gravou is False
+    async with fabrica() as conferencia:
+        (linha,) = (
+            await conferencia.execute(
+                text("SELECT situacao, voz, conversas FROM perfis_atendimento WHERE id = :i"),
+                {"i": criada.id},
+            )
+        ).all()
+    assert linha.situacao == "substituido"
+    assert linha.voz is None
+    assert linha.conversas is None
+    visto = await job.obter(criada.id)
+    assert visto is not None and visto.situacao is SituacaoPerfil.SUBSTITUIDO
+
+
+async def test_salvar_se_situacao_atualiza_a_linha_em_cache(session: AsyncSession) -> None:
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    repo = RepositorioPerfisSql(session)
+    criada = await repo.criar_versao(loja, nova_em_leitura())
+    assert await repo.obter(criada.id) is not None
+    voz = VozExtraida(cumprimento="Fala!")
+    assert await repo.salvar_se_situacao(
+        concluir_leitura(criada, voz, ("x",)), SituacaoPerfil.EM_LEITURA
+    )
+    lida = await repo.obter(criada.id)
+    assert lida is not None
+    assert lida.situacao is SituacaoPerfil.EM_REVISAO
+    assert lida.voz == voz
+    assert lida.divergencias == ("x",)
+    assert lida.conversas is None
+
+
+class _FilaFalsa:
+    async def enfileirar(self, versao_id: uuid.UUID) -> None:
+        return None
+
+
+async def test_dois_envios_simultaneos_deixam_so_uma_versao_viva(
+    session: AsyncSession, fabrica: async_sessionmaker[AsyncSession]
+) -> None:
+    """Revisao 1 do PR #189: duplo clique em "enviar". Cada envio roda na propria sessao e
+    transacao; o segundo espera a trava da loja, ve a primeira e a substitui."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    await session.commit()
+
+    async def enviar() -> None:
+        async with fabrica() as s:
+            await CasosPerfilDono(RepositorioPerfisSql(s), _FilaFalsa()).enviar_versao(
+                loja, RESPOSTAS, [], consentimento=False
+            )
+            await s.commit()
+
+    await asyncio.gather(enviar(), enviar(), enviar())
+
+    async with fabrica() as conferencia:
+        versoes = await RepositorioPerfisSql(conferencia).versoes(loja)
+    vivas = [v for v in versoes if v.situacao is SituacaoPerfil.EM_REVISAO]
+    assert sorted(v.numero for v in versoes) == [1, 2, 3]
+    assert len(vivas) == 1 and vivas[0].numero == 3
 
 
 # --- leitor do perfil em vigor -----------------------------------------------------------------

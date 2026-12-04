@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
+from uuid import UUID
 
 import pytest
 
 from app.application.config.modelos import ErrosDeValidacao
 from app.application.perfil_atendimento.casos_de_uso import ArquivoConversa
+from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.domain.perfil_atendimento import (
     NovaVersao,
     SituacaoPerfil,
     TomPartida,
+    VersaoPerfil,
     aprovar,
 )
 from tests.unit.application.perfil_atendimento.apoio import (
@@ -205,3 +209,52 @@ async def test_desativar_e_ativar() -> None:
     assert (await amb.dono.desativar(amb.loja)).ativo is False
     assert await amb.repo.ativo(amb.loja) is False
     assert (await amb.dono.ativar(amb.loja)).ativo is True
+
+
+class _RepoQueRegistra(RepositorioPerfisEmMemoria):
+    def __init__(self) -> None:
+        super().__init__()
+        self.chamadas: list[str] = []
+
+    async def travar_loja(self, loja_id: UUID) -> None:
+        self.chamadas.append("travar_loja")
+        await super().travar_loja(loja_id)
+
+    async def versoes(self, loja_id: UUID) -> list[VersaoPerfil]:
+        self.chamadas.append("versoes")
+        return await super().versoes(loja_id)
+
+    async def criar_versao(self, loja_id: UUID, nova: NovaVersao) -> VersaoPerfil:
+        self.chamadas.append("criar_versao")
+        return await super().criar_versao(loja_id, nova)
+
+
+@pytest.mark.parametrize("com_arquivo", [True, False])
+async def test_enviar_trava_a_loja_antes_de_ler_as_versoes_anteriores(com_arquivo: bool) -> None:
+    """Revisao 1 do PR #189: com dois envios simultaneos, ler as anteriores antes da trava
+    deixava as duas versoes novas vivas (nenhuma substituia a outra)."""
+    amb = Ambiente(repo=_RepoQueRegistra())
+    await amb.dono.enviar_versao(
+        amb.loja, RESPOSTAS, [arquivo()] if com_arquivo else [], consentimento=com_arquivo
+    )
+    chamadas = amb.repo.chamadas  # type: ignore[attr-defined]
+    assert chamadas[0] == "travar_loja"
+    assert "versoes" in chamadas
+    assert chamadas.index("travar_loja") < chamadas.index("versoes")
+    assert chamadas.index("travar_loja") < chamadas.index("criar_versao")
+    # a lista das anteriores (que decide quem e substituido) vem depois da trava
+    assert chamadas[chamadas.index("criar_versao") - 1] == "versoes"
+
+
+async def test_envios_simultaneos_deixam_so_a_ultima_versao_viva() -> None:
+    amb = Ambiente()
+    await asyncio.gather(
+        amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True),
+        amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True),
+    )
+    vivas = [
+        v
+        for v in await amb.repo.versoes(amb.loja)
+        if v.situacao in (SituacaoPerfil.EM_LEITURA, SituacaoPerfil.EM_REVISAO)
+    ]
+    assert [v.numero for v in vivas] == [2]
