@@ -242,7 +242,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M16 | Onboarding guiado e liberação do agente | `milestone/m16-onboarding-guiado` | 2026-12-02 | ✅ concluído (PR do M16; spec `docs/specs/003-onboarding-guiado/`) |
 | M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
 | M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | 2026-12-03 | ✅ concluído (PR do M18; spec `docs/specs/005-perfil-atendimento/`) |
-| M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | 🟡 planejado (spec `docs/specs/007-rapport-perfil-formulario/`) |
+| M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | ✅ concluído (PR do M19; spec `docs/specs/007-rapport-perfil-formulario/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -388,6 +388,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-03 | O texto do perfil que entra no prompt é montado pelo código (`bloco_voz`) a partir de campos; a LLM só extrai campos das conversas, que são anonimizadas na requisição e apagadas após a leitura | Injeção e preço antigo nas conversas; privacidade (LGPD) |
 | 2026-12-03 | Precedência de tom: o cliente puxa o tom (rapport); a loja define o ponto de partida; um "nunca" da loja (emojis: nenhum) vale sempre e o código remove o emoji | Decisão do dono na entrevista da spec 005 |
 | 2026-12-03 | Todo perfil passa pela aprovação da equipe pelo comando `perfil_atendimento.py`, com o roteiro real (14 casos, teto US$ 0,50); só bloqueia caso que passava no padrão e quebrou com o perfil (repetido uma vez); teste incompleto ou controle falho também bloqueia, salvo `--forcar` | Custo medido ~US$ 0,05 por rodada; ruído da LLM separado de regressão real |
+| 2026-12-04 | Perfil de atendimento só por formulário: sai a leitura de conversas exportadas do WhatsApp (upload, anonimização, extrator LLM, job). Cumprimentos (até 3), despedidas (até 3) e frases típicas (até 5) viram campos que o dono escreve, com os filtros de valor, número, promoção e palavrão. Substitui a decisão de 2026-12-03 sobre a extração pela LLM | A leitura era a parte mais cara e arriscada (dados de clientes no servidor, anonimização falha com nomes no meio do texto, chamada paga, versão presa) e só rendia o que o dono pode escrever |
+| 2026-12-04 | Rapport é uma opção do perfil (ligado por padrão), e o estilo de cada resposta é decidido no domínio (`domain/estilo.py`). Ligado: cliente neutro recebe o tom e o emoji da loja; cliente formal, informal ou de gíria é espelhado. Desligado: vale sempre a loja, sem apelido espelhado. "Emoji: nenhum", tratamento pedido pelo cliente e perfil comportamental valem sempre. A IA recebe uma única linha de estilo por turno e o prompt base não muda. Substitui a precedência de tom de 2026-12-03 | O rapport anulava o tom e o emoji do formulário desde a 1ª mensagem ("neutro" era o padrão); duas instruções concorrentes no prompt |
+| 2026-12-04 | Aprovação automática do perfil: cada envio roda o roteiro real no worker. Passou → aprovado; caso quebrado pelo perfil → recusado com motivo em linguagem simples; falha nossa → repete uma vez e depois vai para a equipe (fora do limite). Teto de US$ 0,50 por teste, 3 testes por loja por dia (Brasília). O comando da equipe fica para exceções. Substitui "todo perfil passa pela equipe" (2026-12-03) | Pedido do dono: o perfil que passa no roteiro não precisa de avaliação humana |
+| 2026-12-04 | Trava de segurança no teste automático: se nenhum caso passou, o resultado é tratado como falha nossa | O roteiro engole o erro da LLM dentro do caso; com o agente fora do ar, tudo viraria "já falhava no padrão" e o perfil seria aprovado sozinho |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -593,6 +597,29 @@ _Atualizado ao final de cada milestone._
   - CI verde nas cinco ondas.
   - Pontos de atenção: nenhum perfil foi testado ainda com a LLM real (nem a extração nem o `--testar`); a estimativa do `--testar` com Sonnet passa do teto de US$ 0,50 (com o modelo de produção atual cabe); se o Redis cair entre o commit e o enqueue, a versão fica "em leitura" até o dono reenviar; componentes novos ainda fora da vitrine e do `DESIGN.md`; métricas por versão de perfil ficaram fora.
   - Próximo: primeiro perfil real (exportar 3 conversas de uma loja, `--testar` com OK do dono) e conferência das telas no navegador.
+- **2026-12-04 — M19 Rapport e perfil por formulário concluído** (#194–#200, spec 007).
+  - Domínio:
+    - `estilo.py`: estilo do turno a partir do tom do cliente e do perfil da loja (tom, emoji, rapport);
+    - `palavroes.py`;
+    - perfil com cumprimentos, despedidas, frases e rapport, situação `em_teste`, decisão do teste automático (`decidir_teste`, `aplicar_decisao`, `MOTIVO_POR_CASO`) e limite diário;
+    - saiu tudo da voz lida (`VozExtraida`, `combinar`, divergências, `em_leitura`, `falha_leitura`).
+  - Agente: linha de estilo única por turno (sem perfil, idêntica à de antes); `tom_resposta` no estado, usado pelo elogio, pela apresentação e pela frase do preço; `bloco_voz` novo.
+  - Backend:
+    - envio em JSON (422/429) e migration 0013 (converte a voz lida e remove `voz`, `conversas` e `divergencias`);
+    - job `testar_perfil_atendimento` (um por vez, 30 min) e cron `varrer_testes_perfil` (10 min);
+    - `TestadorPerfilRoteiro` embrulha o `testar_perfil` do eval; o worker importa `evals`;
+    - saíram `exportacao_whatsapp`, `extrator_voz` e o job de leitura.
+  - Eval: perfil sem rapport no CI; os casos `formal` e `giria` conferem o tom da loja quando o rapport está desligado; a rubrica do juiz muda conforme o perfil.
+  - Painel: formulário com 9 perguntas, aviso ao desligar o rapport, estados "Testando seu perfil" (atualiza a cada 15 s), "Não aprovado" (com motivo) e "Em análise pela equipe", pré-preenchimento pela versão vigente.
+  - Comando da equipe: lista o que caiu em análise (tentativas e falha); recusa um aprovado restaurando o anterior; aprova à força um recusado.
+  - CI verde nas três ondas.
+  - Pontos de atenção:
+    - nenhum perfil foi testado ainda com a LLM real: o primeiro envio em produção gasta até US$ 0,50;
+    - o teste ocupa uma vaga do worker das conversas (um por vez); fila separada se o volume crescer;
+    - a lista de palavrões e as frases de `MOTIVO_POR_CASO` pedem revisão do dono;
+    - o teste de integração do limite diário pode falhar perto da meia-noite de Brasília;
+    - `mypy tests` tem erros antigos (o CI só checa `app evals`).
+  - Próximo: deploy, primeiro perfil real enviado por uma loja e conferência das telas no navegador.
 ---
 
 ## 13. Retomar em outra máquina

@@ -1,6 +1,6 @@
 # PRD 007 — Opção de rapport, perfil só por formulário e aprovação automática
 
-- **Status:** aprovado em 2026-12-04
+- **Status:** aprovado em 2026-12-04 · implementado em 2026-12-04 (M19)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M19 — Rapport e perfil por formulário (#194–#200)
 
@@ -152,3 +152,4 @@ O dono decide, num formulário só, **como a loja fala** e **se a IA se adapta a
 | 2026-12-04 | Rascunho inicial |
 | 2026-12-04 | Aprovação automática pelo teste real (sem revisão humana quando passa), recusa automática com motivo, limite de 3 testes por loja por dia, filtro de palavrões, falha nossa → nova tentativa e depois equipe |
 | 2026-12-04 | Aprovado pelo dono |
+| 2026-12-04 | Implementado no M19 (#194–#200) |
