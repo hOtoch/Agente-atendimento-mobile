@@ -2,7 +2,9 @@
 
 - `assumir`: o vendedor toma a conversa (a IA fica em silencio: o orquestrador le `dono`).
 - `devolver`: a IA volta a atender. O contexto dela ganha, por acrescimo, o que foi dito
-  durante o atendimento humano e a instrucao de continuar dali sem repetir perguntas.
+  durante o atendimento humano e a instrucao de continuar dali sem repetir perguntas. Em modo
+  `automatico` (o vendedor nao respondeu no prazo: `application/retorno_ia.py`), o estado guarda
+  `ia_retornou` e a frase de retorno, e o contexto diz que o vendedor nao respondeu.
 - `chamar_vendedor`: a IA (ferramenta `chamar_vendedor` ou falha do LLM) passa a conversa
   para "aguardando vendedor" (`dono = vendedor`, sem vendedor atribuido), gera o resumo e
   avisa o gancho `AoSolicitarHandoff` (distribuicao/notificacao ficam por conta de quem o
@@ -84,6 +86,15 @@ _SISTEMA_RESUMO = (
     "e o próximo passo recomendado. Use somente o que está na conversa. Não cite valores em "
     "reais, não invente informações e não dê preços."
 )
+
+_INSTRUCAO_RETORNO_AUTOMATICO = (
+    "O vendedor da loja não respondeu ao cliente dentro do prazo e você voltou a atender. "
+    "Continue dali: responda agora ao que o cliente escreveu e ficou sem resposta, sem repetir "
+    "perguntas que ele já respondeu. O sistema já avisa o cliente que o vendedor está ocupado "
+    "e que você segue com ele: não fale do vendedor nem do tempo de espera."
+)
+
+ORIGEM_RETORNO_AUTOMATICO = "retorno_automatico"
 
 _INSTRUCAO_DEVOLUCAO = (
     "O vendedor da loja atendeu o cliente diretamente e devolveu a conversa para você. "
@@ -199,6 +210,8 @@ class ResumoHandoff:
     """Para que o cliente vai usar o aparelho (da ficha); None se nao falou."""
     conversa_com_ia: bool = False
     """True quando o vendedor foi avisado mas a conversa segue com a IA (dono nao mudou)."""
+    brindes_pedidos: list[str] = field(default_factory=list)
+    """Brindes que o cliente pediu (anotados pela IA, que nao os promete); o vendedor decide."""
 
     @property
     def perfil_de_compra(self) -> str | None:
@@ -236,6 +249,7 @@ class ResumoHandoff:
             "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max),
             "uso": self.uso,
             "conversa_com_ia": self.conversa_com_ia,
+            "brindes_pedidos": list(self.brindes_pedidos),
         }
 
     @classmethod
@@ -266,6 +280,7 @@ class ResumoHandoff:
             orcamento_max=_decimal(dados.get("orcamento_max")),
             uso=dados.get("uso"),
             conversa_com_ia=bool(dados.get("conversa_com_ia", False)),
+            brindes_pedidos=[str(b) for b in dados.get("brindes_pedidos") or []],
         )
 
 
@@ -517,6 +532,7 @@ def montar_resumo_estruturado(
         orcamento_max=None if ficha.orcamento_max is None else ficha.orcamento_max.valor,
         uso=ficha.uso,
         conversa_com_ia=conversa_com_ia,
+        brindes_pedidos=list(estado.brindes_pedidos),
     )
 
 
@@ -595,24 +611,53 @@ class CasosHandoff:
         await self._publicar_dono(loja_id, lead_id, dono, vendedor_id)
         return await self._lead(loja_id, lead_id)
 
-    async def devolver(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro:
+    async def devolver(
+        self,
+        loja_id: UUID,
+        lead_id: UUID,
+        *,
+        automatico: bool = False,
+        frase_retorno: str | None = None,
+    ) -> LeadRegistro:
+        """A IA volta a atender. `automatico`: o vendedor nao respondeu no prazo; o estado guarda
+        `ia_retornou` e a `frase_retorno` (o gancho de saida a poe na 1a resposta) e o evento
+        `dono_mudou` leva `origem: retorno_automatico`. Manual: `ia_retornou = False`."""
         lead = await self._lead(loja_id, lead_id)
         if lead.dono != DONO_VENDEDOR:
             raise ConflitoDono("A conversa ja esta com a IA.")
         # contexto da IA primeiro (por acrescimo); so depois o dono muda
-        await self._acrescentar_contexto_da_devolucao(lead)
+        await self._acrescentar_contexto_da_devolucao(lead, automatico=automatico)
         estado = await self._atendimento.obter(loja_id, lead_id)
         await self._atendimento.salvar(
             loja_id,
             lead_id,
-            replace(estado, handoff_solicitado=False, motivo_handoff=None, devolvida_a_ia=True),
+            replace(
+                estado,
+                handoff_solicitado=False,
+                motivo_handoff=None,
+                devolvida_a_ia=True,
+                ia_retornou=automatico,
+                frase_retorno=frase_retorno if automatico else None,
+            ),
         )
-        await self._repo.definir_dono(loja_id, lead_id, DONO_IA, None, {"dono": DONO_IA})
+        payload: dict[str, Any] = {"dono": DONO_IA}
+        if automatico:
+            payload["origem"] = ORIGEM_RETORNO_AUTOMATICO
+        await self._repo.definir_dono(loja_id, lead_id, DONO_IA, None, payload)
         await self._publicar_dono(loja_id, lead_id, DONO_IA, None)
         return await self._lead(loja_id, lead_id)
 
-    async def _acrescentar_contexto_da_devolucao(self, lead: LeadRegistro) -> None:
+    async def _acrescentar_contexto_da_devolucao(
+        self, lead: LeadRegistro, *, automatico: bool = False
+    ) -> None:
         if lead.conversa_id is None:
+            return
+        if automatico:
+            # o vendedor nao falou: nada a repassar, so avisar a IA de que ela segue
+            await self._transcricao.acrescentar(
+                lead.conversa_id,
+                [MensagemLLM("system", [BlocoTexto(_INSTRUCAO_RETORNO_AUTOMATICO)])],
+            )
             return
         mensagens = await self._repo.listar_mensagens(lead.loja_id, lead.id)
         cursor = await self._transcricao.consumido_ate(lead.conversa_id)

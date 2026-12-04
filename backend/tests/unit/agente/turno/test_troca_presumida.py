@@ -65,6 +65,7 @@ def test_roda_antes_da_apresentacao() -> None:
         "aprovacao",
         "troca_presumida",
         "apresentacao",
+        "retorno",
         "validacao_saida",
     ]
 

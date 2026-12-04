@@ -216,6 +216,59 @@ async def test_devolver_limpa_o_handoff_solicitado_para_a_ia_poder_continuar() -
     assert estado.devolvida_a_ia  # o modelo nao transfere de novo sem um novo pedido
 
 
+async def test_devolucao_manual_grava_ia_retornou_false_e_nao_marca_a_origem() -> None:
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    await c.estado(lead, EstadoAtendimento(ia_retornou=True, frase_retorno="velha"))
+
+    await c.casos.devolver(c.loja, lead)
+
+    estado = await c.atendimento.obter(c.loja, lead)
+    assert estado.ia_retornou is False and estado.frase_retorno is None
+    (evento,) = [e for e in c.repo.eventos_de(lead) if e.tipo == "dono_mudou"]
+    assert "origem" not in evento.payload
+
+
+async def test_devolucao_automatica_marca_o_estado_e_a_origem() -> None:
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    frase = "O vendedor está ocupado agora; enquanto isso eu sigo com você."
+
+    registro = await c.casos.devolver(c.loja, lead, automatico=True, frase_retorno=frase)
+
+    assert registro.dono == "ia"
+    estado = await c.atendimento.obter(c.loja, lead)
+    assert estado.ia_retornou is True and estado.frase_retorno == frase
+    assert estado.handoff_solicitado is False and estado.devolvida_a_ia
+    (evento,) = [e for e in c.repo.eventos_de(lead) if e.tipo == "dono_mudou"]
+    assert evento.payload == {"dono": "ia", "origem": "retorno_automatico"}
+    (_, publicado) = c.publicador.publicados[0]
+    assert isinstance(publicado, EventoDonoMudou) and publicado.dono == "ia"
+
+
+async def test_devolucao_automatica_diz_na_transcricao_que_o_vendedor_nao_respondeu() -> None:
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    conversa = c.repo.leads[lead].conversa_id
+    assert conversa is not None
+    c.repo.adicionar_mensagem(lead, autor="cliente", texto="alguém aí?")  # ainda nao consumida
+
+    await c.casos.devolver(c.loja, lead, automatico=True, frase_retorno="frase")
+
+    (msg,) = await c.transcricao.listar(conversa)
+    texto = "".join(b.texto for b in msg.blocos if isinstance(b, BlocoTexto))
+    assert "não respondeu" in texto
+    assert "continue" in texto.lower()
+    assert "O vendedor da loja atendeu o cliente" not in texto
+    assert "alguém aí?" not in texto  # vira a mensagem `user` do proximo turno
+
+
+async def test_devolucao_automatica_de_conversa_da_ia_e_conflito() -> None:
+    c = Cenario()
+    with pytest.raises(ConflitoDono):
+        await c.casos.devolver(c.loja, c.lead(), automatico=True, frase_retorno="x")
+
+
 # --- chamar o vendedor --------------------------------------------------------------------------
 
 
@@ -429,6 +482,19 @@ def test_conversa_com_ia_vai_e_volta_do_json_e_resumo_antigo_le_false() -> None:
     antigo = r.para_dict()
     del antigo["conversa_com_ia"]
     assert ResumoHandoff.de_dict(antigo).conversa_com_ia is False
+
+
+def test_resumo_traz_os_brindes_pedidos_e_resumo_antigo_le_vazio() -> None:
+    estado = replace(_estado_rico(), brindes_pedidos=("capinha", "película"))
+    r = montar_resumo_estruturado(estado, motivo="ia_retornou", agora=AGORA)
+    assert r.brindes_pedidos == ["capinha", "película"]
+    volta = ResumoHandoff.de_dict(json.loads(json.dumps(r.para_dict())))
+    assert volta.brindes_pedidos == ["capinha", "película"]
+    antigo = r.para_dict()
+    del antigo["brindes_pedidos"]
+    assert ResumoHandoff.de_dict(antigo).brindes_pedidos == []
+    sem = montar_resumo_estruturado(_estado_rico(), motivo="x", agora=AGORA)
+    assert sem.brindes_pedidos == []
 
 
 # --- resumo estruturado (puro) ------------------------------------------------------------------

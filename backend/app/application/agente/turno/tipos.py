@@ -54,6 +54,8 @@ class ProcessadorEntrada(Protocol):
 class SaidaProcessada:
     texto: str
     eventos: Eventos = ()
+    estado: EstadoAtendimento | None = None
+    """Estado novo, quando o gancho consome algo dele (ex.: a frase de retorno da IA)."""
 
 
 class ProcessadorSaida(Protocol):
