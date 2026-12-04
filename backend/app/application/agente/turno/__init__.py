@@ -7,11 +7,12 @@
 | | 3 | `registro` (#100) |
 | | 4 | `pedidos_preco` (#105) |
 | | 5 | `perguntas.antes` (#107) |
-| depois do texto | 1 | `perguntas.depois` (#107) |
-| | 2 | `aprovacao` (#111) |
-| | 3 | `troca_presumida` (caso real 2026-12-02) |
-| | 4 | `apresentacao` (#111) |
-| | 5 | `validacao_saida` (#102) |
+| depois do texto | 1 | `preco_pedido` (PRD 008) |
+| | 2 | `perguntas.depois` (#107) |
+| | 3 | `aprovacao` (#111) |
+| | 4 | `troca_presumida` (caso real 2026-12-02) |
+| | 5 | `apresentacao` (#111) |
+| | 6 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
@@ -55,6 +56,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         pedido_atendente,
         pedidos_preco,
         perguntas,
+        preco_pedido,
         rastro,
         registro,
         troca_presumida,
@@ -70,6 +72,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             perguntas.antes,
         ),
         depois=(
+            preco_pedido.processar,
             perguntas.depois,
             aprovacao.processar,
             troca_presumida.processar,

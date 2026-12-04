@@ -60,6 +60,7 @@ async def _rodar(
 def test_roda_antes_da_apresentacao() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
     assert nomes == [
+        "preco_pedido",
         "perguntas",
         "aprovacao",
         "troca_presumida",

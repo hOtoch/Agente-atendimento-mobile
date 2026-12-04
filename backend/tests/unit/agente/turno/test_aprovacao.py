@@ -51,7 +51,14 @@ def _confirmar(item: dict[str, Any] = ITEM_14, *, erro: bool = False) -> dict[st
 
 def test_entra_antes_da_apresentacao() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes == ["perguntas", "aprovacao", "troca_presumida", "apresentacao", "validacao_saida"]
+    assert nomes == [
+        "preco_pedido",
+        "perguntas",
+        "aprovacao",
+        "troca_presumida",
+        "apresentacao",
+        "validacao_saida",
+    ]
 
 
 async def test_item_confirmado_sem_elogio_ganha_o_elogio_no_comeco() -> None:
@@ -95,3 +102,40 @@ async def test_mensagem_pronta_do_sistema_nao_ganha_elogio() -> None:
         "erro": False,
     }
     assert await _rodar(ficha, [_confirmar(), proposta]) == ficha
+
+
+APRESENTACAO = "Boa tarde. Sou Lucas, especialista em iPhone da Loja Demo Celulares."
+ITEM_15PM = {
+    "sku": "IP15PM-256-SEMI-AZUL",
+    "modelo": "iPhone 15 Pro Max",
+    "capacidade": "256GB",
+    "cor": "Titânio Azul",
+    "condicao": "seminovo",
+    "bateria_pct": 89,
+}
+
+
+async def test_elogio_entra_depois_da_abertura() -> None:
+    """Eval real de 2026-12-04 (roteiro `formal`): o elogio entrou antes do "Boa tarde"."""
+    corpo = (
+        "O iPhone 15 Pro Max seminovo de 256 GB, na cor Titânio Azul, está entre as últimas "
+        "unidades. Você vai dar um aparelho usado na troca?"
+    )
+    saida = await aprovacao.processar(
+        _ctx(), EstadoAtendimento(), f"{APRESENTACAO} {corpo}", [_confirmar(ITEM_15PM)]
+    )
+    assert saida.texto == f"{APRESENTACAO} Ótima escolha: os 256GB dão espaço de sobra. {corpo}"
+
+
+async def test_elogio_depois_so_do_cumprimento_quando_a_ia_nao_se_apresentou() -> None:
+    texto = await _rodar("Boa tarde! " + DESCREVE, [_confirmar()])
+    assert texto == f"Boa tarde! Ótima escolha: a bateria em 94% está ótima. {DESCREVE}"
+
+
+async def test_ia_ja_elogiou_o_atributo() -> None:
+    """Eval real de 2026-12-04: "A cor é muito elegante." ja era o elogio."""
+    texto = (
+        f"{APRESENTACAO} O iPhone 15 Pro Max seminovo de 256 GB está entre as últimas unidades. "
+        "A cor é muito elegante. Você vai dar um aparelho usado na troca?"
+    )
+    assert await _rodar(texto, [_confirmar(ITEM_15PM)]) == texto
