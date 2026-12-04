@@ -28,6 +28,7 @@ CORPO: dict[str, Any] = {
         "encerramento": "Fico à disposição.",
     },
     "recontato_antecedencia_dias": 3,
+    "retorno_ia_minutos": 10,
 }
 
 
@@ -67,6 +68,7 @@ async def test_loja_sem_configuracao_vem_desligada_com_padroes(client: httpx.Asy
     assert (corpo["intervalo_horas"], corpo["max_tentativas"]) == (48, 3)
     assert corpo["textos_etapas"] is None
     assert corpo["recontato_antecedencia_dias"] == 2
+    assert corpo["retorno_ia_minutos"] == 5
 
 
 async def test_salva_e_le_de_volta(client: httpx.AsyncClient) -> None:
@@ -134,3 +136,33 @@ async def test_texto_de_etapa_invalido_da_422_no_campo(client: httpx.AsyncClient
     )
     assert r.status_code == 422
     assert r.json()["erros"][0]["caminho"] == "textos_etapas.outra"
+
+
+async def test_prazo_nulo_significa_ia_nunca_volta(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/followup", json={**CORPO, "retorno_ia_minutos": None}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["retorno_ia_minutos"] is None
+    assert (await client.get(f"/lojas/{loja}/config/followup")).json()["retorno_ia_minutos"] is None
+
+
+async def test_corpo_sem_o_prazo_assume_5(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client)
+    antigo = {k: v for k, v in CORPO.items() if k != "retorno_ia_minutos"}
+    r = await client.put(f"/lojas/{loja}/config/followup", json=antigo)
+    assert r.status_code == 200, r.text
+    assert r.json()["retorno_ia_minutos"] == 5
+
+
+@pytest.mark.parametrize("minutos", [1, 61, 70])
+async def test_prazo_fora_de_2_a_60_da_422_no_campo(
+    client: httpx.AsyncClient, minutos: int
+) -> None:
+    loja = await _loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/followup", json={**CORPO, "retorno_ia_minutos": minutos}
+    )
+    assert r.status_code == 422
+    assert r.json()["erros"][0]["caminho"] == "retorno_ia_minutos"

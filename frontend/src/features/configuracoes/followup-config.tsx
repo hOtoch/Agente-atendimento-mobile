@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Campo, type CampoControle } from "@/components/ui/campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -44,6 +45,7 @@ type CampoSimples =
   | "hora_fim"
   | "max_dias_parado"
   | "recontato_antecedencia_dias"
+  | "retorno_ia_minutos"
 
 const INDICACAO_MAX = 500
 
@@ -275,6 +277,35 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
                 "number",
                 0,
               )}
+            </div>
+            <div className="flex flex-col gap-3 sm:max-w-md">
+              <Campo
+                label="Se o vendedor não responder, a IA volta a atender depois de (minutos)"
+                dica="De 2 a 60 minutos. O prazo conta a partir da última mensagem do vendedor."
+                erro={erros.retorno_ia_minutos}
+              >
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    inputMode="numeric"
+                    min={2}
+                    max={60}
+                    disabled={form.ia_nunca_volta}
+                    value={form.retorno_ia_minutos}
+                    onChange={(e) => alterar("retorno_ia_minutos", e.target.value)}
+                  />
+                )}
+              </Campo>
+              <Checkbox
+                rotulo="A IA nunca volta sozinha"
+                descricao="O lead fica com o vendedor até alguém devolver a conversa à IA."
+                checked={form.ia_nunca_volta}
+                onCheckedChange={(marcada) => {
+                  setForm((atual) => (atual ? { ...atual, ia_nunca_volta: marcada } : atual))
+                  limpar("retorno_ia_minutos")
+                }}
+              />
             </div>
             {gerais.length > 0 ? (
               <div role="alert" className="flex flex-col gap-1 text-sm text-danger">

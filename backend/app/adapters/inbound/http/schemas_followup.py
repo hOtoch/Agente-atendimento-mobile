@@ -22,6 +22,8 @@ class FollowupSchema(BaseModel):
     `null` = a IA redige sozinha."""
     recontato_antecedencia_dias: int = 2
     """Com quantos dias de antecedencia a IA retoma um recontato combinado com o cliente."""
+    retorno_ia_minutos: int | None = 5
+    """Minutos de silencio do vendedor ate a IA voltar a atender (2 a 60); `null` = nunca volta."""
 
     @field_serializer("hora_inicio", "hora_fim")
     def _hora(self, valor: time) -> str:

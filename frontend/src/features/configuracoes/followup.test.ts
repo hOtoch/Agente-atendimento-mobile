@@ -12,6 +12,7 @@ const CORPO = {
   max_dias_parado: 7,
   textos_etapas: null,
   recontato_antecedencia_dias: 2,
+  retorno_ia_minutos: 5,
 }
 
 describe("follow-up: conversão API <-> formulário", () => {
@@ -47,6 +48,23 @@ describe("follow-up: conversão API <-> formulário", () => {
     expect(formParaCorpo(f).textos_etapas).toEqual({ encerramento: "Tchau." })
     f.textos.encerramento = ""
     expect(formParaCorpo(f).textos_etapas).toBeNull()
+  })
+
+  it("converte o prazo de retorno da IA, com null = nunca volta sozinha", () => {
+    const f = corpoParaForm({ ...CORPO, retorno_ia_minutos: 10 })
+    expect([f.retorno_ia_minutos, f.ia_nunca_volta]).toEqual(["10", false])
+    const nunca = corpoParaForm({ ...CORPO, retorno_ia_minutos: null })
+    expect(nunca.ia_nunca_volta).toBe(true)
+    expect(nunca.retorno_ia_minutos).toBe("5")
+  })
+
+  it("formParaCorpo manda o número, ou null quando a IA nunca volta sozinha", () => {
+    expect(formParaCorpo(form({ retorno_ia_minutos: "15" })).retorno_ia_minutos).toBe(15)
+    expect(formParaCorpo(form({ ia_nunca_volta: true })).retorno_ia_minutos).toBeNull()
+    expect(formParaCorpo(corpoParaForm({ ...CORPO, retorno_ia_minutos: null }))).toEqual({
+      ...CORPO,
+      retorno_ia_minutos: null,
+    })
   })
 
   it("normaliza horário com segundos vindo da API", () => {
@@ -88,6 +106,20 @@ describe("follow-up: validação no cliente", () => {
 
   it.each(["0", "2", "30"])("aceita antecedência do recontato %j", (valor) => {
     expect(validarForm(form({ recontato_antecedencia_dias: valor })).recontato_antecedencia_dias).toBeUndefined()
+  })
+
+  it.each(["1", "61", "70", "2.5", "", "abc"])("recusa prazo de retorno da IA %j", (valor) => {
+    expect(validarForm(form({ retorno_ia_minutos: valor })).retorno_ia_minutos).toBeTruthy()
+  })
+
+  it.each(["2", "5", "60"])("aceita prazo de retorno da IA %j", (valor) => {
+    expect(validarForm(form({ retorno_ia_minutos: valor })).retorno_ia_minutos).toBeUndefined()
+  })
+
+  it("com 'a IA nunca volta sozinha' marcada, o prazo digitado não é validado", () => {
+    expect(
+      validarForm(form({ ia_nunca_volta: true, retorno_ia_minutos: "999" })).retorno_ia_minutos,
+    ).toBeUndefined()
   })
 
   it("recusa texto de etapa acima de 500 caracteres", () => {

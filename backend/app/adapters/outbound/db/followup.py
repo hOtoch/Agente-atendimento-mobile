@@ -53,6 +53,7 @@ class RepositorioConfigFollowupSql:
             "max_dias_parado": config.max_dias_parado,
             "textos_etapas": None if config.textos_etapas is None else dict(config.textos_etapas),
             "recontato_antecedencia_dias": config.recontato_antecedencia_dias,
+            "retorno_ia_minutos": config.retorno_ia_minutos,
         }
         stmt = insert(ConfigFollowupRow).values(loja_id=loja_id, **valores)
         await self._s.execute(
@@ -81,6 +82,7 @@ def _para_dominio(row: ConfigFollowupRow) -> ConfigFollowup:
             else {str(k): str(v) for k, v in row.textos_etapas.items()}
         ),
         recontato_antecedencia_dias=row.recontato_antecedencia_dias,
+        retorno_ia_minutos=row.retorno_ia_minutos,
     )
 
 

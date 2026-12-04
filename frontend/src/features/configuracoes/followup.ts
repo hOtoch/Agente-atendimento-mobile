@@ -23,6 +23,9 @@ export type ChaveTexto = (typeof ETAPAS_TEXTO)[number]["chave"]
 export const MAX_TENTATIVAS = 5
 export const TEXTO_ETAPA_MAX = 500
 export const ANTECEDENCIA_MAX_DIAS = 30
+export const RETORNO_IA_MIN_MINUTOS = 2
+export const RETORNO_IA_MAX_MINUTOS = 60
+const RETORNO_IA_PADRAO = "5"
 
 export type FormFollowup = {
   ligado: "sim" | "nao"
@@ -35,6 +38,10 @@ export type FormFollowup = {
   /** Texto fixo de cada etapa da sequência; vazio = a IA redige sozinha. */
   textos: Record<ChaveTexto, string>
   recontato_antecedencia_dias: string
+  /** Minutos de silêncio do vendedor até a IA voltar a atender (2 a 60). */
+  retorno_ia_minutos: string
+  /** Marcada = `null` na API: a IA nunca volta sozinha (o prazo digitado é ignorado). */
+  ia_nunca_volta: boolean
 }
 
 export type ErrosFollowup = Partial<
@@ -46,6 +53,7 @@ export type ErrosFollowup = Partial<
     | "hora_fim"
     | "max_dias_parado"
     | "recontato_antecedencia_dias"
+    | "retorno_ia_minutos"
     | `textos_etapas.${ChaveTexto}`,
     string
   >
@@ -77,6 +85,8 @@ export function corpoParaForm(c: CorpoFollowup): FormFollowup {
       encerramento: texto("encerramento"),
     },
     recontato_antecedencia_dias: String(c.recontato_antecedencia_dias),
+    retorno_ia_minutos: String(c.retorno_ia_minutos ?? RETORNO_IA_PADRAO),
+    ia_nunca_volta: c.retorno_ia_minutos === null,
   }
 }
 
@@ -114,6 +124,7 @@ export function formParaCorpo(f: FormFollowup): CorpoFollowup {
     max_dias_parado: Number(f.max_dias_parado),
     textos_etapas: Object.keys(textos).length > 0 ? textos : null,
     recontato_antecedencia_dias: Number(f.recontato_antecedencia_dias),
+    retorno_ia_minutos: f.ia_nunca_volta ? null : Number(f.retorno_ia_minutos),
   }
 }
 
@@ -127,6 +138,13 @@ export function validarForm(f: FormFollowup): ErrosFollowup {
   if (inteiro(f.max_dias_parado) === null) erros.max_dias_parado = "Informe os dias (número inteiro, 1 ou mais)."
   if (inteiroAte(f.recontato_antecedencia_dias, ANTECEDENCIA_MAX_DIAS) === null) {
     erros.recontato_antecedencia_dias = `Informe os dias (número inteiro entre 0 e ${ANTECEDENCIA_MAX_DIAS}).`
+  }
+  if (!f.ia_nunca_volta) {
+    const m = f.retorno_ia_minutos.trim()
+    const minutos = /^\d+$/.test(m) ? Number(m) : null
+    if (minutos === null || minutos < RETORNO_IA_MIN_MINUTOS || minutos > RETORNO_IA_MAX_MINUTOS) {
+      erros.retorno_ia_minutos = `Informe os minutos (número inteiro entre ${RETORNO_IA_MIN_MINUTOS} e ${RETORNO_IA_MAX_MINUTOS}).`
+    }
   }
   for (const { chave } of ETAPAS_TEXTO) {
     if (f.textos[chave].trim().length > TEXTO_ETAPA_MAX) {

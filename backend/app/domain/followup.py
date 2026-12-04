@@ -32,6 +32,11 @@ ETAPAS_DE_TEXTO: tuple[str, ...] = ("reabordagem", "preocupacao", "encerramento"
 TEXTO_ETAPA_MAX = 500
 RECONTATO_ANTECEDENCIA_MAX_DIAS = 30
 
+RETORNO_IA_MIN_MINUTOS = 2
+RETORNO_IA_MAX_MINUTOS = 60
+RETORNO_IA_PADRAO_MINUTOS = 5
+"""Espera, apos o vendedor assumir e ficar calado, antes de a IA voltar a atender."""
+
 ETAPA_REABORDAGEM, ETAPA_PREOCUPACAO, ETAPA_ENCERRAMENTO = ETAPAS_DE_TEXTO
 
 COMPRA_PROXIMA_DIAS = 7
@@ -124,7 +129,8 @@ class ConfigFollowup:
 
     `textos_etapas`: texto base de cada etapa da sequencia (`ETAPAS_DE_TEXTO`); `None` = a IA
     redige sozinha. `recontato_antecedencia_dias`: com quantos dias de antecedencia avisar do
-    recontato combinado com o cliente.
+    recontato combinado com o cliente. `retorno_ia_minutos`: minutos de silencio do vendedor
+    ate a IA voltar a atender (2 a 60); `None` = a IA nunca volta sozinha.
     """
 
     ligado: bool = False
@@ -136,6 +142,7 @@ class ConfigFollowup:
     max_dias_parado: int = 7
     textos_etapas: Mapping[str, str] | None = None
     recontato_antecedencia_dias: int = 2
+    retorno_ia_minutos: int | None = RETORNO_IA_PADRAO_MINUTOS
 
     def __post_init__(self) -> None:
         for etapa, horas in self.horas_por_etapa.items():
@@ -161,6 +168,13 @@ class ConfigFollowup:
             raise ConfigFollowupInvalida(
                 "recontato_antecedencia_dias",
                 f"deve estar entre 0 e {RECONTATO_ANTECEDENCIA_MAX_DIAS}",
+            )
+        if self.retorno_ia_minutos is not None and not (
+            RETORNO_IA_MIN_MINUTOS <= self.retorno_ia_minutos <= RETORNO_IA_MAX_MINUTOS
+        ):
+            raise ConfigFollowupInvalida(
+                "retorno_ia_minutos",
+                f"deve estar entre {RETORNO_IA_MIN_MINUTOS} e {RETORNO_IA_MAX_MINUTOS}",
             )
         if self.textos_etapas is not None:
             _validar_textos(self.textos_etapas)

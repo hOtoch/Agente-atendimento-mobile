@@ -1580,6 +1580,11 @@ export interface components {
              * @default 2
              */
             recontato_antecedencia_dias: number;
+            /**
+             * Retorno Ia Minutos
+             * @default 5
+             */
+            retorno_ia_minutos: number | null;
             /** Textos Etapas */
             textos_etapas?: {
                 [key: string]: string;
@@ -1608,6 +1613,11 @@ export interface components {
              * @default 2
              */
             recontato_antecedencia_dias: number;
+            /**
+             * Retorno Ia Minutos
+             * @default 5
+             */
+            retorno_ia_minutos: number | null;
             /** Textos Etapas */
             textos_etapas?: {
                 [key: string]: string;

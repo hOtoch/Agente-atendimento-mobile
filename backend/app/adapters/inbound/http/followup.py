@@ -30,6 +30,7 @@ def _out(c: ConfigFollowup) -> FollowupSchema:
         max_dias_parado=c.max_dias_parado,
         textos_etapas=None if c.textos_etapas is None else dict(c.textos_etapas),
         recontato_antecedencia_dias=c.recontato_antecedencia_dias,
+        retorno_ia_minutos=c.retorno_ia_minutos,
     )
 
 
@@ -44,6 +45,7 @@ def _entrada(c: FollowupSchema) -> EntradaFollowup:
         max_dias_parado=c.max_dias_parado,
         textos_etapas=c.textos_etapas,
         recontato_antecedencia_dias=c.recontato_antecedencia_dias,
+        retorno_ia_minutos=c.retorno_ia_minutos,
     )
 
 
