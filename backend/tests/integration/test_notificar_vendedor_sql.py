@@ -214,4 +214,4 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     assert row.dono == "vendedor" and row.vendedor_id is not None
     ((_, numero, texto),) = gateway.enviados
     assert numero.startswith("55") and f"lead={lead_id}" in texto
-    assert "pos_venda" in texto
+    assert "Motivo: Pós-venda" in texto
