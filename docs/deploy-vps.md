@@ -189,20 +189,29 @@ dono@loja.com` (a IA passa a atender; `--forcar` libera sem o envio do onboardin
 (pausa). As lojas que já existiam quando a migration 0011 foi aplicada ficam `liberado`. Detalhes em [apps/onboarding.md](apps/onboarding.md).
 
 Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
-onboarding), a equipe testa e aprova pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um
-`git archive` do repositório, então `scripts/` e `evals/` já vão junto):
+onboarding), o **worker o testa e aprova ou recusa sozinho** (roteiro da Power com o LLM real do `.env`, até US$ 0,50 por
+teste, 3 envios por loja por dia; a equipe não precisa fazer nada). Sobra para a equipe a versão **em análise** (o teste
+falhou duas vezes por culpa nossa: sem chave, erro do LLM, modelo sem preço ou teste incompleto) e qualquer correção
+manual, pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um `git archive` do repositório,
+então `scripts/` e `evals/` já vão junto; o worker **também** precisa do `evals/` no release, porque importa o roteiro
+para testar):
 
 ```bash
 cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
   uv run --no-sync python scripts/perfil_atendimento.py --listar
 ```
 
-Troque `--listar` por `--ver --email dono@loja.com` (respostas, voz lida e o texto que entra no prompt), `--testar --email
-dono@loja.com --confirmo-custo` (**pago**: roda os 14 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de
-US$ 0,50 por `--teto-us`; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com` (recusa versão
-sem teste, incompleta ou com caso quebrado; `--forcar` passa por cima) ou `--recusar --email dono@loja.com --motivo "..."`.
-O worker precisa estar no ar para a leitura das conversas (job `ler_perfil_atendimento`). A migration 0012 deixa as lojas
-existentes com o perfil ligado e **sem versão**, ou seja, no padrão da Power. Detalhes em [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
+O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
+(respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
+--confirmo-custo` (**pago**: roda os 14 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,50 por
+`--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
+(aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
+passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).
+O worker precisa estar no ar, com `ANTHROPIC_API_KEY` (ou a chave do provedor em `LLM_PROVIDER`) e `LLM_MODEL` com preço em
+`app/domain/precos.py`: sem isso todo teste de perfil vira falha nossa e vai para a equipe (job `testar_perfil_atendimento`
+e cron `varrer_testes_perfil`, que trata o teste parado há mais de 40 min). A migration 0012 deixou as lojas
+existentes com o perfil ligado e **sem versão**, ou seja, no padrão da Power; a 0013 converte as versões que já existiam
+para o formato do formulário (e apaga a voz lida das conversas). Detalhes em [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
 
 Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`. Logs:
 `journalctl -u atendimento-api -f` (idem `-worker`, `-painel`, `caddy`).

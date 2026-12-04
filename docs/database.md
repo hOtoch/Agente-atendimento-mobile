@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0012), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0013), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -68,13 +68,13 @@ erDiagram
         int numero
         string situacao
         jsonb respostas
-        jsonb voz
-        jsonb divergencias
-        jsonb conversas
         text motivo_recusa
         jsonb teste
         timestamptz criado_em
         timestamptz decidido_em
+        int tentativas_teste
+        bool conta_no_limite
+        timestamptz aprovado_em
     }
     onboarding_lojas {
         uuid loja_id PK
@@ -619,28 +619,29 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 
 ### 3.19 `perfis_atendimento`
 
-**Para que serve:** guarda as **versões do perfil de atendimento** da loja (a voz da loja por cima do método da Power: tom, emojis, ritmo, diferenciais, expressões, cumprimento e despedida) e o resultado do teste que a equipe roda antes de aprovar (migration 0012). Cada envio do dono cria uma linha nova; nada é editado no lugar. **Sem linha, ou sem nenhuma `aprovado` = vale o padrão da Power.**
+**Para que serve:** guarda as **versões do perfil de atendimento** da loja (a voz da loja por cima do método da Power: tom, emojis, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e o rapport, **tudo do formulário do dono**) e o resultado do teste que decide se a versão vale (migrations 0012 e 0013). Cada envio do dono cria uma linha nova; nada é editado no lugar. Desde o M19 o teste é **automático** (worker) e a linha também guarda quantas vezes ele repetiu e se o envio conta no limite diário. **Sem linha, ou sem nenhuma `aprovado` = vale o padrão da Power.**
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
 | `id` | uuid | não | app (`uuid4`) | PK. |
 | `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
 | `numero` | integer | não | | Número da versão na loja (1, 2...), calculado como `max + 1` com a linha da loja travada (`SELECT ... FOR UPDATE`). |
-| `situacao` | varchar(30) | não | | `em_leitura`, `falha_leitura`, `em_revisao`, `aprovado`, `recusado`, `substituido` (CHECK `ck_perfis_atendimento_situacao_valida`; enum `SituacaoPerfil` em `app/domain/perfil_atendimento.py`). |
-| `respostas` | jsonb | não | | O questionário (`tom`, `emoji`, `ritmo`, `diferenciais`, `diferenciais_extras`, `expressoes`). Não muda depois de criada. |
-| `voz` | jsonb | sim | | O que a LLM leu das conversas, já filtrado (`cumprimento`, `despedida`, `expressoes`, `frases_exemplo`, `tom_observado`, `emoji_observado`). Nulo até a leitura terminar; num envio só com questionário herda a voz da versão aprovada. |
-| `divergencias` | jsonb | não | `'[]'::jsonb` | Frases onde as conversas contradizem o questionário (só a equipe vê). |
-| `conversas` | jsonb | sim | | Conversas **anonimizadas** (lista de conversas, cada uma lista de pares autor/texto) guardadas só até a leitura terminar; viram `NULL` ao concluir, falhar ou ser substituída. O arquivo bruto nunca é gravado. |
-| `motivo_recusa` | text | sim | | Preenchido ao recusar. |
-| `teste` | jsonb | sim | | Resultado do `--testar` da equipe (`quebrados`, `completo`, `controle_ok`, `custo_us`...). O `--aprovar` lê `quebrados`, `completo` e `controle_ok`. |
-| `criado_em` | timestamptz | não | `now()` | Envio da versão. |
-| `decidido_em` | timestamptz | sim | | Quando foi aprovada ou recusada. |
+| `situacao` | varchar(30) | não | | `em_teste`, `em_revisao`, `aprovado`, `recusado`, `substituido` (CHECK `ck_perfis_atendimento_situacao_valida`; enum `SituacaoPerfil` em `app/domain/perfil_atendimento.py`). `em_teste` = rodando o teste automático; `em_revisao` = a equipe analisa (o teste falhou por culpa nossa duas vezes). |
+| `respostas` | jsonb | não | | O formulário: `tom`, `emoji`, `ritmo`, `diferenciais`, `diferenciais_extras`, `expressoes`, `cumprimentos`, `despedidas`, `frases`, `rapport` (bool). Não muda depois de criada. `respostas_de_json` aceita registro sem os campos novos (listas vazias e `rapport = true`). |
+| `motivo_recusa` | text | sim | | Preenchido ao recusar: o texto em linguagem simples do teste automático (`motivo_para_o_dono`) ou o motivo digitado pela equipe. |
+| `teste` | jsonb | sim | | Resultado do teste, automático ou do `--testar` (`quebrados`, `completo`, `controle_ok`, `custo_us`, `interrompido`...). Em repetição por falha nossa mantém o que havia. |
+| `criado_em` | timestamptz | não | `now()` | Envio da versão (base do limite diário). |
+| `decidido_em` | timestamptz | sim | | Quando foi aprovada ou recusada; numa versão `em_teste` que repetiu, marca o fim da **última tentativa** (a varredura conta os 40 min a partir dela). |
+| `tentativas_teste` | integer | não | `0` | Repetições do teste automático por falha nossa (a 1ª falha soma 1). |
+| `conta_no_limite` | boolean | não | `true` | Falso quando a versão foi para a equipe por falha nossa: não gasta um dos 3 envios do dia do dono. |
+| `aprovado_em` | timestamptz | sim | | Quando virou `aprovado` (preenchido com `decidido_em` nas aprovadas da migration 0013). Escolhe qual `substituido` volta a valer quando a equipe recusa a aprovada em uso (`anterior_a_restaurar`). |
 
-- **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente"); `ix_perfis_atendimento_situacao` (para listar as `em_revisao` de todas as lojas).
+- **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente" e para contar os envios do dia); `ix_perfis_atendimento_situacao` (para listar as `em_revisao` de todas as lojas e achar as `em_teste` paradas). Nenhum índice novo no 0013.
 - **FK:** `fk_perfis_atendimento_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
-- **Escreve:** `RepositorioPerfisSql.criar_versao`, `salvar` e `salvar_se_situacao` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar_se_situacao` é um `UPDATE ... WHERE situacao = <esperada>` direto no banco (a leitura das conversas o usa para não ressuscitar uma versão `substituido`); `travar_loja` faz `SELECT ... FOR UPDATE` na linha de `lojas` para serializar envios simultâneos do mesmo dono (sem coluna nem índice novo). `salvar` persiste situação, voz, divergências, conversas, motivo, teste e `decidido_em`, mas **não** `respostas`.
-- **Lê:** `versoes`/`obter`/`em_revisao` (rotas, job, comando da equipe) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
+- **Escreve:** `RepositorioPerfisSql.criar_versao`, `salvar` e `salvar_se_situacao` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar_se_situacao` é um `UPDATE ... WHERE situacao = <esperada>` direto no banco (o teste automático o usa para não ressuscitar uma versão `substituido` enquanto a LLM respondia); `travar_loja` faz `SELECT ... FOR UPDATE` na linha de `lojas` para serializar envios simultâneos do mesmo dono e a contagem do limite (sem coluna nem índice novo). `salvar` persiste situação, motivo, teste, `decidido_em`, tentativas, `conta_no_limite` e `aprovado_em`, mas **não** `respostas`.
+- **Lê:** `versoes`/`obter`/`em_revisao`/`em_teste_desde` (rotas, job, varredura, comando da equipe; `em_teste_desde` filtra `coalesce(decidido_em, criado_em) < antes`) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
 - **Sem validação no banco do conteúdo dos JSON:** o domínio valida e filtra antes de gravar. Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
+- **O M19 removeu `voz`, `divergencias` e `conversas`** (a leitura de conversas do WhatsApp saiu): a migration 0013 as converteu e apagou (seção 5).
 
 ---
 
@@ -685,6 +686,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (ver **Documentação do banco atrasada em relação à migration 0010** na seção 8). |
 | 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
 | 0012 | `0012_perfil_atendimento.py` | Perfil de atendimento: adiciona `lojas.perfil_atendimento_ativo` (padrão `true`: lojas existentes ficam ligadas e sem versão, ou seja, no padrão da Power, o prompt não muda) e cria `perfis_atendimento` com o CHECK de situação, a UNIQUE `(loja_id, numero)` e os índices `(loja_id, numero DESC)` e `situacao`. O `downgrade` apaga a tabela e a coluna. |
+| 0013 | `0013_perfil_formulario.py` | Perfil só por formulário e teste automático (M19): adiciona `tentativas_teste` (padrão 0), `conta_no_limite` (padrão `true`) e `aprovado_em` (preenchida com `decidido_em` nas linhas `aprovado`); **converte** os dados antigos para `respostas` (cumprimento e despedida viram uma lista de 1 item, até 5 frases de exemplo, expressões somadas às do formulário sem repetir até 5, `rapport = true`); `em_leitura` e `falha_leitura` viram `substituido`; troca o CHECK de `situacao` para `em_teste, em_revisao, aprovado, recusado, substituido`; **remove** `voz`, `conversas` e `divergencias`. O `downgrade` recria as três colunas (`voz` e `conversas` nulas, `divergencias` `'[]'`), mapeia `em_teste` para `em_revisao`, restaura o CHECK antigo e remove as colunas novas; os textos novos ficam em `respostas`, onde o código antigo os ignora. Só havia dados de teste e demo. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -801,5 +803,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `perfil_loja`/`config_followup` não têm seção nas tabelas acima (só a linha da migration). Os modelos em `models.py` são a fonte até alguém detalhá-los.
 - **`lojas.situacao_agente` é texto com CHECK, não enum do Postgres**, e a migration 0011 **troca o default depois de criar a coluna**: um `INSERT` direto na tabela (script, teste) sem informar a coluna cria a loja **calada** (`aguardando_onboarding`). Lojas criadas por `criar_loja.py` também nascem assim; só o seed (`demo`) força `liberado`.
 - **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
-- **`perfis_atendimento.conversas` guarda texto de cliente (anonimizado) por pouco tempo.** Fica no banco só entre o envio e o fim da leitura; sucesso, falha da leitura e substituição apagam. Se o worker morrer no meio, a versão fica `em_leitura` com as conversas até o dono reenviar (não há limpeza periódica). A anonimização não pega nomes que não são de participantes. Assim como `lojas.situacao_agente`, `perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres: situação nova exige migration que altere a constraint.
+- **`perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres** (como `lojas.situacao_agente`): situação nova exige migration que altere a constraint (a 0013 já trocou `em_leitura`/`falha_leitura` por `em_teste`). Desde o M19 o banco **não guarda mais texto de cliente** nessa tabela (as conversas anonimizadas saíram com a leitura). A migration 0013 apaga a `voz` lida: o downgrade não a recupera. `respostas` é JSON sem esquema: registro antigo sem os campos novos é lido com listas vazias e `rapport = true`.
 - **A chave `simulador:<loja>:<sessao>` é a única "permissão" do simulador**: se o Redis for limpo (`FLUSHDB`), o Simulador do painel deixa de ser respondido numa loja não liberada até a pessoa abrir uma nova sessão (o painel guarda a sessão no navegador e não a reabre sozinho; use "Nova conversa").
