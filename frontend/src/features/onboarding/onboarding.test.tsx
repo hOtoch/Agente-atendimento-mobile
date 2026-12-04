@@ -843,6 +843,9 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Como sua loja atende" })).toBeInTheDocument()
     expect(await screen.findByRole("radio", { name: "Formal" })).toBeInTheDocument()
+    expect(screen.queryByText(/consentimento|participante|conversas/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Escolher conversas (.txt)")).not.toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: "Sim (recomendado)" })).toBeChecked()
     await user.click(screen.getByRole("button", { name: "Pular por agora" }))
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=revisao", { scroll: false })
     expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/versoes"))).toBe(false)
@@ -880,7 +883,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
     await user.click(screen.getByRole("button", { name: "Enviar para revisão" }))
 
-    expect(await screen.findByText("Em revisão pela equipe", { selector: "span" })).toBeInTheDocument()
+    expect(await screen.findByText("Em análise pela equipe", { selector: "span" })).toBeInTheDocument()
     expect(chamadas.filter((c) => c === `POST ${VERSOES}`)).toHaveLength(1)
     const aba = screen.getByRole("tab", { name: /atendimento/i })
     await waitFor(() => expect(within(aba).getByText(/concluída/i)).toBeInTheDocument())
@@ -902,6 +905,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     expect(await screen.findByText("Aprovado", { selector: "span" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Refazer" }))
     expect(screen.getByRole("radio", { name: "Descontraído" })).toBeChecked()
+    expect(screen.getByRole("textbox", { name: "Cumprimento 1" })).toHaveValue("Opa, tudo certo?")
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeInTheDocument()
   })
 })

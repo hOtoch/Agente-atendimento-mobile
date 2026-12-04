@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import {
   FormularioPerfil,
   VersaoDoPerfil,
+  useAtualizarEmTeste,
   type EnvioPerfil,
   type EstadoPerfil,
 } from "@/features/perfil-atendimento"
@@ -51,6 +52,10 @@ export function AbaAtendimento({
     }
   }, [cliente, lojaId, tentativa])
 
+  useAtualizarEmTeste(estado?.em_andamento?.situacao === "em_teste", () =>
+    setTentativa((n) => n + 1),
+  )
+
   function enviado(novo: EnvioPerfil) {
     setEstado(novo)
     setEditando(false)
@@ -76,16 +81,17 @@ export function AbaAtendimento({
   if (!estado) return <Skeleton aria-busy="true" className="h-40 w-full" />
 
   const { vigente, em_andamento: emAndamento } = estado
-  const ultima = emAndamento ?? vigente
+  const exibida = emAndamento ?? vigente
+  const base = vigente ?? emAndamento
 
-  if (ultima === null || editando) {
+  if (exibida === null || editando) {
     return (
       <FormularioPerfil
         cliente={cliente}
         lojaId={lojaId}
-        inicial={ultima?.respostas}
+        inicial={base?.respostas}
         aoEnviado={enviado}
-        aoCancelar={ultima ? () => setEditando(false) : undefined}
+        aoCancelar={exibida ? () => setEditando(false) : undefined}
       />
     )
   }
@@ -93,7 +99,7 @@ export function AbaAtendimento({
   return (
     <div className="flex flex-col gap-4">
       <VersaoDoPerfil
-        versao={ultima}
+        versao={exibida}
         titulo={emAndamento ? "Versão mais nova" : "Perfil aprovado"}
       />
       <div>

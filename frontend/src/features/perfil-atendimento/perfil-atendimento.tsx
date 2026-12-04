@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { api } from "@/lib/api"
 
+import { useAtualizarEmTeste } from "./atualizar-em-teste"
 import { FormularioPerfil } from "./formulario-perfil"
 import type { Cliente, EnvioPerfil, EstadoPerfil } from "./tipos"
 import { VersaoDoPerfil } from "./versao-do-perfil"
@@ -19,7 +20,7 @@ const BASE = "/lojas/{loja_id}/perfil-atendimento"
 /**
  * Página "Como sua IA atende" (Configurações): a situação do perfil de atendimento da loja, as
  * respostas e o texto exato que a IA recebe. O dono não edita: refaz o questionário, e a nova
- * versão é testada sozinha (aprovada ou recusada em alguns minutos).
+ * versão é testada sozinha (aprovada ou recusada em alguns minutos, com a página se atualizando).
  */
 export function PerfilAtendimento({
   lojaId,
@@ -57,6 +58,11 @@ export function PerfilAtendimento({
       ativo = false
     }
   }, [cliente, lojaId, tentativa])
+
+  // Em teste, busca o estado de novo a cada 15 s, sem piscar a tela, até sair de "em teste".
+  useAtualizarEmTeste(estado?.em_andamento?.situacao === "em_teste", () =>
+    setTentativa((n) => n + 1),
+  )
 
   function carregar() {
     setCarregando(true)
@@ -107,14 +113,15 @@ export function PerfilAtendimento({
 
   const { vigente, em_andamento: emAndamento } = estado
   const usandoPerfil = estado.ativo && vigente !== null
-  const ultima = emAndamento ?? vigente
+  // Refazer parte do perfil que vale; sem ele, da versão mais recente.
+  const base = vigente ?? emAndamento
 
   if (editando) {
     return (
       <FormularioPerfil
         cliente={cliente}
         lojaId={lojaId}
-        inicial={ultima?.respostas}
+        inicial={base?.respostas}
         aoEnviado={aoEnviado}
         aoCancelar={() => setEditando(false)}
       />
@@ -123,11 +130,11 @@ export function PerfilAtendimento({
 
   return (
     <div className="flex flex-col gap-6">
-      {ultima === null ? (
+      {base === null ? (
         <EmptyState
           icon={UserRoundPen}
           title="A IA atende no padrão da Power"
-          description="Responda 5 perguntas para a IA falar com a voz da sua equipe sem mudar o método de vendas."
+          description="Responda às perguntas para a IA falar com a voz da sua equipe sem mudar o método de vendas."
           action={<Button onClick={() => setEditando(true)}>Montar o perfil</Button>}
         />
       ) : (

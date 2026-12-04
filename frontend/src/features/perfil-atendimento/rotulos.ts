@@ -25,11 +25,25 @@ export const OPCOES_DIFERENCIAIS: OpcaoGrupo[] = [
   { valor: "aparelhos_revisados", rotulo: "Aparelhos revisados" },
 ]
 
+export const OPCOES_RAPPORT: OpcaoGrupo[] = [
+  { valor: "sim", rotulo: "Sim (recomendado)" },
+  { valor: "nao", rotulo: "Não" },
+]
+
+export const AVISO_SEM_RAPPORT =
+  "A IA vai falar sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."
+
 /** Limites do backend (domínio do perfil). */
 export const DIFERENCIAIS_EXTRAS_MAX = 3
 export const DIFERENCIAL_EXTRA_TAMANHO_MAX = 60
 export const EXPRESSOES_MAX = 5
 export const EXPRESSAO_TAMANHO_MAX = 30
+export const CUMPRIMENTOS_MAX = 3
+export const DESPEDIDAS_MAX = 3
+export const FRASES_MAX = 5
+export const CUMPRIMENTO_TAMANHO_MAX = 80
+export const DESPEDIDA_TAMANHO_MAX = 80
+export const FRASE_TAMANHO_MAX = 140
 
 export function rotuloDe(opcoes: OpcaoGrupo[], valor: string): string {
   return opcoes.find((o) => o.valor === valor)?.rotulo ?? valor
