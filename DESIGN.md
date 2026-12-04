@@ -285,6 +285,8 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, depois todos os componen
 | Progresso | `progresso.tsx` | barra `role="progressbar"` com `atual`, `total`, `rotulo` (nome acessível) e o texto "N de M" |
 | GrupoOpcoes | `grupo-opcoes.tsx` | opções em botões grandes; `modo="unica"` (radiogroup, setas movem foco e marcação) ou `"varias"` (checkboxes); `valor`/`onChange`, `desabilitado`, `somenteLeitura`, `erro`, e `campoTexto` na opção ("Outro: qual?") com `textos`/`onTextoChange`. Quebra linha a 390 px |
 | CartaoPergunta | `cartao-pergunta.tsx` | cartão da pergunta: `titulo`, `dica`, `erro`, conteúdo; `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para espalhar no `GrupoOpcoes` |
+| ListaTextos | `lista-textos.tsx` | lista de textos curtos: um `Input` por item (`aria-label` "<rotulo> N"), botão "Remover <rotulo> N" e botão de adicionar (`rotuloAdicionar`); props `valor`/`onChange`, `max` (itens), `tamanhoMax` (caracteres), `placeholder`, `desabilitado`, `somenteLeitura` (esconde os botões). O foco vai para o item recém-adicionado; itens em branco ficam na lista (quem salva decide) |
+| BlocoLeitura | `bloco-leitura.tsx` | texto longo só para conferir: `titulo` (h4) e `children` (string, quebras preservadas) em fonte mono sobre `bg-muted`; `role="region"` nomeada pelo título, `tabIndex=0` para rolar por teclado (`max-h-96`) |
 | Toast | `toast.tsx` | `<Toaster />` no layout raiz; `useToast()` com `sucesso`, `aviso`, `erro`, `info`, `fechar` (pt-BR) |
 | Skeleton | `skeleton.tsx` | `aria-hidden`; pulsa sobre `bg-muted` |
 | PageHeader | `page-header.tsx` | cabeçalho padrão de página: `title` (h1), `description`, `children` (ações) |

@@ -30,4 +30,20 @@ describe("participantesDoTxt", () => {
   it("devolve vazio quando não parece exportação do WhatsApp", () => {
     expect(participantesDoTxt("só um texto qualquer\nsem datas")).toEqual([])
   })
+
+  it("aceita data com ponto como separador, como a API (ex.: 03.12.26)", () => {
+    const txt = [
+      "03.12.26, 14:06 - Cliente Um: oi",
+      "03.12.26, 14:07 - Loja Centro: tem sim",
+      "[03.12.2026, 14:08:10] Gerente: ola",
+    ].join("\n")
+    expect(participantesDoTxt(txt)).toEqual(["Cliente Um", "Loja Centro", "Gerente"])
+  })
+
+  it("limita o nome a 80 caracteres, como a API", () => {
+    const longo = "A".repeat(81)
+    const limite = "B".repeat(80)
+    const txt = [`12/03/2025 14:06 - ${longo}: oi`, `12/03/2025 14:07 - ${limite}: oi`].join("\n")
+    expect(participantesDoTxt(txt)).toEqual([limite])
+  })
 })

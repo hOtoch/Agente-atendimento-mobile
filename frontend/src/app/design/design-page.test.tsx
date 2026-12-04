@@ -39,6 +39,17 @@ describe("/design (vitrine)", () => {
     expect(screen.getAllByRole("checkbox", { name: "Cartão" }).length).toBeGreaterThan(0)
   })
 
+  it("mostra ListaTextos e BlocoLeitura na vitrine", async () => {
+    const user = userEvent.setup()
+    render(<DesignPage />)
+    expect(screen.getByRole("heading", { name: "ListaTextos" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "BlocoLeitura" })).toBeInTheDocument()
+    const antes = screen.getAllByRole("textbox", { name: /^Expressão \d+$/ }).length
+    await user.click(screen.getByRole("button", { name: "Adicionar expressão" }))
+    expect(screen.getAllByRole("textbox", { name: /^Expressão \d+$/ })).toHaveLength(antes + 1)
+    expect(screen.getByRole("region", { name: "Prompt do atendimento" })).toBeInTheDocument()
+  })
+
   it("exibe as 5 etapas e os donos na vitrine de badges", () => {
     render(<DesignPage />)
     for (const rotulo of ["Novo contato", "Interesse identificado", "Interesse qualificado", "Com o vendedor", "Venda fechada"]) {
