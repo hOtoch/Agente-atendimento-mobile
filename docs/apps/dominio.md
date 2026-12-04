@@ -21,6 +21,8 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Quanto custou essa conversa?" | `precos.py` |
 | "A chave Pix da loja é válida?" | `chave_pix.py` |
 | "A IA já pode atender os clientes dessa loja? O onboarding está pronto para enviar?" | `onboarding.py` |
+| "Quando a loja atende para retirada? Que pergunta faço para combinar o dia e o horário?" | `retirada.py` (`validar_retirada`, `pergunta_da_retirada`) |
+| "Onde acaba o cumprimento e a apresentação e começa o conteúdo da resposta?" | `abertura.py` (`separar_abertura`) |
 | "Como a loja gosta de falar com o cliente? Esta frase pode entrar no perfil? Qual tom e emoji vale nesta resposta?" | `perfil_atendimento.py`, `palavroes.py`, `estilo.py` |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
@@ -65,7 +67,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima` e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
-| `backend/app/domain/elogio.py` | `aprova_a_escolha` e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
+| `backend/app/domain/elogio.py` | `aprova_a_escolha` (reconhece também o elogio a um atributo do aparelho) e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
+| `backend/app/domain/retirada.py` | Retirada na loja e entrega por motoboy: `HorarioFuncionamento`, `validar_retirada`, `validar_periodo`, `validar_entrega` e, desde o M20, `pergunta_da_retirada` (a pergunta pronta); ver a seção 19 |
+| `backend/app/domain/abertura.py` | `separar_abertura`: o cumprimento e a apresentação do começo de uma resposta; ver a seção 19 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
@@ -460,7 +464,7 @@ Funções puras, sem IO (`backend/app/domain/elogio.py`; o gancho que as usa é 
 | Item | O que faz |
 |---|---|
 | `BATERIA_BOA` (90), `CAPACIDADE_GRANDE_GB` (256) | Limiares dos atributos |
-| `aprova_a_escolha(texto)` | O texto já aprova ("boa/ótima/excelente/bela/grande/linda escolha", "escolha certa", "acertou", "mandou bem", "curti", "boa pedida")? Sem acento e sem caixa |
+| `aprova_a_escolha(texto)` | O texto já aprova ("boa/ótima/excelente/bela/grande/linda escolha", "escolha certa", "acertou", "mandou bem", "curti", "boa pedida")? Sem acento e sem caixa. Desde o M20 também vale o elogio a um atributo (`_APROVA_ATRIBUTO`: cor, câmera, bateria, tela, armazenamento, memória, desempenho, design, acabamento ou visual, até 3 palavras antes de um adjetivo como "elegante", "linda", "excelente": "a cor é muito elegante") e "ótima/excelente/bela/linda/boa opção/unidade" ou "ótimo/excelente/belo/lindo aparelho/modelo/produto". "Boa opção de parcelamento" não vale |
 | `elogio_do_item(*, capacidade_gb, condicao, bateria_pct, cor, leve=False)` | Atributo, na ordem: seminovo com bateria ≥ 90% ("a bateria em 94% está ótima"), ≥ 256GB ("os 256GB dão espaço de sobra"), novo ("ele é novo, sem uso nenhum"), a cor. Normal: "Ótima escolha: <atributo>." Leve (`leve=True`, cliente informal ou gíria): "Boa escolha! <Atributo>." Sem atributo: "Ótima escolha!" / "Boa escolha!" |
 
 Na linha de registro (`registro._BASE_REGISTRO`), informal e gíria agora trazem exemplos ("pra", "tá", "beleza"; "show" no informal, "fechou" na gíria) e o que evitar ("Olá", "disponível", "gostaria", frases de formulário); a gíria ainda pede para repetir as palavras do cliente.
@@ -508,6 +512,20 @@ Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/h
 | `FRASE_TOM`, `FRASE_EMOJI`, `TOM_DA_LOJA` | Frases fixas por valor (usadas por `bloco_voz`) e a tradução do tom da loja para `Registro` (`descontraido` = informal) |
 
 Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `FRASE_TOM`, `FRASE_EMOJI`), `application/agente/turno/registro.py` (`estilo_do_turno`, `linha_de_estilo`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `evals/roteiro_power/`. `perfil_atendimento.py` importa só `domain/{onboarding,metricas,palavroes}.py`; `estilo.py` importa `perfil_atendimento` e `registro`. Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
+
+### 19. Retirada na loja e abertura da resposta (`retirada.py`, `abertura.py`)
+
+**Visão leiga:** `retirada.py` responde "a loja atende nesse dia e horário?" e, desde o M20, também **escreve a pergunta** que a IA envia para combinar a retirada. `abertura.py` reconhece o "Boa tarde. Sou Lucas, da Loja X." do começo de uma resposta, para o código que acrescenta uma frase (elogio, preço) colocá-la depois dele e não na frente.
+
+Funções puras, sem IO, em hora local da loja (datetimes sem fuso):
+
+| Item | O que faz |
+|---|---|
+| `validar_retirada`, `validar_periodo`, `validar_entrega` (`retirada.py`) | Validam o dia/horário (retirada na loja) ou o dia/período (motoboy) contra os horários da loja, a antecedência (`ANTECEDENCIA_MIN_PADRAO` 30 min) e o prazo (`MAX_DIAS_PADRAO` 30 dias) e sugerem até `MAX_SUGESTOES` (3) alternativas. Loja sem horários aceita a data e deixa o horário para o vendedor. Quem usa: `application/agente/ferramentas/retirada.py` |
+| `pergunta_da_retirada(data_prevista, agora, horarios, tratamento=None)` | A pergunta pronta, sempre exatamente uma. Com a data prevista válida (não passou, a loja tem horário cadastrado, abre nesse dia e, se for hoje, ainda não fechou): "Que horas fica melhor para <quem> retirar <hoje / amanhã / no dia 10/12> na loja? Ela abre das 9h às 18h." (horas como "9h" e "18h30"). Senão: "Qual dia e horário fica bom para <quem> retirar na loja?". `<quem>` é "o senhor" (tratamento "o senhor", "senhor", "sr", "sr."), "a senhora" (equivalentes) ou "você" |
+| `separar_abertura(texto, nomes=())` (`abertura.py`) | `(abertura, resto)`. A abertura são as frases do começo que são **cumprimento** (começa por oi/olá/opa/e aí/fala/bom dia/boa tarde/boa noite/hey/hello, até 8 palavras, sem "?") ou **apresentação** (até 15 palavras, sem "?" nem "R$"; casa "sou", "aqui é", "me chamo", "meu nome" ou um dos `nomes`: loja e atendente). Para na primeira frase que não é nenhuma das duas. Sem abertura: `("", texto)` |
+
+Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e os ganchos `turno/aprovacao.py` e `turno/preco_pedido.py` (`separar_abertura`). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
 
 ## Fluxos principais (com diagramas)
 
@@ -597,6 +615,8 @@ graph LR
 |---|---|
 | `troca`, `pagamento`, `desconto` | `application/agente/proposta.py`, `application/agente/ferramentas.py` |
 | `elogio` | `application/agente/turno/aprovacao.py` |
+| `abertura` | `application/agente/turno/aprovacao.py`, `turno/preco_pedido.py` |
+| `retirada` | `application/agente/ferramentas/retirada.py` (`validar_*`, `pergunta_da_retirada`), `ferramentas/fechamento.py` (via `pergunta_da_retirada_na_loja`) |
 | `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
@@ -652,7 +672,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
-| `test_elogio.py` | `aprova_a_escolha`, ordem dos atributos, versão leve, sem atributo |
+| `test_elogio.py` | `aprova_a_escolha` (inclui o elogio a atributo), ordem dos atributos, versão leve, sem atributo |
+| `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
+| `test_abertura.py` | `separar_abertura`: cumprimento e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
@@ -674,6 +696,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **Acoplamento interno.** `formas_pagamento.py` depende de `ficha.TipoPagamento` e `ficha.py` de `estoque.Condicao`; o enum de pagamento poderia viver em módulo próprio se a ficha crescer.
 - **`evidencia.py` é heurística de regex**: falso negativo (o cliente disse e a regex não casa, como uma data por extenso fora da lista) só faz a IA perguntar de novo, é seguro; falso positivo deixa passar um valor sem prova real. `Assunto.DATA` aceita palavras soltas como "mes", "agora", "logo" e "semana", e `Assunto.PAGAMENTO` aceita "link" e "entrada". `_APARELHO` casa até um número solto ("12"), mas só vale quando a IA perguntou da troca (`perguntou=True`). Ajustou o vocabulário? Atualize `test_evidencia.py`.
 - **`elogio.py` é heurística de texto e de limiar**: os limiares (90% de bateria, 256GB) estão no código, não na config da loja, e a regex de aprovação só conhece as expressões listadas.
+- **`abertura.py` copia as regras do gancho `turno/apresentacao.py`** (`_SAUDACAO`, `_APRESENTACAO`) e é mais curta: não conhece "equipe d..." nem "assistente virtual". Mudou o vocabulário de um? Mude o outro. Uma frase de conteúdo que cite o nome da loja e tenha até 15 palavras e nenhum "R$" é tomada por apresentação.
+- **`pergunta_da_retirada` só escreve a pergunta**: quem decide se ela é enviada é a IA (`proxima_pergunta` é sugestão). O "hoje" e o "já fechou" dependem do `agora` que o chamador passa (o relógio das ferramentas, `_agora_local`).
 - **Dois `Condicao` no domínio**: `onboarding.Condicao` (resposta do dono sobre o que a loja vende: novos, seminovos, ambos) e `estoque.Condicao` (estado de um aparelho: novo, seminovo). Importe sempre pelo módulo certo.
 - **O domínio de onboarding conhece os nomes do checklist** (`perfil`, `vendedores`, `regras_preco`, `pagamento`, `taxas`, `tabela_troca`, `estoque`, `mapeamento_sku`) como strings (`_POR_CHECKLIST`). Renomear uma chave em `application/config` sem mexer aqui faz a aba parecer sempre pendente (`checklist.get(chave, False)`).
 
@@ -685,3 +709,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): `domain/onboarding.py`, regras do onboarding e da liberação do agente (#144) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): `domain/perfil_atendimento.py` e a aba opcional em `domain/onboarding.py` (#178, #179, #184; o `exportacao_whatsapp.py` da época saiu no M19) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md): `domain/estilo.py`, `domain/palavroes.py`, campos novos, rapport e decisão do teste em `domain/perfil_atendimento.py` (#194, #195, #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
+- [008-uma-pergunta-preco-elogio](../specs/008-uma-pergunta-preco-elogio/prd.md): `domain/abertura.py`, `pergunta_da_retirada` em `domain/retirada.py` e o elogio a atributo em `domain/elogio.py` (#206, #207) ([tech-spec](../specs/008-uma-pergunta-preco-elogio/tech-spec.md)).
