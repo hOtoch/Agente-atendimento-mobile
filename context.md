@@ -243,7 +243,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M17 | Simulador com barra de depuração | `milestone/m17-simulador-depuracao` | 2026-12-03 | ✅ concluído (PR do M17; spec `docs/specs/004-simulador-depuracao/`) |
 | M18 | Perfil de atendimento da loja | `milestone/m18-perfil-atendimento` | 2026-12-03 | ✅ concluído (PR do M18; spec `docs/specs/005-perfil-atendimento/`) |
 | M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | ✅ concluído (PR do M19; spec `docs/specs/007-rapport-perfil-formulario/`) |
-| M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | 🟡 planejado (spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
+| M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | ✅ concluído (PR do M20; spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -394,6 +394,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-04 | Rapport é uma opção do perfil (ligado por padrão), e o estilo de cada resposta é decidido no domínio (`domain/estilo.py`). Ligado: cliente neutro recebe o tom e o emoji da loja; cliente formal, informal ou de gíria é espelhado. Desligado: vale sempre a loja, sem apelido espelhado. "Emoji: nenhum", tratamento pedido pelo cliente e perfil comportamental valem sempre. A IA recebe uma única linha de estilo por turno e o prompt base não muda. Substitui a precedência de tom de 2026-12-03 | O rapport anulava o tom e o emoji do formulário desde a 1ª mensagem ("neutro" era o padrão); duas instruções concorrentes no prompt |
 | 2026-12-04 | Aprovação automática do perfil: cada envio roda o roteiro real no worker. Passou → aprovado; caso quebrado pelo perfil → recusado com motivo em linguagem simples; falha nossa → repete uma vez e depois vai para a equipe (fora do limite). Teto de US$ 0,50 por teste, 3 testes por loja por dia (Brasília). O comando da equipe fica para exceções. Substitui "todo perfil passa pela equipe" (2026-12-03) | Pedido do dono: o perfil que passa no roteiro não precisa de avaliação humana |
 | 2026-12-04 | Trava de segurança no teste automático: se nenhum caso passou, o resultado é tratado como falha nossa | O roteiro engole o erro da LLM dentro do caso; com o agente fora do ar, tudo viraria "já falhava no padrão" e o perfil seria aprovado sozinho |
+| 2026-12-04 | Uma pergunta por mensagem garantida pelo código **por frase**: fica a primeira pergunta e as seguintes saem, mesmo na mesma linha; cumprimento curto antes dela não conta | Evals reais de 2026-12-04 (`troca`, `quer_24x`): duas perguntas na mesma frase passavam pela limpeza, que só olhava linhas. Decisão do dono: cortar sempre, não só na retirada |
+| 2026-12-04 | Depois do "sim" ao pedido, a retirada é combinada com a pergunta pronta do domínio (`pergunta_da_retirada`): só o horário, propondo o dia, quando a data prevista está combinada e a loja abre; senão, dia e horário numa frase | A instrução "pergunte o dia e o horário" induzia duas perguntas. Decisão do dono |
+| 2026-12-04 | Preço garantido pelo código na resposta quando o cliente pediu e `consultar_preco` devolveu o valor no turno (gancho `preco_pedido`, 1º de saída); o elogio do código entra depois do cumprimento e da apresentação | Caso `formal` (eval real de 2026-12-04): o preço liberado só saiu na 3ª resposta, e o elogio entrou antes do "Boa tarde" e em dobro |
+| 2026-12-04 | A mensagem final do fechamento continua com 🎉📅📍🕘 para todos (menos a loja "emojis: nenhum") | Decisão do dono na entrevista da spec 008 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -622,6 +626,19 @@ _Atualizado ao final de cada milestone._
     - o teste de integração do limite diário pode falhar perto da meia-noite de Brasília;
     - `mypy tests` tem erros antigos (o CI só checa `app evals`).
   - Próximo: deploy, primeiro perfil real enviado por uma loja e conferência das telas no navegador.
+- **2026-12-04 — M20 Uma pergunta, preço na hora e elogio no lugar concluído** (#206, #207, spec 008). Origem: as falhas dos evals reais de 2026-12-04 com o `gpt-6-luna` (roteiro da Power 8/14, eval geral 21/22).
+  - Domínio: `pergunta_da_retirada` (`retirada.py`), `separar_abertura` (`abertura.py`, novo), `aprova_a_escolha` reconhecendo elogio a atributo do aparelho.
+  - Agente:
+    - `uma_pergunta` por frase (também na mesma linha; cumprimento antes da 1ª pergunta não conta; "?" de URL ignorado);
+    - `confirmar_pedido`, o erro de `fechar_acordo` e o `falta_horario` de `agendar_retirada` devolvem a `proxima_pergunta` pronta;
+    - gancho `preco_pedido` (1º de saída, evento `preco_acrescentado`);
+    - `aprovacao` põe o elogio depois da abertura.
+  - Prompt, eval e juiz sem mudança; roteiro e eval fake verdes; CI verde.
+  - Pontos de atenção:
+    - quando o `preco_pedido` age, as frases da IA que citam iPhone fora da abertura saem (risco aceito: só no caminho em que a IA esqueceu o valor);
+    - `domain/abertura.py` duplica os regex do gancho `apresentacao`, e `pergunta_da_retirada` duplica o `_a_quem` do `acordo.py` (dívidas);
+    - a melhora ainda não foi medida com a LLM real: uma rodada do roteiro (cerca de US$ 0,05) só com OK do dono.
+  - Fora: mensagem final do fechamento (decisão do dono), elogio genérico de `picadas`/`reset_whatsapp`, juiz do `pedido_humano`, erro de ferramenta do `orcamento`.
 ---
 
 ## 13. Retomar em outra máquina
