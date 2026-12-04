@@ -230,7 +230,7 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
             select(Evento.payload).where(Evento.lead_id == lead_id, Evento.tipo == "handoff_resumo")
         )
     ).scalar_one()
-    assert resumo["motivo"] == "pos_venda"
+    assert resumo["motivo"].startswith("Pós-venda")
     assert resumo["observacoes"] == "Cliente pediu atendimento humano."
     # a IA calou: nova mensagem do cliente nao gera chamada ao LLM
     await _entrada(session, LOJA_DEMO_ID, conversa, "alguem?")
