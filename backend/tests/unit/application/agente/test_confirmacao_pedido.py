@@ -231,23 +231,24 @@ async def test_escada_50_100_e_depois_vendedor_com_negociacao() -> None:
     assert "vendedor" in d3.conteudo["mensagem"].lower()
 
 
-async def test_brinde_passa_ao_vendedor_sem_liberar_nada() -> None:
+async def test_brinde_so_anota_sem_liberar_nada_nem_transferir() -> None:
     amb = await criar_ambiente()
     r = await _com_ficha_mostrada(amb)
     d = await amb.rodar(
         "liberar_desconto", {"pedido": "brinde_ou_beneficio", "motivo": "quer capinha"}, r.estado
     )
-    assert d.estado.handoff_solicitado and d.estado.motivo_handoff == "negociacao"
+    assert not d.estado.handoff_solicitado and d.estado.negociacao is None
     assert d.estado.desconto.liberado == Dinheiro.zero()
-    assert d.estado.negociacao["motivo"] == "brinde_ou_beneficio"
+    assert d.estado.brindes_pedidos == ("quer capinha",)
 
 
-async def test_brinde_antes_da_proposta_tambem_vai_ao_vendedor() -> None:
+async def test_brinde_antes_da_proposta_tambem_so_anota() -> None:
     amb = await criar_ambiente()
     d = await amb.rodar(
         "liberar_desconto", {"pedido": "brinde_ou_beneficio", "motivo": "quer capinha"}, VAZIO
     )
-    assert d.estado.handoff_solicitado and d.estado.motivo_handoff == "negociacao"
+    assert not d.estado.handoff_solicitado
+    assert d.estado.brindes_pedidos == ("quer capinha",)
     assert not d.estado.desconto_pedido_antes
 
 
@@ -320,13 +321,13 @@ async def test_chamar_vendedor_acordo_fechado_exige_acordo() -> None:
     r = await _com_ficha_mostrada(amb)
     v = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, r.estado)
     assert v.erro and not v.estado.handoff_solicitado
-    outro = await amb.rodar("chamar_vendedor", {"motivo": "pediu uma pessoa"}, r.estado)
-    assert not outro.erro and outro.estado.handoff_solicitado
+    livre = await amb.rodar("chamar_vendedor", {"motivo": "pediu uma pessoa"}, r.estado)
+    assert livre.erro and not livre.estado.handoff_solicitado  # motivo fora da lista
     fechado = await amb.rodar(
         "fechar_acordo", {}, await agendar(amb, await confirmar(amb, r.estado))
     )
     v2 = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, fechado.estado)
-    assert not v2.erro and v2.estado.handoff_solicitado
+    assert not v2.erro and not v2.estado.handoff_solicitado  # avisa o vendedor sem transferir
 
 
 # --- estado --------------------------------------------------------------------------------

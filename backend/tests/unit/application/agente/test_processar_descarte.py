@@ -7,6 +7,7 @@ gerado nao vai ao canal nem a transcricao; a proxima rodada responde a tudo junt
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from uuid import uuid4
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada, Roteiro
@@ -148,7 +149,7 @@ async def test_handoff_pedido_na_rodada_nao_e_descartado() -> None:
 
     def chamar(_: list[MensagemLLM]) -> RespostaRoteirizada:
         return RespostaRoteirizada(
-            chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "quer fechar"})]
+            chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "pedido_do_cliente"})]
         )
 
     c = await criar_cenario(
@@ -159,8 +160,21 @@ async def test_handoff_pedido_na_rodada_nao_e_descartado() -> None:
         ]
     )
     caixa["c"] = c
-    await c.turno("quero fechar")
+    await c.turno("quero falar com um atendente")
     assert c.canal.textos == ["Vou chamar um vendedor para você 🙂"]
+    assert "resposta_descartada" not in c.tipos_de_evento()
+
+
+async def test_acordo_fechado_agora_nao_e_descartado() -> None:
+    """Acordo nao transfere mais a conversa: a mensagem de fechamento chega mesmo assim."""
+    c = await _cenario(lambda x: [_chega(x, "e aceita pix?", "Fechado! Te esperamos na loja.")])
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.atendimento.salvar(
+        c.loja_id, c.lead_id, replace(estado, acordo={"fechado_em": "2026-11-20T12:00:00+00:00"})
+    )
+    await c.turno("sábado às 10h")
+
+    assert c.canal.textos == ["Fechado! Te esperamos na loja."]
     assert "resposta_descartada" not in c.tipos_de_evento()
 
 

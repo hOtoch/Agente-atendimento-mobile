@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from app.application.agente.acordo import MOTIVO_ACORDO_FECHADO
 from app.application.agente.contexto import ContextoFerramentas
 from app.application.agente.conversa_portas import (
     DONO_VENDEDOR,
@@ -47,7 +48,10 @@ from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import PerfilLoja
 from app.application.estoque import EstoquePort
 from app.application.fotos import RepositorioFotos
-from app.application.handoff import CasosHandoff
+from app.application.handoff import (
+    MOTIVO_CLIENTE_PEDIU_DE_NOVO,
+    CasosHandoff,
+)
 from app.application.llm import (
     BlocoTexto,
     DefinicaoFerramenta,
@@ -421,15 +425,48 @@ class _Turno:
 
     async def _passar_ao_vendedor(self) -> None:
         """Depois de responder ao cliente: se a IA pediu o vendedor (ferramenta ou falha do
-        LLM), a conversa passa a "aguardando vendedor" e a IA fica em silencio."""
-        c = self._c
-        if c._handoff is None or not self._estado.handoff_solicitado:
+        LLM), a conversa passa a "aguardando vendedor" e a IA fica em silencio. O acordo fechado
+        e o novo pedido de pessoa depois do retorno so AVISAM o vendedor: a conversa segue com a
+        IA."""
+        handoff = self._c._handoff
+        if handoff is None:
             return
+        if self._estado.handoff_solicitado:
+            await self._transferir(handoff)
+            return
+        if (
+            self._estado.acordo is not None
+            and not self._estado.acordo_avisado
+            and await self._avisar_sem_transferir(handoff, MOTIVO_ACORDO_FECHADO)
+        ):
+            await self._aplicar_estado(replace(self._estado, acordo_avisado=True))
+        if self._estado.reavisar_vendedor and await self._avisar_sem_transferir(
+            handoff, MOTIVO_CLIENTE_PEDIU_DE_NOVO
+        ):
+            await self._aplicar_estado(replace(self._estado, reavisar_vendedor=False))
+
+    async def _transferir(self, handoff: CasosHandoff) -> None:
         motivo = self._estado.motivo_handoff or "solicitado pela IA"
+        conversa = self._conversa
         try:
-            await c._handoff.chamar_vendedor(self._conversa.loja_id, self._conversa.lead_id, motivo)
+            await handoff.chamar_vendedor(conversa.loja_id, conversa.lead_id, motivo)
         except Exception:
-            log.exception("falha ao passar a conversa %s ao vendedor", self._conversa.conversa_id)
+            log.exception("falha ao passar a conversa %s ao vendedor", conversa.conversa_id)
+            return
+        if self._estado.acordo is not None and not self._estado.acordo_avisado:
+            # o resumo da transferencia ja leva o acordo: nao avisa de novo depois da devolucao
+            await self._aplicar_estado(replace(self._estado, acordo_avisado=True))
+
+    async def _avisar_sem_transferir(self, handoff: CasosHandoff, motivo: str) -> bool:
+        conversa = self._conversa
+        try:
+            await handoff.avisar_sem_transferir(conversa.loja_id, conversa.lead_id, motivo)
+        except Exception:
+            log.exception(
+                "falha ao avisar o vendedor da conversa %s (%s)", conversa.conversa_id, motivo
+            )
+            return False
+        return True
 
     async def _conversar(self, entradas: list[EntradaConversa], ate: CursorEntrada) -> None:
         c, conversa = self._c, self._conversa
@@ -587,6 +624,8 @@ class _Turno:
         c, conversa = self._c, self._conversa
         if self._estado.handoff_solicitado:
             return False
+        if self._estado.acordo is not None and not self._estado.acordo_avisado:
+            return False  # acordo fechado agora: o cliente precisa da mensagem de fechamento
         novas = await c._conversas.entradas_novas(conversa.conversa_id, ate)
         if not novas:
             return False

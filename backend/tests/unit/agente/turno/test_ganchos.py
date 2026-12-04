@@ -377,15 +377,17 @@ async def test_observador_ve_o_handoff_da_rodada() -> None:
     obs = ObservadorGravador()
     c = await criar_cenario(
         [
-            RespostaRoteirizada(chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "quer"})]),
+            RespostaRoteirizada(
+                chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "pedido_do_cliente"})]
+            ),
             texto("Vou chamar um vendedor."),
             texto("resumo"),
         ],
         ganchos=GanchosTurno(observador=obs),
     )
-    await c.turno("quero falar com alguem")
+    await c.turno("quero falar com um atendente")
     assert obs.resumos[0].handoff_solicitado is True
-    assert obs.resumos[0].motivo_handoff == "quer"
+    assert obs.resumos[0].motivo_handoff == "pedido_do_cliente"
 
 
 class _LLMQueQuebra(FakeLLM):

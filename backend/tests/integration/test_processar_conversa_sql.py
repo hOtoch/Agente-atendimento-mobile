@@ -196,11 +196,11 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
 ) -> None:
     await semear(db_url)
     lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
-    await _entrada(session, LOJA_DEMO_ID, conversa, "tenho uma duvida sobre o pagamento")
+    await _entrada(session, LOJA_DEMO_ID, conversa, "o iphone que comprei aí parou de carregar")
     llm = FakeLLM(
         [
             RespostaRoteirizada(
-                chamadas=[ChamadaFerramenta("t1", "chamar_vendedor", {"motivo": "pediu humano"})]
+                chamadas=[ChamadaFerramenta("t1", "chamar_vendedor", {"motivo": "pos_venda"})]
             ),
             RespostaRoteirizada(texto="Já chamei um vendedor para você."),
             RespostaRoteirizada(texto="Cliente pediu atendimento humano."),  # resumo
@@ -230,7 +230,7 @@ async def test_chamar_vendedor_com_banco_real_passa_o_dono_e_avisa_o_gancho(
             select(Evento.payload).where(Evento.lead_id == lead_id, Evento.tipo == "handoff_resumo")
         )
     ).scalar_one()
-    assert resumo["motivo"] == "pediu humano"
+    assert resumo["motivo"] == "pos_venda"
     assert resumo["observacoes"] == "Cliente pediu atendimento humano."
     # a IA calou: nova mensagem do cliente nao gera chamada ao LLM
     await _entrada(session, LOJA_DEMO_ID, conversa, "alguem?")

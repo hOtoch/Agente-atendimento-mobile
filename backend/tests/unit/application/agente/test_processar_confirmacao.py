@@ -105,7 +105,7 @@ async def test_modelo_que_tenta_fechar_na_mesma_rodada_da_ficha_e_barrado() -> N
     assert c.painel_repo.leads[c.lead_id].dono == "ia"
 
 
-async def test_sim_na_rodada_seguinte_confirma_fecha_e_passa_ao_vendedor() -> None:
+async def test_sim_na_rodada_seguinte_confirma_fecha_e_avisa_o_vendedor_sem_transferir() -> None:
     c = await _relato_10x()
     c.llm._roteiro.extend(
         [
@@ -123,9 +123,9 @@ async def test_sim_na_rodada_seguinte_confirma_fecha_e_passa_ao_vendedor() -> No
     assert c.canal.textos[2].startswith("Fechado! 🎉")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.pedido_confirmado and estado.acordo is not None
-    assert estado.handoff_solicitado and estado.motivo_handoff == "acordo_fechado"
+    assert not estado.handoff_solicitado and estado.acordo_avisado
     assert c.etapa() is Etapa.COM_O_VENDEDOR
-    assert c.painel_repo.leads[c.lead_id].dono == "vendedor"
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
 
 
 async def test_mudar_as_parcelas_apos_a_ficha_gera_nova_ficha_e_o_sim_antigo_nao_vale() -> None:
@@ -189,7 +189,7 @@ async def test_escada_de_desconto_50_100_e_depois_vendedor_com_negociacao() -> N
     assert "R$ 100,00" in resumo.motivo and "de novo" in resumo.motivo
 
 
-async def test_brinde_vai_ao_vendedor_com_negociacao() -> None:
+async def test_brinde_so_anota_e_a_ia_segue() -> None:
     c = await criar_cenario(
         [
             *_ate_perguntar_parcelas(),
@@ -205,18 +205,18 @@ async def test_brinde_vai_ao_vendedor_com_negociacao() -> None:
                     {"pedido": "brinde_ou_beneficio", "motivo": "quer uma capinha"},
                 )
             ),
-            texto("Vou chamar um vendedor para ver esse brinde com você."),
-            texto("Cliente quer brinde."),
+            texto("O brinde o vendedor vê na hora de fechar. Seguimos com o pedido?"),
         ]
     )
     await c.turno(_PRIMEIRA)
     await c.turno("quanto fica em 10x?")
     await c.turno("ganho uma capinha de brinde?")
-    # a ficha antiga da rodada anterior nao e reenviada: so a fala do modelo
-    assert c.canal.textos[2].startswith("Vou chamar um vendedor")
+    assert c.canal.textos[2].startswith("O brinde o vendedor vê")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
-    assert estado.handoff_solicitado and estado.motivo_handoff == "negociacao"
+    assert not estado.handoff_solicitado
+    assert estado.brindes_pedidos == ("quer uma capinha",)
     assert estado.desconto.liberado == Dinheiro.zero()
+    assert c.painel_repo.leads[c.lead_id].dono == "ia"
 
 
 async def test_desconto_pedido_antes_da_proposta_nao_e_negociado_e_entra_na_primeira_ficha() -> (

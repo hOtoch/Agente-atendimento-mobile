@@ -184,14 +184,14 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     await RepositorioConversasSql(session).registrar_entrada(
         conversa,
         MensagemEntrada(
-            LOJA_DEMO_ID, Canal.WEBCHAT, "ext1", "s1", TipoMensagem.TEXTO, "tenho uma duvida",
-            None, datetime.now(UTC),
+            LOJA_DEMO_ID, Canal.WEBCHAT, "ext1", "s1", TipoMensagem.TEXTO,
+            "o iphone que comprei aí parou de carregar", None, datetime.now(UTC),
         ),
     )  # fmt: skip
     llm = FakeLLM(
         [
             RespostaRoteirizada(
-                chamadas=[ChamadaFerramenta("t1", "chamar_vendedor", {"motivo": "pediu humano"})]
+                chamadas=[ChamadaFerramenta("t1", "chamar_vendedor", {"motivo": "pos_venda"})]
             ),
             RespostaRoteirizada(texto="Já chamei um vendedor para você."),
             RespostaRoteirizada(texto="Cliente pediu atendimento humano."),
@@ -214,4 +214,4 @@ async def test_fluxo_completo_pelo_processar_conversa_sem_travar(
     assert row.dono == "vendedor" and row.vendedor_id is not None
     ((_, numero, texto),) = gateway.enviados
     assert numero.startswith("55") and f"lead={lead_id}" in texto
-    assert "pediu humano" in texto
+    assert "pos_venda" in texto
