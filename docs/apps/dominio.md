@@ -523,7 +523,8 @@ Funções puras, sem IO, em hora local da loja (datetimes sem fuso):
 |---|---|
 | `validar_retirada`, `validar_periodo`, `validar_entrega` (`retirada.py`) | Validam o dia/horário (retirada na loja) ou o dia/período (motoboy) contra os horários da loja, a antecedência (`ANTECEDENCIA_MIN_PADRAO` 30 min) e o prazo (`MAX_DIAS_PADRAO` 30 dias) e sugerem até `MAX_SUGESTOES` (3) alternativas. Loja sem horários aceita a data e deixa o horário para o vendedor. Quem usa: `application/agente/ferramentas/retirada.py` |
 | `pergunta_da_retirada(data_prevista, agora, horarios, tratamento=None)` | A pergunta pronta, sempre exatamente uma. Com a data prevista válida (não passou, a loja tem horário cadastrado, abre nesse dia e, se for hoje, ainda não fechou): "Que horas fica melhor para <quem> retirar <hoje / amanhã / no dia 10/12> na loja? Ela abre das 9h às 18h." (horas como "9h" e "18h30"). Senão: "Qual dia e horário fica bom para <quem> retirar na loja?". `<quem>` é "o senhor" (tratamento "o senhor", "senhor", "sr", "sr."), "a senhora" (equivalentes) ou "você" |
-| `separar_abertura(texto, nomes=())` (`abertura.py`) | `(abertura, resto)`. A abertura são as frases do começo que são **cumprimento** (começa por oi/olá/opa/e aí/fala/bom dia/boa tarde/boa noite/hey/hello, até 8 palavras, sem "?") ou **apresentação** (até 15 palavras, sem "?" nem "R$"; casa "sou", "aqui é", "me chamo", "meu nome" ou um dos `nomes`: loja e atendente). Para na primeira frase que não é nenhuma das duas. Sem abertura: `("", texto)` |
+| `separar_abertura(texto, nomes=())` (`abertura.py`) | `(abertura, resto)`. A abertura são as frases do começo que são **cumprimento** (começa por oi/olá/opa/e aí/fala/bom dia/boa tarde/boa noite/hey/hello, até 8 palavras, sem "?"; ou a pergunta curta de cumprimento, "Oi, tudo certo?", "Tudo bem?", até 6 palavras) ou **apresentação** (até 15 palavras, sem "?" nem "R$"; casa "sou", "aqui é", "me chamo", "meu nome" ou um dos `nomes`: loja e atendente). Para na primeira frase que não é nenhuma das duas. Sem abertura: `("", texto)` |
+| `e_pergunta_de_cumprimento(frase)` (`abertura.py`) | `True` para "tudo bem/bom/certo?", "como vai?", "beleza?" (com "você"/"o senhor" opcional), até 6 palavras. Também usada por `uma_pergunta` (`texto_resposta.py`), para o cumprimento não contar como a primeira pergunta |
 
 Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e os ganchos `turno/aprovacao.py` e `turno/preco_pedido.py` (`separar_abertura`). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
 
@@ -674,7 +675,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
 | `test_elogio.py` | `aprova_a_escolha` (inclui o elogio a atributo), ordem dos atributos, versão leve, sem atributo |
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
-| `test_abertura.py` | `separar_abertura`: cumprimento e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
+| `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.

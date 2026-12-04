@@ -1,7 +1,8 @@
 """Abertura da resposta: o cumprimento e a apresentacao do comeco do texto (dominio puro).
 
 `separar_abertura` devolve `(abertura, resto)`. A abertura sao as frases do comeco que sao
-cumprimento ("Boa tarde.", ate 8 palavras, sem "?") ou apresentacao ("Sou Lucas, ... da Loja X.":
+cumprimento ("Boa tarde.", ate 8 palavras, sem "?"; ou a pergunta curta de cumprimento, "Oi, tudo
+certo?", `e_pergunta_de_cumprimento`) ou apresentacao ("Sou Lucas, ... da Loja X.":
 "sou", "aqui e", "me chamo", "meu nome" ou o nome da loja/do atendente). O codigo que acrescenta
 uma frase (elogio da escolha, preco pedido) a poe DEPOIS da abertura, nunca na frente dela.
 
@@ -23,13 +24,29 @@ _APRESENTACAO = re.compile(
     r"\bsou\b|\baqui\s+[ée]\b|\bme\s+chamo\b|\bmeu\s+nome\b",
     re.IGNORECASE,
 )
-_FIM_DE_FRASE = re.compile(r"(?<=[.!])\s+")
+_FIM_DE_FRASE = re.compile(r"(?<=[.!?])\s+")
+_PERGUNTA_DE_CUMPRIMENTO = re.compile(
+    r"(?:^|\W)(?:tudo\s+bem|tudo\s+bom|tudo\s+certo|como\s+vai|beleza)"
+    r"(?:\s+(?:com\s+)?(?:voc[eê]|vc|o\s+senhor|a\s+senhora))?\s*\?+\W*$",
+    re.IGNORECASE,
+)
+_MAX_PALAVRAS_PERGUNTA_DE_CUMPRIMENTO = 6
 _MAX_PALAVRAS_SAUDACAO = 8
 _MAX_PALAVRAS_APRESENTACAO = 15
 """Frase mais longa que isso e conteudo, mesmo se citar a loja ou o atendente."""
 
 
+def e_pergunta_de_cumprimento(frase: str) -> bool:
+    """ "Tudo bem?", "Oi, tudo certo?": cumprimento curto, nao e pergunta de qualificacao."""
+    return (
+        len(frase.split()) <= _MAX_PALAVRAS_PERGUNTA_DE_CUMPRIMENTO
+        and _PERGUNTA_DE_CUMPRIMENTO.search(frase) is not None
+    )
+
+
 def _e_cumprimento(frase: str) -> bool:
+    if e_pergunta_de_cumprimento(frase):
+        return True
     return (
         _SAUDACAO.match(frase) is not None
         and "?" not in frase

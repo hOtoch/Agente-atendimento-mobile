@@ -127,6 +127,28 @@ async def test_elogio_entra_depois_da_abertura() -> None:
     assert saida.texto == f"{APRESENTACAO} Ótima escolha: os 256GB dão espaço de sobra. {corpo}"
 
 
+async def test_elogio_entra_depois_da_abertura_com_tudo_certo() -> None:
+    """Revisao 1 do PR #208: com "Oi, tudo certo?" (abertura do prompt) o elogio ia na frente."""
+    abertura = "Oi, tudo certo? Sou Lucas, especialista da Loja Demo Celulares."
+    corpo = (
+        "O iPhone 15 Pro Max seminovo está entre as últimas unidades. "
+        "Você vai dar um usado na troca?"
+    )
+    saida = await aprovacao.processar(
+        _ctx(), EstadoAtendimento(), f"{abertura} {corpo}", [_confirmar(ITEM_15PM)]
+    )
+    assert saida.texto == f"{abertura} Ótima escolha: os 256GB dão espaço de sobra. {corpo}"
+
+
+async def test_elogio_depois_de_boa_tarde_e_tudo_bem() -> None:
+    abertura = "Boa tarde! Tudo bem? Sou Lucas, especialista da Loja Demo Celulares."
+    corpo = "O iPhone 15 Pro Max seminovo está entre as últimas unidades."
+    saida = await aprovacao.processar(
+        _ctx(), EstadoAtendimento(), f"{abertura} {corpo}", [_confirmar(ITEM_15PM)]
+    )
+    assert saida.texto == f"{abertura} Ótima escolha: os 256GB dão espaço de sobra. {corpo}"
+
+
 async def test_elogio_depois_so_do_cumprimento_quando_a_ia_nao_se_apresentou() -> None:
     texto = await _rodar("Boa tarde! " + DESCREVE, [_confirmar()])
     assert texto == f"Boa tarde! Ótima escolha: a bateria em 94% está ótima. {DESCREVE}"
