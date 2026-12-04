@@ -18,6 +18,11 @@ from uuid import UUID
 
 from app.application.agendamento import TravaConversa
 from app.application.agente.conversa_portas import DONO_IA
+from app.application.agente.emoji_saida import (
+    ler_voz,
+    perfil_proibe_emoji,
+    sem_emoji_se_proibido,
+)
 from app.application.agente.prompt import montar_sistema, resumo_do_que_sabemos
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.agente.transcricao import RepositorioTranscricao
@@ -38,6 +43,7 @@ from app.application.painel.publicador import (
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.domain.followup import (
     ETAPA_ENCERRAMENTO,
     ETAPA_PREOCUPACAO,
@@ -228,10 +234,13 @@ _SEM_VALORES = (
     "Não invente nem cite preços, valores, parcelas, descontos, prazos ou disponibilidade."
 )
 
+_EMOJI_NA_REABORDAGEM = "pode usar UM emoji de positivo (como 👍 ou 🙂)"
+_SEM_EMOJI_NA_REABORDAGEM = "não use emoji"
+
 _OBJETIVOS: dict[str, str] = {
     ETAPA_REABORDAGEM: (
-        "Faça uma reabordagem leve e simpática, retomando de onde parou; pode usar UM emoji de "
-        "positivo (como 👍 ou 🙂). Termine com uma pergunta simples."
+        "Faça uma reabordagem leve e simpática, retomando de onde parou; {emoji}. "
+        "Termine com uma pergunta simples."
     ),
     ETAPA_PREOCUPACAO: (
         "Mostre preocupação genuína, sem cobrar: pergunte com cuidado se aconteceu alguma coisa "
@@ -244,28 +253,35 @@ _OBJETIVOS: dict[str, str] = {
 }
 
 
-def _instrucao(tentativa: int, max_tentativas: int, horas_parado: int) -> str:
+def _instrucao(
+    tentativa: int, max_tentativas: int, horas_parado: int, *, sem_emoji: bool = False
+) -> str:
+    """`sem_emoji`: o perfil da loja diz "emojis: nenhum"; a reabordagem nao sugere emoji."""
     etapa = etapa_da_sequencia(tentativa, max_tentativas)
     ultima = (
         " Esta é a ÚLTIMA tentativa: não insista depois dela."
         if tentativa >= max_tentativas
         else ""
     )
+    objetivo = _OBJETIVOS[etapa].format(
+        emoji=_SEM_EMOJI_NA_REABORDAGEM if sem_emoji else _EMOJI_NA_REABORDAGEM
+    )
     return (
         f"O cliente parou de responder há cerca de {horas_parado} h. Escreva UMA mensagem curta "
-        f"(no máximo 2 frases), no tom da loja, usando o que já sabemos dele. {_OBJETIVOS[etapa]} "
+        f"(no máximo 2 frases), no tom da loja, usando o que já sabemos dele. {objetivo} "
         f"{_SEM_VALORES} Não pressione nem repita o que já foi dito. Esta é a tentativa "
         f"{tentativa} de {max_tentativas}.{ultima} Responda SOMENTE com o texto da mensagem "
         "para o cliente."
     )
 
 
-def _instrucao_recontato() -> str:
+def _instrucao_recontato(*, sem_emoji: bool = False) -> str:
     return (
         "Chegou a data em que ficou combinado falar de novo com o cliente. Escreva UMA mensagem "
         "curta (no máximo 2 frases), no tom da loja: lembre o aparelho que ele queria, diga que "
         "é a data que combinamos e ofereça atualizar a proposta (disponibilidade e câmbio podem "
         f"ter mudado). {_SEM_VALORES} Termine perguntando se quer que você atualize. "
+        f"{'Não use emoji. ' if sem_emoji else ''}"
         "Responda SOMENTE com o texto da mensagem para o cliente."
     )
 
@@ -297,24 +313,37 @@ class RedatorFollowupLLM:
         atendimento: RepositorioAtendimento,
         transcricao: RepositorioTranscricao,
         agora: Callable[[], datetime],
+        perfis: LeitorPerfilAtivo | None = None,
     ) -> None:
+        """`perfis`: a voz da loja (perfil de atendimento) vale tambem na reabordagem; com
+        "emojis: nenhum" a instrucao nao sugere emoji e o texto final sai sem eles."""
         self._llm = llm
         self._config = config
         self._atendimento = atendimento
         self._transcricao = transcricao
         self._agora = agora
+        self._perfis = perfis
 
     async def redigir(
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
     ) -> str | None:
         parado = self._agora() - candidato.ultima_mensagem_em
         horas = max(1, round(parado.total_seconds() / 3600))
-        return await self._redigir(candidato, _instrucao(tentativa, max_tentativas, horas))
+        return await self._redigir(
+            candidato,
+            lambda sem_emoji: _instrucao(tentativa, max_tentativas, horas, sem_emoji=sem_emoji),
+        )
 
     async def redigir_recontato(self, candidato: CandidatoFollowup) -> str | None:
-        return await self._redigir(candidato, _instrucao_recontato())
+        return await self._redigir(
+            candidato, lambda sem_emoji: _instrucao_recontato(sem_emoji=sem_emoji)
+        )
 
-    async def _redigir(self, candidato: CandidatoFollowup, instrucao: str) -> str | None:
+    async def _redigir(
+        self, candidato: CandidatoFollowup, instrucao: Callable[[bool], str]
+    ) -> str | None:
+        voz = await ler_voz(self._perfis, candidato.loja_id)
+        sem_emoji = perfil_proibe_emoji(voz)
         perfil = await self._config.obter_perfil(candidato.loja_id) or _PERFIL_PADRAO
         preco = await self._config.obter_preco(candidato.loja_id)
         estado = await self._atendimento.obter(candidato.loja_id, candidato.lead_id)
@@ -326,11 +355,11 @@ class RedatorFollowupLLM:
             "ÚLTIMAS MENSAGENS:",
             *(_texto_das_mensagens(historico) or ["(sem histórico)"]),
             "",
-            instrucao,
+            instrucao(sem_emoji),
         ]
         try:
             resposta = await self._llm.responder(
-                montar_sistema(perfil, preco),
+                montar_sistema(perfil, preco, voz=voz),
                 [MensagemLLM("user", [BlocoTexto("\n".join(partes))])],
                 [],
                 max_tokens=300,
@@ -338,7 +367,8 @@ class RedatorFollowupLLM:
         except ErroLLM:
             log.exception("LLM indisponivel ao redigir follow-up (lead %s)", candidato.lead_id)
             return None
-        return resposta.texto.strip() or None
+        texto = sem_emoji_se_proibido(resposta.texto, voz).strip()
+        return texto or None
 
 
 # --- caso de uso ------------------------------------------------------------------------------
@@ -363,9 +393,13 @@ class EnviarFollowups:
         audio: GerarAudio | None = None,
         loja_com_voz: Callable[[UUID], Awaitable[bool]] | None = None,
         guarda: GuardaLiberacao | None = None,
+        perfis: LeitorPerfilAtivo | None = None,
     ) -> None:
         """`audio` + `loja_com_voz`: nota de voz so na reabordagem (etapa 1) e so para a loja que
-        ligou a voz; sem os dois (o padrao) vai sempre texto."""
+        ligou a voz; sem os dois (o padrao) vai sempre texto.
+
+        `perfis`: com o perfil "emojis: nenhum" em vigor, todo texto enviado (o redigido pela LLM
+        e o modelo fixo da loja) sai sem emoji; sem ele (o padrao) nada muda."""
         self._configs = configs
         self._leads = leads
         self._redator = redator
@@ -379,6 +413,7 @@ class EnviarFollowups:
         self._audio = audio
         self._loja_com_voz = loja_com_voz
         self._guarda = guarda
+        self._perfis = perfis
 
     async def __call__(self) -> int:
         enviados = 0
@@ -427,14 +462,19 @@ class EnviarFollowups:
             etapa = etapa_da_sequencia(tentativa, config.max_tentativas)
             fixo = (config.textos_etapas or {}).get(etapa)
             if fixo:
-                return fixo  # texto da loja: ela responde por ele
+                # texto da loja: ela responde por ele (so o emoji, se o perfil proibe, sai)
+                return await self._sem_emoji_do_perfil(c, fixo)
             texto = await self._redator.redigir(
                 c, tentativa=tentativa, max_tentativas=config.max_tentativas
             )
         if texto and texto_tem_valor(texto):
             log.warning("follow-up do lead %s descartado: o texto citou valores", c.lead_id)
             return None
-        return texto
+        return await self._sem_emoji_do_perfil(c, texto) if texto else texto
+
+    async def _sem_emoji_do_perfil(self, c: CandidatoFollowup, texto: str) -> str:
+        """Perfil "emojis: nenhum": o texto vai (e vira audio) sem emoji."""
+        return sem_emoji_se_proibido(texto, await ler_voz(self._perfis, c.loja_id))
 
     async def _saida(
         self, c: CandidatoFollowup, texto: str, tentativa: int | None

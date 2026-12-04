@@ -26,6 +26,7 @@ from app.adapters.outbound.barramento.painel import PublicadorPainelBarramento
 from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
 from app.adapters.outbound.db.models import Mensagem
+from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabrica
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
 from app.application.canal import MensagemEntrada
 from app.application.entrada import AposRegistrar
@@ -152,6 +153,7 @@ def criar_job(
     barramento = BarramentoRedis(redis)
     canais = composicao._criar_canais(redis, barramento, settings)
     painel = PublicadorPainelBarramento(barramento)
+    perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta: falha aqui nao suja o job
 
     async def executar(conversa_id: UUID, mensagem_id: UUID) -> None:
         async with factory() as session:
@@ -166,6 +168,7 @@ def criar_job(
                     agora=composicao.agora_utc,
                     painel=painel,
                     guarda=composicao.montar_guarda(session, redis, prefixo_simulador),
+                    perfis=perfis,
                 )
                 if not await vigia(conversa_id, mensagem_id):
                     raise Retry(defer=ESPERA_TRAVA_S)

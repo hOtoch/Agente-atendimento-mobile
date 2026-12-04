@@ -14,6 +14,7 @@ garantia envia algo.
 
 from __future__ import annotations
 
+from app.application.agente.emoji_saida import sem_emoji_se_proibido
 from app.application.agente.turno.tipos import ContextoTurno, ResumoRodada
 from app.domain.metricas import MotivoHandoff, classificar_motivo_handoff
 from app.domain.pedido_atendente import avisa_transferencia
@@ -66,7 +67,15 @@ def motivo_sem_resposta(resumo: ResumoRodada) -> str:
 
 
 async def garantir(ctx: ContextoTurno, resumo: ResumoRodada) -> str | None:
-    """O texto a enviar ao cliente para fechar a rodada, ou None se ela ja o atendeu."""
+    """O texto a enviar ao cliente para fechar a rodada, ou None se ela ja o atendeu.
+
+    Roda depois dos ganchos de saida, entao o "emojis: nenhum" do perfil e aplicado aqui tambem.
+    """
+    texto = _texto_da_garantia(resumo)
+    return None if texto is None else sem_emoji_se_proibido(texto, ctx.voz)
+
+
+def _texto_da_garantia(resumo: ResumoRodada) -> str | None:
     if resumo.handoff_solicitado:
         if _sem_texto(resumo) or not avisa_transferencia(resumo.texto_final or ""):
             return aviso_de_handoff(resumo.motivo_handoff)

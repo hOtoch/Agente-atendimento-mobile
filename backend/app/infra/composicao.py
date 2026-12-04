@@ -546,6 +546,7 @@ def montar_enviar_followups(
     trava: TravaConversa | None = None,
     agora: Callable[[], datetime] = agora_utc,
     guarda: GuardaLiberacao | None = None,
+    perfis: LeitorPerfilAtivo | None = None,
 ) -> EnviarFollowups:
     """Rodada de follow-up automatico sobre uma sessao (SQL + LLM so para redigir o texto)."""
     followups = RepositorioFollowupSql(session)
@@ -558,6 +559,7 @@ def montar_enviar_followups(
             atendimento=RepositorioAtendimentoSql(session),
             transcricao=RepositorioTranscricaoSql(session),
             agora=agora,
+            perfis=perfis,
         ),
         tentativas=RegistroTentativasSql(session),
         saidas=RepositorioProcessamentoSql(session),
@@ -567,6 +569,7 @@ def montar_enviar_followups(
         painel=painel,
         trava=trava,
         guarda=guarda,
+        perfis=perfis,
     )
 
 
@@ -586,6 +589,7 @@ def criar_followups(
     barramento = barramento or BarramentoRedis(redis)
     canais = _criar_canais(redis, barramento, settings)
     painel = PublicadorPainelBarramento(barramento)
+    perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta, como a do turno
 
     async def followups() -> int:
         async with factory() as session:
@@ -598,6 +602,7 @@ def criar_followups(
                     trava=TravaRedis(redis),
                     agora=agora,
                     guarda=montar_guarda(session, redis, prefixo_simulador),
+                    perfis=perfis,
                 )()
             except BaseException:
                 await session.rollback()
