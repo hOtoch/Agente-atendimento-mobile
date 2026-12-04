@@ -33,7 +33,9 @@ class LeitorFalso:
 
 
 def _perfil(
-    emoji: UsoEmoji = UsoEmoji.NENHUM, tom: TomPartida = TomPartida.DESCONTRAIDO
+    emoji: UsoEmoji = UsoEmoji.NENHUM,
+    tom: TomPartida = TomPartida.DESCONTRAIDO,
+    rapport: bool = True,
 ) -> PerfilAtendimento:
     return PerfilAtendimento(
         respostas=RespostasAtendimento(
@@ -42,8 +44,10 @@ def _perfil(
             ritmo=Ritmo.CONSULTIVO,
             diferenciais=frozenset(),
             expressoes=("bora",),
+            cumprimentos=("Fala, tudo bem?",),
+            rapport=rapport,
         ),
-        voz=VozExtraida(cumprimento="Fala, tudo bem?"),
+        voz=VozExtraida(cumprimento="so da extracao"),
     )
 
 
@@ -120,3 +124,47 @@ async def test_falha_ao_ler_o_perfil_vale_o_padrao() -> None:
     await c.turno("oi")
     assert c.canal.textos == ["Oi! 😍"]
     assert "Voz da loja" not in _sistema(c.llm)[1]
+
+
+def _estado_do_turno(llm: FakeLLM, n: int = 0) -> str:
+    from app.application.llm import BlocoTexto
+
+    sistema = [m for m in llm.chamadas[n].mensagens if m.papel == "system"]
+    return "\n".join(b.texto for b in sistema[-1].blocos if isinstance(b, BlocoTexto))
+
+
+async def test_bloco_novo_cita_os_textos_do_formulario_e_manda_seguir_a_linha_de_estilo() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._perfis = LeitorFalso(_perfil(UsoEmoji.POUCOS))
+    await c.turno("oi")
+    loja = _sistema(c.llm)[1]
+    assert '"Fala, tudo bem?"' in loja
+    assert "so da extracao" not in loja  # `perfil.voz` nao entra mais
+    assert "siga a linha 'Estilo desta resposta'" in loja
+    assert "não espelha o jeito do cliente" not in loja
+
+
+async def test_sem_rapport_o_bloco_diz_que_a_loja_nao_espelha() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._perfis = LeitorFalso(_perfil(rapport=False))
+    await c.turno("fala irmão, tem iphone?")
+    loja = _sistema(c.llm)[1]
+    assert "não espelha o jeito do cliente" in loja
+    estado = _estado_do_turno(c.llm)
+    assert "Estilo desta resposta (o da loja)" in estado
+    assert "irmão" not in estado
+
+
+async def test_com_rapport_e_cliente_neutro_a_nota_do_turno_e_a_da_loja() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._perfis = LeitorFalso(_perfil(UsoEmoji.POUCOS, TomPartida.DESCONTRAIDO))
+    await c.turno("oi, quero um iphone 13")
+    estado = _estado_do_turno(c.llm)
+    assert "Estilo desta resposta (o da loja)" in estado
+    assert "seja cordial e direto, sem gíria. Não use emoji." not in estado
+
+
+async def test_sem_perfil_a_nota_do_turno_e_a_de_sempre() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    await c.turno("oi, quero um iphone 13")
+    assert "Estilo desta resposta" not in _estado_do_turno(c.llm)

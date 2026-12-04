@@ -14,7 +14,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.elogio import aprova_a_escolha, elogio_do_item
 from app.domain.registro import Registro
@@ -76,6 +76,6 @@ async def processar(
         condicao=item.get("condicao"),
         bateria_pct=bateria if isinstance(bateria, int) else None,
         cor=item.get("cor") if isinstance(item.get("cor"), str) else None,
-        leve=estado.registro_cliente in (Registro.INFORMAL, Registro.GIRIA),
+        leve=tom_da_resposta(estado) in (Registro.INFORMAL, Registro.GIRIA),
     )
     return SaidaProcessada(texto=f"{elogio} {texto.lstrip()}")

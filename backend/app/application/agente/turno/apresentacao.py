@@ -16,7 +16,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.application.config.modelos import PerfilLoja
 from app.domain.registro import Registro
@@ -93,5 +93,5 @@ async def processar(
     if _se_apresenta(texto, ctx.perfil) or not ctx.perfil.nome_exibicao.strip():
         return SaidaProcessada(texto=texto)
     return SaidaProcessada(
-        texto=_com_a_frase(texto, frase_de_apresentacao(ctx.perfil, estado.registro_cliente))
+        texto=_com_a_frase(texto, frase_de_apresentacao(ctx.perfil, tom_da_resposta(estado)))
     )

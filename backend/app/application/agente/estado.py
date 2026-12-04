@@ -56,6 +56,9 @@ class EstadoAtendimento:
     """Por que a negociacao passou ao vendedor: motivo, pedido do cliente, liberado e teto."""
     # --- campos do M13 (cada um com o seu dono na tech-spec 001; aqui so ha o contrato) ---
     registro_cliente: str | None = None
+    tom_resposta: str | None = None
+    """Tom efetivo da resposta do turno (`Registro`): o do cliente ou o da loja (`estilo_do_turno`).
+    Governa os textos montados pelo codigo (elogio, apresentacao, frase do preco)."""
     perfil_cliente: str | None = None
     nome_cliente: str | None = None
     tratamento: str | None = None
@@ -102,6 +105,7 @@ class EstadoAtendimento:
             "desconto_pedido_antes": self.desconto_pedido_antes,
             "negociacao": self.negociacao,
             "registro_cliente": self.registro_cliente,
+            "tom_resposta": self.tom_resposta,
             "perfil_cliente": self.perfil_cliente,
             "nome_cliente": self.nome_cliente,
             "tratamento": self.tratamento,
@@ -146,6 +150,7 @@ class EstadoAtendimento:
             desconto_pedido_antes=bool(dados.get("desconto_pedido_antes", False)),
             negociacao=dados.get("negociacao"),
             registro_cliente=dados.get("registro_cliente"),
+            tom_resposta=dados.get("tom_resposta"),
             perfil_cliente=dados.get("perfil_cliente"),
             nome_cliente=dados.get("nome_cliente"),
             tratamento=dados.get("tratamento"),
@@ -167,6 +172,11 @@ class EstadoAtendimento:
             aviso_vendedor_em=_datahora_de_str(dados.get("aviso_vendedor_em")),
             devolvida_a_ia=bool(dados.get("devolvida_a_ia", False)),
         )
+
+
+def tom_da_resposta(estado: EstadoAtendimento) -> str | None:
+    """O tom da resposta: o efetivo do turno; estado antigo (sem ele) cai no registro do cliente."""
+    return estado.tom_resposta or estado.registro_cliente
 
 
 def fatos_do_lead(estado: EstadoAtendimento) -> FatosDoLead:
