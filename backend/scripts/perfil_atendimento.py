@@ -8,12 +8,20 @@
     uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com [--forcar]
     uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."
 
-`--listar` mostra as versoes em revisao (todas as lojas); `--ver` imprime respostas, voz lida,
-divergencias, o texto exato que entra no prompt e o resumo do ultimo teste; `--testar` roda os 14
-casos do roteiro com o perfil (PAGO: mostra a estimativa e so gasta com `--confirmo-custo`),
-grava o resultado na versao e resume por caso; `--aprovar` so aceita versao testada, completa, com
-o controle do juiz ok e sem caso quebrado pelo perfil (`--forcar` passa por cima); `--recusar`
-exige `--motivo`. Roda na VPS, como o `liberar_loja.py` (mesmo `.env`; o `evals/` vai no release).
+Desde a aprovacao automatica (M19) o comando e a ferramenta de excecao: o teste automatico do
+worker aprova ou recusa sozinho, e a equipe so cuida do que sobra.
+
+`--listar` mostra as versoes em analise pela equipe (`em_revisao`, de todas as lojas: o teste
+automatico falhou por culpa nossa duas vezes), com as tentativas e o motivo da falha; `--ver`
+imprime as respostas do formulario (com o rapport), a situacao, as tentativas, se conta no limite
+diario, o motivo da recusa, o texto exato que entra no prompt e o resumo do ultimo teste;
+`--testar` roda os 14 casos do roteiro com o perfil (PAGO: mostra a estimativa e so gasta com
+`--confirmo-custo`), grava o resultado na versao (nao decide) e resume por caso; `--aprovar` aceita
+a versao em analise ou a recusada (a mais recente, mais nova que a aprovada em uso) e so passa se
+ela foi testada, completa, com o controle do juiz ok e sem caso quebrado pelo perfil (`--forcar`
+passa por cima); `--recusar` exige `--motivo` e aceita a versao em analise ou a aprovada em uso (a
+aprovada anterior volta a valer). Roda na VPS, como o `liberar_loja.py` (mesmo `.env`; o `evals/`
+vai no release).
 
 Saida 0 ok; 1 bloqueado/reprovado (versao ou e-mail nao encontrado, aprovacao bloqueada, teste com
 caso quebrado ou controle do juiz falho); 2 uso invalido ou sem chave do LLM; 3 falta confirmar
@@ -52,7 +60,6 @@ from app.domain.perfil_atendimento import (  # noqa: E402
     SituacaoPerfil,
     TransicaoPerfilInvalida,
     VersaoPerfil,
-    VozExtraida,
 )
 from app.domain.precos import PRECOS  # noqa: E402
 from app.infra.relogio import RelogioParedeSistema  # noqa: E402
@@ -88,11 +95,19 @@ def criar_parser() -> argparse.ArgumentParser:
         description="Lista, vê, testa, aprova e recusa os perfis de atendimento das lojas."
     )
     acao = parser.add_mutually_exclusive_group(required=True)
-    acao.add_argument("--listar", action="store_true", help="versões em revisão, de todas as lojas")
-    acao.add_argument("--ver", action="store_true", help="respostas, voz, prompt e último teste")
+    acao.add_argument(
+        "--listar", action="store_true", help="versões em análise pela equipe, de todas as lojas"
+    )
+    acao.add_argument(
+        "--ver", action="store_true", help="respostas, situação, prompt e último teste"
+    )
     acao.add_argument("--testar", action="store_true", help="roda os casos com o perfil (pago)")
     acao.add_argument("--aprovar", action="store_true", help="o perfil passa a valer na loja")
-    acao.add_argument("--recusar", action="store_true", help="recusa a versão (exige --motivo)")
+    acao.add_argument(
+        "--recusar",
+        action="store_true",
+        help="recusa a versão em análise ou a aprovada (exige --motivo)",
+    )
     parser.add_argument("--email", default=None, help="e-mail do dono da loja")
     parser.add_argument("--motivo", default=None, help="com --recusar: o que está errado")
     parser.add_argument(
@@ -162,11 +177,25 @@ def _situacao_do_teste(teste: Mapping[str, Any] | None) -> str:
     return "testada, sem caso quebrado"
 
 
+def _motivo_da_falha(versao: VersaoPerfil) -> str:
+    """Por que a versao foi parar na equipe: o que o teste gravou, ou nada (o testador falhou)."""
+    teste = versao.teste
+    if teste is None:
+        return "sem resultado (erro do testador)"
+    if teste.get("interrompido"):
+        return str(teste["interrompido"])
+    if teste.get("controle_ok") is False:
+        return "controle do juiz falhou"
+    if teste.get("completo") is False:
+        return "teste incompleto"
+    return _situacao_do_teste(teste)
+
+
 def _imprimir_lista(
     achadas: Sequence[tuple[UUID, VersaoPerfil]], lojas: Mapping[UUID, ResumoLoja]
 ) -> None:
     if not achadas:
-        print("Nenhuma versão em revisão.")
+        print("Nenhuma versão em análise pela equipe.")
         return
     linhas = []
     for loja_id, versao in achadas:
@@ -177,39 +206,34 @@ def _imprimir_lista(
                 (loja.email_dono if loja else None) or SEM_VALOR,
                 f"v{versao.numero}",
                 formatar_data(versao.criado_em),
-                _situacao_do_teste(versao.teste),
+                str(versao.tentativas_teste),
+                _motivo_da_falha(versao),
             ]
         )
-    print(_tabela(["Loja", "E-mail do dono", "Versão", "Enviada em", "Teste"], linhas))
+    print(
+        _tabela(["Loja", "E-mail do dono", "Versão", "Enviada em", "Tentativas", "Falha"], linhas)
+    )
 
 
 def _lista(itens: Sequence[str]) -> str:
     return ", ".join(itens) if itens else SEM_VALOR
 
 
-def _imprimir_respostas_e_voz(versao: VersaoPerfil) -> None:
+def _imprimir_respostas(versao: VersaoPerfil) -> None:
     r = versao.respostas
     print("Respostas do questionário:")
     print(f"  Tom de partida: {r.tom.value}")
     print(f"  Emojis: {r.emoji.value}")
     print(f"  Ritmo: {r.ritmo.value}")
+    print(f"  Rapport: {'sim' if r.rapport else 'não'}")
     print(f"  Diferenciais: {_lista([d.value for d in sorted(r.diferenciais)])}")
     print(f"  Diferenciais extras: {_lista(r.diferenciais_extras)}")
     print(f"  Expressões: {_lista(r.expressoes)}")
-    print()
-    print("Voz lida das conversas:")
-    voz = versao.voz
-    if voz is None:
-        print("  (a leitura ainda não terminou)")
-        return
-    print(f"  Cumprimento: {voz.cumprimento or SEM_VALOR}")
-    print(f"  Despedida: {voz.despedida or SEM_VALOR}")
-    print(f"  Expressões: {_lista(voz.expressoes)}")
+    print(f"  Cumprimentos: {_lista(r.cumprimentos)}")
+    print(f"  Despedidas: {_lista(r.despedidas)}")
     print("  Frases de exemplo:")
-    for frase in voz.frases_exemplo or ("",):
+    for frase in r.frases or ("",):
         print(f"    - {frase or SEM_VALOR}")
-    print(f"  Tom observado: {voz.tom_observado.value if voz.tom_observado else SEM_VALOR}")
-    print(f"  Emoji observado: {voz.emoji_observado.value if voz.emoji_observado else SEM_VALOR}")
 
 
 def _imprimir_teste(teste: Mapping[str, Any] | None) -> None:
@@ -258,17 +282,15 @@ def _imprimir_ver(
     print(f"Versão: v{versao.numero}")
     print(f"Situação: {versao.situacao.value}")
     print(f"Enviada em: {formatar_data(versao.criado_em)}")
+    print(f"Tentativas do teste automático: {versao.tentativas_teste}")
+    print(f"Conta no limite diário: {'sim' if versao.conta_no_limite else 'não'}")
     if versao.motivo_recusa:
         print(f"Motivo da recusa: {versao.motivo_recusa}")
     print()
-    _imprimir_respostas_e_voz(versao)
-    print()
-    print("Divergências entre o questionário e as conversas:")
-    for achado in versao.divergencias or (SEM_VALOR,):
-        print(f"  - {achado}")
+    _imprimir_respostas(versao)
     print()
     print("Texto que entra no prompt do agente:")
-    perfil = PerfilAtendimento(respostas=versao.respostas, voz=versao.voz or VozExtraida())
+    perfil = PerfilAtendimento(respostas=versao.respostas)
     for linha in bloco_voz(perfil).splitlines():
         print(f"  | {linha}" if linha else "  |")
     print()
@@ -354,7 +376,7 @@ async def _testar(
     if not args.confirmo_custo:
         print("\nNada foi executado. Para rodar de verdade (pago), repita com --confirmo-custo.")
         return 3
-    perfil = PerfilAtendimento(respostas=versao.respostas, voz=versao.voz or VozExtraida())
+    perfil = PerfilAtendimento(respostas=versao.respostas)
     try:
         resultado = await rodar_teste_do_perfil(
             perfil,

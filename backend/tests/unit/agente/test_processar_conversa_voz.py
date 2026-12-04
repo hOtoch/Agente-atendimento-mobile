@@ -15,7 +15,6 @@ from app.domain.perfil_atendimento import (
     Ritmo,
     TomPartida,
     UsoEmoji,
-    VozExtraida,
 )
 from tests.unit.application.agente.apoio_processar import Cenario, criar_cenario, texto
 
@@ -46,8 +45,7 @@ def _perfil(
             expressoes=("bora",),
             cumprimentos=("Fala, tudo bem?",),
             rapport=rapport,
-        ),
-        voz=VozExtraida(cumprimento="so da extracao"),
+        )
     )
 
 
@@ -139,7 +137,6 @@ async def test_bloco_novo_cita_os_textos_do_formulario_e_manda_seguir_a_linha_de
     await c.turno("oi")
     loja = _sistema(c.llm)[1]
     assert '"Fala, tudo bem?"' in loja
-    assert "so da extracao" not in loja  # `perfil.voz` nao entra mais
     assert "siga a linha 'Estilo desta resposta'" in loja
     assert "não espelha o jeito do cliente" not in loja
 

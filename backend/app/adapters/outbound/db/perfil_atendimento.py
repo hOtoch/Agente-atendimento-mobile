@@ -2,8 +2,7 @@
 
 So `flush`/`execute`: quem comita e o chamador. JSONB com conversao explicita dos dataclasses
 (enums como texto, conjuntos como lista ordenada), sem pickle. O banco nao guarda mais a leitura
-de conversas: `VersaoPerfil.voz`, `divergencias` e `conversas` voltam vazios (o dominio os perde
-na limpeza do M19).
+de conversas (colunas `voz`, `conversas` e `divergencias` removidas na migration 0013).
 """
 
 from __future__ import annotations
@@ -67,9 +66,6 @@ def _versao(row: PerfilAtendimentoRow) -> VersaoPerfil:
         numero=row.numero,
         situacao=SituacaoPerfil(row.situacao),
         respostas=respostas_de_json(row.respostas),
-        voz=None,
-        divergencias=(),
-        conversas=None,
         motivo_recusa=row.motivo_recusa,
         teste=row.teste,
         criado_em=row.criado_em,

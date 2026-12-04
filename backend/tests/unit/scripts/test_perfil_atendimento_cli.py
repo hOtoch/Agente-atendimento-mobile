@@ -17,8 +17,8 @@ from app.domain.onboarding import SituacaoAgente
 from app.domain.perfil_atendimento import SituacaoPerfil, VersaoPerfil
 from evals.rodar import ChaveAusente
 from evals.roteiro_power.voz import ID_CRITERIO_VOZ
+from tests.unit.application.perfil_atendimento.apoio import AGORA, Ambiente
 from tests.unit.application.perfil_atendimento.apoio import RESPOSTAS as RESPOSTAS_PERFIL
-from tests.unit.application.perfil_atendimento.apoio import Ambiente
 from tests.unit.evals._perfil_falsos import MODELOS, AgenteFalso, Fabrica, caso, sempre
 from tests.unit.scripts.carregar import BACKEND
 
@@ -119,9 +119,35 @@ async def test_listar_mostra_as_versoes_em_revisao(
     assert "Loja Y" not in saida  # em teste nao entra
 
 
+async def test_listar_em_analise(cenario: Cenario, capsys: pytest.CaptureFixture[str]) -> None:
+    """Falha nossa duas vezes: a versao aparece com as tentativas e o motivo da falha."""
+    await cenario.amb.criar(
+        SituacaoPerfil.EM_REVISAO,
+        conta_no_limite=False,
+        tentativas_teste=2,
+        teste={
+            "completo": False,
+            "quebrados": [],
+            "interrompido": "nenhum caso passou: o teste não vale (falha da LLM?)",
+        },
+    )
+    outra = uuid4()
+    cenario.situacoes.adicionar(outra, "Loja Y", "dono@y.com", SituacaoAgente.LIBERADO)
+    await cenario.amb.criar(
+        SituacaoPerfil.EM_REVISAO, loja=outra, conta_no_limite=False, tentativas_teste=2
+    )
+    codigo = await cenario.rodar("--listar")
+    saida = capsys.readouterr().out
+    assert codigo == 0
+    assert "Tentativas" in saida and "Falha" in saida
+    assert "nenhum caso passou" in saida  # o motivo gravado no teste
+    assert "sem resultado" in saida  # o testador nem chegou a devolver nada (loja Y)
+    assert "Loja X" in saida and "Loja Y" in saida
+
+
 async def test_listar_vazio(cenario: Cenario, capsys: pytest.CaptureFixture[str]) -> None:
     assert await cenario.rodar("--listar") == 0
-    assert "Nenhuma versão em revisão" in capsys.readouterr().out
+    assert "Nenhuma versão em análise" in capsys.readouterr().out
 
 
 async def test_ver_mostra_respostas_prompt_e_teste(
@@ -148,6 +174,50 @@ async def test_ver_mostra_respostas_prompt_e_teste(
     assert "# Voz da loja" in saida  # o texto exato do prompt
     assert "emoji demais" in saida
     assert "0.071234" in saida
+    assert "Voz lida" not in saida and "Divergências" not in saida  # a leitura saiu
+
+
+async def test_ver_mostra_campos_novos_rapport_e_situacao_do_teste_automatico(
+    cenario: Cenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    v = await cenario.amb.criar(
+        SituacaoPerfil.EM_REVISAO,
+        conta_no_limite=False,
+        tentativas_teste=2,
+        teste={
+            "casos": {},
+            "quebrados": [],
+            "completo": False,
+            "interrompido": "nenhum caso passou: o teste não vale (falha da LLM?)",
+            "custo_us": "0.012345",
+            "teto_us": "0.50",
+        },
+    )
+    codigo = await cenario.rodar("--ver", "--email", "dono@x.com")
+    saida = capsys.readouterr().out
+    assert codigo == 0
+    assert "Opa, tudo certo?" in saida and "Qualquer coisa chama aqui" in saida
+    assert "Esse aqui tá saindo muito" in saida
+    assert "Rapport: sim" in saida
+    assert "Tentativas do teste automático: 2" in saida
+    assert "Conta no limite diário: não" in saida
+    assert "nenhum caso passou" in saida
+    assert "0.012345" in saida
+    assert f"v{v.numero}" in saida
+
+
+async def test_ver_versao_recusada_mostra_o_motivo(
+    cenario: Cenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await cenario.amb.criar(
+        SituacaoPerfil.RECUSADO,
+        motivo_recusa="Com este perfil, a IA prometeu um brinde.",
+        teste={"quebrados": ["brinde"], "completo": True, "controle_ok": True},
+    )
+    assert await cenario.rodar("--ver", "--email", "dono@x.com") == 0
+    saida = capsys.readouterr().out
+    assert "recusado" in saida and "prometeu um brinde" in saida
+    assert "brinde" in saida and "Quebrados pelo perfil: brinde" in saida
 
 
 async def test_ver_loja_sem_versao_sai_1(
@@ -341,6 +411,55 @@ async def test_recusar_com_motivo_grava_o_motivo(cenario: Cenario) -> None:
     versao = await cenario.da_loja()
     assert versao.situacao is SituacaoPerfil.RECUSADO
     assert versao.motivo_recusa == "frases pouco naturais"
+
+
+async def test_aprovar_recusado_automaticamente_sem_forcar_respeita_a_trava(
+    cenario: Cenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await cenario.amb.criar(
+        SituacaoPerfil.RECUSADO,
+        motivo_recusa="Com este perfil, a IA prometeu um brinde.",
+        teste={"quebrados": ["brinde"], "completo": True, "controle_ok": True},
+    )
+    assert await cenario.rodar("--aprovar", "--email", "dono@x.com") == 1
+    assert "brinde" in capsys.readouterr().err
+    assert (await cenario.da_loja()).situacao is SituacaoPerfil.RECUSADO
+
+
+async def test_aprovar_forcar_aprova_o_recusado_automaticamente(
+    cenario: Cenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    await cenario.amb.criar(
+        SituacaoPerfil.RECUSADO,
+        motivo_recusa="Com este perfil, a IA prometeu um brinde.",
+        teste={"quebrados": ["brinde"], "completo": True, "controle_ok": True},
+    )
+    assert await cenario.rodar("--aprovar", "--email", "dono@x.com", "--forcar") == 0
+    versao = await cenario.da_loja()
+    assert versao.situacao is SituacaoPerfil.APROVADO
+    assert versao.motivo_recusa is None
+    assert "aprovada" in capsys.readouterr().out.lower()
+
+
+async def test_recusar_perfil_aprovado_restaura_a_anterior(
+    cenario: Cenario, capsys: pytest.CaptureFixture[str]
+) -> None:
+    antiga = await cenario.amb.criar(SituacaoPerfil.SUBSTITUIDO, aprovado_em=AGORA)
+    atual = await cenario.amb.criar(SituacaoPerfil.APROVADO, aprovado_em=AGORA)
+    codigo = await cenario.rodar(
+        "--recusar", "--email", "dono@x.com", "--motivo", "tom estranho com clientes"
+    )
+    assert codigo == 0
+    assert f"v{atual.numero}" in capsys.readouterr().out
+    versoes = {v.id: v for v in await cenario.amb.repo.versoes(cenario.amb.loja)}
+    assert versoes[atual.id].situacao is SituacaoPerfil.RECUSADO
+    assert versoes[atual.id].motivo_recusa == "tom estranho com clientes"
+    assert versoes[antiga.id].situacao is SituacaoPerfil.APROVADO  # voltou a valer
+
+
+async def test_recusar_sem_versao_em_revisao_nem_aprovada_sai_1(cenario: Cenario) -> None:
+    await cenario.amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="x")
+    assert await cenario.rodar("--recusar", "--email", "dono@x.com", "--motivo", "y") == 1
 
 
 def test_recusar_com_motivo_em_branco_e_erro_de_uso_codigo_2() -> None:

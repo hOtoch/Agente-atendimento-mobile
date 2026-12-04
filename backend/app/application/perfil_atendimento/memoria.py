@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -17,11 +17,6 @@ from app.domain.perfil_atendimento import (
     VersaoPerfil,
     perfil_vigente,
 )
-
-
-def _sem_leitura(v: VersaoPerfil) -> VersaoPerfil:
-    """O banco nao guarda mais voz, divergencias nem conversas (so o formulario)."""
-    return replace(v, voz=None, divergencias=(), conversas=None)
 
 
 class RepositorioPerfisEmMemoria:
@@ -42,9 +37,6 @@ class RepositorioPerfisEmMemoria:
             numero=numero,
             situacao=nova.situacao,
             respostas=nova.respostas,
-            voz=None,
-            divergencias=(),
-            conversas=None,
             motivo_recusa=None,
             teste=None,
             criado_em=self._relogio(),
@@ -61,13 +53,13 @@ class RepositorioPerfisEmMemoria:
         return sorted(da_loja, key=lambda v: v.numero, reverse=True)
 
     async def salvar(self, versao: VersaoPerfil) -> None:
-        self._versoes[versao.id] = _sem_leitura(versao)
+        self._versoes[versao.id] = versao
 
     async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
         atual = self._versoes.get(versao.id)
         if atual is None or atual.situacao is not esperada:
             return False
-        self._versoes[versao.id] = _sem_leitura(versao)
+        self._versoes[versao.id] = versao
         return True
 
     async def travar_loja(self, loja_id: UUID) -> None:

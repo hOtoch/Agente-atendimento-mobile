@@ -1,10 +1,10 @@
 """Perfil de atendimento da loja: a voz da loja por cima do metodo da Power.
 
 O perfil so ajusta o estilo (tom de partida, emojis, ritmo, diferenciais, expressoes,
-cumprimento e despedida); nunca mexe em regra de negocio. Regras deste modulo:
+cumprimentos, despedidas, frases e rapport); nunca mexe em regra de negocio. Regras deste modulo:
 
-- as respostas do questionario vencem o que foi observado nas conversas;
-- frase ou expressao com valor, numero, promocao ou nome de cliente nunca entra;
+- a voz vem so do formulario preenchido pelo dono (nada e lido de conversas);
+- frase ou expressao com valor, numero, promocao ou palavrao nunca entra;
 - vale sempre a ultima versao APROVADA, e so se o perfil da loja estiver ativo.
 
 Dominio puro: sem IO e sem imports do projeto fora de `domain`.
@@ -32,7 +32,6 @@ EXPRESSOES_MAX = 5
 EXPRESSAO_TAMANHO_MAX = 30
 CUMPRIMENTO_TAMANHO_MAX = 80
 DESPEDIDA_TAMANHO_MAX = 80
-FRASES_EXEMPLO_MAX = 8
 FRASE_TAMANHO_MAX = 140
 CUMPRIMENTOS_MAX = 3
 DESPEDIDAS_MAX = 3
@@ -69,17 +68,10 @@ class Diferencial(StrEnum):
 
 class SituacaoPerfil(StrEnum):
     EM_TESTE = "em_teste"
-    EM_LEITURA = "em_leitura"
-    FALHA_LEITURA = "falha_leitura"
     EM_REVISAO = "em_revisao"
     APROVADO = "aprovado"
     RECUSADO = "recusado"
     SUBSTITUIDO = "substituido"
-
-
-# Conversas anonimizadas guardadas na versao ate a leitura terminar: cada conversa e uma
-# sequencia de mensagens (autor, texto), com autor "loja" ou "cliente".
-ConversasAnonimizadas = tuple[tuple[tuple[str, str], ...], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,20 +89,8 @@ class RespostasAtendimento:
 
 
 @dataclass(frozen=True, slots=True)
-class VozExtraida:
-    cumprimento: str | None = None  # ate 80
-    despedida: str | None = None  # ate 80
-    expressoes: tuple[str, ...] = ()
-    frases_exemplo: tuple[str, ...] = ()  # 0 a 8, ate 140, ja filtradas
-    tom_observado: TomPartida | None = None  # so para divergencias
-    emoji_observado: UsoEmoji | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class PerfilAtendimento:
     respostas: RespostasAtendimento
-    voz: VozExtraida = VozExtraida()
-    # expressoes efetivas = respostas.expressoes + voz.expressoes, sem repetir, ate 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,9 +100,6 @@ class VersaoPerfil:
     numero: int
     situacao: SituacaoPerfil
     respostas: RespostasAtendimento
-    voz: VozExtraida | None  # None ate a leitura terminar
-    divergencias: tuple[str, ...]
-    conversas: ConversasAnonimizadas | None  # None depois da leitura (ou sem conversas)
     motivo_recusa: str | None
     teste: dict[str, Any] | None  # resultado do `--testar` da equipe
     criado_em: datetime
@@ -138,9 +115,6 @@ class NovaVersao:
 
     situacao: SituacaoPerfil
     respostas: RespostasAtendimento
-    voz: VozExtraida | None = None
-    divergencias: tuple[str, ...] = ()
-    conversas: ConversasAnonimizadas | None = None
 
 
 class TransicaoPerfilInvalida(Exception):
@@ -280,99 +254,7 @@ def validar_respostas(r: RespostasAtendimento) -> list[ErroCampo]:
     return erros
 
 
-# --- combinacao --------------------------------------------------------------------------------
-
-_ROTULO_TOM = {
-    TomPartida.FORMAL: "formal",
-    TomPartida.NEUTRO: "neutro",
-    TomPartida.DESCONTRAIDO: "descontraído",
-}
-
-
-def _sem_repetir(itens: Iterable[str], inicial: Iterable[str] = ()) -> list[str]:
-    vistos = {_normalizar(i).strip() for i in inicial}
-    saida: list[str] = []
-    for item in itens:
-        limpo = item.strip()
-        chave = _normalizar(limpo)
-        if chave not in vistos:
-            vistos.add(chave)
-            saida.append(limpo)
-    return saida
-
-
-def _curto_aceitavel(texto: str | None, limite: int, nomes: Sequence[str]) -> str | None:
-    if texto is None:
-        return None
-    limpo = texto.strip()
-    return limpo if _aceitavel(limpo, limite, nomes) else None
-
-
-def combinar(
-    r: RespostasAtendimento, extraida: VozExtraida, nomes: Iterable[str]
-) -> PerfilAtendimento:
-    """As respostas vencem; frases e expressoes passam pelos filtros; expressoes ate 5."""
-    proibidos = tuple(nomes)
-    expressoes = _sem_repetir(e for e in extraida.expressoes if expressao_aceitavel(e, proibidos))[
-        :EXPRESSOES_MAX
-    ]
-    frases = _sem_repetir(f for f in extraida.frases_exemplo if frase_aceitavel(f, proibidos))
-    voz = VozExtraida(
-        cumprimento=_curto_aceitavel(extraida.cumprimento, CUMPRIMENTO_TAMANHO_MAX, proibidos),
-        despedida=_curto_aceitavel(extraida.despedida, DESPEDIDA_TAMANHO_MAX, proibidos),
-        expressoes=tuple(expressoes),
-        frases_exemplo=tuple(frases[:FRASES_EXEMPLO_MAX]),
-        tom_observado=extraida.tom_observado,
-        emoji_observado=extraida.emoji_observado,
-    )
-    return PerfilAtendimento(respostas=r, voz=voz)
-
-
-def expressoes_efetivas(perfil: PerfilAtendimento) -> tuple[str, ...]:
-    """As do questionario primeiro, depois as da extracao; sem repetir, ate 5."""
-    todas = _sem_repetir((*perfil.respostas.expressoes, *perfil.voz.expressoes))
-    return tuple(todas[:EXPRESSOES_MAX])
-
-
-def divergencias(r: RespostasAtendimento, extraida: VozExtraida) -> tuple[str, ...]:
-    """Onde as conversas contradizem o questionario (a equipe ve; o questionario vale)."""
-    achados: list[str] = []
-    if extraida.tom_observado is not None and extraida.tom_observado is not r.tom:
-        achados.append(
-            f"Tom: o questionário diz {_ROTULO_TOM[r.tom]}, "
-            f"mas as conversas parecem {_ROTULO_TOM[extraida.tom_observado]}"
-        )
-    if extraida.emoji_observado is not None and extraida.emoji_observado is not r.emoji:
-        achados.append(
-            f"Emojis: o questionário diz {r.emoji.value}, "
-            f"mas as conversas usam {extraida.emoji_observado.value}"
-        )
-    return tuple(achados)
-
-
 # --- transicoes --------------------------------------------------------------------------------
-
-
-def concluir_leitura(
-    v: VersaoPerfil, voz: VozExtraida, divergencias_: tuple[str, ...]
-) -> VersaoPerfil:
-    """Fim da leitura: vai para revisao e as conversas anonimizadas sao apagadas."""
-    if v.situacao is not SituacaoPerfil.EM_LEITURA:
-        raise TransicaoPerfilInvalida(v.situacao, "concluir a leitura de")
-    return replace(
-        v,
-        situacao=SituacaoPerfil.EM_REVISAO,
-        voz=voz,
-        divergencias=divergencias_,
-        conversas=None,
-    )
-
-
-def falhar_leitura(v: VersaoPerfil) -> VersaoPerfil:
-    """A leitura falhou: as conversas anonimizadas tambem sao apagadas."""
-    if v.situacao is not SituacaoPerfil.EM_LEITURA:
-        raise TransicaoPerfilInvalida(v.situacao, "falhar a leitura de")
-    return replace(v, situacao=SituacaoPerfil.FALHA_LEITURA, conversas=None)
 
 
 def aprovar(v: VersaoPerfil, agora: datetime) -> VersaoPerfil:
@@ -404,7 +286,7 @@ def substituir(v: VersaoPerfil) -> VersaoPerfil:
     """Uma versao mais nova toma o lugar desta. Recusada e substituida ficam como estao."""
     if v.situacao in (SituacaoPerfil.RECUSADO, SituacaoPerfil.SUBSTITUIDO):
         raise TransicaoPerfilInvalida(v.situacao, "substituir")
-    return replace(v, situacao=SituacaoPerfil.SUBSTITUIDO, conversas=None)
+    return replace(v, situacao=SituacaoPerfil.SUBSTITUIDO)
 
 
 def perfil_vigente(versoes: Sequence[VersaoPerfil], ativo: bool) -> PerfilAtendimento | None:
@@ -415,9 +297,7 @@ def perfil_vigente(versoes: Sequence[VersaoPerfil], ativo: bool) -> PerfilAtendi
     if not aprovadas:
         return None
     mais_recente = max(aprovadas, key=lambda v: v.numero)
-    return PerfilAtendimento(
-        respostas=mais_recente.respostas, voz=mais_recente.voz or VozExtraida()
-    )
+    return PerfilAtendimento(respostas=mais_recente.respostas)
 
 
 def anterior_a_restaurar(versoes: Sequence[VersaoPerfil]) -> VersaoPerfil | None:

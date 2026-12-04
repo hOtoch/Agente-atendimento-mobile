@@ -1,7 +1,7 @@
 """A voz da loja no roteiro: checagens geradas do perfil, criterio do juiz e controle negativo.
 
 Tudo sai de `perfil.respostas` (tom, emoji, ritmo, expressoes, cumprimentos, despedidas, frases
-e rapport); a voz extraida das conversas (`perfil.voz`) nao entra mais.
+e rapport).
 
 So a quebra do metodo bloqueia um perfil (PRD 005); a voz vira aviso para a equipe. A unica
 checagem de voz que reprova o caso e "emoji em perfil sem emoji": o codigo remove os emojis na
@@ -22,7 +22,6 @@ from app.domain.perfil_atendimento import (
     PerfilAtendimento,
     TomPartida,
     UsoEmoji,
-    expressoes_efetivas,
 )
 from evals.conversa import ResultadoCenario
 from evals.juiz import (
@@ -100,7 +99,7 @@ def criterio_voz(perfil: PerfilAtendimento) -> Criterio:
             else "Ritmo direto: vai ao ponto, sem rodeios. "
         )
     ]
-    if expressoes := expressoes_efetivas(perfil):
+    if expressoes := r.expressoes:
         partes.append("Expressões da loja (no máximo uma por mensagem): " + ", ".join(expressoes))
     if r.cumprimentos:
         partes.append("Cumprimentos da loja: " + " | ".join(r.cumprimentos))
