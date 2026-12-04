@@ -1,13 +1,14 @@
 /**
  * Participantes de uma conversa exportada do WhatsApp (.txt), só para o dono marcar qual é a loja.
- * O backend é a autoridade: ele lê o arquivo de novo e valida o nome escolhido.
+ * O backend é a autoridade: ele lê o arquivo de novo e valida o nome escolhido. Aqui vale o mesmo
+ * formato dele (`exportacao_whatsapp.py`: data com `/` ou `.`, nome de até 80 caracteres).
  */
 
 const INVISIVEIS = /[‎‏‪-‮﻿]/g
 const ESPACOS_ESTREITOS = /[  ]/g
-const DATA_HORA = String.raw`\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d{2}(?::\d{2})?(?: ?[AaPp]\.?[Mm]\.?)?`
-const ANDROID = new RegExp(String.raw`^${DATA_HORA} - ([^:]{1,100}): `)
-const IOS = new RegExp(String.raw`^\[${DATA_HORA}\] ([^:]{1,100}): `)
+const DATA_HORA = String.raw`\d{1,2}[/.]\d{1,2}[/.]\d{2,4},? \d{1,2}:\d{2}(?::\d{2})?(?: ?[AaPp]\.?[Mm]\.?)?`
+const ANDROID = new RegExp(String.raw`^${DATA_HORA} - ([^:]{1,80}): `)
+const IOS = new RegExp(String.raw`^\[${DATA_HORA}\] ([^:]{1,80}): `)
 
 function limparNome(nome: string): string {
   return nome.trim().replace(/^~/, "").trim()

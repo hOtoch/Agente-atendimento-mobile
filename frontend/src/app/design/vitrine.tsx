@@ -27,7 +27,9 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { GraficoBarras, GraficoSerie } from "@/components/ui/graficos"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
+import { BlocoLeitura } from "@/components/ui/bloco-leitura"
 import { Input } from "@/components/ui/input"
+import { ListaTextos } from "@/components/ui/lista-textos"
 import { Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
 import { Medidor } from "@/components/ui/medidor"
@@ -267,6 +269,45 @@ function FormularioGuiadoDemo() {
           opcoes={OPCOES_PAGAMENTO.slice(0, 3)}
           valor={["pix"]}
           onChange={() => {}}
+          desabilitado
+        />
+      </Subsecao>
+    </div>
+  )
+}
+
+function ListaTextosDemo() {
+  const [expressoes, setExpressoes] = useState<string[]>(["bora fechar", "fechou, mano"])
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="Editável (até 5 itens)">
+        <ListaTextos
+          rotulo="Expressão"
+          rotuloAdicionar="Adicionar expressão"
+          valor={expressoes}
+          onChange={setExpressoes}
+          max={5}
+          tamanhoMax={60}
+          placeholder="Ex.: pode deixar"
+        />
+      </Subsecao>
+      <Subsecao titulo="Somente leitura e desabilitado">
+        <ListaTextos
+          rotulo="Frase fixa"
+          rotuloAdicionar="Adicionar frase"
+          valor={["Oi, tudo bem?"]}
+          onChange={() => {}}
+          max={3}
+          tamanhoMax={60}
+          somenteLeitura
+        />
+        <ListaTextos
+          rotulo="Frase bloqueada"
+          rotuloAdicionar="Adicionar frase"
+          valor={["Aguardando"]}
+          onChange={() => {}}
+          max={3}
+          tamanhoMax={60}
           desabilitado
         />
       </Subsecao>
@@ -642,6 +683,22 @@ export function Vitrine() {
           Progresso, CartaoPergunta e GrupoOpcoes (setas movem o foco; espaço marca).
         </p>
         <FormularioGuiadoDemo />
+      </Secao>
+
+      <Secao titulo="ListaTextos">
+        <p className="text-sm text-muted-foreground">
+          Um campo por item, com remover e adicionar; o foco vai para o item novo.
+        </p>
+        <ListaTextosDemo />
+      </Secao>
+
+      <Secao titulo="BlocoLeitura">
+        <p className="text-sm text-muted-foreground">
+          Texto longo só para conferir: quebras preservadas, fonte mono e rolagem por teclado.
+        </p>
+        <BlocoLeitura titulo="Prompt do atendimento">
+          {"Você é o atendente da loja.\nFale de forma curta e simpática.\n\nNunca invente preço."}
+        </BlocoLeitura>
       </Secao>
 
       <Secao titulo="Toast">
