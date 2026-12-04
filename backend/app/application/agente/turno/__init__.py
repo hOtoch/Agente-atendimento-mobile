@@ -12,7 +12,8 @@
 | | 3 | `aprovacao` (#111) |
 | | 4 | `troca_presumida` (caso real 2026-12-02) |
 | | 5 | `apresentacao` (#111) |
-| | 6 | `validacao_saida` (#102) |
+| | 6 | `retorno` (#222) |
+| | 7 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
@@ -59,6 +60,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         preco_pedido,
         rastro,
         registro,
+        retorno,
         troca_presumida,
         validacao_saida,
     )
@@ -77,6 +79,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             aprovacao.processar,
             troca_presumida.processar,
             apresentacao.processar,
+            retorno.processar,
             validacao_saida.processar,
         ),
         garantia=invariante.garantir,

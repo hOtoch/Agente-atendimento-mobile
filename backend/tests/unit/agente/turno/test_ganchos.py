@@ -82,6 +82,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "aprovacao",
         "troca_presumida",
         "apresentacao",
+        "retorno",
         "validacao_saida",
     ]
     assert g.garantia is not None and _nome(g.garantia) == "invariante"

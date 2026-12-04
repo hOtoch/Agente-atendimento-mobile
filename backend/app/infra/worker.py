@@ -15,6 +15,9 @@ via `ctx["vigia"]` (por padrao `ganchos.vigia.criar_job`); `limpar_rastros_cron`
 apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
 `ganchos.rastro.criar_limpeza`). Ambos comecam no-op.
 
+`retorno_ia_cron` (M21, #222, a cada minuto) devolve a conversa a IA quando o vendedor nao
+respondeu no prazo da loja, via `ctx["retorno_ia"]` (por padrao `ganchos.retorno_ia.criar_cron`).
+
 `testar_perfil_atendimento(versao_id)` (M19, #197) roda o roteiro da Power com o perfil de uma
 versao `em_teste` e aplica a decisao (aprova, recusa, repete ou manda para a equipe), via
 `ctx["testar_perfil"]` (por padrao `composicao.criar_teste_de_perfil`, LLM real). Um teste por
@@ -52,6 +55,7 @@ from app.infra.composicao import (
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
 from app.infra.ganchos import rastro as ganchos_rastro
+from app.infra.ganchos import retorno_ia as ganchos_retorno_ia
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.perfil_atendimento import FUNCAO_TESTAR_PERFIL, TIMEOUT_TESTAR_PERFIL_S
 from app.infra.settings import get_settings
@@ -144,6 +148,19 @@ async def limpar_rastros_cron(ctx: dict[str, Any]) -> int:
     return apagados
 
 
+async def retorno_ia_cron(ctx: dict[str, Any]) -> int:
+    """Rodada do retorno da IA (a cada minuto). Devolve quantas conversas tratou."""
+    if "retorno_ia" not in ctx:
+        _garantir_factory(ctx)
+        ctx["retorno_ia"] = ganchos_retorno_ia.criar_cron(
+            ctx["factory"], get_settings(), redis=ctx["redis"]
+        )
+    tratadas: int = await ctx["retorno_ia"]()
+    if tratadas:
+        log.info("retorno da IA: %s conversa(s) tratada(s)", tratadas)
+    return tratadas
+
+
 ESPERA_TESTE_OCUPADO_S = 60  # com outro teste rodando, o job volta para a fila depois disso
 
 
@@ -231,6 +248,14 @@ class WorkerSettings:
             unique=True,
             keep_result=0,
             timeout=300,
+        ),
+        cron(
+            retorno_ia_cron,
+            name="retorno_ia",
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=120,
         ),
         cron(
             limpar_rastros_cron,
