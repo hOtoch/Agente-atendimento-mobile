@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
 from uuid import uuid4
 
 import pytest
 
-from app.application.llm import ErroLLM
+from app.application.llm import ErroLLM, UsoTokens
 from app.application.perfil_atendimento.memoria import ExtratorVozFalso
-from app.application.perfil_atendimento.portas import ErroExtracao
+from app.application.perfil_atendimento.portas import (
+    ConversaExtracao,
+    ErroExtracao,
+    ResultadoExtracao,
+)
 from app.domain.perfil_atendimento import (
     SituacaoPerfil,
     TomPartida,
@@ -147,3 +153,54 @@ async def test_ler_versao_inexistente_nao_levanta() -> None:
     amb = Ambiente()
     await amb.leitura.ler(uuid4())
     assert amb.extrator.recebidas == []
+
+
+class _ExtratorQueEspera:
+    """Segura a extracao ate o teste liberar (simula os 10 a 30 s da chamada ao LLM)."""
+
+    def __init__(self, voz: VozExtraida, erro: Exception | None = None) -> None:
+        self.voz = voz
+        self.erro = erro
+        self.iniciou = asyncio.Event()
+        self.liberar = asyncio.Event()
+
+    async def extrair(self, conversas: Sequence[ConversaExtracao]) -> ResultadoExtracao:
+        self.iniciou.set()
+        await self.liberar.wait()
+        if self.erro is not None:
+            raise self.erro
+        return ResultadoExtracao(voz=self.voz, uso=UsoTokens.vazio("fake"))
+
+
+async def _situacoes(amb: Ambiente) -> list[tuple[int, SituacaoPerfil]]:
+    return [(v.numero, v.situacao) for v in await amb.repo.versoes(amb.loja)]
+
+
+@pytest.mark.parametrize("erro", [None, ErroExtracao("resposta fora do formato")])
+async def test_reenvio_durante_a_leitura_nao_ressuscita_a_versao_substituida(
+    erro: Exception | None,
+) -> None:
+    """Revisao 1 do PR #189: dono reenvia enquanto a leitura da v1 espera o LLM.
+
+    A v1 vira `substituido`; quando o LLM responde (ou falha), a leitura nao pode devolver
+    a v1 para `em_revisao`/`falha_leitura` (o `--aprovar` aprovaria a v1 com a v2 em leitura).
+    """
+    extrator = _ExtratorQueEspera(VozExtraida(cumprimento="Oi!"), erro)
+    amb = Ambiente(extrator=extrator)  # type: ignore[arg-type]
+    v1 = await _em_leitura(amb)
+    leitura = asyncio.create_task(amb.leitura.ler(v1.id))
+    await extrator.iniciou.wait()
+
+    await amb.dono.enviar_versao(amb.loja, RESPOSTAS, [arquivo()], consentimento=True)
+    extrator.liberar.set()
+    descartado = await leitura
+
+    assert descartado is None
+    assert await _situacoes(amb) == [
+        (2, SituacaoPerfil.EM_LEITURA),
+        (1, SituacaoPerfil.SUBSTITUIDO),
+    ]
+    antiga = await amb.repo.obter(v1.id)
+    assert antiga is not None
+    assert antiga.conversas is None
+    assert antiga.voz is None

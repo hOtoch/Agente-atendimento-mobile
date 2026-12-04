@@ -154,6 +154,9 @@ class CasosPerfilDono:
         if erros:
             raise ErrosDeValidacao(erros)
 
+        # Trava a loja antes de ler as versoes anteriores: num duplo clique, o segundo envio
+        # espera o primeiro comitar e o encontra para substituir.
+        await self.repositorio.travar_loja(loja_id)
         aviso = None
         if conversas:
             total = sum(contar_mensagens_loja(c) for c in conversas)
@@ -227,7 +230,9 @@ class CasosLeituraPerfil:
         """Le as conversas da versao e a leva para revisao (ou `falha_leitura`).
 
         As conversas anonimizadas sao apagadas sempre, com sucesso ou erro. Versao que nao
-        esta mais em leitura (substituida enquanto esperava na fila) nao gasta chamada.
+        esta mais em leitura (substituida enquanto esperava na fila) nao gasta chamada. O
+        resultado so e gravado se a versao continuar em leitura; se o dono reenviou enquanto o
+        LLM respondia, o resultado e descartado (devolve None) e a versao segue substituida.
         `ErroExtracao` e `ErroLLM` viram `falha_leitura` e nao sobem (sem reenfileirar um gasto
         pago); erro inesperado sobe, mas as conversas ja foram apagadas.
         """
@@ -245,7 +250,14 @@ class CasosLeituraPerfil:
         except (ErroExtracao, ErroLLM):
             logger.exception("Falha ao ler as conversas da versao %s do perfil", versao_id)
         finally:
-            await self.repositorio.salvar(resultado)
+            gravou = await self.repositorio.salvar_se_situacao(resultado, SituacaoPerfil.EM_LEITURA)
+        if not gravou:
+            logger.warning(
+                "Versao %s do perfil deixou de estar em leitura (substituida enquanto lia): "
+                "resultado descartado",
+                versao_id,
+            )
+            return None
         return resultado
 
 

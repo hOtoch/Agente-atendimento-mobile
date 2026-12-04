@@ -58,6 +58,16 @@ class RepositorioPerfisEmMemoria:
     async def salvar(self, versao: VersaoPerfil) -> None:
         self._versoes[versao.id] = versao
 
+    async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
+        atual = self._versoes.get(versao.id)
+        if atual is None or atual.situacao is not esperada:
+            return False
+        self._versoes[versao.id] = versao
+        return True
+
+    async def travar_loja(self, loja_id: UUID) -> None:
+        """Sem concorrencia real: nenhuma operacao desta classe cede o controle."""
+
     async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:
         return [
             (v.loja_id, v)
