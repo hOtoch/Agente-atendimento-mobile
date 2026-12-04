@@ -81,12 +81,22 @@ class PassarAoVendedor:
     liberado: Dinheiro
 
 
+@dataclass(frozen=True, slots=True)
+class AnotarBrinde:
+    """Brinde ou beneficio: a IA nao promete nem passa ao vendedor; anota o pedido para o resumo."""
+
+    liberado: Dinheiro
+
+
 def decidir_pedido_desconto(
     politica: PoliticaDesconto, estado: EstadoDesconto, pedido: PedidoCliente
-) -> DescontoLiberado | PassarAoVendedor:
-    """Escada de desconto: libera o proximo degrau ate o teto; alem disso (ou brinde), vendedor."""
+) -> DescontoLiberado | PassarAoVendedor | AnotarBrinde:
+    """Escada de desconto: libera o proximo degrau ate o teto; alem disso, vendedor.
+
+    Brinde ou beneficio so e anotado (o vendedor ve na hora de fechar).
+    """
     if pedido is PedidoCliente.BRINDE_OU_BENEFICIO:
-        return PassarAoVendedor(MotivoPassagem.BRINDE_OU_BENEFICIO, estado.liberado)
+        return AnotarBrinde(estado.liberado)
     liberado = liberar_proximo(politica, estado)
     if isinstance(liberado, TetoAtingido):
         return PassarAoVendedor(MotivoPassagem.ACIMA_DO_TETO, liberado.total)

@@ -6,6 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.domain.desconto import (
+    AnotarBrinde,
     DescontoLiberado,
     EstadoDesconto,
     MotivoPassagem,
@@ -213,13 +214,21 @@ def test_escada_50_100_libera_50_depois_100_depois_vendedor() -> None:
     assert terceiro == PassarAoVendedor(MotivoPassagem.ACIMA_DO_TETO, din(100))
 
 
-def test_brinde_passa_ao_vendedor_em_qualquer_momento() -> None:
+def test_brinde_anota() -> None:
     politica = PoliticaDesconto(teto=din(100), degrau=din(50))
     for liberado in (0, 50, 100):
         decisao = decidir_pedido_desconto(
             politica, EstadoDesconto(liberado=din(liberado)), PedidoCliente.BRINDE_OU_BENEFICIO
         )
-        assert decisao == PassarAoVendedor(MotivoPassagem.BRINDE_OU_BENEFICIO, din(liberado))
+        assert decisao == AnotarBrinde(din(liberado))
+
+
+def test_desconto_acima_do_teto_continua_passando() -> None:
+    politica = PoliticaDesconto(teto=din(100), degrau=din(50))
+    decisao = decidir_pedido_desconto(
+        politica, EstadoDesconto(liberado=din(100)), PedidoCliente.MAIS_DESCONTO
+    )
+    assert decisao == PassarAoVendedor(MotivoPassagem.ACIMA_DO_TETO, din(100))
 
 
 def test_teto_zero_passa_ao_vendedor_no_primeiro_pedido() -> None:

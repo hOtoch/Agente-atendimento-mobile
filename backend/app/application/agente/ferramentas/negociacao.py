@@ -14,7 +14,9 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
 from app.domain.desconto import (
+    AnotarBrinde,
     DescontoLiberado,
+    MotivoPassagem,
     PassarAoVendedor,
     PedidoCliente,
     PoliticaDesconto,
@@ -229,6 +231,9 @@ async def _liberar_desconto(
             replace(estado, desconto_pedido_antes=True),
         )
     decisao = decidir_pedido_desconto(politica, estado.desconto, pedido)
+    if isinstance(decisao, AnotarBrinde):
+        # provisorio (T6/#223 troca por "anota e segue"): por ora o brinde passa ao vendedor
+        decisao = PassarAoVendedor(MotivoPassagem.BRINDE_OU_BENEFICIO, decisao.liberado)
     if isinstance(decisao, PassarAoVendedor):
         return _passar_negociacao(estado, decisao, pedido, motivo, str(politica.teto))
     novo = replace(estado, desconto=decisao.estado)
