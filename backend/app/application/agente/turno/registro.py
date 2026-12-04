@@ -12,13 +12,14 @@ from dataclasses import replace
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.processar_conversa import PREFIXO_AUDIO_TRANSCRITO
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
+from app.domain.estilo import EstiloLoja, EstiloTurno, estilo_do_turno, linha_de_estilo
+from app.domain.perfil_atendimento import PerfilAtendimento
 from app.domain.registro import (
     PerfilCliente,
     Registro,
     VocativoDaResposta,
     detectar_registro,
     instrucao_perfil,
-    linha_de_registro,
     usa_emoji,
     vocativo,
     vocativo_da_resposta,
@@ -46,24 +47,33 @@ def _como_perfil(valor: str | None) -> PerfilCliente | None:
         return None
 
 
-def _notas(estado: EstadoAtendimento, indice_resposta: int) -> tuple[str, ...]:
+def _estilo_da_loja(voz: PerfilAtendimento | None) -> EstiloLoja | None:
+    if voz is None:
+        return None
+    r = voz.respostas
+    return EstiloLoja(tom=r.tom, emoji=r.emoji, rapport=r.rapport)
+
+
+def _estilo(estado: EstadoAtendimento, loja: EstiloLoja | None) -> EstiloTurno | None:
+    return estilo_do_turno(_como_registro(estado.registro_cliente), estado.cliente_usa_emoji, loja)
+
+
+def _notas(
+    estado: EstadoAtendimento,
+    indice_resposta: int,
+    estilo: EstiloTurno | None,
+    loja: EstiloLoja | None,
+) -> tuple[str, ...]:
     """`indice_resposta`: quantas respostas da IA ja houve desde que o vocativo foi detectado."""
-    registro = _como_registro(estado.registro_cliente)
-    if registro is None:
+    if estilo is None:
         return ()
+    vocativo_da_vez = (
+        VocativoDaResposta(vocativo_da_resposta(estado.vocativo_cliente, indice_resposta))
+        if estilo.espelha_vocativo and estado.vocativo_cliente is not None
+        else None
+    )
     notas = [
-        linha_de_registro(
-            registro,
-            tratamento=estado.tratamento,
-            usa_emoji=estado.cliente_usa_emoji,
-            vocativo=(
-                None
-                if estado.vocativo_cliente is None
-                else VocativoDaResposta(
-                    vocativo_da_resposta(estado.vocativo_cliente, indice_resposta)
-                )
-            ),
-        )
+        linha_de_estilo(estilo, loja=loja, tratamento=estado.tratamento, vocativo=vocativo_da_vez)
     ]
     if estado.nome_cliente:
         notas.append(f"Nome do cliente: {estado.nome_cliente}.")
@@ -91,8 +101,13 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
             vocativo_cliente=vocativo_novo or estado.vocativo_cliente,
             respostas_com_vocativo=respostas,
         )
-    # esta resposta usa o contador atual; o estado salvo ja leva a proxima
-    notas = _notas(novo, novo.respostas_com_vocativo)
-    if textos and novo.vocativo_cliente is not None:
+    loja = _estilo_da_loja(ctx.voz)
+    estilo = _estilo(novo, loja)
+    # esta resposta usa o contador atual; o estado salvo ja leva a proxima. Se a loja nao espelha o
+    # jeito do cliente, o vocativo nem e usado: o contador fica parado
+    notas = _notas(novo, novo.respostas_com_vocativo, estilo, loja)
+    if estilo is not None:
+        novo = replace(novo, tom_resposta=estilo.tom.value)
+    if textos and novo.vocativo_cliente is not None and (estilo is None or estilo.espelha_vocativo):
         novo = replace(novo, respostas_com_vocativo=novo.respostas_com_vocativo + 1)
     return ResultadoEntrada(estado=novo, notas=notas)

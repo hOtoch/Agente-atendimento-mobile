@@ -13,7 +13,7 @@ from typing import Any
 
 from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
-from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.proposta import texto_da_garantia
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
@@ -137,7 +137,7 @@ async def _maior_parcelamento(
 
 def _leve(estado: EstadoAtendimento) -> bool:
     """Cliente informal ou de giria: a frase do preco sai mais curta e solta."""
-    return estado.registro_cliente in (Registro.INFORMAL, Registro.GIRIA)
+    return tom_da_resposta(estado) in (Registro.INFORMAL, Registro.GIRIA)
 
 
 def _pergunta_final(estado: EstadoAtendimento) -> str:

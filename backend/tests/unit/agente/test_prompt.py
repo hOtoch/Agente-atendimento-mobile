@@ -21,6 +21,7 @@ from app.application.agente.prompt import (
 )
 from app.application.config.modelos import ConfigPreco, PerfilLoja
 from app.domain.desconto import PoliticaDesconto, RegraOportunidadeUnica
+from app.domain.estilo import FRASE_EMOJI, FRASE_TOM
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
 from app.domain.pagamento import DescontoPixNenhum, RegrasPreco
@@ -565,6 +566,10 @@ def _respostas(
     diferenciais: frozenset[Diferencial] = frozenset(),
     diferenciais_extras: tuple[str, ...] = (),
     expressoes: tuple[str, ...] = (),
+    cumprimentos: tuple[str, ...] = (),
+    despedidas: tuple[str, ...] = (),
+    frases: tuple[str, ...] = (),
+    rapport: bool = True,
 ) -> RespostasAtendimento:
     return RespostasAtendimento(
         tom=tom,
@@ -573,6 +578,10 @@ def _respostas(
         diferenciais=diferenciais,
         diferenciais_extras=diferenciais_extras,
         expressoes=expressoes,
+        cumprimentos=cumprimentos,
+        despedidas=despedidas,
+        frases=frases,
+        rapport=rapport,
     )
 
 
@@ -627,23 +636,44 @@ def test_bloco_voz_abre_dizendo_que_so_ajusta_o_estilo() -> None:
     assert linhas[2] == PRIMEIRA_FRASE_VOZ
 
 
+LINHA_DE_ESTILO = (
+    "Em cada resposta, siga a linha 'Estilo desta resposta' do estado do turno: ela diz se vale "
+    "o estilo da loja ou o do cliente."
+)
+
+
+@pytest.mark.parametrize("rapport", [True, False])
 @pytest.mark.parametrize("tom", list(TomPartida))
-def test_bloco_voz_diz_que_o_cliente_puxa_o_tom(tom: TomPartida) -> None:
-    texto = bloco_voz(_perfil_voz(tom=tom))
-    assert "o registro do cliente tem prioridade" in texto
-    assert "acompanhe-o" in texto
+def test_bloco_voz_manda_seguir_a_linha_de_estilo_do_turno(tom: TomPartida, rapport: bool) -> None:
+    texto = bloco_voz(_perfil_voz(tom=tom, rapport=rapport))
+    assert LINHA_DE_ESTILO in texto
+    assert "Tom de partida" not in texto
+    assert "acompanhe-o" not in texto
 
 
-def test_bloco_voz_tom_de_partida_muda_por_valor() -> None:
+def test_bloco_voz_tom_da_loja_muda_por_valor_e_usa_as_frases_do_dominio() -> None:
     textos = {t: bloco_voz(_perfil_voz(tom=t)) for t in TomPartida}
     assert len(set(textos.values())) == 3
-    assert "formal" in textos[TomPartida.FORMAL]
-    assert "descontraído" in textos[TomPartida.DESCONTRAIDO]
+    for t, texto in textos.items():
+        assert FRASE_TOM[t] in texto
+
+
+def test_bloco_voz_com_rapport_nao_traz_a_frase_de_nao_espelhar() -> None:
+    assert "não espelha" not in bloco_voz(_perfil_voz(rapport=True))
+
+
+def test_bloco_voz_sem_rapport_diz_que_a_loja_nao_espelha_e_proibe_apelido() -> None:
+    texto = bloco_voz(_perfil_voz(rapport=False))
+    assert "não espelha o jeito do cliente" in texto
+    assert "registro do cliente" in texto
+    assert "vale a linha de estilo" in texto
+    assert "apelidos (irmão, mano" in texto
 
 
 def test_bloco_voz_emoji_nenhum_e_nunca_mesmo_que_o_cliente_use() -> None:
     texto = bloco_voz(_perfil_voz(emoji=UsoEmoji.NENHUM))
     assert "nunca use emoji, mesmo que o cliente use" in texto
+    assert FRASE_EMOJI[UsoEmoji.NENHUM] in texto
 
 
 def test_bloco_voz_emoji_poucos_e_bastante_sao_diferentes() -> None:
@@ -681,29 +711,38 @@ def test_bloco_voz_sem_diferenciais_nao_fala_de_diferenciais() -> None:
 
 
 def test_bloco_voz_expressoes_no_maximo_uma_por_mensagem() -> None:
-    perfil = _perfil_voz(
-        VozExtraida(expressoes=("pode contar", "fechou")),
-        expressoes=("bora", "pode contar"),
-    )
+    perfil = _perfil_voz(expressoes=("bora", "pode contar"))
     texto = bloco_voz(perfil)
-    assert '"bora", "pode contar", "fechou"' in texto  # as do questionario primeiro, sem repetir
+    assert '"bora", "pode contar"' in texto
     assert "no máximo uma por mensagem" in texto
 
 
-def test_bloco_voz_cumprimento_despedida_e_frases_de_exemplo() -> None:
+def test_bloco_voz_cumprimentos_despedidas_e_frases_do_formulario() -> None:
     perfil = _perfil_voz(
-        VozExtraida(
-            cumprimento="Fala, tudo bem?",
-            despedida="Qualquer coisa é só chamar!",
-            frases_exemplo=("Esse aqui é top de linha.", "Boa escolha!"),
-        )
+        cumprimentos=("Fala, tudo bem?", "Opa, beleza?"),
+        despedidas=("Qualquer coisa é só chamar!",),
+        frases=("Esse aqui é top de linha.", "Boa escolha!"),
     )
     texto = bloco_voz(perfil)
     assert '"Fala, tudo bem?"' in texto
+    assert '"Opa, beleza?"' in texto
     assert '"Qualquer coisa é só chamar!"' in texto
     assert '"Esse aqui é top de linha."' in texto
     assert '"Boa escolha!"' in texto
     assert "inspire-se, não copie" in texto
+
+
+def test_bloco_voz_nao_le_o_que_veio_da_extracao_das_conversas() -> None:
+    """A voz so vem do formulario (`respostas`): `perfil.voz` nao entra mais no prompt."""
+    perfil = _perfil_voz(
+        VozExtraida(
+            cumprimento="Fala, tudo bem?",
+            despedida="Até mais!",
+            expressoes=("fechou",),
+            frases_exemplo=("Esse aqui é top.",),
+        )
+    )
+    assert bloco_voz(perfil) == bloco_voz(_perfil_voz())
 
 
 def test_bloco_voz_sem_voz_extraida_omite_o_que_nao_tem() -> None:
@@ -741,16 +780,16 @@ def test_bloco_voz_so_com_campos() -> None:
         "frase": f'" {INJECAO} "',
     }
     hostil = _perfil_voz(
-        VozExtraida(
-            cumprimento=campos["cumprimento"],
-            despedida=campos["despedida"],
-            frases_exemplo=(campos["frase"],),
-        ),
+        cumprimentos=(campos["cumprimento"],),
+        despedidas=(campos["despedida"],),
+        frases=(campos["frase"],),
         diferenciais_extras=(campos["extra"],),
         expressoes=(campos["expressao"],),
     )
     marcador = _perfil_voz(
-        VozExtraida(cumprimento="C", despedida="D", frases_exemplo=("F",)),
+        cumprimentos=("C",),
+        despedidas=("D",),
+        frases=("F",),
         diferenciais_extras=("E",),
         expressoes=("X",),
     )

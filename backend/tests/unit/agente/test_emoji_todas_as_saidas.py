@@ -60,7 +60,7 @@ NOME = "c" * 32 + ".ogg"
 URL = f"http://api.local/midias/{NOME}"
 
 
-def _perfil(emoji: UsoEmoji = UsoEmoji.NENHUM) -> PerfilAtendimento:
+def _perfil(emoji: UsoEmoji = UsoEmoji.NENHUM, rapport: bool = True) -> PerfilAtendimento:
     return PerfilAtendimento(
         respostas=RespostasAtendimento(
             tom=TomPartida.DESCONTRAIDO,
@@ -68,6 +68,7 @@ def _perfil(emoji: UsoEmoji = UsoEmoji.NENHUM) -> PerfilAtendimento:
             ritmo=Ritmo.CONSULTIVO,
             diferenciais=frozenset(),
             expressoes=(),
+            rapport=rapport,
         )
     )
 
@@ -131,10 +132,13 @@ def _resumo(**campos: object) -> ResumoRodada:
 
 
 @pytest.mark.parametrize("motivo", ["pediu", "acordo fechado", "falha tecnica", "desconto", None])
-async def test_aviso_da_garantia_sai_sem_emoji_com_perfil_nenhum(motivo: str | None) -> None:
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_aviso_da_garantia_sai_sem_emoji_com_perfil_nenhum(
+    motivo: str | None, rapport: bool
+) -> None:
     from dataclasses import replace
 
-    ctx = replace(_CTX, voz=_perfil(UsoEmoji.NENHUM))
+    ctx = replace(_CTX, voz=_perfil(UsoEmoji.NENHUM, rapport))
     aviso = await garantir(ctx, _resumo(motivo_handoff=motivo))
     assert aviso
     assert not _tem_emoji(aviso)
@@ -150,7 +154,8 @@ async def test_garantia_sem_perfil_ou_com_emoji_permitido_nao_muda() -> None:
     assert await garantir(permite, _resumo()) == esperado
 
 
-async def test_garantia_na_rodada_inteira_sem_emoji() -> None:
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_garantia_na_rodada_inteira_sem_emoji(rapport: bool) -> None:
     roteiro: list[Roteiro] = [
         RespostaRoteirizada(
             chamadas=[chamada("t1", "chamar_vendedor", {"motivo": "cliente quer falar com humano"})]
@@ -159,7 +164,7 @@ async def test_garantia_na_rodada_inteira_sem_emoji() -> None:
         texto("Cliente pediu para falar com uma pessoa."),
     ]
     c = await criar_cenario(roteiro)
-    c.caso._perfis = LeitorFalso(_perfil())
+    c.caso._perfis = LeitorFalso(_perfil(rapport=rapport))
     await c.turno("quero falar com uma pessoa")
     assert c.canal.textos == [sem_emoji(aviso_de_handoff("cliente quer falar com humano"))]
 
@@ -167,9 +172,12 @@ async def test_garantia_na_rodada_inteira_sem_emoji() -> None:
 # --- mensagem de espera (falha da LLM) e pedido de texto (audio) -----------------------------
 
 
-async def test_mensagem_de_espera_sai_sem_emoji_e_a_transcricao_guarda_o_que_saiu() -> None:
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_mensagem_de_espera_sai_sem_emoji_e_a_transcricao_guarda_o_que_saiu(
+    rapport: bool,
+) -> None:
     c = await criar_cenario([RespostaRoteirizada(erro=ErroLLM("fora"))])
-    c.caso._perfis = LeitorFalso(_perfil())
+    c.caso._perfis = LeitorFalso(_perfil(rapport=rapport))
     await c.turno("oi, quero um iphone")
     assert c.canal.textos == [sem_emoji(MENSAGEM_ESPERA)]
     assert not _tem_emoji(c.canal.textos[0])
@@ -204,9 +212,10 @@ async def _cenario_audio_falho() -> Cenario:
     )
 
 
-async def test_pedido_de_texto_do_audio_sai_sem_emoji() -> None:
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_pedido_de_texto_do_audio_sai_sem_emoji(rapport: bool) -> None:
     c = await _cenario_audio_falho()
-    c.caso._perfis = LeitorFalso(_perfil())
+    c.caso._perfis = LeitorFalso(_perfil(rapport=rapport))
     c.conversas.adicionar_entrada(c.conversa_id, None, tipo="audio", midia_url=URL)
     await c.caso(c.conversa_id)
     assert c.canal.textos == [sem_emoji(MENSAGEM_PEDIR_TEXTO)]
@@ -255,12 +264,18 @@ async def _disparar(dono: str, perfis: LeitorFalso | None) -> list[str]:
     return canal.textos
 
 
-async def test_vigia_da_ia_sai_sem_emoji_com_perfil_nenhum() -> None:
-    assert await _disparar("ia", LeitorFalso(_perfil())) == [sem_emoji(MENSAGEM_VIGIA)]
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_vigia_da_ia_sai_sem_emoji_com_perfil_nenhum(rapport: bool) -> None:
+    assert await _disparar("ia", LeitorFalso(_perfil(rapport=rapport))) == [
+        sem_emoji(MENSAGEM_VIGIA)
+    ]
 
 
-async def test_vigia_do_vendedor_sai_sem_emoji_com_perfil_nenhum() -> None:
-    assert await _disparar("vendedor", LeitorFalso(_perfil())) == [sem_emoji(AVISO_VENDEDOR)]
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_vigia_do_vendedor_sai_sem_emoji_com_perfil_nenhum(rapport: bool) -> None:
+    assert await _disparar("vendedor", LeitorFalso(_perfil(rapport=rapport))) == [
+        sem_emoji(AVISO_VENDEDOR)
+    ]
 
 
 async def test_vigia_sem_perfil_ou_sem_leitor_nao_muda() -> None:
@@ -292,8 +307,11 @@ async def _enviar_followup(
     return [m.texto for m in c.canal.enviadas]
 
 
-async def test_followup_redigido_sai_sem_emoji_com_perfil_nenhum() -> None:
-    enviadas = await _enviar_followup(LeitorFalso(_perfil()), "Oi! Ainda quer o iPhone? 🙂")
+@pytest.mark.parametrize("rapport", [True, False])
+async def test_followup_redigido_sai_sem_emoji_com_perfil_nenhum(rapport: bool) -> None:
+    enviadas = await _enviar_followup(
+        LeitorFalso(_perfil(rapport=rapport)), "Oi! Ainda quer o iPhone? 🙂"
+    )
     assert enviadas == ["Oi! Ainda quer o iPhone?"]
 
 

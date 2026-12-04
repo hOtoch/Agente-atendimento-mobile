@@ -20,16 +20,10 @@ from app.application.agente.pergunta_pagamento import (
     instrucao_pergunta_pagamento,
 )
 from app.application.config.modelos import ConfigPreco, LinhaEstoqueLocal, PerfilLoja
+from app.domain.estilo import FRASE_EMOJI, FRASE_TOM
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
-from app.domain.perfil_atendimento import (
-    Diferencial,
-    PerfilAtendimento,
-    Ritmo,
-    TomPartida,
-    UsoEmoji,
-    expressoes_efetivas,
-)
+from app.domain.perfil_atendimento import Diferencial, PerfilAtendimento, Ritmo
 
 _DIAS_SEMANA: Final = (
     "segunda-feira",
@@ -130,18 +124,6 @@ def montar_sistema(
 
 # --- voz da loja (perfil de atendimento) ---------------------------------------------------
 
-_TOM: Final[dict[TomPartida, str]] = {
-    TomPartida.FORMAL: "formal, educado e cuidadoso, sem gírias nem abreviações",
-    TomPartida.NEUTRO: "cordial e claro, sem formalidade excessiva e sem gírias",
-    TomPartida.DESCONTRAIDO: "descontraído e próximo, com linguagem do dia a dia",
-}
-
-_EMOJI: Final[dict[UsoEmoji, str]] = {
-    UsoEmoji.NENHUM: "nunca use emoji, mesmo que o cliente use.",
-    UsoEmoji.POUCOS: "use poucos, no máximo um por mensagem e só quando combinar com o assunto.",
-    UsoEmoji.BASTANTE: "pode usar com frequência, de forma natural e ligada ao que a frase diz.",
-}
-
 _RITMO: Final[dict[Ritmo, str]] = {
     Ritmo.DIRETO: "direto. Vá aos passos sem rodeios.",
     Ritmo.CONSULTIVO: (
@@ -179,23 +161,30 @@ def _citados(textos: Iterable[str]) -> list[str]:
 def bloco_voz(perfil: PerfilAtendimento) -> str:
     """O bloco "Voz da loja": texto fixo por valor de enum, montado pelo codigo.
 
-    So as frases fixas daqui e os campos do perfil (entre aspas) entram; nada lido das conversas
-    vira instrucao. O que foi so observado (`tom_observado`, `emoji_observado`) nao entra. O
-    tom e so o ponto de partida: o registro do cliente tem prioridade. O "nunca" de emoji o
-    codigo garante de novo na saida (`ContextoSaida.sem_emoji`).
+    So as frases fixas daqui e os campos do formulario (`respostas`, entre aspas) entram; nada lido
+    das conversas vira instrucao e `perfil.voz` nao e lido. O tom e o emoji da loja ficam
+    informados, mas quem decide em cada resposta e a linha "Estilo desta resposta" do estado do
+    turno (`estilo_do_turno`). O "nunca" de emoji o codigo garante de novo na saida
+    (`ContextoSaida.sem_emoji`).
     """
-    r, v = perfil.respostas, perfil.voz
+    r = perfil.respostas
     linhas = [
         "# Voz da loja",
         "",
         "Estas preferências ajustam só o estilo; os passos, as regras e as ferramentas acima "
         "valem sempre.",
         "",
-        f"Tom de partida: {_TOM[r.tom]}. Mas o registro do cliente tem prioridade: se ele "
-        "escrever diferente, acompanhe-o.",
-        f"Emojis: {_EMOJI[r.emoji]}",
-        f"Ritmo: {_RITMO[r.ritmo]}",
+        f"Tom da loja: {FRASE_TOM[r.tom]}.",
+        f"Emojis da loja: {FRASE_EMOJI[r.emoji]}",
+        "Em cada resposta, siga a linha 'Estilo desta resposta' do estado do turno: ela diz se "
+        "vale o estilo da loja ou o do cliente.",
     ]
+    if not r.rapport:
+        linhas.append(
+            "A loja não espelha o jeito do cliente: onde as instruções falam em registro do "
+            "cliente, vale a linha de estilo, e nada de apelidos (irmão, mano, parceiro...)."
+        )
+    linhas.append(f"Ritmo: {_RITMO[r.ritmo]}")
     fatos = [rotulo for d, rotulo in _DIFERENCIAL.items() if d in r.diferenciais]
     fatos += _citados(r.diferenciais_extras)
     if fatos:
@@ -203,16 +192,16 @@ def bloco_voz(perfil: PerfilAtendimento) -> str:
             "Diferenciais da loja (fatos para citar quando fizerem sentido, nunca como oferta, "
             f"promoção ou promessa de preço): {'; '.join(fatos)}."
         )
-    if expressoes := _citados(expressoes_efetivas(perfil)):
+    if expressoes := _citados(r.expressoes):
         linhas.append(
             "Expressões da loja (use no máximo uma por mensagem, só quando combinar): "
             f"{', '.join(expressoes)}."
         )
-    if v.cumprimento and (cumprimento := _citar(v.cumprimento)):
-        linhas.append(f"Cumprimento da loja (inspire-se, não copie): {cumprimento}")
-    if v.despedida and (despedida := _citar(v.despedida)):
-        linhas.append(f"Despedida da loja (inspire-se, não copie): {despedida}")
-    if frases := _citados(v.frases_exemplo):
+    if cumprimentos := _citados(r.cumprimentos):
+        linhas.append(f"Cumprimentos da loja (inspire-se, não copie): {', '.join(cumprimentos)}")
+    if despedidas := _citados(r.despedidas):
+        linhas.append(f"Despedidas da loja (inspire-se, não copie): {', '.join(despedidas)}")
+    if frases := _citados(r.frases):
         linhas.append("Frases de exemplo da loja (inspire-se, não copie):")
         linhas.extend(f"- {frase}" for frase in frases)
     return "\n".join(linhas)
