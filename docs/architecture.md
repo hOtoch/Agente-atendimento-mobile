@@ -36,7 +36,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
 - **Follow-up automático** para leads parados.
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
-- **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 14 casos do roteiro da Power com a LLM real, até US$ 0,50 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
+- **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 18 casos do roteiro da Power com a LLM real, até US$ 0,50 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
@@ -53,7 +53,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 13 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 14 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -98,7 +98,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 13 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 14 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
@@ -227,6 +227,7 @@ Lacunas conhecidas (ver seção 13): o linter **não** proíbe `adapters` de imp
 | `criar_gateway_whatsapp`, `criar_canal_whatsapp`, `_criar_canais` | Cliente da Evolution e canais. |
 | `criar_transcritor`, `criar_resposta_em_audio` | STT (sempre) e TTS (só se houver `OPENAI_API_KEY`). |
 | `montar_enviar_followups`, `criar_followups` | Rodada do follow-up automático (usada pelo cron). |
+| `ganchos/retorno_ia.criar_cron` (usa `montar_casos_config`, `montar_casos_handoff`, `criar_gancho_handoff`, `criar_agendador`, `montar_guarda`) | Executor do cron `retorno_ia`: uma sessão nova por conversa candidata. |
 | `montar_sincronizar_estoque_erp`, `criar_sincronizador_erp` | Sincronização do estoque do ERP (usada pelo cron). |
 | `criar_pedido_erp`, `cliente_erp_ou_none` | Pedido/cliente do Mercado Phone, ou versão "desligada" sem chave. |
 | `hoje_brasil` | Data de hoje em UTC-3 (sem depender de tzdata). |
@@ -352,7 +353,9 @@ graph LR
     AGE -->|"regras de preço, troca, kanban"| DOM["dominio"]
     AGE -->|"consulta estoque"| EST["estoque-erp"]
     AGE -->|"envia resposta"| CAN
-    AGE -->|"chamar_vendedor"| ATD["atendimento-handoff"]
+    AGE -->|"chamar_vendedor, avisar_sem_transferir"| ATD["atendimento-handoff"]
+    NUC -->|"cron retorno_ia: a IA volta se o vendedor nao responde"| ATD
+    ATD -->|"agenda a resposta pendente"| NUC
     ATD -->|"avisa vendedor"| CAN
     ATD -->|"exporta lead"| EST
     PAI -->|"assumir, devolver, enviar mensagem"| ATD
@@ -398,6 +401,7 @@ graph LR
 | painel-api | atendimento-handoff | `CasosHandoff.assumir/devolver` | Troca de dono da conversa |
 | painel-api | canais | `CanalPort` | Mensagem digitada pelo vendedor |
 | núcleo (cron) | atendimento-handoff | `EnviarFollowups` | Follow-up automático |
+| núcleo (cron) | atendimento-handoff | `RetornarIA` (`retorno_ia_cron`, a cada minuto) | A IA volta a atender quando o vendedor não responde no prazo |
 | núcleo (cron) | estoque-erp | `SincronizarEstoqueErp` | Sincronização do ERP |
 | todos os adaptadores de saída | Postgres / Redis | SQLAlchemy / redis-py | Persistência, fila, eventos |
 
@@ -413,7 +417,8 @@ graph LR
 4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
 5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja", cada turno recebe uma única linha de estilo (o tom do cliente ou o da loja, conforme o rapport) e, com "sem emoji", o código tira os emojis de tudo o que vai ao cliente (a resposta, os avisos prontos, o vigia e o follow-up) antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 6. A resposta volta ao cliente pelo mesmo canal e o **painel** da loja se atualiza em tempo real.
-7. Se a IA pediu um vendedor (ou o acordo foi fechado), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp.
+7. Se a IA pediu um vendedor por um dos poucos motivos permitidos (o cliente pediu uma pessoa, reclamou de uma compra já feita, o usado só se avalia na loja, ou o desconto passou do teto), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp. Se o acordo foi fechado, o vendedor também recebe o resumo, mas a conversa **continua com a IA**.
+8. Se o vendedor recebeu a conversa e **não respondeu** dentro do prazo da loja (padrão 5 minutos), um cron do worker a devolve à IA, que avisa o cliente ("o vendedor está ocupado; enquanto isso eu sigo com você"), responde o que ficou pendente e reavisa o vendedor.
 
 ### 7.2 Diagrama de sequência
 
@@ -492,7 +497,8 @@ Observações para ler o diagrama (todas conferidas no código):
 - **Debounce.** `AgendadorArq.agendar` grava `ultima_mensagem:{conversa}` (TTL 24 h) e enfileira o job `processar_conversa` com `_job_id = conversa:{id}:{ts_ms}` e `_defer_by = FILA_JANELA_S` (padrão 10 s). Cada mensagem nova cria um job novo; os antigos, ao dispararem, veem que há mensagem mais nova e só reagendam. O raciocínio completo está no docstring de `infra/fila.py`.
 - **Trava.** `TravaRedis` (`SET NX PX` + liberação por Lua com token) por conversa, TTL `FILA_TRAVA_TTL_S` (padrão 120 s). Ocupada: reagenda em 1 s com `nova_tentativa=True`.
 - **Descarte da resposta velha.** Se o cliente escreveu **durante** a geração, a resposta pronta é descartada antes de enviar (até `FILA_MAX_DESCARTES`=2 seguidas por conversa, contador no Redis); a próxima rodada responde a tudo junto. Não descarta se a IA pediu o vendedor.
-- **Handoff.** Depois de enviar a resposta, `_Turno._passar_ao_vendedor` chama `CasosHandoff.chamar_vendedor`; o gancho (`GanchosHandoff`) executa, **em ordem**: `NotificarVendedorNoHandoff` (distribui o lead e atribui o vendedor numa sessão própria, publica `DonoMudou`, avisa o vendedor no WhatsApp) e depois `ExportarHandoffParaErp` (só se `exportar_handoff` estiver ligado na conexão do ERP). Falha de um gancho não desfaz o handoff.
+- **Retorno da IA (M21).** Fora do caminho da mensagem, o cron `retorno_ia` (a cada minuto) acha conversas com `dono=vendedor` cujo cliente espera além do prazo (`config_followup.retorno_ia_minutos`) sem fala do vendedor e roda `RetornarIA` sob a trava da conversa: `CasosHandoff.devolver(automatico=True)` grava a frase de retorno e rebobina o cursor da transcrição, `avisar_sem_transferir` reavisa o vendedor e `AgendadorArq.agendar` faz o worker responder o pendente (o gancho de saída `retorno` põe a frase na resposta). Ver [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+- **Handoff.** Depois de enviar a resposta, `_Turno._passar_ao_vendedor` chama `CasosHandoff.chamar_vendedor` (só para `pedido_do_cliente`, `pos_venda`, `avaliacao_na_loja` e falha do LLM; o acordo fechado e o reaviso depois do retorno usam `CasosHandoff.avisar_sem_transferir`, que avisa o vendedor sem mudar o dono); o gancho (`GanchosHandoff`) executa, **em ordem**: `NotificarVendedorNoHandoff` (distribui o lead e atribui o vendedor numa sessão própria, publica `DonoMudou`, avisa o vendedor no WhatsApp) e depois `ExportarHandoffParaErp` (só se `exportar_handoff` estiver ligado na conexão do ERP). Falha de um gancho não desfaz o handoff.
 - **Trava da liberação.** Antes de responder, o turno pergunta à `GuardaLiberacao` se a loja está `liberado` (ou se a sessão do webchat foi registrada como simulador no Redis, chave `simulador:<loja>:<sessao>`). Não estando, a mensagem fica gravada e consumida, sem resposta; o vigia do silêncio, os comandos `/reset` e `/ia` do cliente e o follow-up respeitam a mesma regra. O lead e a conversa continuam aparecendo no painel e o vendedor pode assumir. Ver [apps/onboarding.md](apps/onboarding.md).
 - **Eventos do painel.** O tópico Redis é `painel:<loja_id>`; os tipos são `MensagemNova`, `EtapaMudou` e `DonoMudou`. A publicação nunca derruba o atendimento (`publicar_sem_falhar`).
 - **Falha do LLM.** Qualquer `ErroLLM` (inclusive chave ausente) vira a mensagem "Só um instante, vou chamar um especialista..." e handoff com motivo `falha_llm`.
@@ -579,6 +585,7 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 |---|---|---|---|
 | `processar_conversa` (registrada com nome `processar_conversa`, `keep_result=0`) | Job sob demanda | Enfileirado pela API em cada mensagem nova, com atraso de `FILA_JANELA_S` (10 s) | Chama `ProcessarQuandoQuieto`: checa a janela de silêncio, pega a trava da conversa, executa `ProcessarConversa` (IA) e conclui. Ver seção 7. |
 | `followup_cron` (`followup_automatico`) | Cron | A cada 5 min (minutos 0, 5, 10 ... 55); `unique=True`, `timeout=300 s`, `run_at_startup=False` | `EnviarFollowups`: acha leads parados que cumprem as regras do domínio (etapa, horas sem resposta, tentativas, intervalo, horário comercial UTC-3, dono = IA), pede à IA só a **redação** do texto (sem valores), envia pelo canal e registra a tentativa. Usa `TravaRedis` para não colidir com uma conversa em andamento. Devolve quantas mensagens enviou. |
+| `retorno_ia_cron` (`retorno_ia`) | Cron | **A cada minuto**; `unique=True`, `timeout=120 s`, `keep_result=0`, `run_at_startup=False` | `RetornarIA` para cada conversa com o vendedor em que o cliente espera além do prazo da loja (`retorno_ia_minutos`, padrão 5) e o vendedor não falou: devolve a conversa à IA com a frase de retorno, reavisa o vendedor e agenda a resposta. Trava por conversa; devolve quantas tratou. Ver [apps/atendimento-handoff.md](apps/atendimento-handoff.md). |
 | `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
 | `testar_perfil_atendimento` (`keep_result=0`, `timeout=1800`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar o formulário do perfil (só depois do commit; job id `perfil-teste:<versao>:<tentativa>`) e pelo próprio job na repetição (atraso de 300 s) | Roda o roteiro da Power com o perfil e a LLM real (`TestadorPerfilRoteiro`, teto de US$ 0,50), fora de transação; o domínio decide: aprova, recusa com motivo, repete (falha nossa, 1ª vez) ou manda para a equipe (`em_revisao`, 2ª vez). Um teste por vez por processo: com outro rodando, volta para a fila (60 s) em vez de esperar numa vaga. Não tenta de novo pelo arq. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 | `varrer_testes_perfil` | Cron | A cada 10 min (minutos 0, 10 ... 50); `unique=True`, `timeout=300 s`, `run_at_startup=False` | Trata como falha nossa a versão `em_teste` parada há mais de 40 min (worker que morreu no meio): repete ou manda para a equipe. |
@@ -587,7 +594,7 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 
 Pontos de atenção:
 
-- Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
+- Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]` / `ctx["retorno_ia"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
 - O `WorkerSettings` não define `max_jobs`, `job_timeout`, `max_tries` nem `health_check`: valem os padrões do arq 0.28 (por exemplo, `job_timeout` de 300 s). Se o job levantar exceção, o arq pode tentar de novo (`max_tries` padrão); a idempotência vem do cursor da transcrição e da trava. Ver seção 13.
 - Não há worker para o Instagram (canal não ligado) nem job periódico de limpeza de mídias.
 - Mais workers: basta subir mais processos `arq`; a fila e a trava são compartilhadas no Redis (ver [black-friday.md](black-friday.md) e `infra/k6/`).
@@ -765,6 +772,7 @@ Itens verificados no código nesta geração da documentação:
 
 ### 13.3 Specs relacionadas
 
+- [009-nao-perder-lead](specs/009-nao-perder-lead/prd.md): retorno automático da IA (cron `retorno_ia` a cada minuto, `RetornarIA`), `chamar_vendedor` com motivos fechados, acordo e reaviso sem transferência e migration 0014 (fluxo da mensagem, tarefas assíncronas e mapa de módulos) ([tech-spec](specs/009-nao-perder-lead/tech-spec.md)).
 - [007-rapport-perfil-formulario](specs/007-rapport-perfil-formulario/prd.md): perfil só por formulário, rapport e aprovação automática: tarefas `testar_perfil_atendimento` e `varrer_testes_perfil`, dependência do worker em `evals` e estilo do turno ([tech-spec](specs/007-rapport-perfil-formulario/tech-spec.md)).
 - [005-perfil-atendimento](specs/005-perfil-atendimento/prd.md): perfil de atendimento da loja: mapa de módulos, tarefa `ler_perfil_atendimento` (substituída no M19), router `perfil_atendimento` e fluxo do prompt ([tech-spec](specs/005-perfil-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](specs/003-onboarding-guiado/prd.md): onboarding em abas, situação do agente por loja e trava da IA até a liberação (mapa de módulos, fluxo da mensagem e pipeline HTTP) ([tech-spec](specs/003-onboarding-guiado/tech-spec.md)).

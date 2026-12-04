@@ -82,11 +82,11 @@ Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classifica�
 | Smoke da infra | `bash infra/smoke.sh` |
 | Migrations | `cd backend && uv run alembic upgrade head` (`downgrade base`, `revision --autogenerate -m "..."`) |
 | Subir API | `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3` (0.0.0.0 para a Evolution, no Docker, alcançar o webhook; `--reload-dir app` ignora edições em testes/docs e o timeout evita que o reload trave esperando os streams SSE do painel/webchat) |
-| Subir worker (agente) | `cd backend && uv run arq app.infra.worker.WorkerSettings` |
+| Subir worker (agente e crons: follow-up, retorno da IA a cada minuto, ERP) | `cd backend && uv run arq app.infra.worker.WorkerSettings` |
 | Conversar pelo terminal | `cd backend && uv run python scripts/conversar.py --fake` (grátis); sem `--fake` usa a LLM real (pago, exige `ANTHROPIC_API_KEY`) |
 | Eval (fake, CI) | `cd backend && uv run python -m evals.rodar --modo fake` |
 | Eval (real, pago) | `cd backend && uv run python -m evals.rodar --modo real --modelo claude-sonnet-5-5` mostra a estimativa; só roda com `--confirmo-custo` **e OK do usuário** |
-| Roteiro da Power (fake, grátis, CI) | `cd backend && uv run python -m evals.roteiro --modo fake` (14 casos, no padrão e com 4 perfis de atendimento; saída 0 ok, 1 fora do esperado/XPASS, 2 uso ou sem chave, 3 falta `--confirmo-custo`, 4 acima do teto) |
+| Roteiro da Power (fake, grátis, CI) | `cd backend && uv run python -m evals.roteiro --modo fake` (18 casos, no padrão e com 4 perfis de atendimento; saída 0 ok, 1 fora do esperado/XPASS, 2 uso ou sem chave, 3 falta `--confirmo-custo`, 4 acima do teto) |
 | Roteiro da Power (real, pago) | `cd backend && uv run python -m evals.roteiro --modo real --teto-us 0.50 --confirmo-custo` — só no deploy (autorizado, §1.6) ou com OK do usuário; `--modelo`, `--modelo-cliente`, `--modelo-juiz` (padrão: `LLM_MODEL`/`LLM_FALLBACK_MODEL`; o modelo precisa ter preço em `app/domain/precos.py`) |
 | Custo por conversa | `cd backend && uv run python scripts/custos.py --relatorios evals/relatorios/2026-11-21-real-claude-*.json --saida ../docs/custos.md` (ou `--banco` para as conversas reais) |
 | Teste de carga (k6, sem custo) | `bash infra/k6/rodar_carga.sh` (pilha isolada; `WORKERS=2`, `RATE_POR_MIN`, `DURACAO_S`; ver `infra/k6/README.md`) |

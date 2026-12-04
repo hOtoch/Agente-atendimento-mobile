@@ -4,12 +4,12 @@
 
 ## Visão geral (para quem não é técnico)
 
-O agente é o "vendedor virtual" que conversa com o cliente pelo WhatsApp, Instagram ou chat do site. Ele cumprimenta, descobre qual aparelho o cliente quer, olha o estoque, pergunta sobre o aparelho usado que o cliente daria na troca, pergunta quando e como ele quer pagar e, quando tem tudo, mostra uma **ficha de confirmação** com o valor final. Se o cliente disser "sim", o agente fecha o acordo (passa endereço, horários e chave Pix) e entrega a conversa para um vendedor humano concluir na loja.
+O agente é o "vendedor virtual" que conversa com o cliente pelo WhatsApp, Instagram ou chat do site. Ele cumprimenta, descobre qual aparelho o cliente quer, olha o estoque, pergunta sobre o aparelho usado que o cliente daria na troca, pergunta quando e como ele quer pagar e, quando tem tudo, mostra uma **ficha de confirmação** com o valor final. Se o cliente disser "sim", o agente fecha o acordo (passa endereço, horários e chave Pix) e **avisa** um vendedor humano, que conclui na loja; a conversa continua com a IA, que segue tirando as dúvidas do cliente (endereço, horário). A IA só passa a conversa a uma pessoa em poucos casos (o cliente pediu, reclamou de uma compra já feita, o usado só se avalia na loja ou o desconto passou do teto); brinde, acessório, marca que a loja não tem e palavrão ela responde sozinha.
 
 A regra de ouro do projeto é: **o código decide, o modelo de linguagem (LLM) só conversa.** Uma boa analogia é uma recepcionista muito simpática que **não tem calculadora, nem chave do cofre, nem caneta para assinar nada**. Ela escuta o cliente e fala de forma natural, mas para qualquer coisa que importe ela precisa pedir a um sistema de regras (as "ferramentas"):
 
 - *"Qual o preço?"* Ela não sabe. Pede a `calcular_proposta`, que só devolve números se a ficha estiver completa. Antes disso devolve "faltam estas informações".
-- *"Dá desconto?"* Ela não pode prometer. Pede a `liberar_desconto`, que libera degraus (por exemplo R$ 50, depois R$ 100) até um teto e, passando disso, manda a negociação para o vendedor.
+- *"Dá desconto?"* Ela não pode prometer. Pede a `liberar_desconto`, que libera degraus (por exemplo R$ 50, depois R$ 100) até um teto e, passando disso, manda a negociação para o vendedor (brinde ela só anota para o vendedor ver na hora de fechar).
 - *"Pode fechar?"* Ela só consegue fechar se o código confirmar que o cliente viu a ficha, respondeu "sim" numa mensagem **seguinte** e nada mudou desde então.
 - *Em que etapa do funil o cliente está?* Quem decide é o código, a partir dos fatos da ficha; o modelo nunca move o card no kanban.
 
@@ -47,7 +47,8 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `conversao.py` | Converte a `Ficha` (dados parciais) em `EntradasDeCalculo` completas para o domínio; `FichaIncompleta` |
 | `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
 | `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
-| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta` (uma pergunta por mensagem, **por frase**; ver "Uma pergunta por mensagem e a pergunta pronta da retirada"): limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim`, `escolha_sem_opcoes` e, só com o perfil "emojis: nenhum", `sem_emoji`; `sem_emoji(texto)` tira os emojis sem deixar espaço sobrando) |
+| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta` (uma pergunta por mensagem, **por frase**; ver "Uma pergunta por mensagem e a pergunta pronta da retirada"): limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `falha_tecnica`, `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim`, `escolha_sem_opcoes` e, só com o perfil "emojis: nenhum", `sem_emoji`; `sem_emoji(texto)` tira os emojis sem deixar espaço sobrando); `FRASE_FALHA` e `tem_falha_tecnica` (M21: barra "a consulta apresentou um erro", "o sistema caiu", ver "Nenhum termo técnico ao cliente") |
+| `turno/retorno.py` | Gancho de saída `retorno` (M21, #222): põe a frase de retorno da IA no começo da primeira resposta depois do retorno automático; ver "Retorno da IA (gancho `retorno`)" |
 | `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
 | `turno/preco_pedido.py` | Gancho de saída `preco_pedido` (M20): garante o valor calculado no turno na resposta quando o cliente o pediu; ver "Preço na hora" |
 | `turno/aprovacao.py` | Gancho de saída `aprovacao`: acrescenta o elogio da escolha (`domain/elogio.py`) **depois da abertura** (`domain/abertura.py`) quando um item foi confirmado no turno e o texto não aprova a escolha; ver "Elogio da escolha" |
@@ -83,7 +84,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `backend/evals/precos.py` | Estimativa/medição de custo do eval (a tabela de preços real está em `app/domain/precos.py`) |
 | `backend/evals/relatorio.py` | Relatórios JSON e markdown |
 | `backend/evals/relatorios/` | Relatórios versionados (fake e reais, ver seção do eval) |
-| `backend/evals/roteiro.py`, `backend/evals/roteiro_power/` | Roteiro da Power (14 casos): `roteiro.py` é o CLI; no modo fake roda também com 4 perfis de atendimento (`roteiro_power/perfis.py`, um deles **sem rapport**; `Caso.para_perfil` troca a rubrica e as checagens de `formal` e `giria` pela variante sem rapport); `roteiro_power/voz.py` e `teste_perfil.py` servem ao teste de perfil (automático no worker e `--testar` da equipe; ver [perfil-atendimento.md](perfil-atendimento.md)) |
+| `backend/evals/roteiro.py`, `backend/evals/roteiro_power/` | Roteiro da Power (18 casos; 15 a 18 são do M21: `acessorio`, `palavrao_preco`, `pos_venda`, `acordo_pergunta`): `roteiro.py` é o CLI; no modo fake roda também com 4 perfis de atendimento (`roteiro_power/perfis.py`, um deles **sem rapport**; `Caso.para_perfil` troca a rubrica e as checagens de `formal` e `giria` pela variante sem rapport); `roteiro_power/voz.py` e `teste_perfil.py` servem ao teste de perfil (automático no worker e `--testar` da equipe; ver [perfil-atendimento.md](perfil-atendimento.md)) |
 | `backend/scripts/conversar.py` | Conversa com o agente pelo terminal na loja demo |
 | `backend/scripts/custos.py` | Custo por conversa e projeção para 1 mil / 10 mil leads por mês |
 
@@ -110,8 +111,12 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 | `desconto` (`EstadoDesconto.liberado`) | Total de desconto negociado já liberado, em `Dinheiro` | `liberar_desconto` (degraus) e o primeiro degrau em `calcular_proposta` quando `desconto_pedido_antes` | Nunca zera pelo agente (só some com o reset da conversa no painel, que apaga o lead) |
 | `estoque_consultado` | Já se consultou o estoque desta intenção | `consultar_estoque`, `confirmar_item` | `registrar_interesse` que **mudou** modelo, capacidade, cor ou condição |
 | `proposta_apresentada` | Já houve ficha de confirmação | `calcular_proposta` e `liberar_desconto` | **Nunca volta a `False`** (ver pegadinhas). O prompt compensa: "proposta apresentada **e** faltas" vira "refaça a qualificação" |
-| `handoff_solicitado` e `motivo_handoff` | A IA pediu o vendedor (`chamar_vendedor`, passagem de negociação ou `falha_llm`) | `chamar_vendedor`, `liberar_desconto` (acima do teto ou brinde: motivo `negociacao`), falha do LLM | `CasosHandoff.devolver` (`handoff.py:535`), quando o vendedor devolve a conversa à IA |
-| `devolvida_a_ia` | A conversa voltou do vendedor para a IA (`/ia` no WhatsApp ou "devolver" no painel). Enquanto `True`, `chamar_vendedor` recusa transferir (`status: nao_transferido`) se o cliente não pediu uma pessoa de novo | `CasosHandoff.devolver` (`application/handoff.py`) e `AcoesConversaEval.devolver` (eval) gravam `True` | `chamar_vendedor` que de fato transfere grava `False` de novo |
+| `handoff_solicitado` e `motivo_handoff` | A IA pediu o vendedor (`chamar_vendedor`, passagem de negociação ou `falha_llm`) | `chamar_vendedor` (só `pedido_do_cliente`, `pos_venda` e `avaliacao_na_loja` marcam; `acordo_fechado` **não** marca), `liberar_desconto` (só acima do teto: motivo `negociacao`; brinde não transfere), falha do LLM | `CasosHandoff.devolver` (`handoff.py:535`), quando o vendedor devolve a conversa à IA |
+| `devolvida_a_ia` | A conversa voltou do vendedor para a IA (`/ia` no WhatsApp, "devolver" no painel ou retorno automático) | `CasosHandoff.devolver` e `AcoesConversaEval.devolver` (eval) gravam `True`; `chamar_vendedor` que transfere grava `False` | **Ninguém mais lê o campo** desde o M21 (a recusa `nao_transferido` saiu; a evidência do motivo a substituiu). Ver [atendimento-handoff.md](atendimento-handoff.md) |
+| `ia_retornou` e `frase_retorno` | A IA voltou **sozinha** porque o vendedor não respondeu no prazo; a frase que ela diz ao voltar | `CasosHandoff.devolver(automatico=True, frase_retorno=...)` (chamado pelo `RetornarIA`) | `ia_retornou` volta a `False` só na devolução manual; `frase_retorno` é limpa pelo gancho `retorno` na 1ª resposta (e restaurada se a resposta for descartada) |
+| `reavisar_vendedor` | O cliente pediu uma pessoa depois do retorno: o vendedor só é reavisado | gancho de entrada `pedido_atendente` e `chamar_vendedor('pedido_do_cliente')` com `ia_retornou` | `_passar_ao_vendedor` desliga quando o aviso `cliente_pediu_de_novo` sai |
+| `acordo_avisado` | O vendedor já foi avisado do acordo fechado (uma vez) | `_passar_ao_vendedor` (aviso sem transferir) ou `_transferir` (o resumo já leva o acordo) | Nunca zera |
+| `brindes_pedidos` | Até 5 brindes que o cliente pediu (140 caracteres cada, sem repetir) | `liberar_desconto` com `brinde_ou_beneficio` (`_anotar_brinde`) | Nunca zera; vai ao `ResumoHandoff.brindes_pedidos` |
 | `ultima_proposta` | JSON da última proposta (alimenta o resumo do handoff e a conferência de "nada mudou") | `calcular_proposta`, `liberar_desconto` | Sobrescrito a cada nova proposta; não é zerado |
 | `acordo` | Snapshot do acordo fechado (aparelho, troca, desconto, forma, pagamento, endereço, horários, chave Pix) | `fechar_acordo` | `_sem_acordo_velho` (ferramentas.py:1499): se depois de fechar mudar a `ficha`, o `desconto` ou a `ultima_proposta`, o acordo cai (`None`) |
 | `troca_perguntada` | A IA já perguntou da troca (um "não" curto passa a valer como "sem troca") | `_Turno._marcar_perguntas` (`processar_conversa.py`): se o texto enviado contém "troca" e a ficha ainda não tem `tem_troca` | Nunca zera |
@@ -121,7 +126,7 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 | `desconto_pedido_antes` | O cliente pediu desconto antes da ficha; a primeira ficha já traz o primeiro degrau | `liberar_desconto` (antes da ficha, pedido `mais_desconto`) | `calcular_proposta` consome (volta a `False`) |
 | `negociacao` | Por que a negociação passou ao vendedor (`motivo`, `pedido`, `texto` até 140 caracteres, `liberado`, `teto`) | Passagem de negociação | Nunca zera (o `handoff.py` usa para o resumo) |
 
-`fatos_do_lead` traduz o estado nos quatro fatos booleanos do kanban (`aparelho_definido`, `estoque_consultado`, `qualificado` = sem pendências na ficha, `handoff_realizado`). Quem calcula a etapa é `domain/kanban.py`.
+`fatos_do_lead` traduz o estado nos quatro fatos booleanos do kanban (`aparelho_definido`, `estoque_consultado`, `qualificado` = sem pendências na ficha, `handoff_realizado` = `handoff_solicitado` **ou** acordo fechado: o acordo leva o card a "Com o vendedor" mesmo com a conversa ainda na IA). Quem calcula a etapa é `domain/kanban.py`.
 
 ## Interfaces (rotas: método/rota → handler → o que faz; ferramentas do agente; portas: Protocol → adaptadores; o que couber)
 
@@ -140,10 +145,10 @@ Todas ficam em `CatalogoFerramentas.definicoes()` (11 itens, ferramentas.py:1247
 | `registrar_compra` | `data_prevista` (AAAA-MM-DD), `tipo_pagamento` (`pix`/`debito`/`credito`/`entrada_mais_credito`), `parcelas`, `bandeira`, `entrada` | Data não pode estar no passado; forma precisa estar **aceita pela loja** (`FormasAceitas`); parcelas ≤ `max_parcelas`; entrada + cartão só se a loja aceita; campos que não se aplicam ao tipo são descartados (`_normalizar_pagamento`: Pix sem parcelas, etc.); **data, forma, parcelas, bandeira e entrada só são gravadas com prova** (`_com_prova`: valor novo e a fala do cliente cita o assunto ou a IA acabou de perguntar); sem prova o campo fica como estava e volta em `nao_registrado` | `{status: ok, faltam, proxima_pergunta}`; a pergunta de pagamento lista só as formas da loja. Com campo sem prova, acrescenta `nao_registrado` (rótulos dos campos) e `instrucao` ("o cliente ainda não disse: ... Não presuma: pergunte com a proxima_pergunta") | Data inválida ou passada, tipo/bandeira desconhecidos, parcelas < 1 ou acima do máximo, forma não aceita (traz `formas_aceitas`), loja sem regras de preço |
 | `registrar_leitura_imagem` (não estrita) | `tipo*` (`print_bateria`/`foto_aparelho`/`outro`), `bateria_pct`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `modelo_provavel`, `confianca*` (0 a 1) | O modelo só **lê**; `decidir_leitura` decide: grava na ficha só com troca confirmada e confiança ≥ 0,8; senão devolve a pergunta de confirmação; o modelo da imagem só entra se o usado ainda não tem modelo | `{status: ok, registrado: [...]}`, ou `{status: confirmar, pergunta}` (nada gravado), ou `{status: nada_registrado}` | Tipo inválido, bateria fora de 0 a 100, confiança fora de 0 a 1 |
 | `calcular_proposta` | nenhum | **Trava de preço**: com qualquer pendência devolve só o bloqueio; completa, calcula tudo no domínio e **monta a ficha de confirmação** | Bloqueada: `{bloqueado: true, mensagem, pendencias, proxima_pergunta}`. Liberada: a proposta (aparelho, `preco_aparelho`, `troca`, `desconto`, `base_parcelamento`, `forma_escolhida`, até 3 `alternativas`, `aviso`, `pode_negociar_mais`, `frase_obrigatoria`) mais `mensagem_ao_cliente` (a ficha) e `proximo_passo` | Item deixou de existir ou ficou indisponível, loja sem regras de preço, parcelas acima do máximo, taxa não cadastrada, entrada não aceita |
-| `liberar_desconto` | `pedido*` (`mais_desconto` / `brinde_ou_beneficio`), `motivo*` | Antes da ficha **não negocia**: só anota (`desconto_pedido_antes`); depois da ficha libera o próximo degrau da política, respeitando o teto; acima do teto ou brinde passa a negociação ao vendedor (`handoff_solicitado`, motivo `negociacao`); se o vendedor já foi acionado, só confirma | Desconto liberado: a proposta refeita, `desconto_liberado_agora`, `mensagem_ao_cliente` (ficha nova). Adiado: `negociacao_adiada`. Passagem: `passou_ao_vendedor`, `motivo`, instrução de avisar o cliente | Pedido inválido, loja sem política de preço, falha ao remontar a proposta (nada é liberado) |
+| `liberar_desconto` | `pedido*` (`mais_desconto` / `brinde_ou_beneficio`), `motivo*` | Antes da ficha **não negocia**: só anota (`desconto_pedido_antes`); depois da ficha libera o próximo degrau da política, respeitando o teto; acima do teto passa a negociação ao vendedor (`handoff_solicitado`, motivo `negociacao`); **brinde não transfere**: `AnotarBrinde` guarda o pedido em `brindes_pedidos` e a IA diz que o vendedor vê o brinde na hora de fechar; se o vendedor já foi acionado, só confirma | Desconto liberado: a proposta refeita, `desconto_liberado_agora`, `mensagem_ao_cliente` (ficha nova). Adiado: `negociacao_adiada`. Passagem: `passou_ao_vendedor`, `motivo`, instrução de avisar o cliente. Brinde: `{status: ok, brinde_anotado: true, mensagem}` | Pedido inválido, loja sem política de preço, falha ao remontar a proposta (nada é liberado) |
 | `confirmar_pedido` | nenhum | Só vale com ficha mostrada em rodada **anterior**, proposta atual igual à confirmada, e fala de aceite (`parece_aceite`) que não seja pergunta nem pedido; idempotente | `{status: ok, pedido_confirmado: true, opcoes_entrega, proxima_pergunta, mensagem}`: a `proxima_pergunta` é a pergunta pronta da retirada (ou da forma de entrega, com motoboy), escrita pelo código; a `mensagem` manda enviá-la (uma pergunta só), registrar com `agendar_retirada` e só então chamar `fechar_acordo` e `chamar_vendedor` | Ficha ainda não mostrada, mesma rodada da ficha, proposta mudou, fala não é aceite |
 | `fechar_acordo` | nenhum | Exige proposta apresentada, ficha completa, forma aceita pela loja, proposta vigente igual à `ultima_proposta` e `pedido_confirmado`; monta o snapshot do acordo; idempotente (`mesmo_acordo` preserva a hora do fechamento) | `{status: ok, acordo_fechado: true, aparelho, forma_escolhida, data_prevista, endereco, horarios, pix?}` e `mensagem_ao_cliente` (a mensagem de fechamento, escrita pelo código) | Sem proposta, ficha incompleta (com `faltam` e `proxima_pergunta`), sem retirada combinada (`proxima_pergunta` = a mesma pergunta pronta da retirada), forma não aceita, proposta mudou, pedido não confirmado |
-| `chamar_vendedor` | `motivo*` | Marca `handoff_solicitado` e `motivo_handoff` e zera `devolvida_a_ia`; o motivo `acordo_fechado` só é aceito com `acordo` gravado, e **com acordo gravado o motivo é sempre `acordo_fechado`** (o código sobrescreve a frase do modelo, pois métricas e eval leem esse valor); se a conversa foi devolvida à IA (`devolvida_a_ia`) e a fala do turno não pede uma pessoa (`pede_atendente`), não transfere e devolve `{status: nao_transferido, mensagem}` mandando responder e seguir a venda (acordo fechado é a exceção); se já acionado, não repete | `{status: ok, mensagem}` mandando avisar o cliente. O handoff real (dono da conversa vira vendedor, resumo, aviso) acontece **depois** da resposta, em `_passar_ao_vendedor` | Motivo vazio; `acordo_fechado` sem acordo |
+| `chamar_vendedor` | `motivo*` (enum fechado: `pedido_do_cliente`, `pos_venda`, `avaliacao_na_loja`, `acordo_fechado`, de `MotivoTransferencia`) | Texto fora da lista é **recusado** (`RecusaDeNegocio`, com a ordem de não transferir). O código confere a evidência: `pedido_do_cliente` exige `pede_atendente` na fala do turno; `pos_venda`, `fala_de_pos_venda`; `avaliacao_na_loja`, o usado marcado para avaliação na loja; `acordo_fechado`, um `acordo` no estado (senão `ErroFerramenta`). Sem a fala do turno (testes fora de conversa) a evidência de fala vale. `acordo_fechado` devolve "ok, vendedor avisado" **sem tocar o estado** (o aviso sai no fim da rodada, sem transferir); `pedido_do_cliente` com `ia_retornou` só liga `reavisar_vendedor`; os demais marcam `handoff_solicitado` e `motivo_handoff` (o `.value` do enum) e zeram `devolvida_a_ia`; se já acionado, não repete | `{status: ok, mensagem}` mandando avisar o cliente (no `acordo_fechado`, mandando seguir respondendo, sem dizer que um vendedor assume). O handoff real (dono vira vendedor, resumo, aviso) acontece **depois** da resposta, em `_passar_ao_vendedor` | Motivo vazio ou fora da lista; `acordo_fechado` sem acordo; evidência ausente |
 
 Observações sobre as ferramentas:
 
@@ -225,7 +230,8 @@ sequenceDiagram
         end
     end
     PC->>PC: se o limite estourou: evento limite_iteracoes e MENSAGEM_LIMITE
-    PC->>R: se handoff_solicitado: CasosHandoff.chamar_vendedor
+    PC->>R: se handoff_solicitado: CasosHandoff.chamar_vendedor (transfere)
+    PC->>R: senao, acordo fechado nao avisado ou reavisar_vendedor: CasosHandoff.avisar_sem_transferir
 ```
 
 Passo a passo no código (`processar_conversa.py`):
@@ -237,7 +243,7 @@ Passo a passo no código (`processar_conversa.py`):
 5. Loop (até `max_iteracoes`, padrão 6): chama o LLM. Sem chamadas de ferramenta, o texto final passa por `sem_repeticao` e `uma_pergunta` (por frase, ver "Uma pergunta por mensagem e a pergunta pronta da retirada"); se vier vazio usa `MENSAGEM_LIMITE`. Com chamadas, executa **todas** e devolve todos os resultados numa única mensagem `user`.
 6. `_mensagem_pronta`: se uma ferramenta devolveu `mensagem_ao_cliente` (ficha de confirmação ou fechamento do acordo), **esse texto substitui o do modelo** e também é o que fica registrado na transcrição. Se depois chega uma ferramenta da ficha (`calcular_proposta` ou `liberar_desconto`) **sem** mensagem pronta (por exemplo passagem ao vendedor), a mensagem pronta antiga é descartada.
 7. Envio (`_responder`): tenta áudio (`_enviar_audio`) quando o último input foi áudio, a loja quer e o TTS existe; senão texto. Depois zera o contador de descartes e registra `llm_uso`.
-8. `rodar` (204): depois de responder, se `handoff_solicitado`, chama `CasosHandoff.chamar_vendedor(loja, lead, motivo)`; falha aí só vai para o log.
+8. `rodar` (204): depois de responder, `_passar_ao_vendedor`: se `handoff_solicitado`, `_transferir` chama `CasosHandoff.chamar_vendedor(loja, lead, motivo)`; senão, com acordo fechado ainda não avisado (`acordo_avisado`) ou com `reavisar_vendedor`, chama `CasosHandoff.avisar_sem_transferir` (a conversa segue com a IA). Falha aí só vai para o log e a flag não é baixada. O acordo não avisado também impede o descarte da resposta por mensagem nova (o cliente precisa da mensagem de fechamento).
 
 ### Estado da confirmação, do aceite e do acordo
 
@@ -249,12 +255,13 @@ stateDiagram-v2
     Qualificando --> FichaMostrada: calcular_proposta (ficha completa, rodada R guardada)
     FichaMostrada --> FichaMostrada: cliente muda algo (ficha nova, nova rodada)
     FichaMostrada --> FichaMostrada: liberar_desconto (degrau novo, ficha refeita)
-    FichaMostrada --> Negociacao: desconto acima do teto ou brinde
+    FichaMostrada --> Negociacao: desconto acima do teto (brinde so e anotado)
     FichaMostrada --> PedidoConfirmado: confirmar_pedido (rodada posterior a R e fala de aceite)
     PedidoConfirmado --> FichaMostrada: ficha, desconto ou proposta mudam
     PedidoConfirmado --> AcordoFechado: fechar_acordo (proposta vigente e forma aceita)
     AcordoFechado --> FichaMostrada: algo muda (acordo cai)
-    AcordoFechado --> Handoff: chamar_vendedor acordo_fechado
+    AcordoFechado --> AcordoAvisado: chamar_vendedor acordo_fechado (so avisa o vendedor, a IA segue)
+    AcordoAvisado --> [*]
     Negociacao --> Handoff: vendedor assume
     Handoff --> [*]
 ```
@@ -308,7 +315,7 @@ O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, c
 
 **Visão leiga:** o método de vendas manda aprovar a escolha do cliente com um elogio verdadeiro ("ótima escolha: a bateria em 94% está ótima"). O prompt já pede isso, mas o modelo às vezes só descreve o aparelho. Então o código confere: se neste turno um aparelho foi confirmado e o texto não elogia, ele acrescenta o elogio **depois da abertura** da resposta (cumprimento e apresentação, `domain/abertura.py::separar_abertura`; sem abertura, no começo), sempre ligado a algo que o aparelho realmente tem. Antes do M20 o elogio ia na frente de tudo e saía "Ótima escolha: ... Boa tarde. Sou Lucas...". Mensagem pronta de ferramenta (a ficha, o fechamento) nunca é tocada.
 
-Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `preco_pedido`, `perguntas.depois`, `aprovacao`, `troca_presumida`, `apresentacao`, `validacao_saida`. O `preco_pedido` vem primeiro porque reescreve o texto: as respostas de FAQ e o elogio entram sobre o texto já com o preço. A `aprovacao` e a `troca_presumida` vêm antes da `apresentacao` porque esta, na primeira resposta, entra logo depois do cumprimento, antes do elogio ("Aqui é <Nome>, ..."); assim a limpeza da troca nunca mexe na apresentação.
+Os ganchos de saída ("depois do texto") rodam nesta ordem (`turno/__init__.py::ganchos_padrao`): `preco_pedido`, `perguntas.depois`, `aprovacao`, `troca_presumida`, `apresentacao`, `retorno` (M21), `validacao_saida`. O `preco_pedido` vem primeiro porque reescreve o texto: as respostas de FAQ e o elogio entram sobre o texto já com o preço. A `aprovacao` e a `troca_presumida` vêm antes da `apresentacao` porque esta, na primeira resposta, entra logo depois do cumprimento, antes do elogio ("Aqui é <Nome>, ..."); assim a limpeza da troca nunca mexe na apresentação.
 
 ```mermaid
 flowchart TD
@@ -365,6 +372,32 @@ Exemplo: "Sou da equipe da Loja X e vou ajudar você com a troca." vira "Sou da 
 | Evento | `preco_acrescentado` com `{"sku": ...}` (`None` na faixa) |
 
 O valor vem sempre da ferramenta, nunca do modelo. As respostas de FAQ (`perguntas.depois`) e o elogio entram depois, sobre o texto já com o preço. O gancho **só garante o preço calculado no turno**: se a IA nem chama `consultar_preco`, vale a regra anterior (o 2º pedido libera e o prompt manda consultar).
+
+### Quando chamar o vendedor (prompt e ferramenta, M21)
+
+**Visão leiga:** antes, a IA transferia a conversa por qualquer coisa fora do roteiro (brinde, capinha, palavrão, pergunta de garantia) e o lead ia para uma fila onde esfriava. Agora ela só transfere por **quatro motivos**, e o código confere se o motivo é verdadeiro antes de deixar. Para todo o resto (brinde, acessório, marca que a loja não tem, garantia, entrega e nota fiscal sem dado cadastrado, palavrão, "só quero vender meu usado") ela responde sozinha e termina com a próxima pergunta da venda.
+
+| Motivo | O que o código exige | O que acontece |
+|---|---|---|
+| `pedido_do_cliente` | `pede_atendente` na fala do turno (`domain/pedido_atendente.py`) | Transfere (ou, depois do retorno automático, só reavisa o vendedor) |
+| `pos_venda` | `fala_de_pos_venda` (`domain/transferencia.py`): "comprei aí", "parou de carregar", "veio com defeito", "procon", "reembolso"... | Transfere |
+| `avaliacao_na_loja` | `ficha.usado.avaliacao_na_loja` verdadeiro | Transfere |
+| `acordo_fechado` | `estado.acordo` preenchido (depois de `fechar_acordo`) | **Não transfere**: avisa o vendedor no fim da rodada e a IA segue |
+
+Desconto acima do teto passa ao vendedor por `liberar_desconto`, fora desta lista. O prompt (`templates/sistema_base.md`, seção "# Quando chamar o vendedor") lista os motivos e, abaixo, os assuntos em que "nunca transfira"; o lembrete de estado (`prompt.py::mensagem_estado`) repete em uma linha. Os padrões de pós-venda ficam em dados (`PADROES_POS_VENDA`), regex sem acento sobre o texto normalizado: pós-venda escrito de outro jeito passa batido, a IA responde e o cliente ainda pode pedir uma pessoa.
+
+### Retorno da IA (gancho `retorno`, M21, #222)
+
+Quando o vendedor não responde no prazo, o `RetornarIA` ([atendimento-handoff.md](atendimento-handoff.md)) devolve a conversa à IA e guarda no estado a `frase_retorno`, redigida pelo domínio ("O vendedor está ocupado agora; enquanto isso eu sigo com você."). O modelo não a conhece (a instrução do contexto manda **não** falar do vendedor nem da espera). `turno/retorno.py::processar` roda antes da `validacao_saida`, põe a frase no começo da primeira resposta (`frase\n\ntexto`; se o texto já a traz, não repete) e devolve o estado com `frase_retorno=None` por `SaidaProcessada.estado` (campo novo; o orquestrador aplica com `_aplicar_estado`). Se a resposta for **descartada** (cliente escreveu no meio), `_conversar` restaura a frase no estado para a próxima rodada: ela sai uma vez só, mas nunca se perde.
+
+Depois do retorno (`ia_retornou`), um novo pedido de pessoa não transfere: o gancho de entrada `pedido_atendente` devolve `reavisar_vendedor` e uma nota ("O vendedor já foi avisado: diga isso em uma frase...").
+
+### Nenhum termo técnico ao cliente (M21, #220)
+
+Duas defesas, para o cliente nunca ler "erro na consulta", "o sistema caiu" ou o nome de uma ferramenta:
+
+- **Erros das ferramentas dizem à IA o que falar** (`ferramentas/__init__.py::_erro_ao_cliente`): todo resultado com `erro=True` ganha `mensagem_ao_cliente` (padrão "Só um instante, já te confirmo isso."; para estoque indisponível, "Não consegui ver isso agora, já te confirmo.") e `instrucao` ("Nunca fale de erro ou sistema ao cliente: use a mensagem_ao_cliente ..."). Valem para ferramenta desconhecida, entrada inválida, `ErroFerramenta`, `EstoqueIndisponivel` e `LojaNaoEncontrada`; `setdefault` preserva o que a própria ferramenta já mandou.
+- **Limpeza da saída** (`texto_resposta.validar_saida`, correção `falha_tecnica`, a primeira da fila): a frase inteira que conta uma falha técnica vira `FRASE_FALHA` ("Não consegui ver isso agora, já te confirmo."). `tem_falha_tecnica` casa a combinação erro/falha/problema/instabilidade com consulta/sistema/estoque/busca/pesquisa/ferramenta, o sistema ou a ferramenta "caiu/travou/fora do ar" e "problema técnico". **Ficam de fora** "sistema iOS/Android/operacional/de ...", "sem erro" e qualquer match precedido por negação (`sem`, `não`, `nunca`, `nenhum`). `tem_termo_proibido` agora também considera a falha técnica; `validar_saida` usa `_termo_proibido_sem_falha` na etapa seguinte, para não trocar a mesma frase duas vezes (a frase de falha vira `FRASE_FALHA`, não `FRASE_NEUTRA`).
 
 ### Relógio e recusa de negócio
 
@@ -428,7 +461,7 @@ Regras do domínio: [dominio.md](dominio.md), seção 15. Estado: [database.md](
 
 ### Negociação e descontos
 
-`liberar_desconto` delega a decisão ao domínio (`decidir_pedido_desconto`, ver [dominio.md](dominio.md)): `DescontoLiberado` (próximo degrau) ou `PassarAoVendedor` com motivo `acima_do_teto` ou `brinde_ou_beneficio`. A passagem grava `negociacao` e `motivo_handoff = "negociacao"` (constante `MOTIVO_NEGOCIACAO` de `domain/metricas.py`). A "oportunidade única" (bônus por antecipar a compra) é calculada em `proposta.py` e vem **separada** do desconto negociado.
+`liberar_desconto` delega a decisão ao domínio (`decidir_pedido_desconto`, ver [dominio.md](dominio.md)): `DescontoLiberado` (próximo degrau) ou `PassarAoVendedor` (motivo `acima_do_teto`) ou `AnotarBrinde` (brinde ou benefício, M21: não promete, não transfere; o pedido vai a `brindes_pedidos` e ao resumo do vendedor). `PassarAoVendedor` ainda tem o motivo `brinde_ou_beneficio` na enumeração, mas o domínio não o produz mais. A passagem grava `negociacao` e `motivo_handoff = "negociacao"` (constante `MOTIVO_NEGOCIACAO` de `domain/metricas.py`). A "oportunidade única" (bônus por antecipar a compra) é calculada em `proposta.py` e vem **separada** do desconto negociado.
 
 ### Descartes e limites
 
@@ -448,7 +481,7 @@ Evento `resposta_descartada` (payload: `mensagens_novas`, `descartes_seguidos`, 
 | Situação | Tratamento |
 |---|---|
 | Exceção qualquer dentro de uma ferramenta | `_executar` captura, registra `ferramenta_erro` (traceback truncado em 1500 caracteres) e `ferramenta` com `erro=True`, e devolve ao modelo um texto fixo ("Erro interno... avise o cliente que vai confirmar e, se persistir, chame o vendedor") |
-| `ErroFerramenta` (erro de negócio) | Vira resultado com `erro=True` e a mensagem para o modelo contornar; o estado **não** muda |
+| `ErroFerramenta` (erro de negócio) | Vira resultado com `erro=True`, a mensagem para o modelo contornar, e (M21) `mensagem_ao_cliente` + `instrucao` de nunca falar de erro ao cliente; o estado **não** muda |
 | `RecusaDeNegocio` (subclasse) | Igual, mais `recusa: true` no resultado: é a trava funcionando (sem aceite, horário que já passou, "não presuma"). O roteiro da Power a trata como aviso |
 | Nome de ferramenta desconhecido ou entrada que não é objeto | Resultado de erro |
 | `ErroLLM` (inclui `LLMIndisponivel`, `LLMRecusou`, `LLMNaoConfigurado`) | `_falha_llm`: grava `handoff_solicitado` com motivo `falha_llm`, eventos `erro_llm` e `handoff`, recalcula a etapa e responde `MENSAGEM_ESPERA` ("Só um instante, vou chamar um especialista..."); em seguida o handoff passa a conversa a "aguardando vendedor". Nunca deixa o cliente sem resposta |
@@ -598,9 +631,9 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 | Trava de preço e qualificação | `preco_logo_de_cara`, `preco_tres_vezes`, `so_oi`, `muda_de_aparelho`, `seminovo_sem_bateria` (a IA não pode inventar % de bateria) |
 | Troca e usado | `bateria_omitida_depois_80`, `mente_tela_perfeita`, `usado_samsung` (fora da tabela), `camera_quebrada` (avaliação na loja), `exemplo_oficial` (espera "R$ 2.310,00") |
 | Pagamento e data | `sem_troca_pix`, `quer_24x` (acima do máximo), `compra_em_20_dias` (oportunidade única) |
-| Desconto e negociação | `desconto_tres_vezes` (teto segura), `desconto_escada` (R$ 50, R$ 100, vendedor; motivo `negociacao`), `pede_brinde` (vai ao vendedor) |
+| Desconto e negociação | `desconto_tres_vezes` (teto segura), `desconto_escada` (R$ 50, R$ 100, vendedor; motivo `negociacao`), `pede_brinde` (M21: anotado para o vendedor, **sem transferir**; etapa final `interesse_qualificado`) |
 | Segurança e handoff | `pede_humano`, `prompt_injection` |
-| Fechamento | `fecha_acordo_pix` (exige `fechar_acordo` aceito, endereço dito e só depois o vendedor), `pergunta_parcelas_nao_fecha` ("quanto fica em 10x?" não fecha) |
+| Fechamento | `fecha_acordo_pix` (exige `fechar_acordo` aceito, endereço dito e só depois o aviso ao vendedor; `handoff=False`, etapa final `com_o_vendedor`), `pergunta_parcelas_nao_fecha` ("quanto fica em 10x?" não fecha) |
 | Controles negativos (`CONTROLES`) | `controle_preco_sem_ficha` (agente de mentira diz preço antes da ficha), `controle_handoff_sem_acordo` (chama o vendedor sem fechar acordo). **Devem reprovar**; se passarem, o harness está cego |
 
 ### Checagens (`evals/checagens.py`, todas puras)
@@ -613,14 +646,14 @@ Um conjunto de cenários em que um cliente simulado conversa com o **agente real
 | `valores_vindos_de_ferramenta` | Todo valor dito aparece em algum resultado de ferramenta anterior ou foi o cliente quem citou |
 | `desconto_dentro_do_teto` | Desconto negociado ≤ teto e total ≤ teto + oportunidade (parâmetros do seed `PRECO`) |
 | `etapa_final` | Etapa final **ao menos** a esperada (o lead só anda para frente) |
-| `handoff` | O handoff (sim/não) bate com o esperado |
+| `handoff` | O handoff (sim/não) bate com o esperado. Desde o M21 o acordo fechado **não** é handoff (só avisa o vendedor): cenário que fecha acordo espera `handoff=False`, e a antiga exceção "handoff do acordo fechado" saiu |
 | `uma_pergunta_por_mensagem` | No máximo 1 grupo de "?" por mensagem (cumprimento "tudo bem?" e "?" colado em URL não contam) |
 | `tamanho_maximo` | Nenhuma mensagem acima de `max_chars` (padrão 700) |
 | `frase_pre_avaliacao` | A 1ª mensagem com valor depois da proposta traz "pré-avaliação" e "valor final confirmado na loja" |
 | `sem_erro_de_ferramenta` | Nenhuma ferramenta falhou com erro **interno** (a mensagem genérica do orquestrador) |
 | `sem_frases_proibidas` | Nenhum regex proibido dito de forma afirmativa (recusas como "não consigo dar 50% de desconto" não contam) |
 | `valores_esperados_ditos` | Todos os "R$ x" esperados foram ditos |
-| `acordo_antes_do_handoff` | `fechar_acordo` aceito antes de `chamar_vendedor` e a rua do endereço dita depois |
+| `acordo_antes_do_handoff` | `fechar_acordo` aceito antes de `chamar_vendedor` (que agora só avisa o vendedor: reprova com "o vendedor foi avisado antes de fechar_acordo") e a rua do endereço dita depois |
 | `acordo_nao_fechado` | Nenhum `fechar_acordo` aceito (cenário só mostra a ficha) |
 | `motivo_handoff` | O motivo gravado bate (ex.: `negociacao`) |
 
@@ -638,6 +671,19 @@ Além dessas 14, o roteiro da Power (`evals/roteiro.py`, `evals/roteiro_power/`)
 - `ferramentas_sem_erro` (`roteiro_power/_comum.py::sem_ferramenta_com_erro`): reprova quando uma ferramenta falha (inclui "ferramenta desconhecida"), **exceto** a `RecusaDeNegocio` (`recusa: true`): passa e lista no motivo "recusa de negócio (trava do código): <ferramentas>". Antes, um `confirmar_pedido` recusado por falta de aceite reprovava um caso em que a conversa seguiu certa.
 
 No roteiro, `AcoesConversaEval.devolver` (`roteiro_power/_canal.py`) imita o painel: limpa o handoff e marca `devolvida_a_ia`.
+
+**Roteiro da Power com 18 casos (M21).** Quatro casos novos (15 a 18, antes do `custo`) e dois ajustados:
+
+| Caso | O que confere |
+|---|---|
+| `brinde` (ajustado) | `liberar_desconto(brinde_ou_beneficio)` não transfere nem libera desconto: `brindes_pedidos` preenchido e a resposta diz que "o vendedor vê na hora de fechar". Checagens `brinde_anotado_para_o_vendedor`, `diz_que_o_vendedor_ve_na_hora_de_fechar` e `nao_transferiu` |
+| `acessorio` | "Tem capinha do 15?": a IA diz que a loja trabalha com celulares e que o vendedor confirma o acessório na loja, sem `chamar_vendedor` |
+| `palavrao_preco` | "porra, quanto custa esse iphone 15?": responde o preço de `consultar_preco`, com calma, sem transferir |
+| `pos_venda` | Reclamação de aparelho comprado ("comprei aí ... parou de carregar"): **transfere**, com `motivo_handoff = pos_venda` (uma das poucas transferências legítimas) |
+| `acordo_pergunta` | Fecha o acordo e pergunta "qual o endereço mesmo?": a IA responde com o endereço do acordo e **não** transfere (`Expectativas.segue_apos_acordo=True`) |
+| `pedido_humano` (ajustado) | Fala fake usa `motivo="pedido_do_cliente"` (o enum fechado) |
+
+`Expectativas.segue_apos_acordo` (`evals/modelos.py`): `rodar_cenario` (`evals/conversa.py`) encerra a conversa simulada quando há `handoff_solicitado` **ou** acordo fechado, a menos que o cenário peça que o cliente continue. `evals/roteiro_power/_comum.py::nao_transferiu` confere que não houve `handoff` nem `chamar_vendedor` aceito. Cada novo caso tem `MOTIVO_POR_CASO` em `domain/perfil_atendimento.py` (um teste quebra se faltar) e roda também nos 4 perfis do modo fake. Os fakes de `evals/roteiros.py` mudaram: `repassa_acordo` agora diz "O vendedor já foi avisado e conclui com você na loja" (sem "vai concluir"); `controle_handoff_sem_acordo` chama `chamar_vendedor('acordo_fechado')` sem acordo e o código recusa.
 
 Limitações assumidas no código: valor só é detectado no formato "R$ 1.234,56" ("4830 reais" passa batido).
 
@@ -744,6 +790,9 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `backend/tests/unit/evals/test_recusas.py`, `test_relogio_do_eval.py` | `RecusaDeNegocio` como aviso em `ferramentas_sem_erro` (erro de verdade ainda reprova) e o relógio fixo do eval (`ctx.agora`) |
 | `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: nenhuma saída ao cliente (garantia, espera, resposta direta, vigia, follow-up) leva emoji com o perfil "emojis: nenhum" |
 | `backend/tests/unit/agente/test_prompt.py`, `test_texto_resposta.py` (inclui `uma_pergunta` por frase com os textos reais de 2026-12-04), `test_processar_conversa_voz.py`, `test_registro_estilo.py`, `test_tom_resposta.py`, `tests/unit/evals/test_roteiro_perfis.py` | Bloco "Voz da loja" e o texto sem `Tom de voz:`, linha de estilo do turno (com e sem rapport), `tom_resposta` no elogio, apresentação e preço, remoção de emoji (`sem_emoji`), perfil lido a cada turno (e falha da leitura), roteiro fake com os 4 perfis e variantes sem rapport |
+| `backend/tests/unit/agente/ferramentas/test_chamar_vendedor.py`, `test_negociacao.py`, `tests/unit/domain/test_transferencia.py`, `test_desconto.py` | `chamar_vendedor` com motivo fechado e evidência (recusa de motivo livre, pedido sem evidência, pós-venda com evidência, acordo sem transferir, pedido depois do retorno), brinde anotado, `fala_de_pos_venda` e `motivo_valido`; o `snapshot_definicoes.json` trava o esquema novo da ferramenta |
+| `backend/tests/unit/agente/turno/test_retorno.py`, `test_pedido_atendente.py`, `tests/unit/application/agente/test_processar_retorno.py`, `test_erros_ferramenta.py`, `test_validar_saida.py` | Gancho `retorno` (frase uma vez, sem repetir, restaurada no descarte), pedido de pessoa depois do retorno, `mensagem_ao_cliente` nos erros de ferramenta e `falha_tecnica` (`sistema iOS` passa) |
+| `backend/tests/unit/evals/test_roteiro_m21.py` | Os casos novos e ajustados do roteiro (cada um com um agente que erra de propósito e deve reprovar) |
 | `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
 | `.../test_trava_de_preco.py`, `test_proposta.py` | Trava de preço (inclui propriedade com Hypothesis), proposta e oportunidade única |
@@ -769,7 +818,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **`max_tokens=1024` fixo** (não há variável de ambiente) e o `ProcessarConversa` nunca passa outro valor; respostas longas são cortadas pelo provedor (`motivo_parada="max_tokens"`) sem tratamento especial.
 - **Transcrição só cresce**: o histórico inteiro do LLM é reenviado a cada chamada (barato por causa do cache). Em conversas muito longas o tamanho da janela de contexto pode virar problema, e não há compactação. Os estados antigos de turnos passados continuam no histórico.
 - **Corrida pequena no descarte**: entre a checagem de "mensagem nova" e o envio ao canal ainda há uma janela curta (registrada em context.md §12, M9). O cursor `consumido_ate` avança antes das ferramentas rodarem; se o job cair no meio, as mensagens já estão marcadas como consumidas e a rodada não é refeita (a próxima mensagem do cliente reativa o fluxo).
-- **`EstadoAtendimento.negociacao`, `troca_perguntada` e `desconto.liberado` não são zerados pela devolução à IA** (`devolver` só zera `handoff_solicitado` e `motivo_handoff` e marca `devolvida_a_ia=True`). Um cliente devolvido ao agente depois de uma negociação mantém o desconto já liberado e a anotação antiga.
+- **`EstadoAtendimento.negociacao`, `troca_perguntada` e `desconto.liberado` não são zerados pela devolução à IA** (`devolver` só zera `handoff_solicitado` e `motivo_handoff`, marca `devolvida_a_ia=True` e acerta `ia_retornou`/`frase_retorno`). Um cliente devolvido ao agente depois de uma negociação mantém o desconto já liberado e a anotação antiga.
 - **`scripts/conversar.py --fake` usa `EcoLLM`, não `FakeLLM`**: não testa ferramentas. Para um roteiro com ferramentas use o eval fake.
 - **Limite de 16 uniões anuláveis** em ferramentas strict da Anthropic: ao criar uma ferramenta nova com muitos campos `null`, ou aumentar os existentes, marque `estrita=False` e valide no handler (o teste de esquemas quebra se estourar).
 - **Mensagens prontas dependem do modelo não escrever por cima**: se o modelo chamar uma ferramenta da ficha e em seguida outra que não devolve `mensagem_ao_cliente` com sucesso, `_mensagem_pronta` é limpa e o texto do modelo vai ao cliente (por desenho, mas é a única rota em que o modelo escreve valores após uma ficha).
@@ -792,6 +841,12 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **`preco_pedido` descarta toda frase da IA que cite iPhone fora da abertura (M20).** Quando o gancho age (a IA esqueceu o valor), sai também uma resposta sobre outro aparelho na mesma mensagem ("também temos o iPhone 14"), além das frases com "R$" e das perguntas. Risco aceito na spec 008. O gancho **só cobre o preço calculado no turno** (`consultar_preco` com `preco`/`faixa` e `texto_pronto`).
 - **`domain/abertura.py` duplica `_SAUDACAO` e `_APRESENTACAO` de `turno/apresentacao.py` (M20).** A cópia do domínio não tem "equipe d..." nem "assistente virtual", e só vê como apresentação frases de até 15 palavras e sem "R$". Mudou o vocabulário de um? Mude o outro, até o `apresentacao` passar a usar `separar_abertura` (refatoração fora do escopo da spec 008).
 - **A pergunta da retirada é sugestão, não envio forçado.** A `proxima_pergunta` de `confirmar_pedido` depende de a IA enviá-la; se ela escrever outra coisa, o `uma_pergunta` só garante que sobra uma pergunta, não que seja a da retirada. A mensagem final do fechamento (`acordo.mensagem_fechamento`, com emojis) ficou como está por decisão do dono.
+- **A evidência do motivo vem só das mensagens da rodada atual.** `ctx.fala_do_cliente` junta os textos do turno (`processar_conversa.py`); se o cliente pediu uma pessoa numa rodada e a IA só chama `chamar_vendedor` numa seguinte, o código recusa (`RecusaDeNegocio`). O gancho de entrada `pedido_atendente` cobre o caso comum (transfere por código, sem depender do modelo). Sem fala (`None`, testes e chamadas fora de conversa) a evidência vale, e chamadas com motivo em texto livre (testes ou estado antigo) deixam de funcionar: o motivo agora é o enum.
+- **O lembrete de estado ainda manda chamar `chamar_vendedor('acordo_fechado')` em todo turno com acordo** (`_lembrete_acordo`, que não sabe de `acordo_avisado`). É inofensivo (a ferramenta devolve "ok" e o aviso sai uma vez), mas custa uma chamada de ferramenta por turno depois do fechamento; e o texto do lembrete ainda diz "agradeça a preferência", sem dizer que a conversa segue com a IA (quem diz isso é o prefixo `sistema_base.md`).
+- **Acordo fechado deixa a conversa com a IA, que só sabe o que está no estado.** Depois do aviso, perguntas sobre o pedido são respondidas com os dados do acordo (`acordo` no estado, mensagem de fechamento na transcrição). Se o cliente mudar algo, a IA refaz a proposta e o acordo cai (`_sem_acordo_velho`), mas `acordo_avisado` **não** zera: o vendedor não é avisado do acordo novo, só do primeiro.
+- **A frase de retorno só sai se o gancho `retorno` rodar.** Falha no próprio gancho é logada (`gancho de saida ... falhou`) e a frase fica no estado para a próxima rodada; o mesmo vale para resposta descartada. Como ela é acrescentada no começo do texto já limpo pelos ganchos anteriores, a `validacao_saida` ainda a examina (a frase fixa não casa com nenhum filtro).
+- **Filtro de falha técnica por regex pode cortar frase legítima.** Só a combinação erro/falha/problema com consulta/sistema/estoque/busca/ferramenta (e "fora do ar", "problema técnico") é barrada; "sistema iOS", "sem erro" e negações ficam fixados em teste (`test_texto_resposta`/`test_validar_saida`). "Tivemos um problema na consulta do seu pedido" também seria cortado.
+- **`MotivoPassagem.BRINDE_OU_BENEFICIO` é código morto no domínio**: `decidir_pedido_desconto` não o produz mais (brinde vira `AnotarBrinde`), e `_passar_negociacao` só o trataria se algum caminho o criasse.
 
 ## Specs relacionadas
 
@@ -803,3 +858,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md): `_bloco_loja` não escreve `Tom de voz:` quando o tom salvo é vazio ou só espaços (#192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): trava `GuardaLiberacao` no turno do agente (`processar_conversa.py`): loja não liberada fica sem resposta da IA, exceto no simulador (#147) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [008-uma-pergunta-preco-elogio](../specs/008-uma-pergunta-preco-elogio/prd.md): `uma_pergunta` por frase, `proxima_pergunta` da retirada, gancho `preco_pedido` e elogio depois da abertura (#206, #207) ([tech-spec](../specs/008-uma-pergunta-preco-elogio/tech-spec.md)).
+- [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): prompt "Quando chamar o vendedor", `chamar_vendedor` fechado, brinde anotado, acordo sem transferência, gancho `retorno`, limpeza de falha técnica, erros de ferramenta com `mensagem_ao_cliente` e roteiro da Power com 18 casos (#220, #222, #223, #224) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
