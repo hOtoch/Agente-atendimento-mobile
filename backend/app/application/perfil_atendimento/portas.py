@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from app.application.llm import UsoTokens
 from app.domain.perfil_atendimento import (
     NovaVersao,
     PerfilAtendimento,
+    ResultadoTeste,
     SituacaoPerfil,
     VersaoPerfil,
     VozExtraida,
@@ -93,3 +95,21 @@ class ExtratorVoz(Protocol):
 
 class FilaLeituraPerfil(Protocol):
     async def enfileirar(self, versao_id: UUID) -> None: ...
+
+
+class ErroTeste(Exception):
+    """O teste automatico falhou por culpa nossa (sem chave, modelo sem preco, erro do LLM),
+    nao do perfil. A decisao repete e, na segunda vez, passa para a equipe."""
+
+
+class TestadorPerfil(Protocol):
+    async def testar(self, perfil: PerfilAtendimento, teto_us: Decimal) -> ResultadoTeste:
+        """Roda o roteiro da Power com o perfil e devolve o resultado traduzido.
+
+        Falha com `ErroTeste` quando o teste nao puder ser feito.
+        """
+        ...
+
+
+class FilaTestePerfil(Protocol):
+    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0) -> None: ...

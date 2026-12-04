@@ -14,6 +14,11 @@ import type { SituacaoPerfil, VersaoPerfil } from "./tipos"
 type Variante = "success" | "warning" | "danger" | "secondary"
 
 export const SELOS: Record<SituacaoPerfil, { rotulo: string; variante: Variante; explicacao: string }> = {
+  em_teste: {
+    rotulo: "Em teste",
+    variante: "secondary",
+    explicacao: "Estamos testando este perfil. Em alguns minutos ele é aprovado ou recusado.",
+  },
   em_leitura: {
     rotulo: "Em leitura",
     variante: "secondary",

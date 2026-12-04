@@ -4308,6 +4308,7 @@
       },
       "SituacaoPerfil": {
         "enum": [
+          "em_teste",
           "em_leitura",
           "falha_leitura",
           "em_revisao",

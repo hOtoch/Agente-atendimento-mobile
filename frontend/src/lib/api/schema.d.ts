@@ -2501,7 +2501,7 @@ export interface components {
          * SituacaoPerfil
          * @enum {string}
          */
-        SituacaoPerfil: "em_leitura" | "falha_leitura" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        SituacaoPerfil: "em_teste" | "em_leitura" | "falha_leitura" | "em_revisao" | "aprovado" | "recusado" | "substituido";
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             status: components["schemas"]["EstadoConexao"];
