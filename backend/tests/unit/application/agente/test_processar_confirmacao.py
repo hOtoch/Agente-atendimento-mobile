@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada, Roteiro
@@ -15,6 +16,7 @@ from .apoio_processar import (
     Cenario,
     chamada,
     criar_cenario,
+    resultados_json,
     texto,
 )
 
@@ -268,3 +270,27 @@ async def test_resposta_descartada_derruba_a_ficha_que_o_cliente_nao_viu() -> No
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.confirmacao is None and not estado.pedido_confirmado
     assert len(c.canal.textos) == 1  # so a pergunta das parcelas
+
+
+async def test_apos_confirmar_devolve_a_pergunta_da_retirada() -> None:
+    """O `confirmar_pedido` entrega a pergunta pronta; a mensagem manda enviar so ela."""
+    c = await _relato_10x()
+    c.llm._roteiro.extend([_chamadas(("c1", "confirmar_pedido", None)), texto("Combinado!")])
+    await c.turno("sim, pode fechar")
+    resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
+    assert resultado["pedido_confirmado"] is True
+    assert resultado["proxima_pergunta"] == (
+        "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
+    )
+    assert "o dia e o horário" not in resultado["mensagem"]
+
+
+async def test_apos_confirmar_com_motoboy() -> None:
+    c = await _relato_10x()
+    perfil = await c.amb.casos.obter_perfil(c.loja_id)
+    assert perfil is not None
+    await c.amb.casos.atualizar_perfil(c.loja_id, replace(perfil, entrega_motoboy=True))
+    c.llm._roteiro.extend([_chamadas(("c1", "confirmar_pedido", None)), texto("Combinado!")])
+    await c.turno("sim, pode fechar")
+    resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
+    assert resultado["proxima_pergunta"] == "Você prefere retirar na loja ou receber por motoboy?"

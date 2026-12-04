@@ -16,34 +16,49 @@ from app.application.agente.acordo import (
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
+from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
 from app.domain.pedido_atendente import pede_atendente
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 from .compra import _exigir_forma_aceita
+from .retirada import pergunta_da_retirada_na_loja
 
-_PERGUNTA_RETIRADA = "Qual dia e horário fica bom para você retirar na loja?"
 _PERGUNTA_RETIRADA_OU_MOTOBOY = "Você prefere retirar na loja ou receber por motoboy?"
 
 
-async def _apos_confirmar(ctx: ContextoFerramentas) -> dict[str, Any]:
+async def _proxima_pergunta(
+    ctx: ContextoFerramentas, estado: EstadoAtendimento, perfil: PerfilLoja | None
+) -> str:
+    """A pergunta pronta para combinar a retirada ou a entrega (o codigo escreve, a IA envia)."""
+    if perfil is not None and perfil.entrega_motoboy:
+        return _PERGUNTA_RETIRADA_OU_MOTOBOY
+    return pergunta_da_retirada_na_loja(ctx, estado, perfil, estado.ficha.data_prevista_compra)
+
+
+async def _apos_confirmar(ctx: ContextoFerramentas, estado: EstadoAtendimento) -> dict[str, Any]:
     """Pedido confirmado: o proximo passo e combinar a retirada ou a entrega da loja."""
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     motoboy = perfil is not None and perfil.entrega_motoboy
     opcoes = ["retirada na loja"] + (["entrega por motoboy"] if motoboy else [])
-    escolha = (
-        "pergunte se prefere retirar na loja ou receber por motoboy, depois " if motoboy else ""
+    depois = (
+        "Quando ele escolher entre a loja e o motoboy, combine o dia e o período (ou o horário) "
+        "numa pergunta seguinte. "
+        if motoboy
+        else "Com a resposta dele, "
     )
     conteudo: dict[str, Any] = {
         "status": "ok",
         "pedido_confirmado": True,
         "opcoes_entrega": opcoes,
+        "proxima_pergunta": await _proxima_pergunta(ctx, estado, perfil),
         "mensagem": (
-            "Pedido confirmado pelo cliente. Agora combine como ele recebe o aparelho, uma "
-            f"pergunta por mensagem: {escolha}pergunte o dia e o horário (se a ficha tem a data "
-            "prevista da compra, proponha esse dia). Registre com agendar_retirada; só então "
-            f"chame fechar_acordo e depois chamar_vendedor com motivo '{MOTIVO_ACORDO_FECHADO}'."
+            "Pedido confirmado pelo cliente. Agora combine como ele recebe o aparelho: envie a "
+            "proxima_pergunta, uma pergunta só (pode ajustar o tratamento e emendar a "
+            f"confirmação do pedido, sem acrescentar outra pergunta). {depois}registre com "
+            "agendar_retirada; só então chame fechar_acordo e depois chamar_vendedor com "
+            f"motivo '{MOTIVO_ACORDO_FECHADO}'."
         ),
     }
     if motoboy and perfil is not None and perfil.entrega_observacao:
@@ -64,7 +79,7 @@ async def _confirmar_pedido(
             "do 'sim' dele, numa mensagem seguinte."
         )
     if estado.pedido_confirmado:
-        return _Saida(await _apos_confirmar(ctx), estado)
+        return _Saida(await _apos_confirmar(ctx, estado), estado)
     if conf.get("rodada") == ctx.rodada:
         raise RecusaDeNegocio(
             "O cliente ainda não confirmou: a ficha foi mostrada agora, nesta mesma rodada. "
@@ -80,7 +95,8 @@ async def _confirmar_pedido(
             "O cliente ainda não confirmou: a fala dele não é um aceite (é pergunta, pedido de "
             "desconto ou mudança). Responda o que ele disse e pergunte se a ficha está correta."
         )
-    return _Saida(await _apos_confirmar(ctx), replace(estado, pedido_confirmado=True))
+    novo = replace(estado, pedido_confirmado=True)
+    return _Saida(await _apos_confirmar(ctx, novo), novo)
 
 
 async def _fechar_acordo(
@@ -120,12 +136,11 @@ async def _fechar_acordo(
         )
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     if estado.retirada is None:
-        motoboy = perfil is not None and perfil.entrega_motoboy
         raise ErroFerramenta(
             "Falta combinar a retirada ou a entrega: chame agendar_retirada (com o dia e o "
             "horário que o cliente escolher) antes de fechar o acordo. Pergunte uma coisa por "
             "vez.",
-            proxima_pergunta=_PERGUNTA_RETIRADA_OU_MOTOBOY if motoboy else _PERGUNTA_RETIRADA,
+            proxima_pergunta=await _proxima_pergunta(ctx, estado, perfil),
         )
     if entrega_por_motoboy(estado.retirada) and not (perfil and perfil.entrega_motoboy):
         raise ErroFerramenta(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaPagamento
@@ -280,3 +280,27 @@ async def test_ferramentas_que_nao_mudam_nada_mantem_o_acordo() -> None:
     v = await amb.rodar("chamar_vendedor", {"motivo": "acordo_fechado"}, fechado.estado)
     assert v.estado.acordo == fechado.estado.acordo
     assert v.estado.handoff_solicitado
+
+
+async def test_sem_retirada_devolve_a_pergunta_pronta() -> None:
+    """Sem retirada combinada, `fechar_acordo` devolve a mesma pergunta pronta do dominio."""
+    amb = await criar_ambiente()
+    estado, _ = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", INTERESSE_16),
+        ("consultar_estoque", INTERESSE_16),
+        ("registrar_usado", USADO_EXEMPLO),
+        ("registrar_compra", COMPRA_HOJE_12X),
+        ("calcular_proposta", {}),
+    )
+    estado = await confirmar(amb, estado)
+    assert estado.retirada is None
+    sexta_10h = datetime(2026, 11, 20, 13, 0, tzinfo=UTC)  # 10h em Sao Paulo
+    r = await replace(amb, ctx=replace(amb.ctx, agora=lambda: sexta_10h)).rodar(
+        "fechar_acordo", {}, estado
+    )
+    assert r.erro and r.estado.acordo is None
+    assert r.conteudo["proxima_pergunta"] == (
+        "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
+    )
+    assert r.conteudo["proxima_pergunta"].count("?") == 1
