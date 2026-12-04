@@ -10,7 +10,7 @@ Os blocos de configuração são:
 
 | Bloco | O que a loja informa | Para que serve |
 |---|---|---|
-| **Perfil** | Nome de exibição, tom de voz, endereço, horários, WhatsApp de contato, se responde também em áudio | A IA se apresenta e informa endereço/horários; o tom entra no prompt |
+| **Perfil** | Nome de exibição, tom de voz, endereço, horários, WhatsApp de contato, se responde também em áudio | A IA se apresenta e informa endereço/horários; o tom entra no prompt, **exceto** quando a loja tem um perfil de atendimento vigente (a linha `Tom de voz:` sai e o bloco "Voz da loja" a substitui; ver [perfil-atendimento.md](perfil-atendimento.md)) |
 | **Regras de preço** | Máximo de parcelas, se repassa a taxa ao cliente, desconto no Pix, entrada + cartão, teto e degrau do desconto, "oportunidade única" | O código calcula propostas e libera descontos (a IA nunca inventa valor) |
 | **Pagamento** | Pix, débito e crédito ligados ou não; chave Pix (tipo, chave, favorecido) | A IA só oferece o que a loja aceita e entrega a chave Pix ao fechar |
 | **Taxas** | Taxa da maquininha por parcela (1x a 21x e débito) e por bandeira | Calcula o valor da parcela e do repasse |
@@ -281,3 +281,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — leitura do nome da loja na porta `RepositorioLojas` (e adaptadores SQL/memória), consumida pelo `GET /webchat/{loja_id}`; rota removida no M17 e porta removida depois, por falta de uso ([tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — o checklist alimenta as abas do onboarding guiado; as telas de configuração ganharam cartões com opções prontas (#144, #150, #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — o perfil de atendimento vigente substitui o `tom_de_voz` no prompt; a configuração em si não mudou ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).

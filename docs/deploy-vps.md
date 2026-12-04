@@ -188,6 +188,22 @@ Troque `--listar` por `--ver --email dono@loja.com` (respostas do onboarding, pa
 dono@loja.com` (a IA passa a atender; `--forcar` libera sem o envio do onboarding) ou `--suspender --email dono@loja.com`
 (pausa). As lojas que já existiam quando a migration 0011 foi aplicada ficam `liberado`. Detalhes em [apps/onboarding.md](apps/onboarding.md).
 
+Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
+onboarding), a equipe testa e aprova pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um
+`git archive` do repositório, então `scripts/` e `evals/` já vão junto):
+
+```bash
+cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
+  uv run --no-sync python scripts/perfil_atendimento.py --listar
+```
+
+Troque `--listar` por `--ver --email dono@loja.com` (respostas, voz lida e o texto que entra no prompt), `--testar --email
+dono@loja.com --confirmo-custo` (**pago**: roda os 14 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de
+US$ 0,50 por `--teto-us`; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com` (recusa versão
+sem teste, incompleta ou com caso quebrado; `--forcar` passa por cima) ou `--recusar --email dono@loja.com --motivo "..."`.
+O worker precisa estar no ar para a leitura das conversas (job `ler_perfil_atendimento`). A migration 0012 deixa as lojas
+existentes com o perfil ligado e **sem versão**, ou seja, no padrão da Power. Detalhes em [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
+
 Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`. Logs:
 `journalctl -u atendimento-api -f` (idem `-worker`, `-painel`, `caddy`).
 

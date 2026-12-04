@@ -36,6 +36,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
 - **Follow-up automático** para leads parados.
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
+- **Perfil de atendimento (voz da loja)**: a loja responde 5 perguntas e, se quiser, envia conversas exportadas do WhatsApp; a IA passa a falar com o jeito da loja por cima do método da Power, depois que a equipe testa e aprova por comando. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
@@ -52,7 +53,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 11 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 12 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -117,6 +118,7 @@ backend/app/
 │   ├── config/                   casos de uso da configuração da loja (perfil, preço, taxas, troca, estoque, vendedores, ERP)
 │   ├── importacao/               importação/validação de planilhas
 │   ├── onboarding/               onboarding guiado, liberação do agente e a trava `GuardaLiberacao`
+│   ├── perfil_atendimento/       perfil de atendimento da loja: casos de uso (dono, leitura, equipe) e portas
 │   ├── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
 │   └── simulador/                depuração do Simulador (resumo do rastro, `ConsultarDepuracao`)
 ├── adapters/
@@ -219,6 +221,7 @@ Lacunas conhecidas (ver seção 13): o linter **não** proíbe `adapters` de imp
 | `montar_casos_config` | `CasosDeUsoConfig` (perfil, preço, taxas, troca, estoque, mapeamento SKU, vendedores) sobre uma sessão. |
 | `montar_casos_handoff`, `montar_gancho_handoff`, `criar_gancho_handoff`, `montar_aviso_handoff`, `montar_exportar_handoff_erp` | Handoff, aviso ao vendedor (sessão própria) e exportação ao ERP; nessa ordem, em `GanchosHandoff`. |
 | `montar_casos_painel` | Casos de uso do kanban/inbox com `WebChatAdapter` (+ WhatsApp quando passado). |
+| `criar_processador` (leitor de perfil) | Injeta no `ProcessarConversa` o `LeitorPerfilAtivoPorFabrica` (perfil de atendimento lido a cada turno, em sessão curta). `get_casos_perfil_dono` e `get_fila_leitura_perfil` (em `dependencias.py`) montam o caso de uso do dono e a fila do job de leitura. |
 | `montar_guarda`, `montar_casos_onboarding` | `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis), injetada no processador da conversa, no follow-up e no vigia; casos de uso do onboarding. |
 | `criar_agendador`, `PREFIXO_FILA` | `AgendadorArq` (API e worker usam o mesmo prefixo de chaves e a mesma janela). |
 | `criar_gateway_whatsapp`, `criar_canal_whatsapp`, `_criar_canais` | Cliente da Evolution e canais. |
@@ -248,6 +251,7 @@ graph TD
         CAN["Canais<br/>docs/apps/canais.md"]
         AUTH["Autenticação<br/>docs/apps/auth.md"]
         ONB["Onboarding e liberação<br/>docs/apps/onboarding.md"]
+        PER["Perfil de atendimento<br/>docs/apps/perfil-atendimento.md"]
         SIM["Simulador e depuração<br/>docs/apps/simulador.md"]
         PAI["API do painel e métricas<br/>docs/apps/painel-api.md"]
         CFG["Configuração da loja<br/>docs/apps/config-loja.md"]
@@ -270,6 +274,11 @@ graph TD
     DONO --> FE
     FE --> AUTH
     FE --> ONB
+    FE --> PER
+    PER --> NUC
+    PER --> DOM
+    AGE -->|"perfil vigente"| PER
+    ONB --> PER
     FE --> SIM
     FE --> PAI
     SIM --> PAI
@@ -303,6 +312,7 @@ Links diretos para cada documento de módulo:
 | Estoque e ERP | [apps/estoque-erp.md](apps/estoque-erp.md) | Estoque, sincronização e conferência no Mercado Phone, importação de planilhas |
 | Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
 | Onboarding e liberação | [apps/onboarding.md](apps/onboarding.md) | Onboarding em abas, situação do agente por loja, trava da IA, simulador autenticado, comando `liberar_loja` |
+| Perfil de atendimento | [apps/perfil-atendimento.md](apps/perfil-atendimento.md) | Voz da loja por cima do método da Power: questionário, leitura de conversas do WhatsApp, aprovação pela equipe, comando `perfil_atendimento` |
 | Simulador | [apps/simulador.md](apps/simulador.md) | Chat do Simulador e barra de depuração (rota de depuração, resumo de custo, painel) |
 | Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, scripts de conta |
 | API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
@@ -323,6 +333,11 @@ graph LR
     FE -->|"HTTP"| AUTH["auth"]
     FE -->|"HTTP: onboarding e simulador"| ONB["onboarding"]
     ONB -->|"checklist"| CFG
+    FE -->|"HTTP multipart: perfil de atendimento"| PER["perfil-atendimento"]
+    PER -->|"job ler_perfil_atendimento"| NUC
+    PER -->|"ExtratorVoz"| AGE
+    AGE -->|"LeitorPerfilAtivo (a cada turno)"| PER
+    ONB -->|"ConsultaPerfilAtendimento"| PER
     ONB --> NUC
     AGE -->|"GuardaLiberacao"| ONB
     ATD -->|"loja_liberada"| ONB
@@ -357,6 +372,11 @@ graph LR
 | frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
 | frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu (traz `situacao_agente`), trocar senha |
 | frontend | onboarding | HTTP `/lojas/{id}/onboarding*` e `POST /lojas/{id}/simulador/sessoes` | Abas do onboarding, envio e sessão do simulador |
+| frontend | perfil-atendimento | HTTP `/lojas/{id}/perfil-atendimento*` (multipart no envio) | Página "Como sua IA atende" e aba opcional do onboarding |
+| perfil-atendimento | núcleo (worker) | job arq `ler_perfil_atendimento`, enfileirado depois do commit | Ler as conversas anonimizadas fora da requisição |
+| perfil-atendimento | agente (`LLMPort`) | `ExtratorVozLLM` (ferramenta `registrar_voz`) | Preencher a voz da loja a partir das conversas |
+| agente | perfil-atendimento | `LeitorPerfilAtivo.perfil_ativo(loja_id)` a cada turno | Bloco "Voz da loja" no prompt e remoção de emoji na saída |
+| onboarding | perfil-atendimento | `ConsultaPerfilAtendimento.tem_versao` | Aba opcional `atendimento` |
 | onboarding | config-loja | `ChecklistLoja` (`CasosDeUsoConfig.checklist`) | Saber quais abas estão completas |
 | onboarding | canais | `WhatsAppGateway.status_conexao` | Aba WhatsApp conectada ou não |
 | agente, vigia, comandos do cliente | onboarding | `GuardaLiberacao.ia_atende` | Só responde com a loja `liberado` (ou sessão do simulador) |
@@ -390,7 +410,7 @@ graph LR
 2. O servidor **não responde na hora**: só guarda a mensagem (sem duplicar) e anota "tem conversa para atender".
 3. O sistema **espera uns 10 segundos** de silêncio, porque o cliente costuma mandar várias mensagens seguidas. Se ele escrever de novo, a espera recomeça.
 4. Quando o silêncio acontece, um **worker** (um processo separado) pega a conversa, garante que ninguém mais está mexendo nela e chama a IA.
-5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta.
+5. A IA lê tudo o que chegou de novo, consulta o estoque e usa a "calculadora" (código) quando precisa de preço; depois escreve a resposta. Se a loja tem um perfil de atendimento aprovado, o prompt ganha o bloco "Voz da loja" e, com "sem emoji", o código tira os emojis do texto antes de enviar ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 6. A resposta volta ao cliente pelo mesmo canal e o **painel** da loja se atualiza em tempo real.
 7. Se a IA pediu um vendedor (ou o acordo foi fechado), a conversa passa a ser do vendedor, que recebe um resumo no WhatsApp.
 
@@ -494,8 +514,8 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 | # | Etapa | Onde | O que faz |
 |---|---|---|---|
 | 1 | **CORS** (`CORSMiddleware`) | `main.py` | `allow_origins = CORS_ORIGINS` (lista separada por vírgula), `allow_credentials=True`, métodos e cabeçalhos `*`. É o **único middleware** registrado. Em produção o painel e a API estão na mesma origem (Caddy), então o CORS quase não é exercido. |
-| 2 | **Roteamento** | `main.py` | 17 routers incluídos na ordem: `health`, `auth`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
-| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `onboarding`, `simulador`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. |
+| 2 | **Roteamento** | `main.py` | 18 routers incluídos na ordem: `health`, `auth`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `perfil_atendimento`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
+| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `onboarding`, `simulador`, `perfil_atendimento`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. |
 | 4 | **Dependências do endpoint** | `infra/dependencias.py` | `get_session` (uma sessão SQLAlchemy por requisição; faz rollback se a requisição levantar erro; **quem grava chama `commit()` explicitamente**), repositórios e casos de uso (`get_casos_painel`, `get_receber_mensagem`, `get_processar_whatsapp` etc.). Singletons por processo com `lru_cache`: engine/factory, Redis, `ArqRedis`, gateway da Evolution. |
 | 5 | **Validação do corpo/params** | Pydantic | Erro vira `RequestValidationError` → handler próprio (abaixo). |
 | 6 | **Handler da rota** | `adapters/inbound/http/*.py` | Chama o caso de uso. |
@@ -559,6 +579,7 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 | `processar_conversa` (registrada com nome `processar_conversa`, `keep_result=0`) | Job sob demanda | Enfileirado pela API em cada mensagem nova, com atraso de `FILA_JANELA_S` (10 s) | Chama `ProcessarQuandoQuieto`: checa a janela de silêncio, pega a trava da conversa, executa `ProcessarConversa` (IA) e conclui. Ver seção 7. |
 | `followup_cron` (`followup_automatico`) | Cron | A cada 5 min (minutos 0, 5, 10 ... 55); `unique=True`, `timeout=300 s`, `run_at_startup=False` | `EnviarFollowups`: acha leads parados que cumprem as regras do domínio (etapa, horas sem resposta, tentativas, intervalo, horário comercial UTC-3, dono = IA), pede à IA só a **redação** do texto (sem valores), envia pelo canal e registra a tentativa. Usa `TravaRedis` para não colidir com uma conversa em andamento. Devolve quantas mensagens enviou. |
 | `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
+| `ler_perfil_atendimento` (`keep_result=0`, `timeout=120`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar uma versão do perfil de atendimento com conversas (só depois do commit; job id `perfil:<versao>`) | Lê as conversas anonimizadas da versão com o `ExtratorVozLLM` (uma chamada ao LLM), filtra pelo domínio e leva a versão para `em_revisao` (ou `falha_leitura`), sempre apagando as conversas. Não tenta de novo: o LLM é pago. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 | `iniciar` (on_startup) | Ciclo de vida | Ao subir o worker | Cria engine/factory, o `ProcessarConversa` real (`criar_processador`, com o gancho de handoff) e o `ProcessarQuandoQuieto`. Se `ctx["processar"]` já existir (testes), usa o injetado. |
 | `encerrar` (on_shutdown) | Ciclo de vida | Ao parar | `engine.dispose()`. |
 
@@ -737,9 +758,11 @@ Itens verificados no código nesta geração da documentação:
 - **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação).
 - **Compose sem backend/worker/frontend.** O repositório não tem Dockerfile da API; produção depende de systemd e `uv run --no-sync`. Containerizar é trabalho futuro.
 - **Loja nova nasce com a IA desligada (M16).** Quem criar loja por SQL direto, fixture ou script novo sem informar `situacao_agente` obtém uma loja muda (`aguardando_onboarding`); só o seed força `liberado`. A trava consulta o banco a cada mensagem e o Redis (sessão do simulador); sem Redis, o simulador também fica mudo antes da liberação. Detalhes e outras pegadinhas em [apps/onboarding.md](apps/onboarding.md).
+- **Perfil de atendimento (M18).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código na saída. O texto das conversas do dono fica anonimizado no banco só até a leitura terminar (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py --testar` é **pago** (LLM real, teto padrão de US$ 0,50) e roda na VPS, como o `liberar_loja.py`.
 - **Documentação do M13 ainda incompleta**: vigia do silêncio, comandos do cliente (`/reset`, `/ia`), `rastro_turno`, `fotos_estoque` e o router `fotos` existem no código e só aparecem de passagem nestes documentos.
 
 ### 13.3 Specs relacionadas
 
+- [005-perfil-atendimento](specs/005-perfil-atendimento/prd.md): perfil de atendimento da loja: mapa de módulos, tarefa `ler_perfil_atendimento`, router `perfil_atendimento` e fluxo do prompt ([tech-spec](specs/005-perfil-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](specs/003-onboarding-guiado/prd.md): onboarding em abas, situação do agente por loja e trava da IA até a liberação (mapa de módulos, fluxo da mensagem e pipeline HTTP) ([tech-spec](specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
