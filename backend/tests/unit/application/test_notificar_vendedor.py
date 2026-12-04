@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -348,11 +349,11 @@ class Cenario:
         return vid
 
     def lead(self, **campos: object) -> UUID:
+        campos.setdefault("dono", "vendedor")  # como o handoff deixa o lead: aguardando vendedor
         lead_id = self.repo.adicionar_lead(
             self.loja,
             telefone=str(campos.pop("telefone", "5511977776666")),
             canal=Canal.WHATSAPP,
-            dono="vendedor",  # estado em que o handoff deixa o lead: aguardando vendedor
             **campos,  # type: ignore[arg-type]
         )
         self.atribuicoes.criar_lead(self.loja, lead_id)
@@ -461,6 +462,60 @@ async def test_lead_que_ja_tem_vendedor_dono_nao_e_redistribuido_nem_reavisado()
     await c.caso.handoff_solicitado(c.loja, lead, resumo_completo())
     assert c.gateway.enviados == [] and c.publicador.publicados == []
     assert c.sessoes == 1
+
+
+async def test_conversa_com_ia_atribui_so_o_vendedor_e_avisa_sem_mudar_o_dono() -> None:
+    c = Cenario()
+    carla = await c.vendedor("Carla", "(11) 98888-1111")
+    lead = c.lead(dono="ia", nome="Marcos")
+    await c.caso.handoff_solicitado(c.loja, lead, replace(resumo_completo(), conversa_com_ia=True))
+
+    registro = c.repo.leads[lead]
+    assert registro.dono == "ia"
+    assert c.atribuicoes.vendedor_do_lead(lead) == carla
+    assert c.atribuicoes.contagem(c.loja) == {carla: 1}
+    assert c.publicador.publicados == []
+    ((_, numero, texto),) = c.gateway.enviados
+    assert numero == "5511988881111" and "Marcos" in texto
+
+
+async def test_conversa_com_ia_avisa_o_vendedor_ja_atribuido_sem_redistribuir() -> None:
+    c = Cenario()
+    carla = await c.vendedor("Carla", "11900000001")
+    await c.vendedor("Davi", "11900000002")
+    lead = c.lead(dono="ia", vendedor_id=carla)
+    await c.caso.handoff_solicitado(c.loja, lead, replace(resumo_completo(), conversa_com_ia=True))
+
+    ((_, numero, _),) = c.gateway.enviados
+    assert numero == "5511900000001"
+    assert c.repo.leads[lead].dono == "ia" and c.repo.leads[lead].vendedor_id == carla
+    assert c.atribuicoes.contagem(c.loja) == {}  # nada foi redistribuido
+
+
+async def test_conversa_com_ia_e_vendedor_ja_dono_tambem_avisa() -> None:
+    c = Cenario()
+    carla = await c.vendedor("Carla", "11900000001")
+    lead = c.lead(vendedor_id=carla)  # dono vendedor, ja com vendedor
+    await c.caso.handoff_solicitado(c.loja, lead, replace(resumo_completo(), conversa_com_ia=True))
+    assert len(c.gateway.enviados) == 1
+    assert c.publicador.publicados == []
+
+
+async def test_conversa_com_ia_sem_vendedor_disponivel_nao_envia() -> None:
+    c = Cenario()
+    lead = c.lead(dono="ia")
+    await c.caso.handoff_solicitado(c.loja, lead, replace(resumo_completo(), conversa_com_ia=True))
+    assert c.gateway.enviados == []
+    assert c.repo.leads[lead].dono == "ia"
+
+
+async def test_conversa_com_ia_com_falha_no_envio_nao_desfaz_a_atribuicao() -> None:
+    c = Cenario(gateway=GatewayGravador(falhar=True))
+    carla = await c.vendedor("Carla", "11900000001")
+    lead = c.lead(dono="ia")
+    await c.caso.handoff_solicitado(c.loja, lead, replace(resumo_completo(), conversa_com_ia=True))
+    assert c.atribuicoes.vendedor_do_lead(lead) == carla
+    assert c.repo.leads[lead].dono == "ia"
 
 
 async def test_lead_inexistente_so_loga() -> None:

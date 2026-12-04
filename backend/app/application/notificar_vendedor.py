@@ -1,5 +1,9 @@
 """Gancho do handoff: distribui o lead, atribui o vendedor como dono e o avisa no WhatsApp.
 
+Com `resumo.conversa_com_ia` (aviso sem transferir, #221) a conversa segue com a IA: so o
+`vendedor_id` do lead e atribuido (ou aproveitado, se ja houver), o `dono` nao muda, nao ha
+`DonoMudou` e o vendedor e avisado mesmo que o lead ja tenha vendedor.
+
 Fluxo de `NotificarVendedorNoHandoff.handoff_solicitado` (chamado depois que a conversa ficou
 "aguardando vendedor"):
 
@@ -199,34 +203,49 @@ class NotificarVendedorNoHandoff:
             if lead is None:
                 log.warning("handoff do lead %s: lead nao encontrado na loja %s", lead_id, loja_id)
                 return
-            if lead.dono == DONO_VENDEDOR and lead.vendedor_id is not None:
+            com_ia = resumo.conversa_com_ia
+            if not com_ia and lead.dono == DONO_VENDEDOR and lead.vendedor_id is not None:
                 log.info("handoff do lead %s: ja esta com o vendedor %s", lead_id, lead.vendedor_id)
                 return
-            escolha = await s.distribuir.executar(loja_id, lead_id)
-            if isinstance(escolha, SemVendedorDisponivel):
-                log.warning(
-                    "handoff do lead %s sem vendedor disponivel (%s): fica aguardando vendedor",
+            if com_ia and lead.vendedor_id is not None:
+                escolha = lead.vendedor_id  # a conversa segue com a IA: avisa quem ja e do lead
+            else:
+                sorteado = await s.distribuir.executar(loja_id, lead_id)
+                if isinstance(sorteado, SemVendedorDisponivel):
+                    log.warning(
+                        "handoff do lead %s sem vendedor disponivel (%s): fica aguardando vendedor",
+                        lead_id,
+                        sorteado.motivo,
+                    )
+                    return
+                escolha = sorteado  # `executar` ja gravou so o vendedor_id (atribuir_sem_dono)
+            if not com_ia:
+                await s.repo.definir_dono(
+                    loja_id,
                     lead_id,
-                    escolha.motivo,
+                    DONO_VENDEDOR,
+                    escolha,
+                    {
+                        "dono": f"{DONO_VENDEDOR}:{escolha}",
+                        "vendedor_id": str(escolha),
+                        "origem": "distribuicao",
+                    },
                 )
-                return
-            dono = f"{DONO_VENDEDOR}:{escolha}"
-            await s.repo.definir_dono(
-                loja_id,
-                lead_id,
-                DONO_VENDEDOR,
-                escolha,
-                {"dono": dono, "vendedor_id": str(escolha), "origem": "distribuicao"},
-            )
             vendedor = next(
                 (v for v in await s.vendedores.listar(loja_id) if v.id == escolha), None
             )
         # transacao fechada (trava da loja liberada): daqui em diante pode haver rede
-        await publicar_sem_falhar(
-            self._publicador,
-            loja_id,
-            EventoDonoMudou(lead_id=lead_id, dono=dono, vendedor_id=escolha, em=resumo.gerado_em),
-        )
+        if not resumo.conversa_com_ia:
+            await publicar_sem_falhar(
+                self._publicador,
+                loja_id,
+                EventoDonoMudou(
+                    lead_id=lead_id,
+                    dono=f"{DONO_VENDEDOR}:{escolha}",
+                    vendedor_id=escolha,
+                    em=resumo.gerado_em,
+                ),
+            )
         numero = numero_whatsapp(vendedor.telefone if vendedor else None)
         if numero is None:
             log.warning(

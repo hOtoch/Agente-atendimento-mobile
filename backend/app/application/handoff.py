@@ -61,6 +61,15 @@ log = logging.getLogger(__name__)
 
 EVENTO_RESUMO = "handoff_resumo"
 MOTIVO_FALHA_LLM = "falha_llm"
+MOTIVO_IA_RETORNOU = "ia_retornou"
+MOTIVO_CLIENTE_PEDIU_DE_NOVO = "cliente_pediu_de_novo"
+_TEXTO_IA_RETORNOU = (
+    "O cliente esperou sem resposta e a IA voltou a atender. Assuma pelo painel quando puder."
+)
+_TEXTO_CLIENTE_PEDIU_DE_NOVO = (
+    "O cliente pediu de novo para falar com uma pessoa. A IA segue atendendo até você assumir."
+)
+_TEXTO_IA_SEGUE = "A IA segue tirando as dúvidas do cliente."
 _PENDENCIAS_NO_MOTIVO = 3
 _FALAS_DO_CLIENTE = 3
 _FALA_MAX = 140
@@ -188,6 +197,8 @@ class ResumoHandoff:
     """Teto de gasto que o cliente citou (da ficha); None se nao falou."""
     uso: str | None = None
     """Para que o cliente vai usar o aparelho (da ficha); None se nao falou."""
+    conversa_com_ia: bool = False
+    """True quando o vendedor foi avisado mas a conversa segue com a IA (dono nao mudou)."""
 
     @property
     def perfil_de_compra(self) -> str | None:
@@ -224,6 +235,7 @@ class ResumoHandoff:
             "acordo": None if self.acordo is None else self.acordo.para_dict(),
             "orcamento_max": None if self.orcamento_max is None else str(self.orcamento_max),
             "uso": self.uso,
+            "conversa_com_ia": self.conversa_com_ia,
         }
 
     @classmethod
@@ -253,6 +265,7 @@ class ResumoHandoff:
             acordo=None if not dados.get("acordo") else AcordoFechado.de_dict(dados["acordo"]),
             orcamento_max=_decimal(dados.get("orcamento_max")),
             uso=dados.get("uso"),
+            conversa_com_ia=bool(dados.get("conversa_com_ia", False)),
         )
 
 
@@ -416,11 +429,20 @@ def _motivo_negociacao(estado: EstadoAtendimento) -> str:
 
 
 def _motivo_legivel(
-    motivo: str, estado: EstadoAtendimento, faltas: list[str], acordo: AcordoFechado | None
+    motivo: str,
+    estado: EstadoAtendimento,
+    faltas: list[str],
+    acordo: AcordoFechado | None,
+    conversa_com_ia: bool = False,
 ) -> str:
     """Traduz motivos do sistema em texto acionavel; motivo da IA (texto livre) passa direto."""
     if motivo == MOTIVO_ACORDO_FECHADO and acordo is not None:
-        return _motivo_acordo_fechado(acordo)
+        texto = _motivo_acordo_fechado(acordo)
+        return f"{texto} {_TEXTO_IA_SEGUE}" if conversa_com_ia else texto
+    if motivo == MOTIVO_IA_RETORNOU:
+        return _TEXTO_IA_RETORNOU
+    if motivo == MOTIVO_CLIENTE_PEDIU_DE_NOVO:
+        return _TEXTO_CLIENTE_PEDIU_DE_NOVO
     if motivo == MOTIVO_NEGOCIACAO and estado.negociacao:
         return _motivo_negociacao(estado)
     if motivo != MOTIVO_FALHA_LLM:
@@ -450,6 +472,7 @@ def montar_resumo_estruturado(
     motivo: str,
     agora: datetime,
     mensagens: Sequence[MensagemRegistro] = (),
+    conversa_com_ia: bool = False,
 ) -> ResumoHandoff:
     """Parte deterministica do resumo: so le a ficha, a ultima proposta e as mensagens.
 
@@ -470,7 +493,7 @@ def montar_resumo_estruturado(
     faltas = [ROTULOS_PENDENCIA[p] for p in pendencias(ficha)]
     acordo = _acordo_do_estado(estado)
     return ResumoHandoff(
-        motivo=_motivo_legivel(motivo, estado, faltas, acordo),
+        motivo=_motivo_legivel(motivo, estado, faltas, acordo, conversa_com_ia),
         aparelho_desejado=_aparelho_com_aviso_de_bateria(aparelho_desejado(estado), aparelho),
         troca=descrever_troca(estado),
         valor_troca=valor_troca,
@@ -493,6 +516,7 @@ def montar_resumo_estruturado(
         acordo=acordo,
         orcamento_max=None if ficha.orcamento_max is None else ficha.orcamento_max.valor,
         uso=ficha.uso,
+        conversa_com_ia=conversa_com_ia,
     )
 
 
@@ -631,9 +655,33 @@ class CasosHandoff:
                 limpar_vendedor=True,
             )
             await self._publicar_dono(loja_id, lead_id, DONO_VENDEDOR, None)
+        return await self._resumir_e_avisar(loja_id, lead_id, estado, motivo, conversa_com_ia=False)
+
+    async def avisar_sem_transferir(
+        self, loja_id: UUID, lead_id: UUID, motivo: str
+    ) -> ResumoHandoff:
+        """Resumo + ganchos (distribui e atribui o vendedor, avisa no WhatsApp, ERP) SEM mudar o
+        dono nem publicar `DonoMudou`: a conversa segue com quem esta (a IA)."""
+        await self._lead(loja_id, lead_id)
+        estado = await self._atendimento.obter(loja_id, lead_id)
+        return await self._resumir_e_avisar(loja_id, lead_id, estado, motivo, conversa_com_ia=True)
+
+    async def _resumir_e_avisar(
+        self,
+        loja_id: UUID,
+        lead_id: UUID,
+        estado: EstadoAtendimento,
+        motivo: str,
+        *,
+        conversa_com_ia: bool,
+    ) -> ResumoHandoff:
         todas = await self._repo.listar_mensagens(loja_id, lead_id)
         estruturado = montar_resumo_estruturado(
-            estado, motivo=motivo, agora=self._agora(), mensagens=todas
+            estado,
+            motivo=motivo,
+            agora=self._agora(),
+            mensagens=todas,
+            conversa_com_ia=conversa_com_ia,
         )
         observacoes = await self._observacoes(estruturado, todas[-_MENSAGENS_PARA_RESUMO:])
         resumo = replace(estruturado, observacoes=observacoes)

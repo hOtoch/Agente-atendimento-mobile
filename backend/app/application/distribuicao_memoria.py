@@ -46,6 +46,9 @@ class MemoriaAtribuicoes:
         return self.contagem(loja_id)
 
     async def atribuir(self, loja_id: UUID, lead_id: UUID, vendedor_id: UUID) -> None:
+        await self.atribuir_sem_dono(loja_id, lead_id, vendedor_id)
+
+    async def atribuir_sem_dono(self, loja_id: UUID, lead_id: UUID, vendedor_id: UUID) -> None:
         if self._lojas.get(lead_id) != loja_id:
             raise LeadNaoEncontrado(lead_id)
         self._vendedores[lead_id] = vendedor_id
