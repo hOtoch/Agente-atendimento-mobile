@@ -1,6 +1,6 @@
 # Núcleo do backend (API, composição, fila, worker, banco)
 
-> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão; `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão; `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -24,7 +24,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Dizer **qual adaptador implementa cada porta** e montar os casos de uso (composition root) | `backend/app/infra/composicao.py` |
 | Entregar dependências às rotas (`Depends`): sessão do banco, casos de uso, Redis, sessão de login, autorização por loja | `backend/app/infra/dependencias.py` |
 | Fila de debounce por conversa, trava distribuída, contador de descartes (arq + Redis) | `backend/app/infra/fila.py` |
-| Processo worker: job `processar_conversa` + crons (follow-up e sincronização do ERP) | `backend/app/infra/worker.py` |
+| Processo worker: jobs `processar_conversa`, `vigia` e `ler_perfil_atendimento` + crons (follow-up, sincronização do ERP e limpeza de rastros) | `backend/app/infra/worker.py` |
 | Fábricas de clientes externos (LLM, Mercado Phone) | `backend/app/infra/llm.py`, `backend/app/infra/mercadophone.py` |
 | Relógios reais (monotônico e de parede) | `backend/app/infra/relogio.py` |
 | Dados de demonstração (loja demo + login demo) | `backend/app/infra/seed.py`, `backend/app/infra/seed_data/` |
@@ -39,13 +39,14 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 17 routers (os 14 antigos, mais `onboarding_router`, `simulador_router` e `fotos_router`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 18 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
 | `backend/app/infra/dependencias.py` (387 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`), `get_consultar_depuracao` (monta o `ConsultarDepuracao` do Simulador; o adaptador `_PainelDepuracao` delega a `CasosPainel` e `RepositorioPainelSql`, ver [simulador.md](simulador.md)). |
 | `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
-| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `followup_cron`, `sincronizar_erp_cron`. |
+| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `ler_perfil_atendimento` (M18), `followup_cron`, `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13). |
+| `backend/app/infra/perfil_atendimento.py` | Fila e job do perfil de atendimento: `FilaLeituraArq`, `FilaLeituraAposCommit`, `ConsultaPerfilSql`, `criar_leitor_perfil(_padrao)` (ver [perfil-atendimento.md](perfil-atendimento.md)). |
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
 | `backend/app/infra/mercadophone.py` | `get_cliente_mercadophone()` (`lru_cache`); sem chave levanta `MercadoPhoneNaoConfigurado`. |
 | `backend/app/infra/relogio.py` | `RelogioSistema` (monotônico, `RelogioPort`) e `RelogioParedeSistema` (UTC, `RelogioParedePort`). |
@@ -58,7 +59,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno` e `fotos_estoque` nas migrations 0010 e 0011) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0012) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -79,7 +80,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0011_*.py` | Onze revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0012_*.py` | Doze revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -145,6 +146,7 @@ O **Instagram não é montado** (só existe `adapters/inbound/instagram/normaliz
 | `ArmazenamentoMidia` | `application/midia.py` | `ArmazenamentoMidiaDisco(MIDIA_DIR)` | `composicao` e `dependencias` |
 | `GeradorModelo` / leitor xlsx | `application/importacao/portas.py` | `GeradorModeloXlsx`, `LeitorXlsx` | `dependencias` |
 | Repositórios (config, painel, conversas, followup, métricas, ERP, usuários) | `application/...` | `Repositorio*Sql` / `LeitorMetricasSql` / `AtribuicoesLeadSql` / `VinculosErpLeadSql` | `composicao.montar_*` e `dependencias.get_*` |
+| Perfil de atendimento: `RepositorioPerfis`, `LeitorPerfilAtivo`, `ExtratorVoz`, `FilaLeituraPerfil` | `application/perfil_atendimento/portas.py` | `RepositorioPerfisSql`, `LeitorPerfilAtivoPorFabrica`, `ExtratorVozLLM`, `FilaLeituraArq` (via `FilaLeituraAposCommit`) | `composicao.criar_processador` (leitor); `dependencias.get_casos_perfil_dono`, `get_fila_leitura_perfil`; `worker.ler_perfil_atendimento` |
 | Onboarding: `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja` | `application/onboarding/portas.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` / `SituacaoLojasPorFabrica`, `SessoesSimuladorRedis`, `ConexaoWhatsappGateway`, `CasosDeUsoConfig` | `composicao.montar_casos_onboarding`, `montar_guarda`; `dependencias.get_casos_onboarding`, `get_sessoes_simulador` |
 | Auth: `HasherSenha`, `Sessoes`, `LimiteTentativas`, `RepositorioUsuarios` | `application/auth/portas.py` | `HasherSenhaArgon2`, `SessoesRedis`, `LimiteTentativasRedis`, `RepositorioUsuariosSql` | `dependencias` |
 
@@ -206,7 +208,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 14 routers
+    M->>M: CORS, handlers, OpenAPI, 18 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -277,13 +279,14 @@ graph TD
 | Item do `WorkerSettings` | Valor | Observação |
 |---|---|---|
 | `functions` | `func(processar_conversa, name="processar_conversa", keep_result=0)` | Nome fixo `FUNCAO_PROCESSAR`, usado pelo `AgendadorArq` na API. |
+| `functions` (perfil) | `func(ler_perfil_atendimento, name="ler_perfil_atendimento", keep_result=0, timeout=120, max_tries=1)` | Job sob demanda do perfil de atendimento (M18): lê as conversas de uma versão e a leva para revisão. Enfileirado pela API **depois do commit** (`FilaLeituraAposCommit`), job id `perfil:<versao_id>` com o prefixo de fila. Sem nova tentativa: a chamada ao LLM é paga e a versão já vira `falha_leitura` em erro. Hook `ctx["ler_perfil"]` para os testes. |
 | cron `followup_automatico` | minutos `0,5,10,...,55`, `unique=True`, `timeout=300`, `run_at_startup=False` | `followup_cron` devolve quantas mensagens enviou. |
 | cron `sincronizar_estoque_erp` | idem, `timeout=600` | Cada loja só roda quando o `intervalo_min` dela venceu. |
 | `on_startup` / `on_shutdown` | `iniciar` / `encerrar` | `encerrar` só faz `dispose` da engine criada pelo worker. |
 | `redis_settings` | `RedisSettings.from_dsn(get_settings().redis_url)` | Avaliado na importação do módulo. |
 | `max_jobs`, `job_timeout`, `queue_name` | **não definidos** | Valem os padrões do arq (10 jobs simultâneos, timeout de 300 s, fila `arq:queue`). |
 
-Os hooks `ctx["processar"]`, `ctx["followup"]` e `ctx["sincronizar_erp"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
+Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]` e `ctx["ler_perfil"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
 
 ### Composição de uma conversa (o que `criar_processador` monta)
 
@@ -341,6 +344,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0009` | usuários (login por loja) |
 | `0010` | conversa pronta para produção (M13): colunas de perfil e follow-up, `rastro_turno`, `fotos_estoque` |
 | `0011` | onboarding guiado: `lojas.situacao_agente`, `lojas.onboarding_enviado_em`, `onboarding_lojas` |
+| `0012` | perfil de atendimento: `lojas.perfil_atendimento_ativo` e `perfis_atendimento` |
 
 Como funciona:
 
@@ -485,4 +489,5 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 
 ## Specs relacionadas
 
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — migration 0012, repositórios `db/perfil_atendimento.py`, `infra/perfil_atendimento.py`, job `ler_perfil_atendimento` no worker, router `perfil_atendimento` e composição do leitor de perfil (#182, #184) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — migration 0011, repositórios `db/onboarding.py`, `GuardaLiberacao` na composição e dependências, routers `onboarding` e `simulador`, seed `liberado` (#146 a #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).

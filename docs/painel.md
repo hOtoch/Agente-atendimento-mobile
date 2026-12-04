@@ -21,7 +21,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
 | Simulador | Conversar como se fosse um cliente, para testar a IA, e ver na barra de depuração o que ela fez (custo, rastro, ficha e estado). |
 | Desempenho | Números e gráficos do atendimento da IA. |
-| Configurações | Follow-up automático e conexão com o ERP. |
+| Configurações | Follow-up automático, conexão com o ERP e o atalho para "Como sua IA atende" (a voz da loja). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; sem escolha, o painel segue o tema do seu computador ou celular. |
 | (rodapé) Sair | Encerrar a sessão. |
@@ -173,7 +173,7 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 **Para que serve:** colocar a loja "no ar" em poucos passos e **avisar a nossa equipe quando estiver pronta**. É a primeira tela que um cliente novo vê. O que você salva fica guardado (pode sair e voltar) e as regras da loja (preço, pagamento, taxas, troca...) valem já na próxima mensagem do cliente. Depois de enviado, a tela continua no menu para ajustes do dia a dia.
 
-No topo: o título **"Bem-vindo! Vamos colocar a sua loja no ar"**, a **barra de progresso** ("X de 10") e as **abas** com ícone. Uma aba completa ganha um ✓; uma deixada para a reunião mostra "adiada" (se você preencher a aba depois, ela passa a valer como completa e o "adiada" some). No celular as abas rolam na horizontal. Ao abrir, a tela cai na primeira aba pendente. Sob o título de cada aba, em amarelo, o painel diz o que ainda falta.
+No topo: o título **"Bem-vindo! Vamos colocar a sua loja no ar"**, a **barra de progresso** ("X de 10") e as **abas** com ícone (onze, sendo a **Atendimento** opcional: ela não conta na barra e mostra "opcional" enquanto não for preenchida). Uma aba completa ganha um ✓; uma deixada para a reunião mostra "adiada" (se você preencher a aba depois, ela passa a valer como completa e o "adiada" some). No celular as abas rolam na horizontal. Ao abrir, a tela cai na primeira aba pendente. Sob o título de cada aba, em amarelo, o painel diz o que ainda falta.
 
 Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes** (um só, ou vários quando a pergunta diz "marque todas"). No rodapé: **Voltar** e **Salvar e continuar** (salva a aba e vai para a próxima; se algo estiver errado, fica na aba e marca o problema). Dá para pular de aba clicando nela.
 
@@ -188,7 +188,8 @@ Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes*
 | 7 | Troca ("Tabela de troca") | Quanto a loja paga por cada aparelho usado, com os descontos por defeito |
 | 8 | Estoque ("Estoque e SKU") | Itens à venda, fotos e o **mapeamento de SKU** do ERP |
 | 9 | WhatsApp | Ligar o número da loja lendo um QR Code |
-| 10 | Revisão ("Revisão e envio") | Resumo do que está **Completo**, **Para a reunião** e **Pendente** (clique numa pendente para voltar a ela), atalho **Testar no Simulador** e o botão **Enviar onboarding** |
+| 10 | Atendimento ("Como sua loja atende") — **opcional** | Conte como a equipe fala com o cliente: as mesmas 5 perguntas e o envio de conversas de WhatsApp da página **Como sua IA atende** (ver abaixo). Dá para **pular** ("Pular por agora") e fazer depois em Configurações; não impede o envio do onboarding |
+| 11 | Revisão ("Revisão e envio") | Resumo do que está **Completo**, **Para a reunião** e **Pendente** (clique numa pendente para voltar a ela), atalho **Testar no Simulador** e o botão **Enviar onboarding** |
 
 **"Vou ver isso na reunião".** As abas **Taxas, Troca, Estoque e WhatsApp** perguntam "Como você prefere fazer isto?" com três opções: **enviar a planilha modelo** (só nas três primeiras), **preencher na grade** (no WhatsApp, "conectar agora pelo QR") ou **"Vou ver isso na reunião"**. Escolher a última marca a aba como **adiada**, e ela conta como completa; dá para mudar de ideia a qualquer momento escolhendo outra opção; se a aba já estiver toda preenchida, ela fica completa sem o selo "adiada". As outras abas (Negócio, Loja, Vendedores, Preço e Pagamento) não podem ser adiadas.
 
@@ -196,7 +197,7 @@ Cada grade tem **Adicionar linha**, edição direta nas células, busca e pagina
 
 ### Tarefa: enviar o onboarding para a equipe
 
-1. Preencha as abas (ou marque as quatro adiáveis como "vou ver isso na reunião"). A barra chega a **9 de 10**: a décima aba é a própria Revisão, que só conta como completa depois do envio. O botão **Enviar onboarding** libera quando as 9 primeiras estão completas.
+1. Preencha as abas (ou marque as quatro adiáveis como "vou ver isso na reunião"). A barra chega a **9 de 10**: a décima aba contada é a própria Revisão (a aba opcional **Atendimento** fica fora da conta), que só conta como completa depois do envio. O botão **Enviar onboarding** libera quando as 9 abas obrigatórias antes dela estão completas.
 2. Abra **Revisão e envio**. Se faltar algo, a lista **"O que falta para enviar"** diz o que (por exemplo, "Taxas: preencha as taxas do cartão").
 3. Se quiser, clique em **Testar no Simulador** e converse com a IA para conferir preço, troca e tom.
 4. Clique em **Enviar onboarding**. Aparece **"Recebemos suas respostas"**: a equipe entra em contato para marcar a reunião e a IA começa a atender depois dela. O aviso do topo muda para "Aguardando liberação".
@@ -251,7 +252,7 @@ As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 3. No celular da loja: WhatsApp, **Aparelhos conectados**, **Conectar aparelho**, e leia o QR. O QR é renovado sozinho (a cada ~20 s) e a situação se atualiza (a cada 3 s) até aparecer **Conectado**.
 4. Se aparecer "Evolution indisponível...", o serviço de WhatsApp está fora do ar: use **Tentar de novo** e, persistindo, avise o time técnico.
 
-**Bloco técnico:** `frontend/src/features/onboarding/` (abas em `onboarding.tsx`; as 10 abas em `passos.ts`; pergunta do negócio em `aba-negocio.tsx`; adiar para a reunião em `adiar-reuniao.tsx`; revisão e envio em `revisao-envio.tsx`; rodapé em `rodape-aba.tsx` e `salvar-aba.ts`; grades dirigidas por `grades.ts`; importação em `importar-planilha.tsx`). O aviso do topo é `components/layout/aviso-situacao.tsx`. Estado e progresso: `GET /lojas/{id}/onboarding` (abas, pendências, `pode_enviar`); `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas` e `POST .../onboarding/enviar`. A situação da IA vem de `GET /auth/eu` (`situacao_agente`). Configuração em `GET/PUT /lojas/{id}/config/{perfil,vendedores,preco,pagamento,taxas,troca,estoque,mapeamento-sku}`; planilhas em `POST /lojas/{id}/importar/{tipo}?modo=validar|aplicar` e modelos em `GET /modelos/{tipo}`; WhatsApp em `GET .../whatsapp/status` e `POST .../whatsapp/conectar`. Ver [apps/onboarding.md](apps/onboarding.md) (regras, API e liberação), [apps/frontend.md](apps/frontend.md#featuresonboarding), [apps/config-loja.md](apps/config-loja.md), [apps/estoque-erp.md](apps/estoque-erp.md), [apps/canais.md](apps/canais.md) e [whatsapp-oficial.md](whatsapp-oficial.md).
+**Bloco técnico:** `frontend/src/features/onboarding/` (abas em `onboarding.tsx`; as 11 abas em `passos.ts`; aba opcional do perfil em `aba-atendimento.tsx`; pergunta do negócio em `aba-negocio.tsx`; adiar para a reunião em `adiar-reuniao.tsx`; revisão e envio em `revisao-envio.tsx`; rodapé em `rodape-aba.tsx` e `salvar-aba.ts`; grades dirigidas por `grades.ts`; importação em `importar-planilha.tsx`). O aviso do topo é `components/layout/aviso-situacao.tsx`. Estado e progresso: `GET /lojas/{id}/onboarding` (abas, pendências, `pode_enviar`); `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas` e `POST .../onboarding/enviar`. A situação da IA vem de `GET /auth/eu` (`situacao_agente`). Configuração em `GET/PUT /lojas/{id}/config/{perfil,vendedores,preco,pagamento,taxas,troca,estoque,mapeamento-sku}`; planilhas em `POST /lojas/{id}/importar/{tipo}?modo=validar|aplicar` e modelos em `GET /modelos/{tipo}`; WhatsApp em `GET .../whatsapp/status` e `POST .../whatsapp/conectar`. Ver [apps/onboarding.md](apps/onboarding.md) (regras, API e liberação), [apps/frontend.md](apps/frontend.md#featuresonboarding), [apps/config-loja.md](apps/config-loja.md), [apps/estoque-erp.md](apps/estoque-erp.md), [apps/canais.md](apps/canais.md) e [whatsapp-oficial.md](whatsapp-oficial.md).
 
 ---
 
@@ -313,7 +314,37 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 ## Tela: Configurações (`/configuracoes`)
 
-Duas áreas, cada uma com seu botão **Salvar**.
+O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas áreas de ajuste, cada uma com seu botão **Salvar**.
+
+### Como sua IA atende (`/configuracoes/atendimento`)
+
+**O que é:** a **voz da sua loja** dada à IA. O método de vendas da Power (a ordem das perguntas, o preço, a troca, as parcelas) **não muda**; muda o jeito de falar: tom (formal, neutro ou descontraído), uso de emojis (nenhum, poucos ou bastante), ritmo (direto ou consultivo), os diferenciais da loja (garantia própria, assistência própria, entrega no mesmo dia, aparelhos revisados, até 3 extras) e até 5 expressões que a equipe repete. Se quiser, você também envia **até 5 conversas de WhatsApp** (arquivo `.txt` exportado, máximo 1 MB cada) e a IA aprende como a sua equipe cumprimenta e se despede.
+
+**Como usar:**
+1. Em **Configurações**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**.
+2. Responda as perguntas. Para enviar conversas, escolha os arquivos, **marque quem é a loja** em cada conversa (a lista de nomes sai do próprio arquivo, lida no seu navegador) e confirme que a loja autoriza o uso. Os nomes de clientes, telefones, e-mails e valores são apagados do texto antes de qualquer leitura, e os arquivos não ficam guardados. Se as conversas tiverem menos de 20 mensagens da loja, aparece um aviso (a leitura pode ficar pobre), mas dá para enviar.
+3. Clique em enviar: a versão entra **em leitura** (alguns minutos; use **Atualizar**) e depois **em revisão pela equipe**. Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
+4. A equipe EquAItor testa e **aprova** (ou recusa, com o motivo, que aparece na tela). Aprovado, passa a valer na próxima mensagem.
+
+A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativado), a versão mais nova e a aprovada com suas respostas, o que a IA leu das conversas e **o texto exato que a IA recebe**. Você não edita campo a campo: **Refazer** cria uma versão nova (as conversas precisam ser escolhidas de novo). **Desativar** volta ao padrão da Power sem apagar nada; **Ativar** religa o perfil aprovado. Situações possíveis: Em leitura, Falha na leitura (refaça o envio), Em revisão pela equipe, Aprovado, Recusado e Substituído.
+
+**O que o perfil nunca faz:** mudar preço, troca, parcelas, desconto ou as regras do método; usar valores, promoções ou nomes de clientes nas frases aprendidas. Com "nenhum emoji", o sistema **remove** qualquer emoji da resposta antes de enviar, mesmo que a IA escreva um. Com um perfil ativo, o campo "tom de voz" da aba Loja deixa de ser usado no prompt.
+
+**Bloco técnico:** `frontend/src/features/perfil-atendimento/` e `frontend/src/app/configuracoes/atendimento/`; o cartão de entrada está em `features/configuracoes/configuracoes.tsx` (`AtendimentoConfig`). Chamadas: `GET /lojas/{id}/perfil-atendimento`, `POST .../versoes` (multipart), `POST .../ativar` e `POST .../desativar`. Regras e fluxo em [apps/perfil-atendimento.md](apps/perfil-atendimento.md); telas em [apps/frontend.md](apps/frontend.md).
+
+#### Para a equipe EquAItor: testar, aprovar e recusar um perfil
+
+Também por comando no servidor, a partir da pasta `backend` (mesmo padrão do `liberar_loja.py`):
+
+| Quero... | Comando | O que acontece |
+|---|---|---|
+| Ver as versões esperando revisão | `uv run python scripts/perfil_atendimento.py --listar` | Tabela das lojas com versão em revisão |
+| Ler a versão antes de testar | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Respostas, voz lida, divergências com o questionário, o texto exato do prompt e o resumo do último teste |
+| Testar (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Roda os 14 casos do roteiro com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,50) |
+| Aprovar | `uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com` | O perfil passa a valer na próxima mensagem. Recusa versão sem teste, com teste incompleto, com caso quebrado pelo perfil ou com o controle do juiz falho; `--forcar` aprova mesmo assim |
+| Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | O dono vê o motivo na tela |
+
+Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloqueada ou teste com caso quebrado; 2 uso inválido, sem chave do LLM ou motivo ausente; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto. A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
 
 ### Follow-up automático
 
@@ -393,6 +424,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
 | Mudar quem recebe quantos leads | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
 | Ligar o follow-up | Configurações | Ligar, preencher horas e **Salvar**. |
+| Dar a voz da loja à IA (tom, emojis, expressões) | Configurações > Como sua IA atende | Responder as perguntas, enviar conversas (opcional) e aguardar a aprovação da equipe. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |

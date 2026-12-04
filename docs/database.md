@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0011), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0012), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-18 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+19 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -47,6 +47,7 @@ erDiagram
     lojas ||--o{ mapeamento_sku : "guarda"
     lojas ||--o{ usuarios : "tem login"
     lojas ||--o| onboarding_lojas : "respostas do onboarding"
+    lojas ||--o{ perfis_atendimento : "versoes do perfil de atendimento"
     vendedores |o--o{ leads : "atende (SET NULL)"
     leads ||--o{ conversas : "tem"
     conversas ||--o{ mensagens : "contem"
@@ -59,6 +60,21 @@ erDiagram
         timestamptz criado_em
         string situacao_agente
         timestamptz onboarding_enviado_em
+        bool perfil_atendimento_ativo
+    }
+    perfis_atendimento {
+        uuid id PK
+        uuid loja_id FK
+        int numero
+        string situacao
+        jsonb respostas
+        jsonb voz
+        jsonb divergencias
+        jsonb conversas
+        text motivo_recusa
+        jsonb teste
+        timestamptz criado_em
+        timestamptz decidido_em
     }
     onboarding_lojas {
         uuid loja_id PK
@@ -188,6 +204,7 @@ Agrupamento lógico:
 | Atendimento (dados "vivos") | `leads`, `conversas`, `mensagens`, `fichas`, `eventos` |
 | Equipe | `vendedores`, `usuarios` |
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
+| Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
 
@@ -210,6 +227,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `criado_em` | timestamptz | não | `now()` | Criação. |
 | `situacao_agente` | varchar(30) | não | `'aguardando_onboarding'` | Se a IA atende clientes reais desta loja (migration 0011). Valores: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso` (enum `SituacaoAgente` em `app/domain/onboarding.py`). Só `liberado` faz a IA responder (fora do simulador do painel). Veja [apps/onboarding.md](apps/onboarding.md). |
 | `onboarding_enviado_em` | timestamptz | sim | | Quando o dono apertou "Enviar onboarding". Nunca é apagado ao liberar ou suspender (`SituacaoLojasSql.definir` com `enviado_em=None` preserva a data). |
+| `perfil_atendimento_ativo` | boolean | não | `true` | O perfil de atendimento da loja está ligado? (migration 0012). Lojas existentes ficam ligadas e sem versão = padrão da Power. Escrito por `RepositorioPerfisSql.definir_ativo` (`POST .../perfil-atendimento/ativar` e `/desativar`). Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 
 - **Chaves/índices:** `pk_lojas`.
 - **Constraints:** `ck_lojas_situacao_agente_valida` (`situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', 'liberado', 'suspenso')`).
@@ -399,7 +417,7 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 |---|---|---|---|---|
 | `loja_id` | uuid | não | | PK e FK para `lojas` (CASCADE). |
 | `nome_exibicao` | varchar(200) | não | | Nome que a IA usa ao falar com o cliente. |
-| `tom_de_voz` | text | não | `''` | Instruções de tom. |
+| `tom_de_voz` | text | não | `''` | Instruções de tom. Deixa de entrar no prompt quando a loja tem um perfil de atendimento vigente ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)). |
 | `endereco` | text | não | `''` | Endereço da loja. |
 | `horarios` | jsonb | não | `'{}'::jsonb` | Mapa texto->texto, ex.: `{"seg-sex": "09:00-18:00"}`; o repositório converte chaves e valores para `str`. |
 | `whatsapp_contato` | varchar(32) | não | `''` | Contato exibido. |
@@ -599,6 +617,31 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 - **Escreve:** `RepositorioOnboardingSql.salvar_negocio` e `salvar_adiadas` (`INSERT ... ON CONFLICT DO UPDATE`; cada um mexe só na sua coluna). **Lê:** `RepositorioOnboardingSql.obter` (`populate_existing=True`, para não devolver objeto velho da sessão). Veja [apps/onboarding.md](apps/onboarding.md).
 - **Sem validação no banco:** o conteúdo do JSON é validado pelo domínio (`validar_respostas`) antes de gravar; o banco aceita qualquer objeto. Valor desconhecido ao ler (enum removido do código) levanta `ValueError` em `respostas_de_json`.
 
+### 3.19 `perfis_atendimento`
+
+**Para que serve:** guarda as **versões do perfil de atendimento** da loja (a voz da loja por cima do método da Power: tom, emojis, ritmo, diferenciais, expressões, cumprimento e despedida) e o resultado do teste que a equipe roda antes de aprovar (migration 0012). Cada envio do dono cria uma linha nova; nada é editado no lugar. **Sem linha, ou sem nenhuma `aprovado` = vale o padrão da Power.**
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | app (`uuid4`) | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `numero` | integer | não | | Número da versão na loja (1, 2...), calculado como `max + 1` com a linha da loja travada (`SELECT ... FOR UPDATE`). |
+| `situacao` | varchar(30) | não | | `em_leitura`, `falha_leitura`, `em_revisao`, `aprovado`, `recusado`, `substituido` (CHECK `ck_perfis_atendimento_situacao_valida`; enum `SituacaoPerfil` em `app/domain/perfil_atendimento.py`). |
+| `respostas` | jsonb | não | | O questionário (`tom`, `emoji`, `ritmo`, `diferenciais`, `diferenciais_extras`, `expressoes`). Não muda depois de criada. |
+| `voz` | jsonb | sim | | O que a LLM leu das conversas, já filtrado (`cumprimento`, `despedida`, `expressoes`, `frases_exemplo`, `tom_observado`, `emoji_observado`). Nulo até a leitura terminar; num envio só com questionário herda a voz da versão aprovada. |
+| `divergencias` | jsonb | não | `'[]'::jsonb` | Frases onde as conversas contradizem o questionário (só a equipe vê). |
+| `conversas` | jsonb | sim | | Conversas **anonimizadas** (lista de conversas, cada uma lista de pares autor/texto) guardadas só até a leitura terminar; viram `NULL` ao concluir, falhar ou ser substituída. O arquivo bruto nunca é gravado. |
+| `motivo_recusa` | text | sim | | Preenchido ao recusar. |
+| `teste` | jsonb | sim | | Resultado do `--testar` da equipe (`quebrados`, `completo`, `controle_ok`, `custo_us`...). O `--aprovar` lê `quebrados`, `completo` e `controle_ok`. |
+| `criado_em` | timestamptz | não | `now()` | Envio da versão. |
+| `decidido_em` | timestamptz | sim | | Quando foi aprovada ou recusada. |
+
+- **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente"); `ix_perfis_atendimento_situacao` (para listar as `em_revisao` de todas as lojas).
+- **FK:** `fk_perfis_atendimento_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
+- **Escreve:** `RepositorioPerfisSql.criar_versao` e `salvar` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar` persiste situação, voz, divergências, conversas, motivo, teste e `decidido_em`, mas **não** `respostas`.
+- **Lê:** `versoes`/`obter`/`em_revisao` (rotas, job, comando da equipe) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
+- **Sem validação no banco do conteúdo dos JSON:** o domínio valida e filtra antes de gravar. Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -617,7 +660,7 @@ Regras do schema:
 
 1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
 2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
-3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
+3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`, `perfis_atendimento (loja_id, numero)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
 5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
 6. **Chaves do Redis e tópicos do barramento** também carregam o `loja_id` quando é relevante (`painel:<loja_id>`, `webchat:<loja_id>:<sessao>`, `whatsapp:enviada:<loja_id>:<id>`, `simulador:<loja_id>:<sessao>`). As chaves de fila/trava usam o `conversa_id` (único globalmente).
@@ -641,6 +684,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0009 | `0009_usuarios.py` | Cria `usuarios` (+ `ix_usuarios_loja_id`, UNIQUE de e-mail e CHECK de minúsculas). |
 | 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (ver **Documentação do banco atrasada em relação à migration 0010** na seção 8). |
 | 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
+| 0012 | `0012_perfil_atendimento.py` | Perfil de atendimento: adiciona `lojas.perfil_atendimento_ativo` (padrão `true`: lojas existentes ficam ligadas e sem versão, ou seja, no padrão da Power, o prompt não muda) e cria `perfis_atendimento` com o CHECK de situação, a UNIQUE `(loja_id, numero)` e os índices `(loja_id, numero DESC)` e `situacao`. O `downgrade` apaga a tabela e a coluna. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -757,4 +801,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `perfil_loja`/`config_followup` não têm seção nas tabelas acima (só a linha da migration). Os modelos em `models.py` são a fonte até alguém detalhá-los.
 - **`lojas.situacao_agente` é texto com CHECK, não enum do Postgres**, e a migration 0011 **troca o default depois de criar a coluna**: um `INSERT` direto na tabela (script, teste) sem informar a coluna cria a loja **calada** (`aguardando_onboarding`). Lojas criadas por `criar_loja.py` também nascem assim; só o seed (`demo`) força `liberado`.
 - **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
+- **`perfis_atendimento.conversas` guarda texto de cliente (anonimizado) por pouco tempo.** Fica no banco só entre o envio e o fim da leitura; sucesso, falha da leitura e substituição apagam. Se o worker morrer no meio, a versão fica `em_leitura` com as conversas até o dono reenviar (não há limpeza periódica). A anonimização não pega nomes que não são de participantes. Assim como `lojas.situacao_agente`, `perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres: situação nova exige migration que altere a constraint.
 - **A chave `simulador:<loja>:<sessao>` é a única "permissão" do simulador**: se o Redis for limpo (`FLUSHDB`), o Simulador do painel deixa de ser respondido numa loja não liberada até a pessoa abrir uma nova sessão (o painel guarda a sessão no navegador e não a reabre sozinho; use "Nova conversa").

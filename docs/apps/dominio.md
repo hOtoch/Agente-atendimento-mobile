@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (20 arquivos, ~2.400 linhas) · Testes: `backend/tests/unit/domain/` (19 arquivos) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (36 arquivos) · Testes: `backend/tests/unit/domain/` (19 arquivos) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -21,6 +21,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Quanto custou essa conversa?" | `precos.py` |
 | "A chave Pix da loja é válida?" | `chave_pix.py` |
 | "A IA já pode atender os clientes dessa loja? O onboarding está pronto para enviar?" | `onboarding.py` |
+| "Como a loja gosta de falar com o cliente? Esta frase lida da conversa pode entrar no perfil?" | `perfil_atendimento.py`, `exportacao_whatsapp.py` |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -67,7 +68,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/elogio.py` | `aprova_a_escolha` e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras) e `responder_faq` (resposta do FAQ com os dados da loja); ver a seção 13 |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
-| `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 10 `Aba`s, `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
+| `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
+| `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power): enums do questionário, `RespostasAtendimento`, `VozExtraida`, `VersaoPerfil` e suas transições, filtros de frase/expressão, `combinar`, `divergencias`, `perfil_vigente`; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
+| `backend/app/domain/exportacao_whatsapp.py` | Leitura e anonimização da conversa exportada do WhatsApp (`participantes`, `anonimizar`, `contar_mensagens_loja`); ver a seção 18 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -468,16 +471,35 @@ Na linha de registro (`registro._BASE_REGISTRO`), informal e gíria agora trazem
 | Item | O que faz |
 |---|---|
 | `SituacaoAgente` | `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso` (bate com o CHECK de `lojas.situacao_agente`) |
-| `Aba`, `ABAS_ADIAVEIS`, `ABAS_OBRIGATORIAS`, `ROTULOS_ABA` | As 10 abas na ordem de exibição; `taxas`, `troca`, `estoque` e `whatsapp` podem ficar "para a reunião" |
+| `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `ABAS_OBRIGATORIAS`, `ROTULOS_ABA` | As 11 abas na ordem de exibição (`atendimento` fica entre `whatsapp` e `revisao`); `taxas`, `troca`, `estoque` e `whatsapp` podem ficar "para a reunião"; `atendimento` é opcional (`ABAS_OPCIONAIS`): nunca é pendência nem conta no progresso |
 | `RespostasNegocio` + enums (`FaixaAtendimentos`, `FaixaVendedores`, `Condicao`, `Marca`, `FaixaTicket`, `Erp`, `CanalAtendimento`, `Objetivo`) | As 11 respostas de "Sobre o seu negócio", todas opcionais (salvar parcial vale). Atenção: `onboarding.Condicao` (`novos`/`seminovos`/`ambos`) **não** é o `estoque.Condicao` (`novo`/`seminovo`) |
 | `validar_respostas`, `faltantes_negocio` | Coerência (`erp_outro` obrigatório com ERP "outro", textos até 100 e 500 caracteres) e rótulos das perguntas sem resposta (`desafio` é opcional) |
-| `FatosOnboarding`, `avaliar_abas` -> `EstadoAba` | Com o checklist da configuração, as respostas, as abas adiadas, o WhatsApp (`None` = não deu para consultar) e a situação, devolve `completa`, `adiada`, `adiavel` e `pendencias` de cada aba. Adiada conta como completa, **a menos que a aba já esteja completa pelos dados**: nesse caso `adiada` vira `False` e `completa` continua `True` (a marcação deixa de importar) |
+| `FatosOnboarding`, `avaliar_abas` -> `EstadoAba` | Com o checklist da configuração, as respostas, as abas adiadas, o WhatsApp (`None` = não deu para consultar) e a situação, devolve `completa`, `adiada`, `adiavel` e `pendencias` de cada aba. Adiada conta como completa, **a menos que a aba já esteja completa pelos dados**: nesse caso `adiada` vira `False` e `completa` continua `True` (a marcação deixa de importar). `FatosOnboarding.perfil_atendimento_enviado` alimenta a aba opcional `atendimento` |
 | `pendencias_envio` | Uma frase por pendência com o nome da aba na frente (`"Taxas: preencha as taxas do cartão"`) |
 | `enviar`, `liberar`, `suspender` | Transições; erros tipados `OnboardingIncompleto(pendencias)`, `TransicaoInvalida(situacao, acao)`, `LiberacaoSemEnvio` |
 | `ia_pode_responder(situacao, e_simulador=)` | `e_simulador or situacao is LIBERADO`: a regra que a trava `GuardaLiberacao` aplica |
 | `negocio_editavel` | A aba "Sobre o seu negócio" só edita em `aguardando_onboarding` e `aguardando_liberacao` |
 
 Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/http/{onboarding,schemas_onboarding}.py`, `application/auth` (`situacao_agente` na identidade) e `scripts/liberar_loja.py`. Fluxos, rotas e pegadinhas em [onboarding.md](onboarding.md).
+
+### 18. Perfil de atendimento e conversa exportada (`perfil_atendimento.py`, `exportacao_whatsapp.py`)
+
+**Visão leiga:** é o "manual de sotaque" da loja. O dono escolhe como a equipe fala (formal ou descontraído, com ou sem emoji, direto ou consultivo, diferenciais, expressões) e, se quiser, manda conversas reais; o domínio decide **o que da leitura dessas conversas pode virar parte do prompt** e quando uma versão do perfil vale. A LLM só preenche campos; filtros, limites e transições são código.
+
+| Item | O que faz |
+|---|---|
+| `TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial` | Opções do questionário (`formal/neutro/descontraido`, `nenhum/poucos/bastante`, `direto/consultivo`, quatro diferenciais fixos) |
+| `RespostasAtendimento`, `VozExtraida`, `PerfilAtendimento` | O questionário, o que foi lido das conversas e os dois juntos (frozen, sem IO) |
+| `validar_respostas` | Até 3 diferenciais extras (60 caracteres, sem valor nem promoção) e até 5 expressões (30 caracteres, sem dígito, valor nem promoção); devolve `ErroCampo` (de `onboarding`) |
+| `frase_aceitavel`, `expressao_aceitavel` | Recusam dígito, `R$`, palavras de promoção (grátis, desconto, promoção, brinde, oferta, "só hoje", "últimas unidades"), nome proibido e texto vazio ou acima de 140 (frase) / 30 (expressão) caracteres |
+| `combinar(respostas, extraida, nomes)` | Aplica os filtros à leitura (até 5 expressões, 8 frases de exemplo, cumprimento e despedida até 80): as respostas do questionário vencem |
+| `expressoes_efetivas` | Expressões do questionário primeiro, depois as da leitura, sem repetir, até 5 |
+| `divergencias` | Onde tom e emoji observados contradizem o questionário (a equipe vê; o questionário vale) |
+| `concluir_leitura`, `falhar_leitura`, `aprovar`, `recusar`, `substituir` | Transições de `VersaoPerfil`; `TransicaoPerfilInvalida` quando a situação não permite; `recusar` exige motivo |
+| `perfil_vigente(versoes, ativo)` | A versão `aprovado` de maior número, se o perfil da loja estiver ativo; senão `None` (vale o padrão) |
+| `participantes`, `anonimizar`, `contar_mensagens_loja` | Lê exportações Android e iOS do WhatsApp; tira telefone, e-mail, valores (`R$` e números de 3+ dígitos) e o nome de cada participante que não é a loja (viram `Cliente`); descarta linhas de sistema; `ExportacaoInvalida` se o arquivo não é conversa ou a loja não está nele |
+
+Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `expressoes_efetivas`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `llm/extrator_voz.py` e `evals/roteiro_power/`. `perfil_atendimento.py` importa só `domain/onboarding.py` (`ErroCampo`). Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
 
 ## Fluxos principais (com diagramas)
 
@@ -606,6 +628,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 
 | Arquivo | Cobre |
 |---|---|
+| `test_perfil_atendimento.py`, `test_exportacao_whatsapp.py` | Filtros, validação, combinação, divergências, transições e `perfil_vigente`; formatos Android/iOS e anonimização |
 | `test_dinheiro.py` | arredondamento half-up, parse pt-BR, formatação, operadores, `float` rejeitado, propriedades de soma/subtração |
 | `test_aparelho.py`, `test_capacidade.py`, `test_bandeira.py` | normalização de modelo, `Capacidade` (GB/TB), `Bandeira.parse` |
 | `test_troca.py` | exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas |
@@ -652,3 +675,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": `domain/elogio.py` e a linha de registro informal/gíria com exemplos (#111).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md): `domain/onboarding.py`, regras do onboarding e da liberação do agente (#144) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): `domain/perfil_atendimento.py`, `domain/exportacao_whatsapp.py` e a aba opcional em `domain/onboarding.py` (#178, #179, #184) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).

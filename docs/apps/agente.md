@@ -38,7 +38,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `processar_conversa.py` | Caso de uso `ProcessarConversa` e a classe interna `_Turno`: o ciclo da rodada, loop de ferramentas, descarte de resposta velha, audio, falha do LLM, envio e telemetria `llm_uso` |
 | `ferramentas.py` | `CatalogoFerramentas`: as 11 `DefinicaoFerramenta` (esquemas JSON), os handlers, a leitura defensiva da entrada, a invalidação de acordo/confirmação velhos e o tratamento de erros |
 | `estado.py` | `EstadoAtendimento` (dataclass imutável), `fatos_do_lead` (estado para kanban), `aparelho_desejado`, `descrever_troca` |
-| `prompt.py` | `montar_sistema` (prefixo estável + bloco da loja), `mensagem_estado` (mensagem de sistema de cada turno), rótulos e perguntas por pendência |
+| `prompt.py` | `montar_sistema` (prefixo estável + bloco da loja, mais o bloco "Voz da loja" quando há perfil de atendimento: `bloco_voz`), `mensagem_estado` (mensagem de sistema de cada turno), rótulos e perguntas por pendência |
 | `templates/sistema_base.md` | Prefixo estável do prompt (papel, metodologia em 6 etapas, regras invioláveis, estilo). Igual para todas as lojas |
 | `templates/__init__.py` | Só torna a pasta um pacote para `importlib.resources` |
 | `proposta.py` | `montar_proposta`: **único** lugar em que valores saem do domínio para o LLM; `FRASE_OBRIGATORIA` |
@@ -47,7 +47,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `conversao.py` | Converte a `Ficha` (dados parciais) em `EntradasDeCalculo` completas para o domínio; `FichaIncompleta` |
 | `imagem.py` | Leitura de imagem: `LeituraImagem`, `decidir_leitura` (limiar 0,8), `carregar_bloco_imagem`, `anexar_imagens` |
 | `pergunta_pagamento.py` | Texto da pergunta "como prefere pagar?" só com as formas que a loja aceita (voz do LLM e voz do cliente) |
-| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim` e `escolha_sem_opcoes`) |
+| `texto_resposta.py` | `sem_repeticao` e `uma_pergunta`: limpeza determinística do texto do modelo antes de enviar; `validar_saida` (última barreira, com as correções `termo_proibido`, `chave_pix`, `sem_ponto_e_virgula`, `pergunta_no_fim`, `escolha_sem_opcoes` e, só com o perfil "emojis: nenhum", `sem_emoji`; `sem_emoji(texto)` tira os emojis sem deixar espaço sobrando) |
 | `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
 | `turno/aprovacao.py` | Gancho de saída `aprovacao`: acrescenta o elogio da escolha (`domain/elogio.py`) quando um item foi confirmado no turno e o texto não aprova a escolha; ver "Elogio da escolha" |
 | `turno/troca_presumida.py` | Gancho de saída `troca_presumida`: tira da resposta a afirmação de troca que o cliente não trouxe; ver "Troca presumida" |
@@ -73,7 +73,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 |---|---|
 | `backend/evals/rodar.py` | CLI do eval (`--modo fake|real`), estimativa de custo, travas de custo, gravação dos relatórios |
 | `backend/evals/conversa.py` | `rodar_cenario` (cliente simulado x `ProcessarConversa` em memória) e `rodar_cenario_fake` |
-| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`). Com a data fixa (`hoje`), injeta um `RelogioParedeFalso` em `HORA_DO_EVAL`, para as ferramentas compararem horários com um instante estável |
+| `backend/evals/ambiente.py` | `montar_ambiente`: agente completo em memória na loja demo (usado também por `conversar.py`). Aceita `perfil_atendimento` (ou o `PERFIL_DO_EVAL`, ligado por `com_perfil_do_eval`) e injeta um `LeitorPerfilFixo` no `ProcessarConversa`. Com a data fixa (`hoje`), injeta um `RelogioParedeFalso` em `HORA_DO_EVAL`, para as ferramentas compararem horários com um instante estável |
 | `backend/evals/cliente.py` | `ClienteRoteirizado` (modo fake) e `ClienteLLM` (modo real, persona improvisada; o prompt recebe a data `HOJE` em dd/mm/aaaa para ele não inventar datas) |
 | `backend/evals/cenarios/catalogo.py` | `CENARIOS` (20) e `CONTROLES` (2 controles negativos) |
 | `backend/evals/roteiros.py` | `ROTEIROS_FAKE`: respostas do `FakeLLM` por cenário (modo fake) |
@@ -82,6 +82,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `backend/evals/precos.py` | Estimativa/medição de custo do eval (a tabela de preços real está em `app/domain/precos.py`) |
 | `backend/evals/relatorio.py` | Relatórios JSON e markdown |
 | `backend/evals/relatorios/` | Relatórios versionados (fake e reais, ver seção do eval) |
+| `backend/evals/roteiro.py`, `backend/evals/roteiro_power/` | Roteiro da Power (14 casos): `roteiro.py` é o CLI; no modo fake roda também com 3 perfis de atendimento (`roteiro_power/perfis.py`); `roteiro_power/voz.py` e `teste_perfil.py` servem ao teste de perfil da equipe (ver [perfil-atendimento.md](perfil-atendimento.md)) |
 | `backend/scripts/conversar.py` | Conversa com o agente pelo terminal na loja demo |
 | `backend/scripts/custos.py` | Custo por conversa e projeção para 1 mil / 10 mil leads por mês |
 
@@ -439,8 +440,16 @@ O prompt tem quatro camadas, da mais estável à mais volátil:
 |---|---|---|---|
 | 1. Ferramentas | `CatalogoFerramentas.definicoes()` | Sim (breakpoint na última) | Esquemas e descrições das 11 ferramentas |
 | 2. Prefixo estável (`sistema[0]`) | `templates/sistema_base.md`, lido uma vez por processo (`@cache` em `carregar_prefixo`) | Sim (breakpoint) | Papel, metodologia em 6 etapas (acolher, estoque, qualificar, ficha de confirmação, negociar, fechar), regras invioláveis, quando chamar o vendedor, estilo de WhatsApp, uso das ferramentas. **Idêntico para todas as lojas**, sem data nem nome de loja (testes `test_prefixo_identico_entre_lojas_diferentes`, `test_prefixo_sem_data_e_sem_nome_de_loja`) |
-| 3. Bloco da loja (`sistema[1]`) | `_bloco_loja` | Coberto pelo breakpoint incremental da conversa | Nome, tom de voz, endereço, horários, WhatsApp da loja, marcas em estoque (ordenadas por unidades), formas de pagamento aceitas e máximo de parcelas. **Nunca** inclui a chave Pix nem taxas |
+| 3. Bloco da loja (`sistema[1]`) | `_bloco_loja` (+ `bloco_voz` no fim, se houver perfil) | Coberto pelo breakpoint incremental da conversa | Nome, tom de voz (a linha `Tom de voz:` **sai** quando há perfil de atendimento), endereço, horários, WhatsApp da loja, marcas em estoque (ordenadas por unidades), formas de pagamento aceitas e máximo de parcelas. **Nunca** inclui a chave Pix nem taxas |
 | 4. Mensagem de estado (`MensagemLLM("system")` no meio da conversa) | `mensagem_estado`, uma por turno | Entra no histórico (acréscimo) | Data de hoje com o dia da semana, "o que já sabemos", pendências em ordem, **PRÓXIMA PERGUNTA** (derivada da primeira pendência), se pode ou não chamar `calcular_proposta`, lembretes |
+
+### Voz da loja (perfil de atendimento, M18)
+
+`ProcessarConversa(perfis=...)` recebe um `LeitorPerfilAtivo` (em produção, `LeitorPerfilAtivoPorFabrica`). A cada turno, `_Turno._ler_voz(loja_id)` pergunta pelo perfil em vigor (aprovado mais recente, se a loja o mantém ligado); sem perfil, ou se a leitura levantar exceção (logada), vale o padrão e a conversa segue. O resultado vai para `montar_sistema(..., voz=)` e para `ContextoTurno.voz`.
+
+- **No prompt:** `bloco_voz(perfil)` acrescenta "# Voz da loja" no fim do bloco da loja (o prefixo cacheado não muda). É montado pelo código: tom de partida, emojis, ritmo e diferenciais são **frases fixas por valor de escolha** (`_TOM`, `_EMOJI`, `_RITMO`, `_DIFERENCIAL` em `prompt.py`); os textos livres do perfil (diferenciais extras, expressões, cumprimento, despedida, frases de exemplo) entram **entre aspas, numa linha, sem aspas internas** (`_citar`), para não virarem instrução. O registro do cliente tem prioridade sobre o tom de partida; ritmo "consultivo" só acrescenta uma pergunta sobre o uso do aparelho, sem mudar a ordem dos passos nem a regra de uma pergunta por mensagem. Os diferenciais são "fatos para citar, nunca como oferta, promoção ou promessa de preço".
+- **Na saída:** emoji "nenhum" é um "nunca" garantido pelo código. `turno/validacao_saida.py` marca `ContextoSaida.sem_emoji` quando `ctx.voz.respostas.emoji is UsoEmoji.NENHUM` e `validar_saida` tira os emojis por último (inclusive da mensagem pronta do fechamento do acordo, que ainda é reconhecida pelos passos anteriores), gravando o evento `saida_corrigida` com tipo `sem_emoji`. Letras, dígitos, acentos, negrito `*texto*`, "•", travessão, "®", "©" e "™" ficam.
+- Detalhes do módulo (versões, leitura de conversas, aprovação) em [perfil-atendimento.md](perfil-atendimento.md).
 
 ### O que a mensagem de estado diz (lembretes dirigidos pelo código)
 
@@ -680,7 +689,8 @@ Parâmetros do construtor (sem variável): `max_iteracoes=6`, `tentativas=2`, `b
 
 | Config (painel) | Onde o agente usa |
 |---|---|
-| Perfil (nome, tom de voz, endereço, horários, WhatsApp, `responder_em_audio`) | Bloco da loja; mensagem de fechamento; decisão de responder em áudio |
+| Perfil (nome, tom de voz, endereço, horários, WhatsApp, `responder_em_audio`) | Bloco da loja (o `tom_de_voz` só entra se a loja **não** tiver perfil de atendimento vigente); mensagem de fechamento; decisão de responder em áudio |
+| Perfil de atendimento (versão aprovada e liga/desliga) | Bloco "Voz da loja" e remoção de emoji na saída (lido a cada turno; ver [perfil-atendimento.md](perfil-atendimento.md)) |
 | Regras de preço (`max_parcelas`, `aceita_entrada_mais_cartao`, política de desconto com teto e degraus, oportunidade única) | `registrar_compra`, `calcular_proposta`, `liberar_desconto`, bloco da loja |
 | Taxas da maquininha | `calcular_proposta` (nunca vai ao prompt) |
 | Tabela de troca | `registrar_usado` (aceita o aparelho?) e `calcular_proposta` (valor) |
@@ -703,6 +713,7 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `backend/tests/unit/agente/turno/test_aprovacao.py`, `tests/unit/domain/test_elogio.py` | Gancho `aprovacao` (item confirmado, mensagem pronta intocada, versão leve para informal) e as regras do elogio |
 | `backend/tests/unit/agente/turno/test_troca_presumida.py`, `test_ganchos.py` | Gancho `troca_presumida` (regressão com o texto real do caso de 2026-12-02, oração x frase, perguntas preservadas, troca já na conversa, texto que ficaria vazio) e a ordem dos ganchos |
 | `backend/tests/unit/evals/test_recusas.py`, `test_relogio_do_eval.py` | `RecusaDeNegocio` como aviso em `ferramentas_sem_erro` (erro de verdade ainda reprova) e o relógio fixo do eval (`ctx.agora`) |
+| `backend/tests/unit/agente/test_prompt.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py`, `tests/unit/evals/test_roteiro_perfis.py` | Bloco "Voz da loja" e o texto sem `Tom de voz:`, remoção de emoji (`sem_emoji`), perfil lido a cada turno (e falha da leitura), roteiro fake com os 3 perfis |
 | `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
 | `.../test_trava_de_preco.py`, `test_proposta.py` | Trava de preço (inclui propriedade com Hypothesis), proposta e oportunidade única |
@@ -736,6 +747,8 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **Esta página está defasada quanto ao pacote `ferramentas/`**: o código hoje vive em `application/agente/ferramentas/` (`preco.py`, `negociacao.py`, `retirada.py`, `recontato.py`, `recomendacao.py`, `foto.py` etc.) e em `application/agente/turno/`, com ferramentas que a tabela de ferramentas e as referências `ferramentas.py:NNNN` acima não cobrem (por exemplo `consultar_preco`). Os trechos tocados na 4ª rodada do roteiro (#111) foram atualizados; uma revisão completa do módulo ainda está pendente.
 - **Recomendação: a cor não distingue opções e o motivo "acima" depende do degrau.** `_aparelho` compara só modelo, capacidade e condição, então duas cores do mesmo iPhone nunca aparecem como opções diferentes. O motivo do `acima` usa o texto do degrau (mais capacidade ou modelo seguinte da linha) e, se o vizinho de preço não for um degrau, cai em "um passo acima, se der para esticar um pouco".
 - **`dentro_do_orcamento` agora deixa passar até 15% além do orçamento** (`teto_da_busca`). Quem consulta estoque ou preço com orçamento na ficha pode ver itens acima do valor dito pelo cliente; é intencional (a recomendação os ofereceu). O texto de aviso "passa um pouco do que você comentou" é montado só pela recomendação.
+- **`sem_emoji` é uma regex própria (`texto_resposta._EMOJI`), não a biblioteca de emojis.** Pictograma novo fora das faixas listadas (e dos emojis soltos de outros blocos Unicode) passaria; o eval (`roteiro_power/voz.py`, `_EMOJI`) usa uma regex mais curta de propósito e reprova o caso se achar emoji com perfil "nenhum". Um bug aqui aparece como `voz_sem_emoji` reprovada no roteiro.
+- **O perfil vale em qualquer turno com loja ativa, inclusive no Simulador antes da liberação, e é lido numa sessão curta própria** (não na transação do turno): uma falha no banco do perfil não derruba a rodada, só a deixa no padrão.
 - **`sem_ponto_e_virgula` é global**: troca todo ";" do texto que sai ao cliente, inclusive o que viesse de um dado digitado pela loja (endereço, observação). Hoje não há exceção.
 - **Vocativo por regex**: a lista de vocativos é fixa (`_VOCATIVOS`); gírias fora dela não são espelhadas. Uma palavra da lista no fim de uma frase sem preposição antes ("é pra mim, amigo") conta como vocativo, mesmo que o cliente fale de outra pessoa; só vira instrução se o registro for informal ou gíria. O contador `respostas_com_vocativo` só avança em turnos com texto do cliente (`textos` vazio no turno não o incrementa) e volta a 0 quando o cliente troca de palavra; o "1 de cada 3" é coberto por testes de unidade (`tests/unit/domain/test_registro.py`, `tests/unit/agente/turno/test_registro.py`), não pelo eval.
 - **A prova de `assuntos_perguntados` vale uma rodada**: se a IA pergunta "quando você compra?" e o cliente responde só depois de outra mensagem intermediária (a IA respondeu uma dúvida sem repetir a pergunta), a tupla já foi substituída e o campo não grava até o cliente citar o assunto ou a IA perguntar de novo. É o comportamento seguro (pergunta de novo), mas pode soar repetitivo. Chamadas internas sem fala do cliente (`ctx.fala_do_cliente is None`, como no eval e em testes de ferramenta) **dispensam** a prova.
@@ -748,6 +761,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 
 ## Specs relacionadas
 
+- [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): bloco "Voz da loja" em `prompt.py`, `ContextoTurno.voz`, `ContextoSaida.sem_emoji`, `ProcessarConversa(perfis=...)` e o roteiro da Power com 3 perfis (#180, #185) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): conversa de produção. Seção "Ajustes do teste manual (2026-12-01)": recomendação com 3 opções perto do orçamento, busca com folga de 15%, tópicos, sem ponto e vírgula e vocativo do cliente (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): seção "Só grava o que o cliente disse": `domain/evidencia.py`, `assuntos_perguntados`, trava de `registrar_usado` e `registrar_compra` (#111).
 - [001-conversa-producao](../specs/001-conversa-producao/tech-spec.md): item "6ª rodada real": relógio fixo do eval, `RecusaDeNegocio`, gancho `aprovacao` e linha de registro informal/gíria com exemplos (#111). Item "Frequência do vocativo" (teste manual de 2026-12-02): vocativo em 1 de cada 3 respostas e aberturas variadas; 5ª rodada real: apresentação "Sou <Nome>" e `falas_fixas` no caso `formal` (#111).
