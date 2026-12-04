@@ -207,56 +207,6 @@
         "title": "Body_enviar_midia_lojas__loja_id__simulador_midias_post",
         "type": "object"
       },
-      "Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post": {
-        "properties": {
-          "arquivos": {
-            "anyOf": [
-              {
-                "items": {
-                  "contentMediaType": "application/octet-stream",
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Ate 5 `.txt`, 1 MB cada.",
-            "title": "Arquivos"
-          },
-          "consentimento": {
-            "default": false,
-            "title": "Consentimento",
-            "type": "boolean"
-          },
-          "participantes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Quem e a loja em cada arquivo, na mesma ordem.",
-            "title": "Participantes"
-          },
-          "respostas": {
-            "description": "O questionario, em JSON.",
-            "title": "Respostas",
-            "type": "string"
-          }
-        },
-        "required": [
-          "respostas"
-        ],
-        "title": "Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post",
-        "type": "object"
-      },
       "Body_importar_lojas__loja_id__importar__tipo__post": {
         "properties": {
           "arquivo": {
@@ -1105,22 +1055,11 @@
         "type": "object"
       },
       "EnvioPerfilSchema": {
-        "description": "Resposta do envio de uma versao: o estado e um aviso que nao bloqueia.",
+        "description": "Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`.",
         "properties": {
           "ativo": {
             "title": "Ativo",
             "type": "boolean"
-          },
-          "aviso": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Aviso"
           },
           "em_andamento": {
             "anyOf": [
@@ -3717,8 +3656,22 @@
         "type": "object"
       },
       "RespostasAtendimentoSchema": {
-        "description": "O questionario \"Como sua loja atende\". Os limites de tamanho vem do dominio (422).",
+        "description": "O formulario \"Como sua loja atende\". Os limites de tamanho vem do dominio (422).",
         "properties": {
+          "cumprimentos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cumprimentos",
+            "type": "array"
+          },
+          "despedidas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Despedidas",
+            "type": "array"
+          },
           "diferenciais": {
             "items": {
               "$ref": "#/components/schemas/Diferencial"
@@ -3742,6 +3695,18 @@
             },
             "title": "Expressoes",
             "type": "array"
+          },
+          "frases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frases",
+            "type": "array"
+          },
+          "rapport": {
+            "default": true,
+            "title": "Rapport",
+            "type": "boolean"
           },
           "ritmo": {
             "$ref": "#/components/schemas/Ritmo"
@@ -4307,10 +4272,9 @@
         "type": "string"
       },
       "SituacaoPerfil": {
+        "description": "Situacao de uma versao do perfil, como o painel a ve (o dominio tem mais valores, de uma\nleitura de conversas que nao existe mais).",
         "enum": [
           "em_teste",
-          "em_leitura",
-          "falha_leitura",
           "em_revisao",
           "aprovado",
           "recusado",
@@ -4886,77 +4850,17 @@
           "texto_prompt": {
             "title": "Texto Prompt",
             "type": "string"
-          },
-          "voz": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VozExtraidaSchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
           "numero",
           "situacao",
           "respostas",
-          "voz",
           "motivo_recusa",
           "texto_prompt",
           "criado_em"
         ],
         "title": "VersaoPerfilSchema",
-        "type": "object"
-      },
-      "VozExtraidaSchema": {
-        "description": "O que a leitura das conversas tirou (ja filtrado); o dono ve, a equipe confere.",
-        "properties": {
-          "cumprimento": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cumprimento"
-          },
-          "despedida": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Despedida"
-          },
-          "expressoes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Expressoes",
-            "type": "array"
-          },
-          "frases_exemplo": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Frases Exemplo",
-            "type": "array"
-          }
-        },
-        "required": [
-          "cumprimento",
-          "despedida",
-          "expressoes",
-          "frases_exemplo"
-        ],
-        "title": "VozExtraidaSchema",
         "type": "object"
       }
     },
@@ -8481,9 +8385,9 @@
         ],
         "requestBody": {
           "content": {
-            "multipart/form-data": {
+            "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Body_enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"
+                "$ref": "#/components/schemas/RespostasAtendimentoSchema"
               }
             }
           },
@@ -8501,7 +8405,10 @@
             "description": "Successful Response"
           },
           "422": {
-            "description": "Questionario, arquivo, participante ou consentimento invalido."
+            "description": "Formulario invalido (valor, numero, promocao ou palavrao)."
+          },
+          "429": {
+            "description": "A loja ja enviou 3 perfis hoje (dia de Brasilia)."
           }
         },
         "security": [
@@ -8509,7 +8416,7 @@
             "sessao": []
           }
         ],
-        "summary": "Envia uma versao do perfil: questionario e, se quiser, conversas do WhatsApp",
+        "summary": "Envia o formulario do perfil: nasce em teste e o teste automatico comeca sozinho",
         "tags": [
           "perfil-atendimento"
         ]

@@ -1,36 +1,42 @@
-"""Perfil de atendimento na infra: fila arq, job de leitura e a consulta do onboarding.
+"""Perfil de atendimento na infra: fila arq do teste automatico, job, varredura e a consulta do
+onboarding.
 
-- `FilaLeituraArq` enfileira o job `ler_perfil_atendimento` (`FilaLeituraPerfil`).
-- `FilaLeituraAposCommit` segura o enfileiramento ate a requisicao comitar: o worker nunca pode
-  pegar o job antes de a versao existir no banco.
-- `criar_leitor_perfil` monta o que o job executa: sessao nova, `CasosLeituraPerfil.ler`, commit.
+- `FilaTesteArq` enfileira o job `testar_perfil_atendimento` (`FilaTestePerfil`), com atraso para
+  a repeticao; o job id leva a tentativa.
+- `FilaTesteAposCommit` segura o enfileiramento ate a requisicao (ou o job) comitar: o worker
+  nunca pode pegar o job antes de a versao existir no banco.
+- `criar_executor_de_teste` monta o que o job executa: sessao nova, `CasosTestePerfil.testar`,
+  commit, e so entao libera a fila. O teste (minutos) roda sem transacao aberta.
+- `criar_executor_de_varredura` monta o cron que trata os testes parados.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
+from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from arq.connections import ArqRedis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
-from app.adapters.outbound.llm.extrator_voz import ExtratorVozLLM
-from app.application.perfil_atendimento.casos_de_uso import CasosLeituraPerfil
-from app.application.perfil_atendimento.portas import ExtratorVoz, FilaLeituraPerfil
-from app.infra.llm import criar_llm
-from app.infra.settings import Settings, get_settings
+from app.application.perfil_atendimento.casos_de_uso import CasosTestePerfil
+from app.application.perfil_atendimento.portas import FilaTestePerfil, TestadorPerfil
+from app.application.relogio import RelogioParedePort
+from app.domain.perfil_atendimento import PerfilAtendimento, ResultadoTeste
+from app.infra.relogio import RelogioParedeSistema
 
 log = logging.getLogger(__name__)
 
-FUNCAO_LER_PERFIL = "ler_perfil_atendimento"
-TIMEOUT_LER_PERFIL_S = 120
+FUNCAO_TESTAR_PERFIL = "testar_perfil_atendimento"
+TIMEOUT_TESTAR_PERFIL_S = 1800
 
 
-class FilaLeituraArq:
-    """Enfileira a leitura de uma versao; o job id e a versao (o arq ignora repetido)."""
+class FilaTesteArq:
+    """Enfileira o teste de uma versao; o job id e a versao mais a tentativa (o arq ignora
+    repetido, entao a repeticao tem id proprio)."""
 
     def __init__(
         self,
@@ -43,29 +49,30 @@ class FilaLeituraArq:
         self._prefixo = prefixo
         self._nome_fila = nome_fila
 
-    async def enfileirar(self, versao_id: UUID) -> None:
+    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0, tentativa: int = 0) -> None:
         await self._redis().enqueue_job(
-            FUNCAO_LER_PERFIL,
+            FUNCAO_TESTAR_PERFIL,
             str(versao_id),
-            _job_id=f"{self._prefixo}perfil:{versao_id}",
+            _job_id=f"{self._prefixo}perfil-teste:{versao_id}:{tentativa}",
+            _defer_by=timedelta(seconds=atraso_s) if atraso_s > 0 else None,
             _queue_name=self._nome_fila,
         )
 
 
-class FilaLeituraAposCommit:
-    """`FilaLeituraPerfil` que so enfileira em `liberar()`, chamado depois do commit da rota."""
+class FilaTesteAposCommit:
+    """`FilaTestePerfil` que so enfileira em `liberar()`, chamado depois do commit."""
 
-    def __init__(self, fila: FilaLeituraPerfil) -> None:
+    def __init__(self, fila: FilaTestePerfil) -> None:
         self._fila = fila
-        self._pendentes: list[UUID] = []
+        self._pendentes: list[tuple[UUID, int, int]] = []
 
-    async def enfileirar(self, versao_id: UUID) -> None:
-        self._pendentes.append(versao_id)
+    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0, tentativa: int = 0) -> None:
+        self._pendentes.append((versao_id, atraso_s, tentativa))
 
     async def liberar(self) -> None:
         pendentes, self._pendentes = self._pendentes, []
-        for versao_id in pendentes:
-            await self._fila.enfileirar(versao_id)
+        for versao_id, atraso_s, tentativa in pendentes:
+            await self._fila.enfileirar(versao_id, atraso_s=atraso_s, tentativa=tentativa)
 
 
 class ConsultaPerfilSql:
@@ -78,31 +85,60 @@ class ConsultaPerfilSql:
         return bool(await self._repo.versoes(loja_id))
 
 
-def criar_leitor_perfil(
-    factory: async_sessionmaker[AsyncSession], extrator: ExtratorVoz
+class _TestadorSemTransacao:
+    """Fecha a transacao de leitura da sessao antes de testar: o teste leva minutos e nao pode
+    segurar conexao nem trava no banco. A escrita do resultado abre outra."""
+
+    def __init__(self, testador: TestadorPerfil, session: AsyncSession) -> None:
+        self._testador = testador
+        self._session = session
+
+    async def testar(self, perfil: PerfilAtendimento, teto_us: Decimal) -> ResultadoTeste:
+        await self._session.commit()
+        return await self._testador.testar(perfil, teto_us)
+
+
+def criar_executor_de_teste(
+    factory: async_sessionmaker[AsyncSession],
+    testador: TestadorPerfil,
+    fila: FilaTestePerfil,
+    relogio: RelogioParedePort | None = None,
 ) -> Callable[[UUID], Awaitable[None]]:
-    """`ler(versao_id)` do job: uma sessao por job e commit no fim (mesmo se a leitura quebrar).
+    """`testar(versao_id)` do job: uma sessao por job, commit no fim e so entao a fila (a
+    repeticao). Erro inesperado sobe sem gravar: a varredura trata a versao que ficar parada."""
 
-    As conversas anonimizadas sao apagadas dentro de `CasosLeituraPerfil.ler` mesmo em erro
-    inesperado; por isso o commit acontece tambem nesse caso, antes de o erro subir.
-    """
-
-    async def ler(versao_id: UUID) -> None:
+    async def testar(versao_id: UUID) -> None:
+        apos_commit = FilaTesteAposCommit(fila)
         async with factory() as session:
-            casos = CasosLeituraPerfil(RepositorioPerfisSql(session), extrator)
-            try:
-                await casos.ler(versao_id)
-            except BaseException:
-                with suppress(Exception):
-                    await session.commit()
-                raise
+            casos = CasosTestePerfil(
+                RepositorioPerfisSql(session),
+                _TestadorSemTransacao(testador, session),
+                apos_commit,
+                relogio or RelogioParedeSistema(),
+            )
+            await casos.testar(versao_id)
             await session.commit()
+        await apos_commit.liberar()
 
-    return ler
+    return testar
 
 
-def criar_leitor_perfil_padrao(
-    factory: async_sessionmaker[AsyncSession], settings: Settings | None = None
-) -> Callable[[UUID], Awaitable[None]]:
-    """O leitor real: `ExtratorVozLLM` com o LLM configurado (o mesmo do agente)."""
-    return criar_leitor_perfil(factory, ExtratorVozLLM(criar_llm(settings or get_settings())))
+def criar_executor_de_varredura(
+    factory: async_sessionmaker[AsyncSession],
+    testador: TestadorPerfil,
+    fila: FilaTestePerfil,
+    relogio: RelogioParedePort | None = None,
+) -> Callable[[], Awaitable[int]]:
+    """`varrer()` do cron: trata os testes parados e devolve quantas versoes tratou."""
+    relogio = relogio or RelogioParedeSistema()
+
+    async def varrer() -> int:
+        apos_commit = FilaTesteAposCommit(fila)
+        async with factory() as session:
+            casos = CasosTestePerfil(RepositorioPerfisSql(session), testador, apos_commit, relogio)
+            tratadas = await casos.varrer(relogio.agora())
+            await session.commit()
+        await apos_commit.liberar()
+        return len(tratadas)
+
+    return varrer

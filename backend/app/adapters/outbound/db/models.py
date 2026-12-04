@@ -546,8 +546,7 @@ class OnboardingLojaRow(Base):
 
 
 SITUACOES_PERFIL = (
-    "em_leitura",
-    "falha_leitura",
+    "em_teste",
     "em_revisao",
     "aprovado",
     "recusado",
@@ -556,7 +555,7 @@ SITUACOES_PERFIL = (
 
 
 class PerfilAtendimentoRow(Base):
-    """Versao do perfil de atendimento da loja (o arquivo bruto nunca vem para ca)."""
+    """Versao do perfil de atendimento da loja (formulario + resultado do teste automatico)."""
 
     __tablename__ = "perfis_atendimento"
     __table_args__ = (
@@ -574,12 +573,12 @@ class PerfilAtendimentoRow(Base):
     numero: Mapped[int] = mapped_column(Integer, nullable=False)
     situacao: Mapped[str] = mapped_column(String(30), nullable=False)
     respostas: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
-    voz: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    divergencias: Mapped[list[str]] = mapped_column(
-        JSONB, nullable=False, server_default=text("'[]'::jsonb")
-    )
-    conversas: Mapped[list[Any] | None] = mapped_column(JSONB)
     motivo_recusa: Mapped[str | None] = mapped_column(Text)
     teste: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = _agora()
     decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tentativas_teste: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    conta_no_limite: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    aprovado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

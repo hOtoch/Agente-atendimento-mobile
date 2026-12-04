@@ -1,11 +1,14 @@
 """Repositorio SQL do perfil de atendimento (porta em `application/perfil_atendimento`).
 
 So `flush`/`execute`: quem comita e o chamador. JSONB com conversao explicita dos dataclasses
-(enums como texto, conjuntos como lista ordenada), sem pickle.
+(enums como texto, conjuntos como lista ordenada), sem pickle. O banco nao guarda mais a leitura
+de conversas: `VersaoPerfil.voz`, `divergencias` e `conversas` voltam vazios (o dominio os perde
+na limpeza do M19).
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -14,7 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.db.models import Loja, PerfilAtendimentoRow
 from app.domain.perfil_atendimento import (
-    ConversasAnonimizadas,
     Diferencial,
     NovaVersao,
     PerfilAtendimento,
@@ -24,7 +26,6 @@ from app.domain.perfil_atendimento import (
     TomPartida,
     UsoEmoji,
     VersaoPerfil,
-    VozExtraida,
     perfil_vigente,
 )
 
@@ -37,6 +38,10 @@ def respostas_para_json(r: RespostasAtendimento) -> dict[str, Any]:
         "diferenciais": sorted(d.value for d in r.diferenciais),
         "diferenciais_extras": list(r.diferenciais_extras),
         "expressoes": list(r.expressoes),
+        "cumprimentos": list(r.cumprimentos),
+        "despedidas": list(r.despedidas),
+        "frases": list(r.frases),
+        "rapport": r.rapport,
     }
 
 
@@ -48,46 +53,11 @@ def respostas_de_json(d: dict[str, Any]) -> RespostasAtendimento:
         diferenciais=frozenset(Diferencial(x) for x in d.get("diferenciais") or []),
         diferenciais_extras=tuple(d.get("diferenciais_extras") or []),
         expressoes=tuple(d.get("expressoes") or []),
+        cumprimentos=tuple(d.get("cumprimentos") or []),
+        despedidas=tuple(d.get("despedidas") or []),
+        frases=tuple(d.get("frases") or []),
+        rapport=bool(d.get("rapport", True)),
     )
-
-
-def voz_para_json(v: VozExtraida | None) -> dict[str, Any] | None:
-    if v is None:
-        return None
-    return {
-        "cumprimento": v.cumprimento,
-        "despedida": v.despedida,
-        "expressoes": list(v.expressoes),
-        "frases_exemplo": list(v.frases_exemplo),
-        "tom_observado": v.tom_observado.value if v.tom_observado else None,
-        "emoji_observado": v.emoji_observado.value if v.emoji_observado else None,
-    }
-
-
-def voz_de_json(d: dict[str, Any] | None) -> VozExtraida | None:
-    if d is None:
-        return None
-    tom, emoji = d.get("tom_observado"), d.get("emoji_observado")
-    return VozExtraida(
-        cumprimento=d.get("cumprimento"),
-        despedida=d.get("despedida"),
-        expressoes=tuple(d.get("expressoes") or []),
-        frases_exemplo=tuple(d.get("frases_exemplo") or []),
-        tom_observado=TomPartida(tom) if tom else None,
-        emoji_observado=UsoEmoji(emoji) if emoji else None,
-    )
-
-
-def conversas_para_json(c: ConversasAnonimizadas | None) -> list[Any] | None:
-    if c is None:
-        return None
-    return [[[autor, texto] for autor, texto in conversa] for conversa in c]
-
-
-def conversas_de_json(d: list[Any] | None) -> ConversasAnonimizadas | None:
-    if d is None:
-        return None
-    return tuple(tuple((str(m[0]), str(m[1])) for m in conversa) for conversa in d)
 
 
 def _versao(row: PerfilAtendimentoRow) -> VersaoPerfil:
@@ -97,14 +67,30 @@ def _versao(row: PerfilAtendimentoRow) -> VersaoPerfil:
         numero=row.numero,
         situacao=SituacaoPerfil(row.situacao),
         respostas=respostas_de_json(row.respostas),
-        voz=voz_de_json(row.voz),
-        divergencias=tuple(row.divergencias or []),
-        conversas=conversas_de_json(row.conversas),
+        voz=None,
+        divergencias=(),
+        conversas=None,
         motivo_recusa=row.motivo_recusa,
         teste=row.teste,
         criado_em=row.criado_em,
         decidido_em=row.decidido_em,
+        tentativas_teste=row.tentativas_teste,
+        conta_no_limite=row.conta_no_limite,
+        aprovado_em=row.aprovado_em,
     )
+
+
+def _campos(v: VersaoPerfil) -> dict[str, Any]:
+    """As colunas que mudam depois da criacao."""
+    return {
+        "situacao": v.situacao.value,
+        "motivo_recusa": v.motivo_recusa,
+        "teste": v.teste,
+        "decidido_em": v.decidido_em,
+        "tentativas_teste": v.tentativas_teste,
+        "conta_no_limite": v.conta_no_limite,
+        "aprovado_em": v.aprovado_em,
+    }
 
 
 class RepositorioPerfisSql:
@@ -128,9 +114,6 @@ class RepositorioPerfisSql:
             numero=(ultimo or 0) + 1,
             situacao=nova.situacao.value,
             respostas=respostas_para_json(nova.respostas),
-            voz=voz_para_json(nova.voz),
-            divergencias=list(nova.divergencias),
-            conversas=conversas_para_json(nova.conversas),
         )
         self._s.add(row)
         await self._s.flush()
@@ -155,13 +138,8 @@ class RepositorioPerfisSql:
         row = await self._s.get(PerfilAtendimentoRow, versao.id)
         if row is None:
             raise LookupError(f"Versao de perfil inexistente: {versao.id}")
-        row.situacao = versao.situacao.value
-        row.voz = voz_para_json(versao.voz)
-        row.divergencias = list(versao.divergencias)
-        row.conversas = conversas_para_json(versao.conversas)
-        row.motivo_recusa = versao.motivo_recusa
-        row.teste = versao.teste
-        row.decidido_em = versao.decidido_em
+        for coluna, valor in _campos(versao).items():
+            setattr(row, coluna, valor)
         await self._s.flush()
 
     async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
@@ -172,15 +150,7 @@ class RepositorioPerfisSql:
                 PerfilAtendimentoRow.id == versao.id,
                 PerfilAtendimentoRow.situacao == esperada.value,
             )
-            .values(
-                situacao=versao.situacao.value,
-                voz=voz_para_json(versao.voz),
-                divergencias=list(versao.divergencias),
-                conversas=conversas_para_json(versao.conversas),
-                motivo_recusa=versao.motivo_recusa,
-                teste=versao.teste,
-                decidido_em=versao.decidido_em,
-            )
+            .values(**_campos(versao))
             .execution_options(synchronize_session="fetch")
         )
         return bool(resultado.rowcount)  # type: ignore[attr-defined]
@@ -190,6 +160,17 @@ class RepositorioPerfisSql:
             select(PerfilAtendimentoRow)
             .where(PerfilAtendimentoRow.situacao == SituacaoPerfil.EM_REVISAO.value)
             .order_by(PerfilAtendimentoRow.criado_em, PerfilAtendimentoRow.numero)
+        )
+        return [(r.loja_id, _versao(r)) for r in rows]
+
+    async def em_teste_desde(self, antes: datetime) -> list[tuple[UUID, VersaoPerfil]]:
+        # `decidido_em` de uma versao em teste e o fim da ultima tentativa (a repeticao).
+        ultima = func.coalesce(PerfilAtendimentoRow.decidido_em, PerfilAtendimentoRow.criado_em)
+        rows = await self._s.scalars(
+            select(PerfilAtendimentoRow)
+            .where(PerfilAtendimentoRow.situacao == SituacaoPerfil.EM_TESTE.value, ultima < antes)
+            .order_by(PerfilAtendimentoRow.criado_em, PerfilAtendimentoRow.numero)
+            .execution_options(populate_existing=True)
         )
         return [(r.loja_id, _versao(r)) for r in rows]
 

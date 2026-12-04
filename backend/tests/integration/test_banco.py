@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from alembic import command
@@ -192,3 +193,147 @@ async def test_0011_downgrade_e_upgrade_de_novo(db_url: str) -> None:
     assert not {"situacao_agente", "onboarding_enviado_em"} & colunas
     assert "onboarding_lojas" not in tabelas
     await aplicar_migrations(db_url, "head")
+
+
+async def _descer_para(url: str, revisao: str) -> None:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+
+            def _descer(sync_conn) -> None:  # type: ignore[no-untyped-def]
+                cfg = alembic_config(url)
+                cfg.attributes["connection"] = sync_conn
+                command.downgrade(cfg, revisao)
+
+            await conn.run_sync(_descer)
+            await conn.commit()
+    finally:
+        await engine.dispose()
+
+
+async def _colunas(url: str, tabela: str) -> set[str]:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            return await conn.run_sync(
+                lambda c: {col["name"] for col in inspect(c).get_columns(tabela)}
+            )
+    finally:
+        await engine.dispose()
+
+
+_RESPOSTAS_ANTIGAS = (
+    '{"tom": "descontraido", "emoji": "poucos", "ritmo": "direto", "diferenciais": [],'
+    ' "diferenciais_extras": [], "expressoes": ["show", "bora"]}'
+)
+_VOZ_ANTIGA = (
+    '{"cumprimento": "Fala, tudo bem?", "despedida": "Qualquer coisa chama", '
+    '"expressoes": ["Bora", "tamo junto"], '
+    '"frases_exemplo": ["f1", "f2", "f3", "f4", "f5", "f6", "f7"],'
+    ' "tom_observado": null, "emoji_observado": null}'
+)
+
+
+async def test_0013_converte_voz_e_reverte(db_url: str) -> None:
+    """A leitura de conversas sai: voz vira exemplos no formulario, em_leitura e falha_leitura
+    viram substituido, e o downgrade devolve as colunas e `em_teste` volta a `em_revisao`."""
+    await aplicar_migrations(db_url, "0012")
+    loja = uuid.uuid4()
+    await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, 'L')", id=loja)
+    ids = {nome: uuid.uuid4() for nome in ("leitura", "falha", "revisao", "aprovado", "sem_voz")}
+    situacoes = {
+        "leitura": "em_leitura",
+        "falha": "falha_leitura",
+        "revisao": "em_revisao",
+        "aprovado": "aprovado",
+        "sem_voz": "recusado",
+    }
+    for numero, (nome, id_) in enumerate(ids.items(), start=1):
+        com_voz = nome in ("revisao", "aprovado")
+        await _executar(
+            db_url,
+            "INSERT INTO perfis_atendimento (id, loja_id, numero, situacao, respostas, voz,"
+            " decidido_em) VALUES (:id, :loja, :n, :s, CAST(:r AS jsonb), CAST(:v AS jsonb),"
+            " :d)",
+            id=id_,
+            loja=loja,
+            n=numero,
+            s=situacoes[nome],
+            r=_RESPOSTAS_ANTIGAS,
+            v=_VOZ_ANTIGA if com_voz else None,
+            d=datetime(2026, 12, 3, 12, 0, tzinfo=UTC) if nome == "aprovado" else None,
+        )
+
+    await aplicar_migrations(db_url, "0013")
+
+    colunas = await _colunas(db_url, "perfis_atendimento")
+    assert not {"voz", "conversas", "divergencias"} & colunas
+    assert {"tentativas_teste", "conta_no_limite", "aprovado_em"} <= colunas
+    linhas = {
+        r["id"]: r
+        for r in await _executar(
+            db_url,
+            "SELECT id, situacao, respostas, tentativas_teste, conta_no_limite, aprovado_em,"
+            " decidido_em FROM perfis_atendimento",
+        )
+    }
+    assert linhas[ids["leitura"]]["situacao"] == "substituido"
+    assert linhas[ids["falha"]]["situacao"] == "substituido"
+    assert linhas[ids["revisao"]]["situacao"] == "em_revisao"
+    aprovado = linhas[ids["aprovado"]]
+    assert aprovado["situacao"] == "aprovado"
+    assert aprovado["aprovado_em"] == aprovado["decidido_em"] is not None
+    assert linhas[ids["revisao"]]["aprovado_em"] is None
+    assert (aprovado["tentativas_teste"], aprovado["conta_no_limite"]) == (0, True)
+
+    convertida = aprovado["respostas"]
+    assert convertida["cumprimentos"] == ["Fala, tudo bem?"]
+    assert convertida["despedidas"] == ["Qualquer coisa chama"]
+    assert convertida["frases"] == ["f1", "f2", "f3", "f4", "f5"]
+    assert convertida["expressoes"] == ["show", "bora", "tamo junto"]  # sem repetir "Bora"
+    assert convertida["rapport"] is True
+    sem_voz = linhas[ids["sem_voz"]]["respostas"]
+    assert sem_voz["cumprimentos"] == [] and sem_voz["frases"] == []
+    assert sem_voz["expressoes"] == ["show", "bora"] and sem_voz["rapport"] is True
+
+    with pytest.raises(IntegrityError):  # a constraint nova nao aceita as situacoes antigas
+        await _executar(
+            db_url,
+            "UPDATE perfis_atendimento SET situacao = 'em_leitura' WHERE id = :id",
+            id=ids["revisao"],
+        )
+    await _executar(
+        db_url,
+        "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id",
+        id=ids["revisao"],
+    )
+
+    await _descer_para(db_url, "0012")
+
+    colunas = await _colunas(db_url, "perfis_atendimento")
+    assert {"voz", "conversas", "divergencias"} <= colunas
+    assert not {"tentativas_teste", "conta_no_limite", "aprovado_em"} & colunas
+    antigas = {
+        r["id"]: r
+        for r in await _executar(
+            db_url,
+            "SELECT id, situacao, voz, conversas, divergencias, respostas FROM perfis_atendimento",
+        )
+    }
+    assert antigas[ids["revisao"]]["situacao"] == "em_revisao"  # era em_teste
+    assert antigas[ids["revisao"]]["voz"] is None and antigas[ids["revisao"]]["conversas"] is None
+    assert antigas[ids["revisao"]]["divergencias"] == []
+    assert antigas[ids["aprovado"]]["respostas"]["cumprimentos"] == ["Fala, tudo bem?"]
+    await _executar(  # a constraint antiga voltou
+        db_url,
+        "UPDATE perfis_atendimento SET situacao = 'em_leitura' WHERE id = :id",
+        id=ids["leitura"],
+    )
+    with pytest.raises(IntegrityError):
+        await _executar(
+            db_url,
+            "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id",
+            id=ids["leitura"],
+        )
+
+    await aplicar_migrations(db_url, "head")  # sobe de novo sem erro

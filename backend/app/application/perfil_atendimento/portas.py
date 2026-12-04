@@ -2,30 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from app.application.llm import UsoTokens
 from app.domain.perfil_atendimento import (
     NovaVersao,
     PerfilAtendimento,
     ResultadoTeste,
     SituacaoPerfil,
     VersaoPerfil,
-    VozExtraida,
 )
-
-# Uma conversa anonimizada: mensagens (autor, texto), com autor "loja" ou "cliente".
-ConversaExtracao = Sequence[tuple[str, str]]
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoExtracao:
-    voz: VozExtraida
-    uso: UsoTokens
 
 
 class RepositorioPerfis(Protocol):
@@ -49,20 +37,24 @@ class RepositorioPerfis(Protocol):
         ...
 
     async def salvar(self, versao: VersaoPerfil) -> None:
-        """Persiste situacao, voz, divergencias, conversas, motivo, teste e datas."""
+        """Persiste situacao, motivo, teste, tentativas, limite e datas."""
         ...
 
     async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
         """Como `salvar`, mas so se a versao ainda estiver na situacao `esperada` no banco.
 
-        Devolve False (sem gravar nada) se a situacao mudou ou a versao nao existe. A
-        leitura das conversas usa para nao ressuscitar uma versao substituida enquanto o LLM
-        respondia.
+        Devolve False (sem gravar nada) se a situacao mudou ou a versao nao existe. O teste
+        automatico usa para nao ressuscitar uma versao substituida enquanto o LLM respondia.
         """
         ...
 
     async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:
         """(loja_id, versao) de todas as lojas com versao em revisao."""
+        ...
+
+    async def em_teste_desde(self, antes: datetime) -> list[tuple[UUID, VersaoPerfil]]:
+        """(loja_id, versao) das versoes `em_teste` paradas: a ultima tentativa (`decidido_em`
+        da repeticao; sem ela, `criado_em`) e anterior a `antes`. Mais antigas primeiro."""
         ...
 
     async def definir_ativo(self, loja_id: UUID, ativo: bool) -> None: ...
@@ -76,25 +68,6 @@ class LeitorPerfilAtivo(Protocol):
     async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil em vigor (aprovado mais recente e ativo) ou None = vale o padrao."""
         ...
-
-
-class ErroExtracao(Exception):
-    """A resposta do extrator nao serve (fora do formato, vazia, campo invalido)."""
-
-
-class ExtratorVoz(Protocol):
-    async def extrair(self, conversas: Sequence[ConversaExtracao]) -> ResultadoExtracao:
-        """Preenche so os campos da `VozExtraida` a partir das conversas anonimizadas.
-
-        Falha com `ErroExtracao` (resposta inutilizavel) ou `ErroLLM` (de
-        `app.application.llm`, falha ao falar com o modelo); a leitura trata os dois como
-        `falha_leitura`.
-        """
-        ...
-
-
-class FilaLeituraPerfil(Protocol):
-    async def enfileirar(self, versao_id: UUID) -> None: ...
 
 
 class ErroTeste(Exception):
@@ -112,4 +85,7 @@ class TestadorPerfil(Protocol):
 
 
 class FilaTestePerfil(Protocol):
-    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0) -> None: ...
+    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0, tentativa: int = 0) -> None:
+        """Enfileira o teste da versao. `tentativa` (0 = a primeira) entra no id do job: a
+        repeticao nao e confundida com a rodada anterior."""
+        ...

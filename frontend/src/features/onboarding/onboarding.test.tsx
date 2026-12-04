@@ -868,7 +868,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
       },
       get [`POST ${VERSOES}`]() {
         enviado = true
-        return { status: 201, corpo: { ...emRevisao, aviso: null } }
+        return { status: 201, corpo: emRevisao }
       },
     }
     const { cliente, chamadas } = apiEnvio(rotas)

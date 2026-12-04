@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
 import pytest
 from alembic import command
@@ -18,21 +19,19 @@ from app.adapters.outbound.db.perfil_atendimento import (
 )
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
 from app.application.perfil_atendimento.portas import RepositorioPerfis
+from app.application.relogio import RelogioParedeFalso
 from app.domain.perfil_atendimento import (
     PerfilAtendimento,
     SituacaoPerfil,
-    VozExtraida,
     aprovar,
-    concluir_leitura,
     substituir,
 )
 from tests.contract.contrato_repositorio_perfis import (
     AGORA,
-    CONVERSAS,
     RESPOSTAS,
     ContratoRepositorioPerfis,
-    nova_em_leitura,
     nova_em_revisao,
+    nova_em_teste,
 )
 from tests.integration.conftest import alembic_config, aplicar_migrations
 
@@ -61,46 +60,62 @@ class TestRepositorioPerfisSql(ContratoRepositorioPerfis):
 async def test_ida_e_volta_depois_do_commit(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    criada = await repo.criar_versao(loja, nova_em_leitura())
+    criada = await repo.criar_versao(loja, nova_em_teste())
     await session.commit()
     session.expire_all()
     lida = await repo.obter(criada.id)
     assert lida is not None
     assert lida.respostas == RESPOSTAS
-    assert lida.conversas == CONVERSAS
     assert lida.criado_em.tzinfo is not None
+    # a leitura de conversas saiu do banco: o adaptador devolve o dominio com esses campos vazios
+    assert (lida.voz, lida.divergencias, lida.conversas) == (None, (), None)
 
 
 async def test_jsonb_guarda_enums_como_texto_e_conjunto_ordenado(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
-    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_leitura())
-    linha = (
-        (
-            await session.execute(
-                text("SELECT respostas, conversas, voz FROM perfis_atendimento WHERE id = :i"),
-                {"i": criada.id},
-            )
-        )
-        .mappings()
-        .one()
-    )
-    assert linha["respostas"]["tom"] == "descontraido"
-    assert linha["respostas"]["diferenciais"] == ["entrega_mesmo_dia", "garantia_propria"]
-    assert linha["conversas"][0][0] == ["cliente", "oi, tem iphone?"]
-    assert linha["voz"] is None
-
-
-async def test_salvar_com_conversas_none_grava_null(session: AsyncSession) -> None:
-    loja = await RepositorioLojasSql(session).criar("Loja")
-    repo = RepositorioPerfisSql(session)
-    criada = await repo.criar_versao(loja, nova_em_leitura())
-    await repo.salvar(concluir_leitura(criada, VozExtraida(), ()))
-    (conversas,) = (
+    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_teste())
+    (resp,) = (
         await session.execute(
-            text("SELECT conversas FROM perfis_atendimento WHERE id = :i"), {"i": criada.id}
+            text("SELECT respostas FROM perfis_atendimento WHERE id = :i"), {"i": criada.id}
         )
     ).one()
-    assert conversas is None
+    assert resp["tom"] == "descontraido"
+    assert resp["diferenciais"] == ["entrega_mesmo_dia", "garantia_propria"]
+    assert resp["cumprimentos"] == ["Opa, tudo certo?", "Fala, beleza?"]
+    assert resp["rapport"] is False
+
+
+async def test_tabela_nao_tem_mais_as_colunas_da_leitura(session: AsyncSession) -> None:
+    colunas = {
+        c[0]
+        for c in await session.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_name = 'perfis_atendimento'"
+            )
+        )
+    }
+    assert not {"voz", "conversas", "divergencias"} & colunas
+    assert {"tentativas_teste", "conta_no_limite", "aprovado_em"} <= colunas
+
+
+async def test_versao_antiga_sem_os_campos_novos_le_com_padrao(session: AsyncSession) -> None:
+    """`respostas` de antes do M19 (sem cumprimentos etc.) continuam legiveis."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    await session.execute(
+        text(
+            "INSERT INTO perfis_atendimento (id, loja_id, numero, situacao, respostas) VALUES"
+            " (:id, :l, 1, 'em_revisao', CAST(:r AS jsonb))"
+        ),
+        {
+            "id": (id_ := uuid.uuid4()),
+            "l": loja,
+            "r": '{"tom": "formal", "emoji": "nenhum", "ritmo": "direto"}',
+        },
+    )
+    lida = await RepositorioPerfisSql(session).obter(id_)
+    assert lida is not None
+    assert lida.respostas.cumprimentos == () and lida.respostas.rapport is True
 
 
 async def test_numero_repetido_na_loja_e_recusado(session: AsyncSession) -> None:
@@ -145,14 +160,14 @@ async def test_definir_ativo_em_loja_inexistente_nao_cria_nada(session: AsyncSes
 async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
     session: AsyncSession, fabrica: async_sessionmaker[AsyncSession]
 ) -> None:
-    """A sessao do job ja tem a v1 `em_leitura` em cache quando outra sessao a substitui."""
+    """A sessao do job ja tem a v1 `em_teste` em cache quando outra sessao a substitui."""
     loja = await RepositorioLojasSql(session).criar("Loja")
-    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_leitura())
+    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_teste())
     await session.commit()
 
     job = RepositorioPerfisSql(session)
     em_cache = await job.obter(criada.id)  # a linha fica no identity map desta sessao
-    assert em_cache is not None and em_cache.situacao is SituacaoPerfil.EM_LEITURA
+    assert em_cache is not None and em_cache.situacao is SituacaoPerfil.EM_TESTE
 
     async with fabrica() as outra:  # o dono reenvia: a API substitui a v1 e comita
         repo_api = RepositorioPerfisSql(outra)
@@ -160,7 +175,8 @@ async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
         await outra.commit()
 
     gravou = await job.salvar_se_situacao(
-        concluir_leitura(criada, VozExtraida(cumprimento="Fala!"), ()), SituacaoPerfil.EM_LEITURA
+        replace(criada, situacao=SituacaoPerfil.APROVADO, aprovado_em=AGORA, decidido_em=AGORA),
+        SituacaoPerfil.EM_TESTE,
     )
     await session.commit()
 
@@ -168,13 +184,12 @@ async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
     async with fabrica() as conferencia:
         (linha,) = (
             await conferencia.execute(
-                text("SELECT situacao, voz, conversas FROM perfis_atendimento WHERE id = :i"),
+                text("SELECT situacao, aprovado_em FROM perfis_atendimento WHERE id = :i"),
                 {"i": criada.id},
             )
         ).all()
     assert linha.situacao == "substituido"
-    assert linha.voz is None
-    assert linha.conversas is None
+    assert linha.aprovado_em is None
     visto = await job.obter(criada.id)
     assert visto is not None and visto.situacao is SituacaoPerfil.SUBSTITUIDO
 
@@ -182,22 +197,22 @@ async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
 async def test_salvar_se_situacao_atualiza_a_linha_em_cache(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    criada = await repo.criar_versao(loja, nova_em_leitura())
+    criada = await repo.criar_versao(loja, nova_em_teste())
     assert await repo.obter(criada.id) is not None
-    voz = VozExtraida(cumprimento="Fala!")
     assert await repo.salvar_se_situacao(
-        concluir_leitura(criada, voz, ("x",)), SituacaoPerfil.EM_LEITURA
+        replace(criada, situacao=SituacaoPerfil.EM_REVISAO, conta_no_limite=False),
+        SituacaoPerfil.EM_TESTE,
     )
     lida = await repo.obter(criada.id)
     assert lida is not None
     assert lida.situacao is SituacaoPerfil.EM_REVISAO
-    assert lida.voz == voz
-    assert lida.divergencias == ("x",)
-    assert lida.conversas is None
+    assert lida.conta_no_limite is False
 
 
 class _FilaFalsa:
-    async def enfileirar(self, versao_id: uuid.UUID) -> None:
+    async def enfileirar(
+        self, versao_id: uuid.UUID, *, atraso_s: int = 0, tentativa: int = 0
+    ) -> None:
         return None
 
 
@@ -211,16 +226,15 @@ async def test_dois_envios_simultaneos_deixam_so_uma_versao_viva(
 
     async def enviar() -> None:
         async with fabrica() as s:
-            await CasosPerfilDono(RepositorioPerfisSql(s), _FilaFalsa()).enviar_versao(
-                loja, RESPOSTAS, [], consentimento=False
-            )
+            casos = CasosPerfilDono(RepositorioPerfisSql(s), _FilaFalsa(), RelogioParedeFalso())
+            await casos.enviar_versao(loja, RESPOSTAS)
             await s.commit()
 
     await asyncio.gather(enviar(), enviar(), enviar())
 
     async with fabrica() as conferencia:
         versoes = await RepositorioPerfisSql(conferencia).versoes(loja)
-    vivas = [v for v in versoes if v.situacao is SituacaoPerfil.EM_REVISAO]
+    vivas = [v for v in versoes if v.situacao is SituacaoPerfil.EM_TESTE]
     assert sorted(v.numero for v in versoes) == [1, 2, 3]
     assert len(vivas) == 1 and vivas[0].numero == 3
 
@@ -244,11 +258,10 @@ async def test_leitor_devolve_a_aprovada_mais_recente(session: AsyncSession) -> 
     repo = RepositorioPerfisSql(session)
     velha = await repo.criar_versao(loja, nova_em_revisao())
     await repo.salvar(aprovar(velha, AGORA))
-    voz = VozExtraida(cumprimento="Fala!", expressoes=("bora",))
-    nova = await repo.criar_versao(loja, nova_em_revisao(voz=voz))
+    nova = await repo.criar_versao(loja, nova_em_revisao())
     await repo.salvar(aprovar(nova, AGORA))
     perfil = await LeitorPerfilAtivoSql(session).perfil_ativo(loja)
-    assert perfil == PerfilAtendimento(respostas=RESPOSTAS, voz=voz)
+    assert perfil == PerfilAtendimento(respostas=RESPOSTAS)
 
 
 async def test_leitor_volta_ao_padrao_quando_desativado(session: AsyncSession) -> None:
@@ -324,7 +337,7 @@ async def test_0012_downgrade_e_upgrade_de_novo(db_url: str) -> None:
             def _descer(sync_conn) -> None:  # type: ignore[no-untyped-def]
                 cfg = alembic_config(db_url)
                 cfg.attributes["connection"] = sync_conn
-                command.downgrade(cfg, "-1")
+                command.downgrade(cfg, "0011")
 
             await conn.run_sync(_descer)
             await conn.commit()
