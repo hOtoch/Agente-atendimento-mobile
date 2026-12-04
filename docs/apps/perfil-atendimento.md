@@ -15,7 +15,7 @@ Como funciona, do ponto de vista do dono e da equipe:
 3. A versão fica **em revisão**. A equipe EquAItor roda um **teste pago** (os 14 casos do roteiro da Power com o perfil) e só então **aprova** ou recusa, por comando no servidor (`scripts/perfil_atendimento.py`). Perfil que quebra o método não é aprovado sem `--forcar`.
 4. Aprovado, o perfil passa a valer **na próxima mensagem** da loja. O dono pode **desativar** (volta ao padrão da Power) e **reativar** quando quiser; refazer cria uma versão nova e a aprovada anterior segue valendo até a nova ser aprovada.
 
-O que o código garante (e a LLM não decide): as respostas do questionário **vencem** o que foi observado nas conversas; frase ou expressão com número, valor, promoção ou nome de cliente **nunca entra**; "nenhum emoji" é um "nunca" **aplicado pelo código** na saída, não um pedido ao prompt; a LLM nunca escreve o texto do prompt (o bloco é montado pelo código, com frases fixas por valor de escolha).
+O que o código garante (e a LLM não decide): as respostas do questionário **vencem** o que foi observado nas conversas; frase ou expressão com número, valor, promoção ou nome de cliente **nunca entra**; "nenhum emoji" é um "nunca" **aplicado pelo código** em toda mensagem que sai ao cliente (resposta da IA, avisos e mensagens prontas, vigia e follow-up), não um pedido ao prompt; a LLM nunca escreve o texto do prompt (o bloco é montado pelo código, com frases fixas por valor de escolha).
 
 ## Responsabilidades
 
@@ -33,16 +33,17 @@ O que o código garante (e a LLM não decide): as respostas do questionário **v
 |---|---|
 | `backend/app/domain/perfil_atendimento.py` | Enums (`TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial`, `SituacaoPerfil`), `RespostasAtendimento`, `VozExtraida`, `PerfilAtendimento`, `VersaoPerfil`, `NovaVersao`; filtros (`frase_aceitavel`, `expressao_aceitavel`), `validar_respostas`, `combinar`, `expressoes_efetivas`, `divergencias`; transições (`concluir_leitura`, `falhar_leitura`, `aprovar`, `recusar`, `substituir`), `perfil_vigente`; `TransicaoPerfilInvalida` |
 | `backend/app/domain/exportacao_whatsapp.py` | `participantes(texto)`, `anonimizar(texto, participante_loja)`, `contar_mensagens_loja`, `ExportacaoInvalida`, `MensagemExportada` |
-| `backend/app/application/perfil_atendimento/portas.py` | Portas (`Protocol`): `RepositorioPerfis`, `LeitorPerfilAtivo`, `ExtratorVoz`, `FilaLeituraPerfil`; `ResultadoExtracao`, `ErroExtracao` |
+| `backend/app/application/perfil_atendimento/portas.py` | Portas (`Protocol`): `RepositorioPerfis` (inclui `travar_loja` e `salvar_se_situacao`), `LeitorPerfilAtivo`, `ExtratorVoz`, `FilaLeituraPerfil`; `ResultadoExtracao`, `ErroExtracao` |
 | `backend/app/application/perfil_atendimento/casos_de_uso.py` | `CasosPerfilDono` (`estado`, `enviar_versao`, `ativar`, `desativar`), `CasosLeituraPerfil.ler` (o que o job executa), `CasosPerfilEquipe` (`listar_em_revisao`, `ver`, `registrar_teste`, `aprovar`, `recusar`); `EstadoPerfil`, `ResultadoEnvio`, `ArquivoConversa`; `VersaoNaoEncontrada`, `AprovacaoBloqueada`; constantes `ARQUIVOS_MAX = 5`, `MENSAGENS_LOJA_MINIMO = 20` |
 | `backend/app/application/perfil_atendimento/memoria.py` | `RepositorioPerfisEmMemoria` e extrator falso, para testes sem IO |
 | `backend/app/adapters/inbound/http/perfil_atendimento.py` | Router `/lojas/{loja_id}/perfil-atendimento` (4 rotas, multipart no envio) |
 | `backend/app/adapters/inbound/http/schemas_perfil_atendimento.py` | `RespostasAtendimentoSchema`, `VozExtraidaSchema`, `VersaoPerfilSchema` (inclui `texto_prompt`), `EstadoPerfilSchema`, `EnvioPerfilSchema` |
-| `backend/app/adapters/outbound/db/perfil_atendimento.py` | `RepositorioPerfisSql`, `LeitorPerfilAtivoSql` (sessão aberta), `LeitorPerfilAtivoPorFabrica` (sessão curta por chamada), conversões JSON |
+| `backend/app/adapters/outbound/db/perfil_atendimento.py` | `RepositorioPerfisSql` (`travar_loja`, `salvar_se_situacao`; `obter`/`versoes` com `populate_existing`), `LeitorPerfilAtivoSql` (sessão aberta), `LeitorPerfilAtivoPorFabrica` (sessão curta por chamada), conversões JSON |
 | `backend/app/adapters/outbound/llm/extrator_voz.py` | `ExtratorVozLLM`: chama a ferramenta `registrar_voz` do `LLMPort` (saída estruturada) e converte em `VozExtraida` |
 | `backend/app/infra/perfil_atendimento.py` | `FilaLeituraArq`, `FilaLeituraAposCommit`, `ConsultaPerfilSql`, `criar_leitor_perfil`, `criar_leitor_perfil_padrao`; constantes `FUNCAO_LER_PERFIL`, `TIMEOUT_LER_PERFIL_S` |
 | `backend/app/infra/worker.py` | Tarefa `ler_perfil_atendimento` (ver [nucleo-backend.md](nucleo-backend.md)) |
-| `backend/app/infra/{composicao,dependencias}.py` | `LeitorPerfilAtivoPorFabrica` injetado no `ProcessarConversa`; `get_casos_perfil_dono`, `get_fila_leitura_perfil` |
+| `backend/app/infra/{composicao,dependencias}.py`, `backend/app/infra/ganchos/vigia.py` | `LeitorPerfilAtivoPorFabrica` injetado no `ProcessarConversa`, no `Vigia` (`criar_job`) e no `EnviarFollowups`/`RedatorFollowupLLM` (`criar_followups`); `get_casos_perfil_dono`, `get_fila_leitura_perfil` |
+| `backend/app/application/agente/emoji_saida.py` | `perfil_proibe_emoji`, `sem_emoji_se_proibido` e `ler_voz`: o "nunca emoji" para os textos que não passam pelo gancho `validacao_saida` (ver [agente.md](agente.md)) |
 | `backend/scripts/perfil_atendimento.py` | CLI da equipe (`--listar`, `--ver`, `--testar`, `--aprovar`, `--recusar`) |
 | `backend/evals/roteiro_power/perfis.py` | Os 3 perfis do CI: `PERFIL_FORMAL`, `PERFIL_DESCONTRAIDO`, `PERFIL_NEUTRO_CONSULTIVO`; dicionário `PERFIS` |
 | `backend/evals/roteiro_power/voz.py` | Checagens de voz geradas do perfil, critério `voz_da_loja` do juiz e o controle negativo de voz |
@@ -101,7 +102,7 @@ Pontos do envio: o arquivo é decodificado em UTF-8 (com ou sem BOM) e, se falha
 
 | Porta | Adaptador | Observação |
 |---|---|---|
-| `RepositorioPerfis` | `RepositorioPerfisSql` (e `RepositorioPerfisEmMemoria`) | `criar_versao` trava a linha da loja (`SELECT ... FOR UPDATE`) para duas criações simultâneas não pegarem o mesmo número. `salvar` não reescreve `respostas`. Só faz `flush`: quem comita é o router (ou o leitor do job) |
+| `RepositorioPerfis` | `RepositorioPerfisSql` (e `RepositorioPerfisEmMemoria`) | `travar_loja` faz `SELECT ... FOR UPDATE` na linha da loja até o fim da transação: `criar_versao` o chama para duas criações simultâneas não pegarem o mesmo número, e `CasosPerfilDono.enviar_versao` o chama **antes** de ler as versões anteriores, para que num duplo clique o segundo envio espere o primeiro comitar e o encontre para substituir. `salvar` não reescreve `respostas`. `salvar_se_situacao(versao, esperada)` é um `UPDATE ... WHERE situacao = esperada` direto no banco (devolve `False` se a situação mudou ou a versão não existe), independente da linha em cache na sessão. `obter` e `versoes` usam `populate_existing` para não devolver linha velha do identity map. Só faz `flush`: quem comita é o router (ou o leitor do job) |
 | `LeitorPerfilAtivo` | `LeitorPerfilAtivoPorFabrica` (usado no turno: sessão curta, falha no perfil não suja a transação do turno) e `LeitorPerfilAtivoSql` | Lê só a aprovada mais recente |
 | `ExtratorVoz` | `ExtratorVozLLM` (usa o `LLMPort` configurado, o mesmo do agente) | Falha com `ErroExtracao` (resposta inutilizável) ou `ErroLLM` |
 | `FilaLeituraPerfil` | `FilaLeituraArq` (job id `perfil:<versao>`, com o prefixo de fila do ambiente), embrulhada por `FilaLeituraAposCommit` | |
@@ -144,6 +145,7 @@ sequenceDiagram
     D->>API: POST /versoes (respostas + .txt + participantes + consentimento)
     API->>DOM: validar_respostas, anonimizar cada conversa
     DOM-->>API: erros (422) ou conversas sem dado de cliente
+    API->>PG: travar_loja (FOR UPDATE) e ler as versoes anteriores
     API->>PG: nova versao em_leitura (conversas anonimizadas) e anteriores em leitura/revisao viram substituido
     API->>PG: commit
     API->>R: enfileirar job perfil (so depois do commit)
@@ -153,10 +155,10 @@ sequenceDiagram
     W->>LLM: conversas anonimizadas, uma unica chamada
     LLM-->>W: VozExtraida (campos)
     W->>DOM: combinar (filtros), divergencias, concluir_leitura
-    W->>PG: versao em_revisao, voz, divergencias, conversas = NULL
+    W->>PG: salvar_se_situacao(em_leitura): versao em_revisao, voz, divergencias, conversas = NULL
 ```
 
-Em erro (`ErroExtracao` ou `ErroLLM`) a versão vira `falha_leitura` e o erro **não** sobe (sem reenfileirar um gasto pago). Erro inesperado sobe, mas o `finally` já salvou a versão sem as conversas e o leitor comita antes de repropagar.
+O resultado da leitura só é gravado se a versão **continuar** `em_leitura` (`salvar_se_situacao`). Se o dono reenviou enquanto a LLM respondia, a versão já virou `substituido`: o resultado é descartado (log de aviso, `CasosLeituraPerfil.ler` devolve `None`) e a versão antiga **não ressuscita**. Em erro (`ErroExtracao` ou `ErroLLM`) a versão vira `falha_leitura` e o erro **não** sobe (sem reenfileirar um gasto pago). Erro inesperado sobe, mas o `finally` já salvou a versão sem as conversas e o leitor comita antes de repropagar.
 
 ### A anonimização (`anonimizar`)
 
@@ -173,12 +175,27 @@ graph TD
     VOZ --> CTX["ContextoTurno.voz"]
     CTX --> SAIDA["validacao_saida: emoji NENHUM -> ContextoSaida.sem_emoji"]
     SAIDA --> TXT["validar_saida remove todo emoji (correcao sem_emoji)"]
+    VOZ --> GAR["garantir (invariante), resposta direta e mensagem de espera: sem_emoji_se_proibido"]
+    LEI2["LeitorPerfilAtivoPorFabrica (ler_voz)"] --> VIG["Vigia: aviso ao cliente sem emoji"]
+    LEI2 --> FUP["Follow-up: instrucao sem emoji, texto da LLM e modelo fixo da loja sem emoji"]
 ```
 
 - O bloco "Voz da loja" (`bloco_voz`) usa **frases fixas por valor de escolha** e só cita, entre aspas e numa linha, os textos do perfil (diferenciais extras, expressões, cumprimento, despedida, frases de exemplo). Nada lido das conversas vira instrução; `tom_observado` e `emoji_observado` (só para divergência) não entram.
 - Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é exatamente o de sempre.
 - O bloco vai no **bloco da loja** (índice 1 de `montar_sistema`), então o prefixo cacheado (índice 0) não muda.
-- Falha ao ler o perfil (`_ler_voz`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
+- Falha ao ler o perfil (`_ler_voz`, que agora delega a `ler_voz` de `emoji_saida.py`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
+- **O "nunca emoji" cobre tudo o que sai ao cliente** (correção da revisão 1 do PR #189, #180). O gancho `validacao_saida` só vê o texto da LLM; o resto passa por `sem_emoji_se_proibido(texto, voz)`:
+
+| Texto | Onde é filtrado |
+|---|---|
+| Resposta da LLM e mensagens prontas do fechamento/ficha | `turno/validacao_saida.py` (`ContextoSaida.sem_emoji`) |
+| Aviso de handoff/texto da garantia da rodada | `turno/invariante.py::garantir` (roda depois dos ganchos de saída; usa `ctx.voz`) |
+| Resposta direta sem LLM (áudio sem transcrição, resposta de gancho) | `ProcessarConversa._resposta_direta` |
+| Mensagem de espera da falha do LLM | `ProcessarConversa` (`MENSAGEM_ESPERA`, filtrada antes de gravar na transcrição e de enviar) |
+| Mensagem do vigia e aviso ao vendedor | `Vigia._vigiar` (lê o perfil da conversa via `perfis`) |
+| Follow-up: texto da LLM, modelo fixo da loja (`textos_etapas`) e recontato | `EnviarFollowups._sem_emoji_do_perfil` e `RedatorFollowupLLM._redigir`; a instrução de reabordagem deixa de sugerir "UM emoji" e passa a dizer "não use emoji", e o redator recebe a voz no `montar_sistema` |
+
+  `Vigia`, `EnviarFollowups` e `RedatorFollowupLLM` ganharam o parâmetro opcional `perfis: LeitorPerfilAtivo | None`; sem ele (o padrão e os testes antigos) nada muda.
 
 ### O teste do perfil (`--testar`)
 
@@ -203,6 +220,7 @@ graph LR
     NUC -->|"ler_perfil_atendimento"| API
     API -->|"ExtratorVoz"| LLM["agente: LLMPort"]
     AGE["agente: ProcessarConversa"] -->|"LeitorPerfilAtivo"| API
+    ATE["atendimento: Vigia e follow-up"] -->|"LeitorPerfilAtivo (sem emoji)"| API
     ONB["onboarding: aba atendimento"] -->|"ConsultaPerfilAtendimento"| API
     EQ["equipe: perfil_atendimento.py"] --> API
     EQ -->|"--testar"| EVAL["evals: roteiro da Power"]
@@ -220,6 +238,7 @@ Nenhuma variável nova. A leitura usa o LLM já configurado (`LLM_PROVIDER`, `LL
 | `backend/tests/unit/application/perfil_atendimento/` (`test_casos_dono.py`, `test_casos_leitura.py`, `test_casos_equipe.py`) | Envio, leitura (conversas apagadas em sucesso e erro), aprovação e trava do teste |
 | `backend/tests/unit/adapters/test_extrator_voz.py` | Conversão da saída estruturada, itens inválidos, `ErroExtracao` |
 | `backend/tests/unit/agente/test_prompt.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py` | Bloco "Voz da loja", remoção de emoji, perfil no turno e falha da leitura |
+| `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: com "emojis: nenhum", nenhuma saída ao cliente leva emoji (garantia, espera, resposta direta, vigia, follow-up com texto da LLM e modelo fixo) e sem perfil nada muda |
 | `backend/tests/contract/test_repositorio_perfis.py` (suíte em `contrato_repositorio_perfis.py`) | Mesma suíte para o repositório em memória e o SQL |
 | `backend/tests/integration/test_repositorio_perfis_sql.py`, `test_perfil_atendimento_api.py`, `test_banco.py` | SQL real, rotas multipart, migration 0012 |
 | `backend/tests/unit/application/test_onboarding_atendimento.py`, `domain/test_onboarding.py` | Aba opcional `atendimento` |
@@ -234,6 +253,10 @@ Nenhuma variável nova. A leitura usa o LLM já configurado (`LLM_PROVIDER`, `LL
 - **Aprovar não passa pela situação da loja.** O perfil vale também antes da liberação (no Simulador) e vale em todos os canais; ele não depende de `situacao_agente = liberado` (essa trava é só da resposta ao cliente real).
 - **`ativar` não confere se há versão aprovada**: com `perfil_atendimento_ativo = true` (o padrão) e sem versão aprovada, vale o padrão da Power. O botão do painel só aparece quando existe `vigente`.
 - **A aba `atendimento` do onboarding conta como preenchida com qualquer versão**, mesmo substituída ou recusada (`ConsultaPerfilSql.tem_versao`), e nunca é pendência de envio.
+- **Reenvio durante a leitura.** Dois reforços (#181): o envio trava a loja antes de ler as versões anteriores (`travar_loja`), então dois envios simultâneos não deixam duas versões vivas; e a leitura só grava com `salvar_se_situacao`, então um reenvio no meio da chamada à LLM não ressuscita a versão substituída. **Resíduo aceito:** um reenvio que coincide com o fim de uma leitura marca a versão como `substituido` e o resultado da leitura é descartado (a LLM já foi paga; o dono tem a versão nova em andamento).
+- **Versão só com questionário herda a voz da vigente.** Quem refaz só as respostas (sem conversas) mantém o que foi lido das conversas aprovadas (cumprimento, despedida, frases de exemplo, expressões observadas); as respostas novas valem por cima, porque o questionário tem precedência. Para trocar a voz extraída é preciso reenviar conversas. Sem versão vigente a voz fica vazia. Teste: `test_casos_dono.py::test_sem_arquivos_reaproveita_a_voz_da_versao_vigente`.
+- **Dívida #190:** o `--testar` segura uma transação aberta durante as chamadas pagas ao LLM.
+- **Participantes no navegador x API.** `frontend/src/features/perfil-atendimento/participantes.ts` repete o formato do `exportacao_whatsapp.py` (data com `/` ou `.`, nome de até 80 caracteres) só para montar a lista de quem é a loja; se o formato do backend mudar, os dois têm de mudar juntos. O backend continua sendo a autoridade (relê o arquivo e valida o nome).
 - **`respostas` é imutável depois de criada a versão** (`RepositorioPerfisSql.salvar` não as reescreve): mudar o questionário é sempre uma versão nova.
 - **A divergência (questionário x conversas) só aparece para a equipe**: não vai ao schema do dono. O questionário vence sempre.
 - **O custo do `--testar` é real** (LLM do agente, do cliente simulado e do juiz). O teto vale para a estimativa e para o gasto medido; as repetições e a comparação com o padrão só acontecem quando um caso reprova, e param antes de passar do teto (resultado incompleto, bloqueia `--aprovar`).

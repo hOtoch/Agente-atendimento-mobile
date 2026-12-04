@@ -638,7 +638,7 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 
 - **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente"); `ix_perfis_atendimento_situacao` (para listar as `em_revisao` de todas as lojas).
 - **FK:** `fk_perfis_atendimento_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
-- **Escreve:** `RepositorioPerfisSql.criar_versao` e `salvar` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar` persiste situação, voz, divergências, conversas, motivo, teste e `decidido_em`, mas **não** `respostas`.
+- **Escreve:** `RepositorioPerfisSql.criar_versao`, `salvar` e `salvar_se_situacao` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar_se_situacao` é um `UPDATE ... WHERE situacao = <esperada>` direto no banco (a leitura das conversas o usa para não ressuscitar uma versão `substituido`); `travar_loja` faz `SELECT ... FOR UPDATE` na linha de `lojas` para serializar envios simultâneos do mesmo dono (sem coluna nem índice novo). `salvar` persiste situação, voz, divergências, conversas, motivo, teste e `decidido_em`, mas **não** `respostas`.
 - **Lê:** `versoes`/`obter`/`em_revisao` (rotas, job, comando da equipe) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
 - **Sem validação no banco do conteúdo dos JSON:** o domínio valida e filtra antes de gravar. Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
 
