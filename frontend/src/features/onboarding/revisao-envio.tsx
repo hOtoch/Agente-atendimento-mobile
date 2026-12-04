@@ -91,7 +91,8 @@ export function RevisaoEnvio({
   const abas = estado.abas.filter((a) => a.aba !== "revisao")
   const completas = abas.filter((a) => a.completa && !a.adiada)
   const adiadas = abas.filter((a) => a.adiada)
-  const pendentes = abas.filter((a) => !a.completa)
+  // Aba opcional nunca é pendência (o dono pode pular).
+  const pendentes = abas.filter((a) => !a.completa && !passoPorId(a.aba)?.opcional)
   const aguardandoEnvio = estado.situacao === "aguardando_onboarding"
 
   async function enviar() {

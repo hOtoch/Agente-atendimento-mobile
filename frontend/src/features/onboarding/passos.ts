@@ -8,6 +8,7 @@ import {
   Repeat,
   Store,
   Tag,
+  UserRoundPen,
   Users,
   type LucideIcon,
 } from "lucide-react"
@@ -29,9 +30,11 @@ export type Passo = {
   titulo: string
   descricao: string
   icone: LucideIcon
+  /** Aba que o dono pode pular: nunca é pendência e não conta no progresso. */
+  opcional?: boolean
 }
 
-/** As 10 abas, na ordem do onboarding (a mesma de `Aba` no backend). */
+/** As 11 abas, na ordem do onboarding (a mesma de `Aba` no backend). */
 export const PASSOS: Passo[] = [
   {
     id: "negocio",
@@ -97,6 +100,15 @@ export const PASSOS: Passo[] = [
     icone: MessageCircle,
   },
   {
+    id: "atendimento",
+    rotulo: "Atendimento",
+    titulo: "Como sua loja atende",
+    descricao:
+      "Opcional: conte como a sua equipe fala com o cliente, e a IA atende com a voz da loja. Dá para pular e fazer depois em Configurações.",
+    icone: UserRoundPen,
+    opcional: true,
+  },
+  {
     id: "revisao",
     rotulo: "Revisão",
     titulo: "Revisão e envio",
@@ -113,8 +125,8 @@ export function estadoDaAba(estado: EstadoOnboarding, id: IdPasso): EstadoAba | 
   return estado.abas.find((a) => a.aba === id)
 }
 
-/** Aba aberta sem `?passo=`: a primeira pendente; tudo completo, a Revisão. */
+/** Aba aberta sem `?passo=`: a primeira pendente (as opcionais não contam); tudo completo, a Revisão. */
 export function primeiroPendente(estado: EstadoOnboarding): Passo {
-  const pendente = estado.abas.find((a) => !a.completa)
+  const pendente = estado.abas.find((a) => !a.completa && !passoPorId(a.aba)?.opcional)
   return passoPorId(pendente?.aba) ?? PASSOS[PASSOS.length - 1]
 }
