@@ -207,6 +207,17 @@ describe("Prazo para a IA voltar a atender", () => {
     expect(screen.getByLabelText("A IA nunca volta sozinha")).not.toBeChecked()
   })
 
+  it("explica que o prazo conta da mensagem do cliente sem resposta", async () => {
+    const { cliente } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText(PRAZO)
+    expect(
+      screen.getByText(
+        "De 2 a 60 minutos, contados da primeira mensagem do cliente que ficou sem resposta do vendedor.",
+      ),
+    ).toBeInTheDocument()
+  })
+
   it("salva o prazo alterado no PUT", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })

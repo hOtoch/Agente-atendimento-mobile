@@ -281,7 +281,7 @@ export function FollowupConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: 
             <div className="flex flex-col gap-3 sm:max-w-md">
               <Campo
                 label="Se o vendedor não responder, a IA volta a atender depois de (minutos)"
-                dica="De 2 a 60 minutos. O prazo conta a partir da última mensagem do vendedor."
+                dica="De 2 a 60 minutos, contados da primeira mensagem do cliente que ficou sem resposta do vendedor."
                 erro={erros.retorno_ia_minutos}
               >
                 {(p) => (
