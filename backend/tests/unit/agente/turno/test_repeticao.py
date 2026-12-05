@@ -148,3 +148,21 @@ async def test_paragrafos_ficam_separados_depois_de_tirar_a_frase() -> None:
 
     saida = await repeticao.depois(_ctx("e aí"), _estado(COR), texto, [])
     assert saida.texto == "Primeiro parágrafo.\n\nSegundo parágrafo."
+
+
+async def test_sim_a_pergunta_da_tela_nao_corta_a_da_traseira() -> None:
+    """Revisao do PR #241 (rodada 1): o "sim" respondeu a tela; a pergunta seguinte do usado
+    (traseira) e outra pergunta e tem de sair inteira, sem nota de "nao respondeu"."""
+    usado = AssuntoPergunta.ESTADO_USADO
+    texto = "Anotado! O vidro traseiro está trincado ou danificado?"
+    saida = await repeticao.depois(_ctx("sim"), _estado(usado), texto, [])
+    assert saida.texto == texto
+    entrada = await repeticao.antes(_ctx("sim"), _estado(usado))
+    assert entrada.notas == ()
+
+
+async def test_numero_da_bateria_responde() -> None:
+    usado = AssuntoPergunta.ESTADO_USADO
+    texto = "Show! E tem algum risco na carcaça?"
+    saida = await repeticao.depois(_ctx("87"), _estado(usado), texto, [])
+    assert saida.texto == texto
