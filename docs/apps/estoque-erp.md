@@ -225,6 +225,7 @@ Regras da conferência (`estoque_ao_vivo.py`, `conferencia.py`):
 - Item exato mas descartado pelo mapeador (sem preço, reservado, outra loja do filtro) = `INDISPONIVEL`.
 - A marca vem da linha local (`marcaId -> item.modelo.marca`), então não há `list_brands` por conferência.
 - Falhas de credencial (`retentavel=False`) são logadas como `warning` **uma vez por tipo/código** (set global `_ja_avisou`); falhas retentáveis só em `info`.
+- **Cor unificada (M23):** antes de comparar o item local com o do ERP, as duas cores passam por `normalizar_cor` (`_cor_unificada`): "Desert" e "Desert Titanium" são a mesma cor. Cor crua do ERP equivalente à da loja **não** é regravada (o item mantém a cor da loja); cor que mudou de verdade vale a do ERP, já unificada, e é essa que vai para `atualizar_linha`. Cor vazia fica como veio.
 - A gravação usa `RepositorioEstoqueLocal.atualizar_linha`, que toma o mesmo **advisory lock** do `substituir` (`pg_advisory_xact_lock` sobre `estoque_local:<loja_id>`) para não disputar com o cron.
 
 ### 3. Resiliência (`EstoqueResiliente`)
@@ -616,4 +617,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — a conferência ao vivo (`EstoqueConferidoAoVivo`) unifica a cor antes de comparar e não regrava a cor crua do ERP (#252) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).

@@ -10,9 +10,9 @@ Os blocos de configuração são:
 
 | Bloco | O que a loja informa | Para que serve |
 |---|---|---|
-| **Perfil** | Nome de exibição, tom de voz (legado: não é mais perguntado no painel), endereço, horários, WhatsApp de contato, se responde também em áudio | A IA se apresenta e informa endereço/horários; o tom entra no prompt, **exceto** quando está vazio/só espaços ou quando a loja tem um perfil de atendimento vigente (a linha `Tom de voz:` sai e o bloco "Voz da loja" a substitui; ver [perfil-atendimento.md](perfil-atendimento.md)) |
-| **Regras de preço** | Máximo de parcelas, se repassa a taxa ao cliente, desconto no Pix, entrada + cartão, teto e degrau do desconto, "oportunidade única" | O código calcula propostas e libera descontos (a IA nunca inventa valor) |
-| **Pagamento** | Pix, débito e crédito ligados ou não; chave Pix (tipo, chave, favorecido) | A IA só oferece o que a loja aceita e entrega a chave Pix ao fechar |
+| **Perfil** | Nome de exibição, tom de voz (legado: não é mais perguntado no painel), endereço, horários, WhatsApp de contato, se responde também em áudio, garantia (do novo e do seminovo), se emite nota fiscal (e a observação), entrega por motoboy, nome e papel do atendente, programa de indicação e "outras informações" (texto livre) | A IA se apresenta e informa endereço/horários; o tom entra no prompt, **exceto** quando está vazio/só espaços ou quando a loja tem um perfil de atendimento vigente (a linha `Tom de voz:` sai e o bloco "Voz da loja" a substitui; ver [perfil-atendimento.md](perfil-atendimento.md)) |
+| **Regras de preço** | Máximo de parcelas, se repassa a taxa ao cliente, desconto no Pix, **regra do débito** (preço normal, com a taxa da maquininha ou com X% de desconto), entrada + cartão, teto e degrau do desconto, "oportunidade única" | O código calcula propostas e libera descontos (a IA nunca inventa valor) |
+| **Pagamento** | Pix, débito e crédito ligados ou não; chave Pix (tipo, chave, favorecido); **moedas aceitas além do real** (dólar, guarani, peso) | A IA só oferece o que a loja aceita, entrega a chave Pix ao fechar e responde "aceita dólar?" sem converter valores |
 | **Taxas** | Taxa da maquininha por parcela (1x a 21x e débito) e por bandeira | Calcula o valor da parcela e do repasse |
 | **Tabela de troca** | Quanto a loja paga por cada aparelho usado e quanto desconta por defeito (tela, traseira, carcaça, bateria) | Avalia o usado do cliente |
 | **Estoque local** | Aparelhos, cor, condição, preço no Pix, quantidade, bateria | Estoque "digitado/importado" (alternativa ao ERP) |
@@ -35,7 +35,7 @@ Há ainda o **checklist de onboarding**: uma lista de 8 itens ("Perfil da loja",
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/config/modelos.py` | Agregados e tipos da aplicação: `PerfilLoja`, `ConfigPreco`, `ConfigPagamento`, `PagamentoLoja`, `LinhaEstoqueLocal`, `LinhaMapeamentoSku`, `ItemChecklist`, `VendedorLoja`; erros `ErroCampo`, `ErrosDeValidacao`, `LojaNaoEncontrada`; constante `CONDICOES` |
+| `backend/app/application/config/modelos.py` | Agregados e tipos da aplicação: `PerfilLoja`, `ConfigPreco`, `ConfigPagamento`, `PagamentoLoja`, `Moeda` (M23: `dolar`, `guarani`, `peso`), `LinhaEstoqueLocal`, `LinhaMapeamentoSku`, `ItemChecklist`, `VendedorLoja`; erros `ErroCampo`, `ErrosDeValidacao`, `LojaNaoEncontrada`; constante `CONDICOES` |
 | `backend/app/application/config/entradas.py` | Comandos de entrada (dataclasses frozen, valores primitivos ainda não validados): `EntradaPreco`, `EntradaPagamento`, `EntradaTaxa`, `EntradaLinhaTroca`, `EntradaLinhaEstoque`, `EntradaLinhaMapeamento`, `EntradaVendedor` |
 | `backend/app/application/config/validacao.py` | Funções puras que **validam e montam** os objetos de domínio coletando todos os erros (`validar_perfil`, `montar_config_pagamento`, `montar_config_preco`, `montar_taxas`, `montar_tabela_troca`, `montar_estoque`, `montar_mapeamento`, `validar_vendedores`). Também usadas pela importação de planilhas |
 | `backend/app/application/config/casos_de_uso.py` | `CasosDeUsoConfig`: orquestra "loja existe? → valida → grava" para cada bloco e calcula o checklist |
@@ -53,9 +53,9 @@ Cada bloco vira uma tabela (detalhes de colunas, índices e constraints em [../d
 
 | Bloco | Tabela | Forma | Observações |
 |---|---|---|---|
-| Perfil | `perfil_loja` | 1 linha por loja (PK = `loja_id`) | `horarios` é JSONB (`{"seg-sex": "9h-18h"}`); `whatsapp_contato` é `String(32)` |
-| Regras de preço | `regras_preco` | 1 linha por loja | CHECK `max_parcelas` entre 1 e 21; CHECK do tipo de desconto Pix |
-| Pagamento | `pagamento_loja` | 1 linha por loja; **sem linha = padrão** (Pix, débito e crédito aceitos, sem chave) | Os 3 campos da chave Pix andam juntos (CHECK) |
+| Perfil | `perfil_loja` | 1 linha por loja (PK = `loja_id`) | `horarios` é JSONB (`{"seg-sex": "9h-18h"}`); `whatsapp_contato` é `String(32)`; `nota_fiscal` é booleano de 3 estados (nulo = não informou); M23 acrescentou `nota_fiscal_observacao`, `garantia_novo`, `garantia_seminovo` e `outras_informacoes` |
+| Regras de preço | `regras_preco` | 1 linha por loja | CHECK `max_parcelas` entre 1 e 21; CHECK do tipo de desconto Pix; M23: `regra_debito` (CHECK nos 3 valores, padrão `com_taxa`) e `desconto_debito_pct` (CHECK 0 a menos de 100) |
+| Pagamento | `pagamento_loja` | 1 linha por loja; **sem linha = padrão** (Pix, débito e crédito aceitos, sem chave, só real) | Os 3 campos da chave Pix andam juntos (CHECK); `moedas` (M23) é um array com as moedas além do real |
 | Taxas | `taxas` | N linhas por loja, única por (`loja_id`, `chave`, `bandeira`) | `chave` = `'1'..'21'` ou `'debito'`; `taxa_pct` NULL = "igual" (usa a Mastercard) |
 | Troca | `tabela_troca` | N linhas por loja, ordenadas por `posicao` | "SEM" = coluna `desconto_x` NULL + `desconto_x_sem` true |
 | Estoque local | `estoque_local` | N linhas por loja, ordenadas por `posicao` | `erp_produto_id` só nas linhas sincronizadas do ERP |
@@ -69,11 +69,11 @@ Estratégia de gravação: **substituição total** nos blocos de lista (taxas, 
 ```mermaid
 graph TD
     EP["EntradaPreco"] -->|montar_config_preco| CP["ConfigPreco"]
-    CP --> RP["RegrasPreco<br/>max_parcelas, repassa_taxa,<br/>desconto_pix, aceita_entrada_mais_cartao"]
+    CP --> RP["RegrasPreco<br/>max_parcelas, repassa_taxa,<br/>desconto_pix, aceita_entrada_mais_cartao,<br/>regra_debito, desconto_debito_pct"]
     CP --> PD["PoliticaDesconto<br/>teto, degrau"]
     CP --> RO["RegraOportunidadeUnica<br/>ativa, dias_minimos, valor, conta_no_teto"]
-    EPG["EntradaPagamento"] -->|montar_config_pagamento| CPG["ConfigPagamento<br/>aceita_pix/debito/credito + ChavePix"]
-    CPG --> PL["PagamentoLoja"]
+    EPG["EntradaPagamento"] -->|montar_config_pagamento| CPG["ConfigPagamento<br/>aceita_pix/debito/credito + ChavePix + moedas"]
+    CPG --> PL["PagamentoLoja<br/>(formas, chave Pix, moedas)"]
     CP -->|aceita_entrada_mais_cartao| PL
     PL --> FA["FormasAceitas + ChavePix"]
     ET["EntradaTaxa[]"] -->|montar_taxas| TT["TabelaTaxas"]
@@ -116,9 +116,9 @@ Dinheiro e percentuais trafegam como `Decimal` (JSON: string `"3100.00"`; na ent
 
 | Schema | Campos |
 |---|---|
-| `PerfilSchema` | `nome_exibicao` (obrigatório), `tom_de_voz`, `endereco`, `horarios` (dict texto->texto), `whatsapp_contato`, `responder_em_audio` (padrão `true`) |
-| `PrecoSchema` | `max_parcelas`, `repassa_taxa`, `desconto_pix_tipo` (`nenhum`/`percentual`/`valor`), `desconto_pix_valor`, `aceita_entrada_mais_cartao`, `desconto_teto`, `desconto_degrau`, `oportunidade_ativa`, `oportunidade_dias_minimos`, `oportunidade_valor`, `oportunidade_conta_no_teto` (padrão `false`) |
-| `PagamentoIn` | `aceita_pix`, `aceita_debito`, `aceita_credito` (padrão `true`), `chave_pix_tipo` (`cpf`, `cnpj`, `email`, `telefone`, `aleatoria`), `chave_pix`, `chave_pix_favorecido` |
+| `PerfilSchema` | `nome_exibicao` (obrigatório), `tom_de_voz`, `endereco`, `horarios` (dict texto->texto), `whatsapp_contato`, `responder_em_audio` (padrão `true`), `garantia` (texto antigo), `entrega_motoboy`, `entrega_observacao`, `nome_atendente`, `papel_atendente`, `comandos_cliente_ativos` (padrão `true`), `programa_indicacao` e, desde o M23, `nota_fiscal` (`true`/`false`/`null`), `nota_fiscal_observacao`, `garantia_novo`, `garantia_seminovo`, `outras_informacoes` (todos opcionais) |
+| `PrecoSchema` | `max_parcelas`, `repassa_taxa`, `desconto_pix_tipo` (`nenhum`/`percentual`/`valor`), `desconto_pix_valor`, `aceita_entrada_mais_cartao`, `desconto_teto`, `desconto_degrau`, `oportunidade_ativa`, `oportunidade_dias_minimos`, `oportunidade_valor`, `oportunidade_conta_no_teto` (padrão `false`), `regra_debito` (`normal`/`com_taxa`/`desconto`, padrão `com_taxa`) e `desconto_debito_pct` (padrão 0; só com `desconto`) |
+| `PagamentoIn` | `aceita_pix`, `aceita_debito`, `aceita_credito` (padrão `true`), `chave_pix_tipo` (`cpf`, `cnpj`, `email`, `telefone`, `aleatoria`), `chave_pix`, `chave_pix_favorecido`, `moedas` (lista de `dolar`/`guarani`/`peso`; padrão vazia = só real) |
 | `PagamentoSchema` (saída) | tudo de `PagamentoIn` + `aceita_entrada_mais_credito` (**somente leitura**, derivada das regras de preço) |
 | `TaxasSchema` / `TaxaSchema` | `taxas[]` com `chave` (int 1..21 ou `"debito"`), `bandeira`, `taxa_pct` (`null` = igual à Mastercard) |
 | `TrocaSchema` / `LinhaTrocaSchema` | `marca` (padrão `Apple`), `modelo`, `capacidade_gb`, `valor_sem_detalhes`, para cada peça (`tela`, `traseira`, `carcaca`, `bateria`) um par `desconto_x` + `desconto_x_sem`, e `limite_bateria_pct` |
@@ -203,9 +203,9 @@ Os erros são **coletados** (não para no primeiro) e levam um `caminho` estilo 
 
 | Bloco | Regras (arquivo `validacao.py`) |
 |---|---|
-| Perfil | `nome_exibicao` não vazio; `whatsapp_contato`, se preenchido, com 10 a 15 dígitos (só conta dígitos) |
-| Preço | `max_parcelas` inteiro entre `PARCELAS_MIN` (1) e `PARCELAS_MAX` (21); `desconto_pix_tipo` em `nenhum`/`percentual`/`valor`; percentual de 0 a 100; valor >= 0; `desconto_teto` >= 0; `desconto_degrau` > 0 e >= R$ 0,01 depois do arredondamento; `oportunidade_dias_minimos` >= 0; `oportunidade_valor` >= 0; nada de NaN/Infinito |
-| Pagamento | Os 3 campos da chave Pix em branco = sem chave; qualquer um preenchido valida os 3 via `montar_chave_pix` (`backend/app/domain/chave_pix.py`: tipo válido, chave normalizada e validada por tipo incluindo dígitos verificadores, favorecido até 100 caracteres). Erros mapeados para `chave_pix_tipo`, `chave_pix`, `chave_pix_favorecido` |
+| Perfil | `nome_exibicao` não vazio; `whatsapp_contato`, se preenchido, com 10 a 15 dígitos (só conta dígitos); textos opcionais com limite de caracteres (`LIMITES_TEXTO_PERFIL`: `garantia` 500, `entrega_observacao` 300, `nome_atendente` e `papel_atendente` 60, `programa_indicacao` 500 e, no M23, `nota_fiscal_observacao` 200, `garantia_novo` e `garantia_seminovo` 300, `outras_informacoes` 1000; erro "Use no máximo N caracteres."). Texto opcional em branco vira `None` (`normalizar_perfil`) |
+| Preço | `max_parcelas` inteiro entre `PARCELAS_MIN` (1) e `PARCELAS_MAX` (21); `desconto_pix_tipo` em `nenhum`/`percentual`/`valor`; percentual de 0 a 100; valor >= 0; `desconto_teto` >= 0; `desconto_degrau` > 0 e >= R$ 0,01 depois do arredondamento; `oportunidade_dias_minimos` >= 0; `oportunidade_valor` >= 0; nada de NaN/Infinito; **regra do débito** (M23, `_montar_regra_debito`): `regra_debito` em `normal`/`com_taxa`/`desconto`; com `desconto`, o percentual arredondado a 2 casas (`ROUND_HALF_UP`) fica entre 0 e 100, ambos exclusivos; com as outras regras o percentual precisa ser 0 (senão erro "O desconto do débito só vale com a regra 'desconto'.") |
+| Pagamento | Os 3 campos da chave Pix em branco = sem chave; qualquer um preenchido valida os 3 via `montar_chave_pix` (`backend/app/domain/chave_pix.py`: tipo válido, chave normalizada e validada por tipo incluindo dígitos verificadores, favorecido até 100 caracteres). Erros mapeados para `chave_pix_tipo`, `chave_pix`, `chave_pix_favorecido`. `moedas` (M23): cada item precisa ser `dolar`, `guarani` ou `peso` (caixa e espaços são ignorados) e não pode repetir; erro no caminho `moedas[i]`; a ordem dada é mantida |
 | Taxas | `chave` 1..21 ou `"debito"` (aceita string numérica); bandeira reconhecida por `Bandeira.parse` (aliases como "Master", "MC"); `taxa_pct` entre 0 e 100 ou `null`; sem repetição de (chave, bandeira) |
 | Troca | marca e modelo preenchidos; capacidade inteira positiva; `valor_sem_detalhes` >= 0; cada desconto: ou valor (>= 0 e **<= valor base**) ou "SEM", nunca os dois nem nenhum; `limite_bateria_pct` de 0 a 100; sem linha repetida (marca, modelo, capacidade). Marca "Apple" vai para `linhas_apple`, o resto para `linhas_outras_marcas` |
 | Estoque | SKU obrigatório e único; marca/modelo/capacidade/cor; condição `novo` ou `seminovo`; `preco_pix` >= 0; `quantidade` inteira >= 0; `bateria_pct` 0..100 ou nulo |
@@ -258,6 +258,7 @@ Valores padrão quando a loja nunca salvou nada:
 | `backend/tests/unit/config/test_vendedores.py`, `test_vendedores_percentuais.py` | Substituição de vendedores, desativação, soma 100% |
 | `backend/tests/integration/test_config_repositorios.py` | Repositórios SQL (ida e volta, substituição total, SEM em troca) |
 | `backend/tests/integration/test_config_api.py` | Rotas REST com Postgres: 200/404/422 |
+| `backend/tests/unit/config/test_cadastro_011.py` | Campos novos do perfil (padrão `None`, limites, em branco vira `None`), moedas (padrão só real, ordem, desconhecida e repetida) e regra do débito (padrão `com_taxa`, ida e volta, percentual só com `desconto`, 0 a 100 exclusivo) |
 | `backend/tests/integration/test_pagamento_loja.py` | Pagamento de ponta a ponta (migration 0008) |
 | `backend/tests/integration/test_vendedores_api.py` | Rotas de vendedores |
 | `backend/tests/unit/test_rotas_protegidas.py` | Varredura: toda rota `/lojas/{loja_id}/...` (inclusive as de config) devolve 401 sem sessão e 403 com sessão de outra loja |
@@ -277,6 +278,10 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - **O estoque local aceita `PUT` mesmo com ERP ligado.** A sincronização do ERP escreve nas mesmas linhas (`erp_produto_id`); um `PUT` manual substitui tudo, inclusive as linhas sincronizadas ([estoque-erp.md](estoque-erp.md)).
 - **Populate_existing nos repositórios.** Os `obter_*` SQL usam `populate_existing=True` para ignorar o cache da sessão (o worker pode reler dado que outra sessão acabou de gravar). Ao criar um novo leitor SQL de configuração, repita o padrão, senão "mudou no painel, vale na próxima mensagem" pode falhar em sessões longas.
 - **A chave Pix é devolvida no `GET /config/pagamento`** para qualquer sessão da loja (é o necessário para o painel editar). O que não pode acontecer é ela aparecer no prompt de sistema.
+- **Cada `PUT` substitui o bloco inteiro, e campo ausente assume o padrão do schema** (M23): um cliente da API que não conhece os campos novos (`nota_fiscal`, garantias novas, `outras_informacoes`, `moedas`, `regra_debito`) os apaga ao salvar. O painel manda todos os campos sempre. A regra do débito vive no `PUT /config/preco` (não no de pagamento), e o painel a esconde quando o débito está desligado, mas preserva o valor no envio.
+- **A regra `desconto` do débito exige percentual, as outras exigem 0** (M23): `RegrasPreco.__post_init__` (domínio) levanta `DescontoDebitoInvalido`, a validação devolve 422 por campo e o repositório devolve 0 mesmo que o banco tenha um percentual com outra regra. Mudar de `desconto` para `com_taxa` pelo painel manda `desconto_debito_pct = 0`.
+- **`outras_informacoes` é texto livre lido pelo LLM**: o bloco do prompt manda ignorar preço, desconto, promoção e prazo escritos ali (os valores só saem das ferramentas), mas nada impede o dono de escrever; a defesa final é o filtro de saída de valores que não vieram de ferramenta ([agente.md](agente.md)).
+- **O limite de tamanho do perfil é validado nos campos de texto, não em todos**: a pegadinha de `nome_exibicao` (200) e `whatsapp_contato` (32) acima continua valendo; os textos opcionais (garantias, observações, outras informações) já têm limite e dão 422.
 
 ## Specs relacionadas
 
@@ -285,3 +290,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — o perfil de atendimento vigente substitui o `tom_de_voz` no prompt; a configuração em si não mudou ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — o painel deixa de perguntar `tom_de_voz` (campo legado, preservado no `PUT`); tom vazio não entra no prompt ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — o `RetornarIA` lê `obter_perfil` (horários da loja) para redigir a frase de retorno; o prazo `retorno_ia_minutos` mora em `/config/followup` ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
+- [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — campos novos do perfil (nota fiscal, garantia por tipo, outras informações), moedas aceitas e regra do débito: migration 0015, `Moeda`, validação e rotas de perfil, pagamento e preço (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
