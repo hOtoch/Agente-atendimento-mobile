@@ -12,6 +12,7 @@ from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.models import Conversa, Evento, Lead, Loja, Mensagem
 from app.adapters.outbound.db.retorno_ia import LeituraRetornoSql
 from app.domain.followup import ConfigFollowup
+from app.domain.retorno_ia import JANELA_MARGEM_MIN
 
 pytestmark = pytest.mark.integration
 
@@ -125,8 +126,10 @@ async def test_vendedor_falou_depois_da_transferencia_nao_e_candidata(
 
 
 async def test_fala_do_vendedor_antes_da_transferencia_nao_conta(session: AsyncSession) -> None:
-    c = await _cenario(session)
+    c = await _cenario(session, transferido_em=None)
     await c.mensagem(T0 - timedelta(hours=1), "vendedor")  # atendimento anterior
+    await c.evento(T0 - timedelta(minutes=50), "ia")  # devolvido a IA
+    await c.evento(T0, "vendedor")  # transferido de novo
     await c.mensagem(_minutos(6), "cliente")
     s = await LeituraRetornoSql(session).situacao(c.conversa_id)
     assert s is not None and s.vendedor_falou_desde_transferencia is False
@@ -196,3 +199,35 @@ async def test_prazo_por_loja(session: AsyncSession) -> None:
 
 async def test_conversa_inexistente_devolve_none(session: AsyncSession) -> None:
     assert await LeituraRetornoSql(session).situacao(uuid4()) is None
+
+
+async def test_fala_do_vendedor_que_pausou_pelo_celular_conta(session: AsyncSession) -> None:
+    """Revisao do PR #225 (rodada 1): pelo celular da loja (fromMe), a mensagem do vendedor e
+    gravada ANTES do `dono_mudou` da pausa; ela conta como fala e a IA nao toma a conversa."""
+    c = await _cenario(session, dono="vendedor", transferido_em=None)
+    await c.mensagem(T0 - timedelta(seconds=1), "vendedor")  # "Oi, aqui e o Joao da loja"
+    await c.evento(T0, "vendedor")  # pausa pelo celular (origem celular_da_loja)
+    await c.mensagem(_minutos(20), "cliente")  # "pode"
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    assert s is not None and s.vendedor_falou_desde_transferencia is True
+    assert await _candidatas(session) == []
+
+
+async def test_espera_antiga_nao_e_candidata(session: AsyncSession) -> None:
+    """Revisao do PR #225 (rodada 1): no 1o minuto depois do deploy o cron nao pode devolver a
+    IA conversas paradas ha dias; so entra espera ate prazo + JANELA_MARGEM_MIN."""
+    c = await _cenario(session, transferido_em=AGORA - timedelta(days=30))
+    await c.mensagem(AGORA - timedelta(days=29), "cliente")
+    assert await _candidatas(session) == []
+
+
+async def test_espera_alem_da_margem_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
+    await c.mensagem(_minutos(5 + JANELA_MARGEM_MIN + 1), "cliente")
+    assert await _candidatas(session) == []
+
+
+async def test_espera_dentro_da_margem_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
+    await c.mensagem(_minutos(5 + JANELA_MARGEM_MIN - 1), "cliente")
+    assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]

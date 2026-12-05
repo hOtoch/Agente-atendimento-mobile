@@ -34,7 +34,7 @@ PRAZO_PADRAO_MIN = 5; PRAZO_MIN = 2; PRAZO_MAX = 60
 @dataclass(frozen=True, slots=True)
 class SituacaoEspera:
     dono_vendedor: bool
-    vendedor_falou_desde_transferencia: bool   # mensagem de autor vendedor ENVIADA depois da ultima ida ao vendedor
+    vendedor_falou_desde_transferencia: bool   # mensagem de autor vendedor desde a ultima devolucao a IA
     primeira_espera_em: datetime | None         # 1a mensagem do cliente sem saida depois dela (desde a transferencia)
     prazo_min: int | None                       # None = "a IA nunca volta sozinha"
 
@@ -147,6 +147,7 @@ class RetornarIA:  # __call__(conversa_id) -> bool (False = trava ocupada)
 |---|---|
 | 2026-12-04 | Rascunho inicial |
 | 2026-12-04 | Decisões da implementação (ver abaixo) |
+| 2026-12-05 | Correções da revisão 1 do PR #225 (fala pelo celular e janela da espera) |
 
 ## Decisões da implementação
 - **#218:** `deve_retornar` e `frase_retorno` trabalham na hora local da loja, sem fuso, como `retirada.py`. A aplicação converte para UTC-3 antes de chamar.
@@ -160,6 +161,8 @@ class RetornarIA:  # __call__(conversa_id) -> bool (False = trava ocupada)
   - **Envio da mensagem do vendedor:** `mensagens` não guarda se ela foi enviada, então toda fala do vendedor conta como resposta. O caso de borda "mensagem do vendedor que falhou no envio não conta" fica fora.
   - **Marco da transferência:** é o primeiro `dono_mudou` para vendedor depois do último para `ia`. Assim o "Assumir" de uma conversa que já esperava o vendedor não zera a espera.
   - **Saídas da IA:** não zeram a espera (aviso do vigia e follow-up).
+  - **Fala do vendedor (revisão 1):** conta desde o último `dono_mudou` para `ia`, e não desde `transferido_em`. Pelo celular da loja a mensagem do vendedor é gravada antes do `dono_mudou` da pausa e precisa contar; senão a IA toma a conversa dele.
+  - **Janela da espera (revisão 1):** só é retomada espera entre o prazo e o prazo + `JANELA_MARGEM_MIN` (60 min), no domínio (`deve_retornar`) e no SQL (`candidatas`). Sem o teto, o 1º minuto depois do deploy devolveria à IA todo o histórico com o vendedor, de qualquer data.
   - **Cursor da transcrição:** `RetornarIA` volta o cursor para antes da primeira mensagem sem resposta, para a IA responder o que ficou pendente.
   - **Estado devolvido pelos ganchos de saída:** `SaidaProcessada` ganha `estado`, aplicado por `_processar_saida`. Se a resposta é descartada por mensagem nova, a frase de retorno volta para a próxima rodada.
   - **Resumo:** `brindes_pedidos` entra no resumo do handoff, mas ainda não aparece no WhatsApp do vendedor nem no painel.

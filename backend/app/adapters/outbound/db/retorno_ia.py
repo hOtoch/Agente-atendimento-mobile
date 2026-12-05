@@ -7,13 +7,18 @@ conversa com o vendedor:
   `vendedor` (ou `vendedor:<id>`) depois do ultimo `dono_mudou` para `ia`. O "Assumir" de uma
   conversa que ja estava "aguardando vendedor" nao e uma ida nova e nao zera a espera. Sem evento,
   conta como desde sempre;
-- `vendedor_falou`: ha mensagem de autor `vendedor` depois de `transferido_em`. A tabela
+- `vendedor_falou`: ha mensagem de autor `vendedor` depois do ultimo `dono_mudou` para `ia` (sem
+  devolucao, desde sempre), e nao so depois de `transferido_em`: pelo celular da loja a fala do
+  vendedor e gravada ANTES do `dono_mudou` da pausa e precisa contar. A tabela
   `mensagens` nao guarda se o canal entregou a mensagem (nao existe `enviada`): toda mensagem do
   vendedor que o painel gravou conta como fala;
 - `primeira_espera_em`: a 1a mensagem do cliente depois de `transferido_em`. Saidas da IA nesse
   periodo (o aviso do vigia, "um vendedor ja vai te responder") nao contam como resposta;
 - `prazo_min`: `config_followup.retorno_ia_minutos`; loja sem linha usa o padrao do dominio e
   `NULL` significa "a IA nunca volta sozinha".
+
+`candidatas` so devolve espera entre o prazo e o prazo + `JANELA_MARGEM_MIN`: esperas antigas
+(historico no 1o minuto depois do deploy, cron parado) nao sao retomadas.
 """
 
 from __future__ import annotations
@@ -24,7 +29,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.retorno_ia import PRAZO_PADRAO_MIN, SituacaoEspera
+from app.domain.retorno_ia import JANELA_MARGEM_MIN, PRAZO_PADRAO_MIN, SituacaoEspera
 
 _CTE = """
 WITH alvo AS (
@@ -49,14 +54,19 @@ marco AS (
                (SELECT max(i.criado_em) FROM eventos i
                  WHERE i.lead_id = a.lead_id AND i.tipo = 'dono_mudou'
                    AND i.payload->>'dono' = 'ia'),
-               '-infinity'::timestamptz) AS transferido_em
+               '-infinity'::timestamptz) AS transferido_em,
+           COALESCE(
+               (SELECT max(i.criado_em) FROM eventos i
+                 WHERE i.lead_id = a.lead_id AND i.tipo = 'dono_mudou'
+                   AND i.payload->>'dono' = 'ia'),
+               '-infinity'::timestamptz) AS devolvido_em
     FROM alvo a
 ),
 espera AS (
     SELECT m.*,
            EXISTS (SELECT 1 FROM mensagens x
                     WHERE x.conversa_id = m.conversa_id AND x.autor = 'vendedor'
-                      AND x.direcao = 'saida' AND x.criado_em > m.transferido_em) AS vendedor_falou,
+                      AND x.direcao = 'saida' AND x.criado_em > m.devolvido_em) AS vendedor_falou,
            (SELECT min(x.criado_em) FROM mensagens x
              WHERE x.conversa_id = m.conversa_id AND x.autor = 'cliente'
                AND x.direcao = 'entrada' AND x.criado_em > m.transferido_em) AS primeira_espera_em
@@ -76,12 +86,14 @@ class LeituraRetornoSql:
 SELECT loja_id, conversa_id FROM espera
 WHERE prazo_min IS NOT NULL AND NOT vendedor_falou AND primeira_espera_em IS NOT NULL
   AND primeira_espera_em + make_interval(mins => prazo_min) <= :agora
+  AND primeira_espera_em + make_interval(mins => prazo_min + :margem) >= :agora
 ORDER BY primeira_espera_em
 """
         )
         linhas = (
             await self._session.execute(
-                text(consulta), {"prazo_padrao": PRAZO_PADRAO_MIN, "agora": agora}
+                text(consulta),
+                {"prazo_padrao": PRAZO_PADRAO_MIN, "agora": agora, "margem": JANELA_MARGEM_MIN},
             )
         ).all()
         await self._session.commit()  # fecha a transacao de leitura
