@@ -98,6 +98,13 @@ class EstadoAtendimento:
     """O vendedor ja foi avisado do acordo fechado (uma vez so)."""
     brindes_pedidos: tuple[str, ...] = ()
     """Brindes e beneficios que o cliente pediu (vao ao resumo do vendedor)."""
+    # --- nenhuma pergunta repetida (spec 010): todos com padrao, estado antigo le igual ---
+    perguntas_anteriores: tuple[str, ...] = ()
+    """`AssuntoPergunta.value` das perguntas da ULTIMA resposta enviada (substituido a cada
+    resposta); o turno seguinte confere se o cliente respondeu."""
+    capacidade_ignorada: bool = False
+    """O cliente ignorou a pergunta da capacidade: libera a faixa "a partir de". Volta a False
+    quando a capacidade entra na ficha."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -142,6 +149,8 @@ class EstadoAtendimento:
             "reavisar_vendedor": self.reavisar_vendedor,
             "acordo_avisado": self.acordo_avisado,
             "brindes_pedidos": list(self.brindes_pedidos),
+            "perguntas_anteriores": list(self.perguntas_anteriores),
+            "capacidade_ignorada": self.capacidade_ignorada,
         }
 
     @classmethod
@@ -192,6 +201,8 @@ class EstadoAtendimento:
             reavisar_vendedor=bool(dados.get("reavisar_vendedor", False)),
             acordo_avisado=bool(dados.get("acordo_avisado", False)),
             brindes_pedidos=tuple(dados.get("brindes_pedidos") or ()),
+            perguntas_anteriores=tuple(dados.get("perguntas_anteriores") or ()),
+            capacidade_ignorada=bool(dados.get("capacidade_ignorada", False)),
         )
 
 

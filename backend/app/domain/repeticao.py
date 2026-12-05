@@ -1,0 +1,198 @@
+"""Repeticao de perguntas: assunto das perguntas da IA e se o cliente respondeu (regras puras).
+
+Spec 010: a mesma pergunta nunca sai em duas respostas seguidas. Se a IA perguntou X e o cliente
+nao respondeu, a resposta seguinte nao pergunta X de novo: assume o `padrao(X)` e avanca. O
+reconhecimento e por assunto (capacidade, cor, ...), nao por texto exato, e so olha as frases
+com "?" da resposta da IA. Pergunta fora dos assuntos ("posso ajudar em mais algo?") nao conta.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from enum import StrEnum
+
+from app.domain.evidencia import Assunto, afirma_troca, fala_cita
+
+
+def _normalizar(texto: str) -> str:
+    decomposto = unicodedata.normalize("NFKD", texto.lower())
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
+
+
+class AssuntoPergunta(StrEnum):
+    CAPACIDADE = "capacidade"
+    COR = "cor"
+    ORCAMENTO = "orcamento"
+    DATA = "data"
+    PAGAMENTO = "pagamento"
+    PARCELAS = "parcelas"
+    TROCA = "troca"
+    ESTADO_USADO = "estado_usado"
+    RETIRADA = "retirada"
+
+
+_FRASE = re.compile(r"[^.!?\n]*\?")
+
+_NA_PERGUNTA: dict[AssuntoPergunta, re.Pattern[str]] = {
+    AssuntoPergunta.CAPACIDADE: re.compile(
+        r"capacidade|armazenamento|memoria|\bgb\b|\bgigas?\b|\btera\b|\b(64|128|256|512)\b"
+    ),
+    AssuntoPergunta.COR: re.compile(r"\bcor(es)?\b"),
+    AssuntoPergunta.ORCAMENTO: re.compile(
+        r"orcamento|invest|gastar|budget|faixa de (valor|preco)|valor (maximo|em mente)|"
+        r"quanto.{0,25}\b(pagar|gastar|investir)"
+    ),
+    AssuntoPergunta.DATA: re.compile(r"\b(quando|data|que dia|prazo|pra quando|para quando)\b"),
+    AssuntoPergunta.PAGAMENTO: re.compile(
+        r"\b(pagar|pagamento|pix|debito|credito|cartao|a vista|forma de pag\w*)\b"
+    ),
+    AssuntoPergunta.PARCELAS: re.compile(r"\b(vezes|parcel\w*)\b"),
+    AssuntoPergunta.TROCA: re.compile(r"troc|usad|aparelho (para|pra) dar|dar (o|um|seu)"),
+    AssuntoPergunta.ESTADO_USADO: re.compile(
+        r"\b(tela|bateria|arranh\w*|risc\w*|trinc\w*|amassad\w*|saude|condicao|condicoes|"
+        r"estado do (seu|aparelho|usado|iphone))\b"
+    ),
+    AssuntoPergunta.RETIRADA: re.compile(
+        r"retirar|retirada|buscar|\bhorario\b|que horas|passar na loja|vir (na|a) loja|"
+        r"ir (na|a) loja"
+    ),
+}
+
+_FORMA_DE_PAGAR = re.compile(r"\b(pix|debito|credito|cartao|a vista|forma de pag\w*)\b")
+
+_SEM_PREFERENCIA = re.compile(
+    r"^\W*(nao|nenhum|nenhuma|nada)\b|"
+    r"\b(tanto faz|qualquer (um|uma|uns|cor|capacidade|valor|modelo|dia|hora|horario)|"
+    r"nao (sei|importa|tenho|quero|vou|faz diferenca)|indiferente|sem preferencia|"
+    r"pode ser qualquer)\b"
+)
+
+_CAPACIDADE = re.compile(
+    r"\b(64|128|256|512)(?!\d)|\b\d ?(tb|tera)\b|\b\d{2,4} ?(gb|gigas?|giga)\b"
+)
+_COR = re.compile(
+    r"\b(preto|preta|black|branc[oa]|white|azul|vermelh[oa]|verde|rosa|amarel[oa]|ro[xs]o|"
+    r"roxa|lilas|laranja|cinza|prata|dourad[oa]|grafite|titanio|natural|deserto|"
+    r"meia.noite|estelar|midnight|starlight|ultramarino|teal|cor)\b"
+)
+_VALOR = re.compile(
+    r"r\$ ?\d|\b\d+([.,]\d+)? ?(mil|k)\b|\b\d{1,3}(\.\d{3})+\b|\b\d{4,6}\b|\b\d+ ?reais\b"
+)
+_ESTADO_USADO = re.compile(
+    r"\b(tela|bateria|saude|arranh\w*|risc\w*|trinc\w*|amassad\w*|quebrad\w*|detalhes?|"
+    r"perfeito|impecavel|conservad\w*|novinho|zerado|\d{2,3} ?%)\b"
+)
+_HORA = re.compile(r"\b\d{1,2} ?(h|hs|hrs?|horas?)\b|\b\d{1,2}:\d{2}\b|\b(manha|tarde|noite)\b")
+_DIA = re.compile(r"\b(retir\w+|busc\w+|passo|vou (ai|la|passar)|ja ja)\b")
+
+
+def assuntos_da_resposta(texto: str) -> tuple[AssuntoPergunta, ...]:
+    """Assuntos das frases terminadas em '?' (sem repetir, na ordem em que aparecem)."""
+    achados: list[AssuntoPergunta] = []
+    for frase in _FRASE.findall(_normalizar(texto)):
+        for assunto in _assuntos_da_frase(frase):
+            if assunto not in achados:
+                achados.append(assunto)
+    return tuple(achados)
+
+
+def _assuntos_da_frase(frase: str) -> list[AssuntoPergunta]:
+    achados = {a for a, p in _NA_PERGUNTA.items() if p.search(frase)}
+    # A mesma palavra puxa dois assuntos: fica o mais especifico da frase.
+    if AssuntoPergunta.ESTADO_USADO in achados:
+        achados.discard(AssuntoPergunta.TROCA)
+    if AssuntoPergunta.RETIRADA in achados:
+        achados.discard(AssuntoPergunta.DATA)
+    if AssuntoPergunta.ORCAMENTO in achados:
+        achados.discard(AssuntoPergunta.PAGAMENTO)
+    if AssuntoPergunta.PARCELAS in achados and not _FORMA_DE_PAGAR.search(frase):
+        achados.discard(AssuntoPergunta.PAGAMENTO)
+    return [a for a in AssuntoPergunta if a in achados]
+
+
+def _respondeu_uma(assunto: AssuntoPergunta, fala: str) -> bool:
+    normal = _normalizar(fala)
+    if _SEM_PREFERENCIA.search(normal):
+        return True
+    if assunto is AssuntoPergunta.CAPACIDADE:
+        return _CAPACIDADE.search(normal) is not None
+    if assunto is AssuntoPergunta.COR:
+        return _COR.search(normal) is not None
+    if assunto is AssuntoPergunta.ORCAMENTO:
+        return _VALOR.search(normal) is not None
+    if assunto is AssuntoPergunta.DATA:
+        return fala_cita(Assunto.DATA, fala)
+    if assunto is AssuntoPergunta.PAGAMENTO:
+        return fala_cita(Assunto.PAGAMENTO, fala)
+    if assunto is AssuntoPergunta.PARCELAS:
+        return fala_cita(Assunto.PARCELAS, fala)
+    if assunto is AssuntoPergunta.TROCA:
+        return fala_cita(Assunto.TROCA, fala) or afirma_troca(fala, perguntou=True)
+    if assunto is AssuntoPergunta.ESTADO_USADO:
+        return _ESTADO_USADO.search(normal) is not None
+    return (
+        fala_cita(Assunto.DATA, fala)
+        or _HORA.search(normal) is not None
+        or _DIA.search(normal) is not None
+    )
+
+
+def respondeu(assunto: AssuntoPergunta, falas: Sequence[str]) -> bool:
+    """Alguma fala do cliente traz o dado do assunto ("256gb", "preto", "uns 5 mil", "compro
+    hoje", "10x", ...). Negativa e "tanto faz" tambem contam: o cliente respondeu, so nao tem
+    preferencia."""
+    return any(_respondeu_uma(assunto, f) for f in falas)
+
+
+def ignoradas(
+    anteriores: Sequence[AssuntoPergunta], falas: Sequence[str]
+) -> tuple[AssuntoPergunta, ...]:
+    """Perguntados na ultima resposta da IA e nao respondidos nas falas deste turno."""
+    nao_respondidos: list[AssuntoPergunta] = []
+    for assunto in anteriores:
+        if assunto not in nao_respondidos and not respondeu(assunto, falas):
+            nao_respondidos.append(assunto)
+    return tuple(nao_respondidos)
+
+
+_PADRAO: dict[AssuntoPergunta, str] = {
+    AssuntoPergunta.CAPACIDADE: (
+        "não pergunte a capacidade; chame consultar_preco sem capacidade e envie a faixa "
+        "'a partir de' da menor com estoque, citando as outras capacidades"
+    ),
+    AssuntoPergunta.COR: (
+        "não pergunte a cor; responda o que o cliente perguntou e siga. A cor só entra na hora do "
+        "fechamento, e você nunca escolhe a cor pelo cliente"
+    ),
+    AssuntoPergunta.ORCAMENTO: (
+        "não pergunte o orçamento; chame recomendar_aparelho sem orçamento e sugira 2 ou 3 "
+        "iPhones de entrada, com preço"
+    ),
+    AssuntoPergunta.DATA: (
+        "não pergunte a data; siga sem ela com o que falta (a estimativa não depende dela). "
+        "Só volte a perguntar se for preciso para fechar"
+    ),
+    AssuntoPergunta.PAGAMENTO: (
+        "não pergunte a forma de pagamento; mostre o valor no Pix e o máximo de parcelas no cartão"
+    ),
+    AssuntoPergunta.PARCELAS: (
+        "não pergunte as parcelas; mostre o máximo de parcelas no cartão e siga"
+    ),
+    AssuntoPergunta.TROCA: (
+        "não pergunte da troca de novo; responda o que o cliente perguntou e siga com o preço"
+    ),
+    AssuntoPergunta.ESTADO_USADO: (
+        "não pergunte o estado do usado de novo; responda o que o cliente perguntou e siga, "
+        "com o valor 'até' da troca"
+    ),
+    AssuntoPergunta.RETIRADA: (
+        "não pergunte a retirada de novo; responda o que o cliente perguntou e siga"
+    ),
+}
+
+
+def padrao(assunto: AssuntoPergunta) -> str:
+    """Instrucao do padrao do assunto, no texto da nota do turno."""
+    return _PADRAO[assunto]
