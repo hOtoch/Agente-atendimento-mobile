@@ -194,3 +194,17 @@ Migration `0015_catalogo_cadastro.py` (T4). Todas as colunas são anuláveis ou 
 - **#250:**
   - **Validação estrita:** o `RegrasPreco.__post_init__` levanta `DescontoDebitoInvalido` com percentual diferente de 0 fora da regra `desconto`. A #251 zera o percentual ao montar e valida na entrada da config (422).
   - **Base do desconto:** com a regra `desconto`, o percentual incide sobre a base (preço menos desconto, troca e entrada).
+- **#251:**
+  - **`moedas`:** `Moeda` e `ConfigPagamento.moedas` ficam em `application/config/modelos.py`, e `PagamentoLoja.moedas` volta no GET.
+  - **OpenAPI:** fica em `frontend/src/lib/api/openapi.json`.
+  - **Regra do débito no painel:** é gravada pelo PUT de **preço**, porque vive em `regras_preco`. Por isso a UI dela vai para o `passo-preco.tsx`, e não para o `passo-pagamento.tsx`; a #254 ganhou esse arquivo. O `passo-preco.tsx` já preserva a regra no salvar.
+  - **Perda no PUT:** um PUT de perfil ou de pagamento sem os campos novos os zera. A #254 manda sempre os campos.
+- **#252:**
+  - **Nome da cor:** é o canônico se algum item da cor já o traz; senão fica como a loja escreve.
+  - **Cor ausente:** "não informada" e vazio nunca viram opção. A saída traz `cor_a_confirmar` e `instrucao_cor`.
+  - **Contagens:** `outras_cores` e `outras_capacidades`.
+  - **Lista completa:** `todas_as_cores` devolve `lista_completa`.
+  - **Item 9:**
+    - o filtro pega estoque, consulta, sistema ou busca seguidos de "indisponível", "fora do ar" ou "instável";
+    - não pega se no meio vem modelo, aparelho, produto, cor etc. "Esse modelo está indisponível" fica;
+    - o `erro` do `EstoqueIndisponivel` virou "resposta pendente".
