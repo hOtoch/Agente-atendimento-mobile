@@ -12,6 +12,7 @@ import pytest
 from app.domain.repeticao import (
     AssuntoPergunta,
     assuntos_da_resposta,
+    cita_cor,
     ignoradas,
     padrao,
     respondeu,
@@ -177,3 +178,51 @@ def test_afirmativa_e_numero_respondem_ao_estado_do_usado(fala: str) -> None:
 def test_sim_responde_pergunta_de_sim_ou_nao(assunto: AssuntoPergunta, fala: str) -> None:
     """ "Pode ser o preto?" / "Vai ser no Pix?" respondidas com "sim"."""
     assert respondeu(assunto, [fala]) is True
+
+
+@pytest.mark.parametrize(
+    ("assunto", "fala"),
+    [
+        (A.COR, "tem desconto no pix?"),
+        (A.CAPACIDADE, "pode me passar o preço?"),
+        (A.CAPACIDADE, "tem como parcelar?"),
+        (A.COR, "ok mas qual o menor preço final?"),
+        (A.COR, "tem desconto no pix"),
+    ],
+)
+def test_pergunta_nova_que_comeca_com_afirmativa_nao_responde(assunto: A, fala: str) -> None:
+    """Revisao do PR #241 (rodada 2): "tem...", "pode..." no comeco de uma pergunta nova do
+    cliente nao respondem a pergunta anterior da IA (PRD 010, regra 7)."""
+    assert not respondeu(assunto, [fala])
+
+
+@pytest.mark.parametrize("fala", ["sim", "tem sim", "pode ser", "ok, pode", "isso mesmo", "Sim!"])
+def test_afirmativa_curta_continua_respondendo(fala: str) -> None:
+    assert respondeu(A.PAGAMENTO, [fala])
+
+
+@pytest.mark.parametrize("fala", ["iPhone 13", "quero o de 128", "o 13 pro"])
+def test_numero_de_modelo_ou_capacidade_nao_responde_o_estado_do_usado(fala: str) -> None:
+    """Revisao do PR #241 (rodada 2, importante): numero solto so vale como bateria."""
+    assert not respondeu(A.ESTADO_USADO, [fala])
+
+
+@pytest.mark.parametrize("fala", ["87", "87%", "está com 85", "bateria 90", "saúde em 82"])
+def test_numero_da_bateria_responde_o_estado_do_usado(fala: str) -> None:
+    assert respondeu(A.ESTADO_USADO, [fala])
+
+
+@pytest.mark.parametrize(
+    ("fala", "cita"),
+    [
+        ("quero o azul", True),
+        ("pode ser o preto", True),
+        ("sim", False),
+        ("pode", False),
+        ("ok", False),
+        ("não", False),
+        ("tanto faz a cor", False),
+    ],
+)
+def test_cita_cor(fala: str, cita: bool) -> None:
+    assert cita_cor(fala) is cita

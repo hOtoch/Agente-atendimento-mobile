@@ -166,3 +166,17 @@ async def test_numero_da_bateria_responde() -> None:
     texto = "Show! E tem algum risco na carcaça?"
     saida = await repeticao.depois(_ctx("87"), _estado(usado), texto, [])
     assert saida.texto == texto
+
+
+async def test_pergunta_nova_com_tem_no_comeco_nao_salva_a_repeticao() -> None:
+    """Revisao do PR #241 (rodada 2): "tem desconto no pix?" e outra pergunta, nao a resposta."""
+    texto = "No Pix sai por R$ 4.500. Qual cor você prefere?"
+    saida = await repeticao.depois(_ctx("tem desconto no pix?"), _estado(COR), texto, [])
+    assert saida.texto == "No Pix sai por R$ 4.500."
+    entrada = await repeticao.antes(_ctx("tem desconto no pix?"), _estado(COR))
+    assert len(entrada.notas) == 1
+
+
+async def test_pode_me_passar_o_preco_nao_responde_a_capacidade() -> None:
+    entrada = await repeticao.antes(_ctx("pode me passar o preço?"), _estado(CAP))
+    assert len(entrada.notas) == 1
