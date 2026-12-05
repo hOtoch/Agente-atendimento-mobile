@@ -241,7 +241,9 @@ async def _diferenca(
     }
 
 
-def _texto_da_diferenca(dif: dict[str, Any], leve: bool) -> str:
+def _texto_da_diferenca(dif: dict[str, Any], leve: bool, *, estimativa: bool) -> str:
+    """`estimativa`: a troca ainda e "ate R$ X" (estado incompleto), entao a diferenca tambem e
+    estimativa, dita como "a partir de" (PRD 010, "Como deve funcionar" 3)."""
     aparelho = dif["aparelho"]
     if dif["troca_cobre_o_aparelho"]:
         return (
@@ -249,14 +251,21 @@ def _texto_da_diferenca(dif: dict[str, Any], leve: bool) -> str:
             "confirma o fechamento."
         )
     pix = destacar(dif["pix"])
-    if leve:
-        texto = f"Com a troca, o {aparelho} fica {pix} no Pix"
-        if dif["parcelas"] is not None:
-            texto += f" ou até {dif['parcelas']}x de {dif['valor_parcela']} no cartão"
+    a_partir = "a partir de " if estimativa else ""
+    if dif["parcelas"] is None:
+        parcela = ""
+    elif estimativa:
+        parcela = f"{dif['parcelas']}x a partir de {dif['valor_parcela']}"
     else:
-        texto = f"Com a troca, o {aparelho} sai por {pix} à vista no Pix"
-        if dif["parcelas"] is not None:
-            texto += f", e parcelamos em até {dif['parcelas']}x de {dif['valor_parcela']} no cartão"
+        parcela = f"até {dif['parcelas']}x de {dif['valor_parcela']}"
+    if leve:
+        texto = f"Com a troca, o {aparelho} fica {a_partir}{pix} no Pix"
+        if parcela:
+            texto += f" ou {parcela} no cartão"
+    else:
+        texto = f"Com a troca, o {aparelho} sai por {a_partir}{pix} à vista no Pix"
+        if parcela:
+            texto += f", e parcelamos em {parcela} no cartão"
     return texto + "."
 
 
@@ -322,7 +331,7 @@ async def _estimativa_troca(
     )
     diferenca = await _diferenca(estado, res.valor, ctx)
     if diferenca is not None:
-        texto += " " + _texto_da_diferenca(diferenca, leve)
+        texto += " " + _texto_da_diferenca(diferenca, leve, estimativa=not res.completa)
     pergunta = await _proxima_pergunta(estado.ficha, ctx)
     if pergunta is not None:
         texto += " " + pergunta

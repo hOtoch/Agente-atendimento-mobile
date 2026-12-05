@@ -11,6 +11,9 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+import pytest
+
+from app.application.agente.acordo import destacar
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaLinhaTroca
 from app.domain.ficha import Ficha
@@ -155,7 +158,8 @@ async def test_diferenca_com_preco_conhecido() -> None:
     assert dif["valor_parcela"] == str(parcela.valor_parcela)
     texto = est["texto_pronto"]
     assert str(pix) in texto
-    assert f"{parcela.parcelas}x de {parcela.valor_parcela}" in texto
+    # troca em "ate" (estado incompleto): a diferenca tambem e estimativa (PRD 010 §3)
+    assert f"{parcela.parcelas}x a partir de {parcela.valor_parcela}" in texto
 
 
 async def test_diferenca_com_produto_definido_de_preco_unico() -> None:
@@ -241,5 +245,28 @@ async def test_texto_leve_e_formal() -> None:
         "texto_pronto"
     ]
     assert "à vista no Pix" in texto_formal
-    assert "à vista" not in texto_leve and "no Pix ou até" in texto_leve
+    assert "à vista" not in texto_leve and "no Pix ou " in texto_leve
     assert len(texto_leve) < len(texto_formal)
+
+
+@pytest.mark.parametrize("registro", [None, "informal"])
+async def test_diferenca_com_estado_incompleto_e_a_partir_de(registro: str | None) -> None:
+    """Revisao do PR #241 (rodada 1), PRD 010 §3: com a troca em "ate", a diferenca tambem e
+    estimativa ("a partir de"), nos dois tons."""
+    amb = await _amb()
+    estado = _estado_com_aparelho()
+    if registro is not None:
+        estado = replace(estado, registro_cliente=registro)
+    r = await amb.rodar("registrar_usado", {**USADO_13, "tela_danificada": True}, estado)
+    est = r.conteudo["estimativa_troca"]
+    assert est["tipo"] == "ate"
+    pix, _ = await _pix_e_parcela(amb, 5000, 1620)
+    assert f"a partir de {destacar(str(pix))}" in est["texto_pronto"]
+
+
+async def test_diferenca_com_estado_completo_e_valor_fechado() -> None:
+    amb = await _amb()
+    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho())
+    est = r.conteudo["estimativa_troca"]
+    assert est["tipo"] == "estimado"
+    assert "a partir de" not in est["texto_pronto"]
