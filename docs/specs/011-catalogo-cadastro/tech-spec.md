@@ -208,3 +208,17 @@ Migration `0015_catalogo_cadastro.py` (T4). Todas as colunas são anuláveis ou 
     - o filtro pega estoque, consulta, sistema ou busca seguidos de "indisponível", "fora do ar" ou "instável";
     - não pega se no meio vem modelo, aparelho, produto, cor etc. "Esse modelo está indisponível" fica;
     - o `erro` do `EstoqueIndisponivel` virou "resposta pendente".
+- **#253:**
+  - **Moedas no turno:** `ContextoTurno` ganhou `moedas`, preenchido por `processar_conversa` a partir de `obter_pagamento()`. O gancho `perguntas.py` junta perfil e moedas num adaptador `_PerfilDoTurno`.
+  - **`consultar_preco`:**
+    - mantém `parcelamento` e acrescenta `cartao`, `debito`/`debito_recusado`, `misto`/`misto_recusado` e `sugestao_pix_total`;
+    - com `forma` pedida, só o valor dessa forma ganha destaque.
+  - **Perguntas:**
+    - "desconto no débito" não gera `DESCONTO`;
+    - `PRECO` sai quando há `DEBITO`, `JUROS` ou `MISTO` na mesma frase;
+    - `NOTA_FISCAL` e `MOEDA` entram em `FAQ`, com a frase acrescentada se o modelo não cobrir.
+  - **Garantia por tipo:** a regra fica em `garantias_da_loja` (`intencoes.py`), usada pelo prompt e pelo FAQ.
+  - **Tamanho do prompt:** teto com `EXTRA_M23_CARACTERES = 800` e `EXTRA_M23_PALAVRAS = 120` (`test_prompt_metodo.py`).
+- **#254:**
+  - **Regra do débito:** fica no passo Preço, que busca `GET /config/pagamento` e esconde o cartão Débito com `aceita_debito=false`, preservando os valores no PUT.
+  - **Texto antigo de garantia:** continua no PUT do perfil.
