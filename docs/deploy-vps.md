@@ -95,13 +95,13 @@ release tem links para eles). Rollback manual: `ln -sfn /opt/atendimento/release
 Para não publicar uma versão que piorou a conversa, o `deploy.ps1` roda, na worktree do commit
 (`.worktrees/deploy/backend`), `uv run python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo`.
 Isso **gasta dinheiro de verdade** (LLM paga), por isso há um teto: se a estimativa passar de `-TetoUS`
-(padrão US$ 0,50), o roteiro nem começa. A execução com esse teto foi autorizada pelo dono em 2026-11-30.
+(padrão US$ 0,70), o roteiro nem começa. A execução com esse teto foi autorizada pelo dono em 2026-11-30; o teto subiu de US$ 0,50 para US$ 0,70 em 2026-12-05 (spec 010: o roteiro passou de 18 para 21 casos).
 A chave da LLM vem do `.env` da raiz do repositório (na sua máquina, não o da VPS). Relatório em
 `.worktrees/deploy-regressao`; o resultado de cada deploy fica em `infra/prod/deploy.log` (fora do git).
 
 | Parâmetro | Padrão | Para que serve |
 |---|---|---|
-| `-TetoUS <valor>` | `0.50` | Teto de custo do roteiro, em dólares. |
+| `-TetoUS <valor>` | `0.70` | Teto de custo do roteiro, em dólares. |
 | `-SemRegressao` | desligado | Pula o roteiro (emergência). O pulo fica registrado no `deploy.log`. |
 | `-RegressaoBloqueia` | **desligado** | Ligado, reprovação, falta de chave ou estouro do teto **abortam** o deploy. Desligado, só aparece `AVISO` no console e no `deploy.log`, e o deploy segue. |
 | `-ModoSeco` | desligado | Só mostra o plano da regressão e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
@@ -189,7 +189,7 @@ dono@loja.com` (a IA passa a atender; `--forcar` libera sem o envio do onboardin
 (pausa). As lojas que já existiam quando a migration 0011 foi aplicada ficam `liberado`. Detalhes em [apps/onboarding.md](apps/onboarding.md).
 
 Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
-onboarding), o **worker o testa e aprova ou recusa sozinho** (roteiro da Power com o LLM real do `.env`, até US$ 0,50 por
+onboarding), o **worker o testa e aprova ou recusa sozinho** (roteiro da Power com o LLM real do `.env`, até US$ 0,70 por
 teste, 3 envios por loja por dia; a equipe não precisa fazer nada). Sobra para a equipe a versão **em análise** (o teste
 falhou duas vezes por culpa nossa: sem chave, erro do LLM, modelo sem preço ou teste incompleto) e qualquer correção
 manual, pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um `git archive` do repositório,
@@ -203,7 +203,7 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 
 O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
 (respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 18 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,50 por
+--confirmo-custo` (**pago**: roda os 21 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
 `--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
 (aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
 passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).

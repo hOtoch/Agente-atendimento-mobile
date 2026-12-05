@@ -325,7 +325,7 @@ O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas á
 **Como usar:**
 1. Em **Configurações**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
-3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 18 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
+3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 21 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
 5. **Limite:** até **3 envios por dia** (dia de Brasília). No quarto, a tela avisa "Você já enviou 3 perfis hoje. Pode reenviar amanhã." e nada é enviado.
 
@@ -343,7 +343,7 @@ Também por comando no servidor, a partir da pasta `backend` (mesmo padrão do `
 |---|---|---|
 | Ver as versões em análise pela equipe | `uv run python scripts/perfil_atendimento.py --listar` | Tabela das lojas com versão em análise (o teste automático falhou duas vezes por culpa nossa), com as **tentativas** e a **falha** |
 | Ler a versão | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Respostas do formulário (com o rapport), tentativas do teste automático, se conta no limite, o texto exato do prompt e o resumo do último teste |
-| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 18 casos do roteiro com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,50) |
+| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 21 casos do roteiro com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,70) |
 | Aprovar | `uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com` | Aceita a versão em análise ou a recusada pelo teste. O perfil passa a valer na próxima mensagem. Recusa versão sem teste, com teste incompleto, com caso quebrado pelo perfil ou com o controle do juiz falho; `--forcar` aprova mesmo assim |
 | Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Aceita a versão em análise ou a **aprovada em uso**; recusar a aprovada **devolve a anterior** (ou o padrão da Power). O dono vê o motivo na tela |
 

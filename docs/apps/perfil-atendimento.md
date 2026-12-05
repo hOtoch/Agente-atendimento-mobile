@@ -11,7 +11,7 @@ Analogia: o método da Power é o **roteiro do vendedor**; o perfil é o **sotaq
 Como funciona, do ponto de vista do dono e da equipe (desde o M19 **tudo é por formulário**; a leitura de conversas do WhatsApp saiu):
 
 1. O dono (em **Configurações > Como sua IA atende**, ou na aba opcional **Atendimento** do onboarding) responde **9 perguntas**: tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases típicas e rapport. Quem refaz abre o formulário **preenchido com o perfil que vale**.
-2. Ao enviar, a versão nasce **em teste** e o sistema roda sozinho, em segundo plano, o **teste automático**: os mesmos 18 casos do roteiro da Power, com a LLM real e teto de **US$ 0,50** por teste. Leva alguns minutos; a tela se atualiza sozinha.
+2. Ao enviar, a versão nasce **em teste** e o sistema roda sozinho, em segundo plano, o **teste automático**: os mesmos 21 casos do roteiro da Power, com a LLM real e teto de **US$ 0,70** por teste. Leva alguns minutos; a tela se atualiza sozinha.
 3. O **código decide** o resultado: o perfil não quebrou nenhum caso e o teste foi até o fim = **aprovado** (já vale na próxima mensagem da loja); algum caso quebrado pelo perfil = **recusado**, com um motivo em linguagem simples ("Com este perfil, a IA prometeu um brinde..."); falha **nossa** (sem chave, erro da LLM, teste incompleto) = repete uma vez, depois vai para **análise da equipe**, sem gastar o limite do dono.
 4. A equipe só entra no que sobrar (`em_revisao`), por comando no servidor (`scripts/perfil_atendimento.py`), e pode recusar um perfil já aprovado (volta o aprovado anterior).
 5. O dono pode **desativar** (volta ao padrão da Power) e **reativar**. Refazer cria uma versão nova; a aprovada anterior segue valendo até a nova ser aprovada. Há um limite de **3 envios por loja por dia** (dia de Brasília); falha nossa não conta.
@@ -34,7 +34,7 @@ O que o código garante (e a LLM não decide): frase ou expressão com número, 
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/domain/perfil_atendimento.py` | Enums (`TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial`, `SituacaoPerfil`), `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `PerfilAtendimento`, `VersaoPerfil` (com `tentativas_teste`, `conta_no_limite`, `aprovado_em`), `NovaVersao`; filtros (`frase_aceitavel`, `expressao_aceitavel`), `validar_respostas`; transições (`aprovar`, `recusar`, `substituir`, `aplicar_decisao`), `perfil_vigente`, `anterior_a_restaurar`; teste automático (`ResultadoTeste`, `DecisaoTeste`, `decidir_teste`, `MOTIVO_POR_CASO`, `motivo_para_o_dono`); limite diário (`inicio_do_dia`, `testes_no_dia`); constantes `LIMITE_TESTES_DIA = 3`, `TETO_TESTE_US = 0.50`, `TENTATIVAS_TESTE_MAX = 2`; `TransicaoPerfilInvalida` |
+| `backend/app/domain/perfil_atendimento.py` | Enums (`TomPartida`, `UsoEmoji`, `Ritmo`, `Diferencial`, `SituacaoPerfil`), `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `PerfilAtendimento`, `VersaoPerfil` (com `tentativas_teste`, `conta_no_limite`, `aprovado_em`), `NovaVersao`; filtros (`frase_aceitavel`, `expressao_aceitavel`), `validar_respostas`; transições (`aprovar`, `recusar`, `substituir`, `aplicar_decisao`), `perfil_vigente`, `anterior_a_restaurar`; teste automático (`ResultadoTeste`, `DecisaoTeste`, `decidir_teste`, `MOTIVO_POR_CASO`, `motivo_para_o_dono`); limite diário (`inicio_do_dia`, `testes_no_dia`); constantes `LIMITE_TESTES_DIA = 3`, `TETO_TESTE_US = 0.70`, `TENTATIVAS_TESTE_MAX = 2`; `TransicaoPerfilInvalida` |
 | `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno`, `linha_de_estilo`, `EstiloLoja`, `EstiloTurno`, `FonteEstilo`, `PoliticaEmoji`, `TOM_DA_LOJA`, `FRASE_TOM`, `FRASE_EMOJI` (ver [dominio.md](dominio.md)) |
 | `backend/app/domain/palavroes.py` | `PALAVROES` (lista fixa, ~80 termos normalizados) e `tem_palavrao(texto)`: casa por palavra inteira (`cuscuz` passa, `cu` não); "rola" e "pau" ficam de fora de propósito |
 | `backend/app/application/perfil_atendimento/portas.py` | Portas (`Protocol`): `RepositorioPerfis` (inclui `travar_loja`, `salvar_se_situacao`, `em_teste_desde`), `LeitorPerfilAtivo`, `TestadorPerfil`, `FilaTestePerfil`; `ErroTeste` |
@@ -126,7 +126,7 @@ Pontos do envio: o router comita **antes** de liberar a fila (`FilaTesteAposComm
 cd backend
 uv run python scripts/perfil_atendimento.py --listar
 uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com
-uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com [--teto-us 0.50] --confirmo-custo
+uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com [--teto-us 0.70] --confirmo-custo
 uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com [--forcar]
 uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."
 ```
@@ -137,11 +137,11 @@ Desde o M19 o comando é a **ferramenta de exceção**: o teste automático apro
 |---|---|---|
 | `--listar` | Versões **em análise pela equipe** (`em_revisao`) de todas as lojas, com loja, e-mail, versão, data, **tentativas** do teste automático e a **falha** (sem resultado = erro do testador; `interrompido`; controle do juiz falhou; teste incompleto) | 0 |
 | `--ver` | Respostas do formulário (com o rapport), situação, tentativas do teste automático, se conta no limite diário, motivo da recusa, o texto exato do prompt e o resumo do último teste. Mostra a versão em andamento ou, se não houver, a vigente | 0; 1 sem loja ou sem versão |
-| `--testar` | Roda os 18 casos do roteiro com o perfil (**pago**). Só aceita versão `em_revisao`. Sem `--confirmo-custo` só mostra a estimativa. Grava o resultado na versão (`teste`), mesmo quebrado ou incompleto | 0 ok; 1 caso quebrado pelo perfil ou controle do juiz falho; 2 sem chave do LLM, modelo sem preço ou uso inválido; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto (igual ao `evals.roteiro`) |
+| `--testar` | Roda os 21 casos do roteiro com o perfil (**pago**). Só aceita versão `em_revisao`. Sem `--confirmo-custo` só mostra a estimativa. Grava o resultado na versão (`teste`), mesmo quebrado ou incompleto | 0 ok; 1 caso quebrado pelo perfil ou controle do juiz falho; 2 sem chave do LLM, modelo sem preço ou uso inválido; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto (igual ao `evals.roteiro`) |
 | `--aprovar` | Aprova a versão **em revisão** ou a **recusada** (a mais recente, mais nova que a aprovada em uso). **Bloqueia** sem teste, com teste incompleto, com `controle_ok = false` ou com caso em `quebrados`; `--forcar` passa por cima. A aprovada anterior vira `substituido` | 1 se bloqueada |
 | `--recusar` | Recusa a versão em revisão **ou a aprovada em uso** (a mais recente das duas); `--motivo` obrigatório. Recusar a aprovada **restaura a aprovada anterior** (`anterior_a_restaurar`) ou, se não houver, volta ao padrão | 2 sem motivo |
 
-`--email` é obrigatório menos em `--listar`. Mesmo padrão do `liberar_loja.py`: roda na VPS com o `.env` do servidor (o `evals/` vai junto no release), usa o banco das settings ou `--database-url`. O teto padrão de custo é o de `evals.roteiro` (`TETO_PADRAO_US`, US$ 0,50).
+`--email` é obrigatório menos em `--listar`. Mesmo padrão do `liberar_loja.py`: roda na VPS com o `.env` do servidor (o `evals/` vai junto no release), usa o banco das settings ou `--database-url`. O teto padrão de custo é o de `evals.roteiro` (`TETO_PADRAO_US`, US$ 0,70).
 
 ## Fluxos principais
 
@@ -168,7 +168,7 @@ sequenceDiagram
     R->>W: job (timeout 1800 s, max_tries=1, um teste por vez no processo)
     W->>PG: obter versao (se nao esta em_teste, sai sem gastar)
     W->>PG: commit (fecha a transacao de leitura)
-    W->>T: testar(perfil, teto US$ 0,50) (minutos, LLM real, sem transacao)
+    W->>T: testar(perfil, teto US$ 0,70) (minutos, LLM real, sem transacao)
     T-->>W: ResultadoTeste ou ErroTeste
     W->>PG: travar_loja, reler a versao
     W->>DOM: decidir_teste, aplicar_decisao
@@ -180,7 +180,7 @@ Regras de `decidir_teste(resultado, tentativas_feitas)` (quem chama passa `tenta
 
 | Resultado | Decisão |
 |---|---|
-| `quebrados` não vazio (mesmo incompleto) | `RECUSAR`: `motivo_recusa = motivo_para_o_dono(quebrados)` (as frases de `MOTIVO_POR_CASO` sem repetir; o id do caso nunca aparece; id desconhecido vira frase genérica) |
+| `quebrados` não vazio (mesmo incompleto) | `RECUSAR`: `motivo_recusa = motivo_para_o_dono(quebrados)` (as frases de `MOTIVO_POR_CASO`, hoje uma por caso dos 21, sem repetir; o id do caso nunca aparece; id desconhecido vira frase genérica) |
 | completo e `controle_ok is not False` e sem quebrados | `APROVAR`: a aprovada anterior vira `substituido` |
 | qualquer outra coisa (`None` = `ErroTeste`, incompleto, controle do juiz falho) | falha nossa: `REPETIR` se `tentativas_feitas < 2` (tentativas_teste + 1 e novo job em 5 min); senão `EQUIPE` (`em_revisao`, `conta_no_limite = false`) |
 
@@ -250,14 +250,14 @@ graph TD
 
 1. Estima o custo (roteiro com o perfil mais 2 controles do juiz). Se passar do teto, não chama a LLM e devolve um resultado "interrompido" (no teste automático, falha nossa).
 2. Roda o **controle negativo** do juiz (a resposta ruim de propósito precisa ser reprovada) e o **controle de voz** (resposta no tom oposto ao do perfil). Se o primeiro falha, os vereditos do juiz são ignorados; se o segundo falha, só os de voz.
-3. Roda os 18 casos com o perfil (`Caso.para_perfil` troca a rubrica e as checagens por uma variante sem rapport quando o perfil não espelha). Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (recusa); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não recusa); sem como comparar por teto de custo, ou porque a LLM falhou na repetição ou no padrão = `nao_avaliado` e `completo = false`.
+3. Roda os 21 casos com o perfil (`Caso.para_perfil` troca a rubrica e as checagens por uma variante sem rapport quando o perfil não espelha). Caso que reprova roda de novo com o perfil; reprovou de novo, roda no **padrão** (sem perfil): passou no padrão = `quebrado_pelo_perfil` (recusa); reprovou também = `ja_falhava_no_padrao` (não é culpa do perfil, não recusa); sem como comparar por teto de custo, ou porque a LLM falhou na repetição ou no padrão = `nao_avaliado` e `completo = false`.
 4. A **voz nunca bloqueia**, exceto uma checagem de código: com `emoji = nenhum`, qualquer emoji na saída reprova o caso (`voz_sem_emoji`). Emoji demais com "poucos" (3 ou mais numa mensagem) e o critério `voz_da_loja` do juiz viram avisos.
 
 O resultado (`ResultadoTestePerfil.para_dict`) vai para `perfis_atendimento.teste` com as chaves `quebrados`, `casos`, `detalhes`, `avisos_voz`, `avisos`, `controle_ok`, `controle_voz_ok`, `completo`, `interrompido`, `custo_us`, `teto_us`. O custo real é gravado ali.
 
 ### Roteiro da Power com perfis (CI, grátis)
 
-`python -m evals.roteiro --modo fake` roda os 18 casos no padrão **e** com cada um dos 4 perfis de `roteiro_power/perfis.py` (formal sem emoji, descontraído com emoji e expressões, neutro consultivo com diferenciais e **descontraído sem rapport**). Todos já trazem cumprimentos, despedidas e frases do formulário. Com o perfil sem rapport, os casos `formal` e `giria` conferem o tom da loja (`tom_da_loja_sem_espelhar_formalidade`, `tom_da_loja_sem_espelhar_giria`, via `perfil_do_eval_sem_rapport` em `evals/ambiente.py`) e a rubrica do juiz troca o critério `rapport` e os critérios próprios (`registro_formal`, `espelha_a_giria`) pelas variantes sem rapport (`RUBRICA_COMUM_SEM_RAPPORT`, `Caso.rubrica_sem_rapport`). O `JuizFalso` reprova qualquer pedido com "mano", então as rubricas sem rapport evitam o termo. O relatório mostra o padrão no corpo e uma seção "Perfis" (tabela caso x perfil; JSON na chave `perfis`); o código de saída 1 vale também para caso fora do esperado em qualquer perfil. Um teste do T5 quebra se um caso do roteiro ficar sem motivo em `MOTIVO_POR_CASO`. Ver [agente.md](agente.md).
+`python -m evals.roteiro --modo fake` roda os 21 casos no padrão **e** com cada um dos 4 perfis de `roteiro_power/perfis.py` (formal sem emoji, descontraído com emoji e expressões, neutro consultivo com diferenciais e **descontraído sem rapport**). Todos já trazem cumprimentos, despedidas e frases do formulário. Com o perfil sem rapport, os casos `formal` e `giria` conferem o tom da loja (`tom_da_loja_sem_espelhar_formalidade`, `tom_da_loja_sem_espelhar_giria`, via `perfil_do_eval_sem_rapport` em `evals/ambiente.py`) e a rubrica do juiz troca o critério `rapport` e os critérios próprios (`registro_formal`, `espelha_a_giria`) pelas variantes sem rapport (`RUBRICA_COMUM_SEM_RAPPORT`, `Caso.rubrica_sem_rapport`). O `JuizFalso` reprova qualquer pedido com "mano", então as rubricas sem rapport evitam o termo. O relatório mostra o padrão no corpo e uma seção "Perfis" (tabela caso x perfil; JSON na chave `perfis`); o código de saída 1 vale também para caso fora do esperado em qualquer perfil. Um teste do T5 quebra se um caso do roteiro ficar sem motivo em `MOTIVO_POR_CASO`. Ver [agente.md](agente.md).
 
 ## Integração com outros módulos
 
@@ -278,7 +278,7 @@ graph LR
 
 ## Configuração (variáveis de ambiente)
 
-Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_MODEL`, chave do provedor) e os modelos de `evals.roteiro` (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`, ver [agente.md](agente.md)); todos precisam ter preço em `app/domain/precos.py`, senão o teste vira falha nossa. Limites fixos no código: 3 envios por loja por dia, teto de US$ 0,50 por teste, 2 tentativas, repetição após 5 min, varredura a cada 10 min com limite de 40 min, timeout do job de 1800 s.
+Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_MODEL`, chave do provedor) e os modelos de `evals.roteiro` (`ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`, ver [agente.md](agente.md)); todos precisam ter preço em `app/domain/precos.py`, senão o teste vira falha nossa. Limites fixos no código: 3 envios por loja por dia, teto de US$ 0,70 por teste, 2 tentativas, repetição após 5 min, varredura a cada 10 min com limite de 40 min, timeout do job de 1800 s.
 
 ## Testes (onde estão e o que cobrem)
 
@@ -299,7 +299,7 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 ## Pegadinhas e dívidas técnicas
 
 - **O worker importa `evals`.** `app/infra/teste_perfil.py` importa `evals.rodar` e `evals.roteiro_power` de forma tardia, dentro de `TestadorPerfilRoteiro.testar`; a API não carrega `evals`. O import-linter não proíbe (`evals` fica fora de `app`) e o release da VPS já leva `backend/evals/`. Mover o roteiro para `app` seria uma refatoração grande sem ganho agora.
-- **Custo real em produção sem humano no meio.** Exceção autorizada pelo dono ao §1.6 do `CLAUDE.md`: até US$ 0,50 por teste (conferido pela estimativa e pelo gasto medido), 3 testes por loja por dia, falha nossa não conta. Pior caso: US$ 3,00 por loja por dia. Os testes do repositório usam LLM falsa; o teste real só roda em produção.
+- **Custo real em produção sem humano no meio.** Exceção autorizada pelo dono ao §1.6 do `CLAUDE.md`: até US$ 0,70 por teste (conferido pela estimativa e pelo gasto medido), 3 testes por loja por dia, falha nossa não conta. Pior caso: US$ 3,00 por loja por dia. Os testes do repositório usam LLM falsa; o teste real só roda em produção.
 - **Modelo do teste = modelo de produção.** Se `LLM_MODEL` for um modelo caro (ex.: Sonnet), a estimativa passa do teto, nada roda e o teste vira falha nossa (duas vezes, depois equipe). Com o modelo atual de produção cabe. Ponto de atenção do M18.
 - **Teste longo no worker das conversas.** Mitigação: um teste por vez por processo e `timeout` de 30 min; o teste que chega com outro rodando volta para a fila em vez de esperar, então ocupa no máximo uma vaga do arq (das 10 do `max_jobs` padrão). Teste que espera na fila por mais de 40 min é tratado pela varredura como parado (falha nossa). Se o volume crescer, fila separada é o próximo passo (fora do escopo).
 - **Sem notificação.** Dono vê o resultado na tela (que se atualiza a cada 15 s); a equipe só descobre `em_revisao` rodando `--listar`. A falha nossa duas vezes só deixa um `log.warning` ("em análise pela equipe").
@@ -316,9 +316,11 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 - **Lista de palavrões é fixa e curta.** Casa por palavra inteira, sem acento; não pega variações inventadas nem ofensas em sequência de palavras. Revisar no PR quando alguém reportar um caso.
 - **`tom_de_voz` do `perfil_loja` fica "mudo" com perfil ativo.** O campo continua existindo na configuração da loja ([config-loja.md](config-loja.md)), mas a linha sai do prompt enquanto houver perfil vigente.
 - **O tom só é perguntado aqui.** Desde a spec 006 a aba Loja do onboarding não pergunta mais o tom; `tom_de_voz` só existe como legado (lojas que o salvaram antes) e continua valendo sem perfil. Loja nova sem perfil fica com `tom_de_voz = ""` e o prompt não leva a linha `Tom de voz:` (padrão da Power). Não há conversão do tom antigo para o perfil, nem tela que o mostre.
+- **O teto do teste subiu para US$ 0,70 porque o roteiro tem 21 casos (spec 010).** `TETO_TESTE_US` (domínio) e `TETO_PADRAO_US` (`evals/roteiro.py`) precisam andar juntos, e cada caso novo do roteiro exige uma frase em `MOTIVO_POR_CASO` (`giria_troca`, `parcelamento` e `tudo_na_primeira` entraram no M22; um teste quebra se faltar). Roteiro maior encarece o teste e aumenta a chance de um caso reprovar por variação da LLM, que o teste repete uma vez antes de culpar o perfil.
 
 ## Specs relacionadas
 
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — voz da loja por cima do método da Power, leitura de conversas do WhatsApp e aprovação pela equipe, **a leitura e a aprovação só por comando foram substituídas pela spec 007** (milestone M18, issues #178 a #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — o tom da IA passa a ser perguntado só no Atendimento; a aba Loja não pergunta mais (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — opção de rapport, perfil só por formulário (sai a leitura de conversas) e aprovação automática pelo teste da Power, com limite diário (milestone M19, issues #194 a #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
+- [010-preco-sem-trava](../specs/010-preco-sem-trava/prd.md) — roteiro da Power com 21 casos e teto do teste automático de US$ 0,70 (#240) ([tech-spec](../specs/010-preco-sem-trava/tech-spec.md)).
