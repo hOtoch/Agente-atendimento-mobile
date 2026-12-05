@@ -21,3 +21,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [007-rapport-perfil-formulario](007-rapport-perfil-formulario/prd.md) | Opção de rapport, perfil só por formulário e aprovação automática | milestone M19 | implementada |
 | [008-uma-pergunta-preco-elogio](008-uma-pergunta-preco-elogio/prd.md) | Uma pergunta por mensagem, preço na hora e elogio no lugar certo | milestone M20 | implementada |
 | [009-nao-perder-lead](009-nao-perder-lead/prd.md) | Não perder lead: plano B no transbordo, menos transbordo e nenhum termo técnico | milestone M21 | implementada |
+| [010-preco-sem-trava](010-preco-sem-trava/prd.md) | Preço sem trava e nenhuma pergunta repetida | milestone M22 | planejada |
