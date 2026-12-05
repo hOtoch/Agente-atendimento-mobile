@@ -1,6 +1,6 @@
 # Tech-spec 011 — Catálogo limpo e cadastro que responde
 
-- **Status:** aprovado em 2026-12-05
+- **Status:** aprovado em 2026-12-05 · implementado em 2026-12-05 (M23)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M23 — Catálogo limpo e cadastro que responde`
 - **Branch:** `milestone/m23-catalogo-cadastro`

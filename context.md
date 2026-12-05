@@ -246,7 +246,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | ✅ concluído (PR do M20; spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
 | M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-04 | ✅ concluído (PR do M21; spec `docs/specs/009-nao-perder-lead/`) |
 | M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | 2026-12-05 | ✅ concluído (PR do M22; spec `docs/specs/010-preco-sem-trava/`) |
-| M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | 🟡 planejado (spec `docs/specs/011-catalogo-cadastro/`) |
+| M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | ✅ concluído (PR do M23; spec `docs/specs/011-catalogo-cadastro/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -412,6 +412,11 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-05 | Estimativa da troca antes da ficha completa: "até R$ X" com modelo e capacidade do usado (o que o cliente contou já desconta), valor estimado com o estado completo e diferença a pagar no Pix e no cartão; data e forma de pagamento não seguram estimativa (continuam exigidas na ficha de confirmação) | Persona de gíria 7 mensagens sem valor; cliente com tudo na 1ª mensagem sem o valor da troca. Decisão do dono (spec 010). Substitui §1.3 para a troca como pré-análise |
 | 2026-12-05 | Pergunta ignorada não se repete na resposta seguinte: o código põe na nota do turno o padrão do assunto (capacidade: faixa da menor; cor: só no fechamento; orçamento: 3 iPhones de entrada; data: segue; pagamento: Pix e máximo) e corta a frase se a IA insistir | "Qual capacidade?" 6 vezes e "Qual cor?" 7 vezes no teste. Decisão do dono (spec 010) |
 | 2026-12-05 | Teto do roteiro real (deploy e teste automático de perfil) de US$ 0,50 para US$ 0,70 | O roteiro passou a 21 casos (estimativa US$ 0,555). Decisão do dono (spec 010) |
+| 2026-12-05 | Equivalente de aparelho fora do estoque: até 3 do mesmo nível (entrada, intermediário, topo), de qualquer marca, os mais novos primeiro (ano de lançamento pelo nome); sem mesmo nível, pergunta o orçamento | S24 virou A21s no teste. Decisão do dono (spec 011) |
+| 2026-12-05 | "Um passo acima" só é o mesmo aparelho com mais memória ou modelo mais novo da mesma linha; sem degrau, sem a opção | iPhone 13 Pro Max apareceu acima do 17. Decisão do dono (spec 011) |
+| 2026-12-05 | Cores: unidade sem cor fora da lista; com mais de 3, mostra 3 e diz quantas faltam (lista o resto só a pedido) | Cores duplicadas e listas de 8 a 10 cores no teste. Decisão do dono (spec 011) |
+| 2026-12-05 | Cadastro: nota fiscal, garantia do novo e do seminovo, "outras informações" (a IA não usa valores dali), moedas aceitas (só informa, sem converter) e regra do débito (normal, com taxa ou desconto de X%) | Perguntas laterais sem resposta no teste. Decisão do dono (spec 011) |
+| 2026-12-05 | Juros: a IA responde com parcela e total no cartão (código), "sem juros" se a loja não repassa a taxa; pagamento misto = entrada no Pix sem desconto do Pix + resto no cartão, só se a loja aceita entrada + cartão | Decisão do dono (spec 011) |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -677,6 +682,16 @@ _Atualizado ao final de cada milestone._
     - o teto de US$ 0,70 vive em três lugares (`roteiro.py`, `perfil_atendimento.py`, `deploy.ps1`);
     - nada medido com a LLM real: uma rodada do roteiro real (~US$ 0,56) só com OK do dono ou no deploy.
   - Fora: catálogo e cadastro (spec C), erros de fato e tom, pool do banco e WhatsApp (itens 1 e 2 do relatório).
+- **2026-12-05 — M23 Catálogo limpo e cadastro que responde concluído** (#248–#254, spec 011). Origem: bateria de testes externa de 2026-12-03 (itens 7, 8 e 9 do plano de correção).
+  - Domínio: cor curta da paleta ("Desert" → "Desert Titanium"), níveis corrigidos (`faixa_do_modelo` com `None` para nível desconhecido), `ano_lancamento`, `equivalentes` por nível; `acima` só por degrau real; `RegraDebito` e `entrada_do_misto`; tipos novos de pergunta (nota fiscal, juros, débito, moeda, misto) e `garantias_da_loja`.
+  - Cadastro: migration 0015 (perfil: nota fiscal, garantias por tipo, outras informações; pagamento: moedas; preço: regra do débito), API e painel (passo Perfil, Pagamento e Preço; a regra do débito ficou no passo Preço).
+  - Agente: `consultar_estoque` sem cor não informada, "mais N" e `todas_as_cores`; conferência ao vivo unifica a cor; filtro de "indisponível"; `consultar_preco` com `cartao`, `debito`, `misto`; bloco "Outras informações" no prompt. CI verde nas três ondas.
+  - Pontos de atenção:
+    - nível, ano e perguntas laterais por regex sobre o nome e a fala: modelo ou frase fora do padrão fica sem equivalente ou sem nota;
+    - PUT de perfil ou pagamento de cliente antigo zera os campos novos;
+    - "outras informações" é texto livre lido pelo LLM;
+    - nada medido com a LLM real nesta milestone.
+  - Fora: erros de fato e tom, pool do banco e WhatsApp (itens 1 e 2 do relatório), conversão de moeda.
 ---
 
 ## 13. Retomar em outra máquina

@@ -1,6 +1,6 @@
 # PRD 011 — Catálogo limpo e cadastro que responde
 
-- **Status:** aprovado em 2026-12-05
+- **Status:** aprovado em 2026-12-05 · implementado em 2026-12-05 (M23)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M23 — Catálogo limpo e cadastro que responde (#248–#254)
 
