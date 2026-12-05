@@ -246,6 +246,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | ✅ concluído (PR do M20; spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
 | M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-04 | ✅ concluído (PR do M21; spec `docs/specs/009-nao-perder-lead/`) |
 | M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | 2026-12-05 | ✅ concluído (PR do M22; spec `docs/specs/010-preco-sem-trava/`) |
+| M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | 🟡 planejado (spec `docs/specs/011-catalogo-cadastro/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -273,6 +274,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M20 | #206 uma pergunta por frase e pergunta pronta da retirada, #207 preço na resposta quando pedido e elogio depois da abertura | | | |
 | M21 | #218 domínio e estado do plano B, #219 prazo em Configurações (migration 0014), #220 nenhum termo técnico, #221 aviso ao vendedor sem transferir | #222 retorno automático da IA, #223 transbordo só com motivo e acordo sem transferência | #224 prompt e evals | |
 | M22 | #235 domínio: maior taxa, parcela pedida e estimativa da troca, #236 domínio da repetição e estado | #237 bandeira fora da conversa e parcela pedida, #238 estimativa da troca e diferença, #239 nenhuma pergunta repetida | #240 prompt, roteiro com 3 casos e teto de US$ 0,70 | |
+| M23 | #248 catálogo: cor curta, níveis e equivalente por nível, #249 passo acima só por degrau, #250 regra do débito e entrada do misto | #251 cadastro (migration 0015, config, API), #252 estoque: cores limpas, "mais N", conferência ao vivo, erro sem termo técnico | #253 perguntas laterais, #254 painel | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
