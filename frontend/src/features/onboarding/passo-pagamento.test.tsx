@@ -70,6 +70,7 @@ describe("PassoPagamento", () => {
       chave_pix_tipo: "email",
       chave_pix: "pix@lojademo.exemplo",
       chave_pix_favorecido: "Loja Demo Celulares",
+      moedas: [],
     })
     await waitFor(() => expect(aoSalvar).toHaveBeenCalled())
   })
@@ -129,6 +130,41 @@ describe("PassoPagamento: cartões e opções prontas", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0]).toMatchObject({ aceita_pix: true, aceita_credito: true, aceita_debito: false })
+  })
+})
+
+describe("PassoPagamento: moedas aceitas (cadastro 011)", () => {
+  function moedas() {
+    return within(screen.getAllByRole("group", { name: "Moedas aceitas" })[0])
+  }
+
+  it("o real é sempre aceito e as outras moedas começam desmarcadas", async () => {
+    preparar(PAGAMENTO)
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    expect(screen.getByText(/real: sempre aceito/i)).toBeInTheDocument()
+    for (const nome of ["Dólar", "Guarani", "Peso"]) {
+      expect(moedas().getByRole("checkbox", { name: nome })).not.toBeChecked()
+    }
+  })
+
+  it("dólar e guarani marcados vão como moedas=[dolar, guarani]", async () => {
+    const { enviados } = preparar(PAGAMENTO)
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    await userEvent.click(moedas().getByRole("checkbox", { name: "Dólar" }))
+    await userEvent.click(moedas().getByRole("checkbox", { name: "Guarani" }))
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ moedas: ["dolar", "guarani"] })
+  })
+
+  it("mostra as moedas que vieram da API e as devolve no PUT", async () => {
+    const { enviados } = preparar({ ...PAGAMENTO, moedas: ["peso"] })
+    await screen.findByRole("textbox", { name: "Chave Pix" })
+    expect(moedas().getByRole("checkbox", { name: "Peso" })).toBeChecked()
+    expect(moedas().getByRole("checkbox", { name: "Dólar" })).not.toBeChecked()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ moedas: ["peso"] })
   })
 })
 

@@ -12,6 +12,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/toast"
 
 import { COLUNAS_HORARIOS } from "./colunas"
+import {
+  garantiasIniciais,
+  notaFiscalParaOpcao,
+  opcaoParaNotaFiscal,
+  type OpcaoNotaFiscal,
+} from "./conversores"
 import { errosPorCampo } from "./formulario"
 import type { Cliente } from "./grades"
 import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
@@ -23,7 +29,13 @@ type Perfil = {
   endereco: string
   whatsapp_contato: string
   responder_em_audio: boolean
+  // Texto único antigo: continua guardado (vale para quem ainda não preencheu os dois novos).
   garantia?: string | null
+  garantia_novo?: string | null
+  garantia_seminovo?: string | null
+  nota_fiscal?: boolean | null
+  nota_fiscal_observacao?: string | null
+  outras_informacoes?: string | null
   entrega_motoboy: boolean
   entrega_observacao?: string | null
   nome_atendente?: string | null
@@ -43,8 +55,15 @@ const VAZIO: Perfil = {
   comandos_cliente_ativos: true,
 }
 
+/** Mesmo limite do backend (`outras_informacoes`). */
+const OUTRAS_INFORMACOES_MAX = 1000
+
 const CAMPOS_TEXTO_OPCIONAIS = [
   "garantia",
+  "garantia_novo",
+  "garantia_seminovo",
+  "nota_fiscal_observacao",
+  "outras_informacoes",
   "entrega_observacao",
   "nome_atendente",
   "papel_atendente",
@@ -60,6 +79,12 @@ function textosOpcionais(perfil: Perfil): Partial<Perfil> {
 const OPCOES_SIM_NAO: OpcaoGrupo[] = [
   { valor: "sim", rotulo: "Sim" },
   { valor: "nao", rotulo: "Não" },
+]
+
+const OPCOES_NOTA_FISCAL: OpcaoGrupo[] = [
+  { valor: "sim", rotulo: "Sim" },
+  { valor: "nao", rotulo: "Não" },
+  { valor: "nao_informado", rotulo: "Não informado" },
 ]
 
 const DIAS_PADRAO = ["Segunda a sexta", "Sábado", "Domingo e feriados"]
@@ -111,7 +136,9 @@ export function PassoPerfil({
           setFalha("Não foi possível carregar os dados da loja.")
           return
         }
-        setPerfil(data ? { ...VAZIO, ...data } : VAZIO)
+        setPerfil(
+          data ? { ...VAZIO, ...data, nota_fiscal: data.nota_fiscal ?? null, ...garantiasIniciais(data) } : VAZIO,
+        )
         setHorarios(horariosParaLinhas(data?.horarios ?? {}))
       })
       .catch(() => ativo && setFalha("Não foi possível carregar os dados da loja."))
@@ -222,15 +249,56 @@ export function PassoPerfil({
             )}
           </CartaoPergunta>
           <CartaoPergunta
-            titulo="Garantia"
-            dica="Ex.: 90 dias no seminovo, 1 ano no novo. O atendimento repete o que estiver aqui."
-            erro={erros.garantia}
+            titulo="Emitimos nota fiscal?"
+            dica="Não informado: o atendimento diz que o vendedor confirma."
+            erro={erros.nota_fiscal}
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="unica"
+                opcoes={OPCOES_NOTA_FISCAL}
+                valor={notaFiscalParaOpcao(perfil.nota_fiscal)}
+                onChange={(v) => alterar("nota_fiscal", opcaoParaNotaFiscal(v as OpcaoNotaFiscal))}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Observação da nota fiscal"
+            dica="Ex.: só com CPF ou CNPJ, sem custo extra."
+            erro={erros.nota_fiscal_observacao}
+          >
+            {(p) => (
+              <Input
+                {...p}
+                value={perfil.nota_fiscal_observacao ?? ""}
+                onChange={(e) => alterar("nota_fiscal_observacao", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Garantia do novo"
+            dica="Ex.: 1 ano de garantia da Apple. O atendimento repete o que estiver aqui."
+            erro={erros.garantia_novo}
           >
             {(p) => (
               <Textarea
                 {...p}
-                value={perfil.garantia ?? ""}
-                onChange={(e) => alterar("garantia", e.target.value)}
+                value={perfil.garantia_novo ?? ""}
+                onChange={(e) => alterar("garantia_novo", e.target.value)}
+              />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Garantia do seminovo"
+            dica="Ex.: 90 dias. Vazio: o atendimento diz que o vendedor confirma."
+            erro={erros.garantia_seminovo}
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                value={perfil.garantia_seminovo ?? ""}
+                onChange={(e) => alterar("garantia_seminovo", e.target.value)}
               />
             )}
           </CartaoPergunta>
@@ -285,6 +353,25 @@ export function PassoPerfil({
                 value={perfil.papel_atendente ?? ""}
                 onChange={(e) => alterar("papel_atendente", e.target.value)}
               />
+            )}
+          </CartaoPergunta>
+          <CartaoPergunta
+            titulo="Outras informações"
+            dica="Embalagem, estacionamento, assistência... Preço e promoção não entram aqui."
+            erro={erros.outras_informacoes}
+          >
+            {(p) => (
+              <>
+                <Textarea
+                  {...p}
+                  maxLength={OUTRAS_INFORMACOES_MAX}
+                  value={perfil.outras_informacoes ?? ""}
+                  onChange={(e) => alterar("outras_informacoes", e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {(perfil.outras_informacoes ?? "").length}/{OUTRAS_INFORMACOES_MAX}
+                </p>
+              </>
             )}
           </CartaoPergunta>
           <CartaoPergunta titulo="Horários de funcionamento">

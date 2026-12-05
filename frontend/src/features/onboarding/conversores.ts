@@ -291,3 +291,42 @@ export function linhasParaMapeamento(linhas: DataGridRow[]) {
     })),
   }
 }
+
+// --- cadastro da loja (spec 011): nota fiscal, garantias e regra do débito ---------------------
+
+export type OpcaoNotaFiscal = "sim" | "nao" | "nao_informado"
+
+export function notaFiscalParaOpcao(valor: boolean | null | undefined): OpcaoNotaFiscal {
+  if (valor === true) return "sim"
+  if (valor === false) return "nao"
+  return "nao_informado"
+}
+
+export function opcaoParaNotaFiscal(opcao: OpcaoNotaFiscal): boolean | null {
+  if (opcao === "sim") return true
+  if (opcao === "nao") return false
+  return null
+}
+
+/**
+ * Valor inicial das duas garantias. Loja antiga, só com o texto único: ele aparece nos dois campos
+ * até o dono ajustar. Se algum dos novos já foi preenchido, o texto antigo não entra.
+ */
+export function garantiasIniciais(d: {
+  garantia?: string | null
+  garantia_novo?: string | null
+  garantia_seminovo?: string | null
+}): { garantia_novo: string; garantia_seminovo: string } {
+  const novo = d.garantia_novo?.trim() ?? ""
+  const seminovo = d.garantia_seminovo?.trim() ?? ""
+  if (novo === "" && seminovo === "") {
+    const antigo = d.garantia?.trim() ?? ""
+    return { garantia_novo: antigo, garantia_seminovo: antigo }
+  }
+  return { garantia_novo: d.garantia_novo ?? "", garantia_seminovo: d.garantia_seminovo ?? "" }
+}
+
+/** O percentual só vale com a regra `desconto`; nas outras a API exige 0. */
+export function debitoParaCorpo(regra: string, pct: string): { regra_debito: string; desconto_debito_pct: number | string } {
+  return { regra_debito: regra, desconto_debito_pct: regra === "desconto" ? paraEnvio(pct) : 0 }
+}

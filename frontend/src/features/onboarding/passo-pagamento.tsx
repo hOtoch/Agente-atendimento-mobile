@@ -22,6 +22,7 @@ type Dados = {
   chave_pix_tipo?: string | null
   chave_pix?: string | null
   chave_pix_favorecido?: string | null
+  moedas?: string[]
 }
 
 type Form = {
@@ -31,6 +32,7 @@ type Form = {
   chave_pix_tipo: string
   chave_pix: string
   chave_pix_favorecido: string
+  moedas: string[]
 }
 
 const SEM_CHAVE = "nenhuma"
@@ -50,6 +52,13 @@ function formasMarcadas(f: Form): Forma[] {
   if (f.aceita_credito) marcadas.push("credito")
   return marcadas
 }
+
+/** Moedas extras aceitas; o real é sempre aceito e não entra na lista. Ordem fixa para o PUT. */
+const OPCOES_MOEDAS: OpcaoGrupo[] = [
+  { valor: "dolar", rotulo: "Dólar" },
+  { valor: "guarani", rotulo: "Guarani" },
+  { valor: "peso", rotulo: "Peso" },
+]
 
 const TIPOS_CHAVE = [
   { value: SEM_CHAVE, label: "Não informada" },
@@ -76,6 +85,7 @@ function paraForm(d: Dados): Form {
     chave_pix_tipo: d.chave_pix_tipo ?? SEM_CHAVE,
     chave_pix: d.chave_pix ?? "",
     chave_pix_favorecido: d.chave_pix_favorecido ?? "",
+    moedas: d.moedas ?? [],
   }
 }
 
@@ -92,6 +102,7 @@ function paraCorpo(f: Form) {
     chave_pix_tipo: f.chave_pix_tipo === SEM_CHAVE ? null : f.chave_pix_tipo,
     chave_pix: ouNulo(f.chave_pix),
     chave_pix_favorecido: ouNulo(f.chave_pix_favorecido),
+    moedas: OPCOES_MOEDAS.map((o) => o.valor).filter((m) => f.moedas.includes(m)),
   }
 }
 
@@ -218,6 +229,22 @@ export function PassoPagamento({
                   de preço; exige o crédito ligado).
                 </p>
               </>
+            )}
+          </CartaoPergunta>
+
+          <CartaoPergunta
+            titulo="Moedas aceitas"
+            dica="Real: sempre aceito. Marque as outras moedas que a loja recebe em dinheiro."
+            erro={erros.moedas}
+          >
+            {(p) => (
+              <GrupoOpcoes
+                {...p}
+                modo="varias"
+                opcoes={OPCOES_MOEDAS}
+                valor={form.moedas}
+                onChange={(m) => alterar("moedas", m)}
+              />
             )}
           </CartaoPergunta>
 
