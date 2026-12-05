@@ -12,13 +12,15 @@ conversa com o vendedor:
   vendedor e gravada ANTES do `dono_mudou` da pausa e precisa contar. A tabela
   `mensagens` nao guarda se o canal entregou a mensagem (nao existe `enviada`): toda mensagem do
   vendedor que o painel gravou conta como fala;
-- `primeira_espera_em`: a 1a mensagem do cliente depois de `transferido_em`. Saidas da IA nesse
-  periodo (o aviso do vigia, "um vendedor ja vai te responder") nao contam como resposta;
+- `primeira_espera_em`: a 1a mensagem do cliente depois de `transferido_em` e dentro da janela
+  (`agora` - prazo - `JANELA_MARGEM_MIN`). Saidas da IA nesse periodo (o aviso do vigia, "um
+  vendedor ja vai te responder") nao contam como resposta;
 - `prazo_min`: `config_followup.retorno_ia_minutos`; loja sem linha usa o padrao do dominio e
   `NULL` significa "a IA nunca volta sozinha".
 
-`candidatas` so devolve espera entre o prazo e o prazo + `JANELA_MARGEM_MIN`: esperas antigas
-(historico no 1o minuto depois do deploy, cron parado) nao sao retomadas.
+A janela faz espera antiga (historico no 1o minuto depois do deploy, cron parado, loja liberada de
+novo) nao ser retomada, mas nao prende a conversa: mensagem nova do cliente abre uma espera nova,
+contada dela, e so ela e respondida. `candidatas` e `situacao` usam o mesmo `agora`.
 """
 
 from __future__ import annotations
@@ -69,7 +71,11 @@ espera AS (
                       AND x.direcao = 'saida' AND x.criado_em > m.devolvido_em) AS vendedor_falou,
            (SELECT min(x.criado_em) FROM mensagens x
              WHERE x.conversa_id = m.conversa_id AND x.autor = 'cliente'
-               AND x.direcao = 'entrada' AND x.criado_em > m.transferido_em) AS primeira_espera_em
+               AND x.direcao = 'entrada'
+               AND x.criado_em > GREATEST(
+                   m.transferido_em,
+                   CAST(:agora AS timestamptz) - make_interval(mins => m.prazo_min + :margem))
+           ) AS primeira_espera_em
     FROM marco m
 )
 """
@@ -86,7 +92,6 @@ class LeituraRetornoSql:
 SELECT loja_id, conversa_id FROM espera
 WHERE prazo_min IS NOT NULL AND NOT vendedor_falou AND primeira_espera_em IS NOT NULL
   AND primeira_espera_em + make_interval(mins => prazo_min) <= :agora
-  AND primeira_espera_em + make_interval(mins => prazo_min + :margem) >= :agora
 ORDER BY primeira_espera_em
 """
         )
@@ -99,14 +104,20 @@ ORDER BY primeira_espera_em
         await self._session.commit()  # fecha a transacao de leitura
         return [(loja_id, conversa_id) for loja_id, conversa_id in linhas]
 
-    async def situacao(self, conversa_id: UUID) -> SituacaoEspera | None:
+    async def situacao(self, conversa_id: UUID, agora: datetime) -> SituacaoEspera | None:
         consulta = (
             _CTE.format(filtro_conversa="AND c.id = :conversa_id")
             + "SELECT vendedor_falou, primeira_espera_em, prazo_min FROM espera"
         )
         linha = (
             await self._session.execute(
-                text(consulta), {"prazo_padrao": PRAZO_PADRAO_MIN, "conversa_id": conversa_id}
+                text(consulta),
+                {
+                    "prazo_padrao": PRAZO_PADRAO_MIN,
+                    "conversa_id": conversa_id,
+                    "agora": agora,
+                    "margem": JANELA_MARGEM_MIN,
+                },
             )
         ).first()
         if linha is None:

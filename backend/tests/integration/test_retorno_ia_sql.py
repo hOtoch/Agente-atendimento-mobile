@@ -80,7 +80,7 @@ async def test_candidata_apos_prazo(session: AsyncSession) -> None:
     await c.mensagem(_minutos(5), "cliente")
 
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None
     assert s.dono_vendedor is True
     assert s.vendedor_falou_desde_transferencia is False
@@ -92,7 +92,7 @@ async def test_antes_do_prazo_nao_e_candidata(session: AsyncSession) -> None:
     c = await _cenario(session)
     await c.mensagem(_minutos(4), "cliente")
     assert await _candidatas(session) == []
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em == _minutos(4)
 
 
@@ -100,7 +100,7 @@ async def test_conta_da_primeira_mensagem_sem_resposta(session: AsyncSession) ->
     c = await _cenario(session)
     await c.mensagem(_minutos(9), "cliente")
     await c.mensagem(_minutos(2), "cliente")
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em == _minutos(9)
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
 
@@ -109,7 +109,7 @@ async def test_a_fala_da_ia_ou_o_aviso_do_vigia_nao_zera_a_espera(session: Async
     c = await _cenario(session)
     await c.mensagem(_minutos(6), "cliente")
     await c.mensagem(_minutos(5), "ia")  # "um vendedor ja vai te responder"
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em == _minutos(6)
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
 
@@ -121,7 +121,7 @@ async def test_vendedor_falou_depois_da_transferencia_nao_e_candidata(
     await c.mensagem(_minutos(9), "cliente")
     await c.mensagem(_minutos(8), "vendedor")
     assert await _candidatas(session) == []
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.vendedor_falou_desde_transferencia is True
 
 
@@ -131,7 +131,7 @@ async def test_fala_do_vendedor_antes_da_transferencia_nao_conta(session: AsyncS
     await c.evento(T0 - timedelta(minutes=50), "ia")  # devolvido a IA
     await c.evento(T0, "vendedor")  # transferido de novo
     await c.mensagem(_minutos(6), "cliente")
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.vendedor_falou_desde_transferencia is False
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
 
@@ -142,14 +142,14 @@ async def test_assumiu_sem_falar_e_candidata(session: AsyncSession) -> None:
     await c.evento(_minutos(7), "vendedor:00000000-0000-0000-0000-000000000001")  # "Assumir"
 
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em == _minutos(10)
 
 
 async def test_mensagem_anterior_a_transferencia_nao_e_espera(session: AsyncSession) -> None:
     c = await _cenario(session)
     await c.mensagem(T0 - timedelta(minutes=1), "cliente")  # a que levou a IA a transferir
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em is None
     assert await _candidatas(session) == []
 
@@ -162,7 +162,7 @@ async def test_depois_de_uma_devolucao_conta_so_da_nova_transferencia(
     await c.evento(_minutos(20), "ia")  # devolvida
     await c.evento(_minutos(3), "vendedor")  # transferida de novo
     await c.mensagem(_minutos(2), "cliente")
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em == _minutos(2)
     assert await _candidatas(session) == []
 
@@ -171,7 +171,7 @@ async def test_dono_ia_nao_e_candidata(session: AsyncSession) -> None:
     c = await _cenario(session, dono="ia")
     await c.mensagem(_minutos(20), "cliente")
     assert await _candidatas(session) == []
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.dono_vendedor is False
 
 
@@ -180,7 +180,7 @@ async def test_prazo_nulo_nunca_e_candidata(session: AsyncSession) -> None:
     await _prazo(session, c.loja_id, None)
     await c.mensagem(_minutos(600), "cliente")
     assert await _candidatas(session) == []
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.prazo_min is None
 
 
@@ -193,12 +193,12 @@ async def test_prazo_por_loja(session: AsyncSession) -> None:
         await c.mensagem(_minutos(3), "cliente")
 
     assert await _candidatas(session) == [(curta.loja_id, curta.conversa_id)]
-    s = await LeituraRetornoSql(session).situacao(longa.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(longa.conversa_id, AGORA)
     assert s is not None and s.prazo_min == 30
 
 
 async def test_conversa_inexistente_devolve_none(session: AsyncSession) -> None:
-    assert await LeituraRetornoSql(session).situacao(uuid4()) is None
+    assert await LeituraRetornoSql(session).situacao(uuid4(), AGORA) is None
 
 
 async def test_fala_do_vendedor_que_pausou_pelo_celular_conta(session: AsyncSession) -> None:
@@ -208,7 +208,7 @@ async def test_fala_do_vendedor_que_pausou_pelo_celular_conta(session: AsyncSess
     await c.mensagem(T0 - timedelta(seconds=1), "vendedor")  # "Oi, aqui e o Joao da loja"
     await c.evento(T0, "vendedor")  # pausa pelo celular (origem celular_da_loja)
     await c.mensagem(_minutos(20), "cliente")  # "pode"
-    s = await LeituraRetornoSql(session).situacao(c.conversa_id)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.vendedor_falou_desde_transferencia is True
     assert await _candidatas(session) == []
 
@@ -231,3 +231,35 @@ async def test_espera_dentro_da_margem_e_candidata(session: AsyncSession) -> Non
     c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
     await c.mensagem(_minutos(5 + JANELA_MARGEM_MIN - 1), "cliente")
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+
+
+async def test_mensagem_nova_depois_de_espera_antiga_abre_espera_nova(
+    session: AsyncSession,
+) -> None:
+    """Revisao do PR #225 (rodada 2): com o teto preso a 1a mensagem, a conversa ficava fora para
+    sempre. A mensagem recente do cliente abre uma espera nova e so ela conta (as antigas nao sao
+    respondidas)."""
+    c = await _cenario(session, transferido_em=AGORA - timedelta(days=3))
+    await c.mensagem(AGORA - timedelta(days=3) + timedelta(minutes=1), "cliente")
+    await c.mensagem(_minutos(10), "cliente")  # "ainda tem o iPhone?"
+    assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None and s.primeira_espera_em == _minutos(10)
+
+
+async def test_mensagem_nova_depois_de_espera_alem_da_margem_e_candidata(
+    session: AsyncSession,
+) -> None:
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
+    await c.mensagem(AGORA - timedelta(hours=2), "cliente")
+    await c.mensagem(_minutos(10), "cliente")
+    assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+
+
+async def test_mensagem_recente_ainda_antes_do_prazo_nao_e_candidata(
+    session: AsyncSession,
+) -> None:
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
+    await c.mensagem(AGORA - timedelta(hours=2), "cliente")
+    await c.mensagem(_minutos(3), "cliente")
+    assert await _candidatas(session) == []
