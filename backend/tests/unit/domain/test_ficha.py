@@ -202,12 +202,9 @@ BASE_PAGAMENTO = ficha_completa(False).com_pagamento(tipo=None)
     ("tipo", "esperadas"),
     [
         (TipoPagamento.PIX, []),
-        (TipoPagamento.DEBITO, [P.PAGAMENTO_BANDEIRA]),
-        (TipoPagamento.CREDITO, [P.PAGAMENTO_PARCELAS, P.PAGAMENTO_BANDEIRA]),
-        (
-            TipoPagamento.ENTRADA_MAIS_CREDITO,
-            [P.PAGAMENTO_PARCELAS, P.PAGAMENTO_BANDEIRA, P.PAGAMENTO_ENTRADA],
-        ),
+        (TipoPagamento.DEBITO, []),
+        (TipoPagamento.CREDITO, [P.PAGAMENTO_PARCELAS]),
+        (TipoPagamento.ENTRADA_MAIS_CREDITO, [P.PAGAMENTO_PARCELAS, P.PAGAMENTO_ENTRADA]),
     ],
 )
 def test_pagamento_exige_os_campos_certos_por_tipo(
@@ -220,6 +217,32 @@ def test_pagamento_exige_os_campos_certos_por_tipo(
 def test_pagamento_com_campos_do_tipo_nao_tem_pendencia(tipo: TipoPagamento) -> None:
     ficha = BASE_PAGAMENTO.com_pagamento(tipo=tipo, **PAGAMENTO_POR_TIPO[tipo])
     assert pendencias(ficha) == []
+
+
+@pytest.mark.parametrize("tipo", list(TipoPagamento))
+def test_bandeira_nao_e_pendencia(tipo: TipoPagamento) -> None:
+    """Spec 010: a bandeira nunca e perguntada (parcela pela maior taxa), nem para a proposta."""
+    ficha = BASE_PAGAMENTO.com_pagamento(
+        tipo=tipo, parcelas=12, entrada=Dinheiro.zero(), bandeira=None
+    )
+    assert P.PAGAMENTO_BANDEIRA not in pendencias(ficha)
+    # nem a incompleta devolve a pendencia
+    assert P.PAGAMENTO_BANDEIRA not in pendencias(BASE_PAGAMENTO.com_pagamento(tipo=tipo))
+    assert P.PAGAMENTO_BANDEIRA not in pendencias(Ficha.vazia())
+
+
+def test_data_continua_pendencia() -> None:
+    ficha = ficha_completa().com(data_prevista_compra=None)
+    assert pendencias(ficha) == [P.DATA_COMPRA]
+    assert pode_passar_preco(ficha) is False
+
+
+def test_pagamento_sem_bandeira_nao_bloqueia_a_ficha() -> None:
+    ficha = ficha_completa(False).com_pagamento(
+        tipo=TipoPagamento.CREDITO, parcelas=12, bandeira=None
+    )
+    assert pendencias(ficha) == []
+    assert pode_passar_preco(ficha) is True
 
 
 def test_entrada_zero_conta_como_informada() -> None:

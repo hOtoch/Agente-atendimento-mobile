@@ -189,3 +189,40 @@ async def test_item_que_acabou_depois_de_confirmado() -> None:
     r = await amb2.rodar("calcular_proposta", {}, estado)
     assert r.erro
     assert not r.estado.proposta_apresentada
+
+
+async def test_proposta_sem_bandeira_usa_maior_taxa() -> None:
+    """Spec 010: ficha completa exceto a bandeira (credito 12x): parcela pela maior taxa e a
+    ficha de confirmacao diz "12x de ate R$ X"."""
+    amb = await criar_ambiente()
+    compra = COMPRA_HOJE_12X | {"bandeira": None}
+    r = await _ate_proposta(amb, USADO_EXEMPLO, compra)
+    assert not r.erro, r.conteudo
+    regras = (await amb.casos.obter_preco(amb.loja_id)).regras  # type: ignore[union-attr]
+    taxas = await amb.casos.obter_taxas(amb.loja_id)
+    troca = Dinheiro(Decimal(3100 - 600 - 190))
+    esperado = calcular_pagamento(
+        Dinheiro(Decimal(4830)), Dinheiro.zero(), troca, Credito(12), regras, taxas
+    )
+    escolhida = r.conteudo["forma_escolhida"]
+    assert escolhida["valor_parcela"] == str(esperado.valor_parcela)
+    assert escolhida["total_pago"] == str(esperado.total_pago)
+    assert escolhida["rotulo"] == "Cartão de crédito em 12x"
+    mensagem = r.conteudo["mensagem_ao_cliente"]
+    assert f"12x de até {esperado.valor_parcela}" in mensagem
+    assert "bandeira" not in mensagem.lower()
+    # a maior taxa nunca fica abaixo da Mastercard (referencia)
+    mastercard = calcular_pagamento(
+        Dinheiro(Decimal(4830)), Dinheiro.zero(), troca, Credito(12, Bandeira.MASTERCARD),
+        regras, taxas,
+    )  # fmt: skip
+    assert esperado.valor_parcela >= mastercard.valor_parcela
+    # alternativas tambem sem bandeira
+    assert all("Mastercard" not in a["rotulo"] for a in r.conteudo["alternativas"])
+
+
+async def test_proposta_com_bandeira_dita_continua_exata() -> None:
+    amb = await criar_ambiente()
+    r = await _ate_proposta(amb, USADO_EXEMPLO, COMPRA_HOJE_12X)
+    assert r.conteudo["forma_escolhida"]["rotulo"] == "Cartão de crédito em 12x Mastercard"
+    assert " até " not in r.conteudo["mensagem_ao_cliente"].split("Valor final")[1].split("\n")[0]

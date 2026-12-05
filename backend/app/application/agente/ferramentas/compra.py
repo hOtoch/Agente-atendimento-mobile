@@ -152,8 +152,7 @@ async def _registrar_compra(
         parcelas = None
         sem_prova.append(_rotulo(Pendencia.PAGAMENTO_PARCELAS))
     if not _com_prova(Assunto.BANDEIRA, bandeira, atual.bandeira, estado, fala):
-        bandeira = None
-        sem_prova.append(_rotulo(Pendencia.PAGAMENTO_BANDEIRA))
+        bandeira = None  # a bandeira nunca e perguntada: sem prova, so descarta
     if not _com_prova(Assunto.ENTRADA, valor_entrada, atual.entrada, estado, fala):
         valor_entrada = None
         sem_prova.append(_rotulo(Pendencia.PAGAMENTO_ENTRADA))

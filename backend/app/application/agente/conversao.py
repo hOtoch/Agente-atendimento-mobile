@@ -65,19 +65,16 @@ def _usado(u: UsadoInformado) -> UsadoParaAvaliar:
 
 
 def _forma(p: PagamentoInformado) -> FormaPagamento:
+    """Sem bandeira (nunca e perguntada), a forma vai com `None` e a conta usa a maior taxa; a
+    bandeira dita espontaneamente pelo cliente continua valendo."""
     tipo, parcelas, bandeira, entrada = p.tipo, p.parcelas, p.bandeira, p.entrada
     if tipo is TipoPagamento.PIX:
         return PixDinheiro()
-    if tipo is TipoPagamento.DEBITO and bandeira is not None:
+    if tipo is TipoPagamento.DEBITO:
         return Debito(bandeira)
-    if tipo is TipoPagamento.CREDITO and parcelas is not None and bandeira is not None:
+    if tipo is TipoPagamento.CREDITO and parcelas is not None:
         return Credito(parcelas, bandeira)
-    if (
-        tipo is TipoPagamento.ENTRADA_MAIS_CREDITO
-        and parcelas is not None
-        and bandeira is not None
-        and entrada is not None
-    ):
+    if tipo is TipoPagamento.ENTRADA_MAIS_CREDITO and parcelas is not None and entrada is not None:
         return EntradaMaisCredito(entrada, parcelas, bandeira)
     raise FichaIncompleta("forma de pagamento incompleta")
 
