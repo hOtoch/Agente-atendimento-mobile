@@ -53,7 +53,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 14 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 15 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -98,7 +98,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 14 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 15 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
@@ -772,6 +772,7 @@ Itens verificados no código nesta geração da documentação:
 - **Documentação do M13 ainda incompleta**: vigia do silêncio, comandos do cliente (`/reset`, `/ia`), `rastro_turno`, `fotos_estoque` e o router `fotos` existem no código e só aparecem de passagem nestes documentos.
 - **Teto do roteiro real em US$ 0,70 (M22).** O roteiro da Power passou de 18 para 21 casos e o teto subiu de US$ 0,50 para US$ 0,70 no `deploy.ps1` (`-TetoUS`), em `evals/roteiro.py` e no teste automático de perfil (`TETO_TESTE_US`), por decisão do dono em 2026-12-05 (`CLAUDE.md` §1.6). Os três valores precisam andar juntos.
 - **Cartão sem bandeira é teto, não preço exato (M22).** A proposta, as alternativas e o acordo usam a maior taxa entre as bandeiras quando o cliente não diz a bandeira; o valor aparece como "até" e `PagamentoInformado.bandeira` pode ser `None` em qualquer leitura da ficha.
+- **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
 
 ### 13.3 Specs relacionadas
 
@@ -781,3 +782,4 @@ Itens verificados no código nesta geração da documentação:
 - [003-onboarding-guiado](specs/003-onboarding-guiado/prd.md): onboarding em abas, situação do agente por loja e trava da IA até a liberação (mapa de módulos, fluxo da mensagem e pipeline HTTP) ([tech-spec](specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
 - [010-preco-sem-trava](specs/010-preco-sem-trava/prd.md): bandeira fora da conversa, estimativa da troca, gancho `repeticao` (nenhuma pergunta repetida), roteiro da Power com 21 casos e teto de US$ 0,70 (mapa do turno, pegadinhas 13.2) ([tech-spec](specs/010-preco-sem-trava/tech-spec.md)).
+- [011-catalogo-cadastro](specs/011-catalogo-cadastro/prd.md): catálogo limpo (cor única, "mais N", equivalente por nível), cadastro com nota fiscal, garantia por tipo, outras informações, moedas e regra do débito (migration 0015) e perguntas laterais respondidas pelo código ([tech-spec](specs/011-catalogo-cadastro/tech-spec.md)).

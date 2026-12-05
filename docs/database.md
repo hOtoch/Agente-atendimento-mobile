@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0014), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0015), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -138,17 +138,23 @@ erDiagram
         string nome_exibicao
         jsonb horarios
         bool responder_em_audio
+        bool nota_fiscal
+        string garantia_novo
+        string outras_informacoes
     }
     regras_preco {
         uuid loja_id PK
         int max_parcelas
         numeric desconto_teto
         numeric desconto_degrau
+        string regra_debito
+        numeric desconto_debito_pct
     }
     pagamento_loja {
         uuid loja_id PK
         bool aceita_pix
         string chave_pix_tipo
+        string[] moedas
     }
     taxas {
         uuid id PK
@@ -430,6 +436,20 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 | `horarios` | jsonb | não | `'{}'::jsonb` | Mapa texto->texto, ex.: `{"seg-sex": "09:00-18:00"}`; o repositório converte chaves e valores para `str`. |
 | `whatsapp_contato` | varchar(32) | não | `''` | Contato exibido. |
 | `responder_em_audio` | boolean | não | `true` | Se a IA responde em áudio quando o cliente manda áudio (0005). |
+| `garantia` | text | **sim** | | Texto único de garantia (0010). Hoje é o **legado**: vale para o tipo (novo ou seminovo) que não tem texto próprio (`garantia_novo`/`garantia_seminovo`). Limite de 500 caracteres só na validação. |
+| `entrega_motoboy` | boolean | não | `false` | A loja entrega por motoboy (0010). Sem entrega, o FAQ responde "Não fazemos entrega: a retirada é na loja." |
+| `entrega_observacao` | text | **sim** | | Complemento da entrega (0010; até 300 caracteres na validação). |
+| `nome_atendente` | varchar(100) | **sim** | | Nome com que a IA se apresenta (0010; até 60 na validação). |
+| `papel_atendente` | varchar(100) | **sim** | | Papel do atendente, ex.: "assistente virtual" (0010; até 60 na validação). |
+| `comandos_cliente_ativos` | boolean | não | `true` | `/reset` e `/ia` valem para o cliente final (0010). |
+| `programa_indicacao` | text | **sim** | | Texto do programa de indicação (0010; até 500 na validação). |
+| `nota_fiscal` | boolean | **sim** | | `true` = a loja emite nota fiscal, `false` = não emite, **`NULL` = não informou** (a IA não afirma nada e diz que o vendedor confirma). Migration 0015. |
+| `nota_fiscal_observacao` | varchar(200) | **sim** | | Complemento ("só com CPF ou CNPJ"). 0015. |
+| `garantia_novo` | varchar(300) | **sim** | | Garantia dos aparelhos novos. Vazio = vale o texto antigo `garantia`. 0015. |
+| `garantia_seminovo` | varchar(300) | **sim** | | Garantia dos seminovos. Vazio = vale o texto antigo `garantia`. 0015. |
+| `outras_informacoes` | varchar(1000) | **sim** | | Texto livre do dono (embalagem, estacionamento, assistência...) que entra no prompt no bloco "Outras informações da loja". Sem preço, desconto nem prazo (o prompt diz para ignorar). 0015. |
+
+Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e passam por limite de caracteres na validação (`LIMITES_TEXTO_PERFIL`, [apps/config-loja.md](apps/config-loja.md)); o tamanho do banco acompanha os limites dos campos novos da 0015.
 
 - **Escreve:** `RepositorioConfigLojaSql.salvar_perfil`. **Lê:** `obter_perfil` (a cada turno da conversa e no painel de configuração). Detalhes de regra em [apps/config-loja.md](apps/config-loja.md).
 
@@ -451,8 +471,10 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 | `oportunidade_dias_minimos` | integer | não | | Dias mínimos para a oportunidade. |
 | `oportunidade_valor` | numeric(12,2) | não | | Valor extra da oportunidade. |
 | `oportunidade_conta_no_teto` | boolean | não | | Se o valor conta dentro do teto. |
+| `regra_debito` | varchar(16) | não | `'com_taxa'` | Como o débito entra no preço (0015): `normal` (preço normal, a loja absorve a taxa), `com_taxa` (taxa do débito da maquininha, se a loja repassa a taxa; **o comportamento de antes**) ou `desconto` (X% de desconto). |
+| `desconto_debito_pct` | numeric(5,2) | não | `0` | Percentual do desconto no débito. Só é `> 0` com `regra_debito = 'desconto'`; nas outras regras fica em 0. |
 
-- **Constraints:** `ck_regras_preco_max_parcelas_valido`, `ck_regras_preco_desconto_pix_tipo_valido`.
+- **Constraints:** `ck_regras_preco_max_parcelas_valido`, `ck_regras_preco_desconto_pix_tipo_valido`, `ck_regras_preco_regra_debito_valida` (os 3 valores) e `ck_regras_preco_desconto_debito_pct_valido` (`0 <= pct < 100`), as duas últimas da 0015. O banco **não** checa a combinação regra x percentual; quem garante é o domínio (`RegrasPreco.__post_init__` levanta `DescontoDebitoInvalido`) e o repositório, que devolve 0 quando a regra não é `desconto`.
 - **Escreve:** `salvar_config_preco` (upsert via ORM `get`/`add`). **Lê:** `obter_config_preco` (monta `RegrasPreco`, `PoliticaDesconto`, `RegraOportunidadeUnica`). Sem linha, o repositório devolve `None` e a camada de config aplica o padrão.
 
 ### 3.10 `pagamento_loja`
@@ -468,6 +490,7 @@ Como a transcrição é consultada (comentário em `db/transcricao.py`): `lead_i
 | `chave_pix_tipo` | varchar(16) | sim | | `cpf`, `cnpj`, `email`, `telefone` ou `aleatoria`. |
 | `chave_pix` | varchar(100) | sim | | A chave. |
 | `chave_pix_favorecido` | varchar(100) | sim | | Nome do favorecido. |
+| `moedas` | varchar(16)[] | não | `'{}'` | Moedas aceitas **além do real** (0015): `dolar`, `guarani`, `peso`. O real é sempre aceito e nunca entra aqui. Vazio = "Aceitamos só real." A ordem gravada é a do painel (dólar, guarani, peso). Não há CHECK nos valores: a validação está em `montar_config_pagamento`. |
 
 - **Constraints:** `ck_pagamento_loja_chave_pix_tipo_valido`; `ck_pagamento_loja_chave_pix_completa_ou_vazia` (os três campos da chave são todos nulos ou todos preenchidos).
 - **Escreve:** `salvar_config_pagamento`. **Lê:** `obter_config_pagamento` (devolve `ConfigPagamento()` padrão se não há linha).
@@ -692,11 +715,12 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0007 | `0007_conexao_erp.py` | Cria `conexao_erp`; adiciona `estoque_local.erp_produto_id`, `vendedores.codigo_erp`, `leads.erp_cliente_id`, `leads.erp_orcamento_id`. |
 | 0008 | `0008_pagamento_da_loja.py` | Cria `pagamento_loja` (sem backfill: sem linha vale o padrão do código). |
 | 0009 | `0009_usuarios.py` | Cria `usuarios` (+ `ix_usuarios_loja_id`, UNIQUE de e-mail e CHECK de minúsculas). |
-| 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. Detalhe ainda não documentado (ver **Documentação do banco atrasada em relação à migration 0010** na seção 8). |
+| 0010 | `0010_conversa_producao.py` | Conversa pronta para produção (M13): colunas novas em `perfil_loja` (garantia, entrega por motoboy, nome e papel do atendente, comandos do cliente, programa de indicação) e `config_followup` (textos por etapa, antecedência do recontato); cria `rastro_turno` e `fotos_estoque`. As colunas de `perfil_loja` estão na seção 3.8; as de `config_followup`, `rastro_turno` e `fotos_estoque` ainda não têm seção (ver **Documentação do banco atrasada em relação à migration 0010** na seção 8). |
 | 0011 | `0011_onboarding_liberacao.py` | Onboarding guiado: adiciona `lojas.situacao_agente` e `lojas.onboarding_enviado_em`, o CHECK `ck_lojas_situacao_agente_valida` e cria `onboarding_lojas`. **Backfill por default em dois tempos:** a coluna nasce com default `'liberado'` (as lojas que já existem continuam atendendo no deploy) e logo depois o default passa a `'aguardando_onboarding'` (lojas novas nascem com a IA calada). O `downgrade` apaga a tabela, as duas colunas e o CHECK. |
 | 0012 | `0012_perfil_atendimento.py` | Perfil de atendimento: adiciona `lojas.perfil_atendimento_ativo` (padrão `true`: lojas existentes ficam ligadas e sem versão, ou seja, no padrão da Power, o prompt não muda) e cria `perfis_atendimento` com o CHECK de situação, a UNIQUE `(loja_id, numero)` e os índices `(loja_id, numero DESC)` e `situacao`. O `downgrade` apaga a tabela e a coluna. |
 | 0013 | `0013_perfil_formulario.py` | Perfil só por formulário e teste automático (M19): adiciona `tentativas_teste` (padrão 0), `conta_no_limite` (padrão `true`) e `aprovado_em` (preenchida com `decidido_em` nas linhas `aprovado`); **converte** os dados antigos para `respostas` (cumprimento e despedida viram uma lista de 1 item, até 5 frases de exemplo, expressões somadas às do formulário sem repetir até 5, `rapport = true`); `em_leitura` e `falha_leitura` viram `substituido`; troca o CHECK de `situacao` para `em_teste, em_revisao, aprovado, recusado, substituido`; **remove** `voz`, `conversas` e `divergencias`. O `downgrade` recria as três colunas (`voz` e `conversas` nulas, `divergencias` `'[]'`), mapeia `em_teste` para `em_revisao`, restaura o CHECK antigo e remove as colunas novas; os textos novos ficam em `respostas`, onde o código antigo os ignora. Só havia dados de teste e demo. |
 | 0014 | `0014_retorno_ia.py` | Retorno da IA (M21): adiciona `config_followup.retorno_ia_minutos` (inteiro nulo, padrão 5 no servidor, então as lojas com linha ficam com 5) e o CHECK `ck_config_followup_retorno_ia_ok` (nulo ou de 2 a 60). `downgrade` remove o CHECK e a coluna. |
+| 0015 | `0015_catalogo_cadastro.py` | Catálogo e cadastro (M23): `perfil_loja` ganha `nota_fiscal` (boolean nulo), `nota_fiscal_observacao` (varchar 200), `garantia_novo` e `garantia_seminovo` (varchar 300) e `outras_informacoes` (varchar 1000), todas nulas; `pagamento_loja` ganha `moedas` (varchar(16)[] não nulo, padrão `'{}'`); `regras_preco` ganha `regra_debito` (padrão `'com_taxa'`) e `desconto_debito_pct` (numeric 5,2, padrão 0) com dois CHECKs. **Sem backfill**: loja antiga mantém o débito como era e o texto antigo de `garantia` continua valendo. `downgrade` remove os CHECKs e as colunas. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -810,7 +834,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Estoque e tabela de troca são "apaga e reinsere"**: `substituir`/`salvar_*` fazem `DELETE` + `INSERT` na mesma transação; os UUIDs das linhas mudam a cada importação (nada hoje referencia `estoque_local.id` ou `tabela_troca.id`, mas qualquer FK futura para essas tabelas quebraria).
 - **Redis compartilhado:** sessões, limite de login, fila e barramento dividem o mesmo Redis e o mesmo banco lógico (`/0`). Um `FLUSHDB` derruba sessões (todos precisam logar de novo), contadores de limite, fila de conversas pendentes e o cache de ecos. Dados de negócio permanecem no Postgres.
 - **`ConexaoErpRow.provedor` só aceita `mercadophone`** por CHECK; adicionar outro ERP exige migration que altere a constraint.
-- **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `perfil_loja`/`config_followup` não têm seção nas tabelas acima (só a linha da migration). Os modelos em `models.py` são a fonte até alguém detalhá-los.
+- **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `config_followup` não têm seção nas tabelas acima (só a linha da migration); as colunas de `perfil_loja` foram detalhadas na seção 3.8 no M23. Os modelos em `models.py` são a fonte até alguém detalhá-los.
 - **`lojas.situacao_agente` é texto com CHECK, não enum do Postgres**, e a migration 0011 **troca o default depois de criar a coluna**: um `INSERT` direto na tabela (script, teste) sem informar a coluna cria a loja **calada** (`aguardando_onboarding`). Lojas criadas por `criar_loja.py` também nascem assim; só o seed (`demo`) força `liberado`.
 - **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
 - **`perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres** (como `lojas.situacao_agente`): situação nova exige migration que altere a constraint (a 0013 já trocou `em_leitura`/`falha_leitura` por `em_teste`). Desde o M19 o banco **não guarda mais texto de cliente** nessa tabela (as conversas anonimizadas saíram com a leitura). A migration 0013 apaga a `voz` lida: o downgrade não a recupera. `respostas` é JSON sem esquema: registro antigo sem os campos novos é lido com listas vazias e `rapport = true`.
@@ -819,3 +843,8 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`mensagens` não guarda se a mensagem do vendedor foi enviada.** Não existe coluna `enviada`: toda linha com `autor = 'vendedor'` e `direcao = 'saida'` conta como "o vendedor falou" para o retorno da IA, mesmo que o canal tenha falhado na entrega. A tech-spec 009 supunha a coluna.
 - **`retorno_ia_minutos` aceita `NULL` com sentido** ("a IA nunca volta"), ao contrário das outras colunas de `config_followup` (todas `NOT NULL`). O padrão de servidor 5 só vale para linha nova que omite a coluna; um `INSERT` que escreve `NULL` desliga o retorno.
 - **A bandeira da ficha é nula por desenho desde o M22 (spec 010).** `fichas.dados.ficha.pagamento.bandeira` só vem preenchida se o cliente a disser sozinho; a IA não a pergunta mais e o valor do cartão usa a maior taxa entre as bandeiras (a tabela `taxas` segue por bandeira). Quem lê a ficha (painel, acordo, resumo do vendedor) precisa tratar `null` (`acordo._bandeira` devolve vazio). Sem migration.
+- **`perfil_loja.nota_fiscal` é um booleano de três estados** (`NULL` = a loja não informou). Qualquer `COALESCE(nota_fiscal, false)` ou comparação `= false` trataria "não informado" como "não emite"; o código (`_linha_nota_fiscal` no prompt e `_responder_nota_fiscal` no FAQ) só afirma algo quando o valor não é nulo (M23).
+- **Garantia tem dois mundos ao mesmo tempo** (M23): `garantia` (texto único antigo) e `garantia_novo`/`garantia_seminovo`. O banco aceita os três preenchidos; quem decide qual vale é `domain/intencoes.py::garantias_da_loja` (texto do tipo; vazio, usa o antigo). O painel preenche os dois campos novos com o texto antigo quando a loja só tinha ele, e ao salvar o `garantia` antigo continua guardado.
+- **Um `PUT` de perfil ou de pagamento que não envia os campos novos os zera** (M23): o `PUT` substitui a linha inteira, e campo ausente do JSON assume o padrão do schema (`nota_fiscal` nulo, textos nulos, `moedas` vazio). O painel manda sempre todos os campos; um cliente antigo da API (script, integração) apagaria nota fiscal, garantias, outras informações e moedas ao salvar.
+- **`pagamento_loja.moedas` é `ARRAY(varchar(16))` sem CHECK**: um valor fora de `dolar`/`guarani`/`peso` gravado por fora da API quebra a leitura (`Moeda(m)` levanta `ValueError` em `obter_config_pagamento`) e, como a config é lida a cada turno, o turno da loja passa a falhar. A API valida; um `UPDATE` manual não.
+- **A regra do débito mora em `regras_preco`, não em `pagamento_loja`** (M23), embora a tela mostre o débito junto das formas de pagamento: ela é gravada pelo `PUT /config/preco`. `desconto_debito_pct` só vale com `regra_debito = 'desconto'`; o CHECK aceita `com_taxa` com percentual 5, mas o repositório ignora o percentual nesse caso.

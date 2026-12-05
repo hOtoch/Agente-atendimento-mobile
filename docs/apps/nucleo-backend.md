@@ -81,7 +81,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0014_*.py` | Catorze revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0015_*.py` | Quinze revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -354,6 +354,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0012` | perfil de atendimento: `lojas.perfil_atendimento_ativo` e `perfis_atendimento` |
 | `0013` | perfil só por formulário: converte `voz` em campos de `respostas`, remove `voz`/`conversas`/`divergencias`, acrescenta `tentativas_teste`, `conta_no_limite`, `aprovado_em` e a situação `em_teste` |
 | `0014` | retorno da IA (M21): `config_followup.retorno_ia_minutos` (inteiro, nulo = a IA nunca volta; padrão 5; CHECK de 2 a 60) |
+| `0015` | catálogo e cadastro (M23): `perfil_loja` (nota fiscal, garantia do novo e do seminovo, outras informações), `pagamento_loja.moedas` e `regras_preco.regra_debito`/`desconto_debito_pct`, todas com padrão ou nulas, sem backfill |
 
 Como funciona:
 
@@ -505,3 +506,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — migration 0012, repositórios `db/perfil_atendimento.py`, `infra/perfil_atendimento.py`, job `ler_perfil_atendimento` no worker (substituído no M19), router `perfil_atendimento` e composição do leitor de perfil (#182, #184) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — migration 0011, repositórios `db/onboarding.py`, `GuardaLiberacao` na composição e dependências, routers `onboarding` e `simulador`, seed `liberado` (#146 a #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — migration 0014, cron `retorno_ia` no worker e `infra/ganchos/retorno_ia.py` (#219, #222) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
+- [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — migration 0015 e as colunas novas de `perfil_loja`, `pagamento_loja` e `regras_preco` (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
