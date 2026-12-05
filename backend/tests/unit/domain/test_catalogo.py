@@ -11,6 +11,8 @@ from hypothesis import strategies as st
 from app.domain.catalogo import (
     ULTIMAS_UNIDADES_MAX,
     Faixa,
+    ano_lancamento,
+    chave_cor,
     equivalentes,
     faixa_do_modelo,
     inferir_marca,
@@ -72,6 +74,28 @@ def test_cor_ambigua_entre_duas_canonicas_fica_desconhecida() -> None:
     assert not normalizar_cor("Re", IP15).conhecida
 
 
+def test_cor_curta_vira_a_unica_cor_da_paleta_que_a_contem() -> None:
+    """Teste de 2026-12-05: "Desert" e "Desert Titanium" saiam como duas cores no iPhone 16 Pro."""
+    r = normalizar_cor("Desert", IP16_PRO)
+    assert r.nome == "Desert Titanium"
+    assert r.conhecida
+    assert chave_cor("Desert", IP16_PRO) == chave_cor("Desert Titanium", IP16_PRO)
+    assert normalizar_cor("natural", IP16_PRO).nome == "Natural Titanium"
+    assert normalizar_cor(r.nome, IP16_PRO).nome == r.nome  # idempotente
+
+
+def test_cor_curta_ambigua_na_paleta_fica_desconhecida() -> None:
+    # "Titanium" esta contida em quatro cores do 16 Pro: nao escolhe nenhuma
+    r = normalizar_cor("Titanium", IP16_PRO)
+    assert not r.conhecida
+    assert r.nome == "Titanium"
+
+
+def test_cor_curta_sem_paleta_do_modelo_nao_e_inventada() -> None:
+    assert not normalizar_cor("Desert", IP15).conhecida
+    assert not normalizar_cor("Desert", ModeloAparelho.de("Galaxy S24", "Samsung")).conhecida
+
+
 @pytest.mark.parametrize("texto", ["", "   ", "não informada", "Não Informada"])
 def test_cor_nao_informada_nao_e_cor_desconhecida(texto: str) -> None:
     r = normalizar_cor(texto, IP15)
@@ -118,13 +142,83 @@ def test_ultimas_unidades_so_ate_o_limite(quantidade: int, esperado: bool) -> No
         ("iPhone SE (2ª ou 3ª geração)", "Apple", Faixa.ENTRADA),
         ("Galaxy S24 Ultra", "Samsung", Faixa.TOPO),
         ("Samsung S24 Ultra", "Samsung", Faixa.TOPO),
-        ("Galaxy S23", "Samsung", Faixa.INTERMEDIARIO),
+        ("Galaxy S23", "Samsung", Faixa.TOPO),
         ("Galaxy A07 4G", "Samsung", Faixa.ENTRADA),
         ("Moto G54", "Motorola", Faixa.ENTRADA),
+        ("Galaxy A21s", "Samsung", Faixa.ENTRADA),
+        ("Galaxy A55", "Samsung", Faixa.INTERMEDIARIO),
+        ("Galaxy A75", "Samsung", Faixa.INTERMEDIARIO),
+        ("Galaxy A15", "Samsung", Faixa.ENTRADA),
+        ("Galaxy A32", "Samsung", Faixa.ENTRADA),
+        ("Galaxy S24", "Samsung", Faixa.TOPO),
+        ("Galaxy S24 FE", "Samsung", Faixa.INTERMEDIARIO),
+        ("Galaxy S23 Fe", "Samsung", Faixa.INTERMEDIARIO),
+        ("Galaxy S10", "Samsung", Faixa.TOPO),
+        ("Galaxy Z Flip5", "Samsung", Faixa.TOPO),
+        ("Galaxy Z Fold6", "Samsung", Faixa.TOPO),
+        ("Galaxy Note 20", "Samsung", Faixa.TOPO),
+        ("Galaxy M34", "Samsung", Faixa.ENTRADA),
+        ("Galaxy F54", "Samsung", Faixa.ENTRADA),
+        ("iPhone 16 Plus", "Apple", Faixa.INTERMEDIARIO),
+        ("iPhone Air", "Apple", Faixa.INTERMEDIARIO),
+        ("iPhone 16e", "Apple", Faixa.ENTRADA),
+        ("iPhone 12 mini", "Apple", Faixa.ENTRADA),
+        ("iPhone 8", "Apple", Faixa.ENTRADA),
+        ("iPhone 13 Pro Max", "Apple", Faixa.TOPO),
     ],
 )
 def test_faixa_do_modelo(nome: str, marca: str, faixa: Faixa) -> None:
     assert faixa_do_modelo(ModeloAparelho.de(nome, marca)) is faixa
+
+
+@pytest.mark.parametrize(
+    ("nome", "marca"),
+    [("Pixel 9", "Google"), ("Zenfone 11", "Asus"), ("Nokia G42", "Nokia")],
+)
+def test_marca_sem_regra_e_fora_das_regras_gerais_tem_nivel_desconhecido(
+    nome: str, marca: str
+) -> None:
+    assert faixa_do_modelo(ModeloAparelho.de(nome, marca)) is None
+
+
+def test_marca_sem_regra_ainda_cai_nas_regras_gerais() -> None:
+    assert faixa_do_modelo(ModeloAparelho.de("Pixel 9 Pro Max", "Google")) is Faixa.TOPO
+    assert faixa_do_modelo(ModeloAparelho.de("Honor 90 Lite", "Honor")) is Faixa.ENTRADA
+
+
+@pytest.mark.parametrize(
+    ("nome", "marca", "ano"),
+    [
+        ("iPhone 16", "Apple", 2024),
+        ("iPhone 16 Pro Max", "Apple", 2024),
+        ("iPhone 17 Pro", "Apple", 2025),
+        ("iPhone 11", "Apple", 2019),
+        ("iPhone 8", "Apple", 2017),
+        ("iPhone X", "Apple", 2017),
+        ("iPhone XR", "Apple", 2018),
+        ("iPhone XS Max", "Apple", 2018),
+        ("iPhone SE (2ª ou 3ª geração)", "Apple", 2022),
+        ("iPhone Air", "Apple", 2025),
+        ("Galaxy S24", "Samsung", 2024),
+        ("Galaxy S24 FE", "Samsung", 2024),
+        ("Samsung S23 Ultra", "Samsung", 2023),
+        ("Galaxy Note 20", "Samsung", 2020),
+        ("Galaxy Z Flip5", "Samsung", 2023),
+        ("Galaxy A55", "Samsung", 2024),
+        ("Galaxy A21s", "Samsung", 2020),
+        ("Galaxy M54", "Samsung", 2023),
+        ("Moto G54", "Motorola", 2024),
+        ("Moto G24", "Motorola", 2024),
+        ("Edge 40", "Motorola", 2023),
+        ("Redmi Note 13", "Xiaomi", 2024),
+        ("Xiaomi 14", "Xiaomi", 2024),
+        ("Pixel 9", "Google", 2024),
+        ("Zenfone 11", "Asus", None),
+        ("Galaxy Tab S9", "Samsung", None),
+    ],
+)
+def test_ano_lancamento(nome: str, marca: str, ano: int | None) -> None:
+    assert ano_lancamento(ModeloAparelho.de(nome, marca)) == ano
 
 
 def test_inferir_marca() -> None:
@@ -180,7 +274,7 @@ def test_no_maximo_tres_equivalentes() -> None:
 
 
 def test_intermediario_de_outra_marca_traz_a_linha_base() -> None:
-    pedido = ModeloAparelho.de("Galaxy S23", "Samsung")
+    pedido = ModeloAparelho.de("Galaxy A55", "Samsung")
     nomes = {i.modelo.nome for i in equivalentes(pedido, LOJA_IPHONE)}
     assert nomes == {"iPhone 16", "iPhone 15"}
 
@@ -200,13 +294,55 @@ def test_mesmo_fabricante_traz_o_mais_proximo_na_linha() -> None:
 
 
 def test_equivalentes_ignora_esgotado_e_o_proprio_modelo() -> None:
-    loja = [_item("iPhone 16 Pro", qtd=0), _item("iPhone 16"), _item("iPhone 17 Pro")]
+    loja = [_item("iPhone 16 Pro", qtd=0), _item("iPhone 15 Pro"), _item("iPhone 17 Pro")]
     pedido = ModeloAparelho.de("iPhone 17 Pro")
     nomes = [i.modelo.nome for i in equivalentes(pedido, loja)]
     assert "iPhone 16 Pro" not in nomes
     assert "iPhone 17 Pro" not in nomes
-    assert nomes == ["iPhone 16"]
+    assert nomes == ["iPhone 15 Pro"]
 
 
 def test_loja_sem_estoque_nao_tem_equivalente() -> None:
     assert equivalentes(ModeloAparelho.de("Samsung S24 Ultra", "Samsung"), []) == []
+
+
+def test_s24_fora_do_estoque_so_traz_o_mesmo_nivel_nunca_o_a21s() -> None:
+    """Teste de 2026-12-05: Galaxy S24 fora do estoque virou A21s (entrada, 2020)."""
+    loja = [
+        _item("iPhone 15 Pro"),
+        _item("Galaxy A21s", marca="Samsung"),
+        _item("Galaxy A55", marca="Samsung"),
+    ]
+    pedido = ModeloAparelho.de("Galaxy S24", "Samsung")
+    assert [i.modelo.nome for i in equivalentes(pedido, loja)] == ["iPhone 15 Pro"]
+
+
+def test_sem_aparelho_do_mesmo_nivel_nao_tem_equivalente() -> None:
+    loja = [_item("iPhone 11"), _item("Galaxy A21s", marca="Samsung"), _item("iPhone 16")]
+    assert equivalentes(ModeloAparelho.de("Galaxy S24", "Samsung"), loja) == []
+
+
+def test_equivalentes_do_mesmo_nivel_vem_do_ano_mais_novo_para_o_mais_antigo() -> None:
+    loja = [
+        _item("iPhone 14 Pro"),  # 2022
+        _item("Galaxy S23 Ultra", marca="Samsung"),  # 2023
+        _item("iPhone 16 Pro"),  # 2024
+        _item("iPhone 15 Pro"),  # 2023
+        _item("Galaxy S21 Ultra", marca="Samsung"),  # 2021
+    ]
+    pedido = ModeloAparelho.de("Galaxy S25 Ultra", "Samsung")
+    nomes = [i.modelo.nome for i in equivalentes(pedido, loja)]
+    assert nomes[0] == "iPhone 16 Pro"
+    assert set(nomes[1:]) == {"iPhone 15 Pro", "Galaxy S23 Ultra"}
+    assert len(nomes) == 3
+
+
+def test_modelo_sem_ano_conhecido_vai_por_ultimo() -> None:
+    loja = [_item("Galaxy Tab S9 Ultra", marca="Samsung"), _item("iPhone 14 Pro")]
+    pedido = ModeloAparelho.de("iPhone 17 Pro")
+    nomes = [i.modelo.nome for i in equivalentes(pedido, loja)]
+    assert nomes == ["iPhone 14 Pro", "Galaxy Tab S9 Ultra"]
+
+
+def test_nivel_desconhecido_do_pedido_nao_tem_equivalente() -> None:
+    assert equivalentes(ModeloAparelho.de("Pixel 9", "Google"), LOJA_IPHONE) == []
