@@ -80,6 +80,14 @@ class TabelaTaxas:
             raise TaxaNaoCadastrada(parcelas_ou_debito, bandeira)
         return referencia
 
+    def maior_taxa(self, chave: ChaveTaxa) -> Decimal:
+        """Maior taxa entre as 5 bandeiras para a chave.
+
+        Bandeira ausente ou `None` = "igual" = a da MASTERCARD. `TaxaNaoCadastrada` se nao ha
+        nenhuma referencia.
+        """
+        return max(self.taxa(chave, bandeira) for bandeira in Bandeira)
+
 
 @dataclass(frozen=True, slots=True)
 class DescontoPixNenhum:
@@ -122,20 +130,21 @@ class PixDinheiro:
 
 @dataclass(frozen=True, slots=True)
 class Debito:
-    bandeira: Bandeira
+    bandeira: Bandeira | None = None
+    """None = a maior taxa entre as bandeiras (a IA nao pergunta a bandeira)."""
 
 
 @dataclass(frozen=True, slots=True)
 class Credito:
     parcelas: int
-    bandeira: Bandeira
+    bandeira: Bandeira | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class EntradaMaisCredito:
     entrada: Dinheiro
     parcelas: int
-    bandeira: Bandeira
+    bandeira: Bandeira | None = None
 
 
 type FormaPagamento = PixDinheiro | Debito | Credito | EntradaMaisCredito
@@ -222,7 +231,12 @@ def calcular_pagamento(
             _validar_parcelas(parcelas, regras)
             chave = parcelas
 
-    taxa = taxas.taxa(chave, bandeira) if regras.repassa_taxa else Decimal(0)
+    if not regras.repassa_taxa:
+        taxa = Decimal(0)
+    elif bandeira is None:
+        taxa = taxas.maior_taxa(chave)
+    else:
+        taxa = taxas.taxa(chave, bandeira)
     valor_parcela = _parcelar(base, taxa, parcelas)
     total = entrada + valor_parcela * parcelas
     return Proposta(forma, base, entrada, total, parcelas, valor_parcela, taxa, aviso)
@@ -234,10 +248,53 @@ def simular_opcoes(
     troca: Dinheiro,
     regras: RegrasPreco,
     taxas: TabelaTaxas,
-    bandeira: Bandeira = Bandeira.MASTERCARD,
+    bandeira: Bandeira | None = None,
 ) -> list[Proposta]:
-    """Pix + credito em 1x, 10x, 12x e `max_parcelas` (sem duplicatas, ate o maximo)."""
+    """Pix + credito em 1x, 10x, 12x e `max_parcelas` (sem duplicatas, ate o maximo).
+
+    Sem bandeira, a taxa e a maior entre as bandeiras.
+    """
     quantidades = sorted({n for n in (1, 10, 12, regras.max_parcelas) if n <= regras.max_parcelas})
     formas: list[FormaPagamento] = [PixDinheiro()]
     formas += [Credito(n, bandeira) for n in quantidades]
     return [calcular_pagamento(preco, desconto, troca, f, regras, taxas) for f in formas]
+
+
+@dataclass(frozen=True, slots=True)
+class ParcelaAte:
+    """Parcela pela maior taxa ("ate Nx de R$ X"), sem depender da bandeira."""
+
+    parcelas: int
+    valor_parcela: Dinheiro
+    limitada_ao_maximo: bool
+    """O cliente pediu mais parcelas do que a loja parcela."""
+
+
+def parcela_ate(
+    base: Dinheiro,
+    regras: RegrasPreco,
+    taxas: TabelaTaxas,
+    parcelas: int | None = None,
+) -> ParcelaAte | None:
+    """Parcela pela maior taxa: `parcelas` (limitada a `max_parcelas`) ou o maximo.
+
+    None se a loja nao parcela (`max_parcelas <= 1`) ou se nao ha taxa cadastrada.
+    `ParcelasInvalidas` se o numero pedido e menor que 1.
+    """
+    if regras.max_parcelas <= PARCELAS_MIN:
+        return None
+    limitada = False
+    if parcelas is None:
+        n = regras.max_parcelas
+    else:
+        if isinstance(parcelas, bool) or not isinstance(parcelas, int) or parcelas < PARCELAS_MIN:
+            raise ParcelasInvalidas(parcelas)
+        n = min(parcelas, regras.max_parcelas)
+        limitada = parcelas > regras.max_parcelas
+    try:
+        proposta = calcular_pagamento(
+            base, Dinheiro.zero(), Dinheiro.zero(), Credito(n), regras, taxas
+        )
+    except TaxaNaoCadastrada:
+        return None
+    return ParcelaAte(n, proposta.valor_parcela, limitada)

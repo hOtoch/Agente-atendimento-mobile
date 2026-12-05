@@ -13,6 +13,7 @@ from app.domain.pagamento import (
     EntradaMaisCredito,
     EntradaNaoAceita,
     PagamentoError,
+    ParcelaAte,
     ParcelasAcimaDoMaximo,
     ParcelasInvalidas,
     PixDinheiro,
@@ -20,6 +21,7 @@ from app.domain.pagamento import (
     TabelaTaxas,
     TaxaNaoCadastrada,
     calcular_pagamento,
+    parcela_ate,
     simular_opcoes,
 )
 from app.domain.valores import Bandeira, Dinheiro
@@ -202,7 +204,7 @@ def test_debito_usa_taxa_de_debito() -> None:
 
 
 def test_simular_opcoes_max_18() -> None:
-    ops = simular_opcoes(d(4830), Z, Z, regras(max_parcelas=18), tabela())
+    ops = simular_opcoes(d(4830), Z, Z, regras(max_parcelas=18), tabela(), Bandeira.MASTERCARD)
     assert [(type(o.forma).__name__, o.parcelas) for o in ops] == [
         ("PixDinheiro", 1),
         ("Credito", 1),
@@ -229,3 +231,99 @@ def test_simular_opcoes_bandeira() -> None:
     ops = simular_opcoes(d(4830), Z, Z, regras(), tabela(), Bandeira.VISA)
     doze = next(o for o in ops if o.parcelas == 12)
     assert doze.taxa_aplicada_pct == Decimal("11.00")
+
+
+# --- maior taxa, bandeira opcional e parcela "ate" (spec 010) ---
+
+
+def test_maior_taxa_entre_bandeiras() -> None:
+    taxas = TabelaTaxas(
+        {
+            (12, Bandeira.VISA): Decimal("12"),
+            (12, Bandeira.MASTERCARD): Decimal("10"),
+            (12, Bandeira.ELO): None,
+        }
+    )
+    assert taxas.maior_taxa(12) == Decimal("12")
+
+
+def test_maior_taxa_ausente_usa_a_referencia_mastercard() -> None:
+    taxas = TabelaTaxas({(12, Bandeira.MASTERCARD): Decimal("10"), (12, Bandeira.ELO): None})
+    assert taxas.maior_taxa(12) == Decimal("10")
+
+
+def test_maior_taxa_sem_nenhuma_referencia() -> None:
+    with pytest.raises(TaxaNaoCadastrada):
+        TabelaTaxas({(12, Bandeira.VISA): Decimal("12")}).maior_taxa(12)
+    with pytest.raises(TaxaNaoCadastrada):
+        tabela().maior_taxa(19)
+
+
+def test_maior_taxa_do_debito() -> None:
+    assert tabela().maior_taxa(DEBITO) == Decimal("1.99")
+
+
+def test_credito_sem_bandeira_usa_maior_taxa() -> None:
+    # 12x: Visa 11.00 e a maior (Mastercard 10.54)
+    p = calcular_pagamento(d(4830), Z, Z, Credito(12), regras(), tabela())
+    assert p.taxa_aplicada_pct == Decimal("11.00")
+    com_visa = calcular_pagamento(d(4830), Z, Z, Credito(12, Bandeira.VISA), regras(), tabela())
+    assert (p.taxa_aplicada_pct, p.valor_parcela) == (
+        com_visa.taxa_aplicada_pct,
+        com_visa.valor_parcela,
+    )
+    mastercard = calcular_pagamento(
+        d(4830), Z, Z, Credito(12, Bandeira.MASTERCARD), regras(), tabela()
+    )
+    assert mastercard.taxa_aplicada_pct == Decimal("10.54")  # com bandeira, igual a hoje
+
+
+def test_debito_e_entrada_sem_bandeira_usam_maior_taxa() -> None:
+    deb = calcular_pagamento(d(1000), Z, Z, Debito(), regras(), tabela())
+    assert deb.taxa_aplicada_pct == Decimal("1.99")
+    ent = calcular_pagamento(d(5000), Z, Z, EntradaMaisCredito(d(1000), 12), regras(), tabela())
+    assert ent.taxa_aplicada_pct == Decimal("11.00")
+
+
+def test_simular_opcoes_sem_bandeira_usa_maior_taxa() -> None:
+    ops = simular_opcoes(d(4830), Z, Z, regras(), tabela())
+    doze = next(o for o in ops if o.parcelas == 12)
+    assert doze.taxa_aplicada_pct == Decimal("11.00")
+
+
+def test_parcela_ate_maximo_da_loja() -> None:
+    res = parcela_ate(d(4830), regras(max_parcelas=18), tabela())
+    assert res == ParcelaAte(18, d("308.69"), False)  # maior taxa do 18x: 15.04
+
+
+def test_parcela_ate_pedido_invalido() -> None:
+    with pytest.raises(ParcelasInvalidas):
+        parcela_ate(d(4830), regras(), tabela(), parcelas=0)
+
+
+def test_parcela_ate_numero_pedido() -> None:
+    res = parcela_ate(d(4830), regras(), tabela(), parcelas=12)
+    assert res is not None
+    assert (res.parcelas, res.limitada_ao_maximo) == (12, False)
+    assert res.valor_parcela == d("446.78")  # maior taxa do 12x: 11.00 (Visa)
+
+
+def test_parcela_ate_acima_do_maximo_limita() -> None:
+    res = parcela_ate(d(4830), regras(max_parcelas=18), tabela(), parcelas=24)
+    assert res is not None
+    assert (res.parcelas, res.limitada_ao_maximo) == (18, True)
+
+
+def test_parcela_ate_sem_repasse_divide_a_base() -> None:
+    res = parcela_ate(d(1200), regras(repassa_taxa=False), tabela(), parcelas=12)
+    assert res is not None
+    assert res.valor_parcela == d(100)
+
+
+def test_parcela_ate_loja_sem_parcelamento() -> None:
+    assert parcela_ate(d(4830), regras(max_parcelas=1), tabela()) is None
+    assert parcela_ate(d(4830), regras(max_parcelas=1), tabela(), parcelas=10) is None
+
+
+def test_parcela_ate_sem_taxa_cadastrada() -> None:
+    assert parcela_ate(d(4830), regras(max_parcelas=21), tabela()) is None  # 19..21 sem taxa
