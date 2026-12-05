@@ -353,7 +353,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 
 | Chave | Conteúdo |
 |---|---|
-| `ficha` | `Ficha.para_dict()` (`app/domain/ficha.py:142`): `interesse` {`modelo`, `capacidade` (GB), `cor`, `sku_estoque_confirmado`, `condicao`}; `tem_troca` (bool ou null); `usado` {`modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos` (lista), `peca_trocada`, `avaliacao_na_loja`}; `data_prevista_compra` (ISO); `pagamento` {`tipo`, `parcelas`, `bandeira`, `entrada` (string decimal)}. |
+| `ficha` | `Ficha.para_dict()` (`app/domain/ficha.py:142`): `interesse` {`modelo`, `capacidade` (GB), `cor`, `sku_estoque_confirmado`, `condicao`}; `tem_troca` (bool ou null); `usado` {`modelo`, `capacidade`, `tela_danificada`, `traseira_danificada`, `carcaca_marcada`, `bateria_pct`, `camera_ok`, `outros_defeitos` (lista), `peca_trocada`, `avaliacao_na_loja`}; `data_prevista_compra` (ISO); `pagamento` {`tipo`, `parcelas`, `bandeira` (desde o M22 quase sempre `null`: a IA nunca a pergunta e o cartão sai pela maior taxa), `entrada` (string decimal)}. |
 | `desconto_liberado` | string decimal (ex.: `"150.00"`); estado da escada de desconto. |
 | `estoque_consultado`, `proposta_apresentada`, `handoff_solicitado` | booleanos de marcos (alimentam o kanban via `fatos_do_lead`). |
 | `motivo_handoff` | texto ou null. |
@@ -366,6 +366,8 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `acordo` | snapshot do acordo fechado por `fechar_acordo`, ou null (cai se algo muda). |
 | `troca_perguntada` | a IA já perguntou pelo aparelho de troca. |
 | `assuntos_perguntados` | lista de textos (`troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`) que a última resposta da IA perguntou; prova de que a resposta do cliente vale para gravar esses campos. Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
+| `perguntas_anteriores` | lista de textos (`capacidade`, `cor`, `orcamento`, `data`, `pagamento`, `parcelas`, `troca`, `estado_usado`, `retirada`: `AssuntoPergunta`, `app/domain/repeticao.py`) das perguntas da última resposta da IA; o turno seguinte confere se o cliente respondeu (M22). Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
+| `capacidade_ignorada` | bool (padrão `false`). M22: o cliente ignorou a pergunta da capacidade; libera a faixa "a partir de". Volta a `false` quando a capacidade entra na ficha. Sem migration. |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
@@ -816,3 +818,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **O retorno da IA roda uma consulta sobre `eventos` e `mensagens` a cada minuto** (`LeituraRetornoSql`, M21): para cada lead com `dono = 'vendedor'` lê o `payload->>'dono'` dos `dono_mudou` e as mensagens da conversa. Filtra por `leads.dono` primeiro, então o custo cresce com o número de leads **com o vendedor**, não com o histórico da loja; mesmo assim os `eventos` do lead não têm índice (só o parcial de `followup`) e a tech-spec 009 previu criar um índice só se o `EXPLAIN` mostrasse varredura cara (não criado na 0014).
 - **`mensagens` não guarda se a mensagem do vendedor foi enviada.** Não existe coluna `enviada`: toda linha com `autor = 'vendedor'` e `direcao = 'saida'` conta como "o vendedor falou" para o retorno da IA, mesmo que o canal tenha falhado na entrega. A tech-spec 009 supunha a coluna.
 - **`retorno_ia_minutos` aceita `NULL` com sentido** ("a IA nunca volta"), ao contrário das outras colunas de `config_followup` (todas `NOT NULL`). O padrão de servidor 5 só vale para linha nova que omite a coluna; um `INSERT` que escreve `NULL` desliga o retorno.
+- **A bandeira da ficha é nula por desenho desde o M22 (spec 010).** `fichas.dados.ficha.pagamento.bandeira` só vem preenchida se o cliente a disser sozinho; a IA não a pergunta mais e o valor do cartão usa a maior taxa entre as bandeiras (a tabela `taxas` segue por bandeira). Quem lê a ficha (painel, acordo, resumo do vendedor) precisa tratar `null` (`acordo._bandeira` devolve vazio). Sem migration.
