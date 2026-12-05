@@ -44,7 +44,7 @@ class LeituraFalsa:
     async def candidatas(self, agora: datetime) -> list[tuple[UUID, UUID]]:
         return []
 
-    async def situacao(self, conversa_id: UUID) -> SituacaoEspera | None:
+    async def situacao(self, conversa_id: UUID, agora: datetime) -> SituacaoEspera | None:
         self.chamadas += 1
         return self.situacao_atual
 

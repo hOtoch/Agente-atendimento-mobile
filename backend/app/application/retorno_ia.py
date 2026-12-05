@@ -49,8 +49,9 @@ class LeituraRetorno(Protocol):
         """`(loja_id, conversa_id)` das conversas com o vendedor cujo prazo de espera venceu."""
         ...
 
-    async def situacao(self, conversa_id: UUID) -> SituacaoEspera | None:
-        """O que o banco sabe da espera; None se a conversa nao existe. Horarios com fuso."""
+    async def situacao(self, conversa_id: UUID, agora: datetime) -> SituacaoEspera | None:
+        """O que o banco sabe da espera em `agora` (mesma janela de `candidatas`); None se a
+        conversa nao existe. Horarios com fuso."""
         ...
 
 
@@ -131,10 +132,10 @@ class RetornarIA:
 
     async def _retornar(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
-        situacao = await self._leitura.situacao(conversa_id)
+        agora = self._agora()
+        situacao = await self._leitura.situacao(conversa_id, agora)
         if conversa is None or situacao is None or situacao.primeira_espera_em is None:
             return
-        agora = self._agora()
         agora_local = _local(agora)
         espera_em = situacao.primeira_espera_em
         if not deve_retornar(replace(situacao, primeira_espera_em=_local(espera_em)), agora_local):
