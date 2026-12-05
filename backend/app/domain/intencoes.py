@@ -1,10 +1,12 @@
 """Perguntas do cliente (por regras, sem LLM) e respostas de FAQ com os dados da loja.
 
 `extrair_perguntas` le o que o cliente escreveu e devolve o que ele quer saber (horario de um dia,
-endereco, garantia, entrega, brinde, desconto, preco, troca). `responder_faq` monta a resposta
-dos quatro tipos de FAQ com os dados do perfil da loja; campo vazio devolve `None` (a IA diz que
-o vendedor confirma: nunca um texto de "nao cadastrado"). `resposta_cobre` diz se um texto ja
-traz a resposta do FAQ (para o codigo acrescentar so o que faltou).
+endereco, garantia, entrega, brinde, desconto, preco, troca, nota fiscal, juros, debito, moeda,
+pagamento misto). `responder_faq` monta a resposta dos tipos de FAQ com os dados do perfil da
+loja; campo vazio devolve `None` (a IA diz que o vendedor confirma: nunca um texto de "nao
+cadastrado"). Juros, debito e pagamento misto nao tem texto fixo: o valor sai do codigo pela
+ferramenta `consultar_preco`. `resposta_cobre` diz se um texto ja traz a resposta do FAQ (para o
+codigo acrescentar so o que faltou).
 
 Funcoes puras: sem IO e sem importar nada do projeto (o perfil entra por `PerfilFaq`).
 """
@@ -13,11 +15,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import Protocol
+
+from app.domain.estoque import Condicao
 
 
 class TipoPergunta(StrEnum):
@@ -29,6 +33,11 @@ class TipoPergunta(StrEnum):
     DESCONTO = "desconto"
     PRECO = "preco"
     TROCA = "troca"
+    NOTA_FISCAL = "nota_fiscal"
+    JUROS = "juros"
+    DEBITO = "debito"
+    MOEDA = "moeda"
+    PAGAMENTO_MISTO = "pagamento_misto"
     OUTRA = "outra"
 
 
@@ -38,6 +47,8 @@ FAQ: frozenset[TipoPergunta] = frozenset(
         TipoPergunta.ENDERECO,
         TipoPergunta.GARANTIA,
         TipoPergunta.ENTREGA,
+        TipoPergunta.NOTA_FISCAL,
+        TipoPergunta.MOEDA,
     }
 )
 """Tipos que o codigo responde com dados da loja."""
@@ -65,6 +76,18 @@ class PerfilFaq(Protocol):
     def entrega_motoboy(self) -> bool: ...
     @property
     def entrega_observacao(self) -> str | None: ...
+    @property
+    def nota_fiscal(self) -> bool | None: ...
+    @property
+    def nota_fiscal_observacao(self) -> str | None: ...
+    @property
+    def garantia_novo(self) -> str | None: ...
+    @property
+    def garantia_seminovo(self) -> str | None: ...
+    @property
+    def moedas(self) -> Collection[str]:
+        """Moedas aceitas alem do real (`dolar`, `guarani`, `peso`)."""
+        ...
 
 
 # --- texto -----------------------------------------------------------------------------------
@@ -148,7 +171,37 @@ _RE_TIPOS: tuple[tuple[TipoPergunta, re.Pattern[str]], ...] = (
         TipoPergunta.TROCA,
         re.compile(r"\b(trocas?|trocar|trocando|dar de entrada)\b"),
     ),
+    (
+        TipoPergunta.NOTA_FISCAL,
+        re.compile(r"\b(notas? fiscais|nota fiscal|nfe?|nf-e|cupom fiscal)\b|\bemit\w* notas?\b"),
+    ),
+    (
+        TipoPergunta.JUROS,
+        re.compile(
+            r"\b(juros?|acrescimo|taxas? (do|no|de) (cartao|credito|parcel\w*|maquin\w*))\b"
+        ),
+    ),
+    (TipoPergunta.DEBITO, re.compile(r"\bdebito\b")),
+    (
+        TipoPergunta.MOEDA,
+        re.compile(
+            r"\b(dolar|dolares|guaranis?|pesos|euros?|moeda estrangeira)\b|"
+            r"\bpeso (argentino|chileno|uruguaio)\b"
+        ),
+    ),
+    (
+        TipoPergunta.PAGAMENTO_MISTO,
+        re.compile(
+            r"\bmetade\b.{0,25}\b(pix|cartao|credito|dinheiro)\b|"
+            r"\bparte\b.{0,25}\b(pix|dinheiro)\b.{0,30}\bparte\b|"
+            r"\b(entrada|sinal)\b.{0,20}\b(pix|dinheiro)\b.{0,35}\b(resto|restante|cartao|credito)\b|"
+            r"\b(pix|dinheiro)\b.{0,25}\b(resto|restante)\b.{0,15}\b(cartao|credito|parcel\w*)\b|"
+            r"\bdividir\b.{0,30}\b(pix|cartao|credito)\b"
+        ),
+    ),
 )
+
+_RE_TIPOS_POR_TIPO = dict(_RE_TIPOS)
 
 
 def extrair_perguntas(texto: str) -> list[Pergunta]:
@@ -186,9 +239,15 @@ def extrair_perguntas(texto: str) -> list[Pergunta]:
         elif m_geral := _RE_HORARIO_GERAL.search(n):
             ocorrencias.append((m_geral.start(), Pergunta(TipoPergunta.HORARIO_DIA, None, trecho)))
         desconto = False
+        forma = any(
+            _RE_TIPOS_POR_TIPO[t].search(n)
+            for t in (TipoPergunta.DEBITO, TipoPergunta.JUROS, TipoPergunta.PAGAMENTO_MISTO)
+        )
         for tipo, padrao in _RE_TIPOS:
-            if tipo is TipoPergunta.PRECO and desconto:
+            if tipo is TipoPergunta.PRECO and (desconto or forma):
                 continue
+            if tipo is TipoPergunta.DESCONTO and _RE_TIPOS_POR_TIPO[TipoPergunta.DEBITO].search(n):
+                continue  # "desconto no debito" e pergunta da regra do debito, nao negociacao
             if m := padrao.search(n):
                 desconto = desconto or tipo is TipoPergunta.DESCONTO
                 ocorrencias.append((m.start(), Pergunta(tipo, None, trecho)))
@@ -281,16 +340,97 @@ def _responder_horario(pergunta: Pergunta, perfil: PerfilFaq, hoje: date | None)
     return f"{rotulo} nosso horário é {situacao}."
 
 
-def responder_faq(pergunta: Pergunta, perfil: PerfilFaq, *, hoje: date | None = None) -> str | None:
-    """A resposta com os dados da loja; None se o tipo nao tem FAQ ou o dado nao esta cadastrado."""
+_NOME_MOEDA = {"dolar": "dólar", "guarani": "guarani", "peso": "peso"}
+
+
+def _texto(valor: str | None) -> str:
+    return (valor or "").strip()
+
+
+def garantias_da_loja(
+    *,
+    garantia: str | None,
+    garantia_novo: str | None,
+    garantia_seminovo: str | None,
+    condicao: Condicao | None = None,
+) -> list[tuple[str, str]]:
+    """`(rotulo, texto)` da garantia que vale: a do tipo; campo do tipo vazio usa o texto antigo
+    (`garantia`, que vale para os dois). Sem tipo (`condicao` None), as duas, juntas se forem
+    iguais. O rotulo e `Garantia`, `Garantia do novo` ou `Garantia do seminovo`."""
+    antiga = _texto(garantia)
+    proprios = {
+        Condicao.NOVO: ("Garantia do novo", _texto(garantia_novo)),
+        Condicao.SEMINOVO: ("Garantia do seminovo", _texto(garantia_seminovo)),
+    }
+    tipos = [condicao] if condicao is not None else [Condicao.NOVO, Condicao.SEMINOVO]
+    itens: list[tuple[str, str, bool]] = []  # (rotulo do tipo, texto, e o texto antigo?)
+    for tipo in tipos:
+        rotulo, texto = proprios[tipo]
+        if texto:
+            itens.append((rotulo, texto, False))
+        elif antiga:
+            itens.append((rotulo, antiga, True))
+    if not itens:
+        return []
+    if all(antigo for *_, antigo in itens):
+        return [("Garantia", itens[0][1])]  # o texto antigo vale para todos
+    return [(rotulo, texto) for rotulo, texto, _ in itens]
+
+
+def _responder_garantia(perfil: PerfilFaq, condicao: Condicao | None) -> str | None:
+    itens = garantias_da_loja(
+        garantia=perfil.garantia,
+        garantia_novo=perfil.garantia_novo,
+        garantia_seminovo=perfil.garantia_seminovo,
+        condicao=condicao,
+    )
+    if not itens:
+        return None
+    return " ".join(f"{rotulo}: {_frase(texto)}" for rotulo, texto in itens)
+
+
+def _lista_de_moedas(nomes: list[str]) -> str:
+    return nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + " e " + nomes[-1]
+
+
+def _responder_moeda(perfil: PerfilFaq) -> str:
+    extras = [_NOME_MOEDA.get(m, m) for m in perfil.moedas]
+    if not extras:
+        return "Aceitamos só real."
+    return f"Aceitamos {_lista_de_moedas(['real', *extras])}; a cotação é a do dia, na loja."
+
+
+def _responder_nota_fiscal(perfil: PerfilFaq) -> str | None:
+    if perfil.nota_fiscal is None:
+        return None
+    base = "Sim, emitimos nota fiscal." if perfil.nota_fiscal else "Não emitimos nota fiscal."
+    obs = _texto(perfil.nota_fiscal_observacao)
+    return f"{base} {_frase(obs)}" if obs else base
+
+
+def responder_faq(
+    pergunta: Pergunta,
+    perfil: PerfilFaq,
+    *,
+    hoje: date | None = None,
+    condicao: Condicao | None = None,
+) -> str | None:
+    """A resposta com os dados da loja; None se o tipo nao tem FAQ ou o dado nao esta cadastrado.
+
+    `condicao`: novo ou seminovo do aparelho da conversa (None = ainda nao se sabe). So muda a
+    garantia, que pode ser diferente por tipo.
+    """
     match pergunta.tipo:
         case TipoPergunta.HORARIO_DIA:
             return _responder_horario(pergunta, perfil, hoje)
         case TipoPergunta.ENDERECO:
             return f"Nosso endereço: {_frase(perfil.endereco)}" if perfil.endereco.strip() else None
         case TipoPergunta.GARANTIA:
-            garantia = (perfil.garantia or "").strip()
-            return f"Garantia: {_frase(garantia)}" if garantia else None
+            return _responder_garantia(perfil, condicao)
+        case TipoPergunta.NOTA_FISCAL:
+            return _responder_nota_fiscal(perfil)
+        case TipoPergunta.MOEDA:
+            return _responder_moeda(perfil)
         case TipoPergunta.ENTREGA:
             if not perfil.entrega_motoboy:
                 return "Não fazemos entrega: a retirada é na loja."
@@ -344,11 +484,26 @@ def _cobre_horario(pergunta: Pergunta, perfil: PerfilFaq, n: str, hoje: date | N
     return False
 
 
+_RE_ROTULO_GARANTIA = re.compile(r"garantia( do (novo|seminovo))?:")
+_RE_NOTA = re.compile(r"\bnotas?\b|\bnf\b|\bnfe\b")
+_RE_NEGA_NOTA = re.compile(
+    r"\bnao (emit\w+|tem\w*|fazemos|damos|trabalh\w+)\b|\bsem nota\b|\bnao (e|eh) possivel\b"
+)
+_RE_SO_REAL = re.compile(r"\b(so|somente|apenas)\b.{0,20}\breal\b|\bnao aceit\w+\b")
+_PALAVRAS_MOEDA = {"dolar": "dolar", "guarani": "guarani", "peso": "peso"}
+
+
 def resposta_cobre(
-    pergunta: Pergunta, perfil: PerfilFaq, texto: str, *, hoje: date | None = None
+    pergunta: Pergunta,
+    perfil: PerfilFaq,
+    texto: str,
+    *,
+    hoje: date | None = None,
+    condicao: Condicao | None = None,
 ) -> bool:
     """O `texto` ja traz a resposta do FAQ (os fatos da loja, ditos do jeito do modelo)?"""
-    if responder_faq(pergunta, perfil, hoje=hoje) is None:
+    faq = responder_faq(pergunta, perfil, hoje=hoje, condicao=condicao)
+    if faq is None:
         return False
     n = _RE_FEIRA.sub("", _normalizar(texto))
     match pergunta.tipo:
@@ -358,10 +513,19 @@ def resposta_cobre(
             rua = _normalizar(perfil.endereco.split(",")[0])
             return bool(rua) and rua in n
         case TipoPergunta.GARANTIA:
-            alvo = _palavras(_normalizar(perfil.garantia or "")) - {"garantia"}
+            alvo = _palavras(_RE_ROTULO_GARANTIA.sub(" ", _normalizar(faq))) - {"garantia"}
             dito = _palavras(n)
             numeros = {p for p in alvo if p.isdigit()}
             return bool(alvo) and numeros <= dito and len(alvo & dito) * 2 >= len(alvo)
+        case TipoPergunta.NOTA_FISCAL:
+            if not _RE_NOTA.search(n):
+                return False
+            nega = bool(_RE_NEGA_NOTA.search(n))
+            return nega is (perfil.nota_fiscal is False)
+        case TipoPergunta.MOEDA:
+            if not perfil.moedas:
+                return bool(_RE_SO_REAL.search(n))
+            return all(_PALAVRAS_MOEDA.get(m, m) in _palavras(n) for m in perfil.moedas)
         case TipoPergunta.ENTREGA:
             if perfil.entrega_motoboy:
                 return bool(_RE_ENTREGA_SIM.search(n)) and not _RE_NEGA_ENTREGA.search(n)

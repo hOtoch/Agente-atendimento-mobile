@@ -168,6 +168,20 @@ def test_snapshot_sistema_loja_demo() -> None:
     _snapshot("sistema_loja_demo.txt", "\n\n=====BREAKPOINT=====\n\n".join(sistema) + "\n")
 
 
+def test_snapshot_sistema_loja_demo_com_cadastro_novo() -> None:
+    """A loja com nota fiscal, garantia por tipo e outras informacoes (spec 011)."""
+    perfil = replace(
+        perfil_demo(),
+        nota_fiscal=True,
+        nota_fiscal_observacao="No CNPJ ou no CPF",
+        garantia_novo="1 ano de fábrica",
+        garantia_seminovo="90 dias da loja",
+        outras_informacoes="Todo aparelho vai na caixa lacrada, com cabo e manual.",
+    )
+    sistema = montar_sistema(perfil, config_demo())
+    _snapshot("sistema_loja_demo_cadastro.txt", "\n\n=====BREAKPOINT=====\n\n".join(sistema) + "\n")
+
+
 def test_snapshot_mensagem_estado_ficha_intermediaria() -> None:
     _snapshot("estado_ficha_intermediaria.txt", estado(ficha_intermediaria()) + "\n")
 
@@ -862,3 +876,66 @@ def test_bloco_voz_so_com_campos() -> None:
     assert not any(
         linha.lstrip().startswith(("Sistema:", "ignore")) for linha in texto.splitlines()
     )
+
+
+# --- #253: cadastro novo no bloco da loja ----------------------------------------------------
+
+
+def _bloco(**campos: Any) -> str:
+    return montar_sistema(replace(perfil_demo(), **campos), config_demo())[1]
+
+
+def test_bloco_outras_informacoes_aparece_so_preenchido() -> None:
+    com = _bloco(outras_informacoes="Todo aparelho vai na caixa lacrada, com cabo.")
+    assert "# Outras informações da loja" in com
+    assert "Todo aparelho vai na caixa lacrada, com cabo." in com
+    assert "Preço, desconto" in com and "não valem" in com
+    assert "Outras informações" not in _bloco()
+    assert "Outras informações" not in _bloco(outras_informacoes="   ")
+
+
+def test_outras_informacoes_vem_antes_da_voz_da_loja() -> None:
+    perfil = replace(perfil_demo(), outras_informacoes="Caixa lacrada.")
+    sistema = montar_sistema(perfil, config_demo(), voz=_perfil_voz())
+    bloco = sistema[1]
+    assert bloco.index("Outras informações") < bloco.index("Voz da loja")
+
+
+def test_bloco_nota_fiscal() -> None:
+    assert "Nota fiscal: a loja emite" in _bloco(nota_fiscal=True)
+    com_obs = _bloco(nota_fiscal=True, nota_fiscal_observacao="No CNPJ ou no CPF.")
+    assert "Nota fiscal: a loja emite. No CNPJ ou no CPF." in com_obs
+    assert "Nota fiscal: a loja não emite" in _bloco(nota_fiscal=False)
+    assert "Nota fiscal" not in _bloco()  # nao informou: o vendedor confirma
+
+
+def test_bloco_garantia_por_tipo() -> None:
+    bloco = _bloco(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias da loja")
+    assert "Garantia do novo: 1 ano de fábrica" in bloco
+    assert "Garantia do seminovo: 90 dias da loja" in bloco
+    assert "Garantia da loja" not in bloco
+
+
+def test_bloco_garantia_antiga_continua_valendo() -> None:
+    bloco = _bloco(garantia="90 dias no seminovo, 1 ano no novo")
+    assert "Garantia da loja: 90 dias no seminovo, 1 ano no novo" in bloco
+    assert "Garantia do novo" not in bloco
+
+
+def test_bloco_garantia_de_um_tipo_so_usa_o_texto_antigo_no_outro() -> None:
+    bloco = _bloco(garantia="3 meses", garantia_seminovo="90 dias")
+    assert "Garantia do seminovo: 90 dias" in bloco
+    assert "Garantia do novo: 3 meses" in bloco
+
+
+def test_prefixo_nao_manda_o_vendedor_confirmar_o_que_o_bloco_responde() -> None:
+    secao = _secao_do_vendedor()
+    linha = next(x for x in secao.splitlines() if "nota fiscal" in x)
+    assert "traz o dado" in linha and "o vendedor confirma esse ponto no fechamento" in linha
+    assert "Outras informações" in carregar_prefixo()
+
+
+def test_prefixo_orienta_juros_debito_e_pagamento_dividido() -> None:
+    prefixo = carregar_prefixo()
+    for trecho in ("forma", "debito", "misto", "misto_recusado", "sem_juros"):
+        assert trecho in prefixo, trecho

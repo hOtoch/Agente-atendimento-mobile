@@ -12,10 +12,17 @@ import pytest
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
-from app.application.config.entradas import EntradaPagamento
+from app.application.config.entradas import EntradaPagamento, EntradaPreco
 from app.domain.estoque import Condicao
-from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento
+from app.domain.pagamento import (
+    Credito,
+    Debito,
+    EntradaMaisCredito,
+    PixDinheiro,
+    calcular_pagamento,
+)
 from app.domain.valores import Bandeira, Dinheiro
+from app.infra.seed_data.preco import PRECO
 from tests.unit.application.agente.apoio_ferramentas import (
     Ambiente,
     criar_ambiente,
@@ -246,6 +253,9 @@ def test_definicao_nao_estrita_com_os_campos() -> None:
         "capacidade",
         "condicao",
         "parcelas",
+        "forma",
+        "entrada_pct",
+        "entrada",
     }
 
 
@@ -480,3 +490,195 @@ async def test_faixa_nao_pergunta_a_cor() -> None:
     # termina com a pergunta de compromisso, como o preco exato
     assert texto.rstrip().endswith("?")
     assert "pensa em comprar" in texto
+
+
+# --- #253: juros, debito e pagamento misto ----------------------------------------------------
+
+ITENS_4000 = [item("IP14-128-PRETO", "iPhone 14", 128, "Preto", 4000, 2)]
+IPHONE_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "condicao": "novo"}
+
+
+async def _amb4000(**regras: Any) -> Ambiente:
+    amb = await criar_ambiente(ITENS_4000)
+    if regras:
+        await amb.casos.atualizar_preco(amb.loja_id, _entrada_preco(**regras))
+    return amb
+
+
+def _entrada_preco(**mudancas: Any) -> EntradaPreco:
+    from dataclasses import replace as trocar
+
+    return trocar(PRECO, **mudancas)
+
+
+async def _proposta(amb: Ambiente, forma: Any, preco: int = 4000) -> Any:
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    taxas = await amb.casos.obter_taxas(amb.loja_id)
+    assert cfg is not None
+    zero = Dinheiro.zero()
+    return calcular_pagamento(Dinheiro(Decimal(preco)), zero, zero, forma, cfg.regras, taxas)
+
+
+async def test_cartao_traz_parcela_e_total_do_codigo() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "parcelas": 10}, _pedidos(1))
+    assert not r.erro, r.conteudo
+    esperado = await _proposta(amb, Credito(10))
+    cartao = r.conteudo["cartao"]
+    assert cartao["parcelas"] == 10
+    assert cartao["valor_parcela"] == str(esperado.valor_parcela)
+    assert cartao["total"] == str(esperado.total_pago)
+    assert cartao["sem_juros"] is False
+    assert "sem juros" not in r.conteudo["texto_pronto"]
+
+
+async def test_sem_repasse_da_taxa_sai_sem_juros_no_dado_e_no_texto() -> None:
+    amb = await _amb4000(repassa_taxa=False)
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "parcelas": 10}, _pedidos(1))
+    cartao = r.conteudo["cartao"]
+    assert cartao["sem_juros"] is True
+    assert cartao["valor_parcela"] == str(Dinheiro(Decimal(400)))
+    assert cartao["total"] == str(Dinheiro(Decimal(4000)))
+    assert "sem juros" in r.conteudo["texto_pronto"]
+
+
+async def test_cartao_sem_credito_nao_traz_o_bloco() -> None:
+    amb = await _amb4000()
+    atual = await amb.casos.obter_pagamento(amb.loja_id)
+    chave = atual.chave_pix
+    await amb.casos.atualizar_pagamento(
+        amb.loja_id,
+        EntradaPagamento(
+            aceita_pix=True,
+            aceita_debito=True,
+            aceita_credito=False,
+            chave_pix_tipo=chave.tipo.value if chave else None,
+            chave_pix=chave.chave if chave else None,
+            chave_pix_favorecido=chave.favorecido if chave else None,
+        ),
+    )
+    r = await amb.rodar("consultar_preco", IPHONE_14, _pedidos(1))
+    assert "cartao" not in r.conteudo
+
+
+async def test_debito_com_desconto_de_3_por_cento() -> None:
+    amb = await _amb4000(regra_debito="desconto", desconto_debito_pct=Decimal(3))
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "forma": "debito"}, _pedidos(1))
+    assert not r.erro, r.conteudo
+    assert r.conteudo["debito"]["valor"] == str(Dinheiro(Decimal("3880.00")))
+    texto = r.conteudo["texto_pronto"]
+    assert "R$ 3.880,00" in texto and "débito" in texto
+    assert texto.count("*") == 2  # um destaque so
+    assert texto.rstrip().endswith("?")
+
+
+async def test_debito_vem_em_toda_consulta_quando_a_loja_aceita() -> None:
+    amb = await _amb4000()  # padrao: com taxa, a loja repassa
+    r = await amb.rodar("consultar_preco", IPHONE_14, _pedidos(1))
+    esperado = await _proposta(amb, Debito())
+    assert r.conteudo["debito"] == {"valor": str(esperado.total_pago)}
+
+
+async def test_loja_sem_debito_nao_traz_o_bloco() -> None:
+    amb = await _amb4000()
+    atual = await amb.casos.obter_pagamento(amb.loja_id)
+    chave = atual.chave_pix
+    await amb.casos.atualizar_pagamento(
+        amb.loja_id,
+        EntradaPagamento(
+            aceita_pix=True,
+            aceita_debito=False,
+            aceita_credito=True,
+            chave_pix_tipo=chave.tipo.value if chave else None,
+            chave_pix=chave.chave if chave else None,
+            chave_pix_favorecido=chave.favorecido if chave else None,
+        ),
+    )
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "forma": "debito"}, _pedidos(1))
+    assert "debito" not in r.conteudo
+    assert r.conteudo["debito_recusado"]
+    assert "R$" not in r.conteudo["debito_recusado"]
+
+
+async def test_misto_metade_no_pix_sem_desconto_e_o_resto_parcelado() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar(
+        "consultar_preco", {**IPHONE_14, "forma": "misto", "entrada_pct": 50}, _pedidos(1)
+    )
+    assert not r.erro, r.conteudo
+    misto = r.conteudo["misto"]
+    assert misto["entrada_pix"] == str(Dinheiro(Decimal(2000)))
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    assert cfg is not None
+    n = cfg.regras.max_parcelas
+    esperado = await _proposta(amb, EntradaMaisCredito(Dinheiro(Decimal(2000)), n))
+    assert misto["parcelas"] == n
+    assert misto["valor_parcela"] == str(esperado.valor_parcela)
+    texto = r.conteudo["texto_pronto"]
+    assert "R$ 2.000,00" in texto and str(esperado.valor_parcela) in texto
+    assert "misto_recusado" not in r.conteudo
+
+
+async def test_misto_com_valor_e_parcelas_pedidas() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar(
+        "consultar_preco",
+        {**IPHONE_14, "forma": "misto", "entrada": "1.000,00", "parcelas": 6},
+        _pedidos(1),
+    )
+    esperado = await _proposta(amb, EntradaMaisCredito(Dinheiro(Decimal(1000)), 6))
+    misto = r.conteudo["misto"]
+    assert misto["entrada_pix"] == str(Dinheiro(Decimal(1000)))
+    assert misto["parcelas"] == 6
+    assert misto["valor_parcela"] == str(esperado.valor_parcela)
+
+
+async def test_misto_loja_que_nao_aceita_devolve_recusado() -> None:
+    amb = await _amb4000(aceita_entrada_mais_cartao=False)
+    r = await amb.rodar(
+        "consultar_preco", {**IPHONE_14, "forma": "misto", "entrada_pct": 50}, _pedidos(1)
+    )
+    assert not r.erro, r.conteudo
+    assert r.conteudo["misto_recusado"] == "a loja não divide o pagamento"
+    assert "misto" not in r.conteudo
+    assert "R$ 2.000" not in r.conteudo["texto_pronto"]
+
+
+async def test_misto_com_entrada_maior_que_o_preco_vira_pix_total() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar(
+        "consultar_preco", {**IPHONE_14, "forma": "misto", "entrada": "4500"}, _pedidos(1)
+    )
+    assert not r.erro, r.conteudo
+    assert "misto" not in r.conteudo
+    assert r.conteudo["sugestao_pix_total"] == r.conteudo["preco_pix"]
+    assert "Pix" in r.conteudo["texto_pronto"]
+
+
+async def test_misto_sem_entrada_pede_o_percentual_ou_o_valor() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "forma": "misto"}, _pedidos(1))
+    assert r.erro
+
+
+async def test_misto_com_percentual_e_valor_juntos_e_erro() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar(
+        "consultar_preco",
+        {**IPHONE_14, "forma": "misto", "entrada_pct": 50, "entrada": "1000"},
+        _pedidos(1),
+    )
+    assert r.erro
+
+
+async def test_forma_desconhecida_e_erro() -> None:
+    amb = await _amb4000()
+    r = await amb.rodar("consultar_preco", {**IPHONE_14, "forma": "boleto"}, _pedidos(1))
+    assert r.erro
+
+
+async def test_forma_sem_produto_definido_nao_vaza_valor() -> None:
+    amb = await criar_ambiente(ITENS)
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16", "forma": "debito"}, _pedidos(1))
+    assert r.conteudo["bloqueado"] is True
+    sem_valores(r.conteudo)

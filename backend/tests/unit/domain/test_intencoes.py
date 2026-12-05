@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 
 import pytest
 
 from app.application.config.modelos import PerfilLoja
+from app.domain.estoque import Condicao
 from app.domain.intencoes import (
     Pergunta,
     TipoPergunta,
@@ -242,3 +244,148 @@ def test_cobre_sem_faq_e_falso() -> None:
 def test_plano_de_buscar_num_dia_vira_pergunta_do_horario(texto: str) -> None:
     """Sem "?": o cliente diz que vem num dia; se a loja nao abre, ele precisa saber (4a rodada)."""
     assert (T.HORARIO_DIA, "domingo") in _tipos(texto)
+
+
+# --- #253: perguntas laterais ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _PerfilComMoedas:
+    """O que o gancho do turno monta: o perfil da loja mais as moedas do pagamento."""
+
+    perfil: PerfilLoja
+    moedas: tuple[str, ...] = ()
+
+    def __getattr__(self, nome: str) -> object:
+        return getattr(self.perfil, nome)
+
+
+def _faq2(tipo: TipoPergunta, perfil: PerfilLoja, *moedas: str, **kw: object) -> str | None:
+    return responder_faq(
+        Pergunta(tipo),
+        _PerfilComMoedas(perfil, moedas),  # type: ignore[arg-type]
+        **kw,  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize(
+    ("texto", "tipo"),
+    [
+        ("vocês emitem nota?", T.NOTA_FISCAL),
+        ("emite nota fiscal?", T.NOTA_FISCAL),
+        ("tem nota fiscal?", T.NOTA_FISCAL),
+        ("tem juros?", T.JUROS),
+        ("qual a taxa do cartão?", T.JUROS),
+        ("no cartão tem juros?", T.JUROS),
+        ("tem desconto no débito?", T.DEBITO),
+        ("quanto fica no débito?", T.DEBITO),
+        ("aceita dólar?", T.MOEDA),
+        ("vocês aceitam guarani?", T.MOEDA),
+        ("aceita pesos?", T.MOEDA),
+        ("dá pra pagar metade no pix e metade no cartão?", T.PAGAMENTO_MISTO),
+        ("posso pagar parte no pix e parte no cartão?", T.PAGAMENTO_MISTO),
+        ("dá pra dar uma entrada no pix e o resto no cartão?", T.PAGAMENTO_MISTO),
+    ],
+)
+def test_extrai_as_perguntas_laterais(texto: str, tipo: TipoPergunta) -> None:
+    assert _tipos(texto) == [(tipo, None)]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["aceita pix e cartão?", "qual o peso do aparelho?", "vou pagar no débito"],
+)
+def test_pergunta_lateral_nao_dispara_sem_o_assunto(texto: str) -> None:
+    assert not {
+        T.NOTA_FISCAL,
+        T.JUROS,
+        T.DEBITO,
+        T.MOEDA,
+        T.PAGAMENTO_MISTO,
+    } & {t for t, _ in _tipos(texto)}
+
+
+def test_desconto_no_debito_nao_vira_pedido_de_desconto() -> None:
+    """A pergunta e da regra do debito (consultar_preco), nao uma negociacao."""
+    assert _tipos("tem desconto no débito?") == [(T.DEBITO, None)]
+
+
+def test_garantia_por_condicao() -> None:
+    p = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
+    assert _faq(T.GARANTIA, p, condicao=Condicao.SEMINOVO) == "Garantia do seminovo: 90 dias."
+    assert _faq(T.GARANTIA, p, condicao=Condicao.NOVO) == "Garantia do novo: 1 ano de fábrica."
+    assert _faq(T.GARANTIA, p) == (
+        "Garantia do novo: 1 ano de fábrica. Garantia do seminovo: 90 dias."
+    )
+
+
+def test_garantia_antiga_vale_para_os_dois() -> None:
+    p = _perfil(garantia="90 dias no seminovo, 1 ano no novo")
+    esperado = "Garantia: 90 dias no seminovo, 1 ano no novo."
+    assert _faq(T.GARANTIA, p) == esperado
+    assert _faq(T.GARANTIA, p, condicao=Condicao.SEMINOVO) == esperado
+    assert _faq(T.GARANTIA, p, condicao=Condicao.NOVO) == esperado
+
+
+def test_garantia_do_tipo_vazio_usa_o_texto_antigo() -> None:
+    p = _perfil(garantia="3 meses", garantia_seminovo="90 dias")
+    assert _faq(T.GARANTIA, p, condicao=Condicao.NOVO) == "Garantia: 3 meses."
+    assert _faq(T.GARANTIA, p, condicao=Condicao.SEMINOVO) == "Garantia do seminovo: 90 dias."
+
+
+def test_garantia_sem_dado_do_tipo_nem_texto_antigo_e_none() -> None:
+    p = _perfil(garantia_seminovo="90 dias")
+    assert _faq(T.GARANTIA, p, condicao=Condicao.NOVO) is None
+    assert _faq(T.GARANTIA, p) == "Garantia do seminovo: 90 dias."
+
+
+def test_nota_fiscal() -> None:
+    assert _faq(T.NOTA_FISCAL, _perfil(nota_fiscal=True)) == "Sim, emitimos nota fiscal."
+    assert _faq(T.NOTA_FISCAL, _perfil(nota_fiscal=False)) == "Não emitimos nota fiscal."
+    assert _faq(T.NOTA_FISCAL, _perfil(nota_fiscal=True, nota_fiscal_observacao="MEI.")) == (
+        "Sim, emitimos nota fiscal. MEI."
+    )
+    assert _faq(T.NOTA_FISCAL, _perfil()) is None  # nao informou: o vendedor confirma
+
+
+def test_moeda() -> None:
+    p = _perfil()
+    assert _faq2(T.MOEDA, p, "dolar", "guarani") == (
+        "Aceitamos real, dólar e guarani; a cotação é a do dia, na loja."
+    )
+    assert _faq2(T.MOEDA, p, "dolar") == "Aceitamos real e dólar; a cotação é a do dia, na loja."
+    assert _faq2(T.MOEDA, p) == "Aceitamos só real."
+
+
+def test_moeda_nunca_converte_valor() -> None:
+    resposta = _faq2(T.MOEDA, _perfil(), "dolar", "guarani", "peso")
+    assert resposta is not None
+    assert "R$" not in resposta and not any(c.isdigit() for c in resposta)
+
+
+def test_juros_debito_e_misto_nao_tem_texto_fixo() -> None:
+    for tipo in (T.JUROS, T.DEBITO, T.PAGAMENTO_MISTO):
+        assert _faq(tipo, _perfil(nota_fiscal=True)) is None
+
+
+def test_cobre_nota_fiscal_e_moeda() -> None:
+    sim = _perfil(nota_fiscal=True)
+    assert resposta_cobre(Pergunta(T.NOTA_FISCAL), sim, "Emitimos nota fiscal sim!")
+    assert not resposta_cobre(Pergunta(T.NOTA_FISCAL), sim, "Não emitimos nota fiscal.")
+    assert not resposta_cobre(Pergunta(T.NOTA_FISCAL), sim, "Já te passo o valor.")
+    nao = _perfil(nota_fiscal=False)
+    assert resposta_cobre(Pergunta(T.NOTA_FISCAL), nao, "Não emitimos nota fiscal, tá?")
+    p = _PerfilComMoedas(_perfil(), ("dolar", "guarani"))
+    assert resposta_cobre(Pergunta(T.MOEDA), p, "Aceitamos real, dólar e guarani!")  # type: ignore[arg-type]
+    assert not resposta_cobre(Pergunta(T.MOEDA), p, "Aceitamos dólar.")  # type: ignore[arg-type]
+    sem = _PerfilComMoedas(_perfil(), ())
+    assert resposta_cobre(Pergunta(T.MOEDA), sem, "Só aceitamos real.")  # type: ignore[arg-type]
+
+
+def test_cobre_garantia_do_tipo() -> None:
+    p = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
+    perg = Pergunta(T.GARANTIA)
+    assert resposta_cobre(
+        perg, p, "O seminovo tem 90 dias de garantia.", condicao=Condicao.SEMINOVO
+    )
+    assert not resposta_cobre(perg, p, "Tem garantia sim!", condicao=Condicao.SEMINOVO)

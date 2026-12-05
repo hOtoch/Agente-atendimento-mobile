@@ -3,7 +3,9 @@
 `antes` roda antes do LLM: extrai as perguntas do que o cliente escreveu no turno (por regras, em
 `domain/intencoes.py`), grava em `estado.perguntas_abertas` (a lista vale para a rodada: cada turno
 a reescreve) e entrega ao modelo uma nota com o que responder TAMBEM, na mesma mensagem: a
-resposta pronta do FAQ (com os dados da loja) ou a ferramenta a chamar (brinde e desconto).
+resposta pronta do FAQ (com os dados da loja) ou a ferramenta a chamar (brinde, desconto, e
+`consultar_preco` para juros, debito e pagamento dividido: o valor sai do codigo). Pergunta
+`outra` com "Outras informacoes" cadastradas manda consultar esse texto da loja.
 
 `depois` roda sobre o texto final: pergunta de FAQ que o modelo nao cobriu ganha a linha do FAQ,
 dita pelo codigo, antes da pergunta final da mensagem (a IA continua fazendo uma pergunta so).
@@ -14,12 +16,13 @@ ferramenta. Campo da loja vazio: nada e acrescentado e a nota manda dizer que o 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
+from app.application.config.modelos import PerfilLoja
 from app.domain.intencoes import (
     FAQ,
     Pergunta,
@@ -34,6 +37,8 @@ _ROTULO = {
     TipoPergunta.ENDERECO: "endereço",
     TipoPergunta.GARANTIA: "garantia",
     TipoPergunta.ENTREGA: "entrega",
+    TipoPergunta.NOTA_FISCAL: "nota fiscal",
+    TipoPergunta.MOEDA: "moeda",
 }
 _INSTRUCAO_FERRAMENTA = {
     TipoPergunta.BRINDE: (
@@ -44,7 +49,26 @@ _INSTRUCAO_FERRAMENTA = {
         "preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta"
     ),
     TipoPergunta.TROCA: "troca → registre o aparelho com `registrar_usado` e siga a qualificação",
+    TipoPergunta.JUROS: (
+        "juros → chame `consultar_preco` (com as `parcelas` que ele disse) e diga só o que "
+        "`cartao` devolver (`sem_juros`, `valor_parcela`, `total`); sem aparelho definido, "
+        "pergunte qual é"
+    ),
+    TipoPergunta.DEBITO: (
+        "débito → chame `consultar_preco` com `forma='debito'` e diga só o `debito.valor`; "
+        "sem `debito` na resposta, o vendedor confirma; sem aparelho definido, pergunte qual é"
+    ),
+    TipoPergunta.PAGAMENTO_MISTO: (
+        "pagamento dividido → chame `consultar_preco` com `forma='misto'` e `entrada_pct` "
+        "(ex.: metade = 50) ou `entrada` em reais; diga só o que `misto` devolver; com "
+        "`misto_recusado`, explique que a loja não divide o pagamento e ofereça Pix ou cartão"
+    ),
 }
+_OUTRAS_INFORMACOES = (
+    'outra pergunta → veja "Outras informações" da loja no bloco de dados; se a resposta não '
+    "estiver lá, diga que o vendedor confirma, sem inventar (preço, desconto e prazo dali não "
+    "valem)"
+)
 _SEM_DADO = "diga que o vendedor confirma esse dado, sem inventar"
 
 
@@ -59,11 +83,65 @@ def _de_dict(d: dict[str, Any]) -> Pergunta | None:
         return None
 
 
-def _item_da_nota(p: Pergunta, ctx: ContextoTurno) -> str | None:
+@dataclass(frozen=True, slots=True)
+class _PerfilDoTurno:
+    """O que o FAQ le: o perfil da loja mais as moedas do pagamento (que vivem noutra tabela)."""
+
+    perfil: PerfilLoja
+    moedas: Collection[str]
+
+    @property
+    def endereco(self) -> str:
+        return self.perfil.endereco
+
+    @property
+    def horarios(self) -> Mapping[str, str]:
+        return self.perfil.horarios
+
+    @property
+    def garantia(self) -> str | None:
+        return self.perfil.garantia
+
+    @property
+    def entrega_motoboy(self) -> bool:
+        return self.perfil.entrega_motoboy
+
+    @property
+    def entrega_observacao(self) -> str | None:
+        return self.perfil.entrega_observacao
+
+    @property
+    def nota_fiscal(self) -> bool | None:
+        return self.perfil.nota_fiscal
+
+    @property
+    def nota_fiscal_observacao(self) -> str | None:
+        return self.perfil.nota_fiscal_observacao
+
+    @property
+    def garantia_novo(self) -> str | None:
+        return self.perfil.garantia_novo
+
+    @property
+    def garantia_seminovo(self) -> str | None:
+        return self.perfil.garantia_seminovo
+
+
+def _faq(ctx: ContextoTurno) -> _PerfilDoTurno:
+    return _PerfilDoTurno(ctx.perfil, tuple(m.value for m in ctx.moedas))
+
+
+def _responder(p: Pergunta, ctx: ContextoTurno, estado: EstadoAtendimento) -> str | None:
+    return responder_faq(p, _faq(ctx), hoje=ctx.hoje, condicao=estado.ficha.interesse.condicao)
+
+
+def _item_da_nota(p: Pergunta, ctx: ContextoTurno, estado: EstadoAtendimento) -> str | None:
     if p.tipo in FAQ:
         rotulo = p.dia if p.dia is not None else _ROTULO[p.tipo]
-        resposta = responder_faq(p, ctx.perfil, hoje=ctx.hoje)
+        resposta = _responder(p, ctx, estado)
         return f"{rotulo} → {resposta if resposta is not None else _SEM_DADO}"
+    if p.tipo is TipoPergunta.OUTRA and (ctx.perfil.outras_informacoes or "").strip():
+        return _OUTRAS_INFORMACOES
     return _INSTRUCAO_FERRAMENTA.get(p.tipo)
 
 
@@ -72,7 +150,7 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
     abertas = tuple(_para_dict(p) for p in achadas)
     if abertas != estado.perguntas_abertas:
         estado = replace(estado, perguntas_abertas=abertas)
-    itens = [item for p in achadas if (item := _item_da_nota(p, ctx)) is not None]
+    itens = [item for p in achadas if (item := _item_da_nota(p, ctx, estado)) is not None]
     if not itens:
         return ResultadoEntrada(estado=estado)
     nota = (
@@ -112,10 +190,16 @@ async def depois(
         p = _de_dict(d)
         if p is None or p.tipo not in FAQ:
             continue
-        resposta = responder_faq(p, ctx.perfil, hoje=ctx.hoje)
+        resposta = _responder(p, ctx, estado)
         if resposta is None or resposta in linhas:
             continue
-        if resposta_cobre(p, ctx.perfil, texto, hoje=ctx.hoje):
+        if resposta_cobre(
+            p,
+            _faq(ctx),
+            texto,
+            hoje=ctx.hoje,
+            condicao=estado.ficha.interesse.condicao,
+        ):
             continue
         linhas.append(resposta)
         if p.tipo.value not in tipos:

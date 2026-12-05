@@ -13,7 +13,7 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.config.modelos import PerfilLoja
+from app.application.config.modelos import Moeda, PerfilLoja
 from app.domain.perfil_atendimento import PerfilAtendimento
 
 Eventos = tuple[tuple[str, dict[str, Any]], ...]
@@ -32,6 +32,8 @@ class ContextoTurno:
     agora: datetime
     voz: PerfilAtendimento | None = None
     """O perfil de atendimento em vigor neste turno (aprovado e ativo), ou None = padrao."""
+    moedas: tuple[Moeda, ...] = ()
+    """Moedas aceitas alem do real (do pagamento da loja); o FAQ de moeda le daqui."""
 
 
 @dataclass(frozen=True, slots=True)
