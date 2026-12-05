@@ -48,7 +48,7 @@ def usados(draw: st.DrawFn) -> UsadoInformado:
 @st.composite
 def pagamentos(draw: st.DrawFn) -> PagamentoInformado:
     tipo = draw(st.sampled_from(list(TipoPagamento)))
-    bandeira = draw(st.sampled_from(list(Bandeira)))
+    bandeira = draw(st.none() | st.sampled_from(list(Bandeira)))
     parcelas = draw(st.integers(1, 21))
     entrada = Dinheiro(Decimal(draw(st.integers(0, 5000))))
     if tipo is TipoPagamento.PIX:
@@ -101,6 +101,40 @@ def test_toda_ficha_sem_pendencias_converte_sem_erro(ficha: Ficha) -> None:
         TipoPagamento.ENTRADA_MAIS_CREDITO: EntradaMaisCredito,
     }[tipo]  # type: ignore[index]
     assert isinstance(entradas.forma, esperado)
+
+
+def test_pagamento_sem_bandeira_converte_com_bandeira_none() -> None:
+    """Spec 010: a bandeira nunca e perguntada; sem ela a forma vai com None (maior taxa)."""
+    base = Ficha(
+        interesse=InteresseInformado(
+            modelo=ModeloAparelho.de("iPhone 16"),
+            capacidade=Capacidade(128),
+            sku_estoque_confirmado="SKU",
+        ),
+        tem_troca=False,
+        data_prevista_compra=date(2026, 12, 10),
+    )
+    debito = base.com_pagamento(tipo=TipoPagamento.DEBITO)
+    assert entradas_de_calculo(debito).forma == Debito(None)
+    credito = base.com_pagamento(tipo=TipoPagamento.CREDITO, parcelas=12)
+    assert entradas_de_calculo(credito).forma == Credito(12, None)
+    entrada = Dinheiro(Decimal(500))
+    mista = base.com_pagamento(tipo=TipoPagamento.ENTRADA_MAIS_CREDITO, parcelas=6, entrada=entrada)
+    assert entradas_de_calculo(mista).forma == EntradaMaisCredito(entrada, 6, None)
+
+
+def test_bandeira_dita_espontaneamente_e_mantida() -> None:
+    base = Ficha(
+        interesse=InteresseInformado(
+            modelo=ModeloAparelho.de("iPhone 16"),
+            capacidade=Capacidade(128),
+            sku_estoque_confirmado="SKU",
+        ),
+        tem_troca=False,
+        data_prevista_compra=date(2026, 12, 10),
+    )
+    credito = base.com_pagamento(tipo=TipoPagamento.CREDITO, parcelas=12, bandeira=Bandeira.VISA)
+    assert entradas_de_calculo(credito).forma == Credito(12, Bandeira.VISA)
 
 
 def test_ficha_vazia_nao_converte() -> None:

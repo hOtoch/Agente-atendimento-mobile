@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaPagamento
 from app.domain.ficha import Pendencia, TipoPagamento, pendencias
+from app.domain.valores import Bandeira
 
 from .apoio_ferramentas import (
     COMPRA_HOJE_12X,
@@ -117,3 +120,39 @@ async def test_calcular_proposta_bloqueada_tambem_usa_as_formas_aceitas() -> Non
     r = await amb.rodar("calcular_proposta", {}, estado)
     assert r.conteudo["bloqueado"] is True
     assert "crédito" not in r.conteudo["proxima_pergunta"]
+
+
+# --- spec 010: a bandeira nunca e perguntada ----------------------------------------------------
+
+
+async def test_compra_sem_bandeira_completa_a_ficha_e_nao_pergunta_a_bandeira() -> None:
+    amb = await criar_ambiente()
+    estado = await _qualificado_sem_pagamento(amb)
+    compra = _compra(tipo_pagamento="credito", parcelas=12)
+    r = await amb.rodar("registrar_compra", compra, estado)
+    assert not r.erro, r.conteudo
+    assert pendencias(r.estado.ficha) == []
+    assert r.estado.ficha.pagamento.bandeira is None
+    assert "nao_registrado" not in r.conteudo
+    assert "bandeira" not in str(r.conteudo).lower()
+
+
+async def test_bandeira_dita_sem_prova_some_sem_virar_pendencia_nem_pergunta() -> None:
+    """O modelo mandou a bandeira que o cliente nao disse: descarta sem pedir ao cliente."""
+    amb = await criar_ambiente()
+    estado = await _qualificado_sem_pagamento(amb)
+    amb = replace(amb, ctx=replace(amb.ctx, fala_do_cliente="quero em 12x"))
+    compra = _compra(tipo_pagamento="credito", parcelas=12, bandeira="Visa")
+    r = await amb.rodar("registrar_compra", compra, estado)
+    assert r.estado.ficha.pagamento.bandeira is None
+    assert pendencias(r.estado.ficha) == []
+    assert "bandeira" not in str(r.conteudo).lower()
+
+
+async def test_bandeira_dita_espontaneamente_e_gravada() -> None:
+    amb = await criar_ambiente()
+    estado = await _qualificado_sem_pagamento(amb)
+    amb = replace(amb, ctx=replace(amb.ctx, fala_do_cliente="12x no visa"))
+    compra = _compra(tipo_pagamento="credito", parcelas=12, bandeira="Visa")
+    r = await amb.rodar("registrar_compra", compra, estado)
+    assert r.estado.ficha.pagamento.bandeira is Bandeira.VISA

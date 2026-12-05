@@ -19,20 +19,23 @@ from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
 from app.domain.pagamento import (
-    Credito,
     PagamentoError,
+    ParcelaAte,
+    ParcelasInvalidas,
     PixDinheiro,
     calcular_pagamento,
+    parcela_ate,
 )
 from app.domain.preco_aparelho import liberar_preco_aparelho
 from app.domain.registro import Registro
-from app.domain.valores import Bandeira, Capacidade, Dinheiro, ModeloAparelho
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
     Ferramenta,
     _capacidade_opcional,
     _condicao_esquema,
     _condicao_opcional,
+    _int_opcional,
     _modelo_da_loja,
     _nome_exibicao,
     _objeto,
@@ -114,25 +117,21 @@ async def _config_preco(ctx: ContextoFerramentas) -> ConfigPreco:
 
 
 async def _maior_parcelamento(
-    ctx: ContextoFerramentas, preco: Dinheiro
-) -> tuple[int, Dinheiro] | None:
-    """Maior parcelamento no cartao (n, valor da parcela); None se a loja nao parcela."""
+    ctx: ContextoFerramentas, preco: Dinheiro, parcelas: int | None = None
+) -> ParcelaAte | None:
+    """Parcelamento no cartao pela MAIOR taxa entre as bandeiras (a bandeira nunca e perguntada):
+    o numero pedido (limitado ao maximo da loja) ou o maximo; None se a loja nao parcela."""
     formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
     if not formas.credito:
         return None
     config = await _config_preco(ctx)
-    maximo = config.regras.max_parcelas
-    if maximo <= 1:
-        return None
     taxas = await ctx.config.obter_taxas(ctx.loja_id)
-    zero = Dinheiro.zero()
     try:
-        p = calcular_pagamento(
-            preco, zero, zero, Credito(maximo, Bandeira.MASTERCARD), config.regras, taxas
-        )
+        return parcela_ate(preco, config.regras, taxas, parcelas)
+    except ParcelasInvalidas:
+        raise ErroFerramenta("O número de parcelas deve ser pelo menos 1.") from None
     except PagamentoError:
         return None
-    return maximo, p.valor_parcela
 
 
 def _leve(estado: EstadoAtendimento) -> bool:
@@ -167,6 +166,9 @@ async def _consultar_preco(
     modelo = await _modelo_da_loja(_texto_obrigatorio(entrada, "modelo"), ctx)
     capacidade: Capacidade | None = _capacidade_opcional(entrada)
     condicao = _condicao_opcional(entrada)
+    parcelas = _int_opcional(entrada, "parcelas")
+    if parcelas is not None and parcelas < 1:
+        raise ErroFerramenta("O número de parcelas deve ser pelo menos 1.")
     atual = estado.ficha.interesse
     if atual.modelo == modelo:
         capacidade = capacidade or atual.capacidade
@@ -204,7 +206,8 @@ async def _consultar_preco(
     faltas = [] if confirmado is not None else _faltas(itens)
     definido = not faltas
 
-    if not liberar_preco_aparelho(definido, estado.pedidos_de_preco):
+    # cliente que ignorou a pergunta da capacidade: a faixa "a partir de" sai ja no 1o pedido
+    if not liberar_preco_aparelho(definido or estado.capacidade_ignorada, estado.pedidos_de_preco):
         return _Saida(
             {
                 "status": "bloqueado",
@@ -217,18 +220,35 @@ async def _consultar_preco(
         )
 
     if confirmado is not None:
-        return _Saida(await _preco_exato(ctx, estado, modelo, confirmado), estado)
+        return _Saida(await _preco_exato(ctx, estado, modelo, confirmado, parcelas), estado)
     if definido and len({i.preco_pix for i in itens}) == 1:
-        return _Saida(await _preco_exato(ctx, estado, modelo, itens[0]), estado)
+        return _Saida(await _preco_exato(ctx, estado, modelo, itens[0], parcelas), estado)
     # liberado, mas ainda ha mais de um preco possivel: faixa + o que falta (a cor, se so ela)
-    return _Saida(await _faixa(ctx, modelo, itens, faltas or [_FALTA_COR]), estado)
+    return _Saida(await _faixa(ctx, estado, modelo, itens, faltas or [_FALTA_COR]), estado)
+
+
+def _frase_parcelas(parcelamento: ParcelaAte, pedidas: int | None, leve: bool) -> str:
+    """Parcelas no cartao pela maior taxa: sem numero pedido, "ate Nx de R$ X"; com numero,
+    "Nx de ate R$ X"; acima do maximo da loja, diz que parcela ate o maximo."""
+    n, parcela = parcelamento.parcelas, parcelamento.valor_parcela
+    if pedidas is None:
+        return f"até {n}x de {parcela} no cartão"
+    if parcelamento.limitada_ao_maximo:
+        if leve:
+            return f"até {n}x de {parcela} no cartão (em {pedidas}x não dá)"
+        return f"até {n}x de {parcela} no cartão (em {pedidas}x não é possível)"
+    return f"{n}x de até {parcela} no cartão"
 
 
 async def _preco_exato(
-    ctx: ContextoFerramentas, estado: EstadoAtendimento, modelo: ModeloAparelho, item: ItemEstoque
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    modelo: ModeloAparelho,
+    item: ItemEstoque,
+    parcelas: int | None = None,
 ) -> dict[str, Any]:
     a_vista = await _a_vista(ctx, item.preco_pix)
-    parcelamento = await _maior_parcelamento(ctx, item.preco_pix)
+    parcelamento = await _maior_parcelamento(ctx, item.preco_pix, parcelas)
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
     if _leve(estado):
@@ -237,16 +257,14 @@ async def _preco_exato(
             texto += f", com garantia ({garantia})"
         texto += f", fica {destacar(str(a_vista))} no Pix"
         if parcelamento is not None:
-            n, parcela = parcelamento
-            texto += f" ou até {n}x de {parcela} no cartão"
+            texto += " ou " + _frase_parcelas(parcelamento, parcelas, leve=True)
     else:
         texto = _atributos(modelo, item)
         if garantia is not None:
             texto += f", com garantia da loja ({garantia})"
         texto += f", sai por {destacar(str(a_vista))} à vista no Pix"
         if parcelamento is not None:
-            n, parcela = parcelamento
-            texto += f", e parcelamos em até {n}x de {parcela} no cartão"
+            texto += ", e parcelamos em " + _frase_parcelas(parcelamento, parcelas, leve=False)
     texto += f". {_pergunta_final(estado)}"
     return {
         "status": "preco",
@@ -254,7 +272,11 @@ async def _preco_exato(
         "parcelamento": (
             None
             if parcelamento is None
-            else {"parcelas": parcelamento[0], "valor_parcela": str(parcelamento[1])}
+            else {
+                "parcelas": parcelamento.parcelas,
+                "valor_parcela": str(parcelamento.valor_parcela),
+                "limitada_ao_maximo": parcelamento.limitada_ao_maximo,
+            }
         ),
         "sku": item.sku,
         "texto_pronto": texto,
@@ -262,8 +284,23 @@ async def _preco_exato(
     }
 
 
+def _pergunta_da_faixa(estado: EstadoAtendimento, faltas: list[str]) -> str:
+    """Pergunta que fecha a faixa: a capacidade ou a condicao que falta (a capacidade que o
+    cliente ignorou nao se repete); a cor nunca (so entra no fechamento). Sem o que perguntar,
+    a pergunta de compromisso, como no preco exato."""
+    for falta in faltas:
+        if falta == _FALTA_COR or (falta == _FALTA_CAPACIDADE and estado.capacidade_ignorada):
+            continue
+        return _PERGUNTAS[falta]
+    return _pergunta_final(estado)
+
+
 async def _faixa(
-    ctx: ContextoFerramentas, modelo: ModeloAparelho, itens: list[ItemEstoque], faltas: list[str]
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    modelo: ModeloAparelho,
+    itens: list[ItemEstoque],
+    faltas: list[str],
 ) -> dict[str, Any]:
     menor = await _a_vista(ctx, min(i.preco_pix for i in itens))
     depende = " e ".join(_DEPENDE[f] for f in faltas)
@@ -271,7 +308,7 @@ async def _faixa(
         f"O {_descricao(modelo, itens)} sai a partir de {destacar(str(menor))} à vista no Pix, "
         f"dependendo {depende}"
     )
-    texto += f". {_PERGUNTAS[faltas[0]]}"
+    texto += f". {_pergunta_da_faixa(estado, faltas)}"
     return {
         "status": "faixa",
         "a_partir_de": str(menor),
@@ -293,7 +330,9 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
         "definido ele devolve uma faixa 'a partir de' (se já pode) ou a próxima pergunta, sem "
         "valores (no primeiro pedido). Devolve o texto_pronto (frase com os pontos do aparelho, "
         "valor à vista, parcelamento máximo e a pergunta final): envie-o adaptando só o tom e o "
-        "tratamento. Valores só desta ferramenta e de calcular_proposta; nunca faça contas. O "
+        "tratamento. Se o cliente pediu um número de parcelas, passe em `parcelas`: o valor sai "
+        'pela maior taxa ("Nx de até R$ X"), sem perguntar a bandeira. Valores só desta '
+        "ferramenta e de calcular_proposta; nunca faça contas. O "
         "valor da troca só sai com a ficha completa, por calcular_proposta."
     ),
     esquema_json=_objeto(
@@ -301,6 +340,13 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
             "modelo": _txt("Marca e modelo, ex.: 'iPhone 15 Pro Max'.", nulo=False),
             "capacidade": _txt("Capacidade que o cliente disse, ex.: '256GB'; null se não disse."),
             "condicao": _condicao_esquema(),
+            "parcelas": {
+                "type": ["integer", "null"],
+                "description": (
+                    "Número de parcelas que o cliente pediu no cartão (ex.: 10); null se ele "
+                    "não pediu um número. Sem número, sai o parcelamento máximo da loja."
+                ),
+            },
         }
     ),
     estrita=False,

@@ -56,7 +56,6 @@ _TEXTOS_PENDENCIA: dict[Pendencia, tuple[str, str]] = {
         "Como você prefere pagar: Pix, débito, cartão de crédito ou entrada mais cartão?",
     ),
     _P.PAGAMENTO_PARCELAS: ("número de parcelas", "Em quantas vezes você quer parcelar?"),
-    _P.PAGAMENTO_BANDEIRA: ("bandeira do cartão", "Qual a bandeira do cartão?"),
     _P.PAGAMENTO_ENTRADA: ("valor da entrada", "Quanto você quer dar de entrada?"),
 }
 

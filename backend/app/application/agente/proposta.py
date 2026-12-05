@@ -194,7 +194,8 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
     except PagamentoError as exc:
         raise _erro_pagamento(exc) from exc
 
-    bandeira = getattr(entradas.forma, "bandeira", Bandeira.MASTERCARD)
+    # sem bandeira (a regra: nunca perguntada) as alternativas tambem saem pela maior taxa
+    bandeira: Bandeira | None = getattr(entradas.forma, "bandeira", None)
     try:
         opcoes = simular_opcoes(item.preco_pix, desconto, troca, regras, taxas, bandeira)
     except PagamentoError:

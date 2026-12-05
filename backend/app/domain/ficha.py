@@ -102,11 +102,6 @@ class Pendencia(Enum):
 
 _P = Pendencia
 _EXIGE_PARCELAS = {TipoPagamento.CREDITO, TipoPagamento.ENTRADA_MAIS_CREDITO}
-_EXIGE_BANDEIRA = {
-    TipoPagamento.DEBITO,
-    TipoPagamento.CREDITO,
-    TipoPagamento.ENTRADA_MAIS_CREDITO,
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,8 +273,6 @@ def _faltas_pagamento(p: PagamentoInformado) -> list[Pendencia]:
     faltas: list[Pendencia] = []
     if p.tipo in _EXIGE_PARCELAS and p.parcelas is None:
         faltas.append(_P.PAGAMENTO_PARCELAS)
-    if p.tipo in _EXIGE_BANDEIRA and p.bandeira is None:
-        faltas.append(_P.PAGAMENTO_BANDEIRA)
     if p.tipo is TipoPagamento.ENTRADA_MAIS_CREDITO and p.entrada is None:
         faltas.append(_P.PAGAMENTO_ENTRADA)
     return faltas

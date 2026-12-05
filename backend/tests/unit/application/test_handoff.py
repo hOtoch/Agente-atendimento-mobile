@@ -630,12 +630,13 @@ def test_resumo_so_guarda_as_ultimas_tres_falas_do_cliente_truncadas() -> None:
 
 def test_motivo_falha_llm_e_legivel_e_acionavel() -> None:
     estado = _estado_rico()
-    estado = replace(estado, ficha=estado.ficha.com_pagamento(bandeira=None))
+    # a bandeira nao e mais pendencia (spec 010): a data prevista continua sendo
+    estado = replace(estado, ficha=estado.ficha.com(data_prevista_compra=None))
     r = montar_resumo_estruturado(estado, motivo="falha_llm", agora=AGORA)
     assert r.motivo.startswith("A IA teve uma falha técnica e passou o atendimento para você.")
     assert "falha_llm" not in r.motivo and "LLM" not in r.motivo
     assert "O cliente estava em " in r.motivo
-    assert "bandeira do cartão" in r.motivo
+    assert "data prevista da compra" in r.motivo
 
 
 def test_motivo_falha_llm_com_muitas_pendencias_resume() -> None:
