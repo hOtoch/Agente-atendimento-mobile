@@ -76,6 +76,7 @@ from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.perfil_atendimento import PerfilAtendimento
+from app.domain.repeticao import assuntos_da_resposta
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
@@ -743,7 +744,12 @@ class _Turno:
         (fixo): um "nao" curto do cliente vale como sem troca."""
         estado = self._estado
         assuntos = tuple(a.value for a in Assunto if a in assuntos_perguntados(resposta))
-        novo = replace(estado, assuntos_perguntados=assuntos)
+        novo = replace(
+            estado,
+            assuntos_perguntados=assuntos,
+            # spec 010: o turno seguinte confere se o cliente respondeu (substitui a anterior)
+            perguntas_anteriores=tuple(a.value for a in assuntos_da_resposta(resposta)),
+        )
         if (
             not estado.troca_perguntada
             and estado.ficha.tem_troca is None

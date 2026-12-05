@@ -77,7 +77,8 @@ def _roteiro() -> list[Roteiro]:
             "consultar_preco",
         ),
         chama("registrar_cliente", nome="Ricardo", tratamento="o senhor"),
-        fala("Perfeito, Ricardo, trato o senhor assim. Para quando o senhor pensa em comprar?"),
+        # a data da 1a resposta ficou sem resposta: a IA nao a repete (spec 010) e segue com a troca
+        fala("Perfeito, Ricardo, trato o senhor assim. O senhor vai dar um usado na troca?"),
         chama("registrar_usado", tem_troca=False),
         chama("registrar_compra", data_prevista="2026-11-20", tipo_pagamento="pix"),
         chama("calcular_proposta"),

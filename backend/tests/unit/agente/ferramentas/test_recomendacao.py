@@ -217,13 +217,56 @@ async def test_recomendacao_usa_orcamento_e_uso_ja_registrados_na_ficha() -> Non
     assert r2.conteudo["principal"]["sku"] == "IP13-128-PRETO"
 
 
+IGNOROU_O_ORCAMENTO = EstadoAtendimento(perguntas_anteriores=("orcamento",))
+
+
 async def test_sem_orcamento_pergunta_o_orcamento_sem_citar_valores() -> None:
+    """Na 1a vez (a pergunta do orcamento ainda nao foi feita) a IA pergunta, sem sugerir."""
     amb = await _amb()
     r = await amb.rodar("recomendar_aparelho", {"uso": "fotos"}, VAZIO)
     assert not r.erro
     assert r.conteudo["status"] == "precisa_orcamento"
     assert "R$" not in _json(r.conteudo) and "principal" not in r.conteudo
     assert r.estado.ficha.uso == "fotos"
+
+
+async def test_pergunta_de_outro_assunto_nao_libera_a_sugestao() -> None:
+    amb = await _amb()
+    estado = EstadoAtendimento(perguntas_anteriores=("cor", "capacidade"))
+    r = await amb.rodar("recomendar_aparelho", {}, estado)
+    assert r.conteudo["status"] == "precisa_orcamento"
+
+
+async def test_orcamento_ignorado_sugere_os_tres_iphones_mais_em_conta() -> None:
+    """Spec 010: o cliente ignorou a pergunta do orcamento; a IA nao pergunta de novo, sugere."""
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"uso": "fotos"}, IGNOROU_O_ORCAMENTO)
+
+    assert not r.erro
+    assert r.conteudo["status"] == "sugestao_de_entrada"
+    modelos = [o["modelo"] for o in r.conteudo["opcoes"]]
+    assert modelos == ["iPhone 12", "iPhone 13", "iPhone 14"]  # os mais em conta, um por modelo
+    assert [o["sku"] for o in r.conteudo["opcoes"]] == ["IP12-128", "IP13-128-AZUL", "IP14-128"]
+    assert r.conteudo["opcoes"][0]["preco_pix"] == "R$ 1.999,00"
+    pronto = r.conteudo["texto_pronto"]
+    assert pronto.count("•") == 3
+    assert "R$ 1.999" in pronto and "R$ 2.399" in pronto and "R$ 2.999" in pronto
+    assert "investir" not in pronto and "orçamento" not in pronto.lower()
+    assert "proxima_pergunta" not in r.conteudo
+    assert r.estado.ficha.uso == "fotos"
+    assert r.estado.ficha.orcamento_max is None  # nao inventa orcamento
+
+
+async def test_orcamento_ignorado_respeita_a_condicao_pedida() -> None:
+    amb = await _amb()
+    r = await amb.rodar("recomendar_aparelho", {"condicao": "novo"}, IGNOROU_O_ORCAMENTO)
+    assert [o["modelo"] for o in r.conteudo["opcoes"]] == ["iPhone 15", "iPhone 16"]
+
+
+async def test_orcamento_ignorado_e_sem_estoque_avisa() -> None:
+    amb = await _amb([])
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+    assert r.conteudo["status"] == "sem_estoque"
 
 
 async def test_orcamento_ilegivel_na_recomendacao_e_erro() -> None:
