@@ -81,7 +81,7 @@ def test_modo_seco_mostra_o_plano_padrao_sem_bloquear(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stderr
     saida = r.stdout
     assert "evals.roteiro --modo real" in saida
-    assert re.search(r"--teto-us 0\.5", saida)
+    assert re.search(r"--teto-us 0\.7", saida)
     assert "--confirmo-custo" in saida
     assert "RegressaoBloqueia: desligado" in saida
     assert "SemRegressao: nao" in saida
