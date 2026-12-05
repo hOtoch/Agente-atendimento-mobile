@@ -14,6 +14,8 @@ from app.domain.retirada import HorarioFuncionamento
 PRAZO_PADRAO_MIN = 5
 PRAZO_MIN = 2
 PRAZO_MAX = 60
+JANELA_MARGEM_MIN = 60
+"""Espera mais velha que prazo + margem nao e retomada (deploy, cron parado, conversa antiga)."""
 
 _FRASE_FIM = "enquanto isso eu sigo com você."
 _DIAS_COM_ARTIGO = (
@@ -33,7 +35,8 @@ class SituacaoEspera:
 
     dono_vendedor: bool
     vendedor_falou_desde_transferencia: bool
-    """Mensagem de autor vendedor ENVIADA depois da ultima ida ao vendedor."""
+    """Mensagem de autor vendedor desde a ultima devolucao a IA (inclui a fala pelo celular da
+    loja que provocou a pausa, gravada antes do `dono_mudou`)."""
     primeira_espera_em: datetime | None
     """1a mensagem do cliente sem saida depois dela (desde a transferencia)."""
     prazo_min: int | None
@@ -41,12 +44,21 @@ class SituacaoEspera:
 
 
 def deve_retornar(s: SituacaoEspera, agora: datetime) -> bool:
-    """A IA reassume? So com dono vendedor, vendedor calado, cliente esperando e prazo vencido."""
+    """A IA reassume? So com dono vendedor, vendedor calado, cliente esperando e prazo vencido.
+
+    Espera mais velha que prazo + `JANELA_MARGEM_MIN` nao volta: depois de um deploy ou de o cron
+    ficar parado, a IA nao responde mensagens de horas ou dias atras.
+    """
     if not s.dono_vendedor or s.vendedor_falou_desde_transferencia:
         return False
     if s.primeira_espera_em is None or s.prazo_min is None:
         return False
-    return agora - s.primeira_espera_em >= timedelta(minutes=s.prazo_min)
+    espera = agora - s.primeira_espera_em
+    return (
+        timedelta(minutes=s.prazo_min)
+        <= espera
+        <= timedelta(minutes=s.prazo_min + JANELA_MARGEM_MIN)
+    )
 
 
 def _hora(h: time) -> str:

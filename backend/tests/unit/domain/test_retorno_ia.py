@@ -8,6 +8,7 @@ import pytest
 
 from app.domain.retirada import HorarioFuncionamento
 from app.domain.retorno_ia import (
+    JANELA_MARGEM_MIN,
     PRAZO_MAX,
     PRAZO_MIN,
     PRAZO_PADRAO_MIN,
@@ -124,3 +125,17 @@ def test_frase_sem_horario() -> None:
     assert frase_retorno(sem, AGORA) == (
         "O vendedor te responde assim que puder; enquanto isso eu sigo com você."
     )
+
+
+def test_espera_alem_do_prazo_mais_a_margem_nao_volta() -> None:
+    """Revisao do PR #225: espera antiga (deploy, cron parado) nao e retomada."""
+    agora = datetime(2026, 12, 4, 15, 0)
+    s = SituacaoEspera(
+        dono_vendedor=True,
+        vendedor_falou_desde_transferencia=False,
+        primeira_espera_em=agora - timedelta(minutes=5 + JANELA_MARGEM_MIN + 1),
+        prazo_min=5,
+    )
+    assert deve_retornar(s, agora) is False
+    s2 = SituacaoEspera(True, False, agora - timedelta(minutes=5 + JANELA_MARGEM_MIN), 5)
+    assert deve_retornar(s2, agora) is True
