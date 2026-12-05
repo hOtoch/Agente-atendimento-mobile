@@ -10,7 +10,13 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.llm import DefinicaoFerramenta
-from app.domain.catalogo import chave_cor, equivalentes, inferir_marca, ultimas_unidades
+from app.domain.catalogo import (
+    chave_cor,
+    equivalentes,
+    inferir_marca,
+    normalizar_cor,
+    ultimas_unidades,
+)
 from app.domain.estoque import (
     Condicao,
     ItemEstoque,
@@ -26,6 +32,8 @@ from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
     Ferramenta,
+    _bool,
+    _bool_opcional,
     _capacidade_opcional,
     _condicao_esquema,
     _condicao_opcional,
@@ -114,8 +122,17 @@ _MAX_OPCOES = 3
 
 _INSTRUCAO_ATE_3 = (
     "Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no "
-    "máximo 3 opções, exatamente as listadas. Se houver `outras`, termine com essa frase pronta "
-    "para o cliente saber que existem mais, sem listar mais nada e sem esconder que existem."
+    "máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta), `outras_cores` "
+    "ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem "
+    "mais, sem listar mais nada e sem esconder que existem."
+)
+_INSTRUCAO_TODAS_AS_CORES = (
+    "O cliente pediu as outras cores: apresente todas as listadas, numa frase só (sem lista "
+    "longa), e pergunte qual ele prefere. Não invente cor que não esteja na lista."
+)
+_COR_A_CONFIRMAR = (
+    "A cor deste aparelho não veio do cadastro: diga ao cliente que a cor é a confirmar com o "
+    'vendedor ("cor a confirmar com o vendedor") e siga o atendimento; não cite cor nem invente.'
 )
 _INSTRUCAO_ULTIMAS = (
     " Só fale em 'últimas unidades' nas opções marcadas com ultimas_unidades: true; nas demais "
@@ -129,9 +146,11 @@ def _opcao(item: ItemEstoque) -> dict[str, Any]:
         "sku": item.sku,
         "modelo": item.modelo.nome,
         "capacidade": str(item.capacidade),
-        "cor": item.cor,
+        "cor": item.cor if _informada(item) else None,
         "condicao": item.condicao.value,
     }
+    if not _informada(item):
+        opcao["cor_a_confirmar"] = True
     if item.condicao is Condicao.SEMINOVO:
         # sem o dado, `null` explicito: o LLM nao pode inventar nem travar procurando
         opcao["bateria_pct"] = item.bateria_pct
@@ -228,19 +247,43 @@ def _outras(restantes: list[str]) -> dict[str, str]:
 
 def _resumo_cores(itens: list[ItemEstoque]) -> list[dict[str, Any]]:
     """Cores (por condicao), das com mais unidades para as com menos. Sem preco nem sku."""
-    por_cor: dict[tuple[str, Condicao], list[Any]] = {}
+    por_cor: dict[tuple[str, Condicao], list[ItemEstoque]] = {}
     for i in itens:
-        acumulado = por_cor.setdefault((_chave_cor(i), i.condicao), [i.cor, 0])
-        acumulado[1] += i.quantidade
-    ordenadas = sorted(por_cor.items(), key=lambda par: -par[1][1])  # estavel: empate = estoque
+        if not _informada(i):
+            continue  # cor que o ERP nao informou nao e opcao para o cliente
+        por_cor.setdefault((_chave_cor(i), i.condicao), []).append(i)
+    somadas = [
+        (cond, _cor_exibida(grupo), sum(i.quantidade for i in grupo))
+        for (_, cond), grupo in por_cor.items()
+    ]
+    ordenadas = sorted(somadas, key=lambda s: -s[2])  # estavel: empate = ordem do estoque
     return [
         {"cor": cor, "condicao": cond.value, "unidades": n, **_marca_ultimas(n)}
-        for (_, cond), (cor, n) in ordenadas
+        for cond, cor, n in ordenadas
     ]
 
 
+def _informada(item: ItemEstoque) -> bool:
+    """O ERP informou a cor (vazio e "não informada" nao contam)."""
+    return bool(item.cor) and normalizar_cor(item.cor or "", item.modelo).informada
+
+
+def _cor_exibida(itens: list[ItemEstoque]) -> str:
+    """O nome da cor que o cliente le: o canonico se algum item ja o traz ('Desert Titanium' junto
+    de 'Desert'), senao a cor como a loja a escreve."""
+    for i in itens:
+        if i.cor and normalizar_cor(i.cor, i.modelo).nome == " ".join(i.cor.split()):
+            return " ".join(i.cor.split())
+    return itens[0].cor or ""
+
+
 def _chave_cor(item: ItemEstoque) -> str:
-    """Mesma cor para o cliente: ignora idioma, caixa e erro de digitacao ('Preto' = 'Black')."""
+    """Mesma cor para o cliente: ignora idioma, caixa e erro de digitacao ('Preto' = 'Black').
+
+    Toda cor nao informada tem a mesma chave vazia (e a mesma "opcao": nenhuma).
+    """
+    if not _informada(item):
+        return ""
     return chave_cor(item.cor, item.modelo) or (item.cor or "").strip().lower()
 
 
@@ -274,10 +317,11 @@ def _descricao_opcao(item: ItemEstoque) -> str:
 
 def _etapa_capacidades(itens: list[ItemEstoque], aviso: str = "") -> dict[str, Any]:
     todas = _resumo_capacidades(itens)
+    resto = len(todas) - _MAX_OPCOES
     return {
         "etapa": "capacidades",
         "capacidades": todas[:_MAX_OPCOES],
-        **_outras([c["capacidade"] for c in todas[_MAX_OPCOES:]]),
+        **({"outras_capacidades": resto} if resto > 0 else {}),
         "mensagem": (
             f"{aviso}Apresente as capacidades listadas, com a condição de cada uma "
             "(novo/seminovo), sem falar de cor ainda. Pergunte qual capacidade o "
@@ -288,24 +332,52 @@ def _etapa_capacidades(itens: list[ItemEstoque], aviso: str = "") -> dict[str, A
 
 
 def _etapa_cores(
-    itens: list[ItemEstoque], capacidade: Capacidade, aviso: str = "", unica: bool = False
+    itens: list[ItemEstoque],
+    capacidade: Capacidade,
+    aviso: str = "",
+    unica: bool = False,
+    todas_as_cores: bool = False,
 ) -> dict[str, Any]:
     ja_dito = "Esta é a única capacidade do modelo; avise o cliente. " if unica else ""
     todas = _resumo_cores(itens)
-    resto = [
-        c["cor"] if c["condicao"] == "novo" else f"{c['cor']} seminovo" for c in todas[_MAX_OPCOES:]
-    ]
-    return {
-        "etapa": "cores",
-        "capacidade": str(capacidade),
-        "cores": todas[:_MAX_OPCOES],
-        **_outras(resto),
-        "mensagem": (
-            f"{aviso}{ja_dito}Apresente as cores listadas da capacidade {capacidade}, "
-            "com a condição de cada uma. Pergunte qual cor o cliente prefere. Depois chame "
-            "consultar_estoque de novo com a capacidade e a cor escolhidas."
-        ),
-    }
+    if not todas:
+        # so ha unidade sem cor informada: nao ha cor para oferecer
+        return {
+            "etapa": "cores",
+            "capacidade": str(capacidade),
+            "cores": [],
+            "cor_a_confirmar": True,
+            "instrucao_cor": _COR_A_CONFIRMAR,
+            "mensagem": (
+                f"{aviso}{ja_dito}Não há cor para listar da capacidade {capacidade}: siga a "
+                "instrucao_cor e o atendimento."
+            ),
+        }
+    if todas_as_cores or len(todas) <= _MAX_OPCOES:
+        etapa: dict[str, Any] = {"etapa": "cores", "capacidade": str(capacidade), "cores": todas}
+        if todas_as_cores and len(todas) > _MAX_OPCOES:
+            etapa["lista_completa"] = True
+        mais = ""
+    else:
+        resto = len(todas) - _MAX_OPCOES
+        etapa = {
+            "etapa": "cores",
+            "capacidade": str(capacidade),
+            "cores": todas[:_MAX_OPCOES],
+            "outras_cores": resto,
+        }
+        plural = "cores" if resto > 1 else "cor"
+        mais = (
+            f' Termine dizendo que tem mais {resto} {plural} ("tenho mais {resto} {plural}, '
+            'quer que eu mande?"), sem nomear as outras. Se o cliente pedir as outras, chame '
+            "consultar_estoque de novo com todas_as_cores: true."
+        )
+    etapa["mensagem"] = (
+        f"{aviso}{ja_dito}Apresente as cores listadas da capacidade {capacidade}, "
+        "com a condição de cada uma. Pergunte qual cor o cliente prefere. Depois chame "
+        f"consultar_estoque de novo com a capacidade e a cor escolhidas.{mais}"
+    )
+    return etapa
 
 
 async def _consultar_estoque(
@@ -328,6 +400,7 @@ async def _consultar_estoque(
     cor = _texto_opcional(entrada, "cor")
     condicao = _condicao_opcional(entrada)
     bateria_minima = _int_opcional(entrada, "bateria_minima")
+    todas_as_cores = bool(_bool_opcional(entrada, "todas_as_cores"))
     if bateria_minima is not None and not 0 <= bateria_minima <= 100:
         raise ErroFerramenta(
             "A bateria mínima deve estar entre 0 e 100 (%). Confirme com o cliente."
@@ -405,7 +478,9 @@ async def _consultar_estoque(
     elif len(itens) == 1 or _novos_iguais(itens):
         i = itens[0]
         ficha = ficha.com_interesse(
-            capacidade=i.capacidade, cor=i.cor, sku_estoque_confirmado=i.sku
+            capacidade=i.capacidade,
+            cor=i.cor if _informada(i) else None,
+            sku_estoque_confirmado=i.sku,
         )
         etapa = {
             "sku_confirmado": i.sku,
@@ -414,7 +489,7 @@ async def _consultar_estoque(
             ),
         }
     else:
-        etapa, unica = _etapa_apos_filtros(itens, capacidade)
+        etapa, unica = _etapa_apos_filtros(itens, capacidade, todas_as_cores)
         if unica is not None:
             ficha = ficha.com_interesse(capacidade=unica)
 
@@ -430,6 +505,9 @@ async def _consultar_estoque(
     if "sku_confirmado" in conteudo:
         exibidos = [i for i in itens if i.sku == conteudo["sku_confirmado"]]
     _instrucao_de_opcoes(conteudo, exibidos)
+    if any(not _informada(i) for i in exibidos):
+        conteudo["cor_a_confirmar"] = True
+        conteudo["instrucao_cor"] = _COR_A_CONFIRMAR
     if any(_sem_bateria(i) for i in exibidos):
         conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
     if aviso_bateria:
@@ -486,7 +564,8 @@ def _instrucao_de_opcoes(conteudo: dict[str, Any], exibidos: list[ItemEstoque]) 
     marcadas = any(o.get("ultimas_unidades") for o in listadas) or any(
         c.get("ultimas_unidades") for o in conteudo.get("capacidades", []) for c in o["condicoes"]
     )
-    conteudo["instrucao"] = _INSTRUCAO_ATE_3 + (_INSTRUCAO_ULTIMAS if marcadas else "")
+    base = _INSTRUCAO_TODAS_AS_CORES if conteudo.get("lista_completa") else _INSTRUCAO_ATE_3
+    conteudo["instrucao"] = base + (_INSTRUCAO_ULTIMAS if marcadas else "")
 
 
 def _como_item(linha: Any) -> ItemEstoque:
@@ -513,13 +592,14 @@ async def _nao_tem(pedido: ModeloAparelho, citado: str, ctx: ContextoFerramentas
     if lista:
         instrucao = (
             f"A loja não tem {citado}. Diga isso com clareza, sem inventar estoque, e ofereça o "
-            "equivalente (mesma faixa) numa frase, terminando com uma pergunta. Não fale de "
+            "equivalente (mesmo nível) numa frase, terminando com uma pergunta. Não fale de "
             "preço agora; se o cliente topar, chame consultar_estoque com o modelo equivalente."
         )
     else:
         instrucao = (
-            f"A loja não tem {citado} e não há equivalente no estoque agora. Diga isso com "
-            "clareza e ofereça chamar o vendedor."
+            f"A loja não tem {citado} e não há aparelho do mesmo nível no estoque agora. Diga "
+            "isso com clareza, não sugira outro aparelho e pergunte quanto o cliente pretende "
+            "investir (o orçamento) para você buscar o que cabe."
         )
     return {
         "nao_tem": True,
@@ -538,7 +618,7 @@ def _novos_iguais(itens: list[ItemEstoque]) -> bool:
 
 
 def _etapa_apos_filtros(
-    itens: list[ItemEstoque], capacidade: Capacidade | None
+    itens: list[ItemEstoque], capacidade: Capacidade | None, todas_as_cores: bool = False
 ) -> tuple[dict[str, Any], Capacidade | None]:
     """Varios itens compativeis: capacidades se ainda houver mais de uma, depois cores.
 
@@ -551,7 +631,10 @@ def _etapa_apos_filtros(
             return _etapa_capacidades(itens), None
         capacidade = unica = next(iter(capacidades))
     if len({_chave_cor(i) for i in itens}) > 1:
-        return _etapa_cores(itens, capacidade, unica=unica is not None), unica
+        etapa_cores = _etapa_cores(
+            itens, capacidade, unica=unica is not None, todas_as_cores=todas_as_cores
+        )
+        return etapa_cores, unica
     etapa = {
         "etapa": "opcoes",
         **_opcoes_visiveis(itens),
@@ -619,9 +702,12 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. "
         "Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: "
         "diga isso e use recomendar_aparelho). "
-        "Apresente até 3 opções, as listadas; se vier `outras`, termine com essa frase. "
-        "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se o estoque "
-        "estiver fora do ar, avise o cliente e tente de novo depois."
+        "Apresente até 3 opções, as listadas; se vier `outras` (frase pronta), `outras_cores` ou "
+        "`outras_capacidades` (quantas ficaram de fora), termine dizendo que há mais, sem "
+        "listar. Se o cliente pedir as outras cores, chame de novo com todas_as_cores: true. "
+        "NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se a consulta "
+        "não funcionar, diga ao cliente que você já confirma (sem falar de erro ou sistema) "
+        "e tente de novo depois."
     ),
     esquema_json=_objeto(
         {
@@ -631,6 +717,10 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
                 "capacidades do modelo."
             ),
             "cor": _txt("Cor que o cliente escolheu; null para listar as cores."),
+            "todas_as_cores": _bool(
+                "true só quando o cliente pediu as outras cores (você disse 'tenho mais N "
+                "cores' e ele quis ver): devolve todas as cores da capacidade. Padrão: false."
+            ),
             "condicao": _condicao_esquema(),
             "sem_preferencia": sem_preferencia_esquema(),
             "bateria_minima": {

@@ -252,6 +252,13 @@ def test_ponto_e_virgula_vira_ponto_final(texto: str, esperado: str) -> None:
         ("O sistema está fora do ar.", FRASE_FALHA),
         ("A ferramenta falhou na consulta.", FRASE_FALHA),
         ("O sistema travou. O sistema caiu de novo.", FRASE_FALHA),
+        # #252 (spec 011, item 9): "indisponivel" e afins junto de estoque/consulta/sistema/busca
+        ("Nosso estoque está indisponível agora.", FRASE_FALHA),
+        ("A consulta ao estoque está indisponível no momento.", FRASE_FALHA),
+        ("O estoque está fora do ar.", FRASE_FALHA),
+        ("A busca ficou indisponível, desculpa.", FRASE_FALHA),
+        ("Nosso sistema está com instabilidade.", FRASE_FALHA),
+        ("O sistema está indisponível agora.", FRASE_FALHA),
     ],
 )
 def test_falha_tecnica_vira_frase_nossa(texto: str, esperado: str) -> None:
@@ -276,6 +283,9 @@ def test_frase_de_falha_nao_e_a_neutra() -> None:
         "O sistema operacional é o iOS.",
         "A consulta não apresentou erro nenhum, tá tudo certo.",
         "Não tem problema no sistema iOS desse aparelho.",
+        "Esse modelo está indisponível no estoque, mas tenho um parecido.",
+        "O iPhone 15 Pro Max está indisponível no momento.",
+        "O estoque desse modelo está indisponível.",
     ],
 )
 def test_sistema_ios_passa(texto: str) -> None:

@@ -167,11 +167,12 @@ class CatalogoFerramentas:
             return (
                 _erro_ao_cliente(
                     {
-                        "erro": "estoque indisponível",
+                        "erro": "resposta pendente",
                         "status": "estoque_indisponivel",
                         "mensagem": (
-                            "Não consegui consultar o estoque agora. Avise o cliente, sem citar "
-                            "valores, e tente de novo em instantes ou chame o vendedor."
+                            "Não consegui confirmar isso agora. Diga ao cliente que você já "
+                            "confirma, sem citar valores, e tente de novo em instantes ou chame "
+                            "o vendedor."
                         ),
                     },
                     MSG_CLIENTE_ESTOQUE,

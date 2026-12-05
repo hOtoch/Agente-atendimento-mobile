@@ -55,13 +55,14 @@ def _varias_cores() -> list[ItemEstoque]:
 # --- no maximo 3 opcoes ------------------------------------------------------------------------
 
 
-async def test_capacidades_ate_3_em_ordem_crescente_e_frase_das_outras() -> None:
+async def test_capacidades_ate_3_em_ordem_crescente_e_contagem_das_outras() -> None:
     amb = await _ambiente(_varias_capacidades())
     c = (await _consultar(amb)).conteudo
     assert c["etapa"] == "capacidades"
     assert [x["capacidade"] for x in c["capacidades"]] == ["128GB", "256GB", "512GB"]
-    assert c["outras"] == "também tem 1TB"
-    assert "3" in c["instrucao"] and "outras" in c["instrucao"]
+    assert c["outras_capacidades"] == 1  # a contagem, sem nomear (#252)
+    assert "outras" not in c
+    assert "3" in c["instrucao"] and "outras_capacidades" in c["instrucao"]
 
 
 async def test_outras_com_duas_capacidades_usa_e() -> None:
@@ -70,7 +71,7 @@ async def test_outras_com_duas_capacidades_usa_e() -> None:
     ]
     amb = await _ambiente(itens)
     c = (await _consultar(amb)).conteudo
-    assert c["outras"] == "também tem 1TB e 2TB"
+    assert c["outras_capacidades"] == 2
 
 
 async def test_ate_3_capacidades_nao_traz_outras() -> None:
@@ -85,7 +86,8 @@ async def test_cores_ate_3_por_quantidade_em_estoque() -> None:
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["etapa"] == "cores"
     assert [x["cor"] for x in c["cores"]] == ["Teal", "White", "Ultramarine"]  # 9, 5, 4
-    assert c["outras"] == "também tem Pink e Black"
+    assert c["outras_cores"] == 2  # a contagem, sem nomear (#252)
+    assert "outras" not in c
     assert c["total_opcoes"] == 5  # nunca esconde que existem outras
 
 
@@ -204,7 +206,7 @@ async def test_registrar_interesse_de_modelo_sem_equivalente_diz_isso() -> None:
     )
     assert not r.erro, r.conteudo
     assert r.conteudo["nao_tem"] is True and r.conteudo["equivalentes"] == []
-    assert "vendedor" in r.conteudo["instrucao"]
+    assert "orçamento" in r.conteudo["instrucao"]  # sem equivalente: pergunta, nao sugere (#252)
 
 
 async def test_modelo_que_a_loja_tem_nao_marca_nao_tem() -> None:

@@ -27,6 +27,7 @@ from uuid import UUID
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.config.portas import RepositorioEstoqueLocal
 from app.application.estoque import CapacidadesEstoque, EstoqueIndisponivel, EstoquePort
+from app.domain.catalogo import normalizar_cor
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.valores import Capacidade, ModeloAparelho
 
@@ -99,6 +100,14 @@ def _item_de_linha(linha: LinhaEstoqueLocal) -> ItemEstoque:
     )
 
 
+def _cor_unificada(item: ItemEstoque) -> str | None:
+    """O nome unificado da cor ("Desert" = "Desert Titanium"); sem cor informada fica como veio."""
+    if not item.cor:
+        return item.cor
+    cor = normalizar_cor(item.cor, item.modelo)
+    return cor.nome if cor.informada else item.cor
+
+
 def _mudou(local: ItemEstoque, ao_vivo: ItemEstoque) -> bool:
     return (
         local.preco_pix != ao_vivo.preco_pix
@@ -164,8 +173,15 @@ class EstoqueConferidoAoVivo:
             return replace(item, quantidade=0)
         if conferencia.situacao is SituacaoAoVivo.DISPONIVEL and conferencia.linha is not None:
             ao_vivo = _item_de_linha(conferencia.linha)
+            # a cor crua do ERP nao volta por cima da unificada: cor equivalente fica a da loja;
+            # cor que mudou de verdade vale a do ERP, ja unificada
+            if _cor_unificada(item) == _cor_unificada(ao_vivo):
+                ao_vivo = replace(ao_vivo, cor=item.cor)
+            else:
+                ao_vivo = replace(ao_vivo, cor=_cor_unificada(ao_vivo))
             if _mudou(item, ao_vivo):
-                await self._gravar(loja_id, sku, conferencia.linha)
+                linha = replace(conferencia.linha, cor=ao_vivo.cor or "")
+                await self._gravar(loja_id, sku, linha)
             return ao_vivo
         return item
 
