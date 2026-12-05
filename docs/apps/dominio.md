@@ -78,7 +78,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
 | `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power), só por formulário: enums, `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `VersaoPerfil` e suas transições, filtros, `perfil_vigente`, decisão do teste automático (`decidir_teste`, `aplicar_decisao`, `MOTIVO_POR_CASO`) e limite diário; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
-| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `ignoradas`, `padrao`; ver a seção 22 |
+| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22 |
 | `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno` (tom do cliente combinado com o perfil da loja), `linha_de_estilo`, `FRASE_TOM`, `FRASE_EMOJI`; ver a seção 18 |
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/__init__.py` | Vazio |
@@ -570,7 +570,8 @@ Os padrões ficam em **dados** (tupla de regex), fáceis de ajustar sem mexer na
 |---|---|
 | `AssuntoPergunta` (`StrEnum`) | `capacidade`, `cor`, `orcamento`, `data`, `pagamento`, `parcelas`, `troca`, `estado_usado`, `retirada`. O `.value` vai gravado em `EstadoAtendimento.perguntas_anteriores` |
 | `assuntos_da_resposta(texto)` | Assuntos das frases terminadas em `?` (regex `_NA_PERGUNTA` sobre o texto sem acento), sem repetir, na ordem do enum dentro de cada frase. Quando uma palavra puxa dois assuntos, fica o mais específico (`ESTADO_USADO` sobre `TROCA`, `RETIRADA` sobre `DATA`, `ORCAMENTO` sobre `PAGAMENTO`; `PARCELAS` sem forma de pagar tira `PAGAMENTO`) |
-| `respondeu(assunto, falas)` | Alguma fala do cliente traz o dado do assunto: capacidade (64/128/256/512, "1 tera", "256gb"), nome de cor, valor ("R$", "5 mil"), `fala_cita` de `evidencia.py` para data, pagamento e parcelas, `fala_cita` ou `afirma_troca` para troca, palavras de estado (tela, bateria, %, arranhado) e dia/hora para a retirada. Negativa ("não", "nenhum"), "tanto faz" e afirmativa no início da fala ("sim", "tem", "isso", "pode", "ok"; `_AFIRMATIVA`) contam como resposta em qualquer assunto; no estado do usado também "inteira", "intacta", "perfeita", "ok" e número solto ("87", "está com 85") |
+| `respondeu(assunto, falas)` | Alguma fala do cliente traz o dado do assunto: capacidade (64/128/256/512, "1 tera", "256gb"), nome de cor, valor ("R$", "5 mil"), `fala_cita` de `evidencia.py` para data, pagamento e parcelas, `fala_cita` ou `afirma_troca` para troca, palavras de estado (tela, bateria, %, arranhado) e dia/hora para a retirada. Negativa ("não", "nenhum"), "tanto faz" e fala **inteira** afirmativa ("sim", "tem sim", "isso mesmo", "pode ser", "ok, pode"; `_AFIRMATIVA`) contam como resposta em qualquer assunto; "tem desconto no pix?" é outra pergunta e não conta. No estado do usado também "inteira", "intacta", "perfeita", "ok" e número de bateria ("87", "87%", "está com 85"; "iPhone 13" e "o de 128" não) |
+| `cita_cor(fala)` | A fala traz o nome de uma cor ("quero o azul"); "sim" ou "tanto faz a cor" não. Usado pelo elogio (`turno/aprovacao.py`) |
 | `ignoradas(anteriores, falas)` | Assuntos perguntados na última resposta da IA e não respondidos nas falas do turno (sem repetir) |
 | `padrao(assunto)` | A instrução do padrão a assumir (`_PADRAO`), no texto que vira nota do turno: sem capacidade, faixa "a partir de"; sem cor, não pergunta; sem orçamento, 2 ou 3 iPhones de entrada; sem data, segue sem ela; sem pagamento ou parcelas, Pix e o máximo de parcelas; troca, estado do usado e retirada: responde e segue |
 
@@ -670,7 +671,7 @@ graph LR
 | `abertura` | `application/agente/turno/aprovacao.py`, `turno/preco_pedido.py` |
 | `retirada` | `application/agente/ferramentas/retirada.py` (`validar_*`, `pergunta_da_retirada`), `ferramentas/fechamento.py` (via `pergunta_da_retirada_na_loja`) |
 | `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
-| `repeticao` | `application/agente/turno/repeticao.py`, `turno/aprovacao.py` (`respondeu` para a cor), `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`), `evals/roteiro_power/_comum.py` |
+| `repeticao` | `application/agente/turno/repeticao.py`, `turno/aprovacao.py` (`cita_cor`), `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`), `evals/roteiro_power/_comum.py` |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
 | `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
