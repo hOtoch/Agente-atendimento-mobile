@@ -69,6 +69,13 @@ _SEM_PREFERENCIA = re.compile(
     r"pode ser qualquer)\b"
 )
 
+_AFIRMATIVA = re.compile(
+    r"^\W*(sim|s|tem|tenho|isso|exato|claro|pode( ser)?|ok|okay|blz|beleza|uhum|aham|"
+    r"certo|certinh[oa])\b"
+)
+"""Resposta a pergunta de sim/nao ("A tela esta trincada?" -> "sim"; "Pode ser o preto?" ->
+"pode"): vale para qualquer assunto, como a negativa de `_SEM_PREFERENCIA`."""
+
 _CAPACIDADE = re.compile(
     r"\b(64|128|256|512)(?!\d)|\b\d ?(tb|tera)\b|\b\d{2,4} ?(gb|gigas?|giga)\b"
 )
@@ -82,7 +89,8 @@ _VALOR = re.compile(
 )
 _ESTADO_USADO = re.compile(
     r"\b(tela|bateria|saude|arranh\w*|risc\w*|trinc\w*|amassad\w*|quebrad\w*|detalhes?|"
-    r"perfeito|impecavel|conservad\w*|novinho|zerado|\d{2,3} ?%)\b"
+    r"perfeit[oa]|impecavel|conservad\w*|novinh[oa]|zerad[oa]|inteir[oa]|intact[oa]|normal|ok|"
+    r"\d{1,3} ?%?)\b"
 )
 _HORA = re.compile(r"\b\d{1,2} ?(h|hs|hrs?|horas?)\b|\b\d{1,2}:\d{2}\b|\b(manha|tarde|noite)\b")
 _DIA = re.compile(r"\b(retir\w+|busc\w+|passo|vou (ai|la|passar)|ja ja)\b")
@@ -114,7 +122,7 @@ def _assuntos_da_frase(frase: str) -> list[AssuntoPergunta]:
 
 def _respondeu_uma(assunto: AssuntoPergunta, fala: str) -> bool:
     normal = _normalizar(fala)
-    if _SEM_PREFERENCIA.search(normal):
+    if _SEM_PREFERENCIA.search(normal) or _AFIRMATIVA.search(normal):
         return True
     if assunto is AssuntoPergunta.CAPACIDADE:
         return _CAPACIDADE.search(normal) is not None

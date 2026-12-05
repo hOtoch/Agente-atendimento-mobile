@@ -155,3 +155,25 @@ def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
     assert "Pix" in padrao(A.PAGAMENTO)
     assert "cartão" in padrao(A.PAGAMENTO)
     assert "sem ela" in padrao(A.DATA)
+
+
+@pytest.mark.parametrize(
+    "fala", ["sim", "tem sim", "tá inteira", "intacta", "tá perfeita", "ta ok", "87", "está com 85"]
+)
+def test_afirmativa_e_numero_respondem_ao_estado_do_usado(fala: str) -> None:
+    """Revisao do PR #241 (rodada 1): "sim" a "A tela esta trincada?" e "87" a "Quanto esta a
+    bateria?" sao respostas; sem isso o gancho cortava a proxima pergunta do questionario."""
+    assert respondeu(AssuntoPergunta.ESTADO_USADO, [fala]) is True
+
+
+@pytest.mark.parametrize(
+    ("assunto", "fala"),
+    [
+        (AssuntoPergunta.COR, "sim"),
+        (AssuntoPergunta.PAGAMENTO, "isso"),
+        (AssuntoPergunta.TROCA, "tenho"),
+    ],
+)
+def test_sim_responde_pergunta_de_sim_ou_nao(assunto: AssuntoPergunta, fala: str) -> None:
+    """ "Pode ser o preto?" / "Vai ser no Pix?" respondidas com "sim"."""
+    assert respondeu(assunto, [fala]) is True
