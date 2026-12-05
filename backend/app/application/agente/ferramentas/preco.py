@@ -5,10 +5,17 @@ cliente pediu preco 2 vezes (contador `pedidos_de_preco`, incrementado pelo ganc
 `turno/pedidos_preco.py`). Os valores saem de `calcular_pagamento` (mesma conta da proposta, sem
 desconto nem troca): o LLM so repete o que a ferramenta devolveu. O preco nunca sai sozinho:
 o texto pronto segue o metodo de vendas (atributos + a vista + parcelamento maximo + pergunta).
+
+Perguntas laterais de pagamento (#253): a saida traz `cartao` (parcela e total, `sem_juros`),
+`debito` (valor pela regra da loja) e, com `forma="misto"`, `misto` (entrada no Pix sem desconto e
+o resto parcelado) ou `misto_recusado`. Tudo vem de `calcular_pagamento`/`parcela_ate`/
+`entrada_do_misto`: o LLM so repete o que a ferramenta devolveu.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.application.agente.acordo import destacar
@@ -19,11 +26,15 @@ from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
 from app.domain.pagamento import (
+    Debito,
+    EntradaDoMistoInvalida,
+    EntradaMaisCredito,
     PagamentoError,
     ParcelaAte,
     ParcelasInvalidas,
     PixDinheiro,
     calcular_pagamento,
+    entrada_do_misto,
     parcela_ate,
 )
 from app.domain.preco_aparelho import liberar_preco_aparelho
@@ -41,6 +52,7 @@ from ._comum import (
     _objeto,
     _Saida,
     _texto_obrigatorio,
+    _texto_opcional,
     _txt,
 )
 
@@ -160,9 +172,59 @@ def _produto_confirmado(
     return next((i for i in itens if i.sku == interesse.sku_estoque_confirmado), None)
 
 
+_FORMA_DEBITO = "debito"
+_FORMA_MISTO = "misto"
+_MISTO_RECUSADO = "a loja não divide o pagamento"
+_DEBITO_RECUSADO = "a loja não aceita débito"
+
+
+@dataclass(frozen=True, slots=True)
+class _Pedido:
+    """O que o cliente pediu alem do preco: o debito ou o pagamento dividido (misto)."""
+
+    forma: str | None = None
+    entrada_pct: int | None = None
+    entrada: Dinheiro | None = None
+
+
+def _dinheiro_opcional(entrada: dict[str, Any], campo: str) -> Dinheiro | None:
+    bruto = entrada.get(campo)
+    if bruto is None:
+        return None
+    if isinstance(bruto, bool) or not isinstance(bruto, str | int | float):
+        raise ErroFerramenta(f"O campo '{campo}' deve ser um valor em reais.")
+    try:
+        valor = Dinheiro.de(Decimal(str(bruto)) if isinstance(bruto, float) else bruto)
+    except (ValueError, InvalidOperation):
+        raise ErroFerramenta(f"Valor inválido em '{campo}': {bruto!r}.") from None
+    if valor.negativo:
+        raise ErroFerramenta(f"O campo '{campo}' não pode ser negativo.")
+    return valor
+
+
+def _pedido(entrada: dict[str, Any]) -> _Pedido:
+    forma = _texto_opcional(entrada, "forma")
+    if forma is None:
+        return _Pedido()
+    forma = forma.lower()
+    if forma not in (_FORMA_DEBITO, _FORMA_MISTO):
+        raise ErroFerramenta("A forma deve ser 'debito' ou 'misto' (ou fique em branco).")
+    if forma == _FORMA_DEBITO:
+        return _Pedido(forma)
+    pct = _int_opcional(entrada, "entrada_pct")
+    valor = _dinheiro_opcional(entrada, "entrada")
+    if (pct is None) == (valor is None):
+        raise ErroFerramenta(
+            "No pagamento dividido, informe a entrada em `entrada_pct` (ex.: metade = 50) "
+            "ou em `entrada` (valor em reais), um dos dois."
+        )
+    return _Pedido(forma, pct, valor)
+
+
 async def _consultar_preco(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
+    pedido = _pedido(entrada)
     modelo = await _modelo_da_loja(_texto_obrigatorio(entrada, "modelo"), ctx)
     capacidade: Capacidade | None = _capacidade_opcional(entrada)
     condicao = _condicao_opcional(entrada)
@@ -220,24 +282,95 @@ async def _consultar_preco(
         )
 
     if confirmado is not None:
-        return _Saida(await _preco_exato(ctx, estado, modelo, confirmado, parcelas), estado)
+        return _Saida(await _preco_exato(ctx, estado, modelo, confirmado, parcelas, pedido), estado)
     if definido and len({i.preco_pix for i in itens}) == 1:
-        return _Saida(await _preco_exato(ctx, estado, modelo, itens[0], parcelas), estado)
+        return _Saida(await _preco_exato(ctx, estado, modelo, itens[0], parcelas, pedido), estado)
     # liberado, mas ainda ha mais de um preco possivel: faixa + o que falta (a cor, se so ela)
     return _Saida(await _faixa(ctx, estado, modelo, itens, faltas or [_FALTA_COR]), estado)
 
 
-def _frase_parcelas(parcelamento: ParcelaAte, pedidas: int | None, leve: bool) -> str:
+def _frase_parcelas(
+    parcelamento: ParcelaAte, pedidas: int | None, leve: bool, sem_juros: bool = False
+) -> str:
     """Parcelas no cartao pela maior taxa: sem numero pedido, "ate Nx de R$ X"; com numero,
-    "Nx de ate R$ X"; acima do maximo da loja, diz que parcela ate o maximo."""
+    "Nx de ate R$ X"; acima do maximo da loja, diz que parcela ate o maximo. Loja que nao repassa
+    a taxa acrescenta "sem juros"."""
     n, parcela = parcelamento.parcelas, parcelamento.valor_parcela
+    cartao = "no cartão sem juros" if sem_juros else "no cartão"
     if pedidas is None:
-        return f"até {n}x de {parcela} no cartão"
+        return f"até {n}x de {parcela} {cartao}"
     if parcelamento.limitada_ao_maximo:
         if leve:
-            return f"até {n}x de {parcela} no cartão (em {pedidas}x não dá)"
-        return f"até {n}x de {parcela} no cartão (em {pedidas}x não é possível)"
-    return f"{n}x de até {parcela} no cartão"
+            return f"até {n}x de {parcela} {cartao} (em {pedidas}x não dá)"
+        return f"até {n}x de {parcela} {cartao} (em {pedidas}x não é possível)"
+    return f"{n}x de até {parcela} {cartao}"
+
+
+async def _debito(ctx: ContextoFerramentas, preco: Dinheiro) -> Dinheiro | None:
+    """Valor no debito pela regra da loja (normal, com taxa ou com desconto); None se nao ha."""
+    formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
+    if not formas.debito:
+        return None
+    config = await _config_preco(ctx)
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    zero = Dinheiro.zero()
+    try:
+        return calcular_pagamento(preco, zero, zero, Debito(), config.regras, taxas).total_pago
+    except PagamentoError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Misto:
+    entrada_pix: Dinheiro
+    parcelas: int
+    valor_parcela: Dinheiro
+
+
+async def _misto(
+    ctx: ContextoFerramentas, preco: Dinheiro, pedido: _Pedido, parcelas: int | None
+) -> _Misto | None | Dinheiro:
+    """Entrada no Pix (sem desconto) e o resto no cartao pela maior taxa. None = a loja nao divide;
+    um `Dinheiro` = a entrada cobre o preco todo (vira Pix total)."""
+    formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
+    if not formas.entrada_mais_credito:
+        return None
+    config = await _config_preco(ctx)
+    try:
+        entrada = entrada_do_misto(preco, pct=pedido.entrada_pct, valor=pedido.entrada)
+    except EntradaDoMistoInvalida as erro:
+        raise ErroFerramenta(f"Entrada inválida: {erro}") from None
+    if entrada >= preco:
+        return entrada
+    n = (
+        config.regras.max_parcelas
+        if parcelas is None
+        else min(parcelas, config.regras.max_parcelas)
+    )
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    zero = Dinheiro.zero()
+    try:
+        proposta = calcular_pagamento(
+            preco, zero, zero, EntradaMaisCredito(entrada, n), config.regras, taxas
+        )
+    except PagamentoError:
+        return None
+    return _Misto(entrada, n, proposta.valor_parcela)
+
+
+def _texto_da_forma(
+    pedido: _Pedido, debito: Dinheiro | None, misto: _Misto | None, sem_juros: bool
+) -> str | None:
+    """A frase do que o cliente pediu (debito ou misto); None se a loja nao oferece."""
+    if pedido.forma == _FORMA_DEBITO and debito is not None:
+        return f"no débito sai por {destacar(str(debito))}"
+    if pedido.forma == _FORMA_MISTO and misto is not None:
+        cartao = "no cartão sem juros" if sem_juros else "no cartão"
+        return (
+            f"com {destacar(str(misto.entrada_pix))} de entrada no Pix, o restante fica em "
+            f"{misto.parcelas}x de {misto.valor_parcela} {cartao}"
+        )
+    return None
 
 
 async def _preco_exato(
@@ -246,27 +379,50 @@ async def _preco_exato(
     modelo: ModeloAparelho,
     item: ItemEstoque,
     parcelas: int | None = None,
+    pedido: _Pedido = _Pedido(),
 ) -> dict[str, Any]:
     a_vista = await _a_vista(ctx, item.preco_pix)
     parcelamento = await _maior_parcelamento(ctx, item.preco_pix, parcelas)
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
+    sem_juros = not (await _config_preco(ctx)).regras.repassa_taxa
+    debito = await _debito(ctx, item.preco_pix)
+    misto = (
+        await _misto(ctx, item.preco_pix, pedido, parcelas)
+        if pedido.forma == _FORMA_MISTO
+        else None
+    )
+    pix_total = isinstance(misto, Dinheiro)
+    misto_parcelado = misto if isinstance(misto, _Misto) else None
+    da_forma = _texto_da_forma(pedido, debito, misto_parcelado, sem_juros)
+    # um destaque so por mensagem: o valor da forma pedida, se houver; senao o a vista
+    vista = str(a_vista) if da_forma is not None else destacar(str(a_vista))
     if _leve(estado):
         texto = "Esse" + _atributos(modelo, item).removeprefix("O")
         if garantia is not None:
             texto += f", com garantia ({garantia})"
-        texto += f", fica {destacar(str(a_vista))} no Pix"
-        if parcelamento is not None:
-            texto += " ou " + _frase_parcelas(parcelamento, parcelas, leve=True)
+        texto += f", fica {vista} no Pix"
+        if da_forma is not None:
+            texto += f"; {da_forma}"
+        elif pix_total:
+            texto += " (com esse valor de entrada, é só pagar tudo no Pix)"
+        elif parcelamento is not None:
+            texto += " ou " + _frase_parcelas(parcelamento, parcelas, True, sem_juros)
     else:
         texto = _atributos(modelo, item)
         if garantia is not None:
             texto += f", com garantia da loja ({garantia})"
-        texto += f", sai por {destacar(str(a_vista))} à vista no Pix"
-        if parcelamento is not None:
-            texto += ", e parcelamos em " + _frase_parcelas(parcelamento, parcelas, leve=False)
+        texto += f", sai por {vista} à vista no Pix"
+        if da_forma is not None:
+            texto += f"; {da_forma}"
+        elif pix_total:
+            texto += " (com esse valor de entrada, é só pagar tudo no Pix)"
+        elif parcelamento is not None:
+            texto += ", e parcelamos em " + _frase_parcelas(
+                parcelamento, parcelas, False, sem_juros
+            )
     texto += f". {_pergunta_final(estado)}"
-    return {
+    saida: dict[str, Any] = {
         "status": "preco",
         "preco_pix": str(a_vista),
         "parcelamento": (
@@ -282,6 +438,29 @@ async def _preco_exato(
         "texto_pronto": texto,
         "mensagem": _ENVIAR,
     }
+    if parcelamento is not None:
+        saida["cartao"] = {
+            "parcelas": parcelamento.parcelas,
+            "valor_parcela": str(parcelamento.valor_parcela),
+            "total": str(parcelamento.valor_parcela * parcelamento.parcelas),
+            "sem_juros": sem_juros,
+        }
+    if debito is not None:
+        saida["debito"] = {"valor": str(debito)}
+    elif pedido.forma == _FORMA_DEBITO:
+        saida["debito_recusado"] = _DEBITO_RECUSADO
+    if pedido.forma == _FORMA_MISTO:
+        if misto_parcelado is not None:
+            saida["misto"] = {
+                "entrada_pix": str(misto_parcelado.entrada_pix),
+                "parcelas": misto_parcelado.parcelas,
+                "valor_parcela": str(misto_parcelado.valor_parcela),
+            }
+        elif pix_total:
+            saida["sugestao_pix_total"] = str(a_vista)
+        else:
+            saida["misto_recusado"] = _MISTO_RECUSADO
+    return saida
 
 
 def _pergunta_da_faixa(estado: EstadoAtendimento, faltas: list[str]) -> str:
@@ -328,9 +507,12 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
         "com o que ele já disse (modelo, capacidade, condição). O sistema decide: produto "
         "definido, ou cliente que já pediu preço duas vezes, libera o valor; sem produto "
         "definido ele devolve uma faixa 'a partir de' (se já pode) ou a próxima pergunta, sem "
-        "valores (no primeiro pedido). Devolve o texto_pronto (frase com os pontos do aparelho, "
-        "valor à vista, parcelamento máximo e a pergunta final): envie-o adaptando só o tom e o "
-        "tratamento. Se o cliente pediu um número de parcelas, passe em `parcelas`: o valor sai "
+        "valores (no primeiro pedido). Também responde juros e débito: `cartao` (parcelas, "
+        "valor_parcela, total, sem_juros) e `debito.valor`; com `forma='misto'` devolve `misto` "
+        "(entrada_pix, parcelas, valor_parcela) ou `misto_recusado`. Devolve o texto_pronto (frase "
+        "com os pontos do aparelho, valor à vista, parcelamento máximo e a pergunta final): "
+        "envie-o adaptando só o tom e o tratamento. Se o cliente pediu um número de parcelas, "
+        "passe em `parcelas`: o valor sai "
         'pela maior taxa ("Nx de até R$ X"), sem perguntar a bandeira. Valores só desta '
         "ferramenta e de calcular_proposta; nunca faça contas. O "
         "valor da troca só sai com a ficha completa, por calcular_proposta."
@@ -347,6 +529,25 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
                     "não pediu um número. Sem número, sai o parcelamento máximo da loja."
                 ),
             },
+            "forma": {
+                "anyOf": [{"type": "string", "enum": ["debito", "misto"]}, {"type": "null"}],
+                "description": (
+                    "'debito' se ele perguntou do débito (ou do desconto no débito); 'misto' se "
+                    "quer dividir o pagamento (parte no Pix, resto no cartão). null nos outros "
+                    "casos."
+                ),
+            },
+            "entrada_pct": {
+                "type": ["integer", "null"],
+                "description": (
+                    "Só com forma='misto': percentual do preço pago de entrada no Pix "
+                    "(metade = 50). Use este OU `entrada`."
+                ),
+            },
+            "entrada": _txt(
+                "Só com forma='misto': valor em reais da entrada no Pix, ex.: '2000'. "
+                "Use este OU `entrada_pct`."
+            ),
         }
     ),
     estrita=False,

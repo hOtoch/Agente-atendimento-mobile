@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno import ContextoTurno, perguntas
-from app.application.config.modelos import PerfilLoja
+from app.application.config.entradas import EntradaPagamento
+from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.llm import BlocoTexto, MensagemLLM
+from app.domain.estoque import Condicao
 from tests.unit.application.agente.apoio_processar import criar_cenario, texto
 
 HORARIOS = {"seg": "09:00-18:00", "sab": "09:00-14:00"}
@@ -29,8 +31,11 @@ def _perfil(**kw: Any) -> PerfilLoja:
     return PerfilLoja(**base)
 
 
-def _ctx(*textos: str, perfil: PerfilLoja | None = None) -> ContextoTurno:
+def _ctx(
+    *textos: str, perfil: PerfilLoja | None = None, moedas: tuple[Moeda, ...] = ()
+) -> ContextoTurno:
     return ContextoTurno(
+        moedas=moedas,
         loja_id=uuid4(),
         lead_id=uuid4(),
         conversa_id=uuid4(),
@@ -234,3 +239,122 @@ async def test_turno_sem_pergunta_nao_muda_a_resposta() -> None:
     c = await criar_cenario([texto("Oi! Qual iPhone você procura?")])
     await c.turno("oi")
     assert c.canal.textos == ["Oi! Qual iPhone você procura?"]
+
+
+# --- #253: perguntas laterais ---------------------------------------------------------------------
+
+
+def _com_condicao(condicao: Condicao) -> EstadoAtendimento:
+    base = EstadoAtendimento()
+    return replace(base, ficha=base.ficha.com_interesse(condicao=condicao))
+
+
+async def test_antes_garantia_usa_a_condicao_do_aparelho_da_ficha() -> None:
+    perfil = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
+    r = await perguntas.antes(
+        _ctx("tem garantia?", perfil=perfil), _com_condicao(Condicao.SEMINOVO)
+    )
+    assert "Garantia do seminovo: 90 dias." in r.notas[0]
+    assert "fábrica" not in r.notas[0]
+
+
+async def test_antes_garantia_sem_condicao_traz_as_duas() -> None:
+    perfil = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
+    r = await perguntas.antes(_ctx("tem garantia?", perfil=perfil), EstadoAtendimento())
+    assert "1 ano de fábrica" in r.notas[0] and "90 dias" in r.notas[0]
+
+
+async def test_antes_nota_fiscal_responde_com_o_cadastro() -> None:
+    perfil = _perfil(nota_fiscal=True, nota_fiscal_observacao="Emitimos na hora")
+    r = await perguntas.antes(_ctx("vocês emitem nota?", perfil=perfil), EstadoAtendimento())
+    assert "Sim, emitimos nota fiscal. Emitimos na hora." in r.notas[0]
+
+
+async def test_antes_nota_fiscal_sem_dado_manda_o_vendedor_confirmar() -> None:
+    r = await perguntas.antes(_ctx("emite nota fiscal?"), EstadoAtendimento())
+    nota = r.notas[0].lower()
+    assert "vendedor" in nota and "confirma" in nota
+
+
+async def test_antes_moeda_responde_com_as_moedas_do_pagamento() -> None:
+    ctx = _ctx("aceita dólar?", moedas=(Moeda.DOLAR, Moeda.GUARANI))
+    r = await perguntas.antes(ctx, EstadoAtendimento())
+    assert "Aceitamos real, dólar e guarani; a cotação é a do dia, na loja." in r.notas[0]
+
+
+async def test_antes_moeda_sem_moedas_extras_diz_so_real() -> None:
+    r = await perguntas.antes(_ctx("aceita dólar?"), EstadoAtendimento())
+    assert "Aceitamos só real." in r.notas[0]
+
+
+async def test_antes_juros_debito_e_misto_mandam_chamar_consultar_preco() -> None:
+    for fala, trecho in [
+        ("tem juros?", "consultar_preco"),
+        ("tem desconto no débito?", "forma='debito'"),
+        ("dá pra pagar metade no pix e metade no cartão?", "forma='misto'"),
+    ]:
+        r = await perguntas.antes(_ctx(fala), EstadoAtendimento())
+        assert trecho in r.notas[0], fala
+    # o desconto no debito nao vira pedido de desconto
+    r = await perguntas.antes(_ctx("tem desconto no débito?"), EstadoAtendimento())
+    assert "liberar_desconto" not in r.notas[0]
+
+
+async def test_antes_outra_com_outras_informacoes_manda_consultar_o_cadastro() -> None:
+    perfil = _perfil(outras_informacoes="Vem na caixa lacrada, com cabo e manual.")
+    r = await perguntas.antes(_ctx("vem com a caixa original?", perfil=perfil), EstadoAtendimento())
+    nota = r.notas[0]
+    assert "Outras informações" in nota
+    assert "vendedor confirma" in nota
+
+
+async def test_antes_outra_sem_outras_informacoes_continua_sem_nota() -> None:
+    r = await perguntas.antes(_ctx("vem com a caixa original?"), EstadoAtendimento())
+    assert r.notas == ()
+    r = await perguntas.antes(
+        _ctx("vem com a caixa original?", perfil=_perfil(outras_informacoes="  ")),
+        EstadoAtendimento(),
+    )
+    assert r.notas == ()
+
+
+async def test_depois_acrescenta_a_nota_fiscal_que_o_modelo_nao_cobriu() -> None:
+    aberta = {"tipo": "nota_fiscal", "dia": None, "trecho": "emite nota?"}
+    s = await perguntas.depois(
+        _ctx("emite nota?", perfil=_perfil(nota_fiscal=True)),
+        _estado_com(aberta),
+        "Anotado! Qual a cor?",
+        [],
+    )
+    assert s.texto == "Anotado! Sim, emitimos nota fiscal. Qual a cor?"
+
+
+async def test_depois_garantia_usa_a_condicao_da_ficha() -> None:
+    aberta = {"tipo": "garantia", "dia": None, "trecho": "tem garantia?"}
+    perfil = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
+    estado = replace(_com_condicao(Condicao.SEMINOVO), perguntas_abertas=(aberta,))
+    s = await perguntas.depois(_ctx("tem garantia?", perfil=perfil), estado, "Anotado!", [])
+    assert s.texto == "Anotado! Garantia do seminovo: 90 dias."
+
+
+async def test_turno_moeda_pelo_pagamento_da_loja() -> None:
+    c = await criar_cenario([texto("Anotado! Qual iPhone você procura?")])
+    atual = await c.amb.casos.obter_pagamento(c.loja_id)
+    chave = atual.chave_pix
+    await c.amb.casos.atualizar_pagamento(
+        c.loja_id,
+        EntradaPagamento(
+            aceita_pix=True,
+            aceita_debito=True,
+            aceita_credito=True,
+            chave_pix_tipo=chave.tipo.value if chave else None,
+            chave_pix=chave.chave if chave else None,
+            chave_pix_favorecido=chave.favorecido if chave else None,
+            moedas=("dolar", "guarani"),
+        ),
+    )
+    await c.turno("aceita dólar?")
+    (resposta,) = c.canal.textos
+    # o ";" vira ponto na limpeza do texto de saida
+    assert "Aceitamos real, dólar e guarani" in resposta
+    assert "cotação é a do dia, na loja" in resposta

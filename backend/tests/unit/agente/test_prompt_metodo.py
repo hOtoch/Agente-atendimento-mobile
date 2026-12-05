@@ -23,6 +23,10 @@ EXTRA_M21_PALAVRAS = 200
 # que nunca se pergunta e a pergunta ignorada que nao se repete.
 EXTRA_M22_CARACTERES = 800
 EXTRA_M22_PALAVRAS = 130
+# M23 (#253, spec 011): juros, debito, pagamento dividido (`consultar_preco`) e moeda, e a regra
+# de responder com o que o bloco da loja traz (nota fiscal, garantia, outras informacoes).
+EXTRA_M23_CARACTERES = 800
+EXTRA_M23_PALAVRAS = 120
 
 
 def _sistema_demo() -> list[str]:
@@ -34,7 +38,9 @@ def _sistema_demo() -> list[str]:
 
 def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
     prefixo, bloco = _sistema_demo()
-    teto = BASE_CARACTERES * TETO + EXTRA_M21_CARACTERES + EXTRA_M22_CARACTERES
+    teto = (
+        BASE_CARACTERES * TETO + EXTRA_M21_CARACTERES + EXTRA_M22_CARACTERES + EXTRA_M23_CARACTERES
+    )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
     )
@@ -44,7 +50,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
     # sem contador de tokens offline nos testes: palavras sao a aproximacao (tokens ~ 1,3 x)
     prefixo, bloco = _sistema_demo()
     palavras = len(prefixo.split()) + len(bloco.split())
-    teto = BASE_PALAVRAS * TETO + EXTRA_M21_PALAVRAS + EXTRA_M22_PALAVRAS
+    teto = BASE_PALAVRAS * TETO + EXTRA_M21_PALAVRAS + EXTRA_M22_PALAVRAS + EXTRA_M23_PALAVRAS
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
 

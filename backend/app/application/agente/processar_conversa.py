@@ -45,7 +45,7 @@ from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
-from app.application.config.modelos import PerfilLoja
+from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.estoque import EstoquePort
 from app.application.fotos import RepositorioFotos
 from app.application.handoff import (
@@ -236,6 +236,7 @@ class _Turno:
         # --- o que o `ResumoRodada` precisa (montado sempre, tambem quando a rodada falha) ---
         self._perfil: PerfilLoja = _PERFIL_PADRAO
         self._voz: PerfilAtendimento | None = None
+        self._moedas: tuple[Moeda, ...] = ()
         self._textos: tuple[str, ...] = ()
         self._estado_antes: EstadoAtendimento | None = None
         self._ferramentas: list[dict[str, Any]] = []
@@ -287,6 +288,7 @@ class _Turno:
             hoje=self._c._hoje(),
             agora=self._agora_parede() or datetime.now(UTC),
             voz=self._voz,
+            moedas=self._moedas,
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:
@@ -481,7 +483,9 @@ class _Turno:
         self._loja_quer_audio = perfil.responder_em_audio
         config_preco = await c._config.obter_preco(loja_id)
         marcas = marcas_do_estoque(await c._config.obter_estoque(loja_id))
-        formas = (await c._config.obter_pagamento(loja_id)).formas
+        pagamento = await c._config.obter_pagamento(loja_id)
+        formas = pagamento.formas
+        self._moedas = pagamento.moedas
         self._voz = await self._ler_voz(loja_id)
         sistema = montar_sistema(perfil, config_preco, marcas, formas, voz=self._voz)
 

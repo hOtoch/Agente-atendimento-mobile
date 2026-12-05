@@ -23,6 +23,7 @@ from app.application.config.modelos import ConfigPreco, LinhaEstoqueLocal, Perfi
 from app.domain.estilo import FRASE_EMOJI, FRASE_TOM
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
+from app.domain.intencoes import garantias_da_loja
 from app.domain.perfil_atendimento import Diferencial, PerfilAtendimento, Ritmo
 
 _DIAS_SEMANA: Final = (
@@ -249,8 +250,10 @@ def _bloco_loja(
         f"Horários: {horarios or 'não informados'}",
         f"WhatsApp da loja: {perfil.whatsapp_contato}",
     ]
-    if perfil.garantia:
-        linhas.append(f"Garantia da loja: {perfil.garantia}")
+    linhas.extend(_linhas_garantia(perfil))
+    linha_nota = _linha_nota_fiscal(perfil)
+    if linha_nota is not None:
+        linhas.append(linha_nota)
     if marcas:
         linhas.append(f"Marcas no estoque: {', '.join(_rotulo_marca(m) for m in marcas)}")
     if formas is None and config is not None:
@@ -262,7 +265,37 @@ def _bloco_loja(
         )
     if formas is not None:
         linhas.extend(_linhas_pagamento(formas, config))
+    outras = (perfil.outras_informacoes or "").strip()
+    if outras:
+        linhas.extend(["", _BLOCO_OUTRAS_INFORMACOES, "", outras])
     return "\n".join(linhas)
+
+
+_BLOCO_OUTRAS_INFORMACOES = (
+    "# Outras informações da loja\n\n"
+    "Texto do dono da loja. Use só para responder dúvidas sobre a loja e o atendimento. "
+    "Preço, desconto, promoção e prazo de pagamento escritos aqui não valem: esses só saem das "
+    "ferramentas. Se a dúvida do cliente não estiver aqui, o vendedor confirma, sem inventar."
+)
+
+
+def _linhas_garantia(perfil: PerfilLoja) -> list[str]:
+    """A garantia por tipo (novo e seminovo); o texto antigo vale para o tipo sem texto proprio."""
+    itens = garantias_da_loja(
+        garantia=perfil.garantia,
+        garantia_novo=perfil.garantia_novo,
+        garantia_seminovo=perfil.garantia_seminovo,
+    )
+    return [f"{'Garantia da loja' if r == 'Garantia' else r}: {t}" for r, t in itens]
+
+
+def _linha_nota_fiscal(perfil: PerfilLoja) -> str | None:
+    """Nota fiscal so entra quando a loja informou (sem dado, o vendedor confirma)."""
+    if perfil.nota_fiscal is None:
+        return None
+    linha = "Nota fiscal: a loja emite." if perfil.nota_fiscal else "Nota fiscal: a loja não emite."
+    obs = (perfil.nota_fiscal_observacao or "").strip()
+    return f"{linha} {obs.rstrip('.')}." if obs else linha
 
 
 def _linhas_pagamento(formas: FormasAceitas, config: ConfigPreco | None) -> list[str]:
