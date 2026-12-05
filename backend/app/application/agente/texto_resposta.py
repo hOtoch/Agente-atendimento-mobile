@@ -201,10 +201,21 @@ _ALVO = (
     r"(?:consulta|sistema(?!\s+(?:ios|android|operacional|de\b))|estoque|busca|pesquisa|ferramenta)"
 )
 _PROBLEMA = r"(?:erro|falha|problema|instabilidade)s?"
+# o assunto do estoque que "ficou indisponivel" (nosso estoque, a consulta, a busca); o produto
+# indisponivel ("esse modelo esta indisponivel no estoque") e fala de venda e fica
+_FORA = (
+    r"(?:indispon[ií]ve(?:l|is)|indisponibilidade|fora\s+do\s+ar|inst[aá]ve(?:l|is)"
+    r"|(?:com|em)\s+(?:uma\s+)?instabilidade)"
+)
+_PALAVRA_DE_PRODUTO = (
+    r"(?!(?:modelo|modelos|aparelho|aparelhos|produto|produtos|item|itens|cor|cores|capacidade"
+    r"|iphone|galaxy|samsung|xiaomi|motorola)\b)"
+)
 _FALHA_TECNICA = re.compile(
     rf"\b{_PROBLEMA}\s+(?:\w+\s+){{0,2}}?(?:na|no|em|de|do|da|com|ao|à)\s+(?:\w+\s+){{0,2}}?{_ALVO}\b"
     rf"|\b{_ALVO}\s+(?:\w+\s+){{0,3}}?(?:apresentou|deu|teve|retornou|gerou|acusou|mostrou)"
     rf"\s+(?:um\s+|uma\s+)?{_PROBLEMA}\b"
+    rf"|\b{_ALVO}\s+(?:{_PALAVRA_DE_PRODUTO}\w+\s+){{0,3}}?{_FORA}"
     r"|\bsistema\s+(?:\w+\s+)?(?:caiu|travou|falhou|ca[ií]do|inst[aá]vel|offline|indispon[ií]vel"
     r"|fora\b)"
     r"|\b(?:ferramenta|consulta|busca)\s+(?:\w+\s+){0,2}?(?:falhou|travou|caiu)\b"

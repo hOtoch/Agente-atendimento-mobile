@@ -113,6 +113,7 @@ def test_assinaturas_combinadas() -> None:
         "condicao",
         "sem_preferencia",
         "bateria_minima",
+        "todas_as_cores",
     }
     assert props["confirmar_item"] == {"sku"}
     assert props["registrar_usado"] == {

@@ -105,6 +105,56 @@ async def test_sem_mudanca_devolve_o_item_sem_gravar() -> None:
     assert gravacoes == []
 
 
+async def test_cor_crua_do_erp_equivalente_a_gravada_nao_grava_e_devolve_a_unificada() -> None:
+    """#252 (spec 011): o ERP manda "Desert" e a loja guarda "Desert Titanium": a conferencia
+    nao regrava a cor crua por cima da unificada."""
+    original = item("A", modelo="iPhone 16 Pro", cor="Desert Titanium")
+    cru = replace(original, cor="Desert")
+    conferencia = ConferenciaFalsa(lambda i: ConferenciaAoVivo.disponivel(linha_de_item(cru)))
+    estoque, local, _ = await montar([original], conferencia)
+    gravacoes: list[str] = []
+    atualizar = local.atualizar_linha
+
+    async def espiar(loja_id: UUID, sku: str, linha: LinhaEstoqueLocal | None) -> None:
+        gravacoes.append(sku)
+        await atualizar(loja_id, sku, linha)
+
+    local.atualizar_linha = espiar  # type: ignore[method-assign]
+
+    resultado = await estoque.obter(LOJA_A, "A")
+
+    assert resultado is not None and resultado.cor == "Desert Titanium"
+    assert gravacoes == []
+    assert [x.cor for x in await local.listar(LOJA_A)] == ["Desert Titanium"]
+
+
+async def test_preco_novo_com_cor_crua_grava_a_linha_com_a_cor_unificada() -> None:
+    original = item("A", modelo="iPhone 16 Pro", cor="Desert Titanium")
+    novo = com_preco(replace(original, cor="Desert"), "6500")
+    conferencia = ConferenciaFalsa(lambda i: ConferenciaAoVivo.disponivel(linha_de_item(novo)))
+    estoque, local, _ = await montar([original], conferencia)
+
+    resultado = await estoque.obter(LOJA_A, "A")
+
+    assert resultado is not None and resultado.cor == "Desert Titanium"
+    assert resultado.preco_pix.valor == Decimal("6500.00")
+    gravada = (await local.listar(LOJA_A))[0]
+    assert gravada.cor == "Desert Titanium"
+    assert gravada.preco_pix.valor == Decimal("6500.00")
+
+
+async def test_cor_que_mudou_de_verdade_no_erp_continua_gravando() -> None:
+    original = item("A", modelo="iPhone 16 Pro", cor="Desert Titanium")
+    outra = replace(original, cor="Black Titanium")
+    conferencia = ConferenciaFalsa(lambda i: ConferenciaAoVivo.disponivel(linha_de_item(outra)))
+    estoque, local, _ = await montar([original], conferencia)
+
+    resultado = await estoque.obter(LOJA_A, "A")
+
+    assert resultado is not None and resultado.cor == "Black Titanium"
+    assert [x.cor for x in await local.listar(LOJA_A)] == ["Black Titanium"]
+
+
 async def test_quantidade_menor_no_erp_atualiza_a_linha() -> None:
     novo = replace(item("A", quantidade=2), quantidade=1)
     conferencia = ConferenciaFalsa(lambda i: ConferenciaAoVivo.disponivel(linha_de_item(novo)))
