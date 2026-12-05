@@ -411,7 +411,7 @@ flowchart TD
 | Diferença a pagar | `ferramentas/usado.py::_aparelho_de_preco_conhecido`, `_diferenca` | Só com o preço do aparelho conhecido: SKU confirmado, ou produto definido (modelo, capacidade e condição únicos) com preço único. Devolve `diferenca: {aparelho, pix, parcelas, valor_parcela, troca_cobre_o_aparelho}`: Pix pela regra da loja (`calcular_pagamento` com a troca) e cartão pela maior taxa (`parcela_ate` sobre `preco - troca`, nunca negativo). Com a troca em `ate` (estado incompleto), a diferença também é estimativa: "a partir de R$ X no Pix" e "Nx a partir de R$ Y no cartão"; com `estimado`, valor fechado ("até Nx de R$ Y"). Troca que cobre o aparelho: "não sobra diferença a pagar; a loja confirma o fechamento" |
 | Próxima pergunta | `ferramentas/usado.py::_proxima_pergunta` | O `texto_pronto` da estimativa termina com a pergunta da próxima pendência da ficha (a de pagamento lista só as formas aceitas); sem pendência, sem pergunta |
 | Gancho | `turno/preco_pedido.py` | Garante que o valor da estimativa esteja no texto enviado (ver "Preço na hora") |
-| Elogio sem cor escolhida | `turno/aprovacao.py::_cliente_citou_cor` | O elogio da escolha só cita a cor do item se o cliente falou de cor no turno (`respondeu(COR)`, "tanto faz" não conta): nunca escolhemos a cor pelo cliente |
+| Elogio sem cor escolhida | `turno/aprovacao.py::_cliente_citou_cor` | O elogio da escolha só cita a cor do item se o cliente falou de cor no turno (`cita_cor`: nome de cor na fala; "sim", "ok", "não" e "tanto faz" não contam): nunca escolhemos a cor pelo cliente |
 
 Tom: as duas estimativas e a diferença têm versão formal e leve (`_leve(estado)`, o mesmo critério do preço: tom `INFORMAL`/`GIRIA`).
 
