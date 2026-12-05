@@ -7,9 +7,11 @@ from app.domain.pagamento import (
     AvisoProposta,
     Credito,
     Debito,
+    DescontoDebitoInvalido,
     DescontoPixNenhum,
     DescontoPixPercentual,
     DescontoPixValor,
+    EntradaDoMistoInvalida,
     EntradaMaisCredito,
     EntradaNaoAceita,
     PagamentoError,
@@ -17,10 +19,12 @@ from app.domain.pagamento import (
     ParcelasAcimaDoMaximo,
     ParcelasInvalidas,
     PixDinheiro,
+    RegraDebito,
     RegrasPreco,
     TabelaTaxas,
     TaxaNaoCadastrada,
     calcular_pagamento,
+    entrada_do_misto,
     parcela_ate,
     simular_opcoes,
 )
@@ -327,3 +331,170 @@ def test_parcela_ate_loja_sem_parcelamento() -> None:
 
 def test_parcela_ate_sem_taxa_cadastrada() -> None:
     assert parcela_ate(d(4830), regras(max_parcelas=21), tabela()) is None  # 19..21 sem taxa
+
+
+# --- regra do debito (spec 011, T3) -----------------------------------------------------------
+
+
+def test_debito_regra_padrao_e_com_taxa() -> None:
+    r = regras()
+    assert r.regra_debito is RegraDebito.COM_TAXA
+    assert r.desconto_debito_pct == Decimal(0)
+
+
+def test_debito_regra_padrao_igual_ao_de_hoje() -> None:
+    """Regressao: sem os campos novos, o debito sai como antes (taxa do debito repassada)."""
+    p = calcular_pagamento(d(1000), Z, Z, Debito(Bandeira.MASTERCARD), regras(), tabela())
+    assert p.total_pago == d("1019.90")
+    assert p.taxa_aplicada_pct == Decimal("1.99")
+    explicita = regras(regra_debito=RegraDebito.COM_TAXA)
+    p2 = calcular_pagamento(d(1000), Z, Z, Debito(Bandeira.MASTERCARD), explicita, tabela())
+    assert p2 == p
+
+
+def test_debito_com_taxa_sem_repasse_nao_cobra_taxa() -> None:
+    p = calcular_pagamento(
+        d(1000),
+        Z,
+        Z,
+        Debito(Bandeira.MASTERCARD),
+        regras(repassa_taxa=False, regra_debito=RegraDebito.COM_TAXA),
+        tabela(),
+    )
+    assert p.total_pago == d(1000)
+
+
+def test_debito_normal_ignora_a_taxa_mesmo_repassando() -> None:
+    p = calcular_pagamento(
+        d(4000),
+        Z,
+        Z,
+        Debito(),
+        regras(repassa_taxa=True, regra_debito=RegraDebito.NORMAL),
+        tabela(),
+    )
+    assert p.total_pago == d(4000)
+    assert p.valor_parcela == d(4000)
+    assert p.parcelas == 1
+    assert p.taxa_aplicada_pct == Decimal(0)
+
+
+def test_debito_normal_nao_exige_taxa_cadastrada() -> None:
+    p = calcular_pagamento(
+        d(1000),
+        Z,
+        Z,
+        Debito(),
+        regras(regra_debito=RegraDebito.NORMAL),
+        TabelaTaxas({}),
+    )
+    assert p.total_pago == d(1000)
+
+
+def test_debito_com_desconto_de_3_por_cento() -> None:
+    r = regras(regra_debito=RegraDebito.DESCONTO, desconto_debito_pct=Decimal(3))
+    p = calcular_pagamento(d(4000), Z, Z, Debito(), r, tabela())
+    assert p.total_pago == d("3880.00")
+    assert p.valor_parcela == d("3880.00")
+    assert p.parcelas == 1
+    assert p.taxa_aplicada_pct == Decimal(0)
+
+
+def test_debito_com_desconto_vale_com_ou_sem_repasse_de_taxa() -> None:
+    for repassa in (True, False):
+        r = regras(
+            repassa_taxa=repassa,
+            regra_debito=RegraDebito.DESCONTO,
+            desconto_debito_pct=Decimal(3),
+        )
+        p = calcular_pagamento(d(4000), Z, Z, Debito(Bandeira.VISA), r, tabela())
+        assert p.total_pago == d("3880.00")
+
+
+def test_debito_com_desconto_incide_sobre_a_base_depois_do_desconto_e_da_troca() -> None:
+    r = regras(regra_debito=RegraDebito.DESCONTO, desconto_debito_pct=Decimal(5))
+    p = calcular_pagamento(d(5000), d(100), d(900), Debito(), r, tabela())
+    assert p.base == d(4000)
+    assert p.total_pago == d("3800.00")
+
+
+def test_debito_com_desconto_arredonda_half_up() -> None:
+    r = regras(regra_debito=RegraDebito.DESCONTO, desconto_debito_pct=Decimal("2.5"))
+    # 1000.10 * 0.975 = 975.0975 -> 975,10 ; 999.98 * 0.975 = 974.9805 -> 974,98
+    p = calcular_pagamento(d("1000.10"), Z, Z, Debito(), r, tabela())
+    assert p.total_pago == d("975.10")
+    # 0.10 * 0.95 = 0.095 -> 0,10 (half up)
+    r2 = regras(regra_debito=RegraDebito.DESCONTO, desconto_debito_pct=Decimal(5))
+    p2 = calcular_pagamento(d("0.10"), Z, Z, Debito(), r2, tabela())
+    assert p2.total_pago == d("0.10")
+
+
+@pytest.mark.parametrize("pct", ["0", "-1", "100", "101"])
+def test_desconto_do_debito_fora_do_intervalo_e_recusado(pct: str) -> None:
+    with pytest.raises(DescontoDebitoInvalido):
+        regras(regra_debito=RegraDebito.DESCONTO, desconto_debito_pct=Decimal(pct))
+
+
+@pytest.mark.parametrize("regra", [RegraDebito.NORMAL, RegraDebito.COM_TAXA])
+def test_percentual_do_debito_so_vale_com_a_regra_desconto(regra: RegraDebito) -> None:
+    with pytest.raises(DescontoDebitoInvalido):
+        regras(regra_debito=regra, desconto_debito_pct=Decimal(3))
+
+
+def test_erro_do_desconto_do_debito_e_de_dominio() -> None:
+    assert issubclass(DescontoDebitoInvalido, PagamentoError)
+
+
+# --- entrada do pagamento misto ---------------------------------------------------------------
+
+
+def test_entrada_do_misto_metade() -> None:
+    assert entrada_do_misto(d(4000), pct=50) == d("2000.00")
+
+
+def test_entrada_do_misto_por_valor() -> None:
+    assert entrada_do_misto(d(4000), valor=d(1000)) == d("1000.00")
+
+
+def test_entrada_do_misto_valor_acima_do_preco_fica_no_preco() -> None:
+    assert entrada_do_misto(d(4000), valor=d(5000)) == d("4000.00")
+
+
+def test_entrada_do_misto_pct_acima_de_100_fica_no_preco() -> None:
+    assert entrada_do_misto(d(4000), pct=150) == d("4000.00")
+
+
+def test_entrada_do_misto_negativa_fica_em_zero() -> None:
+    assert entrada_do_misto(d(4000), valor=d(-10)) == Z
+    assert entrada_do_misto(d(4000), pct=-5) == Z
+
+
+def test_entrada_do_misto_arredonda_half_up() -> None:
+    # 1000.01 * 50% = 500.005 -> 500,01
+    assert entrada_do_misto(d("1000.01"), pct=50) == d("500.01")
+
+
+def test_entrada_do_misto_nao_aplica_desconto_do_pix() -> None:
+    """A entrada no Pix do misto e metade do preco cheio, sem o desconto do Pix."""
+    entrada = entrada_do_misto(d(4000), pct=50)
+    assert entrada == d(2000)
+    r = regras(desconto_pix=DescontoPixPercentual(Decimal(5)))
+    p = calcular_pagamento(
+        d(4000), Z, Z, EntradaMaisCredito(entrada, 10, Bandeira.MASTERCARD), r, tabela()
+    )
+    assert p.entrada == d(2000)
+    assert p.base == d(2000)
+
+
+def test_entrada_do_misto_exige_um_criterio() -> None:
+    with pytest.raises(EntradaDoMistoInvalida):
+        entrada_do_misto(d(4000))
+
+
+def test_entrada_do_misto_recusa_os_dois_criterios() -> None:
+    with pytest.raises(EntradaDoMistoInvalida):
+        entrada_do_misto(d(4000), pct=50, valor=d(1000))
+
+
+def test_erro_da_entrada_do_misto_e_de_dominio() -> None:
+    assert issubclass(EntradaDoMistoInvalida, PagamentoError)
