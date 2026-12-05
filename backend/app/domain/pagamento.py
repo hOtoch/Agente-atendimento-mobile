@@ -1,5 +1,9 @@
 """Calculo de pagamento: Pix, debito, credito parcelado e entrada + cartao.
 
+Debito: a loja escolhe a regra (`RegraDebito`): preco normal, com a taxa da maquininha ou com
+desconto de X%. A entrada do pagamento misto ("metade no Pix, metade no cartao") sai de
+`entrada_do_misto`, sem o desconto do Pix.
+
 Regras (context.md 3.2 e 3.3): `parcela = base * (1 + taxa/100) / n`, onde
 `base = preco - desconto - troca - entrada` (nunca negativa). Sem repasse de taxa,
 `parcela = base / n`. Dominio puro: sem IO.
@@ -53,6 +57,22 @@ class EntradaInvalida(PagamentoError):
     def __init__(self, entrada: Dinheiro) -> None:
         super().__init__(f"entrada invalida: {entrada}")
         self.entrada = entrada
+
+
+class DescontoDebitoInvalido(PagamentoError):
+    def __init__(self, regra: RegraDebito, percentual: Decimal) -> None:
+        if regra is RegraDebito.DESCONTO:
+            detalhe = f"percentual do desconto no debito fora de 0..100 (exclusivo): {percentual}"
+        else:
+            detalhe = f"percentual do debito so vale com a regra desconto (regra {regra.value})"
+        super().__init__(detalhe)
+        self.regra = regra
+        self.percentual = percentual
+
+
+class EntradaDoMistoInvalida(PagamentoError):
+    def __init__(self, motivo: str) -> None:
+        super().__init__(f"entrada do pagamento misto invalida: {motivo}")
 
 
 class TaxaNaoCadastrada(PagamentoError):
@@ -115,12 +135,30 @@ class DescontoPixValor:
 type DescontoPix = DescontoPixNenhum | DescontoPixPercentual | DescontoPixValor
 
 
+class RegraDebito(StrEnum):
+    NORMAL = "normal"
+    """Preco normal, sem taxa (a loja absorve a taxa da maquininha)."""
+    COM_TAXA = "com_taxa"
+    """Taxa do debito da maquininha, se a loja repassa a taxa (comportamento anterior)."""
+    DESCONTO = "desconto"
+    """Desconto de `desconto_debito_pct`% sobre o preco."""
+
+
 @dataclass(frozen=True, slots=True)
 class RegrasPreco:
     max_parcelas: int
     repassa_taxa: bool
     desconto_pix: DescontoPix
     aceita_entrada_mais_cartao: bool
+    regra_debito: RegraDebito = RegraDebito.COM_TAXA
+    desconto_debito_pct: Decimal = Decimal(0)
+    """So com `RegraDebito.DESCONTO` (0 < pct < 100); nas outras regras fica em 0."""
+
+    def __post_init__(self) -> None:
+        pct = self.desconto_debito_pct
+        com_desconto = self.regra_debito is RegraDebito.DESCONTO
+        if not (Decimal(0) < pct < _CEM if com_desconto else pct == 0):
+            raise DescontoDebitoInvalido(self.regra_debito, pct)
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +260,14 @@ def calcular_pagamento(
             total = base - _desconto_pix(base, regras.desconto_pix)
             return Proposta(forma, base, entrada, total, 1, total, Decimal(0), aviso)
         case Debito(bandeira=bandeira):
+            match regras.regra_debito:
+                case RegraDebito.NORMAL:
+                    return Proposta(forma, base, entrada, base, 1, base, Decimal(0), aviso)
+                case RegraDebito.DESCONTO:
+                    total = Dinheiro(base.valor * (1 - regras.desconto_debito_pct / _CEM))
+                    return Proposta(forma, base, entrada, total, 1, total, Decimal(0), aviso)
+                case RegraDebito.COM_TAXA:
+                    pass
             parcelas = 1
             chave: ChaveTaxa = DEBITO
         case Credito(parcelas=parcelas, bandeira=bandeira):
@@ -240,6 +286,25 @@ def calcular_pagamento(
     valor_parcela = _parcelar(base, taxa, parcelas)
     total = entrada + valor_parcela * parcelas
     return Proposta(forma, base, entrada, total, parcelas, valor_parcela, taxa, aviso)
+
+
+def entrada_do_misto(
+    preco: Dinheiro, *, pct: int | None = None, valor: Dinheiro | None = None
+) -> Dinheiro:
+    """Entrada (no Pix, sem o desconto do Pix) do pagamento misto, limitada a [0, preco].
+
+    "Metade no Pix" = `pct=50`; "R$ 1.000 no Pix" = `valor`. Exatamente um dos dois:
+    `EntradaDoMistoInvalida` com os dois ou com nenhum.
+    """
+    if (pct is None) == (valor is None):  # os dois ou nenhum
+        raise EntradaDoMistoInvalida("informe o percentual ou o valor, um dos dois")
+    if valor is not None:
+        entrada = valor
+    else:
+        if isinstance(pct, bool) or not isinstance(pct, int):
+            raise EntradaDoMistoInvalida(f"percentual invalido: {pct!r}")
+        entrada = Dinheiro(preco.valor * pct / _CEM)
+    return min(max(entrada, Dinheiro.zero()), preco.nao_negativo())
 
 
 def simular_opcoes(
