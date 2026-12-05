@@ -1,0 +1,157 @@
+"""Repeticao de perguntas: assunto das perguntas da IA e se o cliente respondeu (sem IO).
+
+Casos do relatorio de teste (2026-12-05): "Qual capacidade tu prefere?" saiu 6 vezes seguidas para
+o cliente que disse "passa a visão"; "Qual cor?" saiu 7 vezes, inclusive depois de "qual o menor
+preço final mesmo?"; "quanto pretende investir?" saiu 4 vezes para o cliente idoso.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.domain.repeticao import (
+    AssuntoPergunta,
+    assuntos_da_resposta,
+    ignoradas,
+    padrao,
+    respondeu,
+)
+
+A = AssuntoPergunta
+
+
+# --- assuntos da resposta da IA ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Qual capacidade você prefere, 128 ou 256?", (A.CAPACIDADE,)),
+        ("Qual capacidade tu prefere?", (A.CAPACIDADE,)),
+        ("Qual cor?", (A.COR,)),
+        ("Qual cor você prefere?", (A.COR,)),
+        ("Quanto pretende investir?", (A.ORCAMENTO,)),
+        ("Qual o seu orçamento?", (A.ORCAMENTO,)),
+        ("Quando pretende comprar?", (A.DATA,)),
+        ("Pra quando você quer fechar?", (A.DATA,)),
+        ("Como vai pagar, Pix ou cartão?", (A.PAGAMENTO,)),
+        ("Em quantas vezes você quer parcelar?", (A.PARCELAS,)),
+        ("Você tem algum aparelho para dar na troca?", (A.TROCA,)),
+        ("Como está a bateria e a tela do seu iPhone?", (A.ESTADO_USADO,)),
+        ("Qual o estado do seu usado?", (A.ESTADO_USADO,)),
+        ("Que dia você consegue retirar na loja?", (A.RETIRADA,)),
+        ("Posso te ajudar com mais alguma coisa?", ()),
+    ],
+)
+def test_assunto_de_cada_pergunta(texto: str, esperado: tuple[A, ...]) -> None:
+    assert assuntos_da_resposta(texto) == esperado
+
+
+def test_so_frases_com_interrogacao_contam() -> None:
+    assert assuntos_da_resposta("A cor preta tá linda.") == ()
+    assert assuntos_da_resposta("Temos 128 e 256 de capacidade! Qual cor você prefere?") == (A.COR,)
+
+
+def test_assuntos_sem_repetir_e_na_ordem() -> None:
+    texto = "Qual cor? Qual capacidade? E a cor de novo?"
+    assert assuntos_da_resposta(texto) == (A.COR, A.CAPACIDADE)
+
+
+def test_acentos_e_caixa_nao_importam() -> None:
+    assert assuntos_da_resposta("QUAL ORÇAMENTO você tem?") == (A.ORCAMENTO,)
+
+
+# --- o cliente respondeu? ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("assunto", "fala"),
+    [
+        (A.CAPACIDADE, "256"),
+        (A.CAPACIDADE, "o de 128gb"),
+        (A.CAPACIDADE, "1 tera"),
+        (A.COR, "preto"),
+        (A.COR, "quero o azul"),
+        (A.ORCAMENTO, "uns 5 mil"),
+        (A.ORCAMENTO, "R$ 4.500"),
+        (A.DATA, "compro hoje"),
+        (A.DATA, "semana que vem"),
+        (A.PAGAMENTO, "pix"),
+        (A.PAGAMENTO, "no cartão"),
+        (A.PARCELAS, "10x"),
+        (A.PARCELAS, "em 12 vezes"),
+        (A.TROCA, "tenho um iphone 13"),
+        (A.TROCA, "quero dar o meu usado"),
+        (A.ESTADO_USADO, "bateria 82, tela trincada"),
+        (A.RETIRADA, "amanhã às 15h"),
+    ],
+)
+def test_fala_com_o_dado_responde(assunto: A, fala: str) -> None:
+    assert respondeu(assunto, [fala]) is True
+
+
+@pytest.mark.parametrize("assunto", list(A))
+@pytest.mark.parametrize("fala", ["tanto faz", "não", "não tenho", "qualquer um"])
+def test_negativa_e_tanto_faz_contam_como_resposta(assunto: A, fala: str) -> None:
+    assert respondeu(assunto, [fala]) is True
+
+
+@pytest.mark.parametrize("assunto", list(A))
+def test_passa_a_visao_nao_responde_nada(assunto: A) -> None:
+    assert respondeu(assunto, ["passa a visão"]) is False
+
+
+def test_pergunta_de_preco_nao_responde_a_cor() -> None:
+    assert respondeu(A.COR, ["qual o menor preço final mesmo?"]) is False
+
+
+def test_qualquer_fala_do_turno_basta() -> None:
+    assert respondeu(A.CAPACIDADE, ["oi", "passa a visão", "256"]) is True
+    assert respondeu(A.CAPACIDADE, []) is False
+
+
+# --- ignoradas ---------------------------------------------------------------------------------
+
+
+def test_capacidade_ignorada_com_passa_a_visao() -> None:
+    assert ignoradas((A.CAPACIDADE,), ["passa a visão"]) == (A.CAPACIDADE,)
+
+
+def test_capacidade_respondida_nao_e_ignorada() -> None:
+    assert ignoradas((A.CAPACIDADE,), ["256"]) == ()
+
+
+def test_tanto_faz_nao_e_ignorar() -> None:
+    assert ignoradas((A.CAPACIDADE,), ["tanto faz"]) == ()
+
+
+def test_cor_ignorada_com_pergunta_de_preco() -> None:
+    assert ignoradas((A.COR,), ["qual o menor preço final mesmo?"]) == (A.COR,)
+
+
+def test_ignoradas_so_as_nao_respondidas_e_sem_repetir() -> None:
+    anteriores = (A.COR, A.CAPACIDADE, A.COR)
+    assert ignoradas(anteriores, ["256"]) == (A.COR,)
+
+
+def test_sem_anteriores_nada_e_ignorado() -> None:
+    assert ignoradas((), ["passa a visão"]) == ()
+
+
+# --- padrao do assunto -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("assunto", list(A))
+def test_todo_assunto_tem_padrao_nao_vazio(assunto: A) -> None:
+    assert padrao(assunto).strip()
+
+
+def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
+    assert "consultar_preco" in padrao(A.CAPACIDADE)
+    assert "a partir de" in padrao(A.CAPACIDADE)
+    assert "fechamento" in padrao(A.COR)
+    assert "nunca" in padrao(A.COR)
+    assert "recomendar_aparelho" in padrao(A.ORCAMENTO)
+    assert "Pix" in padrao(A.PAGAMENTO)
+    assert "cartão" in padrao(A.PAGAMENTO)
+    assert "sem ela" in padrao(A.DATA)
