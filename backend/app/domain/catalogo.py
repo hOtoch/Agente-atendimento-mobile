@@ -4,9 +4,11 @@
   texto livre do ERP/planilha: aliases em portugues/ingles/abreviacoes e erro de digitacao por
   distancia de edicao. Cor desconhecida NAO e inventada nem corrigida a forca: fica como veio.
 - `ultimas_unidades`: a escassez so existe quando o estoque confirma (<= `ULTIMAS_UNIDADES_MAX`).
-- `equivalentes`: o que oferecer quando a loja nao tem o modelo pedido (mesma faixa).
+- `equivalentes`: o que oferecer quando a loja nao tem o modelo pedido (mesmo nivel, qualquer
+  marca, do ano de lancamento mais novo para o mais antigo).
 
-As tabelas (`_ALIASES`, `_PALETA_APPLE`, `_REGRAS_FAIXA`) sao dados pequenos e editaveis.
+As tabelas (`_ALIASES`, `_PALETA_APPLE`, `_REGRAS_FAIXA`, `_ANO_APPLE`) sao dados pequenos e
+editaveis.
 """
 
 from __future__ import annotations
@@ -222,6 +224,15 @@ def _casar(chave: str, paleta: tuple[str, ...]) -> str | None:
     return empatados[0] if len(empatados) == 1 else None
 
 
+def _da_paleta_pelo_nome_curto(chave: str, paleta: tuple[str, ...]) -> str | None:
+    """Unica cor da paleta que contem as palavras da chave ('Desert' -> 'Desert Titanium')."""
+    palavras = set(chave.split())
+    if not palavras:
+        return None
+    contem = [cor for cor in paleta if palavras <= set(_chave(cor).split())]
+    return contem[0] if len(contem) == 1 else None
+
+
 def _da_paleta(canonico: str, paleta: tuple[str, ...]) -> str:
     """Cor generica ('Black') vira a da paleta do modelo da mesma familia ('Black Titanium')."""
     if not paleta or canonico in paleta or canonico not in _GENERICAS:
@@ -240,6 +251,9 @@ def normalizar_cor(texto: str, modelo: ModeloAparelho | None = None) -> CorNorma
     paleta = _PALETA_APPLE.get(modelo.nome, ()) if modelo and modelo.marca == "Apple" else ()
     canonico = _casar(chave, paleta)
     if canonico is None:
+        curta = _da_paleta_pelo_nome_curto(chave, paleta)
+        if curta is not None:
+            return CorNormalizada(curta, texto, conhecida=True, informada=True)
         return CorNormalizada(limpo, texto, conhecida=False, informada=True)
     return CorNormalizada(_da_paleta(canonico, paleta), texto, conhecida=True, informada=True)
 
@@ -260,15 +274,18 @@ class Faixa(IntEnum):
     TOPO = 2
 
 
-# marca (minuscula) -> regras na ordem (primeira que casar vale); sem casar = INTERMEDIARIO
+# marca (minuscula) -> regras na ordem (primeira que casar vale). Marca com regras que nao casar
+# em nenhuma e nas gerais = INTERMEDIARIO; marca sem regra nenhuma = nivel desconhecido (None).
 _REGRAS_FAIXA: Final[dict[str, tuple[tuple[str, Faixa], ...]]] = {
     "apple": (
         (r"\bpro\b", Faixa.TOPO),
         (r"\b(se|mini|xr|xs|x|8|7|6)\b|\b\d+e\b|\b1[01]\b", Faixa.ENTRADA),
     ),
     "samsung": (
-        (r"ultra|fold", Faixa.TOPO),
-        (r"\ba[0-2]\d\b|\b[mf]\d", Faixa.ENTRADA),
+        (r"\bfe\b", Faixa.INTERMEDIARIO),
+        (r"ultra|fold|flip|\bz\b|\bnote\b|(?<!tab )\bs\d", Faixa.TOPO),
+        (r"\ba[4-9]\d", Faixa.INTERMEDIARIO),
+        (r"\ba[0-3]\d|\b[mf]\d", Faixa.ENTRADA),
     ),
     "xiaomi": (
         (r"redmi|poco", Faixa.ENTRADA),
@@ -284,7 +301,18 @@ _REGRAS_GERAIS: Final = (
     (r"\blite\b|\bmini\b|\bse\b", Faixa.ENTRADA),
 )
 
-_GERACAO_APPLE: Final = (("se", 8), ("xr", 10), ("xs", 10), ("x", 10), ("air", 17))
+# iPhone fora da regra "N -> 2008 + N" (SE: a 3a geracao, a que a loja vende)
+_ANO_APPLE: Final = (
+    ("se", 2022),
+    ("xr", 2018),
+    ("xs", 2018),
+    ("x", 2017),
+    ("air", 2025),
+    ("16e", 2025),
+    ("8", 2017),
+    ("7", 2016),
+    ("6", 2014),
+)
 
 _MARCAS: Final[dict[str, str]] = {
     "Apple": r"iphone|apple",
@@ -311,22 +339,85 @@ def inferir_marca(texto: str) -> str | None:
     return None
 
 
-def faixa_do_modelo(modelo: ModeloAparelho) -> Faixa:
+def faixa_do_modelo(modelo: ModeloAparelho) -> Faixa | None:
+    """Nivel pelo nome (None = desconhecido: marca sem regra e fora das regras gerais)."""
     nome = modelo.nome.lower()
-    for padrao, faixa in (*_REGRAS_FAIXA.get(modelo.marca.lower(), ()), *_REGRAS_GERAIS):
+    regras = _REGRAS_FAIXA.get(modelo.marca.lower())
+    for padrao, faixa in (*(regras or ()), *_REGRAS_GERAIS):
         if re.search(padrao, nome):
             return faixa
-    return Faixa.INTERMEDIARIO
+    return Faixa.INTERMEDIARIO if regras else None
 
 
-def _geracao(modelo: ModeloAparelho) -> int:
-    nome = modelo.nome.lower()
-    if modelo.marca == "Apple":
-        for chave, geracao in _GERACAO_APPLE:
-            if re.search(rf"\b{chave}\b", nome):
-                return geracao
-    achou = re.search(r"\d+", nome)
-    return int(achou.group()) if achou else 0
+def _ano_apple(nome: str) -> int | None:
+    for chave, ano in _ANO_APPLE:
+        if re.search(rf"\b{chave}\b", nome):
+            return ano
+    achou = re.search(r"\b(\d+)e?\b", nome)
+    return 2008 + int(achou.group(1)) if achou and int(achou.group(1)) >= 11 else None
+
+
+def _ano_por_numero(numero: int) -> int | None:
+    """Galaxy S e Note: S10 = 2019 (2009 + N); de S20 em diante, 2000 + NN."""
+    if numero <= 10:
+        return 2009 + numero
+    return 2000 + numero if numero >= 20 else None
+
+
+def _ano_samsung(nome: str) -> int | None:
+    if re.search(r"\btab\b", nome):
+        return None
+    if achou := re.search(r"\bz\s*(?:fold|flip)\s*(\d+)", nome):
+        return 2018 + int(achou.group(1))
+    if achou := re.search(r"\bnote\s*(\d+)", nome) or re.search(r"\bs(\d+)", nome):
+        return _ano_por_numero(int(achou.group(1)))
+    if achou := re.search(r"\b([am])(\d)(\d)", nome):
+        dezena, unidade = int(achou.group(2)), int(achou.group(3))
+        return 2018 + unidade if dezena == 0 and achou.group(1) == "a" else 2019 + unidade
+    return None
+
+
+def _ano_motorola(nome: str) -> int | None:
+    if achou := re.search(r"\bg(\d{2})\b", nome):
+        unidade = int(achou.group(1)) % 10
+        return 2021 if unidade < 2 else 2020 + unidade
+    if achou := re.search(r"\bedge\s*(\d)\d\b", nome):
+        return 2019 + int(achou.group(1))
+    return None
+
+
+def _ano_xiaomi(nome: str) -> int | None:
+    if achou := re.search(r"\bredmi note\s*(\d+)", nome):
+        return 2011 + int(achou.group(1))
+    if achou := re.search(r"\b(?:xiaomi|mi)\s*(\d{2})\b", nome):
+        return 2010 + int(achou.group(1))
+    return None
+
+
+def _ano_google(nome: str) -> int | None:
+    achou = re.search(r"\bpixel\s*(\d+)", nome)
+    return 2015 + int(achou.group(1)) if achou else None
+
+
+_ANO_POR_MARCA: Final = {
+    "apple": _ano_apple,
+    "samsung": _ano_samsung,
+    "motorola": _ano_motorola,
+    "xiaomi": _ano_xiaomi,
+    "google": _ano_google,
+}
+
+
+def ano_lancamento(modelo: ModeloAparelho) -> int | None:
+    """Ano de lancamento estimado pelo nome (None se nao reconhece).
+
+    O numero da geracao nao se compara entre linhas (A21 contra S24 foi a causa do erro): o ano
+    sim. iPhone N = 2008 + N (SE, XR, XS, X e Air por tabela); Galaxy S/Note e Z Fold/Flip; Galaxy
+    A e M = 2019 + ultimo digito (A55 = 2024, A21s = 2020; A0x = 2018 + digito); Moto G, Edge,
+    Redmi Note, Xiaomi e Pixel por regra.
+    """
+    calcular = _ANO_POR_MARCA.get(modelo.marca.lower())
+    return calcular(modelo.nome.lower()) if calcular else None
 
 
 def equivalentes(
@@ -336,35 +427,23 @@ def equivalentes(
 ) -> list[ItemEstoque]:
     """Ate `limite` itens (um por modelo) para oferecer no lugar do modelo que a loja nao tem.
 
-    Mesmo fabricante: os mais proximos na linha (faixa, depois geracao). Outra marca: so os da
-    faixa mais proxima da pedida (topo <-> Pro/Pro Max, intermediario <-> linha base, entrada <->
-    modelos anteriores), os mais novos primeiro. Nunca devolve esgotado nem o proprio modelo.
+    So o mesmo nivel (entrada, intermediario ou topo), de qualquer marca, do ano de lancamento
+    mais novo para o mais antigo (ano desconhecido por ultimo). Nivel desconhecido = nenhum.
+    Nunca devolve esgotado nem o proprio modelo.
     """
+    faixa = faixa_do_modelo(modelo_pedido)
+    if faixa is None:
+        return []
     por_modelo: dict[ModeloAparelho, ItemEstoque] = {}
     for i in itens:
-        if not i.disponivel or i.modelo == modelo_pedido:
+        if not i.disponivel or i.modelo == modelo_pedido or faixa_do_modelo(i.modelo) is not faixa:
             continue
         atual = por_modelo.get(i.modelo)
         if atual is None or i.quantidade > atual.quantidade:
             por_modelo[i.modelo] = i
-    faixa = faixa_do_modelo(modelo_pedido)
-    geracao = _geracao(modelo_pedido)
-    mesma_marca = [m for m in por_modelo if m.marca == modelo_pedido.marca]
-    if mesma_marca:
-        ordem = sorted(
-            mesma_marca,
-            key=lambda m: (
-                abs(faixa_do_modelo(m) - faixa),
-                abs(_geracao(m) - geracao),
-                -_geracao(m),
-                m.nome,
-            ),
-        )
-        return [por_modelo[m] for m in ordem[:limite]]
-    if not por_modelo:
-        return []
-    distancia = {m: abs(faixa_do_modelo(m) - faixa) for m in por_modelo}
-    melhor = min(distancia.values())
-    da_faixa = [m for m in por_modelo if distancia[m] == melhor]
-    ordem = sorted(da_faixa, key=lambda m: (-_geracao(m), m.nome))
-    return [por_modelo[m] for m in ordem[:limite]]
+
+    def ordem(m: ModeloAparelho) -> tuple[int, int, str]:
+        ano = ano_lancamento(m)
+        return (ano is None, -(ano or 0), m.nome)
+
+    return [por_modelo[m] for m in sorted(por_modelo, key=ordem)[:limite]]
