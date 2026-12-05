@@ -100,13 +100,15 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
   it("mostra os campos como vieram da API", async () => {
     preparar({
       ...PERFIL,
-      garantia: "90 dias no seminovo",
+      garantia_novo: "1 ano no novo",
+      garantia_seminovo: "90 dias no seminovo",
       entrega_motoboy: true,
       entrega_observacao: "só na cidade",
       nome_atendente: "Lucas",
       papel_atendente: "especialista em iPhone",
     })
-    expect(await screen.findByRole("textbox", { name: "Garantia" })).toHaveValue("90 dias no seminovo")
+    expect(await screen.findByRole("textbox", { name: "Garantia do novo" })).toHaveValue("1 ano no novo")
+    expect(screen.getByRole("textbox", { name: "Garantia do seminovo" })).toHaveValue("90 dias no seminovo")
     expect(within(grupo(/entrega por motoboy/i)).getByRole("radio", { name: "Sim" })).toBeChecked()
     expect(screen.getByRole("textbox", { name: "Observação da entrega" })).toHaveValue("só na cidade")
     expect(screen.getByRole("textbox", { name: "Nome do atendente" })).toHaveValue("Lucas")
@@ -115,7 +117,7 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
 
   it("salva os campos novos pelo PUT", async () => {
     const { enviados } = preparar({ ...PERFIL, comandos_cliente_ativos: false, programa_indicacao: "10%" })
-    await userEvent.type(await screen.findByRole("textbox", { name: "Garantia" }), "1 ano no novo")
+    await userEvent.type(await screen.findByRole("textbox", { name: "Garantia do novo" }), "1 ano no novo")
     await userEvent.click(within(grupo(/entrega por motoboy/i)).getByRole("radio", { name: "Sim" }))
     await userEvent.type(screen.getByRole("textbox", { name: "Observação da entrega" }), "taxa a combinar")
     await userEvent.type(screen.getByRole("textbox", { name: "Nome do atendente" }), "Lucas")
@@ -123,7 +125,7 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
     expect(enviados[0]).toMatchObject({
-      garantia: "1 ano no novo",
+      garantia_novo: "1 ano no novo",
       entrega_motoboy: true,
       entrega_observacao: "taxa a combinar",
       nome_atendente: "Lucas",
@@ -135,12 +137,23 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
   })
 
   it("campo em branco vai como null", async () => {
-    const { enviados } = preparar({ ...PERFIL, garantia: "90 dias", nome_atendente: "Lucas" })
-    await userEvent.clear(await screen.findByRole("textbox", { name: "Garantia" }))
+    const { enviados } = preparar({
+      ...PERFIL,
+      garantia_novo: "90 dias",
+      garantia_seminovo: "30 dias",
+      nome_atendente: "Lucas",
+    })
+    await userEvent.clear(await screen.findByRole("textbox", { name: "Garantia do novo" }))
+    await userEvent.clear(screen.getByRole("textbox", { name: "Garantia do seminovo" }))
     await userEvent.clear(screen.getByRole("textbox", { name: "Nome do atendente" }))
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(enviados).toHaveLength(1))
-    expect(enviados[0]).toMatchObject({ garantia: null, nome_atendente: null, papel_atendente: null })
+    expect(enviados[0]).toMatchObject({
+      garantia_novo: null,
+      garantia_seminovo: null,
+      nome_atendente: null,
+      papel_atendente: null,
+    })
   })
 
   it("sem entrega por motoboy começa desligado e sem observação preenchida", async () => {
@@ -153,13 +166,87 @@ describe("PassoPerfil: garantia, entrega e atendente (M13)", () => {
   it("mostra o erro de validação do campo", async () => {
     const fetchFalso = vi.fn(async (req: Request) => {
       if (req.method === "PUT") {
-        return json({ erros: [{ caminho: "garantia", mensagem: "Máximo de 500 caracteres." }] }, 422)
+        return json({ erros: [{ caminho: "garantia_novo", mensagem: "Máximo de 300 caracteres." }] }, 422)
       }
       return json(PERFIL)
     })
     render(<PassoPerfil cliente={criarCliente("http://api.local", fetchFalso)} lojaId={LOJA} aoSalvar={vi.fn()} />)
     await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
-    expect(await screen.findByText("Máximo de 500 caracteres.")).toBeInTheDocument()
+    expect(await screen.findByText("Máximo de 300 caracteres.")).toBeInTheDocument()
+  })
+})
+
+describe("PassoPerfil: cadastro 011 (nota fiscal, garantia por tipo, outras informações)", () => {
+  it("salva nota fiscal, as duas garantias e as outras informações", async () => {
+    const { enviados } = preparar(PERFIL)
+    await screen.findByRole("textbox", { name: "Nome da loja" })
+    await userEvent.click(within(grupo(/emitimos nota fiscal/i)).getByRole("radio", { name: "Sim" }))
+    await userEvent.type(screen.getByRole("textbox", { name: "Observação da nota fiscal" }), "só com CPF ou CNPJ")
+    await userEvent.type(screen.getByRole("textbox", { name: "Garantia do novo" }), "1 ano")
+    await userEvent.type(screen.getByRole("textbox", { name: "Garantia do seminovo" }), "90 dias")
+    await userEvent.type(screen.getByRole("textbox", { name: "Outras informações" }), "Estacionamento ao lado")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({
+      nota_fiscal: true,
+      nota_fiscal_observacao: "só com CPF ou CNPJ",
+      garantia_novo: "1 ano",
+      garantia_seminovo: "90 dias",
+      outras_informacoes: "Estacionamento ao lado",
+    })
+  })
+
+  it("nota fiscal começa em não informado e vai como null", async () => {
+    const { enviados } = preparar(PERFIL)
+    await screen.findByRole("textbox", { name: "Nome da loja" })
+    expect(within(grupo(/emitimos nota fiscal/i)).getByRole("radio", { name: "Não informado" })).toBeChecked()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({
+      nota_fiscal: null,
+      nota_fiscal_observacao: null,
+      garantia_novo: null,
+      garantia_seminovo: null,
+      outras_informacoes: null,
+    })
+  })
+
+  it("nota fiscal 'não' vem marcada e vai como false", async () => {
+    const { enviados } = preparar({ ...PERFIL, nota_fiscal: false })
+    await screen.findByRole("textbox", { name: "Nome da loja" })
+    expect(within(grupo(/emitimos nota fiscal/i)).getByRole("radio", { name: "Não" })).toBeChecked()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ nota_fiscal: false })
+  })
+
+  it("loja só com o texto antigo de garantia: os dois campos vêm com ele", async () => {
+    const { enviados } = preparar({ ...PERFIL, garantia: "90 dias no seminovo, 1 ano no novo" })
+    expect(await screen.findByRole("textbox", { name: "Garantia do novo" })).toHaveValue(
+      "90 dias no seminovo, 1 ano no novo",
+    )
+    expect(screen.getByRole("textbox", { name: "Garantia do seminovo" })).toHaveValue(
+      "90 dias no seminovo, 1 ano no novo",
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(enviados).toHaveLength(1))
+    // o texto antigo continua guardado (é o que vale para quem ainda não preencheu os novos)
+    expect(enviados[0]).toMatchObject({
+      garantia: "90 dias no seminovo, 1 ano no novo",
+      garantia_novo: "90 dias no seminovo, 1 ano no novo",
+      garantia_seminovo: "90 dias no seminovo, 1 ano no novo",
+    })
+  })
+
+  it("outras informações: dica, contador de caracteres e limite de 1000", async () => {
+    preparar({ ...PERFIL, outras_informacoes: "Estacionamento" })
+    const campo = await screen.findByRole("textbox", { name: "Outras informações" })
+    expect(screen.getByText(/embalagem, estacionamento, assistência/i)).toBeInTheDocument()
+    expect(screen.getByText(/preço e promoção não entram aqui/i)).toBeInTheDocument()
+    expect(campo).toHaveAttribute("maxlength", "1000")
+    expect(screen.getByText("14/1000")).toBeInTheDocument()
+    await userEvent.type(campo, "s")
+    expect(screen.getByText("15/1000")).toBeInTheDocument()
   })
 })
 

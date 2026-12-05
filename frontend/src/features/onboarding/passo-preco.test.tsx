@@ -27,10 +27,18 @@ const PRECO = {
   oportunidade_conta_no_teto: false,
 }
 
-function preparar(preco: Record<string, unknown> = PRECO, aoPut?: () => { status: number; corpo: unknown }) {
+function preparar(
+  preco: Record<string, unknown> = PRECO,
+  aoPut?: () => { status: number; corpo: unknown },
+  pagamento?: { status: number; corpo: unknown },
+) {
   const enviados: Record<string, unknown>[] = []
   const fetchFalso = vi.fn(async (req: Request) => {
-    if (new URL(req.url).pathname !== ROTA) return json({}, 404)
+    const { pathname } = new URL(req.url)
+    if (pathname === `/lojas/${LOJA}/config/pagamento`) {
+      return pagamento ? json(pagamento.corpo, pagamento.status) : json({}, 404)
+    }
+    if (pathname !== ROTA) return json({}, 404)
     if (req.method === "PUT") {
       enviados.push(await req.json())
       const r = aoPut?.()
@@ -166,5 +174,84 @@ describe("PassoPreco: dentro do onboarding em abas", () => {
     const salvar = registrar.mock.calls.find(([, fn]) => fn)?.[1] as () => Promise<boolean>
     expect(await salvar()).toBe(true)
     expect(enviados).toHaveLength(1)
+  })
+})
+
+describe("PassoPreco: regra do débito (cadastro 011)", () => {
+  function regra() {
+    return screen.getByRole("radiogroup", { name: /débito/i })
+  }
+
+  it("mostra a regra que veio da API e a devolve no PUT sem mexer", async () => {
+    const { enviados } = preparar({ ...PRECO, regra_debito: "normal", desconto_debito_pct: "0.00" })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(within(regra()).getByRole("radio", { name: /preço normal/i })).toBeChecked()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ regra_debito: "normal", desconto_debito_pct: 0 })
+  })
+
+  it("o campo de % só aparece com a regra desconto", async () => {
+    preparar({ ...PRECO, regra_debito: "com_taxa", desconto_debito_pct: "0.00" })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(within(regra()).getByRole("radio", { name: /com a taxa/i })).toBeChecked()
+    expect(screen.queryByRole("textbox", { name: /desconto no débito/i })).not.toBeInTheDocument()
+    await userEvent.click(within(regra()).getByRole("radio", { name: /desconto de/i }))
+    expect(screen.getByRole("textbox", { name: /desconto no débito/i })).toBeInTheDocument()
+  })
+
+  it("desconto de 3%: o PUT leva regra_debito=desconto e desconto_debito_pct=3", async () => {
+    const { enviados } = preparar({ ...PRECO, regra_debito: "com_taxa", desconto_debito_pct: "0.00" })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    await userEvent.click(within(regra()).getByRole("radio", { name: /desconto de/i }))
+    await userEvent.type(screen.getByRole("textbox", { name: /desconto no débito/i }), "3")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ regra_debito: "desconto", desconto_debito_pct: 3 })
+  })
+
+  it("carrega o desconto salvo e, ao trocar para outra regra, manda 0", async () => {
+    const { enviados } = preparar({ ...PRECO, regra_debito: "desconto", desconto_debito_pct: "3.00" })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(screen.getByRole("textbox", { name: /desconto no débito/i })).toHaveValue("3")
+    await userEvent.click(within(regra()).getByRole("radio", { name: /preço normal/i }))
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ regra_debito: "normal", desconto_debito_pct: 0 })
+  })
+
+  it("mostra o erro da API no percentual do débito", async () => {
+    preparar({ ...PRECO, regra_debito: "desconto", desconto_debito_pct: "3.00" }, () => ({
+      status: 422,
+      corpo: { erros: [{ caminho: "desconto_debito_pct", mensagem: "Informe o desconto do débito." }] },
+    }))
+    await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
+    expect(await screen.findByText("Informe o desconto do débito.")).toBeInTheDocument()
+  })
+
+
+  it("com o débito desligado nas formas de pagamento, a regra não aparece e o PUT mantém o que veio", async () => {
+    const { enviados } = preparar(
+      { ...PRECO, regra_debito: "desconto", desconto_debito_pct: "3.00" },
+      undefined,
+      { status: 200, corpo: { aceita_debito: false } },
+    )
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    await vi.waitFor(() => expect(screen.queryByRole("radiogroup", { name: /débito/i })).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ regra_debito: "desconto", desconto_debito_pct: 3 })
+  })
+
+  it("com o débito ligado a regra aparece", async () => {
+    preparar(PRECO, undefined, { status: 200, corpo: { aceita_debito: true } })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(regra()).toBeInTheDocument()
+  })
+
+  it("sem dado das formas de pagamento (erro), a regra aparece como antes", async () => {
+    preparar(PRECO, undefined, { status: 500, corpo: {} })
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    expect(regra()).toBeInTheDocument()
   })
 })

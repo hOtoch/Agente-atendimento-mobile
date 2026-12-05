@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 
-import { parseNumero } from "./conversores"
+import { debitoParaCorpo, parseNumero } from "./conversores"
 import { errosPorCampo } from "./formulario"
 import { type Cliente } from "./grades"
 import { ImportarPlanilha } from "./importar-planilha"
@@ -26,8 +26,7 @@ type Form = {
   oportunidade_ativa: "sim" | "nao"
   oportunidade_dias_minimos: string
   oportunidade_valor: string
-  /** Regra do débito: o passo ainda não edita; devolve o que veio para a API não zerar. */
-  regra_debito: string
+  regra_debito: "normal" | "com_taxa" | "desconto"
   desconto_debito_pct: string
 }
 
@@ -45,6 +44,16 @@ const PADRAO: Form = {
   regra_debito: "com_taxa",
   desconto_debito_pct: "0",
 }
+
+const OPCOES_DEBITO: OpcaoGrupo[] = [
+  { valor: "normal", rotulo: "Preço normal" },
+  { valor: "com_taxa", rotulo: "Com a taxa da maquininha" },
+  {
+    valor: "desconto",
+    rotulo: "Desconto de X%",
+    campoTexto: { rotulo: "Desconto no débito (%)", placeholder: "Ex.: 3" },
+  },
+]
 
 const AJUDA_ESCADA =
   "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo."
@@ -100,8 +109,8 @@ function paraForm(d: {
     oportunidade_ativa: d.oportunidade_ativa ? "sim" : "nao",
     oportunidade_dias_minimos: String(d.oportunidade_dias_minimos),
     oportunidade_valor: numeroTexto(d.oportunidade_valor),
-    regra_debito: d.regra_debito ?? "com_taxa",
-    desconto_debito_pct: d.desconto_debito_pct ?? "0",
+    regra_debito: (d.regra_debito ?? "com_taxa") as Form["regra_debito"],
+    desconto_debito_pct: numeroTexto(d.desconto_debito_pct ?? "0"),
   }
 }
 
@@ -123,8 +132,7 @@ function paraCorpo(f: Form) {
     oportunidade_dias_minimos: envio(f.oportunidade_dias_minimos) as number,
     oportunidade_valor: envio(f.oportunidade_valor),
     oportunidade_conta_no_teto: false,
-    regra_debito: f.regra_debito,
-    desconto_debito_pct: f.desconto_debito_pct,
+    ...debitoParaCorpo(f.regra_debito, f.desconto_debito_pct),
   }
 }
 
@@ -149,6 +157,21 @@ export function PassoPreco({
   const [versao, setVersao] = useState(0)
   // "Outro" escolhido nas parcelas: sem isso a opção desmarcaria ao apagar o número.
   const [parcelasOutro, setParcelasOutro] = useState(false)
+  // null = ainda sem dado (ou erro ao ler): a regra do débito aparece, como se o débito estivesse ligado.
+  const [aceitaDebito, setAceitaDebito] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let ativo = true
+    cliente
+      .GET("/lojas/{loja_id}/config/pagamento", { params: { path: { loja_id: lojaId } } })
+      .then(({ data, response }) => {
+        if (ativo && response.ok && data) setAceitaDebito(data.aceita_debito)
+      })
+      .catch(() => undefined)
+    return () => {
+      ativo = false
+    }
+  }, [cliente, lojaId])
 
   useEffect(() => {
     let ativo = true
@@ -318,6 +341,25 @@ export function PassoPreco({
               />
             )}
           </CartaoPergunta>
+          {aceitaDebito === false ? null : (
+            <CartaoPergunta
+              titulo="Débito"
+              dica="Como o débito entra no preço."
+              erro={erros.regra_debito ?? erros.desconto_debito_pct}
+            >
+              {(p) => (
+                <GrupoOpcoes
+                  {...p}
+                  modo="unica"
+                  opcoes={OPCOES_DEBITO}
+                  valor={form.regra_debito}
+                  onChange={(v) => alterar("regra_debito", v as Form["regra_debito"])}
+                  textos={{ desconto: form.desconto_debito_pct }}
+                  onTextoChange={(_, texto) => alterar("desconto_debito_pct", texto)}
+                />
+              )}
+            </CartaoPergunta>
+          )}
           {cartaoTexto("desconto_degrau", "Desconto por pedido (degrau)")}
           {cartaoTexto("desconto_teto", "Desconto máximo (teto)", { dica: AJUDA_ESCADA })}
           {cartaoSimNao("oportunidade_ativa", "Oportunidade única ativa?")}

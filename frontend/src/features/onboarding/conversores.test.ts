@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  debitoParaCorpo,
+  garantiasIniciais,
   linhasParaTaxas,
   linhasParaTroca,
   linhasParaVendedores,
+  notaFiscalParaOpcao,
+  opcaoParaNotaFiscal,
   somaPercentuais,
   taxasParaLinhas,
   trocaParaLinhas,
@@ -149,5 +153,40 @@ describe("tabela de troca", () => {
     const [linha] = trocaParaLinhas([api])
     const corpo = linhasParaTroca([{ ...linha, desconto_tela: "" }])
     expect(corpo.tabela_troca[0]).toMatchObject({ desconto_tela: null, desconto_tela_sem: false })
+  })
+})
+
+describe("cadastro 011: nota fiscal, garantias e regra do débito", () => {
+  it("nota fiscal: sim, não e não informado ida e volta", () => {
+    expect(notaFiscalParaOpcao(true)).toBe("sim")
+    expect(notaFiscalParaOpcao(false)).toBe("nao")
+    expect(notaFiscalParaOpcao(null)).toBe("nao_informado")
+    expect(notaFiscalParaOpcao(undefined)).toBe("nao_informado")
+    expect(opcaoParaNotaFiscal("sim")).toBe(true)
+    expect(opcaoParaNotaFiscal("nao")).toBe(false)
+    expect(opcaoParaNotaFiscal("nao_informado")).toBeNull()
+  })
+
+  it("garantias: o texto antigo vira valor inicial dos dois campos só se os novos estão vazios", () => {
+    expect(garantiasIniciais({ garantia: "90 dias" })).toEqual({
+      garantia_novo: "90 dias",
+      garantia_seminovo: "90 dias",
+    })
+    expect(garantiasIniciais({ garantia: "90 dias", garantia_novo: "1 ano", garantia_seminovo: null })).toEqual({
+      garantia_novo: "1 ano",
+      garantia_seminovo: "",
+    })
+    expect(garantiasIniciais({ garantia: "  ", garantia_novo: null, garantia_seminovo: "   " })).toEqual({
+      garantia_novo: "",
+      garantia_seminovo: "",
+    })
+  })
+
+  it("débito: o percentual só vai com a regra desconto; nas outras vai 0", () => {
+    expect(debitoParaCorpo("desconto", "3")).toEqual({ regra_debito: "desconto", desconto_debito_pct: 3 })
+    expect(debitoParaCorpo("desconto", "2,5")).toEqual({ regra_debito: "desconto", desconto_debito_pct: 2.5 })
+    expect(debitoParaCorpo("desconto", "abc")).toEqual({ regra_debito: "desconto", desconto_debito_pct: "abc" })
+    expect(debitoParaCorpo("normal", "3")).toEqual({ regra_debito: "normal", desconto_debito_pct: 0 })
+    expect(debitoParaCorpo("com_taxa", "3")).toEqual({ regra_debito: "com_taxa", desconto_debito_pct: 0 })
   })
 })
