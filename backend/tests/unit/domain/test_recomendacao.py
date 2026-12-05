@@ -232,13 +232,72 @@ def test_acima_vai_ate_15_por_cento_alem_do_orcamento(preco_acima: str, tem: boo
     assert (r.acima is not None) is tem
 
 
-def test_acima_pode_ser_outra_marca_ou_modelo() -> None:
+def test_acima_nao_e_outra_marca_nem_modelo_sem_degrau_real() -> None:
     itens = [
         _i("BASE", "iPhone 13", 128, 2400),
         _i("GAL", "Galaxy S23", 256, 2600, marca="Samsung"),
     ]
     r = recomendar(itens, _din(2500), None)
-    assert r is not None and r.acima is not None and r.acima.item.sku == "GAL"
+    assert r is not None and r.acima is None
+
+
+def test_mais_caro_de_geracao_anterior_nao_e_acima() -> None:
+    """PRD 011: no presente, o 13 Pro Max apareceu como "um passo acima" do iPhone 17."""
+    itens = [
+        _i("IP17", "iPhone 17", 128, 3900),
+        _i("IP13PM", "iPhone 13 Pro Max", 256, 4400),
+        _i("IP16", "iPhone 16", 128, 3500),
+    ]
+    r = recomendar(itens, _din(4000), "presente")
+    assert r is not None and r.principal.sku == "IP17"
+    assert r.acima is None
+    assert r.abaixo is not None and r.abaixo.item.sku == "IP16"
+
+
+def test_acima_e_a_proxima_capacidade_do_mesmo_aparelho_com_o_motivo_da_capacidade() -> None:
+    itens = [
+        _i("IP15-128", "iPhone 15", 128, 3800),
+        _i("IP15-256", "iPhone 15", 256, 4200),
+        _i("IP13PM", "iPhone 13 Pro Max", 256, 4300),
+    ]
+    r = recomendar(itens, _din(4000), None)
+    assert r is not None and r.principal.sku == "IP15-128"
+    assert r.acima is not None and r.acima.item.sku == "IP15-256"
+    assert "256GB" in r.acima.motivo and "dobro" in r.acima.motivo
+
+
+def test_acima_e_o_modelo_mais_novo_da_mesma_linha_com_o_motivo_do_modelo() -> None:
+    itens = [_i("IP14", "iPhone 14", 128, 3800), _i("IP15", "iPhone 15", 128, 4100)]
+    r = recomendar(itens, _din(4000), "fotos")
+    assert r is not None and r.principal.sku == "IP14"
+    assert r.acima is not None and r.acima.item.sku == "IP15"
+    assert "iPhone 15" in r.acima.motivo and "logo acima" in r.acima.motivo
+
+
+def test_entre_varios_degraus_o_acima_e_o_mais_barato() -> None:
+    itens = [
+        _i("IP14-128", "iPhone 14", 128, 3800),
+        _i("IP14-256", "iPhone 14", 256, 4300),
+        _i("IP14P", "iPhone 14 Plus", 128, 4100),
+    ]
+    r = recomendar(itens, _din(4000), None)
+    assert r is not None and r.principal.sku == "IP14-128"
+    assert r.acima is not None and r.acima.item.sku == "IP14P"
+
+
+def test_degrau_real_acima_do_teto_nao_vira_acima() -> None:
+    itens = [_i("IP15-128", "iPhone 15", 128, 3800), _i("IP15-256", "iPhone 15", 256, 4601)]
+    r = recomendar(itens, _din(4000), None)
+    assert r is not None and r.acima is None
+
+
+def test_acima_so_olha_o_estoque_da_condicao_pedida() -> None:
+    itens = [
+        _i("SEMI", "iPhone 15", 128, 3800, SEMI),
+        _i("NOVO-256", "iPhone 15", 256, 4200, NOVO),
+    ]
+    r = recomendar(itens, _din(4000), None, SEMI)
+    assert r is not None and r.acima is None
 
 
 def test_sem_vizinhos_fica_so_o_principal() -> None:
