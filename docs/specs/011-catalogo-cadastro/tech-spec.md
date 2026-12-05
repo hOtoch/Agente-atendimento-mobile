@@ -179,3 +179,18 @@ Migration `0015_catalogo_cadastro.py` (T4). Todas as colunas são anuláveis ou 
 |---|---|
 | 2026-12-05 | Rascunho inicial |
 | 2026-12-05 | Aprovada pelo dono; issues #248–#254 |
+
+## Decisões da implementação
+- **#248:**
+  - **`faixa_do_modelo`:** devolve `Faixa | None`.
+    - Marca com regras que não casa continua intermediário.
+    - Marca sem regras que não casa nas regras gerais fica com nível desconhecido (`None`), e `equivalentes` devolve `[]`.
+  - **Níveis da Samsung:** S FE, A4x e A8x–A9x são intermediário, além de A5x–A7x. Z, Flip, Note e S seguido de número são topo.
+  - **`ano_lancamento` (Galaxy A/M):** 2019 + último dígito (A21s = 2020, A55 = 2024). A0x usa 2018 + dígito. S10 e anteriores usam 2009 + N.
+  - **Cor curta:** só com a paleta Apple do modelo e só quando o nome está contido numa única cor ("Titanium" sozinho continua desconhecida).
+- **#249:**
+  - **`acima`:** é o mais barato entre o degrau de capacidade e o de modelo, até orçamento + 15%. Aqui o limite de 25% do upsell não vale (`limitar_upsell=False`).
+  - **Motivo:** vem do `Upsell`.
+- **#250:**
+  - **Validação estrita:** o `RegrasPreco.__post_init__` levanta `DescontoDebitoInvalido` com percentual diferente de 0 fora da regra `desconto`. A #251 zera o percentual ao montar e valida na entrada da config (422).
+  - **Base do desconto:** com a regra `desconto`, o percentual incide sobre a base (preço menos desconto, troca e entrada).
