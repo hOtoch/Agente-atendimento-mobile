@@ -358,3 +358,64 @@ async def test_0014_retorno_ia_sobe_com_5_nas_lojas_existentes_e_desce(db_url: s
     await _descer_para(db_url, "0013")
 
     assert "retorno_ia_minutos" not in await _colunas(db_url, "config_followup")
+
+
+async def test_0015_catalogo_cadastro_sobe_com_padroes_nas_lojas_existentes_e_desce(
+    db_url: str,
+) -> None:
+    """Colunas novas entram nulas ou com padrao, sem backfill; o downgrade as remove."""
+    await aplicar_migrations(db_url, "0014")
+    loja = uuid.uuid4()
+    await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, 'L')", id=loja)
+    await _executar(
+        db_url, "INSERT INTO perfil_loja (loja_id, nome_exibicao) VALUES (:id, 'L')", id=loja
+    )
+    await _executar(db_url, "INSERT INTO pagamento_loja (loja_id) VALUES (:id)", id=loja)
+    await _executar(
+        db_url,
+        "INSERT INTO regras_preco (loja_id, max_parcelas, repassa_taxa, desconto_pix_tipo, "
+        "aceita_entrada_mais_cartao, desconto_teto, desconto_degrau, oportunidade_ativa, "
+        "oportunidade_dias_minimos, oportunidade_valor, oportunidade_conta_no_teto) "
+        "VALUES (:id, 12, true, 'nenhum', true, 0, 10, false, 0, 0, false)",
+        id=loja,
+    )
+    assert "nota_fiscal" not in await _colunas(db_url, "perfil_loja")
+
+    await aplicar_migrations(db_url, "0015")
+
+    assert {
+        "nota_fiscal",
+        "nota_fiscal_observacao",
+        "garantia_novo",
+        "garantia_seminovo",
+        "outras_informacoes",
+    } <= await _colunas(db_url, "perfil_loja")
+    assert "moedas" in await _colunas(db_url, "pagamento_loja")
+    assert {"regra_debito", "desconto_debito_pct"} <= await _colunas(db_url, "regras_preco")
+    (perfil,) = await _executar(db_url, "SELECT * FROM perfil_loja WHERE loja_id = :id", id=loja)
+    assert perfil["nota_fiscal"] is None
+    assert perfil["garantia_novo"] is None
+    assert perfil["outras_informacoes"] is None
+    (pagamento,) = await _executar(
+        db_url, "SELECT moedas FROM pagamento_loja WHERE loja_id = :id", id=loja
+    )
+    assert pagamento["moedas"] == []
+    (preco,) = await _executar(
+        db_url,
+        "SELECT regra_debito, desconto_debito_pct FROM regras_preco WHERE loja_id = :id",
+        id=loja,
+    )
+    assert preco["regra_debito"] == "com_taxa"
+    assert preco["desconto_debito_pct"] == 0
+
+    with pytest.raises(Exception, match="regra_debito"):
+        await _executar(db_url, "UPDATE regras_preco SET regra_debito = 'gratis'")
+    with pytest.raises(Exception, match="desconto_debito_pct"):
+        await _executar(db_url, "UPDATE regras_preco SET desconto_debito_pct = 100")
+
+    await _descer_para(db_url, "0014")
+
+    assert "nota_fiscal" not in await _colunas(db_url, "perfil_loja")
+    assert "moedas" not in await _colunas(db_url, "pagamento_loja")
+    assert "regra_debito" not in await _colunas(db_url, "regras_preco")
+    await aplicar_migrations(db_url, "head")  # sobe de novo sem erro

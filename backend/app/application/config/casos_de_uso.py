@@ -223,7 +223,7 @@ def _montar_pagamento(config: ConfigPagamento, preco: ConfigPreco | None) -> Pag
         credito=config.aceita_credito,
         entrada_mais_cartao=entrada_mais_cartao,
     )
-    return PagamentoLoja(formas, config.chave_pix)
+    return PagamentoLoja(formas, config.chave_pix, config.moedas)
 
 
 def _item_perfil(perfil: PerfilLoja | None) -> ItemChecklist:

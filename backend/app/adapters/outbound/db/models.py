@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING_CONVENTION = {
@@ -239,6 +239,12 @@ class PerfilLojaRow(Base):
         Boolean, nullable=False, server_default=text("true")
     )
     programa_indicacao: Mapped[str | None] = mapped_column(Text)
+    nota_fiscal: Mapped[bool | None] = mapped_column(Boolean)
+    """Nulo = a loja nao informou (a IA nao afirma nada)."""
+    nota_fiscal_observacao: Mapped[str | None] = mapped_column(String(200))
+    garantia_novo: Mapped[str | None] = mapped_column(String(300))
+    garantia_seminovo: Mapped[str | None] = mapped_column(String(300))
+    outras_informacoes: Mapped[str | None] = mapped_column(String(1000))
 
 
 class RegrasPrecoRow(Base):
@@ -248,6 +254,13 @@ class RegrasPrecoRow(Base):
         CheckConstraint(
             "desconto_pix_tipo IN ('nenhum', 'percentual', 'valor')",
             name="desconto_pix_tipo_valido",
+        ),
+        CheckConstraint(
+            "regra_debito IN ('normal', 'com_taxa', 'desconto')", name="regra_debito_valida"
+        ),
+        CheckConstraint(
+            "desconto_debito_pct >= 0 AND desconto_debito_pct < 100",
+            name="desconto_debito_pct_valido",
         ),
     )
 
@@ -265,6 +278,12 @@ class RegrasPrecoRow(Base):
     oportunidade_dias_minimos: Mapped[int] = mapped_column(Integer, nullable=False)
     oportunidade_valor: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     oportunidade_conta_no_teto: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    regra_debito: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'com_taxa'")
+    )
+    desconto_debito_pct: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, server_default=text("0")
+    )
 
 
 class PagamentoLojaRow(Base):
@@ -302,6 +321,10 @@ class PagamentoLojaRow(Base):
     chave_pix_tipo: Mapped[str | None] = mapped_column(String(16))
     chave_pix: Mapped[str | None] = mapped_column(String(100))
     chave_pix_favorecido: Mapped[str | None] = mapped_column(String(100))
+    moedas: Mapped[list[str]] = mapped_column(
+        ARRAY(String(16)), nullable=False, server_default=text("'{}'")
+    )
+    """Moedas extras aceitas alem do real (`dolar`, `guarani`, `peso`)."""
 
 
 class TaxaRow(Base):

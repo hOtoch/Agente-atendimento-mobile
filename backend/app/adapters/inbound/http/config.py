@@ -64,6 +64,11 @@ def _perfil_out(p: PerfilLoja) -> s.PerfilSchema:
         papel_atendente=p.papel_atendente,
         comandos_cliente_ativos=p.comandos_cliente_ativos,
         programa_indicacao=p.programa_indicacao,
+        nota_fiscal=p.nota_fiscal,
+        nota_fiscal_observacao=p.nota_fiscal_observacao,
+        garantia_novo=p.garantia_novo,
+        garantia_seminovo=p.garantia_seminovo,
+        outras_informacoes=p.outras_informacoes,
     )
 
 
@@ -93,6 +98,8 @@ def _preco_out(c: ConfigPreco) -> s.PrecoSchema:
         oportunidade_dias_minimos=op.dias_minimos,
         oportunidade_valor=op.valor.valor,
         oportunidade_conta_no_teto=op.conta_no_teto,
+        regra_debito=c.regras.regra_debito.value,
+        desconto_debito_pct=c.regras.desconto_debito_pct,
     )
 
 
@@ -106,6 +113,7 @@ def _pagamento_out(p: PagamentoLoja) -> s.PagamentoSchema:
         chave_pix_tipo=None if chave is None else chave.tipo.value,
         chave_pix=None if chave is None else chave.chave,
         chave_pix_favorecido=None if chave is None else chave.favorecido,
+        moedas=[m.value for m in p.moedas],
     )
 
 

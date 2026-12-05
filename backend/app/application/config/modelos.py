@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from enum import StrEnum
 from uuid import UUID
 
 from app.domain.chave_pix import ChavePix
@@ -15,6 +16,14 @@ from app.domain.pagamento import RegrasPreco
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 CONDICOES: tuple[str, ...] = tuple(c.value for c in Condicao)
+
+
+class Moeda(StrEnum):
+    """Moeda extra aceita pela loja (o real e sempre aceito e nao entra aqui)."""
+
+    DOLAR = "dolar"
+    GUARANI = "guarani"
+    PESO = "peso"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +65,14 @@ class PerfilLoja:
     comandos_cliente_ativos: bool = True
     """`/reset` e `/ia` valem para o cliente final."""
     programa_indicacao: str | None = None
+    nota_fiscal: bool | None = None
+    """True/False = a loja emite (ou nao) nota fiscal; None = nao informou."""
+    nota_fiscal_observacao: str | None = None
+    garantia_novo: str | None = None
+    """Garantia dos aparelhos novos; vazio = vale o texto antigo `garantia`."""
+    garantia_seminovo: str | None = None
+    outras_informacoes: str | None = None
+    """Texto livre (ate 1000 caracteres) que o agente consulta; sem preco nem prazo."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +95,8 @@ class ConfigPagamento:
     aceita_debito: bool = True
     aceita_credito: bool = True
     chave_pix: ChavePix | None = None
+    moedas: tuple[Moeda, ...] = ()
+    """Moedas aceitas alem do real (que e sempre aceito)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +109,7 @@ class PagamentoLoja:
 
     formas: FormasAceitas
     chave_pix: ChavePix | None
+    moedas: tuple[Moeda, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
