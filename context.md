@@ -245,7 +245,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M19 | Rapport e perfil por formulário | `milestone/m19-rapport-perfil-formulario` | 2026-12-04 | ✅ concluído (PR do M19; spec `docs/specs/007-rapport-perfil-formulario/`) |
 | M20 | Uma pergunta, preço na hora e elogio no lugar | `milestone/m20-uma-pergunta-preco-elogio` | 2026-12-04 | ✅ concluído (PR do M20; spec `docs/specs/008-uma-pergunta-preco-elogio/`) |
 | M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-04 | ✅ concluído (PR do M21; spec `docs/specs/009-nao-perder-lead/`) |
-| M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | — | 🟡 planejado (spec `docs/specs/010-preco-sem-trava/`) |
+| M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | 2026-12-05 | ✅ concluído (PR do M22; spec `docs/specs/010-preco-sem-trava/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -406,6 +406,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-04 | `chamar_vendedor` só aceita motivos fechados, conferidos pelo código: pedido de pessoa (na fala), pós-venda (na fala), avaliação na loja e acordo fechado; desconto acima do teto segue por `liberar_desconto`. Brinde, acessório, outra marca, dado não cadastrado e palavrão não transferem | A IA transferia por "assunto fora do escopo" e o cliente ficava sem resposta |
 | 2026-12-04 | Acordo fechado não transfere mais a conversa: a IA segue respondendo as dúvidas; o vendedor é escolhido, avisado com o resumo e o lead vai para "Com o vendedor" | Decisão do dono na entrevista da spec 009 |
 | 2026-12-04 | Frase da IA que fala de erro, falha ou sistema fora do ar vira "Não consegui ver isso agora, já te confirmo." | No teste, "a consulta ao estoque apresentou um erro" chegou ao cliente |
+| 2026-12-05 | A IA nunca pergunta a bandeira do cartão: parcela sempre pela maior taxa entre as bandeiras, dita como "até Nx de R$ X" (também na proposta final); com número pedido, aquele número | Bateria de testes de 2026-12-03: o 12x negado "por falta da bandeira". Decisão do dono (spec 010) |
+| 2026-12-05 | Estimativa da troca antes da ficha completa: "até R$ X" com modelo e capacidade do usado (o que o cliente contou já desconta), valor estimado com o estado completo e diferença a pagar no Pix e no cartão; data e forma de pagamento não seguram estimativa (continuam exigidas na ficha de confirmação) | Persona de gíria 7 mensagens sem valor; cliente com tudo na 1ª mensagem sem o valor da troca. Decisão do dono (spec 010). Substitui §1.3 para a troca como pré-análise |
+| 2026-12-05 | Pergunta ignorada não se repete na resposta seguinte: o código põe na nota do turno o padrão do assunto (capacidade: faixa da menor; cor: só no fechamento; orçamento: 3 iPhones de entrada; data: segue; pagamento: Pix e máximo) e corta a frase se a IA insistir | "Qual capacidade?" 6 vezes e "Qual cor?" 7 vezes no teste. Decisão do dono (spec 010) |
+| 2026-12-05 | Teto do roteiro real (deploy e teste automático de perfil) de US$ 0,50 para US$ 0,70 | O roteiro passou a 21 casos (estimativa US$ 0,555). Decisão do dono (spec 010) |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -660,6 +664,17 @@ _Atualizado ao final de cada milestone._
     - cada retorno da IA chama a LLM para as observações do resumo;
     - nada medido com a LLM real: uma rodada do roteiro real (~US$ 0,5) só com OK do dono.
   - Fora: preço sem trava e anti-repetição (spec B), catálogo e cadastro (spec C), pool do banco e workers (issue de infra).
+- **2026-12-05 — M22 Preço sem trava e nenhuma pergunta repetida concluído** (#235–#240, spec 010). Origem: bateria de testes externa de 2026-12-03 (itens 5 e 6 do plano de correção).
+  - Domínio: `TabelaTaxas.maior_taxa`, bandeira opcional nas formas, `parcela_ate`; `CondicaoParcial`/`estimar_troca` (igual a `avaliar_troca` com o estado completo, Hypothesis); `repeticao.py` (assunto das perguntas e resposta do cliente); a bandeira saiu das pendências.
+  - Agente: `consultar_preco(parcelas)` pela maior taxa; `registrar_usado` com `estimativa_troca` e diferença; `preco_pedido` garante também a estimativa; gancho `repeticao` (nota com o padrão + corte da pergunta repetida); `recomendar_aparelho` sugere 3 iPhones de entrada só com o orçamento ignorado; elogio de cor só se o cliente escolheu; ficha de confirmação com "até".
+  - Prompt sem bandeira e com estimativa; roteiro da Power com 21 casos (`giria_troca`, `parcelamento`, `tudo_na_primeira`); teto de US$ 0,70 (CLAUDE.md §1.6). CI verde nas três ondas.
+  - Pontos de atenção:
+    - o "até" da troca com o estado parcial conta o que o cliente não contou como sem detalhe (pré-análise);
+    - o reconhecimento de assunto é por regex: um número solto vale como capacidade e um "não" vale como resposta;
+    - cada `registrar_usado` com estimativa traz o aviso de pré-análise de novo se a IA não citar o valor;
+    - o teto de US$ 0,70 vive em três lugares (`roteiro.py`, `perfil_atendimento.py`, `deploy.ps1`);
+    - nada medido com a LLM real: uma rodada do roteiro real (~US$ 0,56) só com OK do dono ou no deploy.
+  - Fora: catálogo e cadastro (spec C), erros de fato e tom, pool do banco e WhatsApp (itens 1 e 2 do relatório).
 ---
 
 ## 13. Retomar em outra máquina

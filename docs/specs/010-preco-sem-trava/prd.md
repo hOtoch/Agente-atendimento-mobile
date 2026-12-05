@@ -1,6 +1,6 @@
 # PRD 010 — Preço sem trava e nenhuma pergunta repetida
 
-- **Status:** aprovado em 2026-12-05
+- **Status:** aprovado em 2026-12-05 · implementado em 2026-12-05 (M22)
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
 - **Milestone / issue:** M22 — Preço sem trava e nenhuma pergunta repetida (#235–#240)
 
@@ -112,3 +112,4 @@ O cliente recebe um valor estimado, incluindo o da troca, até a 2ª resposta da
 | Data | Mudança |
 |---|---|
 | 2026-12-05 | Rascunho inicial |
+| 2026-12-05 | Implementado no M22 |
