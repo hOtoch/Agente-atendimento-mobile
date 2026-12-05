@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
@@ -20,6 +21,10 @@ class EntradaPreco:
     oportunidade_dias_minimos: int
     oportunidade_valor: Decimal
     oportunidade_conta_no_teto: bool
+    regra_debito: str = "com_taxa"
+    """`normal`, `com_taxa` (padrao) ou `desconto`."""
+    desconto_debito_pct: Decimal = Decimal(0)
+    """So com `regra_debito="desconto"` (0 < pct < 100); nas outras regras precisa ser 0."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +36,8 @@ class EntradaPagamento:
     chave_pix: str | None
     chave_pix_favorecido: str | None
     """Os tres campos da chave em branco = sem chave Pix cadastrada."""
+    moedas: Sequence[str] = ()
+    """Moedas extras aceitas alem do real: `dolar`, `guarani`, `peso` (sem repetir)."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,6 +1,7 @@
 """API REST da configuracao da loja, com o app real e um banco de teste isolado."""
 
 from collections.abc import AsyncIterator
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -55,6 +56,14 @@ PRECO: dict[str, Any] = {
     "oportunidade_conta_no_teto": False,
 }
 
+CAMPOS_011_VAZIOS: dict[str, Any] = {
+    "nota_fiscal": None,
+    "nota_fiscal_observacao": None,
+    "garantia_novo": None,
+    "garantia_seminovo": None,
+    "outras_informacoes": None,
+}
+
 LINHA_TROCA: dict[str, Any] = {
     "marca": "Apple",
     "modelo": "iPhone 16",
@@ -97,8 +106,11 @@ async def test_perfil_put_e_get(client: httpx.AsyncClient) -> None:
     }
     r = await client.put(f"/lojas/{loja}/config/perfil", json=corpo)
     assert r.status_code == 200
-    assert r.json() == corpo
-    assert (await client.get(f"/lojas/{loja}/config/perfil")).json() == corpo
+    assert r.json() == {**CAMPOS_011_VAZIOS, **corpo}
+    assert (await client.get(f"/lojas/{loja}/config/perfil")).json() == {
+        **CAMPOS_011_VAZIOS,
+        **corpo,
+    }
 
 
 async def test_perfil_sem_campos_novos_assume_os_padroes(client: httpx.AsyncClient) -> None:
@@ -307,3 +319,86 @@ async def test_checklist_reflete_o_que_esta_vazio(client: httpx.AsyncClient) -> 
 
     item = (await client.get(f"/lojas/{loja}/onboarding/checklist")).json()["itens"][0]
     assert set(item) == {"chave", "rotulo_ptbr", "completo", "detalhe"}
+
+
+# --- spec 011: nota fiscal, garantia por tipo, outras informacoes, moedas e regra do debito ----
+
+PERFIL_011: dict[str, Any] = {
+    "nome_exibicao": "Loja Centro",
+    "nota_fiscal": True,
+    "nota_fiscal_observacao": "Emitida na entrega",
+    "garantia_novo": "1 ano de fábrica",
+    "garantia_seminovo": "90 dias da loja",
+    "outras_informacoes": "Aceitamos encomenda de outros modelos.",
+}
+
+
+async def test_campos_novos_ida_e_volta(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+
+    r = await client.put(f"/lojas/{loja}/config/perfil", json=PERFIL_011)
+    assert r.status_code == 200
+    lido = (await client.get(f"/lojas/{loja}/config/perfil")).json()
+    for campo, valor in PERFIL_011.items():
+        assert lido[campo] == valor
+
+    r = await client.put(f"/lojas/{loja}/config/pagamento", json={"moedas": ["dolar", "guarani"]})
+    assert r.status_code == 200
+    assert r.json()["moedas"] == ["dolar", "guarani"]
+    assert (await client.get(f"/lojas/{loja}/config/pagamento")).json()["moedas"] == [
+        "dolar",
+        "guarani",
+    ]
+
+    corpo = {**PRECO, "regra_debito": "desconto", "desconto_debito_pct": "3"}
+    r = await client.put(f"/lojas/{loja}/config/preco", json=corpo)
+    assert r.status_code == 200
+    lido = (await client.get(f"/lojas/{loja}/config/preco")).json()
+    assert lido["regra_debito"] == "desconto"
+    assert Decimal(lido["desconto_debito_pct"]) == Decimal(3)
+
+
+async def test_loja_antiga_sem_linha_nova_le_os_padroes(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    pagamento = (await client.get(f"/lojas/{loja}/config/pagamento")).json()
+    assert pagamento["moedas"] == []
+
+    # cliente antigo: PUT sem os campos novos
+    r = await client.put(f"/lojas/{loja}/config/preco", json=PRECO)
+    assert r.status_code == 200
+    assert r.json()["regra_debito"] == "com_taxa"
+    assert Decimal(r.json()["desconto_debito_pct"]) == Decimal(0)
+    r = await client.put(f"/lojas/{loja}/config/perfil", json={"nome_exibicao": "Loja"})
+    assert r.status_code == 200
+    for campo in CAMPOS_011_VAZIOS:
+        assert r.json()[campo] is None
+    r = await client.put(f"/lojas/{loja}/config/pagamento", json={})
+    assert r.status_code == 200
+    assert r.json()["moedas"] == []
+
+
+async def test_desconto_do_debito_com_regra_com_taxa_da_422(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/preco",
+        json={**PRECO, "regra_debito": "com_taxa", "desconto_debito_pct": "3"},
+    )
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["desconto_debito_pct"]
+
+
+async def test_moeda_desconhecida_da_422(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(f"/lojas/{loja}/config/pagamento", json={"moedas": ["euro"]})
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["moedas[0]"]
+
+
+async def test_outras_informacoes_longa_demais_da_422(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/perfil",
+        json={"nome_exibicao": "Loja", "outras_informacoes": "x" * 1001},
+    )
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["outras_informacoes"]

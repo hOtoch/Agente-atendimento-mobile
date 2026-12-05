@@ -31,6 +31,7 @@ from app.application.config.modelos import (
     ConfigPreco,
     LinhaEstoqueLocal,
     LinhaMapeamentoSku,
+    Moeda,
     PerfilLoja,
     VendedorLoja,
 )
@@ -45,6 +46,7 @@ from app.domain.pagamento import (
     DescontoPixNenhum,
     DescontoPixPercentual,
     DescontoPixValor,
+    RegraDebito,
     RegrasPreco,
     TabelaTaxas,
 )
@@ -165,6 +167,11 @@ class RepositorioConfigLojaSql:
             papel_atendente=r.papel_atendente,
             comandos_cliente_ativos=r.comandos_cliente_ativos,
             programa_indicacao=r.programa_indicacao,
+            nota_fiscal=r.nota_fiscal,
+            nota_fiscal_observacao=r.nota_fiscal_observacao,
+            garantia_novo=r.garantia_novo,
+            garantia_seminovo=r.garantia_seminovo,
+            outras_informacoes=r.outras_informacoes,
         )
 
     async def salvar_perfil(self, loja_id: uuid.UUID, perfil: PerfilLoja) -> None:
@@ -185,18 +192,29 @@ class RepositorioConfigLojaSql:
         r.papel_atendente = perfil.papel_atendente
         r.comandos_cliente_ativos = perfil.comandos_cliente_ativos
         r.programa_indicacao = perfil.programa_indicacao
+        r.nota_fiscal = perfil.nota_fiscal
+        r.nota_fiscal_observacao = perfil.nota_fiscal_observacao
+        r.garantia_novo = perfil.garantia_novo
+        r.garantia_seminovo = perfil.garantia_seminovo
+        r.outras_informacoes = perfil.outras_informacoes
         await self._s.flush()
 
     async def obter_config_preco(self, loja_id: uuid.UUID) -> ConfigPreco | None:
         r = await self._s.get(RegrasPrecoRow, loja_id, populate_existing=True)
         if r is None:
             return None
+        regra_debito = RegraDebito(r.regra_debito)
         return ConfigPreco(
             RegrasPreco(
                 max_parcelas=r.max_parcelas,
                 repassa_taxa=r.repassa_taxa,
                 desconto_pix=_pix_de_colunas(r.desconto_pix_tipo, r.desconto_pix_valor),
                 aceita_entrada_mais_cartao=r.aceita_entrada_mais_cartao,
+                regra_debito=regra_debito,
+                # o percentual so existe com a regra `desconto` (o dominio recusa nas outras)
+                desconto_debito_pct=(
+                    r.desconto_debito_pct if regra_debito is RegraDebito.DESCONTO else Decimal(0)
+                ),
             ),
             PoliticaDesconto(teto=Dinheiro(r.desconto_teto), degrau=Dinheiro(r.desconto_degrau)),
             RegraOportunidadeUnica(
@@ -218,6 +236,8 @@ class RepositorioConfigLojaSql:
         r.desconto_pix_tipo = tipo
         r.desconto_pix_valor = valor
         r.aceita_entrada_mais_cartao = config.regras.aceita_entrada_mais_cartao
+        r.regra_debito = config.regras.regra_debito.value
+        r.desconto_debito_pct = config.regras.desconto_debito_pct
         r.desconto_teto = config.politica.teto.valor
         r.desconto_degrau = config.politica.degrau.valor
         r.oportunidade_ativa = config.oportunidade.ativa
@@ -237,7 +257,8 @@ class RepositorioConfigLojaSql:
             and r.chave_pix_favorecido is not None
         ):
             chave = ChavePix(TipoChavePix(r.chave_pix_tipo), r.chave_pix, r.chave_pix_favorecido)
-        return ConfigPagamento(r.aceita_pix, r.aceita_debito, r.aceita_credito, chave)
+        moedas = tuple(Moeda(m) for m in r.moedas)
+        return ConfigPagamento(r.aceita_pix, r.aceita_debito, r.aceita_credito, chave, moedas)
 
     async def salvar_config_pagamento(self, loja_id: uuid.UUID, config: ConfigPagamento) -> None:
         r = await self._s.get(PagamentoLojaRow, loja_id)
@@ -251,6 +272,7 @@ class RepositorioConfigLojaSql:
         r.chave_pix_tipo = None if chave is None else chave.tipo.value
         r.chave_pix = None if chave is None else chave.chave
         r.chave_pix_favorecido = None if chave is None else chave.favorecido
+        r.moedas = [m.value for m in config.moedas]
         await self._s.flush()
 
     async def obter_taxas(self, loja_id: uuid.UUID) -> TabelaTaxas:

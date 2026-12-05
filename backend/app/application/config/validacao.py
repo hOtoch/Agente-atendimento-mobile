@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import replace
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Final
 from uuid import UUID
 
@@ -26,6 +26,7 @@ from app.application.config.modelos import (
     ErrosDeValidacao,
     LinhaEstoqueLocal,
     LinhaMapeamentoSku,
+    Moeda,
     PerfilLoja,
 )
 from app.domain.bandeira import Bandeira
@@ -41,6 +42,7 @@ from app.domain.pagamento import (
     DescontoPixNenhum,
     DescontoPixPercentual,
     DescontoPixValor,
+    RegraDebito,
     RegrasPreco,
     TabelaTaxas,
 )
@@ -73,6 +75,10 @@ LIMITES_TEXTO_PERFIL: dict[str, int] = {
     "nome_atendente": 60,
     "papel_atendente": 60,
     "programa_indicacao": 500,
+    "nota_fiscal_observacao": 200,
+    "garantia_novo": 300,
+    "garantia_seminovo": 300,
+    "outras_informacoes": 1000,
 }
 
 
@@ -99,6 +105,10 @@ def normalizar_perfil(perfil: PerfilLoja) -> PerfilLoja:
         nome_atendente=_limpar(perfil.nome_atendente),
         papel_atendente=_limpar(perfil.papel_atendente),
         programa_indicacao=_limpar(perfil.programa_indicacao),
+        nota_fiscal_observacao=_limpar(perfil.nota_fiscal_observacao),
+        garantia_novo=_limpar(perfil.garantia_novo),
+        garantia_seminovo=_limpar(perfil.garantia_seminovo),
+        outras_informacoes=_limpar(perfil.outras_informacoes),
     )
 
 
@@ -126,10 +136,65 @@ def montar_config_pagamento(e: EntradaPagamento) -> ConfigPagamento:
             raise ErrosDeValidacao(
                 [ErroCampo(_CAMPOS_PIX[campo], mensagem) for campo, mensagem in exc.erros]
             ) from exc
-    return ConfigPagamento(e.aceita_pix, e.aceita_debito, e.aceita_credito, chave)
+    moedas = _montar_moedas(e.moedas)
+    return ConfigPagamento(e.aceita_pix, e.aceita_debito, e.aceita_credito, chave, moedas)
+
+
+def _montar_moedas(entradas: Sequence[str]) -> tuple[Moeda, ...]:
+    """Moeda conhecida e sem repetir; a ordem dada e mantida."""
+    erros: list[ErroCampo] = []
+    moedas: list[Moeda] = []
+    for i, texto in enumerate(entradas):
+        try:
+            moeda = Moeda(str(texto).strip().lower())
+        except ValueError:
+            erros.append(ErroCampo(f"moedas[{i}]", "Moeda deve ser 'dolar', 'guarani' ou 'peso'."))
+            continue
+        if moeda in moedas:
+            erros.append(ErroCampo(f"moedas[{i}]", "Moeda repetida."))
+            continue
+        moedas.append(moeda)
+    _levantar(erros)
+    return tuple(moedas)
 
 
 # --- preco ------------------------------------------------------------------------------------
+
+
+def _montar_regra_debito(
+    regra_texto: str, pct: Decimal, erros: list[ErroCampo]
+) -> tuple[RegraDebito, Decimal] | None:
+    """Regra conhecida; o percentual so existe (0 < pct < 100) com `desconto`, senao e 0."""
+    try:
+        regra = RegraDebito(regra_texto)
+    except ValueError:
+        erros.append(
+            ErroCampo(
+                "regra_debito", "Regra do débito deve ser 'normal', 'com_taxa' ou 'desconto'."
+            )
+        )
+        return None
+    if not _finito(pct):
+        erros.append(ErroCampo("desconto_debito_pct", "Informe o desconto do débito."))
+        return None
+    if regra is not RegraDebito.DESCONTO:
+        if pct != _ZERO:
+            erros.append(
+                ErroCampo(
+                    "desconto_debito_pct", "O desconto do débito só vale com a regra 'desconto'."
+                )
+            )
+            return None
+        return regra, _ZERO
+    arredondado = pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if not _ZERO < arredondado < _CEM:
+        erros.append(
+            ErroCampo(
+                "desconto_debito_pct", "Desconto do débito deve ser maior que 0 e menor que 100."
+            )
+        )
+        return None
+    return regra, arredondado
 
 
 def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
@@ -191,16 +256,21 @@ def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
     else:
         valor_oport = Dinheiro.de(e.oportunidade_valor)
 
+    debito = _montar_regra_debito(e.regra_debito, e.desconto_debito_pct, erros)
+
     _levantar(erros)
     assert teto is not None
     assert degrau is not None
     assert valor_oport is not None
+    assert debito is not None
     return ConfigPreco(
         RegrasPreco(
             max_parcelas=e.max_parcelas,
             repassa_taxa=e.repassa_taxa,
             desconto_pix=desconto_pix,
             aceita_entrada_mais_cartao=e.aceita_entrada_mais_cartao,
+            regra_debito=debito[0],
+            desconto_debito_pct=debito[1],
         ),
         PoliticaDesconto(teto=teto, degrau=degrau),
         RegraOportunidadeUnica(

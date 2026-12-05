@@ -123,6 +123,7 @@ async def test_pagamento_padrao_antes_de_configurar(client: httpx.AsyncClient) -
         "chave_pix_tipo": None,
         "chave_pix": None,
         "chave_pix_favorecido": None,
+        "moedas": [],
     }
 
 
@@ -130,7 +131,12 @@ async def test_pagamento_put_e_get_normaliza_a_chave(client: httpx.AsyncClient) 
     loja = await _criar_loja(client)
     r = await client.put(f"/lojas/{loja}/config/pagamento", json=PAGAMENTO)
     assert r.status_code == 200
-    esperado = {**PAGAMENTO, "chave_pix": "11222333000181", "aceita_entrada_mais_credito": False}
+    esperado = {
+        **PAGAMENTO,
+        "chave_pix": "11222333000181",
+        "aceita_entrada_mais_credito": False,
+        "moedas": [],
+    }
     assert r.json() == esperado
     assert (await client.get(f"/lojas/{loja}/config/pagamento")).json() == esperado
 

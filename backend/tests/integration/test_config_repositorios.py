@@ -18,15 +18,23 @@ from app.adapters.outbound.db.config import (
 )
 from app.adapters.outbound.db.models import Base, Vendedor
 from app.application.config.modelos import (
+    ConfigPagamento,
     ConfigPreco,
     LinhaEstoqueLocal,
     LinhaMapeamentoSku,
+    Moeda,
     PerfilLoja,
 )
 from app.domain.bandeira import Bandeira
 from app.domain.desconto import PoliticaDesconto, RegraOportunidadeUnica
 from app.domain.estoque import Condicao
-from app.domain.pagamento import DescontoPixNenhum, DescontoPixValor, RegrasPreco, TabelaTaxas
+from app.domain.pagamento import (
+    DescontoPixNenhum,
+    DescontoPixValor,
+    RegraDebito,
+    RegrasPreco,
+    TabelaTaxas,
+)
 from app.domain.troca import SEM, LinhaTroca, TabelaTroca
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from tests.integration.conftest import aplicar_migrations
@@ -275,3 +283,57 @@ async def test_leitor_vendedores_so_ativos(session: AsyncSession) -> None:
     pesos = await LeitorVendedoresSql(session).pesos_ativos(loja)
     assert sorted(pesos) == [D("40"), D("60")]
     assert (await session.execute(select(Vendedor))).scalars().all()
+
+
+async def test_campos_novos_da_011_ida_e_volta(session: AsyncSession) -> None:
+    loja = await _loja(session)
+    repo = RepositorioConfigLojaSql(session)
+
+    perfil = PerfilLoja(
+        "Loja",
+        "",
+        "",
+        {},
+        "",
+        nota_fiscal=False,
+        nota_fiscal_observacao="So para CNPJ",
+        garantia_novo="1 ano",
+        garantia_seminovo="90 dias",
+        outras_informacoes="Encomendamos modelos fora do estoque.",
+    )
+    await repo.salvar_perfil(loja, perfil)
+    session.expire_all()
+    assert await repo.obter_perfil(loja) == perfil
+
+    pagamento = ConfigPagamento(moedas=(Moeda.PESO, Moeda.DOLAR))
+    assert (await repo.obter_config_pagamento(loja)).moedas == ()
+    await repo.salvar_config_pagamento(loja, pagamento)
+    session.expire_all()
+    assert await repo.obter_config_pagamento(loja) == pagamento
+
+    politica = PoliticaDesconto(Dinheiro.de("0"), Dinheiro.de("10"))
+    oportunidade = RegraOportunidadeUnica(False, 0, Dinheiro.zero(), False)
+    com_desconto = ConfigPreco(
+        RegrasPreco(
+            3,
+            False,
+            DescontoPixNenhum(),
+            False,
+            regra_debito=RegraDebito.DESCONTO,
+            desconto_debito_pct=D("3.5"),
+        ),
+        politica,
+        oportunidade,
+    )
+    await repo.salvar_config_preco(loja, com_desconto)
+    session.expire_all()
+    assert await repo.obter_config_preco(loja) == com_desconto
+
+    normal = ConfigPreco(
+        RegrasPreco(3, False, DescontoPixNenhum(), False, regra_debito=RegraDebito.NORMAL),
+        politica,
+        oportunidade,
+    )
+    await repo.salvar_config_preco(loja, normal)
+    session.expire_all()
+    assert await repo.obter_config_preco(loja) == normal

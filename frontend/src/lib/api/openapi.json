@@ -3151,6 +3151,13 @@
               }
             ],
             "title": "Chave Pix Tipo"
+          },
+          "moedas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Moedas",
+            "type": "array"
           }
         },
         "title": "PagamentoIn",
@@ -3210,6 +3217,13 @@
               }
             ],
             "title": "Chave Pix Tipo"
+          },
+          "moedas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Moedas",
+            "type": "array"
           }
         },
         "title": "PagamentoSchema",
@@ -3254,6 +3268,28 @@
             ],
             "title": "Garantia"
           },
+          "garantia_novo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Garantia Novo"
+          },
+          "garantia_seminovo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Garantia Seminovo"
+          },
           "horarios": {
             "additionalProperties": {
               "type": "string"
@@ -3275,6 +3311,39 @@
           "nome_exibicao": {
             "title": "Nome Exibicao",
             "type": "string"
+          },
+          "nota_fiscal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota Fiscal"
+          },
+          "nota_fiscal_observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota Fiscal Observacao"
+          },
+          "outras_informacoes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outras Informacoes"
           },
           "papel_atendente": {
             "anyOf": [
@@ -3460,6 +3529,18 @@
             "title": "Aceita Entrada Mais Cartao",
             "type": "boolean"
           },
+          "desconto_debito_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Desconto Debito Pct"
+          },
           "desconto_degrau": {
             "anyOf": [
               {
@@ -3528,6 +3609,11 @@
             ],
             "title": "Oportunidade Valor"
           },
+          "regra_debito": {
+            "default": "com_taxa",
+            "title": "Regra Debito",
+            "type": "string"
+          },
           "repassa_taxa": {
             "title": "Repassa Taxa",
             "type": "boolean"
@@ -3552,6 +3638,11 @@
           "aceita_entrada_mais_cartao": {
             "title": "Aceita Entrada Mais Cartao",
             "type": "boolean"
+          },
+          "desconto_debito_pct": {
+            "default": "0",
+            "title": "Desconto Debito Pct",
+            "type": "string"
           },
           "desconto_degrau": {
             "title": "Desconto Degrau",
@@ -3595,6 +3686,11 @@
           },
           "oportunidade_valor": {
             "title": "Oportunidade Valor",
+            "type": "string"
+          },
+          "regra_debito": {
+            "default": "com_taxa",
+            "title": "Regra Debito",
             "type": "string"
           },
           "repassa_taxa": {

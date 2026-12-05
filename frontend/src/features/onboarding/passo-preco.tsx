@@ -26,6 +26,9 @@ type Form = {
   oportunidade_ativa: "sim" | "nao"
   oportunidade_dias_minimos: string
   oportunidade_valor: string
+  /** Regra do débito: o passo ainda não edita; devolve o que veio para a API não zerar. */
+  regra_debito: string
+  desconto_debito_pct: string
 }
 
 const PADRAO: Form = {
@@ -39,6 +42,8 @@ const PADRAO: Form = {
   oportunidade_ativa: "nao",
   oportunidade_dias_minimos: "0",
   oportunidade_valor: "0",
+  regra_debito: "com_taxa",
+  desconto_debito_pct: "0",
 }
 
 const AJUDA_ESCADA =
@@ -81,6 +86,8 @@ function paraForm(d: {
   oportunidade_ativa: boolean
   oportunidade_dias_minimos: number
   oportunidade_valor: string
+  regra_debito?: string
+  desconto_debito_pct?: string
 }): Form {
   return {
     max_parcelas: String(d.max_parcelas),
@@ -93,6 +100,8 @@ function paraForm(d: {
     oportunidade_ativa: d.oportunidade_ativa ? "sim" : "nao",
     oportunidade_dias_minimos: String(d.oportunidade_dias_minimos),
     oportunidade_valor: numeroTexto(d.oportunidade_valor),
+    regra_debito: d.regra_debito ?? "com_taxa",
+    desconto_debito_pct: d.desconto_debito_pct ?? "0",
   }
 }
 
@@ -114,6 +123,8 @@ function paraCorpo(f: Form) {
     oportunidade_dias_minimos: envio(f.oportunidade_dias_minimos) as number,
     oportunidade_valor: envio(f.oportunidade_valor),
     oportunidade_conta_no_teto: false,
+    regra_debito: f.regra_debito,
+    desconto_debito_pct: f.desconto_debito_pct,
   }
 }
 

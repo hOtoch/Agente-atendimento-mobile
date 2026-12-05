@@ -39,6 +39,11 @@ class PerfilSchema(BaseModel):
     papel_atendente: str | None = None
     comandos_cliente_ativos: bool = True
     programa_indicacao: str | None = None
+    nota_fiscal: bool | None = None
+    nota_fiscal_observacao: str | None = None
+    garantia_novo: str | None = None
+    garantia_seminovo: str | None = None
+    outras_informacoes: str | None = None
 
 
 class PrecoSchema(BaseModel):
@@ -53,6 +58,10 @@ class PrecoSchema(BaseModel):
     oportunidade_dias_minimos: int
     oportunidade_valor: Num
     oportunidade_conta_no_teto: bool = False
+    regra_debito: str = "com_taxa"
+    """`normal`, `com_taxa` ou `desconto`."""
+    desconto_debito_pct: Num = Decimal(0)
+    """So com `regra_debito="desconto"` (0 < pct < 100); nas outras regras precisa ser 0."""
 
 
 class PagamentoIn(BaseModel):
@@ -63,6 +72,8 @@ class PagamentoIn(BaseModel):
     """cpf, cnpj, email, telefone ou aleatoria. Os tres campos da chave vazios = sem chave."""
     chave_pix: str | None = None
     chave_pix_favorecido: str | None = None
+    moedas: list[str] = Field(default_factory=list)
+    """Moedas extras aceitas alem do real: `dolar`, `guarani`, `peso`."""
 
 
 class PagamentoSchema(PagamentoIn):

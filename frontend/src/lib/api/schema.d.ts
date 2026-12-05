@@ -2071,6 +2071,8 @@ export interface components {
             chave_pix_favorecido?: string | null;
             /** Chave Pix Tipo */
             chave_pix_tipo?: string | null;
+            /** Moedas */
+            moedas?: string[];
         };
         /** PagamentoSchema */
         PagamentoSchema: {
@@ -2100,6 +2102,8 @@ export interface components {
             chave_pix_favorecido?: string | null;
             /** Chave Pix Tipo */
             chave_pix_tipo?: string | null;
+            /** Moedas */
+            moedas?: string[];
         };
         /** PerfilSchema */
         PerfilSchema: {
@@ -2122,6 +2126,10 @@ export interface components {
             entrega_observacao?: string | null;
             /** Garantia */
             garantia?: string | null;
+            /** Garantia Novo */
+            garantia_novo?: string | null;
+            /** Garantia Seminovo */
+            garantia_seminovo?: string | null;
             /** Horarios */
             horarios?: {
                 [key: string]: string;
@@ -2130,6 +2138,12 @@ export interface components {
             nome_atendente?: string | null;
             /** Nome Exibicao */
             nome_exibicao: string;
+            /** Nota Fiscal */
+            nota_fiscal?: boolean | null;
+            /** Nota Fiscal Observacao */
+            nota_fiscal_observacao?: string | null;
+            /** Outras Informacoes */
+            outras_informacoes?: string | null;
             /** Papel Atendente */
             papel_atendente?: string | null;
             /** Programa Indicacao */
@@ -2209,6 +2223,11 @@ export interface components {
         "PrecoSchema-Input": {
             /** Aceita Entrada Mais Cartao */
             aceita_entrada_mais_cartao: boolean;
+            /**
+             * Desconto Debito Pct
+             * @default 0
+             */
+            desconto_debito_pct: number | string;
             /** Desconto Degrau */
             desconto_degrau: number | string;
             /** Desconto Pix Tipo */
@@ -2230,6 +2249,11 @@ export interface components {
             oportunidade_dias_minimos: number;
             /** Oportunidade Valor */
             oportunidade_valor: number | string;
+            /**
+             * Regra Debito
+             * @default com_taxa
+             */
+            regra_debito: string;
             /** Repassa Taxa */
             repassa_taxa: boolean;
         };
@@ -2237,6 +2261,11 @@ export interface components {
         "PrecoSchema-Output": {
             /** Aceita Entrada Mais Cartao */
             aceita_entrada_mais_cartao: boolean;
+            /**
+             * Desconto Debito Pct
+             * @default 0
+             */
+            desconto_debito_pct: string;
             /** Desconto Degrau */
             desconto_degrau: string;
             /** Desconto Pix Tipo */
@@ -2258,6 +2287,11 @@ export interface components {
             oportunidade_dias_minimos: number;
             /** Oportunidade Valor */
             oportunidade_valor: string;
+            /**
+             * Regra Debito
+             * @default com_taxa
+             */
+            regra_debito: string;
             /** Repassa Taxa */
             repassa_taxa: boolean;
         };
