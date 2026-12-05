@@ -5,14 +5,26 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.imagem import LeituraImagem, TipoImagem, decidir_leitura
+from app.application.agente.pergunta_pagamento import pergunta_pagamento_ao_cliente
+from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
+from app.domain.estoque import ItemEstoque, filtrar
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
-from app.domain.ficha import Ficha, UsadoInformado
-from app.domain.troca import MotivoLoja, motivo_fora_da_tabela
-from app.domain.valores import ModeloAparelho
+from app.domain.ficha import Ficha, Pendencia, UsadoInformado, pendencias
+from app.domain.pagamento import AvisoProposta, PixDinheiro, calcular_pagamento, parcela_ate
+from app.domain.troca import (
+    AvaliacaoNaLoja,
+    CondicaoParcial,
+    MotivoLoja,
+    TabelaTroca,
+    estimar_troca,
+    motivo_fora_da_tabela,
+)
+from app.domain.valores import Dinheiro, ModeloAparelho
 
 from ._comum import (
     _P,
@@ -22,6 +34,7 @@ from ._comum import (
     _bool_opcional,
     _capacidade_opcional,
     _int_opcional,
+    _nome_exibicao,
     _objeto,
     _Saida,
     _situacao,
@@ -29,6 +42,7 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
+from .preco import _ENVIAR, _descricao, _faltas, _leve, _produto_confirmado
 
 _MARCAS_OUTRAS = {
     "samsung": "Samsung",
@@ -142,11 +156,17 @@ async def _registrar_usado(
         campos["outros_defeitos"] = tuple(d.strip() for d in defeitos if d.strip())
 
     ficha = estado.ficha.com(tem_troca=True).com_usado(**campos)
-    motivo = await _fora_da_tabela(ficha, ctx)
+    tabela = await ctx.config.obter_troca(ctx.loja_id)
+    motivo = _fora_da_tabela(ficha, tabela)
     if motivo is not None:
         return _troca_nao_aceita(estado, ficha, motivo)
     ficha = ficha.com_usado(avaliacao_na_loja=False)
-    return _Saida({"status": "ok", **_situacao(ficha)}, replace(estado, ficha=ficha))
+    novo = replace(estado, ficha=ficha)
+    conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
+    estimativa = await _estimativa_troca(novo, tabela, ctx)
+    if estimativa is not None:
+        conteudo["estimativa_troca"] = estimativa
+    return _Saida(conteudo, novo)
 
 
 _MOTIVOS_RECUSA: dict[MotivoLoja, str] = {
@@ -156,13 +176,163 @@ _MOTIVOS_RECUSA: dict[MotivoLoja, str] = {
 }
 
 
-async def _fora_da_tabela(ficha: Ficha, ctx: ContextoFerramentas) -> MotivoLoja | None:
+def _fora_da_tabela(ficha: Ficha, tabela: TabelaTroca) -> MotivoLoja | None:
     """O codigo confere na tabela da loja (lida agora) se ela aceita esse usado na troca."""
     u = ficha.usado
     if u.modelo is None:
         return None
-    tabela = await ctx.config.obter_troca(ctx.loja_id)
     return motivo_fora_da_tabela(tabela, u.modelo, u.capacidade)
+
+
+# --- estimativa da troca e diferenca a pagar (spec 010): todo valor sai do dominio -------------
+
+
+async def _aparelho_de_preco_conhecido(
+    estado: EstadoAtendimento, ctx: ContextoFerramentas
+) -> tuple[ItemEstoque, str] | None:
+    """O aparelho desejado quando o preco ja e conhecido: SKU confirmado, ou produto definido
+    (modelo com capacidade e condicao unicas) de preco unico. Senao None (sem diferenca)."""
+    interesse = estado.ficha.interesse
+    modelo = interesse.modelo
+    if modelo is None:
+        return None
+    try:
+        todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
+    except EstoqueIndisponivel:
+        return None
+    itens = [
+        i
+        for i in filtrar(todos, modelo, interesse.capacidade)
+        if interesse.condicao in (None, i.condicao)
+    ]
+    if not itens:
+        return None
+    item = _produto_confirmado(estado, modelo, itens)
+    if item is None and not _faltas(itens) and len({i.preco_pix for i in itens}) == 1:
+        item = itens[0]
+    return None if item is None else (item, _descricao(modelo, [item]))
+
+
+async def _diferenca(
+    estado: EstadoAtendimento, troca: Dinheiro, ctx: ContextoFerramentas
+) -> dict[str, Any] | None:
+    """Diferenca a pagar no Pix (regra da loja) e no cartao (maior taxa): a mesma conta da
+    proposta, sobre (preco - troca) sem ficar negativo."""
+    achado = await _aparelho_de_preco_conhecido(estado, ctx)
+    config = await ctx.config.obter_preco(ctx.loja_id)
+    if achado is None or config is None:
+        return None
+    item, descricao = achado
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    zero = Dinheiro.zero()
+    pix = calcular_pagamento(item.preco_pix, zero, troca, PixDinheiro(), config.regras, taxas)
+    base = (item.preco_pix - troca).nao_negativo()
+    cobre = pix.aviso is AvisoProposta.TROCA_COBRE_O_VALOR or base.zerado
+    parcelas = None
+    formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
+    if formas.credito and not cobre:
+        parcelas = parcela_ate(base, config.regras, taxas)
+    return {
+        "aparelho": descricao,
+        "pix": str(pix.total_pago),
+        "parcelas": None if parcelas is None else parcelas.parcelas,
+        "valor_parcela": None if parcelas is None else str(parcelas.valor_parcela),
+        "troca_cobre_o_aparelho": cobre,
+    }
+
+
+def _texto_da_diferenca(dif: dict[str, Any], leve: bool) -> str:
+    aparelho = dif["aparelho"]
+    if dif["troca_cobre_o_aparelho"]:
+        return (
+            f"A troca cobre o valor do {aparelho}, então não sobra diferença a pagar; a loja "
+            "confirma o fechamento."
+        )
+    pix = destacar(dif["pix"])
+    if leve:
+        texto = f"Com a troca, o {aparelho} fica {pix} no Pix"
+        if dif["parcelas"] is not None:
+            texto += f" ou até {dif['parcelas']}x de {dif['valor_parcela']} no cartão"
+    else:
+        texto = f"Com a troca, o {aparelho} sai por {pix} à vista no Pix"
+        if dif["parcelas"] is not None:
+            texto += f", e parcelamos em até {dif['parcelas']}x de {dif['valor_parcela']} no cartão"
+    return texto + "."
+
+
+async def _proxima_pergunta(ficha: Ficha, ctx: ContextoFerramentas) -> str | None:
+    faltas = pendencias(ficha)
+    if not faltas:
+        return None
+    if faltas[0] is Pendencia.PAGAMENTO_TIPO:
+        formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
+        return pergunta_pagamento_ao_cliente(formas)
+    return str(_situacao(ficha)["proxima_pergunta"])
+
+
+async def _estimativa_troca(
+    estado: EstadoAtendimento, tabela: TabelaTroca, ctx: ContextoFerramentas
+) -> dict[str, Any] | None:
+    """Pre-analise da troca com o que a ficha ja tem: "ate R$ X" (estado incompleto) ou o valor
+    da tabela (estado completo), com a diferenca a pagar quando o preco do aparelho e conhecido.
+    Sem modelo e capacidade na tabela, ou com avaliacao na loja, nao ha estimativa."""
+    u = estado.ficha.usado
+    if u.modelo is None or u.capacidade is None:
+        return None
+    res = estimar_troca(
+        tabela,
+        u.modelo,
+        u.capacidade,
+        CondicaoParcial(
+            tela_danificada=u.tela_danificada,
+            traseira_danificada=u.traseira_danificada,
+            carcaca_marcada=u.carcaca_marcada,
+            bateria_pct=u.bateria_pct,
+            camera_ok=u.camera_ok,
+            outros_defeitos=u.outros_defeitos,
+            peca_trocada=u.peca_trocada,
+        ),
+    )
+    if isinstance(res, AvaliacaoNaLoja):
+        return None
+    leve = _leve(estado)
+    valor = destacar(str(res.valor))
+    nome = f"{_nome_exibicao(u.modelo)} {u.capacidade}"
+    if res.completa:
+        tipo = "estimado"
+        if leve:
+            texto = f"Pela tabela, o seu {nome} sai por uns {valor}, só uma pré-análise"
+        else:
+            texto = f"Pela nossa tabela, o seu {nome} sai por cerca de {valor}"
+    else:
+        tipo = "ate"
+        if leve:
+            texto = (
+                f"Pela tabela, o seu {nome} vale até {valor} se estiver sem detalhes, "
+                "só uma pré-análise"
+            )
+        else:
+            texto = (
+                f"Pela nossa tabela, o seu {nome} pode valer até {valor}, se estiver sem detalhes"
+            )
+    texto += (
+        ": a loja confirma o valor com o aparelho em mãos."
+        if leve
+        else ". Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos."
+    )
+    diferenca = await _diferenca(estado, res.valor, ctx)
+    if diferenca is not None:
+        texto += " " + _texto_da_diferenca(diferenca, leve)
+    pergunta = await _proxima_pergunta(estado.ficha, ctx)
+    if pergunta is not None:
+        texto += " " + pergunta
+    return {
+        "tipo": tipo,
+        "valor": str(res.valor),
+        "diferenca": diferenca,
+        "texto_pronto": texto,
+        "mensagem": _ENVIAR,
+    }
 
 
 def _troca_nao_aceita(estado: EstadoAtendimento, ficha: Ficha, motivo: MotivoLoja) -> _Saida:

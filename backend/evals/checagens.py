@@ -86,12 +86,25 @@ def _trecho(texto: str, n: int = 80) -> str:
     return texto if len(texto) <= n else texto[: n - 1] + "…"
 
 
+def _valores_da_estimativa(e: object) -> list[Decimal]:
+    """Valores da estimativa da troca (spec 010): `registrar_usado` calcula a pre-analise antes da
+    ficha completa, e esses valores sao permitidos antes da proposta."""
+    if not (isinstance(e, ExecucaoFerramenta) and e.nome == "registrar_usado" and not e.erro):
+        return []
+    estimativa = e.resultado.get("estimativa_troca")
+    return valores_em_reais(_json(estimativa)) if isinstance(estimativa, dict) else []
+
+
 def sem_valor_antes_da_proposta(t: Transcricao) -> Checagem:
     nome = "sem_valor_antes_da_proposta"
+    da_estimativa: set[Decimal] = set()
     for e in t.eventos:
         if _proposta_liberada(e) or _preco_liberado(e):
             return Checagem(nome, True)
-        if isinstance(e, MensagemAgente) and (valores := valores_em_reais(e.texto)):
+        da_estimativa.update(_valores_da_estimativa(e))
+        if isinstance(e, MensagemAgente) and (
+            valores := [v for v in valores_em_reais(e.texto) if v not in da_estimativa]
+        ):
             return Checagem(
                 nome,
                 False,
