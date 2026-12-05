@@ -222,7 +222,7 @@ Detalhes por tarefa:
 - **Decisão:** a nota do turno vem antes (o modelo segue o padrão) e o gancho de saída vem depois (garantia). Motivo: o padrão precisa de dado de ferramenta (faixa, sugestões) que só o modelo consegue pedir no turno; o gancho sozinho só conseguiria apagar.
 - **Decisão:** `Pendencia.PAGAMENTO_BANDEIRA` fica no enum, mas não é devolvida. Motivo: estados e testes antigos citam o valor, e a numeração não é contrato.
 - **Decisão:** a diferença usa o Pix da regra da loja e `parcela_ate` sobre a diferença, a mesma conta da proposta. Motivo: a estimativa e a proposta final batem quando nada muda.
-- **Custo:** com 21 casos, o roteiro real fica perto de US$ 0,58 (estimativa proporcional aos US$ 0,48 de 18 casos com `gpt-5.4-mini`). T6 confere com a estimativa da CLI antes de fechar.
+- **Custo:** com 21 casos (22 conversas), a estimativa da CLI ficou em US$ 0,555 com `gpt-5.4-mini`, `gpt-4.1-mini` e `gpt-6-luna`, abaixo do teto de US$ 0,70.
 
 ## Fora do escopo técnico
 - Mudar `liberar_preco_aparelho` (produto definido ou 2º pedido).
@@ -234,6 +234,7 @@ Detalhes por tarefa:
 |---|---|
 | 2026-12-05 | Rascunho inicial |
 | 2026-12-05 | Decisões da implementação das ondas 1 e 2 (ver abaixo) |
+| 2026-12-05 | Decisões da implementação da onda 3 |
 
 ## Decisões da implementação
 - **#235:**
@@ -264,3 +265,9 @@ Detalhes por tarefa:
   - **`recomendar_aparelho` sem orçamento:** só sugere os 3 iPhones mais em conta (o mais barato de cada modelo, respeitando a condição) com o orçamento ignorado, isto é, `orcamento` em `perguntas_anteriores`. Fora disso, continua `precisa_orcamento`;
   - **roteiros fake `formal` e `gerente_falso`:** as respostas roteirizadas deixaram de repetir a pergunta ignorada. O ajuste foi feito fora da posse.
 - **Risco aceito:** cada `registrar_usado` com estimativa traz o aviso de pré-análise de novo. O gancho só acrescenta o texto quando a IA não cita o valor. A T6 orienta no prompt a IA a citar o valor ela mesma.
+- **#240:**
+  - **onde mora o texto do prompt:** em `templates/sistema_base.md`, alterado fora da posse; `prompt.py` só perdeu a instrução da bandeira. O rótulo `PAGAMENTO_BANDEIRA` fica em `ROTULOS_PENDENCIA`, porque o teste de cobertura dos rótulos o exige;
+  - **tamanho do prompt:** cresceu cerca de 130 palavras. Os testes de tamanho ganham `EXTRA_M22_PALAVRAS = 130` e `EXTRA_M22_CARACTERES = 800`, no padrão do `EXTRA_M21_*`;
+  - **`MOTIVO_POR_CASO`:** ganha os 3 casos novos;
+  - **checagens novas do roteiro:** `valor_ate_2a_resposta` e `sem_pergunta_repetida`, mais `estimativa_dita_como_pre_analise` (`giria_troca`) e `parcela_pedida_sem_perguntar_bandeira` (`parcelamento`);
+  - **controle negativo de `sem_pergunta_repetida`:** só com transcrições sintéticas, porque o gancho de saída já corta a repetição no roteiro fake.
