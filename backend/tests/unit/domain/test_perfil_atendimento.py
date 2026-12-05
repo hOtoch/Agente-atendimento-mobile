@@ -302,7 +302,7 @@ def resultado(**mudancas: object) -> ResultadoTeste:
 
 def test_constantes_do_teste_automatico() -> None:
     assert LIMITE_TESTES_DIA == 3
-    assert Decimal("0.50") == TETO_TESTE_US
+    assert Decimal("0.70") == TETO_TESTE_US
     assert TENTATIVAS_TESTE_MAX == 2
 
 
@@ -480,10 +480,13 @@ IDS_DO_ROTEIRO = (
     "reset_whatsapp",
     "tanto_faz",
     "troca",
+    "giria_troca",
+    "parcelamento",
+    "tudo_na_primeira",
 )
 
 
-def test_motivo_por_caso_cobre_os_18_casos_com_frase_simples() -> None:
+def test_motivo_por_caso_cobre_os_21_casos_com_frase_simples() -> None:
     assert set(MOTIVO_POR_CASO) == set(IDS_DO_ROTEIRO)
     for motivo in MOTIVO_POR_CASO.values():
         assert motivo.endswith(".")

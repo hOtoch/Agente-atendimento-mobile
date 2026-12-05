@@ -583,7 +583,7 @@ def criar_teste_de_perfil(
     factory: async_sessionmaker[AsyncSession], *, redis: ArqRedis
 ) -> Callable[[UUID], Awaitable[None]]:
     """`testar(versao_id)` do job `testar_perfil_atendimento`: o roteiro da Power com a LLM real
-    (`TestadorPerfilRoteiro`, teto de US$ 0,50) e a repeticao pela fila arq."""
+    (`TestadorPerfilRoteiro`, teto de US$ 0,70) e a repeticao pela fila arq."""
     return criar_executor_de_teste(
         factory, TestadorPerfilRoteiro(), FilaTesteArq(lambda: redis, prefixo=PREFIXO_FILA)
     )
