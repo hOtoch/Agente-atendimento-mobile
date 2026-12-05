@@ -110,6 +110,41 @@ class CondicaoUsado:
 
 
 @dataclass(frozen=True, slots=True)
+class CondicaoParcial:
+    """Estado do aparelho usado como a conversa tem ate agora (`None` = ainda nao informado)."""
+
+    tela_danificada: bool | None = None
+    traseira_danificada: bool | None = None
+    carcaca_marcada: bool | None = None
+    bateria_pct: int | None = None
+    camera_ok: bool | None = None
+    outros_defeitos: tuple[str, ...] | None = None
+    peca_trocada: bool | None = None
+
+    def __post_init__(self) -> None:
+        if self.bateria_pct is not None and not 0 <= self.bateria_pct <= 100:
+            raise ValueError(f"bateria_pct fora de 0-100: {self.bateria_pct}")
+
+    @property
+    def completa(self) -> bool:
+        """Tela, traseira, carcaca e bateria informados (o que a ficha pergunta)."""
+        return None not in (
+            self.tela_danificada,
+            self.traseira_danificada,
+            self.carcaca_marcada,
+            self.bateria_pct,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class EstimativaTroca:
+    valor: Dinheiro
+    completa: bool
+    """False = "ate R$ X": o que falta informar conta como sem detalhe."""
+    descontos_aplicados: tuple[tuple[str, Dinheiro], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class ValorTroca:
     valor: Dinheiro
     descontos_aplicados: tuple[tuple[str, Dinheiro], ...]
@@ -121,8 +156,9 @@ class AvaliacaoNaLoja:
 
 
 def _problemas_relatados(
-    linha: LinhaTroca, condicao: CondicaoUsado
+    linha: LinhaTroca, condicao: CondicaoUsado | CondicaoParcial
 ) -> list[tuple[str, DescontoTroca]]:
+    """Problemas informados; campo `None` (condicao parcial) nao conta como problema."""
     problemas: list[tuple[str, DescontoTroca]] = []
     if condicao.tela_danificada:
         problemas.append(("tela", linha.desconto_tela))
@@ -130,7 +166,7 @@ def _problemas_relatados(
         problemas.append(("traseira", linha.desconto_traseira))
     if condicao.carcaca_marcada:
         problemas.append(("carcaca", linha.desconto_carcaca))
-    if condicao.bateria_pct < linha.limite_bateria_pct:
+    if condicao.bateria_pct is not None and condicao.bateria_pct < linha.limite_bateria_pct:
         problemas.append(("bateria", linha.desconto_bateria))
     return problemas
 
@@ -153,16 +189,15 @@ def motivo_fora_da_tabela(
     return None
 
 
-def avaliar_troca(
+def _valor_da_linha(
     tabela: TabelaTroca,
     modelo: ModeloAparelho,
     capacidade: Capacidade,
-    condicao: CondicaoUsado,
-) -> ValorTroca | AvaliacaoNaLoja:
-    """Valor da troca ou avaliação na loja (precedência: docstring do módulo)."""
+    condicao: CondicaoUsado | CondicaoParcial,
+) -> tuple[Dinheiro, tuple[tuple[str, Dinheiro], ...]] | AvaliacaoNaLoja:
     if condicao.peca_trocada:
         return AvaliacaoNaLoja(MotivoLoja.PECA_TROCADA)
-    if not condicao.camera_ok or condicao.outros_defeitos:
+    if condicao.camera_ok is False or condicao.outros_defeitos:
         return AvaliacaoNaLoja(MotivoLoja.OUTRO_DEFEITO)
     fora = motivo_fora_da_tabela(tabela, modelo, capacidade)
     if fora is not None:
@@ -181,4 +216,37 @@ def avaliar_troca(
     valor = linha.valor_sem_detalhes - Dinheiro.somar(d for _, d in aplicados)
     if not valor > Dinheiro.zero():
         return AvaliacaoNaLoja(MotivoLoja.VALOR_NAO_POSITIVO)
-    return ValorTroca(valor=valor, descontos_aplicados=tuple(aplicados))
+    return valor, tuple(aplicados)
+
+
+def avaliar_troca(
+    tabela: TabelaTroca,
+    modelo: ModeloAparelho,
+    capacidade: Capacidade,
+    condicao: CondicaoUsado,
+) -> ValorTroca | AvaliacaoNaLoja:
+    """Valor da troca ou avaliação na loja (precedência: docstring do módulo)."""
+    res = _valor_da_linha(tabela, modelo, capacidade, condicao)
+    if isinstance(res, AvaliacaoNaLoja):
+        return res
+    valor, aplicados = res
+    return ValorTroca(valor=valor, descontos_aplicados=aplicados)
+
+
+def estimar_troca(
+    tabela: TabelaTroca,
+    modelo: ModeloAparelho,
+    capacidade: Capacidade,
+    condicao: CondicaoParcial,
+) -> EstimativaTroca | AvaliacaoNaLoja:
+    """Estimativa com o que se sabe do estado: "até R$ X" (parcial) ou o valor (completo).
+
+    Mesma precedência de `avaliar_troca`. Só desconta o que foi informado como problema; o que
+    falta (inclusive bateria `None`) conta como sem detalhe. Com a condição completa o valor é
+    igual ao de `avaliar_troca`.
+    """
+    res = _valor_da_linha(tabela, modelo, capacidade, condicao)
+    if isinstance(res, AvaliacaoNaLoja):
+        return res
+    valor, aplicados = res
+    return EstimativaTroca(valor=valor, completa=condicao.completa, descontos_aplicados=aplicados)

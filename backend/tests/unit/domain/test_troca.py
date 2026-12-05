@@ -3,16 +3,21 @@
 from dataclasses import replace
 
 import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 
 from app.domain.troca import (
     SEM,
     AvaliacaoNaLoja,
+    CondicaoParcial,
     CondicaoUsado,
+    EstimativaTroca,
     LinhaTroca,
     MotivoLoja,
     TabelaTroca,
     ValorTroca,
     avaliar_troca,
+    estimar_troca,
     motivo_fora_da_tabela,
 )
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -282,3 +287,156 @@ def test_motivo_fora_da_tabela_antes_de_perguntar_o_estado() -> None:
     pixel = ModeloAparelho.de("Pixel 9", marca="Google")
     assert motivo_fora_da_tabela(tab, pixel, None) is MotivoLoja.OUTRA_MARCA
     assert motivo_fora_da_tabela(tab, GALAXY, Capacidade(128)) is None
+
+
+# --- estimativa com estado parcial (spec 010) ---
+
+
+def estimar(
+    tab: TabelaTroca, cond: CondicaoParcial, modelo: ModeloAparelho = IPHONE_16, cap: int = 128
+) -> EstimativaTroca | AvaliacaoNaLoja:
+    return estimar_troca(tab, modelo, Capacidade(cap), cond)
+
+
+def tabela_13() -> TabelaTroca:
+    return tabela(
+        linha(
+            IPHONE_15,
+            128,
+            "2000",
+            desconto_tela=R("380"),
+            desconto_traseira=R("200"),
+            desconto_carcaca=R("150"),
+            desconto_bateria=R("100"),
+        )
+    )
+
+
+def test_estimativa_parcial_desconta_o_contado() -> None:
+    res = estimar(tabela_13(), CondicaoParcial(tela_danificada=True), IPHONE_15)
+    assert isinstance(res, EstimativaTroca)
+    assert res.valor == R("1620")
+    assert res.completa is False
+    assert dict(res.descontos_aplicados) == {"tela": R("380")}
+
+
+def test_estimativa_sem_estado_e_valor_sem_detalhes() -> None:
+    res = estimar(tabela_13(), CondicaoParcial(), IPHONE_15)
+    assert res == EstimativaTroca(valor=R("2000"), completa=False, descontos_aplicados=())
+
+
+def test_estimativa_bateria_none_nao_desconta_e_informada_baixa_desconta() -> None:
+    res = estimar(tabela_13(), CondicaoParcial(tela_danificada=False), IPHONE_15)
+    assert isinstance(res, EstimativaTroca)
+    assert res.valor == R("2000")
+    res = estimar(tabela_13(), CondicaoParcial(bateria_pct=79), IPHONE_15)
+    assert isinstance(res, EstimativaTroca)
+    assert res.valor == R("1900")
+
+
+def test_estimativa_completa_marca_completa() -> None:
+    cond = CondicaoParcial(
+        tela_danificada=False, traseira_danificada=False, carcaca_marcada=False, bateria_pct=90
+    )
+    assert cond.completa
+    res = estimar(tabela_13(), cond, IPHONE_15)
+    assert isinstance(res, EstimativaTroca)
+    assert res.completa is True
+    assert not CondicaoParcial(tela_danificada=False).completa
+    assert not CondicaoParcial(
+        tela_danificada=False, traseira_danificada=False, carcaca_marcada=False
+    ).completa
+
+
+def test_estimativa_fora_da_tabela() -> None:
+    assert motivo(estimar(tabela(linha()), CondicaoParcial(), GALAXY)) is (MotivoLoja.OUTRA_MARCA)
+    assert motivo(estimar(tabela(linha()), CondicaoParcial(), IPHONE_15)) is (
+        MotivoLoja.MODELO_FORA_DA_TABELA
+    )
+    assert motivo(estimar(tabela(linha()), CondicaoParcial(), cap=64)) is (
+        MotivoLoja.CAPACIDADE_ABAIXO_DA_TABELA
+    )
+
+
+def test_estimativa_defeito_e_peca_trocada_vao_para_a_loja() -> None:
+    tab = tabela(linha())
+    assert motivo(estimar(tab, CondicaoParcial(peca_trocada=True))) is MotivoLoja.PECA_TROCADA
+    assert motivo(estimar(tab, CondicaoParcial(camera_ok=False))) is MotivoLoja.OUTRO_DEFEITO
+    assert (
+        motivo(estimar(tab, CondicaoParcial(outros_defeitos=("som baixo",))))
+        is MotivoLoja.OUTRO_DEFEITO
+    )
+    assert isinstance(
+        estimar(tab, CondicaoParcial(outros_defeitos=(), camera_ok=True)), EstimativaTroca
+    )
+
+
+def test_estimativa_sem_em_problema_informado_vai_para_a_loja() -> None:
+    res = estimar(tabela(linha()), CondicaoParcial(traseira_danificada=True))
+    assert motivo(res) is MotivoLoja.SEM_VALOR_WHATSAPP
+
+
+def test_estimativa_valor_nao_positivo() -> None:
+    tab = tabela(linha(sem_detalhes="500"))
+    assert motivo(estimar(tab, CondicaoParcial(tela_danificada=True))) is (
+        MotivoLoja.VALOR_NAO_POSITIVO
+    )
+
+
+TABELA_PROPRIEDADE = tabela(
+    linha(IPHONE_16, 128, "3100"),
+    linha(IPHONE_16, 256, "3500"),
+    outras=(linha(GALAXY, 128, "1500"),),
+)
+TABELA_PROPRIEDADE_SEM = tabela(
+    linha(IPHONE_16, 128, "3100", desconto_tela=SEM),
+    linha(IPHONE_16, 256, "3500", desconto_tela=SEM),
+    outras=(linha(GALAXY, 128, "1500", desconto_tela=SEM),),
+)
+
+
+@settings(suppress_health_check=[HealthCheck.too_slow], deadline=None)
+@given(
+    tela=st.booleans(),
+    traseira=st.booleans(),
+    carcaca=st.booleans(),
+    bateria=st.integers(0, 100),
+    camera=st.booleans(),
+    defeitos=st.lists(st.text(min_size=1, max_size=5), max_size=2).map(tuple),
+    trocada=st.booleans(),
+    modelo=st.sampled_from([IPHONE_16, IPHONE_15, GALAXY]),
+    cap=st.sampled_from([64, 128, 256]),
+    sem_valor=st.sampled_from([True, False]),
+)
+def test_estimativa_completa_igual_avaliar_troca(
+    tela: bool,
+    traseira: bool,
+    carcaca: bool,
+    bateria: int,
+    camera: bool,
+    defeitos: tuple[str, ...],
+    trocada: bool,
+    modelo: ModeloAparelho,
+    cap: int,
+    sem_valor: bool,
+) -> None:
+    tab = TABELA_PROPRIEDADE_SEM if sem_valor else TABELA_PROPRIEDADE
+    completa = CondicaoParcial(
+        tela_danificada=tela,
+        traseira_danificada=traseira,
+        carcaca_marcada=carcaca,
+        bateria_pct=bateria,
+        camera_ok=camera,
+        outros_defeitos=defeitos,
+        peca_trocada=trocada,
+    )
+    estado = CondicaoUsado(tela, traseira, carcaca, bateria, camera, defeitos, trocada)
+    esperado = avaliar_troca(tab, modelo, Capacidade(cap), estado)
+    obtido = estimar_troca(tab, modelo, Capacidade(cap), completa)
+    if isinstance(esperado, AvaliacaoNaLoja):
+        assert obtido == esperado
+    else:
+        assert isinstance(obtido, EstimativaTroca)
+        assert obtido.valor == esperado.valor
+        assert obtido.descontos_aplicados == esperado.descontos_aplicados
+        assert obtido.completa is True
