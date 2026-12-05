@@ -405,3 +405,18 @@ async def test_ficha_trata_o_cliente_como_ele_pediu() -> None:
         assert "seu pedido" not in msg
     sem = ficha_confirmacao(r.estado, r.estado.ultima_proposta)
     assert sem.startswith("Confere seu pedido:")
+
+
+async def test_ficha_usa_a_garantia_do_tipo_do_aparelho() -> None:
+    """Revisao do PR #255 (rodada 1): a ficha lia so o texto antigo de garantia."""
+    amb = await criar_ambiente()
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(
+        amb.loja_id,
+        replace(perfil, garantia="30 dias", garantia_novo="1 ano", garantia_seminovo="90 dias"),
+    )
+    r = await _com_ficha_mostrada(amb)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "Garantia da loja: 1 ano" in msg  # o iPhone 16 do ambiente e novo
+    assert "30 dias" not in msg

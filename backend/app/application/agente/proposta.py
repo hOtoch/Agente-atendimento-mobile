@@ -13,7 +13,10 @@ from typing import Any
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.conversao import entradas_de_calculo
 from app.application.agente.estado import EstadoAtendimento
+from app.application.config.modelos import PerfilLoja
 from app.domain.desconto import desconto_total, oportunidade_unica
+from app.domain.estoque import Condicao
+from app.domain.intencoes import garantias_da_loja
 from app.domain.pagamento import (
     Credito,
     Debito,
@@ -65,6 +68,21 @@ def texto_da_garantia(garantia: str | None) -> str | None:
     """A garantia cadastrada, sem espaco nem ponto final sobrando; None se nao ha."""
     limpo = (garantia or "").strip().rstrip(".").strip()
     return limpo or None
+
+
+def garantia_do_item(perfil: PerfilLoja | None, condicao: Condicao) -> str | None:
+    """A garantia que vale para o aparelho: a do tipo (novo/seminovo) ou, sem ela, o texto antigo.
+
+    Mesma regra do FAQ e do prompt (`garantias_da_loja`; revisao do PR #255)."""
+    if perfil is None:
+        return None
+    achadas = garantias_da_loja(
+        garantia=perfil.garantia,
+        garantia_novo=perfil.garantia_novo,
+        garantia_seminovo=perfil.garantia_seminovo,
+        condicao=condicao,
+    )
+    return texto_da_garantia(achadas[0][1]) if achadas else None
 
 
 def _pct(valor: Decimal) -> str:
@@ -231,7 +249,7 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         "frase_obrigatoria": FRASE_OBRIGATORIA,
     }
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
-    garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
+    garantia = garantia_do_item(perfil, item.condicao)
     if garantia is not None:
         conteudo["garantia"] = garantia  # a ficha de confirmacao repete o que a loja cadastrou
     if isinstance(entradas.forma, EntradaMaisCredito):
