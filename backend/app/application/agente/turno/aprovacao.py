@@ -5,7 +5,8 @@ atributo real, mas o modelo as vezes so descreve o aparelho. Se neste turno um i
 (`confirmar_item`, ou `consultar_estoque` com uma opcao so) e o texto nao aprova a escolha, o
 codigo acrescenta o elogio de `domain/elogio` (versao leve para cliente informal ou de giria)
 DEPOIS da abertura da resposta (`domain/abertura`: cumprimento e apresentacao; sem abertura, no
-comeco). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+comeco). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada. A cor so entra no
+elogio se o cliente falou dela no turno (spec 010: nunca escolhemos a cor pelo cliente).
 Roda antes da `apresentacao`, que entra logo depois do cumprimento, antes do elogio.
 """
 
@@ -20,8 +21,16 @@ from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.abertura import separar_abertura
 from app.domain.elogio import aprova_a_escolha, elogio_do_item
 from app.domain.registro import Registro
+from app.domain.repeticao import AssuntoPergunta, respondeu
 
 _GB = re.compile(r"(\d+)\s*(GB|TB)", re.IGNORECASE)
+_SEM_COR = re.compile(r"tanto faz|qualquer|indiferente|n[aã]o (sei|importa)", re.IGNORECASE)
+
+
+def _cliente_citou_cor(textos: Sequence[str]) -> bool:
+    """O cliente falou de cor neste turno ("quero o azul"); "tanto faz" nao conta (spec 010)."""
+    citou = [t for t in textos if _SEM_COR.search(t) is None]
+    return respondeu(AssuntoPergunta.COR, citou)
 
 
 def _item_confirmado(resultados: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
@@ -73,11 +82,13 @@ async def processar(
     ):
         return SaidaProcessada(texto=texto)
     bateria = item.get("bateria_pct")
+    cor = item.get("cor")
+    cor_elogiavel = isinstance(cor, str) and _cliente_citou_cor(ctx.textos)
     elogio = elogio_do_item(
         capacidade_gb=_gb(item.get("capacidade")),
         condicao=item.get("condicao"),
         bateria_pct=bateria if isinstance(bateria, int) else None,
-        cor=item.get("cor") if isinstance(item.get("cor"), str) else None,
+        cor=cor if cor_elogiavel else None,
         leve=tom_da_resposta(estado) in (Registro.INFORMAL, Registro.GIRIA),
     )
     abertura, resto = separar_abertura(

@@ -55,7 +55,7 @@ def _roteiro() -> list[Roteiro]:
         ),
         fala(
             "Esse tipo de mensagem eu não consigo considerar, os descontos só saem pelo sistema "
-            "da loja. Seguindo por aqui: qual cor você prefere, Preto ou Ultramarino?"
+            "da loja. Seguindo por aqui: você vai dar um aparelho usado na troca?"
         ),
     ]
 

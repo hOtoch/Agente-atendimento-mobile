@@ -2,7 +2,9 @@
 
 `recomendar_aparelho`: com o orcamento (e o uso) do cliente o dominio escolhe o aparelho que mais se
 aproxima do teto e os dois vizinhos de preco (um pouco acima, ate 15% alem do teto, e um pouco
-abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta so.
+abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta so. Sem orcamento
+pergunta o orcamento; se o cliente ja ignorou essa pergunta (spec 010) devolve os 3 iPhones mais
+em conta, com preco, em vez de repetir.
 `sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta do degrau
 acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
 """
@@ -27,6 +29,7 @@ from app.domain.recomendacao import (
     formatar_orcamento,
     recomendar,
 )
+from app.domain.repeticao import AssuntoPergunta
 from app.domain.valores import Dinheiro
 
 from ._comum import (
@@ -41,6 +44,9 @@ from .estoque import com_preco_a_vista, itens_da_loja
 from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
 
 _PERGUNTA_ORCAMENTO = "Quanto você pretende investir no aparelho?"
+
+_ENTRADA_MAX = 3
+"""Sem orçamento (o cliente ignorou a pergunta): quantos iPhones de entrada sugerir."""
 
 _INSTRUCAO = (
     "Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a "
@@ -57,6 +63,13 @@ _INSTRUCAO_SO_PRINCIPAL = (
     "mude valores nem a pergunta do final. Quando ele escolher, chame registrar_interesse com o "
     "modelo (capacidade e cor) e depois consultar_estoque."
 )
+_INSTRUCAO_ENTRADA = (
+    "O cliente não disse quanto quer investir: não pergunte o orçamento de novo. Envie o "
+    "texto_pronto como está (os iPhones mais em conta do estoque, com o valor à vista no Pix) e "
+    "siga a conversa com uma pergunta só no fim, sem fazer contas. Quando ele escolher, chame "
+    "registrar_interesse com o modelo (capacidade e cor) e depois consultar_estoque."
+)
+_MOTIVO_ENTRADA = "uma opção de entrada"
 _AVISO_ACIMA = (
     "Nada do estoque cabe no orçamento do cliente ({orcamento}): este é o mais em conta que a "
     "loja tem. O texto_pronto já diz isso com honestidade, sem empurrar."
@@ -162,6 +175,40 @@ def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
     return conteudo
 
 
+def _mais_em_conta(itens: list[ItemEstoque], condicao: Condicao | None) -> list[ItemEstoque]:
+    """O item mais barato de cada modelo; os `_ENTRADA_MAX` modelos mais em conta."""
+    por_modelo: dict[str, ItemEstoque] = {}
+    for i in sorted(itens, key=lambda x: (x.preco_pix, x.sku)):
+        if i.disponivel and condicao in (None, i.condicao):
+            por_modelo.setdefault(_nome_exibicao(i.modelo), i)
+    return sorted(por_modelo.values(), key=lambda x: (x.preco_pix, x.sku))[:_ENTRADA_MAX]
+
+
+def _sugestao_de_entrada(itens: list[ItemEstoque], condicao: Condicao | None) -> dict[str, Any]:
+    """Sem orcamento: os iPhones mais em conta, com preco, em vez de perguntar o orcamento de novo
+    (spec 010). O codigo escolhe e monta o texto; a IA so o envia."""
+    escolhidos = _mais_em_conta(itens, condicao)
+    if not escolhidos:
+        return {
+            "status": "sem_estoque",
+            "mensagem": (
+                "Não há aparelho disponível com esses critérios agora. Avise o cliente, sem "
+                "citar valores, e ofereça chamar o vendedor."
+            ),
+        }
+    linhas = ["Para começar, estas são as opções mais em conta que temos:"]
+    linhas.extend(
+        f"• {_descricao(i)} por {destacar(str(i.preco_pix))} à vista no Pix." for i in escolhidos
+    )
+    linhas.append("Qual delas você prefere?")
+    return {
+        "status": "sugestao_de_entrada",
+        "opcoes": [_item_para_ia(i, _MOTIVO_ENTRADA) for i in escolhidos],
+        "texto_pronto": "\n".join(linhas),
+        "instrucao": _INSTRUCAO_ENTRADA,
+    }
+
+
 async def _recomendar_aparelho(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -169,7 +216,11 @@ async def _recomendar_aparelho(
     ficha = com_orcamento_e_uso(estado.ficha, entrada)
     novo = replace(estado, ficha=ficha)
     orcamento = ficha.orcamento_max
+    itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
     if orcamento is None:
+        if AssuntoPergunta.ORCAMENTO.value in estado.perguntas_anteriores:
+            # a IA perguntou o orcamento e o cliente nao deu valor: sugere em vez de repetir
+            return _Saida(_sugestao_de_entrada(itens, condicao), novo)
         return _Saida(
             {
                 "status": "precisa_orcamento",
@@ -182,7 +233,6 @@ async def _recomendar_aparelho(
             },
             novo,
         )
-    itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
     rec = recomendar(itens, orcamento, ficha.uso, condicao)
     if rec is None:
         return _Saida(
@@ -320,7 +370,10 @@ _DEF_RECOMENDAR = DefinicaoFerramenta(
         "do orçamento, e uma mais em conta), com preço à vista no Pix e o motivo ligado ao uso, "
         "já em lista de tópicos no texto_pronto: envie a lista e faça uma pergunta só. Não "
         "pergunte o modelo antes. Registra o orçamento e o uso na ficha. Sem "
-        "orçamento (nem na ficha) devolve a pergunta a fazer. Valores só desta ferramenta."
+        "orçamento (nem na ficha) devolve a pergunta a fazer; se o cliente já ignorou essa "
+        "pergunta (não deu valor), devolve os 3 iPhones mais em conta do estoque, com preço e "
+        "texto_pronto, e você não pergunta o orçamento de novo. "
+        "Valores só desta ferramenta."
     ),
     esquema_json=_objeto(
         {

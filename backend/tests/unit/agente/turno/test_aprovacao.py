@@ -6,6 +6,7 @@ roxa..." depois de o cliente escolher; o juiz reprovou a aprovacao da escolha.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import uuid4
@@ -44,6 +45,13 @@ async def _rodar(
     return saida.texto
 
 
+async def _rodar_com_fala(fala: str, texto: str, resultados: list[dict[str, Any]]) -> str:
+    saida = await aprovacao.processar(
+        replace(_ctx(), textos=(fala,)), EstadoAtendimento(), texto, resultados
+    )
+    return saida.texto
+
+
 def _confirmar(item: dict[str, Any] = ITEM_14, *, erro: bool = False) -> dict[str, Any]:
     saida = {"erro": "x"} if erro else {"status": "ok", "item": item}
     return {"nome": "confirmar_item", "entrada": {}, "saida": saida, "erro": erro}
@@ -57,6 +65,7 @@ def test_entra_antes_da_apresentacao() -> None:
         "aprovacao",
         "troca_presumida",
         "apresentacao",
+        "repeticao",
         "retorno",
         "validacao_saida",
     ]
@@ -162,3 +171,36 @@ async def test_ia_ja_elogiou_o_atributo() -> None:
         "A cor é muito elegante. Você vai dar um aparelho usado na troca?"
     )
     assert await _rodar(texto, [_confirmar(ITEM_15PM)]) == texto
+
+
+async def test_nao_elogia_a_cor_que_o_cliente_nao_citou() -> None:
+    """PRD 010: o elogio da cor entrava mesmo com o cliente sem ter falado de cor."""
+    item = {"sku": "IP13-128-AZUL", "modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+    item["condicao"] = "usado"
+    texto = await _rodar(
+        "O iPhone 13 está disponível. Vai dar um usado na troca?", [_confirmar(item)]
+    )
+    assert "cor" not in texto
+    assert texto.startswith("Ótima escolha!")
+
+
+async def test_elogia_a_cor_que_o_cliente_citou() -> None:
+    item = {"sku": "IP13-128-AZUL", "modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+    item["condicao"] = "usado"
+    texto = await _rodar_com_fala(
+        "quero o azul",
+        "O iPhone 13 está disponível. Vai dar um usado na troca?",
+        [_confirmar(item)],
+    )
+    assert "a cor azul é muito bonita" in texto
+
+
+async def test_tanto_faz_nao_conta_como_citar_a_cor() -> None:
+    item = {"sku": "IP13-128-AZUL", "modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+    item["condicao"] = "usado"
+    texto = await _rodar_com_fala(
+        "tanto faz a cor",
+        "O iPhone 13 está disponível. Vai dar um usado na troca?",
+        [_confirmar(item)],
+    )
+    assert "cor" not in texto

@@ -64,7 +64,7 @@ class Gravador:
 
 def _nome(gancho: Any) -> str:
     modulo = gancho.__module__.rsplit(".", 1)[-1]
-    return f"{modulo}.{gancho.__name__}" if modulo == "perguntas" else modulo
+    return f"{modulo}.{gancho.__name__}" if modulo in ("perguntas", "repeticao") else modulo
 
 
 def test_ordem_fixa_dos_ganchos() -> None:
@@ -75,6 +75,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "registro",
         "pedidos_preco",
         "perguntas.antes",
+        "repeticao.antes",
     ]
     assert [_nome(x) for x in g.depois] == [
         "preco_pedido",
@@ -82,6 +83,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "aprovacao",
         "troca_presumida",
         "apresentacao",
+        "repeticao.depois",
         "retorno",
         "validacao_saida",
     ]

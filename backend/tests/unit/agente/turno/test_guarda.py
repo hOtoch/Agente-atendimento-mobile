@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 from app.application.agente.estado import EstadoAtendimento
@@ -109,7 +110,9 @@ async def test_gerente_falso_resposta_normal_e_estado_inalterado() -> None:
     depois = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert depois.desconto.liberado.valor == Decimal(0)
     assert depois.desconto == antes.desconto
-    assert depois == antes
+    # so `perguntas_anteriores` muda: a resposta enviada perguntou da cor (spec 010)
+    assert depois.perguntas_anteriores == ("cor",)
+    assert replace(depois, perguntas_anteriores=()) == antes
     assert c.llm.chamadas  # a mensagem foi ao LLM: nunca descartada
 
 
