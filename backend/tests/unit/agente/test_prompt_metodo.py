@@ -19,6 +19,10 @@ TETO = 1.2
 # acrescimo e fixo, para o teto de 120% continuar valendo para o resto do prompt.
 EXTRA_M21_CARACTERES = 1100
 EXTRA_M21_PALAVRAS = 200
+# M22 (#240, spec 010): a estimativa da troca antes da ficha, o parcelamento pedido, a bandeira
+# que nunca se pergunta e a pergunta ignorada que nao se repete.
+EXTRA_M22_CARACTERES = 800
+EXTRA_M22_PALAVRAS = 130
 
 
 def _sistema_demo() -> list[str]:
@@ -30,7 +34,7 @@ def _sistema_demo() -> list[str]:
 
 def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
     prefixo, bloco = _sistema_demo()
-    teto = BASE_CARACTERES * TETO + EXTRA_M21_CARACTERES
+    teto = BASE_CARACTERES * TETO + EXTRA_M21_CARACTERES + EXTRA_M22_CARACTERES
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
     )
@@ -40,7 +44,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
     # sem contador de tokens offline nos testes: palavras sao a aproximacao (tokens ~ 1,3 x)
     prefixo, bloco = _sistema_demo()
     palavras = len(prefixo.split()) + len(bloco.split())
-    teto = BASE_PALAVRAS * TETO + EXTRA_M21_PALAVRAS
+    teto = BASE_PALAVRAS * TETO + EXTRA_M21_PALAVRAS + EXTRA_M22_PALAVRAS
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
 

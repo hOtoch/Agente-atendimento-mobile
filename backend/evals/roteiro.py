@@ -1,8 +1,8 @@
-"""Roteiro de regressao da Power: os 18 casos como suite automatica, com IA avaliadora.
+"""Roteiro de regressao da Power: os 21 casos como suite automatica, com IA avaliadora.
 
     cd backend
     uv run python -m evals.roteiro --modo fake        # CI: FakeLLM e checagens deterministicas
-    uv run python -m evals.roteiro --modo real --teto-us 0.50 --confirmo-custo   # PAGO (deploy)
+    uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo   # PAGO (deploy)
 
 Modo fake (gratis): cada caso tem o roteiro do FakeLLM e checagens de codigo (preco ate a 2a
 resposta, desconto R$ 50 -> R$ 100 -> vendedor, nenhuma rodada sem resposta, metodo de vendas...).
@@ -22,7 +22,7 @@ Modelos do cliente simulado e do juiz: `--modelo-cliente`/`--modelo-juiz`, ou as
 provedor (`LLM_FALLBACK_MODEL`, senao `LLM_MODEL`) e o juiz usa o `gpt-6-luna` (provedor openai)
 ou o `LLM_MODEL` (os outros): o gpt-4o-mini contradizia o proprio motivo.
 Antes de gastar, imprime a estimativa e para (codigo 4) se ela passar do teto (`--teto-us`,
-padrao US$ 0,50); durante a rodada, para se o gasto medido chegar ao teto. O controle negativo
+padrao US$ 0,70); durante a rodada, para se o gasto medido chegar ao teto. O controle negativo
 (resposta ruim de proposito) roda primeiro: se o juiz a aprovar, os vereditos dele nao valem.
 O deploy usa esta CLI (ver `infra/prod/deploy.ps1`: `-TetoUS`, `-SemRegressao`).
 
@@ -59,7 +59,7 @@ from evals.roteiro_power.relatorio import (
     para_json,
 )
 
-TETO_PADRAO_US = Decimal("0.50")
+TETO_PADRAO_US = Decimal("0.70")
 ENV_MODELO_CLIENTE = "ROTEIRO_MODELO_CLIENTE"
 ENV_MODELO_JUIZ = "ROTEIRO_MODELO_JUIZ"
 JUIZ_PADRAO_OPENAI = "gpt-6-luna"
@@ -79,7 +79,7 @@ def _teto(texto: str) -> Decimal:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m evals.roteiro", description=__doc__.split("\n")[0])
     p.add_argument("--modo", choices=["fake", "real"], default="fake")
-    p.add_argument("--casos", help="ids separados por virgula (padrao: os 18)")
+    p.add_argument("--casos", help="ids separados por virgula (padrao: os 21)")
     p.add_argument("--modelo", help="modelo do agente (padrao: LLM_MODEL)")
     p.add_argument(
         "--modelo-cliente",

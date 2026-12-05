@@ -224,16 +224,18 @@ def _bandeira(acordo: Mapping[str, Any]) -> str:
 
 
 def _valor_na_forma(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
+    """Sem bandeira (nunca e perguntada) o cartao sai pela maior taxa: o valor vai como "ate"."""
     forma = acordo["forma_escolhida"]
     bandeira = _bandeira(acordo)
+    ate = "" if bandeira else "até "
     if tipo is TipoPagamento.PIX:
         return f"{forma['valor_a_vista']} à vista no Pix"
     if tipo is TipoPagamento.DEBITO:
-        return f"{forma['total_pago']} no débito{bandeira}"
-    parcelado = f"{forma['parcelas']}x de {forma['valor_parcela']} no cartão{bandeira}"
+        return f"{ate}{forma['total_pago']} no débito{bandeira}"
+    parcelado = f"{forma['parcelas']}x de {ate}{forma['valor_parcela']} no cartão{bandeira}"
     if tipo is TipoPagamento.ENTRADA_MAIS_CREDITO:
         parcelado = f"entrada de {forma['entrada']} + {parcelado}"
-    return f"{parcelado} (total {forma['total_pago']})"
+    return f"{parcelado} (total {ate}{forma['total_pago']})"
 
 
 def _aparelho(acordo: Mapping[str, Any]) -> str:

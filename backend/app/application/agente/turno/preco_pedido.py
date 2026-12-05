@@ -8,9 +8,12 @@ Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima 
 sem erro do turno devolveu `preco` ou `faixa` com `texto_pronto`, e o texto da IA nao traz o valor.
 O texto novo e: a abertura da IA (cumprimento e apresentacao), as frases dela que nao sao pergunta,
 nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, e o `texto_pronto`.
-Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada. O valor vem da ferramenta, nunca
-do modelo. Roda antes de todos os outros ganchos de saida: as respostas de FAQ e o elogio entram
-depois, sobre o texto ja com o preco.
+Estimativa da troca (spec 010): tambem age quando o turno teve `registrar_usado` com
+`estimativa_troca.texto_pronto` e o texto da IA nao traz o valor dela (o cliente nao precisa pedir
+preco: ele deu o usado). Com preco e estimativa no mesmo turno saem os dois, e so uma pergunta (a do
+estado da estimativa, ou a do preco se a estimativa nao tem). Mensagem pronta de ferramenta (ficha,
+fechamento) nunca e tocada. O valor vem da ferramenta, nunca do modelo. Roda antes de todos os
+outros ganchos de saida: as respostas de FAQ e o elogio entram depois, sobre o texto ja com o preco.
 """
 
 from __future__ import annotations
@@ -81,27 +84,71 @@ def _ja_traz_o_valor(texto: str, texto_pronto: str) -> bool:
     return valor is not None and _normalizar(valor.group()) in _normalizar(texto)
 
 
+def _ultima_estimativa(resultados: Sequence[dict[str, Any]]) -> str | None:
+    """O `texto_pronto` da ultima estimativa da troca do turno (`registrar_usado` sem erro)."""
+    achado: str | None = None
+    for r in resultados:
+        saida = r.get("saida")
+        if r.get("nome") != "registrar_usado" or r.get("erro") or not isinstance(saida, dict):
+            continue
+        estimativa = saida.get("estimativa_troca")
+        pronto = estimativa.get("texto_pronto") if isinstance(estimativa, dict) else None
+        if isinstance(pronto, str) and pronto.strip():
+            achado = pronto.strip()
+    return achado
+
+
+def _modelos_do_usado(resultados: Sequence[dict[str, Any]]) -> tuple[str, ...]:
+    modelos: list[str] = []
+    for r in resultados:
+        if r.get("nome") == "registrar_usado":
+            modelos.extend(_modelos(r.get("entrada")))
+    return tuple(modelos)
+
+
+def _separar_pergunta(pronto: str) -> tuple[str, str]:
+    """(texto sem a pergunta final, pergunta final); a pergunta e "" se o texto nao termina em ?."""
+    frases = _FRASE.split(pronto)
+    if len(frases) > 1 and frases[-1].endswith("?"):
+        return " ".join(frases[:-1]), frases[-1]
+    return pronto, ""
+
+
 async def processar(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
-    if not texto.strip() or not any(pede_preco(t) for t in ctx.textos):
+    if not texto.strip():
         return SaidaProcessada(texto=texto)
-    consulta = _ultimo_preco(resultados)
-    if consulta is None or _e_mensagem_pronta(texto, resultados):
+    consulta = _ultimo_preco(resultados) if any(pede_preco(t) for t in ctx.textos) else None
+    estimativa = _ultima_estimativa(resultados)
+    if (consulta is None and estimativa is None) or _e_mensagem_pronta(texto, resultados):
         return SaidaProcessada(texto=texto)
-    saida = consulta["saida"]
-    pronto = saida["texto_pronto"].strip()
-    if _ja_traz_o_valor(texto, pronto):
+    prontos: list[str] = []
+    modelos: tuple[str, ...] = _modelos_do_usado(resultados) if estimativa is not None else ()
+    eventos: list[tuple[str, dict[str, Any]]] = []
+    faltou = False
+    if consulta is not None:
+        pronto = consulta["saida"]["texto_pronto"].strip()
+        faltou = not _ja_traz_o_valor(texto, pronto)
+        modelos += _modelos(consulta.get("entrada"))
+        prontos.append(pronto)
+        eventos.append(("preco_acrescentado", {"sku": consulta["saida"].get("sku")}))
+    if estimativa is not None:
+        faltou = faltou or not _ja_traz_o_valor(texto, estimativa)
+        prontos.append(estimativa)
+        eventos.append(("estimativa_troca_acrescentada", {}))
+    if not faltou:
         return SaidaProcessada(texto=texto)
+    if len(prontos) == 2:
+        corpo, pergunta_do_preco = _separar_pergunta(prontos[0])
+        prontos[0] = corpo
+        if "?" not in prontos[1]:
+            prontos.append(pergunta_do_preco)
     abertura, resto = separar_abertura(
         texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
     )
-    partes = [abertura, *_frases_que_ficam(resto, _modelos(consulta.get("entrada"))), pronto]
-    sku = saida.get("sku")
-    return SaidaProcessada(
-        texto=" ".join(p for p in partes if p),
-        eventos=(("preco_acrescentado", {"sku": sku}),),
-    )
+    partes = [abertura, *_frases_que_ficam(resto, modelos), *prontos]
+    return SaidaProcessada(texto=" ".join(p for p in partes if p), eventos=tuple(eventos))

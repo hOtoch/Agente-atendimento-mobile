@@ -143,3 +143,65 @@ async def test_frase_com_outro_valor_sai() -> None:
     """Valor inventado pela IA nao fica ao lado do valor da ferramenta."""
     saida = await _rodar("Sai por R$ 5.000,00 hoje. Vai dar um usado?", [_preco()])
     assert saida.texto == TEXTO_PRONTO
+
+
+# --- estimativa da troca (spec 010, T4) ---
+
+PRONTO_ESTIMATIVA = (
+    "Pela nossa tabela, o seu iPhone 13 128GB pode valer até *R$ 2.000,00*, se estiver sem "
+    "detalhes. Essa é uma pré-análise: o valor final é confirmado na loja. "
+    "A tela dele está trincada ou com algum dano?"
+)
+
+
+def _usado(**mudancas: Any) -> dict[str, Any]:
+    estimativa = {
+        "tipo": "ate",
+        "valor": "R$ 2.000,00",
+        "diferenca": None,
+        "texto_pronto": PRONTO_ESTIMATIVA,
+    }
+    estimativa.update(mudancas)
+    return {
+        "nome": "registrar_usado",
+        "entrada": {"tem_troca": True, "modelo": "iPhone 13", "capacidade": "128GB"},
+        "saida": {"status": "ok", "estimativa_troca": estimativa},
+        "erro": False,
+    }
+
+
+async def test_garante_estimativa_da_troca_no_texto() -> None:
+    """O cliente deu o usado e a IA respondeu sem o valor da troca: entra o texto da ferramenta."""
+    resposta = (
+        f"{ABERTURA} Anotei o seu iPhone 13 de 128 GB. A tela dele está trincada ou com algum dano?"
+    )
+    saida = await _rodar(resposta, [_usado()], "tenho um iphone 13 128gb pra dar na troca")
+    assert saida.texto == f"{ABERTURA} {PRONTO_ESTIMATIVA}"
+    assert saida.eventos[0][0] == "estimativa_troca_acrescentada"
+
+
+async def test_estimativa_ja_no_texto_nao_mexe() -> None:
+    texto = "O seu iPhone 13 vale até R$ 2.000,00. A tela dele está trincada?"
+    assert await _rodar(texto, [_usado()], "troca") == SaidaProcessada(texto=texto)
+
+
+async def test_estimativa_sem_texto_pronto_ou_com_erro_nao_mexe() -> None:
+    texto = "Anotei. A tela dele está trincada?"
+    sem_pronto = _usado(texto_pronto="")
+    assert await _rodar(texto, [sem_pronto], "troca") == SaidaProcessada(texto=texto)
+    assert await _rodar(texto, [{**_usado(), "erro": True}], "troca") == SaidaProcessada(
+        texto=texto
+    )
+    sem_estimativa = {**_usado(), "saida": {"status": "ok"}}
+    assert await _rodar(texto, [sem_estimativa], "troca") == SaidaProcessada(texto=texto)
+
+
+async def test_preco_e_estimativa_no_mesmo_turno_saem_juntos_com_uma_pergunta() -> None:
+    saida = await _rodar(
+        "Anotei o seu usado. Qual a saúde da bateria?", [_preco(), _usado()], PEDIDO
+    )
+    assert "*R$ 6.499,00*" in saida.texto and "*R$ 2.000,00*" in saida.texto
+    assert saida.texto.count("?") == 1
+    assert saida.texto.endswith("A tela dele está trincada ou com algum dano?")
+    assert saida.texto.index("R$ 6.499,00") < saida.texto.index("R$ 2.000,00")
+    assert "Para quando você pensa em comprar?" not in saida.texto

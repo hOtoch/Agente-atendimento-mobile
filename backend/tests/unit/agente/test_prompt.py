@@ -596,6 +596,39 @@ def test_prompt_nao_manda_presumir_a_troca() -> None:
     assert "não fale de troca na abertura" in prefixo
 
 
+def test_prompt_nunca_manda_perguntar_a_bandeira() -> None:
+    """Spec 010: a bandeira nunca e perguntada (o codigo usa a maior taxa, "ate R$ X")."""
+    from app.application.agente.prompt import _PERGUNTAS
+
+    prefixo = carregar_prefixo().lower()
+    assert Pendencia.PAGAMENTO_BANDEIRA not in _PERGUNTAS
+    assert "bandeira" not in " ".join(_PERGUNTAS.values()).lower()
+    assert "pede parcelas e bandeira" not in prefixo
+    assert "pergunte qual a bandeira" not in prefixo
+    assert "nunca pergunte a bandeira" in prefixo
+    ficha = _ficha_so_falta_pagamento().com_pagamento(tipo=TipoPagamento.CREDITO, parcelas=10)
+    assert "bandeira" not in estado(ficha).lower()
+
+
+def test_prompt_manda_enviar_a_estimativa_da_troca_antes_da_ficha_completa() -> None:
+    prefixo = carregar_prefixo()
+    assert "estimativa_troca" in prefixo
+    assert "texto_pronto" in prefixo.split("estimativa_troca", 1)[1][:600]
+    assert "pré-análise" in prefixo
+    assert "O valor da troca só sai pela proposta" not in prefixo
+
+
+def test_prompt_manda_passar_as_parcelas_pedidas_ao_consultar_o_preco() -> None:
+    prefixo = carregar_prefixo()
+    assert "`parcelas`" in prefixo and "consultar_preco" in prefixo
+
+
+def test_prompt_manda_nao_repetir_pergunta_ignorada() -> None:
+    prefixo = carregar_prefixo()
+    assert "não repita" in prefixo.lower()
+    assert "padrão" in prefixo and "nota do turno" in prefixo
+
+
 # --- bloco "Voz da loja" (M18, #180) -------------------------------------------------------
 
 PRIMEIRA_FRASE_VOZ = (

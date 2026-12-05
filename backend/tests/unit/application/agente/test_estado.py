@@ -147,3 +147,26 @@ def test_acordo_e_handoff_realizado() -> None:
     estado = replace(EstadoAtendimento(), acordo={"fechado_em": "2026-12-04T10:00:00+00:00"})
     assert not estado.handoff_solicitado
     assert fatos_do_lead(estado).handoff_realizado
+
+
+def test_campos_da_repeticao_comecam_no_padrao() -> None:
+    estado = EstadoAtendimento()
+    assert estado.perguntas_anteriores == ()
+    assert estado.capacidade_ignorada is False
+
+
+def test_campos_da_repeticao_fazem_ida_e_volta() -> None:
+    estado = EstadoAtendimento(perguntas_anteriores=("capacidade", "cor"), capacidade_ignorada=True)
+    volta = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert volta == estado
+    assert volta.perguntas_anteriores == ("capacidade", "cor")
+
+
+def test_estado_gravado_antes_da_repeticao_le_com_o_padrao() -> None:
+    antigo = EstadoAtendimento(handoff_solicitado=True).para_dict()
+    antigo.pop("perguntas_anteriores", None)
+    antigo.pop("capacidade_ignorada", None)
+    lido = EstadoAtendimento.de_dict(antigo)
+    assert lido.perguntas_anteriores == ()
+    assert lido.capacidade_ignorada is False
+    assert lido == EstadoAtendimento(handoff_solicitado=True)

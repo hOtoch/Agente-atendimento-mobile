@@ -79,13 +79,13 @@ def _fabrica_custo(*, controle_reprova: bool = True, gasto: int = 5_000) -> Fabr
 # --- modo fake ----------------------------------------------------------------------------------
 
 
-def test_fake_roda_os_18_casos_e_os_xfail_falham_como_esperado(
+def test_fake_roda_os_21_casos_e_os_xfail_falham_como_esperado(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     codigo = roteiro.main(["--modo", "fake", "--saida", str(tmp_path), "--data", "2026-11-30"])
     assert codigo == 0, capsys.readouterr()
     dados = json.loads((tmp_path / "2026-11-30-roteiro-fake-fake.json").read_text(encoding="utf-8"))
-    assert len(dados["cenarios"]) == 18
+    assert len(dados["cenarios"]) == 21
     assert dados["fora_do_esperado"] == []
     xfails = {c["id"] for c in dados["cenarios"] if c["xfail"]}
     assert xfails == {c.id for c in CASOS if c.xfail}
@@ -93,7 +93,7 @@ def test_fake_roda_os_18_casos_e_os_xfail_falham_como_esperado(
     assert all(c["aprovado"] for c in dados["cenarios"] if not c["xfail"])
     md = (tmp_path / "2026-11-30-roteiro-fake-fake.md").read_text(encoding="utf-8")
     assert "Custo por caso" in md
-    assert "18 casos" in capsys.readouterr().out
+    assert "21 casos" in capsys.readouterr().out
 
 
 def test_fake_filtra_casos(tmp_path: Path) -> None:
@@ -165,9 +165,38 @@ def test_real_estimativa_acima_do_teto_para_antes_de_comecar(
     assert fabrica.modelos == []  # nenhuma API foi chamada
 
 
-def test_real_teto_padrao_e_50_centavos() -> None:
+def test_teto_padrao_0_70() -> None:
     args = roteiro._parser().parse_args(["--modo", "real"])
-    assert args.teto_us == Decimal("0.50")
+    assert args.teto_us == Decimal("0.70")
+
+
+def test_estimativa_dos_21_casos_com_os_modelos_do_deploy_fica_abaixo_do_teto_padrao(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Spec 010: sem --teto-us, a estimativa dos 21 casos (gpt-5.4-mini) cabe em US$ 0,70 e a CLI
+    para pedindo o --confirmo-custo (codigo 3), sem chamar API."""
+    fabrica = FabricaEspia()
+    codigo = roteiro.main(
+        [
+            "--modo",
+            "real",
+            "--modelo",
+            "gpt-5.4-mini",
+            "--modelo-cliente",
+            "gpt-4.1-mini",
+            "--modelo-juiz",
+            "gpt-6-luna",
+            "--saida",
+            str(tmp_path),
+        ],
+        fabrica_llm=fabrica,
+    )
+    saida = capsys.readouterr().out
+    assert codigo == 3, saida
+    assert "casos: 21" in saida
+    total = Decimal(saida.split("total estimado: US$ ")[1].split()[0])
+    assert total < Decimal("0.70")
+    assert fabrica.modelos == []
 
 
 def test_real_modelo_sem_preco_e_recusado(

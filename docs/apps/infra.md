@@ -13,7 +13,7 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
 - **Na produção (a VPS, o servidor alugado)**: um único comando no Windows (`deploy.ps1`) empacota o código, envia ao
   servidor e troca a versão no ar. Cada envio vira uma "pasta de versão" (release); se a nova versão não subir, o
   servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do endereço https e do certificado. Antes de publicar,
-  o mesmo comando roda o **ensaio de conversas da Power com a IA de verdade** (custo limitado a US$ 0,50 por rodada): é o
+  o mesmo comando roda o **ensaio de conversas da Power com a IA de verdade** (custo limitado a US$ 0,70 por rodada): é o
   "teste de direção" antes de entregar o carro. Por enquanto, se o ensaio reprovar, o deploy só avisa e segue.
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
@@ -183,7 +183,7 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `-Ref` | `origin/main` | Commit a enviar. |
 | `-Servidor`, `-Chave`, `-Dominio` | IP da VPS (`root@...`), `%USERPROFILE%\.ssh\id_ed25519_vps`, domínio `*.sslip.io` | Destino e chave SSH. |
 | `-SemConfirmar` | desligado | Não pergunta `s/N` antes de enviar. |
-| `-TetoUS` | `0.50` | Teto de custo (US$) do roteiro real, repassado como `--teto-us`. Se a estimativa passar dele, o roteiro nem começa (código 4). |
+| `-TetoUS` | `0.70` | Teto de custo (US$) do roteiro real, repassado como `--teto-us`. Se a estimativa passar dele, o roteiro nem começa (código 4). |
 | `-SemRegressao` | desligado | Pula o roteiro (emergência). Grava `ATENCAO: -SemRegressao: roteiro de regressao PULADO ...` em `infra/prod/deploy.log`. |
 | `-RegressaoBloqueia` | **desligado** | Ligado, qualquer código de saída diferente de 0 do roteiro aborta o deploy (`throw`). Desligado, só registra `AVISO` no log e o deploy segue. |
 | `-ModoSeco` | desligado | Imprime o plano da regressão (parâmetros, comando `uv ...` e códigos) e sai com 0, **sem SSH, git, build nem custo**. |
@@ -329,7 +329,7 @@ sequenceDiagram
     participant SD as systemd
     Dev->>VPS: ssh true (testa a conexao)
     Dev->>Git: checkout do commit na worktree deploy
-    Dev->>Dev: uv run evals.roteiro --modo real (LLM real, teto US$ 0,50; resultado no deploy.log)
+    Dev->>Dev: uv run evals.roteiro --modo real (LLM real, teto US$ 0,70; resultado no deploy.log)
     Dev->>Git: npm run build com /api
     Dev->>Dev: confere bundle sem Program Files e localhost:8000
     Dev->>VPS: scp app.tar.gz e next.tar.gz

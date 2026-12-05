@@ -27,7 +27,7 @@ def _texto() -> str:
 
 def test_parametros_da_regressao_existem_e_o_bloqueio_vem_desligado() -> None:
     texto = _texto()
-    assert re.search(r"\[decimal\]\$TetoUS\s*=\s*0\.50?\b", texto)
+    assert re.search(r"\[decimal\]\$TetoUS\s*=\s*0\.70?\b", texto)
     assert "[switch]$SemRegressao" in texto
     assert "[switch]$RegressaoBloqueia" in texto
     assert "[switch]$ModoSeco" in texto

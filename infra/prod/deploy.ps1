@@ -9,14 +9,14 @@
   release novo; se a API ou o painel nao subirem, o deploy anterior volta sozinho.
 
   Antes de publicar, roda o roteiro de regressao da Power com a LLM REAL (backend, `python -m
-  evals.roteiro --modo real`), com teto de custo por rodada (-TetoUS, padrao US$ 0,50): se a estimativa
+  evals.roteiro --modo real`), com teto de custo por rodada (-TetoUS, padrao US$ 0,70): se a estimativa
   passar do teto, o roteiro nem comeca. Enquanto o M13 nao termina, o resultado so AVISA; a ultima issue
   liga o bloqueio (-RegressaoBloqueia). -SemRegressao pula o roteiro (emergencia) e fica registrado no
   log do deploy (infra\prod\deploy.log, fora do git). Decisao do dono (2026-11-30): a execucao no deploy
   com esse teto ja esta autorizada, por isso o script passa --confirmo-custo.
 
 .PARAMETER TetoUS
-  Teto de custo do roteiro real, em dolares (padrao 0.50).
+  Teto de custo do roteiro real, em dolares (padrao 0.70).
 
 .PARAMETER SemRegressao
   Pula o roteiro de regressao (emergencia). Registrado no log do deploy.
@@ -38,7 +38,7 @@ param(
   [string]$Chave = (Join-Path $env:USERPROFILE '.ssh\id_ed25519_vps'),
   [string]$Dominio = '189-24-10-237.sslip.io',
   [switch]$SemConfirmar,
-  [decimal]$TetoUS = 0.50,
+  [decimal]$TetoUS = 0.70,
   [switch]$SemRegressao,
   [switch]$RegressaoBloqueia,
   [switch]$ModoSeco

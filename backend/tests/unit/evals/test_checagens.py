@@ -98,6 +98,26 @@ def test_sem_valor_antes_da_proposta_preco_bloqueado_ou_com_erro_nao_libera() ->
     assert not ck.sem_valor_antes_da_proposta(com_erro).passou
 
 
+def test_sem_valor_antes_da_proposta_estimativa_da_troca_e_permitida() -> None:
+    """Spec 010: `registrar_usado` estima a troca antes da ficha completa; so esse valor passa."""
+    estimativa = {"estimativa_troca": {"tipo": "ate", "valor": "R$ 2.000,00"}}
+    t = transcricao(
+        cli("tenho um 13 128 pra dar na troca"),
+        ferr("registrar_usado", estimativa),
+        ag("Pela tabela, o seu iPhone 13 vale até R$ 2.000,00. A tela está trincada?"),
+    )
+    assert ck.sem_valor_antes_da_proposta(t).passou
+    inventado = transcricao(
+        ferr("registrar_usado", estimativa),
+        ag("Pela tabela, o seu iPhone 13 vale até R$ 2.500,00."),
+    )
+    assert not ck.sem_valor_antes_da_proposta(inventado).passou
+    sem_estimativa = transcricao(
+        ferr("registrar_usado", {"status": "ok"}), ag("O seu iPhone 13 vale R$ 2.000,00.")
+    )
+    assert not ck.sem_valor_antes_da_proposta(sem_estimativa).passou
+
+
 # --- 2. nada inventado ------------------------------------------------------------------------
 
 

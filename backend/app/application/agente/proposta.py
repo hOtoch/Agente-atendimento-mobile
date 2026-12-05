@@ -71,8 +71,9 @@ def _pct(valor: Decimal) -> str:
     return f"{valor:.2f}".replace(".", ",") + "%"
 
 
-def _bandeira(b: Bandeira) -> str:
-    return b.value.title()
+def _bandeira(b: Bandeira | None) -> str:
+    """Bandeira com espaco na frente; vazio quando a forma nao tem bandeira (maior taxa)."""
+    return "" if b is None else " " + b.value.title()
 
 
 def _rotulo(forma: FormaPagamento) -> str:
@@ -80,11 +81,11 @@ def _rotulo(forma: FormaPagamento) -> str:
         case PixDinheiro():
             return "Pix ou dinheiro à vista"
         case Debito(bandeira=b):
-            return f"Débito {_bandeira(b)}"
+            return f"Débito{_bandeira(b)}"
         case Credito(parcelas=n, bandeira=b):
-            return f"Cartão de crédito em {n}x {_bandeira(b)}"
+            return f"Cartão de crédito em {n}x{_bandeira(b)}"
         case EntradaMaisCredito(entrada=e, parcelas=n, bandeira=b):
-            return f"Entrada de {e} + cartão em {n}x {_bandeira(b)}"
+            return f"Entrada de {e} + cartão em {n}x{_bandeira(b)}"
 
 
 def _descrever(p: Proposta) -> dict[str, Any]:
@@ -193,7 +194,8 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
     except PagamentoError as exc:
         raise _erro_pagamento(exc) from exc
 
-    bandeira = getattr(entradas.forma, "bandeira", Bandeira.MASTERCARD)
+    # sem bandeira (a regra: nunca perguntada) as alternativas tambem saem pela maior taxa
+    bandeira: Bandeira | None = getattr(entradas.forma, "bandeira", None)
     try:
         opcoes = simular_opcoes(item.preco_pix, desconto, troca, regras, taxas, bandeira)
     except PagamentoError:
