@@ -233,3 +233,34 @@ Detalhes por tarefa:
 | Data | Mudança |
 |---|---|
 | 2026-12-05 | Rascunho inicial |
+| 2026-12-05 | Decisões da implementação das ondas 1 e 2 (ver abaixo) |
+
+## Decisões da implementação
+- **#235:**
+  - `simular_opcoes` passa a ter `bandeira=None` por padrão, ou seja, a maior taxa. O teste antigo do 12x passa a Mastercard explicitamente;
+  - `parcela_ate` com parcelas < 1 levanta `ParcelasInvalidas`;
+  - `parcela_ate` devolve None também quando o número não tem taxa cadastrada;
+  - `CondicaoParcial` valida a bateria entre 0 e 100;
+  - em `CondicaoParcial`, câmera, outros defeitos e peça trocada em `None` contam como sem problema;
+  - `proposta._bandeira` passou a aceitar `None` (ajuste de tipo, fora da posse).
+- **#236:**
+  - **desempate entre assuntos na mesma frase:** com o estado do usado, sai a troca; com a retirada, sai a data; com o orçamento, sai o pagamento;
+  - `respondeu` aceita "tanto faz", "qualquer", "não sei" e as falas iniciadas por "não", "nenhum" ou "nada". Por isso "não entendi" libera a pergunta de novo, para a IA reformular.
+- **#237:**
+  - **acima do máximo de parcelas:** o texto diz "até 18x de R$ X (em 24x não é possível)";
+  - **parcela "até" na ficha de confirmação e no fechamento:** sai pelo `acordo._valor_na_forma`, com "12x de até R$ X no cartão (total até R$ Y)". O ajuste foi feito fora da posse, porque sem ele o critério não fechava;
+  - **com a bandeira dita espontaneamente:** a proposta final usa a taxa exata dela, sem o "até".
+- **#238:**
+  - **campos extras em `estimativa_troca`:** a `diferenca` traz também `aparelho` e `troca_cobre_o_aparelho`;
+  - **quando a troca cobre o aparelho:** o Pix fica em R$ 0,00 e as parcelas em `null`;
+  - **diferença nula:** quando não há preço conhecido, configuração de preço ou estoque;
+  - **evento novo:** `estimativa_troca_acrescentada`. O gancho age sem exigir pedido de preço;
+  - **preço e estimativa no mesmo turno:** saem juntos, e fica uma pergunta só;
+  - **checagem do eval:** `evals/checagens.py::sem_valor_antes_da_proposta` passou a aceitar os valores da estimativa. O ajuste foi feito fora da posse.
+- **#239:**
+  - **ordem dos ganchos:** `repeticao.antes` é o último de entrada; `repeticao.depois` fica entre `apresentacao` e `retorno`;
+  - **como o gancho de saída corta:** frase inteira, pelo separador de frase;
+  - **elogio da cor:** só se o cliente falou de cor no turno;
+  - **`recomendar_aparelho` sem orçamento:** só sugere os 3 iPhones mais em conta (o mais barato de cada modelo, respeitando a condição) com o orçamento ignorado, isto é, `orcamento` em `perguntas_anteriores`. Fora disso, continua `precisa_orcamento`;
+  - **roteiros fake `formal` e `gerente_falso`:** as respostas roteirizadas deixaram de repetir a pergunta ignorada. O ajuste foi feito fora da posse.
+- **Risco aceito:** cada `registrar_usado` com estimativa traz o aviso de pré-análise de novo. O gancho só acrescenta o texto quando a IA não cita o valor. A T6 orienta no prompt a IA a citar o valor ela mesma.
