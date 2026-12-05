@@ -35,6 +35,9 @@ IDS = (
     "pos_venda",
     "acordo_pergunta",
     "custo",
+    "giria_troca",
+    "parcelamento",
+    "tudo_na_primeira",
 )
 
 
@@ -45,9 +48,9 @@ def _param(caso):  # type: ignore[no-untyped-def]
     return pytest.param(caso, id=caso.id, marks=marcas)
 
 
-def test_sao_18_casos_na_ordem_da_tabela_do_roteiro() -> None:
+def test_sao_21_casos_na_ordem_da_tabela_do_roteiro() -> None:
     assert tuple(c.id for c in CASOS) == IDS
-    assert len({c.id for c in CASOS}) == 18
+    assert len({c.id for c in CASOS}) == 21
 
 
 def test_caso_por_id() -> None:
@@ -64,7 +67,7 @@ def test_xfail_sempre_aponta_a_issue() -> None:
 
 def test_casos_que_ja_passam_nao_tem_xfail() -> None:
     sem = {c.id for c in CASOS if not c.xfail}
-    assert {c.id for c in CASOS} == sem  # os 18 casos do roteiro passam sem xfail
+    assert {c.id for c in CASOS} == sem  # os 21 casos do roteiro passam sem xfail
 
 
 def test_cada_caso_tem_rubrica_e_criterios_unicos() -> None:

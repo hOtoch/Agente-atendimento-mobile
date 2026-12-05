@@ -53,7 +53,7 @@ async def test_chama_o_testador_com_o_perfil_e_o_teto() -> None:
     await amb.teste.testar(await _enviada(amb))
     ((perfil, teto),) = amb.testador.chamadas
     assert perfil == PerfilAtendimento(respostas=RESPOSTAS)
-    assert teto == TETO_TESTE_US == Decimal("0.50")
+    assert teto == TETO_TESTE_US == Decimal("0.70")
 
 
 async def test_grava_detalhes_do_teste() -> None:

@@ -3,7 +3,7 @@
     cd backend
     uv run python scripts/perfil_atendimento.py --listar
     uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com
-    uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com [--teto-us 0.50] \
+    uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com [--teto-us 0.70] \
 --confirmo-custo
     uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com [--forcar]
     uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."

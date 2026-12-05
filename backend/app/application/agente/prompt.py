@@ -77,7 +77,6 @@ _PERGUNTAS: Final[dict[Pendencia, str]] = {
     _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",
     _P.PAGAMENTO_TIPO: instrucao_pergunta_pagamento(None),
     _P.PAGAMENTO_PARCELAS: "Pergunte em quantas parcelas ele quer pagar no crédito.",
-    _P.PAGAMENTO_BANDEIRA: "Pergunte qual a bandeira do cartão.",
     _P.PAGAMENTO_ENTRADA: "Pergunte qual valor ele quer dar de entrada.",
 }
 

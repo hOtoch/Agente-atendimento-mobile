@@ -3,7 +3,7 @@
 Cobrem os extremos do que uma loja pode pedir: formal sem emoji, descontraido com bastante emoji
 e expressoes, neutro consultivo com diferenciais e descontraido com poucos emojis e sem rapport
 (a loja mantem o tom e nao espelha o cliente). Cumprimentos, despedidas e frases vem dos campos
-do formulario (`RespostasAtendimento`). O perfil so muda a voz: os 18 casos e as regras de
+do formulario (`RespostasAtendimento`). O perfil so muda a voz: os 21 casos e as regras de
 negocio continuam os mesmos (PRD 005 e 007).
 """
 

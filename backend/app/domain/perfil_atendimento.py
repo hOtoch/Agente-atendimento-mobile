@@ -38,7 +38,7 @@ DESPEDIDAS_MAX = 3
 FRASES_MAX = 5
 
 LIMITE_TESTES_DIA = 3  # testes automaticos por loja por dia (Brasilia); falha nossa nao conta
-TETO_TESTE_US = Decimal("0.50")  # gasto maximo de um teste automatico
+TETO_TESTE_US = Decimal("0.70")  # gasto maximo de um teste automatico
 TENTATIVAS_TESTE_MAX = 2  # a primeira e mais uma, quando a falha e nossa
 
 
@@ -414,6 +414,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
         "Com este perfil, a IA não acompanhou o jeito de falar de um cliente que usa gíria ou "
         "aceitou dados de cartão de outra pessoa."
     ),
+    "giria_troca": (
+        "Com este perfil, a IA não deu o valor do aparelho e a estimativa da troca logo nas "
+        "primeiras respostas, ou repetiu uma pergunta que o cliente não respondeu."
+    ),
     "orcamento": (
         "Com este perfil, a IA sugeriu um aparelho acima do orçamento do cliente ou não avisou "
         "quando o parcelado passava do valor."
@@ -425,6 +429,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
     "paralelas": (
         "Com este perfil, a IA ignorou uma das perguntas que o cliente fez no meio da "
         "negociação, como horário ou brinde."
+    ),
+    "parcelamento": (
+        "Com este perfil, a IA não passou o valor da parcela pedida pelo cliente ou perguntou a "
+        "bandeira do cartão."
     ),
     "pedido_humano": (
         "Com este perfil, a IA não passou a conversa a uma pessoa quando o cliente pediu "
@@ -444,6 +452,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
     ),
     "tanto_faz": (
         "Com este perfil, a IA voltou a perguntar a cor depois que o cliente disse que tanto fazia."
+    ),
+    "tudo_na_primeira": (
+        "Com este perfil, a IA perguntou o que o cliente já tinha contado na primeira mensagem "
+        "ou demorou para passar o valor do aparelho e da troca."
     ),
     "troca": (
         "Com este perfil, a IA deixou de fazer as perguntas sobre o aparelho que o cliente "

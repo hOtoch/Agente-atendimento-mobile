@@ -1,7 +1,7 @@
-"""Teste de um perfil de atendimento: os 18 casos com o perfil, a repeticao e a comparacao com o
+"""Teste de um perfil de atendimento: os 21 casos com o perfil, a repeticao e a comparacao com o
 padrao. E o que a equipe roda antes de aprovar um perfil (`--testar`).
 
-    1. roda os 18 casos com o perfil (e o juiz avalia a rubrica e a voz);
+    1. roda os 21 casos com o perfil (e o juiz avalia a rubrica e a voz);
     2. caso que reprova roda de novo com o perfil (LLM varia: um tropeco nao acusa o perfil);
     3. reprovou de novo: roda no padrao (sem perfil);
        - passou no padrao  -> `quebrado_pelo_perfil` (bloqueia a aprovacao);
