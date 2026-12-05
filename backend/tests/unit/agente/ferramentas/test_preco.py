@@ -682,3 +682,31 @@ async def test_forma_sem_produto_definido_nao_vaza_valor() -> None:
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16", "forma": "debito"}, _pedidos(1))
     assert r.conteudo["bloqueado"] is True
     sem_valores(r.conteudo)
+
+
+async def _com_garantias(
+    amb: Ambiente, antiga: str | None, novo: str | None, semi: str | None
+) -> None:
+    perfil = await amb.casos.obter_perfil(amb.loja_id)
+    assert perfil is not None
+    await amb.casos.atualizar_perfil(
+        amb.loja_id,
+        replace(perfil, garantia=antiga, garantia_novo=novo, garantia_seminovo=semi),
+    )
+
+
+async def test_texto_pronto_usa_a_garantia_do_seminovo_sem_texto_antigo() -> None:
+    """Revisao do PR #255 (rodada 1): so os campos novos preenchidos e o preco saia sem garantia."""
+    amb = await _amb()
+    await _com_garantias(amb, None, "1 ano", "90 dias")
+    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
+    assert "garantia da loja (90 dias)" in r.conteudo["texto_pronto"]
+
+
+async def test_texto_pronto_prefere_a_garantia_do_tipo_ao_texto_antigo() -> None:
+    """Revisao do PR #255 (rodada 1): o preco repetia o texto antigo e contradizia o FAQ."""
+    amb = await _amb()
+    await _com_garantias(amb, "30 dias", "1 ano", "180 dias")
+    texto = (await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))).conteudo["texto_pronto"]
+    assert "garantia da loja (180 dias)" in texto
+    assert "30 dias" not in texto

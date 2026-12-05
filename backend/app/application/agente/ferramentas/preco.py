@@ -21,7 +21,7 @@ from typing import Any
 from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
-from app.application.agente.proposta import texto_da_garantia
+from app.application.agente.proposta import garantia_do_item
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
@@ -384,7 +384,7 @@ async def _preco_exato(
     a_vista = await _a_vista(ctx, item.preco_pix)
     parcelamento = await _maior_parcelamento(ctx, item.preco_pix, parcelas)
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
-    garantia = None if perfil is None else texto_da_garantia(perfil.garantia)
+    garantia = garantia_do_item(perfil, item.condicao)
     sem_juros = not (await _config_preco(ctx)).regras.repassa_taxa
     debito = await _debito(ctx, item.preco_pix)
     misto = (
