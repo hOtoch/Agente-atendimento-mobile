@@ -11,6 +11,8 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import uuid4
 
+import pytest
+
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno import ContextoTurno, aprovacao, ganchos_padrao
 from app.application.config.modelos import PerfilLoja
@@ -182,6 +184,18 @@ async def test_nao_elogia_a_cor_que_o_cliente_nao_citou() -> None:
     )
     assert "cor" not in texto
     assert texto.startswith("Ótima escolha!")
+
+
+@pytest.mark.parametrize("fala", ["sim", "pode", "ok", "isso", "beleza", "não"])
+async def test_afirmativa_ou_negativa_nao_conta_como_citar_a_cor(fala: str) -> None:
+    """Revisao do PR #241 (rodada 2): "Quer que eu separe?" -> "sim" elogiava a cor azul que o
+    cliente nunca escolheu (PRD 010: nunca escolhemos a cor pelo cliente)."""
+    item = {"sku": "IP13-128-AZUL", "modelo": "iPhone 13", "capacidade": "128GB", "cor": "Azul"}
+    item["condicao"] = "usado"
+    texto = await _rodar_com_fala(
+        fala, "O iPhone 13 está disponível. Vai dar um usado na troca?", [_confirmar(item)]
+    )
+    assert "cor" not in texto
 
 
 async def test_elogia_a_cor_que_o_cliente_citou() -> None:

@@ -21,7 +21,7 @@ from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.abertura import separar_abertura
 from app.domain.elogio import aprova_a_escolha, elogio_do_item
 from app.domain.registro import Registro
-from app.domain.repeticao import AssuntoPergunta, respondeu
+from app.domain.repeticao import cita_cor
 
 _GB = re.compile(r"(\d+)\s*(GB|TB)", re.IGNORECASE)
 _SEM_COR = re.compile(r"tanto faz|qualquer|indiferente|n[aã]o (sei|importa)", re.IGNORECASE)
@@ -29,8 +29,7 @@ _SEM_COR = re.compile(r"tanto faz|qualquer|indiferente|n[aã]o (sei|importa)", r
 
 def _cliente_citou_cor(textos: Sequence[str]) -> bool:
     """O cliente falou de cor neste turno ("quero o azul"); "tanto faz" nao conta (spec 010)."""
-    citou = [t for t in textos if _SEM_COR.search(t) is None]
-    return respondeu(AssuntoPergunta.COR, citou)
+    return any(cita_cor(t) for t in textos if _SEM_COR.search(t) is None)
 
 
 def _item_confirmado(resultados: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
