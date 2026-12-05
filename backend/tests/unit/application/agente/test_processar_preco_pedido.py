@@ -76,3 +76,34 @@ async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_poe_depois_do_cumpri
     assert saida.index("Aqui é Lucas") < saida.index("sai por")
     assert saida.count("?") == 1
     assert "troca" not in saida
+
+
+async def test_turno_com_usado_sai_com_a_estimativa_da_troca() -> None:
+    """Cliente deu o usado e a IA respondeu sem o valor: o texto enviado traz o da ferramenta."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t1",
+                        "registrar_usado",
+                        {"tem_troca": True, "modelo": "iPhone 13", "capacidade": "128GB"},
+                    )
+                ]
+            ),
+            texto(
+                "Boa tarde. Anotei o seu iPhone 13. A tela dele está trincada ou com algum dano?"
+            ),
+        ],
+        ganchos=ganchos_padrao(),
+    )
+    await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB para dar na troca.")
+
+    ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
+    estimativa = ferramenta["estimativa_troca"]
+    assert estimativa["tipo"] == "ate"
+    saida = c.canal.textos[0]
+    assert estimativa["valor"] in saida
+    assert "até" in saida and "pré-análise" in saida
+    assert saida.count("?") == 1
+    assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
