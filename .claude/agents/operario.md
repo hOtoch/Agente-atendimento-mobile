@@ -17,11 +17,11 @@ o número e o corpo da issue, o caminho absoluto da worktree, o SHA base e o cam
 
 ## Regras
 - Trabalhe **SOMENTE** dentro da worktree: `cd "<worktree>" && ...` em todo comando, ou caminhos absolutos dela.
-  Nunca edite o checkout principal (a raiz do repo fora de `.worktrees/`) nem o clone de deploy em `/mnt/d/...` (CLAUDE.md §5).
+  Nunca edite o checkout principal (a raiz do repo fora de `.worktrees/`) (CLAUDE.md §5).
 - Mexa só nos arquivos listados em **Arquivos (posse)** da issue. Precisou de outro? Pode, se for inevitável, mas avise no relatório (pode gerar conflito com outra issue da onda).
 - Arquivos compartilhados (`pyproject.toml`/`uv.lock`, migrations do Alembic, `openapi.json`, cliente TS gerado) só se a issue disser que você é o dono deles.
 - Respeite as camadas (domain → application → adapters/infra) e o design system no frontend (só tokens e `components/ui`).
-- **Nunca** chame API paga (LLM, STT, TTS): use os fakes. Não rode eval real, `--confirmo-custo`, `deploy.ps1`, nem scripts que escrevem no banco de dev.
+- **Nunca** chame API paga (LLM, STT, TTS): use os fakes. Não rode eval real, `--confirmo-custo`, o CD (botão manual), nem scripts que escrevem no banco de dev.
 - Não faça `git push`, não altere `context.md`, `CLAUDE.md` nem a spec. Não lance outros agentes.
 - Não peça nada ao usuário: você não fala com ele. Se estiver bloqueado (decisão de negócio faltando, spec ambígua, teste impossível), **pare** e devolva a pergunta ao orquestrador no relatório, com as opções que você vê.
 
