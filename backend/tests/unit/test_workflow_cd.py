@@ -198,3 +198,9 @@ def test_segredos_nunca_aparecem_em_run(wf: dict[str, Any]) -> None:
         assert 'echo "$DEPLOY_SSH_KEY"' not in passo.get("run", "") or "> " in passo["run"]
     texto = CD.read_text(encoding="utf-8")
     assert "set -x" not in texto
+
+
+def test_deploy_ps1_nao_existe() -> None:
+    """O CD substituiu o `deploy.ps1` (spec 012): o script e o clone de deploy em D:\\ saem."""
+    raiz = CD.parents[2]
+    assert not (raiz / "infra" / "prod" / "deploy.ps1").exists()
