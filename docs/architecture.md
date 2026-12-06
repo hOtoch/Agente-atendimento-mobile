@@ -71,7 +71,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (no Windows, o desenvolvimento inteiro roda dentro do WSL, no disco do próprio WSL). |
 | Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution) | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
 | Carga | k6 | (imagem `grafana/k6`) | Teste de carga sem custo (LLM simulado). |
-| CI | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | Jobs: backend, frontend, erp-mock, infra. |
+| CI e CD | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | CI (só em `push`): job `mudancas` + backend, frontend, erp-mock, infra filtrados por pasta. CD (`cd.yml`): deploy automático na `main` e botão manual. |
 
 Observação: o context.md §5 cita TanStack Query, mas o painel **não** o usa (decisão de 2026-11-20: hooks por feature com o cliente tipado). Não há `@tanstack/*` no `package.json`.
 
@@ -89,9 +89,9 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 ├── backend/                   API + worker + domínio (Python)
 ├── frontend/                  painel web e chat do cliente (Next.js)
 ├── services/erp-mock/         ERP simulado (FastAPI independente, com seu próprio pyproject/uv.lock)
-├── infra/                     docker-compose, dev.sh, smoke.sh, k6/, prod/ (Caddy, systemd, deploy)
+├── infra/                     docker-compose, dev.sh, smoke.sh, k6/, prod/ (Caddy, systemd, receptor e deploy remoto)
 ├── docs/                      documentação (esta; guias temáticos; specs/ das tasks)
-└── .github/workflows/ci.yml   pipeline de CI
+└── .github/workflows/         ci.yml (CI) e cd.yml (deploy automático)
 ```
 
 ### 3.1 Raiz e módulos fora do `backend/app`
@@ -103,7 +103,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
 | `services/erp-mock/` | ERP simulado; contrato HTTP no seu `README.md`. | [apps/erp-mock.md](apps/erp-mock.md) |
-| `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `deploy.ps1`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
+| `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `receber-deploy.sh`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
 | `docs/` | Esta documentação, guias temáticos ([audio](audio.md), [black-friday](black-friday.md), [custos](custos.md), [deploy-vps](deploy-vps.md), [desempenho](desempenho.md), [instagram](instagram.md), [mercadophone](mercadophone.md), [roteiro-demo](roteiro-demo.md), [whatsapp-oficial](whatsapp-oficial.md)), `specs/` e `modelos/`. | [index.md](index.md) |
 
 ### 3.2 `backend/app` por camada
@@ -695,7 +695,7 @@ Variáveis lidas **fora** da classe `Settings`:
 
 | Variável | Padrão | Para quê |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` (em `frontend/src/lib/api/cliente.ts`) | Base da API vista **pelo navegador**. É lida **no build** (variáveis `NEXT_PUBLIC_*` são embutidas no JavaScript), então mudar exige novo build. Em produção vale `/api` (o `deploy.ps1` define antes de `npm run build`). |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` (em `frontend/src/lib/api/cliente.ts`) | Base da API vista **pelo navegador**. É lida **no build** (variáveis `NEXT_PUBLIC_*` são embutidas no JavaScript), então mudar exige novo build. Em produção vale `/api` (o `cd.yml` define antes de `npm run build`, no runner do GitHub). |
 
 É a única variável `NEXT_PUBLIC_*` usada em `frontend/src` (conferido por busca). `next.config.ts` não define `rewrites`: o proxy `/api` é feito pelo Caddy, não pelo Next. O CORS da API (`CORS_ORIGINS`) precisa da origem do painel no desenvolvimento (`http://localhost:3000`).
 
@@ -712,20 +712,37 @@ Variáveis lidas **fora** da classe `Settings`:
 | Worker | `cd backend && uv run arq app.infra.worker.WorkerSettings` | (sem porta) |
 | Painel | `cd frontend && npm run dev` | 3000 |
 
-`0.0.0.0` é necessário para a Evolution (em Docker) alcançar o webhook; a API roda no mesmo host do Docker (WSL ou Linux), então a Evolution usa o `host-gateway` padrão do compose e o `dev.sh` não descobre mais o IP do Windows (`API_HOST_IP` só serve para uma API fora desse host). O repositório de desenvolvimento fica no ext4 do WSL (`~/projetos/ps-power`); o clone em `D:\Otoch IA Solutions\PS Power` é só o clone de deploy, de onde o `deploy.ps1` roda no PowerShell. O Compose tem blocos comentados de `backend`/`worker`/`frontend` (placeholders): **a API, o worker e o painel não rodam em container**, nem em dev nem em produção.
+`0.0.0.0` é necessário para a Evolution (em Docker) alcançar o webhook; a API roda no mesmo host do Docker (WSL ou Linux), então a Evolution usa o `host-gateway` padrão do compose e o `dev.sh` não descobre mais o IP do Windows (`API_HOST_IP` só serve para uma API fora desse host). O repositório de desenvolvimento fica no ext4 do WSL (`~/projetos/ps-power`); o deploy não sai mais da máquina do dono (o clone em `D:\` e o `deploy.ps1` foram aposentados: o CD roda no GitHub). O Compose tem blocos comentados de `backend`/`worker`/`frontend` (placeholders): **a API, o worker e o painel não rodam em container**, nem em dev nem em produção.
 
 ### Produção (VPS)
 
-Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é `infra/prod/deploy.ps1` (envia `origin/main`, builda o painel com `NEXT_PUBLIC_API_URL=/api`, cria release novo e faz rollback automático se API ou painel não responderem).
+Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é **automático**: o merge na `main` com o CI verde dispara o CD (`.github/workflows/cd.yml`), que builda o painel no runner com `NEXT_PUBLIC_API_URL=/api`, envia o pacote por SSH ao receptor da VPS (`infra/prod/receber-deploy.sh`, só aceita `versao` e `implantar`), cria release novo e faz rollback automático se API ou painel não responderem (`deploy-remoto.sh`). Só docs/`.claude/`/`.github/`/`.md` não publicam; o roteiro real da Power roda antes só se a conversa da IA mudou (ver [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md)).
 
-### CI (`.github/workflows/ci.yml`)
+### CI (`.github/workflows/ci.yml`) e CD (`.github/workflows/cd.yml`)
 
-| Job | O que roda |
-|---|---|
-| Backend | Postgres 16 e Redis 7 como serviços; `ruff check`, `ruff format --check`, `mypy app evals`, `lint-imports`, `pytest` completo (com integração obrigatória) |
-| Frontend | Node 24; `npm run lint`, `typecheck`, `npm test -- --run`, `npm run build` |
-| ERP mock | `ruff`, `mypy app tests`, `pytest` |
-| Infra | `docker compose config -q` (dev e produção), checagem de portas em 127.0.0.1, `shellcheck infra/prod/*.sh` |
+O CI dispara só em `push` (sem `pull_request`). O job `mudancas` roda `backend/scripts/mudancas.py ci` e liga só os jobs das pastas que mudaram; **job pulado conta como verde**. Mudar `ci.yml` ou o `mudancas.py` liga todos.
+
+| Job | Roda quando muda | O que roda |
+|---|---|---|
+| Mudanças | sempre | decide as quatro saídas (`backend`, `frontend`, `erp-mock`, `infra`) |
+| Backend | `backend/` | Postgres 16 e Redis 7 como serviços; `ruff check`, `ruff format --check`, `mypy app evals`, `lint-imports`, `pytest` completo (com integração obrigatória), eval fake e roteiro da Power fake |
+| Frontend | `frontend/` | Node 24; `npm run lint`, `typecheck`, `npm test -- --run`, `npm run build` |
+| ERP mock | `services/erp-mock/` | `ruff`, `mypy app tests`, `pytest` |
+| Infra | `infra/`, `.env.example`, `.github/workflows/` | `docker compose config -q` (dev e produção), checagem de portas em 127.0.0.1, `shellcheck infra/prod/*.sh` |
+
+```mermaid
+graph LR
+    PUSH["push"] --> CI["CI: mudancas + jobs por pasta"]
+    CI -->|"verde na main (workflow_run)"| CD["CD: cd.yml"]
+    BOTAO["botao manual: ref e roteiro"] --> CD
+    CD -->|"mudancas.py cd"| DEC{"algo implantavel?"}
+    DEC -- "so docs/meta" --> FIM["resumo: nada publicado"]
+    DEC -- sim --> ROT{"conversa da IA mudou?"}
+    ROT -- sim --> REAL["roteiro real (LLM paga, teto US$ 0,70, so avisa)"]
+    ROT -- nao --> BUILD
+    REAL --> BUILD["build do painel e pacote"]
+    BUILD -->|"ssh implantar"| VPS["receptor + deploy-remoto.sh na VPS"]
+```
 
 Detalhes: [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md). Teste de carga: `infra/k6/README.md`. Plano de capacidade e Black Friday: [black-friday.md](black-friday.md).
 
@@ -770,9 +787,10 @@ Itens verificados no código nesta geração da documentação:
 - **Loja nova nasce com a IA desligada (M16).** Quem criar loja por SQL direto, fixture ou script novo sem informar `situacao_agente` obtém uma loja muda (`aguardando_onboarding`); só o seed força `liberado`. A trava consulta o banco a cada mensagem e o Redis (sessão do simulador); sem Redis, o simulador também fica mudo antes da liberação. Detalhes e outras pegadinhas em [apps/onboarding.md](apps/onboarding.md).
 - **Perfil de atendimento (M18 e M19).** O perfil muda só a voz, mas é lido a cada turno (uma consulta extra ao banco, em sessão curta, que nunca derruba a conversa) e a remoção de emoji da loja "sem emoji" é feita pelo código em toda saída ao cliente (turno, vigia e follow-up, cada um com sua própria leitura do perfil). Desde o M19 o perfil é só formulário (o banco não guarda mais texto de cliente) e o teste é **automático e pago em produção**: o worker roda o roteiro da Power com a LLM real, sem humano no meio, até US$ 0,70 por teste e 3 envios por loja por dia (exceção do dono ao §1.6 do `CLAUDE.md`). O worker passa a importar `evals` (ver pegadinhas em [apps/perfil-atendimento.md](apps/perfil-atendimento.md)). O comando `scripts/perfil_atendimento.py` virou a ferramenta de exceção da equipe (`--testar` continua **pago**, teto padrão de US$ 0,70, e roda na VPS, como o `liberar_loja.py`).
 - **Documentação do M13 ainda incompleta**: vigia do silêncio, comandos do cliente (`/reset`, `/ia`), `rastro_turno`, `fotos_estoque` e o router `fotos` existem no código e só aparecem de passagem nestes documentos.
-- **Teto do roteiro real em US$ 0,70 (M22).** O roteiro da Power passou de 18 para 21 casos e o teto subiu de US$ 0,50 para US$ 0,70 no `deploy.ps1` (`-TetoUS`), em `evals/roteiro.py` e no teste automático de perfil (`TETO_TESTE_US`), por decisão do dono em 2026-12-05 (`CLAUDE.md` §1.6). Os três valores precisam andar juntos.
+- **Teto do roteiro real em US$ 0,70 (M22).** O roteiro da Power passou de 18 para 21 casos e o teto subiu de US$ 0,50 para US$ 0,70 no deploy (hoje `cd.yml`, `--teto-us`), em `evals/roteiro.py` e no teste automático de perfil (`TETO_TESTE_US`), por decisão do dono em 2026-12-05 (`CLAUDE.md` §1.6). Os valores precisam andar juntos.
 - **Cartão sem bandeira é teto, não preço exato (M22).** A proposta, as alternativas e o acordo usam a maior taxa entre as bandeiras quando o cliente não diz a bandeira; o valor aparece como "até" e `PagamentoInformado.bandeira` pode ser `None` em qualquer leitura da ficha.
 - **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
+- **O merge na `main` é o deploy (M24).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) publica sozinho depois do CI verde, o roteiro real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
 
 ### 13.3 Specs relacionadas
 
@@ -783,3 +801,4 @@ Itens verificados no código nesta geração da documentação:
 - [004-simulador-depuracao](specs/004-simulador-depuracao/prd.md): fim do chat público, chat do Simulador autenticado e rota de depuração (mapa de módulos, fluxo da mensagem, pipeline HTTP e SSE) ([tech-spec](specs/004-simulador-depuracao/tech-spec.md)).
 - [010-preco-sem-trava](specs/010-preco-sem-trava/prd.md): bandeira fora da conversa, estimativa da troca, gancho `repeticao` (nenhuma pergunta repetida), roteiro da Power com 21 casos e teto de US$ 0,70 (mapa do turno, pegadinhas 13.2) ([tech-spec](specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](specs/011-catalogo-cadastro/prd.md): catálogo limpo (cor única, "mais N", equivalente por nível), cadastro com nota fiscal, garantia por tipo, outras informações, moedas e regra do débito (migration 0015) e perguntas laterais respondidas pelo código ([tech-spec](specs/011-catalogo-cadastro/tech-spec.md)).
+- [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).

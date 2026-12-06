@@ -1,6 +1,6 @@
 # Infra (Docker local, produção na VPS, teste de carga e CI)
 
-> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`) e `.github/workflows/ci.yml`
+> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`), `.github/workflows/` (`ci.yml` e `cd.yml`) e `backend/scripts/mudancas.py` (o decisor do CI e do CD)
 
 ## Visão geral (para quem não é técnico)
 
@@ -10,16 +10,19 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
 
 - **No computador do desenvolvedor** (tudo dentro do WSL, no disco do próprio Linux): um comando (`dev.sh up`) liga todas as peças de apoio em contêineres Docker. É como
   ligar a bancada de trabalho inteira com um único interruptor. Outro comando (`smoke.sh`) confere se tudo está de pé.
-- **Na produção (a VPS, o servidor alugado)**: um único comando no Windows (`deploy.ps1`) empacota o código, envia ao
-  servidor e troca a versão no ar. Cada envio vira uma "pasta de versão" (release); se a nova versão não subir, o
-  servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do endereço https e do certificado. Antes de publicar,
-  o mesmo comando roda o **ensaio de conversas da Power com a IA de verdade** (custo limitado a US$ 0,70 por rodada): é o
-  "teste de direção" antes de entregar o carro. Por enquanto, se o ensaio reprovar, o deploy só avisa e segue.
+- **Na produção (a VPS, o servidor alugado)**: **o merge na `main` é o deploy**. Quando o CI da `main` termina verde, um robô
+  do GitHub (o CD, `cd.yml`) empacota o código, envia ao servidor e troca a versão no ar. Cada envio vira uma "pasta de
+  versão" (release); se a nova versão não subir, o servidor **volta sozinho para a anterior**. Um proxy (Caddy) cuida do
+  endereço https e do certificado. Se a mudança foi só em documentação, o robô percebe e **não publica nada**. Quando a
+  mudança mexe na **conversa da IA**, ele roda antes o **ensaio de conversas da Power com a IA de verdade** (custo limitado
+  a US$ 0,70 por rodada): é o "teste de direção" antes de entregar o carro. Se o ensaio reprovar, o deploy só avisa e segue.
+  Para refazer um deploy, voltar de versão ou pular o ensaio, há um botão manual no GitHub (Actions > CD > Run workflow).
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
-- **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build.
+- **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build, **só das
+  pastas que mudaram** (mexeu só no painel, o backend nem é testado).
 
-Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub; depois do merge, o dono roda o deploy.
+Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub; o merge na `main` dispara o CD, que publica sozinho.
 
 ## Responsabilidades
 
@@ -30,9 +33,12 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | Prender as portas de produção em `127.0.0.1` e reiniciar sempre | `infra/prod/docker-compose.prod.yml` |
 | HTTPS, roteamento `/api` x painel, SSE sem buffer | `infra/prod/Caddyfile` |
 | Manter API, worker e painel vivos na VPS | `infra/prod/atendimento-*.service` (systemd) |
-| Publicar uma versão (build, envio, migrations, troca, rollback) | `infra/prod/deploy.ps1` + `infra/prod/deploy-remoto.sh` |
+| Decidir quais jobs do CI rodam e se o CD publica / roda o roteiro real | `backend/scripts/mudancas.py` |
+| Publicar uma versão automaticamente (build do painel, envio por SSH, roteiro real) | `.github/workflows/cd.yml` |
+| Receber o pedido do CD na VPS (comando forçado da chave SSH) | `infra/prod/receber-deploy.sh` |
+| Aplicar a versão na VPS (release, dependências, migrations, troca, rollback) | `infra/prod/deploy-remoto.sh` |
 | Teste de carga ponta a ponta sem custo | `infra/k6/` |
-| Validar lint/tipos/testes/build e a segurança das portas de produção | `.github/workflows/ci.yml` |
+| Validar lint/tipos/testes/build (só das pastas alteradas) e a segurança das portas de produção | `.github/workflows/ci.yml` |
 
 ## Arquivos (tabela: arquivo → papel)
 
@@ -49,9 +55,11 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | `infra/prod/docker-compose.prod.yml` | Override de produção do compose. |
 | `infra/prod/Caddyfile` | Proxy reverso (modelo; `DOMINIO` é substituído no deploy). |
 | `infra/prod/atendimento-api.service`, `-worker.service`, `-painel.service` | Units systemd. |
-| `infra/prod/deploy.ps1` | Lado Windows do deploy (build do painel, pacotes, scp/ssh). |
-| `infra/prod/deploy-remoto.sh` | Lado VPS do deploy (releases, dependências, migrations, systemd, rollback). |
-| `.github/workflows/ci.yml` | Pipeline do GitHub Actions. |
+| `infra/prod/receber-deploy.sh` | Receptor SSH na VPS (`/usr/local/sbin/receber-deploy`): só entende `versao` e `implantar <sha> <dominio>`. |
+| `infra/prod/deploy-remoto.sh` | Lado VPS do deploy (releases, dependências, migrations, systemd, rollback; atualiza o receptor). |
+| `.github/workflows/ci.yml` | CI do GitHub Actions (job `mudancas` + 4 jobs filtrados por pasta). |
+| `.github/workflows/cd.yml` | CD: deploy automático após o CI verde da `main` e botão manual. |
+| `backend/scripts/mudancas.py` | Decisor puro (só stdlib) usado pelo CI e pelo CD; testes em `backend/tests/unit/test_mudancas.py`. |
 
 ## Entidades e dados
 
@@ -176,44 +184,53 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `/opt/atendimento/shared/.env` | `.env` de produção (fora dos releases, `chmod 600`; linkado em cada release). |
 | `/opt/atendimento/shared/midias/` | Mídias do chat (`backend/.midias` de cada release aponta para cá). |
 
-**`deploy.ps1`** (PowerShell no Windows, rodado do **clone de deploy** `D:\Otoch IA Solutions\PS Power`; o desenvolvimento fica em `~/projetos/ps-power`, no WSL). Parâmetros:
+**CD (`.github/workflows/cd.yml`)**: um único job `Implantar` (ambiente `producao` do GitHub, restrito à `main`, timeout de 40 min).
+Dois gatilhos: `workflow_run` do CI (só `conclusion == success` e só na `main`) e `workflow_dispatch` (botão manual). Toda decisão vem do
+`mudancas.py`; o YAML só faz o encanamento. Fila `concurrency: cd-producao` com `cancel-in-progress: false` (dois merges seguidos publicam um depois do outro).
 
-| Parâmetro | Padrão | Efeito |
+| Entrada do botão manual | Valores | Efeito |
 |---|---|---|
-| `-Ref` | `origin/main` | Commit a enviar. |
-| `-Servidor`, `-Chave`, `-Dominio` | IP da VPS (`root@...`), `%USERPROFILE%\.ssh\id_ed25519_vps`, domínio `*.sslip.io` | Destino e chave SSH. |
-| `-SemConfirmar` | desligado | Não pergunta `s/N` antes de enviar. |
-| `-TetoUS` | `0.70` | Teto de custo (US$) do roteiro real, repassado como `--teto-us`. Se a estimativa passar dele, o roteiro nem começa (código 4). |
-| `-SemRegressao` | desligado | Pula o roteiro (emergência). Grava `ATENCAO: -SemRegressao: roteiro de regressao PULADO ...` em `infra/prod/deploy.log`. |
-| `-RegressaoBloqueia` | **desligado** | Ligado, qualquer código de saída diferente de 0 do roteiro aborta o deploy (`throw`). Desligado, só registra `AVISO` no log e o deploy segue. |
-| `-ModoSeco` | desligado | Imprime o plano da regressão (parâmetros, comando `uv ...` e códigos) e sai com 0, **sem SSH, git, build nem custo**. |
+| `ref` | commit, branch ou tag (padrão `main`) | O que publicar (para voltar de versão, o SHA de um commit antigo bom). |
+| `roteiro` | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda o roteiro só se a conversa da IA mudou; `forcar`: sempre; `pular`: nunca (o resumo registra). |
 
-Passos:
+O botão **sempre publica** (`--manual`), mesmo se só docs mudaram. O checkout é do SHA exato (`workflow_run.head_sha` ou o `ref`) com histórico completo.
 
-1. Confere a chave SSH e testa a conexão **antes** do build (falha em segundos).
-2. `git fetch` e resolve o commit; avisa se ainda não está no origin; pede confirmação (`s/N`) salvo `-SemConfirmar`.
-3. Cria/atualiza a worktree `.worktrees/deploy` no commit exato (envia sempre um commit, nunca alterações locais soltas).
-4. **Regressão do roteiro da Power com a LLM real** (antes do `npm ci` e do build, depois da worktree existir): entra em
-   `.worktrees/deploy/backend` e roda `uv run [--env-file ../../../.env] python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo --saida <raiz>\.worktrees\deploy-regressao`.
-   O `--confirmo-custo` é passado pelo próprio script porque o dono autorizou essa execução com esse teto (decisão de 2026-11-30;
-   ver `CLAUDE.md` §1.6). O relatório vai para `.worktrees/deploy-regressao`. O `.env` só entra no comando se existir na raiz do repo.
-   Cada resultado é escrito no `infra/prod/deploy.log` (ignorado pelo git, regra `*.log`), junto com o commit e o domínio:
+Passos do job, em ordem:
 
-   | Código do roteiro | Significado (texto do log) |
+1. **Configurar a chave SSH** (`DEPLOY_SSH_KEY` e `DEPLOY_KNOWN_HOSTS`, `umask 077`); o SSH usa `StrictHostKeyChecking=yes` e `BatchMode`.
+2. **Consultar a versão publicada**: `ssh <host> versao` (o receptor devolve o SHA do `REVISION`, vazio se for release legado).
+3. **Decidir**: `python3 backend/scripts/mudancas.py cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
+4. **Roteiro da Power com a LLM real** (só se `roteiro == true`): `uv sync --frozen` e `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo --saida $RUNNER_TEMP/roteiro`,
+   com `continue-on-error`. A chave (`ROTEIRO_ANTHROPIC_API_KEY`, separada da de produção) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
+   Código diferente de 0 vira `::warning::` e um bloco AVISO no resumo; **o deploy segue**:
+
+   | Código do roteiro | Significado |
    |---|---|
-   | 0 | `regressao OK` (log com o caminho do relatório) |
-   | 1 | o roteiro reprovou |
-   | 2 | uso inválido ou sem chave da LLM (`.env`) |
+   | 0 | ok |
+   | 1 | o roteiro reprovou (algum caso fora do esperado) |
+   | 2 | uso inválido ou sem chave da LLM |
    | 3 | faltou confirmar o custo |
-   | 4 | estimativa ou gasto acima do teto |
+   | 4 | estimativa ou gasto acima do teto (US$ 0,70) |
    | outro | falha inesperada |
 
-   Código diferente de 0: com `-RegressaoBloqueia` o deploy aborta (`regressao BLOQUEOU o deploy`); sem ele registra `AVISO: regressao nao passou (...)` e segue.
-5. `npm ci` só se o hash do `package-lock.json` mudou (marca em `node_modules/.deploy-lock-hash`).
-6. Build do painel com `NEXT_PUBLIC_API_URL=/api` definido no PowerShell (o Git Bash converteria `/api` num caminho do Windows).
-7. **Conferência do bundle**: falha se o JS do navegador contém `Program Files` ou `localhost:8000`.
-8. Empacota (`git archive` do commit + `.next` sem cache) e envia por `scp`; extrai em `releases/<yyyyMMdd-HHmmss>-<sha7>` e chama `deploy-remoto.sh`.
-9. Confere `https://<dominio>/api/health` e `/login`.
+5. **Build do painel** (só se `implantar`): Node 24, `npm ci` e `NEXT_PUBLIC_API_URL=/api npm run build` no runner Linux (sem o problema do Git Bash do Windows); **conferência do bundle**: falha se achar `localhost:8000` em `frontend/.next/static`.
+6. **Pacotes e envio**: `git archive` do SHA (`app.tar.gz`) e `.next` sem `cache`/`dev` (`next.tar.gz`) vão num `tar` pelo stdin do `ssh <host> "implantar <sha> <dominio>"`. O receptor extrai em `releases/<yyyyMMdd-HHmmss>-<sha7>`, grava `REVISION` e chama o `deploy-remoto.sh`; o código de saída dele volta para o CD.
+7. **Conferir pelo domínio**: `curl` em `https://<dominio>/api/health` e `/login` (3 tentativas).
+8. **Resumo da execução** (`if: always()`, em `$GITHUB_STEP_SUMMARY`): commit novo, publicado antes, gatilho, decisão, resultado (publicado, nada implantável ou FALHOU), se o roteiro rodou e com que código, aviso e, havendo relatório, casos aprovados e custo do roteiro.
+
+Segredos do ambiente `producao`: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST` (`root@<ip>`), `DEPLOY_DOMINIO`, `ROTEIRO_ANTHROPIC_API_KEY`. O passo a passo do preparo único e o que fazer quando o CD falha estão em [../deploy-vps.md](../deploy-vps.md).
+
+**`receber-deploy.sh`** (na VPS, como root, em `/usr/local/sbin/receber-deploy`): é o "comando forçado" da chave SSH do CD no `authorized_keys`
+(`command="/usr/local/sbin/receber-deploy",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding`). A chave não abre shell: lê o pedido de
+`$SSH_ORIGINAL_COMMAND` e só aceita dois.
+
+| Pedido | O que faz |
+|---|---|
+| `versao` | Imprime o SHA completo do `app/REVISION`; sem `REVISION`, o sha7 do nome do release (`<data>-<sha7>`); vazio se for release legado ou o link não existir. |
+| `implantar <sha40> <dominio>` | Valida o SHA (40 hex) e o domínio (`[a-z0-9.-]+`) **antes** de ler o stdin; lê o tar do stdin (`app.tar.gz` + `next.tar.gz`), extrai o release, grava `REVISION` e roda o `deploy-remoto.sh <release> <dominio>`, devolvendo o código dele. |
+| qualquer outro | Sai com código 2 e não executa nada (inclusive pedido com quebra de linha). |
+
+`RECEPTOR_BASE` troca a base (`/opt/atendimento`) só nos testes. Pacote incompleto ou ilegível aborta e apaga o release parcial.
 
 **`deploy-remoto.sh`** (roda como root na VPS, de dentro do release):
 
@@ -236,18 +253,40 @@ Detalhes: na primeira execução, se `app` era um diretório comum, move `.env` 
 `releases/legado-<data>`. A saúde é `GET 127.0.0.1:8000/health` e `GET 127.0.0.1:3000/login` (40 tentativas de 3 s). A troca do
 link é atômica (`ln -sfn` para `app.novo` e `mv -T`). A limpeza mantém os 3 releases mais recentes, nunca removendo o atual nem
 o anterior. As migrations rodam **antes** da troca: se o release novo falhar e voltar, o banco já está no schema novo (ver pegadinhas).
+Depois do health check (e antes da limpeza), o script **reinstala o receptor** (`install -m 755 .../receber-deploy.sh /usr/local/sbin/receber-deploy`): o `install` troca o arquivo por outro inode, então o receptor em execução (quem chamou o script) não é afetado.
 Preparo da VPS, firewall, domínio sslip.io e operação: [../deploy-vps.md](../deploy-vps.md).
 
 ### CI (`.github/workflows/ci.yml`)
 
-Dispara em todo `push` e em `pull_request` para `main`; `concurrency` cancela execuções antigas da mesma ref; permissão só de leitura.
+Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref; permissão só de leitura.
+O job `mudancas` roda primeiro (`fetch-depth: 0`) e chama `backend/scripts/mudancas.py ci --base <sha> --head <sha>`, que escreve quatro saídas
+(`backend`, `frontend`, `erp-mock`, `infra`). Cada job abaixo declara `needs: mudancas` e `if: needs.mudancas.outputs[...] == 'true'`. **Job pulado conta como verde**
+(para o merge e para o CD).
 
-| Job | Timeout | Passos |
-|---|---|---|
-| `backend` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular). |
-| `frontend` | 15 min | Node 24; `npm ci`; `npm run lint`; `npm run typecheck`; `npm test -- --run`; `npm run build`. |
-| `erp-mock` | 10 min | `uv sync --frozen`; ruff check e format; `mypy app tests`; `pytest`. |
-| `infra` | 5 min | Copia `.env.example` para `.env`; `docker compose config -q` (dev e dev+prod); verifica que **nenhuma porta dos serviços de produção sai de `127.0.0.1`**; `shellcheck infra/prod/*.sh`. |
+Base da comparação: na `main`, o `github.event.before` do push (zeros ou commit sumido = "base desconhecida" = tudo roda); nas outras branches, o `merge-base` com a `origin/main` (o PR inteiro, não só o último push).
+
+| Job | Roda quando muda | Timeout | Passos |
+|---|---|---|---|
+| `mudancas` | sempre | 5 min | Decide as quatro saídas (acima). |
+| `backend` | `backend/` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular); eval fake; roteiro da Power fake. |
+| `frontend` | `frontend/` | 15 min | Node 24; `npm ci`; `npm run lint`; `npm run typecheck`; `npm test -- --run`; `npm run build`. |
+| `erp-mock` | `services/erp-mock/` | 10 min | `uv sync --frozen`; ruff check e format; `mypy app tests`; `pytest`. |
+| `infra` | `infra/`, `.env.example`, `.github/workflows/` | 5 min | Copia `.env.example` para `.env`; `docker compose config -q` (dev e dev+prod); verifica que **nenhuma porta dos serviços de produção sai de `127.0.0.1`**; `shellcheck infra/prod/*.sh`. |
+
+### O decisor `backend/scripts/mudancas.py`
+
+Só biblioteca padrão (roda com `python3` no runner, antes do `uv sync`, e não importa nada de `app`). As funções são puras (recebem a lista de arquivos de
+`git diff --name-only`); `arquivos=None` quer dizer "base desconhecida: tudo mudou". A CLI escreve `chave=valor` em `$GITHUB_OUTPUT` (ou no stdout, fora do GitHub).
+
+| Função | Regra |
+|---|---|
+| `jobs_ci(arquivos)` | Por prefixo: `backend/`, `frontend/`, `services/erp-mock/`, e `infra/` + `.env.example` + `.github/workflows/` para o job `infra`. `.md` fora de `backend/app/` não liga job nenhum. Mudou `.github/workflows/ci.yml` ou o próprio `mudancas.py`: **todos** os jobs rodam. |
+| `implantavel(arquivos)` | Falso só se **todos** os arquivos forem `docs/`, `.claude/`, `.github/` ou `*.md`. Exceção: `.md` dentro de `backend/app/` é código (o prompt do agente, `application/agente/templates/sistema_base.md`, muda o comportamento e precisa de deploy). |
+| `conversa_mudou(arquivos)` | Algum arquivo em `backend/app/application/agente/`, `application/perfil_atendimento/`, `application/llm.py`, `adapters/outbound/llm/`, `domain/`, `backend/evals/`, `backend/pyproject.toml` ou `backend/uv.lock`. |
+| `decidir_cd(arquivos, modo, manual)` | Automático e nada implantável: não publica. Senão: `forcar` roda o roteiro, `pular` não; `automatico` roda se a base é desconhecida (por segurança) ou se `conversa_mudou`. O botão manual (`manual=True`) sempre publica. |
+
+CLI: `mudancas.py ci --base <sha|vazio> --head <sha>` e `mudancas.py cd --publicado <sha|vazio> --novo <sha> --roteiro automatico|forcar|pular [--manual]`.
+Base vazia, só zeros, commit que não existe no clone ou `git diff` falho viram `None`.
 
 ## Fluxos principais
 
@@ -287,7 +326,7 @@ Desde 2026-12-03 o desenvolvimento é **todo no WSL**, com o repositório em `~/
 (drvfs): a bateria rápida levava ~11 min ali e leva menos de 1 min no ext4; `node_modules` e `.venv` instalados pelo Windows também
 não servem no WSL. O navegador do Windows abre `localhost:3000`/`8000` normalmente, porque as portas são encaminhadas. Se o
 daemon do Docker estiver parado, `service docker start` (se o init falhar com erro de `ulimit`, `nohup dockerd >> /var/log/docker.log 2>&1 &`).
-O clone em `D:\Otoch IA Solutions\PS Power` é **só o clone de deploy**: de lá o `deploy.ps1` roda no PowerShell do Windows (ver abaixo).
+O deploy não depende mais da máquina do dono: o clone em `D:\Otoch IA Solutions\PS Power` e o `deploy.ps1` saíram (o CD roda no GitHub; ver abaixo).
 Comandos prontos estão no CLAUDE.md §5.
 
 ### Produção (VPS)
@@ -323,25 +362,35 @@ graph TD
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Dev (PowerShell)
-    participant Git as git (worktree deploy)
-    participant VPS as VPS (root)
+    participant Dev as Merge na main
+    participant CI as CI (push na main)
+    participant CD as CD (runner GitHub)
+    participant REC as receber-deploy (VPS)
+    participant VPS as deploy-remoto.sh (VPS)
     participant SD as systemd
-    Dev->>VPS: ssh true (testa a conexao)
-    Dev->>Git: checkout do commit na worktree deploy
-    Dev->>Dev: uv run evals.roteiro --modo real (LLM real, teto US$ 0,70; resultado no deploy.log)
-    Dev->>Git: npm run build com /api
-    Dev->>Dev: confere bundle sem Program Files e localhost:8000
-    Dev->>VPS: scp app.tar.gz e next.tar.gz
-    Dev->>VPS: ssh deploy-remoto.sh release dominio
-    VPS->>VPS: uv sync, npm ci, compose up, alembic upgrade head
-    VPS->>SD: troca link app e restart api, worker, painel
-    alt API e painel saudaveis
-        VPS-->>Dev: OK release no ar
-        Dev->>Dev: confere https dominio /api/health e /login
-    else falhou
-        VPS->>SD: rollback para o release anterior
-        VPS-->>Dev: erro
+    Dev->>CI: push (jobs filtrados por pasta)
+    CI-->>CD: workflow_run concluido com sucesso
+    CD->>REC: ssh versao (SHA publicado)
+    CD->>CD: mudancas.py cd (implantar? roteiro?)
+    alt nada implantavel (so docs/meta)
+        CD-->>Dev: resumo "nada publicado"
+    else implantar
+        opt conversa da IA mudou (ou forcar)
+            CD->>CD: evals.roteiro --modo real (LLM real, teto US$ 0,70, so avisa)
+        end
+        CD->>CD: npm run build com /api e confere o bundle
+        CD->>REC: ssh implantar sha dominio (tar no stdin)
+        REC->>REC: extrai release e grava REVISION
+        REC->>VPS: deploy-remoto.sh release dominio
+        VPS->>VPS: uv sync, npm ci, compose up, alembic upgrade head
+        VPS->>SD: troca link app e restart api, worker, painel
+        alt API e painel saudaveis
+            VPS-->>CD: OK release no ar
+            CD->>CD: confere https dominio /api/health e /login
+        else falhou
+            VPS->>SD: rollback para o release anterior
+            VPS-->>CD: erro (run vermelho)
+        end
     end
 ```
 
@@ -358,12 +407,16 @@ graph LR
     CI["ci.yml"] -->|"testa"| NUC
     CI -->|"testa"| FE["frontend"]
     CI -->|"testa"| ERP
-    DEPLOY["infra/prod"] -->|"alembic, systemd, build"| NUC
+    MUD["scripts/mudancas.py"] -->|"quais jobs rodam"| CI
+    MUD -->|"publica? roteiro real?"| CD["cd.yml"]
+    CD -->|"evals.roteiro (LLM real)"| AGE["agente"]
+    CD -->|"ssh implantar"| DEPLOY["infra/prod (receptor + deploy-remoto)"]
+    DEPLOY -->|"alembic, systemd, build"| NUC
     DEPLOY --> FE
 ```
 
 Documentos relacionados: [nucleo-backend.md](nucleo-backend.md) (settings, worker, migrations, scripts de carga), [canais.md](canais.md) (webhook da Evolution),
-[estoque-erp.md](estoque-erp.md), [erp-mock.md](erp-mock.md), [frontend.md](frontend.md), [../architecture.md](../architecture.md), [../deploy-vps.md](../deploy-vps.md),
+[estoque-erp.md](estoque-erp.md), [erp-mock.md](erp-mock.md), [frontend.md](frontend.md), [agente.md](agente.md) (roteiro da Power), [../architecture.md](../architecture.md), [../deploy-vps.md](../deploy-vps.md),
 [../black-friday.md](../black-friday.md).
 
 ## Configuração
@@ -381,8 +434,7 @@ Variáveis lidas pelo compose (todas com default de dev; valores reais em `.env`
 | `ERP_MOCK_TOKEN` / `ERP_MOCK_LATENCIA_MS` / `ERP_MOCK_ERRO_PCT` | `token-dev` / `0` / `0` | `erp-mock` |
 | `COMPOSE_PROJECT_NAME` | `atendimento` | prefixo dos contêineres no `smoke.sh` |
 
-Em produção, `deploy.ps1` tem como padrão o IP da VPS atual em `-Servidor` (usuário `root`), um domínio `*.sslip.io`
-derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (valores fixos no script; trocar de VPS exige passar os parâmetros). A Evolution roda com `SERVER_URL: http://localhost:8080` fixo no compose.
+Em produção, o destino do deploy **não está no repositório**: vem dos segredos do ambiente `producao` do GitHub (`DEPLOY_HOST`, `DEPLOY_DOMINIO`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `ROTEIRO_ANTHROPIC_API_KEY`) e das variáveis `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` (tabela completa em [../deploy-vps.md](../deploy-vps.md)). Trocar de VPS é trocar esses segredos e refazer o preparo do receptor. A Evolution roda com `SERVER_URL: http://localhost:8080` fixo no compose.
 
 ## Testes
 
@@ -391,27 +443,34 @@ derivado desse IP em `-Dominio` e `-Chave %USERPROFILE%\.ssh\id_ed25519_vps` (va
 | Smoke da infra | `infra/smoke.sh` (manual) | Healthchecks, portas, Evolution e ERP simulado. |
 | Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/infra`. |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
-| Deploy | `backend/tests/unit/test_deploy_ps1.py` (CI) | Só o `deploy.ps1` e só até o `-ModoSeco` (lê o texto do script e roda o plano numa cópia, com servidor e chave inexistentes; pula se não houver `powershell`/`pwsh`). Cobre parâmetros e padrões, script só ASCII, regressão antes do build, registro do `-SemRegressao` no log e o `--env-file` relativo. O resto do `deploy.ps1` e o `deploy-remoto.sh` só são exercitados em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
+| Decisor do CI/CD | `backend/tests/unit/test_mudancas.py` (CI) | Funções puras e CLI do `mudancas.py`: jobs por pasta, `.md` fora de `backend/app/`, base desconhecida, lista da conversa da IA, botão manual, modos do roteiro. |
+| Workflows | `backend/tests/unit/test_workflow_ci.py` e `test_workflow_cd.py` (CI) | Leem o YAML (com `pyyaml`, dependência de dev): só `push` no CI e `needs`/`if` de cada job; no CD, os dois gatilhos, fila sem cancelar, ambiente `producao`, roteiro que não bloqueia, chave da LLM só no passo do roteiro, SSH estrito, só os dois pedidos do receptor, resumo `always()`, nenhum segredo em `run:` e que `deploy.ps1` não existe mais. Não disparam nada. |
+| Receptor SSH | `backend/tests/unit/test_receber_deploy.py` (CI) | Roda o `receber-deploy.sh` com `bash`, sem root (`RECEPTOR_BASE` temporário e um `deploy-remoto.sh` falso): pedido desconhecido, SHA/domínio inválidos recusados antes do stdin, `versao` (REVISION, sha7 do nome, legado), `implantar` (extrai, grava `REVISION`, devolve o código) e que o `deploy-remoto.sh` instala o receptor depois do health check. O `deploy-remoto.sh` em si só é exercitado em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
 
 ## Pegadinhas e dívidas técnicas
 
 - **Migrations antes da troca de release**: `alembic upgrade head` roda antes do restart. Se o release novo falhar a checagem de saúde e o rollback voltar o código, o banco **continua no schema novo**. Migrations precisam ser compatíveis com o release anterior (expandir antes de contrair); o rollback não desfaz migration.
-- **Dados do deploy fixos no script**: IP da VPS, usuário `root` e domínio `sslip.io` são defaults em `infra/prod/deploy.ps1` (não são segredo, mas acoplam o script a um servidor). A chave SSH fica fora do repo.
 - **`SERVER_URL` da Evolution é `http://localhost:8080`** também em produção (compose base, sem override). Funciona porque o webhook é definido por instância, mas qualquer URL absoluta gerada pela Evolution (ex.: mídia) sai com `localhost`.
 - **`EVOLUTION_API_KEY` default `troque-esta-chave`**: em dev fica aberto de propósito; em produção o `.env` precisa trocar (o compose não falha se esquecerem).
 - **Portas publicadas furam o ufw**: por isso o override de produção e o guarda no CI. Todo serviço novo do compose que publique porta e suba na VPS precisa entrar no override **e** na lista `prod` do passo do CI (que lista os 5 serviços pelo nome).
-- **Modo seco roda no `pwsh` do Linux no CI**: nada que só exista no Windows (`$env:SystemRoot`, caminho do `tar.exe`) pode ser avaliado antes do `exit 0` do `-ModoSeco`; por isso `$Tar` é montado só depois dele, logo antes de empacotar o `.next`. O teste `test_nada_so_do_windows_e_avaliado_antes_do_modo_seco` quebra se alguém voltar isso para o topo do script.
-- **`--env-file` do `uv` é lido como linha de shell (#104)**: contrabarra vira escape e espaço separa argumentos. Com o projeto em `D:\Otoch IA Solutions\PS Power`, o caminho absoluto virava `Power.env` e o `uv` falhava com `No environment file found at: Power.env`; como o `-RegressaoBloqueia` é desligado, o roteiro **nunca rodava e o deploy só avisava**. Por isso o `deploy.ps1` passa `--env-file ../../../.env`: relativo ao diretório de trabalho do roteiro (`.worktrees/deploy/backend`), com barra normal, sem espaço. Nunca passe o caminho absoluto do `.env`; mover a worktree de deploy de lugar exige ajustar `$EnvRegressao`. Os testes `test_env_file_vai_relativo_para_o_uv_nao_quebrar_o_caminho_no_espaco` e `test_modo_seco_mostra_o_env_file_relativo` guardam isso. Dica: o `-ModoSeco` mostra o comando `uv` exato.
-- **Regressão do deploy não bloqueia ainda**: `-RegressaoBloqueia` vem desligado (decisão: até o M13 terminar a reprovação só avisa). Reprovação, falta de chave e estouro de teto ficam apenas no `infra/prod/deploy.log` e no console; quem não ler o log publica mesmo assim. Cada rodada paga LLM real (até `-TetoUS`).
-- **Build do painel só pelo PowerShell**: o Git Bash converte `/api` em caminho do Windows; o deploy confere o bundle (`Program Files`, `localhost:8000`) justamente por isso.
 - **`rodar_carga.sh` presume nomes de contêiner** (`atendimento-postgres-test-1`, `atendimento-redis-1`) e o `.venv` em `backend/.venv/bin`; mudar o nome do projeto compose quebra o script (há as variáveis `CONTAINER_*`). Ele usa o Redis de dev (DB 5): o guarda impede apagar um DB com dados, mas o servidor é **compartilhado** com o desenvolvimento.
 - **Placeholders no compose**: `backend`, `worker` e `frontend` comentados não refletem a realidade (rodam fora do Docker); `infra/README.md` também diz que ainda são placeholders.
-- **Sem teste do deploy**: troca de release e rollback nunca são exercitados no CI; só `shellcheck`.
+- **Sem teste do deploy**: troca de release e rollback nunca são exercitados no CI; só `shellcheck` e os testes do receptor com um `deploy-remoto.sh` falso.
 - **`ERP_MOCK_URL` do `.env.example` não é lida pelo `app`** (ver [erp-mock.md](erp-mock.md)).
 - **Teste de carga só local**: roda em Linux/WSL (usa `docker exec`, `ip route` etc.) e não está no CI.
-- **Dois clones, um só lugar para editar**: o código se edita só em `~/projetos/ps-power` (WSL); o clone em `D:` serve apenas ao `deploy.ps1` (que faz `fetch` e publica `origin/main`). Nunca rode `git worktree prune` nesse clone a partir do WSL: o git do WSL não enxerga os caminhos `D:/...` das worktrees do Windows (`.worktrees/deploy`) e apaga o registro delas. Também não misture binários: `node_modules`/`.venv` do Windows não servem no WSL.
 - **API fora do host do Docker volta a quebrar o webhook**: com a API no Windows (fluxo antigo) e sem `API_HOST_IP`, a Evolution leva `ECONNREFUSED 172.17.0.1:8000`, porque `host-gateway` aponta para a VM do WSL e não para o Windows.
+
+- **O merge na `main` é o deploy.** Não há mais portão humano entre o PR aprovado e a produção; o único freio é o CI verde e, para a conversa da IA, o roteiro real, que **só avisa** (reprovou, sem chave ou acima do teto: `::warning::` e bloco AVISO no resumo, e o deploy segue). Quem não ler o resumo do run publica mesmo assim. Cada rodada paga LLM real (cerca de US$ 0,56, teto US$ 0,70).
+- **Teto do roteiro em vários lugares.** US$ 0,70 vive em `backend/evals/roteiro.py` (`TETO_PADRAO_US`), em `domain/perfil_atendimento.py` (`TETO_TESTE_US`) e **duas vezes** em `cd.yml` (`--teto-us 0.70` e o texto do aviso do código 4). Mudar um sem os outros desalinha o CD.
+- **Primeiro deploy pelo CD exige o passo manual do dono** (chave dedicada, receptor instalado em `/usr/local/sbin/receber-deploy`, linha com comando forçado no `authorized_keys`, ambiente `producao` com segredos). O `workflow_run` só dispara com o `cd.yml` já na `main`, então o CD não pode ser testado antes do merge que o traz; esse primeiro deploy leva junto tudo que ficou sem publicar.
+- **A chave do CD publica código como root.** O comando forçado impede shell, mas o pacote enviado roda o `deploy-remoto.sh` como root na VPS. Por isso a chave só vive no ambiente `producao` (restrito à `main`); `DEPLOY_KNOWN_HOSTS` precisa ser conferido pela impressão digital do servidor.
+- **O receptor se atualiza um deploy atrasado.** O `deploy-remoto.sh` reinstala o `receber-deploy.sh` depois do health check; o receptor em execução (que chamou o script) segue a versão antiga até o deploy seguinte. Mudança no protocolo do receptor pede dois deploys.
+- **`workflow_run` e `concurrency` do CI na `main`.** O grupo do CI cancela a rodada anterior da mesma ref; dois merges seguidos podem cancelar o CI do primeiro (sem CD para ele), e os jobs do CI da `main` comparam só com o `github.event.before` do push. O CD compensa porque compara com o commit **realmente publicado** (`REVISION`), mas os jobs filtrados do CI do primeiro push podem não ter rodado para a pasta que ele mudou.
+- **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o roteiro por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
+- **`.github/` não é implantável, mas `cd.yml` altera o CI `infra`.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga o job `infra` do CI; só `ci.yml` e o `mudancas.py` ligam **todos** os jobs.
+- **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
+- **`pyyaml` entrou como dependência de dev** (`backend/pyproject.toml`) só para os testes lerem os workflows.
 
 ## Specs relacionadas
 
-(nenhuma ainda — a partir de agora o agente doc-sync-onboarding acrescenta as specs de docs/specs/ que tocarem este módulo)
+- [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge, receptor SSH e aposentadoria do `deploy.ps1`.

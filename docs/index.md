@@ -44,7 +44,7 @@ A coluna **Código** diz qual documento cobre cada pasta. O agente `doc-sync-onb
 | [apps/painel-api.md](apps/painel-api.md) | API do painel, SSE e métricas | `backend/app/application/painel/`, `backend/app/application/metricas.py`, `backend/app/adapters/inbound/http/{painel,sse,metricas,schemas_painel,schemas_metricas,openapi,erros}.py`, `backend/app/adapters/outbound/barramento/`, `backend/scripts/{popular_metricas_demo,exportar_openapi}.py` |
 | [apps/nucleo-backend.md](apps/nucleo-backend.md) | App FastAPI, composição, worker, fila, settings, repositórios, migrations | `backend/app/main.py`, `backend/app/infra/` (demais arquivos, exceto `perfil_atendimento.py`, `teste_perfil.py` e `ganchos/retorno_ia.py`), `backend/app/adapters/outbound/db/` (exceto `onboarding.py`, `simulador.py`, `perfil_atendimento.py` e `retorno_ia.py`), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py` |
 | [apps/frontend.md](apps/frontend.md) | Painel web (Next.js) e design system | `frontend/` |
-| [apps/infra.md](apps/infra.md) | Docker local, teste de carga, produção (VPS) e CI | `infra/`, `.github/workflows/` |
+| [apps/infra.md](apps/infra.md) | Docker local, teste de carga, produção (VPS), CI e CD (deploy automático) | `infra/`, `.github/workflows/`, `backend/scripts/mudancas.py` |
 | [apps/erp-mock.md](apps/erp-mock.md) | ERP simulado | `services/erp-mock/` |
 
 ## Guias temáticos
@@ -57,7 +57,7 @@ A coluna **Código** diz qual documento cobre cada pasta. O agente `doc-sync-onb
 | [desempenho.md](desempenho.md) | Painel de desempenho da IA e dados de demonstração |
 | [custos.md](custos.md) | Custo por conversa medido |
 | [black-friday.md](black-friday.md) | Plano de capacidade para picos |
-| [deploy-vps.md](deploy-vps.md) | Preparo e deploy na VPS |
+| [deploy-vps.md](deploy-vps.md) | Preparo da VPS, deploy automático pelo CD, botão manual, passo único do dono e o que fazer se falhar |
 | [roteiro-demo.md](roteiro-demo.md) | Roteiro de demonstração |
 | [`DESIGN.md`](../DESIGN.md) | Fonte da verdade visual e guia da marca EquAItor (marca, logo, cor, tipografia, voz, assinatura da IA, layout e design system) |
 
