@@ -108,3 +108,4 @@ documentação, importação, métricas e login ficam fora.
 | Data | Mudança |
 |---|---|
 | 2026-12-06 | Rascunho inicial (a partir da entrevista registrada no handoff) |
+| 2026-12-06 | Implementada na M24 (#261–#265) |
