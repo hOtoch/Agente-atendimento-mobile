@@ -258,7 +258,7 @@ Preparo da VPS, firewall, domínio sslip.io e operação: [../deploy-vps.md](../
 
 ### CI (`.github/workflows/ci.yml`)
 
-Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref; permissão só de leitura.
+Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref, menos na `main` (lá cada merge roda inteiro, para não ficar sem CD); permissão só de leitura.
 O job `mudancas` roda primeiro (`fetch-depth: 0`) e chama `backend/scripts/mudancas.py ci --base <sha> --head <sha>`, que escreve quatro saídas
 (`backend`, `frontend`, `erp-mock`, `infra`). Cada job abaixo declara `needs: mudancas` e `if: needs.mudancas.outputs[...] == 'true'`. **Job pulado conta como verde**
 (para o merge e para o CD).
@@ -465,7 +465,7 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - **Primeiro deploy pelo CD exige o passo manual do dono** (chave dedicada, receptor instalado em `/usr/local/sbin/receber-deploy`, linha com comando forçado no `authorized_keys`, ambiente `producao` com segredos). O `workflow_run` só dispara com o `cd.yml` já na `main`, então o CD não pode ser testado antes do merge que o traz; esse primeiro deploy leva junto tudo que ficou sem publicar.
 - **A chave do CD publica código como root.** O comando forçado impede shell, mas o pacote enviado roda o `deploy-remoto.sh` como root na VPS. Por isso a chave só vive no ambiente `producao` (restrito à `main`); `DEPLOY_KNOWN_HOSTS` precisa ser conferido pela impressão digital do servidor.
 - **O receptor se atualiza um deploy atrasado.** O `deploy-remoto.sh` reinstala o `receber-deploy.sh` depois do health check; o receptor em execução (que chamou o script) segue a versão antiga até o deploy seguinte. Mudança no protocolo do receptor pede dois deploys.
-- **`workflow_run` e `concurrency` do CI na `main`.** O grupo do CI cancela a rodada anterior da mesma ref; dois merges seguidos podem cancelar o CI do primeiro (sem CD para ele), e os jobs do CI da `main` comparam só com o `github.event.before` do push. O CD compensa porque compara com o commit **realmente publicado** (`REVISION`), mas os jobs filtrados do CI do primeiro push podem não ter rodado para a pasta que ele mudou.
+- **`concurrency` do CI não cancela na `main`.** Nas branches o push novo cancela o anterior; na `main` não, porque um CI cancelado sai `cancelled` no `workflow_run` (aquele merge ficaria sem CD) e os jobs filtrados do push dele não rodariam. O CD ainda compara com o commit **realmente publicado** (`REVISION`).
 - **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o roteiro por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
 - **`.github/` não é implantável, mas `cd.yml` altera o CI `infra`.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga o job `infra` do CI; só `ci.yml` e o `mudancas.py` ligam **todos** os jobs.
 - **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
