@@ -55,7 +55,8 @@ CAMINHOS_CONVERSA: tuple[str, ...] = (
 )
 
 # Não implantável: o deploy é pulado se TODOS os arquivos casarem com isto.
-NAO_IMPLANTAVEL: tuple[str, ...] = ("docs/", ".claude/", ".github/", "*.md")  # *.md = qualquer .md em qualquer pasta
+NAO_IMPLANTAVEL: tuple[str, ...] = ("docs/", ".claude/", ".github/", "*.md")  # *.md = qualquer .md em qualquer pasta...
+CODIGO_COM_MD: tuple[str, ...] = ("backend/app/",)  # ...menos aqui: o prompt do agente é .md (templates/sistema_base.md)
 
 def jobs_ci(arquivos: list[str] | None) -> set[str]: ...
     # None (base desconhecida) → todos os JOBS
@@ -188,3 +189,4 @@ O merge é o primeiro deploy pelo CD, acompanhado pelo dono. Se falhar, o `deplo
 | Data | Mudança |
 |---|---|
 | 2026-12-06 | Rascunho inicial |
+| 2026-12-06 | #261: `.md` dentro de `backend/app/` é código (prompt do agente), não documentação (`CODIGO_COM_MD`) |
