@@ -190,3 +190,4 @@ O merge é o primeiro deploy pelo CD, acompanhado pelo dono. Se falhar, o `deplo
 |---|---|
 | 2026-12-06 | Rascunho inicial |
 | 2026-12-06 | #261: `.md` dentro de `backend/app/` é código (prompt do agente), não documentação (`CODIGO_COM_MD`) |
+| 2026-12-06 | Implementada na M24 (#261–#265) |

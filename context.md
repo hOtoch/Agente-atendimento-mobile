@@ -247,7 +247,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M21 | Não perder lead | `milestone/m21-nao-perder-lead` | 2026-12-04 | ✅ concluído (PR do M21; spec `docs/specs/009-nao-perder-lead/`) |
 | M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | 2026-12-05 | ✅ concluído (PR do M22; spec `docs/specs/010-preco-sem-trava/`) |
 | M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | ✅ concluído (PR do M23; spec `docs/specs/011-catalogo-cadastro/`) |
-| M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | — | 🟡 planejado (spec `docs/specs/012-ci-enxuto-cd/`) |
+| M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | 2026-12-06 | ✅ concluído (PR do M24; spec `docs/specs/012-ci-enxuto-cd/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -419,6 +419,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-05 | Cores: unidade sem cor fora da lista; com mais de 3, mostra 3 e diz quantas faltam (lista o resto só a pedido) | Cores duplicadas e listas de 8 a 10 cores no teste. Decisão do dono (spec 011) |
 | 2026-12-05 | Cadastro: nota fiscal, garantia do novo e do seminovo, "outras informações" (a IA não usa valores dali), moedas aceitas (só informa, sem converter) e regra do débito (normal, com taxa ou desconto de X%) | Perguntas laterais sem resposta no teste. Decisão do dono (spec 011) |
 | 2026-12-05 | Juros: a IA responde com parcela e total no cartão (código), "sem juros" se a loja não repassa a taxa; pagamento misto = entrada no Pix sem desconto do Pix + resto no cartão, só se a loja aceita entrada + cartão | Decisão do dono (spec 011) |
+| 2026-12-06 | Deploy automático: CI verde na `main` publica na VPS pelo `cd.yml` (fila, sem cancelar); botão manual com commit e roteiro automático/forçar/pular; `deploy.ps1` e o clone de deploy em `D:\` aposentados | Deploy na mão era ruim. Decisão do dono (spec 012) |
+| 2026-12-06 | Roteiro real só quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`, comparando com o commit publicado na VPS), no runner do GitHub com chave própria; reprovado só avisa | Custo do roteiro em todo deploy. Decisão do dono (spec 012) |
+| 2026-12-06 | CI só em `push`, com filtro por pasta (job pulado = verde; base da branch = merge-base com a `main`; na `main` não cancela) | ~823 min faturáveis em 3 dias. Decisão do dono (spec 012) |
+| 2026-12-06 | Chave SSH do CD presa a um receptor com comando forçado (`versao`, `implantar`), sem shell livre | Decisão técnica (spec 012); quem tem a chave ainda publica código como root |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -694,6 +698,12 @@ _Atualizado ao final de cada milestone._
     - "outras informações" é texto livre lido pelo LLM;
     - nada medido com a LLM real nesta milestone.
   - Fora: erros de fato e tom, pool do banco e WhatsApp (itens 1 e 2 do relatório), conversão de moeda.
+- **2026-12-06 — M24 CI enxuto e deploy automático concluído** (#261–#265, spec 012).
+  - `backend/scripts/mudancas.py` decide jobs do CI, se há algo implantável e se o roteiro real roda; `ci.yml` só em `push` com job `mudancas`; `cd.yml` com deploy no merge e botão manual; receptor `infra/prod/receber-deploy.sh` na VPS; `REVISION` em cada release; `deploy.ps1` removido.
+  - Pontos de atenção:
+    - o primeiro deploy pelo CD é o merge desta milestone e exige o passo único do dono na VPS (`docs/deploy-vps.md`); leva junto M22, M23 e a migration 0015;
+    - o CD não foi testado no GitHub antes do merge (o `workflow_run` só existe com o `cd.yml` na `main`);
+    - teste instável no painel: `passo-preco.test.tsx` falhou uma vez no CI e passou ao rodar de novo.
 ---
 
 ## 13. Retomar em outra máquina

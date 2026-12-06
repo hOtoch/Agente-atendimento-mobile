@@ -23,4 +23,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [009-nao-perder-lead](009-nao-perder-lead/prd.md) | Não perder lead: plano B no transbordo, menos transbordo e nenhum termo técnico | milestone M21 | implementada |
 | [010-preco-sem-trava](010-preco-sem-trava/prd.md) | Preço sem trava e nenhuma pergunta repetida | milestone M22 | implementada |
 | [011-catalogo-cadastro](011-catalogo-cadastro/prd.md) | Catálogo limpo e cadastro que responde | milestone M23 | implementada |
-| [012-ci-enxuto-cd](012-ci-enxuto-cd/prd.md) | CI enxuto e deploy automático (CD) com roteiro real só quando a conversa muda | milestone M24 | planejada |
+| [012-ci-enxuto-cd](012-ci-enxuto-cd/prd.md) | CI enxuto e deploy automático (CD) com roteiro real só quando a conversa muda | milestone M24 | implementada |
