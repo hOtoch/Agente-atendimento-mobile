@@ -2,19 +2,47 @@ name: CI
 
 on:
   push:
-  pull_request:
-    branches: [main]
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  mudancas:
+    name: Mudancas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.decidir.outputs['backend'] }}
+      frontend: ${{ steps.decidir.outputs['frontend'] }}
+      erp-mock: ${{ steps.decidir.outputs['erp-mock'] }}
+      infra: ${{ steps.decidir.outputs['infra'] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decidir quais jobs rodam
+        id: decidir
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            # main: so o que o push trouxe (zeros ou commit sumido: o script trata como "tudo")
+            BASE="$EVENT_BEFORE"
+          else
+            # outras branches: o PR inteiro, nao so o ultimo push
+            git fetch --no-tags origin main || true
+            BASE="$(git merge-base origin/main HEAD || true)"
+          fi
+          python3 backend/scripts/mudancas.py ci --base "$BASE" --head "${{ github.sha }}"
+
   backend:
     name: Backend
+    needs: mudancas
+    if: needs.mudancas.outputs['backend'] == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -72,6 +100,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: mudancas
+    if: needs.mudancas.outputs['frontend'] == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -97,6 +127,8 @@ jobs:
 
   erp-mock:
     name: ERP mock
+    needs: mudancas
+    if: needs.mudancas.outputs['erp-mock'] == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -121,6 +153,8 @@ jobs:
 
   infra:
     name: Infra
+    needs: mudancas
+    if: needs.mudancas.outputs['infra'] == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
