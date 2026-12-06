@@ -504,7 +504,7 @@ O contrato é o OpenAPI: quem muda uma rota no backend regenera `openapi.json` e
 
 | Variável | Onde é lida | Efeito |
 |---|---|---|
-| `NEXT_PUBLIC_API_URL` | `frontend/src/lib/api/cliente.ts:6` | Base da API. **Embutida no JavaScript no momento do `next build`** (prefixo `NEXT_PUBLIC_`): mudar depois do build não tem efeito. Padrão de desenvolvimento: `http://localhost:8000` (em `.env.example` na raiz do repositório). Em produção o deploy define `NEXT_PUBLIC_API_URL=/api` (`infra/prod/deploy.ps1:94`), para falar com a API pelo mesmo domínio. |
+| `NEXT_PUBLIC_API_URL` | `frontend/src/lib/api/cliente.ts:6` | Base da API. **Embutida no JavaScript no momento do `next build`** (prefixo `NEXT_PUBLIC_`): mudar depois do build não tem efeito. Padrão de desenvolvimento: `http://localhost:8000` (em `.env.example` na raiz do repositório). Em produção o CD define `NEXT_PUBLIC_API_URL=/api` no passo "Build do painel" de `.github/workflows/cd.yml`, para falar com a API pelo mesmo domínio (o CD recusa o bundle se achar `localhost:8000`). |
 
 Não há outras `NEXT_PUBLIC_*`. Não existe `frontend/.env` versionado.
 
@@ -518,7 +518,7 @@ Não há outras `NEXT_PUBLIC_*`. Não existe `frontend/.env` versionado.
 | Lint, tipos, build | `cd frontend && npm run lint && npm run typecheck && npm run build` |
 | Adicionar componente shadcn | `cd frontend && npx shadcn@latest add <componente>` |
 
-Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em caminho do Windows). Detalhes em [../deploy-vps.md](../deploy-vps.md) e [infra.md](infra.md).
+Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; não há mais build do painel na máquina do dono. Se precisar buildar à mão no Windows, use o PowerShell (o Git Bash converte `/api` em caminho do Windows). O CI só roda o job do painel quando algo em `frontend/` mudou. Detalhes em [../deploy-vps.md](../deploy-vps.md) e [infra.md](infra.md).
 
 ## Testes
 
@@ -567,3 +567,4 @@ Build de produção: sempre pelo PowerShell (o Git Bash converte `/api` em camin
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — a aba Loja do onboarding deixa de perguntar o tom de voz (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — campo "a IA volta a atender depois de (minutos)" e caixa "A IA nunca volta sozinha" na configuração do follow-up (issue #219) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — campos novos nas abas Loja (nota fiscal, garantias por tipo, outras informações), Pagamento (moedas) e Preço (regra do débito) do onboarding e das configurações (#254) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
+- [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) — o build de produção do painel passa a ser feito pelo CD no runner e o job do painel no CI só roda quando `frontend/` muda ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)).
