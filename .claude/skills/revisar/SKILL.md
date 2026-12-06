@@ -53,7 +53,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
    listada num comentário do PR.
 6. Rode a bateria rápida (`/executar`, etapa 2.6). **Não rode o `doc-sync-onboarding` de novo** (ele roda uma vez por PR): se a
    correção mudou algo documentado (rota, coluna, variável, comportamento descrito), ajuste a linha do doc no mesmo commit `fix(...)`.
-   `git push`, espere o CI verde e vá para a rodada seguinte.
+   `git push`, espere o CI verde (job "skipped" conta como verde) e vá para a rodada seguinte.
 
 ## Depois da 3ª rodada reprovada
 Pare. Não faça merge. Mostre ao usuário os bloqueantes que restaram, o que você tentou e o que você recomenda

@@ -21,10 +21,10 @@ e — a partir da 2ª rodada — os problemas bloqueantes da rodada anterior e a
 - O CI (`.github/workflows/ci.yml`) roda a bateria completa: backend (ruff, format, mypy, lint-imports, pytest com integração,
   eval e roteiro fake), frontend (lint, typecheck, testes, build), ERP simulado e infra.
 - `gh pr checks <n>`: os checks têm de ser do HEAD da worktree (`git -C "<worktree>" rev-parse HEAD` = `gh pr view <n> --json headRefOid`).
-  Pendente → espere (`gh pr checks <n> --watch`). Algum vermelho → BLOQUEANTE (cite o job e o passo: `gh run view <id> --log-failed`).
+  Job "skipped" conta como verde (o CI só roda os jobs das pastas que mudaram; o CD não roda no PR). Pendente → espere (`gh pr checks <n> --watch`). Algum vermelho → BLOQUEANTE (cite o job e o passo: `gh run view <id> --log-failed`).
 - Não rode a suíte inteira localmente. Rode só o que a sua conferência pedir: os testes dos arquivos que o PR mexe quando quiser ver
   um comportamento, um teste que você suspeita estar frágil, ou um caso de borda que você quer provar com um comando.
-- Nunca rode nada pago (eval real, LLM/STT/TTS reais) nem `deploy.ps1`.
+- Nunca rode nada pago (eval real, LLM/STT/TTS reais) nem dispare o CD (botão manual). O merge na `main` publica sozinho: se o PR mexe em deploy, confira com cuidado o que vai para produção.
 
 ## 3. Conferir
 Leia o diff inteiro (`git -C "<worktree>" diff origin/main...HEAD`), não só o resumo.

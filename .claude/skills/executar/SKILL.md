@@ -75,23 +75,24 @@ Alvo: `$ARGUMENTS` (milestone ou issue). Se não houver spec aprovada em `docs/s
    - resumo e link da spec;
    - `Closes #N` para cada issue;
    - **Evidência TDD** por issue (red e green, copiados dos relatórios dos operários);
-   - resultado da bateria rápida local e o link do CI verde;
+   - resultado da bateria rápida local e o link do CI verde (job "skipped" conta como verde: o CI só roda os jobs das pastas que mudaram);
    - como testar manualmente (a partir dos critérios de aceite do PRD).
 
 ## 4. Revisão independente
 Siga a skill `/revisar` com o número do PR (loop de até 3 rodadas com o agente `revisor`, contexto novo a cada rodada).
 
 ## 5. Merge e relatório
-- **APROVADO e CI verde** → merge na hora, sem perguntar (decisão do dono, 2026-12-03: aprovou, entra):
+- **APROVADO e CI verde** (job "skipped" conta como verde) → merge na hora, sem perguntar (decisão do dono, 2026-12-03: aprovou, entra):
   `gh pr merge <n> --rebase --delete-branch` (rebase preserva 1 commit por issue no `main`), `git checkout main && git pull`,
   remova as worktrees que sobraram (`git worktree remove .worktrees/<nome>`). Se a branch tem um merge da `main`
   (`canBeRebased` falso no GraphQL), use `--merge`. Conflito com a `main` → `git rebase origin/main`, bateria rápida, push com
   `--force-with-lease` e espere o CI antes do merge.
+  **O merge na `main` dispara o deploy** (CD, `.github/workflows/cd.yml`): publica sozinho se o CI da `main` ficar verde e algo implantável mudou. Acompanhe o run em `gh run list --workflow CD` e relate o resultado; se o CD falhar, avise o usuário (não tente outro deploy por conta própria; ver `docs/deploy-vps.md`).
 - **REPROVADO após 3 rodadas** → não faça merge; relate os bloqueantes restantes e pergunte como seguir.
 - Relate: issues fechadas, link do PR, veredito final e rodadas, o que ficou pendente.
 
 ## Regras
 - Nunca faça merge com o CI vermelho ou pendente, nem sem `VEREDITO: APROVADO` da rodada mais recente.
 - IMPORTANTES e SUGESTÕES do revisor não seguram o merge: viram issues `pos-revisao` (ver `/revisar`).
-- Nunca rode eval real, nada pago, nem `deploy.ps1` sem o OK explícito do usuário (CLAUDE.md §1.6).
+- Nunca rode eval real, nada pago, nem dispare o CD pelo botão manual (`gh workflow run CD`) sem o OK explícito do usuário (CLAUDE.md §1.6). O deploy automático do merge é o fluxo normal.
 - Operário não fala com o usuário: perguntas passam por você.

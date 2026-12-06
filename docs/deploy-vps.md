@@ -19,6 +19,11 @@ Arquivos de produção em [`infra/prod/`](../infra/prod):
 | `docker-compose.prod.yml` | override do `infra/docker-compose.yml` (portas presas em `127.0.0.1`, `restart: unless-stopped`) |
 | `Caddyfile` | `/etc/caddy/Caddyfile` (troque `DOMINIO`) |
 | `atendimento-api.service`, `atendimento-worker.service`, `atendimento-painel.service` | `/etc/systemd/system/` |
+| `deploy-remoto.sh` | roda na VPS a cada deploy (chamado pelo receptor): release, migrations, systemd, Caddy, rollback |
+| `receber-deploy.sh` | `/usr/local/sbin/receber-deploy`: receptor SSH da chave do CD (instalação inicial manual; depois o `deploy-remoto.sh` o atualiza) |
+
+O CD fica em [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) e a decisão do que publicar em
+[`backend/scripts/mudancas.py`](../backend/scripts/mudancas.py).
 
 ## 1. Recursos
 
@@ -62,81 +67,126 @@ copie os do dev. Troque `dominio.com` pelo seu domínio.
 
 `NEXT_PUBLIC_API_URL` não fica no `.env` do servidor: é lida **no build** do painel (abaixo).
 
-## Atualizar a versão no ar (dia a dia)
+## Atualizar a versão no ar (o CD)
 
-Depois do preparo (seções 2 e 3) e do primeiro deploy, toda atualização é um comando, no PowerShell do
-Windows, na raiz do **clone de deploy** (`D:\Otoch IA Solutions\PS Power`):
+Depois do preparo (seções 2 e 3), do primeiro deploy e do passo único do CD (abaixo), **toda atualização é o merge na
+`main`**: o workflow [`cd.yml`](../.github/workflows/cd.yml) dispara quando o CI da `main` termina verde e publica sozinho.
+Não existe mais script na máquina do dono (o `deploy.ps1` e o clone em `D:\` saíram).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1
-```
+O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/mudancas.py`](../backend/scripts/mudancas.py), com testes):
 
-O [`deploy.ps1`](../infra/prod/deploy.ps1) envia um **commit** (padrão `origin/main`; outro com
-`-Ref main` ou `-Ref <sha>`), nunca alterações locais soltas, e:
-
-0. **antes de qualquer build**, roda o roteiro de regressão da Power com a **LLM real** (veja
-   "Regressão antes do deploy", abaixo);
-1. faz o build do painel numa worktree própria (`.worktrees/deploy`) no commit exato, com
-   `NEXT_PUBLIC_API_URL=/api` (só refaz o `npm ci` se o `package-lock.json` mudou);
-2. recusa o bundle se ele tiver `Program Files` ou `localhost:8000`;
-3. envia `git archive` + `.next` por `scp` e roda o [`deploy-remoto.sh`](../infra/prod/deploy-remoto.sh) na VPS, que
-   cria um release novo em `/opt/atendimento/releases/<data>-<sha>`, instala dependências, sobe a
-   infra, aplica as migrations, atualiza systemd e Caddyfile, aponta `/opt/atendimento/app` para o
+1. pergunta à VPS qual commit está no ar (`ssh … versao`) e compara com o novo (`git diff --name-only`);
+2. **só docs, `.claude/`, `.github/` ou `.md` fora de `backend/app/` mudaram** → não publica nada (o resumo do run diz isso). O prompt
+   do agente é `.md` dentro de `backend/app/`, então conta como código;
+3. se a **conversa da IA mudou** (agente, perfil de atendimento, adaptadores da LLM, `domain/`, `evals/`, `pyproject.toml`/`uv.lock`),
+   roda o roteiro da Power com a **LLM real** (veja "Roteiro real no CD", abaixo). Reprovou, sem chave ou acima do teto: só **avisa**, o deploy segue;
+4. faz o build do painel no runner (`NEXT_PUBLIC_API_URL=/api`) e recusa o bundle se tiver `localhost:8000`;
+5. envia `git archive` do commit + `.next` por SSH para o receptor da VPS (`ssh … "implantar <sha> <dominio>"`). O receptor extrai o
+   release em `/opt/atendimento/releases/<data>-<sha7>`, grava `REVISION` e roda o [`deploy-remoto.sh`](../infra/prod/deploy-remoto.sh), que
+   instala dependências, sobe a infra, aplica as migrations, atualiza systemd e Caddyfile, aponta `/opt/atendimento/app` para o
    release e reinicia API, worker e painel;
-4. **se a API ou o painel não responderem em 2 min, volta sozinho para o release anterior**;
-5. guarda os 3 releases mais recentes e confere `https://<dominio>/api/health` e `/login`.
+6. **se a API ou o painel não responderem em 2 min, a VPS volta sozinha para o release anterior** (o run fica vermelho);
+7. guarda os 3 releases mais recentes, confere `https://<dominio>/api/health` e `/login` e escreve o resumo do run (commit novo,
+   publicado antes, se o roteiro rodou e por quê, resultado e custo do roteiro).
 
-O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada
-release tem links para eles). Rollback manual: `ln -sfn /opt/atendimento/releases/<anterior>
-/opt/atendimento/app && systemctl restart atendimento-api atendimento-worker atendimento-painel`.
+Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois merges seguidos publicam um depois do outro.
+O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada release tem links para eles).
+Migrations só aditivas: o rollback volta o código, não desfaz migration.
 
-### Regressão antes do deploy (LLM real)
+### Botão manual (refazer, voltar de versão, forçar ou pular o roteiro)
 
-Para não publicar uma versão que piorou a conversa, o `deploy.ps1` roda, na worktree do commit
-(`.worktrees/deploy/backend`), `uv run python -m evals.roteiro --modo real --teto-us <TetoUS> --confirmo-custo`.
-Isso **gasta dinheiro de verdade** (LLM paga), por isso há um teto: se a estimativa passar de `-TetoUS`
-(padrão US$ 0,70), o roteiro nem começa. A execução com esse teto foi autorizada pelo dono em 2026-11-30; o teto subiu de US$ 0,50 para US$ 0,70 em 2026-12-05 (spec 010: o roteiro passou de 18 para 21 casos).
-A chave da LLM vem do `.env` da raiz do repositório (na sua máquina, não o da VPS). Relatório em
-`.worktrees/deploy-regressao`; o resultado de cada deploy fica em `infra/prod/deploy.log` (fora do git).
+GitHub > **Actions** > **CD** > **Run workflow**. Dois campos:
 
-| Parâmetro | Padrão | Para que serve |
+| Campo | Valores | Para que serve |
 |---|---|---|
-| `-TetoUS <valor>` | `0.70` | Teto de custo do roteiro, em dólares. |
-| `-SemRegressao` | desligado | Pula o roteiro (emergência). O pulo fica registrado no `deploy.log`. |
-| `-RegressaoBloqueia` | **desligado** | Ligado, reprovação, falta de chave ou estouro do teto **abortam** o deploy. Desligado, só aparece `AVISO` no console e no `deploy.log`, e o deploy segue. |
-| `-ModoSeco` | desligado | Só mostra o plano da regressão e sai: sem SSH, git, build nem custo. Bom para conferir o comando. |
+| `ref` | commit, branch ou tag (padrão `main`) | O que publicar. Para **voltar de versão**, informe o SHA de um commit antigo bom. |
+| `roteiro` | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda só se a conversa mudou em relação ao que está no ar. `forcar`: roda sempre. `pular`: nunca roda (emergência; o resumo registra o pulo). |
 
-> **De onde rodar.** O desenvolvimento acontece no WSL (`~/projetos/ps-power`), mas o `deploy.ps1` é PowerShell e usa o
-> `ssh`/`scp`, o `tar.exe` e o Node do Windows. Por isso ele roda do clone em `D:\Otoch IA Solutions\PS Power`, que serve só
-> para isso: ninguém edita código ali e o script faz o `git fetch` sozinho e publica `origin/main` (ou `-Ref`). Então o fluxo é:
-> o PR entra na `main` pelo WSL, e o deploy sai do clone do Windows, sem `git pull` manual. Nunca rode `git worktree prune`
-> nesse clone a partir do WSL (apagaria o registro da worktree `.worktrees/deploy`).
+O botão **sempre publica**, mesmo quando só docs mudaram (serve para refazer um deploy que falhou ou reaplicar o mesmo commit).
+Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`); o commit a publicar é o campo `ref`.
 
-Exemplo de ensaio sem custo: `powershell -ExecutionPolicy Bypass -File infra\prod\deploy.ps1 -ModoSeco -TetoUS 0.30`.
+### Roteiro real no CD (LLM paga)
+
+O CD roda `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo` no runner. Isso **gasta dinheiro de verdade**
+(cerca de US$ 0,56 por rodada), por isso há um teto: se a estimativa passar de US$ 0,70, o roteiro nem começa. Exceção de
+custo autorizada pelo dono em 2026-12-06 (spec 012; o teto subiu de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, porque o
+roteiro tem 21 casos). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
+`producao` e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
 
 Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
-acima do teto. **Se o log disser que a regressão nao passou, o deploy já seguiu** (a não ser com `-RegressaoBloqueia`): leia o
-`deploy.log` depois de cada deploy.
+acima do teto. Código diferente de 0 vira `::warning::` e um bloco **AVISO** no resumo do run: **o deploy já seguiu**, então
+leia o resumo depois de cada deploy que mexeu na conversa e corrija a regressão num commit novo.
 
-Pegadinha do `.env`: o `uv` lê o `--env-file` como linha de shell, então caminho com espaço ou contrabarra
-(`D:\Otoch IA Solutions\PS Power\.env`) quebra ("No environment file found at: Power.env") e o roteiro não roda. O script passa
-o caminho relativo com barra normal, `--env-file ../../../.env`; não troque por um caminho absoluto. Detalhes em
-[apps/infra.md](apps/infra.md).
+### Passo único do dono (antes do primeiro deploy pelo CD)
 
-As seções abaixo descrevem o que o script faz, passo a passo (útil para entender ou fazer à mão).
+Faça uma vez; nada disso é refeito a cada deploy. O primeiro deploy pelo CD só funciona com o receptor já instalado na VPS.
+
+1. **Gerar a chave dedicada do CD** (na sua máquina, sem senha, só para isso; nunca reaproveite a chave pessoal):
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C cd-github -f ./cd-github
+   ```
+   Saem `cd-github` (privada, vai para o GitHub) e `cd-github.pub` (pública, vai para a VPS). Apague os dois arquivos da máquina
+   depois de cadastrar.
+2. **Instalar o receptor na VPS** (com a chave que você já usa como root; o `deploy-remoto.sh` o mantém atualizado nos deploys seguintes):
+   ```bash
+   scp infra/prod/receber-deploy.sh root@<ip>:/usr/local/sbin/receber-deploy
+   ssh root@<ip> 'chmod 755 /usr/local/sbin/receber-deploy'
+   ```
+3. **Cadastrar a chave do CD com comando forçado** no `/root/.ssh/authorized_keys` da VPS (uma linha, com o conteúdo de `cd-github.pub` no fim):
+   ```
+   command="/usr/local/sbin/receber-deploy",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA… cd-github
+   ```
+   Assim a chave não abre shell: só entende `versao` e `implantar <sha> <dominio>`; qualquer outro pedido sai com erro sem executar nada.
+   Limite honesto: o pacote enviado roda o `deploy-remoto.sh` como root, então **quem tem essa chave consegue publicar código**.
+   Por isso ela fica só no ambiente `producao` do GitHub.
+4. **Impressão digital do servidor** para o `DEPLOY_KNOWN_HOSTS` (o CD usa `StrictHostKeyChecking=yes`):
+   ```bash
+   ssh-keyscan -H <ip-ou-host>
+   ```
+   **Confira a impressão digital** antes de colar (`ssh-keygen -lf <(ssh-keyscan <ip-ou-host> 2>/dev/null)` deve bater com a que o
+   painel da hospedagem ou um `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` na VPS mostra); sem isso o `known_hosts`
+   pode ter sido forjado na rede.
+5. **Ambiente `producao` no GitHub** (Settings > Environments > New environment), com a regra **"Deployment branches": só `main`**:
+
+   | Tipo | Nome | Valor |
+   |---|---|---|
+   | Segredo | `DEPLOY_SSH_KEY` | conteúdo inteiro da chave privada `cd-github` |
+   | Segredo | `DEPLOY_KNOWN_HOSTS` | saída do `ssh-keyscan -H` conferida |
+   | Segredo | `DEPLOY_HOST` | `root@<ip>` |
+   | Segredo | `DEPLOY_DOMINIO` | o domínio sem `https://` (ex.: `dominio.com`) |
+   | Segredo | `ROTEIRO_ANTHROPIC_API_KEY` | chave da LLM só do roteiro, com limite de gasto no provedor |
+   | Variável | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` | os mesmos do `.env` de produção (o modelo precisa ter preço em `app/domain/precos.py`) |
+
+6. **Teste**: Actions > CD > Run workflow com `roteiro = pular`. O resumo do run mostra o commit novo e o publicado antes.
+
+O `cd.yml` só dispara da `main`, então não dá para testar o CD antes do primeiro merge com ele. O primeiro deploy pelo CD
+(M24) leva junto tudo que ficou sem publicar; acompanhe o run.
+
+### Se o CD falhar
+
+- **Vermelho antes de enviar** (SSH, build, bundle com `localhost:8000`): nada foi publicado. Corrija e rode de novo pelo botão (`ref` = o mesmo commit).
+  Erro de SSH: confira `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (se o IP ou a chave do servidor mudou, gere de novo com `ssh-keyscan -H`), a linha
+  do `authorized_keys` e se `/usr/local/sbin/receber-deploy` existe e é executável.
+- **Vermelho no envio** (health check da VPS): a VPS já voltou para o release anterior sozinha. Veja o log do run e `journalctl -u atendimento-api -u atendimento-worker -u atendimento-painel` na VPS; corrija num commit novo.
+- **Vermelho só na conferência pelo domínio** (`/api/health` ou `/login`): o release está no ar mas algo na frente (Caddy, DNS, certificado) falhou. Veja `journalctl -u caddy`.
+- **Deploy publicou uma versão ruim**: botão manual com `ref` = o SHA do commit anterior bom (e `roteiro = pular` se for urgente). Migrations não voltam: elas são só aditivas.
+- **Rollback direto na VPS**, se o GitHub estiver fora: `ln -sfn /opt/atendimento/releases/<anterior> /opt/atendimento/app && systemctl restart atendimento-api atendimento-worker atendimento-painel`.
+- **Roteiro com AVISO**: o deploy seguiu; veja o bloco no resumo. Código 2 = sem chave ou chave inválida; 4 = acima do teto. Se for preciso publicar sem esperar, use `roteiro = pular` no botão.
+- Emergência com o CD quebrado: as seções 4 e 5 abaixo descrevem o passo a passo à mão. O script antigo (`deploy.ps1`) ficou só no histórico do git (`git log --diff-filter=D -- infra/prod/deploy.ps1`) e **não** deve ser usado.
+
+As seções abaixo descrevem o que o CD faz por baixo, passo a passo (útil para entender ou fazer à mão).
 
 ## 4. Enviar o código
 
 O repositório é privado: em vez de clonar na VPS (o que exigiria credencial do GitHub lá), envie um
 pacote do `main`.
 
-1. **Build do painel na sua máquina, a partir do clone de deploy** (1 vCPU não aguenta o `next build` com folga), com a API em `/api`.
-   No Windows, **rode pelo PowerShell**: o Git Bash converte `/api` num caminho do Windows
-   (`C:/Program Files/Git/api`) e esse valor vai parar no bundle.
-   ```powershell
-   cd frontend; $env:NEXT_PUBLIC_API_URL = '/api'; npm run build
+1. **Build do painel fora da VPS** (1 vCPU não aguenta o `next build` com folga; o CD faz no runner), com a API em `/api`:
+   ```bash
+   cd frontend && NEXT_PUBLIC_API_URL=/api npm run build
    ```
-   Confira: `grep -r "Program Files" .next/static` não pode achar nada.
+   Confira: `grep -r "localhost:8000" .next/static` não pode achar nada. (No Windows, rode pelo PowerShell: o Git Bash converte `/api`
+   num caminho do Windows e esse valor vai parar no bundle.)
 2. **Pacotes**: `git archive --format=tar.gz -o app.tar.gz HEAD` e
    `tar -czf next.tar.gz --exclude=.next/cache --exclude=.next/dev .next` (em `frontend/`; no Git Bash
    use `tar --force-local` se o destino tiver `C:`).
@@ -229,5 +279,5 @@ Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`
 ## 7. Pendências de operação
 
 - **Backup** do Postgres (snapshots da hospedagem ou `pg_dump` diário para fora da VPS).
-- Atualizar uma versão: refaça os passos 4 e 5 (o `alembic upgrade head` aplica migrations novas) e
-  `systemctl restart atendimento-api atendimento-worker atendimento-painel`.
+- Atualizar uma versão: o CD faz tudo (merge na `main` ou botão manual). À mão, só em emergência: refaça os passos 4 e 5
+  (o `alembic upgrade head` aplica migrations novas) e `systemctl restart atendimento-api atendimento-worker atendimento-painel`.
