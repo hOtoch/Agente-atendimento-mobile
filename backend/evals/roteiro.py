@@ -24,7 +24,7 @@ ou o `LLM_MODEL` (os outros): o gpt-4o-mini contradizia o proprio motivo.
 Antes de gastar, imprime a estimativa e para (codigo 4) se ela passar do teto (`--teto-us`,
 padrao US$ 0,70); durante a rodada, para se o gasto medido chegar ao teto. O controle negativo
 (resposta ruim de proposito) roda primeiro: se o juiz a aprovar, os vereditos dele nao valem.
-O deploy usa esta CLI (ver `infra/prod/deploy.ps1`: `-TetoUS`, `-SemRegressao`).
+O CD usa esta CLI (ver `.github/workflows/cd.yml`), só quando a conversa da IA muda.
 
 Codigos de saida: 0 ok, 1 algum caso fora do esperado (ou XPASS, ou controle negativo aprovado),
 2 uso invalido ou sem chave, 3 falta confirmar o custo, 4 estimativa ou gasto acima do teto.

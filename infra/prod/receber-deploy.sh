@@ -46,7 +46,7 @@ implantar() {
   # shellcheck disable=SC2064
   trap "rm -rf '$tmp'" EXIT
 
-  # Pacote: tar com app.tar.gz (raiz do release) e next.tar.gz (vai para frontend/), como o deploy.ps1 fazia.
+  # Pacote: tar com app.tar.gz (raiz do release) e next.tar.gz (vai para frontend/), layout de release do deploy.
   tar -xf - -C "$tmp"
   [ -f "$tmp/app.tar.gz" ] && [ -f "$tmp/next.tar.gz" ] || recusar "pacote incompleto (faltam app.tar.gz e next.tar.gz)"
   mkdir -p "$release/frontend"

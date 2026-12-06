@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parte do deploy que roda NA VPS (como root). Chamado pelo infra/prod/deploy.ps1, de dentro do
+# Parte do deploy que roda NA VPS (como root). Chamado pelo receptor do CD (infra/prod/receber-deploy.sh), de dentro do
 # release ja extraido:  bash <release>/infra/prod/deploy-remoto.sh <release> <dominio>
 #
 # Layout:
