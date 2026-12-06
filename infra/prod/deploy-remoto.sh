@@ -101,6 +101,14 @@ if ! no_ar; then
 fi
 systemctl is-active atendimento-worker >/dev/null || { echo "worker nao subiu" >&2; exit 1; }
 
+passo "receptor do deploy"
+# O receptor se atualiza junto com o codigo. O install troca o arquivo por um novo (outro inode), entao o
+# receptor que esta rodando agora (quem nos chamou) nao e afetado.
+if [ -f "$RELEASE/infra/prod/receber-deploy.sh" ]; then
+  install -m 755 "$RELEASE/infra/prod/receber-deploy.sh" /usr/local/sbin/receber-deploy
+  echo "receptor atualizado em /usr/local/sbin/receber-deploy"
+fi
+
 passo "limpeza (mantem os 3 releases mais recentes)"
 ATUAL="$(readlink -f "$APP")"
 find "$BASE/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2- |
