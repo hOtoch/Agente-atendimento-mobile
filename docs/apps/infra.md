@@ -199,7 +199,7 @@ Passos do job, em ordem:
 
 1. **Configurar a chave SSH** (`DEPLOY_SSH_KEY` e `DEPLOY_KNOWN_HOSTS`, `umask 077`); o SSH usa `StrictHostKeyChecking=yes` e `BatchMode`.
 2. **Consultar a versão publicada**: `ssh <host> versao` (o receptor devolve o SHA do `REVISION`, vazio se for release legado).
-3. **Decidir**: `python3 backend/scripts/mudancas.py cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
+3. **Decidir**: o `mudancas.py` **do commit do workflow** (`git show "$GITHUB_SHA:backend/scripts/mudancas.py"`, porque o alvo do botão pode ser anterior à M24) roda `cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
 4. **Roteiro da Power com a LLM real** (só se `roteiro == true`): `uv sync --frozen` e `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo --saida $RUNNER_TEMP/roteiro`,
    com `continue-on-error`. A chave (`ROTEIRO_ANTHROPIC_API_KEY`, separada da de produção) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
    Código diferente de 0 vira `::warning::` e um bloco AVISO no resumo; **o deploy segue**:
@@ -467,7 +467,7 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - **O receptor se atualiza um deploy atrasado.** O `deploy-remoto.sh` reinstala o `receber-deploy.sh` depois do health check; o receptor em execução (que chamou o script) segue a versão antiga até o deploy seguinte. Mudança no protocolo do receptor pede dois deploys.
 - **`concurrency` do CI não cancela na `main`.** Nas branches o push novo cancela o anterior; na `main` não, porque um CI cancelado sai `cancelled` no `workflow_run` (aquele merge ficaria sem CD) e os jobs filtrados do push dele não rodariam. O CD ainda compara com o commit **realmente publicado** (`REVISION`).
 - **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o roteiro por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
-- **`.github/` não é implantável, mas `cd.yml` altera o CI `infra`.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga o job `infra` do CI; só `ci.yml` e o `mudancas.py` ligam **todos** os jobs.
+- **`.github/` não é implantável, mas `cd.yml` liga o CI.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga os jobs `infra` e `backend` (o `test_workflow_cd.py` está no backend); só `ci.yml` e o `mudancas.py` ligam **todos** os jobs. Arquivos de fora do `backend/` que só os testes do backend conferem (receptor, `deploy-remoto.sh`, `cd.yml`, `openapi.json` do painel, dados do ERP simulado) também ligam o Backend: teste novo do backend que leia arquivo de fora precisa entrar em `CAMINHOS_JOB["backend"]`.
 - **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
 - **`pyyaml` entrou como dependência de dev** (`backend/pyproject.toml`) só para os testes lerem os workflows.
 
