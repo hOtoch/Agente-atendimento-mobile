@@ -36,7 +36,9 @@ JOBS = ("backend", "frontend", "erp-mock", "infra")
 
 # Prefixos por job (pasta inteira). Mudança em .github/workflows/ci.yml ou no próprio mudancas.py → todos os jobs.
 CAMINHOS_JOB: dict[str, tuple[str, ...]] = {
-    "backend": ("backend/",),
+    "backend": ("backend/", "infra/prod/receber-deploy.sh", "infra/prod/deploy-remoto.sh",
+                ".github/workflows/cd.yml", "frontend/src/lib/api/openapi.json",
+                "services/erp-mock/app/dados/"),  # arquivos de fora que só os testes do backend conferem
     "frontend": ("frontend/",),
     "erp-mock": ("services/erp-mock/",),
     "infra": ("infra/", ".env.example", ".github/workflows/"),
@@ -103,7 +105,7 @@ roda `deploy-remoto.sh` como root; quem tem a chave consegue publicar código. A
 
 ### Workflows
 **`ci.yml` (T3)**
-- `on: push` (sem `pull_request`). `concurrency: ci-${{ github.ref }}`, `cancel-in-progress: true`.
+- `on: push` (sem `pull_request`). `concurrency: ci-${{ github.ref }}`, `cancel-in-progress` só fora da `main` (na `main` cada merge roda inteiro, para não ficar sem CD).
 - Job `mudancas` (ubuntu, `fetch-depth: 0`): base = `github.event.before` na `main`; nas outras branches,
   `git merge-base origin/main HEAD` (o PR inteiro, não só o último push: um push só de docs não esconde um backend vermelho
   de um push anterior). Saídas = as do `mudancas.py ci`.
@@ -116,7 +118,7 @@ roda `deploy-remoto.sh` como root; quem tem a chave consegue publicar código. A
   `roteiro` (choice `automatico|forcar|pular`, padrão `automatico`).
 - `concurrency: {group: cd-producao, cancel-in-progress: false}` (fila). `environment: producao`. `permissions: contents: read`.
 - Passos: checkout do SHA exato (`workflow_run.head_sha` ou o `ref` resolvido), `fetch-depth: 0` → chave SSH e `known_hosts`
-  dos segredos → `ssh … versao` → `mudancas.py cd` → (pula tudo se `implantar=false`, com resumo) → se `roteiro=true`:
+  dos segredos → `ssh … versao` → `mudancas.py cd` **do commit do workflow** (`git show $GITHUB_SHA:backend/scripts/mudancas.py`; o alvo pode ser anterior à M24) → (pula tudo se `implantar=false`, com resumo) → se `roteiro=true`:
   `uv sync --frozen` e `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo --saida <tmp>` com
   `continue-on-error`; código ≠ 0 → aviso (`::warning::` + bloco no resumo) com o motivo pela tabela de códigos (0–4) →
   Node 24, `npm ci`, `NEXT_PUBLIC_API_URL=/api npm run build` → conferência do bundle (sem `localhost:8000` no
@@ -191,3 +193,4 @@ O merge é o primeiro deploy pelo CD, acompanhado pelo dono. Se falhar, o `deplo
 | 2026-12-06 | Rascunho inicial |
 | 2026-12-06 | #261: `.md` dentro de `backend/app/` é código (prompt do agente), não documentação (`CODIGO_COM_MD`) |
 | 2026-12-06 | Implementada na M24 (#261–#265) |
+| 2026-12-06 | Revisão do PR #266: arquivos de fora do `backend/` que só os testes do backend conferem ligam o job Backend; o CD roda o decisor do commit do workflow, não do alvo; CI da `main` não cancela |

@@ -70,11 +70,21 @@ def test_dispatch_tem_ref_e_roteiro(wf: dict[str, Any]) -> None:
 def test_decisao_recebe_manual_so_no_botao(wf: dict[str, Any]) -> None:
     passo = _passo(wf, "Decidir")
     run = passo["run"]
-    assert "backend/scripts/mudancas.py cd" in run
+    assert 'mudancas.py" cd' in run or "mudancas.py cd" in run
     assert "--manual" in run
     assert "--publicado" in run and "--novo" in run and "--roteiro" in run
     # --manual so quando o evento e o botao
     assert "workflow_dispatch" in run or "workflow_dispatch" in str(passo.get("env", {}))
+
+
+def test_decisor_vem_do_commit_do_workflow_nao_do_alvo(wf: dict[str, Any]) -> None:
+    """Revisão do PR #266 (2026-12-06): o botão com um commit anterior à M24 (voltar de versão)
+    fazia checkout do alvo e rodava o mudancas.py dele, que não existe; o deploy falhava.
+    O decisor vem sempre do commit do workflow ($GITHUB_SHA, a main)."""
+    run = _passo(wf, "Decidir")["run"]
+    assert 'git show "$GITHUB_SHA:backend/scripts/mudancas.py" > "$RUNNER_TEMP/mudancas.py"' in run
+    assert 'python3 "$RUNNER_TEMP/mudancas.py" cd' in run
+    assert "python3 backend/scripts/mudancas.py" not in _comandos(wf)
 
 
 def test_fila_sem_cancelar(wf: dict[str, Any]) -> None:

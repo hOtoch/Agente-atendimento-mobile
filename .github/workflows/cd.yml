@@ -76,11 +76,14 @@ jobs:
           PUBLICADO: ${{ steps.publicado.outputs.sha }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
+          # O decisor vem do commit do workflow (a main), nao do alvo: um commit antigo (voltar de
+          # versao) pode nao ter o mudancas.py ou ter outra CLI.
+          git show "$GITHUB_SHA:backend/scripts/mudancas.py" > "$RUNNER_TEMP/mudancas.py"
           MANUAL=()
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             MANUAL=(--manual)
           fi
-          python3 backend/scripts/mudancas.py cd \
+          python3 "$RUNNER_TEMP/mudancas.py" cd \
             --publicado "$PUBLICADO" --novo "$SHA" --roteiro "$MODO_ROTEIRO" "${MANUAL[@]}"
 
       - uses: astral-sh/setup-uv@v6
