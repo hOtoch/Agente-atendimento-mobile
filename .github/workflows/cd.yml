@@ -1,0 +1,228 @@
+name: CD
+
+# Deploy na VPS (spec 012). Dois gatilhos:
+#   - o CI termina verde na main -> publica sozinho (so se algo implantavel mudou);
+#   - botao manual (Actions > CD > Run workflow): commit/branch e modo do roteiro a escolha, publica sempre.
+# Toda decisao vem de backend/scripts/mudancas.py; aqui so ha encanamento. O envio fala so com o receptor
+# da VPS (infra/prod/receber-deploy.sh): pedidos `versao` e `implantar <sha> <dominio>`.
+# O workflow_run so dispara com este arquivo na main: nao da para testar o CD antes do merge.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch ou tag a publicar (padrao main; use um commit antigo para voltar de versao)
+        type: string
+        default: main
+      roteiro:
+        description: "Roteiro da Power com a LLM real (~US$ 0,56): automatico (so se a conversa mudou), forcar ou pular"
+        type: choice
+        options: [automatico, forcar, pular]
+        default: automatico
+
+# Fila: dois deploys seguidos nunca rodam juntos e o segundo nao cancela o primeiro.
+concurrency:
+  group: cd-producao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  implantar:
+    name: Implantar
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: producao
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.ref }}
+          fetch-depth: 0
+
+      - name: Resolver o commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Configurar a chave SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/known_hosts
+
+      - name: Consultar a versao publicada
+        id: publicado
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          SSH_OPTS=(-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=20)
+          PUBLICADO="$(ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "versao")"
+          echo "sha=${PUBLICADO}" >> "$GITHUB_OUTPUT"
+
+      - name: Decidir o que fazer
+        id: decisao
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MODO_ROTEIRO: ${{ inputs.roteiro || 'automatico' }}
+          PUBLICADO: ${{ steps.publicado.outputs.sha }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          MANUAL=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            MANUAL=(--manual)
+          fi
+          python3 backend/scripts/mudancas.py cd \
+            --publicado "$PUBLICADO" --novo "$SHA" --roteiro "$MODO_ROTEIRO" "${MANUAL[@]}"
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.decisao.outputs.roteiro == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Preparar o backend do roteiro
+        if: steps.decisao.outputs.roteiro == 'true'
+        working-directory: backend
+        run: uv sync --frozen
+
+      # Nao bloqueia o deploy: reprovou, sem chave ou acima do teto -> so avisa (::warning:: e resumo).
+      - name: Roteiro da Power (LLM real, so avisa)
+        id: roteiro
+        if: steps.decisao.outputs.roteiro == 'true'
+        continue-on-error: true
+        working-directory: backend
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ROTEIRO_ANTHROPIC_API_KEY }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          LLM_FALLBACK_MODEL: ${{ vars.LLM_FALLBACK_MODEL }}
+        run: |
+          codigo=0
+          uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo \
+            --saida "$RUNNER_TEMP/roteiro" || codigo=$?
+          case "$codigo" in
+            0) motivo="" ;;
+            1) motivo="o roteiro reprovou (algum caso fora do esperado)" ;;
+            2) motivo="uso invalido ou sem chave da LLM (ROTEIRO_ANTHROPIC_API_KEY)" ;;
+            3) motivo="faltou confirmar o custo" ;;
+            4) motivo="estimativa ou gasto acima do teto (US\$ 0,70)" ;;
+            *) motivo="falha inesperada (codigo $codigo)" ;;
+          esac
+          echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
+          echo "motivo=$motivo" >> "$GITHUB_OUTPUT"
+          if [ "$codigo" != "0" ]; then
+            echo "::warning title=Roteiro da Power::$motivo. O deploy segue."
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.decisao.outputs.implantar == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build do painel
+        if: steps.decisao.outputs.implantar == 'true'
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: /api
+        run: |
+          npm ci --no-audit --no-fund
+          NEXT_PUBLIC_API_URL=/api npm run build
+
+      - name: Conferir o bundle
+        if: steps.decisao.outputs.implantar == 'true'
+        run: |
+          if grep -rl --include='*.js' 'localhost:8000' frontend/.next/static; then
+            echo "bundle invalido: 'localhost:8000' no JS do navegador (NEXT_PUBLIC_API_URL deveria ser /api)" >&2
+            exit 1
+          fi
+          echo "ok: sem 'localhost:8000' no JS do navegador"
+
+      - name: Pacotes do deploy
+        if: steps.decisao.outputs.implantar == 'true'
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          git archive --format=tar.gz -o app.tar.gz "$SHA"
+          tar -czf next.tar.gz -C frontend --exclude .next/cache --exclude .next/dev .next
+          ls -lh app.tar.gz next.tar.gz
+
+      - name: Enviar para a VPS
+        if: steps.decisao.outputs.implantar == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DOMINIO: ${{ secrets.DEPLOY_DOMINIO }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          SSH_OPTS=(-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts -o ConnectTimeout=20)
+          tar -cf - app.tar.gz next.tar.gz | ssh "${SSH_OPTS[@]}" "$DEPLOY_HOST" "implantar $SHA $DOMINIO"
+
+      - name: Conferir pelo dominio
+        if: steps.decisao.outputs.implantar == 'true'
+        env:
+          DOMINIO: ${{ secrets.DEPLOY_DOMINIO }}
+        run: |
+          curl -fsS --retry 3 --retry-delay 5 --max-time 20 "https://$DOMINIO/api/health"
+          echo
+          curl -fsS --retry 3 --retry-delay 5 --max-time 20 -o /dev/null -w 'login: %{http_code}\n' "https://$DOMINIO/login"
+
+      - name: Resumo da execucao
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          EVENT_NAME: ${{ github.event_name }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          PUBLICADO: ${{ steps.publicado.outputs.sha }}
+          IMPLANTAR: ${{ steps.decisao.outputs.implantar }}
+          ROTEIRO: ${{ steps.decisao.outputs.roteiro }}
+          MOTIVO: ${{ steps.decisao.outputs.motivo }}
+          ROTEIRO_CODIGO: ${{ steps.roteiro.outputs.codigo }}
+          ROTEIRO_MOTIVO: ${{ steps.roteiro.outputs.motivo }}
+        run: |
+          {
+            echo "## Deploy"
+            echo
+            echo "- Commit novo: \`${SHA:-desconhecido}\`"
+            echo "- Publicado antes: \`${PUBLICADO:-nenhum (ou release legado)}\`"
+            echo "- Gatilho: ${EVENT_NAME}"
+            echo "- Decisao: ${MOTIVO:-sem decisao (o passo falhou antes)}"
+            if [ "$IMPLANTAR" = "false" ]; then
+              echo "- Resultado: nada implantável mudou, nada foi publicado."
+            elif [ "$JOB_STATUS" = "success" ]; then
+              echo "- Resultado: publicado."
+            else
+              echo "- Resultado: FALHOU ($JOB_STATUS)."
+            fi
+            if [ "$ROTEIRO" = "true" ]; then
+              echo "- Roteiro da Power: rodou (código ${ROTEIRO_CODIGO:-?})"
+            else
+              echo "- Roteiro da Power: pulado"
+            fi
+            if [ -n "$ROTEIRO_CODIGO" ] && [ "$ROTEIRO_CODIGO" != "0" ]; then
+              echo
+              echo "> **AVISO:** ${ROTEIRO_MOTIVO}. O deploy seguiu, mas a conversa da IA precisa de atenção."
+            fi
+            python3 - "$RUNNER_TEMP/roteiro" <<'PY'
+          import glob
+          import json
+          import sys
+
+          for caminho in sorted(glob.glob(sys.argv[1] + "/*.json")):
+              with open(caminho, encoding="utf-8") as arq:
+                  dados = json.load(arq)
+              custo = dados.get("custo", {}).get("total_rodada_usd")
+              print()
+              print(f"- Casos aprovados: {dados.get('aprovados')}/{dados.get('total_cenarios')}")
+              print(f"- Custo do roteiro: US$ {custo if custo is not None else 'n/d'}")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
