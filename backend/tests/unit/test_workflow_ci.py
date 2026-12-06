@@ -46,8 +46,9 @@ def test_dispara_so_em_push(ci: dict[str, Any]) -> None:
 def test_concorrencia_cancela_a_rodada_anterior_da_mesma_ref_menos_na_main(
     ci: dict[str, Any],
 ) -> None:
-    """Na main, cancelar o CI de um merge deixaria esse merge sem CD (o workflow_run sai "cancelled")
-    e os jobs filtrados do push dele sem rodar; nas outras branches, o push novo substitui o antigo."""
+    """Na main, cancelar o CI de um merge deixaria esse merge sem CD (o workflow_run sai
+    "cancelled") e os jobs filtrados do push dele sem rodar; nas outras branches, o push
+    novo substitui o antigo."""
     assert ci["concurrency"] == {
         "group": "ci-${{ github.ref }}",
         "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
