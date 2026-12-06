@@ -39,9 +39,30 @@ def test_so_frontend_roda_so_o_painel() -> None:
 def test_cada_pasta_liga_o_seu_job() -> None:
     assert m.jobs_ci(["backend/app/main.py"]) == {"backend"}
     assert m.jobs_ci(["services/erp-mock/app/main.py"]) == {"erp-mock"}
-    assert m.jobs_ci(["infra/prod/deploy-remoto.sh"]) == {"infra"}
     assert m.jobs_ci([".env.example"]) == {"infra"}
-    assert m.jobs_ci([".github/workflows/cd.yml"]) == {"infra"}
+    assert m.jobs_ci(["infra/docker-compose.yml"]) == {"infra"}
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "jobs"),
+    [
+        # testados por tests/unit/test_receber_deploy.py (receptor = comando forçado do CD)
+        ("infra/prod/receber-deploy.sh", {"backend", "infra"}),
+        ("infra/prod/deploy-remoto.sh", {"backend", "infra"}),
+        # testado por tests/unit/test_workflow_cd.py
+        (".github/workflows/cd.yml", {"backend", "infra"}),
+        # lido por tests/unit/test_openapi.py
+        ("frontend/src/lib/api/openapi.json", {"backend", "frontend"}),
+        # lido por tests/unit/domain/test_parser_sku.py
+        ("services/erp-mock/app/dados/produtos.json", {"backend", "erp-mock"}),
+    ],
+)
+def test_arquivo_fora_do_backend_testado_pelo_backend_liga_o_backend(
+    arquivo: str, jobs: set[str]
+) -> None:
+    """Revisão do PR #266 (2026-12-06): um PR só no receptor ou no cd.yml ficava verde sem rodar
+    os testes deles, e o CD instalaria o receptor novo na VPS."""
+    assert m.jobs_ci([arquivo]) == jobs
 
 
 def test_varias_pastas_somam_jobs() -> None:
