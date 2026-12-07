@@ -43,8 +43,8 @@ def quebrar_mensagem(texto: str, *, limite: int = LIMITE_PARTE, max_partes: int 
 
 # domain/repeticao.py (acréscimo)
 def frases_repetidas(resposta: str, anterior: str | None) -> tuple[str, ...]:
-    """Frases da `resposta` (não perguntas) que (a) citam um valor em R$ que já estava na `anterior` ou (b) trazem o aviso
-    de pré-análise / "aparelho em mãos" que já estava na `anterior`. O critério é o valor e o aviso, não o texto igual
+    """Frases da `resposta` (não perguntas) que (a) citam valores em R$ que **todos** já estavam na `anterior` (um valor
+    novo mantém a frase) ou (b), sem valor, trazem o aviso de pré-análise / "aparelho em mãos" que já estava na `anterior`. O critério é o valor e o aviso, não o texto igual
     (no caso real a redação mudava a cada resposta). Perguntas ficam com o gancho M22."""
 def sem_frases(resposta: str, frases: Sequence[str]) -> str
 
@@ -78,7 +78,8 @@ class RegrasPreco:
   - fechada e já dita: só os valores (`valor`, `diferenca`), sem `texto_pronto`.
 - `preco_pedido`: só garante a estimativa quando há `texto_pronto` (fechada e não dita); depois de enviada, marca `estimativa_troca_dita`.
 - Gancho `repeticao` (depois): aplica `frases_repetidas(resposta, ultima_resposta_ia)` exceto quando o cliente fez um pedido de
-  preço/valor nesta mensagem (`pedidos_preco`/`VALOR_TROCA`).
+  preço/valor nesta mensagem (`pedidos_preco`/`VALOR_TROCA`) ou quando o turno consultou preço sem erro
+  (`consultar_preco`, `calcular_proposta`, `liberar_desconto`).
 - `perguntas.py`: instruções para `VALOR_TROCA` (máximo sem avarias, uma vez, volta à pergunta pendente), `FOTO`
   (chame `enviar_foto` com o SKU da cor pedida; sem foto, diga que não tem) e `JUROS` (use `cartao.sem_juros_ate`).
 - `sistema_base.md`: passo "Troca" reescrito (sem valor até o fim; o valor sai uma vez, no fim) e a descrição desatualizada de `consultar_preco` corrigida.
@@ -160,3 +161,4 @@ Nota de posse: a descrição desatualizada de `consultar_preco` ("o valor da tro
 | 2026-12-07 | Onda 1: (#297) `quebrar_mensagem` corta por parágrafo, linha e frase e mantém lista (cabeçalho ":" + itens) num bloco só, mesmo acima do limite; `frases_repetidas` compara valores em R$ numericamente e o aviso por `pré-análise\|pré-avaliação\|aparelho em mãos`; `VALOR_TROCA` suprime `PRECO` na mesma frase; `_RE_CUE` aceita "manda/mostra/envia foto". (#298) a tela de Preço é `features/onboarding/passo-preco.tsx` (serve onboarding e configurações); `sem_juros_ate` só vale com valor ≥ 2 (o padrão 1 mantém a taxa do 1x de hoje); erro `SemJurosAcimaDoMaximo`; teste da rota em `tests/integration/test_config_api.py`. Para a T4: `sem_juros_ate == 1` = loja sem parcelamento sem juros |
 | 2026-12-07 | Onda 2: (#299) estado ganha também `ultima_resposta_ia` (gravada pelo gancho `repeticao.depois`); a estimativa fechada e já dita traz `instrucao` "não repita"; o gancho de repetição pula a estimativa final do turno, a resposta com pedido de preço/valor e o resumo do pedido; caso 22 `troca_valor_no_fim` no roteiro (estimativa real US$ 0,61). Resposta descartada restaura `ultima_resposta_ia` e `estimativa_troca_dita`. (#300) com a troca avaliada os campos de topo de `consultar_preco` já vêm com a troca (`com_troca`, `preco_pix_sem_troca`); `cartao.frase_sem_juros`; `registrar_compra.desconto_oportunidade` + `mensagem_desconto`, avisado uma vez pela data já gravada (sem campo novo). (#301) `CanalComDigitando.digitando(loja_id, destinatario, segundos)`; settings `mensagem_parte_limite`/`mensagem_pausa_s`; sem limite (evals, testes) a resposta sai inteira; pausa pelo `RelogioPort.dormir`; foto por pedido aceita SKU do modelo de interesse com estoque consultado |
 | 2026-12-07 | Implementada na M27 (#297–#301) |
+| 2026-12-07 | Revisão do PR #302 (rodada 1): `frases_repetidas` só corta a frase em que todos os valores já foram ditos (o aviso só conta em frase sem valor); o gancho de repetição não corta quando o turno consultou preço sem erro ("simula em 10x", "e no débito?") |
