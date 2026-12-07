@@ -24,6 +24,7 @@ def _para_usuario(row: UsuarioRow, loja_nome: str, situacao: str) -> Usuario:
         ativo=row.ativo,
         ultimo_login_em=row.ultimo_login_em,
         situacao_agente=SituacaoAgente(situacao),
+        equipe=row.equipe,
     )
 
 
@@ -74,3 +75,17 @@ class RepositorioUsuariosSql:
         await self._s.execute(
             update(UsuarioRow).where(UsuarioRow.id == usuario_id).values(ultimo_login_em=quando)
         )
+
+    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None:
+        await self._s.execute(
+            update(UsuarioRow).where(UsuarioRow.id == usuario_id).values(equipe=equipe)
+        )
+
+    async def listar_equipe(self) -> list[Usuario]:
+        consulta = (
+            select(UsuarioRow, Loja.nome, Loja.situacao_agente)
+            .join(Loja, Loja.id == UsuarioRow.loja_id)
+            .where(UsuarioRow.equipe.is_(True))
+            .order_by(UsuarioRow.email)
+        )
+        return [_para_usuario(u, nome, sit) for u, nome, sit in (await self._s.execute(consulta))]

@@ -10,6 +10,7 @@ from fastapi import Cookie, Depends
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.adapters.outbound.auth.equipe import LeitorLojasSql
 from app.adapters.outbound.auth.hasher import HasherSenhaArgon2
 from app.adapters.outbound.auth.limite import LimiteTentativasRedis
 from app.adapters.outbound.auth.sessoes import SessoesRedis
@@ -35,8 +36,15 @@ from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
+from app.application.auth.equipe import ConferirEquipe
 from app.application.auth.modelos import LojaNaoAutorizada, SessaoAtual, SessaoInvalida
-from app.application.auth.portas import HasherSenha, LimiteTentativas, RepositorioUsuarios, Sessoes
+from app.application.auth.portas import (
+    HasherSenha,
+    LeitorLojas,
+    LimiteTentativas,
+    RepositorioUsuarios,
+    Sessoes,
+)
 from app.application.canal import BarramentoMensagens, ReceberMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.conexao_erp import ConfigurarConexaoErp
@@ -396,6 +404,22 @@ async def loja_autorizada(
     if atual.loja_id != loja_id:
         raise LojaNaoAutorizada
     return atual
+
+
+async def equipe_autorizada(
+    atual: Annotated[SessaoAtual, Depends(sessao_atual)],
+    usuarios: Annotated[RepositorioUsuarios, Depends(get_repositorio_usuarios)],
+) -> SessaoAtual:
+    """Rotas da equipe: sem sessao 401; usuario inativo ou fora da equipe 403.
+
+    A marca e lida do banco a cada requisicao (nao fica na sessao): desmarcar vale na hora.
+    """
+    await ConferirEquipe(usuarios)(atual.usuario_id)
+    return atual
+
+
+def get_leitor_lojas(session: Annotated[AsyncSession, Depends(get_session)]) -> LeitorLojas:
+    return LeitorLojasSql(session)
 
 
 def get_limite_tentativas(

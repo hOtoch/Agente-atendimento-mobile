@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/equipe/lojas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Lojas
+         * @description Todas as lojas (id e nome): filtro da tela "Qualidade da IA".
+         */
+        get: operations["listar_lojas_equipe_lojas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1672,6 +1692,8 @@ export interface components {
         IdentidadeSchema: {
             /** Email */
             email: string;
+            /** Equipe */
+            equipe: boolean;
             /**
              * Loja Id
              * Format: uuid
@@ -1916,6 +1938,16 @@ export interface components {
             email: string;
             /** Senha */
             senha: string;
+        };
+        /** LojaEquipeSchema */
+        LojaEquipeSchema: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nome */
+            nome: string;
         };
         /** MapeamentoSchema */
         MapeamentoSchema: {
@@ -2863,6 +2895,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_lojas_equipe_lojas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LojaEquipeSchema"][];
+                };
             };
             /** @description Validation Error */
             422: {

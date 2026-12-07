@@ -43,6 +43,7 @@ class IdentidadeSchema(BaseModel):
     email: str
     senha_provisoria: bool
     situacao_agente: SituacaoAgente
+    equipe: bool
 
 
 def _out(i: Identidade) -> IdentidadeSchema:
@@ -52,6 +53,7 @@ def _out(i: Identidade) -> IdentidadeSchema:
         email=i.email,
         senha_provisoria=i.senha_provisoria,
         situacao_agente=i.situacao_agente,
+        equipe=i.equipe,
     )
 
 

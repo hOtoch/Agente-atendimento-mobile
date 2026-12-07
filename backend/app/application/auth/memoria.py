@@ -45,7 +45,13 @@ class MemoriaUsuarios:
         return replace(usuario, situacao_agente=self._situacao(usuario.loja_id))
 
     def adicionar(
-        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool = False
+        self,
+        loja_id: UUID,
+        email: str,
+        senha_hash: str,
+        *,
+        senha_provisoria: bool = False,
+        equipe: bool = False,
     ) -> Usuario:
         usuario = Usuario(
             id=uuid4(),
@@ -56,6 +62,7 @@ class MemoriaUsuarios:
             senha_provisoria=senha_provisoria,
             ativo=True,
             situacao_agente=self._situacao(loja_id),
+            equipe=equipe,
         )
         self.por_id[usuario.id] = usuario
         return usuario
@@ -84,6 +91,13 @@ class MemoriaUsuarios:
     async def registrar_login(self, usuario_id: UUID, quando: datetime) -> None:
         self.logins.append(usuario_id)
         self.por_id[usuario_id] = replace(self.por_id[usuario_id], ultimo_login_em=quando)
+
+    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None:
+        self.por_id[usuario_id] = replace(self.por_id[usuario_id], equipe=equipe)
+
+    async def listar_equipe(self) -> list[Usuario]:
+        marcados = sorted((u for u in self.por_id.values() if u.equipe), key=lambda u: u.email)
+        return [u for u in (self._com_situacao(m) for m in marcados) if u is not None]
 
 
 class MemoriaSessoes:

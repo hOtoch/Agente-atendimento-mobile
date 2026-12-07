@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.application.auth.modelos import ChaveLimite, DadosSessao, Usuario
+from app.application.auth.modelos import ChaveLimite, DadosSessao, LojaResumo, Usuario
 
 
 class RepositorioUsuarios(Protocol):
@@ -24,6 +24,18 @@ class RepositorioUsuarios(Protocol):
     ) -> None: ...
 
     async def registrar_login(self, usuario_id: UUID, quando: datetime) -> None: ...
+
+    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None: ...
+
+    async def listar_equipe(self) -> list[Usuario]:
+        """Usuarios marcados como equipe, em ordem de e-mail."""
+        ...
+
+
+class LeitorLojas(Protocol):
+    """Todas as lojas (id e nome): o filtro da tela da equipe."""
+
+    async def listar(self) -> list[LojaResumo]: ...
 
 
 class HasherSenha(Protocol):

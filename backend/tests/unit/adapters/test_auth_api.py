@@ -257,3 +257,15 @@ async def test_login_e_eu_trazem_a_situacao_do_agente(ambiente: Ambiente) -> Non
     assert (await c.get("/auth/eu")).json()["situacao_agente"] == "aguardando_onboarding"
     usuarios.definir_situacao(loja, SituacaoAgente.SUSPENSO)
     assert (await c.get("/auth/eu")).json()["situacao_agente"] == "suspenso"
+
+
+async def test_eu_e_login_trazem_equipe(ambiente: Ambiente) -> None:
+    c, usuarios, _ = ambiente
+    r = await c.post("/auth/login", json={"email": "dono@loja.com", "senha": SENHA})
+    assert r.status_code == 200 and r.json()["equipe"] is False
+    assert (await c.get("/auth/eu")).json()["equipe"] is False
+
+    usuario = await usuarios.obter_por_email("dono@loja.com")
+    assert usuario is not None
+    await usuarios.definir_equipe(usuario.id, True)
+    assert (await c.get("/auth/eu")).json()["equipe"] is True
