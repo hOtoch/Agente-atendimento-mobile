@@ -187,3 +187,16 @@ async def test_contador_compartilhado_entre_instancias_limita_os_descartes() -> 
     await contador.zerar(c1)
     assert await contador.registrar(c1) == 1
     assert await contador.atual(c1) == 1
+
+
+async def test_resposta_descartada_nao_conta_como_dita() -> None:
+    """M27 (spec 015): o gancho de repetição grava `ultima_resposta_ia` e o `preco_pedido` marca
+    `estimativa_troca_dita`; se a resposta é descartada (o cliente não a viu), nada disso fica."""
+    c = await _cenario(lambda x: [_chega(x, "e aceita pix?", "Temos o iPhone 16 por R$ 5.000,00.")])
+    antes = await c.atendimento.obter(c.loja_id, c.lead_id)
+    await c.turno("oi, quero um iphone 16")
+
+    assert c.canal.textos == []
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.ultima_resposta_ia == antes.ultima_resposta_ia
+    assert estado.estimativa_troca_dita == antes.estimativa_troca_dita
