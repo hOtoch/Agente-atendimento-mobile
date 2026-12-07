@@ -17,7 +17,110 @@ export interface paths {
          */
         get: operations["listar_lojas_admin_lojas_get"];
         put?: never;
+        /** Cria a loja e o login do dono (IA desligada ate a liberacao) */
+        post: operations["criar_loja_admin_lojas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/liberar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Liberar */
+        post: operations["liberar_admin_lojas__id__liberar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/perfil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver Perfil */
+        get: operations["ver_perfil_admin_lojas__id__perfil_get"];
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/perfil/aprovar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aprovar Perfil */
+        post: operations["aprovar_perfil_admin_lojas__id__perfil_aprovar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/perfil/recusar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recusar Perfil */
+        post: operations["recusar_perfil_admin_lojas__id__perfil_recusar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/redefinir-senha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nova senha provisoria do dono e encerra as sessoes dele */
+        post: operations["redefinir_senha_admin_lojas__id__redefinir_senha_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/suspender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspender */
+        post: operations["suspender_admin_lojas__id__suspender_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1245,6 +1348,12 @@ export interface components {
             /** Total Usd */
             total_usd: string;
         };
+        /** DecisaoPerfilSchema */
+        DecisaoPerfilSchema: {
+            situacao: components["schemas"]["app__domain__perfil_atendimento__SituacaoPerfil"];
+            /** Versao */
+            versao: number;
+        };
         /** DepuracaoSchema */
         DepuracaoSchema: {
             detalhe?: components["schemas"]["DetalheLeadSchema"] | null;
@@ -1951,6 +2060,14 @@ export interface components {
             tempo_resposta_p95_ms: components["schemas"]["IndicadorSchema"];
             tokens_total: components["schemas"]["IndicadorSchema"];
         };
+        /** LiberarIn */
+        LiberarIn: {
+            /**
+             * Forcar
+             * @default false
+             */
+            forcar: boolean;
+        };
         /** LinhaEstoqueSchema */
         "LinhaEstoqueSchema-Input": {
             /** Bateria Pct */
@@ -2129,6 +2246,18 @@ export interface components {
             perfil_em_analise: boolean;
             situacao: components["schemas"]["SituacaoAgente"];
         };
+        /** LojaCriadaSchema */
+        LojaCriadaSchema: {
+            /** Email */
+            email: string;
+            /**
+             * Loja Id
+             * Format: uuid
+             */
+            loja_id: string;
+            /** Senha Provisoria */
+            senha_provisoria: string;
+        };
         /** MapeamentoSchema */
         MapeamentoSchema: {
             /** Mapeamento Sku */
@@ -2288,6 +2417,20 @@ export interface components {
             /** Depois */
             depois?: unknown;
         };
+        /** NovaLojaIn */
+        NovaLojaIn: {
+            /** Email */
+            email: string;
+            /** Nome */
+            nome: string;
+        };
+        /** NovaSenhaSchema */
+        NovaSenhaSchema: {
+            /** Email */
+            email: string;
+            /** Senha Provisoria */
+            senha_provisoria: string;
+        };
         /**
          * Objetivo
          * @enum {string}
@@ -2375,8 +2518,19 @@ export interface components {
             /** Regras */
             regras: number | null;
         };
+        /** PerfilEmAnaliseSchema */
+        PerfilEmAnaliseSchema: {
+            /** Falha */
+            falha: string | null;
+            /** Tentativas */
+            tentativas: number;
+            /** Testado */
+            testado: boolean;
+            /** Versao */
+            versao: number;
+        };
         /** PerfilSchema */
-        PerfilSchema: {
+        "PerfilSchema-Input": {
             /**
              * Comandos Cliente Ativos
              * @default true
@@ -2598,6 +2752,11 @@ export interface components {
             conversa_id: string;
             /** Nova */
             nova: boolean;
+        };
+        /** RecusarIn */
+        RecusarIn: {
+            /** Motivo */
+            motivo: string;
         };
         /** RelatorioSchema */
         RelatorioSchema: {
@@ -2835,13 +2994,10 @@ export interface components {
          * @enum {string}
          */
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
-        /**
-         * SituacaoPerfil
-         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
-         *     recusada (com motivo) ou substituida por uma mais nova.
-         * @enum {string}
-         */
-        SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        /** SituacaoSchema */
+        SituacaoSchema: {
+            situacao: components["schemas"]["SituacaoAgente"];
+        };
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             status: components["schemas"]["EstadoConexao"];
@@ -3051,10 +3207,87 @@ export interface components {
             /** Numero */
             numero: number;
             respostas: components["schemas"]["RespostasAtendimentoSchema"];
-            situacao: components["schemas"]["SituacaoPerfil"];
+            situacao: components["schemas"]["app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil"];
             /** Texto Prompt */
             texto_prompt: string;
         };
+        /** PerfilSchema */
+        app__adapters__inbound__http__admin_operacao__PerfilSchema: {
+            em_analise: components["schemas"]["PerfilEmAnaliseSchema"] | null;
+            /** Vigente Versao */
+            vigente_versao: number | null;
+        };
+        /** PerfilSchema */
+        app__adapters__inbound__http__schemas_config__PerfilSchema: {
+            /**
+             * Comandos Cliente Ativos
+             * @default true
+             */
+            comandos_cliente_ativos: boolean;
+            /**
+             * Endereco
+             * @default
+             */
+            endereco: string;
+            /**
+             * Entrega Motoboy
+             * @default false
+             */
+            entrega_motoboy: boolean;
+            /** Entrega Observacao */
+            entrega_observacao?: string | null;
+            /** Garantia */
+            garantia?: string | null;
+            /** Garantia Novo */
+            garantia_novo?: string | null;
+            /** Garantia Seminovo */
+            garantia_seminovo?: string | null;
+            /** Horarios */
+            horarios?: {
+                [key: string]: string;
+            };
+            /** Nome Atendente */
+            nome_atendente?: string | null;
+            /** Nome Exibicao */
+            nome_exibicao: string;
+            /** Nota Fiscal */
+            nota_fiscal?: boolean | null;
+            /** Nota Fiscal Observacao */
+            nota_fiscal_observacao?: string | null;
+            /** Outras Informacoes */
+            outras_informacoes?: string | null;
+            /** Papel Atendente */
+            papel_atendente?: string | null;
+            /** Programa Indicacao */
+            programa_indicacao?: string | null;
+            /**
+             * Responder Em Audio
+             * @default true
+             */
+            responder_em_audio: boolean;
+            /**
+             * Tom De Voz
+             * @default
+             */
+            tom_de_voz: string;
+            /**
+             * Whatsapp Contato
+             * @default
+             */
+            whatsapp_contato: string;
+        };
+        /**
+         * SituacaoPerfil
+         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
+         *     recusada (com motivo) ou substituida por uma mais nova.
+         * @enum {string}
+         */
+        app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        /**
+         * SituacaoPerfil
+         * @enum {string}
+         */
+        app__domain__perfil_atendimento__SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
     };
     responses: never;
     parameters: never;
@@ -3083,6 +3316,328 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LojaAdminSchema"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    criar_loja_admin_lojas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaLojaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LojaCriadaSchema"];
+                };
+            };
+            /** @description E-mail ja cadastrado (`codigo=email_ja_cadastrado`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    liberar_admin_lojas__id__liberar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LiberarIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SituacaoSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `sem_envio` ou `transicao_invalida`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ver_perfil_admin_lojas__id__perfil_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app__adapters__inbound__http__admin_operacao__PerfilSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    aprovar_perfil_admin_lojas__id__perfil_aprovar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LiberarIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisaoPerfilSchema"];
+                };
+            };
+            /** @description Loja ou versao em analise nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `aprovacao_bloqueada` ou `transicao_invalida`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recusar_perfil_admin_lojas__id__perfil_recusar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecusarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisaoPerfilSchema"];
+                };
+            };
+            /** @description Loja ou versao em analise nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `aprovacao_bloqueada` ou `transicao_invalida`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redefinir_senha_admin_lojas__id__redefinir_senha_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NovaSenhaSchema"];
+                };
+            };
+            /** @description Loja nao encontrada ou sem login de dono. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suspender_admin_lojas__id__suspender_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SituacaoSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `transicao_invalida`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3923,7 +4478,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PerfilSchema"] | null;
+                    "application/json": components["schemas"]["app__adapters__inbound__http__schemas_config__PerfilSchema"] | null;
                 };
             };
             /** @description Validation Error */
@@ -3950,7 +4505,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PerfilSchema"];
+                "application/json": components["schemas"]["PerfilSchema-Input"];
             };
         };
         responses: {
@@ -3960,7 +4515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PerfilSchema"];
+                    "application/json": components["schemas"]["app__adapters__inbound__http__schemas_config__PerfilSchema"];
                 };
             };
             /** @description Validation Error */
