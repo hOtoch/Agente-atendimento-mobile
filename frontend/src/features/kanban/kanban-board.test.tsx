@@ -14,6 +14,12 @@ const mocks = vi.hoisted(() => ({
   assinar: vi.fn(),
   toast: { erro: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), info: vi.fn(), fechar: vi.fn() },
   dnd: { props: null as DndContextProps | null },
+  sessao: { podeAgir: true },
+}))
+
+vi.mock("@/lib/sessao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessao")>()),
+  usePodeAgir: () => mocks.sessao.podeAgir,
 }))
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -59,6 +65,7 @@ function soltar(leadId: string, etapa: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.sessao.podeAgir = true
   mocks.assinar.mockImplementation((_loja: string, cb: (e: EventoPainel) => void) => {
     emitir = cb
     return vi.fn()
@@ -189,6 +196,21 @@ describe("KanbanBoard", () => {
       body: { etapa: "com_o_vendedor" },
     })
     expect(mocks.toast.erro).not.toHaveBeenCalled()
+  })
+
+  it("admin (só leitura): soltar o card não move nem chama a API, e o card não é arrastável", async () => {
+    mocks.sessao.podeAgir = false
+    await abrir()
+    const card = screen.getByRole("group", { name: /Maria Souza/ })
+    expect(card).not.toHaveAttribute("aria-roledescription")
+    expect(card).not.toHaveClass("cursor-grab")
+    expect(within(card).getByRole("link", { name: /Maria Souza/ })).toHaveAttribute("href", `/conversas?lead=${LEAD_A}`)
+
+    await soltar(LEAD_A, "com_o_vendedor")
+
+    const origem = screen.getByRole("region", { name: /^Novo contato/ })
+    expect(within(origem).getByText("Maria Souza")).toBeInTheDocument()
+    expect(mocks.POST).not.toHaveBeenCalled()
   })
 
   it("soltar na mesma coluna não faz nada", async () => {

@@ -24,3 +24,10 @@ export function urlLogin(rota: string): string {
   if (volta === PADRAO && rota !== PADRAO) return "/login"
   return `/login?volta=${encodeURIComponent(volta).replace(/%2F/g, "/")}`
 }
+
+/** Telas que mostram dados de uma loja: o admin precisa ter escolhido uma para abri-las. */
+const PREFIXOS_DE_LOJA = ["/kanban", "/conversas", "/onboarding", "/simulador", "/desempenho", "/configuracoes"]
+
+export function ehRotaDeLoja(pathname: string): boolean {
+  return PREFIXOS_DE_LOJA.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}

@@ -14,6 +14,8 @@ import { useTema } from "@/lib/tema"
 import { cn } from "@/lib/utils"
 
 import { AvisoSituacao } from "./aviso-situacao"
+import { FaixaAdmin } from "./faixa-admin"
+import { SeletorLoja } from "./seletor-loja"
 import { itensDoMenu } from "./nav-items"
 import { useBarraRecolhida } from "./use-barra-recolhida"
 
@@ -42,6 +44,7 @@ function Casca({ children }: { children: ReactNode }) {
       <BarraSuperiorCelular />
       <BarraLateral />
       <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">
+        <FaixaAdmin />
         <AvisoSituacao />
         {children}
       </main>
@@ -99,15 +102,15 @@ function ConteudoBarra({
   aoNavegar?: () => void
 }) {
   const pathname = usePathname()
-  const { admin } = useSessao()
+  const { admin, lojaId } = useSessao()
   return (
     <>
       <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-2" : "px-4")}>
         <Logotipo compacto={recolhida} />
-        {recolhida ? null : <LojaDaSessao />}
+        {recolhida ? null : admin ? <SeletorLoja /> : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-        {itensDoMenu(admin).map(({ label, href, icon: Icon }) => {
+        {itensDoMenu({ admin, temLoja: lojaId !== "" }).map(({ label, href, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <ItemDeMenu

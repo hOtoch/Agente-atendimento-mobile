@@ -5,14 +5,15 @@ import { useEffect } from "react"
 
 import { useSessao } from "@/lib/sessao"
 
-/** Raiz: cliente que ainda não enviou o onboarding abre nele; os demais vão para o kanban. */
+/** Raiz: o admin abre a lista de lojas; o cliente que ainda não enviou o onboarding abre nele; os demais vão para o kanban. */
 export default function Home() {
   const router = useRouter()
-  const { situacaoAgente } = useSessao()
+  const { situacaoAgente, admin } = useSessao()
 
   useEffect(() => {
-    router.replace(situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
-  }, [router, situacaoAgente])
+    if (admin) router.replace("/lojas")
+    else router.replace(situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
+  }, [router, situacaoAgente, admin])
 
   return null
 }

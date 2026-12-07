@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog"
 import type { DetalheLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
+import { usePodeAgir } from "@/lib/sessao"
 
 import { descreverFicha, descreverProposta } from "./ficha"
 import {
@@ -242,6 +243,7 @@ type PropsPainel = {
 
 /** Conteúdo do painel lateral: etapa, ficha, pendências, proposta, resumo do handoff e reset. */
 export function PainelFicha({ detalhe, onResetar, ocupado = false, lojaId, cliente }: PropsPainel) {
+  const podeAgir = usePodeAgir()
   const ficha = descreverFicha(detalhe.ficha)
   const proposta = descreverProposta(detalhe.proposta)
   const pendencias = rotulosDasPendencias(detalhe.pendencias)
@@ -339,7 +341,7 @@ export function PainelFicha({ detalhe, onResetar, ocupado = false, lojaId, clien
         </Card>
       ) : null}
 
-      {onResetar ? <ResetarConversa ocupado={ocupado} onResetar={onResetar} /> : null}
+      {onResetar && podeAgir ? <ResetarConversa ocupado={ocupado} onResetar={onResetar} /> : null}
     </div>
   )
 }

@@ -1,8 +1,14 @@
 import { render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { CARD_JOAO, DETALHE_M13, DETALHE_MARIA, detalhe } from "./fixtures"
 import { PainelFicha } from "./painel-ficha"
+
+const sessao = vi.hoisted(() => ({ podeAgir: true }))
+vi.mock("@/lib/sessao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessao")>()),
+  usePodeAgir: () => sessao.podeAgir,
+}))
 
 const SECOES_NOVAS = ["Orçamento e uso", "Entrega ou retirada", "Recontato", "Indicações"]
 
@@ -119,5 +125,20 @@ describe("PainelFicha: seções do M13", () => {
     render(<PainelFicha detalhe={DETALHE_M13} />)
 
     expect(screen.queryByRole("button", { name: "Ver rastro" })).not.toBeInTheDocument()
+  })
+})
+
+describe("PainelFicha: resetar conversa", () => {
+  it("o lojista vê 'Resetar conversa'; o admin (só leitura) não", () => {
+    sessao.podeAgir = true
+    const { unmount } = render(<PainelFicha detalhe={DETALHE_MARIA} onResetar={() => {}} />)
+    expect(screen.getByRole("button", { name: "Resetar conversa" })).toBeInTheDocument()
+    unmount()
+
+    sessao.podeAgir = false
+    render(<PainelFicha detalhe={DETALHE_MARIA} onResetar={() => {}} />)
+    expect(screen.queryByRole("button", { name: "Resetar conversa" })).not.toBeInTheDocument()
+    expect(screen.getByText("Ficha")).toBeInTheDocument()
+    sessao.podeAgir = true
   })
 })

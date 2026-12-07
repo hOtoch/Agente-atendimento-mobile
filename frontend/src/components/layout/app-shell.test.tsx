@@ -9,29 +9,47 @@ import { NAV_ITEMS } from "./nav-items"
 
 const CHAVE_BARRA = "equaitor:barra-recolhida"
 
-const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo", situacao: "liberado", admin: false }))
+const LOJAS = [
+  { id: "loja-1", nome: "Loja Demo", email_dono: "d@l.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
+  { id: "loja-2", nome: "Loja B", email_dono: "b@l.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
+]
+
+const rota = vi.hoisted(() => ({
+  atual: "/conversas",
+  sair: vi.fn(),
+  loja: "Loja Demo",
+  lojaId: "loja-1",
+  situacao: "liberado",
+  admin: false,
+  lojas: [] as unknown[],
+}))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
   useSessao: () => ({
-    lojaId: "loja-1",
+    lojaId: rota.lojaId,
     lojaNome: rota.loja,
     email: "dono@loja.com",
     situacaoAgente: rota.situacao,
     admin: rota.admin,
+    lojasDoAdmin: rota.lojas,
+    escolherLoja: vi.fn(),
     sair: rota.sair,
   }),
 }))
 
 vi.mock("next/navigation", () => ({
   usePathname: () => rota.atual,
+  useRouter: () => ({ push: vi.fn() }),
 }))
 
 beforeEach(() => {
   rota.atual = "/conversas"
   rota.loja = "Loja Demo"
+  rota.lojaId = "loja-1"
   rota.situacao = "liberado"
   rota.admin = false
+  rota.lojas = []
   rota.sair.mockReset()
   localStorage.clear()
 })
@@ -77,15 +95,55 @@ describe("AppShell", () => {
     expect(screen.getByText("conteúdo")).toBeInTheDocument()
   })
 
-  it("só mostra 'Qualidade da IA' no menu para o admin", () => {
-    const { unmount } = render(<AppShell>x</AppShell>)
-    expect(screen.queryByRole("link", { name: "Qualidade da IA" })).toBeNull()
-    unmount()
-
-    rota.admin = true
+  it("lojista: sem seletor de loja, sem faixa e sem Lojas/Qualidade", () => {
     render(<AppShell>x</AppShell>)
     const nav = screen.getByRole("navigation", { name: /principal/i })
-    expect(within(nav).getByRole("link", { name: "Qualidade da IA" })).toHaveAttribute("href", "/qualidade")
+    expect(within(nav).queryByRole("link", { name: "Qualidade da IA" })).toBeNull()
+    expect(within(nav).queryByRole("link", { name: "Lojas" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: "Loja" })).toBeNull()
+    expect(screen.queryByText(/Vendo como admin/)).toBeNull()
+  })
+
+  describe("admin", () => {
+    beforeEach(() => {
+      rota.admin = true
+      rota.lojas = LOJAS
+    })
+
+    it("sem loja escolhida: menu só com Lojas e Qualidade da IA, seletor e sem faixa", () => {
+      rota.lojaId = ""
+      rota.loja = ""
+      rota.atual = "/lojas"
+      render(<AppShell>x</AppShell>)
+      const nav = screen.getByRole("navigation", { name: /principal/i })
+      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Lojas", "Qualidade da IA"])
+      expect(within(nav).getByRole("link", { name: "Lojas" })).toHaveAttribute("href", "/lojas")
+      expect(within(nav).getByRole("link", { name: "Qualidade da IA" })).toHaveAttribute("href", "/qualidade")
+      expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Escolher loja")
+      expect(screen.queryByText(/Vendo como admin/)).toBeNull()
+    })
+
+    it("com loja escolhida: faixa, seletor na loja e o menu da loja (sem Onboarding)", () => {
+      render(<AppShell>x</AppShell>)
+      const nav = screen.getByRole("navigation", { name: /principal/i })
+      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
+        "Lojas",
+        "Qualidade da IA",
+        "Kanban",
+        "Conversas",
+        "Simulador",
+        "Desempenho",
+        "Configurações",
+      ])
+      expect(screen.getByRole("status")).toHaveTextContent("Vendo como admin: Loja Demo")
+      expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Loja Demo")
+    })
+
+    it("não mostra o aviso de situação da IA, mesmo com a loja suspensa", () => {
+      rota.situacao = "suspenso"
+      render(<AppShell>x</AppShell>)
+      expect(screen.queryByText(/atendimento da IA está pausado/)).toBeNull()
+    })
   })
 
   it("aponta cada item para a rota correta e marca a rota ativa", () => {

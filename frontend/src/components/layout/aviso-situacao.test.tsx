@@ -5,6 +5,7 @@ import { AvisoSituacao } from "./aviso-situacao"
 
 const mocks = vi.hoisted(() => ({
   situacao: "liberado" as string,
+  admin: false,
   pathname: "/kanban",
   GET: vi.fn(),
 }))
@@ -18,19 +19,28 @@ vi.mock("next/link", () => ({
   ),
 }))
 vi.mock("@/lib/sessao", () => ({
-  useSessao: () => ({ lojaId: "loja-1", situacaoAgente: mocks.situacao }),
+  useSessao: () => ({ lojaId: "loja-1", situacaoAgente: mocks.situacao, admin: mocks.admin }),
 }))
 
 const cliente = { GET: mocks.GET }
 
 beforeEach(() => {
   mocks.situacao = "liberado"
+  mocks.admin = false
   mocks.pathname = "/kanban"
   mocks.GET.mockReset()
   mocks.GET.mockResolvedValue({ data: { concluidas: 3, total: 8 }, response: new Response(null, { status: 200 }) })
 })
 
 describe("AvisoSituacao", () => {
+  it("o admin não vê o aviso, mesmo com a loja escolhida aguardando onboarding", () => {
+    mocks.admin = true
+    mocks.situacao = "aguardando_onboarding"
+    const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+    expect(container).toBeEmptyDOMElement()
+    expect(mocks.GET).not.toHaveBeenCalled()
+  })
+
   it("aguardando onboarding: texto, progresso e botão Continuar", async () => {
     mocks.situacao = "aguardando_onboarding"
     render(<AvisoSituacao cliente={cliente as never} />)

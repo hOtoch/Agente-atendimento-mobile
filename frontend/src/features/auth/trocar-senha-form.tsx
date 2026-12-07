@@ -47,14 +47,17 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
       })
       if (!error && response.ok) {
         sessao.definirIdentidade({
-          loja_id: sessao.lojaId || null,
-          loja_nome: sessao.lojaNome || null,
+          // admin não tem loja própria: a "loja" da sessão dele é só a que está olhando
+          loja_id: sessao.admin ? null : sessao.lojaId || null,
+          loja_nome: sessao.admin ? null : sessao.lojaNome || null,
           email: sessao.email,
           senha_provisoria: false,
           situacao_agente: sessao.admin ? null : sessao.situacaoAgente,
           admin: sessao.admin,
         })
-        router.replace(sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
+        router.replace(
+          sessao.admin ? "/lojas" : sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban",
+        )
         return
       }
       const motivo = (error as { motivo?: string } | undefined)?.motivo

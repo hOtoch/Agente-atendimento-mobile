@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import type { DetalheLead, MensagemLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
+import { usePodeAgir } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 import { interpretarDono, podeAssumir, podeResponder } from "./regras"
@@ -59,6 +60,7 @@ export function Conversa({
   onRecarregar,
   className,
 }: Props) {
+  const podeAgir = usePodeAgir()
   const [texto, setTexto] = useState("")
   const [enviando, setEnviando] = useState(false)
   const lista = useRef<HTMLDivElement>(null)
@@ -178,7 +180,7 @@ export function Conversa({
             <UserRound aria-hidden className="size-4 text-muted-foreground" />
             {situacao(detalhe, vendedorAtualId)}
           </p>
-          {assumivel ? (
+          {!podeAgir ? null : assumivel ? (
             <Button size="sm" disabled={ocupado || vendedorAtualId === null} onClick={onAssumir}>
               Assumir conversa
             </Button>
@@ -188,24 +190,28 @@ export function Conversa({
             </Button>
           ) : null}
         </div>
-        {assumivel && vendedorAtualId === null ? (
+        {podeAgir && assumivel && vendedorAtualId === null ? (
           <p className="text-xs text-muted-foreground">Cadastre um vendedor ativo para poder assumir.</p>
         ) : null}
-        <div className="flex items-end gap-2">
-          <Textarea
-            aria-label="Resposta ao cliente"
-            placeholder={habilitado ? "Escreva a resposta ao cliente" : "Assuma a conversa para responder"}
-            value={texto}
-            disabled={!habilitado}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={aoTeclar}
-            rows={2}
-          />
-          <Button disabled={!habilitado || vazio || enviando} onClick={() => void enviar()}>
-            <Send aria-hidden data-icon="inline-start" />
-            Enviar
-          </Button>
-        </div>
+        {podeAgir ? (
+          <div className="flex items-end gap-2">
+            <Textarea
+              aria-label="Resposta ao cliente"
+              placeholder={habilitado ? "Escreva a resposta ao cliente" : "Assuma a conversa para responder"}
+              value={texto}
+              disabled={!habilitado}
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={aoTeclar}
+              rows={2}
+            />
+            <Button disabled={!habilitado || vazio || enviando} onClick={() => void enviar()}>
+              <Send aria-hidden data-icon="inline-start" />
+              Enviar
+            </Button>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Só leitura: quem atende e responde é a loja.</p>
+        )}
       </footer>
     </section>
   )

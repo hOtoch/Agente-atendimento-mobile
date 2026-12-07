@@ -23,7 +23,9 @@ const TEXTOS = {
  * aguardando liberação ou suspensa. Loja liberada não mostra nada. Cor de estado (`warning`), nunca a da IA.
  */
 export function AvisoSituacao({ cliente = api }: { cliente?: Cliente }) {
-  const { situacaoAgente } = useSessao()
+  const { situacaoAgente, admin } = useSessao()
+  // o aviso é para o lojista agir; o admin cuida da liberação na tela Lojas
+  if (admin) return null
   if (situacaoAgente !== "aguardando_onboarding" && situacaoAgente !== "aguardando_liberacao" && situacaoAgente !== "suspenso") {
     return null
   }

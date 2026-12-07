@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ETAPAS, rotuloDaEtapa, type Etapa } from "@/lib/etapas"
+import { usePodeAgir } from "@/lib/sessao"
 
 import { ConteudoCard } from "./card-lead"
 import { ColunaDoKanban, type EstadoAlvo } from "./coluna-kanban"
@@ -64,6 +65,7 @@ function Carregando() {
 
 export function KanbanBoard({ lojaId }: { lojaId: string }) {
   const { colunas, status, tempoRealOk, mover, recarregar } = useKanban(lojaId)
+  const podeAgir = usePodeAgir()
   const agora = useAgora()
   const [filtro, setFiltro] = useState<FiltroVendedor>("todos")
   const [arrastandoId, setArrastandoId] = useState<string | null>(null)
@@ -87,7 +89,7 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
     const destino = e.over?.id
     setArrastandoId(null)
     setSobre(null)
-    if (!ehEtapa(destino)) return
+    if (!podeAgir || !ehEtapa(destino)) return
     void mover(leadId, destino)
   }
 

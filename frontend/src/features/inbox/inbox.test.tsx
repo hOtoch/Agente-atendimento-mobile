@@ -26,6 +26,11 @@ import {
 import { Inbox } from "./inbox"
 
 const toast = vi.hoisted(() => ({ erro: vi.fn(), aviso: vi.fn(), sucesso: vi.fn(), info: vi.fn(), fechar: vi.fn() }))
+const sessao = vi.hoisted(() => ({ podeAgir: true }))
+vi.mock("@/lib/sessao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessao")>()),
+  usePodeAgir: () => sessao.podeAgir,
+}))
 vi.mock("@/components/ui/toast", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui/toast")>()),
   useToast: () => toast,
@@ -126,6 +131,7 @@ const campo = () => screen.getByRole("textbox", { name: "Resposta ao cliente" })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sessao.podeAgir = true
   try {
     window.localStorage.clear()
   } catch {
@@ -622,5 +628,39 @@ describe("ficha nova e rastro na inbox (M13)", () => {
 
     expect(await screen.findAllByRole("article")).toHaveLength(2)
     expect(api.quantas("GET /leads/" + LEAD_MARIA + "/rastro")).toBe(1)
+  })
+})
+
+describe("modo admin (só leitura)", () => {
+  const ficha = () => screen.getByRole("complementary", { name: "Ficha do lead" })
+
+  beforeEach(() => {
+    sessao.podeAgir = false
+  })
+
+  it("conversa com a IA: mostra tudo, mas sem caixa de resposta, assumir nem resetar", async () => {
+    await abrirConversa()
+    expect(screen.getByText("Olá! Qual capacidade você procura?")).toBeInTheDocument()
+    expect(screen.getByText("IA atendendo")).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Resposta ao cliente" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Assumir conversa" })).not.toBeInTheDocument()
+    expect(within(ficha()).queryByRole("button", { name: "Resetar conversa" })).not.toBeInTheDocument()
+    expect(screen.getByText(/Só leitura/)).toBeInTheDocument()
+  })
+
+  it("conversa com vendedor: sem devolver para a IA nem caixa de resposta", async () => {
+    const comVendedor = {
+      ...structuredClone(DETALHE_MARIA),
+      card: { ...CARD_MARIA, dono: `vendedor:${VENDEDOR_ANA}`, vendedor_id: VENDEDOR_ANA, vendedor_nome: "Ana Lima" },
+    }
+    await abrirConversa(montarApi({ detalhes: { [LEAD_MARIA]: comVendedor } }))
+    expect(screen.queryByRole("button", { name: "Devolver para a IA" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Resposta ao cliente" })).not.toBeInTheDocument()
+  })
+
+  it("o rastro da IA (consulta) continua disponível", async () => {
+    await abrirConversa()
+    expect(within(ficha()).getByRole("button", { name: /rastro/i })).toBeInTheDocument()
   })
 })
