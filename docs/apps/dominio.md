@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (42 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (45 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (43 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (46 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -52,8 +52,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/dinheiro.py` | `Dinheiro`: valor monetário imutável (Decimal, 2 casas, `ROUND_HALF_UP`), parse pt-BR, formatação `R$ 2.310,00` |
 | `backend/app/domain/bandeira.py` | `Bandeira` (enum) + `Bandeira.parse` tolerante ("Master", "American Express") |
 | `backend/app/domain/aparelho.py` | `Capacidade` (GB inteiro), lista canônica `MODELOS_IPHONE` e `ModeloAparelho` (normaliza texto livre) |
-| `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" e, desde o M22, `estimar_troca` (estimativa com o estado parcial do usado) |
-| `backend/app/domain/pagamento.py` | Pix/débito/crédito/entrada+cartão, tabela de taxas por bandeira, `Proposta`, `simular_opcoes`, desde o M22 a maior taxa sem bandeira (`maior_taxa`, `parcela_ate`) e, desde o M23, a regra do débito (`RegraDebito`) e a entrada do pagamento misto (`entrada_do_misto`) |
+| `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" e, desde o M22, `estimar_troca` (estimativa com o estado parcial do usado); no M27, `avaliacao_fechada` (a ficha do usado tem tudo o que se pergunta) e `maximo_sem_avarias` (o "até R$ X" com o aparelho perfeito) |
+| `backend/app/domain/pagamento.py` | Pix/débito/crédito/entrada+cartão, tabela de taxas por bandeira, `Proposta`, `simular_opcoes`, desde o M22 a maior taxa sem bandeira (`maior_taxa`, `parcela_ate`) e, desde o M23, a regra do débito (`RegraDebito`) e a entrada do pagamento misto (`entrada_do_misto`); no M27, `RegrasPreco.sem_juros_ate` (crédito sem taxa até N parcelas) e `SemJurosAcimaDoMaximo` |
 | `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, `AnotarBrinde` (M21), oportunidade única |
 | `backend/app/domain/ficha.py` | Ficha de qualificação parcial, `Pendencia`, trava `pode_passar_preco`, (de)serialização JSON |
 | `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
@@ -75,11 +75,13 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/elogio.py` | `aprova_a_escolha` (reconhece também o elogio a um atributo do aparelho) e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
 | `backend/app/domain/retirada.py` | Retirada na loja e entrega por motoboy: `HorarioFuncionamento`, `validar_retirada`, `validar_periodo`, `validar_entrega` e, desde o M20, `pergunta_da_retirada` (a pergunta pronta); ver a seção 19 |
 | `backend/app/domain/abertura.py` | `separar_abertura`: o cumprimento e a apresentação do começo de uma resposta; ver a seção 19 |
-| `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras), `responder_faq` (resposta do FAQ com os dados da loja, inclusive nota fiscal e moeda) e `garantias_da_loja` (garantia por tipo); ver a seção 13 |
+| `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras), `responder_faq` (resposta do FAQ com os dados da loja, inclusive nota fiscal e moeda) e `garantias_da_loja` (garantia por tipo); ver a seção 13; no M27, `VALOR_TROCA` e `FOTO` (ver a seção 13) |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
 | `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power), só por formulário: enums, `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `VersaoPerfil` e suas transições, filtros, `perfil_vigente`, decisão do teste automático (`decidir_teste`, `aplicar_decisao`, `MOTIVO_POR_CASO`) e limite diário; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
-| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22 |
+| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22; no M27, `frases_repetidas` e `sem_frases` (ver a seção 22) |
+| `backend/app/domain/mensagem_partes.py` | `quebrar_mensagem`: a resposta da IA em até 3 mensagens curtas (M27; seção 26) |
+| `backend/app/domain/foto.py` | Foto do aparelho: `Foto`, chaves de comparação (`chave_modelo`, `chave_sku`, `chave_destino`), `LIMITE_FOTOS_POR_ITEM` (3 por destino) e `escolher_foto` (SKU, depois modelo + cor, depois modelo; no M27, `exigir_cor`); seção 26 |
 | `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno` (tom do cliente combinado com o perfil da loja), `linha_de_estilo`, `FRASE_TOM`, `FRASE_EMOJI`; ver a seção 18 |
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/anonimizar.py` | `anonimizar(texto, nomes)`: telefone, e-mail, CPF (validado pelos dígitos), cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`; não mexe em valores `R$` (M25); ver a seção 24 |
@@ -165,7 +167,8 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 - Valor zero ou negativo (descontos somam mais que a base) -> loja.
 - Outra marca só é avaliada se houver linha na aba "Outras marcas"; com tabela mas modelo ausente continua `OUTRA_MARCA`.
 - Câmera, outros defeitos e peça trocada **não são perguntados**: o padrão assume "sem esse problema" e só entram se o cliente contar.
-- **Estimativa (M22).** Em `estimar_troca`, `camera_ok=None` não é defeito (só `False` é); `peca_trocada` e `outros_defeitos` mandam para a loja como em `avaliar_troca`. Quem decide o texto ("até" x "estimado") é a ferramenta `registrar_usado`, olhando `EstimativaTroca.completa` (ver [agente.md](agente.md)).
+- **Estimativa (M22).** Em `estimar_troca`, `camera_ok=None` não é defeito (só `False` é); `peca_trocada` e `outros_defeitos` mandam para a loja como em `avaliar_troca`. Quem decide o texto é a ferramenta `registrar_usado` (ver [agente.md](agente.md)); desde o M27 ela só diz o valor da troca quando `avaliacao_fechada(usado)` e, antes disso, só o `maximo_sem_avarias`.
+- **Fim da avaliação e máximo sem avarias (M27, spec 015).** `avaliacao_fechada(usado: UsadoInformado) -> bool` é verdadeira quando modelo, capacidade, tela, traseira, carcaça e bateria já foram informados (câmera, outros defeitos e peça trocada não entram). `maximo_sem_avarias(tabela, modelo, capacidade) -> Dinheiro | None` é o `estimar_troca` com `CondicaoParcial()` vazia, ou seja, o "até R$ X" da tabela com o aparelho perfeito; `None` quando a tabela não dá valor (`AvaliacaoNaLoja`). `troca.py` passou a importar `UsadoInformado` de `ficha.py` (domínio importa domínio).
 
 ### 2. Pagamento, taxas da maquininha e parcelas (`pagamento.py`) — context.md §3.2 e §3.3
 
@@ -192,7 +195,7 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 | Tipo | Papel |
 |---|---|
 | `TabelaTaxas` | taxa em `Decimal` por `(parcelas 1..21 ou "debito", Bandeira)`. Ausente ou `None` = "igual": usa a taxa da `MASTERCARD`. Sem referência Mastercard: `TaxaNaoCadastrada`. `maior_taxa(chave)` (M22) devolve a **maior** taxa entre as 5 bandeiras (as "iguais" entram como a da Mastercard) |
-| `RegrasPreco` | `max_parcelas`, `repassa_taxa`, `desconto_pix`, `aceita_entrada_mais_cartao` e, desde o M23, `regra_debito` (padrão `com_taxa`) e `desconto_debito_pct` (padrão 0). O `__post_init__` recusa percentual diferente de 0 fora da regra `desconto` e fora de 0..100 (exclusivo) com ela (`DescontoDebitoInvalido`) |
+| `RegrasPreco` | `max_parcelas`, `repassa_taxa`, `desconto_pix`, `aceita_entrada_mais_cartao` e, desde o M23, `regra_debito` (padrão `com_taxa`) e `desconto_debito_pct` (padrão 0). O `__post_init__` recusa percentual diferente de 0 fora da regra `desconto` e fora de 0..100 (exclusivo) com ela (`DescontoDebitoInvalido`). **M27:** `sem_juros_ate` (padrão 1; `1` = a loja não tem parcelamento sem juros): o `__post_init__` exige `1 <= sem_juros_ate <= max_parcelas` (`SemJurosAcimaDoMaximo`, que também é `ValueError`); `calcular_pagamento` zera a taxa do crédito em `n` parcelas quando `sem_juros_ate >= 2` e `n <= sem_juros_ate` (valor = base / n, `ROUND_HALF_UP`), só para parcelas inteiras (não vale para `"debito"`); sem `repassa_taxa` a taxa já é 0, então o campo não muda nada. `parcela_ate` herda a regra por chamar `calcular_pagamento` |
 | `RegraDebito` (M23) | `NORMAL`: o débito sai pelo preço normal (a loja absorve a taxa da maquininha, mesmo que repasse a taxa do cartão); `COM_TAXA`: taxa do débito da maquininha, se a loja repassa a taxa (o comportamento de antes e o padrão das lojas antigas); `DESCONTO`: `base * (1 - pct/100)`, `ROUND_HALF_UP`, sobre a base (preço menos desconto, troca e entrada) |
 | `entrada_do_misto(preco, pct=None, valor=None)` (M23) | Entrada, no Pix e **sem o desconto do Pix**, do pagamento misto ("metade no Pix" = `pct=50`; "R$ 1.000 no Pix" = `valor`), limitada a `[0, preço]`. Exige exatamente um dos dois (`EntradaDoMistoInvalida` com os dois, nenhum ou percentual não inteiro). Quem calcula o resto é `calcular_pagamento` com `EntradaMaisCredito(entrada, parcelas)` |
 | `DescontoPixNenhum` / `DescontoPixPercentual(0..100)` / `DescontoPixValor(>=0)` | "o preço à vista já é o Pix", ou % ou R$ de desconto no Pix |
@@ -203,7 +206,7 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 | `simular_opcoes(preco, desconto, troca, regras, taxas, bandeira=None)` | Pix + crédito em 1x, 10x, 12x e `max_parcelas` (sem duplicatas, só até o máximo). Com `max_parcelas=18`: Pix, 1x, 10x, 12x, 18x; com 10: Pix, 1x, 10x; com 12: Pix, 1x, 10x, 12x. Sem bandeira (padrão desde o M22, antes era Mastercard) a taxa é a maior entre as bandeiras |
 | `ParcelaAte` e `parcela_ate(base, regras, taxas, parcelas=None)` (M22) | parcela de crédito pela **maior taxa**, sem desconto nem troca: o número pedido (limitado a `max_parcelas`, com `limitada_ao_maximo=True` se o cliente pediu mais) ou o máximo da loja. Devolve `None` se a loja não parcela (`max_parcelas <= 1`) ou não há taxa cadastrada; `ParcelasInvalidas` se o número pedido for menor que 1 ou não inteiro |
 
-**Erros tipados** (todos herdam de `PagamentoError`): `ParcelasInvalidas` (fora de 1..21, ou não-inteiro/bool), `ParcelasAcimaDoMaximo` (acima do `max_parcelas` da loja), `EntradaNaoAceita` (loja não aceita entrada + cartão), `EntradaInvalida` (entrada negativa), `TaxaNaoCadastrada`, `DescontoDebitoInvalido` e `EntradaDoMistoInvalida` (M23).
+**Erros tipados** (todos herdam de `PagamentoError`): `ParcelasInvalidas` (fora de 1..21, ou não-inteiro/bool), `ParcelasAcimaDoMaximo` (acima do `max_parcelas` da loja), `EntradaNaoAceita` (loja não aceita entrada + cartão), `EntradaInvalida` (entrada negativa), `TaxaNaoCadastrada`, `DescontoDebitoInvalido` e `EntradaDoMistoInvalida` (M23); `SemJurosAcimaDoMaximo` (M27).
 
 **Casos de borda.**
 
@@ -440,6 +443,8 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
 
 `extrair_perguntas(texto) -> list[Pergunta]` devolve as perguntas na ordem em que aparecem, sem repetição (`Pergunta(tipo, dia, trecho)`; `TipoPergunta`: `horario_dia`, `endereco`, `garantia`, `entrega`, `brinde`, `desconto`, `preco`, `troca` e, desde o M23, `nota_fiscal`, `juros`, `debito`, `moeda`, `pagamento_misto`, além de `outra`). Só conta frase com jeito de pergunta (`?` ou palavra de pergunta, `_RE_CUE`): "não tenho troca, compro hoje" não é pergunta. **Exceção** (`_RE_VIR_BUSCAR`, `backend/app/domain/intencoes.py:108`): o plano de vir à loja num dia ("quero buscar no domingo", "vou retirar amanhã", "passo na loja sábado") vira `HORARIO_DIA` daquele dia **mesmo sem `?`**, porque se a loja não abre nesse dia o cliente precisa saber. Quem consome é `application/agente/turno/perguntas.py`.
 
+**M27 (spec 015).** Dois tipos novos em `TipoPergunta`: `VALOR_TROCA` ("quanto vale o meu", "quanto dá no meu", "quanto pega o meu ...", "meu ... vale"; `_RE_TIPOS`) e `FOTO` ("foto", "fotinha", "imagem"). `VALOR_TROCA` suprime o `PRECO` na mesma frase (como débito, juros, misto e desconto: o preço do aparelho não é o que ele quer), e `_RE_CUE` passou a aceitar "manda/mande/mostra/mostre/envia/envie", "quero ver" e "queria ver" ("manda foto do desert" é pergunta). Quem usa: `turno/perguntas.py` (instruções de ferramenta) e `ferramentas/foto.py` (`_cliente_pediu_foto`); ver [agente.md](agente.md).
+
 **M23 (spec 011).**
 
 - **Tipos novos e como saem do texto** (`_RE_TIPOS`, sobre texto sem acento): `NOTA_FISCAL` ("nota fiscal", "nf-e", "cupom fiscal", "emitem nota"), `JUROS` ("juros", "acréscimo", "taxa do cartão/crédito/parcelas/maquininha"), `DEBITO` ("débito"), `MOEDA` ("dólar", "guarani", "pesos", "euro", "moeda estrangeira", "peso argentino/chileno/uruguaio") e `PAGAMENTO_MISTO` ("metade no pix", "parte no pix, parte no cartão", "entrada no pix e o resto no cartão", "dividir entre pix e cartão").
@@ -594,6 +599,13 @@ Os padrões ficam em **dados** (tupla de regex), fáceis de ajustar sem mexer na
 
 Importa de `evidencia.py` (`Assunto`, `fala_cita`, `afirma_troca`): é a única dependência interna nova do domínio.
 
+**Frase repetida (M27, spec 015).** Além da pergunta, agora o fiscal olha **frase com valor ou aviso**. Caso real de 2026-12-07: da resposta 14 à 20 a IA repetiu a estimativa da troca, com a redação diferente a cada vez; por isso o critério é o valor e o aviso, não o texto igual.
+
+| Item | O que faz |
+|---|---|
+| `frases_repetidas(resposta, anterior) -> tuple[str, ...]` | Frases da `resposta` (cortadas por quebra de linha e por `.`, `!`, `?`) que **não** são pergunta e (a) citam um valor `R$` que já estava na `anterior` (comparação **numérica**, `R$ 1.050` = `R$ 1.050,00`) ou (b) trazem o aviso de pré-análise (`pré-análise`, `pré-avaliação`, `aparelho em mãos`) quando a `anterior` também o trazia. `anterior` vazia ou `None` = nada repetido |
+| `sem_frases(resposta, frases) -> str` | A resposta sem essas frases, com espaços e linhas arrumados. Se não sobrar texto (`\w`), devolve a resposta **original**: melhor repetir do que mandar vazio |
+
 ### 23. Catálogo: cor, nível e equivalentes (`catalogo.py`, M23)
 
 **Visão leiga:** o ERP da loja escreve a cor de qualquer jeito ("Desert", "Desert Titanium", "Titânio Deserto", "preto", "Black"). O catálogo ensina o sistema que isso é a mesma cor, para o cliente não ouvir "temos Desert e Desert Titanium" como se fossem duas. E quando o cliente pede um aparelho que a loja não tem, o catálogo escolhe o que oferecer no lugar: só um aparelho do **mesmo nível** (entrada, intermediário ou topo), de qualquer marca, do lançamento mais novo para o mais antigo. Antes disso, um Galaxy S24 fora do estoque podia receber como "equivalente" um A21s, aparelho de entrada de outro ano.
@@ -651,6 +663,18 @@ Quem consome: `application/qualidade/` (a análise diária monta e anonimiza os 
 | `decidir_acesso_loja(*, loja_da_url, loja_da_sessao, admin_ativo, metodo, escrita) -> bool` | Sessão **com** loja: só a própria (`loja_da_sessao == loja_da_url`). Sessão **sem** loja: recusa se não é admin ativo; `GET`/`HEAD` passam sempre; escrita só com `Escrita.ADMIN_ALTERA` |
 
 Pura, sem IO: a dependência `loja_autorizada` / `loja_autorizada_admin_altera` (`infra/dependencias.py`) busca a sessão e confere o admin no banco, e chama esta função. Ver [auth.md](auth.md).
+
+### 26. Partes da mensagem e foto do aparelho (`mensagem_partes.py`, `foto.py`, M27)
+
+**Visão leiga:** no WhatsApp, um bloco de texto grande cansa. `quebrar_mensagem` é a "tesoura" que corta a resposta da IA em até 3 mensagens, sem estragar uma lista, um valor ou a pergunta do final. `foto.py` é o "arquivo de fotos": diz qual foto mostrar para o aparelho do cliente; no M27 ele ganhou o caso "o cliente pediu a foto de uma cor", em que a foto do modelo sem a cor certa não serve.
+
+| Item | O que faz |
+|---|---|
+| `quebrar_mensagem(texto, *, limite=300, max_partes=3) -> tuple[str, ...]` | Texto até `limite` volta inteiro (`(texto,)`). Senão corta por **parágrafo** (`\n\n`), depois por **linha** e por fim por **frase**, juntando vizinhos enquanto couberem no limite e mantendo o separador original. Nunca parte uma linha de lista (`•`, `-`, `*`, `1.`, `1)`), nem a lista inteira (o cabeçalho que termina em `:` fica junto dos itens, mesmo acima do limite), nem um valor `R$`. Passou de `max_partes`, o excedente vai colado na **última** parte, onde também fica a pergunta final. Nunca devolve parte vazia. `LIMITE_PARTE = 300` e `MAX_PARTES = 3` |
+| `escolher_foto(item, fotos, *, exigir_cor=False) -> Foto | None` | A foto mais específica do item: SKU, depois modelo + cor, depois só o modelo (foto de outro SKU nunca serve; no mesmo nível, a de menor `ordem`). Com `exigir_cor=True` (o cliente pediu a foto de uma cor) só valem SKU ou modelo + cor: a foto só do modelo seria de outra cor |
+| `chave_modelo`, `chave_sku`, `chave_destino`, `LIMITE_FOTOS_POR_ITEM` | Chaves de comparação sem acento/caixa e o limite de 3 fotos por destino (SKU, ou modelo + cor, ou modelo) |
+
+Quem usa: `ProcessarConversa._enviar_texto` (partes) e `ferramentas/foto.py` (foto); ver [agente.md](agente.md).
 
 ## Fluxos principais (com diagramas)
 
@@ -794,7 +818,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_pagamento.py` | exemplo oficial 12x (R$ 444,92), sem repasse, entrada + cartão, Pix (% e valor), débito, bandeira "igual", troca maior que o preço, `simular_opcoes`; `maior_taxa`, crédito sem bandeira pela maior taxa e `parcela_ate` (número pedido, acima do máximo, loja sem parcelamento); regra do débito (normal, com taxa, desconto, percentual inválido) e `entrada_do_misto` |
 | `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde anotado (`AnotarBrinde`), oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
 | `test_ficha.py` | pendências em ordem, sem troca, usado na loja, campos por tipo de pagamento (a bandeira não é pendência), atualização imutável, JSON ida e volta, propriedades |
-| `test_repeticao.py` | assuntos da resposta (só frases com `?`), `respondeu` por assunto, `ignoradas` e `padrao` |
+| `test_repeticao.py` | assuntos da resposta (só frases com `?`), `respondeu` por assunto, `ignoradas` e `padrao`; M27: `frases_repetidas` (valor igual em formatos diferentes, aviso de pré-análise, pergunta nunca entra, anterior vazia) e `sem_frases` (devolve a original se não sobra texto) |
+| `test_mensagem_partes.py`, `test_foto.py` | M27: `quebrar_mensagem` (cabe = inteira, parágrafo/linha/frase, lista e valor inteiros, excedente na última, pergunta na última, sem parte vazia) e `escolher_foto` com `exigir_cor` |
 | `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
 | `test_catalogo.py` | `normalizar_cor` (aliases, paleta do modelo, cor curta e a ambígua, idempotência), `ultimas_unidades`, `faixa_do_modelo` e `ano_lancamento` parametrizados, nível desconhecido, `equivalentes` (mesmo nível, ordem por ano, sem ano por último, S24 nunca traz A21s) |
 | `test_intencoes.py`, `test_recomendacao.py` | Extração das perguntas (nota fiscal, juros, débito, moeda, misto; "desconto no débito" não é negociação), `responder_faq` (garantia por tipo e texto antigo, nota fiscal, moeda) e `resposta_cobre`; `recomendar` com `acima` só por degrau real (geração anterior nunca é "passo acima") |
@@ -848,6 +873,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`faixa_do_modelo` passou a devolver `None` (M23).** Quem comparar o nível com `<`/`-` sem tratar `None` quebra; hoje só `equivalentes` o usa, e a única comparação é de igualdade (`faixa_do_modelo(i.modelo) is not faixa`).
 - **Débito `NORMAL` ignora a taxa mesmo com `repassa_taxa=True` (M23).** É decisão do dono ao escolher "preço normal" no painel (a loja absorve), mas pode surpreender quem lê a conta do cartão e a do débito lado a lado: o cartão repassa a taxa, o débito não.
 - **`entrada_do_misto` não aplica o desconto do Pix na entrada (M23)**, como o `EntradaMaisCredito` já fazia: "metade no Pix" é metade do preço de tabela, não do preço à vista com desconto.
+- **`sem_juros_ate = 1` não é "1x sem juros" (M27).** É o valor que significa "a loja não tem parcelamento sem juros": `calcular_pagamento` só zera a taxa com `sem_juros_ate >= 2`, então o 1x do crédito segue com a taxa de 1x como antes da spec 015. Quem ler o campo como "sem juros até N" sem esse detalhe dirá "sem juros em até 1x" (o prompt e `frase_sem_juros` tratam esse caso).
+- **`frases_repetidas` é regex sobre o texto, como `repeticao.py` (M27).** O aviso é detectado por `pré-análise`/`pré-avaliação`/`aparelho em mãos`; uma redação nova do aviso ("confirmamos em loja") passa batido. Valor só é lido no formato `R$ 1.234,56` ("mil e cem reais" não conta). A frase também some se tiver o mesmo valor de **qualquer** frase da resposta anterior (ex.: o preço do aparelho dito de novo sem o cliente pedir): é o comportamento desejado, mas não distingue "valor da troca" de "valor do aparelho".
+- **`quebrar_mensagem` conta caracteres, não o tamanho na tela (M27).** O limite de 300 vale para o texto bruto, com marcação (`*negrito*`); e o excedente de `max_partes` pode deixar a última parte bem maior que o limite.
 
 ## Specs relacionadas
 
@@ -863,3 +891,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md): `domain/catalogo.py` (cor curta da paleta, níveis corrigidos, `ano_lancamento`, `equivalentes` por nível), `domain/recomendacao.py` (passo acima só por degrau real), `domain/pagamento.py` (`RegraDebito`, `entrada_do_misto`) e `domain/intencoes.py` (nota fiscal, juros, débito, moeda, misto, garantia por tipo) (#248, #249, #250, #253) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md): `domain/qualidade/` (modelos, checagens das 4 métricas, agregação) e `domain/anonimizar.py` (#273) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md): `domain/acesso.py` (`Escrita`, `decidir_acesso_loja`; seção 25) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
+- [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md): `quebrar_mensagem` (`domain/mensagem_partes.py`), `frases_repetidas`/`sem_frases`, `avaliacao_fechada` e `maximo_sem_avarias`, `RegrasPreco.sem_juros_ate`, `escolher_foto(exigir_cor)` e as intenções `VALOR_TROCA`/`FOTO` (#297, #298; seções 1, 2, 13, 22 e 26) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).

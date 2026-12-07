@@ -108,9 +108,9 @@ Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`);
 ### Roteiro real no CD (LLM paga)
 
 O CD roda `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo` no runner. Isso **gasta dinheiro de verdade**
-(cerca de US$ 0,56 por rodada), por isso há um teto: se a estimativa passar de US$ 0,70, o roteiro nem começa. Exceção de
+(cerca de US$ 0,61 por rodada com os 22 casos do M27), por isso há um teto: se a estimativa passar de US$ 0,70, o roteiro nem começa. Exceção de
 custo autorizada pelo dono em 2026-12-06 (spec 012; o teto subiu de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, porque o
-roteiro tem 21 casos). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
+roteiro tinha 21 casos; tem 22 desde o M27). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
 `producao` e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
 
 Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
@@ -266,7 +266,7 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 
 O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
 (respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 21 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
+--confirmo-custo` (**pago**: roda os 22 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
 `--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
 (aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
 passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).

@@ -32,7 +32,7 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/canal.py` | Tipos centrais: `Canal` (`webchat`/`whatsapp`/`instagram`), `TipoMensagem` (`texto`/`audio`/`imagem`), `MensagemEntrada`, `MensagemSaida`; portas `CanalPort`, `BarramentoMensagens`, `RepositorioConversas`; caso de uso `ReceberMensagem` |
+| `backend/app/application/canal.py` | Tipos centrais: `Canal` (`webchat`/`whatsapp`/`instagram`), `TipoMensagem` (`texto`/`audio`/`imagem`), `MensagemEntrada`, `MensagemSaida`; portas `CanalPort`, `CanalComDigitando` (opcional, M27), `BarramentoMensagens`, `RepositorioConversas`; caso de uso `ReceberMensagem` |
 | `backend/app/application/whatsapp.py` | Portas do WhatsApp (`WhatsAppGateway`, `RegistroEnviadas`, `PausarIA`, `RepositorioMensagensDoCelular`, `NomesDeContatos`); `EventoMensagemWhatsApp`; `ProcessarMensagemWhatsApp`; `ConectarWhatsApp`; helpers `nome_instancia`/`loja_da_instancia`/`id_externo_whatsapp` |
 | `backend/app/application/midia.py` | Porta `ArmazenamentoMidia`; `ReceberMidia` (valida tipo e tamanho); erros `TipoMidiaNaoSuportado`, `MidiaGrandeDemais`, `MidiaNaoEncontrada` |
 | `backend/app/application/audio_entrada.py` | Porta `STTPort`; `TranscreverAudio` (lê a mídia do armazenamento e transcreve); `FalhaTranscricao` |
@@ -44,9 +44,9 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 | `backend/app/adapters/inbound/instagram/normalizar.py` | Função pura: payload `instagram` da Graph API -> lista de `MensagemEntrada`/`Ignorado` |
 | `backend/app/adapters/inbound/instagram/webhook.py` | `assinatura_valida` (HMAC-SHA256, `X-Hub-Signature-256`) e `responder_desafio` (GET de inscrição da Meta) |
 | `backend/app/adapters/outbound/canal/evolution_api.py` | `EvolutionGateway`: cliente HTTP da Evolution API v2 (instância, QR, envio, mídia recebida) |
-| `backend/app/adapters/outbound/canal/evolution.py` | `EvolutionAdapter` (`CanalPort` do WhatsApp) + `digitando` |
-| `backend/app/adapters/outbound/canal/webchat.py` | `WebChatAdapter` (`CanalPort` do webchat) e `topico_webchat` |
-| `backend/app/adapters/outbound/canal/instagram.py` | `InstagramAdapter` (`CanalPort` do Instagram; esqueleto, não ligado) |
+| `backend/app/adapters/outbound/canal/evolution.py` | `EvolutionAdapter` (`CanalPort` do WhatsApp) + `digitando(loja_id, destinatario, segundos)` (`CanalComDigitando`; chamado entre as partes de uma resposta longa, M27) |
+| `backend/app/adapters/outbound/canal/webchat.py` | `WebChatAdapter` (`CanalPort` do webchat; `digitando` sem efeito) e `topico_webchat` |
+| `backend/app/adapters/outbound/canal/instagram.py` | `InstagramAdapter` (`CanalPort` do Instagram; esqueleto, não ligado; `digitando` sem efeito) |
 | `backend/app/adapters/outbound/canal/enviadas.py` | `RegistroEnviadasRedis` (produção) e `RegistroEnviadasMemoria` (testes) |
 | `backend/app/adapters/outbound/midia/disco.py` | `ArmazenamentoMidiaDisco` (pasta `MIDIA_DIR`) |
 | `backend/app/adapters/outbound/audio/stt_openai.py` | `STTOpenAI` (`gpt-4o-mini-transcribe`) |
@@ -122,6 +122,7 @@ Rotas que **enviam** mensagem (resposta do vendedor, reset de conversa etc.) viv
 | Porta | Definida em | Adaptadores |
 |---|---|---|
 | `CanalPort.enviar(MensagemSaida)` | `application/canal.py` | `EvolutionAdapter` (WhatsApp), `WebChatAdapter` (webchat), `InstagramAdapter` (Instagram, não registrado) |
+| `CanalComDigitando.digitando(loja_id, destinatario, segundos)` (M27, `@runtime_checkable`) | `application/canal.py` | `EvolutionAdapter` (envia `composing` por `segundos`, em ms para o gateway); `WebChatAdapter` e `InstagramAdapter` têm um no-op. O orquestrador testa `isinstance(canal, CanalComDigitando)`: canal só com `enviar` segue só com a pausa |
 | `BarramentoMensagens` (`publicar`/`assinar`) | `application/canal.py` | `BarramentoRedis` (pub/sub; ver [painel-api.md](painel-api.md)) |
 | `RepositorioConversas` | `application/canal.py` | `RepositorioConversasSql` (`adapters/outbound/db/conversas.py`) |
 | `WhatsAppGateway` | `application/whatsapp.py` | `EvolutionGateway` |
@@ -142,7 +143,7 @@ Rotas que **enviam** mensagem (resposta do vendedor, reset de conversa etc.) viv
 | `enviar_texto` | `POST /message/sendText/<nome>` | Devolve o id da mensagem (`key.id`) |
 | `enviar_audio` | `POST /message/sendWhatsAppAudio/<nome>` | URL ou base64; chega como nota de voz |
 | `enviar_imagem` | `POST /message/sendMedia/<nome>` | Legenda no campo `caption` |
-| `digitando` | `POST /chat/sendPresence/<nome>` (`composing`) | Existe em `EvolutionAdapter.digitando`, mas **nada o chama hoje** |
+| `digitando` | `POST /chat/sendPresence/<nome>` (`composing`) | Desde o M27 é chamado por `_Turno._pausar_digitando` entre as partes de uma resposta longa (via `EvolutionAdapter.digitando`, que converte segundos em milissegundos) |
 | `baixar_midia` | `POST /chat/getBase64FromMediaMessage/<nome>` | Decodifica base64 (aceita prefixo `data:`) |
 
 Toda falha de rede, HTTP >= 400 ou resposta inesperada vira `ErroGateway(status)`; o `GET`/`POST` do painel traduz em 502.
@@ -386,6 +387,8 @@ graph TD
 | `STT_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição |
 | `TTS_MODEL` / `TTS_VOZ` | `gpt-4o-mini-tts` / `cedar` | Modelo e voz do TTS |
 | `FILA_JANELA_S` | `10` | Debounce entre a mensagem e o processamento (ver [atendimento-handoff.md](atendimento-handoff.md)) |
+| `MENSAGEM_PARTE_LIMITE` | `300` | Caracteres a partir dos quais a resposta de texto da IA sai em até 3 mensagens (M27; ver [agente.md](agente.md)) |
+| `MENSAGEM_PAUSA_S` | `1.5` | Pausa e "digitando..." entre as partes (M27) |
 
 Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ver [config-loja.md](config-loja.md)). Não há variáveis de ambiente para o Instagram (token por loja, app secret e verify token ainda não existem em `Settings`).
 
@@ -397,6 +400,7 @@ Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ve
 | `backend/tests/unit/adapters/test_evolution_gateway.py` | Cliente HTTP da Evolution com transporte simulado (instância, QR, envios, base64, erros) |
 | `backend/tests/unit/adapters/test_evolution_adapter.py` | `EvolutionAdapter`: texto/áudio/imagem, base64 para mídia nossa, registro do id enviado |
 | `backend/tests/unit/adapters/test_webchat_adapter.py` | Publicação no tópico do webchat |
+| `backend/tests/unit/adapters/test_canal_digitando.py` | `EvolutionAdapter.digitando` (segundos → ms), no-op do webchat e do Instagram e o teste de conformidade com `CanalComDigitando` (M27) |
 | `backend/tests/unit/adapters/test_instagram_{normalizar,webhook,adapter}.py` | Normalização, HMAC/desafio e envio ao Instagram (fixtures e `httpx.MockTransport`) |
 | `backend/tests/unit/adapters/test_midia_disco.py`, `test_stt_openai.py`, `test_tts_openai.py` | Disco (nomes, traversal), STT e TTS com HTTP simulado |
 | `backend/tests/unit/application/test_canal.py`, `test_whatsapp.py`, `test_midia.py`, `test_audio_entrada.py`, `test_audio_saida.py` | Casos de uso com fakes: idempotência, eco, vendedor pelo celular, mídia que falha, regra de áudio, `texto_para_fala` |
@@ -410,7 +414,9 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 
 - **Instagram não está ligado.** Existem `normalizar`, `assinatura_valida`, `responder_desafio` e `InstagramAdapter`, mas **não há rota** `/webhooks/instagram`, nem token/app secret em `Settings`, nem o adaptador nos mapas `canais` (`_criar_canais`, `montar_casos_painel`). Hoje uma conversa `instagram` quebraria com `CanalNaoConfigurado` e o follow-up pularia o lead em silêncio (`canal is None -> False`). Download da mídia (URL da CDN expira) e conta ↔ loja também faltam. Plano em [../instagram.md](../instagram.md).
 - **`PausarIAProvisorio` no lugar do handoff completo.** O `fromMe` pausa a IA só trocando o dono (`dependencias.py`, docstring: "sera religada ao handoff (#32)"); não atribui vendedor, não gera resumo e não avisa ninguém.
-- **`EvolutionAdapter.digitando` é código morto**: ninguém o chama (a porta `WhatsAppGateway.digitando` existe e é testada).
+- **O "digitando..." só aparece entre as partes (M27).** `EvolutionAdapter.digitando` deixou de ser código morto, mas só é chamado entre a 1ª e as demais partes de uma resposta longa; a 1ª parte (e toda resposta curta) sai sem o indicador. A pausa é `MENSAGEM_PAUSA_S` (1,5 s); falha no indicador é só log (`log.warning`) e a conversa segue. No simulador (webchat) não há indicador: as partes aparecem em sequência, com a mesma pausa.
+- **A assinatura de `EvolutionAdapter.digitando` mudou (M27):** de `duracao_ms: int` para `segundos: float`. O `WhatsAppGateway.digitando` continua em milissegundos.
+- **Resposta partida chega como várias saídas.** Cada parte é uma `MensagemSaida` própria, registrada em `mensagens` e publicada no painel; o histórico do painel e o eco `fromMe` (`RegistroEnviadas`) enxergam N mensagens, não uma. Áudio e o resumo do pedido nunca são partidos.
 - **Webchat sem reenvio.** O chat agora é autenticado (M17), então o consumo de LLM pago por anônimos acabou; sobra `GET /midias/{nome}` público. SSE por Redis pub/sub não reentrega: mensagem publicada com o navegador desconectado só aparece no histórico do painel. Não há limite de taxa nas rotas do chat (um login válido pode mandar quantas mensagens quiser).
 - **Cookie e `{sessao}` no mesmo nome.** O parâmetro do cookie em `sessao_atual` chamava-se `sessao` e colidiria com o `{sessao}` do caminho das rotas do chat; virou `token` com `Cookie(alias="sessao")` (o cookie continua `sessao`). Ao criar dependência nova de cookie, não reutilize o nome de um parâmetro de caminho.
 - **Leads de sessões antigas.** Sessões públicas anteriores ao M17 não estão registradas no Redis: não entra mais mensagem por elas, mas os leads e mensagens do canal `webchat` ficam no banco.
@@ -430,3 +436,4 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - [002-identidade-equaitor](../specs/002-identidade-equaitor/prd.md) — rota pública `GET /webchat/{loja_id}` com o nome da loja para o chat público (issue #135; rota removida na 004 e, depois, a porta que a servia; [tech-spec](../specs/002-identidade-equaitor/tech-spec.md)).
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — chat público mudo em loja não liberada e sessão autenticada do simulador (#147, #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat web autenticado sob `/lojas/{id}/simulador` e fim das rotas públicas `/webchat/...` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
+- [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — resposta em até 3 mensagens com `CanalComDigitando.digitando` e pausa entre as partes (#301, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).

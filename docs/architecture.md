@@ -36,7 +36,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Handoff** (passagem para o vendedor) com resumo, distribuição de leads por porcentagem e aviso no WhatsApp; opcionalmente exporta o cliente e o orçamento ao ERP.
 - **Follow-up automático** para leads parados.
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
-- **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 21 casos do roteiro da Power com a LLM real, até US$ 0,70 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
+- **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 22 casos do roteiro da Power com a LLM real, até US$ 0,70 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera pela tela **Lojas** do admin (ou pelo comando `scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Admin geral da plataforma (M26)**: quem opera o produto tem um login **sem loja** (`usuarios.admin`, criado por `scripts/admin.py`). No painel ele escolhe uma loja no seletor, vê a faixa "Vendo como admin", consulta conversas e kanban só em leitura, altera configuração, perfil, estoque e simulador, e na tela **Lojas** cria loja, libera/suspende a IA, redefine senha e aprova ou recusa perfil em análise ([apps/auth.md](apps/auth.md), [apps/onboarding.md](apps/onboarding.md)).
 - **Qualidade da IA (só admin)**: todo dia de madrugada o sistema confere, por código e sem custo, as conversas reais do dia anterior em 4 métricas (regras, ferramenta, fala fiel, eficiência); o admin geral vê o resultado na tela `/qualidade`, com trechos anonimizados ([apps/qualidade-ia.md](apps/qualidade-ia.md)).
@@ -55,7 +55,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 17 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 18 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -100,7 +100,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 17 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 18 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `admin.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
@@ -495,7 +495,7 @@ sequenceDiagram
                 IA->>IA: executa ferramentas no código e recalcula a etapa
             end
             IA->>PG: se chegou mensagem durante a geração, descarta a resposta
-            IA->>API: CanalPort.enviar pelo canal da conversa
+            IA->>API: CanalPort.enviar pelo canal da conversa (em até 3 partes, com digitando e pausa)
             IA->>PG: registrar_saida e eventos llm_uso
             IA->>R: publish painel MensagemNova e EtapaMudou
             R-->>P: eventos SSE
@@ -530,8 +530,10 @@ Observações para ler o diagrama (todas conferidas no código):
 | Canal | Como a resposta chega ao cliente |
 |---|---|
 | Webchat (Simulador) | `WebChatAdapter.enviar` publica no tópico Redis `webchat:{loja}:{sessao}`; o navegador está ouvindo `GET /lojas/{loja}/simulador/sessoes/{sessao}/stream` (SSE autenticado, com heartbeat de 15 s). |
-| WhatsApp | `EvolutionAdapter.enviar` chama a Evolution (texto, áudio ou imagem), registra o id enviado em `RegistroEnviadas` (Redis, TTL 1 h) para reconhecer o eco `fromMe` depois. Mídia nossa vai em base64. |
+| WhatsApp | `EvolutionAdapter.enviar` chama a Evolution (texto, áudio ou imagem), registra o id enviado em `RegistroEnviadas` (Redis, TTL 1 h) para reconhecer o eco `fromMe` depois. Mídia nossa vai em base64. Entre as partes de uma resposta longa, `EvolutionAdapter.digitando` mostra o "digitando..." (M27). |
 | Instagram | `InstagramAdapter` existe, mas não é registrado (acima). |
+
+**Resposta em até 3 mensagens (M27, spec 015).** `_Turno._enviar_texto` (`processar_conversa.py`) passa a resposta por `quebrar_mensagem` (`domain/mensagem_partes.py`) quando ela passa de `MENSAGEM_PARTE_LIMITE` (300) e a envia **em ordem**, uma saída registrada e publicada no painel por parte; entre uma parte e outra chama `CanalComDigitando.digitando` (só se o canal o implementa: Evolution de verdade; webchat e Instagram têm um no-op) e dorme `MENSAGEM_PAUSA_S` pelo `RelogioPort`. Saem **inteiros**: o resumo "Confere seu pedido" e qualquer texto montado pelo código (`_resumo_do_pedido`) e a resposta em áudio. Falha numa parte interrompe as seguintes (a exceção sobe como antes, sem reenviar). Detalhes em [apps/agente.md](apps/agente.md) e [apps/canais.md](apps/canais.md).
 
 ---
 
@@ -662,6 +664,8 @@ A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.
 | `FILA_JANELA_S` | `10.0` | Debounce: segundos sem mensagem nova antes de a IA responder | sim (comentada) |
 | `FILA_MAX_DESCARTES` | `2` | Respostas seguidas que podem ser descartadas porque o cliente escreveu durante a geração | sim (comentada) |
 | `FILA_TRAVA_TTL_S` | `120.0` | Validade da trava de conversa (expira sozinha se o worker morrer) | **não** |
+| `MENSAGEM_PARTE_LIMITE` | `300` | Caracteres a partir dos quais a resposta da IA sai em até 3 mensagens (M27). Evals e testes não passam limite: a resposta sai inteira | sim (comentada) |
+| `MENSAGEM_PAUSA_S` | `1.5` | Pausa, com o "digitando..." no WhatsApp, entre as partes de uma resposta (M27) | sim (comentada) |
 | `LLM_PROVIDER` | `anthropic` (`anthropic` ou `openai`) | Provedor da conversa | sim |
 | `LLM_MODEL` | `claude-sonnet-5-5` | Modelo principal | sim |
 | `LLM_FALLBACK_MODEL` | `claude-haiku-5-5` | Modelo de reserva (429/5xx/rede); igual ao principal desliga a reserva | sim |
@@ -716,7 +720,7 @@ Variáveis lidas **fora** da classe `Settings`:
 |---|---|
 | `FILA_TRAVA_TTL_S` | Existe em `Settings` e **não** está no `.env.example`. |
 | `.env.example` com variáveis que o `Settings` não conhece | `POSTGRES_*`, `EVOLUTION_IMAGE`, `EVOLUTION_DB_PASSWORD`, `ERP_MOCK_*`, `NEXT_PUBLIC_API_URL`: legítimas (compose, erp-mock e build do frontend), não são erro. |
-| `LLM_FAKE_*`, `FILA_*` | No exemplo estão comentadas (usam o padrão do código). |
+| `LLM_FAKE_*`, `FILA_*`, `MENSAGEM_*` | No exemplo estão comentadas (usam o padrão do código). |
 | Padrões divergentes | Nenhum: todos os valores do exemplo coincidem com os padrões do código. `SEED_SENHA_DEMO=demo-senha-dev-123` é valor de **desenvolvimento** commitado de propósito (o `.env` real é ignorado pelo git; `git ls-files` só lista `.env.example`). |
 | Valores "troque-..." | `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são padrões **também no código**; subir produção sem trocar deixa o webhook com token conhecido. |
 | context.md | Cita `NEXT_PUBLIC_LOJA_ID` (decisão de 2026-11-20, "até existir login"); a variável **não existe mais** no código (o login resolveu a loja). |
@@ -822,6 +826,9 @@ Itens verificados no código nesta geração da documentação:
 - **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
 - **O merge na `main` é o deploy (M24).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) publica sozinho depois do CI verde, o roteiro real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
 - **A qualidade da IA (M25) é boletim do dia anterior, só para o admin geral (antes da M26, a "equipe").** O cron das 04h de Brasília confere por código as conversas reais (sem LLM) a partir do `rastro_turno`; se o worker estiver parado a essa hora, o dia fica "sem análise" e só o comando `scripts/qualidade.py` recupera (o rastro dura 30 dias). As checagens são heurísticas conservadoras e duplicam em parte as de `backend/evals/` até a M28. O trecho guardado com cada violação é anonimizado por padrões (telefone, e-mail, CPF, cartão, nomes) e vale 90 dias; por isso só `usuarios.admin` lê. Detalhes em [apps/qualidade-ia.md](apps/qualidade-ia.md).
+- **A troca só é dita no fim da avaliação e nenhuma frase com valor se repete (M27, spec 015).** Muda a decisão de 2026-12-05 (spec 010): `registrar_usado` só devolve o `texto_pronto` da estimativa quando tela, traseira, carcaça e bateria já foram respondidas (e uma vez, `estimativa_troca_dita`); antes disso devolve só o `maximo_sem_avarias`, que a IA diz se o cliente perguntar. O gancho `repeticao.depois` tira da resposta a frase com o mesmo valor em R$ ou o aviso de pré-análise da resposta anterior (`ultima_resposta_ia`). Estado novo vive no JSON do estado (sem migration). Ver [apps/agente.md](apps/agente.md).
+- **Parcelas sem juros até N (M27).** `regras_preco.sem_juros_ate` (migration 0018, padrão 1 = sem parcelamento sem juros) zera a taxa do cartão até N parcelas; vale só com `repassa_taxa`. Vem da tela de Preço (`GET/PUT /lojas/{loja_id}/config/preco`) e chega à IA em `consultar_preco` (`cartao.sem_juros_ate`, `frase_sem_juros`). Ver [apps/config-loja.md](apps/config-loja.md) e [apps/dominio.md](apps/dominio.md).
+- **O roteiro real da Power agora tem 22 casos (M27).** O caso novo `troca_valor_no_fim` leva a estimativa da rodada a cerca de US$ 0,61 (valor anotado na tech-spec 015, onda 2), com folga curta sob o teto de US$ 0,70 (CD, `evals/roteiro.py::TETO_PADRAO_US` e `TETO_TESTE_US` do teste de perfil): um 23º caso ou prompt maior pode estourar o teto, e a CLI para antes de gastar se a estimativa passar.
 
 ### 13.3 Specs relacionadas
 
@@ -835,3 +842,4 @@ Itens verificados no código nesta geração da documentação:
 - [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).
 - [013-raio-x-producao](specs/013-raio-x-producao/prd.md): raio-x da produção (M25): análise diária da qualidade da IA, `usuarios.equipe` (substituída pelo admin na M26), rotas `/equipe/*` (hoje `/admin/*`), cron `analisar_qualidade`, migration 0016 e tela `/qualidade` (mapa de módulos, pipeline HTTP, tarefas assíncronas e variáveis `QUALIDADE_*`); ver [apps/qualidade-ia.md](apps/qualidade-ia.md) ([tech-spec](specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](specs/014-admin-geral/prd.md): admin geral da plataforma (M26): login sem loja (`usuarios.admin`, migration 0017) no lugar da marca `equipe`, `/equipe/*` → `/admin/*`, rotas `/admin/lojas/...`, `loja_autorizada_admin_altera`, `domain/acesso.py` e tela `/lojas` (mapa de módulos, pipeline HTTP e erros); ver [apps/auth.md](apps/auth.md) ([tech-spec](specs/014-admin-geral/tech-spec.md)).
+- [015-troca-sem-repeticao](specs/015-troca-sem-repeticao/prd.md): troca só no fim da avaliação, frase com valor sem repetir, resposta em até 3 mensagens com "digitando...", foto pedida antes da escolha, parcelas com a troca, "sem juros até Nx" (migration 0018) e aviso do desconto da oportunidade única (M27) ([tech-spec](specs/015-troca-sem-repeticao/tech-spec.md)).

@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0017), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0018), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -152,6 +152,7 @@ erDiagram
         numeric desconto_degrau
         string regra_debito
         numeric desconto_debito_pct
+        int sem_juros_ate
     }
     pagamento_loja {
         uuid loja_id PK
@@ -406,6 +407,8 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `assuntos_perguntados` | lista de textos (`troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`) que a última resposta da IA perguntou; prova de que a resposta do cliente vale para gravar esses campos. Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
 | `perguntas_anteriores` | lista de textos (`capacidade`, `cor`, `orcamento`, `data`, `pagamento`, `parcelas`, `troca`, `estado_usado`, `retirada`: `AssuntoPergunta`, `app/domain/repeticao.py`) das perguntas da última resposta da IA; o turno seguinte confere se o cliente respondeu (M22). Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
 | `capacidade_ignorada` | bool (padrão `false`). M22: o cliente ignorou a pergunta da capacidade; libera a faixa "a partir de". Volta a `false` quando a capacidade entra na ficha. Sem migration. |
+| `estimativa_troca_dita` | bool (padrão `false`). M27: o valor estimado da troca (fim da avaliação do usado) já saiu numa resposta; não se cola de novo. Gravado pelo gancho `preco_pedido`; a resposta descartada o restaura. Sem migration. |
+| `ultima_resposta_ia` | texto ou null. M27: a última resposta enviada pela IA, gravada pelo gancho `repeticao.depois`; dela vem a comparação que tira a frase com valor em R$ ou aviso de pré-análise já dita. Sem migration (estado antigo lê `null`). |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
@@ -505,8 +508,9 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `oportunidade_conta_no_teto` | boolean | não | | Se o valor conta dentro do teto. |
 | `regra_debito` | varchar(16) | não | `'com_taxa'` | Como o débito entra no preço (0015): `normal` (preço normal, a loja absorve a taxa), `com_taxa` (taxa do débito da maquininha, se a loja repassa a taxa; **o comportamento de antes**) ou `desconto` (X% de desconto). |
 | `desconto_debito_pct` | numeric(5,2) | não | `0` | Percentual do desconto no débito. Só é `> 0` com `regra_debito = 'desconto'`; nas outras regras fica em 0. |
+| `sem_juros_ate` | integer | não | `1` | Crédito em até N parcelas sem taxa (0018, spec 015). `1` = a loja não tem parcelamento sem juros (o 1x segue com a taxa de 1x, o comportamento de antes). Só muda o cálculo com `repassa_taxa = true` e valor `>= 2`; sem repasse, tudo já é sem juros. O teto (`<= max_parcelas`) é do domínio, não do banco. |
 
-- **Constraints:** `ck_regras_preco_max_parcelas_valido`, `ck_regras_preco_desconto_pix_tipo_valido`, `ck_regras_preco_regra_debito_valida` (os 3 valores) e `ck_regras_preco_desconto_debito_pct_valido` (`0 <= pct < 100`), as duas últimas da 0015. O banco **não** checa a combinação regra x percentual; quem garante é o domínio (`RegrasPreco.__post_init__` levanta `DescontoDebitoInvalido`) e o repositório, que devolve 0 quando a regra não é `desconto`.
+- **Constraints:** `ck_regras_preco_max_parcelas_valido`, `ck_regras_preco_desconto_pix_tipo_valido`, `ck_regras_preco_regra_debito_valida` (os 3 valores) e `ck_regras_preco_desconto_debito_pct_valido` (`0 <= pct < 100`), as duas últimas da 0015. A 0018 acrescenta `ck_regras_preco_sem_juros_ate_valido` (`sem_juros_ate >= 1`); o teto `sem_juros_ate <= max_parcelas` não é do banco, e sim de `RegrasPreco.__post_init__` (`SemJurosAcimaDoMaximo`) e da validação da config (422). O banco **não** checa a combinação regra x percentual; quem garante é o domínio (`RegrasPreco.__post_init__` levanta `DescontoDebitoInvalido`) e o repositório, que devolve 0 quando a regra não é `desconto`.
 - **Escreve:** `salvar_config_preco` (upsert via ORM `get`/`add`). **Lê:** `obter_config_preco` (monta `RegrasPreco`, `PoliticaDesconto`, `RegraOportunidadeUnica`). Sem linha, o repositório devolve `None` e a camada de config aplica o padrão.
 
 ### 3.10 `pagamento_loja`
@@ -805,6 +809,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0015 | `0015_catalogo_cadastro.py` | Catálogo e cadastro (M23): `perfil_loja` ganha `nota_fiscal` (boolean nulo), `nota_fiscal_observacao` (varchar 200), `garantia_novo` e `garantia_seminovo` (varchar 300) e `outras_informacoes` (varchar 1000), todas nulas; `pagamento_loja` ganha `moedas` (varchar(16)[] não nulo, padrão `'{}'`); `regras_preco` ganha `regra_debito` (padrão `'com_taxa'`) e `desconto_debito_pct` (numeric 5,2, padrão 0) com dois CHECKs. **Sem backfill**: loja antiga mantém o débito como era e o texto antigo de `garantia` continua valendo. `downgrade` remove os CHECKs e as colunas. |
 | 0016 | `0016_qualidade.py` | Raio-x da produção (M25): adiciona `usuarios.equipe` (boolean, padrão `false`) e cria `qualidade_dias`, `qualidade_conversas` (UNIQUE `(dia, conversa_id)`, índice `(dia, loja_id)`) e `qualidade_violacoes` (índices em `resultado_id` e `metrica`). `lead_id` e `conversa_id` ficam **sem FK**. Aditiva, sem backfill. `downgrade` apaga as 3 tabelas e a coluna. |
 | 0017 | `0017_admin_geral.py` | Admin geral (M26, spec 014), só aditiva: `usuarios.admin` (boolean, padrão `false`), `usuarios.loja_id` passa a aceitar nulo e o CHECK `ck_usuarios_admin_sem_loja` liga admin a "sem loja". Os usuários de loja não mudam; a coluna `usuarios.equipe` (0016) continua no banco, sem uso. `downgrade` remove o CHECK, apaga os usuários admin, devolve `loja_id` a NOT NULL e remove `admin`. |
+| 0018 | `0018_sem_juros_ate.py` | Parcelas sem juros até N (M27, spec 015), só aditiva: `regras_preco.sem_juros_ate` (integer NOT NULL, padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (`>= 1`). O padrão 1 mantém as lojas existentes como antes; o código antigo ignora a coluna (rollback do CD). O `downgrade` remove o CHECK e a coluna |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -935,3 +940,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`qualidade_*` guarda texto de conversa real (anonimizado) por 90 dias**: o `trecho` passa por `anonimizar` (telefone, e-mail, CPF, cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`) antes de gravar, mas é heurística: um dado pessoal fora dos padrões (endereço, apelido) pode passar. Por isso só o admin geral lê (`admin_autorizada`). `lead_id`/`conversa_id` são sem FK de propósito, então não há cascata quando o lead é apagado no painel.
 - **`usuarios.equipe` ficou sem uso (dívida)**: desde a 0017 nada lê nem grava a coluna (o admin é `usuarios.admin`), mas ela continua no banco e no `UsuarioRow` para o rollback do CD (o release anterior a lê e usa join interno) e para o modelo bater com o banco. Remover numa migration futura, depois que nenhum release antigo precisar dela. Quem era `equipe` perdeu o acesso à "Qualidade da IA": o admin é um login novo, sem loja.
 - **`usuarios.loja_id` nulo exige cuidado em todo join**: o repositório de usuários usa `outerjoin` com `lojas`; um `JOIN` interno novo esconderia o admin. O `downgrade` da 0017 **apaga** os admins (as FKs que apontam para `usuarios.id`, como a marca "não é erro", são SET NULL).
+- **`regras_preco.sem_juros_ate` tem padrão 1, e 1 significa "sem parcelamento sem juros" (M27).** Não é "sem juros no 1x": com `repassa_taxa` e valor 1, o 1x continua com a taxa de 1x, como antes da coluna. Só `>= 2` zera a taxa até N parcelas. Sem `repassa_taxa` o campo é ignorado (tudo já é sem juros) e a tela o desabilita enviando 1. O banco não tem o CHECK `sem_juros_ate <= max_parcelas`: a API valida os dois campos juntos no mesmo PUT, mas um valor gravado por fora dela (SQL direto) com `sem_juros_ate > max_parcelas` faz `RegrasPreco` levantar `SemJurosAcimaDoMaximo` ao ler a config.

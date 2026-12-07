@@ -81,7 +81,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0017_*.py` | Dezessete revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0018_*.py` | Dezoito revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -312,6 +312,7 @@ graph TD
     CP --> STT["criar_transcritor (STTOpenAI)"]
     CP --> TTS["criar_resposta_em_audio (None sem chave)"]
     CP --> DES["DescartesRedis"]
+    CP --> MSG["settings.mensagem_parte_limite e mensagem_pausa_s (M27)"]
     CP --> JOB["processar(conversa_id): abre sessao nova"]
     JOB --> MPC["montar_processar_conversa(session, ...)"]
     MPC --> CFG["montar_casos_config"]
@@ -363,6 +364,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0015` | catálogo e cadastro (M23): `perfil_loja` (nota fiscal, garantia do novo e do seminovo, outras informações), `pagamento_loja.moedas` e `regras_preco.regra_debito`/`desconto_debito_pct`, todas com padrão ou nulas, sem backfill |
 | `0016` | raio-x da produção (M25): `usuarios.equipe` e as tabelas `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` (aditiva, sem backfill) |
 | `0017` | admin geral (M26): `usuarios.admin`, `usuarios.loja_id` nulo e o CHECK `ck_usuarios_admin_sem_loja` (aditiva; `usuarios.equipe` fica sem uso) |
+| `0018` | parcelas sem juros até N (M27): `regras_preco.sem_juros_ate` (padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (aditiva; o código antigo ignora a coluna) |
 
 Como funciona:
 
@@ -413,6 +415,8 @@ Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos
 | `REDIS_URL` | `redis://localhost:6379/0` | Fila arq, trava, sessões de login, pub/sub, limite de login. |
 | `FILA_JANELA_S` | `10.0` | Debounce: segundos sem mensagem nova antes de processar. |
 | `FILA_MAX_DESCARTES` | `2` | Respostas seguidas descartáveis porque o cliente escreveu durante a geração; passado o limite, sai mesmo assim. |
+| `MENSAGEM_PARTE_LIMITE` | `300` | M27: caracteres a partir dos quais a resposta da IA sai em até 3 mensagens; `criar_processador` o passa a `montar_processar_conversa(mensagem_parte_limite=...)`. |
+| `MENSAGEM_PAUSA_S` | `1.5` | M27: pausa (com o "digitando...") entre as partes (`mensagem_pausa_s`). |
 | `FILA_TRAVA_TTL_S` | `120.0` | Validade da trava da conversa (expira se o worker morrer). |
 | `LLM_PROVIDER` | `anthropic` | `anthropic` ou `openai`. |
 | `LLM_MODEL` | `claude-sonnet-5-5` | Modelo principal (use `gpt-*` com `openai`). |
@@ -519,3 +523,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — migration 0015 e as colunas novas de `perfil_loja`, `pagamento_loja` e `regras_preco` (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — migration 0016 (`usuarios.equipe` e `qualidade_*`), routers `equipe` e `qualidade`, cron `analisar_qualidade` e settings `QUALIDADE_*` (#274, #275, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — migration 0017 (`usuarios.admin`, `loja_id` nulo), routers `admin` e `admin_operacao` no lugar de `equipe`, handlers de erro com `codigo` e dependências `admin_autorizada`/`loja_autorizada_admin_altera` (#285 a #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
+- [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — migration 0018 (`regras_preco.sem_juros_ate`), settings `MENSAGEM_PARTE_LIMITE` e `MENSAGEM_PAUSA_S` e a ligação em `criar_processador`/`montar_processar_conversa` (M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
