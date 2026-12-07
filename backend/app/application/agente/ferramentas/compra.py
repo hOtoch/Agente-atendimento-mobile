@@ -18,6 +18,7 @@ from app.application.agente.pergunta_pagamento import (
     rotulos_aceitos,
 )
 from app.application.llm import DefinicaoFerramenta
+from app.domain.desconto import RegraOportunidadeUnica, oportunidade_unica
 from app.domain.evidencia import Assunto, fala_cita
 from app.domain.ficha import Pendencia, TipoPagamento
 from app.domain.valores import Bandeira, Dinheiro
@@ -81,6 +82,37 @@ def _rotulo(pendencia: Pendencia) -> str:
     return _TEXTOS_PENDENCIA[pendencia][0]
 
 
+_DIAS_SEMANA = 7
+
+
+def _prazo(dias: int) -> str:
+    """ "2 semanas" para multiplos de 7 ("1 semana" no singular), senao "N dias"."""
+    if dias >= _DIAS_SEMANA and dias % _DIAS_SEMANA == 0:
+        semanas = dias // _DIAS_SEMANA
+        return "1 semana" if semanas == 1 else f"{semanas} semanas"
+    return f"{dias} dias"
+
+
+def _aviso_oportunidade(
+    nova: date, anterior: date | None, hoje: date, regra: RegraOportunidadeUnica
+) -> dict[str, Any] | None:
+    """Aviso do desconto da oportunidade unica, so quando a data NOVA ativa a regra e a data que
+    estava na ficha ainda nao ativava (uma vez por conversa: sem campo novo no estado, a data ja
+    gravada e a memoria do aviso)."""
+    valor = oportunidade_unica(nova, hoje, regra)
+    if valor is None:
+        return None
+    if anterior is not None and oportunidade_unica(anterior, hoje, regra) is not None:
+        return None
+    return {
+        "valor": str(valor),
+        "texto_pronto": (
+            f"Como a compra é pra daqui a mais de {_prazo(regra.dias_minimos)}, "
+            f"você ganha {valor} de desconto."
+        ),
+    }
+
+
 async def _registrar_compra(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -140,6 +172,7 @@ async def _registrar_compra(
             raise ErroFerramenta("A entrada não pode ser negativa.")
 
     atual = ficha.pagamento
+    data_anterior = ficha.data_prevista_compra
     fala = ctx.fala_do_cliente
     sem_prova: list[str] = []
     if not _com_prova(Assunto.DATA, data, ficha.data_prevista_compra, estado, fala):
@@ -193,6 +226,20 @@ async def _registrar_compra(
             f"O cliente ainda não disse: {', '.join(sem_prova)}. Não presuma: pergunte com a "
             "proxima_pergunta e só registre depois que ele responder."
         )
+    if data is not None and data != data_anterior:
+        config = await ctx.config.obter_preco(ctx.loja_id)
+        aviso = (
+            None
+            if config is None
+            else _aviso_oportunidade(data, data_anterior, ctx.hoje, config.oportunidade)
+        )
+        if aviso is not None:
+            conteudo["desconto_oportunidade"] = aviso
+            conteudo["mensagem_desconto"] = (
+                "A data ativa o desconto da oportunidade única: avise o cliente NESTA resposta, "
+                "com o texto_pronto de desconto_oportunidade (não mude o valor), antes de a "
+                "ficha de confirmação mostrar o desconto. Avise uma vez só."
+            )
     return _Saida(conteudo, replace(estado, ficha=ficha))
 
 

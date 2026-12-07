@@ -26,6 +26,7 @@ from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
 from app.domain.pagamento import (
+    AvisoProposta,
     Debito,
     EntradaDoMistoInvalida,
     EntradaMaisCredito,
@@ -33,12 +34,15 @@ from app.domain.pagamento import (
     ParcelaAte,
     ParcelasInvalidas,
     PixDinheiro,
+    RegraDebito,
+    RegrasPreco,
     calcular_pagamento,
     entrada_do_misto,
     parcela_ate,
 )
 from app.domain.preco_aparelho import liberar_preco_aparelho
 from app.domain.registro import Registro
+from app.domain.troca import AvaliacaoNaLoja, CondicaoParcial, avaliacao_fechada, estimar_troca
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -75,6 +79,13 @@ _DEPENDE = {
 _ENVIAR = (
     "Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, "
     "parcelas nem a pergunta do final. Não faça contas com os valores."
+)
+_USAR_COM_TROCA = (
+    " O cliente já tem a troca avaliada: use SÓ os valores de `com_troca` (e o texto_pronto) em "
+    "todo valor que disser, Pix e parcelas; nunca o preço do aparelho sem a troca."
+)
+_USAR_SEM_JUROS = (
+    " Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`."
 )
 _BLOQUEADO = (
     "Ainda não posso passar o valor: falta definir o aparelho. Faça a proxima_pergunta, sem citar "
@@ -174,6 +185,7 @@ def _produto_confirmado(
 
 _FORMA_DEBITO = "debito"
 _FORMA_MISTO = "misto"
+_PARCELAS_SEM_JUROS_MIN = 2
 _MISTO_RECUSADO = "a loja não divide o pagamento"
 _DEBITO_RECUSADO = "a loja não aceita débito"
 
@@ -373,6 +385,85 @@ def _texto_da_forma(
     return None
 
 
+def _sem_juros_ate(regras: RegrasPreco) -> int:
+    """Ate quantas parcelas o cartao sai sem juros: sem repasse da taxa, todas; com repasse, o
+    `sem_juros_ate` da loja (1 = a loja nao tem parcelamento sem juros)."""
+    return regras.max_parcelas if not regras.repassa_taxa else regras.sem_juros_ate
+
+
+def _sem_juros_em(regras: RegrasPreco, parcelas: int) -> bool:
+    return not regras.repassa_taxa or (
+        regras.sem_juros_ate >= _PARCELAS_SEM_JUROS_MIN and parcelas <= regras.sem_juros_ate
+    )
+
+
+async def _frase_sem_juros(
+    ctx: ContextoFerramentas, regras: RegrasPreco, base: Dinheiro, debito_sem_taxa: bool
+) -> str | None:
+    """Resposta pronta de "ate quanto sem juros?": o N da loja com a parcela dele (sobre a base
+    que o cliente paga) ou, sem parcelamento sem juros, a taxa do cartao e onde nao ha juros."""
+    if regras.max_parcelas <= 1:
+        return None
+    ate = _sem_juros_ate(regras)
+    if ate <= 1:
+        onde = "Pix ou débito" if debito_sem_taxa else "Pix"
+        return f"o cartão de crédito tem a taxa da maquininha; sem juros é no {onde}"
+    parcelamento = await _maior_parcelamento(ctx, base, ate)
+    if parcelamento is None:
+        return None
+    frase = f"sem juros em até {parcelamento.parcelas}x de {parcelamento.valor_parcela}"
+    if regras.repassa_taxa and parcelamento.parcelas < regras.max_parcelas:
+        frase += "; acima disso tem a taxa do cartão"
+    return frase
+
+
+@dataclass(frozen=True, slots=True)
+class _ComTroca:
+    """O preco com a troca ja avaliada (avaliacao fechada pela ficha): a mesma conta de
+    `registrar_usado.diferenca` (preco - troca, Pix pela regra da loja, cartao pela maior taxa)."""
+
+    troca: Dinheiro
+    pix: Dinheiro
+    base: Dinheiro
+    cobre: bool
+    parcelamento: ParcelaAte | None
+
+
+async def _com_troca(
+    ctx: ContextoFerramentas, estado: EstadoAtendimento, preco: Dinheiro, parcelas: int | None
+) -> _ComTroca | None:
+    ficha = estado.ficha
+    u = ficha.usado
+    if ficha.tem_troca is not True or not avaliacao_fechada(u):
+        return None
+    if u.modelo is None or u.capacidade is None:
+        return None
+    avaliacao = estimar_troca(
+        await ctx.config.obter_troca(ctx.loja_id),
+        u.modelo,
+        u.capacidade,
+        CondicaoParcial(
+            tela_danificada=u.tela_danificada,
+            traseira_danificada=u.traseira_danificada,
+            carcaca_marcada=u.carcaca_marcada,
+            bateria_pct=u.bateria_pct,
+            camera_ok=u.camera_ok,
+            outros_defeitos=u.outros_defeitos,
+            peca_trocada=u.peca_trocada,
+        ),
+    )
+    if isinstance(avaliacao, AvaliacaoNaLoja):
+        return None
+    config = await _config_preco(ctx)
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    zero = Dinheiro.zero()
+    pix = calcular_pagamento(preco, zero, avaliacao.valor, PixDinheiro(), config.regras, taxas)
+    base = (preco - avaliacao.valor).nao_negativo()
+    cobre = pix.aviso is AvisoProposta.TROCA_COBRE_O_VALOR or base.zerado
+    parcelamento = None if cobre else await _maior_parcelamento(ctx, base, parcelas)
+    return _ComTroca(avaliacao.valor, pix.total_pago, base, cobre, parcelamento)
+
+
 async def _preco_exato(
     ctx: ContextoFerramentas,
     estado: EstadoAtendimento,
@@ -381,27 +472,40 @@ async def _preco_exato(
     parcelas: int | None = None,
     pedido: _Pedido = _Pedido(),
 ) -> dict[str, Any]:
-    a_vista = await _a_vista(ctx, item.preco_pix)
-    parcelamento = await _maior_parcelamento(ctx, item.preco_pix, parcelas)
+    com_troca = await _com_troca(ctx, estado, item.preco_pix, parcelas)
+    # o que o cliente paga de fato: com a troca avaliada, o preco ja sai sem ela
+    base = item.preco_pix if com_troca is None else com_troca.base
+    a_vista = await _a_vista(ctx, item.preco_pix) if com_troca is None else com_troca.pix
+    parcelamento = (
+        await _maior_parcelamento(ctx, base, parcelas)
+        if com_troca is None
+        else com_troca.parcelamento
+    )
     perfil = await ctx.config.obter_perfil(ctx.loja_id)
     garantia = garantia_do_item(perfil, item.condicao)
-    sem_juros = not (await _config_preco(ctx)).regras.repassa_taxa
-    debito = await _debito(ctx, item.preco_pix)
-    misto = (
-        await _misto(ctx, item.preco_pix, pedido, parcelas)
-        if pedido.forma == _FORMA_MISTO
-        else None
-    )
+    regras = (await _config_preco(ctx)).regras
+    sem_juros = parcelamento is not None and _sem_juros_em(regras, parcelamento.parcelas)
+    debito = await _debito(ctx, base)
+    misto = await _misto(ctx, base, pedido, parcelas) if pedido.forma == _FORMA_MISTO else None
     pix_total = isinstance(misto, Dinheiro)
     misto_parcelado = misto if isinstance(misto, _Misto) else None
-    da_forma = _texto_da_forma(pedido, debito, misto_parcelado, sem_juros)
+    sem_juros_misto = misto_parcelado is not None and _sem_juros_em(
+        regras, misto_parcelado.parcelas
+    )
+    da_forma = _texto_da_forma(pedido, debito, misto_parcelado, sem_juros_misto)
     # um destaque so por mensagem: o valor da forma pedida, se houver; senao o a vista
     vista = str(a_vista) if da_forma is not None else destacar(str(a_vista))
-    if _leve(estado):
+    if com_troca is not None and com_troca.cobre:
+        texto = (
+            f"{_atributos(modelo, item)}. A troca de {com_troca.troca} cobre o valor do aparelho, "
+            "então não sobra diferença a pagar; a loja confirma o fechamento"
+        )
+    elif _leve(estado):
         texto = "Esse" + _atributos(modelo, item).removeprefix("O")
         if garantia is not None:
             texto += f", com garantia ({garantia})"
-        texto += f", fica {vista} no Pix"
+        texto += ", com a troca, fica" if com_troca is not None else ", fica"
+        texto += f" {vista} no Pix"
         if da_forma is not None:
             texto += f"; {da_forma}"
         elif pix_total:
@@ -412,7 +516,8 @@ async def _preco_exato(
         texto = _atributos(modelo, item)
         if garantia is not None:
             texto += f", com garantia da loja ({garantia})"
-        texto += f", sai por {vista} à vista no Pix"
+        texto += ", com a troca, sai por" if com_troca is not None else ", sai por"
+        texto += f" {vista} à vista no Pix"
         if da_forma is not None:
             texto += f"; {da_forma}"
         elif pix_total:
@@ -421,7 +526,10 @@ async def _preco_exato(
             texto += ", e parcelamos em " + _frase_parcelas(
                 parcelamento, parcelas, False, sem_juros
             )
+    if com_troca is not None and not com_troca.cobre:
+        texto += f". A troca de {com_troca.troca} já está descontada"
     texto += f". {_pergunta_final(estado)}"
+    mensagem = _ENVIAR
     saida: dict[str, Any] = {
         "status": "preco",
         "preco_pix": str(a_vista),
@@ -436,15 +544,46 @@ async def _preco_exato(
         ),
         "sku": item.sku,
         "texto_pronto": texto,
-        "mensagem": _ENVIAR,
     }
+    if com_troca is not None:
+        saida["preco_pix_sem_troca"] = str(await _a_vista(ctx, item.preco_pix))
+        saida["com_troca"] = {
+            "troca": str(com_troca.troca),
+            "pix": str(com_troca.pix),
+            "parcelas": (
+                None
+                if com_troca.parcelamento is None
+                else {
+                    "parcelas": com_troca.parcelamento.parcelas,
+                    "valor_parcela": str(com_troca.parcelamento.valor_parcela),
+                    "total": str(
+                        com_troca.parcelamento.valor_parcela * com_troca.parcelamento.parcelas
+                    ),
+                    "limitada_ao_maximo": com_troca.parcelamento.limitada_ao_maximo,
+                }
+            ),
+            "troca_cobre_o_aparelho": com_troca.cobre,
+        }
+        mensagem += _USAR_COM_TROCA
     if parcelamento is not None:
         saida["cartao"] = {
             "parcelas": parcelamento.parcelas,
             "valor_parcela": str(parcelamento.valor_parcela),
             "total": str(parcelamento.valor_parcela * parcelamento.parcelas),
             "sem_juros": sem_juros,
+            "sem_juros_ate": _sem_juros_ate(regras),
         }
+        frase = await _frase_sem_juros(
+            ctx,
+            regras,
+            base,
+            debito_sem_taxa=debito is not None
+            and regras.regra_debito in (RegraDebito.NORMAL, RegraDebito.DESCONTO),
+        )
+        if frase is not None:
+            saida["cartao"]["frase_sem_juros"] = frase
+            mensagem += _USAR_SEM_JUROS
+    saida["mensagem"] = mensagem
     if debito is not None:
         saida["debito"] = {"valor": str(debito)}
     elif pedido.forma == _FORMA_DEBITO:
@@ -507,15 +646,18 @@ _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
         "com o que ele já disse (modelo, capacidade, condição). O sistema decide: produto "
         "definido, ou cliente que já pediu preço duas vezes, libera o valor; sem produto "
         "definido ele devolve uma faixa 'a partir de' (se já pode) ou a próxima pergunta, sem "
-        "valores (no primeiro pedido). Também responde juros e débito: `cartao` (parcelas, "
-        "valor_parcela, total, sem_juros) e `debito.valor`; com `forma='misto'` devolve `misto` "
+        "valores (no primeiro pedido). Com a troca já avaliada (todas as perguntas do aparelho "
+        "respondidas) devolve também `com_troca` (troca, pix e parcelas já com a troca "
+        "descontada): são os únicos valores a dizer. Também responde juros e débito: `cartao` "
+        "(parcelas, valor_parcela, total, sem_juros, sem_juros_ate, frase_sem_juros: a resposta "
+        "de \"até quanto sem juros?\") e `debito.valor`; com `forma='misto'` devolve `misto` "
         "(entrada_pix, parcelas, valor_parcela) ou `misto_recusado`. Devolve o texto_pronto (frase "
         "com os pontos do aparelho, valor à vista, parcelamento máximo e a pergunta final): "
         "envie-o adaptando só o tom e o tratamento. Se o cliente pediu um número de parcelas, "
         "passe em `parcelas`: o valor sai "
         'pela maior taxa ("Nx de até R$ X"), sem perguntar a bandeira. Valores só desta '
-        "ferramenta e de calcular_proposta; nunca faça contas. O "
-        "valor da troca só sai com a ficha completa, por calcular_proposta."
+        "ferramenta e de calcular_proposta; nunca faça contas. O valor da troca avaliada sai em "
+        "`com_troca` e, com a ficha completa, em calcular_proposta."
     ),
     esquema_json=_objeto(
         {
