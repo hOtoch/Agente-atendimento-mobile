@@ -21,7 +21,9 @@ from app.domain.troca import (
     CondicaoParcial,
     MotivoLoja,
     TabelaTroca,
+    avaliacao_fechada,
     estimar_troca,
+    maximo_sem_avarias,
     motivo_fora_da_tabela,
 )
 from app.domain.valores import Dinheiro, ModeloAparelho
@@ -241,9 +243,8 @@ async def _diferenca(
     }
 
 
-def _texto_da_diferenca(dif: dict[str, Any], leve: bool, *, estimativa: bool) -> str:
-    """`estimativa`: a troca ainda e "ate R$ X" (estado incompleto), entao a diferenca tambem e
-    estimativa, dita como "a partir de" (PRD 010, "Como deve funcionar" 3)."""
+def _texto_da_diferenca(dif: dict[str, Any], leve: bool) -> str:
+    """O preco com a troca (avaliacao fechada: o valor da troca e definitivo para a pre-analise)."""
     aparelho = dif["aparelho"]
     if dif["troca_cobre_o_aparelho"]:
         return (
@@ -251,19 +252,13 @@ def _texto_da_diferenca(dif: dict[str, Any], leve: bool, *, estimativa: bool) ->
             "confirma o fechamento."
         )
     pix = destacar(dif["pix"])
-    a_partir = "a partir de " if estimativa else ""
-    if dif["parcelas"] is None:
-        parcela = ""
-    elif estimativa:
-        parcela = f"{dif['parcelas']}x a partir de {dif['valor_parcela']}"
-    else:
-        parcela = f"até {dif['parcelas']}x de {dif['valor_parcela']}"
+    parcela = "" if dif["parcelas"] is None else f"até {dif['parcelas']}x de {dif['valor_parcela']}"
     if leve:
-        texto = f"Com a troca, o {aparelho} fica {a_partir}{pix} no Pix"
+        texto = f"Com a troca, o {aparelho} fica {pix} no Pix"
         if parcela:
             texto += f" ou {parcela} no cartão"
     else:
-        texto = f"Com a troca, o {aparelho} sai por {a_partir}{pix} à vista no Pix"
+        texto = f"Com a troca, o {aparelho} sai por {pix} à vista no Pix"
         if parcela:
             texto += f", e parcelamos em {parcela} no cartão"
     return texto + "."
@@ -279,12 +274,31 @@ async def _proxima_pergunta(ficha: Ficha, ctx: ContextoFerramentas) -> str | Non
     return str(_situacao(ficha)["proxima_pergunta"])
 
 
+_INSTRUCAO_MAXIMO = (
+    "Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, "
+    "traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, "
+    "uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente."
+)
+_INSTRUCAO_JA_DITA = (
+    "Estes valores já foram ditos ao cliente: não repita nem cole o texto de novo; siga para a "
+    "próxima pergunta."
+)
+
+
 async def _estimativa_troca(
     estado: EstadoAtendimento, tabela: TabelaTroca, ctx: ContextoFerramentas
 ) -> dict[str, Any] | None:
-    """Pre-analise da troca com o que a ficha ja tem: "ate R$ X" (estado incompleto) ou o valor
-    da tabela (estado completo), com a diferenca a pagar quando o preco do aparelho e conhecido.
-    Sem modelo e capacidade na tabela, ou com avaliacao na loja, nao ha estimativa."""
+    """O que a ferramenta devolve da troca (spec 015; antes a estimativa saia a cada chamada, e o
+    caso real de 2026-12-07 a repetiu em 5 respostas seguidas):
+
+    - avaliacao aberta: so o maximo sem avarias, SEM texto pronto (a IA so o diz se o cliente
+      perguntar);
+    - avaliacao fechada e ainda nao dita: o bloco completo (valor, diferenca, texto pronto), que o
+      gancho `preco_pedido` garante na resposta e marca como dito;
+    - fechada e ja dita: so os valores, sem texto pronto.
+
+    Sem modelo e capacidade na tabela, ou com avaliacao na loja, nao ha estimativa.
+    """
     u = estado.ficha.usado
     if u.modelo is None or u.capacidade is None:
         return None
@@ -304,39 +318,38 @@ async def _estimativa_troca(
     )
     if isinstance(res, AvaliacaoNaLoja):
         return None
+    if not avaliacao_fechada(u):
+        maximo = maximo_sem_avarias(tabela, u.modelo, u.capacidade)
+        if maximo is None:
+            return None
+        return {"maximo_sem_avarias": str(maximo), "instrucao": _INSTRUCAO_MAXIMO}
+    diferenca = await _diferenca(estado, res.valor, ctx)
+    if estado.estimativa_troca_dita:
+        return {
+            "valor": str(res.valor),
+            "diferenca": diferenca,
+            "instrucao": _INSTRUCAO_JA_DITA,
+        }
     leve = _leve(estado)
     valor = destacar(str(res.valor))
     nome = f"{_nome_exibicao(u.modelo)} {u.capacidade}"
-    if res.completa:
-        tipo = "estimado"
-        if leve:
-            texto = f"Pela tabela, o seu {nome} sai por uns {valor}, só uma pré-análise"
-        else:
-            texto = f"Pela nossa tabela, o seu {nome} sai por cerca de {valor}"
+    if leve:
+        texto = (
+            f"Pela tabela, o seu {nome} sai por uns {valor}, só uma pré-análise: a loja confirma "
+            "o valor com o aparelho em mãos."
+        )
     else:
-        tipo = "ate"
-        if leve:
-            texto = (
-                f"Pela tabela, o seu {nome} vale até {valor} se estiver sem detalhes, "
-                "só uma pré-análise"
-            )
-        else:
-            texto = (
-                f"Pela nossa tabela, o seu {nome} pode valer até {valor}, se estiver sem detalhes"
-            )
-    texto += (
-        ": a loja confirma o valor com o aparelho em mãos."
-        if leve
-        else ". Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos."
-    )
-    diferenca = await _diferenca(estado, res.valor, ctx)
+        texto = (
+            f"Pela nossa tabela, o seu {nome} sai por cerca de {valor}. Essa é uma pré-análise: "
+            "o valor final é confirmado na loja, com o aparelho em mãos."
+        )
     if diferenca is not None:
-        texto += " " + _texto_da_diferenca(diferenca, leve, estimativa=not res.completa)
+        texto += " " + _texto_da_diferenca(diferenca, leve)
     pergunta = await _proxima_pergunta(estado.ficha, ctx)
     if pergunta is not None:
         texto += " " + pergunta
     return {
-        "tipo": tipo,
+        "tipo": "estimado",
         "valor": str(res.valor),
         "diferenca": diferenca,
         "texto_pronto": texto,

@@ -111,6 +111,12 @@ async def test_modulos_no_op_nao_mudam_nada() -> None:
         assert r == ResultadoEntrada(estado=estado)
     for saida in g.depois:
         s = await saida(ctx, estado, "texto", [])
+        if _nome(saida) == "repeticao.depois":
+            # spec 015: so grava a resposta enviada (`ultima_resposta_ia`), sem mexer no texto
+            assert s == SaidaProcessada(
+                texto="texto", estado=replace(estado, ultima_resposta_ia="texto")
+            )
+            continue
         assert s == SaidaProcessada(texto="texto")
     resumo = _resumo_vazio(estado)
     # a garantia so age quando a rodada nao respondeu (o caso dela esta em test_invariante.py)

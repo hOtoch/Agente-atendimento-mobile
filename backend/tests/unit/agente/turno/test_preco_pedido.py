@@ -145,18 +145,22 @@ async def test_frase_com_outro_valor_sai() -> None:
     assert saida.texto == TEXTO_PRONTO
 
 
-# --- estimativa da troca (spec 010, T4) ---
+# --- estimativa da troca (spec 010, T4; spec 015, T3) ---
 
 PRONTO_ESTIMATIVA = (
-    "Pela nossa tabela, o seu iPhone 13 128GB pode valer até *R$ 2.000,00*, se estiver sem "
-    "detalhes. Essa é uma pré-análise: o valor final é confirmado na loja. "
-    "A tela dele está trincada ou com algum dano?"
+    "Pela nossa tabela, o seu iPhone 13 128GB sai por cerca de *R$ 2.000,00*. Essa é uma "
+    "pré-análise: o valor final é confirmado na loja, com o aparelho em mãos. "
+    "Quando você pretende fazer a compra?"
 )
+ABERTA = {
+    "maximo_sem_avarias": "R$ 2.000,00",
+    "instrucao": "Não diga este valor; use só se o cliente perguntar.",
+}
 
 
 def _usado(**mudancas: Any) -> dict[str, Any]:
     estimativa = {
-        "tipo": "ate",
+        "tipo": "estimado",
         "valor": "R$ 2.000,00",
         "diferenca": None,
         "texto_pronto": PRONTO_ESTIMATIVA,
@@ -170,19 +174,29 @@ def _usado(**mudancas: Any) -> dict[str, Any]:
     }
 
 
-async def test_garante_estimativa_da_troca_no_texto() -> None:
-    """O cliente deu o usado e a IA respondeu sem o valor da troca: entra o texto da ferramenta."""
-    resposta = (
-        f"{ABERTURA} Anotei o seu iPhone 13 de 128 GB. A tela dele está trincada ou com algum dano?"
-    )
-    saida = await _rodar(resposta, [_usado()], "tenho um iphone 13 128gb pra dar na troca")
-    assert saida.texto == f"{ABERTURA} {PRONTO_ESTIMATIVA}"
+def _usado_aberto() -> dict[str, Any]:
+    return {
+        "nome": "registrar_usado",
+        "entrada": {"tem_troca": True, "modelo": "iPhone 11", "capacidade": "256GB"},
+        "saida": {"status": "ok", "estimativa_troca": dict(ABERTA)},
+        "erro": False,
+    }
+
+
+async def test_garante_a_estimativa_final_da_troca_e_marca_como_dita() -> None:
+    """Fim da avaliacao: a IA respondeu sem o valor da troca, entra o texto da ferramenta."""
+    resposta = f"{ABERTURA} Anotei a bateria. Quando você pretende fazer a compra?"
+    saida = await _rodar(resposta, [_usado()], "bateria em 90%")
+    assert saida.texto == f"{ABERTURA} Anotei a bateria. {PRONTO_ESTIMATIVA}"
     assert saida.eventos[0][0] == "estimativa_troca_acrescentada"
+    assert saida.estado is not None and saida.estado.estimativa_troca_dita is True
 
 
-async def test_estimativa_ja_no_texto_nao_mexe() -> None:
-    texto = "O seu iPhone 13 vale até R$ 2.000,00. A tela dele está trincada?"
-    assert await _rodar(texto, [_usado()], "troca") == SaidaProcessada(texto=texto)
+async def test_estimativa_ja_no_texto_nao_mexe_no_texto_mas_marca_como_dita() -> None:
+    texto = "O seu iPhone 13 vale cerca de R$ 2.000,00. Quando você pretende comprar?"
+    saida = await _rodar(texto, [_usado()], "bateria em 90%")
+    assert saida.texto == texto and saida.eventos == ()
+    assert saida.estado is not None and saida.estado.estimativa_troca_dita is True
 
 
 async def test_estimativa_sem_texto_pronto_ou_com_erro_nao_mexe() -> None:
@@ -202,6 +216,52 @@ async def test_preco_e_estimativa_no_mesmo_turno_saem_juntos_com_uma_pergunta() 
     )
     assert "*R$ 6.499,00*" in saida.texto and "*R$ 2.000,00*" in saida.texto
     assert saida.texto.count("?") == 1
-    assert saida.texto.endswith("A tela dele está trincada ou com algum dano?")
+    assert saida.texto.endswith("Quando você pretende fazer a compra?")
     assert saida.texto.index("R$ 6.499,00") < saida.texto.index("R$ 2.000,00")
     assert "Para quando você pensa em comprar?" not in saida.texto
+
+
+# --- caso real de 2026-12-07: as respostas 14 a 20 repetiam a estimativa -------------------
+
+# respostas reais da IA (transcricao do caso, sem dado de cliente), como entrada do gancho
+RESPOSTAS_REAIS_DA_IA = {
+    14: (
+        "Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se estiver sem detalhes. É só uma "
+        "pré-análise, a loja confirma o valor com o aparelho em mãos. Com a troca, o iPhone 16 "
+        "Pro Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a partir de R$ 255,96 no "
+        "cartão. A tela dele está trincada ou com algum dano?"
+    ),
+    16: (
+        "Beleza, a tela tá sem danos. Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se "
+        "estiver sem detalhes, como pré-análise, e a loja confirma com o aparelho em mãos. Com a "
+        "troca, o iPhone 16 Pro Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a "
+        "partir de R$ 255,96 no cartão. O vidro traseiro tá trincado ou danificado?"
+    ),
+    20: (
+        "A carcaça também tá sem marcas ou amassados. Pela tabela, seu iPhone 11 256GB vale até "
+        "R$ 1.050,00 se estiver sem detalhes, como pré-análise, e a loja confirma com o "
+        "aparelho em mãos. Com a troca, o iPhone 16 Pro Max 256GB novo fica a partir de "
+        "R$ 3.950,00 no Pix ou 18x a partir de R$ 255,96 no cartão. Qual a saúde da bateria dele "
+        "em Ajustes > Bateria > Saúde da Bateria?"
+    ),
+}
+
+
+@pytest.mark.parametrize("n", sorted(RESPOSTAS_REAIS_DA_IA))
+async def test_caso_real_2026_12_07_avaliacao_aberta_nao_cola_nada(n: int) -> None:
+    """Caso de 2026-12-07 (simulador, loja demo): do "256gb" a carcaca, `registrar_usado`
+    devolvia o `texto_pronto` e o gancho o colava a cada resposta. Agora a avaliacao aberta so
+    traz o maximo sem avarias, sem `texto_pronto`: o gancho nao acrescenta nada, e o estado nao
+    marca a estimativa como dita."""
+    resposta = RESPOSTAS_REAIS_DA_IA[n]
+    saida = await _rodar(resposta, [_usado_aberto()], "Nao")
+    assert saida == SaidaProcessada(texto=resposta)
+    assert saida.estado is None
+
+
+async def test_caso_real_2026_12_07_sem_valor_da_ia_nada_e_colado() -> None:
+    """Mesmo quando a IA responde so a pergunta (sem valor), a avaliacao aberta fica sem valor."""
+    resposta = "Beleza, a tela tá sem danos. O vidro traseiro tá trincado ou danificado?"
+    saida = await _rodar(resposta, [_usado_aberto()], "Nao")
+    assert saida.texto == resposta
+    assert "R$" not in saida.texto

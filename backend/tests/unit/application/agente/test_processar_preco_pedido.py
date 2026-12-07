@@ -78,8 +78,48 @@ async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_poe_depois_do_cumpri
     assert "troca" not in saida
 
 
-async def test_turno_com_usado_sai_com_a_estimativa_da_troca() -> None:
-    """Cliente deu o usado e a IA respondeu sem o valor: o texto enviado traz o da ferramenta."""
+async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
+    """Spec 015: so o fim da avaliacao (tela, traseira, carcaca e bateria) traz o valor da troca;
+    a IA respondeu sem ele e o texto enviado traz o da ferramenta, uma vez."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t1",
+                        "registrar_usado",
+                        {
+                            "tem_troca": True,
+                            "modelo": "iPhone 13",
+                            "capacidade": "128GB",
+                            "tela_danificada": False,
+                            "traseira_danificada": False,
+                            "carcaca_marcada": False,
+                            "bateria_pct": 90,
+                        },
+                    )
+                ]
+            ),
+            texto("Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"),
+        ],
+        ganchos=ganchos_padrao(),
+    )
+    await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB, tudo perfeito, bateria em 90%.")
+
+    ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
+    estimativa = ferramenta["estimativa_troca"]
+    assert estimativa["tipo"] == "estimado"
+    saida = c.canal.textos[0]
+    assert estimativa["valor"] in saida
+    assert "pré-análise" in saida
+    assert saida.count("?") == 1
+    assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.estimativa_troca_dita is True
+
+
+async def test_turno_com_usado_aberto_nao_cola_valor_da_troca() -> None:
+    """Spec 015: so modelo e capacidade (avaliacao aberta): nenhum valor da troca na resposta."""
     c = await criar_cenario(
         [
             RespostaRoteirizada(
@@ -100,10 +140,6 @@ async def test_turno_com_usado_sai_com_a_estimativa_da_troca() -> None:
     await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB para dar na troca.")
 
     ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
-    estimativa = ferramenta["estimativa_troca"]
-    assert estimativa["tipo"] == "ate"
-    saida = c.canal.textos[0]
-    assert estimativa["valor"] in saida
-    assert "até" in saida and "pré-análise" in saida
-    assert saida.count("?") == 1
-    assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
+    assert "texto_pronto" not in ferramenta["estimativa_troca"]
+    assert "R$" not in c.canal.textos[0]
+    assert "estimativa_troca_acrescentada" not in c.tipos_de_evento()

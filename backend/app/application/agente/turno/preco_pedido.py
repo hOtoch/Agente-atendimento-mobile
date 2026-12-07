@@ -8,12 +8,16 @@ Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima 
 sem erro do turno devolveu `preco` ou `faixa` com `texto_pronto`, e o texto da IA nao traz o valor.
 O texto novo e: a abertura da IA (cumprimento e apresentacao), as frases dela que nao sao pergunta,
 nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, e o `texto_pronto`.
-Estimativa da troca (spec 010): tambem age quando o turno teve `registrar_usado` com
+Estimativa da troca (spec 010; spec 015): tambem age quando o turno teve `registrar_usado` com
 `estimativa_troca.texto_pronto` e o texto da IA nao traz o valor dela (o cliente nao precisa pedir
-preco: ele deu o usado). Com preco e estimativa no mesmo turno saem os dois, e so uma pergunta (a do
-estado da estimativa, ou a do preco se a estimativa nao tem). Mensagem pronta de ferramenta (ficha,
-fechamento) nunca e tocada. O valor vem da ferramenta, nunca do modelo. Roda antes de todos os
-outros ganchos de saida: as respostas de FAQ e o elogio entram depois, sobre o texto ja com o preco.
+preco: ele deu o usado). Desde a spec 015 so a avaliacao FECHADA (e ainda nao dita) traz
+`texto_pronto`: com a avaliacao aberta a ferramenta so devolve o maximo sem avarias, e o gancho nao
+cola nada (caso real de 2026-12-07: a estimativa era colada em 5 respostas seguidas). Quando a
+estimativa sai (colada ou ja no texto da IA) o gancho grava `estimativa_troca_dita`. Com preco e
+estimativa no mesmo turno saem os dois, e so uma pergunta (a do estado da estimativa, ou a do preco
+se a estimativa nao tem). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
+O valor vem da ferramenta, nunca do modelo. Roda antes de todos os outros
+ganchos de saida: as respostas de FAQ e o elogio entram depois, sobre o texto ja com o preco.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
@@ -140,8 +145,10 @@ async def processar(
         faltou = faltou or not _ja_traz_o_valor(texto, estimativa)
         prontos.append(estimativa)
         eventos.append(("estimativa_troca_acrescentada", {}))
+    # a estimativa sai nesta resposta (colada abaixo ou ja trazida pela IA): nao se cola de novo
+    novo_estado = None if estimativa is None else replace(estado, estimativa_troca_dita=True)
     if not faltou:
-        return SaidaProcessada(texto=texto)
+        return SaidaProcessada(texto=texto, estado=novo_estado)
     if len(prontos) == 2:
         corpo, pergunta_do_preco = _separar_pergunta(prontos[0])
         prontos[0] = corpo
@@ -151,4 +158,6 @@ async def processar(
         texto, (ctx.perfil.nome_exibicao, ctx.perfil.nome_atendente or "")
     )
     partes = [abertura, *_frases_que_ficam(resto, modelos), *prontos]
-    return SaidaProcessada(texto=" ".join(p for p in partes if p), eventos=tuple(eventos))
+    return SaidaProcessada(
+        texto=" ".join(p for p in partes if p), eventos=tuple(eventos), estado=novo_estado
+    )
