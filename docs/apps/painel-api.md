@@ -280,6 +280,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `ErrosDeValidacao`, `RequestValidationError` | 422 | caminho do campo |
 | `CredenciaisInvalidas`, `SessaoInvalida` | 401 | `credenciais`, `sessao` |
 | `LojaNaoAutorizada` | 403 | `loja_id` |
+| `EquipeNaoAutorizada` (rotas `/equipe/*`, [auth.md](auth.md)) | 403 | `equipe` |
 | `MuitasTentativas` | 429 (+ `Retry-After`) | `login` |
 | `TrocaSenhaInvalida` | 400 (+ `motivo`) | `senha_atual`/`senha_nova` |
 | `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
@@ -289,6 +290,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "A loja já foi liberada: as respostas do negócio ficam só para consulta.") | 409 | `onboarding` |
 | `ErpNaoConfigurado` (estoque), `ConexaoErpNaoConfigurada`, e erros de integração do ERP | 409 / 502 / 503 | `erp`, `conexao` |
 | `SessaoSimuladorNaoEncontrada` (depuração do Simulador, [simulador.md](simulador.md)) | 404 | `sessao` |
+| `ViolacaoNaoEncontrada` (API da qualidade da IA, [qualidade-ia.md](qualidade-ia.md)) | 404 | `violacao_id` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
 | `ErroGateway` (Evolution/WhatsApp) | 502 | `whatsapp` |
@@ -377,3 +379,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — handlers 409 de `OnboardingIncompleto`/`TransicaoInvalida` em `erros.py`; as rotas do onboarding e do simulador ficam em [onboarding.md](onboarding.md) (#148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — handler 404 de `SessaoSimuladorNaoEncontrada` em `erros.py`; a rota de depuração reaproveita `CasosPainel.detalhe` e `ConsultarRastro` (#161) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
+- [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — handlers 403 de `EquipeNaoAutorizada` e 404 de `ViolacaoNaoEncontrada` em `erros.py` (#274, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).

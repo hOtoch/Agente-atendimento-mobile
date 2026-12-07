@@ -37,7 +37,7 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 | `frontend/components.json` | Configuração do shadcn (estilo `base-nova`, aliases `@/components`, `@/lib`, ícones `lucide`). |
 | `frontend/AGENTS.md` | Aviso para agentes: este Next.js tem mudanças incompatíveis; consultar `node_modules/next/dist/docs/` antes de escrever código. |
 | `frontend/src/app/` | Rotas do App Router (ver tabela abaixo) e `layout.tsx`, `globals.css`. |
-| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `configuracoes`, `shell`). |
+| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `qualidade` (só equipe), `configuracoes`, `shell`). |
 | `frontend/src/components/ui/` | Design system (componentes reutilizáveis, base shadcn). |
 | `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral recolhível, barra superior e menu do celular, tema), `use-barra-recolhida.ts` (estado da barra, lembrado no navegador) e `nav-items.ts` (itens do menu). |
 | `frontend/src/lib/api/` | Cliente HTTP tipado, `openapi.json`, `schema.d.ts` (gerado), assinatura SSE. |
@@ -46,7 +46,7 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 | `frontend/src/lib/tema-base.ts`, `lib/tema.ts` | Tema claro/escuro. `tema-base.ts` é a parte pura (sem React): `Tema`, `CHAVE_TEMA`, `temaInicial`, `aplicarTema` e `SCRIPT_TEMA` (script inline do `<head>`); o layout raiz, que é Server Component, importa só dele. `tema.ts` (`"use client"`) tem o hook `useTema` e reexporta o resto. |
 | `frontend/src/components/ui/marca.tsx` | Marca: `SimboloEquador`, `Logotipo` e `SeloEquaitor` (detalhes em "Marca e tema"). |
 | `frontend/src/app/icon.svg` | Favicon (convenção do App Router; substituiu o `favicon.ico`). Único arquivo com cor fixa permitida (`oklch(...)` literais, com `prefers-color-scheme`). `frontend/public/` ficou sem arquivos (os SVGs de exemplo do Next foram removidos). |
-| `frontend/src/app/<rota>/layout.tsx` | Um layout por rota do painel (`kanban`, `conversas`, `onboarding`, `simulador`, `desempenho`, `configuracoes`, `conta`, `login`) que só exporta `metadata.title` e repassa os filhos (as páginas são client components e não podem exportar `metadata`). |
+| `frontend/src/app/<rota>/layout.tsx` | Um layout por rota do painel (`kanban`, `conversas`, `onboarding`, `simulador`, `desempenho`, `qualidade`, `configuracoes`, `conta`, `login`) que só exporta `metadata.title` e repassa os filhos (as páginas são client components e não podem exportar `metadata`). |
 | `frontend/src/styles/tokens.css` | **Única** fonte de valores de cor, raio, espaçamento e tipografia (CSS variables). |
 | `frontend/src/design-system.test.ts`, `src/styles/tokens.test.ts` | Testes que impedem cor hardcoded e conferem os tokens. |
 | `DESIGN.md` (raiz) | Fonte da verdade visual e guia da marca EquAItor: [../../DESIGN.md](../../DESIGN.md). |
@@ -93,6 +93,7 @@ graph TD
   RAIZ --> ONB["/onboarding?passo=id"]
   RAIZ --> SIM["/simulador"]
   RAIZ --> DES["/desempenho"]
+  RAIZ --> QUA["/qualidade (so equipe)"]
   RAIZ --> CFG["/configuracoes"]
   CFG --> ATD["/configuracoes/atendimento (Como sua IA atende)"]
   RAIZ --> SEN["/conta/senha"]
@@ -108,6 +109,7 @@ graph TD
 | `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Onboarding guiado em 11 abas (10 obrigatórias e a opcional `atendimento`) com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma aba. |
 | `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `barra-depuracao.tsx` | Chat de teste como cliente (tudo pelo cliente autenticado, `servicoSimulador`) em duas colunas com a barra de depuração (Rastro / Ficha / Estado); abaixo de `lg` a barra abre numa gaveta (`Sheet`) pelo botão "Depuração". Ver [simulador.md](simulador.md). |
 | `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
+| `/qualidade` | `src/app/qualidade/page.tsx` (+ `layout.tsx` com o título "Qualidade da IA") | `features/qualidade/pagina.tsx` -> `qualidade.tsx` | **Só equipe.** Boletim da IA nas conversas reais: 4 cartões de métrica com variação, "Tom da loja: Em breve", gráficos por dia e lista de violações com trecho anonimizado e "Não é erro". Quem não é da equipe vê "Acesso só para a equipe" (sem chamar a API); o item do menu também some para eles. Ver [qualidade-ia.md](qualidade-ia.md). |
 | `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Atalho para "Como sua IA atende", follow-up automático e conexão com o ERP. |
 | `/configuracoes/atendimento` | `src/app/configuracoes/atendimento/page.tsx` (+ `layout.tsx` com o título "Como sua IA atende") | `features/perfil-atendimento/perfil-atendimento.tsx` | Perfil de atendimento da loja: situação (testando, em análise, aprovado, não aprovado), respostas, o texto exato que a IA recebe, refazer (formulário preenchido com o perfil vigente) e ativar/desativar. Não está na barra lateral: o acesso é pelo cartão em Configurações. |
 | `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
@@ -125,13 +127,14 @@ Notas das rotas:
 
 | Tela | Chamadas (método e caminho) |
 |---|---|
-| Sessão / login | `GET /auth/eu` (inclui `situacao_agente`), `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
+| Sessão / login | `GET /auth/eu` (inclui `situacao_agente` e `equipe`), `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
 | Kanban | `GET /lojas/{loja_id}/leads`, `POST /lojas/{loja_id}/leads/{lead_id}/etapa`, SSE `GET /lojas/{loja_id}/eventos` |
 | Conversas | `GET /lojas/{loja_id}/leads`, `GET /lojas/{loja_id}/leads/{lead_id}`, `POST .../assumir`, `POST .../devolver`, `POST .../mensagens`, `DELETE /lojas/{loja_id}/leads/{lead_id}`, `GET /lojas/{loja_id}/config/vendedores`, SSE de eventos |
 | Onboarding | `GET /lojas/{loja_id}/onboarding` (estado das abas), `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas`, `POST .../onboarding/enviar`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
 | Perfil de atendimento | `GET /lojas/{loja_id}/perfil-atendimento`, `POST .../perfil-atendimento/versoes` (JSON; 422 e 429 viram mensagens no formulário), `POST .../perfil-atendimento/ativar` e `/desativar` |
 | Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
 | Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
+| Qualidade da IA (equipe) | `GET /equipe/lojas`, `GET /equipe/qualidade/{resumo,serie,violacoes}`, `GET /equipe/qualidade/violacoes/{violacao_id}`, `PUT` e `DELETE /equipe/qualidade/violacoes/{violacao_id}/nao-e-erro` |
 | Simulador (chat e depuração) | `POST /lojas/{loja_id}/simulador/sessoes`, `POST /lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens`, `POST /lojas/{loja_id}/simulador/midias`, SSE `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/stream` (com cookie), `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao` |
 
 Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
@@ -251,6 +254,13 @@ Visão do módulo inteiro em [simulador.md](simulador.md); aqui, o que importa a
 - `indicadores.ts`, `formatar.ts`, `mapa-horario.ts`: definições dos indicadores (rótulo, dica, formato, sentido bom/ruim da variação), formatação e mapa de calor por horário.
 - Significado dos números: [../desempenho.md](../desempenho.md); API: [painel-api.md](painel-api.md).
 
+### `features/qualidade` (Qualidade da IA, só equipe)
+
+- `pagina.tsx`: `PaginaQualidade` lê `useSessao().equipe`; quem não é da equipe vê "Acesso só para a equipe" e **nenhuma chamada** à API é feita (o 403 viraria "sessão inválida" no cliente). `qualidade.tsx`: filtros Loja, período (`SeletorPeriodo` com os `PERIODOS` do desempenho, 7/30/90, padrão 30) e Métrica; estados carregando, erro, sem conversas e conteúdo.
+- `metricas.tsx`: `Cartoes` (4 `StatTile` + o de "Tom da loja", aviso de custo sem base) e `Graficos` (`GraficoSerie` do percentual e do volume, com tabela alternativa; dia sem análise é lacuna). `lista-violacoes.tsx` (tabela paginada, 50 por página) e `detalhe-violacao.tsx` (`Sheet` com o trecho, "Não é erro" e "Desfazer").
+- `use-qualidade.ts`: hooks por endpoint sobre `use-carga.ts` (carga com recarga que mantém o dado anterior, esmaecido); `useNaoEErro` faz a marcação **otimista** e reverte com toast se a API falhar. `formatar.ts`: rótulos, dicas e variação em pontos percentuais (`pp`).
+- Significado das métricas e API: [qualidade-ia.md](qualidade-ia.md).
+
 ### `features/perfil-atendimento` (Como sua IA atende)
 
 Perfil de atendimento da loja (M18 e M19). O dono vê a situação do perfil, refaz o formulário de **9 perguntas** e, ao enviar, a versão é **testada sozinha** pelo backend (aprovada, recusada com motivo, ou em análise pela equipe); não há mais envio de conversas do WhatsApp ([perfil-atendimento.md](perfil-atendimento.md)). O estado vem inteiro do backend (`EstadoPerfilSchema`, tipos em `tipos.ts`).
@@ -318,7 +328,8 @@ Paleta EquAItor (matiz frio 220–235 nas superfícies; valores nos dois temas e
 | `cartao-pergunta` | Cartão de uma pergunta (`titulo`, `dica`, `erro`); `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para o `GrupoOpcoes`. |
 | `lista-textos` | `ListaTextos`: lista de textos curtos (até `max` itens, `tamanhoMax` por item), um campo por item com botão de remover e de adicionar; itens em branco ficam na lista (quem salva decide). Usada nos diferenciais extras e nas expressões do perfil. |
 | `bloco-leitura` | `BlocoLeitura`: texto longo exatamente como é (quebras preservadas), fonte mono, região rolável por teclado (`role="region"`, `tabIndex=0`). Usada para mostrar o texto que entra no prompt. |
-| `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token). |
+| `stat-tile`, `cartao-grafico`, `chart`, `graficos` (`GraficoSerie`, `GraficoBarras`), `mapa-calor`, `medidor` | Desempenho (recharts por baixo; cores só por token); a Qualidade da IA reaproveita `stat-tile`, `cartao-grafico` e `graficos`. |
+| `seletor-periodo` | `SeletorPeriodo`: grupo de botões (`role="group"`, `aria-pressed`) para escolher o período em dias (`opcoes`, `valor`, `aoMudar`). Hoje só a Qualidade o usa; a tela Desempenho ainda tem o seu grupo inline. |
 
 A vitrine viva está em `/design` (`src/app/design/vitrine.tsx`; inclui `Progresso`, `GrupoOpcoes`, `CartaoPergunta`, `ListaTextos` e `BlocoLeitura`); a seção **Marca** mostra logo (fundos `background`, `card` e `sidebar`), compacto e selo, símbolo nos quatro tamanhos, paletas da marca e funcional (amostras com token e uso), tipografia (Sora, Inter, Geist Mono) e a assinatura da IA (selos e balões), e a página tem um botão para alternar o tema.
 
@@ -336,7 +347,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 ## `components/layout`
 
-- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide.
+- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide, e `itensDoMenu(equipe)`: para a equipe acrescenta **Qualidade da IA** (`somenteEquipe`, ícone `Gauge`, entre Desempenho e Configurações). O `AppShell` usa `itensDoMenu(useSessao().equipe)`; esconder o item é só conforto, o acesso real é negado pela API.
 - `aviso-situacao.tsx`: `AvisoSituacao`, faixa no topo do `<main>` (dentro do `AppShell`) com a situação da IA lida de `useSessao().situacaoAgente`: "Complete o onboarding da sua loja" (com `Progresso` buscado em `GET /onboarding` e botão Continuar; em `/onboarding` o componente `ProgressoOnboarding` não renderiza nada nem busca o progresso, porque o cabeçalho da tela já o mostra; fora dela, o progresso é buscado de novo a cada troca de rota, pois o aviso mora no layout e fica montado na navegação), "Aguardando liberação..." ou "...pausado"; `liberado` não mostra nada. Cor de estado (`warning`), nunca a da IA.
 - `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Na **rota pública** (`/login`) renderiza só o conteúdo, sem barra; nas demais há três peças:
 
@@ -384,7 +395,7 @@ stateDiagram-v2
 - **Rotas públicas** (`ehRotaPublica` em `volta.ts`): só `/login`. Não chamam `/auth/eu` nem redirecionam.
 - **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
 - `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
-- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
+- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `equipe` (de `Identidade.equipe`; `false` enquanto a identidade carrega), `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
 - Depois do login e da troca de senha, `TrocarSenhaForm` e a raiz `/` levam para `/onboarding` quando `situacaoAgente === "aguardando_onboarding"`.
 - Tela "Carregando" (esqueleto) enquanto a sessão carrega; "Não foi possível carregar a sessão" com botão para tentar de novo.
 
@@ -522,12 +533,12 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 75 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 80 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
-- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta`, `lista-textos`, `bloco-leitura` em `components/ui/*.test.tsx`), perfil de atendimento (`perfil-atendimento.test.tsx`, `formulario-perfil.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
+- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), qualidade (`qualidade.test.tsx`, `pagina.test.tsx`, `formatar.test.ts`, `seletor-periodo.test.tsx`, `nav-items.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta`, `lista-textos`, `bloco-leitura` em `components/ui/*.test.tsx`), perfil de atendimento (`perfil-atendimento.test.tsx`, `formulario-perfil.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
 - Nenhum teste chama API paga; o front não fala com LLM, STT ou TTS.
-- Os arquivos `fixtures.ts` de `kanban`, `inbox` e `desempenho` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
+- Os arquivos `fixtures.ts` de `kanban`, `inbox`, `desempenho` e `qualidade` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
 
 ## Pegadinhas e dívidas técnicas
 
@@ -556,6 +567,7 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - **O painel manda sempre todos os campos do perfil e do pagamento (M23).** O `PUT` da API substitui a linha inteira e campo ausente zera o dado (nota fiscal, garantias novas, outras informações, moedas); se uma tela nova for montar o corpo à mão, precisa levar os campos novos (a aba Loja usa o objeto `Perfil` inteiro; a aba Pagamento, `paraCorpo`).
 - **A regra do débito está na aba Preço, não na Pagamento (M23).** Ela é gravada pelo `PUT /config/preco`; o passo Preço faz um `GET /config/pagamento` à parte só para esconder o cartão quando o débito está desligado (sem resposta, o cartão aparece). Trocar a regra de `desconto` para outra manda `desconto_debito_pct = 0` (`debitoParaCorpo`).
 - **Loja antiga vê o texto de garantia duplicado (M23).** `garantiasIniciais` copia o `garantia` antigo para os dois campos novos quando ambos estão vazios; ao salvar, os dois ficam gravados com o mesmo texto (e o antigo continua guardado).
+- **A tela da equipe não tem proteção só no front (Qualidade da IA, M25).** `PaginaQualidade` e `itensDoMenu` escondem a tela de quem não é da equipe, mas quem decide é o 403 da API `/equipe/*`. Como o cliente trata 401 e 403 como sessão inválida, uma chamada à API da equipe feita por engano com um login comum derrubaria a sessão (por isso a página nem chama a API sem `equipe`). Duplicação conhecida: o seletor de período do Desempenho continua inline, enquanto a Qualidade usa `SeletorPeriodo`.
 
 ## Specs relacionadas
 
@@ -568,3 +580,4 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — campo "a IA volta a atender depois de (minutos)" e caixa "A IA nunca volta sozinha" na configuração do follow-up (issue #219) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — campos novos nas abas Loja (nota fiscal, garantias por tipo, outras informações), Pagamento (moedas) e Preço (regra do débito) do onboarding e das configurações (#254) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) — o build de produção do painel passa a ser feito pelo CD no runner e o job do painel no CI só roda quando `frontend/` muda ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)).
+- [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — tela `/qualidade` só para a equipe, item de menu condicional (`itensDoMenu`), `equipe` na sessão e componente `seletor-periodo` (#277) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
