@@ -190,3 +190,4 @@ com os getters que já existem) · `pyproject.toml`/`uv.lock`: ninguém.
 | Data | Mudança |
 |---|---|
 | 2026-12-07 | Rascunho inicial |
+| 2026-12-07 | Onda 1 (#285): `adapters/outbound/auth/admin.py` não existe (o `LeitorLojasSql`, `LeitorLojas`, `LojaResumo` e `get_leitor_lojas` saíram: `GET /admin/lojas` usa `SituacaoLojas.listar()` + `CasosPerfilEquipe.listar_em_revisao()`, resposta `LojaAdminSchema`); `infra/dependencias.py` ganhou `get_situacao_lojas` e `get_casos_perfil_equipe` (a T3 reaproveita). No painel, `Sessao.situacaoAgente` nulo vira `"liberado"` e `lojaId`/`lojaNome` nulos viram `""` até a T4 |
