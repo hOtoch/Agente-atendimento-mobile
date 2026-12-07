@@ -1350,7 +1350,7 @@ export interface components {
         };
         /** DecisaoPerfilSchema */
         DecisaoPerfilSchema: {
-            situacao: components["schemas"]["app__domain__perfil_atendimento__SituacaoPerfil"];
+            situacao: components["schemas"]["SituacaoPerfil"];
             /** Versao */
             versao: number;
         };
@@ -2518,6 +2518,12 @@ export interface components {
             /** Regras */
             regras: number | null;
         };
+        /** PerfilAdminSchema */
+        PerfilAdminSchema: {
+            em_analise: components["schemas"]["PerfilEmAnaliseSchema"] | null;
+            /** Vigente Versao */
+            vigente_versao: number | null;
+        };
         /** PerfilEmAnaliseSchema */
         PerfilEmAnaliseSchema: {
             /** Falha */
@@ -2530,7 +2536,7 @@ export interface components {
             versao: number;
         };
         /** PerfilSchema */
-        "PerfilSchema-Input": {
+        PerfilSchema: {
             /**
              * Comandos Cliente Ativos
              * @default true
@@ -2994,6 +3000,13 @@ export interface components {
          * @enum {string}
          */
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
+        /**
+         * SituacaoPerfil
+         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
+         *     recusada (com motivo) ou substituida por uma mais nova.
+         * @enum {string}
+         */
+        SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
         /** SituacaoSchema */
         SituacaoSchema: {
             situacao: components["schemas"]["SituacaoAgente"];
@@ -3207,87 +3220,10 @@ export interface components {
             /** Numero */
             numero: number;
             respostas: components["schemas"]["RespostasAtendimentoSchema"];
-            situacao: components["schemas"]["app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil"];
+            situacao: components["schemas"]["SituacaoPerfil"];
             /** Texto Prompt */
             texto_prompt: string;
         };
-        /** PerfilSchema */
-        app__adapters__inbound__http__admin_operacao__PerfilSchema: {
-            em_analise: components["schemas"]["PerfilEmAnaliseSchema"] | null;
-            /** Vigente Versao */
-            vigente_versao: number | null;
-        };
-        /** PerfilSchema */
-        app__adapters__inbound__http__schemas_config__PerfilSchema: {
-            /**
-             * Comandos Cliente Ativos
-             * @default true
-             */
-            comandos_cliente_ativos: boolean;
-            /**
-             * Endereco
-             * @default
-             */
-            endereco: string;
-            /**
-             * Entrega Motoboy
-             * @default false
-             */
-            entrega_motoboy: boolean;
-            /** Entrega Observacao */
-            entrega_observacao?: string | null;
-            /** Garantia */
-            garantia?: string | null;
-            /** Garantia Novo */
-            garantia_novo?: string | null;
-            /** Garantia Seminovo */
-            garantia_seminovo?: string | null;
-            /** Horarios */
-            horarios?: {
-                [key: string]: string;
-            };
-            /** Nome Atendente */
-            nome_atendente?: string | null;
-            /** Nome Exibicao */
-            nome_exibicao: string;
-            /** Nota Fiscal */
-            nota_fiscal?: boolean | null;
-            /** Nota Fiscal Observacao */
-            nota_fiscal_observacao?: string | null;
-            /** Outras Informacoes */
-            outras_informacoes?: string | null;
-            /** Papel Atendente */
-            papel_atendente?: string | null;
-            /** Programa Indicacao */
-            programa_indicacao?: string | null;
-            /**
-             * Responder Em Audio
-             * @default true
-             */
-            responder_em_audio: boolean;
-            /**
-             * Tom De Voz
-             * @default
-             */
-            tom_de_voz: string;
-            /**
-             * Whatsapp Contato
-             * @default
-             */
-            whatsapp_contato: string;
-        };
-        /**
-         * SituacaoPerfil
-         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
-         *     recusada (com motivo) ou substituida por uma mais nova.
-         * @enum {string}
-         */
-        app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
-        /**
-         * SituacaoPerfil
-         * @enum {string}
-         */
-        app__domain__perfil_atendimento__SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
     };
     responses: never;
     parameters: never;
@@ -3440,7 +3376,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__adapters__inbound__http__admin_operacao__PerfilSchema"];
+                    "application/json": components["schemas"]["PerfilAdminSchema"];
                 };
             };
             /** @description Loja nao encontrada. */
@@ -4478,7 +4414,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__adapters__inbound__http__schemas_config__PerfilSchema"] | null;
+                    "application/json": components["schemas"]["PerfilSchema"] | null;
                 };
             };
             /** @description Validation Error */
@@ -4505,7 +4441,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PerfilSchema-Input"];
+                "application/json": components["schemas"]["PerfilSchema"];
             };
         };
         responses: {
@@ -4515,7 +4451,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__adapters__inbound__http__schemas_config__PerfilSchema"];
+                    "application/json": components["schemas"]["PerfilSchema"];
                 };
             };
             /** @description Validation Error */
