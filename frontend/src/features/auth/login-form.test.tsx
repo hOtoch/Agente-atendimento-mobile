@@ -87,6 +87,34 @@ describe("LoginForm", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/conversas?lead=1"))
   })
 
+  it("admin sem `volta` vai direto para a tela Lojas", async () => {
+    cliente.POST.mockResolvedValue({
+      data: { ...IDENTIDADE, loja_id: null, loja_nome: null, admin: true },
+      response: new Response(null, { status: 200 }),
+    })
+    await entrar()
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/lojas"))
+  })
+
+  it("admin com `volta` explícita volta para ela", async () => {
+    mocks.volta = "/qualidade"
+    cliente.POST.mockResolvedValue({
+      data: { ...IDENTIDADE, loja_id: null, loja_nome: null, admin: true },
+      response: new Response(null, { status: 200 }),
+    })
+    await entrar()
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/qualidade"))
+  })
+
+  it("lojista continua indo para o kanban (a tela Lojas é só do admin)", async () => {
+    cliente.POST.mockResolvedValue({
+      data: { ...IDENTIDADE, admin: false },
+      response: new Response(null, { status: 200 }),
+    })
+    await entrar()
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/kanban"))
+  })
+
   it.each(["https://evil.com/x", "//evil.com"])("`volta` externo (%s) é ignorado", async (externo) => {
     mocks.volta = externo
     ok()

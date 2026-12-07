@@ -45,7 +45,9 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
       })
       if (data) {
         definirIdentidade(data)
-        router.replace(sanitizarVolta(params.get("volta")))
+        const volta = params.get("volta")
+        // admin sem rota pedida cai na tela Lojas (sem loja escolhida o kanban o mandaria para lá de qualquer jeito)
+        router.replace(data.admin && !volta ? "/lojas" : sanitizarVolta(volta))
         return
       }
       setErro(
