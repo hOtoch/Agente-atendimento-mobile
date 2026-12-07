@@ -26,6 +26,7 @@ import enum
 from dataclasses import dataclass
 from typing import Final
 
+from app.domain.ficha import UsadoInformado
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 _MARCA_APPLE: Final = "Apple"
@@ -250,3 +251,25 @@ def estimar_troca(
         return res
     valor, aplicados = res
     return EstimativaTroca(valor=valor, completa=condicao.completa, descontos_aplicados=aplicados)
+
+
+def avaliacao_fechada(usado: UsadoInformado) -> bool:
+    """A troca ja tem tudo o que a ficha pergunta: modelo, capacidade, tela, traseira, carcaca e
+    bateria. So entao o valor da troca e dito ao cliente (uma vez); antes e so "ate R$ X"."""
+    return None not in (
+        usado.modelo,
+        usado.capacidade,
+        usado.tela_danificada,
+        usado.traseira_danificada,
+        usado.carcaca_marcada,
+        usado.bateria_pct,
+    )
+
+
+def maximo_sem_avarias(
+    tabela: TabelaTroca, modelo: ModeloAparelho, capacidade: Capacidade
+) -> Dinheiro | None:
+    """O "ate R$ X" da tabela com o aparelho perfeito (nenhum problema); None se a tabela nao da
+    valor (modelo, marca ou capacidade fora dela). E o de `estimar_troca` sem nada informado."""
+    res = estimar_troca(tabela, modelo, capacidade, CondicaoParcial())
+    return None if isinstance(res, AvaliacaoNaLoja) else res.valor

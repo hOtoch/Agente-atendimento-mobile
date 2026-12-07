@@ -389,3 +389,74 @@ def test_cobre_garantia_do_tipo() -> None:
         perg, p, "O seminovo tem 90 dias de garantia.", condicao=Condicao.SEMINOVO
     )
     assert not resposta_cobre(perg, p, "Tem garantia sim!", condicao=Condicao.SEMINOVO)
+
+
+# --- VALOR_TROCA e FOTO (spec 015; caso real de 2026-12-07) ----------------------------------
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "quanto vale o meu?",
+        "quanto vale o meu iphone 11?",
+        "quanto pega o meu iphone 11",
+        "quanto dá no meu?",
+        "quanto vocês dão no meu aparelho?",
+        "quanto o meu iphone vale?",
+        "Quanto vale meu celular?",
+    ],
+)
+def test_valor_da_troca_e_classificado(texto: str) -> None:
+    assert _tipos(texto) == [(T.VALOR_TROCA, None)]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "tem foto do desert?",
+        "Tem foto do desert?",
+        "manda foto",
+        "me manda uma foto da cor azul",
+        "tem foto da cor preta?",
+        "foto do iphone 16?",
+        "quero ver a foto",
+    ],
+)
+def test_foto_e_classificada(texto: str) -> None:
+    assert _tipos(texto) == [(T.FOTO, None)]
+
+
+def test_foto_e_valor_da_troca_na_mesma_mensagem() -> None:
+    assert _tipos("tem foto do desert? e quanto vale o meu?") == [
+        (T.FOTO, None),
+        (T.VALOR_TROCA, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "quanto custa o iphone 16?",
+        "quanto vale o iphone 16 pro max?",
+        "Um iphone 11",
+        "256gb",
+        "qual a cor do iphone 15?",
+        "aceita meu iphone 12 na troca?",
+        "vou tirar uma foto do aparelho depois",
+        "quanto fica a parcela da minha compra?",
+        "quanto vale esse aparelho?",
+    ],
+)
+def test_frases_sem_relacao_nao_viram_valor_da_troca_nem_foto(texto: str) -> None:
+    tipos = {p.tipo for p in extrair_perguntas(texto)}
+    assert T.VALOR_TROCA not in tipos
+    assert T.FOTO not in tipos
+
+
+def test_valor_do_aparelho_novo_continua_sendo_preco() -> None:
+    assert _tipos("quanto vale o iphone 16 pro max?") == [(T.PRECO, None)]
+
+
+def test_valor_da_troca_nao_vira_tambem_preco() -> None:
+    """ "Quanto vale o meu?" e sobre o usado dele, nao o preco do aparelho novo."""
+    assert T.PRECO not in {p.tipo for p in extrair_perguntas("quanto vale o meu?")}

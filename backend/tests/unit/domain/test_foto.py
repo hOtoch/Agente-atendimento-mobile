@@ -105,3 +105,33 @@ def test_chave_destino_distingue_cor_e_sku() -> None:
     assert chave_destino("iPhone 16", "Preto", None) != chave_destino("iPhone 16", "Azul", None)
     assert chave_destino("iPhone 16", None, None) != chave_destino("iPhone 16", "Preto", None)
     assert chave_destino("iPhone 16", None, "A") != chave_destino("iPhone 16", None, "B")
+
+
+# --- exigir_cor (spec 015: foto pedida antes da escolha) -------------------------------------
+
+
+def test_exigir_cor_sem_foto_da_cor_nao_cai_para_o_modelo() -> None:
+    """Caso real de 2026-12-07: o cliente pediu foto da cor Desert e so havia foto do modelo."""
+    por_modelo = _foto(url="modelo")
+    assert escolher_foto(_item(), [por_modelo]) == por_modelo
+    assert escolher_foto(_item(), [por_modelo], exigir_cor=True) is None
+
+
+def test_exigir_cor_com_foto_de_outra_cor_devolve_none() -> None:
+    assert escolher_foto(_item(), [_foto(cor="Azul"), _foto()], exigir_cor=True) is None
+
+
+def test_exigir_cor_aceita_modelo_e_cor() -> None:
+    por_cor = _foto(cor="Preto", url="cor")
+    assert escolher_foto(_item(), [_foto(url="modelo"), por_cor], exigir_cor=True) == por_cor
+
+
+def test_exigir_cor_aceita_sku() -> None:
+    do_sku = _foto(sku="IP16-128-PRETO", url="sku")
+    assert escolher_foto(_item(), [_foto(url="modelo"), do_sku], exigir_cor=True) == do_sku
+
+
+def test_exigir_cor_com_item_sem_cor_so_aceita_sku() -> None:
+    assert escolher_foto(_item(cor=None), [_foto(url="modelo")], exigir_cor=True) is None
+    do_sku = _foto(sku="IP16-128-PRETO")
+    assert escolher_foto(_item(cor=None), [do_sku], exigir_cor=True) == do_sku
