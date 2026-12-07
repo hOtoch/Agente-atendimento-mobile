@@ -44,6 +44,8 @@ from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, Situac
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabrica
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
+from app.adapters.outbound.db.qualidade_fonte import FonteConversasSql
+from app.adapters.outbound.db.qualidade_gravacao import GravacaoQualidadeSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
@@ -87,8 +89,10 @@ from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.publicador import PublicadorPainel, PublicadorPainelNulo
 from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp, PedidoPort, RegistroErp
 from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
+from app.application.qualidade.analisar import AnalisarDia
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
 from app.domain.conexao_erp import ConexaoErp
+from app.domain.qualidade.modelos import Limites
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
 from app.infra.ganchos import comandos as ganchos_comandos
 from app.infra.ganchos import fotos as ganchos_fotos
@@ -541,6 +545,28 @@ def criar_processador(
 
 def agora_utc() -> datetime:
     return datetime.now(UTC)
+
+
+def limites_de_qualidade(settings: Settings) -> Limites:
+    """Limites das checagens da qualidade da IA (vem do `.env`: mudar nao exige codigo)."""
+    return Limites(
+        respostas_ate_o_preco=settings.qualidade_respostas_ate_o_preco,
+        ferramentas_por_turno=settings.qualidade_ferramentas_por_turno,
+        repeticoes_loop=settings.qualidade_repeticoes_loop,
+        fator_custo=settings.qualidade_fator_custo,
+        amostra_minima_custo=settings.qualidade_amostra_minima_custo,
+    )
+
+
+def criar_analise_de_qualidade(
+    factory: async_sessionmaker[AsyncSession], settings: Settings
+) -> AnalisarDia:
+    """`AnalisarDia` real: fonte e gravacao no Postgres, checagens por codigo (sem LLM)."""
+    return AnalisarDia(
+        fonte=FonteConversasSql(factory),
+        gravacao=GravacaoQualidadeSql(factory),
+        limites=limites_de_qualidade(settings),
+    )
 
 
 def montar_enviar_followups(
