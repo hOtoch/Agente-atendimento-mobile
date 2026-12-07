@@ -92,6 +92,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/equipe/qualidade/resumo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resumo
+         * @description % das 4 métricas no período, com a variação contra o período anterior de mesmo tamanho.
+         */
+        get: operations["resumo_equipe_qualidade_resumo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipe/qualidade/serie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serie
+         * @description Um ponto por dia do período; dia ainda não analisado vem com `sem_analise=true`.
+         */
+        get: operations["serie_equipe_qualidade_serie_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipe/qualidade/violacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Violacoes
+         * @description Violações do período, mais recentes primeiro, 50 por página (inclui as "não é erro").
+         */
+        get: operations["listar_violacoes_equipe_qualidade_violacoes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipe/qualidade/violacoes/{violacao_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalhe Violacao
+         * @description Uma violação com o trecho anonimizado.
+         */
+        get: operations["detalhe_violacao_equipe_qualidade_violacoes__violacao_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Marcar Nao E Erro
+         * @description A equipe diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito.
+         */
+        put: operations["marcar_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_put"];
+        post?: never;
+        /**
+         * Desfazer Nao E Erro
+         * @description Desfaz a marcação "não é erro": a violação volta para a conta.
+         */
+        delete: operations["desfazer_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1241,6 +1345,35 @@ export interface components {
              */
             uso?: string | null;
         };
+        /** DetalheViolacaoSchema */
+        DetalheViolacaoSchema: {
+            /** Checagem */
+            checagem: string;
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Loja Id
+             * Format: uuid
+             */
+            loja_id: string;
+            /** Loja Nome */
+            loja_nome: string;
+            metrica: components["schemas"]["Metrica"];
+            /** Motivo */
+            motivo: string;
+            nao_e_erro: components["schemas"]["MarcaNaoEErroSchema"] | null;
+            trecho: components["schemas"]["TrechoSchema"] | null;
+            /** Turno Indice */
+            turno_indice: number | null;
+        };
         /**
          * Diferencial
          * @enum {string}
@@ -1571,6 +1704,23 @@ export interface components {
             /** Nome */
             nome: string;
         };
+        /** FerramentaTrechoSchema */
+        FerramentaTrechoSchema: {
+            /** Entrada */
+            entrada?: {
+                [key: string]: unknown;
+            } | null;
+            /** Erro */
+            erro?: boolean | null;
+            /** Nome */
+            nome?: string | null;
+            /** Recusa */
+            recusa?: boolean | null;
+            /** Saida */
+            saida?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** FollowupSchema */
         "FollowupSchema-Input": {
             /**
@@ -1749,6 +1899,32 @@ export interface components {
             detalhe: string;
             /** Rotulo Ptbr */
             rotulo_ptbr: string;
+        };
+        /** ItemViolacaoSchema */
+        ItemViolacaoSchema: {
+            /** Checagem */
+            checagem: string;
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Loja Id
+             * Format: uuid
+             */
+            loja_id: string;
+            /** Loja Nome */
+            loja_nome: string;
+            metrica: components["schemas"]["Metrica"];
+            /** Motivo */
+            motivo: string;
+            nao_e_erro: components["schemas"]["MarcaNaoEErroSchema"] | null;
         };
         /** KanbanSchema */
         KanbanSchema: {
@@ -1959,6 +2135,16 @@ export interface components {
          * @enum {string}
          */
         Marca: "apple" | "samsung" | "motorola" | "xiaomi" | "outras";
+        /** MarcaNaoEErroSchema */
+        MarcaNaoEErroSchema: {
+            /**
+             * Em
+             * Format: date-time
+             */
+            em: string;
+            /** Por Email */
+            por_email: string | null;
+        };
         /** MensagemIn */
         MensagemIn: {
             /** Id Cliente */
@@ -2016,6 +2202,29 @@ export interface components {
         MensagemVendedorIn: {
             /** Texto */
             texto: string;
+        };
+        /**
+         * Metrica
+         * @enum {string}
+         */
+        Metrica: "regras" | "ferramenta" | "fala_fiel" | "eficiencia";
+        /** MetricaResumoSchema */
+        MetricaResumoSchema: {
+            /** Analisadas */
+            analisadas: number;
+            /** Aprovadas */
+            aprovadas: number;
+            metrica: components["schemas"]["Metrica"];
+            /**
+             * Percentual
+             * @description % de conversas sem violação válida (1 casa); `null` sem conversa analisada.
+             */
+            percentual: number | null;
+            /**
+             * Variacao
+             * @description Pontos percentuais contra o período anterior de mesmo tamanho (1 casa); `null` se faltar um dos lados.
+             */
+            variacao: number | null;
         };
         /** MetricasSchema */
         MetricasSchema: {
@@ -2137,6 +2346,31 @@ export interface components {
             /** Moedas */
             moedas?: string[];
         };
+        /** PaginaViolacoesSchema */
+        PaginaViolacoesSchema: {
+            /** Itens */
+            itens: components["schemas"]["ItemViolacaoSchema"][];
+            /** Pagina */
+            pagina: number;
+            /** Por Pagina */
+            por_pagina: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * PercentuaisSchema
+         * @description % de conversas sem violação válida por métrica; `null` sem conversa analisada.
+         */
+        PercentuaisSchema: {
+            /** Eficiencia */
+            eficiencia: number | null;
+            /** Fala Fiel */
+            fala_fiel: number | null;
+            /** Ferramenta */
+            ferramenta: number | null;
+            /** Regras */
+            regras: number | null;
+        };
         /** PerfilSchema */
         PerfilSchema: {
             /**
@@ -2222,6 +2456,22 @@ export interface components {
             dias: number;
             /** Fuso */
             fuso: string;
+        };
+        /** PontoDiaSchema */
+        PontoDiaSchema: {
+            /** Analisadas */
+            analisadas: number;
+            /**
+             * Dia
+             * Format: date
+             */
+            dia: string;
+            metricas: components["schemas"]["PercentuaisSchema"];
+            /**
+             * Sem Analise
+             * @description O dia ainda não foi analisado (sem linha de análise).
+             */
+            sem_analise: boolean;
         };
         /** PontoDiarioSchema */
         PontoDiarioSchema: {
@@ -2479,6 +2729,28 @@ export interface components {
             /** Sem Alteracao */
             sem_alteracao: number;
         };
+        /** ResumoQualidadeSchema */
+        ResumoQualidadeSchema: {
+            /** Analisadas */
+            analisadas: number;
+            /**
+             * Ate
+             * Format: date
+             */
+            ate: string;
+            /**
+             * Custo Sem Base
+             * @description Alguma conversa do período ficou sem base de custo (não avaliada).
+             */
+            custo_sem_base: boolean;
+            /**
+             * De
+             * Format: date
+             */
+            de: string;
+            /** Metricas */
+            metricas: components["schemas"]["MetricaResumoSchema"][];
+        };
         /** ResumoRastroSchema */
         ResumoRastroSchema: {
             /**
@@ -2625,6 +2897,20 @@ export interface components {
          * @enum {string}
          */
         TomPartida: "formal" | "neutro" | "descontraido";
+        /**
+         * TrechoSchema
+         * @description Trecho anonimizado do turno (sem telefone nem nome do cliente).
+         */
+        TrechoSchema: {
+            /** Cliente */
+            cliente: string[];
+            /** Ferramentas */
+            ferramentas: components["schemas"]["FerramentaTrechoSchema"][];
+            /** Resposta Anterior */
+            resposta_anterior: string | null;
+            /** Respostas */
+            respostas: string[];
+        };
         /** TrocaSchema */
         "TrocaSchema-Input": {
             /** Tabela Troca */
@@ -2925,6 +3211,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LojaEquipeSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resumo_equipe_qualidade_resumo_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumoQualidadeSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serie_equipe_qualidade_serie_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PontoDiaSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_violacoes_equipe_qualidade_violacoes_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+                metrica?: components["schemas"]["Metrica"] | null;
+                pagina?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaViolacoesSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detalhe_violacao_equipe_qualidade_violacoes__violacao_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetalheViolacaoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    desfazer_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
                 };
             };
             /** @description Validation Error */

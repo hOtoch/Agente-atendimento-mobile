@@ -18,6 +18,7 @@ from app.adapters.inbound.http.onboarding import router as onboarding_router
 from app.adapters.inbound.http.openapi import registrar_openapi
 from app.adapters.inbound.http.painel import router as painel_router
 from app.adapters.inbound.http.perfil_atendimento import router as perfil_atendimento_router
+from app.adapters.inbound.http.qualidade import router as qualidade_router
 from app.adapters.inbound.http.simulador import router as simulador_router
 from app.adapters.inbound.http.vendedores_erp import router as vendedores_erp_router
 from app.adapters.inbound.http.webchat import router as webchat_router
@@ -38,6 +39,7 @@ registrar_openapi(app)
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(equipe_router)
+app.include_router(qualidade_router)
 app.include_router(config_router)
 app.include_router(onboarding_router)
 app.include_router(simulador_router)
