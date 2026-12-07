@@ -501,7 +501,7 @@ class UsuarioRow(Base):
     __tablename__ = "usuarios"
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_minusculo"),
-        # admin geral <=> sem loja (a coluna antiga `equipe` ficou no banco e nao e mapeada)
+        # admin geral <=> sem loja
         CheckConstraint(
             "(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)",
             name="admin_sem_loja",
@@ -521,6 +521,9 @@ class UsuarioRow(Base):
     criado_em: Mapped[datetime] = _agora()
     ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # Marca da M25, sem uso desde a M26 (spec 014): fica mapeada para o modelo bater com o banco
+    # (migration so aditiva, por causa do rollback do CD); sai numa limpeza futura.
+    equipe: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class RastroTurnoRow(Base):
