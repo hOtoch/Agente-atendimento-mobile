@@ -21,6 +21,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
 | Simulador | Conversar como se fosse um cliente, para testar a IA, e ver na barra de depuração o que ela fez (custo, rastro, ficha e estado). |
 | Desempenho | Números e gráficos do atendimento da IA. |
+| Qualidade da IA | **Só aparece para a equipe EquAItor** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
 | Configurações | Follow-up automático, conexão com o ERP e o atalho para "Como sua IA atende" (a voz da loja). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; sem escolha, o painel segue o tema do seu computador ou celular. |
@@ -312,6 +313,25 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 ---
 
+## Tela: Qualidade da IA (`/qualidade`, só equipe)
+
+**Para quem é:** a equipe EquAItor, não o dono da loja. O item só aparece no menu para logins marcados como equipe (comando `scripts/equipe.py`); quem abrir o endereço sem ser da equipe vê "Acesso só para a equipe".
+
+**Para que serve:** responder "**a IA está se saindo bem com clientes de verdade?**" sem ler conversa por conversa. Toda madrugada (04h de Brasília) o sistema confere, só com regras em código, as conversas reais do **dia anterior** (simulador e demonstração ficam de fora) e dá a cada conversa "passou" ou "reprovou" em 4 matérias. O percentual de cada matéria é a parte das conversas que passou.
+
+**Como usar:**
+1. Escolha a **loja** (ou "Todas as lojas") e o **período** (7, 30 ou 90 dias; padrão 30). O intervalo exato aparece ao lado.
+2. Leia os **cartões**: *Regras respeitadas*, *Ferramenta certa*, *Fala fiel* e *Eficiência*, cada um com o percentual e a variação em **pontos percentuais** (pp) contra o período anterior de mesmo tamanho. O cartão *Tom da loja* diz "Em breve". "—" quer dizer que nenhuma conversa foi analisada (não é 0%). Se aparecer o aviso **"Custo sem base de comparação"**, parte das conversas não tinha histórico para medir se o custo ficou alto e a Eficiência pode estar incompleta.
+3. Veja o **Dia a dia**: o percentual de cada matéria por dia e quantas conversas entraram. **Dia sem análise** (por exemplo, o dia de hoje, ou um dia em que o worker estava parado) fica em branco no gráfico.
+4. Na lista de **Violações**, filtre por métrica, navegue pelas páginas (50 por página) e clique em **Ver detalhe**: abre uma gaveta com a fala do cliente, a resposta anterior da IA, o que a IA respondeu e as ferramentas que usou, **já anonimizados** (telefone, nome, e-mail, CPF e cartão viram `[telefone]`, `[cliente]` etc.).
+5. Se concluir que aquilo não é erro, clique em **Não é erro**: a violação sai da conta dos percentuais (continua na lista, com a etiqueta) e os números se atualizam. **Desfazer** na mesma gaveta traz de volta. Se a marcação falhar, o painel volta ao que estava e avisa.
+
+**O que cada matéria olha:** *Regras respeitadas* = não falou valor antes da hora, não passou do teto de desconto, uma pergunta por mensagem. *Ferramenta certa* = sem erro de ferramenta e sem repetir a mesma chamada. *Fala fiel* = o valor em R$ veio de uma ferramenta e a IA não disse "já avisei o vendedor" ou "pedido confirmado" sem ter feito. *Eficiência* = preço em até 2 respostas, poucas ferramentas por turno, sem repetir pergunta e sem custo muito acima do normal do modelo.
+
+**Bloco técnico:** `frontend/src/features/qualidade/` e `frontend/src/app/qualidade/`; API `GET /equipe/qualidade/{resumo,serie,violacoes}` e `PUT`/`DELETE .../nao-e-erro` (só `usuarios.equipe`, 403 para os demais). Detalhes, checagens e pegadinhas em [apps/qualidade-ia.md](apps/qualidade-ia.md); acesso da equipe em [apps/auth.md](apps/auth.md).
+
+---
+
 ## Tela: Configurações (`/configuracoes`)
 
 O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas áreas de ajuste, cada uma com seu botão **Salvar**.
@@ -443,6 +463,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |
 | Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
 | Ver custo e qualidade | Desempenho | Escolher o período. |
+| Conferir como a IA se saiu nas conversas reais (equipe) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
 | Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |
 
 ## Quando algo não parece certo
@@ -466,5 +487,6 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 - Estrutura de pastas, rotas, hooks e design system: [apps/frontend.md](apps/frontend.md).
 - O que o servidor devolve (kanban, eventos em tempo real, métricas): [apps/painel-api.md](apps/painel-api.md).
 - Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail. **Loja criada por `criar_loja.py` nasce com a IA desligada**; liberar, suspender e ler as respostas do onboarding é `scripts/liberar_loja.py` (ver [apps/onboarding.md](apps/onboarding.md)).
+- Marcar quem é da equipe (e vê a tela Qualidade da IA) é `scripts/equipe.py --marcar --email ...` (ver [apps/auth.md](apps/auth.md)); refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)).
 - Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
 - Deploy do painel: [deploy-vps.md](deploy-vps.md).

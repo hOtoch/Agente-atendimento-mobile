@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (40 arquivos) · Testes: `backend/tests/unit/domain/` (43 arquivos) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (41 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (44 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -82,6 +82,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22 |
 | `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno` (tom do cliente combinado com o perfil da loja), `linha_de_estilo`, `FRASE_TOM`, `FRASE_EMOJI`; ver a seção 18 |
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
+| `backend/app/domain/anonimizar.py` | `anonimizar(texto, nomes)`: telefone, e-mail, CPF (validado pelos dígitos), cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`; não mexe em valores `R$` (M25); ver a seção 24 |
+| `backend/app/domain/qualidade/{modelos,checagens,agregacao}.py` | Qualidade da IA nas conversas reais (M25): tipos (`Metrica`, `ConversaAnalisada`, `TurnoAnalisado`, `Violacao`, `Limites`), as checagens das 4 métricas e a agregação em % por metrica; ver a seção 24 e [qualidade-ia.md](qualidade-ia.md) |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -621,6 +623,23 @@ flowchart TD
 
 Quem consome: `application/agente/ferramentas/estoque.py` (cores, equivalentes), `application/estoque_ao_vivo.py` (`normalizar_cor` para a cor unificada) e o mapeamento do ERP ([estoque-erp.md](estoque-erp.md)).
 
+### 24. Qualidade da IA: checagens e anonimização (`qualidade/`, `anonimizar.py`, M25)
+
+**Visão leiga:** é o "fiscal" que lê, depois do expediente, o que a IA fez com clientes de verdade e confere uma lista de regras: falou valor antes da hora? passou do teto de desconto? disse "já avisei o vendedor" sem ter transferido? Não é uma IA conferindo outra IA: são funções de código, com teste, que olham os registros do turno (o que o cliente disse, o que as ferramentas devolveram, o que a IA respondeu). Antes de guardar um trecho para a equipe ler, outra função troca telefone, e-mail, CPF, cartão e o nome do cliente por marcadores.
+
+| Peça | O que faz |
+|---|---|
+| `Metrica` | `regras`, `ferramenta`, `fala_fiel`, `eficiencia` (o `tom` entra na M27) |
+| `ConversaAnalisada`, `TurnoAnalisado`, `FerramentaTurno` | A conversa já montada pela fonte (adaptador); turno com `do_dia=False` é histórico: dá contexto, nunca gera violação. `FerramentaTurno.saida_disponivel=False` = saída truncada no rastro e não recuperada (o `valor_sem_origem` pula o turno) |
+| `avaliar_conversa(conversa, limites, mediana_custo)` | Roda as 11 checagens (`valor_antes_da_proposta`, `desconto_acima_do_teto`, `mais_de_uma_pergunta`, `ferramenta_com_erro`, `loop_de_ferramenta`, `valor_sem_origem`, `acao_fantasma`, `preco_demorou`, `ferramentas_demais`, `pergunta_repetida`, `custo_alto`) e devolve `ResultadoConversa` (violações, custo do dia, modelo, `custo_sem_base`) |
+| `Limites` | `respostas_ate_o_preco=2`, `ferramentas_por_turno=4`, `repeticoes_loop=2`, `fator_custo=2`, `amostra_minima_custo=20` (vêm das settings `QUALIDADE_*`) |
+| `ValorMetrica.percentual`, `mediana`, `aprovada` | Percentual com 1 casa e `ROUND_HALF_UP` (`None` sem conversa analisada, nunca 0 ou 100); uma conversa passa na métrica quando não tem violação válida dela |
+| `anonimizar(texto, nomes)` | Telefone, e-mail, CPF (só se os dígitos verificadores batem; 11 dígitos que não são CPF viram `[telefone]`), cartão (reusa `guarda_entrada.mascarar_cartao`) e nomes (palavra inteira, sem caixa nem acento, "Maria da Silva" vira um `[cliente]` só) |
+
+Regras de projeto: **na dúvida a checagem não acusa**; no máximo uma violação por (checagem, turno); o domínio **reaproveita** `preco_aparelho.pede_preco`, `repeticao` e `guarda_entrada` mas **não importa `evals`** (as checagens do eval continuam separadas até a M28). `acao_fantasma` usa padrões fechados sem acento e ignora negação e pergunta.
+
+Quem consome: `application/qualidade/` (a análise diária monta e anonimiza os trechos; a consulta calcula os percentuais). Ver [qualidade-ia.md](qualidade-ia.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -780,6 +799,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
+| `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
 
@@ -828,3 +848,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): `domain/retorno_ia.py`, `domain/transferencia.py`, `AnotarBrinde` em `domain/desconto.py` e `retorno_ia_minutos` em `domain/followup.py` (#218, #219) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [010-preco-sem-trava](../specs/010-preco-sem-trava/prd.md): `maior_taxa`, `parcela_ate` e bandeira opcional em `domain/pagamento.py`, `CondicaoParcial` e `estimar_troca` em `domain/troca.py`, `domain/repeticao.py` e a bandeira fora das pendências de `domain/ficha.py` (#235, #236) ([tech-spec](../specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md): `domain/catalogo.py` (cor curta da paleta, níveis corrigidos, `ano_lancamento`, `equivalentes` por nível), `domain/recomendacao.py` (passo acima só por degrau real), `domain/pagamento.py` (`RegraDebito`, `entrada_do_misto`) e `domain/intencoes.py` (nota fiscal, juros, débito, moeda, misto, garantia por tipo) (#248, #249, #250, #253) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
+- [013-raio-x-producao](../specs/013-raio-x-producao/prd.md): `domain/qualidade/` (modelos, checagens das 4 métricas, agregação) e `domain/anonimizar.py` (#273) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).

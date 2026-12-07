@@ -38,6 +38,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
 - **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 21 casos do roteiro da Power com a LLM real, até US$ 0,70 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
+- **Qualidade da IA (só equipe)**: todo dia de madrugada o sistema confere, por código e sem custo, as conversas reais do dia anterior em 4 métricas (regras, ferramenta, fala fiel, eficiência); a equipe EquAItor vê o resultado na tela `/qualidade`, com trechos anonimizados ([apps/qualidade-ia.md](apps/qualidade-ia.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
 ---
@@ -53,7 +54,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 15 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 16 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -98,9 +99,9 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 15 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 16 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
-| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
+| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `equipe.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
 | `services/erp-mock/` | ERP simulado; contrato HTTP no seu `README.md`. | [apps/erp-mock.md](apps/erp-mock.md) |
 | `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `receber-deploy.sh`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
@@ -114,11 +115,12 @@ backend/app/
 ├── domain/                       REGRAS PURAS (sem IO, sem importar o resto do projeto)
 ├── application/                  CASOS DE USO + PORTAS (Protocol); só importa domain
 │   ├── agente/                   orquestrador da conversa, ferramentas do LLM, prompt, estado, ficha
-│   ├── auth/                     login, sessão, troca de senha (casos de uso e portas)
+│   ├── auth/                     login, sessão, troca de senha, equipe (casos de uso e portas)
 │   ├── config/                   casos de uso da configuração da loja (perfil, preço, taxas, troca, estoque, vendedores, ERP)
 │   ├── importacao/               importação/validação de planilhas
 │   ├── onboarding/               onboarding guiado, liberação do agente e a trava `GuardaLiberacao`
 │   ├── perfil_atendimento/       perfil de atendimento da loja: casos de uso (dono, leitura, equipe) e portas
+│   ├── qualidade/                análise diária da qualidade da IA (`AnalisarDia`) e consulta da equipe (`ConsultarQualidade`)
 │   ├── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
 │   └── simulador/                depuração do Simulador (resumo do rastro, `ConsultarDepuracao`)
 ├── adapters/
@@ -253,6 +255,7 @@ graph TD
         AUTH["Autenticação<br/>docs/apps/auth.md"]
         ONB["Onboarding e liberação<br/>docs/apps/onboarding.md"]
         PER["Perfil de atendimento<br/>docs/apps/perfil-atendimento.md"]
+        QUA["Qualidade da IA (equipe)<br/>docs/apps/qualidade-ia.md"]
         SIM["Simulador e depuração<br/>docs/apps/simulador.md"]
         PAI["API do painel e métricas<br/>docs/apps/painel-api.md"]
         CFG["Configuração da loja<br/>docs/apps/config-loja.md"]
@@ -276,6 +279,10 @@ graph TD
     FE --> AUTH
     FE --> ONB
     FE --> PER
+    FE -->|"so equipe"| QUA
+    QUA --> AUTH
+    QUA --> DOM
+    QUA --> NUC
     PER --> NUC
     PER --> DOM
     AGE -->|"perfil vigente"| PER
@@ -306,7 +313,7 @@ Links diretos para cada documento de módulo:
 
 | Módulo | Documento | Escopo (resumo) |
 |---|---|---|
-| Domínio | [apps/dominio.md](apps/dominio.md) | `backend/app/domain/`: dinheiro, troca, pagamento, desconto, ficha, kanban, distribuição, follow-up, métricas |
+| Domínio | [apps/dominio.md](apps/dominio.md) | `backend/app/domain/`: dinheiro, troca, pagamento, desconto, ficha, kanban, distribuição, follow-up, métricas, checagens da qualidade da IA |
 | Agente | [apps/agente.md](apps/agente.md) | `application/agente/`, `application/llm.py`, adaptadores de LLM, `evals/`, scripts de conversa e custos |
 | Canais | [apps/canais.md](apps/canais.md) | Webchat, WhatsApp (Evolution), Instagram, mídia e áudio |
 | Atendimento e handoff | [apps/atendimento-handoff.md](apps/atendimento-handoff.md) | Handoff, distribuição de leads, aviso ao vendedor, follow-up, agendamento |
@@ -314,8 +321,9 @@ Links diretos para cada documento de módulo:
 | Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
 | Onboarding e liberação | [apps/onboarding.md](apps/onboarding.md) | Onboarding em abas, situação do agente por loja, trava da IA, simulador autenticado, comando `liberar_loja` |
 | Perfil de atendimento | [apps/perfil-atendimento.md](apps/perfil-atendimento.md) | Voz da loja por cima do método da Power: formulário com rapport, teste automático com aprovação, estilo do turno, comando `perfil_atendimento` para a equipe |
+| Qualidade da IA | [apps/qualidade-ia.md](apps/qualidade-ia.md) | Boletim diário da IA nas conversas reais (4 métricas por código, sem LLM), API `/equipe/qualidade`, tela `/qualidade` só para a equipe |
 | Simulador | [apps/simulador.md](apps/simulador.md) | Chat do Simulador e barra de depuração (rota de depuração, resumo de custo, painel) |
-| Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, scripts de conta |
+| Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, equipe (`equipe_autorizada`), scripts de conta e da equipe |
 | API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
 | Núcleo do backend | [apps/nucleo-backend.md](apps/nucleo-backend.md) | `main.py`, `infra/`, repositórios SQL, migrations, health |
 | Frontend | [apps/frontend.md](apps/frontend.md) | Next.js, features, design system |
@@ -332,6 +340,11 @@ Links diretos para cada documento de módulo:
 graph LR
     FE["frontend"] -->|"HTTP + cookie de sessão; SSE"| PAI["painel-api"]
     FE -->|"HTTP"| AUTH["auth"]
+    FE -->|"HTTP /equipe/qualidade (so equipe)"| QUA["qualidade-ia"]
+    QUA -->|"equipe_autorizada"| AUTH
+    QUA -->|"checagens puras"| DOM
+    NUC -->|"cron analisar_qualidade: 04h de Brasilia"| QUA
+    QUA -->|"le rastro_turno, grava qualidade_*"| NUC
     FE -->|"HTTP: onboarding e simulador"| ONB["onboarding"]
     ONB -->|"checklist"| CFG
     FE -->|"HTTP JSON: perfil de atendimento"| PER["perfil-atendimento"]
@@ -374,6 +387,9 @@ graph LR
 |---|---|---|---|
 | frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
 | frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu (traz `situacao_agente`), trocar senha |
+| frontend (equipe) | qualidade-ia | HTTP `/equipe/qualidade/*` e `GET /equipe/lojas` (cookie; 401 sem sessão, 403 sem a marca `usuarios.equipe`) | Tela "Qualidade da IA": resumo, série, violações e "não é erro" |
+| qualidade-ia | auth | `equipe_autorizada` → `ConferirEquipe` (banco a cada requisição) | Só a equipe lê a qualidade |
+| núcleo (cron) | qualidade-ia | `AnalisarDia` (`analisar_qualidade_cron`, 07h UTC) | Conferir as conversas reais do dia anterior por código e gravar `qualidade_*`; sem LLM e sem custo |
 | frontend | onboarding | HTTP `/lojas/{id}/onboarding*` e `POST /lojas/{id}/simulador/sessoes` | Abas do onboarding, envio e sessão do simulador |
 | frontend | perfil-atendimento | HTTP `/lojas/{id}/perfil-atendimento*` (JSON no envio; 422 e 429) | Página "Como sua IA atende" e aba opcional do onboarding |
 | perfil-atendimento | núcleo (worker) | job arq `testar_perfil_atendimento` (enfileirado depois do commit e na repetição) e cron `varrer_testes_perfil` | Rodar o teste automático do perfil fora da requisição e tratar os testes parados |
@@ -522,8 +538,8 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 | # | Etapa | Onde | O que faz |
 |---|---|---|---|
 | 1 | **CORS** (`CORSMiddleware`) | `main.py` | `allow_origins = CORS_ORIGINS` (lista separada por vírgula), `allow_credentials=True`, métodos e cabeçalhos `*`. É o **único middleware** registrado. Em produção o painel e a API estão na mesma origem (Caddy), então o CORS quase não é exercido. |
-| 2 | **Roteamento** | `main.py` | 18 routers incluídos na ordem: `health`, `auth`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `perfil_atendimento`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
-| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `onboarding`, `simulador`, `perfil_atendimento`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. |
+| 2 | **Roteamento** | `main.py` | 20 routers incluídos na ordem: `health`, `auth`, `equipe`, `qualidade`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `perfil_atendimento`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
+| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `onboarding`, `simulador`, `perfil_atendimento`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. Os routers da equipe (`equipe`, `qualidade`, prefixo `/equipe`) declaram `dependencies=[Depends(equipe_autorizada)]`: além da sessão (401), conferem no **banco** a cada requisição que o usuário existe, está ativo e tem `usuarios.equipe` (`EquipeNaoAutorizada` → **403**); a varredura `tests/unit/test_rotas_equipe.py` cobre toda rota `/equipe/*`. |
 | 4 | **Dependências do endpoint** | `infra/dependencias.py` | `get_session` (uma sessão SQLAlchemy por requisição; faz rollback se a requisição levantar erro; **quem grava chama `commit()` explicitamente**), repositórios e casos de uso (`get_casos_painel`, `get_receber_mensagem`, `get_processar_whatsapp` etc.). Singletons por processo com `lru_cache`: engine/factory, Redis, `ArqRedis`, gateway da Evolution. |
 | 5 | **Validação do corpo/params** | Pydantic | Erro vira `RequestValidationError` → handler próprio (abaixo). |
 | 6 | **Handler da rota** | `adapters/inbound/http/*.py` | Chama o caso de uso. |
@@ -554,11 +570,12 @@ Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limit
 | `CredenciaisInvalidas` | 401 | `credenciais` |
 | `SessaoInvalida` | 401 | `sessao` |
 | `LojaNaoAutorizada` | 403 | `loja_id` |
+| `EquipeNaoAutorizada` | 403 | `equipe` |
 | `OnboardingIncompleto`, `TransicaoInvalida` (onboarding) | 409 | `onboarding` |
 | `SessaoSimuladorNaoEncontrada` (depuração) | 404 | `sessao` |
 | `MuitasTentativas` | 429 | `login` (+ `Retry-After`) |
 | `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` (+ `motivo`) |
-| `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
+| `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada`, `ViolacaoNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome`, `violacao_id` |
 | `MovimentoEtapaInvalido`, `ConflitoDono` | 409 | `etapa`, `dono` |
 | `ErpNaoConfigurado`, `ConexaoErpNaoConfigurada` | 409 | `erp`, `conexao` |
 | `ErroIntegracaoErp` e filhos | 409 / 502 / 503 conforme o tipo | `erp` (mensagem pronta, sem segredos) |
@@ -590,12 +607,13 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 | `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
 | `testar_perfil_atendimento` (`keep_result=0`, `timeout=1800`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar o formulário do perfil (só depois do commit; job id `perfil-teste:<versao>:<tentativa>`) e pelo próprio job na repetição (atraso de 300 s) | Roda o roteiro da Power com o perfil e a LLM real (`TestadorPerfilRoteiro`, teto de US$ 0,70), fora de transação; o domínio decide: aprova, recusa com motivo, repete (falha nossa, 1ª vez) ou manda para a equipe (`em_revisao`, 2ª vez). Um teste por vez por processo: com outro rodando, volta para a fila (60 s) em vez de esperar numa vaga. Não tenta de novo pelo arq. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 | `varrer_testes_perfil` | Cron | A cada 10 min (minutos 0, 10 ... 50); `unique=True`, `timeout=300 s`, `run_at_startup=False` | Trata como falha nossa a versão `em_teste` parada há mais de 40 min (worker que morreu no meio): repete ou manda para a equipe. |
+| `analisar_qualidade_cron` (`analisar_qualidade`) | Cron | **07h UTC = 04h de Brasília**; `unique=True`, `timeout=1800 s`, `keep_result=0`, `run_at_startup=False` | `AnalisarDia` sobre o dia anterior (calculado em `America/Sao_Paulo`): lê o `rastro_turno` das conversas reais de lojas liberadas, confere as 4 métricas por código (sem LLM, sem custo), grava `qualidade_*` e apaga o que passou de `QUALIDADE_DIAS` (90). Devolve quantas conversas analisou. Ver [apps/qualidade-ia.md](apps/qualidade-ia.md). |
 | `iniciar` (on_startup) | Ciclo de vida | Ao subir o worker | Cria engine/factory, o `ProcessarConversa` real (`criar_processador`, com o gancho de handoff) e o `ProcessarQuandoQuieto`. Se `ctx["processar"]` já existir (testes), usa o injetado. |
 | `encerrar` (on_shutdown) | Ciclo de vida | Ao parar | `engine.dispose()`. |
 
 Pontos de atenção:
 
-- Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]` / `ctx["retorno_ia"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
+- Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]` / `ctx["retorno_ia"]` / `ctx["analisar_qualidade"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
 - O `WorkerSettings` não define `max_jobs`, `job_timeout`, `max_tries` nem `health_check`: valem os padrões do arq 0.28 (por exemplo, `job_timeout` de 300 s). Se o job levantar exceção, o arq pode tentar de novo (`max_tries` padrão); a idempotência vem do cursor da transcrição e da trava. Ver seção 13.
 - Não há worker para o Instagram (canal não ligado) nem job periódico de limpeza de mídias.
 - Mais workers: basta subir mais processos `arq`; a fila e a trava são compartilhadas no Redis (ver [black-friday.md](black-friday.md) e `infra/k6/`).
@@ -660,6 +678,12 @@ A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.
 | `PAINEL_URL` | `http://localhost:3000` | Base do link `/conversas?lead=<id>` mandado ao vendedor no handoff | sim |
 | `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP do ERP (não é segredo) | sim |
 | `MERCADOPHONE_API_KEY` | vazio | Chave do ERP (segredo). Vazia = integração desligada (sync, conferência e exportação não fazem nada). | sim (vazia) |
+| `QUALIDADE_DIAS` | `90` | Dias que a análise de qualidade da IA fica no banco | sim |
+| `QUALIDADE_RESPOSTAS_ATE_O_PRECO` | `2` | Respostas até o primeiro preço antes de `preco_demorou` | sim |
+| `QUALIDADE_FERRAMENTAS_POR_TURNO` | `4` | Ferramentas num turno acima das quais `ferramentas_demais` acusa | sim |
+| `QUALIDADE_REPETICOES_LOOP` | `2` | Repetições da mesma chamada no turno para `loop_de_ferramenta` | sim |
+| `QUALIDADE_FATOR_CUSTO` | `2` | Custo do dia acima de N vezes a mediana do modelo = `custo_alto` | sim |
+| `QUALIDADE_AMOSTRA_MINIMA_CUSTO` | `20` | Conversas do modelo nos 30 dias anteriores para a mediana valer | sim |
 | `SESSAO_TTL_HORAS` | `168` | Validade da sessão e do cookie (renovada a cada uso) | sim |
 | `COOKIE_SECURE` | `false` | Cookie só por HTTPS. **Ligar em produção.** | sim |
 | `LOGIN_MAX_FALHAS_EMAIL` | `5` | Falhas por e-mail na janela antes de bloquear | sim |
@@ -791,6 +815,7 @@ Itens verificados no código nesta geração da documentação:
 - **Cartão sem bandeira é teto, não preço exato (M22).** A proposta, as alternativas e o acordo usam a maior taxa entre as bandeiras quando o cliente não diz a bandeira; o valor aparece como "até" e `PagamentoInformado.bandeira` pode ser `None` em qualquer leitura da ficha.
 - **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
 - **O merge na `main` é o deploy (M24).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) publica sozinho depois do CI verde, o roteiro real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
+- **A qualidade da IA (M25) é boletim do dia anterior, só para a equipe.** O cron das 04h de Brasília confere por código as conversas reais (sem LLM) a partir do `rastro_turno`; se o worker estiver parado a essa hora, o dia fica "sem análise" e só o comando `scripts/qualidade.py` recupera (o rastro dura 30 dias). As checagens são heurísticas conservadoras e duplicam em parte as de `backend/evals/` até a M28. O trecho guardado com cada violação é anonimizado por padrões (telefone, e-mail, CPF, cartão, nomes) e vale 90 dias; por isso só `usuarios.equipe` lê. Detalhes em [apps/qualidade-ia.md](apps/qualidade-ia.md).
 
 ### 13.3 Specs relacionadas
 
@@ -802,3 +827,4 @@ Itens verificados no código nesta geração da documentação:
 - [010-preco-sem-trava](specs/010-preco-sem-trava/prd.md): bandeira fora da conversa, estimativa da troca, gancho `repeticao` (nenhuma pergunta repetida), roteiro da Power com 21 casos e teto de US$ 0,70 (mapa do turno, pegadinhas 13.2) ([tech-spec](specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](specs/011-catalogo-cadastro/prd.md): catálogo limpo (cor única, "mais N", equivalente por nível), cadastro com nota fiscal, garantia por tipo, outras informações, moedas e regra do débito (migration 0015) e perguntas laterais respondidas pelo código ([tech-spec](specs/011-catalogo-cadastro/tech-spec.md)).
 - [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).
+- [013-raio-x-producao](specs/013-raio-x-producao/prd.md): raio-x da produção (M25): análise diária da qualidade da IA, `usuarios.equipe`, rotas `/equipe/*`, cron `analisar_qualidade`, migration 0016 e tela `/qualidade` (mapa de módulos, pipeline HTTP, tarefas assíncronas e variáveis `QUALIDADE_*`); ver [apps/qualidade-ia.md](apps/qualidade-ia.md) ([tech-spec](specs/013-raio-x-producao/tech-spec.md)).

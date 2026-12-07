@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0015), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0016), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-19 tabelas de negócio descritas aqui (mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+22 tabelas de negócio descritas aqui (as 3 últimas, `qualidade_*`, vieram na migration 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -48,6 +48,9 @@ erDiagram
     lojas ||--o{ usuarios : "tem login"
     lojas ||--o| onboarding_lojas : "respostas do onboarding"
     lojas ||--o{ perfis_atendimento : "versoes do perfil de atendimento"
+    lojas ||--o{ qualidade_conversas : "resultado da analise diaria da IA"
+    qualidade_conversas ||--o{ qualidade_violacoes : "violacoes achadas (CASCADE)"
+    usuarios |o--o{ qualidade_violacoes : "marcou nao e erro (SET NULL)"
     vendedores |o--o{ leads : "atende (SET NULL)"
     leads ||--o{ conversas : "tem"
     conversas ||--o{ mensagens : "contem"
@@ -200,6 +203,33 @@ erDiagram
         uuid loja_id FK
         string email UK
         text senha_hash
+        bool equipe
+    }
+    qualidade_dias {
+        date dia PK
+        timestamptz analisado_em
+        int conversas
+    }
+    qualidade_conversas {
+        uuid id PK
+        date dia
+        uuid loja_id FK
+        uuid lead_id "sem FK"
+        uuid conversa_id "sem FK"
+        string modelo
+        numeric custo_usd
+        bool custo_sem_base
+    }
+    qualidade_violacoes {
+        uuid id PK
+        uuid resultado_id FK
+        string metrica
+        string checagem
+        int turno_indice
+        text motivo
+        jsonb trecho
+        uuid nao_e_erro_por FK
+        timestamptz nao_e_erro_em
     }
 ```
 
@@ -212,6 +242,7 @@ Agrupamento lógico:
 | Equipe | `vendedores`, `usuarios` |
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
+| Qualidade da IA (só equipe) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; a marca de equipe fica em `usuarios.equipe`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
 
@@ -628,11 +659,12 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `ativo` | boolean | não | `true` | Login bloqueado se `false`. |
 | `criado_em` | timestamptz | não | `now()` | |
 | `ultimo_login_em` | timestamptz | sim | | |
+| `equipe` | boolean | não | `false` | Marca quem opera a plataforma (migration 0016): só esse login vê a tela "Qualidade da IA" e passa na dependência `equipe_autorizada`. Lida do banco a cada requisição (não vai para a sessão): desmarcar tira o acesso na hora. Ligada e desligada por `scripts/equipe.py`. |
 
 - **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`).
 - **Índices:** `pk_usuarios`, `ix_usuarios_loja_id`.
 - **Observação do modelo:** não há unicidade em `loja_id`; o schema aceita **mais de um usuário por loja**, embora os scripts criem um por loja.
-- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `atualizar_senha`, `registrar_login`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`. Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
+- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `atualizar_senha`, `registrar_login`, `definir_equipe`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`, `listar_equipe`. Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
 
 ### 3.18 `onboarding_lojas`
 
@@ -674,6 +706,54 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - **Lê:** `versoes`/`obter`/`em_revisao`/`em_teste_desde` (rotas, job, varredura, comando da equipe; `em_teste_desde` filtra `coalesce(decidido_em, criado_em) < antes`) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
 - **Sem validação no banco do conteúdo dos JSON:** o domínio valida e filtra antes de gravar. Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
 - **O M19 removeu `voz`, `divergencias` e `conversas`** (a leitura de conversas do WhatsApp saiu): a migration 0013 as converteu e apagou (seção 5).
+
+### 3.20 `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes`
+
+**Para que servem:** o "boletim" da IA nas conversas **reais**. Todo dia de madrugada o worker confere, só com código (sem LLM), as conversas do dia anterior contra 4 métricas (Regras respeitadas, Ferramenta certa, Fala fiel, Eficiência) e grava aqui o resultado. A equipe lê pela tela `/qualidade` (migration 0016, spec 013). Ficam **90 dias** (`QUALIDADE_DIAS`); o `rastro_turno` de onde saem os dados dura 30. Veja [apps/qualidade-ia.md](apps/qualidade-ia.md).
+
+`qualidade_dias` (um registro por dia analisado; **dia ausente = "sem análise"**, que a tela mostra como lacuna e nunca como 0%):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `dia` | date | não | | PK. Dia em `America/Sao_Paulo`. |
+| `analisado_em` | timestamptz | não | `now()` | Última vez que o dia foi (re)analisado. |
+| `conversas` | integer | não | `0` | Quantas conversas entraram. |
+
+`qualidade_conversas` (uma linha por conversa e dia):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | `uuid4` / `gen_random_uuid()` | PK. |
+| `dia` | date | não | | Dia analisado (Brasília). |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `lead_id` | uuid | sim | | **Sem FK**: o lead pode ser apagado no painel e o histórico fica. |
+| `conversa_id` | uuid | não | | **Sem FK**, mesmo motivo. |
+| `modelo` | text | sim | | Modelo mais usado nos turnos do dia. |
+| `custo_usd` | numeric(12,6) | sim | | Soma do custo dos turnos do dia. |
+| `custo_sem_base` | boolean | não | `false` | Verdadeiro quando não havia mediana de custo do modelo (menos de `QUALIDADE_AMOSTRA_MINIMA_CUSTO` conversas nos 30 dias anteriores) ou o custo é desconhecido: `custo_alto` não foi avaliado. |
+| `analisado_em` | timestamptz | não | `now()` | |
+
+- **Chaves/índices:** `pk_qualidade_conversas`; UNIQUE `uq_qualidade_conversas_dia_conversa_id` (`dia`, `conversa_id`); `ix_qualidade_conversas_dia_loja_id` (`dia`, `loja_id`, para resumo e série por período e loja). FK `fk_qualidade_conversas_loja_id_lojas` (CASCADE).
+- **Conversa sem violação também tem linha**: ela é o denominador ("analisadas") do percentual.
+
+`qualidade_violacoes` (uma por checagem e turno):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | `uuid4` / `gen_random_uuid()` | PK. |
+| `resultado_id` | uuid | não | | FK (`qualidade_conversas`, CASCADE). |
+| `metrica` | text | não | | `regras`, `ferramenta`, `fala_fiel` ou `eficiencia` (enum `Metrica`; sem CHECK no banco). |
+| `checagem` | text | não | | Ex.: `acao_fantasma`, `loop_de_ferramenta`, `valor_sem_origem`. |
+| `turno_indice` | integer | sim | | Posição do turno na conversa (inclui o histórico). Nulo é aceito pelo schema. |
+| `motivo` | text | não | | Frase em linguagem simples, sem dado pessoal. |
+| `trecho` | jsonb | sim | | Contexto **anonimizado** do turno: `cliente`, `resposta_anterior`, `respostas`, `ferramentas` (`nome`, `entrada`, `saida`, `erro`, `recusa`, cada entrada/saída limitada a 4 KB). Guardado com a violação: o detalhe não depende do rastro (30 dias). |
+| `nao_e_erro_por` | uuid | sim | | FK (`usuarios`, SET NULL): quem marcou. |
+| `nao_e_erro_em` | timestamptz | sim | | Quando foi marcada "não é erro". Preenchida = a violação sai da conta dos percentuais, mas continua na lista. |
+
+- **Índices:** `pk_qualidade_violacoes`, `ix_qualidade_violacoes_resultado_id`, `ix_qualidade_violacoes_metrica`. FKs `fk_qualidade_violacoes_resultado_id_qualidade_conversas` (CASCADE) e `fk_qualidade_violacoes_nao_e_erro_por_usuarios` (SET NULL).
+- **Escreve:** `GravacaoQualidadeSql` (`db/qualidade_gravacao.py`; abre a **própria sessão e comita**, porque roda no cron): `gravar_dia` apaga o dia e regrava numa transação só, mantendo a marca "não é erro" das violações de mesma chave `(conversa_id, checagem, turno_indice)`; `apagar_anteriores_a` apaga os dias antigos (violações em cascata). `LeituraQualidadeSql` (`db/qualidade_consulta.py`; sessão da requisição) só escreve `nao_e_erro_por` e `nao_e_erro_em` (marcar e desmarcar).
+- **Lê:** `LeituraQualidadeSql` (resumo, série, lista paginada, detalhe) e `GravacaoQualidadeSql.mediana_custo`. Uma conversa **passa** numa métrica quando não tem violação válida (sem `nao_e_erro_em`) dela; duas violações da mesma métrica contam uma reprovação só.
+- **O passado não se reescreve sozinho:** mudar um limite (`QUALIDADE_*`) ou uma checagem não altera dias já gravados; para refazer um dia use `scripts/qualidade.py --analisar --dia AAAA-MM-DD`.
 
 ---
 
@@ -721,6 +801,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0013 | `0013_perfil_formulario.py` | Perfil só por formulário e teste automático (M19): adiciona `tentativas_teste` (padrão 0), `conta_no_limite` (padrão `true`) e `aprovado_em` (preenchida com `decidido_em` nas linhas `aprovado`); **converte** os dados antigos para `respostas` (cumprimento e despedida viram uma lista de 1 item, até 5 frases de exemplo, expressões somadas às do formulário sem repetir até 5, `rapport = true`); `em_leitura` e `falha_leitura` viram `substituido`; troca o CHECK de `situacao` para `em_teste, em_revisao, aprovado, recusado, substituido`; **remove** `voz`, `conversas` e `divergencias`. O `downgrade` recria as três colunas (`voz` e `conversas` nulas, `divergencias` `'[]'`), mapeia `em_teste` para `em_revisao`, restaura o CHECK antigo e remove as colunas novas; os textos novos ficam em `respostas`, onde o código antigo os ignora. Só havia dados de teste e demo. |
 | 0014 | `0014_retorno_ia.py` | Retorno da IA (M21): adiciona `config_followup.retorno_ia_minutos` (inteiro nulo, padrão 5 no servidor, então as lojas com linha ficam com 5) e o CHECK `ck_config_followup_retorno_ia_ok` (nulo ou de 2 a 60). `downgrade` remove o CHECK e a coluna. |
 | 0015 | `0015_catalogo_cadastro.py` | Catálogo e cadastro (M23): `perfil_loja` ganha `nota_fiscal` (boolean nulo), `nota_fiscal_observacao` (varchar 200), `garantia_novo` e `garantia_seminovo` (varchar 300) e `outras_informacoes` (varchar 1000), todas nulas; `pagamento_loja` ganha `moedas` (varchar(16)[] não nulo, padrão `'{}'`); `regras_preco` ganha `regra_debito` (padrão `'com_taxa'`) e `desconto_debito_pct` (numeric 5,2, padrão 0) com dois CHECKs. **Sem backfill**: loja antiga mantém o débito como era e o texto antigo de `garantia` continua valendo. `downgrade` remove os CHECKs e as colunas. |
+| 0016 | `0016_qualidade.py` | Raio-x da produção (M25): adiciona `usuarios.equipe` (boolean, padrão `false`) e cria `qualidade_dias`, `qualidade_conversas` (UNIQUE `(dia, conversa_id)`, índice `(dia, loja_id)`) e `qualidade_violacoes` (índices em `resultado_id` e `metrica`). `lead_id` e `conversa_id` ficam **sem FK**. Aditiva, sem backfill. `downgrade` apaga as 3 tabelas e a coluna. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -848,3 +929,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Um `PUT` de perfil ou de pagamento que não envia os campos novos os zera** (M23): o `PUT` substitui a linha inteira, e campo ausente do JSON assume o padrão do schema (`nota_fiscal` nulo, textos nulos, `moedas` vazio). O painel manda sempre todos os campos; um cliente antigo da API (script, integração) apagaria nota fiscal, garantias, outras informações e moedas ao salvar.
 - **`pagamento_loja.moedas` é `ARRAY(varchar(16))` sem CHECK**: um valor fora de `dolar`/`guarani`/`peso` gravado por fora da API quebra a leitura (`Moeda(m)` levanta `ValueError` em `obter_config_pagamento`) e, como a config é lida a cada turno, o turno da loja passa a falhar. A API valida; um `UPDATE` manual não.
 - **A regra do débito mora em `regras_preco`, não em `pagamento_loja`** (M23), embora a tela mostre o débito junto das formas de pagamento: ela é gravada pelo `PUT /config/preco`. `desconto_debito_pct` só vale com `regra_debito = 'desconto'`; o CHECK aceita `com_taxa` com percentual 5, mas o repositório ignora o percentual nesse caso.
+- **`qualidade_*` guarda texto de conversa real (anonimizado) por 90 dias**: o `trecho` passa por `anonimizar` (telefone, e-mail, CPF, cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`) antes de gravar, mas é heurística: um dado pessoal fora dos padrões (endereço, apelido) pode passar. Por isso só a equipe lê (`equipe_autorizada`). `lead_id`/`conversa_id` são sem FK de propósito, então não há cascata quando o lead é apagado no painel.
+- **`usuarios.equipe` não tem tela de administração**: marcar e desmarcar é só pelo `scripts/equipe.py` (roda na VPS como os outros comandos da equipe). O `listar_equipe` ordena por e-mail.

@@ -1,6 +1,6 @@
 # Autenticação (login e sessão)
 
-> Código: `backend/app/application/auth/`, `backend/app/adapters/outbound/auth/`, `backend/app/adapters/inbound/http/auth.py`, `backend/scripts/criar_loja.py`, `backend/scripts/redefinir_senha.py`. Dependências FastAPI em `backend/app/infra/dependencias.py` (seção "autenticação", linhas ~265-312).
+> Código: `backend/app/application/auth/`, `backend/app/adapters/outbound/auth/`, `backend/app/adapters/inbound/http/auth.py`, `backend/scripts/criar_loja.py`, `backend/scripts/redefinir_senha.py`, `backend/app/application/auth/equipe.py`, `backend/app/adapters/outbound/auth/equipe.py`, `backend/app/adapters/inbound/http/equipe.py`, `backend/scripts/equipe.py`. Dependências FastAPI em `backend/app/infra/dependencias.py` (seção "autenticação", linhas ~265-312).
 
 ## Visão geral (para quem não é técnico)
 
@@ -22,26 +22,31 @@ Pontos de segurança em linguagem simples:
 - Limitar tentativas de login por e-mail e por IP.
 - Garantir que **toda rota de loja** só responda à sessão da própria loja (`loja_autorizada`), com um teste de varredura que impede rota nova de nascer aberta.
 - Prover os comandos de operação: criar loja + login e redefinir senha.
-- **Não** faz: cadastro público, recuperação por e-mail, perfis/papéis (todo usuário de uma loja tem o mesmo acesso), 2FA.
+- Distinguir a **equipe** (quem opera a plataforma) dos logins de loja: marca `usuarios.equipe`, dependência `equipe_autorizada` para as rotas `/equipe/*` e comando `scripts/equipe.py` (spec 013).
+- **Não** faz: cadastro público, recuperação por e-mail, perfis/papéis dentro da loja (todo usuário de uma loja tem o mesmo acesso; a única distinção é a marca `equipe`, que vale para a plataforma e não para a loja), 2FA.
 
 ## Arquivos (tabela: arquivo → papel)
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/auth/modelos.py` | `Usuario`, `Identidade` (o que o painel pode saber, sem segredos), `DadosSessao`, `SessaoAtual`, `ResultadoEntrar`, `ChaveLimite`; exceções `MuitasTentativas`, `CredenciaisInvalidas`, `LojaNaoAutorizada`, `SessaoInvalida`, `TrocaSenhaInvalida` (+ `MotivoTrocaSenha`); `SENHA_MIN_CARACTERES = 10`; `normalizar_email` |
-| `backend/app/application/auth/portas.py` | Portas (`Protocol`): `RepositorioUsuarios`, `HasherSenha`, `Sessoes`, `LimiteTentativas` |
+| `backend/app/application/auth/modelos.py` | `Usuario` e `Identidade` (o que o painel pode saber, sem segredos; ambos com `equipe: bool`), `DadosSessao`, `SessaoAtual`, `ResultadoEntrar`, `ChaveLimite`; exceções `MuitasTentativas`, `CredenciaisInvalidas`, `LojaNaoAutorizada`, `EquipeNaoAutorizada`, `SessaoInvalida`, `TrocaSenhaInvalida` (+ `MotivoTrocaSenha`); `LojaResumo` (id e nome, filtro da tela da equipe); `SENHA_MIN_CARACTERES = 10`; `normalizar_email` |
+| `backend/app/application/auth/portas.py` | Portas (`Protocol`): `RepositorioUsuarios` (com `definir_equipe` e `listar_equipe`), `LeitorLojas`, `HasherSenha`, `Sessoes`, `LimiteTentativas` |
 | `backend/app/application/auth/casos_de_uso.py` | `Entrar`, `Sair`, `QuemSouEu`, `TrocarSenha`, `identidade_de` |
 | `backend/app/application/auth/contas.py` | `CriarLojaComLogin`, `RedefinirSenha`, `gerar_senha_aleatoria`, `EmailJaCadastrado`, `UsuarioNaoEncontrado`, `ContaCriada` |
+| `backend/app/application/auth/equipe.py` | `ConferirEquipe` (usuário existe, está ativo e é da equipe; senão `EquipeNaoAutorizada`) e `GerirEquipe` (listar, marcar, desmarcar; o chamador faz o commit) |
 | `backend/app/application/auth/memoria.py` | Implementações em memória (usuários, hasher, sessões, limite) para testes unitários |
 | `backend/app/adapters/outbound/auth/hasher.py` | `HasherSenhaArgon2`: argon2id (`argon2-cffi`, parâmetros padrão) rodando em thread (`anyio.to_thread`) |
 | `backend/app/adapters/outbound/auth/sessoes.py` | `SessoesRedis`: sessões com token opaco; no Redis só o SHA-256 do token |
 | `backend/app/adapters/outbound/auth/limite.py` | `LimiteTentativasRedis`: contador de falhas com TTL = janela |
-| `backend/app/adapters/outbound/auth/usuarios.py` | `RepositorioUsuariosSql`: consulta `usuarios` + `lojas` (nome da loja e `situacao_agente`) |
+| `backend/app/adapters/outbound/auth/usuarios.py` | `RepositorioUsuariosSql`: consulta `usuarios` + `lojas` (nome da loja e `situacao_agente`); `definir_equipe` e `listar_equipe` |
+| `backend/app/adapters/outbound/auth/equipe.py` | `LeitorLojasSql`: id e nome de todas as lojas (ordem por nome) |
+| `backend/app/adapters/inbound/http/equipe.py` | Router `/equipe` (`dependencies=[Depends(equipe_autorizada)]`): `GET /equipe/lojas` |
 | `backend/app/adapters/inbound/http/auth.py` | Router `/auth/*`: `login`, `logout`, `eu`, `trocar_senha`; cookie; extração do IP do cliente |
-| `backend/app/infra/dependencias.py` | `COOKIE_SESSAO = "sessao"`, `sessao_atual`, `loja_autorizada`, `get_sessoes`, `get_limite_tentativas`, `get_hasher_senha`, `get_repositorio_usuarios` |
+| `backend/app/infra/dependencias.py` | `COOKIE_SESSAO = "sessao"`, `sessao_atual`, `loja_autorizada`, `get_sessoes`, `get_limite_tentativas`, `get_hasher_senha`, `get_repositorio_usuarios`, `equipe_autorizada`, `get_leitor_lojas` |
 | `backend/app/adapters/inbound/http/erros.py` | Converte as exceções de auth em 401/403/429/400 com corpo `{"erros": [...]}` |
 | `backend/scripts/criar_loja.py` | CLI: cria loja + login do dono (senha provisória) |
 | `backend/scripts/redefinir_senha.py` | CLI: nova senha provisória + derruba sessões |
+| `backend/scripts/equipe.py` | CLI: lista, marca e desmarca quem é da equipe |
 | `frontend/src/lib/sessao/sessao.tsx`, `frontend/src/features/auth/*` | Consumidores no painel: guarda de sessão (`GET /auth/eu`), formulários de login e troca de senha ([frontend.md](frontend.md)) |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -56,6 +61,8 @@ Pontos de segurança em linguagem simples:
 | `senha_hash` | texto | Hash argon2id (formato `$argon2id$...`) |
 | `senha_provisoria` | bool (default false) | `true` após criação/redefinição; vira `false` na troca de senha |
 | `ativo` | bool (default true) | Usuário inativo não entra (mesma resposta de credencial inválida) |
+| `equipe` | bool (default false) | Migration 0016. Marca quem opera a plataforma e vê a tela "Qualidade da IA". Lida do banco a cada requisição da equipe (não vai para a sessão) |
+| `equipe` | bool (default false) | Migration 0016. Marca quem opera a plataforma e vê a tela "Qualidade da IA". Lida do banco a cada requisição da equipe (não vai para a sessão) |
 | `criado_em`, `ultimo_login_em` | timestamptz | `ultimo_login_em` atualizado a cada login bem-sucedido |
 
 **Chaves no Redis** (prefixo opcional `prefixo` do adaptador; hoje vazio):
@@ -77,9 +84,11 @@ Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1
 |---|---|---|---|
 | `POST /auth/login` | `login` | pública | `Entrar`: confere limite, senha, cria sessão, grava `ultimo_login_em`, `commit`, seta cookie; devolve `IdentidadeSchema`. Erros: 401 credenciais, 429 (`Retry-After`), 422 corpo inválido |
 | `POST /auth/logout` | `logout` | cookie opcional | Encerra a sessão do cookie (se houver), apaga o cookie; sempre 204 (idempotente) |
-| `GET /auth/eu` | `eu` | cookie (`sessao_atual`) | Devolve a identidade; **reescreve o cookie** com novo `max_age` (validade acompanha a sessão). 401 se usuário sumiu ou ficou inativo |
+| `GET /auth/eu` | `eu` | cookie (`sessao_atual`) | Devolve a identidade (agora com `equipe: bool`); **reescreve o cookie** com novo `max_age` (validade acompanha a sessão). 401 se usuário sumiu ou ficou inativo |
 | `PUT /auth/senha` | `trocar_senha` | cookie | `TrocarSenha`: confere a atual, valida a nova, grava com `senha_provisoria=false`, derruba as **outras** sessões. 204; 400 com `motivo` |
 | qualquer `/lojas/{loja_id}/...` | `loja_autorizada` | cookie + loja da URL | 401 sem sessão/expirada; 403 se a sessão é de outra loja |
+| qualquer `/equipe/...` | `equipe_autorizada` | cookie + `usuarios.equipe` | 401 sem sessão; 403 se o usuário não é da equipe ou está inativo |
+| `GET /equipe/lojas` | `listar_lojas` | equipe | `[{id, nome}]` de todas as lojas: filtro da tela "Qualidade da IA" |
 
 Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="lax"`, `secure = COOKIE_SECURE`, `path="/"`, `max_age = SESSAO_TTL_HORAS * 3600`.
 
@@ -91,6 +100,7 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 | `MuitasTentativas` | 429 | `login` + header `Retry-After: <segundos>` | Corpo genérico, igual para e-mail existente ou não |
 | `SessaoInvalida` | 401 | `sessao` | Sem cookie, token desconhecido/expirado |
 | `LojaNaoAutorizada` | 403 | `loja_id` | Sessão válida, loja diferente |
+| `EquipeNaoAutorizada` | 403 | `equipe` | Sessão válida, mas o usuário não é da equipe (ou foi desativado): rota `/equipe/*` |
 | `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` + `motivo` | Motivos: `senha_atual_incorreta`, `senha_nova_curta` (< 10), `senha_nova_igual` |
 
 ### Portas -> adaptadores
@@ -108,6 +118,8 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 |---|---|
 | `sessao_atual` | Lê o cookie `sessao` (parâmetro `token` com `Cookie(alias="sessao")`: o nome `sessao` colidiria com o `{sessao}` do caminho das rotas do chat do Simulador); sem ele ou sem sessão no Redis -> `SessaoInvalida` (401); **renova o TTL** (`sessoes.renovar`); devolve `SessaoAtual(usuario_id, loja_id, token)` |
 | `loja_autorizada(loja_id, atual)` | Compara `atual.loja_id` com o `loja_id` da URL; diferente -> `LojaNaoAutorizada` (403) |
+| `equipe_autorizada(atual, usuarios)` | Depende de `sessao_atual` (sem sessão -> 401) e chama `ConferirEquipe` no banco **a cada requisição**: usuário inexistente, inativo ou sem `equipe` -> `EquipeNaoAutorizada` (403). Desmarcar tira o acesso na hora; diferente do cookie, que só vive no Redis |
+| `get_leitor_lojas` | `LeitorLojasSql` (porta `LeitorLojas`) |
 | `get_limite_tentativas` | `LimiteTentativasRedis(janela_s = LOGIN_JANELA_MIN * 60)` |
 
 Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]`. Os routers atuais que o fazem: `config`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao` (`router_loja`), `metricas`, `painel`, `whatsapp` (`router_loja`), `onboarding`, `simulador` e `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`). Desde o M17 **não há mais exceção pública**: o chat web deixou de ser aberto (`/webchat/{loja_id}/...` foi removido).
@@ -215,6 +227,18 @@ stateDiagram-v2
 
 Ambos usam o banco de `DATABASE_URL` (ou `--database-url`). O seed (`python -m app.infra.seed`) também cria o login `demo@atendimento.local` se `SEED_SENHA_DEMO` estiver definida ([nucleo-backend.md](nucleo-backend.md)).
 
+### Operação: marcar a equipe
+
+Não existe tela para isso: quem opera a plataforma é marcado por comando, na VPS, como o `liberar_loja.py`. O acesso à tela "Qualidade da IA" ([qualidade-ia.md](qualidade-ia.md)) depende só desta marca.
+
+| Comando (a partir de `backend/`) | Efeito |
+|---|---|
+| `uv run python scripts/equipe.py --listar` | Lista os logins marcados (e-mail e loja de cada um) |
+| `uv run python scripts/equipe.py --marcar --email voce@empresa.com` | O login passa a ser da equipe |
+| `uv run python scripts/equipe.py --desmarcar --email voce@empresa.com` | Tira a marca; vale já na próxima requisição |
+
+`--email` é obrigatório com `--marcar` e `--desmarcar`. Saída 0 ok; 2 e-mail inexistente ou erro de uso. Usa `DATABASE_URL` ou `--database-url`; commita só quando deu certo.
+
 ## Integração com outros módulos (diagrama: quem chama quem)
 
 ```mermaid
@@ -231,7 +255,7 @@ graph LR
     Usu --> PG[("Postgres: usuarios, lojas")]
     Sess --> RD[("Redis")]
     Lim --> RD
-    Scripts["scripts/criar_loja.py<br/>scripts/redefinir_senha.py"] --> Casos
+    Scripts["scripts/criar_loja.py<br/>scripts/redefinir_senha.py<br/>scripts/equipe.py"] --> Casos
     Scripts --> Cfg["CasosDeUsoConfig.criar_loja<br/>(config-loja)"]
     Seed["infra/seed.py"] --> Usu
 ```
@@ -269,6 +293,8 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 | `backend/tests/unit/adapters/test_hasher_argon2.py` | Hash argon2id |
 | `backend/tests/unit/adapters/test_auth_api.py` | API de auth com ASGI e memória: cookie (`Secure` opcional), 401 igual, logout idempotente, troca de senha (400 com motivo), 429 + `Retry-After`, limite por IP, `X-Forwarded-For` ignorado/usado |
 | `backend/tests/unit/adapters/test_loja_autorizada.py` | `loja_autorizada` isolada |
+| `backend/tests/unit/application/auth/test_equipe.py`, `backend/tests/unit/scripts/test_equipe.py`, `backend/tests/integration/test_equipe_sql.py` | `ConferirEquipe`/`GerirEquipe` em memória, o comando `equipe.py` e o repositório SQL (`definir_equipe`, `listar_equipe`) |
+| `backend/tests/unit/test_rotas_equipe.py` | **Varredura da equipe**: toda rota `/equipe/*` do OpenAPI responde 401 sem cookie e 403 sem a marca |
 | `backend/tests/unit/test_rotas_protegidas.py` | **Varredura**: lê o OpenAPI, e para **toda** rota com `{loja_id}` (sem exceção desde o M17) exige 401 sem cookie e 403 com sessão de outra loja; confirma rotas públicas e que `POST /lojas` não existe; marcado `autenticacao_real` (desliga a fixture autouse que libera `loja_autorizada`) |
 | `backend/tests/integration/test_auth_api.py`, `test_usuarios_sql.py` | API e repositório com Postgres/Redis reais |
 | `backend/tests/integration/test_sessoes_redis.py`, `test_limite_tentativas_redis.py` | Sessões e limite no Redis real |
@@ -289,8 +315,11 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - **`Entrar._hashes_falsos`** é um cache de classe, por tipo de hasher, do hash usado para igualar o tempo de e-mails inexistentes. Se alguém trocar os parâmetros do argon2, o hash falso só muda ao reiniciar o processo (sem efeito prático, mas é estado global).
 - **Sem papéis**: qualquer usuário da loja pode tudo (inclusive ver a chave Pix, resetar conversas, mudar regras de preço). `usuarios.loja_id` sem unicidade permite mais de um, mas os scripts só criam o dono.
 - **`redefinir_senha.py` precisa alcançar o Redis** de produção (mesmo `REDIS_URL` da API); se rodar com Redis diferente, a senha muda mas as sessões antigas continuam vivas.
+- **A equipe é uma coluna do login, sem papéis nem auditoria.** Quem é marcado vê os dados anonimizados de **todas** as lojas na tela "Qualidade da IA"; o único registro é quem marcou "não é erro" em cada violação. A varredura `test_rotas_equipe.py` só cobre caminhos `/equipe/*`: uma rota da equipe criada fora desse prefixo não é verificada.
+- **`equipe_autorizada` confere o banco a cada chamada** (uma consulta extra por requisição da tela), ao contrário de `loja_autorizada`, que só olha o Redis. É de propósito: desmarcar ou desativar vale na hora. No frontend, o 403 da API da equipe é tratado como sessão inválida pelo cliente (`lib/api/cliente.ts` avisa o handler em 401 e 403), então a tela nem chama a API para quem não é da equipe (`useSessao().equipe`).
 
 ## Specs relacionadas
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — `situacao_agente` na identidade (`GET /auth/eu`), loja nova com a IA desligada e redirecionamento ao onboarding após a troca de senha (#148, #151) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — fim da única exceção pública (`/webchat/{loja_id}/...`): o chat do Simulador passa a exigir `loja_autorizada`; o parâmetro do cookie em `sessao_atual` virou `token` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
+- [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — `usuarios.equipe`, `equipe_autorizada`, `GET /equipe/lojas`, `equipe` em `GET /auth/eu` e o comando `scripts/equipe.py` (#274) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).

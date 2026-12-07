@@ -1,6 +1,6 @@
 # Núcleo do backend (API, composição, fila, worker, banco)
 
-> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão; `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão; `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -39,13 +39,13 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 18 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 20 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, desde o M25, `equipe_router` e `qualidade_router`, logo depois do `auth_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
 | `backend/app/infra/dependencias.py` (387 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`), `get_consultar_depuracao` (monta o `ConsultarDepuracao` do Simulador; o adaptador `_PainelDepuracao` delega a `CasosPainel` e `RepositorioPainelSql`, ver [simulador.md](simulador.md)). |
 | `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
-| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `testar_perfil_atendimento` e `varrer_testes_perfil` (M19; substituem o `ler_perfil_atendimento` do M18), `followup_cron`, `retorno_ia_cron` (M21: devolve a conversa à IA quando o vendedor não responde; executor em `infra/ganchos/retorno_ia.py`), `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13). |
+| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `testar_perfil_atendimento` e `varrer_testes_perfil` (M19; substituem o `ler_perfil_atendimento` do M18), `followup_cron`, `retorno_ia_cron` (M21: devolve a conversa à IA quando o vendedor não responde; executor em `infra/ganchos/retorno_ia.py`), `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13) e `analisar_qualidade_cron` (M25: análise diária da qualidade da IA; executor em `infra/ganchos/qualidade.py`, ver [qualidade-ia.md](qualidade-ia.md)). |
 | `backend/app/infra/perfil_atendimento.py` | Fila, job e varredura do perfil de atendimento: `FilaTesteArq`, `FilaTesteAposCommit`, `ConsultaPerfilSql`, `criar_executor_de_teste`, `criar_executor_de_varredura` (ver [perfil-atendimento.md](perfil-atendimento.md)). |
 | `backend/app/infra/teste_perfil.py` | `TestadorPerfilRoteiro`: a porta `TestadorPerfil` sobre o `testar_perfil` do roteiro da Power. **Importa `evals` de forma tardia** (só o worker carrega o roteiro; a API não). |
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
@@ -60,7 +60,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -81,7 +81,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0015_*.py` | Quinze revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0016_*.py` | Dezesseis revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -104,6 +104,8 @@ Este módulo não define regras de negócio; ele **persiste** as entidades do do
 |---|---|---|
 | `health_router` | `adapters/inbound/health.py` | `GET /health` |
 | `auth_router` | `adapters/inbound/http/auth.py` | login/logout/sessão ([auth.md](auth.md)) |
+| `equipe_router` | `http/equipe.py` | `GET /equipe/lojas`, só equipe ([auth.md](auth.md)) |
+| `qualidade_router` | `http/qualidade.py` | `/equipe/qualidade/*`, só equipe ([qualidade-ia.md](qualidade-ia.md)) |
 | `config_router` | `http/config.py` | configuração da loja ([config-loja.md](config-loja.md)) |
 | `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
 | `fotos_router` | `http/fotos.py` | fotos do estoque (M13; ainda sem documento próprio) |
@@ -209,7 +211,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 18 routers
+    M->>M: CORS, handlers, OpenAPI, 20 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -274,10 +276,12 @@ graph TD
     B4 --> C2["cron sincronizar_estoque_erp: minutos 0,5,...,55"]
     B4 --> C3["cron varrer_testes_perfil: minutos 0,10,...,50"]
     B4 --> C4["cron retorno_ia: a cada minuto"]
+    B4 --> C5["cron analisar_qualidade: 07h UTC (04h Brasilia)"]
     B4 --> J2["job testar_perfil_atendimento(versao_id): 1 por vez no processo"]
     C1 --> F["criar_followups na 1a rodada, 1 sessao por rodada"]
     C2 --> E["criar_sincronizador_erp: sem MERCADOPHONE_API_KEY nao faz nada"]
     C4 --> R["ganchos.retorno_ia.criar_cron na 1a rodada: 1 sessao por conversa"]
+    C5 --> Q["ganchos.qualidade.criar_rotina_diaria na 1a rodada: analisa ontem e limpa os 90 dias"]
     J --> Z["on_shutdown: encerrar() -> engine.dispose()"]
 ```
 
@@ -288,12 +292,13 @@ graph TD
 | cron `varrer_testes_perfil` | minutos `0,10,...,50`, `unique=True`, `timeout=300`, `run_at_startup=False` | Trata o `em_teste` parado há mais de 40 min (worker que morreu no meio) como falha nossa: repete ou manda para a equipe. Devolve quantas versões tratou. Hook `ctx["varrer_testes"]`. |
 | cron `followup_automatico` | minutos `0,5,10,...,55`, `unique=True`, `timeout=300`, `run_at_startup=False` | `followup_cron` devolve quantas mensagens enviou. |
 | cron `retorno_ia` (`retorno_ia_cron`) | **a cada minuto** (sem `minute=`), `unique=True`, `keep_result=0`, `timeout=120`, `run_at_startup=False` | `RetornarIA` para cada conversa candidata; devolve quantas tratou. Hook `ctx["retorno_ia"]`. Ver [atendimento-handoff.md](atendimento-handoff.md). |
+| cron `analisar_qualidade` (`analisar_qualidade_cron`) | `hour=7, minute=0` (UTC = 04h de Brasília), `unique=True`, `keep_result=0`, `timeout=1800`, `run_at_startup=False` | Analisa as conversas reais do dia anterior (sem LLM) e apaga a análise com mais de `QUALIDADE_DIAS`; a limpeza roda mesmo se a análise falhar. Devolve quantas conversas analisou. Hook `ctx["analisar_qualidade"]`. Ver [qualidade-ia.md](qualidade-ia.md). |
 | cron `sincronizar_estoque_erp` | idem, `timeout=600` | Cada loja só roda quando o `intervalo_min` dela venceu. |
 | `on_startup` / `on_shutdown` | `iniciar` / `encerrar` | `encerrar` só faz `dispose` da engine criada pelo worker. |
 | `redis_settings` | `RedisSettings.from_dsn(get_settings().redis_url)` | Avaliado na importação do módulo. |
 | `max_jobs`, `job_timeout`, `queue_name` | **não definidos** | Valem os padrões do arq (10 jobs simultâneos, timeout de 300 s, fila `arq:queue`). |
 
-Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]`, `ctx["testar_perfil"]`, `ctx["varrer_testes"]` e `ctx["retorno_ia"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
+Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]`, `ctx["testar_perfil"]`, `ctx["varrer_testes"]`, `ctx["retorno_ia"]` e `ctx["analisar_qualidade"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
 
 ### Composição de uma conversa (o que `criar_processador` monta)
 
@@ -355,6 +360,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0013` | perfil só por formulário: converte `voz` em campos de `respostas`, remove `voz`/`conversas`/`divergencias`, acrescenta `tentativas_teste`, `conta_no_limite`, `aprovado_em` e a situação `em_teste` |
 | `0014` | retorno da IA (M21): `config_followup.retorno_ia_minutos` (inteiro, nulo = a IA nunca volta; padrão 5; CHECK de 2 a 60) |
 | `0015` | catálogo e cadastro (M23): `perfil_loja` (nota fiscal, garantia do novo e do seminovo, outras informações), `pagamento_loja.moedas` e `regras_preco.regra_debito`/`desconto_debito_pct`, todas com padrão ou nulas, sem backfill |
+| `0016` | raio-x da produção (M25): `usuarios.equipe` e as tabelas `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` (aditiva, sem backfill) |
 
 Como funciona:
 
@@ -427,6 +433,7 @@ Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos
 | `COOKIE_SECURE` | `false` | `Secure` no cookie; ligar em produção (HTTPS). |
 | `LOGIN_MAX_FALHAS_EMAIL` / `LOGIN_MAX_FALHAS_IP` / `LOGIN_JANELA_MIN` | `5` / `20` / `15` | Limite de tentativas de login. |
 | `CONFIAR_PROXY` | `false` | Usa o IP de `X-Forwarded-For` (só atrás de proxy, ex.: Caddy). |
+| `QUALIDADE_DIAS`, `QUALIDADE_RESPOSTAS_ATE_O_PRECO`, `QUALIDADE_FERRAMENTAS_POR_TURNO`, `QUALIDADE_REPETICOES_LOOP`, `QUALIDADE_FATOR_CUSTO`, `QUALIDADE_AMOSTRA_MINIMA_CUSTO` | `90`, `2`, `4`, `2`, `2`, `20` | Retenção (dias) e limites das checagens da qualidade da IA (M25). Detalhe de cada uma em [qualidade-ia.md](qualidade-ia.md). |
 | `SEED_SENHA_DEMO` | `None` | Senha do login `demo@atendimento.local`; sem valor o seed pula o usuário. |
 | `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel separadas por vírgula (`origens_cors`). |
 
@@ -479,6 +486,7 @@ Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem 
 - **Duas composições da `GuardaLiberacao` com o mesmo prefixo**: API (`get_sessoes_simulador`) e worker (`montar_guarda`) usam `PREFIXO_SIMULADOR`; mudar um sem o outro cala o simulador. O gancho dos comandos mantém um `Redis` próprio (`_redis_da_guarda`, `lru_cache`, nunca fechado), como os demais singletons (ver a dívida **Sem `lifespan` e sem fechamento de recursos**).
 - **O worker importa `evals` (M19).** `infra/teste_perfil.py` carrega `evals.rodar` e `evals.roteiro_power` na hora do teste do perfil (importação tardia; a API não os carrega). O `import-linter` não proíbe (`evals` fica fora de `app`) e o release da VPS já leva `backend/evals/`, mas o pacote de produção passa a depender do código de eval: renomear ou mover `evals/rodar.py` ou `evals/roteiro_power/` quebra o teste do perfil só em tempo de execução. Ver [perfil-atendimento.md](perfil-atendimento.md).
 - **O job `testar_perfil_atendimento` gasta dinheiro real sem humano no meio** (até US$ 0,70 por teste; `timeout = 1800 s`). Ocupa uma vaga do arq por até 30 min; os outros voltam para a fila a cada 60 s em vez de esperar numa vaga. Fila separada é o próximo passo se o volume crescer.
+- **O cron `analisar_qualidade` monta a rotina de forma preguiçosa** (`ctx["analisar_qualidade"]`, na primeira rodada às 04h de Brasília, como `retorno_ia`) e lê `QUALIDADE_*` de `get_settings()` (com `lru_cache`): mudar o `.env` só vale depois de reiniciar o worker. Se o worker estiver parado às 07h UTC o dia fica sem análise e não há reexecução automática (ver [qualidade-ia.md](qualidade-ia.md)).
 
 
 ## Como adicionar uma porta/adaptador novo
@@ -507,3 +515,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — migration 0011, repositórios `db/onboarding.py`, `GuardaLiberacao` na composição e dependências, routers `onboarding` e `simulador`, seed `liberado` (#146 a #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — migration 0014, cron `retorno_ia` no worker e `infra/ganchos/retorno_ia.py` (#219, #222) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — migration 0015 e as colunas novas de `perfil_loja`, `pagamento_loja` e `regras_preco` (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
+- [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — migration 0016 (`usuarios.equipe` e `qualidade_*`), routers `equipe` e `qualidade`, cron `analisar_qualidade` e settings `QUALIDADE_*` (#274, #275, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
