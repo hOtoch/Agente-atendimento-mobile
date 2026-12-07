@@ -104,3 +104,4 @@ ajustada pelo suporte.
 | Data | Mudança |
 |---|---|
 | 2026-12-07 | Rascunho inicial (entrevista: admin sem loja; vê tudo e altera só configuração, perfil/onboarding, estoque e simulador; WhatsApp só status; seletor de loja no topo; substitui a marca "equipe"; sem auditoria; tela Lojas com liberar/suspender, criar loja, redefinir senha e aprovar/recusar perfil; admin criado por comando na VPS) |
+| 2026-12-07 | Implementada na M26 (#285–#289) |

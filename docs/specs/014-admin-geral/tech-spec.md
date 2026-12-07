@@ -138,7 +138,7 @@ export type Sessao = {
 `0017_admin_geral` (dono: T1), **só aditiva**:
 - `usuarios.loja_id` → `NULL` permitido; `usuarios.admin BOOLEAN NOT NULL DEFAULT false`;
 - CHECK `ck_usuarios_admin_sem_loja`: `(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)`;
-- `usuarios.equipe` continua no banco, sem uso no código (o modelo não a mapeia; o default `false` cobre os INSERTs).
+- `usuarios.equipe` continua no banco, sem uso no código (o modelo a mantém mapeada só para bater com o banco).
 - Downgrade: apaga os usuários admin, remove CHECK e coluna, volta `loja_id NOT NULL`.
 - Rollback do CD para um release anterior: o código antigo continua lendo `equipe` e não enxerga o admin (join interno) — o
   admin só não entra; nada quebra para as lojas.
@@ -192,3 +192,4 @@ com os getters que já existem) · `pyproject.toml`/`uv.lock`: ninguém.
 | 2026-12-07 | Rascunho inicial |
 | 2026-12-07 | Onda 1 (#285): `adapters/outbound/auth/admin.py` não existe (o `LeitorLojasSql`, `LeitorLojas`, `LojaResumo` e `get_leitor_lojas` saíram: `GET /admin/lojas` usa `SituacaoLojas.listar()` + `CasosPerfilEquipe.listar_em_revisao()`, resposta `LojaAdminSchema`); `infra/dependencias.py` ganhou `get_situacao_lojas` e `get_casos_perfil_equipe` (a T3 reaproveita). No painel, `Sessao.situacaoAgente` nulo vira `"liberado"` e `lojaId`/`lojaNome` nulos viram `""` até a T4 |
 | 2026-12-07 | Onda 2: (#286) `get_usuarios_da_autorizacao` (sessão do banco por função, devolvida antes do SSE) e `tests/conftest.py` libera também `loja_autorizada_admin_altera`; a varredura classifica toda escrita de loja em `ESCRITAS_DO_ADMIN` (25) ou `ESCRITAS_SO_DA_LOJA` (6). (#287) os erros de `/admin/lojas` trazem `codigo` ao lado de `erros`; `CasosLiberacao.email_do_dono(loja_id)`; `PerfilAdminSchema`. (#288) `usePodeAgir()` exportado em `lib/sessao` (no lugar de `podeAgir` no tipo `Sessao`); `ehRotaDeLoja` em `volta.ts` é a lista de prefixos de rota de loja; `card-lead.tsx` também ficou só leitura. O modelo mantém `usuarios.equipe` mapeada (sem uso) para bater com o banco. A #289 leva o admin direto a `/lojas` depois do login (`login-form`) |
+| 2026-12-07 | Implementada na M26 (#285–#289) |
