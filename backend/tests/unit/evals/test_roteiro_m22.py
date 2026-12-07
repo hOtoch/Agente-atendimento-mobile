@@ -74,10 +74,10 @@ def _usado(valor: str | None, tem_troca: bool = True) -> ExecucaoFerramenta:
 # --- os 3 casos novos -----------------------------------------------------------------------
 
 
-def test_o_roteiro_ficou_com_21_casos_e_os_novos_estao_no_fim_da_lista_de_ids() -> None:
+def test_o_roteiro_ficou_com_22_casos_e_os_novos_estao_no_fim_da_lista_de_ids() -> None:
     from evals.roteiro_power import CASOS
 
-    assert len(CASOS) == 21
+    assert len(CASOS) == 22
     assert {c.id for c in CASOS} >= set(NOVOS)
 
 
@@ -96,13 +96,19 @@ def test_caso_novo_tem_cenario_e_rubrica(id_: str) -> None:
     assert c.rubrica
 
 
-async def test_giria_troca_a_estimativa_da_troca_chega_antes_da_ficha() -> None:
+async def test_giria_troca_o_valor_da_troca_so_chega_na_ficha() -> None:
+    """Spec 015: a estimativa da troca nao sai mais antes do fim da avaliacao; a 1a resposta traz
+    o preco do aparelho e a pergunta da tela, a ficha traz o valor da troca."""
     r = await executar_caso(caso_por_id("giria_troca"))
     (e,) = r.execucoes
     usado = [f for f in e.transcricao.ferramentas if f.nome == "registrar_usado"]
-    assert usado and "estimativa_troca" in usado[0].resultado
+    assert usado and "maximo_sem_avarias" in usado[0].resultado["estimativa_troca"]
+    assert "texto_pronto" not in usado[0].resultado["estimativa_troca"]
     primeira, segunda = e.transcricao.mensagens_agente[:2]
-    assert "R$" in primeira.texto or "R$" in segunda.texto
+    assert "R$" in primeira.texto  # o preco do aparelho
+    maximo = usado[0].resultado["estimativa_troca"]["maximo_sem_avarias"]
+    assert maximo not in primeira.texto
+    assert maximo in segunda.texto or "troca" in segunda.texto.lower()
 
 
 async def test_giria_troca_reprova_se_a_ia_so_pergunta_e_nao_da_valor() -> None:

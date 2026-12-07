@@ -105,6 +105,12 @@ class EstadoAtendimento:
     capacidade_ignorada: bool = False
     """O cliente ignorou a pergunta da capacidade: libera a faixa "a partir de". Volta a False
     quando a capacidade entra na ficha."""
+    # --- troca sem repeticao (spec 015): todos com padrao, estado antigo le igual ---
+    estimativa_troca_dita: bool = False
+    """O valor estimado da troca (fim da avaliacao) ja saiu numa resposta: nao se cola de novo."""
+    ultima_resposta_ia: str | None = None
+    """Texto da ultima resposta da IA (gravado pelo gancho `repeticao`): a frase com valor ou
+    aviso que ja foi dita nao volta na resposta seguinte."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -151,6 +157,8 @@ class EstadoAtendimento:
             "brindes_pedidos": list(self.brindes_pedidos),
             "perguntas_anteriores": list(self.perguntas_anteriores),
             "capacidade_ignorada": self.capacidade_ignorada,
+            "estimativa_troca_dita": self.estimativa_troca_dita,
+            "ultima_resposta_ia": self.ultima_resposta_ia,
         }
 
     @classmethod
@@ -203,6 +211,8 @@ class EstadoAtendimento:
             brindes_pedidos=tuple(dados.get("brindes_pedidos") or ()),
             perguntas_anteriores=tuple(dados.get("perguntas_anteriores") or ()),
             capacidade_ignorada=bool(dados.get("capacidade_ignorada", False)),
+            estimativa_troca_dita=bool(dados.get("estimativa_troca_dita", False)),
+            ultima_resposta_ia=dados.get("ultima_resposta_ia"),
         )
 
 

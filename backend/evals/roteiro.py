@@ -1,4 +1,4 @@
-"""Roteiro de regressao da Power: os 21 casos como suite automatica, com IA avaliadora.
+"""Roteiro de regressao da Power: os 22 casos como suite automatica, com IA avaliadora.
 
     cd backend
     uv run python -m evals.roteiro --modo fake        # CI: FakeLLM e checagens deterministicas
@@ -79,7 +79,7 @@ def _teto(texto: str) -> Decimal:
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m evals.roteiro", description=__doc__.split("\n")[0])
     p.add_argument("--modo", choices=["fake", "real"], default="fake")
-    p.add_argument("--casos", help="ids separados por virgula (padrao: os 21)")
+    p.add_argument("--casos", help="ids separados por virgula (padrao: os 22)")
     p.add_argument("--modelo", help="modelo do agente (padrao: LLM_MODEL)")
     p.add_argument(
         "--modelo-cliente",

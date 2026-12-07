@@ -49,10 +49,24 @@ _INSTRUCAO_FERRAMENTA = {
         "preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta"
     ),
     TipoPergunta.TROCA: "troca → registre o aparelho com `registrar_usado` e siga a qualificação",
+    TipoPergunta.VALOR_TROCA: (
+        "valor da troca → diga uma vez o `estimativa_troca.maximo_sem_avarias` de "
+        "`registrar_usado` (chame com o que já sabe do usado) como o máximo sem avarias "
+        '("sem nenhuma avaria ele vale até R$ X; o valor fecha depois das perguntas"), sem o '
+        "preço com troca, e volte à pergunta pendente da avaliação; sem modelo e capacidade do "
+        "usado, pergunte-os; com a avaliação já fechada, repita o `valor` que a ferramenta "
+        "devolver (ele pediu)"
+    ),
+    TipoPergunta.FOTO: (
+        "foto → chame `enviar_foto` com o SKU da cor que ele pediu (vale antes de escolher o "
+        "aparelho); com `enviada` falso, diga que não tem foto dessa cor e siga, sem mandar "
+        "outra"
+    ),
     TipoPergunta.JUROS: (
         "juros → chame `consultar_preco` (com as `parcelas` que ele disse) e diga só o que "
-        "`cartao` devolver (`sem_juros`, `valor_parcela`, `total`); sem aparelho definido, "
-        "pergunte qual é"
+        '`cartao` devolver: use a `cartao.frase_sem_juros` ("sem juros em até Nx de R$ X; acima '
+        'disso tem a taxa do cartão", N = `cartao.sem_juros_ate`), nunca "sem juros em até 1x"; '
+        "sem aparelho definido, pergunte qual é"
     ),
     TipoPergunta.DEBITO: (
         "débito → chame `consultar_preco` com `forma='debito'` e diga só o `debito.valor`; "

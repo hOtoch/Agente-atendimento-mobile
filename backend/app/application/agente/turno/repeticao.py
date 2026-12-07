@@ -1,4 +1,5 @@
-"""Gancho `repeticao` (spec 010): a mesma pergunta nunca sai em duas respostas seguidas.
+"""Gancho `repeticao` (spec 010; spec 015): nem a mesma pergunta nem a mesma frase saem em duas
+respostas seguidas.
 
 Caso real de 2026-12-05 (PRD 010): "Qual capacidade voce prefere?" 6 vezes seguidas, "Qual cor?" 7
 vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garante:
@@ -11,6 +12,14 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
 - `depois` (saida, antes da `validacao_saida`): se o modelo insistiu, tira do texto a frase-pergunta
   desse assunto. So remove, nunca escreve. Se o texto ficasse vazio, mantem o original e registra
   o evento `pergunta_repetida`.
+- `depois`, frase repetida (spec 015): tira da resposta as frases com valor em R$ ou o aviso de
+  pre-analise que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`; criterio em
+  `domain/repeticao.frases_repetidas`). Caso real de 2026-12-07: 5 respostas seguidas repetiram
+  "Pela tabela, seu iPhone 11 256GB vale ate R$ 1.050,00 [...] Com a troca [...] R$ 3.950,00". Nao
+  corta quando o cliente pediu preco ou o valor da troca nesta mensagem, quando a resposta e uma
+  mensagem pronta de ferramenta (o resumo do pedido repete o aviso de proposito) nem a estimativa
+  final da troca, que sai uma vez por construcao. Sempre grava a resposta enviada em
+  `ultima_resposta_ia`.
 """
 
 from __future__ import annotations
@@ -21,8 +30,18 @@ from dataclasses import replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.turno.aprovacao import _e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
-from app.domain.repeticao import AssuntoPergunta, assuntos_da_resposta, ignoradas, padrao
+from app.domain.intencoes import TipoPergunta, extrair_perguntas
+from app.domain.preco_aparelho import pede_preco
+from app.domain.repeticao import (
+    AssuntoPergunta,
+    assuntos_da_resposta,
+    frases_repetidas,
+    ignoradas,
+    padrao,
+    sem_frases,
+)
 
 _ROTULO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: "da capacidade",
@@ -88,20 +107,68 @@ def _tirar(texto: str, ignorados: tuple[AssuntoPergunta, ...]) -> str:
     return _PARAGRAFOS.sub("\n\n", limpo).strip()
 
 
+def _cliente_pediu_valor(ctx: ContextoTurno) -> bool:
+    """O cliente pediu preco ou o valor do usado nesta mensagem: o valor pode se repetir."""
+    if any(pede_preco(t) for t in ctx.textos):
+        return True
+    tipos = {p.tipo for p in extrair_perguntas("\n".join(ctx.textos))}
+    return bool(tipos & {TipoPergunta.PRECO, TipoPergunta.VALOR_TROCA})
+
+
+def _estimativa_do_turno(resultados: Sequence[dict[str, Any]]) -> bool:
+    """O turno teve a estimativa final da troca (`registrar_usado` com `texto_pronto`)."""
+    for r in resultados:
+        saida = r.get("saida")
+        if r.get("nome") != "registrar_usado" or r.get("erro") or not isinstance(saida, dict):
+            continue
+        estimativa = saida.get("estimativa_troca")
+        if isinstance(estimativa, dict) and estimativa.get("texto_pronto"):
+            return True
+    return False
+
+
+def _sem_frase_repetida(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> tuple[str, int]:
+    """(texto sem as frases repetidas, quantas saíram)."""
+    if (
+        _cliente_pediu_valor(ctx)
+        or _e_mensagem_pronta(texto, resultados)
+        or _estimativa_do_turno(resultados)
+    ):
+        return texto, 0
+    repetidas = frases_repetidas(texto, estado.ultima_resposta_ia)
+    if not repetidas:
+        return texto, 0
+    novo = sem_frases(texto, repetidas)
+    return (novo, len(repetidas)) if novo != texto else (texto, 0)
+
+
 async def depois(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
+    eventos: list[tuple[str, dict[str, Any]]] = []
     ignorados = _ignorados(ctx, estado)
-    if not ignorados:
-        return SaidaProcessada(texto=texto)
-    achados = set(assuntos_da_resposta(texto)) & set(ignorados)
-    if not achados:
-        return SaidaProcessada(texto=texto)
-    novo = _tirar(texto, ignorados)
-    if not novo:
-        evento = ("pergunta_repetida", {"assuntos": [a.value for a in ignorados if a in achados]})
-        return SaidaProcessada(texto=texto, eventos=(evento,))
-    return SaidaProcessada(texto=novo)
+    achados = set(assuntos_da_resposta(texto)) & set(ignorados) if ignorados else set()
+    if achados:
+        novo = _tirar(texto, ignorados)
+        if novo:
+            texto = novo
+        else:
+            eventos.append(
+                ("pergunta_repetida", {"assuntos": [a.value for a in ignorados if a in achados]})
+            )
+    texto, retiradas = _sem_frase_repetida(ctx, estado, texto, resultados)
+    if retiradas:
+        eventos.append(("frase_repetida", {"frases": retiradas}))
+    return SaidaProcessada(
+        texto=texto,
+        eventos=tuple(eventos),
+        estado=replace(estado, ultima_resposta_ia=texto),
+    )

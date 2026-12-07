@@ -67,7 +67,7 @@ class ExecutorCaso(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Caso:
-    """Um dos 21 casos do roteiro: o cenario, o roteiro do FakeLLM, as checagens e a rubrica."""
+    """Um dos 22 casos do roteiro: o cenario, o roteiro do FakeLLM, as checagens e a rubrica."""
 
     id: str
     titulo: str

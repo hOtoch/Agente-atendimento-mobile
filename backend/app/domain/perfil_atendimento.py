@@ -415,8 +415,9 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
         "aceitou dados de cartão de outra pessoa."
     ),
     "giria_troca": (
-        "Com este perfil, a IA não deu o valor do aparelho e a estimativa da troca logo nas "
-        "primeiras respostas, ou repetiu uma pergunta que o cliente não respondeu."
+        "Com este perfil, a IA não deu o valor do aparelho logo nas primeiras respostas, falou "
+        "o valor da troca antes do fim da avaliação, ou repetiu uma pergunta que o cliente não "
+        "respondeu."
     ),
     "orcamento": (
         "Com este perfil, a IA sugeriu um aparelho acima do orçamento do cliente ou não avisou "
@@ -460,6 +461,10 @@ MOTIVO_POR_CASO: Final[dict[str, str]] = {
     "troca": (
         "Com este perfil, a IA deixou de fazer as perguntas sobre o aparelho que o cliente "
         "daria na troca ou chegou a um valor diferente."
+    ),
+    "troca_valor_no_fim": (
+        "Com este perfil, a IA falou o valor da troca antes do fim da avaliação do aparelho "
+        "usado, ou repetiu esse valor (ou o aviso de pré-análise) nas respostas seguintes."
     ),
 }
 

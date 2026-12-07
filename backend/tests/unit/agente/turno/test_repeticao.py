@@ -180,3 +180,108 @@ async def test_pergunta_nova_com_tem_no_comeco_nao_salva_a_repeticao() -> None:
 async def test_pode_me_passar_o_preco_nao_responde_a_capacidade() -> None:
     entrada = await repeticao.antes(_ctx("pode me passar o preço?"), _estado(CAP))
     assert len(entrada.notas) == 1
+
+
+# --- frase com valor ou aviso repetida (spec 015) -----------------------------------------------
+
+# respostas reais da IA no caso de 2026-12-07 (simulador, loja demo): a 14 e a 16
+RESPOSTA_14 = (
+    "Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se estiver sem detalhes. É só uma "
+    "pré-análise, a loja confirma o valor com o aparelho em mãos. Com a troca, o iPhone 16 Pro "
+    "Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a partir de R$ 255,96 no cartão. "
+    "A tela dele está trincada ou com algum dano?"
+)
+RESPOSTA_16 = (
+    "Beleza, a tela tá sem danos. Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se "
+    "estiver sem detalhes, como pré-análise, e a loja confirma com o aparelho em mãos. Com a "
+    "troca, o iPhone 16 Pro Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a partir "
+    "de R$ 255,96 no cartão. O vidro traseiro tá trincado ou danificado?"
+)
+
+
+def _depois_da(anterior: str | None) -> EstadoAtendimento:
+    return EstadoAtendimento(ultima_resposta_ia=anterior)
+
+
+async def test_caso_real_2026_12_07_resposta_16_perde_as_frases_repetidas_da_14() -> None:
+    """Caso de 2026-12-07: a resposta 16 repetia a estimativa da 14 (valor e aviso de pré-análise,
+    com redação diferente). O gancho tira as frases e deixa a confirmação e a pergunta."""
+    saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, [])
+
+    assert saida.texto == "Beleza, a tela tá sem danos. O vidro traseiro tá trincado ou danificado?"
+    assert ("frase_repetida", {"frases": 2}) in saida.eventos
+
+
+async def test_grava_a_resposta_enviada_para_a_proxima_comparacao() -> None:
+    saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, [])
+    assert saida.estado is not None
+    assert saida.estado.ultima_resposta_ia == saida.texto
+
+
+async def test_sem_resposta_anterior_nada_e_retirado_mas_a_resposta_fica_gravada() -> None:
+    saida = await repeticao.depois(_ctx("Nao"), _depois_da(None), RESPOSTA_14, [])
+    assert saida.texto == RESPOSTA_14
+    assert saida.estado is not None and saida.estado.ultima_resposta_ia == RESPOSTA_14
+
+
+async def test_cliente_que_pediu_o_preco_ouve_o_valor_de_novo() -> None:
+    saida = await repeticao.depois(
+        _ctx("quanto fica no pix?"), _depois_da(RESPOSTA_14), RESPOSTA_16, []
+    )
+    assert saida.texto == RESPOSTA_16
+
+
+async def test_cliente_que_perguntou_quanto_vale_o_dele_ouve_o_valor_de_novo() -> None:
+    saida = await repeticao.depois(
+        _ctx("mas quanto vale o meu mesmo?"), _depois_da(RESPOSTA_14), RESPOSTA_16, []
+    )
+    assert saida.texto == RESPOSTA_16
+
+
+async def test_resumo_do_pedido_repete_de_proposito() -> None:
+    """O "Obs.: pré-avaliação ... aparelho em mãos" da ficha se repete de propósito."""
+    ficha = (
+        "Confere seu pedido:\n\nSeu iPhone 11 256GB na troca: R$ 1.050,00\n\nObs.: esta é uma "
+        "pré-avaliação. O valor final é confirmado na loja com o aparelho em mãos.\n\n"
+        "Está tudo certo para eu confirmar seu pedido?"
+    )
+    pronta = {
+        "nome": "calcular_proposta",
+        "entrada": {},
+        "saida": {"mensagem_ao_cliente": ficha},
+        "erro": False,
+    }
+    saida = await repeticao.depois(_ctx("sim"), _depois_da(RESPOSTA_14), ficha, [pronta])
+    assert saida.texto == ficha
+
+
+async def test_estimativa_final_do_turno_nao_e_cortada_mesmo_com_o_maximo_dito_antes() -> None:
+    """O máximo sem avarias dito a pedido (R$ 1.050) e o valor estimado do fim da avaliação podem
+    ser o mesmo número: a estimativa final sai uma vez e nunca é retirada pelo gancho."""
+    anterior = "Sem nenhuma avaria ele vale até R$ 1.050,00. Qual a saúde da bateria dele?"
+    final = (
+        "Pela tabela, seu iPhone 11 256GB sai por cerca de R$ 1.050,00. Quando você pretende "
+        "comprar?"
+    )
+    usado = {
+        "nome": "registrar_usado",
+        "entrada": {},
+        "saida": {"estimativa_troca": {"texto_pronto": final}},
+        "erro": False,
+    }
+    saida = await repeticao.depois(_ctx("92%"), _depois_da(anterior), final, [usado])
+    assert saida.texto == final
+
+
+async def test_resposta_que_ficaria_so_com_a_repeticao_fica_inteira() -> None:
+    anterior = "Pela tabela, seu iPhone vale até R$ 1.050,00."
+    saida = await repeticao.depois(_ctx("ok"), _depois_da(anterior), anterior, [])
+    assert saida.texto == anterior
+
+
+async def test_pergunta_ignorada_e_frase_repetida_nunca_deixam_a_resposta_vazia() -> None:
+    texto = "Pela tabela, seu iPhone 11 vale até R$ 1.050,00. Qual capacidade você prefere?"
+    estado = replace(_estado(CAP), ultima_resposta_ia="Seu iPhone 11 vale até R$ 1.050,00.")
+    saida = await repeticao.depois(_ctx("e aí"), estado, texto, [])
+    # a pergunta ignorada sai; a frase repetida seria tudo o que sobra, entao fica (nunca vazio)
+    assert saida.texto == "Pela tabela, seu iPhone 11 vale até R$ 1.050,00."

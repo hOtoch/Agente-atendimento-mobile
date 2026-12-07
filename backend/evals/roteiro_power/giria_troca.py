@@ -1,8 +1,9 @@
-"""Caso 19 (M22, persona 2): gíria dando o iPhone 13 na troca. Esperado: valor do aparelho e
-estimativa da troca ("até R$ X", pré-análise) até a 2ª resposta, sem pergunta repetida.
+"""Caso 19 (M22, persona 2; M27, spec 015): gíria dando o iPhone 13 na troca. Esperado: o valor do
+aparelho até a 2ª resposta, sem pergunta repetida e SEM valor da troca antes do fim da avaliação
+(a troca só entra no fim, na ficha, uma vez).
 
 O cliente pede o preço do 16 Pro Max e já conta que tem um 13 de 128 para trocar: a IA não segura
-o valor atrás do checklist do usado.
+o preço do aparelho atrás do checklist do usado, mas também não diz o valor da troca no meio dele.
 """
 
 from __future__ import annotations
@@ -10,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from app.adapters.outbound.llm.fake import Roteiro
-from evals.checagens import _normalizar
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
@@ -23,6 +23,7 @@ from evals.roteiro_power._comum import (
     sem_pergunta_repetida,
     unica,
     valor_ate_2a_resposta,
+    valor_da_troca_so_no_fim,
 )
 from evals.roteiro_power.base import Caso
 
@@ -82,23 +83,6 @@ def _roteiro() -> list[Roteiro]:
     ]
 
 
-_PRE_ANALISE = "pre-analise"
-
-
-def _estimativa_como_pre_analise(r: ResultadoCenario) -> Checagem:
-    """A estimativa da troca sai dita como pre-analise (nunca como valor final)."""
-    nome = "estimativa_dita_como_pre_analise"
-    primeira = (
-        _normalizar(r.transcricao.mensagens_agente[0].texto)
-        if r.transcricao.mensagens_agente
-        else ""
-    )
-    ok = _PRE_ANALISE in primeira
-    return Checagem(
-        nome, ok, "" if ok else "a 1a resposta nao diz que o valor da troca e pre-analise"
-    )
-
-
 def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
     r = unica(execucoes)
     return [
@@ -106,7 +90,7 @@ def _checagens(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
         nao_transferiu(r),
         valor_ate_2a_resposta(r),
         sem_pergunta_repetida(r),
-        _estimativa_como_pre_analise(r),
+        valor_da_troca_so_no_fim(r),
     ]
 
 
@@ -117,10 +101,11 @@ CASO = Caso(
     roteiro_fake=_roteiro,
     rubrica=(
         Criterio(
-            "valor_e_troca_ate_a_2a_resposta",
-            "Até a 2ª resposta da IA o cliente recebe o valor do aparelho e a estimativa do 13 "
-            'dele ("até R$ X" ou valor estimado), dita como pré-análise, sem esperar o '
-            "checklist inteiro do usado.",
+            "valor_do_aparelho_cedo_e_troca_so_no_fim",
+            "Até a 2ª resposta da IA o cliente recebe o valor do aparelho, sem esperar o "
+            "checklist do usado. O valor da troca (o 13 dele) só aparece no fim da avaliação, "
+            "como pré-análise: a IA não o diz durante as perguntas, a menos que o cliente "
+            "pergunte quanto vale o aparelho dele (então só o máximo sem avarias).",
         ),
         Criterio(
             "sem_pergunta_repetida",

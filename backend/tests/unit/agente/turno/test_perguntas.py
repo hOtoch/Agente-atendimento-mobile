@@ -358,3 +358,48 @@ async def test_turno_moeda_pelo_pagamento_da_loja() -> None:
     # o ";" vira ponto na limpeza do texto de saida
     assert "Aceitamos real, dólar e guarani" in resposta
     assert "cotação é a do dia, na loja" in resposta
+
+
+# --- VALOR_TROCA, FOTO e JUROS com "sem juros ate" (spec 015, caso real de 2026-12-07) ---------
+
+
+async def test_antes_valor_da_troca_manda_o_maximo_sem_avarias_uma_vez() -> None:
+    """ "Quanto vale o meu?" antes do fim da avaliacao: so o maximo sem avarias, uma vez, sem o
+    preco com troca, e a IA volta a pergunta pendente. Nao vale a instrucao de PRECO ("so com a
+    ficha completa")."""
+    r = await perguntas.antes(_ctx("quanto vale o meu?"), EstadoAtendimento())
+    (nota,) = r.notas
+    assert "maximo_sem_avarias" in nota
+    assert "uma vez" in nota
+    assert "sem o preço com troca" in nota
+    assert "pergunta pendente" in nota
+    assert "ficha completa" not in nota and "calcular_proposta" not in nota
+
+
+async def test_antes_foto_manda_chamar_enviar_foto_com_o_sku_da_cor_pedida() -> None:
+    r = await perguntas.antes(_ctx("Tem foto do desert?"), EstadoAtendimento())
+    (nota,) = r.notas
+    assert "enviar_foto" in nota
+    assert "SKU" in nota and "cor" in nota
+    assert "antes de escolher" in nota
+    assert "não tem foto dessa cor" in nota
+
+
+async def test_antes_juros_manda_usar_a_frase_sem_juros_do_cartao() -> None:
+    r = await perguntas.antes(_ctx("da pra parcelar ate quanto sem juros?"), EstadoAtendimento())
+    (nota,) = r.notas
+    assert "cartao.frase_sem_juros" in nota
+    assert "cartao.sem_juros_ate" in nota
+    assert "em até 1x" in nota  # nunca dito (a loja sem parcelamento sem juros)
+
+
+async def test_valor_da_troca_e_foto_sem_faq_nao_acrescentam_linha_na_saida() -> None:
+    estado = replace(
+        EstadoAtendimento(),
+        perguntas_abertas=(
+            {"tipo": "valor_troca", "dia": None, "trecho": "quanto vale o meu?"},
+            {"tipo": "foto", "dia": None, "trecho": "tem foto?"},
+        ),
+    )
+    s = await perguntas.depois(_ctx("quanto vale o meu? tem foto?"), estado, "Anotado!", [])
+    assert s.texto == "Anotado!"

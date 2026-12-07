@@ -170,3 +170,26 @@ def test_estado_gravado_antes_da_repeticao_le_com_o_padrao() -> None:
     assert lido.perguntas_anteriores == ()
     assert lido.capacidade_ignorada is False
     assert lido == EstadoAtendimento(handoff_solicitado=True)
+
+
+def test_campos_da_troca_sem_repeticao_comecam_no_padrao() -> None:
+    """Spec 015: a estimativa da troca ainda nao foi dita; nao ha resposta anterior da IA."""
+    estado = EstadoAtendimento()
+    assert estado.estimativa_troca_dita is False
+    assert estado.ultima_resposta_ia is None
+
+
+def test_campos_da_troca_sem_repeticao_fazem_ida_e_volta() -> None:
+    estado = EstadoAtendimento(estimativa_troca_dita=True, ultima_resposta_ia="Fechou. R$ 1.050,00")
+    volta = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert volta == estado
+    assert volta.estimativa_troca_dita is True and volta.ultima_resposta_ia == "Fechou. R$ 1.050,00"
+
+
+def test_estado_gravado_antes_da_spec_015_le_com_o_padrao() -> None:
+    antigo = EstadoAtendimento(handoff_solicitado=True).para_dict()
+    antigo.pop("estimativa_troca_dita", None)
+    antigo.pop("ultima_resposta_ia", None)
+    lido = EstadoAtendimento.de_dict(antigo)
+    assert lido.estimativa_troca_dita is False and lido.ultima_resposta_ia is None
+    assert lido == EstadoAtendimento(handoff_solicitado=True)

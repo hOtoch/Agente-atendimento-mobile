@@ -624,12 +624,33 @@ def test_prompt_nunca_manda_perguntar_a_bandeira() -> None:
     assert "bandeira" not in estado(ficha).lower()
 
 
-def test_prompt_manda_enviar_a_estimativa_da_troca_antes_da_ficha_completa() -> None:
+def test_prompt_manda_dizer_o_valor_da_troca_so_no_fim_da_avaliacao_e_uma_vez() -> None:
+    """Spec 015 (caso real de 2026-12-07): sem valor da troca antes do fim; no fim, uma vez; o
+    maximo sem avarias so se o cliente pedir; nenhuma frase com valor repetida."""
     prefixo = carregar_prefixo()
-    assert "estimativa_troca" in prefixo
-    assert "texto_pronto" in prefixo.split("estimativa_troca", 1)[1][:600]
+    passo = next(linha for linha in prefixo.splitlines() if "   - Troca:" in linha)
+    assert "`estimativa_troca`" in passo and "`texto_pronto`" in passo
+    assert "só no fim" in passo
+    assert "`maximo_sem_avarias`" in passo and "só se o cliente perguntar" in passo
+    assert "uma vez" in passo and "não o repita" in passo
     assert "pré-análise" in prefixo
+    # a regra antiga (estimativa a cada resposta, sem esperar a ficha) saiu
+    assert "sem esperar a ficha completa" not in prefixo
     assert "O valor da troca só sai pela proposta" not in prefixo
+
+
+def test_prompt_regra_invioleavel_do_valor_da_troca_segue_a_avaliacao_fechada() -> None:
+    prefixo = carregar_prefixo()
+    assert "Antes da ficha completa, o valor da troca só sai como a estimativa" not in prefixo
+    assert "O valor da troca só sai no fim da avaliação" in prefixo
+
+
+def test_prompt_manda_enviar_foto_da_cor_pedida_e_explica_o_sem_juros_ate() -> None:
+    prefixo = carregar_prefixo()
+    assert "foto de uma cor" in prefixo and "não tenho foto dessa cor" in prefixo
+    assert "`frase_sem_juros`" in prefixo and "`sem_juros_ate`" in prefixo
+    assert "`com_troca`" in prefixo
+    assert "`desconto_oportunidade.texto_pronto`" in prefixo
 
 
 def test_prompt_manda_passar_as_parcelas_pedidas_ao_consultar_o_preco() -> None:
