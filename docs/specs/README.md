@@ -24,4 +24,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [010-preco-sem-trava](010-preco-sem-trava/prd.md) | Preço sem trava e nenhuma pergunta repetida | milestone M22 | implementada |
 | [011-catalogo-cadastro](011-catalogo-cadastro/prd.md) | Catálogo limpo e cadastro que responde | milestone M23 | implementada |
 | [012-ci-enxuto-cd](012-ci-enxuto-cd/prd.md) | CI enxuto e deploy automático (CD) com roteiro real só quando a conversa muda | milestone M24 | implementada |
-| [013-raio-x-producao](013-raio-x-producao/prd.md) | Raio-x da produção: qualidade da IA nas conversas reais, por código, numa tela da equipe | milestone M25 | planejada |
+| [013-raio-x-producao](013-raio-x-producao/prd.md) | Raio-x da produção: qualidade da IA nas conversas reais, por código, numa tela da equipe | milestone M25 | implementada |

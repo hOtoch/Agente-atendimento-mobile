@@ -183,18 +183,18 @@ Migration **0016_qualidade** (dono: T2):
 |---|---|---|
 | Login equipe vê o item e a tela | `frontend/src/features/qualidade/__tests__/qualidade.test.tsx::mostra_para_equipe`, `nav` com `equipe` | componente |
 | Login comum: sem item e acesso negado | `tests/unit/test_rotas_equipe.py` (varredura `/equipe/*`: 401 sem cookie, 403 sem equipe), teste do `nav` | unit / componente |
-| % das 4 métricas, analisadas, 5º "em breve" | `tests/unit/domain/qualidade/test_agregacao.py`, `tests/integration/test_qualidade_sql.py::resumo`, componente `cartoes` | unit / integration / componente |
+| % das 4 métricas, analisadas, 5º "em breve" | `tests/unit/domain/qualidade/test_agregacao.py`, `tests/integration/test_qualidade_consulta.py`, componente `cartoes` | unit / integration / componente |
 | Valor sem origem → Fala fiel com trecho | `tests/unit/domain/qualidade/test_checagens.py::valor_sem_origem` | unit |
 | "Já avisei o vendedor" sem transferência | `test_checagens.py::acao_fantasma_*` (e o caso com handoff que passa) | unit |
 | Recusa de negócio não é violação | `test_checagens.py::recusa_de_negocio_nao_conta` | unit |
 | 5 ferramentas / mesma ferramenta 2x | `test_checagens.py::ferramentas_demais`, `::loop_de_ferramenta` | unit |
-| "Não é erro": sai da conta, aparece marcada, desfaz | `test_agregacao.py::nao_e_erro_sai_da_conta`, `tests/integration/test_qualidade_sql.py::marcar_desmarcar`, componente | unit / integration / componente |
+| "Não é erro": sai da conta, aparece marcada, desfaz | `test_agregacao.py::nao_e_erro_sai_da_conta`, `tests/integration/test_qualidade_consulta.py`, componente | unit / integration / componente |
 | Simulador e demo não entram | `tests/integration/test_qualidade_fonte.py::filtra_webchat_demo_e_loja_nao_liberada` | integration |
 | Trecho sem telefone nem nome | `tests/unit/domain/test_anonimizar.py`, `test_qualidade_fonte.py::trecho_anonimizado` | unit / integration |
-| Mais de 90 dias apagados | `tests/integration/test_qualidade_sql.py::limpeza_90_dias` | integration |
-| Refazer o dia sem duplicar, mantendo marcações | `test_qualidade_sql.py::regravar_dia_mantem_marcacao` | integration |
+| Mais de 90 dias apagados | `tests/integration/test_qualidade_gravacao.py` | integration |
+| Refazer o dia sem duplicar, mantendo marcações | `tests/integration/test_qualidade_gravacao.py` | integration |
 | Nenhuma LLM chamada | `tests/unit/application/test_analisar_dia.py` (fakes das portas; nenhuma porta de LLM injetada) e o domínio sem import de `application` | unit + import-linter |
-| Custo: sem base não conta, acima de 2x conta | `test_checagens.py::custo_sem_base`, `::custo_alto`; `test_qualidade_sql.py::mediana_custo_minimo_20` | unit / integration |
+| Custo: sem base não conta, acima de 2x conta | `test_checagens.py::custo_sem_base`, `::custo_alto`; `tests/integration/test_qualidade_gravacao.py` | unit / integration |
 | Preço só na 3ª resposta | `test_checagens.py::preco_demorou` (com `pede_preco`) | unit |
 | Dia sem conversa = sem valor | `test_agregacao.py::dia_sem_conversa_e_none` | unit |
 
@@ -243,3 +243,4 @@ Migration **0016_qualidade** (dono: T2):
 | 2026-12-07 | Implementação T2 (#274): `Sessao.equipe` no painel (`lib/sessao`), lido de `/auth/eu`; usuário inativo na rota da equipe → 403; `qualidade_violacoes.turno_indice` e `trecho` aceitam nulo |
 | 2026-12-07 | Implementação T3 (#275): respostas do turno vêm de `rastro.texto_final` (o `saidas_enviadas` do rastro é uma contagem); turnos depois do dia ficam de fora; `acordo_fechado`/`pedido_confirmado` = campo que passou de vazio a preenchido no diff; saída truncada pareada na transcrição pelo id da chamada; `scripts/qualidade.py` recusa hoje e datas futuras; settings `QUALIDADE_*` no `.env.example` |
 | 2026-12-07 | Implementação T4 (#276): `resumo` com `ResumoBruto(analisadas, valores, custo_sem_base)`; `variacao` em pontos percentuais (atual − anterior); `serie.metricas` com 4 campos fixos; `/violacoes` traz `pagina`/`por_pagina` e inclui as marcadas; `PUT`/`DELETE` idempotentes; período inválido → 422 como nas métricas |
+| 2026-12-07 | Implementada na M25 (#273–#277) |
