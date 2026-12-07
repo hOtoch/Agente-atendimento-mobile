@@ -10,7 +10,7 @@ import type { Metrica } from "./formatar"
 import { useCarga } from "./use-carga"
 
 type Schemas = components["schemas"]
-export type LojaEquipe = Schemas["LojaEquipeSchema"]
+export type LojaAdmin = Schemas["LojaAdminSchema"]
 export type ResumoQualidade = Schemas["ResumoQualidadeSchema"]
 export type PontoDia = Schemas["PontoDiaSchema"]
 export type PaginaViolacoes = Schemas["PaginaViolacoesSchema"]
@@ -37,21 +37,21 @@ function dadosOuNulo<T>(origem: string, { data, error }: Retorno<T>): T | null {
 
 const baseQuery = (f: Filtros) => ({ de: f.de, ate: f.ate, ...(f.lojaId ? { loja_id: f.lojaId } : {}) })
 
-/** Lojas da equipe (filtro). Falhando, a tela segue só com "Todas as lojas". */
+/** Lojas da plataforma (filtro). Falhando, a tela segue só com "Todas as lojas". */
 export function useLojas() {
-  return useCarga<LojaEquipe[]>(async () => dadosOuNulo("lojas", await api.GET("/equipe/lojas")), "lojas")
+  return useCarga<LojaAdmin[]>(async () => dadosOuNulo("lojas", await api.GET("/admin/lojas")), "lojas")
 }
 
 export function useResumo(f: Filtros) {
   return useCarga<ResumoQualidade>(
-    async () => dadosOuNulo("resumo", await api.GET("/equipe/qualidade/resumo", { params: { query: baseQuery(f) } })),
+    async () => dadosOuNulo("resumo", await api.GET("/admin/qualidade/resumo", { params: { query: baseQuery(f) } })),
     `resumo|${f.de}|${f.ate}|${f.lojaId}`,
   )
 }
 
 export function useSerie(f: Filtros) {
   return useCarga<PontoDia[]>(
-    async () => dadosOuNulo("série", await api.GET("/equipe/qualidade/serie", { params: { query: baseQuery(f) } })),
+    async () => dadosOuNulo("série", await api.GET("/admin/qualidade/serie", { params: { query: baseQuery(f) } })),
     `serie|${f.de}|${f.ate}|${f.lojaId}`,
   )
 }
@@ -61,7 +61,7 @@ export function useViolacoes(f: Filtros, metrica: Metrica | null, pagina: number
     async () =>
       dadosOuNulo(
         "violações",
-        await api.GET("/equipe/qualidade/violacoes", {
+        await api.GET("/admin/qualidade/violacoes", {
           params: { query: { ...baseQuery(f), ...(metrica ? { metrica } : {}), pagina } },
         }),
       ),
@@ -76,7 +76,7 @@ export function useDetalhe(id: string | null) {
         ? null
         : dadosOuNulo(
             "detalhe",
-            await api.GET("/equipe/qualidade/violacoes/{violacao_id}", { params: { path: { violacao_id: id } } }),
+            await api.GET("/admin/qualidade/violacoes/{violacao_id}", { params: { path: { violacao_id: id } } }),
           ),
     `detalhe|${id}`,
     id !== null,
@@ -123,7 +123,7 @@ export function useNaoEErro(dados: PaginaViolacoes | null, aoConfirmar: () => vo
       setPendente(id)
       definir(id, marcar ? { por_email: null, em: new Date().toISOString() } : null)
       try {
-        const caminho = "/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro" as const
+        const caminho = "/admin/qualidade/violacoes/{violacao_id}/nao-e-erro" as const
         const params = { params: { path: { violacao_id: id } } }
         const { error } = marcar ? await api.PUT(caminho, params) : await api.DELETE(caminho, params)
         if (error !== undefined) throw new Error(mensagemDeErro(error))

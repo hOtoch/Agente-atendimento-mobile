@@ -26,9 +26,9 @@ export type Sessao = {
   lojaNome: string
   email: string
   senhaProvisoria: boolean
-  situacaoAgente: Identidade["situacao_agente"]
-  /** Login da equipe (vê a tela "Qualidade da IA"); lido do servidor, nunca decide acesso sozinho. */
-  equipe: boolean
+  situacaoAgente: NonNullable<Identidade["situacao_agente"]>
+  /** Login de admin geral (sem loja; vê a tela "Qualidade da IA"); lido do servidor, nunca decide acesso sozinho. */
+  admin: boolean
   /** Atualiza a identidade em memória (login, troca de senha). */
   definirIdentidade: (identidade: Identidade) => void
   /** Busca `/auth/eu` de novo (ex.: depois de enviar o onboarding); em falha mantém a identidade atual. */
@@ -158,12 +158,12 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     () =>
       identidade
         ? {
-            lojaId: identidade.loja_id,
-            lojaNome: identidade.loja_nome,
+            lojaId: identidade.loja_id ?? "",
+            lojaNome: identidade.loja_nome ?? "",
             email: identidade.email,
             senhaProvisoria: identidade.senha_provisoria,
-            situacaoAgente: identidade.situacao_agente,
-            equipe: identidade.equipe,
+            situacaoAgente: identidade.situacao_agente ?? "liberado",
+            admin: identidade.admin,
             definirIdentidade,
             recarregarIdentidade,
             sair,
@@ -208,7 +208,7 @@ function semIdentidade(
     email: "",
     senhaProvisoria: false,
     situacaoAgente: "liberado",
-    equipe: false,
+    admin: false,
     definirIdentidade,
     recarregarIdentidade,
     sair,

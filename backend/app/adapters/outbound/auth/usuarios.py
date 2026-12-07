@@ -1,4 +1,4 @@
-"""Repositorio SQL de usuarios."""
+"""Repositorio SQL de usuarios (o admin geral nao tem loja: join externo com `lojas`)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.application.auth.modelos import Usuario, normalizar_email
 from app.domain.onboarding import SituacaoAgente
 
 
-def _para_usuario(row: UsuarioRow, loja_nome: str, situacao: str) -> Usuario:
+def _para_usuario(row: UsuarioRow, loja_nome: str | None, situacao: str | None) -> Usuario:
     return Usuario(
         id=row.id,
         loja_id=row.loja_id,
@@ -23,8 +23,8 @@ def _para_usuario(row: UsuarioRow, loja_nome: str, situacao: str) -> Usuario:
         senha_provisoria=row.senha_provisoria,
         ativo=row.ativo,
         ultimo_login_em=row.ultimo_login_em,
-        situacao_agente=SituacaoAgente(situacao),
-        equipe=row.equipe,
+        situacao_agente=None if situacao is None else SituacaoAgente(situacao),
+        admin=row.admin,
     )
 
 
@@ -35,7 +35,7 @@ class RepositorioUsuariosSql:
     async def _um(self, *condicoes: object) -> Usuario | None:
         consulta = (
             select(UsuarioRow, Loja.nome, Loja.situacao_agente)
-            .join(Loja, Loja.id == UsuarioRow.loja_id)
+            .outerjoin(Loja, Loja.id == UsuarioRow.loja_id)
             .where(*condicoes)  # type: ignore[arg-type]
         )
         achado = (await self._s.execute(consulta)).first()
@@ -47,20 +47,35 @@ class RepositorioUsuariosSql:
     async def obter_por_id(self, usuario_id: UUID) -> Usuario | None:
         return await self._um(UsuarioRow.id == usuario_id)
 
-    async def criar(
-        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool
-    ) -> Usuario:
-        row = UsuarioRow(
-            loja_id=loja_id,
-            email=normalizar_email(email),
-            senha_hash=senha_hash,
-            senha_provisoria=senha_provisoria,
-        )
+    async def _adicionar(self, row: UsuarioRow) -> Usuario:
         self._s.add(row)
         await self._s.flush()
         criado = await self.obter_por_id(row.id)
         assert criado is not None
         return criado
+
+    async def criar(
+        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool
+    ) -> Usuario:
+        return await self._adicionar(
+            UsuarioRow(
+                loja_id=loja_id,
+                email=normalizar_email(email),
+                senha_hash=senha_hash,
+                senha_provisoria=senha_provisoria,
+            )
+        )
+
+    async def criar_admin(self, email: str, senha_hash: str) -> Usuario:
+        return await self._adicionar(
+            UsuarioRow(
+                loja_id=None,
+                email=normalizar_email(email),
+                senha_hash=senha_hash,
+                senha_provisoria=True,
+                admin=True,
+            )
+        )
 
     async def atualizar_senha(
         self, usuario_id: UUID, senha_hash: str, *, senha_provisoria: bool
@@ -76,16 +91,16 @@ class RepositorioUsuariosSql:
             update(UsuarioRow).where(UsuarioRow.id == usuario_id).values(ultimo_login_em=quando)
         )
 
-    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None:
+    async def definir_ativo(self, usuario_id: UUID, ativo: bool) -> None:
         await self._s.execute(
-            update(UsuarioRow).where(UsuarioRow.id == usuario_id).values(equipe=equipe)
+            update(UsuarioRow).where(UsuarioRow.id == usuario_id).values(ativo=ativo)
         )
 
-    async def listar_equipe(self) -> list[Usuario]:
+    async def listar_admins(self) -> list[Usuario]:
         consulta = (
             select(UsuarioRow, Loja.nome, Loja.situacao_agente)
-            .join(Loja, Loja.id == UsuarioRow.loja_id)
-            .where(UsuarioRow.equipe.is_(True))
+            .outerjoin(Loja, Loja.id == UsuarioRow.loja_id)
+            .where(UsuarioRow.admin.is_(True))
             .order_by(UsuarioRow.email)
         )
         return [_para_usuario(u, nome, sit) for u, nome, sit in (await self._s.execute(consulta))]

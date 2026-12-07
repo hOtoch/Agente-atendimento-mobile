@@ -13,8 +13,8 @@ export type NavItem = {
   label: string
   href: string
   icon: LucideIcon
-  /** Só aparece para o login da equipe (o acesso de verdade é negado pela API). */
-  somenteEquipe?: boolean
+  /** Só aparece para o login de admin (o acesso de verdade é negado pela API). */
+  somenteAdmin?: boolean
 }
 
 const TODOS: readonly NavItem[] = [
@@ -23,14 +23,14 @@ const TODOS: readonly NavItem[] = [
   { label: "Onboarding", href: "/onboarding", icon: Rocket },
   { label: "Simulador", href: "/simulador", icon: MessagesSquare },
   { label: "Desempenho", href: "/desempenho", icon: ChartNoAxesCombined },
-  { label: "Qualidade da IA", href: "/qualidade", icon: Gauge, somenteEquipe: true },
+  { label: "Qualidade da IA", href: "/qualidade", icon: Gauge, somenteAdmin: true },
   { label: "Configurações", href: "/configuracoes", icon: Settings },
 ]
 
-/** Itens do menu de qualquer login de loja (sem os da equipe). */
-export const NAV_ITEMS: readonly NavItem[] = TODOS.filter((i) => !i.somenteEquipe)
+/** Itens do menu de qualquer login de loja (sem os do admin). */
+export const NAV_ITEMS: readonly NavItem[] = TODOS.filter((i) => !i.somenteAdmin)
 
-/** Itens do menu conforme o login: a equipe vê também "Qualidade da IA". */
-export function itensDoMenu(equipe: boolean): readonly NavItem[] {
-  return equipe ? TODOS : NAV_ITEMS
+/** Itens do menu conforme o login: o admin vê também "Qualidade da IA". */
+export function itensDoMenu(admin: boolean): readonly NavItem[] {
+  return admin ? TODOS : NAV_ITEMS
 }

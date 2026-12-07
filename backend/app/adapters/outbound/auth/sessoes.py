@@ -30,10 +30,12 @@ class SessoesRedis:
     def _chave_usuario(self, usuario_id: UUID) -> str:
         return f"{self._p}sessoes_usuario:{usuario_id}"
 
-    async def criar(self, usuario_id: UUID, loja_id: UUID) -> str:
+    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
         token = secrets.token_urlsafe(32)
         h = _hash(token)
-        valor = json.dumps({"usuario_id": str(usuario_id), "loja_id": str(loja_id)})
+        valor = json.dumps(
+            {"usuario_id": str(usuario_id), "loja_id": None if loja_id is None else str(loja_id)}
+        )
         indice = self._chave_usuario(usuario_id)
         async with self._r.pipeline(transaction=True) as pipe:
             pipe.set(self._chave(h), valor, ex=self._ttl)
@@ -47,7 +49,8 @@ class SessoesRedis:
         if bruto is None:
             return None
         dados = json.loads(bruto)
-        return DadosSessao(UUID(dados["usuario_id"]), UUID(dados["loja_id"]))
+        loja = dados.get("loja_id")
+        return DadosSessao(UUID(dados["usuario_id"]), None if loja is None else UUID(loja))
 
     async def renovar(self, token: str) -> bool:
         h = _hash(token)

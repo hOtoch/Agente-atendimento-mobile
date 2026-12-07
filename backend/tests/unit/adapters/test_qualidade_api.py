@@ -1,4 +1,4 @@
-"""Rotas `/equipe/qualidade` com a leitura falsa (a equipe e liberada por override)."""
+"""Rotas `/admin/qualidade` com a leitura falsa (o admin e liberado por override)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from app.application.qualidade.consultar import (
 from app.domain.qualidade.agregacao import ValorMetrica
 from app.domain.qualidade.modelos import Metrica
 from app.infra.dependencias import (
-    equipe_autorizada,
+    admin_autorizada,
     get_consultar_qualidade,
     get_marcar_nao_e_erro,
     get_session,
@@ -103,7 +103,7 @@ class SessaoDeBancoFalsa:
 async def api() -> AsyncIterator[tuple[httpx.AsyncClient, LeituraFalsa]]:
     leitura = LeituraFalsa()
     SessaoDeBancoFalsa.commits = 0
-    app.dependency_overrides[equipe_autorizada] = lambda: SessaoAtual(USUARIO, uuid4(), "t")
+    app.dependency_overrides[admin_autorizada] = lambda: SessaoAtual(USUARIO, uuid4(), "t")
     app.dependency_overrides[get_consultar_qualidade] = lambda: ConsultarQualidade(
         leitura, hoje=lambda: date(2026, 12, 7)
     )
@@ -116,7 +116,7 @@ async def api() -> AsyncIterator[tuple[httpx.AsyncClient, LeituraFalsa]]:
 
 async def test_resumo_devolve_percentuais_e_analisadas(api) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
-    r = await c.get("/equipe/qualidade/resumo")
+    r = await c.get("/admin/qualidade/resumo")
     assert r.status_code == 200
     corpo = r.json()
     assert (corpo["de"], corpo["ate"], corpo["analisadas"]) == ("2026-11-08", "2026-12-07", 40)
@@ -141,7 +141,7 @@ async def test_resumo_devolve_percentuais_e_analisadas(api) -> None:  # type: ig
 
 async def test_serie_marca_dia_sem_analise_com_metricas_null(api) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
-    r = await c.get("/equipe/qualidade/serie", params={"de": "2026-12-05", "ate": "2026-12-06"})
+    r = await c.get("/admin/qualidade/serie", params={"de": "2026-12-05", "ate": "2026-12-06"})
     assert r.status_code == 200
     dia1, dia2 = r.json()
     assert dia1["sem_analise"] is False and dia1["metricas"]["regras"] == 90.0
@@ -156,7 +156,7 @@ async def test_serie_marca_dia_sem_analise_com_metricas_null(api) -> None:  # ty
 async def test_periodo_acima_de_366_dias_e_422(api) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
     for rota in ("resumo", "serie", "violacoes"):
-        r = await c.get(f"/equipe/qualidade/{rota}", params={"de": "2025-01-01"})
+        r = await c.get(f"/admin/qualidade/{rota}", params={"de": "2025-01-01"})
         assert r.status_code == 422, rota
         assert r.json()["erros"][0]["caminho"] == "de"
 
@@ -165,7 +165,7 @@ async def test_violacoes_lista_com_filtros_e_pagina(api) -> None:  # type: ignor
     c, leitura = api
     loja = uuid4()
     r = await c.get(
-        "/equipe/qualidade/violacoes",
+        "/admin/qualidade/violacoes",
         params={"metrica": "fala_fiel", "loja_id": str(loja), "pagina": 2},
     )
     assert r.status_code == 200
@@ -183,12 +183,12 @@ async def test_violacoes_lista_com_filtros_e_pagina(api) -> None:  # type: ignor
 @pytest.mark.parametrize("params", [{"pagina": 0}, {"metrica": "tom"}, {"loja_id": "x"}])
 async def test_violacoes_parametro_invalido_e_422(api, params) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
-    assert (await c.get("/equipe/qualidade/violacoes", params=params)).status_code == 422
+    assert (await c.get("/admin/qualidade/violacoes", params=params)).status_code == 422
 
 
 async def test_detalhe_traz_o_trecho(api) -> None:  # type: ignore[no-untyped-def]
     c, leitura = api
-    r = await c.get(f"/equipe/qualidade/violacoes/{leitura.detalhe.item.id}")
+    r = await c.get(f"/admin/qualidade/violacoes/{leitura.detalhe.item.id}")
     assert r.status_code == 200
     corpo = r.json()
     assert corpo["turno_indice"] == 4 and corpo["loja_nome"] == "Loja A"
@@ -200,14 +200,14 @@ async def test_detalhe_traz_o_trecho(api) -> None:  # type: ignore[no-untyped-de
 
 async def test_detalhe_inexistente_e_404(api) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
-    r = await c.get(f"/equipe/qualidade/violacoes/{uuid4()}")
+    r = await c.get(f"/admin/qualidade/violacoes/{uuid4()}")
     assert r.status_code == 404
     assert r.json()["erros"][0]["caminho"] == "violacao_id"
 
 
 async def test_marcar_e_desfazer_nao_e_erro(api) -> None:  # type: ignore[no-untyped-def]
     c, leitura = api
-    url = f"/equipe/qualidade/violacoes/{leitura.detalhe.item.id}/nao-e-erro"
+    url = f"/admin/qualidade/violacoes/{leitura.detalhe.item.id}/nao-e-erro"
     assert (await c.put(url)).status_code == 204
     assert leitura.marcadas == {leitura.detalhe.item.id: USUARIO}
     assert (await c.delete(url)).status_code == 204
@@ -217,7 +217,7 @@ async def test_marcar_e_desfazer_nao_e_erro(api) -> None:  # type: ignore[no-unt
 
 async def test_marcar_inexistente_e_404(api) -> None:  # type: ignore[no-untyped-def]
     c, _ = api
-    url = f"/equipe/qualidade/violacoes/{uuid4()}/nao-e-erro"
+    url = f"/admin/qualidade/violacoes/{uuid4()}/nao-e-erro"
     assert (await c.put(url)).status_code == 404
     assert (await c.delete(url)).status_code == 404
     assert SessaoDeBancoFalsa.commits == 0

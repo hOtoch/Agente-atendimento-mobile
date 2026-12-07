@@ -38,12 +38,12 @@ class TrocaSenhaEntrada(BaseModel):
 
 
 class IdentidadeSchema(BaseModel):
-    loja_id: UUID
-    loja_nome: str
+    loja_id: UUID | None  # None = admin geral (sem loja)
+    loja_nome: str | None
     email: str
     senha_provisoria: bool
-    situacao_agente: SituacaoAgente
-    equipe: bool
+    situacao_agente: SituacaoAgente | None
+    admin: bool
 
 
 def _out(i: Identidade) -> IdentidadeSchema:
@@ -53,7 +53,7 @@ def _out(i: Identidade) -> IdentidadeSchema:
         email=i.email,
         senha_provisoria=i.senha_provisoria,
         situacao_agente=i.situacao_agente,
-        equipe=i.equipe,
+        admin=i.admin,
     )
 
 

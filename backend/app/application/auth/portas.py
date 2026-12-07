@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.application.auth.modelos import ChaveLimite, DadosSessao, LojaResumo, Usuario
+from app.application.auth.modelos import ChaveLimite, DadosSessao, Usuario
 
 
 class RepositorioUsuarios(Protocol):
@@ -25,17 +25,15 @@ class RepositorioUsuarios(Protocol):
 
     async def registrar_login(self, usuario_id: UUID, quando: datetime) -> None: ...
 
-    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None: ...
-
-    async def listar_equipe(self) -> list[Usuario]:
-        """Usuarios marcados como equipe, em ordem de e-mail."""
+    async def criar_admin(self, email: str, senha_hash: str) -> Usuario:
+        """Login de admin geral: sem loja, `admin=true`, senha provisoria."""
         ...
 
+    async def listar_admins(self) -> list[Usuario]:
+        """Admins (ativos ou nao), em ordem de e-mail."""
+        ...
 
-class LeitorLojas(Protocol):
-    """Todas as lojas (id e nome): o filtro da tela da equipe."""
-
-    async def listar(self) -> list[LojaResumo]: ...
+    async def definir_ativo(self, usuario_id: UUID, ativo: bool) -> None: ...
 
 
 class HasherSenha(Protocol):
@@ -47,7 +45,7 @@ class HasherSenha(Protocol):
 
 
 class Sessoes(Protocol):
-    async def criar(self, usuario_id: UUID, loja_id: UUID) -> str:
+    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
         """Cria a sessao e devolve o token (so o cliente o conhece em texto)."""
         ...
 

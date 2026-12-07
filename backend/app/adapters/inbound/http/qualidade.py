@@ -1,4 +1,4 @@
-"""Rotas da equipe para a qualidade da IA nas conversas reais (spec 013, T4)."""
+"""Rotas do admin para a qualidade da IA nas conversas reais (spec 013, T4)."""
 
 from __future__ import annotations
 
@@ -15,14 +15,14 @@ from app.application.auth.modelos import SessaoAtual
 from app.application.qualidade.consultar import POR_PAGINA, ConsultarQualidade, MarcarNaoEErro
 from app.domain.qualidade.modelos import Metrica
 from app.infra.dependencias import (
-    equipe_autorizada,
+    admin_autorizada,
     get_consultar_qualidade,
     get_marcar_nao_e_erro,
     get_session,
 )
 
 router = APIRouter(
-    prefix="/equipe/qualidade", tags=["qualidade"], dependencies=[Depends(equipe_autorizada)]
+    prefix="/admin/qualidade", tags=["qualidade"], dependencies=[Depends(admin_autorizada)]
 )
 
 Consulta = Annotated[ConsultarQualidade, Depends(get_consultar_qualidade)]
@@ -83,10 +83,10 @@ async def detalhe_violacao(violacao_id: UUID, casos: Consulta) -> s.DetalheViola
 async def marcar_nao_e_erro(
     violacao_id: UUID,
     casos: Marcacao,
-    atual: Annotated[SessaoAtual, Depends(equipe_autorizada)],
+    atual: Annotated[SessaoAtual, Depends(admin_autorizada)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
 ) -> Response:
-    """A equipe diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito."""
+    """O admin diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito."""
     await casos.marcar(violacao_id, atual.usuario_id)
     await sessao.commit()
     return Response(status_code=204)

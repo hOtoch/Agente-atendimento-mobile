@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PaginaQualidade } from "../pagina"
 
-const mocks = vi.hoisted(() => ({ GET: vi.fn(), equipe: false }))
+const mocks = vi.hoisted(() => ({ GET: vi.fn(), admin: false }))
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>()
   return { ...real, api: { GET: mocks.GET, PUT: vi.fn(), DELETE: vi.fn() } }
 })
 
-vi.mock("@/lib/sessao", () => ({ useSessao: () => ({ equipe: mocks.equipe }) }))
+vi.mock("@/lib/sessao", () => ({ useSessao: () => ({ admin: mocks.admin }) }))
 
 beforeEach(() => {
   mocks.GET.mockReset()
@@ -18,17 +18,17 @@ beforeEach(() => {
 })
 
 describe("PaginaQualidade", () => {
-  it("login comum vê 'acesso só para a equipe' e a API da equipe nem é chamada", () => {
-    mocks.equipe = false
+  it("login de loja vê 'acesso só para o admin' e a API do admin nem é chamada", () => {
+    mocks.admin = false
     render(<PaginaQualidade />)
-    expect(screen.getByText("Acesso só para a equipe")).toBeInTheDocument()
+    expect(screen.getByText("Acesso só para o admin")).toBeInTheDocument()
     expect(mocks.GET).not.toHaveBeenCalled()
   })
 
-  it("login da equipe vê a tela Qualidade da IA", () => {
-    mocks.equipe = true
+  it("login de admin vê a tela Qualidade da IA", () => {
+    mocks.admin = true
     render(<PaginaQualidade />)
     expect(screen.getByRole("heading", { level: 1, name: "Qualidade da IA" })).toBeInTheDocument()
-    expect(screen.queryByText("Acesso só para a equipe")).toBeNull()
+    expect(screen.queryByText("Acesso só para o admin")).toBeNull()
   })
 })

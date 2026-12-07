@@ -499,11 +499,18 @@ class UsuarioRow(Base):
     """Login da loja. Sem unicidade em `loja_id`: o modelo aceita mais de um usuario por loja."""
 
     __tablename__ = "usuarios"
-    __table_args__ = (CheckConstraint("email = lower(email)", name="email_minusculo"),)
+    __table_args__ = (
+        CheckConstraint("email = lower(email)", name="email_minusculo"),
+        # admin geral <=> sem loja (a coluna antiga `equipe` ficou no banco e nao e mapeada)
+        CheckConstraint(
+            "(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)",
+            name="admin_sem_loja",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _pk()
-    loja_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), nullable=False, index=True
+    loja_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), nullable=True, index=True
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
     senha_hash: Mapped[str] = mapped_column(Text, nullable=False)
@@ -513,7 +520,7 @@ class UsuarioRow(Base):
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     criado_em: Mapped[datetime] = _agora()
     ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    equipe: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    admin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class RastroTurnoRow(Base):

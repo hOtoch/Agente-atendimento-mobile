@@ -117,7 +117,7 @@ async def test_grava_o_dia_com_conversas_violacoes_trecho_e_o_registro_do_dia(
 
 async def test_regravar_dia_mantem_marcacao(session: AsyncSession) -> None:
     loja = await _loja(session)
-    usuario = UsuarioRow(loja_id=loja, email="eq@x.com", senha_hash="h", equipe=True)
+    usuario = UsuarioRow(loja_id=loja, email="eq@x.com", senha_hash="h")
     session.add(usuario)
     await session.commit()
     usuario_id = usuario.id

@@ -47,12 +47,12 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
       })
       if (!error && response.ok) {
         sessao.definirIdentidade({
-          loja_id: sessao.lojaId,
-          loja_nome: sessao.lojaNome,
+          loja_id: sessao.lojaId || null,
+          loja_nome: sessao.lojaNome || null,
           email: sessao.email,
           senha_provisoria: false,
-          situacao_agente: sessao.situacaoAgente,
-          equipe: sessao.equipe,
+          situacao_agente: sessao.admin ? null : sessao.situacaoAgente,
+          admin: sessao.admin,
         })
         router.replace(sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
         return

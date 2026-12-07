@@ -1,4 +1,4 @@
-"""Schemas da API da equipe para a qualidade da IA (alimentam o OpenAPI e o cliente TypeScript)."""
+"""Schemas da API do admin para a qualidade da IA (alimentam o OpenAPI e o cliente TypeScript)."""
 
 from __future__ import annotations
 
