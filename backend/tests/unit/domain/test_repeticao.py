@@ -324,3 +324,19 @@ def test_sem_frases_sobrando_vazio_devolve_a_original() -> None:
 
 def test_sem_frases_sem_nada_a_retirar_devolve_igual() -> None:
     assert sem_frases("Oi, tudo bem?", []) == "Oi, tudo bem?"
+
+
+def test_frase_com_valor_dito_e_valor_novo_nao_e_repeticao() -> None:
+    """Revisao do PR #302 (rodada 1): a simulacao pedida ("simula em 10x") repete o preco com a
+    troca e traz a parcela nova; so e repetida a frase em que todos os valores ja foram ditos."""
+    anterior = "Com a troca, fica R$ 3.950,00 no Pix ou 18x de R$ 255,96 no cartão."
+    resposta = "Com a troca, sai R$ 3.950,00 no Pix ou 10x de R$ 412,00 no cartão."
+    assert frases_repetidas(resposta, anterior) == ()
+
+
+def test_frase_com_todos_os_valores_ja_ditos_e_repeticao() -> None:
+    anterior = "Com a troca, fica R$ 3.950,00 no Pix ou 18x de R$ 255,96 no cartão."
+    resposta = "Ok. Lembrando: R$ 3.950,00 no Pix ou 18x de R$ 255,96."
+    assert frases_repetidas(resposta, anterior) == (
+        "Lembrando: R$ 3.950,00 no Pix ou 18x de R$ 255,96.",
+    )
