@@ -157,3 +157,4 @@ Nota de posse: a descrição desatualizada de `consultar_preco` ("o valor da tro
 | Data | Mudança |
 |---|---|
 | 2026-12-07 | Rascunho inicial |
+| 2026-12-07 | Onda 1: (#297) `quebrar_mensagem` corta por parágrafo, linha e frase e mantém lista (cabeçalho ":" + itens) num bloco só, mesmo acima do limite; `frases_repetidas` compara valores em R$ numericamente e o aviso por `pré-análise\|pré-avaliação\|aparelho em mãos`; `VALOR_TROCA` suprime `PRECO` na mesma frase; `_RE_CUE` aceita "manda/mostra/envia foto". (#298) a tela de Preço é `features/onboarding/passo-preco.tsx` (serve onboarding e configurações); `sem_juros_ate` só vale com valor ≥ 2 (o padrão 1 mantém a taxa do 1x de hoje); erro `SemJurosAcimaDoMaximo`; teste da rota em `tests/integration/test_config_api.py`. Para a T4: `sem_juros_ate == 1` = loja sem parcelamento sem juros |
