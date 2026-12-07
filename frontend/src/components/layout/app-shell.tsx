@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react"
-import { Suspense, useState, type ReactNode } from "react"
+import { Fragment, Suspense, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Logotipo } from "@/components/ui/marca"
@@ -33,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function Casca({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const { lojaId } = useSessao()
 
   // Rotas públicas (login): sem sidebar nem padding do painel.
   if (ehRotaPublica(pathname)) {
@@ -46,7 +47,9 @@ function Casca({ children }: { children: ReactNode }) {
       <main className="min-w-0 max-w-full flex-1 p-4 lg:p-6">
         <FaixaAdmin />
         <AvisoSituacao />
-        {children}
+        {/* A tela é montada de novo quando o admin troca de loja: nenhum estado da loja anterior
+            (formulário carregado, falha) fica na tela nem vai num PUT para a loja nova. */}
+        <Fragment key={lojaId}>{children}</Fragment>
       </main>
     </div>
   )
