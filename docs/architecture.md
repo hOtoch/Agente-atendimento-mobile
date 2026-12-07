@@ -37,8 +37,9 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Follow-up automático** para leads parados.
 - **Painel** com kanban, inbox, onboarding guiado em abas, simulador de cliente com barra de depuração (rastro, ficha, estado e custo), configurações e desempenho.
 - **Perfil de atendimento (voz da loja)**: a loja responde 9 perguntas (tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e se a IA acompanha o jeito de cada cliente, o "rapport"); o sistema testa o perfil sozinho (os 21 casos do roteiro da Power com a LLM real, até US$ 0,70 por teste) e o aprova ou recusa; a equipe só cuida do que sobra. Só o estilo muda; preço, troca e parcelas continuam do código ([apps/perfil-atendimento.md](apps/perfil-atendimento.md)).
-- **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera por um comando (`scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
-- **Qualidade da IA (só equipe)**: todo dia de madrugada o sistema confere, por código e sem custo, as conversas reais do dia anterior em 4 métricas (regras, ferramenta, fala fiel, eficiência); a equipe EquAItor vê o resultado na tela `/qualidade`, com trechos anonimizados ([apps/qualidade-ia.md](apps/qualidade-ia.md)).
+- **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera pela tela **Lojas** do admin (ou pelo comando `scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
+- **Admin geral da plataforma (M26)**: quem opera o produto tem um login **sem loja** (`usuarios.admin`, criado por `scripts/admin.py`). No painel ele escolhe uma loja no seletor, vê a faixa "Vendo como admin", consulta conversas e kanban só em leitura, altera configuração, perfil, estoque e simulador, e na tela **Lojas** cria loja, libera/suspende a IA, redefine senha e aprova ou recusa perfil em análise ([apps/auth.md](apps/auth.md), [apps/onboarding.md](apps/onboarding.md)).
+- **Qualidade da IA (só admin)**: todo dia de madrugada o sistema confere, por código e sem custo, as conversas reais do dia anterior em 4 métricas (regras, ferramenta, fala fiel, eficiência); o admin geral vê o resultado na tela `/qualidade`, com trechos anonimizados ([apps/qualidade-ia.md](apps/qualidade-ia.md)).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
 ---
@@ -54,7 +55,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 16 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 17 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -99,9 +100,9 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 16 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 17 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
-| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `equipe.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
+| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `admin.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
 | `services/erp-mock/` | ERP simulado; contrato HTTP no seu `README.md`. | [apps/erp-mock.md](apps/erp-mock.md) |
 | `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `receber-deploy.sh`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
@@ -115,12 +116,12 @@ backend/app/
 ├── domain/                       REGRAS PURAS (sem IO, sem importar o resto do projeto)
 ├── application/                  CASOS DE USO + PORTAS (Protocol); só importa domain
 │   ├── agente/                   orquestrador da conversa, ferramentas do LLM, prompt, estado, ficha
-│   ├── auth/                     login, sessão, troca de senha, equipe (casos de uso e portas)
+│   ├── auth/                     login, sessão, troca de senha, admin geral (casos de uso e portas)
 │   ├── config/                   casos de uso da configuração da loja (perfil, preço, taxas, troca, estoque, vendedores, ERP)
 │   ├── importacao/               importação/validação de planilhas
 │   ├── onboarding/               onboarding guiado, liberação do agente e a trava `GuardaLiberacao`
 │   ├── perfil_atendimento/       perfil de atendimento da loja: casos de uso (dono, leitura, equipe) e portas
-│   ├── qualidade/                análise diária da qualidade da IA (`AnalisarDia`) e consulta da equipe (`ConsultarQualidade`)
+│   ├── qualidade/                análise diária da qualidade da IA (`AnalisarDia`) e consulta do admin (`ConsultarQualidade`)
 │   ├── painel/                   casos de uso do kanban/inbox, eventos do painel, publicador
 │   └── simulador/                depuração do Simulador (resumo do rastro, `ConsultarDepuracao`)
 ├── adapters/
@@ -255,7 +256,7 @@ graph TD
         AUTH["Autenticação<br/>docs/apps/auth.md"]
         ONB["Onboarding e liberação<br/>docs/apps/onboarding.md"]
         PER["Perfil de atendimento<br/>docs/apps/perfil-atendimento.md"]
-        QUA["Qualidade da IA (equipe)<br/>docs/apps/qualidade-ia.md"]
+        QUA["Qualidade da IA (admin)<br/>docs/apps/qualidade-ia.md"]
         SIM["Simulador e depuração<br/>docs/apps/simulador.md"]
         PAI["API do painel e métricas<br/>docs/apps/painel-api.md"]
         CFG["Configuração da loja<br/>docs/apps/config-loja.md"]
@@ -279,7 +280,7 @@ graph TD
     FE --> AUTH
     FE --> ONB
     FE --> PER
-    FE -->|"so equipe"| QUA
+    FE -->|"so admin"| QUA
     QUA --> AUTH
     QUA --> DOM
     QUA --> NUC
@@ -321,9 +322,9 @@ Links diretos para cada documento de módulo:
 | Configuração da loja | [apps/config-loja.md](apps/config-loja.md) | Perfil, preço, taxas, troca, pagamento, vendedores |
 | Onboarding e liberação | [apps/onboarding.md](apps/onboarding.md) | Onboarding em abas, situação do agente por loja, trava da IA, simulador autenticado, comando `liberar_loja` |
 | Perfil de atendimento | [apps/perfil-atendimento.md](apps/perfil-atendimento.md) | Voz da loja por cima do método da Power: formulário com rapport, teste automático com aprovação, estilo do turno, comando `perfil_atendimento` para a equipe |
-| Qualidade da IA | [apps/qualidade-ia.md](apps/qualidade-ia.md) | Boletim diário da IA nas conversas reais (4 métricas por código, sem LLM), API `/equipe/qualidade`, tela `/qualidade` só para a equipe |
+| Qualidade da IA | [apps/qualidade-ia.md](apps/qualidade-ia.md) | Boletim diário da IA nas conversas reais (4 métricas por código, sem LLM), API `/admin/qualidade`, tela `/qualidade` só para o admin geral |
 | Simulador | [apps/simulador.md](apps/simulador.md) | Chat do Simulador e barra de depuração (rota de depuração, resumo de custo, painel) |
-| Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, equipe (`equipe_autorizada`), scripts de conta e da equipe |
+| Autenticação | [apps/auth.md](apps/auth.md) | Login, sessão, limite de tentativas, admin geral sem loja (`admin_autorizada`, `loja_autorizada_admin_altera`, `domain/acesso.py`), scripts de conta e de admin |
 | API do painel | [apps/painel-api.md](apps/painel-api.md) | Kanban/inbox, métricas, SSE, OpenAPI, tratamento de erros |
 | Núcleo do backend | [apps/nucleo-backend.md](apps/nucleo-backend.md) | `main.py`, `infra/`, repositórios SQL, migrations, health |
 | Frontend | [apps/frontend.md](apps/frontend.md) | Next.js, features, design system |
@@ -340,8 +341,9 @@ Links diretos para cada documento de módulo:
 graph LR
     FE["frontend"] -->|"HTTP + cookie de sessão; SSE"| PAI["painel-api"]
     FE -->|"HTTP"| AUTH["auth"]
-    FE -->|"HTTP /equipe/qualidade (so equipe)"| QUA["qualidade-ia"]
-    QUA -->|"equipe_autorizada"| AUTH
+    FE -->|"HTTP /admin/qualidade (so admin)"| QUA["qualidade-ia"]
+    FE -->|"HTTP /admin/lojas (so admin)"| AUTH
+    QUA -->|"admin_autorizada"| AUTH
     QUA -->|"checagens puras"| DOM
     NUC -->|"cron analisar_qualidade: 04h de Brasilia"| QUA
     QUA -->|"le rastro_turno, grava qualidade_*"| NUC
@@ -387,8 +389,10 @@ graph LR
 |---|---|---|---|
 | frontend (painel) | painel-api | HTTP `/lojas/{id}/...` + SSE `/lojas/{id}/eventos` | Kanban, inbox, assumir/devolver, enviar mensagem, métricas |
 | frontend | auth | HTTP `/auth/*` | Login, logout, quem sou eu (traz `situacao_agente`), trocar senha |
-| frontend (equipe) | qualidade-ia | HTTP `/equipe/qualidade/*` e `GET /equipe/lojas` (cookie; 401 sem sessão, 403 sem a marca `usuarios.equipe`) | Tela "Qualidade da IA": resumo, série, violações e "não é erro" |
-| qualidade-ia | auth | `equipe_autorizada` → `ConferirEquipe` (banco a cada requisição) | Só a equipe lê a qualidade |
+| frontend (admin) | qualidade-ia | HTTP `/admin/qualidade/*` e `GET /admin/lojas` (cookie; 401 sem sessão, 403 sem `usuarios.admin` ativo) | Tela "Qualidade da IA": resumo, série, violações e "não é erro" |
+| frontend (admin) | auth / onboarding | HTTP `/admin/lojas` e `/admin/lojas/{id}/...` (criar loja, liberar, suspender, redefinir senha, perfil em análise) | Tela "Lojas" e seletor de loja; as mesmas regras dos comandos da VPS ([apps/auth.md](apps/auth.md), [apps/onboarding.md](apps/onboarding.md)) |
+| frontend (admin) | painel-api e demais routers de loja | HTTP `/lojas/{id}/...` com a sessão sem loja do admin | Admin olha qualquer loja (GET) e altera só o liberado (`loja_autorizada_admin_altera`); conversas, kanban, WhatsApp e métricas só leitura |
+| qualidade-ia | auth | `admin_autorizada` → `ConferirAdmin` (banco a cada requisição) | Só o admin lê a qualidade |
 | núcleo (cron) | qualidade-ia | `AnalisarDia` (`analisar_qualidade_cron`, 07h UTC) | Conferir as conversas reais do dia anterior por código e gravar `qualidade_*`; sem LLM e sem custo |
 | frontend | onboarding | HTTP `/lojas/{id}/onboarding*` e `POST /lojas/{id}/simulador/sessoes` | Abas do onboarding, envio e sessão do simulador |
 | frontend | perfil-atendimento | HTTP `/lojas/{id}/perfil-atendimento*` (JSON no envio; 422 e 429) | Página "Como sua IA atende" e aba opcional do onboarding |
@@ -538,8 +542,8 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 | # | Etapa | Onde | O que faz |
 |---|---|---|---|
 | 1 | **CORS** (`CORSMiddleware`) | `main.py` | `allow_origins = CORS_ORIGINS` (lista separada por vírgula), `allow_credentials=True`, métodos e cabeçalhos `*`. É o **único middleware** registrado. Em produção o painel e a API estão na mesma origem (Caddy), então o CORS quase não é exercido. |
-| 2 | **Roteamento** | `main.py` | 20 routers incluídos na ordem: `health`, `auth`, `equipe`, `qualidade`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `perfil_atendimento`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
-| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`config`, `onboarding`, `simulador`, `perfil_atendimento`, `followup`, `conexao_erp`, `vendedores_erp`, `importacao_loja`, `painel`, `metricas`, `whatsapp_loja`). `loja_autorizada` depende de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. Os routers da equipe (`equipe`, `qualidade`, prefixo `/equipe`) declaram `dependencies=[Depends(equipe_autorizada)]`: além da sessão (401), conferem no **banco** a cada requisição que o usuário existe, está ativo e tem `usuarios.equipe` (`EquipeNaoAutorizada` → **403**); a varredura `tests/unit/test_rotas_equipe.py` cobre toda rota `/equipe/*`. |
+| 2 | **Roteamento** | `main.py` | 21 routers incluídos na ordem: `health`, `auth`, `admin`, `admin_operacao`, `qualidade`, `config`, `onboarding`, `simulador`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao`, `importacao_loja`, `webchat`, `painel`, `perfil_atendimento`, `metricas`, `midias`, `whatsapp`, `whatsapp_loja`. |
+| 3 | **Dependências do router** | `infra/dependencias.py` | Routers de loja declaram `dependencies=[Depends(loja_autorizada)]` (`painel`, `metricas`, `whatsapp_loja`: o admin geral só lê) ou `loja_autorizada_admin_altera` (`config`, `onboarding`, `simulador`, `webchat`, `perfil_atendimento`, `followup`, `fotos`, `conexao_erp`, `vendedores_erp`, `importacao_loja`: o admin também altera). Ambas dependem de `sessao_atual`, que lê o **cookie `sessao`**, consulta a sessão no Redis (`SessoesRedis`, guarda só o hash SHA-256 do token), **renova o TTL** e devolve `SessaoAtual`. Sem cookie/sessão: `SessaoInvalida` → **401**. Loja da URL diferente da loja da sessão: `LojaNaoAutorizada` → **403**. A sessão do **admin geral** vem com `loja_id = null`: aí a dependência consulta o **banco** (usuário ativo e `admin`) e a regra pura `decidir_acesso_loja` (`domain/acesso.py`) libera GET/HEAD em qualquer loja e a escrita só onde a rota é `ADMIN_ALTERA`. Rodam **antes** das dependências do endpoint, então a autenticação vem antes de validar o corpo. Os routers do admin (`admin`, `admin_operacao`, `qualidade`, prefixo `/admin`) declaram `dependencies=[Depends(admin_autorizada)]`: além da sessão (401), conferem no **banco** a cada requisição que o usuário existe, está ativo e é `usuarios.admin` (`AdminNaoAutorizado` → **403**); a varredura `tests/unit/test_rotas_admin.py` cobre toda rota `/admin/*`, e a `test_rotas_protegidas.py` impõe a lista fechada de escritas liberadas ao admin (rota nova de escrita nasce recusada para ele). |
 | 4 | **Dependências do endpoint** | `infra/dependencias.py` | `get_session` (uma sessão SQLAlchemy por requisição; faz rollback se a requisição levantar erro; **quem grava chama `commit()` explicitamente**), repositórios e casos de uso (`get_casos_painel`, `get_receber_mensagem`, `get_processar_whatsapp` etc.). Singletons por processo com `lru_cache`: engine/factory, Redis, `ArqRedis`, gateway da Evolution. |
 | 5 | **Validação do corpo/params** | Pydantic | Erro vira `RequestValidationError` → handler próprio (abaixo). |
 | 6 | **Handler da rota** | `adapters/inbound/http/*.py` | Chama o caso de uso. |
@@ -570,8 +574,10 @@ Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limit
 | `CredenciaisInvalidas` | 401 | `credenciais` |
 | `SessaoInvalida` | 401 | `sessao` |
 | `LojaNaoAutorizada` | 403 | `loja_id` |
-| `EquipeNaoAutorizada` | 403 | `equipe` |
-| `OnboardingIncompleto`, `TransicaoInvalida` (onboarding) | 409 | `onboarding` |
+| `AdminNaoAutorizado` | 403 | `admin` |
+| `OnboardingIncompleto`, `TransicaoInvalida` (onboarding) | 409 | `onboarding` (a `TransicaoInvalida` também traz `codigo: transicao_invalida`) |
+| Operação das lojas pelo admin (`/admin/lojas`): `LiberacaoSemEnvio`, `EmailJaCadastrado`, `AprovacaoBloqueada`, `TransicaoPerfilInvalida` | 409 | `onboarding`, `email`, `perfil` + `codigo` estável (`sem_envio`, `email_ja_cadastrado`, `aprovacao_bloqueada` com `casos`, `transicao_invalida`) para a tela Lojas |
+| `UsuarioNaoEncontrado` (loja sem login de dono), `VersaoNaoEncontrada` (perfil sem versão em análise) | 404 | `loja_id` (`loja_sem_dono`), `perfil` (`sem_versao_em_analise`) |
 | `SessaoSimuladorNaoEncontrada` (depuração) | 404 | `sessao` |
 | `MuitasTentativas` | 429 | `login` (+ `Retry-After`) |
 | `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` (+ `motivo`) |
@@ -815,7 +821,7 @@ Itens verificados no código nesta geração da documentação:
 - **Cartão sem bandeira é teto, não preço exato (M22).** A proposta, as alternativas e o acordo usam a maior taxa entre as bandeiras quando o cliente não diz a bandeira; o valor aparece como "até" e `PagamentoInformado.bandeira` pode ser `None` em qualquer leitura da ficha.
 - **O FAQ lateral e as contas de pagamento saem do código, não do modelo (M23).** Nota fiscal, garantia por tipo e moeda vêm do perfil e do pagamento da loja (lidos a cada turno); juros, débito e pagamento dividido vêm de `consultar_preco` (`calcular_pagamento`, `parcela_ate`, `entrada_do_misto`). Frase de cliente fora dos padrões de regex não gera a nota do gancho (a IA ainda pode chamar a ferramenta pelo prompt); detalhes e limites em [apps/agente.md](apps/agente.md) ("Catálogo limpo e perguntas laterais").
 - **O merge na `main` é o deploy (M24).** Desde a spec 012 não há script na máquina do dono: o CD (`cd.yml`) publica sozinho depois do CI verde, o roteiro real só roda quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`) e só avisa se reprovar. A chave SSH do CD tem comando forçado (`receber-deploy.sh`), mas quem a tem publica código como root; ver [apps/infra.md](apps/infra.md) (pegadinhas) e [deploy-vps.md](deploy-vps.md).
-- **A qualidade da IA (M25) é boletim do dia anterior, só para a equipe.** O cron das 04h de Brasília confere por código as conversas reais (sem LLM) a partir do `rastro_turno`; se o worker estiver parado a essa hora, o dia fica "sem análise" e só o comando `scripts/qualidade.py` recupera (o rastro dura 30 dias). As checagens são heurísticas conservadoras e duplicam em parte as de `backend/evals/` até a M28. O trecho guardado com cada violação é anonimizado por padrões (telefone, e-mail, CPF, cartão, nomes) e vale 90 dias; por isso só `usuarios.equipe` lê. Detalhes em [apps/qualidade-ia.md](apps/qualidade-ia.md).
+- **A qualidade da IA (M25) é boletim do dia anterior, só para o admin geral (antes da M26, a "equipe").** O cron das 04h de Brasília confere por código as conversas reais (sem LLM) a partir do `rastro_turno`; se o worker estiver parado a essa hora, o dia fica "sem análise" e só o comando `scripts/qualidade.py` recupera (o rastro dura 30 dias). As checagens são heurísticas conservadoras e duplicam em parte as de `backend/evals/` até a M28. O trecho guardado com cada violação é anonimizado por padrões (telefone, e-mail, CPF, cartão, nomes) e vale 90 dias; por isso só `usuarios.admin` lê. Detalhes em [apps/qualidade-ia.md](apps/qualidade-ia.md).
 
 ### 13.3 Specs relacionadas
 
@@ -827,4 +833,5 @@ Itens verificados no código nesta geração da documentação:
 - [010-preco-sem-trava](specs/010-preco-sem-trava/prd.md): bandeira fora da conversa, estimativa da troca, gancho `repeticao` (nenhuma pergunta repetida), roteiro da Power com 21 casos e teto de US$ 0,70 (mapa do turno, pegadinhas 13.2) ([tech-spec](specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](specs/011-catalogo-cadastro/prd.md): catálogo limpo (cor única, "mais N", equivalente por nível), cadastro com nota fiscal, garantia por tipo, outras informações, moedas e regra do débito (migration 0015) e perguntas laterais respondidas pelo código ([tech-spec](specs/011-catalogo-cadastro/tech-spec.md)).
 - [012-ci-enxuto-cd](specs/012-ci-enxuto-cd/prd.md): CI só em push com filtro por pasta, CD automático no merge (`cd.yml`), receptor SSH na VPS e aposentadoria do `deploy.ps1`; ver [apps/infra.md](apps/infra.md).
-- [013-raio-x-producao](specs/013-raio-x-producao/prd.md): raio-x da produção (M25): análise diária da qualidade da IA, `usuarios.equipe`, rotas `/equipe/*`, cron `analisar_qualidade`, migration 0016 e tela `/qualidade` (mapa de módulos, pipeline HTTP, tarefas assíncronas e variáveis `QUALIDADE_*`); ver [apps/qualidade-ia.md](apps/qualidade-ia.md) ([tech-spec](specs/013-raio-x-producao/tech-spec.md)).
+- [013-raio-x-producao](specs/013-raio-x-producao/prd.md): raio-x da produção (M25): análise diária da qualidade da IA, `usuarios.equipe` (substituída pelo admin na M26), rotas `/equipe/*` (hoje `/admin/*`), cron `analisar_qualidade`, migration 0016 e tela `/qualidade` (mapa de módulos, pipeline HTTP, tarefas assíncronas e variáveis `QUALIDADE_*`); ver [apps/qualidade-ia.md](apps/qualidade-ia.md) ([tech-spec](specs/013-raio-x-producao/tech-spec.md)).
+- [014-admin-geral](specs/014-admin-geral/prd.md): admin geral da plataforma (M26): login sem loja (`usuarios.admin`, migration 0017) no lugar da marca `equipe`, `/equipe/*` → `/admin/*`, rotas `/admin/lojas/...`, `loja_autorizada_admin_altera`, `domain/acesso.py` e tela `/lojas` (mapa de módulos, pipeline HTTP e erros); ver [apps/auth.md](apps/auth.md) ([tech-spec](specs/014-admin-geral/tech-spec.md)).

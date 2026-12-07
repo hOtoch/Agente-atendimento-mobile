@@ -39,11 +39,11 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 20 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, desde o M25, `equipe_router` e `qualidade_router`, logo depois do `auth_router`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 21 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). |
-| `backend/app/infra/dependencias.py` (387 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`), `get_consultar_depuracao` (monta o `ConsultarDepuracao` do Simulador; o adaptador `_PainelDepuracao` delega a `CasosPainel` e `RepositorioPainelSql`, ver [simulador.md](simulador.md)). |
+| `backend/app/infra/dependencias.py` (516 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`, `loja_autorizada_admin_altera`, `admin_autorizada`, `get_usuarios_da_autorizacao`), `get_consultar_depuracao` (monta o `ConsultarDepuracao` do Simulador; o adaptador `_PainelDepuracao` delega a `CasosPainel` e `RepositorioPainelSql`, ver [simulador.md](simulador.md)). |
 | `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
 | `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `testar_perfil_atendimento` e `varrer_testes_perfil` (M19; substituem o `ler_perfil_atendimento` do M18), `followup_cron`, `retorno_ia_cron` (M21: devolve a conversa à IA quando o vendedor não responde; executor em `infra/ganchos/retorno_ia.py`), `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13) e `analisar_qualidade_cron` (M25: análise diária da qualidade da IA; executor em `infra/ganchos/qualidade.py`, ver [qualidade-ia.md](qualidade-ia.md)). |
 | `backend/app/infra/perfil_atendimento.py` | Fila, job e varredura do perfil de atendimento: `FilaTesteArq`, `FilaTesteAposCommit`, `ConsultaPerfilSql`, `criar_executor_de_teste`, `criar_executor_de_varredura` (ver [perfil-atendimento.md](perfil-atendimento.md)). |
@@ -81,7 +81,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0016_*.py` | Dezesseis revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0017_*.py` | Dezessete revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -104,8 +104,9 @@ Este módulo não define regras de negócio; ele **persiste** as entidades do do
 |---|---|---|
 | `health_router` | `adapters/inbound/health.py` | `GET /health` |
 | `auth_router` | `adapters/inbound/http/auth.py` | login/logout/sessão ([auth.md](auth.md)) |
-| `equipe_router` | `http/equipe.py` | `GET /equipe/lojas`, só equipe ([auth.md](auth.md)) |
-| `qualidade_router` | `http/qualidade.py` | `/equipe/qualidade/*`, só equipe ([qualidade-ia.md](qualidade-ia.md)) |
+| `admin_router` | `http/admin.py` | `GET /admin/lojas`, só admin geral ([auth.md](auth.md)) |
+| `admin_operacao_router` | `http/admin_operacao.py` | `/admin/lojas/...` (criar loja, liberar, suspender, redefinir senha, perfil em análise), só admin ([onboarding.md](onboarding.md)) |
+| `qualidade_router` | `http/qualidade.py` | `/admin/qualidade/*`, só admin ([qualidade-ia.md](qualidade-ia.md)) |
 | `config_router` | `http/config.py` | configuração da loja ([config-loja.md](config-loja.md)) |
 | `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
 | `fotos_router` | `http/fotos.py` | fotos do estoque (M13; ainda sem documento próprio) |
@@ -211,7 +212,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 20 routers
+    M->>M: CORS, handlers, OpenAPI, 21 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -224,11 +225,11 @@ sequenceDiagram
 
 Convenção de sessão (`dependencias.get_session`): **uma sessão por requisição**; quem grava chama `await session.commit()` antes de responder; em exceção, `rollback` e re-raise. A engine, o `Redis`, o `ArqRedis` e o gateway da Evolution são singletons por processo (`@lru_cache`).
 
-**Exceção: rotas SSE.** O escopo padrão de uma dependência com `yield` é "request": o FastAPI só fecha a sessão (e devolve a conexão ao pool) quando a resposta termina, e um stream SSE só termina quando a aba fecha. Por isso `GET /lojas/{loja}/eventos` usa `get_lojas_antes_do_stream` (`dependencias.py`), que depende de `get_session` com `Depends(..., scope="function")`: a sessão fecha quando a função da rota retorna (com o `StreamingResponse` já criado), antes de o stream começar. O stream só fala com o Redis; o banco é usado apenas na checagem inicial `lojas.existe`. O stream do chat do Simulador (`GET /lojas/{loja}/simulador/sessoes/{sessao}/stream`) nem isso: só confere login e sessão do simulador, ambos no Redis.
+**Exceção: rotas SSE.** O escopo padrão de uma dependência com `yield` é "request": o FastAPI só fecha a sessão (e devolve a conexão ao pool) quando a resposta termina, e um stream SSE só termina quando a aba fecha. Por isso `GET /lojas/{loja}/eventos` usa `get_lojas_antes_do_stream` (`dependencias.py`), que depende de `get_session` com `Depends(..., scope="function")`: a sessão fecha quando a função da rota retorna (com o `StreamingResponse` já criado), antes de o stream começar. O mesmo vale para `get_usuarios_da_autorizacao` (a conferência do admin em `loja_autorizada`), que também roda antes do stream. O stream só fala com o Redis; o banco é usado apenas na checagem inicial `lojas.existe`. O stream do chat do Simulador (`GET /lojas/{loja}/simulador/sessoes/{sessao}/stream`) nem isso: só confere login e sessão do simulador, ambos no Redis.
 
 ### Autorização por loja
 
-`sessao_atual` lê o cookie `sessao`, consulta `SessoesRedis`, **renova o TTL** e devolve `SessaoAtual`; sem cookie/sessão válida levanta `SessaoInvalida` (401). `loja_autorizada(loja_id, sessao)` compara a loja da URL com a da sessão (`LojaNaoAutorizada` → 403). Todo router com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]` (um teste de varredura quebra se esquecerem). Detalhes em [auth.md](auth.md).
+`sessao_atual` lê o cookie `sessao`, consulta `SessoesRedis`, **renova o TTL** e devolve `SessaoAtual`; sem cookie/sessão válida levanta `SessaoInvalida` (401). `loja_autorizada` e `loja_autorizada_admin_altera` comparam a loja da URL com a da sessão (`LojaNaoAutorizada` → 403); a sessão do admin geral vem sem loja e só passa pela regra `decidir_acesso_loja` (lê sempre; escreve só nas rotas `admin_altera`). Todo router com `/lojas/{loja_id}` declara uma das duas (um teste de varredura quebra se esquecerem ou se uma escrita nova ficar aberta ao admin). As rotas `/admin/*` usam `admin_autorizada`. Detalhes em [auth.md](auth.md).
 
 ### Mensagem do cliente: da API ao worker
 
@@ -361,6 +362,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0014` | retorno da IA (M21): `config_followup.retorno_ia_minutos` (inteiro, nulo = a IA nunca volta; padrão 5; CHECK de 2 a 60) |
 | `0015` | catálogo e cadastro (M23): `perfil_loja` (nota fiscal, garantia do novo e do seminovo, outras informações), `pagamento_loja.moedas` e `regras_preco.regra_debito`/`desconto_debito_pct`, todas com padrão ou nulas, sem backfill |
 | `0016` | raio-x da produção (M25): `usuarios.equipe` e as tabelas `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` (aditiva, sem backfill) |
+| `0017` | admin geral (M26): `usuarios.admin`, `usuarios.loja_id` nulo e o CHECK `ck_usuarios_admin_sem_loja` (aditiva; `usuarios.equipe` fica sem uso) |
 
 Como funciona:
 
@@ -516,3 +518,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — migration 0014, cron `retorno_ia` no worker e `infra/ganchos/retorno_ia.py` (#219, #222) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — migration 0015 e as colunas novas de `perfil_loja`, `pagamento_loja` e `regras_preco` (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — migration 0016 (`usuarios.equipe` e `qualidade_*`), routers `equipe` e `qualidade`, cron `analisar_qualidade` e settings `QUALIDADE_*` (#274, #275, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
+- [014-admin-geral](../specs/014-admin-geral/prd.md) — migration 0017 (`usuarios.admin`, `loja_id` nulo), routers `admin` e `admin_operacao` no lugar de `equipe`, handlers de erro com `codigo` e dependências `admin_autorizada`/`loja_autorizada_admin_altera` (#285 a #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).

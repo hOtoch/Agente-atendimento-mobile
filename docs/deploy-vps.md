@@ -238,6 +238,19 @@ Troque `--listar` por `--ver --email dono@loja.com` (respostas do onboarding, pa
 dono@loja.com` (a IA passa a atender; `--forcar` libera sem o envio do onboarding) ou `--suspender --email dono@loja.com`
 (pausa). As lojas que já existiam quando a migration 0011 foi aplicada ficam `liberado`. Detalhes em [apps/onboarding.md](apps/onboarding.md).
 
+Desde a M26 (spec 014) existe o **admin geral** da plataforma: um login **sem loja** que libera/suspende a IA, cria lojas,
+redefine senhas e decide perfis pela tela **Lojas** do painel (os comandos acima continuam valendo). Não há tela para criar
+o admin: o primeiro (e os seguintes) é criado na VPS, e a senha provisória aparece uma única vez:
+
+```bash
+cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
+  uv run --no-sync python scripts/admin.py --criar --email voce@empresa.com
+```
+
+`--listar`, `--desativar` (tira o acesso na hora e derruba as sessões) e `--reativar` completam o comando. A migration 0017
+é só aditiva (a coluna antiga `usuarios.equipe` fica sem uso), então o rollback do CD para um release anterior não quebra
+as lojas; só o admin deixa de entrar até a versão nova voltar. Detalhes em [apps/auth.md](apps/auth.md).
+
 Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
 onboarding), o **worker o testa e aprova ou recusa sozinho** (roteiro da Power com o LLM real do `.env`, até US$ 0,70 por
 teste, 3 envios por loja por dia; a equipe não precisa fazer nada). Sobra para a equipe a versão **em análise** (o teste

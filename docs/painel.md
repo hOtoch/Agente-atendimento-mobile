@@ -21,12 +21,21 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
 | Simulador | Conversar como se fosse um cliente, para testar a IA, e ver na barra de depuração o que ela fez (custo, rastro, ficha e estado). |
 | Desempenho | Números e gráficos do atendimento da IA. |
-| Qualidade da IA | **Só aparece para a equipe EquAItor** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
+| Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
+| Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
 | Configurações | Follow-up automático, conexão com o ERP e o atalho para "Como sua IA atende" (a voz da loja). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; sem escolha, o painel segue o tema do seu computador ou celular. |
 | (rodapé) Sair | Encerrar a sessão. |
 | (rodapé) Recolher menu / Expandir menu | Só no computador: encolhe a barra para mostrar só os ícones (passe o mouse para ver o nome). A escolha também fica salva neste navegador. |
+
+**Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
+
+- Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas** e **Qualidade da IA** enquanto nenhuma loja estiver escolhida.
+- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Kanban, Conversas, Simulador, Desempenho e Configurações (sem Onboarding) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/kanban`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver conversas, kanban, desempenho e configurações".
+- **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Kanban os cards não arrastam; no WhatsApp some o botão de conectar (o QR é da loja).
+- **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
+- O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
 
 O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da loja logo abaixo. O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
 
@@ -206,7 +215,7 @@ Cada grade tem **Adicionar linha**, edição direta nas células, busca e pagina
 
 ### Para a equipe EquAItor: ler as respostas, liberar e suspender a IA
 
-Não existe tela de administração: a equipe usa um comando no servidor (`backend/scripts/liberar_loja.py`, a partir da pasta `backend`).
+Desde a M26 o caminho principal é a tela **Lojas** do admin (botões **Liberar IA** e **Suspender IA** em cada loja; ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). O comando no servidor (`backend/scripts/liberar_loja.py`, a partir da pasta `backend`) continua funcionando e faz exatamente a mesma coisa.
 
 | Quero... | Comando | O que acontece |
 |---|---|---|
@@ -313,9 +322,32 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 ---
 
-## Tela: Qualidade da IA (`/qualidade`, só equipe)
+## Tela: Lojas (`/lojas`, só admin)
 
-**Para quem é:** a equipe EquAItor, não o dono da loja. O item só aparece no menu para logins marcados como equipe (comando `scripts/equipe.py`); quem abrir o endereço sem ser da equipe vê "Acesso só para a equipe".
+**Para quem é:** o admin da plataforma (login sem loja), não o dono da loja. Quem abrir o endereço sem ser admin vê "Acesso só para o admin". É a primeira tela do admin depois do login.
+
+**Para que serve:** fazer pelo painel o que antes era comando na VPS: ver a situação de cada loja, **liberar ou suspender a IA**, **criar uma loja nova**, **redefinir a senha do dono** e **decidir um perfil de atendimento** que o teste automático não aprovou sozinho.
+
+**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em análise** quando há perfil esperando a equipe e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
+
+| Quero... | Como | O que acontece |
+|---|---|---|
+| Ver os dados de uma loja | **Abrir** | Escolhe a loja e leva ao Kanban com a faixa "Vendo como admin" |
+| Criar uma loja | **Nova loja** (nome e e-mail do dono) | Cria a loja e o login do dono com a IA desligada e mostra a **senha provisória uma única vez** (botão **Copiar senha**). E-mail repetido: "E-mail já cadastrado" |
+| Liberar a IA | **Liberar IA** | Confirma e libera. Se a loja ainda não enviou o onboarding, a tela pede uma segunda confirmação ("Liberar mesmo assim?") |
+| Pausar a IA | **Suspender IA** (só em loja liberada) | A IA para de responder; a conversa continua entrando |
+| Dar nova senha ao dono | **Redefinir senha** (só em loja com dono) | Gera senha provisória (mostrada uma única vez) e desconecta o dono de todos os aparelhos |
+| Decidir um perfil de atendimento | **Revisar perfil** (só quando há "Perfil em análise") | Mostra a versão, as tentativas do teste automático e a falha. **Aprovar** (se o teste não aprovou, pede "Aprovar mesmo assim?" com os casos que quebraram) ou **Recusar** com um motivo, que o lojista vê no painel dele |
+
+Depois de cada ação a lista recarrega. A senha provisória **não fica guardada em lugar nenhum**: se fechar o aviso sem copiar, é preciso redefinir de novo. Quem não avisa o dono é você: o sistema não manda e-mail.
+
+**Bloco técnico:** `frontend/src/features/lojas/` (`pagina.tsx`, `lista-lojas.tsx`, `dialogos-ia.tsx`, `nova-loja.tsx`, `perfil-analise.tsx`, `dialogo-senha.tsx`, `operacao.ts` que traduz o `codigo` dos erros) e `frontend/src/app/lojas/`; API `GET /admin/lojas` e `/admin/lojas/{id}/{liberar,suspender,redefinir-senha,perfil,perfil/aprovar,perfil/recusar}` e `POST /admin/lojas` (só admin ativo; ver [apps/onboarding.md](apps/onboarding.md) e [apps/auth.md](apps/auth.md)). A sessão do admin e a loja escolhida estão em `frontend/src/lib/sessao/sessao.tsx`; o menu em `nav-items.ts` (`itensDoMenu`); a faixa e o seletor em `components/layout/{faixa-admin,seletor-loja}.tsx`; o modo só leitura usa `usePodeAgir()`.
+
+---
+
+## Tela: Qualidade da IA (`/qualidade`, só admin)
+
+**Para quem é:** o admin da plataforma, não o dono da loja. O item só aparece no menu para logins de admin (comando `scripts/admin.py`); quem abrir o endereço sem ser admin vê "Acesso só para o admin". Antes da M26 era uma marca "equipe" num login de loja.
 
 **Para que serve:** responder "**a IA está se saindo bem com clientes de verdade?**" sem ler conversa por conversa. Toda madrugada (04h de Brasília) o sistema confere, só com regras em código, as conversas reais do **dia anterior** (simulador e demonstração ficam de fora) e dá a cada conversa "passou" ou "reprovou" em 4 matérias. O percentual de cada matéria é a parte das conversas que passou.
 
@@ -328,7 +360,7 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 **O que cada matéria olha:** *Regras respeitadas* = não falou valor antes da hora, não passou do teto de desconto, uma pergunta por mensagem. *Ferramenta certa* = sem erro de ferramenta e sem repetir a mesma chamada. *Fala fiel* = o valor em R$ veio de uma ferramenta e a IA não disse "já avisei o vendedor" ou "pedido confirmado" sem ter feito. *Eficiência* = preço em até 2 respostas, poucas ferramentas por turno, sem repetir pergunta e sem custo muito acima do normal do modelo.
 
-**Bloco técnico:** `frontend/src/features/qualidade/` e `frontend/src/app/qualidade/`; API `GET /equipe/qualidade/{resumo,serie,violacoes}` e `PUT`/`DELETE .../nao-e-erro` (só `usuarios.equipe`, 403 para os demais). Detalhes, checagens e pegadinhas em [apps/qualidade-ia.md](apps/qualidade-ia.md); acesso da equipe em [apps/auth.md](apps/auth.md).
+**Bloco técnico:** `frontend/src/features/qualidade/` e `frontend/src/app/qualidade/`; API `GET /admin/qualidade/{resumo,serie,violacoes}` e `PUT`/`DELETE .../nao-e-erro` (só `usuarios.admin` ativo, 403 para os demais). Detalhes, checagens e pegadinhas em [apps/qualidade-ia.md](apps/qualidade-ia.md); acesso da equipe em [apps/auth.md](apps/auth.md).
 
 ---
 
@@ -357,7 +389,7 @@ A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativa
 
 #### Para a equipe EquAItor: testar, aprovar e recusar um perfil
 
-Também por comando no servidor, a partir da pasta `backend` (mesmo padrão do `liberar_loja.py`):
+**Aprovar e recusar** têm tela: em **Lojas**, **Revisar perfil** (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). **Testar de novo (pago)** e as demais ações são por comando no servidor, a partir da pasta `backend` (mesmo padrão do `liberar_loja.py`):
 
 | Quero... | Comando | O que acontece |
 |---|---|---|
@@ -463,7 +495,9 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |
 | Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
 | Ver custo e qualidade | Desempenho | Escolher o período. |
-| Conferir como a IA se saiu nas conversas reais (equipe) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
+| Conferir como a IA se saiu nas conversas reais (admin) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
+| Liberar a IA de uma loja, criar loja ou redefinir a senha do dono (admin) | Lojas | **Liberar IA**, **Nova loja** ou **Redefinir senha** no cartão da loja. |
+| Olhar uma loja como admin | Lojas ou seletor de loja | **Abrir** (ou escolha no seletor do topo); **Sair da loja** na faixa volta à lista. |
 | Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |
 
 ## Quando algo não parece certo
@@ -487,6 +521,6 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 - Estrutura de pastas, rotas, hooks e design system: [apps/frontend.md](apps/frontend.md).
 - O que o servidor devolve (kanban, eventos em tempo real, métricas): [apps/painel-api.md](apps/painel-api.md).
 - Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail. **Loja criada por `criar_loja.py` nasce com a IA desligada**; liberar, suspender e ler as respostas do onboarding é `scripts/liberar_loja.py` (ver [apps/onboarding.md](apps/onboarding.md)).
-- Marcar quem é da equipe (e vê a tela Qualidade da IA) é `scripts/equipe.py --marcar --email ...` (ver [apps/auth.md](apps/auth.md)); refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)).
+- Criar, listar, desativar e reativar o login de admin (que vê Lojas e a Qualidade da IA) é `scripts/admin.py --criar --email ...` (ver [apps/auth.md](apps/auth.md)); criar loja, liberar/suspender e redefinir senha também têm tela em Lojas; refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)).
 - Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
 - Deploy do painel: [deploy-vps.md](deploy-vps.md).
