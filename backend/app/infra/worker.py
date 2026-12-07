@@ -15,6 +15,10 @@ via `ctx["vigia"]` (por padrao `ganchos.vigia.criar_job`); `limpar_rastros_cron`
 apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
 `ganchos.rastro.criar_limpeza`). Ambos comecam no-op.
 
+`analisar_qualidade_cron` (M25, #275, 07h UTC = 04h de Brasilia) analisa as conversas reais do dia
+anterior (checagens por codigo, sem LLM) e apaga o resultado com mais de `QUALIDADE_DIAS`, via
+`ctx["analisar_qualidade"]` (por padrao `ganchos.qualidade.criar_rotina_diaria`).
+
 `retorno_ia_cron` (M21, #222, a cada minuto) devolve a conversa a IA quando o vendedor nao
 respondeu no prazo da loja, via `ctx["retorno_ia"]` (por padrao `ganchos.retorno_ia.criar_cron`).
 
@@ -54,6 +58,7 @@ from app.infra.composicao import (
     criar_varredura_de_testes,
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
+from app.infra.ganchos import qualidade as ganchos_qualidade
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import retorno_ia as ganchos_retorno_ia
 from app.infra.ganchos import vigia as ganchos_vigia
@@ -161,6 +166,18 @@ async def retorno_ia_cron(ctx: dict[str, Any]) -> int:
     return tratadas
 
 
+async def analisar_qualidade_cron(ctx: dict[str, Any]) -> int:
+    """Analise diaria da qualidade da IA (04h de Brasilia): ontem + limpeza. Devolve quantas
+    conversas analisou."""
+    if "analisar_qualidade" not in ctx:
+        _garantir_factory(ctx)
+        ctx["analisar_qualidade"] = ganchos_qualidade.criar_rotina_diaria(
+            ctx["factory"], get_settings()
+        )
+    analisadas: int = await ctx["analisar_qualidade"]()
+    return analisadas
+
+
 ESPERA_TESTE_OCUPADO_S = 60  # com outro teste rodando, o job volta para a fila depois disso
 
 
@@ -266,6 +283,16 @@ class WorkerSettings:
             unique=True,
             keep_result=0,
             timeout=300,
+        ),
+        cron(
+            analisar_qualidade_cron,
+            name="analisar_qualidade",
+            hour=7,  # UTC: 04h em Brasilia (a VPS roda em UTC e o dia analisado nao depende disso)
+            minute=0,
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=1800,
         ),
     ]
     on_startup = iniciar

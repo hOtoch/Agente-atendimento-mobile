@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -64,6 +65,18 @@ class Settings(BaseSettings):
     """Retencao do rastro de turnos (`rastro_turno`); o cron `limpar_rastros` apaga o mais velho."""
     rastro_saida_kb: int = 4
     """Limite (KB) da entrada/saida de cada ferramenta no rastro; acima disso so fica uma previa."""
+    qualidade_dias: int = 90
+    """Retencao da analise de qualidade da IA; o cron `analisar_qualidade` apaga o mais velho."""
+    qualidade_respostas_ate_o_preco: int = 2
+    """Respostas da IA que o cliente espera ate o primeiro preco (acima disso: `preco_demorou`)."""
+    qualidade_ferramentas_por_turno: int = 4
+    """Ferramentas chamadas num turno acima das quais a conversa perde em eficiencia."""
+    qualidade_repeticoes_loop: int = 2
+    """Mesma ferramenta com a mesma entrada, no mesmo turno, a partir de quantas vezes e loop."""
+    qualidade_fator_custo: Decimal = Decimal(2)
+    """Custo do dia acima de quantas vezes a mediana do modelo conta como custo alto."""
+    qualidade_amostra_minima_custo: int = 20
+    """Conversas do modelo nos 30 dias anteriores para a mediana valer; abaixo, sem base."""
     sessao_ttl_horas: int = 168
     """Validade da sessao de login (renovada a cada uso) e do cookie."""
     cookie_secure: bool = False
