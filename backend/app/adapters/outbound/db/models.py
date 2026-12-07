@@ -671,7 +671,7 @@ class QualidadeViolacaoRow(Base):
     checagem: Mapped[str] = mapped_column(Text, nullable=False)
     turno_indice: Mapped[int | None] = mapped_column(Integer)
     motivo: Mapped[str] = mapped_column(Text, nullable=False)
-    trecho: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    trecho: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     nao_e_erro_por: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
     )
