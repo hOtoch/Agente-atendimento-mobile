@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Path, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.inbound.http.schemas_perfil_atendimento import SituacaoPerfil
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql
 from app.application.auth.contas import CriarLojaComLogin, RedefinirSenha
 from app.application.auth.portas import HasherSenha, RepositorioUsuarios, Sessoes
@@ -23,7 +24,8 @@ from app.application.onboarding.casos_de_uso import CasosLiberacao
 from app.application.onboarding.portas import SituacaoLojas
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe
 from app.domain.onboarding import SituacaoAgente
-from app.domain.perfil_atendimento import SituacaoPerfil, VersaoPerfil
+from app.domain.perfil_atendimento import SituacaoPerfil as SituacaoDominio
+from app.domain.perfil_atendimento import VersaoPerfil
 from app.infra.dependencias import (
     admin_autorizada,
     get_casos_config,
@@ -121,7 +123,7 @@ class PerfilEmAnaliseSchema(BaseModel):
     testado: bool
 
 
-class PerfilSchema(BaseModel):
+class PerfilAdminSchema(BaseModel):
     em_analise: PerfilEmAnaliseSchema | None
     vigente_versao: int | None
 
@@ -226,8 +228,8 @@ _RESPOSTAS_PERFIL: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.get("/{id}/perfil", response_model=PerfilSchema, responses=_ERRO_404)
-async def ver_perfil(loja: LojaId, perfis: Perfis, situacoes: Situacoes) -> PerfilSchema:
+@router.get("/{id}/perfil", response_model=PerfilAdminSchema, responses=_ERRO_404)
+async def ver_perfil(loja: LojaId, perfis: Perfis, situacoes: Situacoes) -> PerfilAdminSchema:
     await _conferir_loja(situacoes, loja)
     estado = await perfis.ver(loja)
     andamento = estado.em_andamento
@@ -238,10 +240,10 @@ async def ver_perfil(loja: LojaId, perfis: Perfis, situacoes: Situacoes) -> Perf
             falha=_falha(andamento),
             testado=andamento.teste is not None,
         )
-        if andamento is not None and andamento.situacao is SituacaoPerfil.EM_REVISAO
+        if andamento is not None and andamento.situacao is SituacaoDominio.EM_REVISAO
         else None
     )
-    return PerfilSchema(
+    return PerfilAdminSchema(
         em_analise=em_analise,
         vigente_versao=estado.vigente.numero if estado.vigente else None,
     )
@@ -256,7 +258,9 @@ async def aprovar_perfil(
     await _conferir_loja(situacoes, loja)
     versao = await perfis.aprovar(loja, forcar=corpo.forcar if corpo else False)
     await db.commit()
-    return DecisaoPerfilSchema(versao=versao.numero, situacao=versao.situacao)
+    return DecisaoPerfilSchema(
+        versao=versao.numero, situacao=SituacaoPerfil.de_dominio(versao.situacao)
+    )
 
 
 @router.post(
@@ -268,4 +272,6 @@ async def recusar_perfil(
     await _conferir_loja(situacoes, loja)
     versao = await perfis.recusar(loja, corpo.motivo)
     await db.commit()
-    return DecisaoPerfilSchema(versao=versao.numero, situacao=versao.situacao)
+    return DecisaoPerfilSchema(
+        versao=versao.numero, situacao=SituacaoPerfil.de_dominio(versao.situacao)
+    )

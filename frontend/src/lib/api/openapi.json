@@ -748,7 +748,7 @@
       "DecisaoPerfilSchema": {
         "properties": {
           "situacao": {
-            "$ref": "#/components/schemas/app__domain__perfil_atendimento__SituacaoPerfil"
+            "$ref": "#/components/schemas/SituacaoPerfil"
           },
           "versao": {
             "title": "Versao",
@@ -3770,6 +3770,37 @@
         "title": "PercentuaisSchema",
         "type": "object"
       },
+      "PerfilAdminSchema": {
+        "properties": {
+          "em_analise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerfilEmAnaliseSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vigente_versao": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigente Versao"
+          }
+        },
+        "required": [
+          "em_analise",
+          "vigente_versao"
+        ],
+        "title": "PerfilAdminSchema",
+        "type": "object"
+      },
       "PerfilEmAnaliseSchema": {
         "properties": {
           "falha": {
@@ -3805,7 +3836,7 @@
         "title": "PerfilEmAnaliseSchema",
         "type": "object"
       },
-      "PerfilSchema-Input": {
+      "PerfilSchema": {
         "properties": {
           "comandos_cliente_ativos": {
             "default": true,
@@ -5050,6 +5081,18 @@
         "title": "SituacaoAgente",
         "type": "string"
       },
+      "SituacaoPerfil": {
+        "description": "Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,\nrecusada (com motivo) ou substituida por uma mais nova.",
+        "enum": [
+          "em_teste",
+          "em_revisao",
+          "aprovado",
+          "recusado",
+          "substituido"
+        ],
+        "title": "SituacaoPerfil",
+        "type": "string"
+      },
       "SituacaoSchema": {
         "properties": {
           "situacao": {
@@ -5669,7 +5712,7 @@
             "$ref": "#/components/schemas/RespostasAtendimentoSchema"
           },
           "situacao": {
-            "$ref": "#/components/schemas/app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil"
+            "$ref": "#/components/schemas/SituacaoPerfil"
           },
           "texto_prompt": {
             "title": "Texto Prompt",
@@ -5686,220 +5729,6 @@
         ],
         "title": "VersaoPerfilSchema",
         "type": "object"
-      },
-      "app__adapters__inbound__http__admin_operacao__PerfilSchema": {
-        "properties": {
-          "em_analise": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PerfilEmAnaliseSchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vigente_versao": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vigente Versao"
-          }
-        },
-        "required": [
-          "em_analise",
-          "vigente_versao"
-        ],
-        "title": "PerfilSchema",
-        "type": "object"
-      },
-      "app__adapters__inbound__http__schemas_config__PerfilSchema": {
-        "properties": {
-          "comandos_cliente_ativos": {
-            "default": true,
-            "title": "Comandos Cliente Ativos",
-            "type": "boolean"
-          },
-          "endereco": {
-            "default": "",
-            "title": "Endereco",
-            "type": "string"
-          },
-          "entrega_motoboy": {
-            "default": false,
-            "title": "Entrega Motoboy",
-            "type": "boolean"
-          },
-          "entrega_observacao": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entrega Observacao"
-          },
-          "garantia": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Garantia"
-          },
-          "garantia_novo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Garantia Novo"
-          },
-          "garantia_seminovo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Garantia Seminovo"
-          },
-          "horarios": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Horarios",
-            "type": "object"
-          },
-          "nome_atendente": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nome Atendente"
-          },
-          "nome_exibicao": {
-            "title": "Nome Exibicao",
-            "type": "string"
-          },
-          "nota_fiscal": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nota Fiscal"
-          },
-          "nota_fiscal_observacao": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nota Fiscal Observacao"
-          },
-          "outras_informacoes": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outras Informacoes"
-          },
-          "papel_atendente": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Papel Atendente"
-          },
-          "programa_indicacao": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Programa Indicacao"
-          },
-          "responder_em_audio": {
-            "default": true,
-            "title": "Responder Em Audio",
-            "type": "boolean"
-          },
-          "tom_de_voz": {
-            "default": "",
-            "title": "Tom De Voz",
-            "type": "string"
-          },
-          "whatsapp_contato": {
-            "default": "",
-            "title": "Whatsapp Contato",
-            "type": "string"
-          }
-        },
-        "required": [
-          "nome_exibicao"
-        ],
-        "title": "PerfilSchema",
-        "type": "object"
-      },
-      "app__adapters__inbound__http__schemas_perfil_atendimento__SituacaoPerfil": {
-        "description": "Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,\nrecusada (com motivo) ou substituida por uma mais nova.",
-        "enum": [
-          "em_teste",
-          "em_revisao",
-          "aprovado",
-          "recusado",
-          "substituido"
-        ],
-        "title": "SituacaoPerfil",
-        "type": "string"
-      },
-      "app__domain__perfil_atendimento__SituacaoPerfil": {
-        "enum": [
-          "em_teste",
-          "em_revisao",
-          "aprovado",
-          "recusado",
-          "substituido"
-        ],
-        "title": "SituacaoPerfil",
-        "type": "string"
       }
     },
     "securitySchemes": {
@@ -6148,7 +5977,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__adapters__inbound__http__admin_operacao__PerfilSchema"
+                  "$ref": "#/components/schemas/PerfilAdminSchema"
                 }
               }
             },
@@ -8061,7 +7890,7 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/app__adapters__inbound__http__schemas_config__PerfilSchema"
+                      "$ref": "#/components/schemas/PerfilSchema"
                     },
                     {
                       "type": "null"
@@ -8128,7 +7957,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PerfilSchema-Input"
+                "$ref": "#/components/schemas/PerfilSchema"
               }
             }
           },
@@ -8139,7 +7968,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/app__adapters__inbound__http__schemas_config__PerfilSchema"
+                  "$ref": "#/components/schemas/PerfilSchema"
                 }
               }
             },
