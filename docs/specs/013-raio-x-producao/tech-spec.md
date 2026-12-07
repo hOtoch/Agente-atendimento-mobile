@@ -41,6 +41,7 @@ class FerramentaTurno:
     saida: Mapping[str, Any]        # completo (a fonte resolve a truncagem)
     erro: bool
     recusa: bool                    # RecusaDeNegocio (saida["recusa"] is True): trava funcionando
+    saida_disponivel: bool = True   # False: truncada no rastro e não achada na transcrição (valor_sem_origem pula o turno)
 
 @dataclass(frozen=True)
 class TurnoAnalisado:
@@ -204,7 +205,7 @@ Migration **0016_qualidade** (dono: T2):
 | T2 | Equipe e schema: migration 0016, modelos SQL, `usuarios.equipe`, `equipe_autorizada`, `/auth/eu` com `equipe`, `GET /equipe/lojas`, `scripts/equipe.py` | 1 | — | `backend/migrations/versions/0016_qualidade.py`, `backend/app/adapters/outbound/db/models.py`, `backend/app/application/auth/**`, `backend/app/adapters/outbound/auth/**`, `backend/app/adapters/inbound/http/{auth,equipe}.py`, `backend/app/main.py`, `backend/app/infra/dependencias.py`, `backend/scripts/equipe.py`, `backend/tests/unit/test_rotas_equipe.py`, testes de auth, `frontend/src/lib/api/openapi.json` + cliente TS | #274 |
 | T3 | Análise diária: fonte SQL (rastro + transcrição), `AnalisarDia`, gravação, cron 04h e limpeza 90 dias, `scripts/qualidade.py --analisar` | 2 | T1, T2 | `backend/app/application/qualidade/{__init__,analisar}.py`, `backend/app/adapters/outbound/db/qualidade_{fonte,gravacao}.py`, `backend/app/infra/{worker,composicao,settings}.py`, `backend/app/infra/ganchos/qualidade.py`, `backend/scripts/qualidade.py`, `.env.example`, testes correspondentes | #275 |
 | T4 | API da equipe: consulta, detalhe e "não é erro" | 2 | T1, T2 | `backend/app/application/qualidade/consultar.py`, `backend/app/adapters/outbound/db/qualidade_consulta.py`, `backend/app/adapters/inbound/http/{qualidade,schemas_qualidade}.py`, `backend/app/main.py` (router), `backend/app/infra/dependencias.py` (fábrica da leitura), `frontend/src/lib/api/openapi.json` + cliente TS, testes correspondentes | #276 |
-| T5 | Tela "Qualidade da IA" no painel | 3 | T4 | `frontend/src/features/qualidade/**`, `frontend/src/app/qualidade/**`, `frontend/src/components/layout/nav-items.ts` (+ teste), componentes novos reutilizáveis em `frontend/src/components/ui/` se precisar | #277 |
+| T5 | Tela "Qualidade da IA" no painel | 3 | T4 | `frontend/src/features/qualidade/**`, `frontend/src/app/qualidade/**`, `frontend/src/components/layout/nav-items.ts` (+ teste), `frontend/src/lib/sessao/**` (a T2 já expõe `useSessao().equipe`), componentes novos reutilizáveis em `frontend/src/components/ui/` se precisar | #277 |
 
 **Arquivos compartilhados e dono por onda:** `pyproject.toml`/`uv.lock`: ninguém (sem dependência nova) · migrations: T2
 (onda 1) · `openapi.json` + cliente TS: T2 (onda 1), T4 (onda 2) · `infra/dependencias.py` e `main.py`: T2 (onda 1), T4 (onda 2) ·
@@ -238,3 +239,5 @@ Migration **0016_qualidade** (dono: T2):
 | Data | Mudança |
 |---|---|
 | 2026-12-07 | Rascunho inicial |
+| 2026-12-07 | Implementação T1 (#273): `FerramentaTurno.saida_disponivel`; `acao_fantasma` aceita o que já aconteceu em turno anterior, ignora negação e pergunta, conta `chamar_vendedor` aceito como aviso e não acusa "fechado" solto (gíria); `preco_demorou` acusa a 1ª resposta além do limite e o handoff encerra a espera; uma violação por (checagem, turno), `custo_alto` no último turno do dia; percentual com 1 casa (ROUND_HALF_UP); `anonimizar` valida CPF pelos dígitos e não troca valor com `R$` |
+| 2026-12-07 | Implementação T2 (#274): `Sessao.equipe` no painel (`lib/sessao`), lido de `/auth/eu`; usuário inativo na rota da equipe → 403; `qualidade_violacoes.turno_indice` e `trecho` aceitam nulo |
