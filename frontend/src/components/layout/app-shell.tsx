@@ -99,7 +99,7 @@ function ConteudoBarra({
   aoNavegar?: () => void
 }) {
   const pathname = usePathname()
-  const { equipe } = useSessao()
+  const { admin } = useSessao()
   return (
     <>
       <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-2" : "px-4")}>
@@ -107,7 +107,7 @@ function ConteudoBarra({
         {recolhida ? null : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-        {itensDoMenu(equipe).map(({ label, href, icon: Icon }) => {
+        {itensDoMenu(admin).map(({ label, href, icon: Icon }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <ItemDeMenu

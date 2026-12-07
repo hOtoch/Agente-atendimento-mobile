@@ -87,3 +87,11 @@ async def test_encerrar_do_usuario_mantem_so_a_indicada(sessoes: SessoesRedis) -
     assert await sessoes.obter(de_outro) is not None
     await sessoes.encerrar_do_usuario(u)
     assert await sessoes.obter(a) is None
+
+
+async def test_sessao_do_admin_guarda_loja_nula(sessoes: SessoesRedis) -> None:
+    u = uuid4()
+    token = await sessoes.criar(u, None)
+    dados = await sessoes.obter(token)
+    assert dados is not None and (dados.usuario_id, dados.loja_id) == (u, None)
+    assert await sessoes.renovar(token) is True

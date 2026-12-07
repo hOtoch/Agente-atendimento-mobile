@@ -11,8 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.application.auth.modelos import (
+    AdminNaoAutorizado,
     CredenciaisInvalidas,
-    EquipeNaoAutorizada,
     LojaNaoAutorizada,
     MuitasTentativas,
     SessaoInvalida,
@@ -96,9 +96,9 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _loja_nao_autorizada(_: Request, exc: LojaNaoAutorizada) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("loja_id", str(exc))]), status_code=403)
 
-    @app.exception_handler(EquipeNaoAutorizada)
-    async def _equipe_nao_autorizada(_: Request, exc: EquipeNaoAutorizada) -> JSONResponse:
-        return JSONResponse(_corpo([ErroCampo("equipe", str(exc))]), status_code=403)
+    @app.exception_handler(AdminNaoAutorizado)
+    async def _admin_nao_autorizado(_: Request, exc: AdminNaoAutorizado) -> JSONResponse:
+        return JSONResponse(_corpo([ErroCampo("admin", str(exc))]), status_code=403)
 
     @app.exception_handler(TrocaSenhaInvalida)
     async def _troca_senha(_: Request, exc: TrocaSenhaInvalida) -> JSONResponse:

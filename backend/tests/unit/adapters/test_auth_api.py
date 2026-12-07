@@ -259,13 +259,51 @@ async def test_login_e_eu_trazem_a_situacao_do_agente(ambiente: Ambiente) -> Non
     assert (await c.get("/auth/eu")).json()["situacao_agente"] == "suspenso"
 
 
-async def test_eu_e_login_trazem_equipe(ambiente: Ambiente) -> None:
-    c, usuarios, _ = ambiente
+async def test_login_de_loja_traz_admin_falso(ambiente: Ambiente) -> None:
+    c, _, _ = ambiente
     r = await c.post("/auth/login", json={"email": "dono@loja.com", "senha": SENHA})
-    assert r.status_code == 200 and r.json()["equipe"] is False
-    assert (await c.get("/auth/eu")).json()["equipe"] is False
+    assert r.status_code == 200 and r.json()["admin"] is False
+    assert "equipe" not in r.json()
+    assert (await c.get("/auth/eu")).json()["admin"] is False
 
-    usuario = await usuarios.obter_por_email("dono@loja.com")
-    assert usuario is not None
-    await usuarios.definir_equipe(usuario.id, True)
-    assert (await c.get("/auth/eu")).json()["equipe"] is True
+
+async def test_login_admin_sem_loja(ambiente: Ambiente) -> None:
+    c, usuarios, sessoes = ambiente
+    hasher = SenhaSemHash()
+    await usuarios.criar_admin("adm@x.com", await hasher.gerar(SENHA))
+    r = await c.post("/auth/login", json={"email": "ADM@x.com", "senha": SENHA})
+    assert r.status_code == 200
+    esperado = {
+        "loja_id": None,
+        "loja_nome": None,
+        "email": "adm@x.com",
+        "senha_provisoria": True,
+        "situacao_agente": None,
+        "admin": True,
+    }
+    assert r.json() == esperado
+    token = r.cookies["sessao"]
+    dados = await sessoes.obter(token)
+    assert dados is not None and dados.loja_id is None
+    assert (await c.get("/auth/eu")).json() == esperado
+
+
+async def test_admin_troca_a_senha(ambiente: Ambiente) -> None:
+    c, usuarios, _ = ambiente
+    await usuarios.criar_admin("adm@x.com", await SenhaSemHash().gerar(SENHA))
+    await c.post("/auth/login", json={"email": "adm@x.com", "senha": SENHA})
+    r = await c.put("/auth/senha", json={"senha_atual": SENHA, "senha_nova": "outra-senha-longa"})
+    assert r.status_code == 204
+    assert (await c.get("/auth/eu")).json()["senha_provisoria"] is False
+    sair = await c.post("/auth/logout")
+    assert sair.status_code == 204
+    r = await c.post("/auth/login", json={"email": "adm@x.com", "senha": "outra-senha-longa"})
+    assert r.status_code == 200 and r.json()["loja_id"] is None
+
+
+async def test_admin_desativado_nao_entra(ambiente: Ambiente) -> None:
+    c, usuarios, _ = ambiente
+    admin = await usuarios.criar_admin("adm@x.com", await SenhaSemHash().gerar(SENHA))
+    usuarios.desativar(admin.id)
+    r = await c.post("/auth/login", json={"email": "adm@x.com", "senha": SENHA})
+    assert r.status_code == 401

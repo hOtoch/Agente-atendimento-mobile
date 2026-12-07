@@ -4,6 +4,130 @@
  */
 
 export interface paths {
+    "/admin/lojas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Lojas
+         * @description Todas as lojas por nome, com a situação do agente e se há perfil em análise.
+         */
+        get: operations["listar_lojas_admin_lojas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/qualidade/resumo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resumo
+         * @description % das 4 métricas no período, com a variação contra o período anterior de mesmo tamanho.
+         */
+        get: operations["resumo_admin_qualidade_resumo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/qualidade/serie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serie
+         * @description Um ponto por dia do período; dia ainda não analisado vem com `sem_analise=true`.
+         */
+        get: operations["serie_admin_qualidade_serie_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/qualidade/violacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Violacoes
+         * @description Violações do período, mais recentes primeiro, 50 por página (inclui as "não é erro").
+         */
+        get: operations["listar_violacoes_admin_qualidade_violacoes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/qualidade/violacoes/{violacao_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalhe Violacao
+         * @description Uma violação com o trecho anonimizado.
+         */
+        get: operations["detalhe_violacao_admin_qualidade_violacoes__violacao_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/qualidade/violacoes/{violacao_id}/nao-e-erro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Marcar Nao E Erro
+         * @description O admin diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito.
+         */
+        put: operations["marcar_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_put"];
+        post?: never;
+        /**
+         * Desfazer Nao E Erro
+         * @description Desfaz a marcação "não é erro": a violação volta para a conta.
+         */
+        delete: operations["desfazer_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/eu": {
         parameters: {
             query?: never;
@@ -67,130 +191,6 @@ export interface paths {
         put: operations["trocar_senha_auth_senha_put"];
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/lojas": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Listar Lojas
-         * @description Todas as lojas (id e nome): filtro da tela "Qualidade da IA".
-         */
-        get: operations["listar_lojas_equipe_lojas_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/qualidade/resumo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Resumo
-         * @description % das 4 métricas no período, com a variação contra o período anterior de mesmo tamanho.
-         */
-        get: operations["resumo_equipe_qualidade_resumo_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/qualidade/serie": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Serie
-         * @description Um ponto por dia do período; dia ainda não analisado vem com `sem_analise=true`.
-         */
-        get: operations["serie_equipe_qualidade_serie_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/qualidade/violacoes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Listar Violacoes
-         * @description Violações do período, mais recentes primeiro, 50 por página (inclui as "não é erro").
-         */
-        get: operations["listar_violacoes_equipe_qualidade_violacoes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/qualidade/violacoes/{violacao_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Detalhe Violacao
-         * @description Uma violação com o trecho anonimizado.
-         */
-        get: operations["detalhe_violacao_equipe_qualidade_violacoes__violacao_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Marcar Nao E Erro
-         * @description A equipe diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito.
-         */
-        put: operations["marcar_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_put"];
-        post?: never;
-        /**
-         * Desfazer Nao E Erro
-         * @description Desfaz a marcação "não é erro": a violação volta para a conta.
-         */
-        delete: operations["desfazer_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1840,20 +1840,17 @@ export interface components {
         };
         /** IdentidadeSchema */
         IdentidadeSchema: {
+            /** Admin */
+            admin: boolean;
             /** Email */
             email: string;
-            /** Equipe */
-            equipe: boolean;
-            /**
-             * Loja Id
-             * Format: uuid
-             */
-            loja_id: string;
+            /** Loja Id */
+            loja_id: string | null;
             /** Loja Nome */
-            loja_nome: string;
+            loja_nome: string | null;
             /** Senha Provisoria */
             senha_provisoria: boolean;
-            situacao_agente: components["schemas"]["SituacaoAgente"];
+            situacao_agente: components["schemas"]["SituacaoAgente"] | null;
         };
         /** IndicacaoLeadSchema */
         IndicacaoLeadSchema: {
@@ -2115,8 +2112,12 @@ export interface components {
             /** Senha */
             senha: string;
         };
-        /** LojaEquipeSchema */
-        LojaEquipeSchema: {
+        /** LojaAdminSchema */
+        LojaAdminSchema: {
+            /** Email Dono */
+            email_dono: string | null;
+            /** Enviado Em */
+            enviado_em: string | null;
             /**
              * Id
              * Format: uuid
@@ -2124,6 +2125,9 @@ export interface components {
             id: string;
             /** Nome */
             nome: string;
+            /** Perfil Em Analise */
+            perfil_em_analise: boolean;
+            situacao: components["schemas"]["SituacaoAgente"];
         };
         /** MapeamentoSchema */
         MapeamentoSchema: {
@@ -3060,6 +3064,275 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listar_lojas_admin_lojas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LojaAdminSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resumo_admin_qualidade_resumo_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumoQualidadeSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    serie_admin_qualidade_serie_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PontoDiaSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_violacoes_admin_qualidade_violacoes_get: {
+        parameters: {
+            query?: {
+                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
+                de?: string | null;
+                /** @description Último dia, inclusive. Padrão: hoje. */
+                ate?: string | null;
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+                metrica?: components["schemas"]["Metrica"] | null;
+                pagina?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaViolacoesSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detalhe_violacao_admin_qualidade_violacoes__violacao_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetalheViolacaoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    desfazer_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                violacao_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     eu_auth_eu_get: {
         parameters: {
             query?: never;
@@ -3181,275 +3454,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    listar_lojas_equipe_lojas_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LojaEquipeSchema"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resumo_equipe_qualidade_resumo_get: {
-        parameters: {
-            query?: {
-                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
-                de?: string | null;
-                /** @description Último dia, inclusive. Padrão: hoje. */
-                ate?: string | null;
-                /** @description Só esta loja. Padrão: todas. */
-                loja_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumoQualidadeSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    serie_equipe_qualidade_serie_get: {
-        parameters: {
-            query?: {
-                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
-                de?: string | null;
-                /** @description Último dia, inclusive. Padrão: hoje. */
-                ate?: string | null;
-                /** @description Só esta loja. Padrão: todas. */
-                loja_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PontoDiaSchema"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    listar_violacoes_equipe_qualidade_violacoes_get: {
-        parameters: {
-            query?: {
-                /** @description Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`. */
-                de?: string | null;
-                /** @description Último dia, inclusive. Padrão: hoje. */
-                ate?: string | null;
-                /** @description Só esta loja. Padrão: todas. */
-                loja_id?: string | null;
-                metrica?: components["schemas"]["Metrica"] | null;
-                pagina?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginaViolacoesSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    detalhe_violacao_equipe_qualidade_violacoes__violacao_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                violacao_id: string;
-            };
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DetalheViolacaoSchema"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrosSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    marcar_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                violacao_id: string;
-            };
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrosSchema"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    desfazer_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                violacao_id: string;
-            };
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrosSchema"];
-                };
             };
             /** @description Validation Error */
             422: {

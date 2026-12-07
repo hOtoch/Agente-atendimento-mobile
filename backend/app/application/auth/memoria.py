@@ -40,8 +40,8 @@ class MemoriaUsuarios:
         return self.situacoes.get(loja_id, SituacaoAgente.LIBERADO)
 
     def _com_situacao(self, usuario: Usuario | None) -> Usuario | None:
-        if usuario is None:
-            return None
+        if usuario is None or usuario.loja_id is None:
+            return usuario
         return replace(usuario, situacao_agente=self._situacao(usuario.loja_id))
 
     def adicionar(
@@ -51,7 +51,6 @@ class MemoriaUsuarios:
         senha_hash: str,
         *,
         senha_provisoria: bool = False,
-        equipe: bool = False,
     ) -> Usuario:
         usuario = Usuario(
             id=uuid4(),
@@ -62,7 +61,6 @@ class MemoriaUsuarios:
             senha_provisoria=senha_provisoria,
             ativo=True,
             situacao_agente=self._situacao(loja_id),
-            equipe=equipe,
         )
         self.por_id[usuario.id] = usuario
         return usuario
@@ -92,12 +90,26 @@ class MemoriaUsuarios:
         self.logins.append(usuario_id)
         self.por_id[usuario_id] = replace(self.por_id[usuario_id], ultimo_login_em=quando)
 
-    async def definir_equipe(self, usuario_id: UUID, equipe: bool) -> None:
-        self.por_id[usuario_id] = replace(self.por_id[usuario_id], equipe=equipe)
+    async def criar_admin(self, email: str, senha_hash: str) -> Usuario:
+        usuario = Usuario(
+            id=uuid4(),
+            loja_id=None,
+            loja_nome=None,
+            email=normalizar_email(email),
+            senha_hash=senha_hash,
+            senha_provisoria=True,
+            ativo=True,
+            situacao_agente=None,
+            admin=True,
+        )
+        self.por_id[usuario.id] = usuario
+        return usuario
 
-    async def listar_equipe(self) -> list[Usuario]:
-        marcados = sorted((u for u in self.por_id.values() if u.equipe), key=lambda u: u.email)
-        return [u for u in (self._com_situacao(m) for m in marcados) if u is not None]
+    async def listar_admins(self) -> list[Usuario]:
+        return sorted((u for u in self.por_id.values() if u.admin), key=lambda u: u.email)
+
+    async def definir_ativo(self, usuario_id: UUID, ativo: bool) -> None:
+        self.por_id[usuario_id] = replace(self.por_id[usuario_id], ativo=ativo)
 
 
 class MemoriaSessoes:
@@ -108,7 +120,7 @@ class MemoriaSessoes:
     def ativos(self) -> int:
         return len(self._dados)
 
-    async def criar(self, usuario_id: UUID, loja_id: UUID) -> str:
+    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
         token = f"token-{uuid4().hex}"
         self._dados[token] = DadosSessao(usuario_id, loja_id)
         return token

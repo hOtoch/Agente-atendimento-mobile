@@ -2222,29 +2222,50 @@
       },
       "IdentidadeSchema": {
         "properties": {
+          "admin": {
+            "title": "Admin",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
           },
-          "equipe": {
-            "title": "Equipe",
-            "type": "boolean"
-          },
           "loja_id": {
-            "format": "uuid",
-            "title": "Loja Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loja Id"
           },
           "loja_nome": {
-            "title": "Loja Nome",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loja Nome"
           },
           "senha_provisoria": {
             "title": "Senha Provisoria",
             "type": "boolean"
           },
           "situacao_agente": {
-            "$ref": "#/components/schemas/SituacaoAgente"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SituacaoAgente"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2253,7 +2274,7 @@
           "email",
           "senha_provisoria",
           "situacao_agente",
-          "equipe"
+          "admin"
         ],
         "title": "IdentidadeSchema",
         "type": "object"
@@ -2951,8 +2972,31 @@
         "title": "LoginEntrada",
         "type": "object"
       },
-      "LojaEquipeSchema": {
+      "LojaAdminSchema": {
         "properties": {
+          "email_dono": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Dono"
+          },
+          "enviado_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado Em"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2961,13 +3005,24 @@
           "nome": {
             "title": "Nome",
             "type": "string"
+          },
+          "perfil_em_analise": {
+            "title": "Perfil Em Analise",
+            "type": "boolean"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoAgente"
           }
         },
         "required": [
           "id",
-          "nome"
+          "nome",
+          "email_dono",
+          "situacao",
+          "enviado_em",
+          "perfil_em_analise"
         ],
-        "title": "LojaEquipeSchema",
+        "title": "LojaAdminSchema",
         "type": "object"
       },
       "MapeamentoSchema": {
@@ -5505,6 +5560,606 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/lojas": {
+      "get": {
+        "description": "Todas as lojas por nome, com a situação do agente e se há perfil em análise.",
+        "operationId": "listar_lojas_admin_lojas_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LojaAdminSchema"
+                  },
+                  "title": "Response Listar Lojas Admin Lojas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Lojas",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/qualidade/resumo": {
+      "get": {
+        "description": "% das 4 métricas no período, com a variação contra o período anterior de mesmo tamanho.",
+        "operationId": "resumo_admin_qualidade_resumo_get",
+        "parameters": [
+          {
+            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+              "title": "De"
+            }
+          },
+          {
+            "description": "Último dia, inclusive. Padrão: hoje.",
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último dia, inclusive. Padrão: hoje.",
+              "title": "Ate"
+            }
+          },
+          {
+            "description": "Só esta loja. Padrão: todas.",
+            "in": "query",
+            "name": "loja_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta loja. Padrão: todas.",
+              "title": "Loja Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumoQualidadeSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resumo",
+        "tags": [
+          "qualidade"
+        ]
+      }
+    },
+    "/admin/qualidade/serie": {
+      "get": {
+        "description": "Um ponto por dia do período; dia ainda não analisado vem com `sem_analise=true`.",
+        "operationId": "serie_admin_qualidade_serie_get",
+        "parameters": [
+          {
+            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+              "title": "De"
+            }
+          },
+          {
+            "description": "Último dia, inclusive. Padrão: hoje.",
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último dia, inclusive. Padrão: hoje.",
+              "title": "Ate"
+            }
+          },
+          {
+            "description": "Só esta loja. Padrão: todas.",
+            "in": "query",
+            "name": "loja_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta loja. Padrão: todas.",
+              "title": "Loja Id"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PontoDiaSchema"
+                  },
+                  "title": "Response Serie Admin Qualidade Serie Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Serie",
+        "tags": [
+          "qualidade"
+        ]
+      }
+    },
+    "/admin/qualidade/violacoes": {
+      "get": {
+        "description": "Violações do período, mais recentes primeiro, 50 por página (inclui as \"não é erro\").",
+        "operationId": "listar_violacoes_admin_qualidade_violacoes_get",
+        "parameters": [
+          {
+            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+            "in": "query",
+            "name": "de",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
+              "title": "De"
+            }
+          },
+          {
+            "description": "Último dia, inclusive. Padrão: hoje.",
+            "in": "query",
+            "name": "ate",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Último dia, inclusive. Padrão: hoje.",
+              "title": "Ate"
+            }
+          },
+          {
+            "description": "Só esta loja. Padrão: todas.",
+            "in": "query",
+            "name": "loja_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta loja. Padrão: todas.",
+              "title": "Loja Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metrica",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Metrica"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metrica"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaViolacoesSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Violacoes",
+        "tags": [
+          "qualidade"
+        ]
+      }
+    },
+    "/admin/qualidade/violacoes/{violacao_id}": {
+      "get": {
+        "description": "Uma violação com o trecho anonimizado.",
+        "operationId": "detalhe_violacao_admin_qualidade_violacoes__violacao_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "violacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Violacao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalheViolacaoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detalhe Violacao",
+        "tags": [
+          "qualidade"
+        ]
+      }
+    },
+    "/admin/qualidade/violacoes/{violacao_id}/nao-e-erro": {
+      "delete": {
+        "description": "Desfaz a marcação \"não é erro\": a violação volta para a conta.",
+        "operationId": "desfazer_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "violacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Violacao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Desfazer Nao E Erro",
+        "tags": [
+          "qualidade"
+        ]
+      },
+      "put": {
+        "description": "O admin diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito.",
+        "operationId": "marcar_nao_e_erro_admin_qualidade_violacoes__violacao_id__nao_e_erro_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "violacao_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Violacao Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Marcar Nao E Erro",
+        "tags": [
+          "qualidade"
+        ]
+      }
+    },
     "/auth/eu": {
       "get": {
         "operationId": "eu_auth_eu_get",
@@ -5689,606 +6344,6 @@
         "summary": "Trocar Senha",
         "tags": [
           "auth"
-        ]
-      }
-    },
-    "/equipe/lojas": {
-      "get": {
-        "description": "Todas as lojas (id e nome): filtro da tela \"Qualidade da IA\".",
-        "operationId": "listar_lojas_equipe_lojas_get",
-        "parameters": [
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/LojaEquipeSchema"
-                  },
-                  "title": "Response Listar Lojas Equipe Lojas Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Listar Lojas",
-        "tags": [
-          "equipe"
-        ]
-      }
-    },
-    "/equipe/qualidade/resumo": {
-      "get": {
-        "description": "% das 4 métricas no período, com a variação contra o período anterior de mesmo tamanho.",
-        "operationId": "resumo_equipe_qualidade_resumo_get",
-        "parameters": [
-          {
-            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-            "in": "query",
-            "name": "de",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-              "title": "De"
-            }
-          },
-          {
-            "description": "Último dia, inclusive. Padrão: hoje.",
-            "in": "query",
-            "name": "ate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Último dia, inclusive. Padrão: hoje.",
-              "title": "Ate"
-            }
-          },
-          {
-            "description": "Só esta loja. Padrão: todas.",
-            "in": "query",
-            "name": "loja_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Só esta loja. Padrão: todas.",
-              "title": "Loja Id"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ResumoQualidadeSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Resumo",
-        "tags": [
-          "qualidade"
-        ]
-      }
-    },
-    "/equipe/qualidade/serie": {
-      "get": {
-        "description": "Um ponto por dia do período; dia ainda não analisado vem com `sem_analise=true`.",
-        "operationId": "serie_equipe_qualidade_serie_get",
-        "parameters": [
-          {
-            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-            "in": "query",
-            "name": "de",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-              "title": "De"
-            }
-          },
-          {
-            "description": "Último dia, inclusive. Padrão: hoje.",
-            "in": "query",
-            "name": "ate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Último dia, inclusive. Padrão: hoje.",
-              "title": "Ate"
-            }
-          },
-          {
-            "description": "Só esta loja. Padrão: todas.",
-            "in": "query",
-            "name": "loja_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Só esta loja. Padrão: todas.",
-              "title": "Loja Id"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PontoDiaSchema"
-                  },
-                  "title": "Response Serie Equipe Qualidade Serie Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Serie",
-        "tags": [
-          "qualidade"
-        ]
-      }
-    },
-    "/equipe/qualidade/violacoes": {
-      "get": {
-        "description": "Violações do período, mais recentes primeiro, 50 por página (inclui as \"não é erro\").",
-        "operationId": "listar_violacoes_equipe_qualidade_violacoes_get",
-        "parameters": [
-          {
-            "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-            "in": "query",
-            "name": "de",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Primeiro dia (AAAA-MM-DD, America/Sao_Paulo). Padrão: 30 dias até `ate`.",
-              "title": "De"
-            }
-          },
-          {
-            "description": "Último dia, inclusive. Padrão: hoje.",
-            "in": "query",
-            "name": "ate",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Último dia, inclusive. Padrão: hoje.",
-              "title": "Ate"
-            }
-          },
-          {
-            "description": "Só esta loja. Padrão: todas.",
-            "in": "query",
-            "name": "loja_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Só esta loja. Padrão: todas.",
-              "title": "Loja Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "metrica",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Metrica"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Metrica"
-            }
-          },
-          {
-            "in": "query",
-            "name": "pagina",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "minimum": 1,
-              "title": "Pagina",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PaginaViolacoesSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Listar Violacoes",
-        "tags": [
-          "qualidade"
-        ]
-      }
-    },
-    "/equipe/qualidade/violacoes/{violacao_id}": {
-      "get": {
-        "description": "Uma violação com o trecho anonimizado.",
-        "operationId": "detalhe_violacao_equipe_qualidade_violacoes__violacao_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "violacao_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Violacao Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DetalheViolacaoSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrosSchema"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Detalhe Violacao",
-        "tags": [
-          "qualidade"
-        ]
-      }
-    },
-    "/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro": {
-      "delete": {
-        "description": "Desfaz a marcação \"não é erro\": a violação volta para a conta.",
-        "operationId": "desfazer_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "violacao_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Violacao Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrosSchema"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Desfazer Nao E Erro",
-        "tags": [
-          "qualidade"
-        ]
-      },
-      "put": {
-        "description": "A equipe diz que não é erro: sai da conta dos percentuais. Marcar de novo é aceito.",
-        "operationId": "marcar_nao_e_erro_equipe_qualidade_violacoes__violacao_id__nao_e_erro_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "violacao_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Violacao Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrosSchema"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Marcar Nao E Erro",
-        "tags": [
-          "qualidade"
         ]
       }
     },

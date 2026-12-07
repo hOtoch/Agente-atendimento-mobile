@@ -10,7 +10,6 @@ from fastapi import Cookie, Depends
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.adapters.outbound.auth.equipe import LeitorLojasSql
 from app.adapters.outbound.auth.hasher import HasherSenhaArgon2
 from app.adapters.outbound.auth.limite import LimiteTentativasRedis
 from app.adapters.outbound.auth.sessoes import SessoesRedis
@@ -25,6 +24,7 @@ from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVend
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
+from app.adapters.outbound.db.onboarding import SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
 from app.adapters.outbound.db.qualidade_consulta import LeituraQualidadeSql
@@ -37,11 +37,10 @@ from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
-from app.application.auth.equipe import ConferirEquipe
+from app.application.auth.admin import ConferirAdmin
 from app.application.auth.modelos import LojaNaoAutorizada, SessaoAtual, SessaoInvalida
 from app.application.auth.portas import (
     HasherSenha,
-    LeitorLojas,
     LimiteTentativas,
     RepositorioUsuarios,
     Sessoes,
@@ -62,11 +61,12 @@ from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
 from app.application.midia import ArmazenamentoMidia, ReceberMidia
 from app.application.onboarding import CasosOnboarding, SessoesSimulador
+from app.application.onboarding.portas import SituacaoLojas
 from app.application.painel.casos_de_uso import CasosPainel, DetalheLead
 from app.application.painel.pausar_ia import PausarIAProvisorio
 from app.application.painel.portas import LeadRegistro
 from app.application.painel.rastro import ConsultarRastro
-from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
+from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono, CasosPerfilEquipe
 from app.application.qualidade.consultar import ConsultarQualidade, MarcarNaoEErro
 from app.application.simulador.depuracao import ConsultarDepuracao
 from app.application.whatsapp import (
@@ -420,20 +420,26 @@ async def loja_autorizada(
     return atual
 
 
-async def equipe_autorizada(
+async def admin_autorizada(
     atual: Annotated[SessaoAtual, Depends(sessao_atual)],
     usuarios: Annotated[RepositorioUsuarios, Depends(get_repositorio_usuarios)],
 ) -> SessaoAtual:
-    """Rotas da equipe: sem sessao 401; usuario inativo ou fora da equipe 403.
+    """Rotas do admin geral: sem sessao 401; usuario inativo ou que nao e admin 403.
 
-    A marca e lida do banco a cada requisicao (nao fica na sessao): desmarcar vale na hora.
+    O admin e lido do banco a cada requisicao (nao so da sessao): desativar vale na hora.
     """
-    await ConferirEquipe(usuarios)(atual.usuario_id)
+    await ConferirAdmin(usuarios)(atual.usuario_id)
     return atual
 
 
-def get_leitor_lojas(session: Annotated[AsyncSession, Depends(get_session)]) -> LeitorLojas:
-    return LeitorLojasSql(session)
+def get_situacao_lojas(session: Annotated[AsyncSession, Depends(get_session)]) -> SituacaoLojas:
+    return SituacaoLojasSql(session)
+
+
+def get_casos_perfil_equipe(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CasosPerfilEquipe:
+    return CasosPerfilEquipe(RepositorioPerfisSql(session), RelogioParedeSistema())
 
 
 def get_limite_tentativas(

@@ -39,7 +39,7 @@ function Carregando() {
 }
 
 /**
- * Tela "Qualidade da IA" (só equipe): as 4 métricas da análise diária, o dia a dia e as violações
+ * Tela "Qualidade da IA" (só admin): as 4 métricas da análise diária, o dia a dia e as violações
  * com o trecho anonimizado. `hoje` existe para testes (padrão: agora).
  */
 export function Qualidade({ hoje }: { hoje?: Date }) {

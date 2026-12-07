@@ -1,4 +1,4 @@
-"""`/equipe/qualidade` com o app real e um banco de teste isolado (criterios de aceite da T4)."""
+"""`/admin/qualidade` com o app real e um banco de teste isolado (criterios de aceite da T4)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from app.adapters.outbound.auth.usuarios import RepositorioUsuariosSql
 from app.adapters.outbound.db.config import RepositorioLojasSql
 from app.adapters.outbound.db.models import QualidadeConversaRow, QualidadeViolacaoRow
 from app.application.auth.modelos import SessaoAtual
-from app.infra.dependencias import equipe_autorizada, get_session
+from app.infra.dependencias import admin_autorizada, get_session
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 
@@ -41,7 +41,7 @@ async def ambiente(db_url: str) -> AsyncIterator[Ambiente]:
             yield s
 
     app.dependency_overrides[get_session] = _sessao
-    app.dependency_overrides[equipe_autorizada] = lambda: SessaoAtual(usuario.id, loja, "t")
+    app.dependency_overrides[admin_autorizada] = lambda: SessaoAtual(usuario.id, loja, "t")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c, factory, loja
     app.dependency_overrides.clear()
@@ -79,7 +79,7 @@ def _fala_fiel(resumo: dict) -> dict:  # type: ignore[type-arg]
 async def test_resumo_fala_fiel_90_por_cento_de_40_conversas(ambiente: Ambiente) -> None:
     c, factory, loja = ambiente
     await _popular(factory, loja, 40)
-    r = await c.get("/equipe/qualidade/resumo", params={"de": "2026-12-01", "ate": "2026-12-07"})
+    r = await c.get("/admin/qualidade/resumo", params={"de": "2026-12-01", "ate": "2026-12-07"})
     assert r.status_code == 200
     assert r.json()["analisadas"] == 40
     assert _fala_fiel(r.json()) == {
@@ -95,17 +95,17 @@ async def test_nao_e_erro_sai_da_conta_e_desfazer_volta(ambiente: Ambiente) -> N
     c, factory, loja = ambiente
     vids = await _popular(factory, loja, 10)
     params = {"de": "2026-12-01", "ate": "2026-12-07"}
-    url = f"/equipe/qualidade/violacoes/{vids[0]}/nao-e-erro"
+    url = f"/admin/qualidade/violacoes/{vids[0]}/nao-e-erro"
 
     assert (await c.put(url)).status_code == 204
-    resumo = (await c.get("/equipe/qualidade/resumo", params=params)).json()
+    resumo = (await c.get("/admin/qualidade/resumo", params=params)).json()
     assert _fala_fiel(resumo)["aprovadas"] == 7  # 10 - 4 violacoes + 1 marcada
-    detalhe = (await c.get(f"/equipe/qualidade/violacoes/{vids[0]}")).json()
+    detalhe = (await c.get(f"/admin/qualidade/violacoes/{vids[0]}")).json()
     assert detalhe["nao_e_erro"]["por_email"] == "equipe@x.com"
     assert detalhe["trecho"]["respostas"] == ["Já avisei o vendedor."]
 
     assert (await c.delete(url)).status_code == 204
-    resumo = (await c.get("/equipe/qualidade/resumo", params=params)).json()
+    resumo = (await c.get("/admin/qualidade/resumo", params=params)).json()
     assert _fala_fiel(resumo)["aprovadas"] == 6
 
 
@@ -113,18 +113,18 @@ async def test_serie_com_dia_sem_analise_e_lista_de_violacoes(ambiente: Ambiente
     c, factory, loja = ambiente
     await _popular(factory, loja, 10)
     params = {"de": "2026-12-05", "ate": "2026-12-07"}
-    serie = (await c.get("/equipe/qualidade/serie", params=params)).json()
+    serie = (await c.get("/admin/qualidade/serie", params=params)).json()
     assert [p["sem_analise"] for p in serie] == [True, False, True]
     assert serie[0]["metricas"]["regras"] is None
     assert serie[1]["metricas"]["fala_fiel"] == 60.0
 
-    lista = (await c.get("/equipe/qualidade/violacoes", params=params)).json()
+    lista = (await c.get("/admin/qualidade/violacoes", params=params)).json()
     assert lista["total"] == 4 and lista["itens"][0]["loja_nome"] == "Loja A"
 
 
 async def test_violacao_inexistente_e_404(ambiente: Ambiente) -> None:
     c, _, _ = ambiente
-    url = f"/equipe/qualidade/violacoes/{uuid4()}"
+    url = f"/admin/qualidade/violacoes/{uuid4()}"
     assert (await c.get(url)).status_code == 404
     assert (await c.put(url + "/nao-e-erro")).status_code == 404
     assert (await c.delete(url + "/nao-e-erro")).status_code == 404

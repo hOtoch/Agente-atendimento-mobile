@@ -53,18 +53,18 @@ function preparar(sobre: Partial<Respostas> = {}) {
   // o "servidor" guarda as marcações: a lista recarregada já vem com elas
   const marcadas = new Map<string, { por_email: string | null; em: string }>()
   mocks.GET.mockImplementation(async (caminho: string, opcoes?: { params?: { query?: Record<string, unknown> } }) => {
-    if (r.erro && caminho !== "/equipe/lojas") return { data: undefined, error: { erros: [{ caminho: "", mensagem: "x" }] } }
-    if (caminho === "/equipe/lojas") return { data: LOJAS }
-    if (caminho === "/equipe/qualidade/resumo") return { data: r.resumo }
-    if (caminho === "/equipe/qualidade/serie") return { data: serie() }
-    if (caminho === "/equipe/qualidade/violacoes") return {
+    if (r.erro && caminho !== "/admin/lojas") return { data: undefined, error: { erros: [{ caminho: "", mensagem: "x" }] } }
+    if (caminho === "/admin/lojas") return { data: LOJAS }
+    if (caminho === "/admin/qualidade/resumo") return { data: r.resumo }
+    if (caminho === "/admin/qualidade/serie") return { data: serie() }
+    if (caminho === "/admin/qualidade/violacoes") return {
         data: {
           ...r.violacoes,
           pagina: Number(opcoes?.params?.query?.pagina ?? 1),
           itens: r.violacoes.itens.map((i) => (marcadas.has(i.id) ? { ...i, nao_e_erro: marcadas.get(i.id)! } : i)),
         },
       }
-    if (caminho === "/equipe/qualidade/violacoes/{violacao_id}") return { data: r.detalhe }
+    if (caminho === "/admin/qualidade/violacoes/{violacao_id}") return { data: r.detalhe }
     throw new Error(`rota inesperada ${caminho} ${JSON.stringify(opcoes)}`)
   })
   mocks.PUT.mockImplementation(async (_caminho: string, o: { params: { path: { violacao_id: string } } }) => {
@@ -165,25 +165,25 @@ describe("Qualidade da IA: filtros", () => {
   it("pede os últimos 30 dias de todas as lojas e troca o período", async () => {
     const user = userEvent.setup()
     await abrir()
-    expect(ultimaConsulta("/equipe/qualidade/resumo")).toMatchObject({ de: "2026-11-08", ate: "2026-12-07" })
-    expect(ultimaConsulta("/equipe/qualidade/resumo").loja_id).toBeUndefined()
+    expect(ultimaConsulta("/admin/qualidade/resumo")).toMatchObject({ de: "2026-11-08", ate: "2026-12-07" })
+    expect(ultimaConsulta("/admin/qualidade/resumo").loja_id).toBeUndefined()
 
     await user.click(screen.getByRole("button", { name: "7 dias" }))
-    await waitFor(() => expect(ultimaConsulta("/equipe/qualidade/resumo")).toMatchObject({ de: "2026-12-01", ate: "2026-12-07" }))
-    expect(ultimaConsulta("/equipe/qualidade/serie")).toMatchObject({ de: "2026-12-01" })
-    expect(ultimaConsulta("/equipe/qualidade/violacoes")).toMatchObject({ de: "2026-12-01", pagina: 1 })
+    await waitFor(() => expect(ultimaConsulta("/admin/qualidade/resumo")).toMatchObject({ de: "2026-12-01", ate: "2026-12-07" }))
+    expect(ultimaConsulta("/admin/qualidade/serie")).toMatchObject({ de: "2026-12-01" })
+    expect(ultimaConsulta("/admin/qualidade/violacoes")).toMatchObject({ de: "2026-12-01", pagina: 1 })
   })
 
-  it("filtra por loja usando a lista da equipe", async () => {
+  it("filtra por loja usando a lista de lojas do admin", async () => {
     const user = userEvent.setup()
     await abrir()
     await user.click(screen.getByRole("combobox", { name: "Loja" }))
     expect(await screen.findByRole("option", { name: "Todas as lojas" })).toBeInTheDocument()
     await user.click(screen.getByRole("option", { name: "Loja Beta" }))
 
-    await waitFor(() => expect(ultimaConsulta("/equipe/qualidade/resumo").loja_id).toBe(LOJA_B))
-    expect(ultimaConsulta("/equipe/qualidade/serie").loja_id).toBe(LOJA_B)
-    expect(ultimaConsulta("/equipe/qualidade/violacoes").loja_id).toBe(LOJA_B)
+    await waitFor(() => expect(ultimaConsulta("/admin/qualidade/resumo").loja_id).toBe(LOJA_B))
+    expect(ultimaConsulta("/admin/qualidade/serie").loja_id).toBe(LOJA_B)
+    expect(ultimaConsulta("/admin/qualidade/violacoes").loja_id).toBe(LOJA_B)
   })
 })
 
@@ -222,9 +222,9 @@ describe("Qualidade da IA: lista de violações", () => {
     await abrir()
     await user.click(screen.getByRole("combobox", { name: "Métrica" }))
     await user.click(await screen.findByRole("option", { name: "Fala fiel" }))
-    await waitFor(() => expect(ultimaConsulta("/equipe/qualidade/violacoes")).toMatchObject({ metrica: "fala_fiel", pagina: 1 }))
+    await waitFor(() => expect(ultimaConsulta("/admin/qualidade/violacoes")).toMatchObject({ metrica: "fala_fiel", pagina: 1 }))
     // a métrica só filtra a lista: os cartões continuam com as 4
-    expect(ultimaConsulta("/equipe/qualidade/resumo").metrica).toBeUndefined()
+    expect(ultimaConsulta("/admin/qualidade/resumo").metrica).toBeUndefined()
   })
 
   it("pagina de 50 em 50", async () => {
@@ -234,7 +234,7 @@ describe("Qualidade da IA: lista de violações", () => {
     expect(await screen.findByText("Página 1 de 3")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Página anterior" })).toBeDisabled()
     await user.click(screen.getByRole("button", { name: "Próxima página" }))
-    await waitFor(() => expect(ultimaConsulta("/equipe/qualidade/violacoes").pagina).toBe(2))
+    await waitFor(() => expect(ultimaConsulta("/admin/qualidade/violacoes").pagina).toBe(2))
     expect(await screen.findByText("Página 2 de 3")).toBeInTheDocument()
   })
 
@@ -289,7 +289,7 @@ describe("Qualidade da IA: detalhe e 'Não é erro'", () => {
     const user = userEvent.setup()
     const gaveta = await abrirDetalhe(user)
 
-    expect(mocks.GET).toHaveBeenCalledWith("/equipe/qualidade/violacoes/{violacao_id}", {
+    expect(mocks.GET).toHaveBeenCalledWith("/admin/qualidade/violacoes/{violacao_id}", {
       params: { path: { violacao_id: VIOLACAO_1 } },
     })
     expect(await within(gaveta).findByText("Quanto fica o iPhone 13 à vista?")).toBeInTheDocument()
@@ -318,21 +318,21 @@ describe("Qualidade da IA: detalhe e 'Não é erro'", () => {
     const user = userEvent.setup()
     const gaveta = await abrirDetalhe(user)
     await within(gaveta).findByText("Quanto fica o iPhone 13 à vista?")
-    const antes = chamadas("/equipe/qualidade/resumo").length
+    const antes = chamadas("/admin/qualidade/resumo").length
 
     await user.click(within(gaveta).getByRole("button", { name: "Não é erro" }))
 
-    expect(mocks.PUT).toHaveBeenCalledWith("/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro", {
+    expect(mocks.PUT).toHaveBeenCalledWith("/admin/qualidade/violacoes/{violacao_id}/nao-e-erro", {
       params: { path: { violacao_id: VIOLACAO_1 } },
     })
     expect(await within(gaveta).findByRole("button", { name: "Desfazer" })).toBeInTheDocument()
     const tabela = screen.getByRole("table", { name: "Violações", hidden: true })
     expect(within(within(tabela).getAllByRole("row", { hidden: true })[1]).getByText("Não é erro", { ignore: "[hidden]" })).toBeInTheDocument()
-    await waitFor(() => expect(chamadas("/equipe/qualidade/resumo").length).toBeGreaterThan(antes))
-    expect(chamadas("/equipe/qualidade/serie").length).toBeGreaterThan(1)
+    await waitFor(() => expect(chamadas("/admin/qualidade/resumo").length).toBeGreaterThan(antes))
+    expect(chamadas("/admin/qualidade/serie").length).toBeGreaterThan(1)
 
     await user.click(within(gaveta).getByRole("button", { name: "Desfazer" }))
-    expect(mocks.DELETE).toHaveBeenCalledWith("/equipe/qualidade/violacoes/{violacao_id}/nao-e-erro", {
+    expect(mocks.DELETE).toHaveBeenCalledWith("/admin/qualidade/violacoes/{violacao_id}/nao-e-erro", {
       params: { path: { violacao_id: VIOLACAO_1 } },
     })
     expect(await within(gaveta).findByRole("button", { name: "Não é erro" })).toBeInTheDocument()

@@ -61,3 +61,11 @@ async def test_sessao_da_loja_certa_passa(ambiente: Ambiente) -> None:
     r = await c.get(f"/lojas/{loja}/ping", cookies={"sessao": token})
     assert r.status_code == 200
     assert r.json() == {"loja": str(loja)}
+
+
+async def test_sessao_do_admin_sem_loja_403_nas_rotas_de_loja(ambiente: Ambiente) -> None:
+    """O acesso do admin as lojas e da issue seguinte (T2): aqui ele continua barrado."""
+    c, sessoes = ambiente
+    token = await sessoes.criar(uuid4(), None)
+    r = await c.get(f"/lojas/{uuid4()}/ping", cookies={"sessao": token})
+    assert r.status_code == 403

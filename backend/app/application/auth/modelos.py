@@ -15,41 +15,33 @@ SENHA_MIN_CARACTERES = 10
 @dataclass(frozen=True)
 class Usuario:
     id: UUID
-    loja_id: UUID
-    loja_nome: str
+    loja_id: UUID | None  # None = admin geral (sem loja)
+    loja_nome: str | None
     email: str
     senha_hash: str
     senha_provisoria: bool
     ativo: bool
     ultimo_login_em: datetime | None = None
-    situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
-    equipe: bool = False
+    situacao_agente: SituacaoAgente | None = SituacaoAgente.LIBERADO  # None para o admin
+    admin: bool = False
 
 
 @dataclass(frozen=True)
 class Identidade:
     """O que o painel pode saber de quem esta logado (sem segredos)."""
 
-    loja_id: UUID
-    loja_nome: str
+    loja_id: UUID | None
+    loja_nome: str | None
     email: str
     senha_provisoria: bool
-    situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
-    equipe: bool = False
-
-
-@dataclass(frozen=True)
-class LojaResumo:
-    """Id e nome de uma loja (filtro da tela da equipe)."""
-
-    id: UUID
-    nome: str
+    situacao_agente: SituacaoAgente | None = SituacaoAgente.LIBERADO
+    admin: bool = False
 
 
 @dataclass(frozen=True)
 class DadosSessao:
     usuario_id: UUID
-    loja_id: UUID
+    loja_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -57,7 +49,7 @@ class SessaoAtual:
     """Sessao autenticada da requisicao (`token` serve para logout e troca de senha)."""
 
     usuario_id: UUID
-    loja_id: UUID
+    loja_id: UUID | None
     token: str
 
 
@@ -97,11 +89,11 @@ class LojaNaoAutorizada(Exception):
         super().__init__("Esta sessão não tem acesso a essa loja.")
 
 
-class EquipeNaoAutorizada(Exception):
-    """A sessao e valida, mas o usuario nao e da equipe (ou foi desativado): rota da equipe."""
+class AdminNaoAutorizado(Exception):
+    """A sessao e valida, mas o usuario nao e admin ativo: rota do admin geral."""
 
     def __init__(self) -> None:
-        super().__init__("Esta área é só da equipe.")
+        super().__init__("Esta área é só do admin.")
 
 
 class SessaoInvalida(Exception):
