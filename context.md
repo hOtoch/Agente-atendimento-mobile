@@ -249,6 +249,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | ✅ concluído (PR do M23; spec `docs/specs/011-catalogo-cadastro/`) |
 | M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | 2026-12-06 | ✅ concluído (PR do M24; spec `docs/specs/012-ci-enxuto-cd/`) |
 | M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
+| M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | 🟡 planejado (spec `docs/specs/014-admin-geral/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -279,6 +280,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M23 | #248 catálogo: cor curta, níveis e equivalente por nível, #249 passo acima só por degrau, #250 regra do débito e entrada do misto | #251 cadastro (migration 0015, config, API), #252 estoque: cores limpas, "mais N", conferência ao vivo, erro sem termo técnico | #253 perguntas laterais, #254 painel | |
 | M24 | #261 decisor de mudanças (`mudancas.py`), #262 receptor SSH e `REVISION` | #263 CI enxuto, #264 `cd.yml` | #265 aposentar o `deploy.ps1`, docs e regras | |
 | M25 | #273 domínio da qualidade (checagens, agregação, anonimização), #274 equipe e schema (0016) | #275 análise diária (fonte, cron, limpeza), #276 API da equipe | #277 tela "Qualidade da IA" | |
+| M26 | #285 admin sem loja (0017, sessão, `/admin`, `scripts/admin.py`) | #286 admin nas rotas de loja, #287 API de operação, #288 painel do admin | #289 tela Lojas |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
@@ -426,6 +428,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-06 | CI só em `push`, com filtro por pasta (job pulado = verde; base da branch = merge-base com a `main`; na `main` não cancela) | ~823 min faturáveis em 3 dias. Decisão do dono (spec 012) |
 | 2026-12-06 | Chave SSH do CD presa a um receptor com comando forçado (`versao`, `implantar`), sem shell livre | Decisão técnica (spec 012); quem tem a chave ainda publica código como root |
 | 2026-12-07 | Roadmap do eval: M25 raio-x da produção (checagens por código nas conversas reais), M26 erro real vira caso de passo e o CD roda casos de passo, M27 juiz calibrado com o dono, M28 uma régua só (eval geral + roteiro) | Eval real caro e instável, só com conversas inventadas. Decisão do dono, a partir do guia de avaliação de agentes da Confident AI |
+| 2026-12-07 | Admin geral da plataforma (M26): login sem loja que substitui a marca `equipe`; vê todas as lojas e altera só configuração, ERP, follow-up, perfil, onboarding, estoque e simulador (conversas, kanban e WhatsApp só leitura); tela Lojas com liberar/suspender, criar loja, redefinir senha e aprovar/recusar perfil; sem auditoria de acesso por enquanto. O roadmap do eval desce uma casa (M27 caso de passo, M28 juiz, M29 régua única) | Pedido do dono; spec 014 |
 | 2026-12-07 | 5 métricas de qualidade: regras respeitadas, ferramenta certa, fala fiel, eficiência (código) e tom da loja (juiz, M27); cada uma = % de conversas do dia sem violação | Poucas métricas, bem escolhidas. Decisão do dono (spec 013) |
 | 2026-12-07 | Tela "Qualidade da IA" só para a equipe (`usuarios.equipe`, ligado por `scripts/equipe.py`); só clientes reais (sem simulador nem demo); trecho anonimizado; "não é erro" na própria tela; resultado guardado 90 dias; sem alertas por enquanto | Decisão do dono (spec 013) |
 | 2026-12-07 | Limite de custo relativo: até 2x a mediana do próprio modelo nos 30 dias anteriores (mínimo de 20 conversas) | Produção usa o `gpt-6-luna` (OpenAI); um valor fixo em dólar não serve para todo modelo. Decisão do dono (spec 013) |
