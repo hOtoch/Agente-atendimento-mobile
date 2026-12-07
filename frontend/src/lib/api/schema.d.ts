@@ -2702,6 +2702,11 @@ export interface components {
             regra_debito: string;
             /** Repassa Taxa */
             repassa_taxa: boolean;
+            /**
+             * Sem Juros Ate
+             * @default 1
+             */
+            sem_juros_ate: number;
         };
         /** PrecoSchema */
         "PrecoSchema-Output": {
@@ -2740,6 +2745,11 @@ export interface components {
             regra_debito: string;
             /** Repassa Taxa */
             repassa_taxa: boolean;
+            /**
+             * Sem Juros Ate
+             * @default 1
+             */
+            sem_juros_ate: number;
         };
         /** RastroLeadSchema */
         RastroLeadSchema: {

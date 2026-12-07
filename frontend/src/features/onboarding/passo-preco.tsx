@@ -28,6 +28,7 @@ type Form = {
   oportunidade_valor: string
   regra_debito: "normal" | "com_taxa" | "desconto"
   desconto_debito_pct: string
+  sem_juros_ate: string
 }
 
 const PADRAO: Form = {
@@ -43,6 +44,7 @@ const PADRAO: Form = {
   oportunidade_valor: "0",
   regra_debito: "com_taxa",
   desconto_debito_pct: "0",
+  sem_juros_ate: "1",
 }
 
 const OPCOES_DEBITO: OpcaoGrupo[] = [
@@ -97,6 +99,7 @@ function paraForm(d: {
   oportunidade_valor: string
   regra_debito?: string
   desconto_debito_pct?: string
+  sem_juros_ate?: number
 }): Form {
   return {
     max_parcelas: String(d.max_parcelas),
@@ -111,6 +114,7 @@ function paraForm(d: {
     oportunidade_valor: numeroTexto(d.oportunidade_valor),
     regra_debito: (d.regra_debito ?? "com_taxa") as Form["regra_debito"],
     desconto_debito_pct: numeroTexto(d.desconto_debito_pct ?? "0"),
+    sem_juros_ate: String(d.sem_juros_ate ?? 1),
   }
 }
 
@@ -133,6 +137,8 @@ function paraCorpo(f: Form) {
     oportunidade_valor: envio(f.oportunidade_valor),
     oportunidade_conta_no_teto: false,
     ...debitoParaCorpo(f.regra_debito, f.desconto_debito_pct),
+    // sem repasse tudo já é sem juros: o campo fica desligado e não deve travar o salvar
+    sem_juros_ate: f.repassa_taxa === "sim" ? (envio(f.sem_juros_ate) as number) : 1,
   }
 }
 
@@ -235,7 +241,7 @@ export function PassoPreco({
   const cartaoTexto = (
     campo: keyof Form,
     titulo: string,
-    extra?: { dica?: string; inteiro?: boolean },
+    extra?: { dica?: string; inteiro?: boolean; desabilitado?: boolean },
   ) =>
     form ? (
       <CartaoPergunta titulo={titulo} dica={extra?.dica} erro={erros[campo]}>
@@ -243,6 +249,7 @@ export function PassoPreco({
           <Input
             {...p}
             inputMode={extra?.inteiro ? "numeric" : "decimal"}
+            disabled={extra?.desabilitado}
             className="font-mono sm:max-w-48"
             value={form[campo]}
             onChange={(e) => alterar(campo, e.target.value as never)}
@@ -324,6 +331,14 @@ export function PassoPreco({
             )}
           </CartaoPergunta>
           {cartaoSimNao("repassa_taxa", "Repassa a taxa da maquininha ao cliente?")}
+          {cartaoTexto("sem_juros_ate", "Parcelas sem juros até", {
+            dica:
+              form.repassa_taxa === "sim"
+                ? "Até esse número de parcelas o cliente não paga a taxa. Use 1 se a loja não parcela sem juros."
+                : "Como a loja não repassa a taxa, o parcelamento já é sem juros.",
+            inteiro: true,
+            desabilitado: form.repassa_taxa !== "sim",
+          })}
           {cartaoSimNao("aceita_entrada_mais_cartao", "Aceita entrada + cartão?")}
           <CartaoPergunta
             titulo="Desconto no Pix/dinheiro"

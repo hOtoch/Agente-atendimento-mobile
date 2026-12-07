@@ -100,6 +100,7 @@ def _preco_out(c: ConfigPreco) -> s.PrecoSchema:
         oportunidade_conta_no_teto=op.conta_no_teto,
         regra_debito=c.regras.regra_debito.value,
         desconto_debito_pct=c.regras.desconto_debito_pct,
+        sem_juros_ate=c.regras.sem_juros_ate,
     )
 
 

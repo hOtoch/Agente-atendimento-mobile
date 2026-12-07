@@ -258,6 +258,13 @@ def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
 
     debito = _montar_regra_debito(e.regra_debito, e.desconto_debito_pct, erros)
 
+    if not _int_valido(e.sem_juros_ate) or e.sem_juros_ate < PARCELAS_MIN:
+        erros.append(ErroCampo("sem_juros_ate", "Parcelas sem juros deve ser de 1 em diante."))
+    elif _int_valido(e.max_parcelas) and e.sem_juros_ate > e.max_parcelas:
+        erros.append(
+            ErroCampo("sem_juros_ate", "Parcelas sem juros não pode passar do máximo de parcelas.")
+        )
+
     _levantar(erros)
     assert teto is not None
     assert degrau is not None
@@ -271,6 +278,7 @@ def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
             aceita_entrada_mais_cartao=e.aceita_entrada_mais_cartao,
             regra_debito=debito[0],
             desconto_debito_pct=debito[1],
+            sem_juros_ate=e.sem_juros_ate,
         ),
         PoliticaDesconto(teto=teto, degrau=degrau),
         RegraOportunidadeUnica(

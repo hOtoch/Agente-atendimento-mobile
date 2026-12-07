@@ -21,6 +21,7 @@ from app.domain.pagamento import (
     PixDinheiro,
     RegraDebito,
     RegrasPreco,
+    SemJurosAcimaDoMaximo,
     TabelaTaxas,
     TaxaNaoCadastrada,
     calcular_pagamento,
@@ -443,6 +444,99 @@ def test_percentual_do_debito_so_vale_com_a_regra_desconto(regra: RegraDebito) -
 
 def test_erro_do_desconto_do_debito_e_de_dominio() -> None:
     assert issubclass(DescontoDebitoInvalido, PagamentoError)
+
+
+# --- parcelas sem juros ate N ---------------------------------------------------------------
+
+
+def test_sem_juros_ate_padrao_e_1_e_nao_muda_nada() -> None:
+    assert regras().sem_juros_ate == 1
+    p = calcular_pagamento(d(4830), Z, Z, Credito(2, Bandeira.MASTERCARD), regras(), tabela())
+    assert p.taxa_aplicada_pct == Decimal("4.65")
+
+
+def test_sem_juros_ate_3_parcela_3x_sem_taxa() -> None:
+    p = calcular_pagamento(
+        d(3950), Z, Z, Credito(3, Bandeira.MASTERCARD), regras(sem_juros_ate=3), tabela()
+    )
+    assert p.valor_parcela == d("1316.67")
+    assert p.taxa_aplicada_pct == Decimal(0)
+    assert p.parcelas == 3
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_sem_juros_ate_3_vale_para_cada_parcela_ate_3(n: int) -> None:
+    p = calcular_pagamento(
+        d(3950), Z, Z, Credito(n, Bandeira.MASTERCARD), regras(sem_juros_ate=3), tabela()
+    )
+    assert p.taxa_aplicada_pct == Decimal(0)
+    assert p.valor_parcela == Dinheiro(Decimal(3950) / n)
+
+
+def test_sem_juros_ate_3_4x_usa_a_taxa_de_4x() -> None:
+    p = calcular_pagamento(
+        d(3950), Z, Z, Credito(4, Bandeira.MASTERCARD), regras(sem_juros_ate=3), tabela()
+    )
+    assert p.taxa_aplicada_pct == Decimal("6.36")
+    assert p.valor_parcela == d("1050.31")  # 3950 * 1.0636 / 4
+
+
+def test_sem_juros_ate_sem_bandeira_tambem_zera_a_taxa() -> None:
+    p = calcular_pagamento(d(3950), Z, Z, Credito(3), regras(sem_juros_ate=3), tabela())
+    assert p.taxa_aplicada_pct == Decimal(0)
+
+
+def test_sem_juros_ate_vale_na_entrada_mais_credito() -> None:
+    forma = EntradaMaisCredito(d(1000), 3, Bandeira.MASTERCARD)
+    p = calcular_pagamento(d(4000), Z, Z, forma, regras(sem_juros_ate=3), tabela())
+    assert p.base == d(3000)
+    assert p.valor_parcela == d(1000)
+    assert p.total_pago == d(4000)
+
+
+def test_sem_juros_ate_nao_mexe_no_debito_com_taxa() -> None:
+    p = calcular_pagamento(
+        d(1000), Z, Z, Debito(Bandeira.MASTERCARD), regras(sem_juros_ate=3), tabela()
+    )
+    assert p.taxa_aplicada_pct == Decimal("1.99")
+
+
+def test_sem_juros_ate_sem_repasse_nao_muda_nada() -> None:
+    p = calcular_pagamento(
+        d(4830),
+        Z,
+        Z,
+        Credito(12, Bandeira.MASTERCARD),
+        regras(repassa_taxa=False, sem_juros_ate=3),
+        tabela(),
+    )
+    assert p.valor_parcela == d("402.50")
+
+
+def test_sem_juros_ate_na_parcela_ate_e_na_simulacao() -> None:
+    r = regras(sem_juros_ate=3)
+    assert parcela_ate(d(3950), r, tabela(), 3) == ParcelaAte(3, d("1316.67"), False)
+    assert parcela_ate(d(3950), r, tabela(), 4) == ParcelaAte(4, d("1050.31"), False)
+    por_parcelas = {
+        p.parcelas: p
+        for p in simular_opcoes(d(3950), Z, Z, regras(max_parcelas=3, sem_juros_ate=3), tabela())
+    }
+    assert por_parcelas[3].taxa_aplicada_pct == Decimal(0)
+
+
+@pytest.mark.parametrize("n", [0, -1, 13])
+def test_sem_juros_ate_fora_de_1_ate_o_maximo_e_recusado(n: int) -> None:
+    with pytest.raises(ValueError):
+        regras(max_parcelas=12, sem_juros_ate=n)
+
+
+def test_sem_juros_ate_no_maximo_e_aceito() -> None:
+    assert regras(max_parcelas=12, sem_juros_ate=12).sem_juros_ate == 12
+
+
+def test_erro_do_sem_juros_e_de_dominio() -> None:
+    assert issubclass(SemJurosAcimaDoMaximo, PagamentoError)
+    assert issubclass(SemJurosAcimaDoMaximo, ValueError)
 
 
 # --- entrada do pagamento misto ---------------------------------------------------------------

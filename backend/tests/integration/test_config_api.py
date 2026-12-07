@@ -402,3 +402,24 @@ async def test_outras_informacoes_longa_demais_da_422(client: httpx.AsyncClient)
     )
     assert r.status_code == 422
     assert [e["caminho"] for e in r.json()["erros"]] == ["outras_informacoes"]
+
+
+async def test_sem_juros_ate_ida_e_volta_e_padrao_1(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(f"/lojas/{loja}/config/preco", json=PRECO)  # cliente antigo
+    assert r.status_code == 200
+    assert r.json()["sem_juros_ate"] == 1
+
+    r = await client.put(f"/lojas/{loja}/config/preco", json={**PRECO, "sem_juros_ate": 3})
+    assert r.status_code == 200
+    assert (await client.get(f"/lojas/{loja}/config/preco")).json()["sem_juros_ate"] == 3
+
+
+async def test_sem_juros_ate_acima_do_maximo_da_422(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/preco", json={**PRECO, "max_parcelas": 6, "sem_juros_ate": 7}
+    )
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["sem_juros_ate"]
+    assert "não pode passar do máximo de parcelas" in r.json()["erros"][0]["mensagem"]
