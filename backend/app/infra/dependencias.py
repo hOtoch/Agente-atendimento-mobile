@@ -27,6 +27,7 @@ from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
+from app.adapters.outbound.db.qualidade_consulta import LeituraQualidadeSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
@@ -66,6 +67,7 @@ from app.application.painel.pausar_ia import PausarIAProvisorio
 from app.application.painel.portas import LeadRegistro
 from app.application.painel.rastro import ConsultarRastro
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
+from app.application.qualidade.consultar import ConsultarQualidade, MarcarNaoEErro
 from app.application.simulador.depuracao import ConsultarDepuracao
 from app.application.whatsapp import (
     PausarIA,
@@ -120,6 +122,18 @@ def get_metricas_agente(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MetricasAgente:
     return MetricasAgente(RepositorioLojasSql(session), LeitorMetricasSql(session))
+
+
+def get_consultar_qualidade(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ConsultarQualidade:
+    return ConsultarQualidade(LeituraQualidadeSql(session))
+
+
+def get_marcar_nao_e_erro(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> MarcarNaoEErro:
+    return MarcarNaoEErro(LeituraQualidadeSql(session))
 
 
 def get_configurar_conexao_erp(

@@ -32,6 +32,7 @@ from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
+from app.application.qualidade.consultar import ViolacaoNaoEncontrada
 from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
 from app.application.whatsapp import ErroGateway
 from app.domain.onboarding import OnboardingIncompleto, TransicaoInvalida
@@ -109,6 +110,11 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(LojaNaoEncontrada)
     async def _loja(_: Request, exc: LojaNaoEncontrada) -> JSONResponse:
         return JSONResponse(_corpo([ErroCampo("loja_id", "Loja não encontrada.")]), status_code=404)
+
+    @app.exception_handler(ViolacaoNaoEncontrada)
+    async def _violacao(_: Request, exc: ViolacaoNaoEncontrada) -> JSONResponse:
+        erro = ErroCampo("violacao_id", "Violação não encontrada.")
+        return JSONResponse(_corpo([erro]), status_code=404)
 
     @app.exception_handler(OnboardingIncompleto)
     async def _onboarding_incompleto(_: Request, exc: OnboardingIncompleto) -> JSONResponse:
