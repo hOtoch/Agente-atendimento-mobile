@@ -215,6 +215,7 @@ class RepositorioConfigLojaSql:
                 desconto_debito_pct=(
                     r.desconto_debito_pct if regra_debito is RegraDebito.DESCONTO else Decimal(0)
                 ),
+                sem_juros_ate=r.sem_juros_ate,
             ),
             PoliticaDesconto(teto=Dinheiro(r.desconto_teto), degrau=Dinheiro(r.desconto_degrau)),
             RegraOportunidadeUnica(
@@ -238,6 +239,7 @@ class RepositorioConfigLojaSql:
         r.aceita_entrada_mais_cartao = config.regras.aceita_entrada_mais_cartao
         r.regra_debito = config.regras.regra_debito.value
         r.desconto_debito_pct = config.regras.desconto_debito_pct
+        r.sem_juros_ate = config.regras.sem_juros_ate
         r.desconto_teto = config.politica.teto.valor
         r.desconto_degrau = config.politica.degrau.valor
         r.oportunidade_ativa = config.oportunidade.ativa

@@ -4253,6 +4253,11 @@
           "repassa_taxa": {
             "title": "Repassa Taxa",
             "type": "boolean"
+          },
+          "sem_juros_ate": {
+            "default": 1,
+            "title": "Sem Juros Ate",
+            "type": "integer"
           }
         },
         "required": [
@@ -4332,6 +4337,11 @@
           "repassa_taxa": {
             "title": "Repassa Taxa",
             "type": "boolean"
+          },
+          "sem_juros_ate": {
+            "default": 1,
+            "title": "Sem Juros Ate",
+            "type": "integer"
           }
         },
         "required": [

@@ -196,3 +196,48 @@ async def test_regra_do_debito_desconhecida() -> None:
     with pytest.raises(ErrosDeValidacao) as exc:
         await casos.atualizar_preco(loja, preco(regra_debito="gratis"))
     assert caminhos(exc) == ["regra_debito"]
+
+
+# --- preco: parcelas sem juros ate N (spec 015) ------------------------------------------------
+
+
+async def test_preco_sem_sem_juros_ate_assume_1() -> None:
+    casos = criar_casos_em_memoria()
+    loja = await casos.criar_loja("Loja")
+    config = await casos.atualizar_preco(loja, preco())
+    assert config.regras.sem_juros_ate == 1
+
+
+async def test_sem_juros_ate_ida_e_volta() -> None:
+    casos = criar_casos_em_memoria()
+    loja = await casos.criar_loja("Loja")
+    await casos.atualizar_preco(loja, preco(sem_juros_ate=3))
+    lido = await casos.obter_preco(loja)
+    assert lido is not None
+    assert lido.regras.sem_juros_ate == 3
+
+
+async def test_sem_juros_ate_no_maximo_de_parcelas_e_aceito() -> None:
+    casos = criar_casos_em_memoria()
+    loja = await casos.criar_loja("Loja")
+    config = await casos.atualizar_preco(loja, preco(max_parcelas=6, sem_juros_ate=6))
+    assert config.regras.sem_juros_ate == 6
+
+
+async def test_sem_juros_ate_acima_do_maximo_de_parcelas_da_erro_no_campo() -> None:
+    casos = criar_casos_em_memoria()
+    loja = await casos.criar_loja("Loja")
+    with pytest.raises(ErrosDeValidacao) as exc:
+        await casos.atualizar_preco(loja, preco(max_parcelas=6, sem_juros_ate=7))
+    assert caminhos(exc) == ["sem_juros_ate"]
+    assert "não pode passar do máximo de parcelas" in exc.value.erros[0].mensagem
+    assert await casos.obter_preco(loja) is None
+
+
+@pytest.mark.parametrize("valor", [0, -2])
+async def test_sem_juros_ate_menor_que_1_da_erro_no_campo(valor: int) -> None:
+    casos = criar_casos_em_memoria()
+    loja = await casos.criar_loja("Loja")
+    with pytest.raises(ErrosDeValidacao) as exc:
+        await casos.atualizar_preco(loja, preco(sem_juros_ate=valor))
+    assert caminhos(exc) == ["sem_juros_ate"]

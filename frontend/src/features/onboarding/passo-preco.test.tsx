@@ -255,3 +255,67 @@ describe("PassoPreco: regra do débito (cadastro 011)", () => {
     expect(regra()).toBeInTheDocument()
   })
 })
+
+describe("PassoPreco: parcelas sem juros até (spec 015)", () => {
+  const CAMPO = { name: "Parcelas sem juros até" }
+
+  it("mostra o valor salvo e o devolve no PUT", async () => {
+    const { enviados } = preparar({ ...PRECO, sem_juros_ate: 3 })
+    expect(await screen.findByRole("textbox", CAMPO)).toHaveValue("3")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ sem_juros_ate: 3 })
+  })
+
+  it("resposta sem o campo (API antiga) abre em 1", async () => {
+    preparar()
+    expect(await screen.findByRole("textbox", CAMPO)).toHaveValue("1")
+  })
+
+  it("edita e salva o novo número", async () => {
+    const { enviados } = preparar()
+    const campo = await screen.findByRole("textbox", CAMPO)
+    await userEvent.clear(campo)
+    await userEvent.type(campo, "4")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ sem_juros_ate: 4 })
+  })
+
+  it("fica desabilitado quando a loja não repassa a taxa e o PUT manda 1", async () => {
+    const { enviados } = preparar({ ...PRECO, repassa_taxa: false, sem_juros_ate: 1 })
+    expect(await screen.findByRole("textbox", CAMPO)).toBeDisabled()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ repassa_taxa: false, sem_juros_ate: 1 })
+  })
+
+  it("habilita e desabilita junto com a resposta de repasse da taxa", async () => {
+    preparar()
+    const campo = await screen.findByRole("textbox", CAMPO)
+    expect(campo).toBeEnabled()
+    await userEvent.click(
+      within(grupo(/repassa a taxa/i)).getByRole("radio", { name: "Não" }),
+    )
+    expect(campo).toBeDisabled()
+    await userEvent.click(
+      within(grupo(/repassa a taxa/i)).getByRole("radio", { name: "Sim" }),
+    )
+    expect(campo).toBeEnabled()
+  })
+
+  it("mostra o erro da API no campo (acima do máximo de parcelas)", async () => {
+    preparar({ ...PRECO, sem_juros_ate: 20 }, () => ({
+      status: 422,
+      corpo: {
+        erros: [
+          { caminho: "sem_juros_ate", mensagem: "Parcelas sem juros não pode passar do máximo de parcelas." },
+        ],
+      },
+    }))
+    await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
+    expect(
+      await screen.findByText("Parcelas sem juros não pode passar do máximo de parcelas."),
+    ).toBeInTheDocument()
+  })
+})

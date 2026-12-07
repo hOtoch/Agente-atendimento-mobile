@@ -25,6 +25,8 @@ class EntradaPreco:
     """`normal`, `com_taxa` (padrao) ou `desconto`."""
     desconto_debito_pct: Decimal = Decimal(0)
     """So com `regra_debito="desconto"` (0 < pct < 100); nas outras regras precisa ser 0."""
+    sem_juros_ate: int = 1
+    """Credito em ate N parcelas sem taxa (1 a `max_parcelas`; 1 = sem essa opcao)."""
 
 
 @dataclass(frozen=True, slots=True)

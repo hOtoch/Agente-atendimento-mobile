@@ -263,6 +263,7 @@ class RegrasPrecoRow(Base):
             "desconto_debito_pct >= 0 AND desconto_debito_pct < 100",
             name="desconto_debito_pct_valido",
         ),
+        CheckConstraint("sem_juros_ate >= 1", name="sem_juros_ate_valido"),
     )
 
     loja_id: Mapped[uuid.UUID] = mapped_column(
@@ -285,6 +286,7 @@ class RegrasPrecoRow(Base):
     desconto_debito_pct: Mapped[Decimal] = mapped_column(
         Numeric(5, 2), nullable=False, server_default=text("0")
     )
+    sem_juros_ate: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
 
 class PagamentoLojaRow(Base):

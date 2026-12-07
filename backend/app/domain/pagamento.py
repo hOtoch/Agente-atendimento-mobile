@@ -70,6 +70,15 @@ class DescontoDebitoInvalido(PagamentoError):
         self.percentual = percentual
 
 
+class SemJurosAcimaDoMaximo(PagamentoError, ValueError):
+    def __init__(self, sem_juros_ate: int, maximo: int) -> None:
+        super().__init__(
+            f"parcelas sem juros ({sem_juros_ate}) devem ir de 1 ate o maximo ({maximo})"
+        )
+        self.sem_juros_ate = sem_juros_ate
+        self.maximo = maximo
+
+
 class EntradaDoMistoInvalida(PagamentoError):
     def __init__(self, motivo: str) -> None:
         super().__init__(f"entrada do pagamento misto invalida: {motivo}")
@@ -153,8 +162,15 @@ class RegrasPreco:
     regra_debito: RegraDebito = RegraDebito.COM_TAXA
     desconto_debito_pct: Decimal = Decimal(0)
     """So com `RegraDebito.DESCONTO` (0 < pct < 100); nas outras regras fica em 0."""
+    sem_juros_ate: int = 1
+    """Credito em ate N parcelas sai sem taxa (1..max_parcelas); so muda algo com `repassa_taxa`.
+
+    1 (padrao) = a loja nao tem parcelamento sem juros: o 1x segue com a taxa de 1x.
+    """
 
     def __post_init__(self) -> None:
+        if not 1 <= self.sem_juros_ate <= max(self.max_parcelas, 1):
+            raise SemJurosAcimaDoMaximo(self.sem_juros_ate, self.max_parcelas)
         pct = self.desconto_debito_pct
         com_desconto = self.regra_debito is RegraDebito.DESCONTO
         if not (Decimal(0) < pct < _CEM if com_desconto else pct == 0):
@@ -277,7 +293,13 @@ def calcular_pagamento(
             _validar_parcelas(parcelas, regras)
             chave = parcelas
 
-    if not regras.repassa_taxa:
+    # 1 = sem parcelamento sem juros (o 1x do credito segue com a taxa de hoje)
+    sem_juros = (
+        not isinstance(chave, str)
+        and regras.sem_juros_ate >= 2
+        and parcelas <= regras.sem_juros_ate
+    )
+    if not regras.repassa_taxa or sem_juros:
         taxa = Decimal(0)
     elif bandeira is None:
         taxa = taxas.maior_taxa(chave)

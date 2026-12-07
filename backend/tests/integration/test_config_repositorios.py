@@ -337,3 +337,14 @@ async def test_campos_novos_da_011_ida_e_volta(session: AsyncSession) -> None:
     await repo.salvar_config_preco(loja, normal)
     session.expire_all()
     assert await repo.obter_config_preco(loja) == normal
+
+    com_sem_juros = ConfigPreco(
+        RegrasPreco(12, True, DescontoPixNenhum(), False, sem_juros_ate=3),
+        politica,
+        oportunidade,
+    )
+    await repo.salvar_config_preco(loja, com_sem_juros)
+    session.expire_all()
+    lido = await repo.obter_config_preco(loja)
+    assert lido == com_sem_juros
+    assert lido is not None and lido.regras.sem_juros_ate == 3
