@@ -19,6 +19,7 @@ const IDENTIDADE = {
   lojaNome: "Loja Demo",
   email: "dono@loja.com",
   senhaProvisoria: true,
+  equipe: false,
 }
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
@@ -77,6 +78,7 @@ describe("TrocarSenhaForm", () => {
       email: IDENTIDADE.email,
       senha_provisoria: false,
       situacao_agente: "liberado",
+      equipe: false,
     })
   })
 

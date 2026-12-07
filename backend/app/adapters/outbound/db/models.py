@@ -1,7 +1,7 @@
 """Modelos SQLAlchemy (multi-loja: `loja_id` em todas as tabelas de negocio)."""
 
 import uuid
-from datetime import datetime, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -9,6 +9,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -512,6 +513,7 @@ class UsuarioRow(Base):
     ativo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     criado_em: Mapped[datetime] = _agora()
     ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    equipe: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
 
 class RastroTurnoRow(Base):
@@ -611,3 +613,66 @@ class PerfilAtendimentoRow(Base):
         Boolean, nullable=False, server_default=text("true")
     )
     aprovado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class QualidadeDiaRow(Base):
+    """Dia da producao ja analisado pela qualidade da IA (ausente = "sem analise")."""
+
+    __tablename__ = "qualidade_dias"
+
+    dia: Mapped[date] = mapped_column(Date, primary_key=True)
+    analisado_em: Mapped[datetime] = _agora()
+    conversas: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+
+
+class QualidadeConversaRow(Base):
+    """Resultado da analise de uma conversa num dia.
+
+    `lead_id` e `conversa_id` sem FK: o lead pode ser apagado no painel e o historico fica.
+    """
+
+    __tablename__ = "qualidade_conversas"
+    __table_args__ = (
+        UniqueConstraint("dia", "conversa_id", name="uq_qualidade_conversas_dia_conversa_id"),
+        Index("ix_qualidade_conversas_dia_loja_id", "dia", "loja_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    dia: Mapped[date] = mapped_column(Date, nullable=False)
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    conversa_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    modelo: Mapped[str | None] = mapped_column(Text)
+    custo_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))
+    custo_sem_base: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    analisado_em: Mapped[datetime] = _agora()
+
+
+class QualidadeViolacaoRow(Base):
+    """Violacao achada numa conversa, com o trecho anonimizado e a marca "nao e erro"."""
+
+    __tablename__ = "qualidade_violacoes"
+    __table_args__ = (
+        Index("ix_qualidade_violacoes_resultado_id", "resultado_id"),
+        Index("ix_qualidade_violacoes_metrica", "metrica"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()")
+    )
+    resultado_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("qualidade_conversas.id", ondelete="CASCADE"), nullable=False
+    )
+    metrica: Mapped[str] = mapped_column(Text, nullable=False)
+    checagem: Mapped[str] = mapped_column(Text, nullable=False)
+    turno_indice: Mapped[int | None] = mapped_column(Integer)
+    motivo: Mapped[str] = mapped_column(Text, nullable=False)
+    trecho: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    nao_e_erro_por: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    nao_e_erro_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -52,6 +52,7 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
           email: sessao.email,
           senha_provisoria: false,
           situacao_agente: sessao.situacaoAgente,
+          equipe: sessao.equipe,
         })
         router.replace(sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban")
         return

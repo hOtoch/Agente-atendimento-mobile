@@ -6,6 +6,7 @@ from app.adapters.inbound.health import router as health_router
 from app.adapters.inbound.http.auth import router as auth_router
 from app.adapters.inbound.http.conexao_erp import router as conexao_erp_router
 from app.adapters.inbound.http.config import router as config_router
+from app.adapters.inbound.http.equipe import router as equipe_router
 from app.adapters.inbound.http.erros import registrar_handlers
 from app.adapters.inbound.http.followup import router as followup_router
 from app.adapters.inbound.http.fotos import router as fotos_router
@@ -36,6 +37,7 @@ registrar_handlers(app)
 registrar_openapi(app)
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(equipe_router)
 app.include_router(config_router)
 app.include_router(onboarding_router)
 app.include_router(simulador_router)

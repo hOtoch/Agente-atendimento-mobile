@@ -23,6 +23,7 @@ class Usuario:
     ativo: bool
     ultimo_login_em: datetime | None = None
     situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
+    equipe: bool = False
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,15 @@ class Identidade:
     email: str
     senha_provisoria: bool
     situacao_agente: SituacaoAgente = SituacaoAgente.LIBERADO
+    equipe: bool = False
+
+
+@dataclass(frozen=True)
+class LojaResumo:
+    """Id e nome de uma loja (filtro da tela da equipe)."""
+
+    id: UUID
+    nome: str
 
 
 @dataclass(frozen=True)
@@ -85,6 +95,13 @@ class LojaNaoAutorizada(Exception):
 
     def __init__(self) -> None:
         super().__init__("Esta sessão não tem acesso a essa loja.")
+
+
+class EquipeNaoAutorizada(Exception):
+    """A sessao e valida, mas o usuario nao e da equipe (ou foi desativado): rota da equipe."""
+
+    def __init__(self) -> None:
+        super().__init__("Esta área é só da equipe.")
 
 
 class SessaoInvalida(Exception):

@@ -2084,6 +2084,10 @@
             "title": "Email",
             "type": "string"
           },
+          "equipe": {
+            "title": "Equipe",
+            "type": "boolean"
+          },
           "loja_id": {
             "format": "uuid",
             "title": "Loja Id",
@@ -2106,7 +2110,8 @@
           "loja_nome",
           "email",
           "senha_provisoria",
-          "situacao_agente"
+          "situacao_agente",
+          "equipe"
         ],
         "title": "IdentidadeSchema",
         "type": "object"
@@ -2746,6 +2751,25 @@
           "senha"
         ],
         "title": "LoginEntrada",
+        "type": "object"
+      },
+      "LojaEquipeSchema": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ],
+        "title": "LojaEquipeSchema",
         "type": "object"
       },
       "MapeamentoSchema": {
@@ -5182,6 +5206,60 @@
         "summary": "Trocar Senha",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/equipe/lojas": {
+      "get": {
+        "description": "Todas as lojas (id e nome): filtro da tela \"Qualidade da IA\".",
+        "operationId": "listar_lojas_equipe_lojas_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LojaEquipeSchema"
+                  },
+                  "title": "Response Listar Lojas Equipe Lojas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Lojas",
+        "tags": [
+          "equipe"
         ]
       }
     },

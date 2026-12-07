@@ -18,6 +18,7 @@ const IDENTIDADE = {
   loja_id: LOJA, loja_nome: "Loja Demo", email: "dono@loja.com",
   senha_provisoria: false,
   situacao_agente: "liberado",
+  equipe: false,
 }
 
 const cliente = { GET: vi.fn(), POST: vi.fn() }
@@ -31,11 +32,11 @@ function resposta(status: number, data?: unknown) {
 }
 
 function Sonda() {
-  const { lojaId, lojaNome, email, senhaProvisoria, situacaoAgente, recarregarIdentidade, sair } = useSessao()
+  const { lojaId, lojaNome, email, senhaProvisoria, situacaoAgente, equipe, recarregarIdentidade, sair } = useSessao()
   return (
     <div>
       <p>{`loja=${lojaId};nome=${lojaNome};email=${email};prov=${String(senhaProvisoria)}`}</p>
-      <p>{`situacao=${situacaoAgente}`}</p>
+      <p>{`situacao=${situacaoAgente};equipe=${String(equipe)}`}</p>
       <button onClick={() => void recarregarIdentidade()}>recarregar</button>
       <button onClick={() => void sair()}>sair</button>
     </div>
@@ -139,18 +140,24 @@ describe("SessaoProvider", () => {
   it("expõe a situação do agente vinda de /auth/eu", async () => {
     cliente.GET.mockResolvedValue(resposta(200, { ...IDENTIDADE, situacao_agente: "aguardando_onboarding" }))
     montar()
-    expect(await screen.findByText("situacao=aguardando_onboarding")).toBeInTheDocument()
+    expect(await screen.findByText("situacao=aguardando_onboarding;equipe=false")).toBeInTheDocument()
+  })
+
+  it("expõe se o login é da equipe", async () => {
+    cliente.GET.mockResolvedValue(resposta(200, { ...IDENTIDADE, equipe: true }))
+    montar()
+    expect(await screen.findByText("situacao=liberado;equipe=true")).toBeInTheDocument()
   })
 
   it("recarregarIdentidade busca /auth/eu de novo e atualiza a situação", async () => {
     cliente.GET.mockResolvedValueOnce(resposta(200, { ...IDENTIDADE, situacao_agente: "aguardando_onboarding" }))
     montar()
-    await screen.findByText("situacao=aguardando_onboarding")
+    await screen.findByText("situacao=aguardando_onboarding;equipe=false")
 
     cliente.GET.mockResolvedValueOnce(resposta(200, { ...IDENTIDADE, situacao_agente: "aguardando_liberacao" }))
     await userEvent.click(screen.getByRole("button", { name: "recarregar" }))
 
-    expect(await screen.findByText("situacao=aguardando_liberacao")).toBeInTheDocument()
+    expect(await screen.findByText("situacao=aguardando_liberacao;equipe=false")).toBeInTheDocument()
     expect(cliente.GET).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole("status", { name: /carregando/i })).toBeNull()
   })
@@ -158,13 +165,13 @@ describe("SessaoProvider", () => {
   it("recarregarIdentidade que falha mantém a identidade atual", async () => {
     cliente.GET.mockResolvedValueOnce(resposta(200, { ...IDENTIDADE, situacao_agente: "aguardando_onboarding" }))
     montar()
-    await screen.findByText("situacao=aguardando_onboarding")
+    await screen.findByText("situacao=aguardando_onboarding;equipe=false")
 
     cliente.GET.mockRejectedValueOnce(new Error("rede"))
     await userEvent.click(screen.getByRole("button", { name: "recarregar" }))
 
     await waitFor(() => expect(cliente.GET).toHaveBeenCalledTimes(2))
-    expect(screen.getByText("situacao=aguardando_onboarding")).toBeInTheDocument()
+    expect(screen.getByText("situacao=aguardando_onboarding;equipe=false")).toBeInTheDocument()
   })
 
   it("useSessao fora do provider avisa o erro de uso", () => {
