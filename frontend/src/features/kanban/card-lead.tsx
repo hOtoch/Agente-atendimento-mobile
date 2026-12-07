@@ -7,6 +7,7 @@ import { DonoBadge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import type { CardLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
+import { usePodeAgir } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 import { formatarValor, tempoNaEtapa } from "./regras"
@@ -51,7 +52,18 @@ export function ConteudoCard({ lead, agora, link = true }: { lead: CardLead; ago
 }
 
 export function CardDoLead({ lead, agora }: { lead: CardLead; agora: Date }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id })
+  const podeAgir = usePodeAgir()
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: lead.id, disabled: !podeAgir })
+  if (!podeAgir) {
+    // só leitura (admin): card sem arrasto, mas com o link da conversa
+    return (
+      <li>
+        <Card size="sm" role="group" aria-label={contatoDoLead(lead).titulo} data-lead-id={lead.id} className="gap-1 px-3">
+          <ConteudoCard lead={lead} agora={agora} />
+        </Card>
+      </li>
+    )
+  }
   return (
     <li>
       <Card

@@ -5,6 +5,12 @@ import { criarCliente } from "@/lib/api"
 
 import { PassoWhatsapp } from "./passo-whatsapp"
 
+const sessao = vi.hoisted(() => ({ podeAgir: true }))
+vi.mock("@/lib/sessao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessao")>()),
+  usePodeAgir: () => sessao.podeAgir,
+}))
+
 const LOJA = "00000000-0000-4000-8000-00000000de30"
 const STATUS = `/lojas/${LOJA}/whatsapp/status`
 const CONECTAR = `/lojas/${LOJA}/whatsapp/conectar`
@@ -43,6 +49,7 @@ async function avancar(ms: number) {
 }
 
 beforeEach(() => {
+  sessao.podeAgir = true
   vi.useFakeTimers({ shouldAdvanceTime: false })
 })
 
@@ -57,6 +64,34 @@ function preparar(rotas: Record<string, Rota>) {
   const tela = render(<PassoWhatsapp cliente={api.cliente} lojaId={LOJA} />)
   return { ...api, user, ...tela }
 }
+
+describe("PassoWhatsapp: modo admin (só leitura)", () => {
+  beforeEach(() => {
+    sessao.podeAgir = false
+  })
+
+  it("mostra a situação da conexão, sem botão Conectar nem chamar /conectar", async () => {
+    const { quantas } = preparar({ [`GET ${STATUS}`]: status("desconectado") })
+    await avancar(0)
+    expect(screen.getByText("Desconectado")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Conectar" })).not.toBeInTheDocument()
+    expect(screen.getByText(/Só leitura/)).toBeInTheDocument()
+    expect(quantas(`POST ${CONECTAR}`)).toBe(0)
+  })
+
+  it("com a Evolution fora do ar, sem 'Tentar de novo'", async () => {
+    preparar({ [`GET ${STATUS}`]: { status: 502, corpo: { erros: [{ caminho: "x", mensagem: "fora" }] } } })
+    await avancar(0)
+    expect(screen.getByRole("alert")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument()
+  })
+
+  it("conectado: só informa", async () => {
+    preparar({ [`GET ${STATUS}`]: status("conectado") })
+    await avancar(0)
+    expect(screen.getByText("Conectado")).toBeInTheDocument()
+  })
+})
 
 describe("PassoWhatsapp", () => {
   it("a situação e a conexão ficam em cartões", async () => {

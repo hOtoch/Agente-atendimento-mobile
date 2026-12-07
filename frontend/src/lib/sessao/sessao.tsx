@@ -16,19 +16,34 @@ import {
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, registrarAoNaoAutorizado, type Identidade } from "@/lib/api"
+import type { components } from "@/lib/api/schema"
 
-import { ehRotaPublica, urlLogin } from "./volta"
+import { ehRotaDeLoja, ehRotaPublica, urlLogin } from "./volta"
 
 type Cliente = Pick<typeof api, "GET" | "POST">
 
+/** Linha de `GET /admin/lojas` (a lista que o admin vê). */
+export type LojaAdmin = components["schemas"]["LojaAdminSchema"]
+
+/** Onde o admin guarda a loja escolhida (sobrevive ao recarregar a página). */
+export const CHAVE_LOJA_ADMIN = "admin.loja"
+
 export type Sessao = {
+  /** Lojista: a loja dele. Admin: a loja escolhida ("" se nenhuma). */
   lojaId: string
   lojaNome: string
   email: string
   senhaProvisoria: boolean
+  /** Admin: a da loja escolhida. */
   situacaoAgente: NonNullable<Identidade["situacao_agente"]>
-  /** Login de admin geral (sem loja; vê a tela "Qualidade da IA"); lido do servidor, nunca decide acesso sozinho. */
+  /** Login de admin geral (sem loja; vê Lojas e "Qualidade da IA"); lido do servidor, nunca decide acesso sozinho. */
   admin: boolean
+  /** Admin: escolhe a loja que vai ver (`null` sai da loja) e lembra no navegador; lojista: não faz nada. */
+  escolherLoja: (lojaId: string | null) => void
+  /** `GET /admin/lojas` (vazio para o lojista). */
+  lojasDoAdmin: LojaAdmin[]
+  /** Admin: busca a lista de lojas de novo (e apaga a escolha que não existe mais). */
+  recarregarLojas: () => Promise<void>
   /** Atualiza a identidade em memória (login, troca de senha). */
   definirIdentidade: (identidade: Identidade) => void
   /** Busca `/auth/eu` de novo (ex.: depois de enviar o onboarding); em falha mantém a identidade atual. */
@@ -43,6 +58,14 @@ export function useSessao(): Sessao {
   const sessao = useContext(SessaoContext)
   if (!sessao) throw new Error("useSessao precisa estar dentro de <SessaoProvider>.")
   return sessao
+}
+
+/**
+ * Pode agir na tela (responder, assumir, arrastar card, conectar WhatsApp)? O lojista sim; o admin só consulta
+ * (o servidor também recusa). Fora do `SessaoProvider` (testes de tela, vitrine) vale `true`.
+ */
+export function usePodeAgir(): boolean {
+  return useContext(SessaoContext)?.admin !== true
 }
 
 /** `anonima`: sessão encerrada/expirada; só volta a buscar `/auth/eu` depois de passar por uma rota pública. */
@@ -79,6 +102,11 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
   const publica = ehRotaPublica(pathname)
   const [identidade, setIdentidade] = useState<Identidade | null>(null)
   const [estado, setEstado] = useState<Estado>("carregando")
+  // `null` = a lista não chegou (falha de rede): a escolha lembrada vale até haver lista para conferir
+  const [lojas, setLojas] = useState<LojaAdmin[] | null>(null)
+  const [lojaEscolhida, setLojaEscolhida] = useState<string | null>(null)
+  // admin: a lista de lojas ainda não chegou (a escolha lembrada só vale depois de conferida com ela)
+  const [lojasProntas, setLojasProntas] = useState(false)
 
   // Depois de encerrar/expirar a sessão só se busca `/auth/eu` de novo após passar por rota pública.
   const passouPorPublica = useRef(false)
@@ -88,6 +116,9 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
 
   const irParaLogin = useCallback(() => {
     passouPorPublica.current = false
+    setLojas(null)
+    setLojaEscolhida(null)
+    setLojasProntas(false)
     setIdentidade(null)
     setEstado("anonima")
     const busca = typeof window !== "undefined" && window.location.pathname === pathname ? window.location.search : ""
@@ -129,6 +160,54 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     if (!publica && provisoria) router.replace("/conta/senha")
   }, [publica, provisoria, router])
 
+  const ehAdmin = identidade?.admin === true
+
+  useEffect(() => {
+    if (publica || !ehAdmin || lojasProntas) return
+    let ativo = true
+    cliente
+      .GET("/admin/lojas")
+      .then(({ data }) => data ?? null)
+      .catch(() => null)
+      .then((lista) => {
+        if (!ativo) return
+        setLojas(lista)
+        setLojaEscolhida(lerEscolha())
+        setLojasProntas(true)
+      })
+    return () => {
+      ativo = false
+    }
+  }, [publica, ehAdmin, lojasProntas, cliente])
+
+  // Loja escolhida que não está mais na lista (foi apagada) deixa de valer e é esquecida no navegador.
+  const escolhaValida =
+    lojaEscolhida && (lojas === null || lojas.some((l) => l.id === lojaEscolhida)) ? lojaEscolhida : null
+  const escolhaPerdida = lojaEscolhida !== null && escolhaValida === null
+  useEffect(() => {
+    if (escolhaPerdida) apagarEscolha()
+  }, [escolhaPerdida])
+
+  const escolherLoja = useCallback(
+    (id: string | null) => {
+      if (!ehAdmin) return
+      setLojaEscolhida(id)
+      if (id) guardarEscolha(id)
+      else apagarEscolha()
+    },
+    [ehAdmin],
+  )
+
+  const recarregarLojas = useCallback(async () => {
+    if (!ehAdmin) return
+    try {
+      const { data } = await cliente.GET("/admin/lojas")
+      if (data) setLojas(data)
+    } catch {
+      // mantém a lista atual
+    }
+  }, [ehAdmin, cliente])
+
   const definirIdentidade = useCallback((nova: Identidade) => {
     setIdentidade(nova)
     setEstado("ok")
@@ -148,34 +227,50 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
       await cliente.POST("/auth/logout")
     } finally {
       passouPorPublica.current = false
+      apagarEscolha()
+      setLojas(null)
+      setLojaEscolhida(null)
+      setLojasProntas(false)
       setIdentidade(null)
       setEstado("anonima")
       router.replace("/login")
     }
   }, [cliente, router])
 
-  const valor = useMemo<Sessao | null>(
-    () =>
-      identidade
-        ? {
-            lojaId: identidade.loja_id ?? "",
-            lojaNome: identidade.loja_nome ?? "",
-            email: identidade.email,
-            senhaProvisoria: identidade.senha_provisoria,
-            situacaoAgente: identidade.situacao_agente ?? "liberado",
-            admin: identidade.admin,
-            definirIdentidade,
-            recarregarIdentidade,
-            sair,
-          }
-        : null,
-    [identidade, definirIdentidade, recarregarIdentidade, sair],
-  )
+  const valor = useMemo<Sessao | null>(() => {
+    if (!identidade) return null
+    // admin: a loja é a escolhida na lista; lojista: a dele
+    const escolhida = identidade.admin ? lojas?.find((l) => l.id === escolhaValida) : undefined
+    return {
+      lojaId: identidade.admin ? (escolhaValida ?? "") : (identidade.loja_id ?? ""),
+      lojaNome: identidade.admin ? (escolhida?.nome ?? "") : (identidade.loja_nome ?? ""),
+      email: identidade.email,
+      senhaProvisoria: identidade.senha_provisoria,
+      situacaoAgente: identidade.admin
+        ? (escolhida?.situacao ?? "liberado")
+        : (identidade.situacao_agente ?? "liberado"),
+      admin: identidade.admin,
+      escolherLoja,
+      lojasDoAdmin: identidade.admin ? (lojas ?? []) : [],
+      recarregarLojas,
+      definirIdentidade,
+      recarregarIdentidade,
+      sair,
+    }
+  }, [identidade, lojas, escolhaValida, escolherLoja, recarregarLojas, definirIdentidade, recarregarIdentidade, sair])
+
+  // admin sem loja escolhida não abre tela de loja: volta para a lista, com o aviso
+  const semLojaEscolhida = valor?.admin === true && lojasProntas && valor.lojaId === "" && ehRotaDeLoja(pathname)
+  useEffect(() => {
+    if (!publica && !provisoria && semLojaEscolhida) router.replace("/lojas?aviso=escolha-loja")
+  }, [publica, provisoria, semLojaEscolhida, router])
 
   if (publica) {
     // Rotas públicas não leem a sessão, mas o login precisa gravar a identidade ao entrar.
     return (
-      <SessaoContext.Provider value={valor ?? semIdentidade(definirIdentidade, recarregarIdentidade, sair)}>
+      <SessaoContext.Provider
+        value={valor ?? semIdentidade(definirIdentidade, recarregarIdentidade, sair, escolherLoja, recarregarLojas)}
+      >
         {children}
       </SessaoContext.Provider>
     )
@@ -192,7 +287,7 @@ function Guarda({ children, cliente }: { children: ReactNode; cliente: Cliente }
     )
   }
 
-  if (!valor || provisoria) return <Carregando />
+  if (!valor || provisoria || (valor.admin && !lojasProntas) || semLojaEscolhida) return <Carregando />
 
   return <SessaoContext.Provider value={valor}>{children}</SessaoContext.Provider>
 }
@@ -201,6 +296,8 @@ function semIdentidade(
   definirIdentidade: Sessao["definirIdentidade"],
   recarregarIdentidade: Sessao["recarregarIdentidade"],
   sair: Sessao["sair"],
+  escolherLoja: Sessao["escolherLoja"],
+  recarregarLojas: Sessao["recarregarLojas"],
 ): Sessao {
   return {
     lojaId: "",
@@ -209,8 +306,35 @@ function semIdentidade(
     senhaProvisoria: false,
     situacaoAgente: "liberado",
     admin: false,
+    escolherLoja,
+    lojasDoAdmin: [],
+    recarregarLojas,
     definirIdentidade,
     recarregarIdentidade,
     sair,
+  }
+}
+
+function lerEscolha(): string | null {
+  try {
+    return localStorage.getItem(CHAVE_LOJA_ADMIN)
+  } catch {
+    return null
+  }
+}
+
+function guardarEscolha(id: string) {
+  try {
+    localStorage.setItem(CHAVE_LOJA_ADMIN, id)
+  } catch {
+    // navegador sem armazenamento: a escolha vale só nesta sessão
+  }
+}
+
+function apagarEscolha() {
+  try {
+    localStorage.removeItem(CHAVE_LOJA_ADMIN)
+  } catch {
+    // idem
   }
 }

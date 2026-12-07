@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { EstadoConexao } from "@/lib/api"
+import { usePodeAgir } from "@/lib/sessao"
 
 import type { Cliente } from "./grades"
 
@@ -53,6 +54,7 @@ async function buscarConexao(cliente: Cliente, lojaId: string): Promise<Conexao 
 }
 
 export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: string }) {
+  const podeAgir = usePodeAgir()
   const [estado, setEstado] = useState<EstadoConexao | null>(null)
   const [qr, setQr] = useState<string | null>(null)
   const [indisponivel, setIndisponivel] = useState(false)
@@ -140,7 +142,7 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">Leia o QR Code com o celular da loja.</p>
+      {podeAgir ? <p className="text-sm text-muted-foreground">Leia o QR Code com o celular da loja.</p> : null}
       <CartaoPergunta titulo="Situação da conexão">
         <div className="flex items-center gap-2">
           {rotulo ? <Badge variant={rotulo.variante}>{rotulo.texto}</Badge> : !indisponivel && <Skeleton className="h-5 w-24" />}
@@ -148,9 +150,11 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
         {indisponivel && (
           <div role="alert" className="flex flex-col items-start gap-2 text-sm text-danger">
             <p>Evolution indisponível. Verifique se o serviço do WhatsApp está no ar e tente de novo.</p>
-            <Button variant="outline" size="sm" onClick={() => void aoConectar()} disabled={conectando}>
-              Tentar de novo
-            </Button>
+            {podeAgir ? (
+              <Button variant="outline" size="sm" onClick={() => void aoConectar()} disabled={conectando}>
+                Tentar de novo
+              </Button>
+            ) : null}
           </div>
         )}
       </CartaoPergunta>
@@ -175,7 +179,12 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
                 No celular: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho. O QR Code é renovado sozinho.
               </p>
             )}
-            {!indisponivel && !acompanhando && (
+            {!podeAgir && (
+              <p className="text-sm text-muted-foreground">
+                Só leitura: quem conecta o WhatsApp é a loja, lendo o QR Code no celular dela.
+              </p>
+            )}
+            {podeAgir && !indisponivel && !acompanhando && (
               <div>
                 <Button onClick={() => void aoConectar()} disabled={conectando}>
                   Conectar

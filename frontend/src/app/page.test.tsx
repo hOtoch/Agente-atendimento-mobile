@@ -3,22 +3,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import Home from "./page"
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), situacao: "liberado" as string }))
+const mocks = vi.hoisted(() => ({ replace: vi.fn(), situacao: "liberado" as string, admin: false }))
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
 }))
 
 vi.mock("@/lib/sessao", () => ({
-  useSessao: () => ({ situacaoAgente: mocks.situacao }),
+  useSessao: () => ({ situacaoAgente: mocks.situacao, admin: mocks.admin }),
 }))
 
 beforeEach(() => {
   mocks.replace.mockReset()
   mocks.situacao = "liberado"
+  mocks.admin = false
 })
 
 describe("raiz", () => {
+  it.each(["liberado", "aguardando_onboarding"])("admin vai para /lojas (situação %s)", (situacao) => {
+    mocks.admin = true
+    mocks.situacao = situacao
+    render(<Home />)
+    expect(mocks.replace).toHaveBeenCalledWith("/lojas")
+    expect(mocks.replace).toHaveBeenCalledTimes(1)
+  })
+
   it("leva para /onboarding enquanto o onboarding não foi enviado", () => {
     mocks.situacao = "aguardando_onboarding"
     render(<Home />)

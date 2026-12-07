@@ -11,7 +11,7 @@ let params = new URLSearchParams()
 const replace = vi.fn()
 
 const recarregarIdentidade = vi.fn(async () => {})
-vi.mock("@/lib/sessao/sessao", () => ({ useSessao: () => ({ recarregarIdentidade }) }))
+vi.mock("@/lib/sessao/sessao", () => ({ useSessao: () => ({ recarregarIdentidade }), usePodeAgir: () => true }))
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => params,
