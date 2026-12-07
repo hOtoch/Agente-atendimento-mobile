@@ -33,6 +33,8 @@ class TipoPergunta(StrEnum):
     DESCONTO = "desconto"
     PRECO = "preco"
     TROCA = "troca"
+    VALOR_TROCA = "valor_troca"
+    FOTO = "foto"
     NOTA_FISCAL = "nota_fiscal"
     JUROS = "juros"
     DEBITO = "debito"
@@ -121,6 +123,7 @@ _RE_CUE = re.compile(
     r"\b(tem|tera|da (pra|para)|pode|posso|podem|aceita|aceitam|qual|quais|quanto|como|onde|"
     r"quando|que horas|a que horas|abre|abrem|funciona|funcionam|atende|atendem|faz|fazem|"
     r"consegue|conseguem|existe|vem com|inclui|incluso|me (passa|manda|envia|diz|fala|informa)|"
+    r"manda|mande|mostra|mostre|envia|envie|quero ver|queria ver|"
     r"queria saber|gostaria de saber|quero saber|tem como)\b"
 )
 _RE_DIA = re.compile(r"\b(segunda|terca|quarta|quinta|sexta|sabado|domingo|hoje|amanha)\b")
@@ -160,6 +163,16 @@ _RE_TIPOS: tuple[tuple[TipoPergunta, re.Pattern[str]], ...] = (
             r"faz por|faz (um )?preco)\b"
         ),
     ),
+    (
+        TipoPergunta.VALOR_TROCA,
+        re.compile(
+            r"\bquanto\b.{0,25}"
+            r"\b(vale|valem|dao|pega|pagam|paga|cobre|aceitam?|da (no|na|em|pelo|pela))\b"
+            r".{0,25}\b(meu|minha|usado)\b|"
+            r"\b(meu|minha)\b.{0,25}\b(vale|valem)\b"
+        ),
+    ),
+    (TipoPergunta.FOTO, re.compile(r"\b(fotos?|fotinhas?|imagens?)\b")),
     (
         TipoPergunta.PRECO,
         re.compile(
@@ -239,17 +252,19 @@ def extrair_perguntas(texto: str) -> list[Pergunta]:
         elif m_geral := _RE_HORARIO_GERAL.search(n):
             ocorrencias.append((m_geral.start(), Pergunta(TipoPergunta.HORARIO_DIA, None, trecho)))
         desconto = False
+        valor_troca = False
         forma = any(
             _RE_TIPOS_POR_TIPO[t].search(n)
             for t in (TipoPergunta.DEBITO, TipoPergunta.JUROS, TipoPergunta.PAGAMENTO_MISTO)
         )
         for tipo, padrao in _RE_TIPOS:
-            if tipo is TipoPergunta.PRECO and (desconto or forma):
+            if tipo is TipoPergunta.PRECO and (desconto or forma or valor_troca):
                 continue
             if tipo is TipoPergunta.DESCONTO and _RE_TIPOS_POR_TIPO[TipoPergunta.DEBITO].search(n):
                 continue  # "desconto no debito" e pergunta da regra do debito, nao negociacao
             if m := padrao.search(n):
                 desconto = desconto or tipo is TipoPergunta.DESCONTO
+                valor_troca = valor_troca or tipo is TipoPergunta.VALOR_TROCA
                 ocorrencias.append((m.start(), Pergunta(tipo, None, trecho)))
         if not ocorrencias and tem_interrogacao and len(n.split()) >= 3:
             ocorrencias.append((0, Pergunta(TipoPergunta.OUTRA, None, trecho)))

@@ -64,11 +64,14 @@ def chave_destino(modelo: str, cor: str | None, sku: str | None) -> tuple[str, s
     return ("modelo", f"{chave_modelo(modelo)}|{_chave_cor(cor, modelo)}")
 
 
-def escolher_foto(item: ItemEstoque, fotos: Sequence[Foto]) -> Foto | None:
+def escolher_foto(
+    item: ItemEstoque, fotos: Sequence[Foto], *, exigir_cor: bool = False
+) -> Foto | None:
     """A foto mais especifica do item (SKU, depois modelo + cor, depois modelo) ou `None`.
 
     Foto de outro SKU nunca serve (nem como foto do modelo). Com mais de uma no mesmo nivel,
-    fica a de menor `ordem`.
+    fica a de menor `ordem`. `exigir_cor` (o cliente pediu a foto de uma cor): so vale SKU ou
+    modelo + cor, nunca a foto so do modelo (seria de outra cor).
     """
     sku = chave_sku(item.sku)
     modelo = chave_modelo(item.modelo.nome)
@@ -89,7 +92,8 @@ def escolher_foto(item: ItemEstoque, fotos: Sequence[Foto]) -> Foto | None:
             por_modelo.append(f)
         elif cor and cor_da_foto == cor:
             por_cor.append(f)
-    for grupo in (por_sku, por_cor, por_modelo):
+    niveis = (por_sku, por_cor) if exigir_cor else (por_sku, por_cor, por_modelo)
+    for grupo in niveis:
         if grupo:
             return min(grupo, key=lambda f: f.ordem)
     return None

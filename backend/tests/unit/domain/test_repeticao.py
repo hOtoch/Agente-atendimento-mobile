@@ -13,9 +13,11 @@ from app.domain.repeticao import (
     AssuntoPergunta,
     assuntos_da_resposta,
     cita_cor,
+    frases_repetidas,
     ignoradas,
     padrao,
     respondeu,
+    sem_frases,
 )
 
 A = AssuntoPergunta
@@ -226,3 +228,99 @@ def test_numero_da_bateria_responde_o_estado_do_usado(fala: str) -> None:
 )
 def test_cita_cor(fala: str, cita: bool) -> None:
     assert cita_cor(fala) is cita
+
+
+# --- frase repetida (spec 015) ---------------------------------------------------------------
+# Caso real de 2026-12-07 (simulador, loja demo): da resposta 14 a 20 a IA repetiu a estimativa da
+# troca (valor da tabela, preco com troca e o aviso de pre-analise) com a redacao um pouco
+# diferente a cada vez.
+
+R14 = (
+    "Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se estiver sem detalhes. É só uma "
+    "pré-análise, a loja confirma o valor com o aparelho em mãos. Com a troca, o iPhone 16 Pro "
+    "Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a partir de R$ 255,96 no cartão. "
+    "A tela dele está trincada ou com algum dano?"
+)
+R16 = (
+    "Beleza, a tela tá sem danos. Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se "
+    "estiver sem detalhes, como pré-análise, e a loja confirma com o aparelho em mãos. Com a "
+    "troca, o iPhone 16 Pro Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a partir "
+    "de R$ 255,96 no cartão. O vidro traseiro tá trincado ou danificado?"
+)
+P_VALE = (
+    "Pela tabela, seu iPhone 11 256GB vale até R$ 1.050,00 se estiver sem detalhes, como "
+    "pré-análise, e a loja confirma com o aparelho em mãos."
+)
+P_COM_TROCA = (
+    "Com a troca, o iPhone 16 Pro Max 256GB novo fica a partir de R$ 3.950,00 no Pix ou 18x a "
+    "partir de R$ 255,96 no cartão."
+)
+
+
+def test_resposta_16_repete_o_valor_e_o_preco_com_troca_da_14() -> None:
+    assert frases_repetidas(R16, R14) == (P_VALE, P_COM_TROCA)
+
+
+def test_redacao_diferente_conta_o_criterio_e_o_valor() -> None:
+    anterior = "O seu aparelho vale R$ 1.050,00 pela tabela."
+    resposta = "Ficou em R$ 1050,00 o valor do usado. Qual a cor?"
+    assert frases_repetidas(resposta, anterior) == ("Ficou em R$ 1050,00 o valor do usado.",)
+
+
+def test_pergunta_da_16_nao_e_retirada() -> None:
+    retiradas = frases_repetidas(R16, R14)
+    assert all(not f.endswith("?") for f in retiradas)
+    assert "O vidro traseiro tá trincado ou danificado?" not in retiradas
+
+
+def test_pergunta_com_valor_repetido_fica() -> None:
+    assert frases_repetidas("Fecha em R$ 3.950,00 no Pix?", "Fica R$ 3.950,00 no Pix.") == ()
+
+
+def test_valor_novo_nao_e_repeticao() -> None:
+    assert frases_repetidas("Agora fica R$ 3.700,00 no Pix.", "Fica R$ 3.950,00 no Pix.") == ()
+
+
+def test_sem_resposta_anterior_nada_e_repetido() -> None:
+    assert frases_repetidas(R16, None) == ()
+    assert frases_repetidas(R16, "") == ()
+
+
+def test_aviso_de_pre_analise_repetido_sem_valor() -> None:
+    anterior = "Isso é só uma pré-análise, a loja confirma com o aparelho em mãos."
+    resposta = "Fechou. A loja confirma com o aparelho em mãos. Qual a bateria?"
+    assert frases_repetidas(resposta, anterior) == ("A loja confirma com o aparelho em mãos.",)
+
+
+def test_aviso_novo_nao_e_repeticao() -> None:
+    resposta = "É só uma pré-análise, a loja confirma com o aparelho em mãos."
+    assert frases_repetidas(resposta, "Beleza, qual a capacidade?") == ()
+
+
+def test_frase_sem_valor_nem_aviso_nao_e_repeticao() -> None:
+    assert frases_repetidas("Beleza, a tela tá sem danos.", "Beleza, a tela tá sem danos.") == ()
+
+
+def test_frases_repetidas_sem_duplicata() -> None:
+    anterior = "Fica R$ 1.000,00."
+    resposta = "Fica R$ 1.000,00. Fica R$ 1.000,00."
+    assert frases_repetidas(resposta, anterior) == ("Fica R$ 1.000,00.",)
+
+
+def test_sem_frases_retira_so_as_frases_pedidas() -> None:
+    saida = sem_frases(R16, frases_repetidas(R16, R14))
+    assert saida == "Beleza, a tela tá sem danos. O vidro traseiro tá trincado ou danificado?"
+
+
+def test_sem_frases_em_linhas_separadas_nao_deixa_linha_vazia() -> None:
+    texto = "Fica R$ 1.000,00 no Pix.\nQual a cor?"
+    assert sem_frases(texto, ["Fica R$ 1.000,00 no Pix."]) == "Qual a cor?"
+
+
+def test_sem_frases_sobrando_vazio_devolve_a_original() -> None:
+    texto = "Fica R$ 1.000,00 no Pix."
+    assert sem_frases(texto, ["Fica R$ 1.000,00 no Pix."]) == texto
+
+
+def test_sem_frases_sem_nada_a_retirar_devolve_igual() -> None:
+    assert sem_frases("Oi, tudo bem?", []) == "Oi, tudo bem?"

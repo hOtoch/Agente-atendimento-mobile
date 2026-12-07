@@ -6,6 +6,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from app.domain.ficha import UsadoInformado
 from app.domain.troca import (
     SEM,
     AvaliacaoNaLoja,
@@ -16,8 +17,10 @@ from app.domain.troca import (
     MotivoLoja,
     TabelaTroca,
     ValorTroca,
+    avaliacao_fechada,
     avaliar_troca,
     estimar_troca,
+    maximo_sem_avarias,
     motivo_fora_da_tabela,
 )
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -440,3 +443,81 @@ def test_estimativa_completa_igual_avaliar_troca(
         assert obtido.valor == esperado.valor
         assert obtido.descontos_aplicados == esperado.descontos_aplicados
         assert obtido.completa is True
+
+
+# --- avaliacao_fechada / maximo_sem_avarias (spec 015) ---------------------------------------
+
+
+def _usado_informado(**kw: object) -> UsadoInformado:
+    base: dict[str, object] = {
+        "modelo": IPHONE_16,
+        "capacidade": Capacidade(128),
+        "tela_danificada": False,
+        "traseira_danificada": False,
+        "carcaca_marcada": False,
+        "bateria_pct": 92,
+    }
+    base.update(kw)
+    return UsadoInformado(**base)  # type: ignore[arg-type]
+
+
+def test_avaliacao_fechada_com_as_6_informacoes() -> None:
+    assert avaliacao_fechada(_usado_informado()) is True
+
+
+def test_avaliacao_fechada_com_problemas_informados_tambem_fecha() -> None:
+    assert avaliacao_fechada(_usado_informado(tela_danificada=True, bateria_pct=70)) is True
+
+
+@pytest.mark.parametrize(
+    "faltando",
+    [
+        "modelo",
+        "capacidade",
+        "tela_danificada",
+        "traseira_danificada",
+        "carcaca_marcada",
+        "bateria_pct",
+    ],
+)
+def test_avaliacao_aberta_se_falta_qualquer_uma(faltando: str) -> None:
+    assert avaliacao_fechada(_usado_informado(**{faltando: None})) is False
+
+
+def test_avaliacao_fechada_nao_exige_camera_nem_outros_defeitos() -> None:
+    """Camera, outros defeitos e peca trocada nao sao perguntados."""
+    u = _usado_informado(camera_ok=None, outros_defeitos=None, peca_trocada=None)
+    assert avaliacao_fechada(u) is True
+
+
+def test_usado_vazio_nao_esta_fechado() -> None:
+    assert avaliacao_fechada(UsadoInformado()) is False
+
+
+def test_maximo_sem_avarias_e_o_valor_sem_detalhes() -> None:
+    assert maximo_sem_avarias(tabela(linha()), IPHONE_16, Capacidade(128)) == R("3100")
+
+
+def test_maximo_sem_avarias_e_o_mesmo_ate_de_hoje() -> None:
+    """Caso real de 2026-12-07: "vale ate R$ 1.050,00 se estiver sem detalhes" (iPhone 11 256GB)."""
+    iphone_11 = ModeloAparelho.de("iPhone 11")
+    tab = tabela(linha(iphone_11, 256, "1050"))
+    ate = estimar_troca(tab, iphone_11, Capacidade(256), CondicaoParcial())
+    assert isinstance(ate, EstimativaTroca)
+    assert ate.completa is False
+    assert maximo_sem_avarias(tab, iphone_11, Capacidade(256)) == ate.valor == R("1050")
+
+
+def test_maximo_sem_avarias_usa_a_capacidade_mais_proxima_abaixo() -> None:
+    tab = tabela(
+        linha(capacidade=128, sem_detalhes="3100"), linha(capacidade=256, sem_detalhes="3500")
+    )
+    assert maximo_sem_avarias(tab, IPHONE_16, Capacidade(512)) == R("3500")
+    assert maximo_sem_avarias(tab, IPHONE_16, Capacidade(256)) == R("3500")
+
+
+def test_maximo_sem_avarias_none_fora_da_tabela() -> None:
+    tab = tabela(linha())
+    assert maximo_sem_avarias(tab, IPHONE_15, Capacidade(128)) is None  # modelo sem linha
+    assert maximo_sem_avarias(tab, GALAXY, Capacidade(128)) is None  # outra marca
+    assert maximo_sem_avarias(tab, IPHONE_16, Capacidade(64)) is None  # abaixo da tabela

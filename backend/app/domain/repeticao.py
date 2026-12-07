@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
+from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
@@ -213,3 +214,67 @@ _PADRAO: dict[AssuntoPergunta, str] = {
 def padrao(assunto: AssuntoPergunta) -> str:
     """Instrucao do padrao do assunto, no texto da nota do turno."""
     return _PADRAO[assunto]
+
+
+# --- frase repetida (spec 015) ---------------------------------------------------------------
+# Caso real de 2026-12-07: da resposta 14 a 20 a IA repetiu a estimativa da troca, com a redacao
+# diferente a cada vez. O criterio e o valor em R$ e o aviso de pre-analise, nao o texto igual.
+
+_SENTENCA = re.compile(r"(?<=[.!?])\s+")
+_VALOR_REAIS = re.compile(r"r\$\s*(\d[\d.]*(?:,\d+)?)")
+_AVISO = re.compile(r"pre.?(analise|avaliacao)|aparelho em maos|com o aparelho (em|na) maos?")
+
+
+def _frases(texto: str) -> list[str]:
+    """Frases do texto (cortadas em quebra de linha e depois em . ! ?), sem vazias."""
+    frases: list[str] = []
+    for linha in texto.splitlines():
+        frases.extend(f.strip() for f in _SENTENCA.split(linha) if f.strip())
+    return frases
+
+
+def _valores_em_reais(normal: str) -> set[Decimal]:
+    achados: set[Decimal] = set()
+    for bruto in _VALOR_REAIS.findall(normal):
+        try:
+            achados.add(Decimal(bruto.replace(".", "").replace(",", ".")))
+        except InvalidOperation:
+            continue
+    return achados
+
+
+def frases_repetidas(resposta: str, anterior: str | None) -> tuple[str, ...]:
+    """Frases da `resposta` (que nao sao perguntas) que ja estavam na `anterior`: citam um valor
+    em R$ dito la, ou trazem o aviso de pre-analise / "aparelho em maos" que la tambem estava.
+
+    A pergunta nunca entra aqui (as perguntas repetidas sao do gancho de `assuntos_da_resposta`).
+    """
+    if not anterior or not anterior.strip():
+        return ()
+    normal_anterior = _normalizar(anterior)
+    valores_anteriores = _valores_em_reais(normal_anterior)
+    tinha_aviso = _AVISO.search(normal_anterior) is not None
+    repetidas: list[str] = []
+    for frase in _frases(resposta):
+        if "?" in frase or frase in repetidas:
+            continue
+        normal = _normalizar(frase)
+        if (_valores_em_reais(normal) & valores_anteriores) or (
+            tinha_aviso and _AVISO.search(normal)
+        ):
+            repetidas.append(frase)
+    return tuple(repetidas)
+
+
+def sem_frases(resposta: str, frases: Sequence[str]) -> str:
+    """A `resposta` sem as `frases` (arrumando espacos e linhas). Se nao sobrar texto, devolve a
+    resposta original: melhor repetir do que mandar vazio."""
+    texto = resposta
+    for frase in frases:
+        texto = texto.replace(frase, "")
+    texto = re.sub(r"[ \t]+", " ", texto)
+    texto = re.sub(r" ?\n ?", "\n", texto)
+    texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
+    if not re.search(r"\w", texto):
+        return resposta
+    return texto
