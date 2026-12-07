@@ -171,7 +171,8 @@ describe("PassoPreco: dentro do onboarding em abas", () => {
     )
     await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
     expect(screen.queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument()
-    const salvar = registrar.mock.calls.find(([, fn]) => fn)?.[1] as () => Promise<boolean>
+    // usa o salvar registrado por último: o primeiro pode ser de antes da carga terminar (instável no CI)
+    const salvar = registrar.mock.calls.findLast(([, fn]) => fn)?.[1] as () => Promise<boolean>
     expect(await salvar()).toBe(true)
     expect(enviados).toHaveLength(1)
   })
