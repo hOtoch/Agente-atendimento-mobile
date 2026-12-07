@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CHAVE_TEMA } from "@/lib/tema"
 
+import { useState } from "react"
+
 import { AppShell } from "./app-shell"
 import { NAV_ITEMS } from "./nav-items"
 
@@ -61,7 +63,40 @@ afterEach(() => {
   document.documentElement.style.colorScheme = ""
 })
 
+/** Tela com estado próprio, como os formulários de configuração (carregados da loja da sessão). */
+function TelaComEstado() {
+  const [dado, setDado] = useState("vazio")
+  return (
+    <button type="button" onClick={() => setDado(`dados da ${rota.lojaId}`)}>
+      {dado}
+    </button>
+  )
+}
+
 describe("AppShell", () => {
+  it("admin troca de loja: a tela é montada de novo e o estado da loja anterior some (PR #290, rodada 1)", async () => {
+    // Revisão de 2026-12-07: com a tela montada, trocar a loja no seletor deixava o formulário da Loja A
+    // editável e um "salvar" mandava os dados da A para a Loja B (o PUT substitui a linha inteira).
+    rota.admin = true
+    rota.lojas = LOJAS
+    const { rerender } = render(
+      <AppShell>
+        <TelaComEstado />
+      </AppShell>,
+    )
+    await userEvent.click(screen.getByRole("button", { name: "vazio" }))
+    expect(screen.getByRole("button", { name: "dados da loja-1" })).toBeInTheDocument()
+
+    rota.lojaId = "loja-2"
+    rerender(
+      <AppShell>
+        <TelaComEstado />
+      </AppShell>,
+    )
+    expect(screen.queryByRole("button", { name: "dados da loja-1" })).toBeNull()
+    expect(screen.getByRole("button", { name: "vazio" })).toBeInTheDocument()
+  })
+
   it("mostra o aviso da situação do agente no topo das telas do painel", () => {
     rota.situacao = "suspenso"
     render(<AppShell>x</AppShell>)

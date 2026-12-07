@@ -71,7 +71,7 @@ Estado só no navegador:
 
 | Chave | Onde | Para quê |
 |---|---|---|
-| `admin.loja` | `localStorage` | Loja que o admin geral escolheu no seletor (`lib/sessao/sessao.tsx`, `CHAVE_LOJA_ADMIN`); apagada no logout ou quando a loja some da lista. |
+| `admin.loja` | `localStorage` | Loja que o admin geral escolheu no seletor (`lib/sessao/sessao.tsx`, `CHAVE_LOJA_ADMIN`); apagada no logout ou quando a loja some da lista. Trocar de loja monta a tela de novo (`AppShell` usa `key={lojaId}` no conteúdo): nenhum estado da loja anterior fica na tela. |
 | `inbox:vendedor-atual:<lojaId>` | `localStorage` | Vendedor escolhido em "Atendendo como" (`features/inbox/vendedor-atual.ts`). |
 | `simulador:sessao:painel:<lojaId>` | `sessionStorage` | Id da sessão do chat do Simulador, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`; o `chat-web.tsx` passa `painel:<lojaId>` como chave). |
 | `simulador:mensagens:painel:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
