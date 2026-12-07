@@ -16,13 +16,13 @@ from app.application.simulador.depuracao import ConsultarDepuracao
 from app.infra.dependencias import (
     get_consultar_depuracao,
     get_sessoes_simulador,
-    loja_autorizada,
+    loja_autorizada_admin_altera,
 )
 
 router = APIRouter(
     prefix="/lojas/{loja_id}/simulador",
     tags=["simulador"],
-    dependencies=[Depends(loja_autorizada)],
+    dependencies=[Depends(loja_autorizada_admin_altera)],
 )
 
 

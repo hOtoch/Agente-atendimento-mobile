@@ -6,7 +6,7 @@ from typing import Annotated, cast
 from uuid import UUID
 
 from arq.connections import ArqRedis
-from fastapi import Cookie, Depends
+from fastapi import Cookie, Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -38,7 +38,12 @@ from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.auth.admin import ConferirAdmin
-from app.application.auth.modelos import LojaNaoAutorizada, SessaoAtual, SessaoInvalida
+from app.application.auth.modelos import (
+    AdminNaoAutorizado,
+    LojaNaoAutorizada,
+    SessaoAtual,
+    SessaoInvalida,
+)
 from app.application.auth.portas import (
     HasherSenha,
     LimiteTentativas,
@@ -75,6 +80,7 @@ from app.application.whatsapp import (
     RegistroEnviadas,
     WhatsAppGateway,
 )
+from app.domain.acesso import Escrita, decidir_acesso_loja
 from app.infra.composicao import (
     PREFIXO_FILA,
     criar_agendador,
@@ -410,14 +416,76 @@ async def sessao_atual(
     return SessaoAtual(usuario_id=dados.usuario_id, loja_id=dados.loja_id, token=token)
 
 
+def get_usuarios_da_autorizacao(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> RepositorioUsuarios:
+    """Usuarios para conferir o admin nas rotas de loja (so a sessao sem loja consulta o banco).
+
+    Escopo da funcao: a conexao volta ao pool quando a rota retorna, antes de um stream SSE comecar
+    (mesmo motivo de `get_lojas_antes_do_stream`).
+    """
+    return RepositorioUsuariosSql(session)
+
+
+async def _autorizar_loja(
+    *,
+    loja_id: UUID,
+    atual: SessaoAtual,
+    usuarios: RepositorioUsuarios,
+    metodo: str,
+    escrita: Escrita,
+) -> SessaoAtual:
+    admin_ativo = False
+    if atual.loja_id is None:  # a sessao do lojista nao vai ao banco
+        try:
+            await ConferirAdmin(usuarios)(atual.usuario_id)
+            admin_ativo = True
+        except AdminNaoAutorizado:
+            admin_ativo = False
+    if not decidir_acesso_loja(
+        loja_da_url=loja_id,
+        loja_da_sessao=atual.loja_id,
+        admin_ativo=admin_ativo,
+        metodo=metodo,
+        escrita=escrita,
+    ):
+        raise LojaNaoAutorizada
+    return atual
+
+
 async def loja_autorizada(
     loja_id: UUID,
     atual: Annotated[SessaoAtual, Depends(sessao_atual)],
+    usuarios: Annotated[RepositorioUsuarios, Depends(get_usuarios_da_autorizacao)],
+    request: Request,
 ) -> SessaoAtual:
-    """Exige que a loja da URL seja a loja da sessao (sem sessao 401; de outra loja 403)."""
-    if atual.loja_id != loja_id:
-        raise LojaNaoAutorizada
-    return atual
+    """A loja da URL e a loja da sessao (sem sessao 401; de outra loja 403).
+
+    O admin geral (sessao sem loja, ativo no banco) so le: toda escrita dele aqui da 403.
+    """
+    return await _autorizar_loja(
+        loja_id=loja_id,
+        atual=atual,
+        usuarios=usuarios,
+        metodo=request.method,
+        escrita=Escrita.SO_LOJA,
+    )
+
+
+async def loja_autorizada_admin_altera(
+    loja_id: UUID,
+    atual: Annotated[SessaoAtual, Depends(sessao_atual)],
+    usuarios: Annotated[RepositorioUsuarios, Depends(get_usuarios_da_autorizacao)],
+    request: Request,
+) -> SessaoAtual:
+    """Como `loja_autorizada`, mas o admin geral tambem altera (config, ERP, estoque, etc.)."""
+    return await _autorizar_loja(
+        loja_id=loja_id,
+        atual=atual,
+        usuarios=usuarios,
+        metodo=request.method,
+        escrita=Escrita.ADMIN_ALTERA,
+    )
 
 
 async def admin_autorizada(

@@ -23,14 +23,14 @@ from app.infra.dependencias import (
     get_casos_perfil_dono,
     get_fila_teste_perfil,
     get_session,
-    loja_autorizada,
+    loja_autorizada_admin_altera,
 )
 from app.infra.perfil_atendimento import FilaTesteAposCommit
 
 router = APIRouter(
     prefix="/lojas/{loja_id}/perfil-atendimento",
     tags=["perfil-atendimento"],
-    dependencies=[Depends(loja_autorizada)],
+    dependencies=[Depends(loja_autorizada_admin_altera)],
 )
 
 Casos = Annotated[CasosPerfilDono, Depends(get_casos_perfil_dono)]

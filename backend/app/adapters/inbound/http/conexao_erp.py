@@ -20,10 +20,10 @@ from app.infra.dependencias import (
     get_configurar_conexao_erp,
     get_session,
     get_sincronizar_estoque_erp,
-    loja_autorizada,
+    loja_autorizada_admin_altera,
 )
 
-router = APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada)])
+router = APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada_admin_altera)])
 
 Casos = Annotated[ConfigurarConexaoErp, Depends(get_configurar_conexao_erp)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]

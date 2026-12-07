@@ -30,13 +30,13 @@ from app.infra.dependencias import (
     get_receber_mensagem,
     get_receber_midia,
     get_sessoes_simulador,
-    loja_autorizada,
+    loja_autorizada_admin_altera,
 )
 
 router = APIRouter(
     prefix="/lojas/{loja_id}/simulador",
     tags=["simulador"],
-    dependencies=[Depends(loja_autorizada)],
+    dependencies=[Depends(loja_autorizada_admin_altera)],
 )
 
 # leads.telefone e VARCHAR(32) e a sessao vira o contato: uuid4().hex tem exatos 32 chars.
