@@ -127,6 +127,14 @@ def _estimativa_do_turno(resultados: Sequence[dict[str, Any]]) -> bool:
     return False
 
 
+_FERRAMENTAS_DE_PRECO = frozenset({"consultar_preco", "calcular_proposta", "liberar_desconto"})
+
+
+def _consultou_preco(resultados: Sequence[dict[str, Any]]) -> bool:
+    """O turno consultou preco com sucesso: a resposta e a conta que o cliente pediu."""
+    return any(r.get("nome") in _FERRAMENTAS_DE_PRECO and not r.get("erro") for r in resultados)
+
+
 def _sem_frase_repetida(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
@@ -138,6 +146,7 @@ def _sem_frase_repetida(
         _cliente_pediu_valor(ctx)
         or _e_mensagem_pronta(texto, resultados)
         or _estimativa_do_turno(resultados)
+        or _consultou_preco(resultados)
     ):
         return texto, 0
     repetidas = frases_repetidas(texto, estado.ultima_resposta_ia)

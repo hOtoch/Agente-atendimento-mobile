@@ -245,7 +245,8 @@ def _valores_em_reais(normal: str) -> set[Decimal]:
 
 def frases_repetidas(resposta: str, anterior: str | None) -> tuple[str, ...]:
     """Frases da `resposta` (que nao sao perguntas) que ja estavam na `anterior`: citam um valor
-    em R$ dito la, ou trazem o aviso de pre-analise / "aparelho em maos" que la tambem estava.
+    em R$ e todos os valores dela foram ditos la (um valor novo mantem a frase), ou, sem valor,
+    trazem o aviso de pre-analise / "aparelho em maos" que la tambem estava.
 
     A pergunta nunca entra aqui (as perguntas repetidas sao do gancho de `assuntos_da_resposta`).
     """
@@ -259,8 +260,10 @@ def frases_repetidas(resposta: str, anterior: str | None) -> tuple[str, ...]:
         if "?" in frase or frase in repetidas:
             continue
         normal = _normalizar(frase)
-        if (_valores_em_reais(normal) & valores_anteriores) or (
-            tinha_aviso and _AVISO.search(normal)
+        valores = _valores_em_reais(normal)
+        # com valor: so e repeticao se todos ja foram ditos (valor novo = informacao nova)
+        if (valores and valores <= valores_anteriores) or (
+            not valores and tinha_aviso and _AVISO.search(normal)
         ):
             repetidas.append(frase)
     return tuple(repetidas)

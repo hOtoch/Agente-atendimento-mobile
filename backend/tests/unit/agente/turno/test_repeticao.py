@@ -285,3 +285,39 @@ async def test_pergunta_ignorada_e_frase_repetida_nunca_deixam_a_resposta_vazia(
     saida = await repeticao.depois(_ctx("e aí"), estado, texto, [])
     # a pergunta ignorada sai; a frase repetida seria tudo o que sobra, entao fica (nunca vazio)
     assert saida.texto == "Pela tabela, seu iPhone 11 vale até R$ 1.050,00."
+
+
+_SIMULACAO_10X = (
+    "O iPhone 16 Pro Max 256GB novo, com a troca, sai por R$ 3.950,00 à vista no Pix, e "
+    "parcelamos em 10x de R$ 412,00 no cartão. A troca de R$ 1.050,00 já está descontada. "
+    "Quando você pretende fazer a compra?"
+)
+_ANTERIOR_COM_ESTIMATIVA = (
+    "Fechou a avaliação: seu iPhone 11 256GB fica em R$ 1.050,00 na pré-análise. Com a troca, "
+    "o iPhone 16 Pro Max 256GB sai por R$ 3.950,00 no Pix ou 18x de R$ 255,96 no cartão."
+)
+
+
+async def test_simulacao_pedida_depois_da_estimativa_mantem_os_valores() -> None:
+    """Revisao do PR #302 (rodada 1, bloqueante): "simula em 10x" nao e reconhecido como pedido
+    de valor; com o corte por frase, a simulacao saia sem o preco e sem a troca descontada."""
+    consulta = [{"nome": "consultar_preco", "saida": {"preco": "5000.00"}}]
+    saida = await repeticao.depois(
+        _ctx("simula em 10x"), _depois_da(_ANTERIOR_COM_ESTIMATIVA), _SIMULACAO_10X, consulta
+    )
+    assert saida.texto == _SIMULACAO_10X
+
+
+async def test_consulta_de_preco_no_turno_nao_corta_frase_repetida() -> None:
+    for nome in ("consultar_preco", "calcular_proposta", "liberar_desconto"):
+        resultados = [{"nome": nome, "saida": {"ok": True}}]
+        saida = await repeticao.depois(
+            _ctx("e no débito?"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados
+        )
+        assert saida.texto == RESPOSTA_16, nome
+
+
+async def test_consulta_de_preco_com_erro_nao_libera_a_repeticao() -> None:
+    resultados = [{"nome": "consultar_preco", "erro": "sem estoque"}]
+    saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
+    assert saida.texto != RESPOSTA_16
