@@ -38,9 +38,9 @@ from app.domain.pagamento import (
 )
 from app.domain.troca import SEM, DescontoTroca, LinhaTroca, TabelaTroca
 from app.domain.valores import Dinheiro
-from app.infra.dependencias import get_casos_config, get_session, loja_autorizada
+from app.infra.dependencias import get_casos_config, get_session, loja_autorizada_admin_altera
 
-router = APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada)])
+router = APIRouter(tags=["config"], dependencies=[Depends(loja_autorizada_admin_altera)])
 
 Casos = Annotated[CasosDeUsoConfig, Depends(get_casos_config)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]

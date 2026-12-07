@@ -14,12 +14,12 @@ from app.adapters.inbound.http.schemas_onboarding import (
     RespostasNegocioSchema,
 )
 from app.application.onboarding import CasosOnboarding
-from app.infra.dependencias import get_casos_onboarding, get_session, loja_autorizada
+from app.infra.dependencias import get_casos_onboarding, get_session, loja_autorizada_admin_altera
 
 router = APIRouter(
     prefix="/lojas/{loja_id}/onboarding",
     tags=["onboarding"],
-    dependencies=[Depends(loja_autorizada)],
+    dependencies=[Depends(loja_autorizada_admin_altera)],
 )
 
 Casos = Annotated[CasosOnboarding, Depends(get_casos_onboarding)]

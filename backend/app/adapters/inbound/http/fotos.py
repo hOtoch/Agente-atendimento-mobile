@@ -13,10 +13,14 @@ from app.adapters.outbound.db.fotos import RepositorioFotosSql
 from app.application.fotos import GerenciarFotos
 from app.application.midia import ArmazenamentoMidia
 from app.domain.foto import Foto
-from app.infra.dependencias import get_armazenamento_midia, get_session, loja_autorizada
+from app.infra.dependencias import (
+    get_armazenamento_midia,
+    get_session,
+    loja_autorizada_admin_altera,
+)
 from app.infra.settings import Settings, get_settings
 
-router = APIRouter(tags=["estoque"], dependencies=[Depends(loja_autorizada)])
+router = APIRouter(tags=["estoque"], dependencies=[Depends(loja_autorizada_admin_altera)])
 
 
 def get_gerenciar_fotos(

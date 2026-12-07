@@ -16,11 +16,11 @@ from app.application.importacao.importar import (
     TipoImportacao,
 )
 from app.application.importacao.portas import GeradorModelo
-from app.infra.dependencias import get_gerador_modelo, get_importador, loja_autorizada
+from app.infra.dependencias import get_gerador_modelo, get_importador, loja_autorizada_admin_altera
 
 router = APIRouter(tags=["importacao"])
 """Publico: o modelo de planilha em branco."""
-router_loja = APIRouter(tags=["importacao"], dependencies=[Depends(loja_autorizada)])
+router_loja = APIRouter(tags=["importacao"], dependencies=[Depends(loja_autorizada_admin_altera)])
 """Importacao em nome de uma loja: exige a sessao dela."""
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

@@ -1,6 +1,11 @@
-"""Dependencia `loja_autorizada`: a loja da URL tem de ser a loja da sessao."""
+"""Dependencias `loja_autorizada` e `loja_autorizada_admin_altera`.
+
+O dono so entra na propria loja; o admin (sessao sem loja, ativo no banco) le qualquer loja e
+altera so onde a rota usa `loja_autorizada_admin_altera`.
+"""
 
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 import httpx
@@ -8,64 +13,140 @@ import pytest
 from fastapi import APIRouter, Depends, FastAPI
 
 from app.adapters.inbound.http.erros import registrar_handlers
-from app.application.auth.memoria import MemoriaSessoes
-from app.infra.dependencias import get_sessoes, loja_autorizada
+from app.application.auth.admin import GerirAdmins
+from app.application.auth.memoria import MemoriaSessoes, MemoriaUsuarios, SenhaSemHash
+from app.application.auth.modelos import Usuario
+from app.infra.dependencias import (
+    get_sessoes,
+    get_usuarios_da_autorizacao,
+    loja_autorizada,
+    loja_autorizada_admin_altera,
+)
 
 pytestmark = pytest.mark.autenticacao_real
 
-Ambiente = tuple[httpx.AsyncClient, MemoriaSessoes]
+ROTAS = [
+    ("GET", "/so-loja/ping"),
+    ("POST", "/so-loja/ping"),
+    ("GET", "/admin-altera/ping"),
+    ("POST", "/admin-altera/ping"),
+]
+
+
+@dataclass
+class Ambiente:
+    api: FastAPI
+    cliente: httpx.AsyncClient
+    sessoes: MemoriaSessoes
+    usuarios: MemoriaUsuarios
+
+    async def admin(self, *, ativo: bool = True) -> str:
+        conta = await GerirAdmins(self.usuarios, SenhaSemHash(), self.sessoes).criar("adm@x.com")
+        if not ativo:
+            await GerirAdmins(self.usuarios, SenhaSemHash(), self.sessoes).desativar("adm@x.com")
+        return await self.sessoes.criar(conta.usuario.id, None)
 
 
 @pytest.fixture
 async def ambiente() -> AsyncIterator[Ambiente]:
-    sessoes = MemoriaSessoes()
+    sessoes, usuarios = MemoriaSessoes(), MemoriaUsuarios()
     api = FastAPI()
     registrar_handlers(api)
-    router = APIRouter(dependencies=[Depends(loja_autorizada)])
+    so_loja = APIRouter(prefix="/so-loja", dependencies=[Depends(loja_autorizada)])
+    admin_altera = APIRouter(
+        prefix="/admin-altera", dependencies=[Depends(loja_autorizada_admin_altera)]
+    )
+    for router in (so_loja, admin_altera):
 
-    @router.get("/lojas/{loja_id}/ping")
-    async def ping(loja_id: UUID) -> dict[str, str]:
-        return {"loja": str(loja_id)}
+        @router.get("/ping")
+        async def ping_get() -> dict[str, str]:
+            return {"ok": "get"}
 
-    api.include_router(router)
+        @router.post("/ping")
+        async def ping_post() -> dict[str, str]:
+            return {"ok": "post"}
+
+        api.include_router(router, prefix="/lojas/{loja_id}")
     api.dependency_overrides[get_sessoes] = lambda: sessoes
+    api.dependency_overrides[get_usuarios_da_autorizacao] = lambda: usuarios
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://t") as c:
-        yield c, sessoes
+        yield Ambiente(api, c, sessoes, usuarios)
 
 
-async def test_sem_sessao_401(ambiente: Ambiente) -> None:
-    c, _ = ambiente
-    r = await c.get(f"/lojas/{uuid4()}/ping")
+def _caminho(loja: UUID, rota: str) -> str:
+    return f"/lojas/{loja}{rota}"
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_sem_sessao_401(ambiente: Ambiente, metodo: str, rota: str) -> None:
+    r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota))
     assert r.status_code == 401
     assert r.json()["erros"][0]["caminho"] == "sessao"
 
 
 async def test_token_desconhecido_401(ambiente: Ambiente) -> None:
-    c, _ = ambiente
-    r = await c.get(f"/lojas/{uuid4()}/ping", cookies={"sessao": "inventado"})
+    r = await ambiente.cliente.get(
+        _caminho(uuid4(), "/so-loja/ping"), cookies={"sessao": "inventado"}
+    )
     assert r.status_code == 401
 
 
-async def test_sessao_de_outra_loja_403(ambiente: Ambiente) -> None:
-    c, sessoes = ambiente
-    token = await sessoes.criar(uuid4(), uuid4())
-    r = await c.get(f"/lojas/{uuid4()}/ping", cookies={"sessao": token})
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_sessao_de_outra_loja_403(ambiente: Ambiente, metodo: str, rota: str) -> None:
+    token = await ambiente.sessoes.criar(uuid4(), uuid4())
+    r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota), cookies={"sessao": token})
     assert r.status_code == 403
     assert r.json()["erros"][0]["caminho"] == "loja_id"
 
 
-async def test_sessao_da_loja_certa_passa(ambiente: Ambiente) -> None:
-    c, sessoes = ambiente
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_sessao_da_loja_certa_passa_sem_consultar_o_banco(
+    ambiente: Ambiente, metodo: str, rota: str
+) -> None:
+    class _BancoProibido(MemoriaUsuarios):
+        async def obter_por_id(self, usuario_id: UUID) -> Usuario | None:
+            raise AssertionError("o dono nao precisa consultar o banco")
+
+    ambiente.api.dependency_overrides[get_usuarios_da_autorizacao] = _BancoProibido
     loja = uuid4()
-    token = await sessoes.criar(uuid4(), loja)
-    r = await c.get(f"/lojas/{loja}/ping", cookies={"sessao": token})
+    token = await ambiente.sessoes.criar(uuid4(), loja)
+    r = await ambiente.cliente.request(metodo, _caminho(loja, rota), cookies={"sessao": token})
     assert r.status_code == 200
-    assert r.json() == {"loja": str(loja)}
 
 
-async def test_sessao_do_admin_sem_loja_403_nas_rotas_de_loja(ambiente: Ambiente) -> None:
-    """O acesso do admin as lojas e da issue seguinte (T2): aqui ele continua barrado."""
-    c, sessoes = ambiente
-    token = await sessoes.criar(uuid4(), None)
-    r = await c.get(f"/lojas/{uuid4()}/ping", cookies={"sessao": token})
+@pytest.mark.parametrize("rota", ["/so-loja/ping", "/admin-altera/ping"])
+async def test_admin_ativo_le_qualquer_loja(ambiente: Ambiente, rota: str) -> None:
+    token = await ambiente.admin()
+    r = await ambiente.cliente.get(_caminho(uuid4(), rota), cookies={"sessao": token})
+    assert r.status_code == 200
+
+
+async def test_admin_ativo_altera_onde_e_liberado(ambiente: Ambiente) -> None:
+    token = await ambiente.admin()
+    r = await ambiente.cliente.post(
+        _caminho(uuid4(), "/admin-altera/ping"), cookies={"sessao": token}
+    )
+    assert r.status_code == 200
+
+
+async def test_admin_ativo_nao_altera_onde_so_a_loja_mexe(ambiente: Ambiente) -> None:
+    token = await ambiente.admin()
+    r = await ambiente.cliente.post(_caminho(uuid4(), "/so-loja/ping"), cookies={"sessao": token})
+    assert r.status_code == 403
+    assert r.json()["erros"][0]["caminho"] == "loja_id"
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_admin_desativado_403(ambiente: Ambiente, metodo: str, rota: str) -> None:
+    token = await ambiente.admin(ativo=False)
+    r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota), cookies={"sessao": token})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS)
+async def test_sessao_sem_loja_de_usuario_inexistente_403(
+    ambiente: Ambiente, metodo: str, rota: str
+) -> None:
+    token = await ambiente.sessoes.criar(uuid4(), None)
+    r = await ambiente.cliente.request(metodo, _caminho(uuid4(), rota), cookies={"sessao": token})
     assert r.status_code == 403
