@@ -27,8 +27,9 @@ describe("SeletorLoja", () => {
   it("lista as lojas do admin e escolhe uma", async () => {
     render(<SeletorLoja />)
     await userEvent.click(screen.getByRole("combobox", { name: "Loja" }))
-    expect(screen.getByRole("option", { name: "Loja A" })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("option", { name: "Loja B" }))
+    // o popover do Select abre de forma assíncrona: espera as opções (no CI o getByRole falhava às vezes)
+    expect(await screen.findByRole("option", { name: "Loja A" })).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole("option", { name: "Loja B" }))
     expect(mocks.escolher).toHaveBeenCalledWith("loja-b")
   })
 
