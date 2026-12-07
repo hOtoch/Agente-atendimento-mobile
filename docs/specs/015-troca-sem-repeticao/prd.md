@@ -112,3 +112,4 @@ Cliente final (WhatsApp, Instagram) e o dono da loja (simulador e tela de Preço
 | Data | Mudança |
 |---|---|
 | 2026-12-07 | Rascunho inicial (entrevista: valor da troca + preço com troca só no fim; máximo sem avarias se o cliente pedir antes; até 3 mensagens por parágrafo em todos os canais; foto pedida antes da escolha; parcelamento desconta a troca; nova config "sem juros até Nx"; desconto da oportunidade única avisado na data). Muda a decisão de 2026-12-05 (spec 010) de dar a estimativa assim que modelo e capacidade são conhecidos |
+| 2026-12-07 | Implementada na M27 (#297–#301) |

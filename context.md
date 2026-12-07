@@ -250,7 +250,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | 2026-12-06 | ✅ concluído (PR do M24; spec `docs/specs/012-ci-enxuto-cd/`) |
 | M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
 | M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
-| M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | 🟡 planejado (spec `docs/specs/015-troca-sem-repeticao/`) |
+| M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -736,6 +736,16 @@ _Atualizado ao final de cada milestone._
     - limpeza futura da coluna `usuarios.equipe`;
     - tela Lojas não foi vista num navegador real (390 px e tema escuro);
     - `passo-preco.test.tsx` falhou de novo uma vez no CI (instável).
+- **2026-12-07 — M27 Troca sem repetição e mensagens curtas concluído** (#297–#301, spec 015). Origem: conversa real do dono no simulador (estimativa da troca repetida em 5 respostas seguidas; transcrição em `docs/specs/015-troca-sem-repeticao/caso-2026-12-07.md`).
+  - Troca: `registrar_usado` só dá o valor (estimado + preço com troca) quando a avaliação fecha, uma vez (`estimativa_troca_dita`); antes, só `maximo_sem_avarias`, que a IA usa se o cliente perguntar (`VALOR_TROCA`). Gancho de repetição corta frase com valor/aviso já dito na resposta anterior (`ultima_resposta_ia`); resposta descartada restaura os dois campos.
+  - Envio em até 3 mensagens (`quebrar_mensagem`, "digitando" e pausa de 1,5 s no WhatsApp; resumo do pedido e áudio inteiros); foto pedida antes da escolha; `consultar_preco` com a troca avaliada já descontada; "sem juros até Nx" (migration 0018, API, tela de Preço); aviso da oportunidade única quando a data é registrada.
+  - Roteiro da Power com 22 casos (caso `troca_valor_no_fim`; estimativa real ~US$ 0,61, perto do teto de US$ 0,70).
+  - Testes instáveis `seletor-loja` e `passo-preco` corrigidos (#296).
+  - Pontos de atenção:
+    - nada medido com a LLM real ainda (o roteiro real do CD depende da chave da OpenAI, #278);
+    - frase repetida detectada por regex (valor no formato R$ e termos de aviso conhecidos);
+    - texto pronto novo que não passe pela `mensagem_pronta` nem pela `confirmacao` da rodada pode ser partido;
+    - margem curta do roteiro sob o teto.
 ---
 
 ## 13. Retomar em outra máquina
