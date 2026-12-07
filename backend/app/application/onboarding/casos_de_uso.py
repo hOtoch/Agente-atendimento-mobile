@@ -124,7 +124,10 @@ class CasosOnboarding:
 
 
 class CasosLiberacao:
-    """Comandos da equipe: listar, ver, liberar e suspender (por e-mail do dono)."""
+    """Operacao da equipe: listar, ver, liberar e suspender.
+
+    Por e-mail do dono (comandos da VPS) ou por id da loja (tela Lojas do admin): mesmas regras.
+    """
 
     def __init__(self, situacoes: SituacaoLojas, repositorio: RepositorioOnboarding) -> None:
         self.situacoes = situacoes
@@ -142,16 +145,30 @@ class CasosLiberacao:
         return resumo, negocio
 
     async def liberar(self, email: str, *, forcar: bool = False) -> SituacaoAgente:
-        loja_id = await self._loja(email)
+        return await self.liberar_loja(await self._loja(email), forcar=forcar)
+
+    async def suspender(self, email: str) -> SituacaoAgente:
+        return await self.suspender_loja(await self._loja(email))
+
+    async def liberar_loja(self, loja_id: UUID, *, forcar: bool = False) -> SituacaoAgente:
         nova = dominio.liberar(await self._atual(loja_id), forcar=forcar)
         await self.situacoes.definir(loja_id, nova)
         return nova
 
-    async def suspender(self, email: str) -> SituacaoAgente:
-        loja_id = await self._loja(email)
+    async def suspender_loja(self, loja_id: UUID) -> SituacaoAgente:
         nova = dominio.suspender(await self._atual(loja_id))
         await self.situacoes.definir(loja_id, nova)
         return nova
+
+    async def email_do_dono(self, loja_id: UUID) -> str:
+        """E-mail do dono da loja; `LojaNaoEncontrada` se ela nao existe, `UsuarioNaoEncontrado`
+        se ainda nao tem dono."""
+        resumo = next((r for r in await self.situacoes.listar() if r.loja_id == loja_id), None)
+        if resumo is None:
+            raise LojaNaoEncontrada(loja_id)
+        if resumo.email_dono is None:
+            raise UsuarioNaoEncontrado(f"dono da loja {loja_id}")
+        return resumo.email_dono
 
     async def _loja(self, email: str) -> UUID:
         loja_id = await self.situacoes.por_email(email)

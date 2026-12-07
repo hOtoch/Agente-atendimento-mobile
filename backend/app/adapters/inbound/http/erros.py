@@ -10,6 +10,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.application.auth.contas import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.application.auth.modelos import (
     AdminNaoAutorizado,
     CredenciaisInvalidas,
@@ -32,10 +33,12 @@ from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
+from app.application.perfil_atendimento.casos_de_uso import AprovacaoBloqueada, VersaoNaoEncontrada
 from app.application.qualidade.consultar import ViolacaoNaoEncontrada
 from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
 from app.application.whatsapp import ErroGateway
-from app.domain.onboarding import OnboardingIncompleto, TransicaoInvalida
+from app.domain.onboarding import LiberacaoSemEnvio, OnboardingIncompleto, TransicaoInvalida
+from app.domain.perfil_atendimento import TransicaoPerfilInvalida
 
 
 def _caminho(loc: Sequence[str | int]) -> str:
@@ -124,7 +127,41 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(TransicaoInvalida)
     async def _transicao_invalida(_: Request, exc: TransicaoInvalida) -> JSONResponse:
         mensagem = _MENSAGEM_TRANSICAO.get(exc.acao, str(exc))
-        return JSONResponse(_corpo([ErroCampo("onboarding", mensagem)]), status_code=409)
+        corpo = _corpo([ErroCampo("onboarding", mensagem)], codigo="transicao_invalida")
+        return JSONResponse(corpo, status_code=409)
+
+    # --- operacao das lojas pelo admin (`/admin/lojas`): `codigo` estavel para a tela ---
+    @app.exception_handler(LiberacaoSemEnvio)
+    async def _liberacao_sem_envio(_: Request, exc: LiberacaoSemEnvio) -> JSONResponse:
+        corpo = _corpo([ErroCampo("onboarding", str(exc))], codigo="sem_envio")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(EmailJaCadastrado)
+    async def _email_ja_cadastrado(_: Request, exc: EmailJaCadastrado) -> JSONResponse:
+        erro = ErroCampo("email", "Já existe um login com esse e-mail.")
+        return JSONResponse(_corpo([erro], codigo="email_ja_cadastrado"), status_code=409)
+
+    @app.exception_handler(UsuarioNaoEncontrado)
+    async def _usuario_nao_encontrado(_: Request, exc: UsuarioNaoEncontrado) -> JSONResponse:
+        erro = ErroCampo("loja_id", "A loja ainda não tem um login de dono.")
+        return JSONResponse(_corpo([erro], codigo="loja_sem_dono"), status_code=404)
+
+    @app.exception_handler(VersaoNaoEncontrada)
+    async def _versao_nao_encontrada(_: Request, exc: VersaoNaoEncontrada) -> JSONResponse:
+        corpo = _corpo([ErroCampo("perfil", str(exc))], codigo="sem_versao_em_analise")
+        return JSONResponse(corpo, status_code=404)
+
+    @app.exception_handler(AprovacaoBloqueada)
+    async def _aprovacao_bloqueada(_: Request, exc: AprovacaoBloqueada) -> JSONResponse:
+        corpo = _corpo(
+            [ErroCampo("perfil", str(exc))], codigo="aprovacao_bloqueada", casos=list(exc.casos)
+        )
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(TransicaoPerfilInvalida)
+    async def _transicao_perfil_invalida(_: Request, exc: TransicaoPerfilInvalida) -> JSONResponse:
+        corpo = _corpo([ErroCampo("perfil", str(exc))], codigo="transicao_invalida")
+        return JSONResponse(corpo, status_code=409)
 
     @app.exception_handler(LeadNaoEncontrado)
     async def _lead(_: Request, exc: LeadNaoEncontrado) -> JSONResponse:
