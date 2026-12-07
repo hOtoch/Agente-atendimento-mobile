@@ -249,7 +249,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | ✅ concluído (PR do M23; spec `docs/specs/011-catalogo-cadastro/`) |
 | M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | 2026-12-06 | ✅ concluído (PR do M24; spec `docs/specs/012-ci-enxuto-cd/`) |
 | M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
-| M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | 🟡 planejado (spec `docs/specs/014-admin-geral/`) |
+| M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -721,6 +721,18 @@ _Atualizado ao final de cada milestone._
     - dia sem análise (worker parado) não é refeito sozinho; o rastro só guarda 30 dias;
     - checagens duplicadas em parte com as do `evals/` até a M28;
     - o roteiro real do CD ainda não roda com a OpenAI (issue #278).
+- **2026-12-07 — M26 Admin geral da plataforma concluído** (#285–#289, spec 014).
+  - Login de admin sem loja: migration 0017 (`usuarios.admin`, `loja_id` anulável, CHECK admin ⇔ sem loja; `equipe` fica no banco sem uso); `scripts/admin.py` no lugar do `scripts/equipe.py`; `/equipe/*` virou `/admin/*`.
+  - Acesso às lojas: `domain/acesso.py`, `loja_autorizada` (admin só lê) e `loja_autorizada_admin_altera` (configurações, ERP, follow-up, onboarding, perfil, estoque, vendedores, simulador); a varredura classifica toda escrita de loja.
+  - Operação por `/admin/lojas/...` (liberar/suspender, criar loja, redefinir senha, aprovar/recusar perfil) e painel do admin: seletor de loja, faixa "Vendo como admin", menu próprio, modo só leitura em conversas/kanban/WhatsApp, tela `/lojas`.
+  - Depois do deploy: criar o admin na VPS (`scripts/admin.py --criar --email ...`); quem era `equipe` perde a Qualidade da IA.
+  - Pontos de atenção:
+    - o admin lê conversas de todas as lojas sem auditoria (decisão do dono);
+    - admin que envia perfil gasta o teste pago da loja (limite de 3 por dia);
+    - a loja escolhida vive só no `localStorage`; `ehRotaDeLoja` é lista de prefixos (tela de loja nova precisa entrar);
+    - limpeza futura da coluna `usuarios.equipe`;
+    - tela Lojas não foi vista num navegador real (390 px e tema escuro);
+    - `passo-preco.test.tsx` falhou de novo uma vez no CI (instável).
 ---
 
 ## 13. Retomar em outra máquina
