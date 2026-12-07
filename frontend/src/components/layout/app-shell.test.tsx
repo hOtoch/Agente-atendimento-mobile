@@ -9,7 +9,7 @@ import { NAV_ITEMS } from "./nav-items"
 
 const CHAVE_BARRA = "equaitor:barra-recolhida"
 
-const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo", situacao: "liberado" }))
+const rota = vi.hoisted(() => ({ atual: "/conversas", sair: vi.fn(), loja: "Loja Demo", situacao: "liberado", equipe: false }))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
@@ -18,6 +18,7 @@ vi.mock("@/lib/sessao", async (importOriginal) => ({
     lojaNome: rota.loja,
     email: "dono@loja.com",
     situacaoAgente: rota.situacao,
+    equipe: rota.equipe,
     sair: rota.sair,
   }),
 }))
@@ -30,6 +31,7 @@ beforeEach(() => {
   rota.atual = "/conversas"
   rota.loja = "Loja Demo"
   rota.situacao = "liberado"
+  rota.equipe = false
   rota.sair.mockReset()
   localStorage.clear()
 })
@@ -73,6 +75,17 @@ describe("AppShell", () => {
     }
     expect(NAV_ITEMS).toHaveLength(6)
     expect(screen.getByText("conteúdo")).toBeInTheDocument()
+  })
+
+  it("só mostra 'Qualidade da IA' no menu para a equipe", () => {
+    const { unmount } = render(<AppShell>x</AppShell>)
+    expect(screen.queryByRole("link", { name: "Qualidade da IA" })).toBeNull()
+    unmount()
+
+    rota.equipe = true
+    render(<AppShell>x</AppShell>)
+    const nav = screen.getByRole("navigation", { name: /principal/i })
+    expect(within(nav).getByRole("link", { name: "Qualidade da IA" })).toHaveAttribute("href", "/qualidade")
   })
 
   it("aponta cada item para a rota correta e marca a rota ativa", () => {
