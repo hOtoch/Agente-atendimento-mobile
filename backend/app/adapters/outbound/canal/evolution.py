@@ -53,9 +53,9 @@ class EvolutionAdapter:
         if id_whatsapp:
             await self._registro.registrar(msg.loja_id, id_whatsapp)
 
-    async def digitando(self, loja_id: UUID, destinatario: str, duracao_ms: int = 1500) -> None:
-        """Indicador de 'digitando...' no WhatsApp do cliente."""
-        await self._gateway.digitando(loja_id, destinatario, duracao_ms)
+    async def digitando(self, loja_id: UUID, destinatario: str, segundos: float = 1.5) -> None:
+        """Indicador de 'digitando...' no WhatsApp do cliente (implementa `CanalComDigitando`)."""
+        await self._gateway.digitando(loja_id, destinatario, max(0, round(segundos * 1000)))
 
     async def _midia(self, msg: MensagemSaida) -> tuple[str, str]:
         """`(url_ou_base64, tipo_mime)`."""

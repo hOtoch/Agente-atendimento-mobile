@@ -455,6 +455,8 @@ def montar_processar_conversa(
     fotos: RepositorioFotos | None = None,
     guarda: GuardaLiberacao | None = None,
     perfis: LeitorPerfilAtivo | None = None,
+    mensagem_parte_limite: int | None = None,
+    mensagem_pausa_s: float = 0.0,
 ) -> ProcessarConversa:
     """Caso de uso real sobre uma sessao: estoque = banco -> planilha -> resiliente -> ao vivo."""
     casos = montar_casos_config(session)
@@ -489,6 +491,8 @@ def montar_processar_conversa(
         fotos=fotos,
         guarda=guarda,
         perfis=perfis,
+        mensagem_parte_limite=mensagem_parte_limite,
+        mensagem_pausa_s=mensagem_pausa_s,
     )
 
 
@@ -535,6 +539,8 @@ def criar_processador(
                     fotos=fotos,
                     guarda=montar_guarda(session, redis, prefixo_simulador),
                     perfis=perfis,
+                    mensagem_parte_limite=settings.mensagem_parte_limite,
+                    mensagem_pausa_s=settings.mensagem_pausa_s,
                 )(conversa_id)
             except BaseException:
                 await session.rollback()

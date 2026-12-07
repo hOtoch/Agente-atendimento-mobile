@@ -17,6 +17,7 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import chave_cor
 from app.domain.estoque import ItemEstoque
 from app.domain.foto import chave_sku, escolher_foto
+from app.domain.intencoes import TipoPergunta, extrair_perguntas
 
 from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 
@@ -32,6 +33,14 @@ _PROXIMO_PASSO_SEM_FOTO = (
     "e siga para o próximo passo. Não invente atributo."
 )
 _PROXIMO_PASSO_JA_ENVIADA = "Esse aparelho já foi mostrado ao cliente; siga a conversa."
+_PROXIMO_PASSO_PEDIDA_SEM_FOTO = (
+    "Não há foto dessa cor: diga ao cliente, com naturalidade, que não tem foto dessa cor "
+    "(não mande foto de outra cor nem do modelo) e volte à pergunta pendente do atendimento."
+)
+_PROXIMO_PASSO_PEDIDA_ENVIADA = (
+    "A foto já foi enviada ao cliente (ela sai antes do seu texto). Diga em uma frase curta que "
+    "mandou a foto e volte à pergunta pendente do atendimento; não descreva a imagem."
+)
 
 
 def _item_escolhido(item: ItemEstoque, estado: EstadoAtendimento) -> bool:
@@ -49,6 +58,24 @@ def _item_escolhido(item: ItemEstoque, estado: EstadoAtendimento) -> bool:
     )
 
 
+def _cliente_pediu_foto(ctx: ContextoFerramentas) -> bool:
+    """A mensagem do cliente NESTA rodada e um pedido de foto ("tem foto do desert?")."""
+    fala = ctx.fala_do_cliente
+    if not fala:
+        return False
+    return any(p.tipo is TipoPergunta.FOTO for p in extrair_perguntas(fala))
+
+
+def _oferecido_na_conversa(item: ItemEstoque, estado: EstadoAtendimento) -> bool:
+    """O item e do aparelho que a conversa ja trouxe do estoque (`consultar_estoque` rodou e, se o
+    cliente ja tem modelo de interesse, o item e desse modelo). Nao exige capacidade nem cor: e
+    justamente o cliente vendo as cores que pede a foto de uma delas."""
+    if not estado.estoque_consultado:
+        return False
+    modelo = estado.ficha.interesse.modelo
+    return modelo is not None and modelo == item.modelo
+
+
 async def _enviar_foto(
     entrada: dict[str, object], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -59,7 +86,9 @@ async def _enviar_foto(
             f"O sku '{sku}' não existe no estoque. Use apenas um sku devolvido por "
             "consultar_estoque."
         )
-    if not _item_escolhido(item, estado):
+    escolhido = _item_escolhido(item, estado)
+    pedida = not escolhido and _cliente_pediu_foto(ctx) and _oferecido_na_conversa(item, estado)
+    if not escolhido and not pedida:
         raise ErroFerramenta(
             "Só envie a foto depois que o cliente escolher o aparelho: confirme o item com "
             "confirmar_item (ou tenha a capacidade e a cor escolhidas) e use o sku dele."
@@ -70,10 +99,17 @@ async def _enviar_foto(
             estado,
         )
 
-    sem_foto = _Saida({"enviada": False, "proximo_passo": _PROXIMO_PASSO_SEM_FOTO}, estado)
+    sem_foto = _Saida(
+        {
+            "enviada": False,
+            "proximo_passo": _PROXIMO_PASSO_PEDIDA_SEM_FOTO if pedida else _PROXIMO_PASSO_SEM_FOTO,
+        },
+        estado,
+    )
     if ctx.fotos is None or ctx.enviar_imagem is None:
         return sem_foto
-    foto = escolher_foto(item, await ctx.fotos.listar(ctx.loja_id))
+    # pedida antes da escolha: so a foto do SKU ou da cor pedida (a do modelo seria de outra cor)
+    foto = escolher_foto(item, await ctx.fotos.listar(ctx.loja_id), exigir_cor=pedida)
     if foto is None:
         return sem_foto
     try:
@@ -82,17 +118,19 @@ async def _enviar_foto(
         log.exception("falha ao enviar a foto do sku %s; a conversa segue sem ela", item.sku)
         return sem_foto
     novo = replace(estado, fotos_enviadas=(*estado.fotos_enviadas, item.sku))
-    return _Saida({"enviada": True, "proximo_passo": _PROXIMO_PASSO_ENVIADA}, novo)
+    passo = _PROXIMO_PASSO_PEDIDA_ENVIADA if pedida else _PROXIMO_PASSO_ENVIADA
+    return _Saida({"enviada": True, "proximo_passo": passo}, novo)
 
 
 _DEF_ENVIAR_FOTO = DefinicaoFerramenta(
     nome="enviar_foto",
     descricao=(
-        "Envia ao cliente a foto do aparelho que ele escolheu (a imagem sai antes do seu texto). "
-        "Use depois de confirmar o item com confirmar_item (ou com a capacidade e a cor "
-        "escolhidas) e ANTES de falar de preço, passando o sku do item. Uma vez por aparelho. "
-        "Com enviada=true ou false, aprove a escolha do cliente com um elogio curto e "
-        "verdadeiro, ligado a um atributo real do aparelho, sem comentar foto quando não saiu."
+        "Envia ao cliente a foto do aparelho (a imagem sai antes do seu texto). Use depois de "
+        "confirmar o item com confirmar_item (ou com a capacidade e a cor escolhidas) e ANTES de "
+        "falar de preço, passando o sku do item. Também vale quando o cliente PEDE a foto de uma "
+        'cor que você já mostrou ("tem foto do desert?"): passe o sku dessa cor, como veio de '
+        "consultar_estoque. Uma vez por aparelho. Siga o proximo_passo do resultado: sem foto da "
+        "cor, diga que não tem, sem mandar foto de outra cor."
     ),
     esquema_json=_objeto(
         {"sku": _txt("sku do item escolhido, como veio de consultar_estoque.", nulo=False)}

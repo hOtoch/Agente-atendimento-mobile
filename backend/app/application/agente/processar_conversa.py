@@ -43,7 +43,13 @@ from app.application.agente.turno import (
 from app.application.agente.turno.invariante import motivo_sem_resposta
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
-from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
+from app.application.canal import (
+    Canal,
+    CanalComDigitando,
+    CanalPort,
+    MensagemSaida,
+    TipoMensagem,
+)
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.estoque import EstoquePort
@@ -74,6 +80,7 @@ from app.application.relogio import RelogioParedePort, RelogioPort
 from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
+from app.domain.mensagem_partes import quebrar_mensagem
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.perfil_atendimento import PerfilAtendimento
 from app.domain.repeticao import assuntos_da_resposta
@@ -164,7 +171,11 @@ class ProcessarConversa:
         fotos: RepositorioFotos | None = None,
         guarda: GuardaLiberacao | None = None,
         perfis: LeitorPerfilAtivo | None = None,
+        mensagem_parte_limite: int | None = None,
+        mensagem_pausa_s: float = 0.0,
     ) -> None:
+        """`mensagem_parte_limite` None = a resposta sai sempre inteira; com valor, resposta maior
+        sai em ate 3 mensagens, com a pausa `mensagem_pausa_s` (no `relogio`) entre elas."""
         self._conversas = conversas
         self._transcricao = transcricao
         self._atendimento = atendimento
@@ -190,6 +201,8 @@ class ProcessarConversa:
         self._fotos = fotos
         self._guarda = guarda
         self._perfis = perfis
+        self._parte_limite = mensagem_parte_limite
+        self._pausa_s = mensagem_pausa_s
 
     async def __call__(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
@@ -579,7 +592,7 @@ class _Turno:
                 )
                 await self._acrescentar([registro])
                 await self._marcar_perguntas(tratado)
-                await self._responder(tratado)
+                await self._responder(tratado, inteira=self._resumo_do_pedido(pronta))
                 return
             resultados: list[ResultadoFerramenta] = []
             for chamada in resposta.chamadas:
@@ -879,18 +892,45 @@ class _Turno:
         await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(espera)])])
         await self._responder(espera)
 
-    async def _responder(self, texto: str) -> None:
+    def _resumo_do_pedido(self, pronta: str | None) -> bool:
+        """A resposta desta rodada e texto montado pelo codigo (ficha do pedido, proposta,
+        fechamento) ou a rodada mostrou a ficha de confirmacao: sai inteira, nunca em partes."""
+        confirmacao = self._estado.confirmacao
+        ficha_agora = confirmacao is not None and confirmacao.get("rodada") == self._rodada
+        return bool(pronta) or ficha_agora
+
+    async def _responder(self, texto: str, *, inteira: bool = False) -> None:
         c, conversa = self._c, self._conversa
         canal = c._canais.get(conversa.canal)
         if canal is None:
             raise CanalNaoConfigurado(conversa.canal.value)
         self._texto_final = texto
         if not await self._enviar_audio(canal, texto):
-            await self._enviar(canal, TipoMensagem.TEXTO, texto, None)
+            await self._enviar_texto(canal, texto, inteira=inteira)
         enviada_em = self._agora_parede()
         duracao_rodada = self._duracao_da_rodada()
         await c._descartes.zerar(conversa.conversa_id)
         await self._registrar_uso(duracao_rodada, enviada_em)
+
+    async def _enviar_texto(self, canal: CanalPort, texto: str, *, inteira: bool) -> None:
+        """O texto em ate 3 mensagens (ou inteiro), em ordem: entre uma parte e outra, "digitando"
+        (se o canal tiver) e a pausa. Falha numa parte interrompe as seguintes (a excecao sobe)."""
+        limite = self._c._parte_limite
+        partes = (texto,) if inteira or limite is None else quebrar_mensagem(texto, limite=limite)
+        for i, parte in enumerate(partes):
+            if i:
+                await self._pausar_digitando(canal)
+            await self._enviar(canal, TipoMensagem.TEXTO, parte, None)
+
+    async def _pausar_digitando(self, canal: CanalPort) -> None:
+        c, conversa = self._c, self._conversa
+        if isinstance(canal, CanalComDigitando):
+            try:
+                await canal.digitando(conversa.loja_id, conversa.contato, c._pausa_s)
+            except Exception:
+                log.warning("falha no indicador de digitando (conversa %s)", conversa.conversa_id)
+        if c._relogio is not None and c._pausa_s > 0:
+            await c._relogio.dormir(c._pausa_s)
 
     def _agora_parede(self) -> datetime | None:
         parede = self._c._parede

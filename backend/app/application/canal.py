@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from app.application.entrada import AposRegistrar, Interceptada, PreprocessadorEntrada
@@ -62,6 +62,17 @@ class MensagemSaida:
 
 class CanalPort(Protocol):
     async def enviar(self, msg: MensagemSaida) -> None: ...
+
+
+@runtime_checkable
+class CanalComDigitando(Protocol):
+    """Canal que mostra o "digitando..." ao cliente (WhatsApp). Os demais canais o tem sem efeito.
+
+    Entre as partes de uma resposta longa o orquestrador chama `digitando` e espera uma pausa:
+    quem nao tem o indicador (porta so com `enviar`) segue so com a pausa.
+    """
+
+    async def digitando(self, loja_id: UUID, destinatario: str, segundos: float) -> None: ...
 
 
 class BarramentoMensagens(Protocol):

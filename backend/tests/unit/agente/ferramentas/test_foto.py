@@ -12,10 +12,14 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.texto_resposta import tem_campo_vazio_no_texto
 from app.application.fotos import RepositorioFotosEmMemoria
+from app.domain.estoque import ItemEstoque
+from app.domain.ficha import Ficha
+from app.domain.valores import ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
     INTERESSE_16,
     Ambiente,
     criar_ambiente,
+    item,
 )
 
 SKU = "IP16-128-PRETO"
@@ -260,3 +264,111 @@ async def test_confirmar_item_manda_aprovar_a_escolha_mesmo_sem_foto() -> None:
     passo = r.conteudo["proximo_passo"].lower()
     assert "elogio" in passo and "atributo" in passo
     assert "não invente" in passo
+
+
+# --- foto pedida antes da escolha (spec 015, T5) -------------------------------------------
+# Caso real de 2026-12-07 (simulador, loja demo): o cliente viu as cores do iPhone 16 Pro Max e
+# perguntou "Tem foto do desert?"; a ferramenta so aceitava o item ja escolhido (modelo +
+# capacidade + cor), a IA nao pode chamar e ignorou o pedido (resposta 10 do caso).
+
+SKU_DESERT = "IP16PM-256-DESERT"
+SKU_GOLD = "IP16PM-256-GOLD"
+PRO_MAX = "iPhone 16 Pro Max"
+
+
+def _itens_pro_max() -> list[ItemEstoque]:
+    return [
+        item(SKU_DESERT, PRO_MAX, 256, "Desert Titanium", 5000),
+        item(SKU_GOLD, PRO_MAX, 256, "Gold", 5000),
+        item("IP15-128-ROSA", "iPhone 15", 128, "Rosa", 4199),
+    ]
+
+
+async def _amb_pro_max(
+    fala: str | None = "Tem foto do desert?", *, consultado: bool = True
+) -> tuple[Ambiente, Canal, RepositorioFotosEmMemoria, EstadoAtendimento]:
+    amb = await criar_ambiente(_itens_pro_max())
+    canal, repo = Canal(), RepositorioFotosEmMemoria()
+    amb.ctx = replace(amb.ctx, enviar_imagem=canal, fotos=repo, fala_do_cliente=fala)
+    estado = EstadoAtendimento(
+        ficha=Ficha.vazia().com_interesse(modelo=ModeloAparelho.de(PRO_MAX)),
+        estoque_consultado=consultado,
+    )
+    return amb, canal, repo, estado
+
+
+async def test_caso_real_2026_12_07_foto_pedida_antes_da_escolha_e_enviada() -> None:
+    amb, canal, repo, estado = await _amb_pro_max()
+    await _foto(repo, amb.loja_id, "http://x/desert.jpg", modelo=PRO_MAX, cor="Desert Titanium")
+    await _foto(repo, amb.loja_id, "http://x/gold.jpg", modelo=PRO_MAX, cor="Gold")
+
+    r = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, estado)
+
+    assert not r.erro, r.conteudo
+    assert r.conteudo["enviada"] is True
+    assert canal.enviadas == ["http://x/desert.jpg"]
+    assert r.estado.fotos_enviadas == (SKU_DESERT,)
+
+
+async def test_pedido_de_foto_sem_foto_da_cor_nao_manda_foto_de_outra_cor_nem_a_do_modelo() -> None:
+    amb, canal, repo, estado = await _amb_pro_max()
+    await _foto(repo, amb.loja_id, "http://x/modelo.jpg", modelo=PRO_MAX)  # so do modelo
+    await _foto(repo, amb.loja_id, "http://x/gold.jpg", modelo=PRO_MAX, cor="Gold")
+
+    r = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, estado)
+
+    assert not r.erro
+    assert r.conteudo["enviada"] is False
+    assert canal.enviadas == []
+    assert r.estado.fotos_enviadas == ()
+    passo = r.conteudo["proximo_passo"].lower()
+    assert "não tem foto dessa cor" in passo
+    assert "elogio" not in passo  # nao e hora de aprovar escolha: o cliente so pediu a foto
+
+
+async def test_pedido_de_foto_vale_uma_vez_por_sku() -> None:
+    amb, canal, repo, estado = await _amb_pro_max()
+    await _foto(repo, amb.loja_id, "http://x/desert.jpg", modelo=PRO_MAX, cor="Desert Titanium")
+    r1 = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, estado)
+
+    r2 = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, r1.estado)
+
+    assert r2.conteudo["enviada"] is False and r2.conteudo["ja_enviada"] is True
+    assert canal.enviadas == ["http://x/desert.jpg"]
+
+
+async def test_sem_pedido_de_foto_o_item_so_oferecido_continua_recusado() -> None:
+    amb, canal, repo, estado = await _amb_pro_max(fala="Gostei do desert")
+    await _foto(repo, amb.loja_id, "http://x/desert.jpg", modelo=PRO_MAX, cor="Desert Titanium")
+
+    r = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, estado)
+
+    assert r.erro
+    assert canal.enviadas == []
+
+
+async def test_pedido_de_foto_sem_consultar_o_estoque_e_recusado() -> None:
+    amb, canal, repo, estado = await _amb_pro_max(consultado=False)
+    await _foto(repo, amb.loja_id, "http://x/desert.jpg", modelo=PRO_MAX, cor="Desert Titanium")
+
+    r = await amb.rodar("enviar_foto", {"sku": SKU_DESERT}, estado)
+
+    assert r.erro
+    assert canal.enviadas == []
+
+
+async def test_pedido_de_foto_de_modelo_fora_do_interesse_e_recusado() -> None:
+    amb, canal, repo, estado = await _amb_pro_max(fala="Tem foto do 15 rosa?")
+    await _foto(repo, amb.loja_id, "http://x/15.jpg", modelo="iPhone 15", cor="Rosa")
+
+    r = await amb.rodar("enviar_foto", {"sku": "IP15-128-ROSA"}, estado)
+
+    assert r.erro
+    assert canal.enviadas == []
+
+
+async def test_pedido_de_foto_com_sku_inexistente_e_erro() -> None:
+    amb, canal, _, estado = await _amb_pro_max()
+    r = await amb.rodar("enviar_foto", {"sku": "NAO-EXISTE"}, estado)
+    assert r.erro
+    assert canal.enviadas == []

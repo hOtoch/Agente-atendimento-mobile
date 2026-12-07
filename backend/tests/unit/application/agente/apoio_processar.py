@@ -210,6 +210,8 @@ async def criar_cenario(
     canais: dict[Canal, CanalPort] | None = None,
     ganchos: GanchosTurno | None = None,
     fotos: RepositorioFotos | None = None,
+    parte_limite: int | None = None,
+    pausa_s: float = 0.0,
 ) -> Cenario:
     """`ganchos` None: a cadeia padrao SEM a `apresentacao` e a `troca_presumida` (mudariam o texto
     das respostas roteirizadas de todo teste do orquestrador; elas tem os seus testes)."""
@@ -275,6 +277,8 @@ async def criar_cenario(
         relogio_parede=parede,
         ganchos=ganchos if ganchos is not None else _ganchos_sem_apresentacao(),
         fotos=fotos,
+        mensagem_parte_limite=parte_limite,
+        mensagem_pausa_s=pausa_s,
     )
     return Cenario(
         amb, llm, canal, conversas, transcricao, atendimento, eventos, caso, conversa_id, painel,
