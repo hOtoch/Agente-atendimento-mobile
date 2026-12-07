@@ -575,12 +575,18 @@ class _Turno:
                 tratado = await self._processar_saida(final)
                 if await self._descartar_se_chegou_mensagem(ate, tratado):
                     # o texto nao saiu: a frase de retorno da IA (consumida pelo gancho `retorno`)
-                    # fica para a proxima rodada
+                    # fica para a proxima rodada, e o que os ganchos de saida marcaram como dito
+                    # (`ultima_resposta_ia`, `estimativa_troca_dita`; spec 015) volta ao de antes
                     antes = self._estado_antes
-                    if antes is not None and self._estado.frase_retorno != antes.frase_retorno:
-                        await self._aplicar_estado(
-                            replace(self._estado, frase_retorno=antes.frase_retorno)
+                    if antes is not None:
+                        restaurado = replace(
+                            self._estado,
+                            frase_retorno=antes.frase_retorno,
+                            ultima_resposta_ia=antes.ultima_resposta_ia,
+                            estimativa_troca_dita=antes.estimativa_troca_dita,
                         )
+                        if restaurado != self._estado:
+                            await self._aplicar_estado(restaurado)
                     await self._registrar_uso()
                     return
                 # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
