@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     vigia_segundos: float = 60.0
     """Vigia do silencio: se uma mensagem do cliente ficar tanto tempo sem nenhuma resposta (IA ou
     vendedor), o cliente recebe um aviso e o evento `vigia_disparou` e gravado."""
+    mensagem_parte_limite: int = 300
+    """Resposta da IA maior que isso sai em ate 3 mensagens (WhatsApp le melhor texto curto)."""
+    mensagem_pausa_s: float = 1.5
+    """Pausa (com o "digitando...") entre as partes de uma resposta."""
     llm_provider: Literal["anthropic", "openai"] = "anthropic"
     """Quem atende a conversa. `openai` usa `OPENAI_API_KEY` e modelos `gpt-*` em `LLM_MODEL`."""
     llm_model: str = "claude-sonnet-5-5"

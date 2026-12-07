@@ -48,6 +48,9 @@ class InstagramAdapter:
         self._token_da_loja = token_da_loja
         self._versao = versao
 
+    async def digitando(self, loja_id: UUID, destinatario: str, segundos: float) -> None:
+        """Sem efeito: nao ha indicador de "digitando" neste canal (`CanalComDigitando`)."""
+
     async def enviar(self, msg: MensagemSaida) -> None:
         if msg.tipo is TipoMensagem.TEXTO:
             if not msg.texto:
