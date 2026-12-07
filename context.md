@@ -248,7 +248,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M22 | Preço sem trava e nenhuma pergunta repetida | `milestone/m22-preco-sem-trava` | 2026-12-05 | ✅ concluído (PR do M22; spec `docs/specs/010-preco-sem-trava/`) |
 | M23 | Catálogo limpo e cadastro que responde | `milestone/m23-catalogo-cadastro` | 2026-12-05 | ✅ concluído (PR do M23; spec `docs/specs/011-catalogo-cadastro/`) |
 | M24 | CI enxuto e deploy automático | `milestone/m24-ci-enxuto-cd` | 2026-12-06 | ✅ concluído (PR do M24; spec `docs/specs/012-ci-enxuto-cd/`) |
-| M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | 🟡 planejado (spec `docs/specs/013-raio-x-producao/`) |
+| M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -425,6 +425,10 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-06 | Roteiro real só quando a conversa da IA muda (lista em `backend/scripts/mudancas.py`, comparando com o commit publicado na VPS), no runner do GitHub com chave própria; reprovado só avisa | Custo do roteiro em todo deploy. Decisão do dono (spec 012) |
 | 2026-12-06 | CI só em `push`, com filtro por pasta (job pulado = verde; base da branch = merge-base com a `main`; na `main` não cancela) | ~823 min faturáveis em 3 dias. Decisão do dono (spec 012) |
 | 2026-12-06 | Chave SSH do CD presa a um receptor com comando forçado (`versao`, `implantar`), sem shell livre | Decisão técnica (spec 012); quem tem a chave ainda publica código como root |
+| 2026-12-07 | Roadmap do eval: M25 raio-x da produção (checagens por código nas conversas reais), M26 erro real vira caso de passo e o CD roda casos de passo, M27 juiz calibrado com o dono, M28 uma régua só (eval geral + roteiro) | Eval real caro e instável, só com conversas inventadas. Decisão do dono, a partir do guia de avaliação de agentes da Confident AI |
+| 2026-12-07 | 5 métricas de qualidade: regras respeitadas, ferramenta certa, fala fiel, eficiência (código) e tom da loja (juiz, M27); cada uma = % de conversas do dia sem violação | Poucas métricas, bem escolhidas. Decisão do dono (spec 013) |
+| 2026-12-07 | Tela "Qualidade da IA" só para a equipe (`usuarios.equipe`, ligado por `scripts/equipe.py`); só clientes reais (sem simulador nem demo); trecho anonimizado; "não é erro" na própria tela; resultado guardado 90 dias; sem alertas por enquanto | Decisão do dono (spec 013) |
+| 2026-12-07 | Limite de custo relativo: até 2x a mediana do próprio modelo nos 30 dias anteriores (mínimo de 20 conversas) | Produção usa o `gpt-6-luna` (OpenAI); um valor fixo em dólar não serve para todo modelo. Decisão do dono (spec 013) |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -706,6 +710,14 @@ _Atualizado ao final de cada milestone._
     - o primeiro deploy pelo CD é o merge desta milestone e exige o passo único do dono na VPS (`docs/deploy-vps.md`); leva junto M22, M23 e a migration 0015;
     - o CD não foi testado no GitHub antes do merge (o `workflow_run` só existe com o `cd.yml` na `main`);
     - teste instável no painel: `passo-preco.test.tsx` falhou uma vez no CI e passou ao rodar de novo.
+- **2026-12-07 — M25 Raio-x da produção concluído** (#273–#277, spec 013).
+  - Domínio `app/domain/qualidade/` (11 checagens das 4 métricas, agregação) e `app/domain/anonimizar.py`; migration 0016 (`usuarios.equipe`, `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes`); `equipe_autorizada` e `GET /equipe/lojas`; cron `analisar_qualidade` (04h de Brasília, dia anterior, limpeza de 90 dias) sobre o `rastro_turno`; API `/equipe/qualidade/*`; tela `/qualidade` só para a equipe; comandos `scripts/equipe.py` e `scripts/qualidade.py`.
+  - Depois do deploy: marcar o login da equipe na VPS (`scripts/equipe.py --marcar --email ...`); o primeiro boletim sai na madrugada seguinte (ou `scripts/qualidade.py --analisar --dia AAAA-MM-DD` para um dia dos últimos 30).
+  - Pontos de atenção:
+    - checagens por padrões de texto: podem ter falso positivo em conversa real; o "não é erro" mede a taxa por checagem;
+    - dia sem análise (worker parado) não é refeito sozinho; o rastro só guarda 30 dias;
+    - checagens duplicadas em parte com as do `evals/` até a M28;
+    - o roteiro real do CD ainda não roda com a OpenAI (issue #278).
 ---
 
 ## 13. Retomar em outra máquina

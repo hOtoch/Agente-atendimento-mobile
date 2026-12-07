@@ -138,3 +138,4 @@ ao próprio modelo, e não um valor fixo em dólar.
 |---|---|
 | 2026-12-07 | Rascunho inicial (entrevista: só a equipe vê; só clientes reais; limites sugeridos com o `gpt-6-luna`; 90 dias; trecho anonimizado; "não é erro" já nesta milestone; sem alertas) |
 | 2026-12-07 | Tech-spec: o trecho anonimizado é guardado com a violação (o "detalhe expirado" deixou de existir) |
+| 2026-12-07 | Implementada na M25 (#273–#277) |
