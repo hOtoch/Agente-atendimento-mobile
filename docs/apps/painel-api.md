@@ -88,7 +88,7 @@ O detalhe do lead devolve **só os 200 eventos mais recentes** do lead (`LIMITE_
 
 ## Interfaces (rotas: método/rota → handler → o que faz)
 
-Todas as rotas desta tabela estão em routers com `dependencies=[Depends(loja_autorizada)]` ([auth.md](auth.md)): 401 sem sessão, 403 se a loja da sessão for outra. Respostas de erro 404/409/422 seguem o corpo `ErrosSchema` `{"erros":[{"caminho","mensagem"}]}`.
+Todas as rotas desta tabela estão em routers com `dependencies=[Depends(loja_autorizada)]` ([auth.md](auth.md)): 401 sem sessão, 403 se a loja da sessão for outra. O **admin geral** (sessão sem loja) só lê aqui: `painel` usa `loja_autorizada`, então toda escrita dele (assumir, devolver, responder, mover etapa, resetar) dá 403, e o stream SSE (GET) abre normalmente. Respostas de erro 404/409/422 seguem o corpo `ErrosSchema` `{"erros":[{"caminho","mensagem"}]}`.
 
 ### Tabela completa de rotas
 
@@ -137,7 +137,7 @@ sequenceDiagram
     participant S as GET /lojas/ID/eventos (API)
     participant F as Frontend (EventSource)
     F->>S: abre o stream (cookie de sessao, withCredentials)
-    S->>S: loja_autorizada + lojas.existe (a sessao do banco fecha aqui)
+    S->>S: loja_autorizada (lojista: só o Redis; admin: confere o banco) + lojas.existe (a sessao do banco fecha aqui)
     S->>R: SUBSCRIBE painel:LOJA (ao iniciar a leitura)
     X->>X: grava o estado no banco (ja commitado)
     X->>P: publicar_sem_falhar(loja_id, evento)
@@ -280,7 +280,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `ErrosDeValidacao`, `RequestValidationError` | 422 | caminho do campo |
 | `CredenciaisInvalidas`, `SessaoInvalida` | 401 | `credenciais`, `sessao` |
 | `LojaNaoAutorizada` | 403 | `loja_id` |
-| `EquipeNaoAutorizada` (rotas `/equipe/*`, [auth.md](auth.md)) | 403 | `equipe` |
+| `AdminNaoAutorizado` (rotas `/admin/*`, [auth.md](auth.md)) | 403 | `admin` |
 | `MuitasTentativas` | 429 (+ `Retry-After`) | `login` |
 | `TrocaSenhaInvalida` | 400 (+ `motivo`) | `senha_atual`/`senha_nova` |
 | `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome` |
@@ -380,3 +380,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — handlers 409 de `OnboardingIncompleto`/`TransicaoInvalida` em `erros.py`; as rotas do onboarding e do simulador ficam em [onboarding.md](onboarding.md) (#148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — handler 404 de `SessaoSimuladorNaoEncontrada` em `erros.py`; a rota de depuração reaproveita `CasosPainel.detalhe` e `ConsultarRastro` (#161) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — handlers 403 de `EquipeNaoAutorizada` e 404 de `ViolacaoNaoEncontrada` em `erros.py` (#274, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
+- [014-admin-geral](../specs/014-admin-geral/prd.md) — `loja_autorizada` passa a aceitar o admin geral só para leitura nas rotas do painel; handlers 409/404 com `codigo` para `/admin/lojas` e `AdminNaoAutorizado` no lugar de `EquipeNaoAutorizada` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).

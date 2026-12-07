@@ -13,7 +13,7 @@ Como funciona, do ponto de vista do dono e da equipe (desde o M19 **tudo é por 
 1. O dono (em **Configurações > Como sua IA atende**, ou na aba opcional **Atendimento** do onboarding) responde **9 perguntas**: tom, emoji, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases típicas e rapport. Quem refaz abre o formulário **preenchido com o perfil que vale**.
 2. Ao enviar, a versão nasce **em teste** e o sistema roda sozinho, em segundo plano, o **teste automático**: os mesmos 21 casos do roteiro da Power, com a LLM real e teto de **US$ 0,70** por teste. Leva alguns minutos; a tela se atualiza sozinha.
 3. O **código decide** o resultado: o perfil não quebrou nenhum caso e o teste foi até o fim = **aprovado** (já vale na próxima mensagem da loja); algum caso quebrado pelo perfil = **recusado**, com um motivo em linguagem simples ("Com este perfil, a IA prometeu um brinde..."); falha **nossa** (sem chave, erro da LLM, teste incompleto) = repete uma vez, depois vai para **análise da equipe**, sem gastar o limite do dono.
-4. A equipe só entra no que sobrar (`em_revisao`), por comando no servidor (`scripts/perfil_atendimento.py`), e pode recusar um perfil já aprovado (volta o aprovado anterior).
+4. A equipe só entra no que sobrar (`em_revisao`), pela tela **Lojas** do admin (botão "Revisar perfil": aprovar ou recusar com motivo) ou, como exceção, por comando no servidor (`scripts/perfil_atendimento.py`), e pode recusar um perfil já aprovado (volta o aprovado anterior).
 5. O dono pode **desativar** (volta ao padrão da Power) e **reativar**. Refazer cria uma versão nova; a aprovada anterior segue valendo até a nova ser aprovada. Há um limite de **3 envios por loja por dia** (dia de Brasília); falha nossa não conta.
 
 O que o código garante (e a LLM não decide): frase ou expressão com número, valor, promoção ou **palavrão** nunca entra; "nenhum emoji" é um "nunca" **aplicado pelo código** em toda mensagem que sai ao cliente (resposta da IA, avisos e mensagens prontas, vigia e follow-up); o tom, o emoji e o apelido de **cada resposta** são decididos por uma função do domínio (`estilo_do_turno`) e a LLM só recebe a linha pronta; a LLM nunca escreve o texto do prompt (o bloco é montado pelo código, com frases fixas por valor de escolha); o resultado do teste vira aprovação ou recusa por `decidir_teste`, no domínio.
@@ -99,7 +99,7 @@ stateDiagram-v2
 
 ## Interfaces
 
-### Rotas (todas com `loja_autorizada`)
+### Rotas (todas com `loja_autorizada_admin_altera`: o dono da loja e o admin geral)
 
 | Método e rota | Handler | O que faz | Erros |
 |---|---|---|---|
@@ -119,6 +119,10 @@ Pontos do envio: o router comita **antes** de liberar a fila (`FilaTesteAposComm
 | `TestadorPerfil` | `TestadorPerfilRoteiro` (`app/infra/teste_perfil.py`) | Chama `evals.roteiro_power.teste_perfil.testar_perfil` com `fabrica_real`; modelos de `resolver_modelos` (`LLM_MODEL`, `ROTEIRO_MODELO_CLIENTE`, `ROTEIRO_MODELO_JUIZ`); modelo sem preço, `ChaveAusente` e `ErroLLM` viram `ErroTeste` |
 | `FilaTestePerfil` | `FilaTesteArq` (job id `perfil-teste:<versao>:<tentativa>`, com o prefixo de fila do ambiente; `atraso_s` vira `_defer_by`), embrulhada por `FilaTesteAposCommit` | A tentativa entra no id porque o arq ignora job repetido |
 | `ConsultaPerfilAtendimento` (do onboarding) | `ConsultaPerfilSql` | "A loja tem alguma versão, de qualquer situação?" |
+
+### Aprovar e recusar pela tela Lojas (admin geral, spec 014)
+
+As mesmas decisões do comando (`--aprovar`, `--recusar`) viraram rotas do admin, em `backend/app/adapters/inbound/http/admin_operacao.py` (detalhes e contrato em [onboarding.md](onboarding.md)): `GET /admin/lojas/{id}/perfil` (versão em análise, tentativas, falha, se foi testada), `POST /admin/lojas/{id}/perfil/aprovar` (`{forcar}`) e `POST /admin/lojas/{id}/perfil/recusar` (`{motivo}`). Usam `CasosPerfilEquipe` (`ver`, `aprovar`, `recusar`, `listar_em_revisao`) e herdam as regras: aprovar sem teste aprovado devolve 409 `aprovacao_bloqueada` com os `casos` que quebraram e só passa com `forcar`; sem versão em análise é 404 `sem_versao_em_analise`. O comando `--testar` (pago) **não** tem tela.
 
 ### Comando da equipe (`scripts/perfil_atendimento.py`)
 
@@ -317,6 +321,8 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 - **`tom_de_voz` do `perfil_loja` fica "mudo" com perfil ativo.** O campo continua existindo na configuração da loja ([config-loja.md](config-loja.md)), mas a linha sai do prompt enquanto houver perfil vigente.
 - **O tom só é perguntado aqui.** Desde a spec 006 a aba Loja do onboarding não pergunta mais o tom; `tom_de_voz` só existe como legado (lojas que o salvaram antes) e continua valendo sem perfil. Loja nova sem perfil fica com `tom_de_voz = ""` e o prompt não leva a linha `Tom de voz:` (padrão da Power). Não há conversão do tom antigo para o perfil, nem tela que o mostre.
 - **O teto do teste subiu para US$ 0,70 porque o roteiro tem 21 casos (spec 010).** `TETO_TESTE_US` (domínio) e `TETO_PADRAO_US` (`evals/roteiro.py`) precisam andar juntos, e cada caso novo do roteiro exige uma frase em `MOTIVO_POR_CASO` (`giria_troca`, `parcelamento` e `tudo_na_primeira` entraram no M22; um teste quebra se faltar). Roteiro maior encarece o teste e aumenta a chance de um caso reprovar por variação da LLM, que o teste repete uma vez antes de culpar o perfil.
+- **O admin geral também envia perfil de uma loja** (`loja_autorizada_admin_altera`): o envio dispara o teste automático pago da loja, com o mesmo limite de 3 por dia e o mesmo teto de US$ 0,70; não há trava separada nem registro de quem enviou.
+- **A tela Lojas só abre o diálogo para a versão `em_revisao`** (`em_analise`, e só nas lojas com `perfil_em_analise`), mas a API não limita a isso: `POST /admin/lojas/{id}/perfil/recusar` usa `CasosPerfilEquipe.recusar`, que sem versão em revisão recusa a **aprovada em uso** (e restaura a anterior), e `.../aprovar` aprova também a recusada mais recente, como o comando. Quem chamar a API direto tem o mesmo poder do comando.
 
 ## Specs relacionadas
 
@@ -325,3 +331,4 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 - [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — opção de rapport, perfil só por formulário (sai a leitura de conversas) e aprovação automática pelo teste da Power, com limite diário (milestone M19, issues #194 a #200) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
 - [010-preco-sem-trava](../specs/010-preco-sem-trava/prd.md) — roteiro da Power com 21 casos e teto do teste automático de US$ 0,70 (#240) ([tech-spec](../specs/010-preco-sem-trava/tech-spec.md)).
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md): o roteiro real do deploy passa a rodar no CD (`cd.yml`), ainda sem perfil.
+- [014-admin-geral](../specs/014-admin-geral/prd.md) — aprovar e recusar perfil em análise pela tela Lojas (`/admin/lojas/{id}/perfil*`) e escrita do admin nas rotas do perfil (#287, #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).

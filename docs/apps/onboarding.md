@@ -28,8 +28,8 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 - Guardar as respostas de "Sobre o seu negócio" e as abas adiadas (`onboarding_lojas`).
 - Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`). O restante do Simulador (chat autenticado e barra de depuração) está em [simulador.md](simulador.md).
 - Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática.
-- Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender).
-- **Não** faz: tela de administração (a equipe usa só o comando), cadastro de loja (continua em `criar_loja.py`), nem recalcula nada de preço ou troca.
+- Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender) **e**, desde a spec 014 (M26), as mesmas operações pela API do admin geral (`/admin/lojas/...`) para a tela **Lojas** do painel: criar loja, liberar, suspender, redefinir senha do dono e aprovar/recusar perfil em análise.
+- **Não** faz: recalcular nada de preço ou troca, nem avisar o dono (liberar não manda e-mail). O comando continua valendo (a tela e o comando usam os mesmos casos de uso).
 
 ## Arquivos (tabela: arquivo → papel)
 
@@ -37,11 +37,12 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 |---|---|
 | `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`, `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
 | `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`, `ConsultaPerfilAtendimento`; `ResumoLoja` |
-| `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`, `suspender`), `EstadoOnboarding` |
+| `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`/`suspender` por e-mail do dono e `liberar_loja`/`suspender_loja`/`email_do_dono` por `loja_id`, usados pela tela Lojas), `EstadoOnboarding` |
 | `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `ia_atende(loja, canal, contato)` e `loja_liberada(loja)` |
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
-| `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas) |
+| `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas; `loja_autorizada_admin_altera`) |
+| `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas` (`admin_autorizada`): criar loja, liberar, suspender, redefinir senha e perfil em análise (aprovar/recusar); monta os casos de uso no próprio arquivo a partir dos getters existentes |
 | `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` (aqui) e `GET /sessoes/{sessao}/depuracao` (ver [simulador.md](simulador.md)) |
 | `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
 | `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql`, conversão `respostas_para_json`/`respostas_de_json` |
@@ -80,7 +81,7 @@ Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: 
 
 ## Interfaces
 
-### Rotas (todas com `loja_autorizada`)
+### Rotas (todas com `loja_autorizada_admin_altera`: o dono da loja e o admin geral)
 
 | Método e rota | Handler | O que faz | Erros |
 |---|---|---|---|
@@ -136,6 +137,44 @@ uv run python scripts/liberar_loja.py --suspender --email dono@loja.com
 | `--suspender` | Só de `liberado` (ou já `suspenso`); outras situações são erro | 2 (`TransicaoInvalida`) |
 
 `--email` é obrigatório menos em `--listar`; `--forcar` só vale com `--liberar`; usa o banco das settings ou `--database-url`. Só comita se deu certo.
+
+### Operação pelo admin geral (`/admin/lojas`, tela Lojas)
+
+**Visão leiga:** o que antes só dava para fazer rodando um comando na VPS agora tem tela: o admin abre **Lojas**, vê cada loja com a situação da IA e clica em **Liberar IA**, **Suspender IA**, **Redefinir senha** ou **Revisar perfil**, e cria loja nova pelo botão **Nova loja**. As regras são as mesmas dos comandos (`liberar_loja.py`, `criar_loja.py`, `redefinir_senha.py`, `perfil_atendimento.py` aprovar/recusar).
+
+Todas com `Depends(admin_autorizada)` (401 sem sessão; 403 se não é admin ativo). O parâmetro do caminho é `{id}`, **não** `{loja_id}` (a varredura de rotas trata todo `{loja_id}` como rota de lojista). Os erros trazem `codigo` estável ao lado de `erros` (`erros.py`); a tela decide pelo `codigo`.
+
+| Rota | Corpo | Resposta | Erros |
+|---|---|---|---|
+| `GET /admin/lojas` (`admin.py`) | — | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_analise}]` por nome | 401/403 |
+| `POST /admin/lojas` | `{nome, email}` | 201 `{loja_id, email, senha_provisoria}` (IA desligada até liberar) | 409 `email_ja_cadastrado`; 422 |
+| `POST /admin/lojas/{id}/liberar` | `{forcar: bool = false}` (corpo opcional) | `{situacao}` | 404; 409 `sem_envio` (sem onboarding e sem `forcar`); 409 `transicao_invalida` |
+| `POST /admin/lojas/{id}/suspender` | — | `{situacao}` | 404; 409 `transicao_invalida` |
+| `POST /admin/lojas/{id}/redefinir-senha` | — | `{email, senha_provisoria}`; encerra as sessões do dono | 404 (loja inexistente ou `loja_sem_dono`) |
+| `GET /admin/lojas/{id}/perfil` | — | `{em_analise: {versao, tentativas, falha, testado} \| null, vigente_versao}`; `falha` usa o mesmo texto do `perfil_atendimento.py --listar` | 404 |
+| `POST /admin/lojas/{id}/perfil/aprovar` | `{forcar: bool = false}` | `{versao, situacao}` | 404 `sem_versao_em_analise`; 409 `aprovacao_bloqueada` (+ `casos`); 409 `transicao_invalida` |
+| `POST /admin/lojas/{id}/perfil/recusar` | `{motivo}` (1 a 500) | `{versao, situacao}` | 404; 409; 422 motivo vazio |
+
+A senha provisória só aparece no corpo da resposta (a tela a mostra uma vez, com "Copiar senha"); nunca vai para log. `ver_perfil`, `aprovar_perfil` e `recusar_perfil` conferem antes que a loja existe (`_conferir_loja` → 404). Aprovar sem teste aprovado cai em `aprovacao_bloqueada` e a tela pede a confirmação extra antes de repetir com `forcar`, como o `--forcar` do comando ([perfil-atendimento.md](perfil-atendimento.md)).
+
+```mermaid
+sequenceDiagram
+    participant T as Tela Lojas
+    participant R as /admin/lojas/{id}/liberar
+    participant C as CasosLiberacao
+    participant D as dominio.liberar
+    T->>R: POST {forcar: false}
+    R->>C: liberar_loja(loja_id, forcar)
+    C->>D: liberar(situacao_atual, forcar)
+    alt aguardando_onboarding e sem forcar
+        D-->>T: 409 sem_envio
+        T->>T: pede "Liberar mesmo assim?"
+        T->>R: POST {forcar: true}
+    end
+    D-->>C: liberado
+    C->>C: situacoes.definir(loja_id, liberado)
+    R-->>T: {situacao: liberado} (commit)
+```
 
 ## Fluxos principais
 
@@ -227,6 +266,7 @@ graph LR
     ATD["atendimento-handoff: follow-up"] -->|"loja_liberada"| API
     VIG["vigia e comandos do cliente"] -->|"GuardaLiberacao"| API
     EQ["equipe: liberar_loja.py"] --> API
+    ADM["admin: tela Lojas (/admin/lojas)"] --> API
 ```
 
 ## Configuração (variáveis de ambiente)
@@ -243,6 +283,8 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 | `backend/tests/unit/application/test_conexao_whatsapp.py` | `ConexaoWhatsappGateway` |
 | `backend/tests/unit/adapters/test_onboarding_api.py`, `test_simulador_api.py`, `test_auth_api.py` | Rotas, 404/409/422, autorização e `situacao_agente` em `/auth/eu` |
 | `backend/tests/unit/scripts/test_liberar_loja.py` | Parser, saídas e textos do comando |
+| `backend/tests/unit/adapters/test_admin_operacao_api.py`, `backend/tests/unit/application/onboarding/test_liberacao_por_loja.py` | Rotas `/admin/lojas/...` (contrato, 401/403, `codigo` dos erros, perfil) e `CasosLiberacao` por `loja_id` |
+| `frontend/src/features/lojas/__tests__/` (`lista`, `acoes`, `nova-loja`, `perfil`) | Tela Lojas: lista, liberar/suspender com a confirmação extra, senha provisória mostrada uma vez, perfil em análise |
 | `backend/tests/integration/test_onboarding_sql.py`, `test_liberar_loja_sql.py`, `test_sessoes_simulador_redis.py`, `test_banco.py`, `test_usuarios_sql.py`, `test_seed.py`, `test_contas_scripts.py` | Repositórios, comando, Redis e migration contra Postgres/Redis reais |
 | `backend/tests/integration/test_webchat_guarda.py`, `test_comandos_cliente_api.py` | Ponta a ponta: webchat de loja não liberada fica mudo; com sessão de simulador, responde |
 
@@ -250,7 +292,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 
 - **Loja nova nasce calada; INSERT direto também.** O default final da coluna é `aguardando_onboarding` (a migration só usa `liberado` na criação da coluna, para as lojas antigas). Quem criar loja por SQL ou fixture de teste sem informar a situação terá a IA desligada; por isso `seed.py` define `liberado` explicitamente.
 - **Mensagens recebidas antes da liberação não são respondidas depois.** A guarda marca as entradas como consumidas. Quem escreveu enquanto a loja estava calada precisa ser atendido por um vendedor (ou escrever de novo).
-- **Liberar pelo comando não avisa ninguém.** Não há e-mail nem notificação ao dono; o painel só deixa de mostrar o aviso na próxima carga de `/auth/eu`.
+- **Liberar (pelo comando ou pela tela Lojas) não avisa ninguém.** Não há e-mail nem notificação ao dono; o painel só deixa de mostrar o aviso na próxima carga de `/auth/eu`.
 - **`--forcar` pula o envio do onboarding**, mas não confere nenhuma configuração: uma loja liberada sem regras de preço responde com o que o agente tiver (padrões do código). A única proteção é a equipe.
 - **`situacao` no frontend vem da sessão** (`GET /auth/eu`, carregado uma vez). Se a equipe liberar com o painel aberto, o aviso só some ao recarregar; o envio do onboarding chama `recarregarIdentidade` para atualizar na hora.
 - **A única "permissão" do simulador é existir a chave no Redis** (30 dias, renovada só ao registrar). `FLUSHDB` no Redis cala o Simulador numa loja não liberada até abrir uma sessão nova ("Nova conversa"); o front guarda a sessão em `sessionStorage` e não a reabre sozinho.
@@ -259,6 +301,8 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **Uma consulta de situação por mensagem, sem cache de propósito** (liberar tem de valer já). O gancho dos comandos do cliente roda na API, sem sessão própria, e por isso usa `SituacaoLojasPorFabrica` (abre e fecha uma sessão por consulta); o turno, o vigia e o follow-up usam `SituacaoLojasSql` sobre a sessão do job.
 - **Vários usuários por loja**: `por_email` e `listar` assumem um dono (`min(email)` na listagem). Ver a dívida de `usuarios` em [../database.md](../database.md).
 - **Comandos do cliente (`/reset`, `/ia`) e o vigia (M13)** só estão descritos aqui e em [atendimento-handoff.md](atendimento-handoff.md) no que toca à trava; o restante dessas peças ainda não tem documento próprio.
+- **Admin geral altera o onboarding da loja** (`loja_autorizada_admin_altera`): ele pode salvar respostas e adiadas e enviar o onboarding no lugar do dono; nada registra quem fez. Já a conexão do WhatsApp (QR) é só leitura para ele (`whatsapp` usa `loja_autorizada`).
+- **Nomes de erro da tela Lojas são estáveis (`codigo`)**; mudar um código quebra a tela (`features/lojas/operacao.ts` lê `codigo` e `casos`).
 - **Aba opcional não altera o `total` nem o `pode_enviar`.** `concluidas`/`total` contam só as abas fora de `ABAS_OPCIONAIS`; a aba `atendimento` aparece em `abas` com `completa = true` assim que existe qualquer versão do perfil (mesmo recusada ou substituída). O texto do README da raiz ainda fala em "10 abas".
 - **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
 
@@ -269,3 +313,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — a aba `atendimento` passa a usar o formulário de 9 perguntas, sem envio de conversas, e a mostrar o teste automático (milestone M19, issue #199) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — aba opcional `atendimento` no onboarding (`ABAS_OPCIONAIS`, `ConsultaPerfilAtendimento`) (milestone M18, issue #184 e #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — a aba Loja passa a se chamar "Dados da loja" e não pergunta mais o tom (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
+- [014-admin-geral](../specs/014-admin-geral/prd.md) — rotas `/admin/lojas/...` e `CasosLiberacao` por `loja_id`: a liberação, a criação de loja, a redefinição de senha e a decisão do perfil passam a ter tela (milestone M26, issues #287 e #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).

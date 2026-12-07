@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (41 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (44 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (42 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (45 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -84,6 +84,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/anonimizar.py` | `anonimizar(texto, nomes)`: telefone, e-mail, CPF (validado pelos dígitos), cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`; não mexe em valores `R$` (M25); ver a seção 24 |
 | `backend/app/domain/qualidade/{modelos,checagens,agregacao}.py` | Qualidade da IA nas conversas reais (M25): tipos (`Metrica`, `ConversaAnalisada`, `TurnoAnalisado`, `Violacao`, `Limites`), as checagens das 4 métricas e a agregação em % por metrica; ver a seção 24 e [qualidade-ia.md](qualidade-ia.md) |
+| `backend/app/domain/acesso.py` | Quem passa numa rota de loja (M26): `Escrita` (`SO_LOJA`, `ADMIN_ALTERA`) e `decidir_acesso_loja`; ver a seção 25 |
 | `backend/app/domain/__init__.py` | Vazio |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -640,6 +641,17 @@ Regras de projeto: **na dúvida a checagem não acusa**; no máximo uma violaç�
 
 Quem consome: `application/qualidade/` (a análise diária monta e anonimiza os trechos; a consulta calcula os percentuais). Ver [qualidade-ia.md](qualidade-ia.md).
 
+### 25. Acesso às rotas de loja (`acesso.py`, M26)
+
+**Visão leiga:** é o "porteiro" que decide quem entra em cada porta de uma loja. O dono só entra na própria loja. O admin da plataforma (login sem loja) entra em qualquer uma para **olhar**, e para **mexer** só nas portas marcadas como liberadas a ele; conversas, kanban e WhatsApp ficam só para a loja.
+
+| Função / tipo | O que faz |
+|---|---|
+| `Escrita` (`StrEnum`) | `SO_LOJA` (conversas, kanban, WhatsApp, métricas: o admin só lê) e `ADMIN_ALTERA` (configurações, ERP, follow-up, onboarding, perfil, estoque, vendedores, simulador) |
+| `decidir_acesso_loja(*, loja_da_url, loja_da_sessao, admin_ativo, metodo, escrita) -> bool` | Sessão **com** loja: só a própria (`loja_da_sessao == loja_da_url`). Sessão **sem** loja: recusa se não é admin ativo; `GET`/`HEAD` passam sempre; escrita só com `Escrita.ADMIN_ALTERA` |
+
+Pura, sem IO: a dependência `loja_autorizada` / `loja_autorizada_admin_altera` (`infra/dependencias.py`) busca a sessão e confere o admin no banco, e chama esta função. Ver [auth.md](auth.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -799,6 +811,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
+| `test_acesso.py` | `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
 
 `backend/tests/unit/test_camadas.py` e o `lint-imports` (CI) garantem a regra de camadas.
@@ -849,3 +862,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [010-preco-sem-trava](../specs/010-preco-sem-trava/prd.md): `maior_taxa`, `parcela_ate` e bandeira opcional em `domain/pagamento.py`, `CondicaoParcial` e `estimar_troca` em `domain/troca.py`, `domain/repeticao.py` e a bandeira fora das pendências de `domain/ficha.py` (#235, #236) ([tech-spec](../specs/010-preco-sem-trava/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md): `domain/catalogo.py` (cor curta da paleta, níveis corrigidos, `ano_lancamento`, `equivalentes` por nível), `domain/recomendacao.py` (passo acima só por degrau real), `domain/pagamento.py` (`RegraDebito`, `entrada_do_misto`) e `domain/intencoes.py` (nota fiscal, juros, débito, moeda, misto, garantia por tipo) (#248, #249, #250, #253) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md): `domain/qualidade/` (modelos, checagens das 4 métricas, agregação) e `domain/anonimizar.py` (#273) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
+- [014-admin-geral](../specs/014-admin-geral/prd.md): `domain/acesso.py` (`Escrita`, `decidir_acesso_loja`; seção 25) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).

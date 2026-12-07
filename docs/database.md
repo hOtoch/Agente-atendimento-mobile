@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0016), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0017), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -200,10 +200,11 @@ erDiagram
     }
     usuarios {
         uuid id PK
-        uuid loja_id FK
+        uuid loja_id FK "nulo no admin"
         string email UK
         text senha_hash
-        bool equipe
+        bool admin
+        bool equipe "sem uso desde a 0017"
     }
     qualidade_dias {
         date dia PK
@@ -242,7 +243,7 @@ Agrupamento lógico:
 | Equipe | `vendedores`, `usuarios` |
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
-| Qualidade da IA (só equipe) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; a marca de equipe fica em `usuarios.equipe`) |
+| Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
 
@@ -647,24 +648,25 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 ### 3.17 `usuarios`
 
-**Para que serve:** login do painel. Cada usuário pertence a uma loja; a sessão leva o `loja_id`.
+**Para que serve:** login do painel. O usuário de loja pertence a uma loja e a sessão leva o `loja_id`. Desde a migration 0017 também existe o **admin geral**: login **sem loja** (`loja_id` nulo, `admin = true`), de quem opera a plataforma; a sessão dele leva `loja_id = null`.
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
 | `id` | uuid | não | app | PK. |
-| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `loja_id` | uuid | **sim** (0017) | | FK (`lojas`, CASCADE). Nulo só no admin geral (CHECK abaixo). |
 | `email` | varchar(320) | não | | Sempre minúsculo. |
 | `senha_hash` | text | não | | Hash da senha (hasher em `adapters/outbound/auth/hasher.py`). |
 | `senha_provisoria` | boolean | não | `false` | Força troca de senha no próximo acesso. |
 | `ativo` | boolean | não | `true` | Login bloqueado se `false`. |
 | `criado_em` | timestamptz | não | `now()` | |
 | `ultimo_login_em` | timestamptz | sim | | |
-| `equipe` | boolean | não | `false` | Marca quem opera a plataforma (migration 0016): só esse login vê a tela "Qualidade da IA" e passa na dependência `equipe_autorizada`. Lida do banco a cada requisição (não vai para a sessão): desmarcar tira o acesso na hora. Ligada e desligada por `scripts/equipe.py`. |
+| `equipe` | boolean | não | `false` | Marca da M25 (migration 0016), **sem uso no código desde a 0017**: a coluna fica no banco e mapeada em `UsuarioRow` (migration só aditiva, para o rollback do CD continuar funcionando). Sai numa limpeza futura. |
+| `admin` | boolean | não | `false` | Admin geral da plataforma (migration 0017): vê as telas Lojas e "Qualidade da IA" e abre qualquer loja. Lido do banco a cada requisição do admin (não vai para a sessão): desativar (`ativo = false`) tira o acesso na hora. Criado por `scripts/admin.py`. |
 
-- **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`).
+- **Constraints:** `uq_usuarios_email` (UNIQUE global, não por loja); `ck_usuarios_email_minusculo` (`email = lower(email)`); `ck_usuarios_admin_sem_loja` (`(admin AND loja_id IS NULL) OR (NOT admin AND loja_id IS NOT NULL)`: admin ⇔ sem loja).
 - **Índices:** `pk_usuarios`, `ix_usuarios_loja_id`.
 - **Observação do modelo:** não há unicidade em `loja_id`; o schema aceita **mais de um usuário por loja**, embora os scripts criem um por loja.
-- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `atualizar_senha`, `registrar_login`, `definir_equipe`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`, `listar_equipe`. Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
+- **Escreve:** `RepositorioUsuariosSql` (`adapters/outbound/auth/usuarios.py`): `criar`, `criar_admin`, `atualizar_senha`, `registrar_login`, `definir_ativo`; scripts `criar_loja.py`/`redefinir_senha.py`; seed (login `demo@atendimento.local` se `SEED_SENHA_DEMO` existir). **Lê:** `obter_por_email`, `obter_por_id`, `listar_admins` (todas com **join externo** em `lojas`, porque o admin não tem loja). Veja [apps/auth.md](apps/auth.md). Esse repositório usa `flush` (a transação é fechada pelo caso de uso/unidade de trabalho), ao contrário dos repositórios do worker, que fazem commit por método.
 
 ### 3.18 `onboarding_lojas`
 
@@ -709,7 +711,7 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 ### 3.20 `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes`
 
-**Para que servem:** o "boletim" da IA nas conversas **reais**. Todo dia de madrugada o worker confere, só com código (sem LLM), as conversas do dia anterior contra 4 métricas (Regras respeitadas, Ferramenta certa, Fala fiel, Eficiência) e grava aqui o resultado. A equipe lê pela tela `/qualidade` (migration 0016, spec 013). Ficam **90 dias** (`QUALIDADE_DIAS`); o `rastro_turno` de onde saem os dados dura 30. Veja [apps/qualidade-ia.md](apps/qualidade-ia.md).
+**Para que servem:** o "boletim" da IA nas conversas **reais**. Todo dia de madrugada o worker confere, só com código (sem LLM), as conversas do dia anterior contra 4 métricas (Regras respeitadas, Ferramenta certa, Fala fiel, Eficiência) e grava aqui o resultado. O admin lê pela tela `/qualidade` (migration 0016, spec 013). Ficam **90 dias** (`QUALIDADE_DIAS`); o `rastro_turno` de onde saem os dados dura 30. Veja [apps/qualidade-ia.md](apps/qualidade-ia.md).
 
 `qualidade_dias` (um registro por dia analisado; **dia ausente = "sem análise"**, que a tela mostra como lacuna e nunca como 0%):
 
@@ -764,7 +766,7 @@ graph TD
     L["lojas (id)"] -->|"CASCADE"| T1["tabelas de configuracao (PK = loja_id)"]
     L -->|"CASCADE"| T2["tabelas de listas (id + loja_id)"]
     L -->|"CASCADE"| T3["leads, conversas, mensagens, fichas, eventos"]
-    L -->|"CASCADE"| T4["vendedores, usuarios"]
+    L -->|"CASCADE"| T4["vendedores, usuarios (o admin geral não tem loja)"]
     T3 --> Q["Repositorios filtram por loja_id em toda consulta"]
     API["API: Depends(loja_autorizada)"] --> Q
 ```
@@ -802,6 +804,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0014 | `0014_retorno_ia.py` | Retorno da IA (M21): adiciona `config_followup.retorno_ia_minutos` (inteiro nulo, padrão 5 no servidor, então as lojas com linha ficam com 5) e o CHECK `ck_config_followup_retorno_ia_ok` (nulo ou de 2 a 60). `downgrade` remove o CHECK e a coluna. |
 | 0015 | `0015_catalogo_cadastro.py` | Catálogo e cadastro (M23): `perfil_loja` ganha `nota_fiscal` (boolean nulo), `nota_fiscal_observacao` (varchar 200), `garantia_novo` e `garantia_seminovo` (varchar 300) e `outras_informacoes` (varchar 1000), todas nulas; `pagamento_loja` ganha `moedas` (varchar(16)[] não nulo, padrão `'{}'`); `regras_preco` ganha `regra_debito` (padrão `'com_taxa'`) e `desconto_debito_pct` (numeric 5,2, padrão 0) com dois CHECKs. **Sem backfill**: loja antiga mantém o débito como era e o texto antigo de `garantia` continua valendo. `downgrade` remove os CHECKs e as colunas. |
 | 0016 | `0016_qualidade.py` | Raio-x da produção (M25): adiciona `usuarios.equipe` (boolean, padrão `false`) e cria `qualidade_dias`, `qualidade_conversas` (UNIQUE `(dia, conversa_id)`, índice `(dia, loja_id)`) e `qualidade_violacoes` (índices em `resultado_id` e `metrica`). `lead_id` e `conversa_id` ficam **sem FK**. Aditiva, sem backfill. `downgrade` apaga as 3 tabelas e a coluna. |
+| 0017 | `0017_admin_geral.py` | Admin geral (M26, spec 014), só aditiva: `usuarios.admin` (boolean, padrão `false`), `usuarios.loja_id` passa a aceitar nulo e o CHECK `ck_usuarios_admin_sem_loja` liga admin a "sem loja". Os usuários de loja não mudam; a coluna `usuarios.equipe` (0016) continua no banco, sem uso. `downgrade` remove o CHECK, apaga os usuários admin, devolve `loja_id` a NOT NULL e remove `admin`. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -929,5 +932,6 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Um `PUT` de perfil ou de pagamento que não envia os campos novos os zera** (M23): o `PUT` substitui a linha inteira, e campo ausente do JSON assume o padrão do schema (`nota_fiscal` nulo, textos nulos, `moedas` vazio). O painel manda sempre todos os campos; um cliente antigo da API (script, integração) apagaria nota fiscal, garantias, outras informações e moedas ao salvar.
 - **`pagamento_loja.moedas` é `ARRAY(varchar(16))` sem CHECK**: um valor fora de `dolar`/`guarani`/`peso` gravado por fora da API quebra a leitura (`Moeda(m)` levanta `ValueError` em `obter_config_pagamento`) e, como a config é lida a cada turno, o turno da loja passa a falhar. A API valida; um `UPDATE` manual não.
 - **A regra do débito mora em `regras_preco`, não em `pagamento_loja`** (M23), embora a tela mostre o débito junto das formas de pagamento: ela é gravada pelo `PUT /config/preco`. `desconto_debito_pct` só vale com `regra_debito = 'desconto'`; o CHECK aceita `com_taxa` com percentual 5, mas o repositório ignora o percentual nesse caso.
-- **`qualidade_*` guarda texto de conversa real (anonimizado) por 90 dias**: o `trecho` passa por `anonimizar` (telefone, e-mail, CPF, cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`) antes de gravar, mas é heurística: um dado pessoal fora dos padrões (endereço, apelido) pode passar. Por isso só a equipe lê (`equipe_autorizada`). `lead_id`/`conversa_id` são sem FK de propósito, então não há cascata quando o lead é apagado no painel.
-- **`usuarios.equipe` não tem tela de administração**: marcar e desmarcar é só pelo `scripts/equipe.py` (roda na VPS como os outros comandos da equipe). O `listar_equipe` ordena por e-mail.
+- **`qualidade_*` guarda texto de conversa real (anonimizado) por 90 dias**: o `trecho` passa por `anonimizar` (telefone, e-mail, CPF, cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`) antes de gravar, mas é heurística: um dado pessoal fora dos padrões (endereço, apelido) pode passar. Por isso só o admin geral lê (`admin_autorizada`). `lead_id`/`conversa_id` são sem FK de propósito, então não há cascata quando o lead é apagado no painel.
+- **`usuarios.equipe` ficou sem uso (dívida)**: desde a 0017 nada lê nem grava a coluna (o admin é `usuarios.admin`), mas ela continua no banco e no `UsuarioRow` para o rollback do CD (o release anterior a lê e usa join interno) e para o modelo bater com o banco. Remover numa migration futura, depois que nenhum release antigo precisar dela. Quem era `equipe` perdeu o acesso à "Qualidade da IA": o admin é um login novo, sem loja.
+- **`usuarios.loja_id` nulo exige cuidado em todo join**: o repositório de usuários usa `outerjoin` com `lojas`; um `JOIN` interno novo esconderia o admin. O `downgrade` da 0017 **apaga** os admins (as FKs que apontam para `usuarios.id`, como a marca "não é erro", são SET NULL).

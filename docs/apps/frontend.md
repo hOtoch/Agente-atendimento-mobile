@@ -37,11 +37,11 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 | `frontend/components.json` | Configuração do shadcn (estilo `base-nova`, aliases `@/components`, `@/lib`, ícones `lucide`). |
 | `frontend/AGENTS.md` | Aviso para agentes: este Next.js tem mudanças incompatíveis; consultar `node_modules/next/dist/docs/` antes de escrever código. |
 | `frontend/src/app/` | Rotas do App Router (ver tabela abaixo) e `layout.tsx`, `globals.css`. |
-| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `qualidade` (só equipe), `configuracoes`, `shell`). |
+| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `qualidade` (só admin), `lojas` (só admin), `configuracoes`, `shell`). |
 | `frontend/src/components/ui/` | Design system (componentes reutilizáveis, base shadcn). |
 | `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral recolhível, barra superior e menu do celular, tema), `use-barra-recolhida.ts` (estado da barra, lembrado no navegador) e `nav-items.ts` (itens do menu). |
 | `frontend/src/lib/api/` | Cliente HTTP tipado, `openapi.json`, `schema.d.ts` (gerado), assinatura SSE. |
-| `frontend/src/lib/sessao/` | Contexto da sessão (`SessaoProvider`, `useSessao`) e validação do `?volta=`. |
+| `frontend/src/lib/sessao/` | Contexto da sessão (`SessaoProvider`, `useSessao`, `usePodeAgir`), loja escolhida do admin e validação do `?volta=`. |
 | `frontend/src/lib/etapas.ts`, `lib/lead.ts`, `lib/utils.ts` | Etapas do kanban (rótulo e token de cor), como mostrar o contato do lead, helper `cn`. |
 | `frontend/src/lib/tema-base.ts`, `lib/tema.ts` | Tema claro/escuro. `tema-base.ts` é a parte pura (sem React): `Tema`, `CHAVE_TEMA`, `temaInicial`, `aplicarTema` e `SCRIPT_TEMA` (script inline do `<head>`); o layout raiz, que é Server Component, importa só dele. `tema.ts` (`"use client"`) tem o hook `useTema` e reexporta o resto. |
 | `frontend/src/components/ui/marca.tsx` | Marca: `SimboloEquador`, `Logotipo` e `SeloEquaitor` (detalhes em "Marca e tema"). |
@@ -71,6 +71,7 @@ Estado só no navegador:
 
 | Chave | Onde | Para quê |
 |---|---|---|
+| `admin.loja` | `localStorage` | Loja que o admin geral escolheu no seletor (`lib/sessao/sessao.tsx`, `CHAVE_LOJA_ADMIN`); apagada no logout ou quando a loja some da lista. |
 | `inbox:vendedor-atual:<lojaId>` | `localStorage` | Vendedor escolhido em "Atendendo como" (`features/inbox/vendedor-atual.ts`). |
 | `simulador:sessao:painel:<lojaId>` | `sessionStorage` | Id da sessão do chat do Simulador, para sobreviver ao recarregar (`features/simulador/sessao-storage.ts`; o `chat-web.tsx` passa `painel:<lojaId>` como chave). |
 | `simulador:mensagens:painel:<lojaId>:<sessao>` | `sessionStorage` | Mensagens já trocadas (itens com `blob:` ou com erro não são guardados). |
@@ -86,14 +87,15 @@ Toda leitura/gravação de storage está em `try/catch`: se o navegador bloquear
 ```mermaid
 graph TD
   RAIZ["layout.tsx (SessaoProvider + AppShell + Toaster)"]
-  RAIZ --> HOME["/ (redireciona: onboarding se a IA aguarda onboarding, senão kanban)"]
+  RAIZ --> HOME["/ (redireciona: admin para /lojas; onboarding se a IA aguarda onboarding; senão kanban)"]
   RAIZ --> LOGIN["/login (publica)"]
   RAIZ --> KAN["/kanban"]
   RAIZ --> CONV["/conversas?lead=id"]
   RAIZ --> ONB["/onboarding?passo=id"]
   RAIZ --> SIM["/simulador"]
   RAIZ --> DES["/desempenho"]
-  RAIZ --> QUA["/qualidade (so equipe)"]
+  RAIZ --> LOJ["/lojas (so admin)"]
+  RAIZ --> QUA["/qualidade (so admin)"]
   RAIZ --> CFG["/configuracoes"]
   CFG --> ATD["/configuracoes/atendimento (Como sua IA atende)"]
   RAIZ --> SEN["/conta/senha"]
@@ -103,13 +105,14 @@ graph TD
 | Rota | Arquivo da página | Feature / componente | O que faz |
 |---|---|---|---|
 | `/` | `src/app/page.tsx` | (redirecionamento no cliente) | `"use client"`: `router.replace` para `/onboarding` se `situacaoAgente === "aguardando_onboarding"`, senão `/kanban`. |
-| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban`. Pública. (Quem ainda não enviou o onboarding cai nele pela raiz `/`.) |
+| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban` (admin sem `?volta=` vai para `/lojas`). Pública. (Quem ainda não enviou o onboarding cai nele pela raiz `/`.) |
 | `/kanban` | `src/app/kanban/page.tsx` | `features/kanban/kanban-board.tsx` | Funil em colunas, arrastar para mudar etapa, filtro por vendedor, tempo real. |
 | `/conversas` | `src/app/conversas/page.tsx` | `features/inbox/inbox-da-pagina.tsx` -> `inbox.tsx` | Lista + conversa + ficha; `?lead=<id>` abre uma conversa (o kanban linka assim). |
 | `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Onboarding guiado em 11 abas (10 obrigatórias e a opcional `atendimento`) com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma aba. |
 | `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `barra-depuracao.tsx` | Chat de teste como cliente (tudo pelo cliente autenticado, `servicoSimulador`) em duas colunas com a barra de depuração (Rastro / Ficha / Estado); abaixo de `lg` a barra abre numa gaveta (`Sheet`) pelo botão "Depuração". Ver [simulador.md](simulador.md). |
 | `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
-| `/qualidade` | `src/app/qualidade/page.tsx` (+ `layout.tsx` com o título "Qualidade da IA") | `features/qualidade/pagina.tsx` -> `qualidade.tsx` | **Só equipe.** Boletim da IA nas conversas reais: 4 cartões de métrica com variação, "Tom da loja: Em breve", gráficos por dia e lista de violações com trecho anonimizado e "Não é erro". Quem não é da equipe vê "Acesso só para a equipe" (sem chamar a API); o item do menu também some para eles. Ver [qualidade-ia.md](qualidade-ia.md). |
+| `/lojas` | `src/app/lojas/page.tsx` (+ `layout.tsx` com o título "Lojas") | `features/lojas/pagina.tsx` (`PaginaLojas`) | **Só admin.** Lista das lojas com situação da IA e as ações de operação (abrir, liberar, suspender, redefinir senha, nova loja, revisar perfil). Quem não é admin vê "Acesso só para o admin" (sem chamar a API). Ver [Lojas](#featureslojas-lojas-só-admin) abaixo e [../painel.md](../painel.md). |
+| `/qualidade` | `src/app/qualidade/page.tsx` (+ `layout.tsx` com o título "Qualidade da IA") | `features/qualidade/pagina.tsx` -> `qualidade.tsx` | **Só admin.** Boletim da IA nas conversas reais: 4 cartões de métrica com variação, "Tom da loja: Em breve", gráficos por dia e lista de violações com trecho anonimizado e "Não é erro". Quem não é admin vê "Acesso só para o admin" (sem chamar a API); o item do menu também some para eles. Ver [qualidade-ia.md](qualidade-ia.md). |
 | `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Atalho para "Como sua IA atende", follow-up automático e conexão com o ERP. |
 | `/configuracoes/atendimento` | `src/app/configuracoes/atendimento/page.tsx` (+ `layout.tsx` com o título "Como sua IA atende") | `features/perfil-atendimento/perfil-atendimento.tsx` | Perfil de atendimento da loja: situação (testando, em análise, aprovado, não aprovado), respostas, o texto exato que a IA recebe, refazer (formulário preenchido com o perfil vigente) e ativar/desativar. Não está na barra lateral: o acesso é pelo cartão em Configurações. |
 | `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
@@ -127,14 +130,15 @@ Notas das rotas:
 
 | Tela | Chamadas (método e caminho) |
 |---|---|
-| Sessão / login | `GET /auth/eu` (inclui `situacao_agente` e `equipe`), `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
+| Sessão / login | `GET /auth/eu` (inclui `situacao_agente` e `admin`; `loja_id`, `loja_nome` e `situacao_agente` são nulos no admin), `POST /auth/login`, `POST /auth/logout`, `PUT /auth/senha` |
 | Kanban | `GET /lojas/{loja_id}/leads`, `POST /lojas/{loja_id}/leads/{lead_id}/etapa`, SSE `GET /lojas/{loja_id}/eventos` |
 | Conversas | `GET /lojas/{loja_id}/leads`, `GET /lojas/{loja_id}/leads/{lead_id}`, `POST .../assumir`, `POST .../devolver`, `POST .../mensagens`, `DELETE /lojas/{loja_id}/leads/{lead_id}`, `GET /lojas/{loja_id}/config/vendedores`, SSE de eventos |
 | Onboarding | `GET /lojas/{loja_id}/onboarding` (estado das abas), `PUT .../onboarding/negocio`, `PUT .../onboarding/adiadas`, `POST .../onboarding/enviar`; `GET`/`PUT` em `config/perfil`, `config/vendedores`, `config/preco`, `config/pagamento`, `config/taxas`, `config/troca`, `config/estoque`, `config/mapeamento-sku`; `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar`; `GET /modelos/{tipo}` (download); `POST /lojas/{loja_id}/vendedores/importar-erp`; `GET /lojas/{loja_id}/whatsapp/status`, `POST /lojas/{loja_id}/whatsapp/conectar` |
 | Perfil de atendimento | `GET /lojas/{loja_id}/perfil-atendimento`, `POST .../perfil-atendimento/versoes` (JSON; 422 e 429 viram mensagens no formulário), `POST .../perfil-atendimento/ativar` e `/desativar` |
 | Configurações | `GET`/`PUT /lojas/{loja_id}/config/followup`; `GET`/`PUT /lojas/{loja_id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar` |
 | Desempenho | `GET /lojas/{loja_id}/metricas?de=&ate=` |
-| Qualidade da IA (equipe) | `GET /equipe/lojas`, `GET /equipe/qualidade/{resumo,serie,violacoes}`, `GET /equipe/qualidade/violacoes/{violacao_id}`, `PUT` e `DELETE /equipe/qualidade/violacoes/{violacao_id}/nao-e-erro` |
+| Qualidade da IA (admin) | `GET /admin/lojas`, `GET /admin/qualidade/{resumo,serie,violacoes}`, `GET /admin/qualidade/violacoes/{violacao_id}`, `PUT` e `DELETE /admin/qualidade/violacoes/{violacao_id}/nao-e-erro` |
+| Lojas (admin) | `GET /admin/lojas`, `POST /admin/lojas`, `POST /admin/lojas/{id}/{liberar,suspender,redefinir-senha}`, `GET /admin/lojas/{id}/perfil`, `POST /admin/lojas/{id}/perfil/{aprovar,recusar}` |
 | Simulador (chat e depuração) | `POST /lojas/{loja_id}/simulador/sessoes`, `POST /lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens`, `POST /lojas/{loja_id}/simulador/midias`, SSE `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/stream` (com cookie), `GET /lojas/{loja_id}/simulador/sessoes/{sessao}/depuracao` |
 
 Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), [config-loja.md](config-loja.md), [estoque-erp.md](estoque-erp.md), [auth.md](auth.md) e [canais.md](canais.md).
@@ -143,8 +147,8 @@ Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), 
 
 ### `features/auth` (login e troca de senha)
 
-- `login-form.tsx`: acima do formulário mostra o `Logotipo` grande e a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.". Valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)`. Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
-- `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto e vai para `/kanban`.
+- `login-form.tsx`: acima do formulário mostra o `Logotipo` grande e a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.". Valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)` (o admin sem `?volta=` vai para `/lojas`). Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
+- `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto (para o admin, `loja_id`, `loja_nome` e `situacao_agente` nulos) e vai para `/kanban` (admin: `/lojas`; loja aguardando onboarding: `/onboarding`).
 - O backend por trás: [auth.md](auth.md).
 
 ### `features/kanban`
@@ -254,9 +258,28 @@ Visão do módulo inteiro em [simulador.md](simulador.md); aqui, o que importa a
 - `indicadores.ts`, `formatar.ts`, `mapa-horario.ts`: definições dos indicadores (rótulo, dica, formato, sentido bom/ruim da variação), formatação e mapa de calor por horário.
 - Significado dos números: [../desempenho.md](../desempenho.md); API: [painel-api.md](painel-api.md).
 
-### `features/qualidade` (Qualidade da IA, só equipe)
+### `features/lojas` (Lojas, só admin)
 
-- `pagina.tsx`: `PaginaQualidade` lê `useSessao().equipe`; quem não é da equipe vê "Acesso só para a equipe" e **nenhuma chamada** à API é feita (o 403 viraria "sessão inválida" no cliente). `qualidade.tsx`: filtros Loja, período (`SeletorPeriodo` com os `PERIODOS` do desempenho, 7/30/90, padrão 30) e Métrica; estados carregando, erro, sem conversas e conteúdo.
+Tela do admin geral (M26, spec 014): a operação das lojas que antes era comando na VPS.
+
+| Arquivo | Papel |
+|---|---|
+| `pagina.tsx` | `PaginaLojas`: guarda `admin` (senão "Acesso só para o admin"), aviso `?aviso=escolha-loja`, lista, "Nova loja" e qual diálogo está aberto; depois de cada ação chama `recarregarLojas()` da sessão |
+| `lista-lojas.tsx` | `ListaLojas`/`LinhaLoja`: um cartão por loja (nome, e-mail do dono, selo da situação, "Perfil em análise", data do onboarding) e os botões **Abrir**, **Liberar IA**/**Suspender IA**, **Redefinir senha** (só com dono), **Revisar perfil** (só com perfil em análise) |
+| `dialogos-ia.tsx` | `DialogoLiberar` (409 `sem_envio` pede "Liberar mesmo assim?" e repete com `forcar`), `DialogoSuspender`, `DialogoRedefinirSenha` |
+| `nova-loja.tsx` | `DialogoNovaLoja` (nome e e-mail do dono; 409 `email_ja_cadastrado` vira erro no campo) |
+| `dialogo-senha.tsx` | `DialogoSenha`: mostra a senha provisória **uma vez** (só no estado do componente) com "Copiar senha" |
+| `perfil-analise.tsx` | `DialogoPerfil`: versão em análise, tentativas e falha; **Aprovar** (409 `aprovacao_bloqueada` pede "Aprovar mesmo assim?" com os `casos`) e **Recusar** com motivo obrigatório |
+| `dialogo-confirmacao.tsx` | `DialogoConfirmacao` genérico (título, texto, erro, Cancelar/confirmar; `destrutivo` para suspender e redefinir) |
+| `operacao.ts` | `executar(chamada)` devolve `{ok, dados}` ou `{ok:false, erro:{status, codigo, mensagem, casos}}`; falha de rede vira `MENSAGEM_REDE` (nunca lança) |
+| `rotulos.ts` | `ROTULO_SITUACAO`, `VARIANTE_SITUACAO` do `Badge` e `formatarData` (fuso de Brasília) |
+| `fixtures.ts`, `__tests__/` | Dados de teste e os testes da tela (`lista`, `acoes`, `nova-loja`, `perfil`) |
+
+O backend por trás: [onboarding.md](onboarding.md) (rotas `/admin/lojas`) e [auth.md](auth.md).
+
+### `features/qualidade` (Qualidade da IA, só admin)
+
+- `pagina.tsx`: `PaginaQualidade` lê `useSessao().admin`; quem não é admin vê "Acesso só para o admin" e **nenhuma chamada** à API é feita (o 403 viraria "sessão inválida" no cliente). `qualidade.tsx`: filtros Loja, período (`SeletorPeriodo` com os `PERIODOS` do desempenho, 7/30/90, padrão 30) e Métrica; estados carregando, erro, sem conversas e conteúdo.
 - `metricas.tsx`: `Cartoes` (4 `StatTile` + o de "Tom da loja", aviso de custo sem base) e `Graficos` (`GraficoSerie` do percentual e do volume, com tabela alternativa; dia sem análise é lacuna). `lista-violacoes.tsx` (tabela paginada, 50 por página) e `detalhe-violacao.tsx` (`Sheet` com o trecho, "Não é erro" e "Desfazer").
 - `use-qualidade.ts`: hooks por endpoint sobre `use-carga.ts` (carga com recarga que mantém o dado anterior, esmaecido); `useNaoEErro` faz a marcação **otimista** e reverte com toast se a API falhar. `formatar.ts`: rótulos, dicas e variação em pontos percentuais (`pp`).
 - Significado das métricas e API: [qualidade-ia.md](qualidade-ia.md).
@@ -347,7 +370,8 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 ## `components/layout`
 
-- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide, e `itensDoMenu(equipe)`: para a equipe acrescenta **Qualidade da IA** (`somenteEquipe`, ícone `Gauge`, entre Desempenho e Configurações). O `AppShell` usa `itensDoMenu(useSessao().equipe)`; esconder o item é só conforto, o acesso real é negado pela API.
+- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide, e `itensDoMenu({ admin, temLoja })`: lojista = `NAV_ITEMS`; admin sem loja escolhida = **Lojas** (`Store`) e **Qualidade da IA** (`Gauge`); admin com loja = Lojas, Qualidade e as telas da loja **sem Onboarding** (que é do lojista). O `AppShell` usa `itensDoMenu({ admin, temLoja: lojaId !== "" })`; esconder o item é só conforto, o acesso real é negado pela API.
+- `seletor-loja.tsx`: `SeletorLoja` (só admin), `Select` com `lojasDoAdmin` no topo da barra no lugar do nome da loja; escolher chama `escolherLoja`. `faixa-admin.tsx`: `FaixaAdmin`, "Vendo como admin: <loja>" com **Sair da loja** (limpa a escolha e vai para `/lojas`), no topo do `<main>`. O `aviso-situacao.tsx` não mostra nada para o admin.
 - `aviso-situacao.tsx`: `AvisoSituacao`, faixa no topo do `<main>` (dentro do `AppShell`) com a situação da IA lida de `useSessao().situacaoAgente`: "Complete o onboarding da sua loja" (com `Progresso` buscado em `GET /onboarding` e botão Continuar; em `/onboarding` o componente `ProgressoOnboarding` não renderiza nada nem busca o progresso, porque o cabeçalho da tela já o mostra; fora dela, o progresso é buscado de novo a cada troca de rota, pois o aviso mora no layout e fica montado na navegação), "Aguardando liberação..." ou "...pausado"; `liberado` não mostra nada. Cor de estado (`warning`), nunca a da IA.
 - `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Na **rota pública** (`/login`) renderiza só o conteúdo, sem barra; nas demais há três peças:
 
@@ -395,8 +419,10 @@ stateDiagram-v2
 - **Rotas públicas** (`ehRotaPublica` em `volta.ts`): só `/login`. Não chamam `/auth/eu` nem redirecionam.
 - **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
 - `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
-- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `equipe` (de `Identidade.equipe`; `false` enquanto a identidade carrega), `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
-- Depois do login e da troca de senha, `TrocarSenhaForm` e a raiz `/` levam para `/onboarding` quando `situacaoAgente === "aguardando_onboarding"`.
+- `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `admin` (de `Identidade.admin`), `escolherLoja`, `lojasDoAdmin`, `recarregarLojas`, `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
+- **Admin geral (M26).** Quando `Identidade.admin` é verdadeiro, o provider também busca `GET /admin/lojas` (`lojasDoAdmin`; enquanto a lista não chega o admin vê o esqueleto "Carregando"). `lojaId`/`lojaNome`/`situacaoAgente` passam a ser os da **loja escolhida** (`""` e `"liberado"` se nenhuma); a escolha fica em `localStorage["admin.loja"]` (`CHAVE_LOJA_ADMIN`), é conferida contra a lista (loja que não existe mais é esquecida) e é apagada no logout. Se o admin abre uma rota de loja sem escolha (`ehRotaDeLoja` em `volta.ts`: `/kanban`, `/conversas`, `/onboarding`, `/simulador`, `/desempenho`, `/configuracoes`), é levado a `/lojas?aviso=escolha-loja`. `/qualidade` e `/lojas` não exigem loja.
+- `usePodeAgir()` (em `lib/sessao`): `true` para o lojista, `false` para o admin (e `true` fora do `SessaoProvider`, para os testes de tela). Esconde a caixa de resposta, Assumir/Devolver/Resetar (`features/inbox/conversa.tsx` e `painel-ficha.tsx`), desliga o arrasto dos cards (`kanban-board.tsx`, `card-lead.tsx`) e esconde o botão de conectar o WhatsApp (`features/onboarding/passo-whatsapp.tsx`). É só conforto: o servidor recusa a escrita do admin nessas rotas.
+- Depois do login e da troca de senha, `TrocarSenhaForm` e a raiz `/` levam para `/onboarding` quando `situacaoAgente === "aguardando_onboarding"` (o admin vai sempre para `/lojas`).
 - Tela "Carregando" (esqueleto) enquanto a sessão carrega; "Não foi possível carregar a sessão" com botão para tentar de novo.
 
 ## SSE no cliente (tempo real)
@@ -533,7 +559,7 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 80 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 86 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
 - Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), qualidade (`qualidade.test.tsx`, `pagina.test.tsx`, `formatar.test.ts`, `seletor-periodo.test.tsx`, `nav-items.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta`, `lista-textos`, `bloco-leitura` em `components/ui/*.test.tsx`), perfil de atendimento (`perfil-atendimento.test.tsx`, `formulario-perfil.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
@@ -567,7 +593,9 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - **O painel manda sempre todos os campos do perfil e do pagamento (M23).** O `PUT` da API substitui a linha inteira e campo ausente zera o dado (nota fiscal, garantias novas, outras informações, moedas); se uma tela nova for montar o corpo à mão, precisa levar os campos novos (a aba Loja usa o objeto `Perfil` inteiro; a aba Pagamento, `paraCorpo`).
 - **A regra do débito está na aba Preço, não na Pagamento (M23).** Ela é gravada pelo `PUT /config/preco`; o passo Preço faz um `GET /config/pagamento` à parte só para esconder o cartão quando o débito está desligado (sem resposta, o cartão aparece). Trocar a regra de `desconto` para outra manda `desconto_debito_pct = 0` (`debitoParaCorpo`).
 - **Loja antiga vê o texto de garantia duplicado (M23).** `garantiasIniciais` copia o `garantia` antigo para os dois campos novos quando ambos estão vazios; ao salvar, os dois ficam gravados com o mesmo texto (e o antigo continua guardado).
-- **A tela da equipe não tem proteção só no front (Qualidade da IA, M25).** `PaginaQualidade` e `itensDoMenu` escondem a tela de quem não é da equipe, mas quem decide é o 403 da API `/equipe/*`. Como o cliente trata 401 e 403 como sessão inválida, uma chamada à API da equipe feita por engano com um login comum derrubaria a sessão (por isso a página nem chama a API sem `equipe`). Duplicação conhecida: o seletor de período do Desempenho continua inline, enquanto a Qualidade usa `SeletorPeriodo`.
+- **As telas do admin não têm proteção só no front (Qualidade da IA e Lojas).** `PaginaQualidade`, `PaginaLojas` e `itensDoMenu` escondem as telas de quem não é admin, mas quem decide é o 403 da API `/admin/*`. Como o cliente trata 401 e 403 como sessão inválida, uma chamada à API do admin feita por engano com um login de loja derrubaria a sessão (por isso as páginas nem chamam a API sem `admin`). Duplicação conhecida: o seletor de período do Desempenho continua inline, enquanto a Qualidade usa `SeletorPeriodo`.
+- **A loja escolhida do admin é só do navegador** (`localStorage`): o servidor nunca a recebe, cada requisição confere a loja da URL. Dois admins, ou duas abas com lojas diferentes, compartilham a mesma chave (a última escolha vence ao recarregar). `ehRotaDeLoja` é uma lista de prefixos em `volta.ts`: tela de loja nova que o admin deva abrir precisa entrar nela, senão o admin sem loja a abre vazia.
+- **O 401/403 derruba a sessão também para o admin**: qualquer escrita que o servidor recuse com 403 (ex.: uma tela nova que esqueceu `usePodeAgir`) é tratada pelo cliente como sessão inválida e manda o admin para o login.
 
 ## Specs relacionadas
 
@@ -581,3 +609,4 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — campos novos nas abas Loja (nota fiscal, garantias por tipo, outras informações), Pagamento (moedas) e Preço (regra do débito) do onboarding e das configurações (#254) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) — o build de produção do painel passa a ser feito pelo CD no runner e o job do painel no CI só roda quando `frontend/` muda ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — tela `/qualidade` só para a equipe, item de menu condicional (`itensDoMenu`), `equipe` na sessão e componente `seletor-periodo` (#277) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
+- [014-admin-geral](../specs/014-admin-geral/prd.md) — sessão do admin (loja escolhida, `usePodeAgir`), seletor e faixa, menu por perfil, modo só leitura em conversas/kanban/WhatsApp e a tela `/lojas` (#285, #288, #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
