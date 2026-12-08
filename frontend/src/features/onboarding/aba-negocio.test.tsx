@@ -279,7 +279,7 @@ describe("AbaNegocio", () => {
       { editavel: false },
     )
     const user = userEvent.setup()
-    expect(screen.getByText(/somente leitura/i)).toBeInTheDocument()
+    expect(screen.getByText(/loja liberada/i)).toBeInTheDocument()
     expect(screen.queryByText(/Pergunta \d+ de 10/)).not.toBeInTheDocument()
     const resumo = screen.getByRole("list", { name: /respostas/i })
     for (const t of TITULOS) expect(within(resumo).getByText(t)).toBeInTheDocument()

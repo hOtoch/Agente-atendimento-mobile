@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { AbaNegocio } from "./aba-negocio"
 import { AdiarReuniao } from "./adiar-reuniao"
 import { ESTADO, LOJA, apiFalsa, estadoFalso, type Rotas } from "./api-falsa"
 import { FotosEstoque } from "./fotos-estoque"
@@ -10,6 +11,7 @@ import { ImportarVendedoresErp } from "./importar-vendedores-erp"
 import { PassoGrade } from "./passo-grade"
 import { PassoPagamento } from "./passo-pagamento"
 import { PassoPerfil } from "./passo-perfil"
+import { PassoPreco } from "./passo-preco"
 import { PassoWhatsapp } from "./passo-whatsapp"
 import { RevisaoEnvio } from "./revisao-envio"
 
@@ -93,6 +95,31 @@ const ROTAS: Rotas = {
     corpo: { criados: 2, atualizados: 0, desativados: 0, sem_alteracao: 0 },
   },
   [`PUT ${ESTADO}/adiadas`]: { corpo: estadoFalso() },
+  [`GET /lojas/${LOJA}/config/preco`]: {
+    corpo: {
+      max_parcelas: 12,
+      repassa_taxa: true,
+      desconto_pix_tipo: "nenhum",
+      desconto_pix_valor: null,
+      aceita_entrada_mais_cartao: true,
+      desconto_teto: "100.00",
+      desconto_degrau: "50.00",
+      oportunidade_ativa: false,
+      oportunidade_dias_minimos: 0,
+      oportunidade_valor: "0.00",
+      oportunidade_conta_no_teto: false,
+    },
+  },
+  [`POST /lojas/${LOJA}/config/preco/exemplo`]: {
+    corpo: {
+      preco: "3000.00",
+      pix: "3000.00",
+      debito: "3000.00",
+      parcela_maxima: { parcelas: 12, valor_parcela: "250.00" },
+      sem_juros: null,
+      depende_de_taxas: false,
+    },
+  },
 }
 
 type Etapa = {
@@ -110,7 +137,7 @@ const noGrade = (definicao: Parameters<typeof PassoGrade>[0]["definicao"], rotul
   return container
 }
 
-/** Etapas desta issue. As etapas Negócio (#352) e Preço (#353) entram nesta lista na integração. */
+/** Todas as etapas com texto próprio do onboarding (Atendimento usa o formulário de Configurações, fora do PRD 019). */
 const ETAPAS: Etapa[] = [
   {
     nome: "Dados da loja",
@@ -219,6 +246,36 @@ const ETAPAS: Etapa[] = [
     },
   })),
 ]
+
+ETAPAS.push(
+  ...([true, false] as const).map((editavel) => ({
+    nome: `Sobre o seu negócio (${editavel ? "uma pergunta por vez" : "resumo só leitura"})`,
+    montar: async () => {
+      const { cliente } = apiFalsa(ROTAS)
+      const { container } = render(
+        <AbaNegocio
+          cliente={cliente}
+          lojaId={LOJA}
+          negocio={{}}
+          editavel={editavel}
+          aoSalvar={() => {}}
+          aoContinuar={() => {}}
+        />,
+      )
+      return container
+    },
+  })),
+  {
+    nome: "Regras de preço (com o exemplo)",
+    montar: async () => {
+      const { cliente } = apiFalsa(ROTAS)
+      const { container } = render(<PassoPreco cliente={cliente} lojaId={LOJA} aoSalvar={() => {}} />)
+      await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+      await screen.findByText(/12x de/i, {}, { timeout: 3000 })
+      return container
+    },
+  },
+)
 
 describe("onboarding: uma frase de apoio por cartão", () => {
   for (const etapa of ETAPAS) {

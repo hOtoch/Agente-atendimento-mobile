@@ -310,7 +310,7 @@ export function AbaNegocio({
     return (
       <div className="flex flex-col gap-4">
         <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-          A loja já foi liberada: estas respostas ficam somente leitura. Para mudar algo, fale com a equipe.
+          Loja liberada: para mudar estas respostas, fale com a equipe.
         </p>
         <ul aria-label="Respostas sobre o seu negócio" className="flex flex-col gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           {PERGUNTAS.map((p) => (

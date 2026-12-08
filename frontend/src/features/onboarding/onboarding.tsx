@@ -4,6 +4,7 @@ import { Check } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useState, type ReactNode } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { Capitulos } from "@/components/ui/capitulos"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -76,9 +77,8 @@ function PlanilhaDaAba({
     <Card>
       <CardHeader>
         <CardTitle>{titulo}</CardTitle>
-        <CardDescription>
-          Baixe o modelo, preencha no Excel e envie. Conferimos tudo antes de gravar.
-        </CardDescription>
+        <CardDescription>Baixe o modelo, preencha no Excel e envie.</CardDescription>
+        <AjudaCampo rotulo={titulo}>Conferimos tudo antes de gravar.</AjudaCampo>
       </CardHeader>
       <CardContent>
         <ImportarPlanilha tipo={tipo} lojaId={c.lojaId} cliente={c.cliente} aoAplicar={c.aoSalvar} />
