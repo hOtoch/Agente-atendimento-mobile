@@ -18,7 +18,7 @@ type Props = {
   horario?: Date | string | null
   /** Nome exibido acima do conteúdo (ex.: "IA", "Carla"). */
   autor?: string
-  /** Quem produziu a mensagem; com `"ia"` o balão leva o símbolo do equador em âmbar. */
+  /** Quem produziu a mensagem; com `"ia"` o balão leva o símbolo do equador em gradiente. */
   origem?: OrigemMensagem
   /** Mensagem de falha exibida abaixo do conteúdo (cor `danger`). */
   erro?: string
@@ -95,7 +95,7 @@ export function MessageBubble({
           <span className="flex items-center gap-1 text-xs font-medium">
             {origem === "ia" ? (
               <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-card p-0.5">
-                <SimboloEquador tamanho="xs" tom="ia" className="size-3" />
+                <SimboloEquador tamanho="xs" tom="marca" />
               </span>
             ) : null}
             {autor ? (

@@ -186,7 +186,7 @@ describe("conversa aberta", () => {
     expect(baloes[1]).toHaveAttribute("data-alinhamento", "direita")
   })
 
-  it("balão da IA tem o símbolo âmbar; o do cliente e o do vendedor não", async () => {
+  it("balão da IA tem o símbolo em gradiente; o do cliente e o do vendedor não", async () => {
     const api = montarApi({
       detalhes: {
         [LEAD_MARIA]: {
@@ -201,9 +201,12 @@ describe("conversa aberta", () => {
     })
     await abrirConversa(api)
     const balao = (texto: string) => screen.getByText(texto).closest('[data-testid="balao"]') as HTMLElement
-    expect(balao("Mensagem da IA").querySelector('[data-slot="simbolo-equador"].text-ia')).not.toBeNull()
-    expect(balao("Mensagem do cliente").querySelector(".text-ia")).toBeNull()
-    expect(balao("Mensagem do vendedor").querySelector(".text-ia")).toBeNull()
+    const simboloIa = balao("Mensagem da IA").querySelector('[data-slot="simbolo-equador"]')
+    expect(simboloIa).not.toBeNull()
+    expect(simboloIa).not.toHaveClass("text-ia")
+    expect(simboloIa?.querySelector("linearGradient")).not.toBeNull()
+    expect(balao("Mensagem do cliente").querySelector('[data-slot="simbolo-equador"]')).toBeNull()
+    expect(balao("Mensagem do vendedor").querySelector('[data-slot="simbolo-equador"]')).toBeNull()
   })
 
   it("lead inexistente mostra erro sem quebrar", async () => {
@@ -493,14 +496,17 @@ describe("painel da ficha", () => {
     expect(within(resumo).getByText("Próximo passo")).toBeInTheDocument()
   })
 
-  it("o resumo do handoff vem marcado como preparado pela IA, com o símbolo âmbar", async () => {
+  it("o resumo do handoff vem marcado como preparado pela IA, com o símbolo em gradiente", async () => {
     const api = montarApi({
       detalhes: { [LEAD_MARIA]: { ...structuredClone(DETALHE_MARIA), handoff_solicitado: true, motivo_handoff: "x" } },
     })
     await abrirConversa(api)
     const resumo = screen.getByRole("region", { name: "Resumo do handoff" })
     expect(within(resumo).getByText("Preparado pela IA")).toBeInTheDocument()
-    expect(resumo.querySelector('[data-slot="simbolo-equador"].text-ia')).not.toBeNull()
+    const simbolo = resumo.querySelector('[data-slot="simbolo-equador"]')
+    expect(simbolo).not.toBeNull()
+    expect(simbolo).not.toHaveClass("text-ia")
+    expect(simbolo?.querySelector("linearGradient")).not.toBeNull()
   })
 
   it("sem handoff e com a IA, não mostra o resumo", async () => {

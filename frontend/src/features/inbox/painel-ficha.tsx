@@ -51,7 +51,7 @@ function ResumoHandoff({ detalhe }: { detalhe: DetalheLead }) {
       <Card size="sm">
         <CardHeader>
           <CardTitle className="flex items-center gap-1.5">
-            <SimboloEquador tamanho="xs" tom="ia" />
+            <SimboloEquador tamanho="xs" tom="marca" />
             Resumo do handoff
           </CardTitle>
           <CardDescription>Preparado pela IA</CardDescription>
