@@ -304,3 +304,40 @@ async def test_reescrita_que_chama_ferramenta_na_penultima_volta_entrega_o_rascu
     assert _valor_da_ferramenta(c) in saida
     assert "preco_acrescentado" in _tipos_corrigidos(c)
 
+
+RASCUNHO_DUAS_PERGUNTAS = (
+    "Boa tarde. O iPhone 13 seminovo de 128 GB está disponível. "
+    "Qual cor você prefere? Você vai dar um aparelho na troca?"
+)
+
+
+async def test_correcao_do_rascunho_rejeitado_nao_fica_no_rastro() -> None:
+    """#323: o rascunho tinha duas perguntas (uma cortada), mas quem saiu foi a reescrita
+    limpa; o evento `uma_pergunta` do rascunho nao vai para o rastro."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
+            texto(RASCUNHO_DUAS_PERGUNTAS),
+            _com_o_valor,
+        ],
+        ganchos=ganchos_sem_troca_presumida(reescrita=True),
+    )
+    await c.turno(PEDIDO)
+
+    assert len(c.llm.chamadas) == 3
+    assert "uma_pergunta" not in _tipos_corrigidos(c)
+
+
+async def test_correcao_do_rascunho_entregue_fica_no_rastro() -> None:
+    """#323: a reescrita falhou e saiu o rascunho: a correcao dele e registrada."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
+            texto(RASCUNHO_DUAS_PERGUNTAS),
+            RespostaRoteirizada(erro=ErroLLM("fora do ar")),
+        ],
+        ganchos=ganchos_sem_troca_presumida(reescrita=True),
+    )
+    await c.turno(PEDIDO)
+
+    assert _tipos_corrigidos(c).count("uma_pergunta") == 1
