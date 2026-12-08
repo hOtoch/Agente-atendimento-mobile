@@ -484,6 +484,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/config/preco/exemplo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exemplo Preco
+         * @description Calcula o "Como o cliente vai ver" com as regras do formulario, sem gravar nada.
+         */
+        post: operations["exemplo_preco_lojas__loja_id__config_preco_exemplo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/config/taxas": {
         parameters: {
             query?: never;
@@ -1766,6 +1786,70 @@ export interface components {
             tipo: string;
         };
         /**
+         * ExemploPrecoIn
+         * @description O formulario de preco como esta na tela (ainda nao salvo) + o preco do exemplo.
+         */
+        ExemploPrecoIn: {
+            /** Aceita Entrada Mais Cartao */
+            aceita_entrada_mais_cartao: boolean;
+            /**
+             * Desconto Debito Pct
+             * @default 0
+             */
+            desconto_debito_pct: number | string;
+            /** Desconto Degrau */
+            desconto_degrau: number | string;
+            /** Desconto Pix Tipo */
+            desconto_pix_tipo: string;
+            /** Desconto Pix Valor */
+            desconto_pix_valor?: number | string | null;
+            /** Desconto Teto */
+            desconto_teto: number | string;
+            /** Max Parcelas */
+            max_parcelas: number;
+            /** Oportunidade Ativa */
+            oportunidade_ativa: boolean;
+            /**
+             * Oportunidade Conta No Teto
+             * @default false
+             */
+            oportunidade_conta_no_teto: boolean;
+            /** Oportunidade Dias Minimos */
+            oportunidade_dias_minimos: number;
+            /** Oportunidade Valor */
+            oportunidade_valor: number | string;
+            /**
+             * Preco Exemplo
+             * @default 3000
+             */
+            preco_exemplo: number | string;
+            /**
+             * Regra Debito
+             * @default com_taxa
+             */
+            regra_debito: string;
+            /** Repassa Taxa */
+            repassa_taxa: boolean;
+            /**
+             * Sem Juros Ate
+             * @default 1
+             */
+            sem_juros_ate: number;
+        };
+        /** ExemploPrecoSchema */
+        ExemploPrecoSchema: {
+            /** Debito */
+            debito?: string | null;
+            /** Depende De Taxas */
+            depende_de_taxas: boolean;
+            parcela_maxima?: components["schemas"]["ParcelaExemploSchema"] | null;
+            /** Pix */
+            pix: string;
+            /** Preco */
+            preco: string;
+            sem_juros?: components["schemas"]["ParcelaExemploSchema"] | null;
+        };
+        /**
          * FaixaAtendimentos
          * @enum {string}
          */
@@ -2503,6 +2587,13 @@ export interface components {
             por_pagina: number;
             /** Total */
             total: number;
+        };
+        /** ParcelaExemploSchema */
+        ParcelaExemploSchema: {
+            /** Parcelas */
+            parcelas: number;
+            /** Valor Parcela */
+            valor_parcela: string;
         };
         /**
          * PercentuaisSchema
@@ -4532,6 +4623,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrecoSchema-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    exemplo_preco_lojas__loja_id__config_preco_exemplo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExemploPrecoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExemploPrecoSchema"];
                 };
             };
             /** @description Validation Error */

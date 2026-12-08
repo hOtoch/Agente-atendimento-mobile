@@ -66,6 +66,27 @@ class PrecoSchema(BaseModel):
     """Parcelas sem juros ate N (1 a `max_parcelas`); so vale se a loja repassa a taxa."""
 
 
+class ExemploPrecoIn(PrecoSchema):
+    """O formulario de preco como esta na tela (ainda nao salvo) + o preco do exemplo."""
+
+    preco_exemplo: Num = Decimal(3000)
+    """Preco do aparelho no exemplo; precisa ser maior que zero."""
+
+
+class ParcelaExemploSchema(BaseModel):
+    parcelas: int
+    valor_parcela: Num
+
+
+class ExemploPrecoSchema(BaseModel):
+    preco: Num
+    pix: Num
+    debito: Num | None = None
+    parcela_maxima: ParcelaExemploSchema | None = None
+    sem_juros: ParcelaExemploSchema | None = None
+    depende_de_taxas: bool
+
+
 class PagamentoIn(BaseModel):
     aceita_pix: bool = True
     aceita_debito: bool = True

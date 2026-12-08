@@ -34,6 +34,7 @@ from app.domain.pagamento import (
     DescontoPixNenhum,
     DescontoPixPercentual,
     DescontoPixValor,
+    ParcelaAte,
     TabelaTaxas,
 )
 from app.domain.troca import SEM, DescontoTroca, LinhaTroca, TabelaTroca
@@ -246,6 +247,29 @@ async def atualizar_preco(
     config = await casos.atualizar_preco(loja_id, EntradaPreco(**corpo.model_dump()))
     await sessao.commit()
     return _preco_out(config)
+
+
+def _parcela_exemplo(p: ParcelaAte | None) -> s.ParcelaExemploSchema | None:
+    if p is None:
+        return None
+    return s.ParcelaExemploSchema(parcelas=p.parcelas, valor_parcela=p.valor_parcela.valor)
+
+
+@router.post("/lojas/{loja_id}/config/preco/exemplo", response_model=s.ExemploPrecoSchema)
+async def exemplo_preco(
+    loja_id: UUID, corpo: s.ExemploPrecoIn, casos: Casos
+) -> s.ExemploPrecoSchema:
+    """Calcula o "Como o cliente vai ver" com as regras do formulario, sem gravar nada."""
+    dados = corpo.model_dump(exclude={"preco_exemplo"})
+    ex = await casos.exemplo_preco(loja_id, EntradaPreco(**dados), corpo.preco_exemplo)
+    return s.ExemploPrecoSchema(
+        preco=ex.preco.valor,
+        pix=ex.pix.valor,
+        debito=None if ex.debito is None else ex.debito.valor,
+        parcela_maxima=_parcela_exemplo(ex.parcela_maxima),
+        sem_juros=_parcela_exemplo(ex.sem_juros),
+        depende_de_taxas=ex.depende_de_taxas,
+    )
 
 
 @router.get("/lojas/{loja_id}/config/pagamento", response_model=s.PagamentoSchema)

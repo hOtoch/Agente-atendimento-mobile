@@ -39,8 +39,9 @@ from app.application.config.portas import (
 )
 from app.domain.bandeira import Bandeira
 from app.domain.formas_pagamento import FormasAceitas
-from app.domain.pagamento import PARCELAS_MIN, TabelaTaxas
+from app.domain.pagamento import PARCELAS_MIN, ExemploPreco, TabelaTaxas, exemplo_preco
 from app.domain.troca import TabelaTroca
+from app.domain.valores import Dinheiro
 
 _CEM = Decimal(100)
 
@@ -96,6 +97,34 @@ class CasosDeUsoConfig:
         config = validacao.montar_config_preco(entrada)
         await self.config.salvar_config_preco(loja_id, config)
         return config
+
+    async def exemplo_preco(
+        self, loja_id: UUID, entrada: EntradaPreco, preco_exemplo: Decimal
+    ) -> ExemploPreco:
+        """ "Como o cliente vai ver" com as regras da tela, ainda nao salvas (nao grava nada).
+
+        Valida como `atualizar_preco` (erros por campo, mais `preco_exemplo` > 0) e usa as taxas
+        e as formas de pagamento ja salvas da loja.
+        """
+        await self._loja(loja_id)
+        erros: list[ErroCampo] = []
+        config: ConfigPreco | None = None
+        try:
+            config = validacao.montar_config_preco(entrada)
+        except ErrosDeValidacao as exc:
+            erros.extend(exc.erros)
+        if not preco_exemplo.is_finite() or preco_exemplo <= 0:
+            erros.append(ErroCampo("preco_exemplo", "O preço de exemplo deve ser maior que zero."))
+        if erros or config is None:
+            raise ErrosDeValidacao(erros)
+        preco = Dinheiro.de(preco_exemplo)
+        if preco.zerado:
+            raise ErrosDeValidacao(
+                [ErroCampo("preco_exemplo", "O preço de exemplo deve ser de ao menos R$ 0,01.")]
+            )
+        taxas = await self.config.obter_taxas(loja_id)
+        pagamento = await self.config.obter_config_pagamento(loja_id)
+        return exemplo_preco(preco, config.regras, taxas, aceita_debito=pagamento.aceita_debito)
 
     # --- pagamento ----------------------------------------------------------------------------
 
