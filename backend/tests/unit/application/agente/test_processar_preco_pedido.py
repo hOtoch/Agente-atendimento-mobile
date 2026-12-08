@@ -62,7 +62,10 @@ async def test_turno_formal_sai_com_o_valor() -> None:
     assert saida.count("?") == 1
     assert "troca" not in saida
     assert "Ótima escolha" not in saida
-    assert "preco_acrescentado" in c.tipos_de_evento()
+    assert any(
+        e.tipo == "saida_corrigida" and e.payload["tipo"] == "preco_acrescentado"
+        for e in c.eventos.registrados
+    )
 
 
 async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_nao_cola_nenhuma() -> None:

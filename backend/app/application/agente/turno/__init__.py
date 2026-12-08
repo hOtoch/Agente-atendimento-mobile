@@ -17,6 +17,10 @@
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
+Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
+`pergunta_final.falta`); se o texto da IA falhar, ela reescreve uma vez, e so entao os ganchos
+colam a frase pronta (fallback).
+
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
 
@@ -38,6 +42,7 @@ from app.application.agente.turno.tipos import (
     ResultadoEntrada,
     ResumoRodada,
     SaidaProcessada,
+    Verificador,
 )
 
 
@@ -47,6 +52,8 @@ class GanchosTurno:
     depois: tuple[ProcessadorSaida, ...] = ()
     garantia: GarantiaSaida | None = None
     observador: ObservadorRodada | None = None
+    verificadores: tuple[Verificador, ...] = ()
+    """Conferem o texto final da IA antes dos ganchos `depois`; falhou = uma reescrita pedida."""
 
 
 def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurno:
@@ -87,6 +94,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         ),
         garantia=invariante.garantir,
         observador=observador or rastro.observar,
+        verificadores=(preco_pedido.falta, pergunta_final.falta),
     )
 
 
@@ -101,5 +109,6 @@ __all__ = [
     "ResultadoEntrada",
     "ResumoRodada",
     "SaidaProcessada",
+    "Verificador",
     "ganchos_padrao",
 ]

@@ -33,7 +33,7 @@ from app.application.agente.imagem import anexar_imagens
 from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
 from app.application.agente.prompt import marcas_do_estoque, mensagem_estado, montar_sistema
 from app.application.agente.repositorio import RepositorioAtendimento
-from app.application.agente.texto_resposta import sem_repeticao, uma_pergunta
+from app.application.agente.texto_resposta import e_mensagem_pronta, sem_repeticao, uma_pergunta
 from app.application.agente.transcricao import CursorEntrada, RepositorioTranscricao
 from app.application.agente.turno import (
     ContextoTurno,
@@ -260,6 +260,12 @@ class _Turno:
         self._texto_final: str | None = None
         self._saidas_enviadas = 0
         self._descartada = False
+        self._reescreveu = False
+        """Ja houve a reescrita (spec 017) desta rodada: no maximo uma."""
+        self._rascunho: tuple[str, MensagemLLM] | None = None
+        """O texto (ja limpo) e a mensagem da IA que falharam num verificador, enquanto a
+        reescrita esta em andamento; e o fallback se ela falhar. So em memoria, nunca na
+        transcricao."""
 
     async def _evento(self, tipo: str, payload: dict[str, Any]) -> None:
         self._eventos_rodada.append((tipo, payload))
@@ -560,49 +566,46 @@ class _Turno:
             ctx = replace(ctx, agora=c._parede.agora)
         definicoes = c._catalogo.definicoes()
 
-        for _ in range(c._max_iteracoes):
+        for volta in range(c._max_iteracoes):
             try:
                 resposta = await self._chamar_llm(sistema, definicoes)
             except ErroLLM as exc:
-                await self._falha_llm(exc)
+                if self._rascunho is None:
+                    await self._falha_llm(exc)
+                    return
+                # falha na reescrita (spec 017): segue com o rascunho, pelos ganchos de saida
+                log.warning("LLM falhou na reescrita da conversa %s: %r", conversa.conversa_id, exc)
+                rascunho, mensagem = self._rascunho
+                self._rascunho = None
+                await self._entregar(rascunho, mensagem, None, ate)
                 return
             self._chamadas_llm += 1
             self._uso = self._uso + resposta.uso
             if not resposta.chamadas:
                 pronta = self._mensagem_pronta
-                final = pronta or uma_pergunta(sem_repeticao(resposta.texto.strip()))
+                final = pronta or await self._limpar(resposta.texto.strip())
+                mensagem = resposta.mensagem_assistente
+                if not final and self._rascunho is not None:
+                    final, mensagem = self._rascunho  # reescrita vazia: vale o rascunho
                 if not final:
                     # sem texto para o cliente: a garantia do fim da rodada responde (aviso da
                     # transferencia ou mensagem padrao) e grava o evento `sem_resposta`
                     await self._registrar_uso()
                     return
-                tratado = await self._processar_saida(final)
-                if await self._descartar_se_chegou_mensagem(ate, tratado):
-                    # o texto nao saiu: a frase de retorno da IA (consumida pelo gancho `retorno`)
-                    # fica para a proxima rodada, e o que os ganchos de saida marcaram como dito
-                    # (`ultima_resposta_ia`, `estimativa_troca_dita`; spec 015) volta ao de antes
-                    antes = self._estado_antes
-                    if antes is not None:
-                        restaurado = replace(
-                            self._estado,
-                            frase_retorno=antes.frase_retorno,
-                            ultima_resposta_ia=antes.ultima_resposta_ia,
-                            estimativa_troca_dita=antes.estimativa_troca_dita,
+                if pronta is None and not self._reescreveu and volta + 1 < c._max_iteracoes:
+                    nota = await self._pedir_reescrita(final)
+                    if nota is not None:
+                        self._rascunho = (final, mensagem)
+                        self._reescreveu = True
+                        self._historico.extend(
+                            [
+                                MensagemLLM("assistant", [BlocoTexto(final)]),
+                                MensagemLLM("user", [BlocoTexto(nota)]),
+                            ]
                         )
-                        if restaurado != self._estado:
-                            await self._aplicar_estado(restaurado)
-                    await self._registrar_uso()
-                    return
-                # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
-                # saida: o que o cliente ve e o que fica na transcricao
-                registro = (
-                    MensagemLLM("assistant", [BlocoTexto(tratado)])
-                    if pronta or tratado != final
-                    else resposta.mensagem_assistente
-                )
-                await self._acrescentar([registro])
-                await self._marcar_perguntas(tratado)
-                await self._responder(tratado, inteira=self._resumo_do_pedido(pronta))
+                        continue
+                self._rascunho = None
+                await self._entregar(final, mensagem, pronta, ate)
                 return
             resultados: list[ResultadoFerramenta] = []
             for chamada in resposta.chamadas:
@@ -616,6 +619,79 @@ class _Turno:
         await self._evento("limite_iteracoes", {"max_iteracoes": c._max_iteracoes})
         await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(MENSAGEM_LIMITE)])])
         await self._responder(MENSAGEM_LIMITE)
+
+    async def _limpar(self, texto: str) -> str:
+        """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; grava `saida_corrigida` quando
+        mudam o texto (spec 017)."""
+        sem_repetir = sem_repeticao(texto)
+        if sem_repetir != texto:
+            await self._evento("saida_corrigida", {"tipo": "linha_repetida"})
+        uma = uma_pergunta(sem_repetir)
+        if uma != sem_repetir:
+            await self._evento("saida_corrigida", {"tipo": "uma_pergunta"})
+        return uma
+
+    async def _pedir_reescrita(self, texto: str) -> str | None:
+        """Roda os verificadores sobre o texto final da IA. Se algum falhou, grava
+        `reescrita_pedida` e devolve a nota ([Sistema]) para a IA reescrever; None = esta certo.
+        Falha de verificador so vira log. Mensagem pronta de ferramenta nunca se reescreve."""
+        if e_mensagem_pronta(texto, self._ferramentas):
+            return None
+        notas: list[str] = []
+        faltas: list[str] = []
+        for verificador in self._c._ganchos.verificadores:
+            try:
+                nota = await verificador(
+                    self._contexto_turno(), self._estado, texto, tuple(self._ferramentas)
+                )
+            except Exception:
+                log.exception("verificador %r falhou", verificador)
+                continue
+            if nota:
+                notas.append(nota)
+                faltas.append(getattr(verificador, "__module__", "").rsplit(".", 1)[-1])
+        if not notas:
+            return None
+        await self._evento("reescrita_pedida", {"faltas": faltas})
+        return (
+            "[Sistema] Antes de enviar, ajuste a sua resposta: "
+            + " Além disso, ".join(notas)
+            + ". Reescreva a resposta inteira, no seu tom e mantendo o que já disse. "
+            "Não mencione esta nota."
+        )
+
+    async def _entregar(
+        self, final: str, mensagem: MensagemLLM, pronta: str | None, ate: CursorEntrada
+    ) -> None:
+        """Os ganchos de saida sobre o texto final e o envio (ou o descarte, se o cliente
+        escreveu de novo)."""
+        tratado = await self._processar_saida(final)
+        if await self._descartar_se_chegou_mensagem(ate, tratado):
+            # o texto nao saiu: a frase de retorno da IA (consumida pelo gancho `retorno`)
+            # fica para a proxima rodada, e o que os ganchos de saida marcaram como dito
+            # (`ultima_resposta_ia`, `estimativa_troca_dita`; spec 015) volta ao de antes
+            antes = self._estado_antes
+            if antes is not None:
+                restaurado = replace(
+                    self._estado,
+                    frase_retorno=antes.frase_retorno,
+                    ultima_resposta_ia=antes.ultima_resposta_ia,
+                    estimativa_troca_dita=antes.estimativa_troca_dita,
+                )
+                if restaurado != self._estado:
+                    await self._aplicar_estado(restaurado)
+            await self._registrar_uso()
+            return
+        # mensagem pronta (fechamento do acordo) ou texto ajustado pelos ganchos de
+        # saida: o que o cliente ve e o que fica na transcricao
+        registro = (
+            MensagemLLM("assistant", [BlocoTexto(tratado)])
+            if pronta or tratado != final
+            else mensagem
+        )
+        await self._acrescentar([registro])
+        await self._marcar_perguntas(tratado)
+        await self._responder(tratado, inteira=self._resumo_do_pedido(pronta))
 
     async def _ler_voz(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil de atendimento em vigor, lido a cada turno; sem ele (ou se a leitura falhar)

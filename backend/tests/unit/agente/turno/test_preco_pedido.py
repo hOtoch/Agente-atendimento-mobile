@@ -72,7 +72,9 @@ async def test_formal_pediu_o_valor_e_a_ia_perguntou_da_troca() -> None:
     assert "*R$ 6.499,00*" in saida.texto
     assert "Para quando você pensa em comprar?" in saida.texto
     assert "troca" not in saida.texto
-    assert saida.eventos == (("preco_acrescentado", {"sku": "IP15PM-256-SEMI-AZUL"}),)
+    assert saida.eventos == (
+        ("saida_corrigida", {"tipo": "preco_acrescentado", "sku": "IP15PM-256-SEMI-AZUL"}),
+    )
 
 
 async def test_cumprimento_com_pergunta_fica_na_abertura() -> None:
@@ -96,7 +98,7 @@ async def test_faixa_tambem_entra() -> None:
     r = _preco(status="faixa", texto_pronto=faixa, sku=None)
     saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
     assert saida.texto == faixa
-    assert saida.eventos == (("preco_acrescentado", {"sku": None}),)
+    assert saida.eventos == (("saida_corrigida", {"tipo": "preco_acrescentado", "sku": None}),)
 
 
 async def test_usa_o_ultimo_consultar_preco_sem_erro() -> None:
@@ -265,3 +267,68 @@ async def test_caso_real_2026_12_07_sem_valor_da_ia_nada_e_colado() -> None:
     saida = await _rodar(resposta, [_usado_aberto()], "Nao")
     assert saida.texto == resposta
     assert "R$" not in saida.texto
+
+
+# --- verificador `falta` (spec 017, T3): o que faltou, para a IA reescrever ---
+
+
+async def _falta(texto: str, resultados: list[dict[str, Any]], *textos: str) -> str | None:
+    return await preco_pedido.falta(_ctx(*textos), EstadoAtendimento(), texto, resultados)
+
+
+async def test_falta_o_valor_pedido_devolve_a_nota_com_o_texto_pronto() -> None:
+    nota = await _falta(RESPOSTA_DA_IA, [_preco()])
+    assert nota is not None
+    assert "R$ 6.499,00" in nota
+    assert TEXTO_PRONTO in nota
+
+
+async def test_falta_none_com_o_valor_no_texto() -> None:
+    texto = "Sai por *R$ 6.499,00* no Pix. Você vai dar um usado na troca?"
+    assert await _falta(texto, [_preco()]) is None
+
+
+async def test_falta_a_estimativa_da_troca() -> None:
+    nota = await _falta("Anotei a bateria. Quando pretende comprar?", [_usado()], "bateria em 90%")
+    assert nota is not None and "R$ 2.000,00" in nota
+
+
+async def test_falta_com_preco_e_estimativa_cita_so_o_que_nao_veio() -> None:
+    texto = "Sai por *R$ 6.499,00* no Pix. Você vai dar um usado na troca?"
+    nota = await _falta(texto, [_preco(), _usado()])
+    assert nota is not None and "R$ 2.000,00" in nota and "6.499" not in nota
+
+
+@pytest.mark.parametrize(
+    ("caso", "texto", "resultados", "textos"),
+    [
+        ("preco_nao_liberado", RESPOSTA_DA_IA, [_preco(status="bloqueado")], ()),
+        ("sem_consultar_preco", RESPOSTA_DA_IA, [], ()),
+        ("erro_na_ferramenta", RESPOSTA_DA_IA, [{**_preco(), "erro": True}], ()),
+        ("cliente_nao_pediu_preco", RESPOSTA_DA_IA, [_preco()], ("Oi, tudo bem?",)),
+        ("texto_vazio", "  ", [_preco()], ()),
+        ("avaliacao_aberta", "Anotei. Qual a bateria?", [_usado_aberto()], ()),
+    ],
+)
+async def test_falta_none_quando_o_gancho_nao_age(
+    caso: str, texto: str, resultados: list[dict[str, Any]], textos: tuple[str, ...]
+) -> None:
+    assert await _falta(texto, resultados, *textos) is None
+
+
+async def test_falta_none_com_mensagem_pronta_de_ferramenta() -> None:
+    ficha = "Confere seu pedido:\n\niPhone 15 Pro Max 256GB.\n\nEstá tudo certo?"
+    pronta = {
+        "nome": "calcular_proposta",
+        "entrada": {},
+        "saida": {"bloqueado": False, "mensagem_ao_cliente": ficha},
+        "erro": False,
+    }
+    assert await _falta(ficha, [_preco(), pronta]) is None
+
+
+async def test_cola_grava_saida_corrigida_preco_acrescentado() -> None:
+    saida = await _rodar(RESPOSTA_DA_IA, [_preco()])
+    assert saida.eventos == (
+        ("saida_corrigida", {"tipo": "preco_acrescentado", "sku": "IP15PM-256-SEMI-AZUL"}),
+    )

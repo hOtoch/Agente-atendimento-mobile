@@ -248,3 +248,41 @@ async def test_cor_ja_dada_pede_a_escolha_da_opcao_e_nao_a_cor() -> None:
         )
         assert saida.texto.endswith("Qual dessas opções prefere?")
         assert "Qual cor" not in saida.texto
+
+
+# --- verificador `falta` (spec 017, T3) ---
+
+
+async def _falta(
+    texto: str,
+    estado: EstadoAtendimento | None = None,
+    resultados: Sequence[dict[str, Any]] = (),
+    ctx: ContextoTurno | None = None,
+) -> str | None:
+    return await pergunta_final.falta(ctx or _ctx(), estado or _estado(), texto, tuple(resultados))
+
+
+async def test_falta_a_pergunta_devolve_a_nota_com_a_pendencia() -> None:
+    nota = await _falta(PRECO_REAL)
+    assert nota is not None and CARCACA in nota
+
+
+async def test_falta_none_com_pergunta_no_texto() -> None:
+    assert await _falta(f"{PRECO_REAL} Quer ver outra cor?") is None
+
+
+async def test_falta_none_pelas_mesmas_condicoes_do_processar() -> None:
+    assert await _falta("   ") is None
+    assert await _falta(PRECO_REAL, _estado(handoff_solicitado=True)) is None
+    assert await _falta(PRECO_REAL, resultados=[_rodou("chamar_vendedor")]) is None
+    assert await _falta(PRECO_REAL, _estado(acordo={"informado": {}})) is None
+    assert await _falta(PRECO_REAL, resultados=[_rodou("fechar_acordo")]) is None
+    assert await _falta("De nada, até mais!", ctx=_ctx("valeu, obrigado")) is None
+    assert await _falta(PRECO_REAL, _estado(_ficha_completa())) is None
+
+
+async def test_falta_pula_assunto_ignorado() -> None:
+    estado = _estado(perguntas_anteriores=("estado_usado",))
+    nota = await _falta(PRECO_REAL, estado)
+    assert nota is not None
+    assert pergunta_da_pendencia(P.DATA_COMPRA) in nota and CARCACA not in nota

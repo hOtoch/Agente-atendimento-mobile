@@ -61,6 +61,7 @@ __all__ = [
     "LLMComBruto",
     "chamada",
     "criar_cenario",
+    "ganchos_sem_troca_presumida",
     "resultados_json",
     "texto",
 ]
@@ -186,11 +187,15 @@ class Cenario:
         return [e.tipo for e in self.eventos.registrados]
 
 
-def _ganchos_sem_troca_presumida() -> GanchosTurno:
+def ganchos_sem_troca_presumida(*, reescrita: bool = False) -> GanchosTurno:
+    """A cadeia padrao sem a `troca_presumida` e, por padrao, sem os verificadores da reescrita
+    (spec 017): o FakeLLM roteirizado nao tem uma 2a versao para dar; quem testa a reescrita
+    passa `reescrita=True`."""
     padrao = ganchos_padrao()
     fora = (troca_presumida.processar,)
     depois = tuple(g for g in padrao.depois if g not in fora)
-    return replace(padrao, depois=depois)
+    verificadores = padrao.verificadores if reescrita else ()
+    return replace(padrao, depois=depois, verificadores=verificadores)
 
 
 async def criar_cenario(
@@ -213,7 +218,8 @@ async def criar_cenario(
     pausa_s: float = 0.0,
 ) -> Cenario:
     """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
-    roteirizadas de todo teste do orquestrador; ela tem os seus testes)."""
+    roteirizadas de todo teste do orquestrador; ela tem os seus testes) e sem os verificadores da
+    reescrita (consumiriam respostas do roteiro; ver `ganchos_sem_troca_presumida`)."""
     amb = await criar_ambiente()
     conversas = ConversasEmMemoria()
     conversa_id = conversas.criar_conversa(
@@ -274,7 +280,7 @@ async def criar_cenario(
         max_descartes=max_descartes,
         relogio=relogio,
         relogio_parede=parede,
-        ganchos=ganchos if ganchos is not None else _ganchos_sem_troca_presumida(),
+        ganchos=ganchos if ganchos is not None else ganchos_sem_troca_presumida(),
         fotos=fotos,
         mensagem_parte_limite=parte_limite,
         mensagem_pausa_s=pausa_s,

@@ -73,7 +73,10 @@ class _CanalTerminal:
 
 
 async def conversar(llm: LLMPort, hoje: date | None = None) -> None:
-    amb = await montar_ambiente(llm, _CanalTerminal(), hoje, "Loja Demo (terminal)")
+    # o eco nao reescreve nada: sem reescrita, so a LLM real tem uma 2a versao para dar
+    amb = await montar_ambiente(
+        llm, _CanalTerminal(), hoje, "Loja Demo (terminal)", reescrita=not isinstance(llm, EcoLLM)
+    )
     while True:
         try:
             linha = (await asyncio.to_thread(input, "voce> ")).strip()

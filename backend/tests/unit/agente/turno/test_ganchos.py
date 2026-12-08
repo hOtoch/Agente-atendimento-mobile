@@ -89,6 +89,16 @@ def test_ordem_fixa_dos_ganchos() -> None:
     assert g.observador is not None and _nome(g.observador) == "rastro"
 
 
+def test_verificadores_padrao_sao_o_preco_e_a_pergunta() -> None:
+    """Spec 017: a reescrita antes da frase pronta verifica o preco e depois a pergunta."""
+    g = ganchos_padrao()
+    assert [(_nome(v), v.__name__) for v in g.verificadores] == [
+        ("preco_pedido", "falta"),
+        ("pergunta_final", "falta"),
+    ]
+    assert GanchosTurno().verificadores == ()
+
+
 async def test_modulos_no_op_nao_mudam_nada() -> None:
     g = ganchos_padrao()
     estado = EstadoAtendimento(pedidos_de_preco=2)
