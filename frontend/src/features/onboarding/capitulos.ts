@@ -1,12 +1,8 @@
+import type { ItemCapitulo } from "@/components/ui/capitulos"
+
 import { estadoDaAba, passoPorId, type EstadoOnboarding, type IdPasso } from "./passos"
 
-/** Mesma forma de `ItemCapitulo` de `@/components/ui/capitulos` (o cabeçalho de capítulos). */
-export type ItemCapitulo = {
-  id: string
-  titulo: string
-  estado: "pronto" | "agora" | "a-seguir"
-  detalhe?: string
-}
+export type { ItemCapitulo }
 
 export type IdCapitulo = "loja" | "regras" | "conectar"
 
