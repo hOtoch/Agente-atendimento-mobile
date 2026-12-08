@@ -284,6 +284,24 @@ function MarcadoresDasEtapas({
   )
 }
 
+/** O que falta na etapa: uma pendência aparece inteira; várias viram "Faltam N itens" com a lista no "?". */
+function Pendencias({ itens }: { itens: string[] }) {
+  if (itens.length === 0) return null
+  if (itens.length === 1) return <p className="mt-1 text-xs text-warning-foreground">{itens[0]}</p>
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <p className="text-xs text-warning-foreground">Faltam {itens.length} itens nesta etapa.</p>
+      <AjudaCampo rotulo="O que falta nesta etapa">
+        <ul className="list-disc pl-4">
+          {itens.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </AjudaCampo>
+    </div>
+  )
+}
+
 /** Onboarding guiado: 3 capítulos no topo, marcadores das etapas do capítulo atual, barra de progresso e envio. */
 export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?: Cliente }) {
   const pathname = usePathname()
@@ -364,10 +382,6 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <div>
-          <h2 className="font-heading text-xl font-semibold">Bem-vindo! Vamos colocar a sua loja no ar</h2>
-          <p className="text-sm text-muted-foreground">O que você salva fica guardado.</p>
-        </div>
         <Capitulos
           itens={estadoDosCapitulos(estado, passo.id)}
           aoEscolher={escolherCapitulo}
@@ -385,9 +399,7 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
         <div>
           <h2 className="text-lg font-semibold">{passo.titulo}</h2>
           <p className="text-sm text-muted-foreground">{passo.descricao}</p>
-          {pendencias.length > 0 ? (
-            <p className="mt-1 text-xs text-warning-foreground">{pendencias.join(" · ")}</p>
-          ) : null}
+          <Pendencias itens={passo.id === "negocio" ? [] : pendencias} />
         </div>
 
         {passo.id === "negocio" ? (

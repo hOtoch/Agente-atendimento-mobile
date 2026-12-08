@@ -104,10 +104,11 @@ describe("Onboarding: capítulos, marcadores e progresso", () => {
     ).toHaveAttribute("aria-current", "step")
   })
 
-  it("mostra o boas-vindas", async () => {
+  it("não repete o título da página: o topo começa pelos capítulos", async () => {
     const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso() } })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    expect(await screen.findByRole("heading", { level: 2, name: /bem-vindo/i })).toBeInTheDocument()
+    expect(await screen.findByRole("list", { name: "Capítulos do onboarding" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: /bem-vindo/i })).not.toBeInTheDocument()
   })
 
   it("sem ?passo= abre a primeira aba pendente", async () => {
@@ -258,7 +259,7 @@ describe("Onboarding: navegação", () => {
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=atendimento", { scroll: false })
   })
 
-  it("na primeira aba o Voltar fica desabilitado; mostra as pendências da aba", async () => {
+  it("na primeira aba o Voltar fica desabilitado; Negócio não repete a lista do que falta (a pergunta já mostra)", async () => {
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: {
         corpo: estadoFalso({ abas: { negocio: { pendencias: ["falta responder: Ticket médio da loja"] } } }),
@@ -266,7 +267,31 @@ describe("Onboarding: navegação", () => {
     })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByRole("button", { name: "Voltar" })).toBeDisabled()
-    expect(screen.getByText(/falta responder: ticket médio da loja/i)).toBeInTheDocument()
+    expect(screen.queryByText(/falta responder: ticket médio da loja/i)).not.toBeInTheDocument()
+  })
+
+  it("uma pendência aparece inteira; várias viram 'Faltam N itens' com a lista no ?", async () => {
+    const um = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { preco: { completa: true }, pagamento: { pendencias: ["Informe a chave Pix"] } } }) },
+    })
+    const { unmount } = render(<Onboarding cliente={um.cliente} lojaId={LOJA} />)
+    await userEvent.click(await screen.findByRole("button", { name: /Suas regras/ }))
+    expect(await screen.findByText("Informe a chave Pix")).toBeInTheDocument()
+    unmount()
+
+    const varios = apiFalsa({
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({
+          abas: { preco: { completa: true }, pagamento: { pendencias: ["Informe a chave Pix", "Escolha as formas"] } },
+        }),
+      },
+    })
+    render(<Onboarding cliente={varios.cliente} lojaId={LOJA} />)
+    await userEvent.click(await screen.findByRole("button", { name: /Suas regras/ }))
+    expect(await screen.findByText("Faltam 2 itens nesta etapa.")).toBeInTheDocument()
+    expect(screen.queryByText("Escolha as formas")).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: O que falta nesta etapa" }))
+    expect(screen.getByText("Escolha as formas")).toBeInTheDocument()
   })
 
   it("Salvar e continuar na aba Negócio salva e abre a próxima aba", async () => {

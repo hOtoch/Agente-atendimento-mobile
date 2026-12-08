@@ -11,8 +11,8 @@ export default function Page() {
   return (
     <section>
       <PageHeader
-        title="Onboarding"
-        description="Coloque a loja no ar em poucos passos. O que você salva vale já na próxima mensagem."
+        title="Vamos colocar a sua loja no ar"
+        description="Três passos; o que você salva fica guardado e vale já na próxima mensagem."
       />
       <Suspense fallback={null}>
         <Onboarding lojaId={lojaId} />
