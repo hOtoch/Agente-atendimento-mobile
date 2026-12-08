@@ -94,7 +94,7 @@ async def test_tanto_faz_so_na_capacidade_ainda_pergunta_a_cor() -> None:
     r = await _rodar(amb, "consultar_estoque", VAZIO, sem_preferencia=["capacidade"])
     assert r.conteudo["etapa"] == "cores"
     assert r.conteudo["capacidade"] == "128GB"
-    assert {c["cor"] for c in r.conteudo["cores"]} == {"Branco", "Rosa", "Preto"}
+    assert {c["cor"] for c in r.conteudo["cores"]} == {"branco", "rosa", "preto"}
 
 
 async def test_tanto_faz_na_bateria_escolhe_o_seminovo_de_maior_bateria() -> None:

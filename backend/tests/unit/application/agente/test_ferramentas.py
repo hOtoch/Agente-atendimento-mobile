@@ -231,7 +231,7 @@ async def test_consultar_estoque_nunca_devolve_preco() -> None:
         assert preco not in texto
     # iPhone 15 so tem 128GB: pula direto para as cores dessa capacidade
     assert r.conteudo["etapa"] == "cores"
-    assert {c["cor"] for c in r.conteudo["cores"]} == {"Rosa", "Preto"}
+    assert {c["cor"] for c in r.conteudo["cores"]} == {"rosa", "preto"}
     assert r.estado.estoque_consultado
 
 
@@ -345,7 +345,7 @@ async def test_cliente_pede_novo_e_a_consulta_traz_so_novos() -> None:
     _, r = await _consulta_16("128GB", condicao="novo")
     cores = r.conteudo["cores"]
     assert {c["condicao"] for c in cores} == {"novo"}
-    assert {c["cor"] for c in cores} == {"Preto", "Branco"}
+    assert {c["cor"] for c in cores} == {"preto", "branco"}
     assert r.estado.ficha.interesse.condicao is Condicao.NOVO
 
 
@@ -441,7 +441,7 @@ async def test_com_capacidade_sem_cor_lista_so_as_cores_dela() -> None:
     c = r.conteudo
     assert c["etapa"] == "cores"
     assert c["capacidade"] == "256GB"
-    assert {x["cor"] for x in c["cores"]} == {"Preto", "Rosa"}  # Azul esgotado; Branco e 128GB
+    assert {x["cor"] for x in c["cores"]} == {"preto", "rosa"}  # Azul esgotado; Branco e 128GB
     assert "cor" in c["mensagem"].lower() and "pergunte" in c["mensagem"].lower()
     assert c["confirmado"] is False
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
@@ -451,9 +451,9 @@ async def test_com_capacidade_sem_cor_lista_so_as_cores_dela() -> None:
 async def test_cores_mostram_a_condicao_e_as_unidades() -> None:
     _, r = await _consulta_16("128GB")
     assert r.conteudo["cores"] == [
-        {"cor": "Preto", "condicao": "novo", "unidades": 2, "ultimas_unidades": True},
-        {"cor": "Branco", "condicao": "novo", "unidades": 1, "ultimas_unidades": True},
-        {"cor": "Preto", "condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
+        {"cor": "preto", "condicao": "novo", "unidades": 2, "ultimas_unidades": True},
+        {"cor": "branco", "condicao": "novo", "unidades": 1, "ultimas_unidades": True},
+        {"cor": "preto", "condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
     ]
 
 
@@ -495,7 +495,7 @@ async def test_cor_inexistente_na_capacidade_lista_as_cores_dela() -> None:
     _, r = await _consulta_16("256GB", "Verde")
     c = r.conteudo
     assert c["etapa"] == "cores"
-    assert {x["cor"] for x in c["cores"]} == {"Preto", "Rosa"}
+    assert {x["cor"] for x in c["cores"]} == {"preto", "rosa"}
     assert "Verde" in c["mensagem"]
     assert r.estado.ficha.interesse.cor is None
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None

@@ -193,3 +193,27 @@ def test_estado_gravado_antes_da_spec_015_le_com_o_padrao() -> None:
     lido = EstadoAtendimento.de_dict(antigo)
     assert lido.estimativa_troca_dita is False and lido.ultima_resposta_ia is None
     assert lido == EstadoAtendimento(handoff_solicitado=True)
+
+
+def test_campos_da_fala_natural_comecam_no_padrao() -> None:
+    """Spec 017: nenhuma cor recusada e nenhum seminovo sem bateria avisado."""
+    estado = EstadoAtendimento()
+    assert estado.cores_recusadas == ()
+    assert estado.bateria_avisada == ()
+
+
+def test_campos_da_fala_natural_fazem_ida_e_volta() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto", "branco"), bateria_avisada=("S15-XX",))
+    volta = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert volta == estado
+    assert volta.cores_recusadas == ("preto", "branco")
+    assert volta.bateria_avisada == ("S15-XX",)
+
+
+def test_estado_gravado_antes_da_spec_017_le_com_o_padrao() -> None:
+    antigo = EstadoAtendimento(handoff_solicitado=True).para_dict()
+    antigo.pop("cores_recusadas", None)
+    antigo.pop("bateria_avisada", None)
+    lido = EstadoAtendimento.de_dict(antigo)
+    assert lido.cores_recusadas == () and lido.bateria_avisada == ()
+    assert lido == EstadoAtendimento(handoff_solicitado=True)

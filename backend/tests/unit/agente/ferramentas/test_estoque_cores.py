@@ -63,7 +63,7 @@ async def test_unidade_sem_cor_nao_vira_opcao_so_a_preta_aparece() -> None:
     ]
     amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
-    assert [x["cor"] for x in c["cores"]] == ["Black"]
+    assert [x["cor"] for x in c["cores"]] == ["preto"]
     assert "informada" not in json.dumps(c, ensure_ascii=False).lower()
 
 
@@ -75,7 +75,7 @@ async def test_sem_cor_vazia_tambem_nao_vira_opcao() -> None:
     ]
     amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
-    assert sorted(x["cor"] for x in c["cores"]) == ["Black", "White"]
+    assert sorted(x["cor"] for x in c["cores"]) == ["branco", "preto"]
 
 
 async def test_so_sem_cor_na_capacidade_diz_cor_a_confirmar_com_o_vendedor() -> None:
@@ -114,7 +114,7 @@ async def test_oito_cores_mostram_3_e_a_contagem_sem_nomear_as_outras() -> None:
     amb = await _ambiente(_oito_cores())
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["etapa"] == "cores"
-    assert [x["cor"] for x in c["cores"]] == ["Black", "White", "Pink"]  # as de mais unidades
+    assert [x["cor"] for x in c["cores"]] == ["preto", "branco", "rosa"]  # as de mais unidades
     assert c["outras_cores"] == 5
     assert "outras" not in c
     corpo = json.dumps(c, ensure_ascii=False)
@@ -126,7 +126,9 @@ async def test_oito_cores_mostram_3_e_a_contagem_sem_nomear_as_outras() -> None:
 async def test_todas_as_cores_devolve_as_oito() -> None:
     amb = await _ambiente(_oito_cores())
     c = (await _consultar(amb, capacidade="128GB", todas_as_cores=True)).conteudo
-    assert [x["cor"] for x in c["cores"]] == _OITO
+    # em portugues ao cliente; nome proprio da Apple (Teal, Ultramarine) fica como esta
+    esperado = ["preto", "branco", "rosa", "Teal", "Ultramarine", "vermelho", "amarelo", "cinza"]
+    assert [x["cor"] for x in c["cores"]] == esperado
     assert "outras_cores" not in c
     assert "3 opções" not in c["instrucao"]
 

@@ -111,6 +111,13 @@ class EstadoAtendimento:
     ultima_resposta_ia: str | None = None
     """Texto da ultima resposta da IA (gravado pelo gancho `repeticao`): a frase com valor ou
     aviso que ja foi dita nao volta na resposta seguinte."""
+    # --- fala natural (spec 017): todos com padrao, estado antigo le igual ---
+    cores_recusadas: tuple[str, ...] = ()
+    """Familias de cor (`domain/cores`) que o cliente recusou ("nada de preto"): a busca nao as
+    oferece ate ele pedir a cor de novo (o gancho `registro` grava e desfaz)."""
+    bateria_avisada: tuple[str, ...] = ()
+    """SKUs de seminovo sem bateria cadastrada que a IA ja foi mandada avisar ("o vendedor
+    confirma na loja"): o aviso sai uma vez por aparelho."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -159,6 +166,8 @@ class EstadoAtendimento:
             "capacidade_ignorada": self.capacidade_ignorada,
             "estimativa_troca_dita": self.estimativa_troca_dita,
             "ultima_resposta_ia": self.ultima_resposta_ia,
+            "cores_recusadas": list(self.cores_recusadas),
+            "bateria_avisada": list(self.bateria_avisada),
         }
 
     @classmethod
@@ -213,6 +222,8 @@ class EstadoAtendimento:
             capacidade_ignorada=bool(dados.get("capacidade_ignorada", False)),
             estimativa_troca_dita=bool(dados.get("estimativa_troca_dita", False)),
             ultima_resposta_ia=dados.get("ultima_resposta_ia"),
+            cores_recusadas=tuple(dados.get("cores_recusadas") or ()),
+            bateria_avisada=tuple(dados.get("bateria_avisada") or ()),
         )
 
 

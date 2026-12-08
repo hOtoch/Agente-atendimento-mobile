@@ -84,7 +84,7 @@
   },
   {
     "nome": "consultar_estoque",
-    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve as capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: diga isso e use recomendar_aparelho). Apresente até 3 opções, as listadas; se vier `outras` (frase pronta), `outras_cores` ou `outras_capacidades` (quantas ficaram de fora), termine dizendo que há mais, sem listar. Se o cliente pedir as outras cores, chame de novo com todas_as_cores: true. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se a consulta não funcionar, diga ao cliente que você já confirma (sem falar de erro ou sistema) e tente de novo depois.",
+    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve as capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Se o cliente pediu mais de uma cor ('rosa ou azul'), passe todas em cores: a consulta traz só elas. A cor que o cliente recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier so_cor_recusada, o modelo só tem essa cor: diga isso e pergunte se ele aceita ou ofereça outro modelo. Cada opção traz o rotulo completo (modelo, capacidade, cor em português, condição e bateria): use-o como o nome da opção na lista. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: diga isso e use recomendar_aparelho). Apresente até 3 opções, as listadas; se vier `outras` (frase pronta), `outras_cores` ou `outras_capacidades` (quantas ficaram de fora), termine dizendo que há mais, sem listar. Se o cliente pedir as outras cores, chame de novo com todas_as_cores: true. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se a consulta não funcionar, diga ao cliente que você já confirma (sem falar de erro ou sistema) e tente de novo depois.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -105,6 +105,16 @@
             "null"
           ],
           "description": "Cor que o cliente escolheu; null para listar as cores."
+        },
+        "cores": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Todas as cores que o cliente pediu quando são várias, ex.: ['rosa', 'azul'] para 'tem rosa ou azul?'; null se ele não pediu cor ou pediu uma só (use cor). Não passe a cor que ele recusou."
         },
         "todas_as_cores": {
           "type": [
@@ -155,6 +165,7 @@
         "modelo",
         "capacidade",
         "cor",
+        "cores",
         "todas_as_cores",
         "condicao",
         "sem_preferencia",
