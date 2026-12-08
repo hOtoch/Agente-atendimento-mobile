@@ -15,6 +15,11 @@ from .apoio_processar import chamada, criar_cenario, resultados_json, texto
 VAZIO = EstadoAtendimento()
 SEM_BATERIA = "IP12-128-PRETO"
 
+
+def item_sem_bateria_12() -> Any:
+    return item(SEM_BATERIA, "iPhone 12", 128, "Preto", 1999, qtd=1, condicao=Condicao.SEMINOVO)
+
+
 # iPhone 15 128GB Preto: um novo e quatro seminovos (bateria 85, 92, 96 e sem dado).
 ITENS_15 = [
     item("N15", "iPhone 15", 128, "Preto", 4199),
@@ -158,3 +163,45 @@ async def test_conversa_segue_quando_a_bateria_do_seminovo_nao_esta_cadastrada()
     assert len(c.canal.textos) == 1
     assert "troca" in c.canal.textos[0]
     assert "%" not in c.canal.textos[0]
+
+
+async def test_aviso_uma_vez_por_sku_caso_2026_12_08() -> None:
+    """Caso de 2026-12-08: o mesmo seminovo sem bateria cadastrada apareceu em duas buscas e a IA
+    avisou "o vendedor confirma na loja" nas duas. A instrucao so vem na primeira; outro sku sem
+    bateria vem com ela."""
+    itens = [i for i in ITENS_15 if i.sku in {"S15-85", "S15-XX"}]
+    amb = await criar_ambiente([*itens, item_sem_bateria_12()])
+    entrada = {"modelo": "iPhone 15", "capacidade": "128GB", "cor": "Preto", "condicao": "seminovo"}
+    primeira = await _consultar(amb, entrada)
+    assert "instrucao_bateria" in primeira.conteudo
+    assert primeira.estado.bateria_avisada == ("S15-XX",)
+    segunda = await amb.rodar("consultar_estoque", entrada, primeira.estado)
+    assert "instrucao_bateria" not in segunda.conteudo
+    assert segunda.estado.bateria_avisada == ("S15-XX",)
+    # as opcoes continuam marcando o dado ausente (so a instrucao de avisar some)
+    assert any(o["bateria_informada"] is False for o in segunda.conteudo["opcoes"])
+    # outro aparelho sem bateria ganha o aviso
+    outro = await amb.rodar(
+        "consultar_estoque",
+        {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto"},
+        segunda.estado,
+    )
+    assert "instrucao_bateria" in outro.conteudo
+    assert outro.estado.bateria_avisada == ("S15-XX", SEM_BATERIA)
+
+
+async def test_confirmar_item_avisa_so_se_ainda_nao_avisou() -> None:
+    amb = await criar_ambiente()
+    primeira = await amb.rodar("confirmar_item", {"sku": SEM_BATERIA}, VAZIO)
+    assert "instrucao_bateria" in primeira.conteudo
+    segunda = await amb.rodar("confirmar_item", {"sku": SEM_BATERIA}, primeira.estado)
+    assert "instrucao_bateria" not in segunda.conteudo
+    assert segunda.conteudo["item"]["bateria_informada"] is False
+
+
+async def test_aviso_da_bateria_minima_tambem_so_uma_vez() -> None:
+    amb = await criar_ambiente(ITENS_15)
+    primeira = await _consultar(amb, _consulta("iPhone 15", 90))
+    assert "aviso_bateria" in primeira.conteudo
+    segunda = await amb.rodar("consultar_estoque", _consulta("iPhone 15", 90), primeira.estado)
+    assert "aviso_bateria" not in segunda.conteudo

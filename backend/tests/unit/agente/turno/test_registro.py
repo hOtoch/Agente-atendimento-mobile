@@ -272,3 +272,49 @@ def test_estado_antigo_sem_o_campo_le_zero() -> None:
         ).respostas_com_vocativo
         == 4
     )
+
+
+# --- cores recusadas (spec 017) -------------------------------------------------------------------
+
+
+async def test_recusa_de_cor_e_gravada_no_estado() -> None:
+    """Caso de 2026-12-08: "queria um colorido, nada de preto" -> o preto sai das buscas."""
+    r = await gancho_registro.processar(
+        _ctx("minha amiga tem o 15 e ama, mas queria um colorido, nada de preto"),
+        EstadoAtendimento(),
+    )
+    assert r.estado.cores_recusadas == ("preto",)
+
+
+async def test_recusa_continua_nas_mensagens_seguintes() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto",))
+    r = await gancho_registro.processar(
+        _ctx("hmm uns 3 mil, talvez um pouquinho mais. tem rosa ou azul?"), estado
+    )
+    assert r.estado.cores_recusadas == ("preto",)
+
+
+async def test_recusa_sai_quando_pede_de_novo() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto",))
+    r = await gancho_registro.processar(_ctx("pensando bem, pode ser preto"), estado)
+    assert r.estado.cores_recusadas == ()
+
+
+async def test_recusas_se_acumulam_e_nao_repetem() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto",))
+    r = await gancho_registro.processar(_ctx("sem preto nem branco"), estado)
+    assert r.estado.cores_recusadas == ("preto", "branco")
+
+
+async def test_pergunta_com_nao_tem_nao_recusa_a_cor() -> None:
+    """Caso de 2026-12-08: "e azul nao tem? ou o 15 normal rosa" e pergunta, nao recusa."""
+    r = await gancho_registro.processar(
+        _ctx("e azul nao tem? ou o 15 normal rosa"), EstadoAtendimento()
+    )
+    assert r.estado.cores_recusadas == ()
+
+
+async def test_sem_mensagem_do_cliente_o_estado_das_cores_fica() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto",))
+    r = await gancho_registro.processar(_ctx(), estado)
+    assert r.estado.cores_recusadas == ("preto",)

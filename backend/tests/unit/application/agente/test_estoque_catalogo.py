@@ -85,7 +85,7 @@ async def test_cores_ate_3_por_quantidade_em_estoque() -> None:
     amb = await _ambiente(_varias_cores())
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["etapa"] == "cores"
-    assert [x["cor"] for x in c["cores"]] == ["Teal", "White", "Ultramarine"]  # 9, 5, 4
+    assert [x["cor"] for x in c["cores"]] == ["Teal", "branco", "Ultramarine"]  # 9, 5, 4
     assert c["outras_cores"] == 2  # a contagem, sem nomear (#252)
     assert "outras" not in c
     assert c["total_opcoes"] == 5  # nunca esconde que existem outras
@@ -133,7 +133,7 @@ async def test_ultimas_unidades_so_quando_o_estoque_confirma() -> None:
     amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     marca = {x["cor"]: x.get("ultimas_unidades", False) for x in c["cores"]}
-    assert marca == {"Black": True, "White": True, "Pink": False}
+    assert marca == {"preto": True, "branco": True, "rosa": False}
 
 
 async def test_opcao_do_sku_confirmado_e_do_confirmar_item_trazem_a_marca() -> None:

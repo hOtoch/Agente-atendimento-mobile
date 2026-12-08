@@ -110,6 +110,7 @@ def test_assinaturas_combinadas() -> None:
         "modelo",
         "capacidade",
         "cor",
+        "cores",
         "condicao",
         "sem_preferencia",
         "bateria_minima",

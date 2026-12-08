@@ -105,6 +105,14 @@ _FAMILIA: Final[dict[str, str]] = {
     "Light Gold": "dourado",
     "Gray": "cinza",
     "Space Gray": "cinza",
+    "Graphite": "grafite",
+    "Red": "vermelho",
+    "Yellow": "amarelo",
+    "Pink": "rosa",
+    "Orange": "laranja",
+    "Cosmic Orange": "laranja",
+    "Silver": "prata",
+    "Sage": "verde",
 }
 _GENERICAS: Final = frozenset({"Black", "White", "Blue", "Green", "Purple", "Gold", "Gray"})
 
@@ -256,6 +264,18 @@ def normalizar_cor(texto: str, modelo: ModeloAparelho | None = None) -> CorNorma
             return CorNormalizada(curta, texto, conhecida=True, informada=True)
         return CorNormalizada(limpo, texto, conhecida=False, informada=True)
     return CorNormalizada(_da_paleta(canonico, paleta), texto, conhecida=True, informada=True)
+
+
+def canonico_exato(texto: str) -> str | None:
+    """Nome canonico se o texto e exatamente um nome ou apelido conhecido (sem tolerar erro de
+    digitacao); None se nao. Serve para ler a fala do cliente sem confundir palavra qualquer."""
+    return _INDICE.get(_chave(texto))
+
+
+def familia_da_canonica(canonico: str) -> str | None:
+    """Familia em portugues ('preto', 'rosa') de uma cor canonica; None se nao tem familia
+    ('Desert Titanium', 'Ultramarine')."""
+    return _FAMILIA.get(canonico)
 
 
 def chave_cor(texto: str | None, modelo: ModeloAparelho | None = None) -> str:

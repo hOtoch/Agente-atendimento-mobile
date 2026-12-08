@@ -12,6 +12,7 @@ from dataclasses import replace
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.processar_conversa import PREFIXO_AUDIO_TRANSCRITO
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
+from app.domain.cores import cores_da_fala
 from app.domain.estilo import EstiloLoja, EstiloTurno, estilo_do_turno, linha_de_estilo
 from app.domain.perfil_atendimento import PerfilAtendimento
 from app.domain.registro import (
@@ -83,6 +84,17 @@ def _notas(
     return tuple(notas)
 
 
+def _cores_recusadas(atuais: tuple[str, ...], textos: list[str]) -> tuple[str, ...]:
+    """As cores que o cliente recusou ("nada de preto") valem a conversa toda; ele pedir a cor de
+    novo ("pode ser preto") a tira da lista. As falas entram em ordem."""
+    recusadas = list(atuais)
+    for t in textos:
+        da_fala = cores_da_fala(t)
+        recusadas = [c for c in recusadas if c not in da_fala.pedidas]
+        recusadas.extend(c for c in da_fala.recusadas if c not in recusadas)
+    return tuple(recusadas)
+
+
 async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
     textos = [t for t in (_sem_prefixo(t) for t in ctx.textos) if t]
     registro = _como_registro(estado.registro_cliente)
@@ -100,6 +112,7 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
             cliente_usa_emoji=estado.cliente_usa_emoji or any(usa_emoji(t) for t in textos),
             vocativo_cliente=vocativo_novo or estado.vocativo_cliente,
             respostas_com_vocativo=respostas,
+            cores_recusadas=_cores_recusadas(estado.cores_recusadas, textos),
         )
     loja = _estilo_da_loja(ctx.voz)
     estilo = _estilo(novo, loja)
