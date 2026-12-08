@@ -42,7 +42,7 @@ def test_entra_no_fim_da_entrada_e_antes_da_validacao_da_saida() -> None:
     ganchos = ganchos_padrao()
     assert ganchos.antes[-1] is repeticao.antes
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos.depois]
-    assert nomes.index("repeticao") > nomes.index("apresentacao")
+    assert nomes.index("repeticao") > nomes.index("troca_presumida")
     assert nomes.index("repeticao") < nomes.index("validacao_saida")
 
 
@@ -104,7 +104,7 @@ async def test_saida_tira_a_pergunta_repetida() -> None:
     saida = await repeticao.depois(_ctx("passa a visão"), _estado(CAP), texto, [])
 
     assert saida.texto == "O iPhone 13 sai a partir de R$ 2.499 no Pix."
-    assert saida.eventos == ()
+    assert saida.eventos == (("saida_corrigida", {"tipo": "pergunta_repetida"}),)
 
 
 async def test_saida_mantem_a_pergunta_de_outro_assunto() -> None:
@@ -135,6 +135,7 @@ async def test_texto_que_ficaria_vazio_mantem_o_original_e_registra_o_evento() -
     saida = await repeticao.depois(_ctx("passa a visão"), _estado(CAP), texto, [])
 
     assert saida.texto == texto
+    # nada foi corrigido: so o evento de aviso, sem `saida_corrigida`
     assert saida.eventos == (("pergunta_repetida", {"assuntos": ["capacidade"]}),)
 
 
@@ -210,6 +211,7 @@ async def test_caso_real_2026_12_07_resposta_16_perde_as_frases_repetidas_da_14(
 
     assert saida.texto == "Beleza, a tela tá sem danos. O vidro traseiro tá trincado ou danificado?"
     assert ("frase_repetida", {"frases": 2}) in saida.eventos
+    assert ("saida_corrigida", {"tipo": "frase_repetida"}) in saida.eventos
 
 
 async def test_grava_a_resposta_enviada_para_a_proxima_comparacao() -> None:

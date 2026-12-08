@@ -10,16 +10,18 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
   grava `capacidade_ignorada` (libera a faixa "a partir de"); a marca cai quando a capacidade
   entra na ficha.
 - `depois` (saida, antes da `validacao_saida`): se o modelo insistiu, tira do texto a frase-pergunta
-  desse assunto. So remove, nunca escreve. Se o texto ficasse vazio, mantem o original e registra
-  o evento `pergunta_repetida`.
+  desse assunto. So remove, nunca escreve; ao remover grava `saida_corrigida` com o tipo
+  `pergunta_repetida`. Se o texto ficasse vazio, mantem o original e registra o evento
+  `pergunta_repetida` (aviso, sem correcao).
 - `depois`, frase repetida (spec 015): tira da resposta as frases com valor em R$ ou o aviso de
   pre-analise que ja estavam na ultima resposta da IA (`estado.ultima_resposta_ia`; criterio em
   `domain/repeticao.frases_repetidas`). Caso real de 2026-12-07: 5 respostas seguidas repetiram
   "Pela tabela, seu iPhone 11 256GB vale ate R$ 1.050,00 [...] Com a troca [...] R$ 3.950,00". Nao
   corta quando o cliente pediu preco ou o valor da troca nesta mensagem, quando a resposta e uma
   mensagem pronta de ferramenta (o resumo do pedido repete o aviso de proposito) nem a estimativa
-  final da troca, que sai uma vez por construcao. Sempre grava a resposta enviada em
-  `ultima_resposta_ia`.
+  final da troca, que sai uma vez por construcao. Ao retirar grava `saida_corrigida` com o tipo
+  `frase_repetida` (e o evento `frase_repetida` com a contagem). Sempre grava a resposta enviada
+  em `ultima_resposta_ia`.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from dataclasses import replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno.aprovacao import _e_mensagem_pronta
+from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
 from app.domain.intencoes import TipoPergunta, extrair_perguntas
 from app.domain.preco_aparelho import pede_preco
@@ -42,6 +44,8 @@ from app.domain.repeticao import (
     padrao,
     sem_frases,
 )
+
+EVENTO = "saida_corrigida"
 
 _ROTULO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: "da capacidade",
@@ -144,7 +148,7 @@ def _sem_frase_repetida(
     """(texto sem as frases repetidas, quantas saíram)."""
     if (
         _cliente_pediu_valor(ctx)
-        or _e_mensagem_pronta(texto, resultados)
+        or e_mensagem_pronta(texto, resultados)
         or _estimativa_do_turno(resultados)
         or _consultou_preco(resultados)
     ):
@@ -169,6 +173,7 @@ async def depois(
         novo = _tirar(texto, ignorados)
         if novo:
             texto = novo
+            eventos.append((EVENTO, {"tipo": "pergunta_repetida"}))
         else:
             eventos.append(
                 ("pergunta_repetida", {"assuntos": [a.value for a in ignorados if a in achados]})
@@ -176,6 +181,7 @@ async def depois(
     texto, retiradas = _sem_frase_repetida(ctx, estado, texto, resultados)
     if retiradas:
         eventos.append(("frase_repetida", {"frases": retiradas}))
+        eventos.append((EVENTO, {"tipo": "frase_repetida"}))
     return SaidaProcessada(
         texto=texto,
         eventos=tuple(eventos),

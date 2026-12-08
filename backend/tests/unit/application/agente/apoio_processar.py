@@ -23,7 +23,6 @@ from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
 from app.application.agente.turno import (
     GanchosTurno,
-    apresentacao,
     ganchos_padrao,
     troca_presumida,
 )
@@ -187,9 +186,9 @@ class Cenario:
         return [e.tipo for e in self.eventos.registrados]
 
 
-def _ganchos_sem_apresentacao() -> GanchosTurno:
+def _ganchos_sem_troca_presumida() -> GanchosTurno:
     padrao = ganchos_padrao()
-    fora = (apresentacao.processar, troca_presumida.processar)
+    fora = (troca_presumida.processar,)
     depois = tuple(g for g in padrao.depois if g not in fora)
     return replace(padrao, depois=depois)
 
@@ -213,8 +212,8 @@ async def criar_cenario(
     parte_limite: int | None = None,
     pausa_s: float = 0.0,
 ) -> Cenario:
-    """`ganchos` None: a cadeia padrao SEM a `apresentacao` e a `troca_presumida` (mudariam o texto
-    das respostas roteirizadas de todo teste do orquestrador; elas tem os seus testes)."""
+    """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
+    roteirizadas de todo teste do orquestrador; ela tem os seus testes)."""
     amb = await criar_ambiente()
     conversas = ConversasEmMemoria()
     conversa_id = conversas.criar_conversa(
@@ -275,7 +274,7 @@ async def criar_cenario(
         max_descartes=max_descartes,
         relogio=relogio,
         relogio_parede=parede,
-        ganchos=ganchos if ganchos is not None else _ganchos_sem_apresentacao(),
+        ganchos=ganchos if ganchos is not None else _ganchos_sem_troca_presumida(),
         fotos=fotos,
         mensagem_parte_limite=parte_limite,
         mensagem_pausa_s=pausa_s,

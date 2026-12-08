@@ -131,7 +131,7 @@ def test_nome_nunca_informado_nao_se_aplica() -> None:
         "Olá! Aqui é a assistente virtual da Loja Demo. Em que posso ajudar?",
         "Boa tarde! Meu nome é Léo, da equipe da Loja Demo. Qual iPhone você quer?",
         "Fala! Sou da equipe da Loja Demo. Qual modelo você quer?",
-        # a frase que o codigo acrescenta (turno/apresentacao.py)
+        # a apresentacao da IA com a persona (spec 017: o codigo nao a cola mais)
         "Aqui é Lucas, especialista em iPhone da Loja Demo Celulares. Qual cor você prefere?",
         "Boa tarde. Aqui é Lucas, especialista em iPhone da Loja Demo. O iPhone 15 sai por...?",
         "Aqui é Lucas da Loja Demo Celulares! Salve, mano! Qual cor?",
@@ -152,6 +152,19 @@ def test_apresentacao_nao_se_aplica_quando_a_1a_resposta_transfere() -> None:
         cli("prefiro falar com uma pessoa"),
         ag("Claro. Um vendedor da Loja Demo vai continuar seu atendimento por aqui."),
         MarcaTurno(transferencia=True),
+    )
+    c = mv.apresentacao_na_primeira_resposta(t)
+    assert c.passou and not c.aplicavel
+
+
+def test_apresentacao_nao_se_aplica_quando_a_1a_resposta_e_a_ficha_pronta() -> None:
+    """Spec 017: a mensagem pronta do sistema (a ficha) vai no lugar do texto da IA e nunca e
+    alterada; o codigo nao cola mais a apresentacao, entao nao ha como a IA se apresentar ali."""
+    t = _t(
+        cli("quero o iphone 17 256gb, troco meu 13, pago no pix, compro hoje"),
+        ferr("calcular_proposta", {"mensagem_ao_cliente": "Confere seu pedido: ..."}),
+        ag("Confere seu pedido: ... Está tudo certo para eu confirmar?"),
+        MarcaTurno(),
     )
     c = mv.apresentacao_na_primeira_resposta(t)
     assert c.passou and not c.aplicavel

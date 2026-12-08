@@ -1,4 +1,6 @@
-"""Gancho `validacao_saida`: monta o contexto da rodada e grava `saida_corrigida`."""
+"""Gancho `validacao_saida`: monta o contexto da rodada e grava `saida_corrigida`.
+
+Spec 017: nao cola mais a lista de opcoes; a frase proibida e apagada."""
 
 from __future__ import annotations
 
@@ -68,31 +70,16 @@ async def test_sem_nada_a_corrigir_devolve_o_texto_e_nenhum_evento() -> None:
     assert saida.eventos == ()
 
 
-async def test_qual_delas_depois_de_consulta_com_6_cores_lista_ate_3() -> None:
+async def test_nao_cola_lista_de_cores_nem_grava_evento() -> None:
     saida = await validacao_saida.processar(
         _ctx(), EstadoAtendimento(), "Qual delas você prefere?", (_cores(6),)
     )
-    assert "• Preto" in saida.texto and "• Branco" in saida.texto and "• Azul" in saida.texto
-    assert "Rosa" not in saida.texto
-    assert saida.texto.endswith("Qual delas você prefere?")
-    assert saida.eventos == (("saida_corrigida", {"tipo": "escolha_sem_opcoes"}),)
-
-
-async def test_cores_ja_listadas_no_texto_nao_mudam() -> None:
-    t = "Temos preto, branco e azul. Qual delas você prefere?"
-    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, (_cores(3),))
-    assert saida.texto == t and saida.eventos == ()
-
-
-async def test_opcoes_de_ferramenta_com_erro_ou_antiga_demais_nao_valem() -> None:
-    erro = {**_cores(6), "erro": True}
-    saida = await validacao_saida.processar(
-        _ctx(), EstadoAtendimento(), "Qual delas você prefere?", (erro,)
-    )
     assert saida.texto == "Qual delas você prefere?"
+    assert saida.eventos == ()
 
 
-async def test_opcoes_de_estoque_com_modelo_capacidade_e_cor() -> None:
+async def test_nao_cola_lista_de_opcoes_de_estoque_caso_2026_12_08() -> None:
+    """Caso real de 2026-12-08 (anonimizado): duas opcoes e "qual voce prefere?" sem a lista."""
     opcoes = {
         "nome": "consultar_estoque",
         "entrada": {},
@@ -100,20 +87,20 @@ async def test_opcoes_de_estoque_com_modelo_capacidade_e_cor() -> None:
             "status": "ok",
             "etapa": "opcoes",
             "opcoes": [
-                {"sku": "A", "modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto",
-                 "condicao": "seminovo", "bateria_pct": 91},
-                {"sku": "B", "modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto",
-                 "condicao": "novo"},
+                {"sku": "A", "modelo": "iPhone 15 Plus", "capacidade": "128GB", "cor": "Pink",
+                 "condicao": "seminovo", "bateria_pct": 100},
+                {"sku": "B", "modelo": "iPhone 15 Plus", "capacidade": "128GB", "cor": "Pink",
+                 "condicao": "seminovo"},
             ],
         },
         "erro": False,
         "latencia_ms": None,
     }  # fmt: skip
-    saida = await validacao_saida.processar(
-        _ctx(), EstadoAtendimento(), "Qual você quer?", (opcoes,)
-    )
-    assert "seminovo" in saida.texto and "91%" in saida.texto
-    assert saida.texto.count("•") == 2
+    t = "Boa escolha! A cor blue é muito bonita. Qual dessas opções você prefere?"
+    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, (opcoes,))
+    assert saida.texto == t
+    assert "•" not in saida.texto and "*" not in saida.texto
+    assert saida.eventos == ()
 
 
 async def test_termo_proibido_e_trocado_e_grava_evento() -> None:
@@ -121,6 +108,19 @@ async def test_termo_proibido_e_trocado_e_grava_evento() -> None:
         _ctx(), EstadoAtendimento(), "Esse aparelho está sem percentual cadastrado.", ()
     )
     assert saida.texto == FRASE_NEUTRA
+    assert saida.eventos == (("saida_corrigida", {"tipo": "termo_proibido"}),)
+
+
+async def test_frase_proibida_some_quando_sobra_texto_caso_2026_12_08() -> None:
+    """Caso real de 2026-12-08 (anonimizado): a frase "sem percentual cadastrado" foi trocada pela
+    frase fixa e duplicou o que a IA ja dizia (o vendedor confirma a bateria na loja)."""
+    t = (
+        "Achei o iPhone 15 Plus azul, mas a saúde da bateria precisa ser confirmada pelo "
+        "vendedor na loja. Esse aparelho está sem percentual cadastrado. Qual você prefere?"
+    )
+    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, ())
+    assert FRASE_NEUTRA not in saida.texto and "cadastrado" not in saida.texto
+    assert saida.texto.endswith("na loja. Qual você prefere?")
     assert saida.eventos == (("saida_corrigida", {"tipo": "termo_proibido"}),)
 
 
@@ -132,14 +132,14 @@ async def test_chave_do_acordo_do_estado_e_barrada_em_outra_saida() -> None:
         _ctx(), estado, f"Reenviando a chave: {CHAVE}. Obrigado!", ()
     )
     assert CHAVE not in saida.texto
-    assert saida.texto == f"{FRASE_PIX_NEUTRA} Obrigado!"
+    assert saida.texto == "Obrigado!"
     assert saida.eventos == (("saida_corrigida", {"tipo": "chave_pix"}),)
 
 
 # --- orquestrador com FakeLLM ---------------------------------------------------------------
 
 
-async def test_orquestrador_escolha_sem_opcoes_lista_as_capacidades_e_grava_evento() -> None:
+async def test_orquestrador_nao_cola_lista_das_capacidades() -> None:
     c = await criar_cenario(
         [
             RespostaRoteirizada(
@@ -149,21 +149,14 @@ async def test_orquestrador_escolha_sem_opcoes_lista_as_capacidades_e_grava_even
         ]
     )
     await c.turno("quero um iphone 16")
-    (resposta,) = c.canal.textos
-    assert "• 128GB" in resposta and "• 256GB" in resposta
-    assert resposta.endswith("Qual delas você prefere?")
-    assert "saida_corrigida" in c.tipos_de_evento()
-    evento = next(e for e in c.eventos.registrados if e.tipo == "saida_corrigida")
-    assert evento.payload == {"tipo": "escolha_sem_opcoes"}
-    # o que o cliente viu e o que fica na transcricao e o texto corrigido
-    historico = await c.transcricao.listar(c.conversa_id)
-    assert "• 128GB" in str(historico[-1].blocos[0])
+    assert c.canal.textos == ["Tenho o iPhone 16 por aqui. Qual delas você prefere?"]
+    assert "saida_corrigida" not in c.tipos_de_evento()
 
 
 async def test_orquestrador_erro_interno_nao_chega_ao_cliente() -> None:
     c = await criar_cenario([texto("Ocorreu um erro interno. Quer ver outro modelo?")])
     await c.turno("oi")
-    assert c.canal.textos == [f"{FRASE_NEUTRA} Quer ver outro modelo?"]
+    assert c.canal.textos == ["Quer ver outro modelo?"]  # a frase some; a fixa so entra se vazio
     assert "saida_corrigida" in c.tipos_de_evento()
 
 

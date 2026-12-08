@@ -41,6 +41,10 @@ EXTRA_M27_PALAVRAS = 190
 # excecoes) e a bateria pergunta antes de dizer onde conferir.
 EXTRA_M28_CARACTERES = 250
 EXTRA_M28_PALAVRAS = 40
+# M29 (spec 017): elogio, apresentacao, lista e aviso de bateria saem do codigo e viram a secao
+# "Estilo da conversa" do prompt.
+EXTRA_M29_CARACTERES = 900
+EXTRA_M29_PALAVRAS = 200
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -63,6 +67,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M23_CARACTERES
         + EXTRA_M27_CARACTERES
         + EXTRA_M28_CARACTERES
+        + EXTRA_M29_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -80,6 +85,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M23_PALAVRAS
         + EXTRA_M27_PALAVRAS
         + EXTRA_M28_PALAVRAS
+        + EXTRA_M29_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
@@ -314,3 +320,28 @@ def test_toda_mensagem_puxa_o_proximo_item() -> None:
         "nada falta na ficha",
     ):
         assert excecao in linha
+
+
+def test_estilo_fica_com_a_ia() -> None:
+    """Spec 017: elogio, apresentacao, lista e aviso de bateria saem do codigo e vao para o prompt
+    (caso de 2026-12-08: "Boa escolha!" colado ate em noticia ruim, lista colada no topo)."""
+    prefixo = carregar_prefixo()
+    estilo = prefixo.split("# Estilo da conversa")[1].split("# Passos do atendimento")[0]
+    # elogio: uma vez por aparelho, variado, verdadeiro, cor so se pedida, nunca em noticia ruim
+    assert "uma vez por aparelho" in estilo
+    assert "palavras variadas" in estilo
+    assert "algo verdadeiro" in estilo
+    assert "só se for a que o cliente pediu" in estilo
+    assert "nunca em mensagem com notícia ruim" in estilo
+    assert "mesma fórmula de abertura" in estilo
+    # apresentacao na primeira resposta
+    assert "primeira resposta" in estilo and "se apresente" in estilo
+    # explicacao -> lista (rotulo, uma por linha, "• ") -> pergunta
+    assert "primeiro a explicação" in estilo
+    assert "`rotulo`" in estilo and '"• "' in estilo
+    assert "por fim a pergunta" in estilo
+    # bateria sem dado so quando a ferramenta mandar avisar; cor como a ferramenta devolve
+    assert "só quando a ferramenta mandar avisar" in estilo
+    assert "do jeito que a ferramenta devolve" in estilo
+    # o codigo nao cola mais: nao ha instrucao para "o sistema acrescenta" elogio ou apresentacao
+    assert "o sistema acrescenta" not in prefixo

@@ -9,16 +9,16 @@
 | | 5 | `perguntas.antes` (#107) |
 | | 6 | `repeticao.antes` (spec 010) |
 | depois do texto | 1 | `preco_pedido` (PRD 008) |
-| | 2 | `perguntas.depois` (#107) |
-| | 3 | `aprovacao` (#111) |
-| | 4 | `troca_presumida` (caso real 2026-12-02) |
-| | 5 | `apresentacao` (#111) |
-| | 6 | `repeticao.depois` (spec 010) |
-| | 7 | `retorno` (#222) |
-| | 8 | `pergunta_final` (spec 016) |
-| | 9 | `validacao_saida` (#102) |
+| | 2 | `troca_presumida` (caso real 2026-12-02) |
+| | 3 | `repeticao.depois` (spec 010) |
+| | 4 | `retorno` (#222) |
+| | 5 | `pergunta_final` (spec 016) |
+| | 6 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
+
+Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
+ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
 
 Cada modulo comeca no-op. O `ProcessarConversa` roda os ganchos; um gancho que levanta excecao so
 vira log e nao derruba a rodada.
@@ -53,8 +53,6 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
     """Os ganchos na ordem fixa. `observador` troca o do rastro (a composicao injeta o de SQL)."""
     # import tardio: os modulos importam os tipos deste pacote
     from app.application.agente.turno import (
-        apresentacao,
-        aprovacao,
         guarda,
         invariante,
         pedido_atendente,
@@ -81,10 +79,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         ),
         depois=(
             preco_pedido.processar,
-            perguntas.depois,
-            aprovacao.processar,
             troca_presumida.processar,
-            apresentacao.processar,
             repeticao.depois,
             retorno.processar,
             pergunta_final.processar,

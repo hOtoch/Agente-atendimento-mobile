@@ -1,4 +1,4 @@
-"""Gancho das perguntas do cliente: grava as abertas, avisa o modelo e acrescenta o FAQ."""
+"""Gancho das perguntas do cliente: grava as abertas e avisa o modelo (a IA responde o FAQ)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno import ContextoTurno, perguntas
+from app.application.agente.turno import ContextoTurno, ganchos_padrao, perguntas
 from app.application.config.entradas import EntradaPagamento
 from app.application.config.modelos import Moeda, PerfilLoja
 from app.application.llm import BlocoTexto, MensagemLLM
@@ -114,7 +114,7 @@ async def test_antes_pergunta_outra_nao_gera_nota() -> None:
     assert r.notas == ()
 
 
-# --- depois: acrescenta a linha do FAQ que faltou ------------------------------------------------
+# --- depois: o codigo nao cola mais a linha do FAQ (spec 017) -------------------------------------
 
 
 def _estado_com(*abertas: dict[str, Any]) -> EstadoAtendimento:
@@ -124,84 +124,11 @@ def _estado_com(*abertas: dict[str, Any]) -> EstadoAtendimento:
 DOMINGO_ABERTA = {"tipo": "horario_dia", "dia": "domingo", "trecho": "dá para buscar domingo?"}
 
 
-async def test_depois_acrescenta_a_faq_que_o_modelo_nao_cobriu_antes_da_pergunta() -> None:
-    s = await perguntas.depois(
-        _ctx("dá para buscar domingo?"),
-        _estado_com(DOMINGO_ABERTA),
-        "Tenho o iPhone 15 256GB. Você vai dar um aparelho na troca?",
-        [],
-    )
-    assert s.texto == (
-        "Tenho o iPhone 15 256GB. No domingo a loja não abre. Você vai dar um aparelho na troca?"
-    )
-    assert s.eventos == (("faq_acrescentada", {"tipos": ["horario_dia"]}),)
-
-
-async def test_depois_texto_sem_pergunta_acrescenta_no_fim() -> None:
-    s = await perguntas.depois(
-        _ctx("dá para buscar domingo?"), _estado_com(DOMINGO_ABERTA), "Anotado!", []
-    )
-    assert s.texto == "Anotado! No domingo a loja não abre."
-
-
-async def test_depois_texto_so_com_a_pergunta_poe_a_faq_antes() -> None:
-    s = await perguntas.depois(
-        _ctx("dá para buscar domingo?"), _estado_com(DOMINGO_ABERTA), "Qual a cor?", []
-    )
-    assert s.texto == "No domingo a loja não abre. Qual a cor?"
-
-
-async def test_depois_nao_repete_o_que_o_modelo_ja_disse() -> None:
-    s = await perguntas.depois(
-        _ctx("dá para buscar domingo?"),
-        _estado_com(DOMINGO_ABERTA),
-        "No domingo a loja está fechada. Qual a cor?",
-        [],
-    )
-    assert s.texto == "No domingo a loja está fechada. Qual a cor?"
-    assert s.eventos == ()
-
-
-async def test_depois_varias_faq_em_uma_linha() -> None:
-    abertas = (DOMINGO_ABERTA, {"tipo": "endereco", "dia": None, "trecho": "onde fica?"})
-    s = await perguntas.depois(_ctx("x"), _estado_com(*abertas), "Anotado!", [])
-    assert s.texto == (
-        "Anotado! No domingo a loja não abre. Nosso endereço: Rua das Palmeiras, 123, Centro."
-    )
-    assert "\n" not in s.texto
-
-
-async def test_depois_faq_sem_dado_nao_acrescenta_nada() -> None:
-    aberta = {"tipo": "garantia", "dia": None, "trecho": "tem garantia?"}
-    s = await perguntas.depois(
-        _ctx("tem garantia?", perfil=_perfil(garantia=None)), _estado_com(aberta), "Anotado!", []
-    )
-    assert s.texto == "Anotado!"
-
-
-async def test_depois_perguntas_de_ferramenta_nao_ganham_linha() -> None:
-    abertas = (
-        {"tipo": "brinde", "dia": None, "trecho": "tem brinde?"},
-        {"tipo": "desconto", "dia": None, "trecho": "tem desconto?"},
-    )
-    s = await perguntas.depois(
-        _ctx("x"),
-        _estado_com(*abertas),
-        "Vou chamar um vendedor.",
-        [_ferramenta("liberar_desconto")],
-    )
-    assert s.texto == "Vou chamar um vendedor."
-
-
-async def test_depois_sem_perguntas_abertas_devolve_o_texto() -> None:
-    s = await perguntas.depois(_ctx("x"), EstadoAtendimento(), "Oi!", [])
-    assert s.texto == "Oi!" and s.eventos == ()
-
-
-async def test_depois_hoje_usa_a_data_do_turno() -> None:
-    aberta = {"tipo": "horario_dia", "dia": "hoje", "trecho": "posso ir hoje?"}
-    s = await perguntas.depois(_ctx("posso ir hoje?"), _estado_com(aberta), "Anotado!", [])
-    assert s.texto == "Anotado! Hoje (domingo) a loja não abre."
+def test_depois_nao_existe() -> None:
+    """Spec 017: a linha do FAQ nao e mais colada pelo codigo; a IA responde com a nota do turno."""
+    assert not hasattr(perguntas, "depois")
+    nomes = [g.__module__.rsplit(".", 1)[-1] + "." + g.__name__ for g in ganchos_padrao().depois]
+    assert "perguntas.depois" not in nomes
 
 
 # --- no turno completo (FakeLLM) --------------------------------------------------------------
@@ -211,19 +138,17 @@ def _blocos(m: MensagemLLM) -> str:
     return "\n".join(b.texto for b in m.blocos if isinstance(b, BlocoTexto))
 
 
-async def test_turno_pergunta_nao_coberta_recebe_a_linha_do_faq() -> None:
+async def test_turno_pergunta_nao_coberta_nao_cola_nada() -> None:
+    """Pergunta de FAQ que a IA nao respondeu: o codigo nao acrescenta a linha (estilo e da IA);
+    a nota do turno (`antes`) e quem avisa o modelo."""
     c = await criar_cenario([texto("Tenho o iPhone 15 256GB. Você vai dar um aparelho na troca?")])
     await c.turno("dá para buscar domingo?")
 
-    (resposta,) = c.canal.textos
-    assert "No domingo a loja não abre." in resposta
-    assert resposta.endswith("Você vai dar um aparelho na troca?")
+    assert c.canal.textos == ["Tenho o iPhone 15 256GB. Você vai dar um aparelho na troca?"]
     assert "domingo" in "\n".join(
         _blocos(m) for m in c.llm.chamadas[0].mensagens if m.papel == "system"
     )  # a mensagem de estado avisou o modelo
-    transcricao = await c.transcricao.listar(c.conversa_id)
-    assert "No domingo a loja não abre." in _blocos(transcricao[-1])  # a transcricao tem o enviado
-    assert "faq_acrescentada" in c.tipos_de_evento()
+    assert "faq_acrescentada" not in c.tipos_de_evento()
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert [p["tipo"] for p in estado.perguntas_abertas] == ["horario_dia"]
 
@@ -232,7 +157,6 @@ async def test_turno_pergunta_ja_coberta_nao_duplica() -> None:
     c = await criar_cenario([texto("No domingo a loja não abre. Qual iPhone você procura?")])
     await c.turno("dá para buscar domingo?")
     assert c.canal.textos == ["No domingo a loja não abre. Qual iPhone você procura?"]
-    assert "faq_acrescentada" not in c.tipos_de_evento()
 
 
 async def test_turno_sem_pergunta_nao_muda_a_resposta() -> None:
@@ -318,25 +242,6 @@ async def test_antes_outra_sem_outras_informacoes_continua_sem_nota() -> None:
     assert r.notas == ()
 
 
-async def test_depois_acrescenta_a_nota_fiscal_que_o_modelo_nao_cobriu() -> None:
-    aberta = {"tipo": "nota_fiscal", "dia": None, "trecho": "emite nota?"}
-    s = await perguntas.depois(
-        _ctx("emite nota?", perfil=_perfil(nota_fiscal=True)),
-        _estado_com(aberta),
-        "Anotado! Qual a cor?",
-        [],
-    )
-    assert s.texto == "Anotado! Sim, emitimos nota fiscal. Qual a cor?"
-
-
-async def test_depois_garantia_usa_a_condicao_da_ficha() -> None:
-    aberta = {"tipo": "garantia", "dia": None, "trecho": "tem garantia?"}
-    perfil = _perfil(garantia_novo="1 ano de fábrica", garantia_seminovo="90 dias")
-    estado = replace(_com_condicao(Condicao.SEMINOVO), perguntas_abertas=(aberta,))
-    s = await perguntas.depois(_ctx("tem garantia?", perfil=perfil), estado, "Anotado!", [])
-    assert s.texto == "Anotado! Garantia do seminovo: 90 dias."
-
-
 async def test_turno_moeda_pelo_pagamento_da_loja() -> None:
     c = await criar_cenario([texto("Anotado! Qual iPhone você procura?")])
     atual = await c.amb.casos.obter_pagamento(c.loja_id)
@@ -354,10 +259,11 @@ async def test_turno_moeda_pelo_pagamento_da_loja() -> None:
         ),
     )
     await c.turno("aceita dólar?")
-    (resposta,) = c.canal.textos
-    # o ";" vira ponto na limpeza do texto de saida
-    assert "Aceitamos real, dólar e guarani" in resposta
-    assert "cotação é a do dia, na loja" in resposta
+    # spec 017: a resposta do FAQ vai na nota do turno; o codigo nao cola nada no texto da IA
+    assert c.canal.textos == ["Anotado! Qual iPhone você procura?"]
+    nota = "\n".join(_blocos(m) for m in c.llm.chamadas[0].mensagens if m.papel == "system")
+    assert "Aceitamos real, dólar e guarani" in nota
+    assert "cotação é a do dia, na loja" in nota
 
 
 # --- VALOR_TROCA, FOTO e JUROS com "sem juros ate" (spec 015, caso real de 2026-12-07) ---------
@@ -391,15 +297,3 @@ async def test_antes_juros_manda_usar_a_frase_sem_juros_do_cartao() -> None:
     assert "cartao.frase_sem_juros" in nota
     assert "cartao.sem_juros_ate" in nota
     assert "em até 1x" in nota  # nunca dito (a loja sem parcelamento sem juros)
-
-
-async def test_valor_da_troca_e_foto_sem_faq_nao_acrescentam_linha_na_saida() -> None:
-    estado = replace(
-        EstadoAtendimento(),
-        perguntas_abertas=(
-            {"tipo": "valor_troca", "dia": None, "trecho": "quanto vale o meu?"},
-            {"tipo": "foto", "dia": None, "trecho": "tem foto?"},
-        ),
-    )
-    s = await perguntas.depois(_ctx("quanto vale o meu? tem foto?"), estado, "Anotado!", [])
-    assert s.texto == "Anotado!"

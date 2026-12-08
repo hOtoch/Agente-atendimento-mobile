@@ -5,7 +5,8 @@ O foco da loja e a troca, mas quem diz se ha aparelho para dar e o cliente: a pe
 que ele escolhe o aparelho. Enquanto a troca nao entrou na conversa (o cliente nao citou, a ficha
 nao tem `tem_troca` e a IA ainda nao perguntou), uma AFIRMACAO sobre troca sai da resposta:
 primeiro so a oracao ("e vou ajudar você com a troca"), senao a frase inteira. Perguntas ficam.
-Se sobrar nada, a resposta fica como veio. Roda antes da `apresentacao`.
+Se sobrar nada, a resposta fica como veio. Quando muda o texto, grava `saida_corrigida` com o tipo
+`troca_presumida`.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.evidencia import Assunto, fala_cita
 
+EVENTO = "saida_corrigida"
 _TROCA = re.compile(r"\btroc\w*", re.IGNORECASE)
 _ORACAO = re.compile(
     r"\s*,?\s+e\s+(?:eu\s+)?(?:vou|posso|irei|quero|vamos|estou\s+aqui\s+para)\b[^.!?]*",
@@ -60,4 +62,7 @@ async def processar(
 ) -> SaidaProcessada:
     if not texto.strip() or not _troca_em_aberto(ctx, estado):
         return SaidaProcessada(texto=texto)
-    return SaidaProcessada(texto=tirar_troca_presumida(texto))
+    novo = tirar_troca_presumida(texto)
+    if novo == texto:
+        return SaidaProcessada(texto=texto)
+    return SaidaProcessada(texto=novo, eventos=((EVENTO, {"tipo": "troca_presumida"}),))

@@ -7,21 +7,18 @@ resposta pronta do FAQ (com os dados da loja) ou a ferramenta a chamar (brinde, 
 `consultar_preco` para juros, debito e pagamento dividido: o valor sai do codigo). Pergunta
 `outra` com "Outras informacoes" cadastradas manda consultar esse texto da loja.
 
-`depois` roda sobre o texto final: pergunta de FAQ que o modelo nao cobriu ganha a linha do FAQ,
-dita pelo codigo, antes da pergunta final da mensagem (a IA continua fazendo uma pergunta so).
-Pergunta que tem ferramenta (brinde, desconto, preco, troca) nao ganha linha: quem decide e a
-ferramenta. Campo da loja vazio: nada e acrescentado e a nota manda dizer que o vendedor confirma.
+Nao ha mais gancho de saida (spec 017): o codigo nao cola a linha do FAQ no texto da IA; a nota
+manda responder e o estilo e dela. Campo da loja vazio: a nota manda dizer que o vendedor confirma.
 """
 
 from __future__ import annotations
 
-import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, SaidaProcessada
+from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada
 from app.application.config.modelos import PerfilLoja
 from app.domain.intencoes import (
     FAQ,
@@ -29,7 +26,6 @@ from app.domain.intencoes import (
     TipoPergunta,
     extrair_perguntas,
     responder_faq,
-    resposta_cobre,
 )
 
 _ROTULO = {
@@ -88,13 +84,6 @@ _SEM_DADO = "diga que o vendedor confirma esse dado, sem inventar"
 
 def _para_dict(p: Pergunta) -> dict[str, Any]:
     return {"tipo": p.tipo.value, "dia": p.dia, "trecho": p.trecho}
-
-
-def _de_dict(d: dict[str, Any]) -> Pergunta | None:
-    try:
-        return Pergunta(TipoPergunta(d["tipo"]), d.get("dia"), d.get("trecho") or "")
-    except (KeyError, ValueError):
-        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,55 +161,3 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
         "pergunta só sua. " + "; ".join(itens) + "."
     )
     return ResultadoEntrada(estado=estado, notas=(nota,))
-
-
-_RE_FIM_DE_FRASE = re.compile(r"[.!?]\s+|\n+")
-
-
-def _antes_da_pergunta_final(texto: str, linha: str) -> str:
-    """Poe `linha` antes da ultima frase se ela for pergunta (a pergunta segue por ultimo)."""
-    corpo = texto.rstrip()
-    if not corpo.endswith("?"):
-        return f"{corpo} {linha}"
-    corte = None
-    for corte in _RE_FIM_DE_FRASE.finditer(corpo[:-1]):  # noqa: B007 - queremos a ultima
-        pass
-    if corte is None:
-        return f"{linha} {corpo}"
-    fim_da_cabeca = corte.start() + (0 if "\n" in corte.group() else 1)
-    sep = "\n" if "\n" in corte.group() else " "
-    return f"{corpo[:fim_da_cabeca]}{sep}{linha}{sep}{corpo[corte.end() :]}"
-
-
-async def depois(
-    ctx: ContextoTurno,
-    estado: EstadoAtendimento,
-    texto: str,
-    resultados: Sequence[dict[str, Any]],
-) -> SaidaProcessada:
-    linhas: list[str] = []
-    tipos: list[str] = []
-    for d in estado.perguntas_abertas:
-        p = _de_dict(d)
-        if p is None or p.tipo not in FAQ:
-            continue
-        resposta = _responder(p, ctx, estado)
-        if resposta is None or resposta in linhas:
-            continue
-        if resposta_cobre(
-            p,
-            _faq(ctx),
-            texto,
-            hoje=ctx.hoje,
-            condicao=estado.ficha.interesse.condicao,
-        ):
-            continue
-        linhas.append(resposta)
-        if p.tipo.value not in tipos:
-            tipos.append(p.tipo.value)
-    if not linhas:
-        return SaidaProcessada(texto=texto)
-    return SaidaProcessada(
-        texto=_antes_da_pergunta_final(texto, " ".join(linhas)),
-        eventos=(("faq_acrescentada", {"tipos": tipos}),),
-    )

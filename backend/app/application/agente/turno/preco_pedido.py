@@ -29,7 +29,7 @@ from dataclasses import replace
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno.aprovacao import _e_mensagem_pronta
+from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.abertura import separar_abertura
 from app.domain.preco_aparelho import pede_preco
@@ -129,7 +129,7 @@ async def processar(
         return SaidaProcessada(texto=texto)
     consulta = _ultimo_preco(resultados) if any(pede_preco(t) for t in ctx.textos) else None
     estimativa = _ultima_estimativa(resultados)
-    if (consulta is None and estimativa is None) or _e_mensagem_pronta(texto, resultados):
+    if (consulta is None and estimativa is None) or e_mensagem_pronta(texto, resultados):
         return SaidaProcessada(texto=texto)
     prontos: list[str] = []
     modelos: tuple[str, ...] = _modelos_do_usado(resultados) if estimativa is not None else ()

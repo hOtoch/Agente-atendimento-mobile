@@ -7,8 +7,9 @@ Aqui o codigo tira a repeticao: o texto inteiro dobrado e linhas iguais seguidas
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from app.domain.abertura import e_pergunta_de_cumprimento
 
@@ -120,14 +121,24 @@ def uma_pergunta(texto: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", limpo).strip()
 
 
+def e_mensagem_pronta(texto: str, resultados: Sequence[dict[str, Any]]) -> bool:
+    """O texto e a mensagem pronta de uma ferramenta (ficha, fechamento): o codigo nao mexe."""
+    for r in resultados:
+        saida = r.get("saida")
+        pronta = saida.get("mensagem_ao_cliente") if isinstance(saida, dict) else None
+        if isinstance(pronta, str) and pronta.strip() and pronta.strip() in texto:
+            return True
+    return False
+
+
 # --- validacao da saida (#102) ------------------------------------------------------------
 #
 # Ultima barreira antes do cliente: o codigo nao deixa sair campo vazio virado texto, erro
-# interno, nome de ferramenta, escolha sem as opcoes na tela nem a chave Pix fora do fechamento.
-# Tudo deterministico e sem IO; o gancho `turno/validacao_saida.py` monta o contexto.
+# interno, nome de ferramenta nem a chave Pix fora do fechamento. A frase ruim e APAGADA (spec 017:
+# trocar por uma frase fixa duplicava o que a IA ja dizia); a frase fixa so entra se o texto ficar
+# vazio. Tudo deterministico e sem IO; o gancho `turno/validacao_saida.py` monta o contexto.
 
 TERMO_PROIBIDO = "termo_proibido"
-ESCOLHA_SEM_OPCOES = "escolha_sem_opcoes"
 CHAVE_PIX = "chave_pix"
 SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
 SEM_EMOJI = "sem_emoji"
@@ -136,7 +147,6 @@ FALHA_TECNICA = "falha_tecnica"
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
 FRASE_FALHA = "Não consegui ver isso agora, já te confirmo."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
-MAX_OPCOES_ACRESCENTADAS = 3
 
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?])\s+")
 
@@ -226,20 +236,9 @@ def tem_termo_proibido(frase: str) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class Opcao:
-    """Uma opcao devolvida pela ferramenta: o rotulo que vai ao cliente e o que a identifica."""
-
-    rotulo: str
-    pistas: tuple[str, ...] = ()
-    """Pedacos que, todos presentes no texto, mostram que a opcao ja foi listada."""
-
-
-@dataclass(frozen=True, slots=True)
 class ContextoSaida:
     """O que o codigo sabe da rodada e a validacao precisa."""
 
-    opcoes: tuple[Opcao, ...] = ()
-    """Opcoes da ultima ferramenta da rodada que devolveu alguma (estoque)."""
     chaves_pix: tuple[str, ...] = ()
     """Chaves Pix da loja ja conhecidas pela rodada ou pelo acordo."""
     fechamento: str | None = None
@@ -253,7 +252,7 @@ class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
     """Tipos das correcoes, na ordem (`falha_tecnica`, `termo_proibido`, `chave_pix`,
-    `sem_ponto_e_virgula`, `escolha_sem_opcoes`, `sem_emoji`)."""
+    `sem_ponto_e_virgula`, `sem_emoji`)."""
 
 
 def _termo_proibido_sem_falha(frase: str) -> bool:
@@ -265,35 +264,30 @@ def _termo_proibido_sem_falha(frase: str) -> bool:
     )
 
 
-def _trocar_frases(texto: str, ruim: Callable[[str], bool], neutra: str) -> tuple[str, bool]:
-    """Troca cada frase que `ruim` aponta pela frase neutra (sem repeti-la em sequencia)."""
+def _apagar_frases(texto: str, ruim: Callable[[str], bool], fixa: str) -> tuple[str, bool]:
+    """Apaga cada frase que `ruim` aponta; a frase `fixa` so entra se o texto ficar vazio.
+
+    A linha que fica sem nenhuma frase some junto, sem deixar linha em branco a mais.
+    """
     linhas: list[str] = []
     mudou = False
     for linha in texto.split("\n"):
         if not linha.strip():
             linhas.append(linha)
             continue
-        frases: list[str] = []
-        for frase in _FIM_DE_FRASE.split(linha):
-            if ruim(frase):
-                mudou = True
-                if frases and frases[-1] == neutra:
-                    continue
-                frases.append(neutra)
-            else:
-                frases.append(frase)
-        linhas.append(" ".join(frases))
+        frases = _FIM_DE_FRASE.split(linha)
+        mantidas = [f for f in frases if not ruim(f)]
+        if len(mantidas) == len(frases):
+            linhas.append(linha)
+            continue
+        mudou = True
+        if mantidas:
+            indentacao = linha[: len(linha) - len(linha.lstrip())]
+            linhas.append(indentacao + " ".join(mantidas))
     if not mudou:
         return texto, False
-    limpas: list[str] = []
-    for linha in linhas:
-        if linha == neutra:
-            while limpas and not limpas[-1].strip():
-                limpas.pop()
-            if limpas and limpas[-1] == neutra:
-                continue
-        limpas.append(linha)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(limpas)).strip(), True
+    limpo = re.sub(r"\n{3,}", "\n\n", "\n".join(linhas)).strip()
+    return limpo or fixa, True
 
 
 # Emoji: o que o codigo trata como emoji (ver `tests/unit/agente/test_texto_resposta.py`).
@@ -369,46 +363,6 @@ def _frase_com_chave_pix(chaves: tuple[str, ...]) -> Callable[[str], bool]:
     return ruim
 
 
-_PERGUNTA_DE_ESCOLHA = re.compile(
-    r"\bqual\s+(?:delas|deles|dessas|desses|destas|destes|op[çc][ãa]o"
-    r"|(?:voc[êe]\s+)?(?:prefere|quer|escolhe|gostaria)"
-    r"|(?:a\s+|o\s+)?(?:cor|capacidade|unidade|vers[ãa]o|condi[çc][ãa]o)\b)"
-    r"|\bqual\s+dessas\b",
-    re.IGNORECASE,
-)
-
-
-def _opcoes_no_texto(texto: str, opcoes: tuple[Opcao, ...]) -> int:
-    corpo = _so_alfanumerico(texto)
-    return sum(
-        1
-        for o in opcoes
-        if o.pistas and all(_so_alfanumerico(p) in corpo for p in o.pistas if p.strip())
-    )
-
-
-def _com_opcoes(texto: str, opcoes: tuple[Opcao, ...]) -> str | None:
-    """A lista de ate 3 opcoes antes da pergunta de escolha; None se nada a corrigir."""
-    if len(opcoes) < 2:
-        return None
-    linhas = texto.split("\n")
-    pergunta = next(
-        (
-            i
-            for i, linha in enumerate(linhas)
-            if "?" in linha and _PERGUNTA_DE_ESCOLHA.search(linha)
-        ),
-        None,
-    )
-    if pergunta is None or _opcoes_no_texto(texto, opcoes) >= 2:
-        return None
-    lista = [f"• {o.rotulo}" for o in opcoes[:MAX_OPCOES_ACRESCENTADAS]]
-    antes = linhas[:pergunta]
-    if antes and antes[-1].strip():
-        antes.append("")
-    return "\n".join([*antes, *lista, "", *linhas[pergunta:]])
-
-
 _PONTO_E_VIRGULA = re.compile(r"\s*;(\s*)(\S?)")
 
 
@@ -426,32 +380,32 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     """Barra o que nao pode chegar ao cliente e devolve o texto corrigido e o que foi feito.
 
     0. falha tecnica contada ao cliente ("a consulta ao estoque apresentou um erro", "o sistema
-       caiu"): a frase inteira vira `FRASE_FALHA` (correcao `falha_tecnica`);
+       caiu"): a frase inteira e apagada (correcao `falha_tecnica`);
     1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
-       vira `FRASE_NEUTRA`;
+       e apagada;
     2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
-       (ou a linha "Chave:"/"Favorecido:") vira `FRASE_PIX_NEUTRA`;
-    3. pergunta de escolha sem as opcoes que a ferramenta devolveu: o codigo acrescenta a lista
-       (ate 3) antes da pergunta.
-    Antes do passo 3, todo ponto e virgula vira ponto final (`sem_ponto_e_virgula`). O codigo
-    nunca muda a ordem da pergunta: ela fica onde a IA a pos (decisao do dono, 2026-12-08).
+       (ou a linha "Chave:"/"Favorecido:") e apagada.
+    Em cada passo, se o texto ficar vazio, entra a frase fixa do passo (`FRASE_FALHA`,
+    `FRASE_NEUTRA`, `FRASE_PIX_NEUTRA`); sobrando texto, nenhuma frase e colada (spec 017, caso de
+    2026-12-08). Depois, todo ponto e virgula vira ponto final (`sem_ponto_e_virgula`). O codigo
+    nunca cola lista de opcoes nem muda a ordem da pergunta: estilo e da IA.
     Com `contexto.sem_emoji` (perfil "emojis: nenhum"), o ultimo passo tira os emojis (`sem_emoji`),
     tambem das mensagens prontas do codigo. O negrito do WhatsApp (`*texto*`) nao e tocado.
     """
     contexto = contexto or ContextoSaida()
     correcoes: list[str] = []
 
-    texto, mudou = _trocar_frases(texto, tem_falha_tecnica, FRASE_FALHA)
+    texto, mudou = _apagar_frases(texto, tem_falha_tecnica, FRASE_FALHA)
     if mudou:
         correcoes.append(FALHA_TECNICA)
 
-    texto, mudou = _trocar_frases(texto, _termo_proibido_sem_falha, FRASE_NEUTRA)
+    texto, mudou = _apagar_frases(texto, _termo_proibido_sem_falha, FRASE_NEUTRA)
     if mudou:
         correcoes.append(TERMO_PROIBIDO)
 
     e_fechamento = contexto.fechamento is not None and contexto.fechamento.strip() in texto
     if not e_fechamento:
-        texto, mudou = _trocar_frases(
+        texto, mudou = _apagar_frases(
             texto, _frase_com_chave_pix(contexto.chaves_pix), FRASE_PIX_NEUTRA
         )
         if mudou:
@@ -461,11 +415,6 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     if sem_pv != texto:
         texto = sem_pv
         correcoes.append(SEM_PONTO_E_VIRGULA)
-
-    com_lista = _com_opcoes(texto, contexto.opcoes)
-    if com_lista is not None:
-        texto = com_lista
-        correcoes.append(ESCOLHA_SEM_OPCOES)
 
     if contexto.sem_emoji:
         # por ultimo: a mensagem pronta do fechamento ainda e reconhecida nos passos de cima

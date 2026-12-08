@@ -79,10 +79,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
     ]
     assert [_nome(x) for x in g.depois] == [
         "preco_pedido",
-        "perguntas.depois",
-        "aprovacao",
         "troca_presumida",
-        "apresentacao",
         "repeticao.depois",
         "retorno",
         "pergunta_final",
@@ -155,23 +152,41 @@ def _resumo_vazio(estado: EstadoAtendimento) -> ResumoRodada:
     )
 
 
-async def test_com_os_ganchos_padrao_a_primeira_resposta_ganha_a_apresentacao() -> None:
+async def test_com_os_ganchos_padrao_a_primeira_resposta_nao_ganha_apresentacao_colada() -> None:
+    """Spec 017: a apresentacao e da IA (prompt); o codigo nao a cola mais."""
     c = await criar_cenario([texto("Oi! Qual iPhone você procura?")], ganchos=ganchos_padrao())
     await c.turno("oi")
-    (enviado,) = c.canal.textos
-    assert enviado.startswith("Oi! Aqui é Lucas, especialista em iPhone da ")
-    assert enviado.endswith(" Qual iPhone você procura?")
+    assert c.canal.textos == ["Oi! Qual iPhone você procura?"]
     assert len(c.llm.chamadas) == 1
 
 
-async def test_a_segunda_resposta_nao_repete_a_apresentacao() -> None:
-    c = await criar_cenario(
-        [texto("Oi! Qual iPhone você procura?"), texto("Temos sim! Qual capacidade?")],
-        ganchos=ganchos_padrao(),
+async def test_item_confirmado_sem_elogio_nao_ganha_elogio_colado() -> None:
+    """Caso real de 2026-12-08 (anonimizado): "Boa escolha!" era colado pelo codigo em quase toda
+    mensagem, ate na que dava noticia ruim. Agora o texto da IA sai como veio."""
+    item = {"sku": "x", "capacidade": "128GB", "condicao": "seminovo", "bateria_pct": 77}
+    resultados = [{"nome": "confirmar_item", "saida": {"item": item}, "erro": False}]
+    texto_ia = (
+        "Olhei no estoque e essa é a única opção rosa do iPhone 15 Plus 128GB seminovo, com "
+        "bateria em 77%. Quer manter essa opção ou prefere que eu veja outro modelo?"
     )
-    await c.turno("oi")
-    await c.turno("quero um iphone 16")
-    assert c.canal.textos[1] == "Temos sim! Qual capacidade?"
+    c = await criar_cenario([])
+    ctx = ContextoTurno(
+        loja_id=c.loja_id,
+        lead_id=c.lead_id,
+        conversa_id=c.conversa_id,
+        perfil=(await c.amb.casos.obter_perfil(c.loja_id)) or _perfil(),
+        textos=("quero o rosa",),
+        hoje=__import__("datetime").date(2026, 12, 8),
+        agora=__import__("datetime").datetime(2026, 12, 8),
+    )
+    texto_final = texto_ia
+    for gancho in ganchos_padrao().depois:
+        if _nome(gancho) in ("pergunta_final", "repeticao.depois"):
+            continue
+        texto_final = (
+            await gancho(ctx, EstadoAtendimento(mensagens_cliente=1), texto_final, resultados)
+        ).texto
+    assert texto_final == texto_ia
 
 
 # --- antes do LLM ----------------------

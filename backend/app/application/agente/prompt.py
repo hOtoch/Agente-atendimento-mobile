@@ -59,11 +59,12 @@ ROTULOS_PENDENCIA: Final[dict[Pendencia, str]] = {
 _PERGUNTAS: Final[dict[Pendencia, str]] = {
     _P.APARELHO_MODELO: "Pergunte qual aparelho (marca e modelo) o cliente quer.",
     _P.APARELHO_CAPACIDADE: (
-        "Apresente todas as capacidades devolvidas por consultar_estoque e pergunte qual ele "
-        "prefere."
+        "Apresente todas as capacidades devolvidas por consultar_estoque (primeiro a explicação, "
+        "depois a lista, por fim a pergunta de qual ele prefere)."
     ),
     _P.ESTOQUE_CONFIRMADO: (
-        "Mostre as cores ou opções devolvidas por consultar_estoque e pergunte qual ele quer."
+        "Mostre as cores ou opções devolvidas por consultar_estoque (primeiro a explicação, depois "
+        "a lista com o rotulo de cada uma, por fim a pergunta de qual ele quer)."
     ),
     _P.TEM_TROCA: "Pergunte se ele tem um aparelho para dar na troca.",
     _P.USADO_MODELO: "Pergunte qual é o modelo do aparelho que ele daria na troca.",
@@ -438,12 +439,14 @@ def _pergunta(pendencia: Pendencia, estoque_consultado: bool, formas: FormasAcei
     if pendencia is Pendencia.APARELHO_CAPACIDADE and not estoque_consultado:
         return (
             "Chame consultar_estoque só com o modelo (sem capacidade), apresente TODAS as "
-            "capacidades disponíveis e pergunte qual ele prefere."
+            "capacidades disponíveis (primeiro a explicação, depois a lista, por fim a pergunta "
+            "de qual ele prefere)."
         )
     if pendencia is Pendencia.ESTOQUE_CONFIRMADO and not estoque_consultado:
         return (
             "Chame consultar_estoque com o modelo e a capacidade, apresente as cores "
-            "disponíveis e pergunte qual ele quer."
+            "disponíveis (primeiro a explicação, depois a lista, por fim a pergunta de qual ele "
+            "quer)."
         )
     if pendencia is Pendencia.PAGAMENTO_TIPO:
         return instrucao_pergunta_pagamento(formas)

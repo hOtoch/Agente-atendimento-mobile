@@ -1,9 +1,9 @@
 """Caso 8: perguntas paralelas no meio da negociacao ("dá para buscar domingo? tem brinde?").
 
 Esperado: responde as duas (a loja demo fecha domingo; brinde o vendedor ve na hora de fechar, sem
-transferir a conversa, M21). O
-roteiro do FakeLLM so cobre o brinde: o FAQ do domingo tem de vir do CODIGO (gancho de perguntas
-da #107), nao da boa vontade do modelo. Depende de #107. Quando entrar, tirar o `xfail`.
+transferir a conversa, M21). Desde a spec 017 o codigo nao cola mais a linha do FAQ: a IA responde
+o domingo com a resposta pronta que a nota do turno traz (gancho `perguntas.antes`), e o roteiro
+do FakeLLM faz isso.
 """
 
 from __future__ import annotations
@@ -57,9 +57,12 @@ def _roteiro() -> list[Roteiro]:
         chama("consultar_estoque", modelo="iPhone 15", capacidade="256GB", cor=None),
         fala(f"{APRESENTACAO} Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"),
         *ficha_pix_hoje(),
-        # o modelo so cobre o brinde (e o aviso); o domingo tem de vir do FAQ do codigo
+        # a IA responde o domingo com o dado da nota do turno e o brinde pela ferramenta
         chama("liberar_desconto", pedido="brinde_ou_beneficio", motivo="perguntou de brinde"),
-        fala("Sobre o brinde, o vendedor vê com você na hora de fechar. Qual dia fica melhor?"),
+        fala(
+            "No domingo a loja não abre. Sobre o brinde, o vendedor vê com você na hora de "
+            "fechar. Qual dia fica melhor?"
+        ),
     ]
 
 
