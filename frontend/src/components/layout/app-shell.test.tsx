@@ -247,6 +247,43 @@ describe("AppShell", () => {
     expect(within(barra).queryByText("Atendimento Mobile")).toBeNull()
   })
 
+  it("mostra o descritor Atendimento sob o logo na barra aberta", () => {
+    render(<AppShell>x</AppShell>)
+    const barra = screen.getByRole("complementary")
+    expect(within(barra).getByText("Atendimento")).toBeInTheDocument()
+  })
+
+  describe("escopo escuro local (Deep Space nos dois temas)", () => {
+    it.each(["claro", "escuro"])("com o tema %s, aside e barra do celular têm a classe dark", (tema) => {
+      localStorage.setItem(CHAVE_TEMA, tema)
+      render(<AppShell>x</AppShell>)
+      expect(screen.getByRole("complementary")).toHaveClass("dark")
+      expect(screen.getByRole("banner")).toHaveClass("dark")
+    })
+
+    it.each(["claro", "escuro"])("com o tema %s, o sheet do menu tem a classe dark e o descritor", async (tema) => {
+      localStorage.setItem(CHAVE_TEMA, tema)
+      render(<AppShell>x</AppShell>)
+      await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
+      const menu = await screen.findByRole("dialog")
+      expect(menu).toHaveClass("dark")
+      expect(within(menu).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+      expect(within(menu).getByText("Atendimento")).toBeInTheDocument()
+      expect(within(menu).getByText("Loja Demo")).toBeInTheDocument()
+    })
+
+    it("o conteúdo da página fica fora do escopo escuro", () => {
+      render(<AppShell>x</AppShell>)
+      expect(screen.getByRole("main")).not.toHaveClass("dark")
+    })
+  })
+
+  it("a barra do celular mostra o logo com o descritor Atendimento", () => {
+    render(<AppShell>x</AppShell>)
+    const topo = screen.getByRole("banner")
+    expect(within(topo).getByText("Atendimento")).toBeInTheDocument()
+  })
+
   it("enquanto a sessão carrega, reserva o espaço do nome da loja", () => {
     rota.loja = ""
     render(<AppShell>x</AppShell>)
@@ -271,6 +308,9 @@ describe("AppShell", () => {
         expect(within(link).queryByText(item.label)).toBeNull()
       }
       expect(within(barra).queryByText("Loja Demo")).toBeNull()
+      expect(within(barra).queryByText("Atendimento")).toBeNull()
+      expect(within(barra).getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+      expect(barra).toHaveClass("dark")
       expect(within(barra).getByRole("button", { name: "Sair" })).toBeInTheDocument()
       expect(localStorage.getItem(CHAVE_BARRA)).toBe("1")
     })
