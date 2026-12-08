@@ -30,3 +30,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [016-pergunta-sempre](016-pergunta-sempre/prd.md) | Toda resposta puxa o próximo passo (pergunta garantida pelo código) e a dica da bateria depois da pergunta | milestone M28 | implementada |
 | [017-fala-natural](017-fala-natural/prd.md) | Fala natural: menos frase colada pelo código, cores certas (pedidas e recusadas, em português) e lista no lugar | milestone M29 | implementada |
 | [018-identidade-equatorial-axis](018-identidade-equatorial-axis/prd.md) | Identidade visual oficial "Equatorial Axis" no painel (paleta, logo, tema escuro padrão, shell e login em Deep Space, IA em gradiente) | milestone M30 | implementada |
+| [019-onboarding-capitulos](019-onboarding-capitulos/prd.md) | Onboarding em 3 capítulos e menos texto (ajuda "?", Negócio uma pergunta por vez, exemplo de preço ao vivo calculado pelo backend) | milestone M31 | planejada |
