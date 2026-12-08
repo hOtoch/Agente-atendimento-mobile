@@ -126,6 +126,24 @@ async def test_so_cor_recusada_na_capacidade_pedida() -> None:
     assert r.conteudo["so_cor_recusada"] is True
 
 
+async def test_so_cores_recusadas_no_plural() -> None:
+    """#325: com duas cores recusadas a instrucao fala das duas no plural."""
+    itens = [i for i in ITENS_15 if i.sku in {"N15-BLACK", "N15-PINK"}]
+    amb = await criar_ambiente(itens)
+    r = await _consultar(amb, {}, replace(VAZIO, cores_recusadas=("preto", "rosa")))
+    instrucao = r.conteudo["instrucao"]
+    assert "só tem preto e rosa, cores que o cliente disse que não quer" in instrucao
+    assert "essas cores" in instrucao and "essa cor" not in instrucao
+
+
+async def test_so_cor_recusada_no_singular() -> None:
+    amb = await criar_ambiente([i for i in ITENS_15 if i.sku == "N15-BLACK"])
+    r = await _consultar(amb, {}, RECUSOU_PRETO)
+    instrucao = r.conteudo["instrucao"]
+    assert "só tem preto, cor que o cliente disse que não quer" in instrucao
+    assert "essa cor" in instrucao
+
+
 async def test_cor_em_portugues_e_nome_proprio_igual() -> None:
     itens = [
         item("IP16P-DT", "iPhone 16 Pro", 256, "Desert Titanium", 7000),
