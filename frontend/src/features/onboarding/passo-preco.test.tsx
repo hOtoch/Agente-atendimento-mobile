@@ -27,16 +27,33 @@ const PRECO = {
   oportunidade_conta_no_teto: false,
 }
 
+const EXEMPLO = {
+  preco: "3000.00",
+  pix: "2850.00",
+  debito: "2900.00",
+  parcela_maxima: { parcelas: 12, valor_parcela: "250.00" },
+  sem_juros: null,
+  depende_de_taxas: false,
+}
+
 function preparar(
   preco: Record<string, unknown> = PRECO,
   aoPut?: () => { status: number; corpo: unknown },
   pagamento?: { status: number; corpo: unknown },
+  exemplo?: (corpo: Record<string, unknown>) => { status: number; corpo: unknown },
 ) {
   const enviados: Record<string, unknown>[] = []
+  const exemplos: Record<string, unknown>[] = []
   const fetchFalso = vi.fn(async (req: Request) => {
     const { pathname } = new URL(req.url)
     if (pathname === `/lojas/${LOJA}/config/pagamento`) {
       return pagamento ? json(pagamento.corpo, pagamento.status) : json({}, 404)
+    }
+    if (pathname === `${ROTA}/exemplo`) {
+      const corpo = (await req.json()) as Record<string, unknown>
+      exemplos.push(corpo)
+      const r = exemplo?.(corpo) ?? { status: 200, corpo: EXEMPLO }
+      return json(r.corpo, r.status)
     }
     if (pathname !== ROTA) return json({}, 404)
     if (req.method === "PUT") {
@@ -47,7 +64,7 @@ function preparar(
     return json(preco)
   })
   render(<PassoPreco cliente={criarCliente("http://api.local", fetchFalso)} lojaId={LOJA} aoSalvar={vi.fn()} />)
-  return { enviados }
+  return { enviados, exemplos }
 }
 
 describe("PassoPreco: escada de desconto", () => {
@@ -57,14 +74,14 @@ describe("PassoPreco: escada de desconto", () => {
     expect(screen.getByRole("textbox", { name: "Desconto máximo (teto)" })).toHaveValue("100")
   })
 
-  it("explica o que acontece depois do teto e com pedido de brinde", async () => {
+  it("a explicação do teto fica atrás do '?' e abre ao clicar", async () => {
     preparar()
     await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
-    expect(
-      screen.getByText(
-        "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo.",
-      ),
-    ).toBeInTheDocument()
+    const texto =
+      "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo."
+    expect(screen.queryByText(texto)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Desconto máximo (teto)" }))
+    expect(screen.getByText(texto)).toBeInTheDocument()
   })
 
   it("salva o degrau e o teto editados", async () => {
@@ -318,5 +335,50 @@ describe("PassoPreco: parcelas sem juros até (spec 015)", () => {
     expect(
       await screen.findByText("Parcelas sem juros não pode passar do máximo de parcelas."),
     ).toBeInTheDocument()
+  })
+})
+
+describe("PassoPreco: Como o cliente vai ver (spec 019)", () => {
+  it("mostra o cartão com o exemplo calculado pela API a partir do formulário, sem salvar", async () => {
+    const { exemplos, enviados } = preparar()
+    expect(await screen.findByRole("heading", { name: "Como o cliente vai ver" })).toBeInTheDocument()
+    expect(await screen.findByText(/R\$\s2\.850,00/)).toBeInTheDocument()
+    expect(exemplos[0]).toMatchObject({ max_parcelas: 12, desconto_teto: 100, preco_exemplo: 3000 })
+    expect(enviados).toHaveLength(0)
+  })
+
+  it("mudar o Pix no formulário recalcula o exemplo com o corpo da tela", async () => {
+    const { exemplos } = preparar(PRECO, undefined, undefined, (corpo) => ({
+      status: 200,
+      corpo: { ...EXEMPLO, pix: corpo.desconto_pix_valor === 5 ? "2850.00" : "3100.00" },
+    }))
+    await screen.findByText(/R\$\s3\.100,00/)
+    await userEvent.click(within(grupo(/desconto no pix/i)).getByRole("radio", { name: "Percentual (%)" }))
+    await userEvent.type(screen.getByLabelText("Desconto Pix (%)"), "5")
+    expect(await screen.findByText(/R\$\s2\.850,00/, undefined, { timeout: 3000 })).toBeInTheDocument()
+    expect(exemplos.at(-1)).toMatchObject({ desconto_pix_tipo: "percentual", desconto_pix_valor: 5 })
+  })
+
+  it("422 da rota de exemplo mostra a mensagem de ajustar, sem números", async () => {
+    preparar(PRECO, undefined, undefined, () => ({
+      status: 422,
+      corpo: { erros: [{ caminho: "max_parcelas", mensagem: "Informe de 1 a 21 parcelas." }] },
+    }))
+    expect(await screen.findByText("Ajuste os campos destacados para ver o exemplo")).toBeInTheDocument()
+  })
+
+  it("a explicação das parcelas sem juros fica atrás do '?' e a dica visível é uma frase", async () => {
+    preparar()
+    await screen.findByRole("textbox", { name: "Parcelas sem juros até" })
+    expect(screen.queryByText(/Use 1 se a loja não parcela sem juros/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Parcelas sem juros até" }))
+    expect(screen.getByText(/Use 1 se a loja não parcela sem juros/)).toBeInTheDocument()
+  })
+
+  it("os rótulos de ajuda na tela são distintos", async () => {
+    preparar()
+    await screen.findByRole("textbox", { name: "Desconto máximo (teto)" })
+    const nomes = screen.getAllByRole("button", { name: /^Ajuda:/ }).map((b) => b.getAttribute("aria-label"))
+    expect(new Set(nomes).size).toBe(nomes.length)
   })
 })
