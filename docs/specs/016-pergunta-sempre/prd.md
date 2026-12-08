@@ -69,3 +69,4 @@ Cliente final no WhatsApp e no webchat. Indiretamente, o dono da loja, que perde
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Implementada no M28 (#307, #308) |

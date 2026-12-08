@@ -27,4 +27,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [013-raio-x-producao](013-raio-x-producao/prd.md) | Raio-x da produção: qualidade da IA nas conversas reais, por código, numa tela da equipe | milestone M25 | implementada |
 | [014-admin-geral](014-admin-geral/prd.md) | Admin geral da plataforma: login sem loja, acesso às lojas (vê tudo, altera só configuração) e tela de operação | milestone M26 | implementada |
 | [015-troca-sem-repeticao](015-troca-sem-repeticao/prd.md) | Troca sem repetição (valor só no fim), mensagens em até 3 partes, foto pedida, parcelas com troca, sem juros até Nx e aviso do desconto | milestone M27 | implementada |
-| [016-pergunta-sempre](016-pergunta-sempre/prd.md) | Toda resposta puxa o próximo passo (pergunta garantida pelo código) e a dica da bateria depois da pergunta | milestone M28 | planejada |
+| [016-pergunta-sempre](016-pergunta-sempre/prd.md) | Toda resposta puxa o próximo passo (pergunta garantida pelo código) e a dica da bateria depois da pergunta | milestone M28 | implementada |

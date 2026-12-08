@@ -96,3 +96,4 @@ As duas não dividem arquivo. T2 precisa saber se o texto tem pergunta: usa um `
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Implementada no M28 (#307, #308) |
