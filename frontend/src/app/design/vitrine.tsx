@@ -423,8 +423,8 @@ function MarcaDemo() {
             </span>
           ))}
           <span className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2">
-            <SimboloEquador tamanho="lg" tom="ia" />
-            <span className="font-mono text-xs text-muted-foreground">tom ia</span>
+            <SimboloEquador tamanho="lg" tom="atual" />
+            <span className="font-mono text-xs text-muted-foreground">tom atual</span>
           </span>
         </Linha>
       </Subsecao>
@@ -475,7 +475,7 @@ function MarcaDemo() {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          O símbolo âmbar marca o que a IA fez; o que é do vendedor não leva o símbolo.
+          O símbolo em gradiente marca o que a IA fez; o que é do vendedor não leva o símbolo.
         </p>
       </Subsecao>
     </div>

@@ -128,6 +128,20 @@ describe("PainelFicha: seções do M13", () => {
   })
 })
 
+describe("PainelFicha: resumo do handoff", () => {
+  it("o título leva o símbolo em gradiente (tom marca) e 'Preparado pela IA'", () => {
+    render(
+      <PainelFicha detalhe={{ ...structuredClone(DETALHE_MARIA), handoff_solicitado: true, motivo_handoff: "x" }} />,
+    )
+    const resumo = screen.getByRole("region", { name: "Resumo do handoff" })
+    expect(within(resumo).getByText("Preparado pela IA")).toBeInTheDocument()
+    const simbolo = resumo.querySelector('[data-slot="simbolo-equador"]')
+    expect(simbolo).not.toBeNull()
+    expect(simbolo).not.toHaveClass("text-ia")
+    expect(simbolo?.querySelector("linearGradient")).not.toBeNull()
+  })
+})
+
 describe("PainelFicha: resetar conversa", () => {
   it("o lojista vê 'Resetar conversa'; o admin (só leitura) não", () => {
     sessao.podeAgir = true

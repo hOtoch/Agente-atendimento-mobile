@@ -98,7 +98,7 @@ function DonoBadge({
     <Badge variant={dono} data-dono={dono} className={className} {...props}>
       {dono === "ia" ? (
         <>
-          <SimboloEquador tamanho="xs" tom="ia" />
+          <SimboloEquador tamanho="xs" tom="marca" />
           IA
         </>
       ) : (
