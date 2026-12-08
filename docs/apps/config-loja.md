@@ -94,6 +94,7 @@ Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depe
 | `PUT /lojas/{loja_id}/config/perfil` | `atualizar_perfil` | `atualizar_perfil` | Valida e grava o perfil |
 | `GET /lojas/{loja_id}/config/preco` | `obter_preco` | `obter_preco` | Regras de preço, ou `null` |
 | `PUT /lojas/{loja_id}/config/preco` | `atualizar_preco` | `atualizar_preco` | Valida e grava regras, política de desconto e oportunidade única |
+| `POST /lojas/{loja_id}/config/preco/exemplo` | `exemplo_preco` | `exemplo_preco` | **Não grava nada** (spec 019, M31). Recebe o formulário de preço como está na tela + `preco_exemplo` e devolve o "Como o cliente vai ver" (ver abaixo). 422 com os erros de campo (inclusive `preco_exemplo`) |
 | `GET /lojas/{loja_id}/config/pagamento` | `obter_pagamento` | `obter_pagamento` | Formas aceitas + chave Pix (padrão se nada gravado) |
 | `PUT /lojas/{loja_id}/config/pagamento` | `atualizar_pagamento` | `atualizar_pagamento` | Grava formas e chave Pix; devolve a visão completa |
 | `GET /lojas/{loja_id}/config/taxas` | `obter_taxas` | `obter_taxas` | Tabela de taxas, ordenada por chave e bandeira |
@@ -126,10 +127,20 @@ Dinheiro e percentuais trafegam como `Decimal` (JSON: string `"3100.00"`; na ent
 | `MapeamentoSchema` / `LinhaMapeamentoSchema` | `sku_externo`, `marca`, `modelo`, `capacidade_gb`, `cor`, `condicao` |
 | `VendedoresIn` / `VendedorIn` | `id` (ausente = novo), `nome`, `telefone`, `peso_percentual`, `ativo` |
 | `VendedoresSchema` / `VendedorSchema` | idem + `codigo_erp` (id no Mercado Phone; ausente = criado à mão) |
+| `ExemploPrecoIn` | tudo de `PrecoSchema` + `preco_exemplo` (padrão `3000`; precisa ser > 0) |
+| `ExemploPrecoSchema` (saída) | `preco`, `pix`, `debito` (`null` se a loja não aceita débito ou falta taxa do débito), `parcela_maxima` e `sem_juros` (`ParcelaExemploSchema`: `parcelas`, `valor_parcela`; ou `null`) e `depende_de_taxas` |
 | `ChecklistSchema` / `ItemChecklistSchema` | `itens[]` com `chave`, `rotulo_ptbr`, `completo`, `detalhe` |
 | `LojaIn` / `LojaOut` | **Sem uso**: o `POST /lojas` não existe mais (ver pegadinhas) |
 
 ## Fluxos principais (com diagramas)
+
+### Exemplo de preço sem salvar (`POST /config/preco/exemplo`)
+
+O painel mostra, ao lado do formulário de preço, o cartão **"Como o cliente vai ver"**: o mesmo preço de exemplo nas formas de pagamento da loja, **com as regras que estão na tela, ainda não salvas**. É a calculadora do domínio, nunca uma conta no front.
+
+- `CasosDeUsoConfig.exemplo_preco(loja_id, entrada, preco_exemplo)` valida a entrada com `montar_config_preco` (os mesmos erros do `PUT`) e confere `preco_exemplo` (finito, > 0 e de ao menos R$ 0,01). **Erros das regras e do preço saem juntos num único 422.** Em seguida lê as **taxas e a forma de pagamento já salvas** (`obter_taxas`, `obter_config_pagamento`; só `aceita_debito` é usado) e chama `exemplo_preco` do domínio. O router não faz `commit`.
+- `domain/pagamento.py: exemplo_preco(preco, regras, taxas, *, aceita_debito) -> ExemploPreco`: Pix via `calcular_pagamento(..., PixDinheiro())`; débito só se a loja aceita (`TaxaNaoCadastrada` vira `None` + `depende_de_taxas`); `parcela_maxima` por `parcela_ate` (**maior taxa entre as bandeiras**, sem desconto nem troca, como a IA); `sem_juros` só com `repassa_taxa` e `sem_juros_ate >= 2` (N parcelas de preço/N). Nunca levanta `TaxaNaoCadastrada`: `depende_de_taxas` é verdadeiro quando repassa a taxa e falta taxa para o crédito (e `max_parcelas > 1`) ou para o débito com taxa.
+- A rota está em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py` (é `POST`, mas só calcula: o admin geral pode chamá-la, como as demais rotas de config). O front chama com debounce de 400 ms ([frontend.md](frontend.md)).
 
 ### Salvar uma configuração (exemplo: regras de preço)
 
@@ -261,6 +272,7 @@ Valores padrão quando a loja nunca salvou nada:
 | `backend/tests/unit/config/test_cadastro_011.py` | Campos novos do perfil (padrão `None`, limites, em branco vira `None`), moedas (padrão só real, ordem, desconhecida e repetida) e regra do débito (padrão `com_taxa`, ida e volta, percentual só com `desconto`, 0 a 100 exclusivo) e, no M27, `sem_juros_ate` (padrão 1, ida e volta, de 1 ao máximo de parcelas; `test_config_api.py` e `test_config_repositorios.py` cobrem o 422 e a gravação; `test_migration_0018.py` a migration) |
 | `backend/tests/integration/test_pagamento_loja.py` | Pagamento de ponta a ponta (migration 0008) |
 | `backend/tests/integration/test_vendedores_api.py` | Rotas de vendedores |
+| `backend/tests/unit/test_exemplo_preco.py` | `exemplo_preco` do domínio: Pix com desconto, parcela máxima sem repasse, repasse sem taxas (não levanta), repasse com taxas (maior taxa), `sem_juros_ate`, loja sem débito e loja que não parcela; `backend/tests/integration/test_config_api.py` cobre a rota (cálculo sem gravar, padrão 3.000, forma de pagamento da loja, 422 por campo) |
 | `backend/tests/unit/test_rotas_protegidas.py` | Varredura: toda rota `/lojas/{loja_id}/...` (inclusive as de config) devolve 401 sem sessão e 403 com sessão de outra loja |
 | `backend/tests/integration/test_isolamento_lojas.py` | Uma loja não enxerga a configuração da outra |
 
@@ -283,6 +295,7 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - **A regra `desconto` do débito exige percentual, as outras exigem 0** (M23): `RegrasPreco.__post_init__` (domínio) levanta `DescontoDebitoInvalido`, a validação devolve 422 por campo e o repositório devolve 0 mesmo que o banco tenha um percentual com outra regra. Mudar de `desconto` para `com_taxa` pelo painel manda `desconto_debito_pct = 0`.
 - **`outras_informacoes` é texto livre lido pelo LLM**: o bloco do prompt manda ignorar preço, desconto, promoção e prazo escritos ali (os valores só saem das ferramentas), mas nada impede o dono de escrever; a defesa final é o filtro de saída de valores que não vieram de ferramenta ([agente.md](agente.md)).
 - **O limite de tamanho do perfil é validado nos campos de texto, não em todos**: a pegadinha de `nome_exibicao` (200) e `whatsapp_contato` (32) acima continua valendo; os textos opcionais (garantias, observações, outras informações) já têm limite e dão 422.
+- **O exemplo de preço usa as taxas e o `aceita_debito` já salvos, não os da tela (spec 019).** Só as regras de preço vêm do formulário não salvo; editar taxas ou desligar o débito noutra etapa só aparece no exemplo depois de salvar (a tela de Pagamento é outra etapa). Sem taxas cadastradas e com repasse, o exemplo traz `parcela_maxima = null` e `depende_de_taxas = true` (o painel mostra o link para Taxas). O exemplo ignora bandeira, desconto e troca: é a "maior parcela" que a IA falaria, não a de um caso específico.
 
 ## Specs relacionadas
 
@@ -293,3 +306,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md) — o `RetornarIA` lê `obter_perfil` (horários da loja) para redigir a frase de retorno; o prazo `retorno_ia_minutos` mora em `/config/followup` ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — campos novos do perfil (nota fiscal, garantia por tipo, outras informações), moedas aceitas e regra do débito: migration 0015, `Moeda`, validação e rotas de perfil, pagamento e preço (#251) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — `regras_preco.sem_juros_ate` (migration 0018), campo `sem_juros_ate` em `PrecoSchema`/`EntradaPreco`/`montar_config_preco` e a tela de Preço (#298, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
+- [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — rota `POST /config/preco/exemplo`, `CasosDeUsoConfig.exemplo_preco` e `domain/pagamento.exemplo_preco` para o cartão "Como o cliente vai ver" (milestone M31, issue #353) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
