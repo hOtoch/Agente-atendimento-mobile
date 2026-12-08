@@ -252,6 +252,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
 | M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
 | M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | ✅ concluído (PR do M28; spec `docs/specs/016-pergunta-sempre/`) |
+| M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | 🟡 planejado (spec `docs/specs/017-fala-natural/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -285,6 +286,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M26 | #285 admin sem loja (0017, sessão, `/admin`, `scripts/admin.py`) | #286 admin nas rotas de loja, #287 API de operação, #288 painel do admin | #289 tela Lojas |
 | M27 | #297 domínio (partes, frase repetida, troca fechada, foto da cor, intenções), #298 sem juros até Nx (0018, API, tela) | #299 troca só no fim e sem repetição, #300 parcelas com troca, juros e desconto, #301 envio em partes e foto | |
 | M28 | #307 ordem livre e prompt (bateria, pergunta final), #308 pergunta garantida pelo código e pergunta do preço no meio da avaliação | | |
+| M29 | #318 cores pedidas/recusadas, cor em português, rótulo e bateria uma vez; #319 sai o que o código cola de estilo, frase proibida apagada, prompt e eventos | #320 reescrita pela IA antes da frase pronta | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
