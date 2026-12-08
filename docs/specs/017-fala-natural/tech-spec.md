@@ -57,7 +57,7 @@ class Verificador(Protocol):
         """A nota do que faltou, para a IA reescrever; None se o texto está certo."""
 # GanchosTurno.verificadores: tuple[Verificador, ...] = ()  (padrão: preco_pedido.falta, pergunta_final.falta)
 ```
-- Reescrita no laço (T3): só quando não há mensagem pronta; no máximo uma por rodada; conta no `max_iteracoes`. O rascunho (`assistant`) e a nota (`user`, prefixo `[Sistema]`) vão só para o histórico em memória da rodada, nunca para a transcrição. A reescrita pode chamar ferramentas (os resultados entram na transcrição como hoje). Falha do LLM na reescrita → segue com o rascunho pelos ganchos (fallback). Eventos: `reescrita_pedida` (`{"faltas": ["preco", "pergunta"]}`).
+- Reescrita no laço (T3): só quando não há mensagem pronta; no máximo uma por rodada; conta no `max_iteracoes`. O rascunho (`assistant`) e a nota (`user`, prefixo `[Sistema]`) vão só para o histórico em memória da rodada, nunca para a transcrição. A reescrita pode chamar ferramentas (os resultados entram na transcrição como hoje). Falha do LLM na reescrita → segue com o rascunho pelos ganchos (fallback). Eventos: `reescrita_pedida` (`{"faltas": ["preco_pedido", "pergunta_final"]}`, o nome do módulo do verificador). Só reescreve se sobrar iteração. No eval, `montar_ambiente(reescrita=None)` desliga os verificadores com `FakeLLM` (o roteiro fake não tem a 2ª versão) e liga com a LLM real; `conversar.py --fake` passa `reescrita=False`.
 - Eventos (`saida_corrigida`, `{"tipo": ...}`): T2 `troca_presumida`, `pergunta_repetida`, `frase_repetida`, `frase_retorno`; T3 `uma_pergunta`, `linha_repetida`, `preco_acrescentado`. `pergunta_acrescentada` continua.
 
 ## Dados e migrations
@@ -109,3 +109,4 @@ T1 e T2 não dividem arquivo. Se a mudança de T1 (cor em português, `rotulo`) 
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Implementação (M29): `e_mensagem_pronta` foi para `texto_resposta`; `repeticao.depois` mantém os eventos antigos além do `saida_corrigida`; checagem `apresentacao_na_1a_resposta` do eval fica "não aplicável" quando a 1ª resposta é a ficha pronta; `reescrita_pedida` usa o nome do módulo; reescrita desligada no eval fake |
