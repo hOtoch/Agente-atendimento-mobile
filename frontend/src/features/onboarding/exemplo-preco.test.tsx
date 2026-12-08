@@ -272,4 +272,11 @@ describe("ExemploPreco", () => {
       await screen.findByText("Ajuste os campos destacados para ver o exemplo"),
     ).toBeInTheDocument();
   });
+
+  it("explica no ? que a parcela usa a maior taxa entre as bandeiras", async () => {
+    montar({ corpo: RESPOSTA })
+    expect(screen.queryByText(/maior taxa entre as bandeiras/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Como o cliente vai ver" }))
+    expect(screen.getByText(/maior taxa entre as bandeiras/i)).toBeInTheDocument()
+  })
 });

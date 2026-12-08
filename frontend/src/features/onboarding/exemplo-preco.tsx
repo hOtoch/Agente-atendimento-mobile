@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Campo } from "@/components/ui/campo";
@@ -104,6 +105,10 @@ export function ExemploPreco({
         >
           Como o cliente vai ver
         </h3>
+        <AjudaCampo rotulo="Como o cliente vai ver">
+          A mesma conta que a IA faz, sem desconto nem troca. A parcela usa a maior taxa entre as bandeiras
+          da maquininha.
+        </AjudaCampo>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <Campo label="Preço de exemplo (R$)">
