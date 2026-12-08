@@ -216,7 +216,7 @@ sequenceDiagram
     PC->>PC: textos das entradas (audio transcrito, imagem anexada)
     PC->>PC: mensagem_estado (data, ficha, pendencias, lembretes)
     PC->>R: acrescentar [usuario, estado] e avancar o cursor
-    loop ate max_iteracoes (6)
+    loop ate max_iteracoes (10)
         PC->>LLM: responder(sistema, historico, ferramentas)
         alt falha do LLM (ErroLLM)
             PC->>R: estado com handoff_solicitado, motivo falha_llm
@@ -251,7 +251,7 @@ Passo a passo no código (`processar_conversa.py`):
 2. `_Turno._conversar` (223): lê o estado, a config da loja **a cada rodada** (mudança no painel vale na próxima mensagem) e monta o sistema.
 3. Áudio (`_textos_das_entradas`): transcreve cada áudio (reaproveita `entrada.transcricao`); falha vira `[cliente enviou um áudio, mas não foi possível transcrever...]` e evento `stt_falha`. Se **todas** as entradas forem áudio sem transcrição, `_pedir_texto` responde `MENSAGEM_PEDIR_TEXTO` **sem chamar o LLM**. Imagem legível (até 5 MB) vira `BlocoImagem` antes do texto.
 4. Grava `[mensagem do usuário, mensagem de estado]` e avança o cursor numa só operação (`acrescentar(..., consumido_ate=ate)`).
-5. Loop (até `max_iteracoes`, padrão 6): chama o LLM. Sem chamadas de ferramenta, o texto final passa por `_limpar` (`sem_repeticao` e `uma_pergunta`, por frase, ver "Uma pergunta por mensagem e a pergunta pronta da retirada"; no M29 cada mudança grava `saida_corrigida` com o tipo `linha_repetida` ou `uma_pergunta`, só da versão que sai: as correções de um rascunho devolvido à IA só vão ao rastro se ele acabar saindo); se vier vazio usa `MENSAGEM_LIMITE`. M29: antes de entregar, `_pedir_reescrita` roda os `verificadores` e, se um falhar (e não houver mensagem pronta nem reescrita anterior na rodada), a IA é chamada de novo com a nota do que faltou (ver "Fala natural (M29, spec 017)"); só depois `_entregar` roda os ganchos de saída e envia. Com chamadas, executa **todas** e devolve todos os resultados numa única mensagem `user`.
+5. Loop (até `max_iteracoes`, padrão 10, `MAX_ITERACOES_PADRAO`): chama o LLM. Sem chamadas de ferramenta, o texto final passa por `_limpar` (`sem_repeticao` e `uma_pergunta`, por frase, ver "Uma pergunta por mensagem e a pergunta pronta da retirada"; no M29 cada mudança grava `saida_corrigida` com o tipo `linha_repetida` ou `uma_pergunta`, só da versão que sai: as correções de um rascunho devolvido à IA só vão ao rastro se ele acabar saindo); se vier vazio usa `MENSAGEM_LIMITE`. M29: antes de entregar, `_pedir_reescrita` roda os `verificadores` e, se um falhar (e não houver mensagem pronta nem reescrita anterior na rodada), a IA é chamada de novo com a nota do que faltou (ver "Fala natural (M29, spec 017)"); só depois `_entregar` roda os ganchos de saída e envia. Com chamadas, executa **todas** e devolve todos os resultados numa única mensagem `user`.
 6. `_mensagem_pronta`: se uma ferramenta devolveu `mensagem_ao_cliente` (ficha de confirmação ou fechamento do acordo), **esse texto substitui o do modelo** e também é o que fica registrado na transcrição. Se depois chega uma ferramenta da ficha (`calcular_proposta` ou `liberar_desconto`) **sem** mensagem pronta (por exemplo passagem ao vendedor), a mensagem pronta antiga é descartada.
 7. Envio (`_responder`): tenta áudio (`_enviar_audio`) quando o último input foi áudio, a loja quer e o TTS existe; senão texto. Depois zera o contador de descartes e registra `llm_uso`.
 8. `rodar` (204): depois de responder, `_passar_ao_vendedor`: se `handoff_solicitado`, `_transferir` chama `CasosHandoff.chamar_vendedor(loja, lead, motivo)`; senão, com acordo fechado ainda não avisado (`acordo_avisado`) ou com `reavisar_vendedor`, chama `CasosHandoff.avisar_sem_transferir` (a conversa segue com a IA). Falha aí só vai para o log e a flag não é baixada. O acordo não avisado também impede o descarte da resposta por mensagem nova (o cliente precisa da mensagem de fechamento).
@@ -740,7 +740,7 @@ Regras do domínio: [dominio.md](dominio.md), seção 15. Estado: [database.md](
 | Descarte de resposta velha | `_descartar_se_chegou_mensagem` | Se há entrada do cliente **depois** do cursor da rodada, a resposta pronta não é enviada nem gravada. A rodada seguinte (já agendada pela mensagem nova) responde a tudo junto. O estado alterado por ferramentas permanece (as ferramentas são idempotentes) |
 | Exceção: handoff | idem | Não descarta se `handoff_solicitado` (o cliente precisa do aviso, pois a IA fica em silêncio depois) |
 | Limite de descartes seguidos | `max_descartes` (padrão 2; `FILA_MAX_DESCARTES`) | Passou disso, envia mesmo assim. Contador em `DescartesRedis` (compartilhado entre workers; a chave expira sozinha) ou em memória. É zerado quando uma resposta é de fato enviada |
-| Limite de iterações | `max_iteracoes` (padrão 6) | Estourou: evento `limite_iteracoes` e resposta `MENSAGEM_LIMITE` |
+| Limite de iterações | `max_iteracoes` (padrão 10, `MAX_ITERACOES_PADRAO`) | Estourou: evento `limite_iteracoes` e resposta `MENSAGEM_LIMITE` (se havia um rascunho em reescrita, sai o rascunho; #322) |
 | Tamanho da resposta | `max_tokens=1024` (padrão da porta; `ProcessarConversa` não passa outro) | Corte pelo provedor |
 | Retry e reserva | `tentativas=2` por modelo, `backoff_s=0.5` (dobra a cada tentativa) | Ver provedores |
 
@@ -1042,7 +1042,7 @@ graph LR
 | `MENSAGEM_PARTE_LIMITE` | `300` | M27: caracteres a partir dos quais a resposta de texto sai em até 3 mensagens (`ProcessarConversa(mensagem_parte_limite=...)`); evals e testes não passam limite e a resposta sai inteira |
 | `MENSAGEM_PAUSA_S` | `1.5` | M27: pausa, com o "digitando..." no WhatsApp, entre as partes de uma resposta |
 
-Parâmetros do construtor (sem variável): `max_iteracoes=6`, `tentativas=2`, `backoff_s=0.5`, `timeout` do cliente 30 s.
+Parâmetros do construtor (sem variável): `max_iteracoes=10` (`MAX_ITERACOES_PADRAO`), `tentativas=2`, `backoff_s=0.5`, `timeout` do cliente 30 s.
 
 ### Config da loja lida a cada turno
 
