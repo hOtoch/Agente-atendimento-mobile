@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge"
 import { BlocoLeitura } from "@/components/ui/bloco-leitura"
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 import { OPCOES_DIFERENCIAIS, OPCOES_EMOJI, OPCOES_RITMO, OPCOES_TOM, rotuloDe } from "./rotulos"
@@ -79,9 +80,8 @@ export function VersaoDoPerfil({ versao, titulo }: { versao: VersaoPerfil; titul
             <SeloSituacao situacao={versao.situacao} />
           </h2>
         </CardTitle>
-        <CardDescription>
-          Enviada em {criada}. {SELOS[versao.situacao].explicacao}
-        </CardDescription>
+        <CardDescription>Enviada em {criada}.</CardDescription>
+        <AjudaCampo rotulo={`Situação da versão ${versao.numero}`}>{SELOS[versao.situacao].explicacao}</AjudaCampo>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {versao.situacao === "recusado" && versao.motivo_recusa ? (
