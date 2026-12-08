@@ -4,11 +4,8 @@
 cumprimento ("Boa tarde.", ate 8 palavras, sem "?"; ou a pergunta curta de cumprimento, "Oi, tudo
 certo?", `e_pergunta_de_cumprimento`) ou apresentacao ("Sou Lucas, ... da Loja X.":
 "sou", "aqui e", "me chamo", "meu nome" ou o nome da loja/do atendente). O codigo que acrescenta
-uma frase (elogio da escolha, preco pedido) a poe DEPOIS da abertura, nunca na frente dela.
-
-As regras de cumprimento e apresentacao espelham as do gancho `turno/apresentacao.py`
-(`_SAUDACAO`, `_APRESENTACAO`); as duas copias ficam registradas como divida ate o gancho passar
-a usar esta funcao.
+uma frase (o preco pedido, `turno/preco_pedido.py`) a poe DEPOIS da abertura, nunca na frente
+dela.
 """
 
 from __future__ import annotations
