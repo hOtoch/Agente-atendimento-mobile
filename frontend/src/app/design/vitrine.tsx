@@ -30,7 +30,7 @@ import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { BlocoLeitura } from "@/components/ui/bloco-leitura"
 import { Input } from "@/components/ui/input"
 import { ListaTextos } from "@/components/ui/lista-textos"
-import { Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
+import { Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
 import { Medidor } from "@/components/ui/medidor"
 import { MessageBubble } from "@/components/ui/message-bubble"
@@ -341,10 +341,21 @@ type Amostra = { token: string; classe: string; uso: string }
 
 // Classes literais (o Tailwind só gera o que enxerga no código). Valores nos dois temas: DESIGN.md §3.
 const PALETA_MARCA: Amostra[] = [
-  { token: "--brand", classe: "bg-brand", uso: "A marca e a ação principal (--primary aponta para ela)." },
-  { token: "--ia", classe: "bg-ia", uso: "Só a IA: símbolo e realce pequeno, nunca fundo de alerta." },
+  { token: "--brand", classe: "bg-brand", uso: "Ação principal: roxo no tema claro, ciano no escuro (--primary aponta para ela)." },
+  { token: "--brand-foreground", classe: "bg-brand-foreground", uso: "Texto sobre a ação principal." },
+  { token: "--ia", classe: "bg-ia", uso: "Só a IA: texto e borda do rótulo, nunca fundo de alerta." },
   { token: "--ia-muted", classe: "bg-ia-muted", uso: "Fundo suave sob o selo da IA." },
 ]
+
+// A paleta do manual. Deep Space, Graphite e Ice vêm dos tokens do tema escuro, lidos num escopo
+// escuro local (`dark`), para a amostra ser a mesma nos dois temas da página.
+const PALETA_OFICIAL = [
+  { nome: "Deep Space", token: "--background", classe: "dark bg-background", papel: "Base escura: fundo do tema escuro, da barra lateral e do login." },
+  { nome: "Purple", token: "--eixo-de", classe: "bg-eixo-de", papel: "Início do gradiente e ação principal no tema claro." },
+  { nome: "Axis Cyan", token: "--eixo-ate", classe: "bg-eixo-ate", papel: "Fim do gradiente e ação principal no tema escuro." },
+  { nome: "Graphite", token: "--muted-foreground", classe: "dark bg-muted-foreground", papel: "Texto de apoio e neutros." },
+  { nome: "Ice", token: "--foreground", classe: "dark bg-foreground", papel: "Texto no escuro e fundo do tema claro." },
+] as const
 
 const PALETA_FUNCIONAL: Amostra[] = [
   { token: "--success", classe: "bg-success", uso: "Sucesso e indicador bom." },
@@ -365,8 +376,8 @@ const PALETA_FUNCIONAL: Amostra[] = [
 const TAMANHOS_SIMBOLO = [
   { tamanho: "xs", px: 16 },
   { tamanho: "sm", px: 20 },
-  { tamanho: "md", px: 24 },
-  { tamanho: "lg", px: 32 },
+  { tamanho: "md", px: 28 },
+  { tamanho: "lg", px: 40 },
 ] as const
 
 const FAMILIAS = [
@@ -394,6 +405,11 @@ function Amostras({ itens }: { itens: Amostra[] }) {
 function MarcaDemo() {
   return (
     <div className="flex flex-col gap-6">
+      <p className="max-w-prose text-sm text-muted-foreground">
+        EquAItor é a marca-mãe: uma casa de produtos de inteligência aplicada a empresas. Este painel é o produto
+        Atendimento. A assinatura é &ldquo;Inteligência no seu eixo.&rdquo;
+      </p>
+
       <Subsecao titulo="Logo">
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-background p-4">
@@ -402,8 +418,8 @@ function MarcaDemo() {
           <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-card p-4">
             <Logotipo />
           </div>
-          <div className="flex min-h-20 items-center justify-center rounded-lg border border-border bg-sidebar p-4">
-            <Logotipo tamanho="sm" />
+          <div className="dark flex min-h-20 items-center justify-center rounded-lg border border-sidebar-border bg-sidebar p-4">
+            <Logotipo descritor="Atendimento" />
           </div>
         </div>
         <Linha>
@@ -415,6 +431,9 @@ function MarcaDemo() {
       </Subsecao>
 
       <Subsecao titulo="Símbolo">
+        <p className="max-w-prose text-xs text-muted-foreground">
+          Um anel cortado por uma lente horizontal: o eixo que separa e equilibra a IA e o vendedor.
+        </p>
         <Linha>
           {TAMANHOS_SIMBOLO.map(({ tamanho, px }) => (
             <span key={tamanho} className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2">
@@ -423,10 +442,49 @@ function MarcaDemo() {
             </span>
           ))}
           <span className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2">
+            <SimboloEquador tamanho="lg" tom="marca" />
+            <span className="font-mono text-xs text-muted-foreground">tom marca</span>
+          </span>
+          <span className="flex flex-col items-center gap-1 rounded-md border border-border bg-card px-3 py-2 text-foreground">
             <SimboloEquador tamanho="lg" tom="atual" />
             <span className="font-mono text-xs text-muted-foreground">tom atual</span>
           </span>
         </Linha>
+      </Subsecao>
+
+      <Subsecao titulo="Linha do eixo e horizonte">
+        <div className="flex flex-col gap-3">
+          <div className="rounded-lg border border-border bg-card p-4">
+            <LinhaEixo />
+          </div>
+          <div className="dark relative h-32 overflow-hidden rounded-lg border border-sidebar-border bg-background sm:h-40">
+            <Horizonte className="absolute inset-x-0 top-8 sm:top-12" />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Decorativos: a linha separa blocos da marca; o horizonte fica ao fundo do login, sempre sobre o fundo escuro da marca.
+        </p>
+      </Subsecao>
+
+      <Subsecao titulo="Paleta oficial">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PALETA_OFICIAL.map((c) => (
+            <li key={c.nome} className="flex items-center gap-3">
+              <span aria-hidden="true" className={`size-10 shrink-0 rounded-md border border-border ${c.classe}`} />
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-medium">{c.nome}</span>
+                <code className="font-mono text-xs">{c.token}</code>
+                <span className="text-xs text-muted-foreground">{c.papel}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full border border-border">
+          <span className="dark basis-[65%] bg-background" />
+          <span className="dark basis-[25%] bg-muted-foreground" />
+          <span className="basis-[10%] bg-linear-to-r from-eixo-de to-eixo-ate" />
+        </div>
+        <p className="text-xs text-muted-foreground">65% base · 25% neutros · 10% acentos.</p>
       </Subsecao>
 
       <Subsecao titulo="Paleta da marca">
@@ -477,6 +535,14 @@ function MarcaDemo() {
         <p className="text-xs text-muted-foreground">
           O símbolo em gradiente marca o que a IA fez; o que é do vendedor não leva o símbolo.
         </p>
+      </Subsecao>
+
+      <Subsecao titulo="Regras da marca">
+        <ul className="flex max-w-prose list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
+          <li>Gradiente só na marca e na IA: logo, símbolo, linha do eixo e horizonte. Nunca em botão, estado ou etapa.</li>
+          <li>O escopo escuro local vale só para a barra lateral e o login; o conteúdo das páginas segue o tema escolhido.</li>
+          <li>Sem tema salvo, o painel abre no escuro; quem escolheu o claro continua nele.</li>
+        </ul>
       </Subsecao>
     </div>
   )
