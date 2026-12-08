@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.application.agente.texto_resposta import pergunta_no_fim, sem_repeticao, uma_pergunta
+from app.application.agente.texto_resposta import sem_repeticao, uma_pergunta, validar_saida
 
 FRASE = "Você não vai dar aparelho usado na troca. Quando pretende fazer a compra?"
 
@@ -145,37 +145,23 @@ def test_interrogacao_de_url_nao_e_pergunta() -> None:
     assert uma_pergunta(texto) == texto
 
 
-# --- a pergunta vai para o fim (#111) ---------------------------------------------------------
+# --- a ordem da pergunta e da IA (spec 016, #307) ---------------------------------------------
 
 
-def test_pergunta_no_meio_da_mensagem_vai_para_o_fim() -> None:
-    texto = "Qual é a saúde da bateria? Você encontra em Ajustes > Bateria."
-    assert (
-        pergunta_no_fim(texto) == "Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?"
+def test_validar_saida_nao_move_a_pergunta_caso_2026_12_07() -> None:
+    """Caso de 2026-12-07 (loja demo): a IA mandou "Anotei que a carcaca tem marcas. Qual e a
+    saude da bateria? Voce pode conferir em Ajustes > Bateria > Saude da Bateria." e o codigo
+    (`pergunta_no_fim`) levava a pergunta para o fim, deixando a dica de onde conferir antes dela.
+    Decisao do dono (2026-12-08): o codigo nunca mexe na ordem; a pergunta fica onde a IA a pos.
+    """
+    texto = (
+        "Anotei que a carcaça tem marcas. Qual é a saúde da bateria? "
+        "Você pode conferir em Ajustes > Bateria > Saúde da Bateria."
     )
-
-
-def test_pergunta_sozinha_no_paragrafo_vai_para_o_ultimo_paragrafo() -> None:
-    texto = "Qual capacidade você prefere?\n\nTemos 128GB e 256GB."
-    assert pergunta_no_fim(texto) == "Temos 128GB e 256GB.\n\nQual capacidade você prefere?"
-
-
-def test_emoji_depois_da_pergunta_viaja_com_ela() -> None:
-    texto = "Qual cor você prefere? 😊 Todas têm garantia."
-    assert pergunta_no_fim(texto) == "Todas têm garantia. Qual cor você prefere? 😊"
-
-
-@pytest.mark.parametrize(
-    "texto",
-    [
-        "Temos o iPhone 15. Qual capacidade você prefere?",  # ja e a ultima
-        "Temos o iPhone 15. Qual capacidade? Ou prefere o 16? Me diga.",  # duas perguntas
-        "Veja em https://loja.exemplo/aparelho?id=3. Qual você prefere?",  # '?' de URL nao conta
-        "Oi! Tudo certo por aí.",  # sem pergunta
-        "Qual você prefere?\n- 128GB\n- 256GB",  # a lista pertence a pergunta
-        "Qual você prefere?",
-        "",
-    ],
-)
-def test_pergunta_no_fim_nao_mexe_no_que_ja_esta_certo(texto: str) -> None:
-    assert pergunta_no_fim(texto) == texto
+    r = validar_saida(texto)
+    assert r.texto == texto
+    assert r.correcoes == ()
+    curta = "Qual é a saúde da bateria? Você pode conferir em Ajustes > Bateria > Saúde da Bateria."
+    assert validar_saida(curta).texto == curta
+    em_paragrafos = "Qual capacidade você prefere?\n\nTemos 128GB e 256GB."
+    assert validar_saida(em_paragrafos).texto == em_paragrafos

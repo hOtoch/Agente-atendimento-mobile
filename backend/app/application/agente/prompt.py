@@ -72,7 +72,8 @@ _PERGUNTAS: Final[dict[Pendencia, str]] = {
     _P.USADO_TRASEIRA: "Pergunte se o vidro traseiro do aparelho usado está trincado ou quebrado.",
     _P.USADO_CARCACA: "Pergunte se a carcaça (laterais e bordas) tem marcas ou amassados.",
     _P.USADO_BATERIA: (
-        "Peça um print de Ajustes > Bateria > Saúde da Bateria, ou o percentual de lá. "
+        "Pergunte a saúde da bateria do aparelho usado e, depois da pergunta, diga onde "
+        "conferir (Ajustes > Bateria > Saúde da Bateria) ou peça o print. "
         "Se ele mandar o print, use registrar_leitura_imagem."
     ),
     _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",

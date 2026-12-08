@@ -7,7 +7,13 @@ from dataclasses import replace
 
 from app.application.agente.prompt import carregar_prefixo, montar_sistema
 from app.application.config.modelos import PerfilLoja
-from tests.unit.agente.test_prompt import config_demo, perfil_demo
+from app.domain.ficha import Ficha
+from tests.unit.agente.test_prompt import (
+    config_demo,
+    estado,
+    ficha_intermediaria,
+    perfil_demo,
+)
 
 # Tamanho do texto de sistema (prefixo + bloco da loja demo) antes do M13, no commit 5263caa,
 # medido em caracteres e palavras. O teto da issue e 120% disso.
@@ -31,6 +37,14 @@ EXTRA_M23_PALAVRAS = 120
 # da cor pedida, "sem juros ate", preco com a troca e o aviso do desconto da oportunidade unica.
 EXTRA_M27_CARACTERES = 1200
 EXTRA_M27_PALAVRAS = 190
+# M28 (#307, spec 016): toda mensagem termina com a pergunta do proximo item que falta (com as 4
+# excecoes) e a bateria pergunta antes de dizer onde conferir.
+EXTRA_M28_CARACTERES = 250
+EXTRA_M28_PALAVRAS = 40
+
+
+def ficha_com_so_a_bateria_faltando() -> Ficha:
+    return ficha_intermediaria().com_usado(carcaca_marcada=True)
 
 
 def _sistema_demo() -> list[str]:
@@ -48,6 +62,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M22_CARACTERES
         + EXTRA_M23_CARACTERES
         + EXTRA_M27_CARACTERES
+        + EXTRA_M28_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -64,6 +79,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M22_PALAVRAS
         + EXTRA_M23_PALAVRAS
         + EXTRA_M27_PALAVRAS
+        + EXTRA_M28_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
@@ -274,3 +290,27 @@ def test_descricao_de_consultar_estoque_nao_manda_apresentar_todas() -> None:
     assert "TODAS" not in descricao
     assert "até 3 opções" in descricao and "outras" in descricao
     assert "nunca ofereça só uma opção" not in descricao.lower()
+
+
+def test_bateria_pergunta_antes_da_dica() -> None:
+    """Caso de 2026-12-07 (spec 016): a pergunta da bateria vem antes da dica de onde conferir."""
+    msg = estado(ficha_com_so_a_bateria_faltando())
+    linha = next(x for x in msg.splitlines() if x.startswith("PRÓXIMA PERGUNTA"))
+    assert "saúde da bateria" in linha
+    assert "Ajustes > Bateria > Saúde da Bateria" in linha
+    assert "depois da pergunta" in linha
+    assert linha.index("saúde da bateria") < linha.index("Ajustes > Bateria")
+    assert "registrar_leitura_imagem" in linha
+
+
+def test_toda_mensagem_puxa_o_proximo_item() -> None:
+    prefixo = carregar_prefixo()
+    linha = next(x for x in prefixo.splitlines() if "toda mensagem termina com UMA pergunta" in x)
+    assert "próximo item que falta para fechar o acordo" in linha
+    for excecao in (
+        "passou para o vendedor",
+        "acordo fechado",
+        "se despediu",
+        "nada falta na ficha",
+    ):
+        assert excecao in linha
