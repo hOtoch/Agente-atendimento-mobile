@@ -254,7 +254,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | ✅ concluído (PR do M28; spec `docs/specs/016-pergunta-sempre/`) |
 | M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | ✅ concluído (PR do M29; spec `docs/specs/017-fala-natural/`) |
 | M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | 2026-12-08 | ✅ concluído (PR do M30; spec `docs/specs/018-identidade-equatorial-axis/`) |
-| M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | — | 🟡 planejado (spec `docs/specs/019-onboarding-capitulos/`) |
+| M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -446,6 +446,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-08 | Toda resposta da IA termina com uma pergunta sobre o próximo item que falta para fechar; o código garante (gancho `pergunta_final`, frase pronta por pendência), exceto com vendedor chamado, acordo fechado, despedida ou ficha completa. O código nunca mais reordena a mensagem (sai `pergunta_no_fim`); a bateria pergunta antes de dizer onde conferir. Preço pedido no meio da avaliação termina com a próxima pergunta da avaliação | Conversa de teste do dono (2026-12-07). Spec 016 |
 | 2026-12-08 | Estilo fica com a IA: o código não cola mais elogio, apresentação, lista de opções nem a linha do FAQ; preço pedido e pergunta do próximo passo continuam garantidos, mas o código pede uma reescrita à IA antes de colar a frase pronta; frase proibida é apagada (frase fixa só se não sobrar nada); cor recusada vale a conversa toda; cores comuns em português; aviso de bateria sem dado uma vez por aparelho | Conversa de teste do dono (2026-12-08): "Boa escolha!" em toda mensagem, preto oferecido depois de "nada de preto", lista no topo e "o vendedor confirma" repetido. Spec 017 |
 | 2026-12-08 | Identidade visual oficial "Equatorial Axis" no painel: Deep Space, roxo e ciano; logo novo (anel cortado pela lente, "AI" em gradiente); tema padrão escuro; barra lateral e login sempre em Deep Space; ação principal ciano no escuro e roxo no claro; a IA é marcada pelo símbolo em gradiente + "IA" (o âmbar sai); gradiente só em marca e IA, nunca em estado; etapas e gráficos com cores revalidadas (laranja, azul profundo, rosa, verde, cinza). Substitui a identidade provisória da spec 002 (que proibia gradiente). EquAItor é a marca-mãe e o painel é o produto "Atendimento" | Manual oficial da marca entregue em 2026-12-08 e protótipo aprovado pelo dono. Spec 018 |
+| 2026-12-08 | Onboarding em 3 capítulos (Sua loja, Suas regras, Conectar) no painel, sem mudar as 11 abas do servidor; no máximo uma frase de apoio visível por cartão, o resto no "?" (há teste); "Sobre o seu negócio" uma pergunta por vez; exemplo de preço "Como o cliente vai ver" calculado no servidor com as regras ainda não salvas (mesma conta da IA, maior taxa entre as bandeiras). O dono autorizou aprovar PRD e tech-spec automaticamente nesta milestone | Pedido do dono: a M30 só trocou a cor e o logo, e o onboarding seguia com muito texto. Spec 019 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -799,3 +800,13 @@ _Atualizado ao final de cada milestone._
     - dentro do escopo escuro local um `var()` de `:root` já chega resolvido: `.dark` redeclara esses tokens;
     - o `Toaster` segue com `theme="light"` (as cores vêm dos tokens, mas vale conferir os avisos no tema escuro);
     - o banco de desenvolvimento local desta máquina está com as migrations atrasadas (sem `usuarios`); a conferência visual usou o banco de teste (5433).
+
+- **2026-12-08 — M31 Onboarding em capítulos concluído** (#348–#354, spec 019). Origem: o dono viu o painel depois da M30 e reclamou do excesso de texto, principalmente no onboarding.
+  - Backend: `exemplo_preco` (domínio) e `POST /lojas/{loja_id}/config/preco/exemplo` (não grava; 422 por campo).
+  - Frontend: `AjudaCampo` e `Capitulos` no design system, prop `ajuda` em `CartaoPergunta`/`Campo`; `capitulos.ts`; cabeçalho de capítulos com marcadores; Negócio uma por vez; cartão de exemplo de preço; textos enxutos em todas as etapas, com `textos.test.tsx` garantindo uma frase por cartão.
+  - Conferido no navegador (computador e 390 px) com o banco de teste.
+  - Ficou de fora (próxima milestone): tela Hoje, menu de quatro itens, Quadro/Lista em Conversas, cartões do Kanban e resumo do passe; menos texto em Desempenho, Configurações, Conversas e Lojas.
+  - Pontos de atenção:
+    - a ordem de navegação dos capítulos difere da ordem das abas no servidor (Atendimento): aba nova precisa entrar em `CAPITULOS`;
+    - o exemplo de preço usa taxas e formas de pagamento já salvas; só as regras de preço vêm da tela;
+    - a sessão reiniciou no meio da onda 2; os operários foram retomados das próprias worktrees sem perda.
