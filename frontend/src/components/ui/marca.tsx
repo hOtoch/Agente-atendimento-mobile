@@ -4,8 +4,7 @@ import { cn } from "@/lib/utils"
 
 type TamanhoSimbolo = "xs" | "sm" | "md" | "lg"
 // "marca" = gradiente do eixo (roxo -> ciano); "atual" = uma cor só (currentColor).
-// "ia" é sinônimo de "marca" até a assinatura da IA migrar (T5), que o remove.
-type TomSimbolo = "marca" | "atual" | "ia"
+type TomSimbolo = "marca" | "atual"
 
 // Contornos oficiais (vetores/logo_horizontal_light.svg), no sistema de 114 de largura:
 // arco de cima do anel, arco de baixo do anel e a lente do equador.
@@ -66,8 +65,6 @@ export function SimboloEquador({
       className={cn(
         "h-auto shrink-0 overflow-visible",
         TAMANHO_SIMBOLO[tamanho],
-        // compatibilidade: o tom "ia" mantém a classe antiga até a T5 remover os usos
-        tom === "ia" && "text-ia",
         className,
       )}
     >

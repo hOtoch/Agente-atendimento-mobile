@@ -75,12 +75,6 @@ describe("SimboloEquador", () => {
     expect(container.innerHTML).not.toContain("url(#")
   })
 
-  it("tom ia segue aceito e desenha igual ao tom marca (sinônimo até a T5)", () => {
-    const { container } = render(<SimboloEquador tom="ia" />)
-    expect(container.querySelector("linearGradient")).not.toBeNull()
-    expect(container.querySelector("path")?.getAttribute("fill")).toMatch(/^url\(#/)
-  })
-
   it("aceita className", () => {
     const { container } = render(<SimboloEquador className="ml-2" />)
     expect(container.querySelector("svg")).toHaveClass("ml-2")
