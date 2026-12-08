@@ -251,7 +251,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
 | M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
 | M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
-| M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | 🟡 planejado (spec `docs/specs/016-pergunta-sempre/`) |
+| M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | ✅ concluído (PR do M28; spec `docs/specs/016-pergunta-sempre/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -437,6 +437,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-07 | 5 métricas de qualidade: regras respeitadas, ferramenta certa, fala fiel, eficiência (código) e tom da loja (juiz, M27); cada uma = % de conversas do dia sem violação | Poucas métricas, bem escolhidas. Decisão do dono (spec 013) |
 | 2026-12-07 | Tela "Qualidade da IA" só para a equipe (`usuarios.equipe`, ligado por `scripts/equipe.py`); só clientes reais (sem simulador nem demo); trecho anonimizado; "não é erro" na própria tela; resultado guardado 90 dias; sem alertas por enquanto | Decisão do dono (spec 013) |
 | 2026-12-07 | Limite de custo relativo: até 2x a mediana do próprio modelo nos 30 dias anteriores (mínimo de 20 conversas) | Produção usa o `gpt-6-luna` (OpenAI); um valor fixo em dólar não serve para todo modelo. Decisão do dono (spec 013) |
+| 2026-12-08 | Toda resposta da IA termina com uma pergunta sobre o próximo item que falta para fechar; o código garante (gancho `pergunta_final`, frase pronta por pendência), exceto com vendedor chamado, acordo fechado, despedida ou ficha completa. O código nunca mais reordena a mensagem (sai `pergunta_no_fim`); a bateria pergunta antes de dizer onde conferir. Preço pedido no meio da avaliação termina com a próxima pergunta da avaliação | Conversa de teste do dono (2026-12-07). Spec 016 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -748,6 +749,15 @@ _Atualizado ao final de cada milestone._
     - frase repetida detectada por regex (valor no formato R$ e termos de aviso conhecidos);
     - texto pronto novo que não passe pela `mensagem_pronta` nem pela `confirmacao` da rodada pode ser partido;
     - margem curta do roteiro sob o teto.
+- **2026-12-08 — M28 Toda resposta puxa o próximo passo concluído** (#307–#308, spec 016). Origem: conversa de teste do dono (dica da bateria antes da pergunta; resposta só com o preço, sem puxar a carcaça).
+  - Sai `pergunta_no_fim` de `validar_saida`; prompt: bateria pergunta antes da dica e regra da pergunta final com as 4 exceções.
+  - Gancho `turno/pergunta_final.py` (antes da `validacao_saida`) acrescenta a frase pronta de `domain/pergunta_pendente.py` quando a mensagem sai sem pergunta; evento `pergunta_acrescentada`; pula assunto ignorado; pagamento só com as formas aceitas (`ContextoTurno.formas_aceitas`).
+  - `consultar_preco` no meio da avaliação do usado termina com a próxima pergunta da avaliação.
+  - Pontos de atenção:
+    - frases prontas neutras, sem o tom do cliente nem o perfil da loja;
+    - convite sem "?" ("Me conta a capacidade.") pode ganhar pergunta repetida (acompanhar `pergunta_acrescentada` no Raio-X);
+    - despedida por lista fechada de palavras;
+    - ignorar o estado do usado pula as 4 perguntas do estado de uma vez.
 ---
 
 ## 13. Retomar em outra máquina
