@@ -4,10 +4,9 @@ import { LoginForm } from "@/features/auth/login-form"
 
 export default function Page() {
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <Suspense fallback={null}>
-        <LoginForm />
-      </Suspense>
-    </main>
+    // o fallback já nasce em Deep Space para a tela não piscar clara antes do formulário
+    <Suspense fallback={<main className="dark min-h-screen bg-background" />}>
+      <LoginForm />
+    </Suspense>
   )
 }

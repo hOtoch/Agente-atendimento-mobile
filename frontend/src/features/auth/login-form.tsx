@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { CampoSenha } from "@/components/ui/campo-senha"
 import { Input } from "@/components/ui/input"
-import { Logotipo } from "@/components/ui/marca"
+import { Horizonte, Logotipo } from "@/components/ui/marca"
 import { api } from "@/lib/api"
 import { sanitizarVolta, useSessao } from "@/lib/sessao"
 
@@ -65,39 +65,43 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-8">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Logotipo tamanho="lg" />
-        <p className="text-balance text-sm text-muted-foreground">
-          A IA que atende, qualifica e entrega a venda pronta para o seu time.
-        </p>
+    // Escopo escuro local: a tela é Deep Space nos dois temas (spec 018).
+    <main className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0">
+        <Horizonte />
       </div>
-      <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Entrar</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Acesse o painel de atendimento da loja.</p>
+      <div className="relative flex w-full max-w-sm flex-col gap-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Logotipo tamanho="lg" />
+          <p className="text-balance text-sm text-muted-foreground">Inteligência no seu eixo.</p>
         </div>
-        <Campo label="E-mail">
-          {(c) => (
-            <Input
-              {...c}
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          )}
-        </Campo>
-        <CampoSenha label="Senha" value={senha} onChange={setSenha} />
-        {erro ? (
-          <p role="alert" className="text-sm text-danger">
-            {erro}
-          </p>
-        ) : null}
-        <Button type="submit" disabled={enviando}>
-          Entrar
-        </Button>
-      </form>
-    </div>
+        <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
+          <div>
+            <h1 className="font-heading text-xl font-semibold">Entrar</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Acesse o painel de atendimento da loja.</p>
+          </div>
+          <Campo label="E-mail">
+            {(c) => (
+              <Input
+                {...c}
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </Campo>
+          <CampoSenha label="Senha" value={senha} onChange={setSenha} />
+          {erro ? (
+            <p role="alert" className="text-sm text-danger">
+              {erro}
+            </p>
+          ) : null}
+          <Button type="submit" disabled={enviando}>
+            Entrar
+          </Button>
+        </form>
+      </div>
+    </main>
   )
 }
