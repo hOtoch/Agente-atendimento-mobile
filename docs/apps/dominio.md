@@ -70,9 +70,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima`, só como degrau real, e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
-| `backend/app/domain/catalogo.py` | Catálogo da loja: `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `ultimas_unidades`, `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
+| `backend/app/domain/catalogo.py` | Catálogo da loja: `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `canonico_exato` e `familia_da_canonica` (M29, usadas por `cores.py`), `ultimas_unidades`, `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
-| `backend/app/domain/elogio.py` | `aprova_a_escolha` (reconhece também o elogio a um atributo do aparelho) e `elogio_do_item`: o elogio curto ligado a um atributo real do item; ver a seção 16 |
+| `backend/app/domain/cores.py` | Cor na conversa (M29): `familia_da_cor`, `cor_ao_cliente` (cor em português) e `cores_da_fala` (cores pedidas e recusadas pelo cliente); ver a seção 28. **`domain/elogio.py` foi removido no M29** (a seção 16 ficou como histórico) |
 | `backend/app/domain/retirada.py` | Retirada na loja e entrega por motoboy: `HorarioFuncionamento`, `validar_retirada`, `validar_periodo`, `validar_entrega` e, desde o M20, `pergunta_da_retirada` (a pergunta pronta); ver a seção 19 |
 | `backend/app/domain/abertura.py` | `separar_abertura`: o cumprimento e a apresentação do começo de uma resposta; ver a seção 19 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras), `responder_faq` (resposta do FAQ com os dados da loja, inclusive nota fiscal e moeda) e `garantias_da_loja` (garantia por tipo); ver a seção 13; no M27, `VALOR_TROCA` e `FOTO` (ver a seção 13) |
@@ -489,6 +489,8 @@ Interesse (modelo, capacidade, cor) **não** passa por este fiscal: o estoque co
 
 ### 16. Elogio da escolha (`elogio.py`)
 
+> **Removido no M29 (spec 017).** `domain/elogio.py`, o gancho `turno/aprovacao.py` e o teste `test_elogio.py` não existem mais: o elogio da escolha voltou para o prompt (seção "Estilo da conversa"), onde a IA o escreve com palavras variadas. O texto abaixo é só histórico; ver [agente.md](agente.md#fala-natural-estilo-da-ia-cores-certas-e-reescrita-m29-spec-017).
+
 **Visão leiga:** o método de vendas pede aprovar a escolha do cliente com um elogio que seja verdade. Este arquivo monta essa frase a partir do que o aparelho tem de fato (bateria alta, bastante espaço, ser novo ou a cor) e reconhece se a IA já elogiou, para não repetir.
 
 Funções puras, sem IO (`backend/app/domain/elogio.py`; o gancho que as usa é `application/agente/turno/aprovacao.py`, ver [agente.md](agente.md#elogio-da-escolha-gancho-aprovacao-111)):
@@ -558,7 +560,7 @@ Funções puras, sem IO, em hora local da loja (datetimes sem fuso):
 | `separar_abertura(texto, nomes=())` (`abertura.py`) | `(abertura, resto)`. A abertura são as frases do começo que são **cumprimento** (começa por oi/olá/opa/e aí/fala/bom dia/boa tarde/boa noite/hey/hello, até 8 palavras, sem "?"; ou a pergunta curta de cumprimento, "Oi, tudo certo?", "Tudo bem?", até 6 palavras) ou **apresentação** (até 15 palavras, sem "?" nem "R$"; casa "sou", "aqui é", "me chamo", "meu nome" ou um dos `nomes`: loja e atendente). Para na primeira frase que não é nenhuma das duas. Sem abertura: `("", texto)` |
 | `e_pergunta_de_cumprimento(frase)` (`abertura.py`) | `True` para "tudo bem/bom/certo?", "como vai?", "beleza?" (com "você"/"o senhor" opcional), até 6 palavras. Também usada por `uma_pergunta` (`texto_resposta.py`), para o cumprimento não contar como a primeira pergunta |
 
-Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e os ganchos `turno/aprovacao.py` e `turno/preco_pedido.py` (`separar_abertura`). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
+Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e o gancho `turno/preco_pedido.py` (`separar_abertura`; o `turno/aprovacao.py`, que também a usava, saiu no M29). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
 
 ### 20. Retorno da IA depois do transbordo (`retorno_ia.py`, M21)
 
@@ -594,7 +596,7 @@ Os padrões ficam em **dados** (tupla de regex), fáceis de ajustar sem mexer na
 | `AssuntoPergunta` (`StrEnum`) | `capacidade`, `cor`, `orcamento`, `data`, `pagamento`, `parcelas`, `troca`, `estado_usado`, `retirada`. O `.value` vai gravado em `EstadoAtendimento.perguntas_anteriores` |
 | `assuntos_da_resposta(texto)` | Assuntos das frases terminadas em `?` (regex `_NA_PERGUNTA` sobre o texto sem acento), sem repetir, na ordem do enum dentro de cada frase. Quando uma palavra puxa dois assuntos, fica o mais específico (`ESTADO_USADO` sobre `TROCA`, `RETIRADA` sobre `DATA`, `ORCAMENTO` sobre `PAGAMENTO`; `PARCELAS` sem forma de pagar tira `PAGAMENTO`) |
 | `respondeu(assunto, falas)` | Alguma fala do cliente traz o dado do assunto: capacidade (64/128/256/512, "1 tera", "256gb"), nome de cor, valor ("R$", "5 mil"), `fala_cita` de `evidencia.py` para data, pagamento e parcelas, `fala_cita` ou `afirma_troca` para troca, palavras de estado (tela, bateria, %, arranhado) e dia/hora para a retirada. Negativa ("não", "nenhum"), "tanto faz" e fala **inteira** afirmativa ("sim", "tem sim", "isso mesmo", "pode ser", "ok, pode"; `_AFIRMATIVA`) contam como resposta em qualquer assunto; "tem desconto no pix?" é outra pergunta e não conta. No estado do usado também "inteira", "intacta", "perfeita", "ok" e número de bateria ("87", "87%", "está com 85"; "iPhone 13" e "o de 128" não) |
-| `cita_cor(fala)` | A fala traz o nome de uma cor ("quero o azul"); "sim" ou "tanto faz a cor" não. Usado pelo elogio (`turno/aprovacao.py`) |
+| `cita_cor(fala)` | A fala traz o nome de uma cor ("quero o azul"); "sim" ou "tanto faz a cor" não. Era usado pelo elogio (`turno/aprovacao.py`, removido no M29); hoje **sem uso** na aplicação (a leitura de cores da fala é `domain/cores.py::cores_da_fala`) |
 | `ignoradas(anteriores, falas)` | Assuntos perguntados na última resposta da IA e não respondidos nas falas do turno (sem repetir) |
 | `padrao(assunto)` | A instrução do padrão a assumir (`_PADRAO`), no texto que vira nota do turno: sem capacidade, faixa "a partir de"; sem cor, não pergunta; sem orçamento, 2 ou 3 iPhones de entrada; sem data, segue sem ela; sem pagamento ou parcelas, Pix e o máximo de parcelas; troca, estado do usado e retirada: responde e segue |
 
@@ -619,6 +621,8 @@ Importa de `evidencia.py` (`Assunto`, `fala_cita`, `afirma_troca`): é a única 
 | `faixa_do_modelo(modelo) -> Faixa \| None` | Nível pelo nome (`Faixa.ENTRADA`, `INTERMEDIARIO`, `TOPO`), por regras por marca (`_REGRAS_FAIXA`) e gerais (`_REGRAS_GERAIS`). **M23:** devolve `None` (nível desconhecido) para marca sem regra própria que não casa nas regras gerais; marca com regras que não casa em nenhuma segue intermediária |
 | `ano_lancamento(modelo) -> int \| None` | Ano estimado pelo nome (M23): iPhone N = 2008 + N (SE, XR, XS, X, Air, 16e e 6 a 8 por tabela `_ANO_APPLE`); Galaxy S e Note (S10 e anteriores = 2009 + N; S20 em diante = 2000 + NN), Z Fold/Flip (2018 + N); Galaxy A e M = 2019 + último dígito (A55 = 2024, A21s = 2020; A0x = 2018 + dígito); Moto G, Edge, Redmi Note, Xiaomi e Pixel por regra. Tab e nome desconhecido devolvem `None` |
 | `equivalentes(modelo_pedido, itens, limite=3)` | Até 3 itens (um por modelo), só **disponíveis**, nunca o próprio modelo, só do mesmo nível do pedido, de qualquer marca, ordenados por ano de lançamento decrescente (ano desconhecido por último, depois pelo nome). Nível do pedido desconhecido, ou nenhum aparelho do mesmo nível: lista vazia |
+| `canonico_exato(texto) -> str \| None` (M29) | Nome canônico só se o texto é **exatamente** um nome ou apelido conhecido (sem tolerar erro de digitação), para ler a fala do cliente sem confundir uma palavra qualquer com cor |
+| `familia_da_canonica(canonico) -> str \| None` (M29) | Família em português ('preto', 'rosa') de uma cor canônica; `None` sem família ('Desert Titanium', 'Ultramarine'). O M29 acrescentou à tabela `_FAMILIA` Graphite, Red, Yellow, Pink, Orange, Cosmic Orange, Silver e Sage |
 
 Regras de nível (M23): **Apple** `Pro` e `Pro Max` = topo; SE, mini, XR, XS, X, 6 a 8, 11, 10 e modelos "e" = entrada; o resto (base, Plus, Air) = intermediário. **Samsung**: `FE` = intermediário; Ultra, Fold, Flip, Z, Note e S seguido de número = topo (Tab fica de fora); A4x a A9x = intermediário; A0x a A3x, M e F = entrada. **Xiaomi** Redmi e Poco = entrada.
 
@@ -690,6 +694,21 @@ Quem usa: `ProcessarConversa._enviar_texto` (partes) e `ferramentas/foto.py` (fo
 | `e_despedida(falas) -> bool` | A última fala do cliente é agradecimento ou despedida: sem `?`, com uma marca (`obrigad*`, `brigad*`, `obg`, `valeu`, `vlw`, `falou`, `tchau`, `abraço`, `até mais/logo/amanhã...`, `só isso`) e sem palavra de pedido ou pergunta (`_PEDIDO`: qual, quanto, como, quero, me passa, mas...), sem acento e sem caixa. "Boa noite" sozinho não é despedida; na dúvida, despedida (PRD 016) |
 
 Quem usa: `application/agente/turno/pergunta_final.py` (o gancho) e `application/agente/ferramentas/preco.py::_pergunta_final` (a frase da próxima pendência do usado quando o preço sai no meio da avaliação). Domínio puro (importa só `domain/ficha.py`).
+
+### 28. Cores pedidas, recusadas e em português (`cores.py`, M29)
+
+**Visão leiga:** quem lê a fala do cliente é o código, não a IA. Caso real de 2026-12-08: o cliente disse "nada de preto" e perguntou "tem rosa ou azul?"; a IA separou o preto. Agora o código entende que **preto está recusado** e que **rosa e azul foram pedidos**, lembra da recusa a conversa toda e ainda traduz as cores do cadastro (Pink vira "rosa"). Nome próprio da Apple (Desert Titanium) fica como está.
+
+Funções puras, sem IO (`backend/app/domain/cores.py`; as famílias vêm de `domain/catalogo`):
+
+| Item | O que faz |
+|---|---|
+| `familia_da_cor(cor) -> str \| None` | Família em português de uma cor do cadastro ou da fala ('Pink'/'rosa' → 'rosa', 'Black'/'Space Black'/'preta' → 'preto', 'Sierra Blue' → 'azul'); `None` se não há família ou a cor não foi informada |
+| `cor_ao_cliente(cor) -> str` | O nome que o cliente lê: a família se o nome do cadastro é a cor comum (`_EM_PORTUGUES`: Black, White, Blue, Red, Green, Yellow, Pink, Purple, Orange, Silver, Gold, Gray, Graphite); nome próprio ('Desert Titanium', 'Sierra Blue') fica igual |
+| `CoresDaFala(pedidas, recusadas)` | Tuplas de famílias, na ordem em que apareceram |
+| `cores_da_fala(fala) -> CoresDaFala` | Tokeniza sem acento. Recusa: "sem", "menos", "exceto", "tirando", "nada de", "não quero/gosto/curto/aceito/pode/ser/precisa" seguidos de cores (lista com "ou/nem/e": "nada de preto nem branco"), e "preto não" quando o "não" fecha a frase. **Não** é recusa a pergunta "tem azul não?" nem "azul não tem?" (`_NAO_TEM`). Uma cor recusada nunca conta como pedida na mesma fala. "tanto faz" → vazio |
+
+Quem usa: `application/agente/turno/registro.py` (grava `estado.cores_recusadas`) e `application/agente/ferramentas/estoque.py` (`familia_da_cor`, `cor_ao_cliente`). Fluxo completo em [agente.md](agente.md#fala-natural-estilo-da-ia-cores-certas-e-reescrita-m29-spec-017).
 
 ## Fluxos principais (com diagramas)
 
@@ -781,11 +800,11 @@ graph LR
 | Módulo do domínio | Quem usa (exemplos reais) |
 |---|---|
 | `troca`, `pagamento`, `desconto` | `application/agente/proposta.py`, `application/agente/ferramentas.py`; `estimar_troca` e `parcela_ate` também em `ferramentas/usado.py` e `ferramentas/preco.py` (M22) |
-| `elogio` | `application/agente/turno/aprovacao.py` |
-| `abertura` | `application/agente/turno/aprovacao.py`, `turno/preco_pedido.py` |
+| `cores` | `application/agente/turno/registro.py`, `application/agente/ferramentas/estoque.py` |
+| `abertura` | `application/agente/turno/preco_pedido.py` |
 | `retirada` | `application/agente/ferramentas/retirada.py` (`validar_*`, `pergunta_da_retirada`), `ferramentas/fechamento.py` (via `pergunta_da_retirada_na_loja`) |
 | `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
-| `repeticao` | `application/agente/turno/repeticao.py`, `turno/aprovacao.py` (`cita_cor`), `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`), `evals/roteiro_power/_comum.py` |
+| `repeticao` | `application/agente/turno/repeticao.py`, `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`), `evals/roteiro_power/_comum.py` |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
 | `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
@@ -848,7 +867,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retorno_ia.py`, `test_transferencia.py` | `deve_retornar` (volta após o prazo, não volta antes, vendedor que falou, prazo `None`, dono IA), frases dentro e fora do horário, "amanhã às 9h", sem horário; motivos válidos, `fala_de_pos_venda` parametrizada (e o que **não** é pós-venda) |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
-| `test_elogio.py` | `aprova_a_escolha` (inclui o elogio a atributo), ordem dos atributos, versão leve, sem atributo |
+| `test_cores.py` | `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
@@ -873,8 +892,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`total_pago` pode diferir em centavos** do cálculo "contínuo" por causa do arredondamento da parcela (12x de R$ 444,92 = R$ 5.339,04, enquanto `4.830 * 1,1054` = R$ 5.339,08). É intencional (`total = entrada + parcela * n`), mas pode confundir conferência manual.
 - **Acoplamento interno.** `formas_pagamento.py` depende de `ficha.TipoPagamento` e `ficha.py` de `estoque.Condicao`; o enum de pagamento poderia viver em módulo próprio se a ficha crescer.
 - **`evidencia.py` é heurística de regex**: falso negativo (o cliente disse e a regex não casa, como uma data por extenso fora da lista) só faz a IA perguntar de novo, é seguro; falso positivo deixa passar um valor sem prova real. `Assunto.DATA` aceita palavras soltas como "mes", "agora", "logo" e "semana", e `Assunto.PAGAMENTO` aceita "link" e "entrada". `_APARELHO` casa até um número solto ("12"), mas só vale quando a IA perguntou da troca (`perguntou=True`). Ajustou o vocabulário? Atualize `test_evidencia.py`.
-- **`elogio.py` é heurística de texto e de limiar**: os limiares (90% de bateria, 256GB) estão no código, não na config da loja, e a regex de aprovação só conhece as expressões listadas.
-- **`abertura.py` copia as regras do gancho `turno/apresentacao.py`** (`_SAUDACAO`, `_APRESENTACAO`) e é mais curta: não conhece "equipe d..." nem "assistente virtual". Mudou o vocabulário de um? Mude o outro. Uma frase de conteúdo que cite o nome da loja e tenha até 15 palavras e nenhum "R$" é tomada por apresentação.
+- **`elogio.py` deixou de existir (M29).** Os limiares de bateria e capacidade e a regex de aprovação saíram do código junto com o gancho; o elogio é do prompt.
+- **`abertura.py` copiava as regras do gancho `turno/apresentacao.py`, removido no M29** (`_SAUDACAO`, `_APRESENTACAO`) e é mais curta: não conhece "equipe d..." nem "assistente virtual". O docstring do módulo ainda cita o gancho extinto; hoje só o `preco_pedido` usa `separar_abertura`. Uma frase de conteúdo que cite o nome da loja e tenha até 15 palavras e nenhum "R$" é tomada por apresentação.
 - **`pergunta_da_retirada` só escreve a pergunta**: quem decide se ela é enviada é a IA (`proxima_pergunta` é sugestão). O "hoje" e o "já fechou" dependem do `agora` que o chamador passa (o relógio das ferramentas, `_agora_local`).
 - **Dois `Condicao` no domínio**: `onboarding.Condicao` (resposta do dono sobre o que a loja vende: novos, seminovos, ambos) e `estoque.Condicao` (estado de um aparelho: novo, seminovo). Importe sempre pelo módulo certo.
 - **O domínio de onboarding conhece os nomes do checklist** (`perfil`, `vendedores`, `regras_preco`, `pagamento`, `taxas`, `tabela_troca`, `estoque`, `mapeamento_sku`) como strings (`_POR_CHECKLIST`). Renomear uma chave em `application/config` sem mexer aqui faz a aba parecer sempre pendente (`checklist.get(chave, False)`).
@@ -893,6 +912,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`frases_repetidas` é regex sobre o texto, como `repeticao.py` (M27).** O aviso é detectado por `pré-análise`/`pré-avaliação`/`aparelho em mãos`; uma redação nova do aviso ("confirmamos em loja") passa batido. Valor só é lido no formato `R$ 1.234,56` ("mil e cem reais" não conta). A frase também some se tiver o mesmo valor de **qualquer** frase da resposta anterior (ex.: o preço do aparelho dito de novo sem o cliente pedir): é o comportamento desejado, mas não distingue "valor da troca" de "valor do aparelho".
 - **`quebrar_mensagem` conta caracteres, não o tamanho na tela (M27).** O limite de 300 vale para o texto bruto, com marcação (`*negrito*`); e o excedente de `max_partes` pode deixar a última parte bem maior que o limite.
 - **`e_despedida` e `_FRASES` são texto fixo (M28).** A despedida é regex (marca de agradecimento sem palavra de pedido): na dúvida conta como despedida e nada é acrescentado; e as frases prontas não seguem o tom do cliente nem o perfil da loja. Frase nova de pendência precisa ser reconhecida pelo assunto certo em `repeticao.assuntos_da_resposta` (o teste `test_a_frase_e_reconhecida_como_o_assunto_da_pendencia` cobre).
+- **`cores_da_fala` é regra de regex e vocabulário fechado (M29).** Só entende nomes e apelidos do `catalogo` (`canonico_exato`, sem tolerar erro de digitação) que tenham família; "sem" + cor sempre recusa ("sem capinha preta" seria falso positivo, raro; o cliente pedir a cor de novo desfaz). Cor sem família (Desert Titanium) nunca é recusada. Ao incluir uma cor nova no cadastro, acrescente-a a `_FAMILIA` (catalogo) e, se for cor comum, a `_EM_PORTUGUES` (cores).
 
 ## Specs relacionadas
 
@@ -910,3 +930,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [014-admin-geral](../specs/014-admin-geral/prd.md): `domain/acesso.py` (`Escrita`, `decidir_acesso_loja`; seção 25) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md): `quebrar_mensagem` (`domain/mensagem_partes.py`), `frases_repetidas`/`sem_frases`, `avaliacao_fechada` e `maximo_sem_avarias`, `RegrasPreco.sem_juros_ate`, `escolher_foto(exigir_cor)` e as intenções `VALOR_TROCA`/`FOTO` (#297, #298; seções 1, 2, 13, 22 e 26) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [016-pergunta-sempre](../specs/016-pergunta-sempre/prd.md): `domain/pergunta_pendente.py` (frases prontas das pendências, `proxima_pendencia`, `e_despedida`; seção 27) (#308) ([tech-spec](../specs/016-pergunta-sempre/tech-spec.md)).
+- [017-fala-natural](../specs/017-fala-natural/prd.md): `domain/cores.py` (cores pedidas, recusadas e em português; seção 28), `canonico_exato` e `familia_da_canonica` em `domain/catalogo.py` e a remoção de `domain/elogio.py` (#318, #319) ([tech-spec](../specs/017-fala-natural/tech-spec.md)).

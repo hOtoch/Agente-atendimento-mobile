@@ -211,7 +211,7 @@ graph TD
     VOZ --> PROMPT["montar_sistema(..., voz=)  bloco 'Voz da loja' no fim do bloco da loja"]
     VOZ --> REG["gancho turno/registro: estilo_do_turno (tom do cliente x perfil)"]
     REG --> LINHA["nota do turno: linha 'Estilo desta resposta' + estado.tom_resposta"]
-    LINHA --> TXT2["elogio, apresentacao e frase do preco leem tom_da_resposta"]
+    LINHA --> TXT2["frase do preco (ferramentas/preco.py) le tom_da_resposta; elogio e apresentacao sao da IA desde o M29"]
     VOZ --> CTX["ContextoTurno.voz"]
     CTX --> SAIDA["validacao_saida: emoji NENHUM -> ContextoSaida.sem_emoji"]
     SAIDA --> TXT["validar_saida remove todo emoji (correcao sem_emoji)"]
@@ -291,7 +291,7 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 | `backend/tests/unit/domain/test_perfil_atendimento.py`, `test_palavroes.py`, `test_estilo.py` | Filtros, validação dos campos novos e palavrões, transições, `perfil_vigente`, `decidir_teste`, `motivo_para_o_dono`, `anterior_a_restaurar`, limite diário (fuso de Brasília); tabela de verdade do estilo do turno |
 | `backend/tests/unit/application/perfil_atendimento/` (`test_casos_dono.py`, `test_casos_teste.py`, `test_casos_equipe.py`) | Envio (limite, substituição), job e varredura (aprova, recusa, repete, equipe, reenvio no meio), aprovação/recusa da equipe e restauração |
 | `backend/tests/unit/infra/test_teste_perfil.py`, `test_worker_perfil.py` | `TestadorPerfilRoteiro` com LLM falsa (teto, custo, trava "nenhum caso passou"), job e cron do worker |
-| `backend/tests/unit/agente/test_prompt.py`, `test_registro_estilo.py`, `test_tom_resposta.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py` | Bloco "Voz da loja", linha de estilo do turno, `tom_resposta` no elogio/apresentação/preço, remoção de emoji, perfil no turno |
+| `backend/tests/unit/agente/test_prompt.py`, `test_registro_estilo.py`, `test_tom_resposta.py`, `test_texto_resposta.py`, `test_processar_conversa_voz.py` | Bloco "Voz da loja", linha de estilo do turno, `tom_resposta` no preço (elogio e apresentação saíram do código no M29), remoção de emoji, perfil no turno |
 | `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: com "emojis: nenhum" (com e sem rapport), nenhuma saída ao cliente leva emoji e sem perfil nada muda |
 | `backend/tests/contract/test_repositorio_perfis.py` (suíte em `contrato_repositorio_perfis.py`) | Mesma suíte para o repositório em memória e o SQL |
 | `backend/tests/integration/test_repositorio_perfis_sql.py`, `test_perfil_atendimento_api.py`, `test_banco.py` | SQL real, rotas JSON (422 com caminho, 429), migrações 0012 e 0013 (`test_0013_converte_voz_e_reverte`) |
@@ -333,3 +333,4 @@ Nenhuma variável nova. O teste usa o LLM já configurado (`LLM_PROVIDER`, `LLM_
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md): o roteiro real do deploy passa a rodar no CD (`cd.yml`), ainda sem perfil.
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — aprovar e recusar perfil em análise pela tela Lojas (`/admin/lojas/{id}/perfil*`) e escrita do admin nas rotas do perfil (#287, #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — o roteiro da Power passa a 22 casos (`troca_valor_no_fim`, com `MOTIVO_POR_CASO` em `domain/perfil_atendimento.py`) e o motivo de `giria_troca` é reescrito: o teste automático do perfil roda o caso novo ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
+- [017-fala-natural](../specs/017-fala-natural/prd.md) — elogio e apresentação saem do código e voltam ao prompt; a frase do preço continua lendo `tom_da_resposta`.
