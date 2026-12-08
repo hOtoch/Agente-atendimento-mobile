@@ -94,6 +94,35 @@ describe("/design (vitrine)", () => {
       }
     })
 
+    it("mostra o símbolo em gradiente e em uma cor só, a linha do eixo e o horizonte", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Linha do eixo e horizonte" })).toBeInTheDocument()
+      expect(document.querySelectorAll("[data-slot='linha-eixo']").length).toBeGreaterThan(0)
+      expect(document.querySelectorAll("[data-slot='horizonte']").length).toBeGreaterThan(0)
+      // o logo com descritor do produto
+      expect(marca.getByText("Atendimento")).toBeInTheDocument()
+      expect(marca.getByText("tom marca")).toBeInTheDocument()
+      expect(marca.getByText("tom atual")).toBeInTheDocument()
+    })
+
+    it("mostra a paleta oficial: Deep Space, Purple, Axis Cyan, Graphite e Ice, com a proporção", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Paleta oficial" })).toBeInTheDocument()
+      for (const nome of ["Deep Space", "Purple", "Axis Cyan", "Graphite", "Ice"]) {
+        expect(marca.getByText(nome)).toBeInTheDocument()
+      }
+      expect(marca.getByText(/65% base/)).toBeInTheDocument()
+      for (const token of ["--eixo-de", "--eixo-ate"]) {
+        expect(marca.getByText(token)).toBeInTheDocument()
+      }
+    })
+
+    it("mostra a regra do gradiente e o escopo escuro local", () => {
+      const marca = secaoMarca()
+      expect(marca.getByText(/gradiente só na marca e na IA/i)).toBeInTheDocument()
+      expect(marca.getByText(/escopo escuro/i)).toBeInTheDocument()
+    })
+
     it("mostra a paleta da marca separada da funcional, com os tokens", () => {
       const marca = secaoMarca()
       expect(marca.getByRole("heading", { name: "Paleta da marca" })).toBeInTheDocument()
