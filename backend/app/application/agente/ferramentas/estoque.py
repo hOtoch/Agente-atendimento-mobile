@@ -343,21 +343,26 @@ def _cores_da_entrada(entrada: dict[str, Any], modelo: ModeloAparelho) -> list[s
 
 
 _SO_COR_RECUSADA = (
-    "Neste modelo só tem {cores}, cor que o cliente disse que não quer. Não ofereça essa cor "
-    "como se fosse a escolha dele: diga que nesse modelo só tem essa cor e pergunte se ele "
+    "Neste modelo só tem {cores}, {cor_que} o cliente disse que não quer. Não ofereça {essa} "
+    "como se fosse a escolha dele: diga que nesse modelo só tem {essa} e pergunte se ele "
     "aceita, ou ofereça outro modelo (chame consultar_estoque com outro modelo)."
 )
 
 
 def _so_cor_recusada(removidos: list[ItemEstoque], estado: EstadoAtendimento) -> _Saida:
-    cores = _e(list(dict.fromkeys(cor_ao_cliente(i.cor or "") for i in removidos)))
+    nomes = list(dict.fromkeys(cor_ao_cliente(i.cor or "") for i in removidos))
+    uma = len(nomes) == 1
     conteudo = {
         "status": "ok",
         "total_opcoes": 0,
         "confirmado": False,
         "so_cor_recusada": True,
         "mensagem": "Só há unidades da cor que o cliente recusou.",
-        "instrucao": _SO_COR_RECUSADA.format(cores=cores),
+        "instrucao": _SO_COR_RECUSADA.format(
+            cores=_e(nomes),
+            cor_que="cor que" if uma else "cores que",
+            essa="essa cor" if uma else "essas cores",
+        ),
     }
     return _Saida(conteudo, replace(estado, estoque_consultado=True))
 
