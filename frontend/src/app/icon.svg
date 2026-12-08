@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="32" height="32" fill="none">
-  <style>
-    .globo { stroke: oklch(0.40 0.09 220); }
-    .equador { stroke: oklch(0.65 0.14 65); }
-    @media (prefers-color-scheme: dark) {
-      .globo { stroke: oklch(0.82 0.08 220); }
-      .equador { stroke: oklch(0.76 0.16 62); }
-    }
-  </style>
-  <circle class="globo" cx="12" cy="12" r="9.5" stroke-width="2.4" />
-  <line class="equador" x1="1.5" y1="12" x2="22.5" y2="12" stroke-width="2.4" stroke-linecap="round" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="axis"><stop stop-color="#7C3AED"/><stop offset="1" stop-color="#00D4FF"/></linearGradient></defs><rect width="128" height="128" rx="26" fill="#080D17"/><g transform="translate(7 14)"><path d="M25 44 A32 32 0 0 1 89 44 L81 43 A24 24 0 0 0 33 43 Z M25 56 A32 32 0 0 0 89 56 L81 57 A24 24 0 0 1 33 57 Z M0 50 Q57 39 114 50 Q57 61 0 50Z" fill="url(#axis)"/></g></svg>

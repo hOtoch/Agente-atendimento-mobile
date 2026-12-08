@@ -40,14 +40,14 @@ describe("títulos por rota (o template '%s · EquAItor' vem do layout raiz)", (
 })
 
 describe("favicon EquAItor (convenção src/app/icon.svg)", () => {
-  it("icon.svg existe e desenha o globo e o equador; não sobra arquivo padrão do Next", async () => {
+  it("icon.svg existe e desenha o símbolo (anel e lente); não sobra arquivo padrão do Next", async () => {
     const { existsSync, readFileSync } = await import("node:fs")
     const { join } = await import("node:path")
     const icone = join(__dirname, "icon.svg")
     expect(existsSync(icone)).toBe(true)
     const svg = readFileSync(icone, "utf8")
-    expect(svg).toMatch(/<circle/)
-    expect(svg).toMatch(/<line/)
+    expect(svg).toContain("M25 44 A32 32 0 0 1 89 44")
+    expect(svg).toContain("Q57 39 114 50 Q57 61 0 50")
     expect(existsSync(join(__dirname, "favicon.ico"))).toBe(false)
     for (const padrao of ["next.svg", "vercel.svg", "globe.svg", "file.svg", "window.svg"]) {
       expect(existsSync(join(__dirname, "..", "..", "public", padrao)), padrao).toBe(false)
