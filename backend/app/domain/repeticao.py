@@ -64,11 +64,14 @@ _NA_PERGUNTA: dict[AssuntoPergunta, re.Pattern[str]] = {
 _FORMA_DE_PAGAR = re.compile(r"\b(pix|debito|credito|cartao|a vista|forma de pag\w*)\b")
 
 _SEM_PREFERENCIA = re.compile(
-    r"^\W*(nao|nenhum|nenhuma|nada)\b|"
+    r"^\W*(?:tambem\s+|ainda\s+)?(nao|nenhum|nenhuma|nada)\b|"
     r"\b(tanto faz|qualquer (um|uma|uns|cor|capacidade|valor|modelo|dia|hora|horario)|"
     r"nao (sei|importa|tenho|quero|vou|faz diferenca)|indiferente|sem preferencia|"
     r"pode ser qualquer)\b"
 )
+
+"""A negativa vale no comeco da fala, tambem como "tambem nao" (caso de 2026-12-07, revisao do PR
+#309: "tambem nao, mas me fale o valor..." respondeu a pergunta do vidro traseiro)."""
 
 _PALAVRA_AFIRMATIVA = (
     r"(sim|s|tem|tenho|isso|exato|claro|pode|ser|ok|okay|blz|beleza|uhum|aham|certo|"

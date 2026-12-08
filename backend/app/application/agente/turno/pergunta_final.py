@@ -85,7 +85,7 @@ async def processar(
     pendencia = proxima_pendencia(estado.ficha, pular=pular)
     if pendencia is None:
         return SaidaProcessada(texto=texto)
-    frase = pergunta_da_pendencia(pendencia, formas_aceitas=ctx.formas_aceitas)
+    frase = pergunta_da_pendencia(pendencia, formas_aceitas=ctx.formas_aceitas, ficha=estado.ficha)
     if frase is None:
         return SaidaProcessada(texto=texto)
     corpo = texto.rstrip()

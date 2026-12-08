@@ -38,6 +38,9 @@ def proxima_pergunta(
     """A frase da primeira pendência de `pendencias(ficha)` que não está em `pular` nem em
     NUNCA_PERGUNTADAS; None sem pendência a perguntar."""
 
+def proxima_pendencia(ficha: Ficha, *, pular: Collection[Pendencia] = ()) -> Pendencia | None:
+    """A pendência que `proxima_pergunta` pergunta (o gancho grava o nome no evento)."""
+
 def e_despedida(falas: Sequence[str]) -> bool:
     """A última fala do cliente é despedida ou agradecimento de saída ("obrigado", "valeu",
     "até mais", "tchau", "boa noite" depois do atendimento), sem pergunta nem pedido junto."""
@@ -97,3 +100,4 @@ As duas não dividem arquivo. T2 precisa saber se o texto tem pergunta: usa um `
 |---|---|
 | 2026-12-08 | Rascunho inicial |
 | 2026-12-08 | Implementada no M28 (#307, #308) |
+| 2026-12-08 | Revisão 1 do PR #309: `proxima_pendencia` nos contratos; `pergunta_da_pendencia` recebe `ficha` (cor já dada ou "tanto faz" pede a opção); "também não" responde o estado do usado (`domain/repeticao`); `e_despedida` na dúvida é despedida, como o PRD |

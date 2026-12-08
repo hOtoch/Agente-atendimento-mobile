@@ -165,6 +165,13 @@ def test_proxima_pergunta_usa_as_formas_aceitas() -> None:
         ["obrigado, boa noite"],
         ["beleza, valeu"],
         ["oi", "obrigado"],
+        # revisao do PR #309: na duvida e despedida (PRD 016, questoes em aberto)
+        ["obrigado pela atenção, depois eu volto"],
+        ["beleza, obrigado, fico no aguardo"],
+        ["obrigado, só isso por enquanto"],
+        ["falou, valeu"],
+        ["vlw mano"],
+        ["brigadão"],
     ],
 )
 def test_e_despedida(falas: list[str]) -> None:
@@ -188,3 +195,20 @@ def test_e_despedida(falas: list[str]) -> None:
 )
 def test_nao_e_despedida(falas: list[str]) -> None:
     assert not e_despedida(falas)
+
+
+def test_cor_conhecida_ou_tanto_faz_pede_a_opcao() -> None:
+    """Revisao do PR #309: com a cor ja dada (ou "tanto faz") falta so escolher novo ou seminovo."""
+    from app.domain.preferencia import CampoPreferencia
+
+    base = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16"), capacidade=Capacidade(128))
+    assert pergunta_da_pendencia(Pendencia.ESTOQUE_CONFIRMADO, ficha=base) == "Qual cor prefere?"
+    for ficha in (
+        base.com_interesse(cor="Preto"),
+        base.com_interesse(sem_preferencia=frozenset({CampoPreferencia.COR})),
+    ):
+        assert (
+            pergunta_da_pendencia(Pendencia.ESTOQUE_CONFIRMADO, ficha=ficha)
+            == "Qual dessas opções prefere?"
+        )
+        assert proxima_pergunta(ficha) == "Qual dessas opções prefere?"

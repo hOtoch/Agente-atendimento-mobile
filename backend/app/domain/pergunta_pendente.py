@@ -13,6 +13,7 @@ import unicodedata
 from collections.abc import Collection, Sequence
 
 from app.domain.ficha import Ficha, Pendencia, pendencias
+from app.domain.preferencia import CampoPreferencia
 
 NUNCA_PERGUNTADAS: frozenset[Pendencia] = frozenset({Pendencia.PAGAMENTO_BANDEIRA})
 """A bandeira o cliente cita sozinho; nunca vira pergunta acrescentada."""
@@ -53,17 +54,34 @@ def _pergunta_de_pagamento(formas_aceitas: Sequence[str]) -> str:
     return f"Como prefere pagar: {_ou(formas_aceitas)}?"
 
 
-def pergunta_da_pendencia(p: Pendencia, *, formas_aceitas: Sequence[str] = ()) -> str | None:
+_ESCOLHA_DA_OPCAO = "Qual dessas opções prefere?"
+
+
+def _cor_resolvida(ficha: Ficha | None) -> bool:
+    """A cor ja foi dada ou o cliente disse "tanto faz": falta so escolher a opcao (novo ou
+    seminovo), nao a cor (revisao do PR #309)."""
+    if ficha is None:
+        return False
+    i = ficha.interesse
+    return i.cor is not None or CampoPreferencia.COR in i.sem_preferencia
+
+
+def pergunta_da_pendencia(
+    p: Pendencia, *, formas_aceitas: Sequence[str] = (), ficha: Ficha | None = None
+) -> str | None:
     """Frase pronta que pergunta a pendencia; None se ela nunca e perguntada (a bandeira).
 
     `USADO_BATERIA`: a pergunta vem antes da dica de onde conferir. `PAGAMENTO_TIPO` lista so as
     `formas_aceitas` (rotulos ja prontos, ex. ("Pix", "cartão de crédito")); sem elas pergunta
-    em aberto.
+    em aberto. `ESTOQUE_CONFIRMADO` com a cor ja dada (ou "tanto faz") na `ficha` pede a escolha
+    da opcao, nao a cor.
     """
     if p in NUNCA_PERGUNTADAS:
         return None
     if p is Pendencia.PAGAMENTO_TIPO:
         return _pergunta_de_pagamento(formas_aceitas)
+    if p is Pendencia.ESTOQUE_CONFIRMADO and _cor_resolvida(ficha):
+        return _ESCOLHA_DA_OPCAO
     return _FRASES[p]
 
 
@@ -74,7 +92,7 @@ def proxima_pergunta(
     for p in pendencias(ficha):
         if p in pular:
             continue
-        frase = pergunta_da_pendencia(p, formas_aceitas=formas_aceitas)
+        frase = pergunta_da_pendencia(p, formas_aceitas=formas_aceitas, ficha=ficha)
         if frase is not None:
             return frase
     return None
@@ -88,14 +106,13 @@ def proxima_pendencia(ficha: Ficha, *, pular: Collection[Pendencia] = ()) -> Pen
 
 
 _MARCA_DE_DESPEDIDA = re.compile(
-    r"\b(obrigad[oa]s?|obg|brigad[oa]|valeu|vlw|tchau|abracos?|fui|grat[oa]|agradec\w*|"
-    r"ate (mais|logo|amanha|breve|depois|a proxima))\b"
+    r"\b(obrigad\w*|obg|brigad\w*|valeu|vlw|falou|flw|tchau|abracos?|fui|grat[oa]|agradec\w*|"
+    r"ate (mais|logo|amanha|breve|depois|a proxima)|so isso)\b"
 )
-_SO_PALAVRA_DE_SAIDA = re.compile(
-    r"\b(muito|muitissimo|demais|mesmo|boa|bom|dia|tarde|noite|ok|okay|beleza|blz|show|tudo|"
-    r"certo|bem|ta|esta|combinado|entao|ai|pra|para|voce|voces|tambem|por|viu|de|nada|a|o|e|"
-    r"ate|mais|logo|amanha|breve|depois|proxima|ajuda|atencao|atendimento|gente|um|uma|"
-    r"otimo|otima|excelente|perfeito|legal|top|fechado|fica|la|com|deus)\b"
+_PEDIDO = re.compile(
+    r"\b(qual|quais|quanto|quantos|quantas|como|onde|quando|quero|queria|gostaria|"
+    r"vou querer|pode(ria)? (me )?(mandar|passar|ver|falar|mostrar)|me (fala|passa|manda|mostra)|"
+    r"mas|e o|e a)\b"
 )
 
 
@@ -105,15 +122,11 @@ def _normalizar(texto: str) -> str:
 
 
 def e_despedida(falas: Sequence[str]) -> bool:
-    """A ultima fala do cliente e despedida ou agradecimento de saida ("obrigado", "valeu",
-    "ate mais"), sem pergunta nem pedido junto. "Boa noite" sozinho e cumprimento, nao despedida.
-    Na duvida, False (melhor puxar a pergunta do que deixar a conversa sem rumo).
+    """A ultima fala do cliente traz agradecimento ou despedida ("obrigado", "valeu", "ate mais",
+    "depois eu volto") sem pergunta nem pedido junto. "Boa noite" sozinho e cumprimento, nao
+    despedida. Na duvida, despedida: melhor nao puxar do que insistir (PRD 016).
     """
     if not falas or "?" in falas[-1]:
         return False
     normal = _normalizar(falas[-1])
-    if not _MARCA_DE_DESPEDIDA.search(normal):
-        return False
-    resto = _MARCA_DE_DESPEDIDA.sub(" ", normal)
-    resto = _SO_PALAVRA_DE_SAIDA.sub(" ", resto)
-    return re.search(r"[^\W_]", resto) is None
+    return bool(_MARCA_DE_DESPEDIDA.search(normal)) and not _PEDIDO.search(normal)
