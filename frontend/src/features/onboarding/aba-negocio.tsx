@@ -132,22 +132,90 @@ function cartaoDoErro(caminho: string): Campo | null {
   const campo = caminho === "erp_outro" ? "erp" : caminho
   return CAMPOS.includes(campo as Campo) ? (campo as Campo) : null
 }
-const CAMPOS: Campo[] = [
-  "atendimentos_mes",
-  "vendedores",
-  "condicao",
-  "marcas",
-  "aceita_troca",
-  "ticket_medio",
-  "erp",
-  "canais",
-  "objetivos",
-  "desafio",
+
+type Pergunta = {
+  campo: Campo
+  titulo: string
+  /** Uma frase curta; a explicação longa vai em `ajuda`. */
+  dica?: string
+  ajuda?: string
+}
+
+/** As 10 perguntas, na ordem em que aparecem, uma por tela. */
+const PERGUNTAS: Pergunta[] = [
+  { campo: "atendimentos_mes", titulo: "Quantos atendimentos por mês chegam no WhatsApp?" },
+  { campo: "vendedores", titulo: "Quantos vendedores atendem clientes?" },
+  { campo: "condicao", titulo: "O que a loja vende?" },
+  { campo: "marcas", titulo: "Quais marcas?", dica: "Marque todas que a loja vende." },
+  { campo: "aceita_troca", titulo: "Aceita aparelho usado na troca?" },
+  {
+    campo: "ticket_medio",
+    titulo: "Qual o ticket médio?",
+    ajuda: "É o valor médio de cada venda: divida o faturamento do mês pelo número de vendas.",
+  },
+  {
+    campo: "erp",
+    titulo: "Qual sistema (ERP) a loja usa?",
+    ajuda: "É o programa em que a loja controla estoque e vendas. Se não usa nenhum, escolha “Nenhum”.",
+  },
+  { campo: "canais", titulo: "Onde atende clientes hoje?", dica: "Marque todos os canais." },
+  { campo: "objetivos", titulo: "O que espera da IA?", dica: "Marque tudo que importa." },
+  {
+    campo: "desafio",
+    titulo: "Qual o maior desafio do atendimento hoje?",
+    dica: `Opcional. Até ${DESAFIO_MAX} caracteres.`,
+  },
 ]
+const CAMPOS: Campo[] = PERGUNTAS.map((p) => p.campo)
+const TOTAL = PERGUNTAS.length
+
+function respondida(campo: Campo, f: Form): boolean {
+  switch (campo) {
+    case "marcas":
+    case "canais":
+    case "objetivos":
+      return f[campo].length > 0
+    case "desafio":
+      return f.desafio.trim().length > 0
+    default:
+      return f[campo] !== null
+  }
+}
+
+/** Abre na primeira pergunta sem resposta (ou na última, se todas já têm). */
+function perguntaInicial(f: Form): number {
+  const i = PERGUNTAS.findIndex((p) => !respondida(p.campo, f))
+  return i === -1 ? TOTAL - 1 : i
+}
+
+const ROTULOS: Partial<Record<Campo, OpcaoGrupo[]>> = {
+  atendimentos_mes: ATENDIMENTOS,
+  vendedores: VENDEDORES,
+  condicao: CONDICAO,
+  marcas: MARCAS,
+  aceita_troca: SIM_NAO,
+  ticket_medio: TICKET,
+  erp: ERP,
+  canais: CANAIS,
+  objetivos: OBJETIVOS,
+}
+
+/** A resposta em texto, para o resumo só leitura. */
+function textoDaResposta(campo: Campo, f: Form): string {
+  if (!respondida(campo, f)) return "Não respondida"
+  if (campo === "desafio") return f.desafio.trim()
+  const rotulo = (valor: string) => ROTULOS[campo]?.find((o) => o.valor === valor)?.rotulo ?? valor
+  if (campo === "marcas" || campo === "canais" || campo === "objetivos") return f[campo].map(rotulo).join(", ")
+  if (campo === "aceita_troca") return f.aceita_troca ? "Sim" : "Não"
+  const valor = f[campo] as string
+  if (campo === "erp" && valor === "outro" && f.erp_outro.trim()) return `Outro: ${f.erp_outro.trim()}`
+  return rotulo(valor)
+}
 
 /**
- * Aba "Sobre o seu negócio": 10 perguntas de opção pronta (a última, texto opcional).
- * `PUT /onboarding/negocio` aceita respostas parciais; depois de liberada a loja, só leitura.
+ * Aba "Sobre o seu negócio": 10 perguntas de opção pronta (a última, texto opcional), uma por tela.
+ * "Próxima" salva o que já foi respondido (`PUT /onboarding/negocio` aceita respostas parciais);
+ * na última, "Salvar e continuar" segue para a próxima etapa. Depois de liberada a loja, só um resumo.
  */
 export function AbaNegocio({
   cliente,
@@ -165,10 +233,11 @@ export function AbaNegocio({
   /** Recebe o estado devolvido pela API depois de salvar. */
   aoSalvar: (estado: EstadoOnboarding) => void
   aoContinuar: () => void
-  /** Sem ele (primeira aba) o Voltar fica desabilitado. */
+  /** Sem ele (primeira aba) o Voltar da primeira pergunta fica desabilitado. */
   aoVoltar?: () => void
 }) {
   const [f, setF] = useState<Form>(() => formDe(negocio))
+  const [indice, setIndice] = useState(() => perguntaInicial(formDe(negocio)))
   const [erros, setErros] = useState<Partial<Record<Campo, string>>>({})
   const [gerais, setGerais] = useState<string[]>([])
   const [salvando, setSalvando] = useState(false)
@@ -184,7 +253,8 @@ export function AbaNegocio({
     })
   }
 
-  async function salvar() {
+  /** Salva tudo o que já foi respondido; `proximo` roda só se a API aceitou. */
+  async function salvar(proximo: () => void) {
     setSalvando(true)
     setErros({})
     setGerais([])
@@ -195,7 +265,7 @@ export function AbaNegocio({
       })
       if (response.ok && data) {
         aoSalvar(data)
-        aoContinuar()
+        proximo()
         return
       }
       if (response.status === 409) {
@@ -216,6 +286,9 @@ export function AbaNegocio({
       }
       setErros(porCartao)
       setGerais(resto)
+      // Se o problema está numa pergunta que não é a atual, leva o dono até ela.
+      const primeiro = PERGUNTAS.findIndex((p) => porCartao[p.campo])
+      if (primeiro !== -1 && !porCartao[PERGUNTAS[indice].campo]) setIndice(primeiro)
     } catch {
       setGerais(["Não foi possível salvar. Verifique a conexão e tente de novo."])
     } finally {
@@ -223,150 +296,163 @@ export function AbaNegocio({
     }
   }
 
-  const comum = { desabilitado: salvando, somenteLeitura }
+  function voltar() {
+    if (indice === 0) {
+      aoVoltar?.()
+      return
+    }
+    setErros({})
+    setGerais([])
+    setIndice(indice - 1)
+  }
 
-  return (
-    <div className="flex flex-col gap-4">
-      {somenteLeitura ? (
+  if (somenteLeitura) {
+    return (
+      <div className="flex flex-col gap-4">
         <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
           A loja já foi liberada: estas respostas ficam somente leitura. Para mudar algo, fale com a equipe.
         </p>
-      ) : null}
+        <ul aria-label="Respostas sobre o seu negócio" className="flex flex-col gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          {PERGUNTAS.map((p) => (
+            <li key={p.campo} className="flex flex-col gap-0.5">
+              <span className="text-sm text-muted-foreground">{p.titulo}</span>
+              <span className="text-base font-medium break-words">{textoDaResposta(p.campo, f)}</span>
+            </li>
+          ))}
+        </ul>
+        <RodapeAba aoVoltar={aoVoltar} aoContinuar={aoContinuar} rotuloContinuar="Continuar" />
+      </div>
+    )
+  }
 
-      <CartaoPergunta titulo="Quantos atendimentos por mês chegam no WhatsApp?" erro={erros.atendimentos_mes}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={ATENDIMENTOS}
-            valor={f.atendimentos_mes}
-            onChange={(v) => mudar("atendimentos_mes", v, "atendimentos_mes")}
-          />
-        )}
-      </CartaoPergunta>
+  const pergunta = PERGUNTAS[indice]
+  const ultima = indice === TOTAL - 1
+  const campo = pergunta.campo
+  const erro = erros[campo]
+  const comum = { desabilitado: salvando }
 
-      <CartaoPergunta titulo="Quantos vendedores atendem clientes?" erro={erros.vendedores}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={VENDEDORES}
-            valor={f.vendedores}
-            onChange={(v) => mudar("vendedores", v, "vendedores")}
-          />
-        )}
-      </CartaoPergunta>
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm font-medium text-muted-foreground">
+        Pergunta {indice + 1} de {TOTAL}
+      </p>
 
-      <CartaoPergunta titulo="O que a loja vende?" erro={erros.condicao}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={CONDICAO}
-            valor={f.condicao}
-            onChange={(v) => mudar("condicao", v, "condicao")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="Quais marcas?" dica="Marque todas que a loja vende." erro={erros.marcas}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="varias"
-            opcoes={MARCAS}
-            valor={f.marcas}
-            onChange={(v) => mudar("marcas", v, "marcas")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="Aceita aparelho usado na troca?" erro={erros.aceita_troca}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={SIM_NAO}
-            valor={f.aceita_troca === null ? null : f.aceita_troca ? "sim" : "nao"}
-            onChange={(v) => mudar("aceita_troca", v === "sim", "aceita_troca")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="Qual o ticket médio?" erro={erros.ticket_medio}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={TICKET}
-            valor={f.ticket_medio}
-            onChange={(v) => mudar("ticket_medio", v, "ticket_medio")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="Qual sistema (ERP) a loja usa?" erro={erros.erp}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="unica"
-            opcoes={ERP}
-            valor={f.erp}
-            onChange={(v) => mudar("erp", v, "erp")}
-            textos={{ outro: f.erp_outro }}
-            onTextoChange={(_, texto) => mudar("erp_outro", texto, "erp")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="Onde atende clientes hoje?" dica="Marque todos os canais." erro={erros.canais}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="varias"
-            opcoes={CANAIS}
-            valor={f.canais}
-            onChange={(v) => mudar("canais", v, "canais")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta titulo="O que espera da IA?" dica="Marque tudo que importa." erro={erros.objetivos}>
-        {(p) => (
-          <GrupoOpcoes
-            {...p}
-            {...comum}
-            modo="varias"
-            opcoes={OBJETIVOS}
-            valor={f.objetivos}
-            onChange={(v) => mudar("objetivos", v, "objetivos")}
-          />
-        )}
-      </CartaoPergunta>
-
-      <CartaoPergunta
-        titulo="Qual o maior desafio do atendimento hoje?"
-        dica={`Opcional. Até ${DESAFIO_MAX} caracteres.`}
-        erro={erros.desafio}
-      >
-        {(p) => (
-          <Textarea
-            {...p}
-            value={f.desafio}
-            maxLength={DESAFIO_MAX}
-            readOnly={somenteLeitura}
-            disabled={salvando}
-            onChange={(e) => mudar("desafio", e.target.value, "desafio")}
-          />
-        )}
+      <CartaoPergunta key={campo} titulo={pergunta.titulo} dica={pergunta.dica} ajuda={pergunta.ajuda} erro={erro}>
+        {(p) => {
+          switch (campo) {
+            case "atendimentos_mes":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={ATENDIMENTOS}
+                  valor={f.atendimentos_mes}
+                  onChange={(v) => mudar("atendimentos_mes", v, campo)}
+                />
+              )
+            case "vendedores":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={VENDEDORES}
+                  valor={f.vendedores}
+                  onChange={(v) => mudar("vendedores", v, campo)}
+                />
+              )
+            case "condicao":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={CONDICAO}
+                  valor={f.condicao}
+                  onChange={(v) => mudar("condicao", v, campo)}
+                />
+              )
+            case "marcas":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="varias"
+                  opcoes={MARCAS}
+                  valor={f.marcas}
+                  onChange={(v) => mudar("marcas", v, campo)}
+                />
+              )
+            case "aceita_troca":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={SIM_NAO}
+                  valor={f.aceita_troca === null ? null : f.aceita_troca ? "sim" : "nao"}
+                  onChange={(v) => mudar("aceita_troca", v === "sim", campo)}
+                />
+              )
+            case "ticket_medio":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={TICKET}
+                  valor={f.ticket_medio}
+                  onChange={(v) => mudar("ticket_medio", v, campo)}
+                />
+              )
+            case "erp":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="unica"
+                  opcoes={ERP}
+                  valor={f.erp}
+                  onChange={(v) => mudar("erp", v, campo)}
+                  textos={{ outro: f.erp_outro }}
+                  onTextoChange={(_, texto) => mudar("erp_outro", texto, campo)}
+                />
+              )
+            case "canais":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="varias"
+                  opcoes={CANAIS}
+                  valor={f.canais}
+                  onChange={(v) => mudar("canais", v, campo)}
+                />
+              )
+            case "objetivos":
+              return (
+                <GrupoOpcoes
+                  {...p}
+                  {...comum}
+                  modo="varias"
+                  opcoes={OBJETIVOS}
+                  valor={f.objetivos}
+                  onChange={(v) => mudar("objetivos", v, campo)}
+                />
+              )
+            case "desafio":
+              return (
+                <Textarea
+                  {...p}
+                  value={f.desafio}
+                  maxLength={DESAFIO_MAX}
+                  disabled={salvando}
+                  onChange={(e) => mudar("desafio", e.target.value, campo)}
+                />
+              )
+          }
+        }}
       </CartaoPergunta>
 
       {gerais.length > 0 ? (
@@ -378,9 +464,9 @@ export function AbaNegocio({
       ) : null}
 
       <RodapeAba
-        aoVoltar={aoVoltar}
-        aoContinuar={somenteLeitura ? aoContinuar : () => void salvar()}
-        rotuloContinuar={somenteLeitura ? "Continuar" : "Salvar e continuar"}
+        aoVoltar={indice === 0 && !aoVoltar ? undefined : voltar}
+        aoContinuar={() => void salvar(ultima ? aoContinuar : () => setIndice(indice + 1))}
+        rotuloContinuar={ultima ? "Salvar e continuar" : "Próxima"}
         salvando={salvando}
       />
     </div>
