@@ -174,7 +174,8 @@ export function QuestionarioAtendimento({
 
       <CartaoPergunta
         titulo="Frases típicas da sua equipe"
-        dica={`Opcional: até ${FRASES_MAX} frases que a equipe costuma dizer. Sem preços, números nem promoções.`}
+        dica={`Opcional: até ${FRASES_MAX} frases que a equipe costuma dizer.`}
+        ajuda="Sem preços, números nem promoções."
         erro={erros.frases}
       >
         {(p) => (

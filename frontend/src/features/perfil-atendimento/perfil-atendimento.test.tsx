@@ -175,6 +175,9 @@ describe("PerfilAtendimento", () => {
       },
     })
     expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
+    // A explicação do selo fica atrás do "?" (PRD 019: uma frase de apoio por cartão).
+    expect(screen.queryByText(/leva alguns minutos/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: /^Ajuda: Situação da versão/ }))
     expect(screen.getByText(/leva alguns minutos/i)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Atualizar" }))
     expect(await screen.findByText("Aprovado")).toBeInTheDocument()

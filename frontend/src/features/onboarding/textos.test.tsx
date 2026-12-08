@@ -2,6 +2,9 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { versao } from "@/features/perfil-atendimento/testes"
+
+import { AbaAtendimento } from "./aba-atendimento"
 import { AbaNegocio } from "./aba-negocio"
 import { AdiarReuniao } from "./adiar-reuniao"
 import { ESTADO, LOJA, apiFalsa, estadoFalso, type Rotas } from "./api-falsa"
@@ -137,7 +140,7 @@ const noGrade = (definicao: Parameters<typeof PassoGrade>[0]["definicao"], rotul
   return container
 }
 
-/** Todas as etapas com texto próprio do onboarding (Atendimento usa o formulário de Configurações, fora do PRD 019). */
+/** Todas as etapas do onboarding (Atendimento reusa o formulário de Configurações, que segue a mesma regra). */
 const ETAPAS: Etapa[] = [
   {
     nome: "Dados da loja",
@@ -275,6 +278,35 @@ ETAPAS.push(
       return container
     },
   },
+)
+
+ETAPAS.push(
+  ...(
+    [
+      ["formulário de uma loja sem perfil", { ativo: false, vigente: null, em_andamento: null }],
+      [
+        "versão aprovada e outra em teste",
+        {
+          ativo: true,
+          vigente: versao(),
+          em_andamento: versao({ numero: 2, situacao: "em_teste" }),
+        },
+      ],
+    ] as const
+  ).map(([caso, perfil]) => ({
+    nome: `Atendimento (${caso})`,
+    montar: async () => {
+      const { cliente } = apiFalsa({ ...ROTAS, [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: perfil } })
+      const { container } = render(<AbaAtendimento cliente={cliente} lojaId={LOJA} aoEnviado={() => {}} />)
+      if (perfil.vigente) await screen.findAllByText(/versão 2/i)
+      else {
+        const montar = await screen.findByRole("button", { name: /montar o perfil/i }).catch(() => null)
+        if (montar) await userEvent.click(montar)
+        await screen.findByRole("group", { name: /frases típicas/i })
+      }
+      return container
+    },
+  })),
 )
 
 describe("onboarding: uma frase de apoio por cartão", () => {
