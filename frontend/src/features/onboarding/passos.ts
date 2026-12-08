@@ -40,7 +40,7 @@ export const PASSOS: Passo[] = [
     id: "negocio",
     rotulo: "Negócio",
     titulo: "Sobre o seu negócio",
-    descricao: "Conte como a loja funciona hoje. A nossa equipe lê isto antes da reunião.",
+    descricao: "Conte como a loja funciona hoje.",
     icone: Briefcase,
   },
   {
@@ -68,7 +68,7 @@ export const PASSOS: Passo[] = [
     id: "pagamento",
     rotulo: "Pagamento",
     titulo: "Formas de pagamento",
-    descricao: "O que a loja aceita e a chave Pix que a IA passa ao cliente.",
+    descricao: "O que a loja aceita e a chave Pix.",
     icone: CreditCard,
   },
   {
@@ -89,7 +89,7 @@ export const PASSOS: Passo[] = [
     id: "estoque",
     rotulo: "Estoque",
     titulo: "Estoque e SKU",
-    descricao: "Itens à venda e o mapeamento dos códigos do ERP.",
+    descricao: "Itens à venda e códigos do ERP.",
     icone: Package,
   },
   {
@@ -103,8 +103,7 @@ export const PASSOS: Passo[] = [
     id: "atendimento",
     rotulo: "Atendimento",
     titulo: "Como sua loja atende",
-    descricao:
-      "Opcional: conte como a sua equipe fala com o cliente, e a IA atende com a voz da loja. Dá para pular e fazer depois em Configurações.",
+    descricao: "Como a sua equipe fala com o cliente (pode pular).",
     icone: UserRoundPen,
     opcional: true,
   },
@@ -112,7 +111,7 @@ export const PASSOS: Passo[] = [
     id: "revisao",
     rotulo: "Revisão",
     titulo: "Revisão e envio",
-    descricao: "Confira o que está pronto, teste a IA e envie as respostas para a nossa equipe.",
+    descricao: "Confira, teste a IA e envie para a equipe.",
     icone: ClipboardCheck,
   },
 ]
