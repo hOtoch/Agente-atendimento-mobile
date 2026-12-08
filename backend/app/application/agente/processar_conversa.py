@@ -262,7 +262,8 @@ class _Turno:
         self._descartada = False
         self._reescreveu = False
         """Ja houve a reescrita (spec 017) desta rodada: no maximo uma."""
-        self._rascunho: tuple[str, MensagemLLM] | None = None
+        self._rascunho: tuple[str, MensagemLLM, tuple[str, ...]] | None = None
+        """Texto, mensagem e correcoes de `_limpar` da versao que foi devolvida a IA."""
         """O texto (ja limpo) e a mensagem da IA que falharam num verificador, enquanto a
         reescrita esta em andamento; e o fallback se ela falhar. So em memoria, nunca na
         transcricao."""
@@ -575,18 +576,21 @@ class _Turno:
                     return
                 # falha na reescrita (spec 017): segue com o rascunho, pelos ganchos de saida
                 log.warning("LLM falhou na reescrita da conversa %s: %r", conversa.conversa_id, exc)
-                rascunho, mensagem = self._rascunho
-                self._rascunho = None
-                await self._entregar(rascunho, mensagem, None, ate)
+                await self._entregar_rascunho(ate)
                 return
             self._chamadas_llm += 1
             self._uso = self._uso + resposta.uso
             if not resposta.chamadas:
                 pronta = self._mensagem_pronta
-                final = pronta or await self._limpar(resposta.texto.strip())
+                correcoes: tuple[str, ...] = ()
+                if pronta:
+                    final = pronta
+                else:
+                    final, correcoes = _limpar(resposta.texto.strip())
                 mensagem = resposta.mensagem_assistente
                 if not final and self._rascunho is not None:
-                    final, mensagem = self._rascunho  # reescrita vazia: vale o rascunho
+                    await self._entregar_rascunho(ate)  # reescrita vazia: vale o rascunho
+                    return
                 if not final:
                     # sem texto para o cliente: a garantia do fim da rodada responde (aviso da
                     # transferencia ou mensagem padrao) e grava o evento `sem_resposta`
@@ -595,7 +599,8 @@ class _Turno:
                 if pronta is None and not self._reescreveu and volta + 1 < c._max_iteracoes:
                     nota = await self._pedir_reescrita(final)
                     if nota is not None:
-                        self._rascunho = (final, mensagem)
+                        # as correcoes do rascunho so vao ao rastro se ele sair (#323)
+                        self._rascunho = (final, mensagem, correcoes)
                         self._reescreveu = True
                         self._historico.extend(
                             [
@@ -605,6 +610,7 @@ class _Turno:
                         )
                         continue
                 self._rascunho = None
+                await self._registrar_correcoes(correcoes)
                 await self._entregar(final, mensagem, pronta, ate)
                 return
             resultados: list[ResultadoFerramenta] = []
@@ -619,23 +625,24 @@ class _Turno:
         await self._evento("limite_iteracoes", {"max_iteracoes": c._max_iteracoes})
         if self._rascunho is not None:
             # a reescrita chamou ferramenta e as voltas acabaram: vale o rascunho (spec 017)
-            rascunho, mensagem = self._rascunho
-            self._rascunho = None
-            await self._entregar(rascunho, mensagem, None, ate)
+            await self._entregar_rascunho(ate)
             return
         await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(MENSAGEM_LIMITE)])])
         await self._responder(MENSAGEM_LIMITE)
 
-    async def _limpar(self, texto: str) -> str:
-        """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; grava `saida_corrigida` quando
-        mudam o texto (spec 017)."""
-        sem_repetir = sem_repeticao(texto)
-        if sem_repetir != texto:
-            await self._evento("saida_corrigida", {"tipo": "linha_repetida"})
-        uma = uma_pergunta(sem_repetir)
-        if uma != sem_repetir:
-            await self._evento("saida_corrigida", {"tipo": "uma_pergunta"})
-        return uma
+    async def _registrar_correcoes(self, correcoes: tuple[str, ...]) -> None:
+        """Grava `saida_corrigida` de cada correcao de `_limpar` da versao que vai sair."""
+        for tipo in correcoes:
+            await self._evento("saida_corrigida", {"tipo": tipo})
+
+    async def _entregar_rascunho(self, ate: CursorEntrada) -> None:
+        """A reescrita nao serviu (falha do LLM, texto vazio, voltas acabaram): sai o rascunho,
+        com as correcoes dele no rastro, pelos ganchos de saida."""
+        assert self._rascunho is not None
+        rascunho, mensagem, correcoes = self._rascunho
+        self._rascunho = None
+        await self._registrar_correcoes(correcoes)
+        await self._entregar(rascunho, mensagem, None, ate)
 
     async def _pedir_reescrita(self, texto: str) -> str | None:
         """Roda os verificadores sobre o texto final da IA. Se algum falhou, grava
@@ -1118,3 +1125,16 @@ __all__ = [
     "CanalNaoConfigurado",
     "ProcessarConversa",
 ]
+
+
+def _limpar(texto: str) -> tuple[str, tuple[str, ...]]:
+    """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; devolve o texto e os tipos de
+    `saida_corrigida` (spec 017), gravados so se esta versao sair (#323)."""
+    correcoes: list[str] = []
+    sem_repetir = sem_repeticao(texto)
+    if sem_repetir != texto:
+        correcoes.append("linha_repetida")
+    uma = uma_pergunta(sem_repetir)
+    if uma != sem_repetir:
+        correcoes.append("uma_pergunta")
+    return uma, tuple(correcoes)
