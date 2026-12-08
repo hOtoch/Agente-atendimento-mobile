@@ -251,6 +251,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M25 | Raio-x da produção | `milestone/m25-raio-x-producao` | 2026-12-07 | ✅ concluído (PR do M25; spec `docs/specs/013-raio-x-producao/`) |
 | M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
 | M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
+| M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | 🟡 planejado (spec `docs/specs/016-pergunta-sempre/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -283,6 +284,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M25 | #273 domínio da qualidade (checagens, agregação, anonimização), #274 equipe e schema (0016) | #275 análise diária (fonte, cron, limpeza), #276 API da equipe | #277 tela "Qualidade da IA" | |
 | M26 | #285 admin sem loja (0017, sessão, `/admin`, `scripts/admin.py`) | #286 admin nas rotas de loja, #287 API de operação, #288 painel do admin | #289 tela Lojas |
 | M27 | #297 domínio (partes, frase repetida, troca fechada, foto da cor, intenções), #298 sem juros até Nx (0018, API, tela) | #299 troca só no fim e sem repetição, #300 parcelas com troca, juros e desconto, #301 envio em partes e foto | |
+| M28 | #307 ordem livre e prompt (bateria, pergunta final), #308 pergunta garantida pelo código e pergunta do preço no meio da avaliação | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
