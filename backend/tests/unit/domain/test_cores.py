@@ -105,8 +105,11 @@ def test_cores_pedidas(fala: str, pedidas: tuple[str, ...]) -> None:
 
 
 def test_sem_outra_palavra_no_meio_nao_e_recusa() -> None:
-    """ "sem capinha preta" nao liga o "sem" ao "preta" (palavra entre eles): vira pedido."""
-    assert cores_da_fala("sem capinha preta") == CoresDaFala(pedidas=("preto",), recusadas=())
+    """ "sem problema, pode ser preta" nao liga o "sem" ao "preta" (palavra entre eles): vira
+    pedido. ("sem capinha preta" e cor de acessorio: `test_cor_de_acessorio_nao_conta`.)"""
+    assert cores_da_fala("sem problema, pode ser preta") == CoresDaFala(
+        pedidas=("preto",), recusadas=()
+    )
 
 
 @pytest.mark.parametrize(
@@ -128,6 +131,42 @@ def test_verbo_depois_da_cor_recusada_fecha_a_recusa(
     """Revisão do PR #321 (2026-12-08): "nada de preto e quero rosa" recusava também o rosa
     pedido na mesma frase, e o estoque escondia o aparelho rosa. Depois de uma cor recusada, um
     verbo ("quero", "pode ser") fecha a recusa: a cor seguinte é pedida."""
+    cores = cores_da_fala(fala)
+    assert cores.pedidas == pedidas
+    assert cores.recusadas == recusadas
+
+
+@pytest.mark.parametrize(
+    ("fala", "pedidas", "recusadas"),
+    [
+        ("a mãe dele não gosta de preto", (), ("preto",)),
+        ("ela não curte preto", (), ("preto",)),
+        ("ele não quer preto", (), ("preto",)),
+    ],
+)
+def test_recusa_na_terceira_pessoa(
+    fala: str, pedidas: tuple[str, ...], recusadas: tuple[str, ...]
+) -> None:
+    """#324 (revisão do PR #321): "não gosta de preto" virava pedido de preto."""
+    cores = cores_da_fala(fala)
+    assert cores.pedidas == pedidas
+    assert cores.recusadas == recusadas
+
+
+@pytest.mark.parametrize(
+    ("fala", "pedidas", "recusadas"),
+    [
+        ("sem capinha preta", (), ()),
+        ("quero o azul e uma capa preta", ("azul",), ()),
+        ("tem película da cor preta?", (), ()),
+        ("nada de preto, e a capinha rosa", (), ("preto",)),
+    ],
+)
+def test_cor_de_acessorio_nao_conta(
+    fala: str, pedidas: tuple[str, ...], recusadas: tuple[str, ...]
+) -> None:
+    """#324 (revisão do PR #321): "sem capinha preta" virava pedido de preto e desfazia a
+    recusa anterior. A cor de um acessório não é pedida nem recusada."""
     cores = cores_da_fala(fala)
     assert cores.pedidas == pedidas
     assert cores.recusadas == recusadas

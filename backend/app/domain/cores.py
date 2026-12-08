@@ -69,8 +69,41 @@ _ENFEITES: Final = frozenset(
 """Palavras que podem ficar entre o "sem"/"menos"/"nao quero" e a cor."""
 _NEGADORES: Final = frozenset({"sem", "menos", "exceto", "tirando"})
 _VERBOS_DA_RECUSA: Final = frozenset(
-    {"quero", "gosto", "curto", "aceito", "pode", "ser", "precisa"}
+    {
+        "quero",
+        "quer",
+        "queria",
+        "gosto",
+        "gosta",
+        "curto",
+        "curte",
+        "aceito",
+        "aceita",
+        "pode",
+        "ser",
+        "precisa",
+    }
 )
+"""Tambem na 3a pessoa: "a mae dele nao gosta de preto" (#324)."""
+_ACESSORIOS: Final = frozenset(
+    {
+        "capa",
+        "capas",
+        "capinha",
+        "capinhas",
+        "case",
+        "pelicula",
+        "peliculas",
+        "cabo",
+        "carregador",
+        "fone",
+        "fones",
+        "pulseira",
+        "caixa",
+    }
+)
+"""Cor depois de um acessorio ("sem capinha preta") nao e cor do aparelho (#324)."""
+_ENTRE_ACESSORIO_E_COR: Final = frozenset({"de", "da", "do", "na", "no", "cor"})
 _NAO_TEM: Final = frozenset({"tem", "tinha", "ha", "existe", "teria", "seria", "vem", "da", "rola"})
 """Antes da cor: "tem azul nao?" e pergunta, nao recusa. Depois do "nao": "azul nao tem?" idem."""
 _FIM_DO_NAO: Final = frozenset({",", ".", ";", "!", "quero", "gosto", "curto", "obrigado", "valeu"})
@@ -84,6 +117,14 @@ def _palavras(fala: str) -> list[str]:
 def _familia_da_palavra(palavra: str) -> str | None:
     canonico = canonico_exato(palavra)
     return None if canonico is None else familia_da_canonica(canonico)
+
+
+def _de_acessorio(palavras: list[str], i: int) -> bool:
+    """A cor em `i` e de um acessorio: 'capinha preta', 'pelicula da cor preta'."""
+    k = i - 1
+    while k >= 0 and palavras[k] in _ENTRE_ACESSORIO_E_COR:
+        k -= 1
+    return k >= 0 and palavras[k] in _ACESSORIOS
 
 
 def _acrescenta(lista: list[str], familia: str) -> None:
@@ -149,7 +190,7 @@ def cores_da_fala(fala: str) -> CoresDaFala:
             i = _recusadas_em_lista(palavras, i, recusadas)
             continue
         familia = _familia_da_palavra(palavras[i])
-        if familia is not None:
+        if familia is not None and not _de_acessorio(palavras, i):
             if _recusa_depois_da_cor(palavras, i):
                 _acrescenta(recusadas, familia)
             else:
