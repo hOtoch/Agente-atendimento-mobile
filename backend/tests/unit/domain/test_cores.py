@@ -117,6 +117,9 @@ def test_sem_outra_palavra_no_meio_nao_e_recusa() -> None:
         ("nada de preto e pode ser azul ou rosa", ("azul", "rosa"), ("preto",)),
         ("não quero preto nem branco", (), ("preto", "branco")),
         ("não pode ser preto", (), ("preto",)),
+        # #328: depois de "nem" o verbo continua a recusa
+        ("não quero preto nem quero branco", (), ("preto", "branco")),
+        ("sem preto nem pode ser branco", (), ("preto", "branco")),
     ],
 )
 def test_verbo_depois_da_cor_recusada_fecha_a_recusa(
