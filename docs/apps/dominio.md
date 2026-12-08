@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (43 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (46 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (44 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (47 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -82,6 +82,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22; no M27, `frases_repetidas` e `sem_frases` (ver a seção 22) |
 | `backend/app/domain/mensagem_partes.py` | `quebrar_mensagem`: a resposta da IA em até 3 mensagens curtas (M27; seção 26) |
 | `backend/app/domain/foto.py` | Foto do aparelho: `Foto`, chaves de comparação (`chave_modelo`, `chave_sku`, `chave_destino`), `LIMITE_FOTOS_POR_ITEM` (3 por destino) e `escolher_foto` (SKU, depois modelo + cor, depois modelo; no M27, `exigir_cor`); seção 26 |
+| `backend/app/domain/pergunta_pendente.py` | Perguntas prontas das pendências da ficha e regras do gancho `pergunta_final` (M28): `pergunta_da_pendencia`, `proxima_pergunta`, `proxima_pendencia`, `e_despedida`, `NUNCA_PERGUNTADAS`; ver a seção 27 |
 | `backend/app/domain/estilo.py` | Estilo do turno: `estilo_do_turno` (tom do cliente combinado com o perfil da loja), `linha_de_estilo`, `FRASE_TOM`, `FRASE_EMOJI`; ver a seção 18 |
 | `backend/app/domain/palavroes.py` | Lista fixa de palavrões e `tem_palavrao` (por palavra inteira); ver a seção 18 |
 | `backend/app/domain/anonimizar.py` | `anonimizar(texto, nomes)`: telefone, e-mail, CPF (validado pelos dígitos), cartão e nomes do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`; não mexe em valores `R$` (M25); ver a seção 24 |
@@ -676,6 +677,20 @@ Pura, sem IO: a dependência `loja_autorizada` / `loja_autorizada_admin_altera` 
 
 Quem usa: `ProcessarConversa._enviar_texto` (partes) e `ferramentas/foto.py` (foto); ver [agente.md](agente.md).
 
+### 27. Perguntas prontas das pendências e despedida (`pergunta_pendente.py`, M28)
+
+**Visão leiga:** é o "roteiro de perguntas" da ficha. Para cada coisa que ainda falta saber do cliente (capacidade, cor, se tem troca, tela do usado, bateria, pagamento...) existe uma frase pronta, escrita de forma neutra para servir a quem é tratado por "você" e a quem é tratado por "o senhor". O gancho `pergunta_final` ([agente.md](agente.md)) usa este arquivo para nunca deixar a resposta da IA terminar sem rumo. O arquivo também sabe reconhecer quando o cliente está se despedindo ("obrigado, valeu"): aí ninguém puxa mais pergunta.
+
+| Item | O que faz |
+|---|---|
+| `NUNCA_PERGUNTADAS` | `{Pendencia.PAGAMENTO_BANDEIRA}`: a bandeira o cliente cita sozinho; nunca vira pergunta |
+| `pergunta_da_pendencia(p, *, formas_aceitas=()) -> str \| None` | A frase pronta de `_FRASES` (ex.: `APARELHO_CAPACIDADE` "Qual capacidade prefere?", `USADO_CARCACA` "A carcaça tem marcas ou amassados?", `DATA_COMPRA` "Para quando pensa em comprar?"); `None` para a bandeira. `USADO_BATERIA` pergunta **antes** da dica ("Qual é a saúde da bateria? Você confere em Ajustes > Bateria > Saúde da Bateria."). `PAGAMENTO_TIPO` lista só as `formas_aceitas` (rótulos prontos): "Como prefere pagar: A, B ou C?", com uma só "A loja aceita apenas X: tudo bem pagar assim?", sem nenhuma "Como prefere pagar?" |
+| `proxima_pergunta(ficha, *, pular=(), formas_aceitas=()) -> str \| None` | A frase da primeira pendência de `pendencias(ficha)` que não está em `pular` nem em `NUNCA_PERGUNTADAS`; `None` sem nada a perguntar |
+| `proxima_pendencia(ficha, *, pular=()) -> Pendencia \| None` | A mesma escolha, devolvendo a pendência (o gancho grava o nome dela no evento) |
+| `e_despedida(falas) -> bool` | A última fala do cliente é despedida/agradecimento de saída: sem `?`, com uma marca (`obrigado/a`, `obg`, `valeu`, `vlw`, `tchau`, `abraço`, `até mais/logo/amanhã...`) e **só** palavras de saída (`_SO_PALAVRA_DE_SAIDA`) além dela, sem acento e sem caixa. "Boa noite" sozinho não é despedida; na dúvida, `False` |
+
+Quem usa: `application/agente/turno/pergunta_final.py` (o gancho) e `application/agente/ferramentas/preco.py::_pergunta_final` (a frase da próxima pendência do usado quando o preço sai no meio da avaliação). Domínio puro (importa só `domain/ficha.py`).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -819,6 +834,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde anotado (`AnotarBrinde`), oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
 | `test_ficha.py` | pendências em ordem, sem troca, usado na loja, campos por tipo de pagamento (a bandeira não é pendência), atualização imutável, JSON ida e volta, propriedades |
 | `test_repeticao.py` | assuntos da resposta (só frases com `?`), `respondeu` por assunto, `ignoradas` e `padrao`; M27: `frases_repetidas` (valor igual em formatos diferentes, aviso de pré-análise, pergunta nunca entra, anterior vazia) e `sem_frases` (devolve a original se não sobra texto) |
+| `test_pergunta_pendente.py` | M28: toda pendência perguntável tem frase com uma pergunta, a bandeira nunca, bateria pergunta antes da dica, frases neutras (sem "senhor" nem gíria) e reconhecidas pelo assunto da pendência (`assuntos_da_resposta`), pagamento com as formas aceitas (várias, uma, nenhuma), `proxima_pergunta` na ordem, com `pular` e com ficha completa, `e_despedida` e `nao_e_despedida` parametrizados |
 | `test_mensagem_partes.py`, `test_foto.py` | M27: `quebrar_mensagem` (cabe = inteira, parágrafo/linha/frase, lista e valor inteiros, excedente na última, pergunta na última, sem parte vazia) e `escolher_foto` com `exigir_cor` |
 | `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
 | `test_catalogo.py` | `normalizar_cor` (aliases, paleta do modelo, cor curta e a ambígua, idempotência), `ultimas_unidades`, `faixa_do_modelo` e `ano_lancamento` parametrizados, nível desconhecido, `equivalentes` (mesmo nível, ordem por ano, sem ano por último, S24 nunca traz A21s) |
@@ -876,6 +892,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`sem_juros_ate = 1` não é "1x sem juros" (M27).** É o valor que significa "a loja não tem parcelamento sem juros": `calcular_pagamento` só zera a taxa com `sem_juros_ate >= 2`, então o 1x do crédito segue com a taxa de 1x como antes da spec 015. Quem ler o campo como "sem juros até N" sem esse detalhe dirá "sem juros em até 1x" (o prompt e `frase_sem_juros` tratam esse caso).
 - **`frases_repetidas` é regex sobre o texto, como `repeticao.py` (M27).** O aviso é detectado por `pré-análise`/`pré-avaliação`/`aparelho em mãos`; uma redação nova do aviso ("confirmamos em loja") passa batido. Valor só é lido no formato `R$ 1.234,56` ("mil e cem reais" não conta). A frase também some se tiver o mesmo valor de **qualquer** frase da resposta anterior (ex.: o preço do aparelho dito de novo sem o cliente pedir): é o comportamento desejado, mas não distingue "valor da troca" de "valor do aparelho".
 - **`quebrar_mensagem` conta caracteres, não o tamanho na tela (M27).** O limite de 300 vale para o texto bruto, com marcação (`*negrito*`); e o excedente de `max_partes` pode deixar a última parte bem maior que o limite.
+- **`e_despedida` e `_FRASES` são texto fixo (M28).** A despedida é regex com lista de palavras de saída: uma despedida com palavra fora da lista ("valeu, até a próxima semana") vira `False` e a IA ainda puxa a pergunta; e as frases prontas não seguem o tom do cliente nem o perfil da loja. Frase nova de pendência precisa ser reconhecida pelo assunto certo em `repeticao.assuntos_da_resposta` (o teste `test_a_frase_e_reconhecida_como_o_assunto_da_pendencia` cobre).
 
 ## Specs relacionadas
 
@@ -892,3 +909,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md): `domain/qualidade/` (modelos, checagens das 4 métricas, agregação) e `domain/anonimizar.py` (#273) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md): `domain/acesso.py` (`Escrita`, `decidir_acesso_loja`; seção 25) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md): `quebrar_mensagem` (`domain/mensagem_partes.py`), `frases_repetidas`/`sem_frases`, `avaliacao_fechada` e `maximo_sem_avarias`, `RegrasPreco.sem_juros_ate`, `escolher_foto(exigir_cor)` e as intenções `VALOR_TROCA`/`FOTO` (#297, #298; seções 1, 2, 13, 22 e 26) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
+- [016-pergunta-sempre](../specs/016-pergunta-sempre/prd.md): `domain/pergunta_pendente.py` (frases prontas das pendências, `proxima_pendencia`, `e_despedida`; seção 27) (#308) ([tech-spec](../specs/016-pergunta-sempre/tech-spec.md)).
