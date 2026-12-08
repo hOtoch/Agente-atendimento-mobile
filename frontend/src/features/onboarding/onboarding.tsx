@@ -4,10 +4,11 @@ import { Check } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useState, type ReactNode } from "react"
 
+import { Button } from "@/components/ui/button"
+import { Capitulos } from "@/components/ui/capitulos"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progresso } from "@/components/ui/progresso"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/lib/api"
 
 import { AbaAtendimento } from "./aba-atendimento"
@@ -30,7 +31,14 @@ import { PassoPerfil } from "./passo-perfil"
 import { PassoPreco } from "./passo-preco"
 import { PassoWhatsapp } from "./passo-whatsapp"
 import {
-  PASSOS,
+  CAPITULOS,
+  abaAoEscolherCapitulo,
+  capituloDaAba,
+  estadoDosCapitulos,
+  vizinhas,
+  type IdCapitulo,
+} from "./capitulos"
+import {
   estadoDaAba,
   passoPorId,
   primeiroPendente,
@@ -227,32 +235,56 @@ function ConteudoDaAba({
   }
 }
 
-function IndicadorDaAba({
-  completa,
-  adiada,
-  opcional,
+/** Fileira de marcadores das etapas do capítulo atual: ✓ quando completas, "adiada"/"opcional" como na etapa. */
+function MarcadoresDasEtapas({
+  capitulo,
+  estado,
+  atual,
+  aoEscolher,
 }: {
-  completa: boolean
-  adiada: boolean
-  opcional: boolean
+  capitulo: (typeof CAPITULOS)[number]
+  estado: EstadoOnboarding
+  atual: IdPasso
+  aoEscolher: (aba: IdPasso) => void
 }) {
   return (
-    <>
-      {completa ? (
-        <>
-          <Check aria-hidden="true" className="text-success" />
-          <span className="sr-only">(concluída)</span>
-        </>
-      ) : null}
-      {adiada ? <span className="text-xs font-normal text-muted-foreground">adiada</span> : null}
-      {opcional && !completa ? (
-        <span className="text-xs font-normal text-muted-foreground">opcional</span>
-      ) : null}
-    </>
+    <nav aria-label={`Etapas de ${capitulo.titulo}`}>
+      <ol className="flex flex-wrap gap-1.5">
+        {capitulo.abas.map((id) => {
+          const passo = passoPorId(id)
+          const e = estadoDaAba(estado, id)
+          if (!passo) return null
+          const completa = e?.completa ?? false
+          const adiada = e?.adiada ?? false
+          const opcional = (passo.opcional ?? false) && !completa
+          return (
+            <li key={id}>
+              <Button
+                type="button"
+                size="sm"
+                variant={id === atual ? "secondary" : "outline"}
+                aria-current={id === atual ? "step" : undefined}
+                onClick={() => aoEscolher(id)}
+              >
+                {completa ? (
+                  <>
+                    <Check aria-hidden="true" className="text-success" />
+                    <span className="sr-only">(concluída)</span>
+                  </>
+                ) : null}
+                {passo.rotulo}
+                {adiada ? <span className="text-xs font-normal text-muted-foreground">adiada</span> : null}
+                {opcional ? <span className="text-xs font-normal text-muted-foreground">opcional</span> : null}
+              </Button>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
   )
 }
 
-/** Onboarding guiado: 11 abas no topo (uma opcional), barra de progresso, perguntas de opção pronta e envio. */
+/** Onboarding guiado: 3 capítulos no topo, marcadores das etapas do capítulo atual, barra de progresso e envio. */
 export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?: Cliente }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -304,14 +336,15 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   }
 
   const passo = passoPorId(escolhida) ?? primeiroPendente(estado)
-  const indice = PASSOS.findIndex((p) => p.id === passo.id)
-  const anterior = indice > 0 ? PASSOS[indice - 1] : null
-  const proxima = indice < PASSOS.length - 1 ? PASSOS[indice + 1] : null
+  // A ordem é a dos capítulos, não a de `PASSOS` (o servidor põe Atendimento depois do WhatsApp).
+  const { anterior, proxima } = vizinhas(passo.id)
+  const capitulo = CAPITULOS.find((c) => c.id === capituloDaAba(passo.id)) ?? CAPITULOS[0]
   const estadoAba = estadoDaAba(estado, passo.id)
   const pendencias = estadoAba && !estadoAba.completa && !estadoAba.adiada ? estadoAba.pendencias : []
+  const escolherCapitulo = (id: string) => irPara(abaAoEscolherCapitulo(estado, id as IdCapitulo))
   const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar, registrarSalvar }
-  const voltar = anterior ? () => irPara(anterior.id) : undefined
-  const continuar = proxima ? () => irPara(proxima.id) : undefined
+  const voltar = anterior ? () => irPara(anterior) : undefined
+  const continuar = proxima ? () => irPara(proxima) : undefined
   const pularOpcional = passo.opcional && !estadoAba?.completa
   const funcoesSalvar = Object.values(salvadores)
   const temSalvar = funcoesSalvar.length > 0
@@ -329,73 +362,57 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
         <div>
           <h2 className="font-heading text-xl font-semibold">Bem-vindo! Vamos colocar a sua loja no ar</h2>
-          <p className="text-sm text-muted-foreground">
-            Responda com calma: o que você salva fica guardado e dá para voltar depois.
-          </p>
+          <p className="text-sm text-muted-foreground">O que você salva fica guardado.</p>
         </div>
-        <Progresso atual={estado.concluidas} total={estado.total} rotulo="Progresso do onboarding" />
+        <Capitulos
+          itens={estadoDosCapitulos(estado, passo.id)}
+          aoEscolher={escolherCapitulo}
+          rotulo="Capítulos do onboarding"
+        />
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-medium text-muted-foreground">Etapas prontas</p>
+          <Progresso atual={estado.concluidas} total={estado.total} rotulo="Progresso do onboarding" />
+        </div>
       </div>
 
-      <Tabs value={passo.id} onValueChange={(v) => irPara(v as IdPasso)}>
-        <div className="-mx-1 overflow-x-auto px-1 pb-2">
-          <TabsList aria-label="Abas do onboarding" className="h-auto w-max gap-1 p-1">
-            {PASSOS.map((p) => {
-              const e = estadoDaAba(estado, p.id)
-              const Icone = p.icone
-              return (
-                <TabsTrigger key={p.id} value={p.id} className="h-auto flex-none gap-2 px-3 py-2">
-                  <Icone aria-hidden="true" />
-                  {p.rotulo}
-                  <IndicadorDaAba
-                    completa={e?.completa ?? false}
-                    adiada={e?.adiada ?? false}
-                    opcional={p.opcional ?? false}
-                  />
-                </TabsTrigger>
-              )
-            })}
-          </TabsList>
+      <MarcadoresDasEtapas capitulo={capitulo} estado={estado} atual={passo.id} aoEscolher={irPara} />
+
+      <section aria-label={passo.titulo} className="flex min-w-0 flex-col gap-4">
+        <div>
+          <h2 className="text-lg font-semibold">{passo.titulo}</h2>
+          <p className="text-sm text-muted-foreground">{passo.descricao}</p>
+          {pendencias.length > 0 ? (
+            <p className="mt-1 text-xs text-warning-foreground">{pendencias.join(" · ")}</p>
+          ) : null}
         </div>
 
-        <TabsContent value={passo.id} className="flex min-w-0 flex-col gap-4">
-          <div>
-            <h2 className="text-lg font-semibold">{passo.titulo}</h2>
-            <p className="text-sm text-muted-foreground">{passo.descricao}</p>
-            {pendencias.map((p) => (
-              <p key={p} className="mt-1 text-xs text-warning-foreground">
-                {p}
-              </p>
-            ))}
-          </div>
-
-          {passo.id === "negocio" ? (
-            <AbaNegocio
-              key={passo.id}
-              cliente={cliente}
-              lojaId={lojaId}
-              negocio={estado.negocio}
-              editavel={estado.negocio_editavel}
-              aoSalvar={aplicar}
-              aoContinuar={() => continuar?.()}
+        {passo.id === "negocio" ? (
+          <AbaNegocio
+            key={passo.id}
+            cliente={cliente}
+            lojaId={lojaId}
+            negocio={estado.negocio}
+            editavel={estado.negocio_editavel}
+            aoSalvar={aplicar}
+            aoContinuar={() => continuar?.()}
+            aoVoltar={voltar}
+          />
+        ) : (
+          <>
+            <ConteudoDaAba key={passo.id} passo={passo} c={contexto} aoIrParaAba={irPara} />
+            <RodapeAba
               aoVoltar={voltar}
+              aoContinuar={temSalvar ? () => void salvarEContinuar() : continuar}
+              rotuloContinuar={rotuloContinuar}
+              salvando={salvandoRodape}
             />
-          ) : (
-            <>
-              <ConteudoDaAba key={passo.id} passo={passo} c={contexto} aoIrParaAba={irPara} />
-              <RodapeAba
-                aoVoltar={voltar}
-                aoContinuar={temSalvar ? () => void salvarEContinuar() : continuar}
-                rotuloContinuar={rotuloContinuar}
-                salvando={salvandoRodape}
-              />
-            </>
-          )}
-        </TabsContent>
-      </Tabs>
+          </>
+        )}
+      </section>
     </div>
   )
 }

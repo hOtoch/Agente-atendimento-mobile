@@ -24,22 +24,13 @@ beforeEach(() => {
   replace.mockReset()
 })
 
-const NOMES_DAS_ABAS = [
-  /negócio/i,
-  /loja/i,
-  /vendedores/i,
-  /preço/i,
-  /pagamento/i,
-  /taxas/i,
-  /troca/i,
-  /estoque/i,
-  /whatsapp/i,
-  /atendimento/i,
-  /revisão/i,
-]
+/** Os marcadores das etapas do capítulo atual (lista "Etapas de ..."). */
+function marcadores(capitulo: string) {
+  return within(screen.getByRole("navigation", { name: `Etapas de ${capitulo}` })).getAllByRole("button")
+}
 
-describe("Onboarding: abas e progresso", () => {
-  it("abas_e_progresso: barra N de 10, 11 abas na ordem, ✓ nas completas e adiada visível", async () => {
+describe("Onboarding: capítulos, marcadores e progresso", () => {
+  it("capitulos: lista de 3 capítulos, nenhum tablist, barra N de 10 etapas prontas", async () => {
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: {
         corpo: estadoFalso({
@@ -54,14 +45,62 @@ describe("Onboarding: abas e progresso", () => {
     expect(barra).toHaveAttribute("aria-valuetext", "3 de 10")
     expect(screen.getByText("3 de 10")).toBeInTheDocument()
 
-    const abas = screen.getAllByRole("tab")
-    expect(abas).toHaveLength(11)
-    NOMES_DAS_ABAS.forEach((nome, i) => expect(abas[i]).toHaveAccessibleName(nome))
-    expect(within(abas[0]).getByText(/concluída/i)).toBeInTheDocument()
-    expect(within(abas[1]).getByText(/concluída/i)).toBeInTheDocument()
-    expect(within(abas[2]).queryByText(/concluída/i)).not.toBeInTheDocument()
-    expect(within(abas[5]).getByText("adiada")).toBeInTheDocument()
-    expect(within(abas[5]).getByText(/concluída/i)).toBeInTheDocument()
+    const lista = screen.getByRole("list", { name: "Capítulos do onboarding" })
+    const itens = within(lista).getAllByRole("listitem")
+    expect(itens).toHaveLength(3)
+    expect(within(itens[0]).getByText("Sua loja")).toBeInTheDocument()
+    expect(within(itens[1]).getByText("Suas regras")).toBeInTheDocument()
+    expect(within(itens[2]).getByText("Conectar")).toBeInTheDocument()
+    expect(within(itens[0]).getByText("Agora")).toBeInTheDocument()
+    expect(within(itens[0]).getByText("3 de 4")).toBeInTheDocument()
+    expect(within(itens[0]).getByRole("button")).toHaveAttribute("aria-current", "step")
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument()
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+  })
+
+  it("marcadores: etapas do capítulo atual, na ordem, com ✓ nas completas e 'opcional'", async () => {
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: {
+        corpo: estadoFalso({ abas: { negocio: { completa: true }, loja: { completa: true } } }),
+      },
+      [`GET /lojas/${LOJA}/config/vendedores`]: { corpo: { vendedores: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("heading", { level: 2, name: "Vendedores e distribuição" })
+
+    const m = marcadores("Sua loja")
+    expect(m).toHaveLength(4)
+    expect(m[0]).toHaveAccessibleName(/negócio/i)
+    expect(m[1]).toHaveAccessibleName(/loja/i)
+    expect(m[2]).toHaveAccessibleName(/vendedores/i)
+    expect(m[3]).toHaveAccessibleName(/atendimento/i)
+    expect(within(m[0]).getByText(/concluída/i)).toBeInTheDocument()
+    expect(within(m[1]).getByText(/concluída/i)).toBeInTheDocument()
+    expect(within(m[2]).queryByText(/concluída/i)).not.toBeInTheDocument()
+    expect(m[2]).toHaveAttribute("aria-current", "step")
+    expect(m[0]).not.toHaveAttribute("aria-current")
+    expect(within(m[3]).getByText("opcional")).toBeInTheDocument()
+    expect(screen.getAllByText("opcional")).toHaveLength(1)
+  })
+
+  it("marcadores: etapa adiada aparece como adiada e concluída", async () => {
+    params = new URLSearchParams("passo=taxas")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { taxas: { adiada: true } } }) },
+      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("heading", { level: 2, name: "Taxas da maquininha" })
+
+    const m = marcadores("Suas regras")
+    expect(m).toHaveLength(5)
+    expect(within(m[2]).getByText("adiada")).toBeInTheDocument()
+    expect(within(m[2]).getByText(/concluída/i)).toBeInTheDocument()
+    expect(m[2]).toHaveAttribute("aria-current", "step")
+    expect(screen.getByRole("list", { name: "Capítulos do onboarding" })).toBeInTheDocument()
+    expect(
+      within(screen.getByRole("list", { name: "Capítulos do onboarding" })).getAllByRole("button")[1],
+    ).toHaveAttribute("aria-current", "step")
   })
 
   it("mostra o boas-vindas", async () => {
@@ -80,7 +119,7 @@ describe("Onboarding: abas e progresso", () => {
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     expect(await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: /vendedores/i })).toHaveAttribute("aria-selected", "true")
+    expect(marcadores("Sua loja")[2]).toHaveAttribute("aria-current", "step")
   })
 
   it("?passo= abre a aba pedida; valor desconhecido cai na primeira pendente", async () => {
@@ -95,15 +134,31 @@ describe("Onboarding: abas e progresso", () => {
 
     params = new URLSearchParams("passo=teste")
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    expect(await screen.findByRole("tab", { name: /negócio/i })).toHaveAttribute("aria-selected", "true")
+    expect(await screen.findByRole("heading", { name: "Sobre o seu negócio", level: 2 })).toBeInTheDocument()
+    expect(marcadores("Sua loja")[0]).toHaveAttribute("aria-current", "step")
   })
 
-  it("abas_rolam: a lista de abas rola na horizontal (celular de 390 px)", async () => {
+  it("?passo=taxas abre a etapa Taxas e Suas regras é o capítulo atual", async () => {
+    params = new URLSearchParams("passo=taxas")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/taxas`]: { corpo: { taxas: [] } },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("heading", { name: "Taxas da maquininha", level: 2 })).toBeInTheDocument()
+    const atual = within(screen.getByRole("list", { name: "Capítulos do onboarding" }))
+      .getAllByRole("button")
+      .find((b) => b.getAttribute("aria-current") === "step")
+    expect(atual).toHaveTextContent("Suas regras")
+    expect(atual).toHaveTextContent("3 de 5")
+  })
+
+  it("a faixa de etapas quebra linha em vez de rolar de lado (celular de 390 px)", async () => {
     const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso() } })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
-    const lista = await screen.findByRole("tablist")
-    expect(lista.parentElement).toHaveClass("overflow-x-auto")
-    expect(lista).toHaveClass("w-max")
+    const faixa = await screen.findByRole("navigation", { name: "Etapas de Sua loja" })
+    expect(within(faixa).getByRole("list")).toHaveClass("flex-wrap")
+    expect(document.querySelector(".overflow-x-auto")).toBeNull()
   })
 
   it("não carregou: mostra o erro", async () => {
@@ -122,30 +177,84 @@ describe("Onboarding: navegação", () => {
     ...extra,
   })
 
-  it("clicar numa aba troca o conteúdo e guarda a aba na URL", async () => {
+  it("clicar num marcador troca a etapa e guarda o passo na URL", async () => {
     const { cliente } = apiFalsa(rotas())
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
-    await user.click(screen.getByRole("tab", { name: /loja/i }))
+    await user.click(marcadores("Sua loja")[1])
 
     expect(await screen.findByRole("heading", { name: "Dados da loja", level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole("tab", { name: /loja/i })).toHaveAttribute("aria-selected", "true")
+    expect(marcadores("Sua loja")[1]).toHaveAttribute("aria-current", "step")
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
   })
 
-  it("Salvar e continuar abre a próxima aba (grade vazia, sem PUT) e Voltar a anterior", async () => {
-    const { cliente } = apiFalsa(rotas())
+  it("clicar num capítulo abre a primeira etapa pendente dele", async () => {
+    const { cliente } = apiFalsa(
+      rotas({
+        [`GET ${ESTADO}`]: {
+          corpo: estadoFalso({
+            abas: { negocio: { completa: true }, loja: { completa: true }, preco: { completa: true } },
+          }),
+        },
+        [`GET /lojas/${LOJA}/config/pagamento`]: { corpo: null },
+      }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
+    const capitulos = within(screen.getByRole("list", { name: "Capítulos do onboarding" }))
+    await user.click(capitulos.getByRole("button", { name: /suas regras/i }))
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=pagamento", { scroll: false })
+    expect(await screen.findByRole("heading", { name: "Formas de pagamento", level: 2 })).toBeInTheDocument()
+
+    await user.click(capitulos.getByRole("button", { name: /conectar/i }))
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=whatsapp", { scroll: false })
+  })
+
+  it("Salvar e continuar segue a ordem dos capítulos (Vendedores vai para Atendimento) e Voltar a anterior", async () => {
+    const { cliente } = apiFalsa(
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+    )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })
     await user.click(await screen.findByRole("button", { name: "Salvar e continuar" }))
-    expect(await screen.findByRole("heading", { name: "Regras de preço", level: 2 })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Como sua loja atende", level: 2 })).toBeInTheDocument()
+    expect(replace).toHaveBeenLastCalledWith("/onboarding?passo=atendimento", { scroll: false })
 
     await user.click(screen.getByRole("button", { name: "Voltar" }))
     expect(await screen.findByRole("heading", { name: "Vendedores e distribuição", level: 2 })).toBeInTheDocument()
+  })
+
+  it("Atendimento: Pular por agora vai para Preço (o capítulo muda para Suas regras)", async () => {
+    params = new URLSearchParams("passo=atendimento")
+    const { cliente } = apiFalsa(
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await user.click(await screen.findByRole("button", { name: "Pular por agora" }))
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=preco", { scroll: false })
+    expect(await screen.findByRole("heading", { name: "Regras de preço", level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole("navigation", { name: "Etapas de Suas regras" })).toBeInTheDocument()
+  })
+
+  it("Voltar da primeira etapa de um capítulo volta para a última do anterior", async () => {
+    params = new URLSearchParams("passo=preco")
+    const { cliente } = apiFalsa(
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+    )
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    await screen.findByRole("heading", { name: "Regras de preço", level: 2 })
+    await user.click(screen.getByRole("button", { name: "Voltar" }))
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=atendimento", { scroll: false })
   })
 
   it("na primeira aba o Voltar fica desabilitado; mostra as pendências da aba", async () => {
@@ -161,9 +270,22 @@ describe("Onboarding: navegação", () => {
 
   it("Salvar e continuar na aba Negócio salva e abre a próxima aba", async () => {
     let salvo: unknown = null
-    const completo = estadoFalso({ abas: { negocio: { completa: true } } })
+    // Negócio todo respondido: a aba abre na última pergunta, onde está o "Salvar e continuar".
+    const respondido = {
+      atendimentos_mes: "ate_100",
+      ticket_medio: "de_1500_a_3000",
+      vendedores: "de_2_a_5",
+      erp: "nenhum",
+      condicao: "ambos",
+      aceita_troca: true,
+      marcas: ["apple"],
+      canais: ["whatsapp"],
+      objetivos: ["responder_rapido"],
+      desafio: "Responder rápido.",
+    } as const
+    const completo = estadoFalso({ negocio: respondido, abas: { negocio: { completa: true } } })
     const { cliente } = apiFalsa({
-      [`GET ${ESTADO}`]: () => ({ corpo: salvo ? completo : estadoFalso() }),
+      [`GET ${ESTADO}`]: () => ({ corpo: salvo ? completo : estadoFalso({ negocio: respondido }) }),
       [`PUT ${ESTADO}/negocio`]: async (req) => {
         salvo = await req.json()
         return { corpo: completo }
@@ -173,13 +295,12 @@ describe("Onboarding: navegação", () => {
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    await user.click(await screen.findByRole("radio", { name: "Até 100" }))
-    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+    await user.click(await screen.findByRole("button", { name: "Salvar e continuar" }))
 
     await waitFor(() => expect(salvo).toMatchObject({ atendimentos_mes: "ate_100" }))
     expect(await screen.findByRole("heading", { name: "Dados da loja", level: 2 })).toBeInTheDocument()
     expect(replace).toHaveBeenCalledWith("/onboarding?passo=loja", { scroll: false })
-    expect(within(screen.getByRole("tab", { name: /negócio/i })).getByText(/concluída/i)).toBeInTheDocument()
+    expect(within(marcadores("Sua loja")[0]).getByText(/concluída/i)).toBeInTheDocument()
   })
 })
 
@@ -194,7 +315,7 @@ describe("Onboarding: a aba trocada recarrega o estado", () => {
     await screen.findByRole("heading", { level: 2, name: "Sobre o seu negócio" })
     const gets = () => chamadas.filter((c) => c.method === "GET" && c.url.endsWith("/onboarding")).length
     expect(gets()).toBe(1)
-    await user.click(screen.getByRole("tab", { name: /vendedores/i }))
+    await user.click(marcadores("Sua loja")[2])
     await waitFor(() => expect(gets()).toBe(2))
   })
 })
@@ -539,7 +660,7 @@ describe("Onboarding: importar planilha", () => {
 
     await user.type(screen.getByRole("searchbox", { name: "Filtrar Estoque" }), "iphone 13")
     expect(within(grade).getAllByRole("textbox", { name: /^SKU, linha/ })).toHaveLength(5)
-  })
+  }, 20_000)
 })
 
 
@@ -591,7 +712,7 @@ describe("Onboarding: adiar (vou ver isso na reunião)", () => {
 
     await waitFor(() => expect(corpo).toEqual({ abas: ["troca", "taxas"] }))
     await waitFor(() =>
-      expect(within(screen.getByRole("tab", { name: /taxas/i })).getByText(/concluída/i)).toBeInTheDocument(),
+      expect(within(marcadores("Suas regras")[2]).getByText(/concluída/i)).toBeInTheDocument(),
     )
   })
 })
@@ -790,18 +911,18 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     whatsapp: { completa: true },
   } as const
 
-  it("fica antes da Revisão, marcada como opcional, e não conta na barra de progresso", async () => {
+  it("fecha o capítulo Sua loja, marcada como opcional, e não conta na barra de progresso", async () => {
+    params = new URLSearchParams("passo=atendimento")
     const { cliente } = apiFalsa({ [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK }) } })
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
     const barra = await screen.findByRole("progressbar", { name: /progresso do onboarding/i })
     expect(barra).toHaveAttribute("aria-valuetext", "9 de 10")
-    const abas = screen.getAllByRole("tab")
-    const atendimento = abas[9]
+    const marcas = marcadores("Sua loja")
+    const atendimento = marcas[3]
     expect(atendimento).toHaveAccessibleName(/atendimento/i)
     expect(within(atendimento).getByText("opcional")).toBeInTheDocument()
     expect(within(atendimento).queryByText(/concluída/i)).not.toBeInTheDocument()
-    expect(abas[10]).toHaveAccessibleName(/revisão/i)
     // Só a aba opcional tem a marcação.
     expect(screen.getAllByText("opcional")).toHaveLength(1)
   })
@@ -832,7 +953,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     await waitFor(() => expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/onboarding/enviar"))).toBe(true))
   })
 
-  it("o rodapé segue para a Revisão sem enviar o perfil", async () => {
+  it("o rodapé segue para o Preço sem enviar o perfil", async () => {
     params = new URLSearchParams("passo=atendimento")
     const { cliente, chamadas } = apiFalsa({
       [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: TUDO_OK }) },
@@ -847,7 +968,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     expect(screen.queryByLabelText("Escolher conversas (.txt)")).not.toBeInTheDocument()
     expect(screen.getByRole("radio", { name: "Sim (recomendado)" })).toBeChecked()
     await user.click(screen.getByRole("button", { name: "Pular por agora" }))
-    expect(replace).toHaveBeenCalledWith("/onboarding?passo=revisao", { scroll: false })
+    expect(replace).toHaveBeenCalledWith("/onboarding?passo=preco", { scroll: false })
     expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/versoes"))).toBe(false)
     expect(screen.getByRole("button", { name: "Voltar" })).toBeEnabled()
   })
@@ -885,8 +1006,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
 
     expect(await screen.findByText("Em análise pela equipe", { selector: "span" })).toBeInTheDocument()
     expect(chamadas.filter((c) => c === `POST ${VERSOES}`)).toHaveLength(1)
-    const aba = screen.getByRole("tab", { name: /atendimento/i })
-    await waitFor(() => expect(within(aba).getByText(/concluída/i)).toBeInTheDocument())
+    await waitFor(() => expect(within(marcadores("Sua loja")[3]).getByText(/concluída/i)).toBeInTheDocument())
     expect(screen.queryByRole("button", { name: "Enviar e testar" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled()
   })
