@@ -43,6 +43,7 @@ ESCRITAS_DO_ADMIN = frozenset(
         ("PUT", "/lojas/{loja_id}/config/pagamento"),
         ("PUT", "/lojas/{loja_id}/config/perfil"),
         ("PUT", "/lojas/{loja_id}/config/preco"),
+        ("POST", "/lojas/{loja_id}/config/preco/exemplo"),
         ("PUT", "/lojas/{loja_id}/config/taxas"),
         ("PUT", "/lojas/{loja_id}/config/troca"),
         ("PUT", "/lojas/{loja_id}/config/vendedores"),

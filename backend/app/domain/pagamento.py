@@ -385,3 +385,50 @@ def parcela_ate(
     except TaxaNaoCadastrada:
         return None
     return ParcelaAte(n, proposta.valor_parcela, limitada)
+
+
+@dataclass(frozen=True, slots=True)
+class ExemploPreco:
+    """ "Como o cliente vai ver": o preco de exemplo nas formas de pagamento da loja."""
+
+    preco: Dinheiro
+    pix: Dinheiro
+    debito: Dinheiro | None
+    """None se a loja nao aceita debito ou se o debito com taxa ainda nao tem taxa cadastrada."""
+    parcela_maxima: ParcelaAte | None
+    """None se a loja nao parcela ou se faltam taxas (ver `depende_de_taxas`)."""
+    sem_juros: ParcelaAte | None
+    """So com repasse de taxa e `sem_juros_ate >= 2`: N parcelas de preco/N."""
+    depende_de_taxas: bool
+    """Repassa a taxa e falta taxa para o credito (ou para o debito com taxa)."""
+
+
+def exemplo_preco(
+    preco: Dinheiro, regras: RegrasPreco, taxas: TabelaTaxas, *, aceita_debito: bool
+) -> ExemploPreco:
+    """Exemplo das regras de preco: a mesma conta da IA, sem desconto nem troca, sem bandeira.
+
+    Nunca levanta `TaxaNaoCadastrada`: taxa faltando vira `None` e `depende_de_taxas`.
+    """
+    zero = Dinheiro.zero()
+    pix = calcular_pagamento(preco, zero, zero, PixDinheiro(), regras, taxas).total_pago
+
+    debito: Dinheiro | None = None
+    depende = False
+    if aceita_debito:
+        try:
+            debito = calcular_pagamento(preco, zero, zero, Debito(), regras, taxas).total_pago
+        except TaxaNaoCadastrada:
+            depende = True
+
+    parcela_maxima = parcela_ate(preco, regras, taxas)
+    if parcela_maxima is None and regras.max_parcelas > PARCELAS_MIN and regras.repassa_taxa:
+        depende = True
+
+    sem_juros: ParcelaAte | None = None
+    if regras.repassa_taxa and regras.sem_juros_ate >= 2:
+        n = regras.sem_juros_ate
+        proposta = calcular_pagamento(preco, zero, zero, Credito(n), regras, taxas)
+        sem_juros = ParcelaAte(n, proposta.valor_parcela, False)
+
+    return ExemploPreco(preco, pix, debito, parcela_maxima, sem_juros, depende)

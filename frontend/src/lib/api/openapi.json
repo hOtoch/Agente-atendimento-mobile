@@ -1801,6 +1801,188 @@
         "title": "EventoRastroSchema",
         "type": "object"
       },
+      "ExemploPrecoIn": {
+        "description": "O formulario de preco como esta na tela (ainda nao salvo) + o preco do exemplo.",
+        "properties": {
+          "aceita_entrada_mais_cartao": {
+            "title": "Aceita Entrada Mais Cartao",
+            "type": "boolean"
+          },
+          "desconto_debito_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Desconto Debito Pct"
+          },
+          "desconto_degrau": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto Degrau"
+          },
+          "desconto_pix_tipo": {
+            "title": "Desconto Pix Tipo",
+            "type": "string"
+          },
+          "desconto_pix_valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desconto Pix Valor"
+          },
+          "desconto_teto": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto Teto"
+          },
+          "max_parcelas": {
+            "title": "Max Parcelas",
+            "type": "integer"
+          },
+          "oportunidade_ativa": {
+            "title": "Oportunidade Ativa",
+            "type": "boolean"
+          },
+          "oportunidade_conta_no_teto": {
+            "default": false,
+            "title": "Oportunidade Conta No Teto",
+            "type": "boolean"
+          },
+          "oportunidade_dias_minimos": {
+            "title": "Oportunidade Dias Minimos",
+            "type": "integer"
+          },
+          "oportunidade_valor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Oportunidade Valor"
+          },
+          "preco_exemplo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "3000",
+            "title": "Preco Exemplo"
+          },
+          "regra_debito": {
+            "default": "com_taxa",
+            "title": "Regra Debito",
+            "type": "string"
+          },
+          "repassa_taxa": {
+            "title": "Repassa Taxa",
+            "type": "boolean"
+          },
+          "sem_juros_ate": {
+            "default": 1,
+            "title": "Sem Juros Ate",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_parcelas",
+          "repassa_taxa",
+          "desconto_pix_tipo",
+          "aceita_entrada_mais_cartao",
+          "desconto_teto",
+          "desconto_degrau",
+          "oportunidade_ativa",
+          "oportunidade_dias_minimos",
+          "oportunidade_valor"
+        ],
+        "title": "ExemploPrecoIn",
+        "type": "object"
+      },
+      "ExemploPrecoSchema": {
+        "properties": {
+          "debito": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debito"
+          },
+          "depende_de_taxas": {
+            "title": "Depende De Taxas",
+            "type": "boolean"
+          },
+          "parcela_maxima": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParcelaExemploSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pix": {
+            "title": "Pix",
+            "type": "string"
+          },
+          "preco": {
+            "title": "Preco",
+            "type": "string"
+          },
+          "sem_juros": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParcelaExemploSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "preco",
+          "pix",
+          "depende_de_taxas"
+        ],
+        "title": "ExemploPrecoSchema",
+        "type": "object"
+      },
       "FaixaAtendimentos": {
         "enum": [
           "ate_100",
@@ -3711,6 +3893,24 @@
           "por_pagina"
         ],
         "title": "PaginaViolacoesSchema",
+        "type": "object"
+      },
+      "ParcelaExemploSchema": {
+        "properties": {
+          "parcelas": {
+            "title": "Parcelas",
+            "type": "integer"
+          },
+          "valor_parcela": {
+            "title": "Valor Parcela",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parcelas",
+          "valor_parcela"
+        ],
+        "title": "ParcelaExemploSchema",
         "type": "object"
       },
       "PercentuaisSchema": {
@@ -8145,6 +8345,81 @@
           }
         ],
         "summary": "Atualizar Preco",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/config/preco/exemplo": {
+      "post": {
+        "description": "Calcula o \"Como o cliente vai ver\" com as regras do formulario, sem gravar nada.",
+        "operationId": "exemplo_preco_lojas__loja_id__config_preco_exemplo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExemploPrecoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExemploPrecoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Exemplo Preco",
         "tags": [
           "config"
         ]

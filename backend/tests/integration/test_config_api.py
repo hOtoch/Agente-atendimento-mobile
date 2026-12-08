@@ -423,3 +423,58 @@ async def test_sem_juros_ate_acima_do_maximo_da_422(client: httpx.AsyncClient) -
     assert r.status_code == 422
     assert [e["caminho"] for e in r.json()["erros"]] == ["sem_juros_ate"]
     assert "não pode passar do máximo de parcelas" in r.json()["erros"][0]["mensagem"]
+
+
+async def test_exemplo_preco_calcula_sem_gravar(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    corpo = {**PRECO, "repassa_taxa": False, "max_parcelas": 12, "preco_exemplo": "3000"}
+    r = await client.post(f"/lojas/{loja}/config/preco/exemplo", json=corpo)
+    assert r.status_code == 200, r.text
+    ex = r.json()
+    assert Decimal_eq(ex["preco"], "3000")
+    assert Decimal_eq(ex["pix"], "2850")
+    assert ex["parcela_maxima"]["parcelas"] == 12
+    assert Decimal_eq(ex["parcela_maxima"]["valor_parcela"], "250")
+    assert ex["sem_juros"] is None
+    assert ex["depende_de_taxas"] is False
+    # nada gravado
+    assert (await client.get(f"/lojas/{loja}/config/preco")).json() is None
+
+
+async def test_exemplo_preco_padrao_3000_e_depende_de_taxas(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    r = await client.post(f"/lojas/{loja}/config/preco/exemplo", json=PRECO)  # repassa_taxa
+    assert r.status_code == 200, r.text
+    ex = r.json()
+    assert Decimal_eq(ex["preco"], "3000")
+    assert ex["parcela_maxima"] is None
+    assert ex["depende_de_taxas"] is True
+
+
+async def test_exemplo_preco_usa_as_formas_de_pagamento_da_loja(
+    client: httpx.AsyncClient,
+) -> None:
+    loja = await criar_loja(client)
+    corpo = {**PRECO, "repassa_taxa": False}
+    com_debito = (await client.post(f"/lojas/{loja}/config/preco/exemplo", json=corpo)).json()
+    assert com_debito["debito"] is not None
+    pagamento = {"aceita_pix": True, "aceita_debito": False, "aceita_credito": True}
+    assert (await client.put(f"/lojas/{loja}/config/pagamento", json=pagamento)).status_code == 200
+    sem_debito = (await client.post(f"/lojas/{loja}/config/preco/exemplo", json=corpo)).json()
+    assert sem_debito["debito"] is None
+
+
+async def test_exemplo_preco_invalido_vira_422_e_nao_grava(client: httpx.AsyncClient) -> None:
+    loja = await criar_loja(client)
+    url = f"/lojas/{loja}/config/preco/exemplo"
+    ruim = await client.post(url, json={**PRECO, "max_parcelas": 30})
+    assert ruim.status_code == 422
+    assert [e["caminho"] for e in ruim.json()["erros"]] == ["max_parcelas"]
+    zero = await client.post(url, json={**PRECO, "preco_exemplo": "0"})
+    assert zero.status_code == 422
+    assert [e["caminho"] for e in zero.json()["erros"]] == ["preco_exemplo"]
+    negativo = await client.post(url, json={**PRECO, "preco_exemplo": "-5"})
+    assert [e["caminho"] for e in negativo.json()["erros"]] == ["preco_exemplo"]
+    ambos = await client.post(url, json={**PRECO, "max_parcelas": 30, "preco_exemplo": "0"})
+    assert {e["caminho"] for e in ambos.json()["erros"]} == {"max_parcelas", "preco_exemplo"}
+    assert (await client.get(f"/lojas/{loja}/config/preco")).json() is None
