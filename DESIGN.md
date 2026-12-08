@@ -221,6 +221,7 @@ Falamos com o vendedor como um colega: direto, em pt-BR, sem jargão técnico, s
 1. **Diga o que aconteceu e o que fazer.** "Não foi possível salvar. Verifique a conexão e tente de novo."
 2. **Palavras do balcão, não do sistema.** "Conversa", "cliente", "vendedor"; nunca "payload", "lead transferido", "entidade", "stream".
 3. **Curto e específico.** Uma frase; a causa só quando ajuda a agir.
+   - **No máximo uma frase de apoio por cartão; o resto vai para o "?".** O texto de apoio (`dica`) cabe numa frase curta; explicação, exemplo e consequência vão em `ajuda`, atrás do botão "?" ao lado do título (`AjudaCampo`, `CartaoPergunta`, `Campo`). Mover o texto, nunca apagar a regra de negócio.
 4. **Sem alarme.** Erro é erro, não grita: sem CAIXA ALTA, sem ponto de exclamação, sem emoji.
 5. **A IA é a IA.** Dizemos "a IA" quando foi ela; a decisão de negócio (venda fechada) é do vendedor.
 6. **Acentos e pontuação corretos**, números e datas em pt-BR, moeda em R$.
@@ -345,11 +346,13 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linh
 | Tabs | `tabs.tsx` | `role` tablist/tab/tabpanel; setas navegam |
 | Table | `table.tsx` | tabela somente leitura |
 | DataGrid | `data-grid.tsx` | tabela editável (base do onboarding): colunas tipadas, `onChange` por célula, erro por célula, adicionar/remover linha |
-| Campo | `campo.tsx` | rótulo + controle + dica + erro; `children` recebe `{ id, aria-labelledby, aria-invalid, aria-describedby }` para espalhar no `Input`, `Textarea` ou `SelectTrigger` |
+| Campo | `campo.tsx` | rótulo + controle + dica + erro, e `ajuda` opcional ("?" ao lado do rótulo; aberta, entra no `aria-describedby`); `children` recebe `{ id, aria-labelledby, aria-invalid, aria-describedby }` para espalhar no `Input`, `Textarea` ou `SelectTrigger` |
 | SeletorCampo | `seletor-campo.tsx` | `Select` de lista fechada pronto para dentro de um `Campo`: `controle` (do `Campo`), `valor`, `itens` `{ value, label }[]`, `aoMudar(valor)` |
 | Progresso | `progresso.tsx` | barra `role="progressbar"` com `atual`, `total`, `rotulo` (nome acessível) e o texto "N de M" |
 | GrupoOpcoes | `grupo-opcoes.tsx` | opções em botões grandes; `modo="unica"` (radiogroup, setas movem foco e marcação) ou `"varias"` (checkboxes); `valor`/`onChange`, `desabilitado`, `somenteLeitura`, `erro`, e `campoTexto` na opção ("Outro: qual?") com `textos`/`onTextoChange`. Quebra linha a 390 px |
-| CartaoPergunta | `cartao-pergunta.tsx` | cartão da pergunta: `titulo`, `dica`, `erro`, conteúdo; `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para espalhar no `GrupoOpcoes` |
+| CartaoPergunta | `cartao-pergunta.tsx` | cartão da pergunta: `titulo`, `dica` (uma frase curta), `ajuda` (opcional: "?" ao lado do título, texto abaixo; aberto, entra no `aria-describedby`), `erro`, conteúdo; `children` pode ser função que recebe `aria-labelledby/-describedby/-invalid` para espalhar no `GrupoOpcoes` |
+| AjudaCampo | `ajuda-campo.tsx` | o "?" que mostra e esconde uma explicação logo abaixo, fechada por padrão: `rotulo` vira o nome acessível "Ajuda: <rotulo>"; botão com `aria-expanded` e `aria-controls`, sem biblioteca de popover. Para pôr o botão ao lado de um título e o texto abaixo, as partes `useAjuda`, `AjudaBotao` e `AjudaTexto` (é o que `CartaoPergunta` e `Campo` usam) |
+| Capitulos | `capitulos.tsx` | cartões de capítulo no topo de um fluxo longo: `itens` `{ id, titulo, estado: "pronto" \| "agora" \| "a-seguir", detalhe? }[]`, `aoEscolher(id)`, `rotulo` (nome da lista). `<ol>` de botões, o atual com `aria-current="step"`; estado em texto ("Pronto", "Agora", "A seguir") e cor de token (`success` com check, `primary`, `muted-foreground`), nunca só cor; três colunas que quebram o texto, sem rolagem lateral a 390 px; não usa gradiente |
 | ListaTextos | `lista-textos.tsx` | lista de textos curtos: um `Input` por item (`aria-label` "<rotulo> N"), botão "Remover <rotulo> N" e botão de adicionar (`rotuloAdicionar`); props `valor`/`onChange`, `max` (itens), `tamanhoMax` (caracteres), `placeholder`, `desabilitado`, `somenteLeitura` (esconde os botões). O foco vai para o item recém-adicionado; itens em branco ficam na lista (quem salva decide) |
 | BlocoLeitura | `bloco-leitura.tsx` | texto longo só para conferir: `titulo` (h4) e `children` (string, quebras preservadas) em fonte mono sobre `bg-muted`; `role="region"` nomeada pelo título, `tabIndex=0` para rolar por teclado (`max-h-96`) |
 | Toast | `toast.tsx` | `<Toaster />` no layout raiz; `useToast()` com `sucesso`, `aviso`, `erro`, `info`, `fechar` (pt-BR) |
