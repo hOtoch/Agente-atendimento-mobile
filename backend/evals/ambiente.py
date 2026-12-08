@@ -15,11 +15,13 @@ from uuid import UUID, uuid4
 
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
+from app.adapters.outbound.llm.fake import FakeLLM
 from app.application.agente.conversa_portas import ConversasEmMemoria, EventosEmMemoria
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import ProcessarConversa
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
+from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.canal import Canal, CanalPort
 from app.application.config.memoria import criar_casos_em_memoria
 from app.application.llm import LLMPort
@@ -79,6 +81,15 @@ class Ambiente:
         await self.caso(self.conversa_id)
 
 
+def _ganchos_do(llm: LLMPort, reescrita: bool | None) -> GanchosTurno | None:
+    """Com o FakeLLM roteirizado (modo fake) nao ha reescrita: as respostas sao fixas e uma
+    chamada a mais consumiria a do turno seguinte; os ganchos colam a frase pronta como antes
+    (spec 017). Com a LLM real vale a cadeia padrao, reescrita incluida. `reescrita` forca."""
+    if reescrita is None:
+        reescrita = not isinstance(llm, FakeLLM)
+    return None if reescrita else replace(ganchos_padrao(), verificadores=())
+
+
 async def montar_ambiente(
     llm: LLMPort,
     canal: CanalPort,
@@ -87,8 +98,10 @@ async def montar_ambiente(
     canal_origem: Canal = Canal.WEBCHAT,
     perfil_loja: Mapping[str, Any] | None = None,
     perfil_atendimento: PerfilAtendimento | None = None,
+    reescrita: bool | None = None,
 ) -> Ambiente:
-    """`perfil_atendimento` (ou o do `com_perfil_do_eval`) liga a voz da loja no turno."""
+    """`perfil_atendimento` (ou o do `com_perfil_do_eval`) liga a voz da loja no turno. `reescrita`:
+    a IA reescreve antes da frase pronta (None = sim, menos com o FakeLLM roteirizado)."""
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
     await aplicar_dados(casos, loja_id)
@@ -121,6 +134,7 @@ async def montar_ambiente(
         hoje=relogio,
         relogio_parede=parede,
         perfis=LeitorPerfilFixo(voz) if voz else None,
+        ganchos=_ganchos_do(llm, reescrita),
     )
     return Ambiente(
         caso, conversas, transcricao, atendimento, eventos, loja_id, lead_id, conversa_id

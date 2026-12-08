@@ -10,8 +10,9 @@ Nada e acrescentado com o texto vazio, com o vendedor chamado (`handoff_solicita
 `chamar_vendedor` na rodada), com o acordo fechado (`estado.acordo` ou `fechar_acordo` na
 rodada), com o cliente se despedindo (`e_despedida`) nem sem pendencia a perguntar. A pendencia
 cujo assunto o cliente ignorou neste turno (`domain/repeticao.ignoradas`) e pulada: pergunta a
-seguinte. Roda antes da `validacao_saida`, para "Qual capacidade prefere?" ganhar as opcoes pela
-correcao `escolha_sem_opcoes`.
+seguinte. Roda antes da `validacao_saida`.
+Spec 017: a frase pronta e o ultimo recurso; antes dela o laco do turno roda o verificador `falta`
+(mesmas condicoes) e pede a IA que reescreva a resposta terminando com a pergunta, uma vez.
 """
 
 from __future__ import annotations
@@ -65,12 +66,13 @@ def _encerrou_a_rodada(resultados: Sequence[dict[str, Any]]) -> bool:
     return any(r.get("nome") in _FERRAMENTAS_QUE_ENCERRAM and not r.get("erro") for r in resultados)
 
 
-async def processar(
+def _proxima(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
-) -> SaidaProcessada:
+) -> tuple[Pendencia, str] | None:
+    """(pendencia, frase pronta) que faltou perguntar neste texto; None se o gancho nao age."""
     if (
         not texto.strip()
         or tem_pergunta(texto)
@@ -79,15 +81,43 @@ async def processar(
         or _encerrou_a_rodada(resultados)
         or e_despedida(ctx.textos)
     ):
-        return SaidaProcessada(texto=texto)
+        return None
     ignorados = _assuntos_ignorados(ctx, estado)
     pular = {p for p, a in _ASSUNTO_DA_PENDENCIA.items() if a in ignorados}
     pendencia = proxima_pendencia(estado.ficha, pular=pular)
     if pendencia is None:
-        return SaidaProcessada(texto=texto)
+        return None
     frase = pergunta_da_pendencia(pendencia, formas_aceitas=ctx.formas_aceitas, ficha=estado.ficha)
-    if frase is None:
+    return None if frase is None else (pendencia, frase)
+
+
+async def falta(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> str | None:
+    """Verificador (spec 017): a nota da pergunta que a IA esqueceu (as mesmas condicoes do
+    `processar`); a IA reescreve a resposta terminando com ela, antes de a frase ser colada."""
+    achada = _proxima(ctx, estado, texto, resultados)
+    if achada is None:
+        return None
+    return (
+        "a resposta não termina com uma pergunta e ainda falta algo no atendimento. Termine com "
+        f'uma única pergunta, com as suas palavras, sobre isto: "{achada[1]}"'
+    )
+
+
+async def processar(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> SaidaProcessada:
+    achada = _proxima(ctx, estado, texto, resultados)
+    if achada is None:
         return SaidaProcessada(texto=texto)
+    pendencia, frase = achada
     corpo = texto.rstrip()
     separador = "\n\n" if "\n" in corpo else " "
     return SaidaProcessada(

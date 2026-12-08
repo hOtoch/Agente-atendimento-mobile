@@ -76,6 +76,22 @@ class ProcessadorSaida(Protocol):
         ...
 
 
+class Verificador(Protocol):
+    """Confere o texto final da IA ANTES de os ganchos de saida colarem uma frase pronta (spec 017).
+
+    Devolve a nota do que faltou (a IA reescreve o rascunho com ela) ou None se o texto esta certo.
+    Puro: o mesmo teste do gancho de saida correspondente, sem mudar texto nem estado.
+    """
+
+    async def __call__(
+        self,
+        ctx: ContextoTurno,
+        estado: EstadoAtendimento,
+        texto: str,
+        resultados: Sequence[dict[str, Any]],
+    ) -> str | None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ResumoRodada:
     entradas: tuple[str, ...]

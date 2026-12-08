@@ -16,8 +16,10 @@ cola nada (caso real de 2026-12-07: a estimativa era colada em 5 respostas segui
 estimativa sai (colada ou ja no texto da IA) o gancho grava `estimativa_troca_dita`. Com preco e
 estimativa no mesmo turno saem os dois, e so uma pergunta (a do estado da estimativa, ou a do preco
 se a estimativa nao tem). Mensagem pronta de ferramenta (ficha, fechamento) nunca e tocada.
-O valor vem da ferramenta, nunca do modelo. Roda antes de todos os outros
-ganchos de saida: as respostas de FAQ e o elogio entram depois, sobre o texto ja com o preco.
+O valor vem da ferramenta, nunca do modelo. Roda antes dos outros ganchos de saida.
+Spec 017: a colagem e o ultimo recurso; antes dela o laco do turno roda o verificador `falta`
+(mesmas condicoes) e pede a IA que reescreva uma vez. Ao colar grava `saida_corrigida`
+(`preco_acrescentado`).
 """
 
 from __future__ import annotations
@@ -37,6 +39,7 @@ from app.domain.preco_aparelho import pede_preco
 _VALOR = re.compile(r"R\$\s*[\d.,]+")
 _FRASE = re.compile(r"(?<=[.!?])\s+")
 _STATUS_COM_VALOR = ("preco", "faixa")
+EVENTO_CORRIGIDA = "saida_corrigida"
 
 
 def _normalizar(texto: str) -> str:
@@ -119,32 +122,80 @@ def _separar_pergunta(pronto: str) -> tuple[str, str]:
     return pronto, ""
 
 
+def _achados(
+    ctx: ContextoTurno, texto: str, resultados: Sequence[dict[str, Any]]
+) -> tuple[dict[str, Any] | None, str | None] | None:
+    """(consulta de preco, estimativa da troca) que o turno pede; None se o gancho nao age."""
+    if not texto.strip():
+        return None
+    consulta = _ultimo_preco(resultados) if any(pede_preco(t) for t in ctx.textos) else None
+    estimativa = _ultima_estimativa(resultados)
+    if (consulta is None and estimativa is None) or e_mensagem_pronta(texto, resultados):
+        return None
+    return consulta, estimativa
+
+
+def _prontos_que_faltam(
+    texto: str, consulta: dict[str, Any] | None, estimativa: str | None
+) -> list[str]:
+    """Os `texto_pronto` (preco, estimativa) cujo valor o texto da IA nao traz."""
+    faltam: list[str] = []
+    if consulta is not None:
+        pronto = consulta["saida"]["texto_pronto"].strip()
+        if not _ja_traz_o_valor(texto, pronto):
+            faltam.append(pronto)
+    if estimativa is not None and not _ja_traz_o_valor(texto, estimativa):
+        faltam.append(estimativa)
+    return faltam
+
+
+async def falta(
+    ctx: ContextoTurno,
+    estado: EstadoAtendimento,
+    texto: str,
+    resultados: Sequence[dict[str, Any]],
+) -> str | None:
+    """Verificador (spec 017): a nota do valor que a IA esqueceu, com o texto da ferramenta.
+
+    As mesmas condicoes do `processar`; a IA reescreve com as palavras dela antes de o gancho
+    colar o texto pronto. O valor vem da ferramenta, nunca do modelo.
+    """
+    achados = _achados(ctx, texto, resultados)
+    if achados is None:
+        return None
+    faltam = _prontos_que_faltam(texto, *achados)
+    if not faltam:
+        return None
+    valores = " ".join(f'"{p}"' for p in faltam)
+    return (
+        "o cliente precisa ver o valor calculado pelo sistema e a sua resposta não o traz. "
+        f"Diga-o com as suas palavras, sem mudar nenhum número: {valores}"
+    )
+
+
 async def processar(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
-    if not texto.strip():
+    achados = _achados(ctx, texto, resultados)
+    if achados is None:
         return SaidaProcessada(texto=texto)
-    consulta = _ultimo_preco(resultados) if any(pede_preco(t) for t in ctx.textos) else None
-    estimativa = _ultima_estimativa(resultados)
-    if (consulta is None and estimativa is None) or e_mensagem_pronta(texto, resultados):
-        return SaidaProcessada(texto=texto)
+    consulta, estimativa = achados
     prontos: list[str] = []
     modelos: tuple[str, ...] = _modelos_do_usado(resultados) if estimativa is not None else ()
     eventos: list[tuple[str, dict[str, Any]]] = []
-    faltou = False
     if consulta is not None:
-        pronto = consulta["saida"]["texto_pronto"].strip()
-        faltou = not _ja_traz_o_valor(texto, pronto)
         modelos += _modelos(consulta.get("entrada"))
-        prontos.append(pronto)
-        eventos.append(("preco_acrescentado", {"sku": consulta["saida"].get("sku")}))
+        prontos.append(consulta["saida"]["texto_pronto"].strip())
+        eventos.append(
+            (EVENTO_CORRIGIDA, {"tipo": "preco_acrescentado", "sku": consulta["saida"].get("sku")})
+        )
     if estimativa is not None:
-        faltou = faltou or not _ja_traz_o_valor(texto, estimativa)
         prontos.append(estimativa)
         eventos.append(("estimativa_troca_acrescentada", {}))
+    faltou = bool(_prontos_que_faltam(texto, consulta, estimativa))
     # a estimativa sai nesta resposta (colada abaixo ou ja trazida pela IA): nao se cola de novo
     novo_estado = None if estimativa is None else replace(estado, estimativa_troca_dita=True)
     if not faltou:
