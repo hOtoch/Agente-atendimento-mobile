@@ -345,3 +345,7 @@ def test_estilo_fica_com_a_ia() -> None:
     assert "do jeito que a ferramenta devolve" in estilo
     # o codigo nao cola mais: nao ha instrucao para "o sistema acrescenta" elogio ou apresentacao
     assert "o sistema acrescenta" not in prefixo
+    # #326: o sistema ainda cola preco, pergunta e frase de retorno no fallback; o prompt nao
+    # promete "nada"
+    assert "não cola nada" not in estilo
+    assert "não cola elogio, apresentação nem lista" in estilo
