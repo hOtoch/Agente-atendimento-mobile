@@ -60,12 +60,10 @@ describe("/design (vitrine)", () => {
   it("alterna entre tema claro e escuro", async () => {
     const user = userEvent.setup()
     render(<DesignPage />)
-    const alternar = screen.getByRole("button", { name: /tema escuro/i })
-    expect(document.documentElement).not.toHaveClass("dark")
-    await user.click(alternar)
-    expect(document.documentElement).toHaveClass("dark")
     await user.click(screen.getByRole("button", { name: /tema claro/i }))
     expect(document.documentElement).not.toHaveClass("dark")
+    await user.click(screen.getByRole("button", { name: /tema escuro/i }))
+    expect(document.documentElement).toHaveClass("dark")
   })
 
   describe("seção Marca", () => {

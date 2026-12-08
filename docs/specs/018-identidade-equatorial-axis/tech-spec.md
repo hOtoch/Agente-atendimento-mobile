@@ -96,7 +96,7 @@ Nenhum.
 | T | Título | Onda | Depende de | Arquivos (posse) | Issue |
 |---|---|---|---|---|---|
 | T1 | Tokens da paleta oficial, etapas e gráficos revalidados e tema padrão escuro | 1 | — | `frontend/src/styles/tokens.css`, `frontend/src/styles/tokens.test.ts`, `frontend/src/app/globals.css`, `frontend/src/lib/tema-base.ts`, `frontend/src/lib/tema.ts`, `frontend/src/lib/tema.test.ts`, `docs/specs/018-identidade-equatorial-axis/validacao-paleta.md` | #336 |
-| T2 | Símbolo, logotipo, linha do eixo, horizonte e favicon | 1 | — | `frontend/src/components/ui/marca.tsx`, `frontend/src/components/ui/marca.test.tsx`, `frontend/src/app/icon.svg` | #337 |
+| T2 | Símbolo, logotipo, linha do eixo, horizonte e favicon | 1 | — | `frontend/src/components/ui/marca.tsx`, `frontend/src/components/ui/marca.test.tsx`, `frontend/src/app/icon.svg`, `frontend/src/app/titulos.test.ts` (asserção do favicon) | #337 |
 | T3 | Shell em Deep Space com o descritor "Atendimento" | 2 | T1, T2 | `frontend/src/components/layout/app-shell.tsx`, `frontend/src/components/layout/app-shell.test.tsx` | #338 |
 | T4 | Login em Deep Space com horizonte e a assinatura da marca | 2 | T1, T2 | `frontend/src/features/auth/login-form.tsx`, `frontend/src/features/auth/login-form.test.tsx`, `frontend/src/app/login/page.tsx` | #339 |
 | T5 | Assinatura da IA em gradiente | 2 | T1, T2 | `frontend/src/components/ui/badge.tsx`, `badge.test.tsx`, `message-bubble.tsx`, `message-bubble.test.tsx`, `frontend/src/features/inbox/painel-ficha.tsx`, `painel-ficha.test.tsx`, `frontend/src/features/inbox/inbox.test.tsx`, `frontend/src/features/qualidade/detalhe-violacao.tsx` | #340 |
@@ -124,3 +124,4 @@ Entre T1 e T2 (onda 1) o contrato é só o nome das variáveis `--eixo-de`/`--ei
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Integração da onda 1: `titulos.test.ts` entra na posse da T2 (conferia o desenho antigo do favicon). `--sidebar-primary` e os demais `var(--x)` de `:root` são redeclarados em `.dark` com valor próprio, porque um `var()` herdado já chega resolvido dentro do escopo escuro local. Etapas e gráficos do escuro com L ≤ 0,67 (faixa do `validate_palette`). Três testes de tema (shell e vitrine) passaram a partir do padrão escuro. |

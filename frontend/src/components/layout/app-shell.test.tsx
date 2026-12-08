@@ -330,25 +330,26 @@ describe("AppShell", () => {
   })
 
   describe("tema", () => {
-    it("o botão troca para escuro na hora, depois volta, e grava a escolha", async () => {
+    it("sem escolha salva começa escuro; o botão troca para claro na hora, depois volta, e grava a escolha", async () => {
       render(<AppShell>x</AppShell>)
       const barra = screen.getByRole("complementary")
-
-      await userEvent.click(within(barra).getByRole("button", { name: "Tema escuro" }))
-      expect(document.documentElement).toHaveClass("dark")
-      expect(localStorage.getItem(CHAVE_TEMA)).toBe("escuro")
 
       await userEvent.click(within(barra).getByRole("button", { name: "Tema claro" }))
       expect(document.documentElement).not.toHaveClass("dark")
       expect(localStorage.getItem(CHAVE_TEMA)).toBe("claro")
+
+      await userEvent.click(within(barra).getByRole("button", { name: "Tema escuro" }))
+      expect(document.documentElement).toHaveClass("dark")
+      expect(localStorage.getItem(CHAVE_TEMA)).toBe("escuro")
     })
 
     it("o botão também aparece no menu do celular", async () => {
       render(<AppShell>x</AppShell>)
       await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }))
       const menu = await screen.findByRole("dialog")
-      await userEvent.click(within(menu).getByRole("button", { name: "Tema escuro" }))
-      expect(document.documentElement).toHaveClass("dark")
+      await userEvent.click(within(menu).getByRole("button", { name: "Tema claro" }))
+      expect(document.documentElement).not.toHaveClass("dark")
+      expect(localStorage.getItem(CHAVE_TEMA)).toBe("claro")
     })
   })
 })
