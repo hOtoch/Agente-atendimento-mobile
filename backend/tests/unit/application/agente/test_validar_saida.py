@@ -11,7 +11,6 @@ from app.application.agente.texto_resposta import (
     FRASE_FALHA,
     FRASE_NEUTRA,
     FRASE_PIX_NEUTRA,
-    PERGUNTA_NO_FIM,
     SEM_PONTO_E_VIRGULA,
     TERMO_PROIBIDO,
     ContextoSaida,
@@ -196,14 +195,10 @@ def test_varias_correcoes_na_mesma_saida() -> None:
     assert r.correcoes == (TERMO_PROIBIDO, CHAVE_PIX, ESCOLHA_SEM_OPCOES)
 
 
-def test_pergunta_no_meio_vai_para_o_fim_e_grava_a_correcao() -> None:
-    r = validar_saida("Qual é a saúde da bateria? Você encontra em Ajustes > Bateria.")
-    assert r.texto == "Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?"
-    assert r.correcoes == (PERGUNTA_NO_FIM,)
-
-
-def test_pergunta_que_ja_e_a_ultima_nao_gera_correcao() -> None:
-    r = validar_saida("Você encontra em Ajustes > Bateria. Qual é a saúde da bateria?")
+def test_pergunta_no_meio_fica_onde_a_ia_pos_e_nao_gera_correcao() -> None:
+    texto = "Qual é a saúde da bateria? Você encontra em Ajustes > Bateria."
+    r = validar_saida(texto)
+    assert r.texto == texto
     assert r.correcoes == ()
 
 
