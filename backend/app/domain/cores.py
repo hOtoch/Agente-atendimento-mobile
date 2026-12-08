@@ -93,14 +93,19 @@ def _acrescenta(lista: list[str], familia: str) -> None:
 
 def _recusadas_em_lista(palavras: list[str], i: int, recusadas: list[str]) -> int:
     """Depois de um negador em `i`: as cores seguintes ('preto nem branco') sao recusadas.
-    Devolve onde parou."""
+    O verbo so e enfeite antes da 1a cor ('nao quero preto'); depois dela fecha a recusa
+    ('nada de preto e quero rosa': rosa e pedida). Devolve onde parou."""
     j = i + 1
+    viu_cor = False
     while j < len(palavras):
         palavra = palavras[j]
         familia = _familia_da_palavra(palavra)
         if familia is not None:
             _acrescenta(recusadas, familia)
-        elif palavra not in _ENFEITES | _VERBOS_DA_RECUSA | _CONECTORES:
+            viu_cor = True
+        elif (viu_cor and palavra in _VERBOS_DA_RECUSA) or palavra not in (
+            _ENFEITES | _VERBOS_DA_RECUSA | _CONECTORES
+        ):
             break
         j += 1
     return j
