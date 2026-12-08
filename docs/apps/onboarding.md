@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em abas**: dez abas obrigatórias (mais uma opcional, "Como sua loja atende"), uma barra de progresso e perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp), se quiser conta como a equipe atende (a aba opcional, que dá voz própria à IA e é testada sozinha: ver [perfil-atendimento.md](perfil-atendimento.md)) e **envia**. Tudo o que for difícil de preencher na hora ele pode marcar como "vou ver isso na reunião".
+Quando a equipe cria uma loja nova, **a IA nasce desligada**. O dono entra no painel pela primeira vez, troca a senha provisória e cai direto num **onboarding em três capítulos** ("Sua loja", "Suas regras" e "Conectar"; desde a spec 019 o painel agrupa as onze abas do servidor, dez obrigatórias e uma opcional, "Como sua loja atende"), com uma barra de progresso e perguntas com respostas prontas (botões grandes) em vez de formulários técnicos. A etapa "Sobre o seu negócio" faz **uma pergunta por vez**, e a explicação longa de cada cartão fica atrás de um botão "?". Ele responde sobre o negócio (quantos atendimentos por mês, quantos vendedores, qual ERP, o que espera da IA), preenche as regras da loja (preço, pagamento, taxas, troca, estoque, WhatsApp), se quiser conta como a equipe atende (a aba opcional, que dá voz própria à IA e é testada sozinha: ver [perfil-atendimento.md](perfil-atendimento.md)) e **envia**. Tudo o que for difícil de preencher na hora ele pode marcar como "vou ver isso na reunião".
 
 Depois do envio, a equipe lê as respostas, marca a **reunião** com o cliente e, fechado o contrato, **libera** o agente por um comando no servidor. Até lá o cliente usa o painel inteiro (Kanban, Conversas, Desempenho, Configurações) e pode **testar a IA no Simulador**, que responde normalmente; mas os clientes reais da loja (WhatsApp) **não recebem resposta da IA**: a conversa entra no Kanban e em Conversas, e o vendedor pode assumir e responder pelo painel.
 
@@ -61,7 +61,9 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 - **Redis** `[prefixo]simulador:<loja>:<sessao>`: marca uma sessão de chat web como sendo do simulador autenticado do painel.
 - Detalhes de campos, defaults e a migration em [../database.md](../database.md) (seções 3.1, 3.18, 5 e 6).
 
-### As 11 abas (ordem de exibição = ordem de `Aba`; 10 obrigatórias e 1 opcional)
+### As 11 abas (ordem do servidor = ordem de `Aba`; 10 obrigatórias e 1 opcional)
+
+**Os capítulos não existem no servidor.** O backend continua com as 11 abas, o mesmo estado e as mesmas validações; o agrupamento em capítulos é só do frontend (`frontend/src/features/onboarding/capitulos.ts`, ver [frontend.md](frontend.md)): **Sua loja** = `negocio`, `loja`, `vendedores`, `atendimento`; **Suas regras** = `preco`, `pagamento`, `taxas`, `troca`, `estoque`; **Conectar** = `whatsapp`, `revisao`. Por isso a ordem de navegação do painel (Atendimento logo depois de Vendedores) **difere** da ordem de `Aba` abaixo (Atendimento entre WhatsApp e Revisão). Um capítulo aparece como "pronto" quando todas as suas abas obrigatórias estão completas ou adiadas.
 
 | Aba | De onde vem "completa" | Adiável? |
 |---|---|---|
@@ -284,6 +286,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 | `backend/tests/unit/adapters/test_onboarding_api.py`, `test_simulador_api.py`, `test_auth_api.py` | Rotas, 404/409/422, autorização e `situacao_agente` em `/auth/eu` |
 | `backend/tests/unit/scripts/test_liberar_loja.py` | Parser, saídas e textos do comando |
 | `backend/tests/unit/adapters/test_admin_operacao_api.py`, `backend/tests/unit/application/onboarding/test_liberacao_por_loja.py` | Rotas `/admin/lojas/...` (contrato, 401/403, `codigo` dos erros, perfil) e `CasosLiberacao` por `loja_id` |
+| `frontend/src/features/onboarding/` (`capitulos.test.ts`, `onboarding.test.tsx`, `aba-negocio.test.tsx`, `exemplo-preco.test.tsx`, `textos.test.tsx`) e `components/ui/{capitulos,ajuda-campo}.test.tsx` | A tela em capítulos: estado e navegação dos capítulos, uma pergunta por vez em Negócio, resumo só leitura, pendências ("Faltam N itens") e a regra de uma frase de apoio por cartão. Nenhum teste de backend mudou: o servidor não foi alterado |
 | `frontend/src/features/lojas/__tests__/` (`lista`, `acoes`, `nova-loja`, `perfil`) | Tela Lojas: lista, liberar/suspender com a confirmação extra, senha provisória mostrada uma vez, perfil em análise |
 | `backend/tests/integration/test_onboarding_sql.py`, `test_liberar_loja_sql.py`, `test_sessoes_simulador_redis.py`, `test_banco.py`, `test_usuarios_sql.py`, `test_seed.py`, `test_contas_scripts.py` | Repositórios, comando, Redis e migration contra Postgres/Redis reais |
 | `backend/tests/integration/test_webchat_guarda.py`, `test_comandos_cliente_api.py` | Ponta a ponta: webchat de loja não liberada fica mudo; com sessão de simulador, responde |
@@ -305,6 +308,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **Nomes de erro da tela Lojas são estáveis (`codigo`)**; mudar um código quebra a tela (`features/lojas/operacao.ts` lê `codigo` e `casos`).
 - **Aba opcional não altera o `total` nem o `pode_enviar`.** `concluidas`/`total` contam só as abas fora de `ABAS_OPCIONAIS`; a aba `atendimento` aparece em `abas` com `completa = true` assim que existe qualquer versão do perfil (mesmo recusada ou substituída). O texto do README da raiz ainda fala em "10 abas".
 - **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
+- **Os capítulos do painel são só apresentação (spec 019).** Mudar o agrupamento ou a ordem de navegação é mexer em `capitulos.ts` (e no teste dele), não em `Aba`/`avaliar_abas`. Uma aba nova no servidor precisa entrar em `CAPITULOS`, senão `capituloDaAba` a joga no primeiro capítulo e `vizinhas` não a alcança.
 
 ## Specs relacionadas
 
@@ -314,3 +318,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — aba opcional `atendimento` no onboarding (`ABAS_OPCIONAIS`, `ConsultaPerfilAtendimento`) (milestone M18, issue #184 e #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — a aba Loja passa a se chamar "Dados da loja" e não pergunta mais o tom (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — rotas `/admin/lojas/...` e `CasosLiberacao` por `loja_id`: a liberação, a criação de loja, a redefinição de senha e a decisão do perfil passam a ter tela (milestone M26, issues #287 e #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
+- [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — o painel agrupa as 11 abas em 3 capítulos, Negócio vira uma pergunta por vez (e resumo só leitura depois da liberação) e os textos longos vão para o "?"; o servidor não mudou (milestone M31, issues #348 a #354) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
