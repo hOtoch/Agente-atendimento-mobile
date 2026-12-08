@@ -3,6 +3,7 @@
 import { CloudDownload } from "lucide-react"
 import { useState } from "react"
 
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/toast"
 import { mensagemDeErro } from "@/lib/api"
@@ -46,6 +47,7 @@ export function ImportarVendedoresErp({
   const toast = useToast()
   const [ocupado, setOcupado] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
+  const { aberta, textoId, alternar } = useAjuda()
 
   async function importar() {
     setOcupado(true)
@@ -82,10 +84,11 @@ export function ImportarVendedoresErp({
           <CloudDownload aria-hidden="true" data-icon="inline-start" />
           {ocupado ? "Importando…" : "Importar do ERP"}
         </Button>
-        <span className="text-xs text-muted-foreground">
-          Recarrega a lista: salve antes as edições pendentes.
-        </span>
+        <AjudaBotao rotulo="Importar do ERP" aberta={aberta} textoId={textoId} aoAlternar={alternar} />
       </div>
+      <AjudaTexto id={textoId} aberta={aberta}>
+        Recarrega a lista: salve antes as edições pendentes.
+      </AjudaTexto>
       {resultado?.tipo === "ok" ? (
         <div role="status" className="flex flex-col gap-1 text-sm">
           <p>{resumirImportacaoVendedores(resultado.resumo)}</p>

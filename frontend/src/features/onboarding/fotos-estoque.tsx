@@ -3,6 +3,7 @@
 import { Trash2 } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -168,10 +169,12 @@ export function FotosEstoque({ cliente, lojaId }: { cliente: Cliente; lojaId: st
       <CardHeader>
         <CardTitle>Fotos dos aparelhos</CardTitle>
         <CardDescription>
-          O agente envia a foto do aparelho escolhido antes de falar do preço. Suba até{" "}
-          {LIMITE_POR_ITEM} fotos por modelo e cor; informe o SKU para usar a foto real de um
-          seminovo específico.
+          O agente envia a foto do aparelho escolhido antes de falar do preço.
         </CardDescription>
+        <AjudaCampo rotulo="Fotos dos aparelhos">
+          Suba até {LIMITE_POR_ITEM} fotos por modelo e cor; informe o SKU para usar a foto real de um
+          seminovo específico.
+        </AjudaCampo>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {falhaAoCarregar ? (

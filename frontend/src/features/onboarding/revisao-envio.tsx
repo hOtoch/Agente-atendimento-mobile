@@ -4,6 +4,7 @@ import { Check, Clock, Hourglass } from "lucide-react"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useSessao } from "@/lib/sessao/sessao"
@@ -30,21 +31,20 @@ function tituloDaAba(aba: IdPasso): string {
 
 /** Cartão que fecha o fluxo: depende da situação do agente (só `aguardando_onboarding` ainda envia). */
 function CartaoEnviado({ situacao }: { situacao: EstadoOnboarding["situacao"] }) {
-  const textos: Record<string, { titulo: string; corpo: string[] }> = {
+  const textos: Record<string, { titulo: string; resumo: string; ajuda?: string }> = {
     aguardando_liberacao: {
       titulo: "Recebemos suas respostas",
-      corpo: [
-        "A equipe EquAItor vai entrar em contato para marcar a reunião.",
+      resumo: "A equipe EquAItor vai entrar em contato para marcar a reunião.",
+      ajuda:
         "A IA começa a atender depois da reunião com a nossa equipe. Até lá, você pode testar tudo no Simulador.",
-      ],
     },
     liberado: {
       titulo: "O atendimento da IA está liberado",
-      corpo: ["As respostas foram recebidas e a IA já atende os clientes da loja."],
+      resumo: "As respostas foram recebidas e a IA já atende os clientes da loja.",
     },
     suspenso: {
       titulo: "O atendimento da IA está pausado",
-      corpo: ["As respostas foram recebidas. Fale com a equipe EquAItor para retomar o atendimento."],
+      resumo: "As respostas foram recebidas; fale com a equipe EquAItor para retomar o atendimento.",
     },
   }
   const t = textos[situacao]
@@ -59,9 +59,8 @@ function CartaoEnviado({ situacao }: { situacao: EstadoOnboarding["situacao"] })
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-1 text-sm text-muted-foreground">
-        {t.corpo.map((linha) => (
-          <p key={linha}>{linha}</p>
-        ))}
+        <p>{t.resumo}</p>
+        {t.ajuda ? <AjudaCampo rotulo={t.titulo}>{t.ajuda}</AjudaCampo> : null}
       </CardContent>
     </Card>
   )
@@ -124,9 +123,8 @@ export function RevisaoEnvio({
       <Card>
         <CardHeader>
           <CardTitle>Resumo</CardTitle>
-          <CardDescription>
-            Clique numa aba pendente para voltar e completar. O que ficou para a reunião a gente vê juntos.
-          </CardDescription>
+          <CardDescription>Clique numa aba pendente para voltar e completar.</CardDescription>
+          <AjudaCampo rotulo="Resumo">O que ficou para a reunião a gente vê juntos.</AjudaCampo>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {completas.length > 0 ? (
@@ -180,9 +178,8 @@ export function RevisaoEnvio({
         <Card>
           <CardHeader>
             <CardTitle>Enviar para a nossa equipe</CardTitle>
-            <CardDescription>
-              Depois do envio a equipe entra em contato para a reunião. Você ainda poderá ajustar as respostas.
-            </CardDescription>
+            <CardDescription>Depois do envio a equipe entra em contato para a reunião.</CardDescription>
+            <AjudaCampo rotulo="Enviar para a nossa equipe">Você ainda poderá ajustar as respostas.</AjudaCampo>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {!estado.pode_enviar && estado.pendencias_envio.length > 0 ? (

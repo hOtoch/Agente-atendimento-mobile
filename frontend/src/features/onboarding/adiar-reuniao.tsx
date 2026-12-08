@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { mensagemDeErro } from "@/lib/api"
@@ -111,10 +112,12 @@ export function AdiarReuniao({
       </CartaoPergunta>
 
       {adiada ? (
-        <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
-          Combinado: vamos ver isso na reunião. Esta aba conta como completa e você pode mudar de ideia
-          quando quiser.
-        </p>
+        <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2">
+          <p className="text-sm text-muted-foreground">Combinado: vamos ver isso na reunião.</p>
+          <AjudaCampo rotulo="Combinado para a reunião">
+            Esta aba conta como completa e você pode mudar de ideia quando quiser.
+          </AjudaCampo>
+        </div>
       ) : atual === "planilha" && planilha ? (
         planilha
       ) : (

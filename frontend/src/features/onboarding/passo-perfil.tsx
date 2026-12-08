@@ -278,7 +278,8 @@ export function PassoPerfil({
           </CartaoPergunta>
           <CartaoPergunta
             titulo="Garantia do novo"
-            dica="Ex.: 1 ano de garantia da Apple. O atendimento repete o que estiver aqui."
+            dica="Ex.: 1 ano de garantia da Apple."
+            ajuda="O atendimento repete o que estiver aqui."
             erro={erros.garantia_novo}
           >
             {(p) => (
@@ -291,7 +292,8 @@ export function PassoPerfil({
           </CartaoPergunta>
           <CartaoPergunta
             titulo="Garantia do seminovo"
-            dica="Ex.: 90 dias. Vazio: o atendimento diz que o vendedor confirma."
+            dica="Ex.: 90 dias."
+            ajuda="Vazio: o atendimento diz que o vendedor confirma."
             erro={erros.garantia_seminovo}
           >
             {(p) => (
@@ -331,7 +333,8 @@ export function PassoPerfil({
           </CartaoPergunta>
           <CartaoPergunta
             titulo="Nome do atendente"
-            dica="Ex.: Lucas. Vazio: o atendimento se apresenta só como da equipe da loja."
+            dica="Ex.: Lucas."
+            ajuda="Vazio: o atendimento se apresenta só como da equipe da loja."
             erro={erros.nome_atendente}
           >
             {(p) => (
@@ -357,7 +360,8 @@ export function PassoPerfil({
           </CartaoPergunta>
           <CartaoPergunta
             titulo="Outras informações"
-            dica="Embalagem, estacionamento, assistência... Preço e promoção não entram aqui."
+            dica="Ex.: embalagem, estacionamento, assistência."
+            ajuda="Preço e promoção não entram aqui."
             erro={erros.outras_informacoes}
           >
             {(p) => (

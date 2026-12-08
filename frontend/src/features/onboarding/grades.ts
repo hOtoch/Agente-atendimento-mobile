@@ -34,7 +34,10 @@ export type ResultadoGrade =
 export type DefinicaoGrade = {
   id: string
   titulo: string
+  /** Uma frase de apoio, visível sob o título. */
   descricao?: string
+  /** O resto da explicação: fica atrás do "?" do cartão. */
+  ajuda?: string
   rotuloGrade: string
   colunas: typeof COLUNAS_TROCA
   rotuloAdicionar: string
@@ -117,8 +120,8 @@ async function carregarOuFalhar<T>(
 export const GRADE_VENDEDORES: DefinicaoGrade = {
   id: "vendedores",
   titulo: "Vendedores e distribuição",
-  descricao:
-    "Quem atende os leads e a porcentagem de leads de cada um. A soma dos percentuais precisa dar 100.",
+  descricao: "Quem atende os leads e a porcentagem de leads de cada um.",
+  ajuda: "A soma dos percentuais precisa dar 100.",
   rotuloGrade: "Vendedores",
   colunas: COLUNAS_VENDEDORES,
   rotuloAdicionar: "Adicionar vendedor",
@@ -150,8 +153,8 @@ export const GRADE_VENDEDORES: DefinicaoGrade = {
 export const GRADE_TAXAS: DefinicaoGrade = {
   id: "taxas",
   titulo: "Taxas da maquininha",
-  descricao:
-    "Percentual cobrado por parcela e bandeira. Escreva “igual” para usar a taxa da Mastercard; deixe em branco o que não se aplica.",
+  descricao: "Percentual cobrado por parcela e bandeira.",
+  ajuda: "Escreva “igual” para usar a taxa da Mastercard; deixe em branco o que não se aplica.",
   rotuloGrade: "Taxas",
   colunas: COLUNAS_TAXAS,
   rotuloAdicionar: "Adicionar parcela",
@@ -185,8 +188,8 @@ export const GRADE_TAXAS: DefinicaoGrade = {
 export const GRADE_TROCA: DefinicaoGrade = {
   id: "troca",
   titulo: "Tabela de troca",
-  descricao:
-    "Valor do aparelho usado perfeito e quanto descontar de cada problema. Em cada desconto use um valor, 0 ou SEM (avaliação na loja).",
+  descricao: "Valor do aparelho usado perfeito e quanto descontar de cada problema.",
+  ajuda: "Em cada desconto use um valor, 0 ou SEM (avaliação na loja).",
   rotuloGrade: "Tabela de troca",
   colunas: COLUNAS_TROCA,
   rotuloAdicionar: "Adicionar modelo",
@@ -223,8 +226,8 @@ export const GRADE_TROCA: DefinicaoGrade = {
 export const GRADE_ESTOQUE: DefinicaoGrade = {
   id: "estoque",
   titulo: "Estoque local",
-  descricao:
-    "Itens à venda. Se a loja tiver ERP, o estoque virá de lá e esta grade serve de apoio.",
+  descricao: "Itens à venda.",
+  ajuda: "Se a loja tiver ERP, o estoque virá de lá e esta grade serve de apoio.",
   rotuloGrade: "Estoque",
   colunas: COLUNAS_ESTOQUE,
   rotuloAdicionar: "Adicionar item",

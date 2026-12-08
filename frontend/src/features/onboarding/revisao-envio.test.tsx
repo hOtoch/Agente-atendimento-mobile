@@ -97,10 +97,12 @@ describe("RevisaoEnvio", () => {
     expect(chamadas.some((c) => c.method === "POST" && c.url.endsWith("/onboarding/enviar"))).toBe(true)
   })
 
-  it("já enviado: mostra 'Recebemos suas respostas' e a IA começa depois da reunião", () => {
+  it("já enviado: mostra 'Recebemos suas respostas' e a IA começa depois da reunião", async () => {
     montar(estadoFalso({ abas: TUDO_OK, situacao: "aguardando_liberacao", enviado_em: "2026-12-02T12:00:00Z" }))
     expect(screen.getByRole("heading", { name: "Recebemos suas respostas" })).toBeInTheDocument()
     expect(screen.getByText(/equipe equaitor vai entrar em contato/i)).toBeInTheDocument()
+    // A explicação da liberação fica atrás do "?" do cartão.
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Recebemos suas respostas" }))
     expect(screen.getByText(/a ia começa a atender depois da reunião/i)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Enviar onboarding" })).not.toBeInTheDocument()
   })
