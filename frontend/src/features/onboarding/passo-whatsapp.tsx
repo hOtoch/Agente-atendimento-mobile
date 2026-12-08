@@ -159,9 +159,12 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
         )}
       </CartaoPergunta>
 
-      <CartaoPergunta titulo="Conectar o WhatsApp da loja">
+      <CartaoPergunta
+        titulo="Conectar o WhatsApp da loja"
+        ajuda={acompanhando && qr ? "O QR Code é renovado sozinho." : undefined}
+      >
         {estado === "conectado" ? (
-          <p className="text-sm">O WhatsApp da loja está conectado. As conversas já chegam ao atendimento.</p>
+          <p className="text-sm">O WhatsApp da loja está conectado e as conversas já chegam ao atendimento.</p>
         ) : (
           <>
             {qr ? (
@@ -176,7 +179,7 @@ export function PassoWhatsapp({ cliente, lojaId }: { cliente: Cliente; lojaId: s
             ) : null}
             {acompanhando && qr && (
               <p className="text-sm text-muted-foreground">
-                No celular: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho. O QR Code é renovado sozinho.
+                No celular: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho.
               </p>
             )}
             {!podeAgir && (

@@ -54,7 +54,9 @@ describe("PassoPagamento", () => {
 
   it("informa que entrada + cartão vem das regras de preço", async () => {
     preparar(PAGAMENTO)
-    expect(await screen.findByText(/entrada \+ cartão: aceita/i)).toBeInTheDocument()
+    // O texto fica na ajuda ("?") do cartão "Formas aceitas".
+    await userEvent.click(await screen.findByRole("button", { name: "Ajuda: Formas aceitas" }))
+    expect(screen.getByText(/entrada \+ cartão: aceita/i)).toBeInTheDocument()
     expect(screen.queryByRole("checkbox", { name: /entrada/i })).not.toBeInTheDocument()
   })
 

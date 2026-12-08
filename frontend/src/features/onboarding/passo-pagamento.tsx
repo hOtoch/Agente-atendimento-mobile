@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
@@ -189,13 +190,19 @@ export function PassoPagamento({
     form !== null && form.aceita_pix && form.chave_pix.trim() === "" && form.chave_pix_tipo === SEM_CHAVE
 
   useRegistrarSalvar(registrarSalvar, "pagamento", salvar)
+  const { aberta: ajudaAberta, textoId: ajudaId, alternar: alternarAjuda } = useAjuda()
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        A IA só oferece as formas ligadas aqui e recusa as demais. A chave Pix fica guardada no
-        sistema e só é passada ao cliente quando ele escolhe pagar no Pix.
-      </p>
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <p className="text-sm text-muted-foreground">A IA só oferece as formas ligadas aqui e recusa as demais.</p>
+          <AjudaBotao rotulo="Formas de pagamento" aberta={ajudaAberta} textoId={ajudaId} aoAlternar={alternarAjuda} />
+        </div>
+        <AjudaTexto id={ajudaId} aberta={ajudaAberta}>
+          A chave Pix fica guardada no sistema e só é passada ao cliente quando ele escolhe pagar no Pix.
+        </AjudaTexto>
+      </div>
       {falha ? (
         <p role="alert" className="text-sm text-danger">
           {falha}
@@ -209,32 +216,32 @@ export function PassoPagamento({
         <>
           <CartaoPergunta
             titulo="Formas aceitas"
-            dica="Marque todas as que a loja aceita. Crédito: parcelado, até o máximo das regras de preço."
+            dica="Marque todas as que a loja aceita."
+            ajuda={
+              <>
+                Crédito: parcelado, até o máximo das regras de preço. Entrada + cartão:{" "}
+                {entradaMaisCartao ? "aceita" : "não aceita"} (definido em Regras de preço; exige o crédito ligado).
+              </>
+            }
           >
             {(p) => (
-              <>
-                <GrupoOpcoes
-                  {...p}
-                  modo="varias"
-                  opcoes={OPCOES_FORMAS}
-                  valor={formasMarcadas(form)}
-                  onChange={(formas) => {
-                    alterar("aceita_pix", formas.includes("pix"))
-                    alterar("aceita_debito", formas.includes("debito"))
-                    alterar("aceita_credito", formas.includes("credito"))
-                  }}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Entrada + cartão: {entradaMaisCartao ? "aceita" : "não aceita"} (definido em Regras
-                  de preço; exige o crédito ligado).
-                </p>
-              </>
+              <GrupoOpcoes
+                {...p}
+                modo="varias"
+                opcoes={OPCOES_FORMAS}
+                valor={formasMarcadas(form)}
+                onChange={(formas) => {
+                  alterar("aceita_pix", formas.includes("pix"))
+                  alterar("aceita_debito", formas.includes("debito"))
+                  alterar("aceita_credito", formas.includes("credito"))
+                }}
+              />
             )}
           </CartaoPergunta>
 
           <CartaoPergunta
             titulo="Moedas aceitas"
-            dica="Real: sempre aceito. Marque as outras moedas que a loja recebe em dinheiro."
+            dica="Real: sempre aceito; marque as outras moedas que a loja recebe em dinheiro."
             erro={erros.moedas}
           >
             {(p) => (

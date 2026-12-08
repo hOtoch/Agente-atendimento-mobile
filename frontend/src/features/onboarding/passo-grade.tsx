@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -136,6 +137,7 @@ export function PassoGrade({
       <CardHeader>
         <CardTitle>{definicao.titulo}</CardTitle>
         {definicao.descricao ? <CardDescription>{definicao.descricao}</CardDescription> : null}
+        {definicao.ajuda ? <AjudaCampo rotulo={definicao.titulo}>{definicao.ajuda}</AjudaCampo> : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {definicao.importar ? (

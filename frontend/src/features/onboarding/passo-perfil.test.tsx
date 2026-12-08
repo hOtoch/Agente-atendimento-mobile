@@ -242,6 +242,7 @@ describe("PassoPerfil: cadastro 011 (nota fiscal, garantia por tipo, outras info
     preparar({ ...PERFIL, outras_informacoes: "Estacionamento" })
     const campo = await screen.findByRole("textbox", { name: "Outras informações" })
     expect(screen.getByText(/embalagem, estacionamento, assistência/i)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Outras informações" }))
     expect(screen.getByText(/preço e promoção não entram aqui/i)).toBeInTheDocument()
     expect(campo).toHaveAttribute("maxlength", "1000")
     expect(screen.getByText("14/1000")).toBeInTheDocument()
