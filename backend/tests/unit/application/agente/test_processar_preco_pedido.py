@@ -54,26 +54,28 @@ async def test_turno_formal_sai_com_o_valor() -> None:
     assert len(c.canal.textos) == 1
     saida = c.canal.textos[0]
     assert saida.startswith(ABERTURA)
-    # a ordem: abertura, elogio, valor, pergunta da data
+    # a ordem: abertura, elogio da IA, valor, pergunta da data
     ordem = [
         saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "Para quando")
     ]
     assert ordem == sorted(ordem)
     assert saida.count("?") == 1
     assert "troca" not in saida
-    assert "Ótima escolha" not in saida  # a IA ja elogiou: o codigo nao acrescenta outro
+    assert "Ótima escolha" not in saida
     assert "preco_acrescentado" in c.tipos_de_evento()
 
 
-async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_poe_depois_do_cumprimento() -> None:
+async def test_turno_formal_sem_apresentacao_da_ia_o_codigo_nao_cola_nenhuma() -> None:
+    """Spec 017: apresentacao e da IA (prompt); o codigo so poe o valor depois do cumprimento."""
     c = await _cenario(
         "Boa tarde. O *iPhone 13 seminovo de 128 GB* está entre as últimas unidades. "
         "Você vai dar um aparelho usado na troca?"
     )
     await c.turno(PEDIDO)
     saida = c.canal.textos[0]
-    assert saida.startswith("Boa tarde. Aqui é Lucas")
-    assert saida.index("Aqui é Lucas") < saida.index("sai por")
+    assert saida.startswith("Boa tarde.")
+    assert "Aqui é" not in saida and "Lucas" not in saida
+    assert saida.index("Boa tarde.") < saida.index("sai por")
     assert saida.count("?") == 1
     assert "troca" not in saida
 

@@ -87,3 +87,16 @@ async def test_resposta_vazia_vira_so_a_frase() -> None:
         _ctx(), replace(EstadoAtendimento(), frase_retorno=FRASE), "", []
     )
     assert saida.texto == FRASE
+
+
+async def test_grava_saida_corrigida_quando_poe_a_frase() -> None:
+    saida = await retorno.processar(
+        _ctx(), EstadoAtendimento(frase_retorno=FRASE), "Claro! Qual modelo você quer?", []
+    )
+    assert saida.eventos == (("saida_corrigida", {"tipo": "frase_retorno"}),)
+
+
+async def test_nao_grava_evento_se_a_ia_ja_disse_a_frase() -> None:
+    texto = f"Oi! {FRASE} Qual modelo você quer?"
+    saida = await retorno.processar(_ctx(), EstadoAtendimento(frase_retorno=FRASE), texto, [])
+    assert saida.eventos == ()

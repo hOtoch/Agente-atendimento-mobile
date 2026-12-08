@@ -1,4 +1,7 @@
-"""`validar_saida`: a ultima barreira antes do cliente (campo vazio, erro, escolha, chave Pix)."""
+"""`validar_saida`: a ultima barreira antes do cliente (campo vazio, erro, chave Pix).
+
+Spec 017: a frase ruim e APAGADA; a frase fixa so entra se o texto ficar vazio. O codigo nao cola
+mais a lista de opcoes (estilo e da IA)."""
 
 from __future__ import annotations
 
@@ -6,7 +9,6 @@ import pytest
 
 from app.application.agente.texto_resposta import (
     CHAVE_PIX,
-    ESCOLHA_SEM_OPCOES,
     FALHA_TECNICA,
     FRASE_FALHA,
     FRASE_NEUTRA,
@@ -14,7 +16,6 @@ from app.application.agente.texto_resposta import (
     SEM_PONTO_E_VIRGULA,
     TERMO_PROIBIDO,
     ContextoSaida,
-    Opcao,
     tem_campo_vazio_no_texto,
     validar_saida,
 )
@@ -24,11 +25,6 @@ FECHAMENTO = (
     "Fechado! 🎉 Resumo do seu pedido: iPhone 16 128GB.\n\n"
     f"Para pagar no Pix:\nChave: {CHAVE}\nFavorecido: Loja Demo\n\n"
     "Obrigado pela preferência!"
-)
-
-SEIS = tuple(
-    Opcao(f"128GB {cor} (novo)", ("128GB", cor))
-    for cor in ("Preto", "Branco", "Azul", "Rosa", "Verde", "Roxo")
 )
 
 
@@ -59,19 +55,58 @@ def test_frase_com_termo_proibido_e_trocada_pela_neutra(texto: str) -> None:
     assert r.correcoes == (TERMO_PROIBIDO,)
 
 
-def test_so_a_frase_ruim_e_trocada_e_o_resto_fica() -> None:
+def test_so_a_frase_ruim_e_apagada_e_o_resto_fica() -> None:
     r = validar_saida(
         "Temos o *iPhone 16* em preto. A bateria não tem percentual cadastrado.\n\n"
         "Outra linha normal. Quer fechar?"
     )
-    assert r.texto == (
-        f"Temos o *iPhone 16* em preto. {FRASE_NEUTRA}\n\nOutra linha normal. Quer fechar?"
-    )
+    assert r.texto == "Temos o *iPhone 16* em preto.\n\nOutra linha normal. Quer fechar?"
+    assert r.correcoes == (TERMO_PROIBIDO,)
 
 
-def test_frases_ruins_seguidas_viram_uma_neutra_so() -> None:
+def test_frases_ruins_seguidas_somem_sem_frase_fixa() -> None:
     r = validar_saida("Sem percentual cadastrado. O JSON veio vazio. Posso ajudar em algo?")
-    assert r.texto == f"{FRASE_NEUTRA} Posso ajudar em algo?"
+    assert r.texto == "Posso ajudar em algo?"
+
+
+def test_apaga_frase_proibida_caso_2026_12_08() -> None:
+    """Caso real de 2026-12-08 (anonimizado): a IA ja tinha dito que o vendedor confirma a bateria
+    e a frase "sem percentual cadastrado" foi trocada pela frase fixa, que duplicava a ideia
+    ("O vendedor confirma esse detalhe na loja."). Agora a frase some e nada a substitui."""
+    entrada = (
+        "Tem sim: achei o iPhone 15 Plus azul, mas a saúde da bateria precisa ser confirmada "
+        "pelo vendedor na loja. Esse aparelho está sem percentual cadastrado. "
+        "Qual dessas opções você prefere?"
+    )
+    r = validar_saida(entrada)
+    assert r.texto == (
+        "Tem sim: achei o iPhone 15 Plus azul, mas a saúde da bateria precisa ser confirmada "
+        "pelo vendedor na loja. Qual dessas opções você prefere?"
+    )
+    assert FRASE_NEUTRA not in r.texto
+    assert r.correcoes == (TERMO_PROIBIDO,)
+
+
+def test_linha_inteira_ruim_some_sem_deixar_linha_em_branco_a_mais() -> None:
+    r = validar_saida("Temos o preto.\n\nA bateria está sem percentual cadastrado.\n\nQuer ver?")
+    assert r.texto == "Temos o preto.\n\nQuer ver?"
+
+
+def test_frase_fixa_so_se_vazio() -> None:
+    # termo proibido
+    r = validar_saida("O JSON veio vazio.")
+    assert r.texto == FRASE_NEUTRA and r.correcoes == (TERMO_PROIBIDO,)
+    # falha tecnica
+    r = validar_saida("O sistema caiu aqui.")
+    assert r.texto == FRASE_FALHA and r.correcoes == (FALHA_TECNICA,)
+    # Pix
+    r = validar_saida("Chave Pix: 12.345.678/0001-99")
+    assert r.texto == FRASE_PIX_NEUTRA and r.correcoes == (CHAVE_PIX,)
+    # com outra frase sobrando, nenhuma frase fixa
+    for ruim in ("O JSON veio vazio.", "O sistema caiu aqui.", "Chave Pix: 12.345.678/0001-99."):
+        r = validar_saida(f"{ruim} Quer ver outro?")
+        assert r.texto == "Quer ver outro?"
+        assert not {FRASE_NEUTRA, FRASE_FALHA, FRASE_PIX_NEUTRA} & {r.texto}
 
 
 @pytest.mark.parametrize(
@@ -105,47 +140,19 @@ def test_detector_de_campo_vazio_para_a_varredura_das_ferramentas() -> None:
     assert not tem_campo_vazio_no_texto("Chame calcular_proposta e envie a ficha.")
 
 
-# --- escolha sem opcoes ----------------------------------------------------------------------
+# --- o codigo nao cola lista de opcoes (spec 017) ---------------------------------------------
 
 
-def test_qual_delas_sem_as_opcoes_recebe_a_lista_de_ate_3() -> None:
-    r = validar_saida("Temos várias cores.\nQual delas você prefere?", ContextoSaida(opcoes=SEIS))
-    assert r.correcoes == (ESCOLHA_SEM_OPCOES,)
-    assert r.texto == (
-        "Temos várias cores.\n\n• 128GB Preto (novo)\n• 128GB Branco (novo)\n"
-        "• 128GB Azul (novo)\n\nQual delas você prefere?"
+def test_nao_cola_lista_caso_2026_12_08() -> None:
+    """Caso real de 2026-12-08 (anonimizado): a IA escreveu "Qual dessas opções você prefere?" sem
+    listar; o codigo colava duas linhas "* 128GB Pink ..." no topo. Estilo e da IA: nada colado."""
+    texto = (
+        "Boa escolha! A cor blue é muito bonita. Tem sim: achei o iPhone 15 Plus azul.\n"
+        "Qual dessas opções você prefere?"
     )
-    assert "Rosa" not in r.texto
-
-
-@pytest.mark.parametrize(
-    "pergunta",
-    ["Qual prefere?", "Qual você quer?", "Qual cor você prefere?", "E qual dessas capacidades?"],
-)
-def test_variacoes_da_pergunta_de_escolha(pergunta: str) -> None:
-    r = validar_saida(pergunta, ContextoSaida(opcoes=SEIS))
-    assert r.correcoes == (ESCOLHA_SEM_OPCOES,)
-    assert r.texto.endswith(pergunta)
-    assert "• 128GB Preto (novo)" in r.texto
-
-
-def test_escolha_com_as_opcoes_no_texto_nao_muda() -> None:
-    texto = "Temos 128GB Preto, 128GB Branco e 128GB Azul. Qual delas você prefere?"
-    assert validar_saida(texto, ContextoSaida(opcoes=SEIS)).texto == texto
-
-
-def test_escolha_sem_opcoes_da_ferramenta_nao_muda() -> None:
-    assert validar_saida("Qual delas você prefere?").texto == "Qual delas você prefere?"
-
-
-def test_pergunta_que_nao_e_de_escolha_nao_ganha_lista() -> None:
-    texto = "Quando você pretende fazer a compra?"
-    assert validar_saida(texto, ContextoSaida(opcoes=SEIS)).texto == texto
-
-
-def test_uma_opcao_so_nao_gera_lista() -> None:
-    texto = "Qual delas você prefere?"
-    assert validar_saida(texto, ContextoSaida(opcoes=SEIS[:1])).texto == texto
+    r = validar_saida(texto)
+    assert r.texto == texto
+    assert r.correcoes == ()
 
 
 # --- chave Pix ------------------------------------------------------------------------------
@@ -155,7 +162,7 @@ def test_chave_conhecida_fora_do_fechamento_e_removida() -> None:
     ctx = ContextoSaida(chaves_pix=(CHAVE,))
     r = validar_saida(f"Pode pagar na minha chave {CHAVE} agora mesmo. Combinado?", ctx)
     assert CHAVE not in r.texto
-    assert r.texto == f"{FRASE_PIX_NEUTRA} Combinado?"
+    assert r.texto == "Combinado?"
     assert r.correcoes == (CHAVE_PIX,)
 
 
@@ -171,9 +178,9 @@ def test_chave_desconhecida_com_cara_de_chave_e_removida() -> None:
     assert r.correcoes == (CHAVE_PIX,)
 
 
-def test_linhas_chave_e_favorecido_viram_uma_frase_neutra() -> None:
+def test_linhas_chave_e_favorecido_somem() -> None:
     r = validar_saida("Para pagar no Pix:\nChave: 11999998888\nFavorecido: Fulano de Tal")
-    assert r.texto == f"Para pagar no Pix:\n{FRASE_PIX_NEUTRA}"
+    assert r.texto == "Para pagar no Pix:"
     assert "11999998888" not in r.texto
 
 
@@ -190,9 +197,10 @@ def test_email_sem_falar_de_pix_nao_e_tocado() -> None:
 
 
 def test_varias_correcoes_na_mesma_saida() -> None:
-    ctx = ContextoSaida(opcoes=SEIS, chaves_pix=(CHAVE,))
+    ctx = ContextoSaida(chaves_pix=(CHAVE,))
     r = validar_saida(f"O JSON veio vazio. Chave Pix: {CHAVE}\nQual delas você prefere?", ctx)
-    assert r.correcoes == (TERMO_PROIBIDO, CHAVE_PIX, ESCOLHA_SEM_OPCOES)
+    assert r.correcoes == (TERMO_PROIBIDO, CHAVE_PIX)
+    assert r.texto == "Qual delas você prefere?"
 
 
 def test_pergunta_no_meio_fica_onde_a_ia_pos_e_nao_gera_correcao() -> None:
@@ -237,7 +245,7 @@ def test_ponto_e_virgula_vira_ponto_final(texto: str, esperado: str) -> None:
     [
         (
             "Opa, a consulta ao estoque apresentou um erro. Pode repetir a cor?",
-            f"{FRASE_FALHA} Pode repetir a cor?",
+            "Pode repetir a cor?",
         ),
         ("O sistema caiu aqui.", FRASE_FALHA),
         ("Deu problema na busca, desculpa.", FRASE_FALHA),
@@ -291,5 +299,5 @@ def test_sistema_ios_passa(texto: str) -> None:
 
 def test_erro_interno_continua_na_frase_neutra() -> None:
     r = validar_saida("Ocorreu um erro interno. A consulta ao estoque apresentou um erro.")
-    assert r.texto == f"{FRASE_NEUTRA} {FRASE_FALHA}"
+    assert r.texto == FRASE_NEUTRA  # tudo apagado: so entao a frase fixa
     assert set(r.correcoes) == {TERMO_PROIBIDO, FALHA_TECNICA}

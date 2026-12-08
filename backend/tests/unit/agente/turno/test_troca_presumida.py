@@ -57,14 +57,11 @@ async def _rodar(
     return (await troca_presumida.processar(_ctx(textos), est, texto, [])).texto
 
 
-def test_roda_antes_da_apresentacao() -> None:
+def test_ordem_dos_ganchos_de_saida() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
     assert nomes == [
         "preco_pedido",
-        "perguntas",
-        "aprovacao",
         "troca_presumida",
-        "apresentacao",
         "repeticao",
         "retorno",
         "pergunta_final",
@@ -72,7 +69,7 @@ def test_roda_antes_da_apresentacao() -> None:
     ]
 
 
-async def test_caso_real_ola_tira_a_troca_e_mantem_a_apresentacao() -> None:
+async def test_caso_real_ola_tira_a_troca_e_mantem_a_apresentacao_da_ia() -> None:
     texto = await _rodar(CASO_REAL)
     assert "troca" not in texto.lower()
     assert texto == (
@@ -123,3 +120,19 @@ async def test_ficha_com_troca_nao_e_mexida() -> None:
 async def test_nunca_esvazia_a_resposta() -> None:
     texto = "Vou te ajudar com a troca."
     assert await _rodar(texto) == texto
+
+
+async def test_grava_saida_corrigida_quando_tira_a_troca() -> None:
+    saida = await troca_presumida.processar(
+        _ctx(), EstadoAtendimento(mensagens_cliente=1), CASO_REAL, []
+    )
+    assert saida.eventos == (("saida_corrigida", {"tipo": "troca_presumida"}),)
+
+
+async def test_nao_grava_evento_quando_nada_muda() -> None:
+    estado = EstadoAtendimento(mensagens_cliente=1)
+    ok = await troca_presumida.processar(_ctx(), estado, "Oi! Qual modelo você quer?", [])
+    assert ok.eventos == ()
+    # sobra nada: a resposta fica como veio e nao ha correcao a registrar
+    sobra = await troca_presumida.processar(_ctx(), estado, "Vou te ajudar com a troca.", [])
+    assert sobra.texto == "Vou te ajudar com a troca." and sobra.eventos == ()

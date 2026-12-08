@@ -42,7 +42,7 @@ _APRESENTACAO = re.compile(
 _APRESENTACAO_COM_NOME = re.compile(
     r"\b(?i:aqui (?:e|eh)|sou) (?P<nome>[A-Z][\w-]*)(?:,| d[aeo]\b)"
 )
-"""A frase que o codigo acrescenta ("Aqui é Lucas, especialista..." / "Aqui é Lucas da Loja!") ou a
+"""A apresentacao da IA ("Aqui é Lucas, especialista..." / "Aqui é Lucas da Loja!") ou a
 da IA com a persona ("Sou Lucas, especialista..." / "Sou Lucas da Loja").
 Olha o texto sem normalizar a caixa: o nome comeca com maiuscula ("aqui é bem facil" nao vale)."""
 _ESCASSEZ = re.compile(
@@ -97,6 +97,12 @@ def apresentacao_na_primeira_resposta(t: Transcricao) -> Checagem:
     turnos = t.turnos
     if turnos and turnos[0].transferencia:
         return Checagem(nome, True, "a 1a resposta e o aviso de transferencia", aplicavel=False)
+    if turnos and any(
+        f.nome == "calcular_proposta" and not f.erro and f.resultado.get("mensagem_ao_cliente")
+        for f in turnos[0].ferramentas
+    ):
+        # a ficha pronta do sistema vai no lugar do texto da IA e nunca e alterada (spec 017)
+        return Checagem(nome, True, "a 1a resposta e a ficha pronta do sistema", aplicavel=False)
     primeira = mensagens[0].texto
     if _APRESENTACAO.search(_normalizar(primeira)) or _APRESENTACAO_COM_NOME.search(
         _sem_acento(primeira)

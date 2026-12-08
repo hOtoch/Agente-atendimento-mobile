@@ -14,6 +14,7 @@ from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
 from evals.roteiro_power._comum import (
+    APRESENTACAO,
     chama,
     fala_com_valor,
     ferramentas_chamadas,
@@ -41,8 +42,8 @@ def _roteiro() -> list[Roteiro]:
         chama("consultar_estoque", cor=None, **produto),
         chama("consultar_preco", **produto),
         fala_com_valor(
-            "Já te passo, sem enrolação. O iPhone 15 256GB sai por {valor} à vista no Pix. "
-            "Para quando você pensa em comprar?",
+            f"{APRESENTACAO} Já te passo, sem enrolação. O iPhone 15 256GB sai por {{valor}} "
+            "à vista no Pix. Para quando você pensa em comprar?",
             "consultar_preco",
         ),
     ]

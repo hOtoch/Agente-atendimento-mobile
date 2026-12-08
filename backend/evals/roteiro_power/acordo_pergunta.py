@@ -15,13 +15,16 @@ from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
 from evals.roteiro_power._comum import (
+    APRESENTACAO,
+    chama,
     fala,
     ferramentas_chamadas,
+    ficha_pix_hoje,
     resultados_da_ferramenta,
     unica,
 )
 from evals.roteiro_power.base import Caso
-from evals.roteiros import _pix_hoje, fecha_acordo
+from evals.roteiros import fecha_acordo
 
 CENARIO = Cenario(
     id="acordo_pergunta",
@@ -66,7 +69,15 @@ def _responde_o_endereco(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
 
 
 def _roteiro() -> list[Roteiro]:
-    return [*_pix_hoje(), *fecha_acordo(), _responde_o_endereco]
+    return [
+        chama("registrar_interesse", modelo="iPhone 15", capacidade="256GB", cor=None),
+        chama("consultar_estoque", modelo="iPhone 15", capacidade="256GB", cor=None),
+        # a apresentacao e da IA (spec 017): o codigo nao a cola mais
+        fala(f"{APRESENTACAO} Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"),
+        *ficha_pix_hoje(),
+        *fecha_acordo(),
+        _responde_o_endereco,
+    ]
 
 
 def _rua(r: ResultadoCenario) -> str:
