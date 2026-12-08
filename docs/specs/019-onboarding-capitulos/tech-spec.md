@@ -74,9 +74,9 @@ export function estadoDosCapitulos(estado: EstadoOnboarding, abaAtual: IdPasso):
 //   "pronto" = todas as abas não opcionais completas (adiada conta como completa, `estadoDaAba`); "agora" = capítulo da abaAtual (prevalece);
 //   detalhe do atual = "N de M" (posição da aba no capítulo, contando a opcional)
 export function abaAoEscolherCapitulo(estado: EstadoOnboarding, cap: IdCapitulo): IdPasso  // 1ª pendente não opcional, senão a 1ª
-export function vizinhas(aba: IdPasso): { anterior: IdPasso | null; proxima: IdPasso | null }  // ordem linear de PASSOS
+export function vizinhas(aba: IdPasso): { anterior: IdPasso | null; proxima: IdPasso | null }  // ordem dos capítulos
 ```
-A ordem linear continua a de `PASSOS` (a do servidor), então a soma dos capítulos na ordem acima é a mesma sequência.
+A ordem de navegação é a dos capítulos (negocio, loja, vendedores, atendimento, preco, pagamento, taxas, troca, estoque, whatsapp, revisao). Ela difere de `PASSOS` e de `Aba` no servidor, que põem `atendimento` depois de `whatsapp`: para ir à próxima etapa use `vizinhas`, nunca o índice em `PASSOS`.
 
 ## Dados e migrations
 Nenhum.
@@ -104,7 +104,7 @@ Nenhum.
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Issue |
 |---|---|---|---|---|---|
-| T1 | Exemplo de preço no backend (domínio, caso de uso e rota) | 1 | — | `backend/app/domain/pagamento.py`, `backend/app/application/config/casos_de_uso.py`, `backend/app/adapters/inbound/http/config.py`, `backend/app/adapters/inbound/http/schemas_config.py`, `backend/tests/unit/test_exemplo_preco.py` (novo), `backend/tests/integration/test_config_api.py`, `frontend/src/lib/api/openapi.json`, `frontend/src/lib/api/schema.d.ts` | #348 |
+| T1 | Exemplo de preço no backend (domínio, caso de uso e rota) | 1 | — | `backend/app/domain/pagamento.py`, `backend/app/application/config/casos_de_uso.py`, `backend/app/adapters/inbound/http/config.py`, `backend/app/adapters/inbound/http/schemas_config.py`, `backend/tests/unit/test_exemplo_preco.py` (novo), `backend/tests/integration/test_config_api.py`, `backend/tests/unit/test_rotas_protegidas.py` (rota nova em `ESCRITAS_DO_ADMIN`), `frontend/src/lib/api/openapi.json`, `frontend/src/lib/api/schema.d.ts` | #348 |
 | T2 | Ajuda "?" e capítulos no design system | 1 | — | `frontend/src/components/ui/ajuda-campo.tsx` (+ teste, novo), `frontend/src/components/ui/capitulos.tsx` (+ teste, novo), `frontend/src/components/ui/cartao-pergunta.tsx` (+ teste), `frontend/src/components/ui/campo.tsx` (+ teste), `frontend/src/app/design/vitrine.tsx`, `frontend/src/app/design/design-page.test.tsx`, `DESIGN.md` (§5 regra "uma frase por cartão" e §8.3 componentes) | #349 |
 | T3 | Modelo dos capítulos e títulos curtos das etapas | 1 | — | `frontend/src/features/onboarding/capitulos.ts` (+ `capitulos.test.ts`, novos), `frontend/src/features/onboarding/passos.ts` (descrições de no máximo uma frase curta) | #350 |
 | T4 | Cabeçalho de capítulos e navegação do onboarding | 2 | T2, T3 | `frontend/src/features/onboarding/onboarding.tsx`, `onboarding.test.tsx`, `rodape-aba.tsx` | #351 |
@@ -132,3 +132,4 @@ T6 precisa do tipo da resposta gerado pela T1 (`schema.d.ts`), por isso fica na 
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial e aprovação automática autorizada pelo dono |
+| 2026-12-08 | Integração da onda 1: a ordem de navegação é a dos capítulos, não a de `PASSOS` (o servidor põe Atendimento depois do WhatsApp); `ItemCapitulo` vem só de `@/components/ui/capitulos`; a rota do exemplo entra em `ESCRITAS_DO_ADMIN` no teste de varredura; erros das regras e de `preco_exemplo` saem juntos num único 422. |
