@@ -12,6 +12,7 @@ import { useToast } from "@/components/ui/toast"
 import { debitoParaCorpo, parseNumero } from "./conversores"
 import { errosPorCampo } from "./formulario"
 import { type Cliente } from "./grades"
+import { ExemploPreco } from "./exemplo-preco"
 import { ImportarPlanilha } from "./importar-planilha"
 import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
@@ -56,6 +57,9 @@ const OPCOES_DEBITO: OpcaoGrupo[] = [
     campoTexto: { rotulo: "Desconto no débito (%)", placeholder: "Ex.: 3" },
   },
 ]
+
+const AJUDA_SEM_JUROS =
+  "Até esse número de parcelas o cliente não paga a taxa. Use 1 se a loja não parcela sem juros."
 
 const AJUDA_ESCADA =
   "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo."
@@ -241,10 +245,10 @@ export function PassoPreco({
   const cartaoTexto = (
     campo: keyof Form,
     titulo: string,
-    extra?: { dica?: string; inteiro?: boolean; desabilitado?: boolean },
+    extra?: { dica?: string; ajuda?: string; inteiro?: boolean; desabilitado?: boolean },
   ) =>
     form ? (
-      <CartaoPergunta titulo={titulo} dica={extra?.dica} erro={erros[campo]}>
+      <CartaoPergunta titulo={titulo} dica={extra?.dica} ajuda={extra?.ajuda} erro={erros[campo]}>
         {(p) => (
           <Input
             {...p}
@@ -306,7 +310,8 @@ export function PassoPreco({
           <Skeleton className="h-8 w-full" />
         </div>
       ) : (
-        <>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="flex flex-col gap-4">
           <CartaoPergunta
             titulo="Máximo de parcelas no cartão"
             erro={erros.max_parcelas}
@@ -332,10 +337,8 @@ export function PassoPreco({
           </CartaoPergunta>
           {cartaoSimNao("repassa_taxa", "Repassa a taxa da maquininha ao cliente?")}
           {cartaoTexto("sem_juros_ate", "Parcelas sem juros até", {
-            dica:
-              form.repassa_taxa === "sim"
-                ? "Até esse número de parcelas o cliente não paga a taxa. Use 1 se a loja não parcela sem juros."
-                : "Como a loja não repassa a taxa, o parcelamento já é sem juros.",
+            ajuda: form.repassa_taxa === "sim" ? AJUDA_SEM_JUROS : undefined,
+            dica: form.repassa_taxa === "sim" ? undefined : "Sem repasse da taxa, o parcelamento já é sem juros.",
             inteiro: true,
             desabilitado: form.repassa_taxa !== "sim",
           })}
@@ -376,7 +379,7 @@ export function PassoPreco({
             </CartaoPergunta>
           )}
           {cartaoTexto("desconto_degrau", "Desconto por pedido (degrau)")}
-          {cartaoTexto("desconto_teto", "Desconto máximo (teto)", { dica: AJUDA_ESCADA })}
+          {cartaoTexto("desconto_teto", "Desconto máximo (teto)", { ajuda: AJUDA_ESCADA })}
           {cartaoSimNao("oportunidade_ativa", "Oportunidade única ativa?")}
           {form.oportunidade_ativa === "sim"
             ? cartaoTexto("oportunidade_dias_minimos", "Oportunidade: dias mínimos até a compra", {
@@ -400,7 +403,11 @@ export function PassoPreco({
               </Button>
             </div>
           )}
-        </>
+          </div>
+          <aside className="lg:sticky lg:top-4">
+            <ExemploPreco cliente={cliente} lojaId={lojaId} corpo={paraCorpo(form)} />
+          </aside>
+        </div>
       )}
     </div>
   )
