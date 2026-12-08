@@ -58,7 +58,7 @@ class EstadoAtendimento:
     registro_cliente: str | None = None
     tom_resposta: str | None = None
     """Tom efetivo da resposta do turno (`Registro`): o do cliente ou o da loja (`estilo_do_turno`).
-    Governa os textos montados pelo codigo (elogio, apresentacao, frase do preco)."""
+    Governa os textos montados pelo codigo (frase do preco)."""
     perfil_cliente: str | None = None
     nome_cliente: str | None = None
     tratamento: str | None = None
