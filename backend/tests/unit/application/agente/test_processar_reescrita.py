@@ -284,3 +284,23 @@ async def test_eventos_do_laco() -> None:
 
     await c.turno("beleza")  # texto limpo: nenhum evento novo
     assert _tipos_corrigidos(c) == ["uma_pergunta", "linha_repetida"]
+
+
+# --- pos-revisao do PR #321 ------------------------------------------------------------------
+
+
+async def test_reescrita_que_chama_ferramenta_na_penultima_volta_entrega_o_rascunho() -> None:
+    """#322: a reescrita chamou ferramenta e o laco acabou; sai o rascunho tratado pelos
+    ganchos (valor colado), nao a mensagem de limite."""
+    c = await _preco(
+        RespostaRoteirizada(chamadas=[chamada("t2", "consultar_preco", PRECO)]),
+        max_iteracoes=3,
+    )
+    await c.turno(PEDIDO)
+
+    assert len(c.llm.chamadas) == 3
+    (saida,) = c.canal.textos
+    assert saida.startswith("Boa tarde.")
+    assert _valor_da_ferramenta(c) in saida
+    assert "preco_acrescentado" in _tipos_corrigidos(c)
+

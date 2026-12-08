@@ -617,6 +617,12 @@ class _Turno:
             )
 
         await self._evento("limite_iteracoes", {"max_iteracoes": c._max_iteracoes})
+        if self._rascunho is not None:
+            # a reescrita chamou ferramenta e as voltas acabaram: vale o rascunho (spec 017)
+            rascunho, mensagem = self._rascunho
+            self._rascunho = None
+            await self._entregar(rascunho, mensagem, None, ate)
+            return
         await self._acrescentar([MensagemLLM("assistant", [BlocoTexto(MENSAGEM_LIMITE)])])
         await self._responder(MENSAGEM_LIMITE)
 
