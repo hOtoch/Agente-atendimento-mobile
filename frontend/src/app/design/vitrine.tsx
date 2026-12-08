@@ -25,7 +25,10 @@ import {
 } from "@/components/ui/dialog"
 import { EmptyState } from "@/components/ui/empty-state"
 import { GraficoBarras, GraficoSerie } from "@/components/ui/graficos"
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
+import { Campo } from "@/components/ui/campo"
+import { Capitulos, type ItemCapitulo } from "@/components/ui/capitulos"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { BlocoLeitura } from "@/components/ui/bloco-leitura"
 import { Input } from "@/components/ui/input"
@@ -274,6 +277,60 @@ function FormularioGuiadoDemo() {
       </Subsecao>
     </div>
   )
+}
+
+const CAPITULOS_DEMO: ItemCapitulo[] = [
+  { id: "loja", titulo: "Sua loja", estado: "pronto" },
+  { id: "regras", titulo: "Suas regras", estado: "agora", detalhe: "2 de 5" },
+  { id: "conectar", titulo: "Conectar e enviar", estado: "a-seguir" },
+]
+
+function AjudaDemo() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="AjudaCampo sozinho">
+        <AjudaCampo rotulo="Prazo de entrega">
+          A IA só promete o prazo que você informar aqui. Sem prazo, ela passa o cliente para um vendedor.
+        </AjudaCampo>
+      </Subsecao>
+      <Subsecao titulo="Num cartão (uma frase de apoio; o resto vai para o ?)">
+        <CartaoPergunta
+          titulo="Parcelas sem juros"
+          dica="Até quantas vezes sem acréscimo."
+          ajuda="Até esse número de parcelas o cliente paga o mesmo valor do preço. A taxa do cartão sai da loja."
+        >
+          {(p) => (
+            <GrupoOpcoes
+              {...p}
+              modo="unica"
+              opcoes={[
+                { valor: "3", rotulo: "Até 3x" },
+                { valor: "6", rotulo: "Até 6x" },
+              ]}
+              valor="3"
+              onChange={() => {}}
+            />
+          )}
+        </CartaoPergunta>
+      </Subsecao>
+      <Subsecao titulo="Num campo">
+        <Campo label="Desconto no Pix (%)" dica="Aplicado sobre o preço." ajuda="A IA só oferece esse desconto a quem paga no Pix.">
+          {(p) => <Input {...p} defaultValue="5" />}
+        </Campo>
+      </Subsecao>
+    </div>
+  )
+}
+
+function CapitulosDemo() {
+  const [atual, setAtual] = useState("regras")
+  const ordem = CAPITULOS_DEMO.map((c) => c.id)
+  const itens = CAPITULOS_DEMO.map((c) => ({
+    ...c,
+    estado: c.id === atual ? ("agora" as const) : ordem.indexOf(c.id) < ordem.indexOf(atual) ? ("pronto" as const) : ("a-seguir" as const),
+    detalhe: c.id === atual ? "2 de 5" : undefined,
+  }))
+  return <Capitulos itens={itens} aoEscolher={setAtual} rotulo="Capítulos do cadastro" />
 }
 
 function ListaTextosDemo() {
@@ -749,6 +806,20 @@ export function Vitrine() {
           Progresso, CartaoPergunta e GrupoOpcoes (setas movem o foco; espaço marca).
         </p>
         <FormularioGuiadoDemo />
+      </Secao>
+
+      <Secao titulo="AjudaCampo">
+        <p className="text-sm text-muted-foreground">
+          O &ldquo;?&rdquo; ao lado do título: o texto longo abre logo abaixo, fechado por padrão. No máximo uma frase de apoio por cartão; o resto vai para o &ldquo;?&rdquo;.
+        </p>
+        <AjudaDemo />
+      </Secao>
+
+      <Secao titulo="Capitulos">
+        <p className="text-sm text-muted-foreground">
+          Cartões de capítulo no topo de um fluxo longo: o atual em destaque, o estado sempre em texto, sem rolagem lateral no celular.
+        </p>
+        <CapitulosDemo />
       </Secao>
 
       <Secao titulo="ListaTextos">

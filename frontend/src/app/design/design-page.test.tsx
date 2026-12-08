@@ -50,6 +50,22 @@ describe("/design (vitrine)", () => {
     expect(screen.getByRole("region", { name: "Prompt do atendimento" })).toBeInTheDocument()
   })
 
+  it("mostra AjudaCampo (? abre e fecha) e Capitulos na vitrine", async () => {
+    const user = userEvent.setup()
+    render(<DesignPage />)
+    expect(screen.getByRole("heading", { name: "AjudaCampo" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Capitulos" })).toBeInTheDocument()
+    const lista = screen.getByRole("list", { name: "Capítulos do cadastro" })
+    expect(within(lista).getAllByRole("button")).toHaveLength(3)
+    expect(within(lista).getByRole("button", { current: "step" })).toBeInTheDocument()
+    const botao = screen.getByRole("button", { name: "Ajuda: Prazo de entrega" })
+    expect(botao).toHaveAttribute("aria-expanded", "false")
+    await user.click(botao)
+    expect(botao).toHaveAttribute("aria-expanded", "true")
+    const cartao = screen.getByRole("group", { name: "Parcelas sem juros" })
+    expect(within(cartao).getByRole("button", { name: "Ajuda: Parcelas sem juros" })).toHaveAttribute("aria-expanded", "false")
+  })
+
   it("exibe as 5 etapas e os donos na vitrine de badges", () => {
     render(<DesignPage />)
     for (const rotulo of ["Novo contato", "Interesse identificado", "Interesse qualificado", "Com o vendedor", "Venda fechada"]) {
