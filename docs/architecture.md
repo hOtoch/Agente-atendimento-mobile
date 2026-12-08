@@ -489,7 +489,7 @@ sequenceDiagram
             IA->>PG: só marca consumidas e silencia
         else dono é a IA
             IA->>IA: transcreve áudio e anexa imagens
-            loop até 6 iterações
+            loop até 10 iterações
                 IA->>L: sistema + histórico + ferramentas
                 L-->>IA: texto ou chamadas de ferramenta
                 IA->>IA: executa ferramentas no código e recalcula a etapa
