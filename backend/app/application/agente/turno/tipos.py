@@ -34,6 +34,9 @@ class ContextoTurno:
     """O perfil de atendimento em vigor neste turno (aprovado e ativo), ou None = padrao."""
     moedas: tuple[Moeda, ...] = ()
     """Moedas aceitas alem do real (do pagamento da loja); o FAQ de moeda le daqui."""
+    formas_aceitas: tuple[str, ...] = ()
+    """Formas de pagamento da loja, em rotulos para o cliente ("Pix", "cartão de crédito"); a
+    pergunta final de pagamento (`pergunta_final`) lista so estas. Vazio = pergunta em aberto."""
 
 
 @dataclass(frozen=True, slots=True)

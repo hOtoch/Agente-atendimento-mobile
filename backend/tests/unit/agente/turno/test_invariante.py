@@ -66,10 +66,12 @@ async def test_texto_vazio_depois_de_chamar_vendedor_manda_o_aviso_fixo() -> Non
 
 
 async def test_brinde_nao_transfere_e_a_ia_responde() -> None:
-    c = await criar_cenario([_brinde(), texto("O brinde o vendedor vê na hora de fechar 🙂")])
+    c = await criar_cenario(
+        [_brinde(), texto("O brinde o vendedor vê na hora de fechar 🙂 Algo mais?")]
+    )
     await c.turno("e se você me der uma capinha de brinde?")
 
-    assert c.canal.textos == ["O brinde o vendedor vê na hora de fechar 🙂"]
+    assert c.canal.textos == ["O brinde o vendedor vê na hora de fechar 🙂 Algo mais?"]
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert not estado.handoff_solicitado and estado.brindes_pedidos == ("quer uma capinha",)
     assert c.painel_repo.leads[c.lead_id].dono == "ia"
@@ -169,13 +171,13 @@ async def test_resposta_descartada_continua_sem_garantia() -> None:
         c.cliente_diz("e outra coisa")
         return texto("resposta velha")
 
-    c = await criar_cenario([chega_mensagem, texto("Resposta nova")])
+    c = await criar_cenario([chega_mensagem, texto("Resposta nova?")])
     await c.turno("oi")
 
     assert c.canal.textos == []  # descartada: a proxima rodada responde
     assert _eventos(c, "sem_resposta") == []
     await c.caso(c.conversa_id)
-    assert c.canal.textos == ["Resposta nova"]
+    assert c.canal.textos == ["Resposta nova?"]
 
 
 # --- a funcao pura da garantia ---------------------------------------------------------------

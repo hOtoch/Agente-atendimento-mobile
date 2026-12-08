@@ -202,3 +202,42 @@ async def test_sem_juros_ate_1_cita_o_debito_quando_ele_e_sem_taxa() -> None:
     amb = await _amb(regra_debito="com_taxa")
     r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=False))
     assert "débito" not in r.conteudo["cartao"]["frase_sem_juros"]
+
+
+# --- pergunta final (spec 016) ----------------------------------------------------------------
+
+
+async def test_pergunta_final_volta_a_avaliacao_do_usado() -> None:
+    """Caso real de 2026-12-07: o cliente pediu o preco no meio da avaliacao do usado (faltavam a
+    carcaca e a bateria); o texto pronto termina na proxima pergunta da avaliacao, nao na data."""
+    amb = await _amb()
+    estado = _estado(fechada=False)
+    ficha = estado.ficha.com_usado(carcaca_marcada=None)
+    r = await amb.rodar("consultar_preco", PEDIDO, replace(estado, ficha=ficha))
+
+    texto = r.conteudo["texto_pronto"]
+    assert texto.endswith(" A carcaça tem marcas ou amassados?")
+    assert "pensa em comprar" not in texto
+
+
+async def test_pergunta_final_so_com_a_bateria_faltando() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=False))
+
+    assert r.conteudo["texto_pronto"].endswith(
+        " Qual é a saúde da bateria? Você confere em Ajustes > Bateria > Saúde da Bateria."
+    )
+
+
+async def test_pergunta_final_com_a_avaliacao_completa_continua_a_data() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=True))
+
+    assert r.conteudo["texto_pronto"].endswith("Para quando você pensa em comprar?")
+
+
+async def test_pergunta_final_sem_troca_continua_a_data() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado(tem_troca=False))
+
+    assert r.conteudo["texto_pronto"].endswith("Para quando você pensa em comprar?")

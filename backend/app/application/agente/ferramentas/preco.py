@@ -25,6 +25,7 @@ from app.application.agente.proposta import garantia_do_item
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
+from app.domain.ficha import Pendencia, pendencias
 from app.domain.pagamento import (
     AvisoProposta,
     Debito,
@@ -40,6 +41,7 @@ from app.domain.pagamento import (
     entrada_do_misto,
     parcela_ate,
 )
+from app.domain.pergunta_pendente import pergunta_da_pendencia
 from app.domain.preco_aparelho import liberar_preco_aparelho
 from app.domain.registro import Registro
 from app.domain.troca import AvaliacaoNaLoja, CondicaoParcial, avaliacao_fechada, estimar_troca
@@ -162,9 +164,22 @@ def _leve(estado: EstadoAtendimento) -> bool:
     return tom_da_resposta(estado) in (Registro.INFORMAL, Registro.GIRIA)
 
 
+_AVALIACAO_DO_USADO = (
+    Pendencia.USADO_TELA,
+    Pendencia.USADO_TRASEIRA,
+    Pendencia.USADO_CARCACA,
+    Pendencia.USADO_BATERIA,
+)
+
+
 def _pergunta_final(estado: EstadoAtendimento) -> str:
-    """Compromisso na mesma mensagem do preco (o preco nao e segurado): sem data prevista na
-    ficha, pergunta quando ele pensa em comprar; com data, a vista ou simulacao."""
+    """Compromisso na mesma mensagem do preco (o preco nao e segurado). Com a avaliacao do usado
+    pela metade (spec 016, caso de 2026-12-07), a proxima pergunta da avaliacao (a frase pronta
+    do dominio). Senao, sem data prevista na ficha, pergunta quando ele pensa em comprar; com
+    data, a vista ou simulacao."""
+    faltando = next((p for p in pendencias(estado.ficha) if p in _AVALIACAO_DO_USADO), None)
+    if faltando is not None and (frase := pergunta_da_pendencia(faltando)) is not None:
+        return frase
     if estado.ficha.data_prevista_compra is None:
         return (
             "Pra quando você pensa em comprar?"

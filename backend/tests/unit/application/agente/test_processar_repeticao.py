@@ -12,10 +12,11 @@ from .apoio_processar import criar_cenario, texto
 
 PERGUNTA = "Qual capacidade você prefere?"
 FAIXA = "O iPhone 13 sai a partir de R$ 2.499 no Pix."
+FIM = "Posso ajudar em mais algo?"  # sem assunto: o gancho `pergunta_final` nao acrescenta nada
 
 
 async def test_passa_a_visao_nao_recebe_a_pergunta_da_capacidade_de_novo() -> None:
-    c = await criar_cenario([texto(f"Temos o iPhone 13. {PERGUNTA}"), texto(f"{FAIXA} {PERGUNTA}")])
+    c = await criar_cenario([texto(f"Temos o iPhone 13. {PERGUNTA}"), texto(f"{FAIXA} {FIM}")])
 
     await c.turno("quero um iphone 13")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
@@ -23,7 +24,7 @@ async def test_passa_a_visao_nao_recebe_a_pergunta_da_capacidade_de_novo() -> No
 
     await c.turno("passa a visão")
 
-    assert c.canal.textos == [f"Temos o iPhone 13. {PERGUNTA}", FAIXA]
+    assert c.canal.textos == [f"Temos o iPhone 13. {PERGUNTA}", f"{FAIXA} {FIM}"]
     # o modelo recebeu a nota com o padrao do assunto
     estado_msg = str(c.llm.chamadas[1].mensagens[-1])
     assert padrao(AssuntoPergunta.CAPACIDADE) in estado_msg
