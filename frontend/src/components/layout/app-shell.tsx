@@ -55,13 +55,18 @@ function Casca({ children }: { children: ReactNode }) {
   )
 }
 
-/** Computador (≥ lg): presa à altura da tela, para o rodapé com Sair ficar visível em páginas longas. */
+/**
+ * Computador (≥ lg): presa à altura da tela, para o rodapé com Sair ficar visível em páginas longas.
+ * Barra, topo do celular e sheet do menu vivem sempre em Deep Space: a classe `dark` no próprio
+ * contêiner resolve os tokens para o tema escuro, qualquer que seja o tema da página (spec 018).
+ * Só o shell e o login usam esse escopo; conteúdo de página nunca.
+ */
 function BarraLateral() {
   const { recolhida, alternar } = useBarraRecolhida()
   return (
     <aside
       className={cn(
-        "sticky top-0 hidden h-screen shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
+        "dark sticky top-0 hidden h-screen shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
         recolhida ? "w-sidebar-recolhida" : "w-sidebar",
       )}
     >
@@ -74,8 +79,8 @@ function BarraLateral() {
 function BarraSuperiorCelular() {
   const [aberto, setAberto] = useState(false)
   return (
-    <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground lg:hidden">
-      <Logotipo />
+    <header className="dark sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground lg:hidden">
+      <Logotipo descritor="Atendimento" />
       <Sheet open={aberto} onOpenChange={setAberto}>
         <SheetTrigger
           render={<Button variant="ghost" size="icon" aria-label="Abrir menu" title="Abrir menu" />}
@@ -84,7 +89,7 @@ function BarraSuperiorCelular() {
         </SheetTrigger>
         <SheetContent
           side="left"
-          className="gap-0 overflow-y-auto bg-sidebar text-sidebar-foreground"
+          className="dark gap-0 overflow-y-auto bg-sidebar text-sidebar-foreground"
         >
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <ConteudoBarra recolhida={false} aoNavegar={() => setAberto(false)} />
@@ -108,8 +113,8 @@ function ConteudoBarra({
   const { admin, lojaId } = useSessao()
   return (
     <>
-      <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-2" : "px-4")}>
-        <Logotipo compacto={recolhida} />
+      <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-1" : "px-4")}>
+        <Logotipo compacto={recolhida} descritor="Atendimento" />
         {recolhida ? null : admin ? <SeletorLoja /> : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
