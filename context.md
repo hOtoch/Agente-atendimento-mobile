@@ -252,7 +252,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M26 | Admin geral da plataforma | `milestone/m26-admin-geral` | 2026-12-07 | ✅ concluído (PR do M26; spec `docs/specs/014-admin-geral/`) |
 | M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
 | M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | ✅ concluído (PR do M28; spec `docs/specs/016-pergunta-sempre/`) |
-| M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | 🟡 planejado (spec `docs/specs/017-fala-natural/`) |
+| M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | ✅ concluído (PR do M29; spec `docs/specs/017-fala-natural/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -440,6 +440,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-07 | Tela "Qualidade da IA" só para a equipe (`usuarios.equipe`, ligado por `scripts/equipe.py`); só clientes reais (sem simulador nem demo); trecho anonimizado; "não é erro" na própria tela; resultado guardado 90 dias; sem alertas por enquanto | Decisão do dono (spec 013) |
 | 2026-12-07 | Limite de custo relativo: até 2x a mediana do próprio modelo nos 30 dias anteriores (mínimo de 20 conversas) | Produção usa o `gpt-6-luna` (OpenAI); um valor fixo em dólar não serve para todo modelo. Decisão do dono (spec 013) |
 | 2026-12-08 | Toda resposta da IA termina com uma pergunta sobre o próximo item que falta para fechar; o código garante (gancho `pergunta_final`, frase pronta por pendência), exceto com vendedor chamado, acordo fechado, despedida ou ficha completa. O código nunca mais reordena a mensagem (sai `pergunta_no_fim`); a bateria pergunta antes de dizer onde conferir. Preço pedido no meio da avaliação termina com a próxima pergunta da avaliação | Conversa de teste do dono (2026-12-07). Spec 016 |
+| 2026-12-08 | Estilo fica com a IA: o código não cola mais elogio, apresentação, lista de opções nem a linha do FAQ; preço pedido e pergunta do próximo passo continuam garantidos, mas o código pede uma reescrita à IA antes de colar a frase pronta; frase proibida é apagada (frase fixa só se não sobrar nada); cor recusada vale a conversa toda; cores comuns em português; aviso de bateria sem dado uma vez por aparelho | Conversa de teste do dono (2026-12-08): "Boa escolha!" em toda mensagem, preto oferecido depois de "nada de preto", lista no topo e "o vendedor confirma" repetido. Spec 017 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -773,3 +774,13 @@ _Atualizado ao final de cada milestone._
 7. Rodar o agente: API `uv run uvicorn app.main:app`, worker `uv run arq app.infra.worker.WorkerSettings`, painel `cd frontend && npm run dev` (http://localhost:3000), ou `uv run python scripts/conversar.py --fake`.
 8. Todos os milestones (M0–M11) estão concluídos; o painel exige login (loja nova: `scripts/criar_loja.py`; deploy: `docs/deploy-vps.md`); para ligar o ERP Mercado Phone, ponha `MERCADOPHONE_API_KEY` no `.env` e siga `docs/mercadophone.md`. Para a apresentação, siga `docs/roteiro-demo.md`. As worktrees de subagentes ficam em `.worktrees/` (criadas à mão; na máquina original o repo estava aninhado em outro repo git, por isso a isolação automática do Agent não era usada).
 9. Memória local do Claude Code não vai junto: tudo o que importa está neste arquivo e no `CLAUDE.md`.
+
+- **2026-12-08 — M29 Fala natural concluído** (#318–#320, spec 017). Origem: conversa de teste do dono (cor errada, "Boa escolha!" engessado, lista fora de ordem, aviso de bateria repetido).
+  - `domain/cores.py` (cores pedidas e recusadas na fala, família e nome em português); estado `cores_recusadas` e `bateria_avisada`; `consultar_estoque` com `cores`, `rotulo`, `so_cor_recusada` e aviso de bateria uma vez por sku.
+  - Saem os ganchos `aprovacao`, `apresentacao`, `perguntas.depois` e a lista colada (`escolha_sem_opcoes`); seção "Estilo da conversa" no prompt; frase proibida apagada; ganchos que mexem no texto gravam `saida_corrigida`.
+  - Verificadores (`preco_pedido.falta`, `pergunta_final.falta`) e reescrita no laço (uma por rodada, rascunho só em memória, evento `reescrita_pedida`); fallback cola a frase pronta.
+  - Pontos de atenção:
+    - estilo sem rede no código: só o roteiro real (juiz) mede elogio/apresentação/lista;
+    - roteiro fake não exercita a reescrita (desligada com `FakeLLM`);
+    - recusa de cor por regex de vocabulário fechado;
+    - fallback da pergunta final sai sem as opções.

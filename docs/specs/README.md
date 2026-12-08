@@ -28,4 +28,4 @@ Material confidencial (benchmark, formulários e metodologia recebidos) não ent
 | [014-admin-geral](014-admin-geral/prd.md) | Admin geral da plataforma: login sem loja, acesso às lojas (vê tudo, altera só configuração) e tela de operação | milestone M26 | implementada |
 | [015-troca-sem-repeticao](015-troca-sem-repeticao/prd.md) | Troca sem repetição (valor só no fim), mensagens em até 3 partes, foto pedida, parcelas com troca, sem juros até Nx e aviso do desconto | milestone M27 | implementada |
 | [016-pergunta-sempre](016-pergunta-sempre/prd.md) | Toda resposta puxa o próximo passo (pergunta garantida pelo código) e a dica da bateria depois da pergunta | milestone M28 | implementada |
-| [017-fala-natural](017-fala-natural/prd.md) | Fala natural: menos frase colada pelo código, cores certas (pedidas e recusadas, em português) e lista no lugar | milestone M29 | planejada |
+| [017-fala-natural](017-fala-natural/prd.md) | Fala natural: menos frase colada pelo código, cores certas (pedidas e recusadas, em português) e lista no lugar | milestone M29 | implementada |

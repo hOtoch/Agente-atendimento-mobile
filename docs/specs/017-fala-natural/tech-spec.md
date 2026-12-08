@@ -110,3 +110,4 @@ T1 e T2 não dividem arquivo. Se a mudança de T1 (cor em português, `rotulo`) 
 |---|---|
 | 2026-12-08 | Rascunho inicial |
 | 2026-12-08 | Implementação (M29): `e_mensagem_pronta` foi para `texto_resposta`; `repeticao.depois` mantém os eventos antigos além do `saida_corrigida`; checagem `apresentacao_na_1a_resposta` do eval fica "não aplicável" quando a 1ª resposta é a ficha pronta; `reescrita_pedida` usa o nome do módulo; reescrita desligada no eval fake |
+| 2026-12-08 | Implementada no M29 (#318, #319, #320) |

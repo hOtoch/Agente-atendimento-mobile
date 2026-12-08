@@ -90,3 +90,4 @@ Cliente final no WhatsApp e no webchat. Indiretamente, o dono da loja, que quer 
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Implementada no M29 (#318, #319, #320) |
