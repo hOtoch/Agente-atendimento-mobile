@@ -54,10 +54,14 @@ def instrucao_pergunta_pagamento(formas: FormasAceitas | None) -> str:
     return f"Pergunte como ele prefere pagar: {_ou(aceitos)}."
 
 
+def rotulos_ao_cliente(formas: FormasAceitas | None) -> list[str]:
+    """As formas aceitas como o cliente as le ("Pix", "cartão de crédito")."""
+    return [_ROTULOS_CLIENTE[t] for t in (formas or _TODAS).tipos()]
+
+
 def pergunta_pagamento_ao_cliente(formas: FormasAceitas | None) -> str:
     """Frase sugerida ao cliente (resultado das ferramentas)."""
-    tipos = (formas or _TODAS).tipos()
-    nomes = [_ROTULOS_CLIENTE[t] for t in tipos]
+    nomes = rotulos_ao_cliente(formas)
     if not nomes:
         return "Vou chamar um vendedor para combinar o pagamento com você."
     if len(nomes) == 1:

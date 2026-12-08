@@ -67,6 +67,7 @@ def test_roda_antes_da_apresentacao() -> None:
         "apresentacao",
         "repeticao",
         "retorno",
+        "pergunta_final",
         "validacao_saida",
     ]
 

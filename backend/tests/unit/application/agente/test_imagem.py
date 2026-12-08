@@ -252,7 +252,7 @@ async def test_fake_le_print_82_e_a_ficha_e_atualizada() -> None:
             RespostaRoteirizada(
                 chamadas=[chamada("t1", "registrar_leitura_imagem", _entrada(bateria_pct=82))]
             ),
-            texto("Anotei: bateria com 82%."),
+            texto("Anotei: bateria com 82%. Mais algum detalhe?"),
         ],
         midia,
     )
@@ -261,7 +261,7 @@ async def test_fake_le_print_82_e_a_ficha_e_atualizada() -> None:
     assert estado.ficha.usado.bateria_pct == 82
     (res,) = resultados_json(c.llm.chamadas[1].mensagens[-1])
     assert res["status"] == "ok"
-    assert c.canal.textos == ["Anotei: bateria com 82%."]
+    assert c.canal.textos == ["Anotei: bateria com 82%. Mais algum detalhe?"]
 
 
 async def test_fake_baixa_confianca_gera_confirmacao_e_nao_grava() -> None:

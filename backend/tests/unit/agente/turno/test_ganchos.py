@@ -85,6 +85,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "apresentacao",
         "repeticao.depois",
         "retorno",
+        "pergunta_final",
         "validacao_saida",
     ]
     assert g.garantia is not None and _nome(g.garantia) == "invariante"
@@ -115,6 +116,13 @@ async def test_modulos_no_op_nao_mudam_nada() -> None:
             # spec 015: so grava a resposta enviada (`ultima_resposta_ia`), sem mexer no texto
             assert s == SaidaProcessada(
                 texto="texto", estado=replace(estado, ultima_resposta_ia="texto")
+            )
+            continue
+        if _nome(saida) == "pergunta_final":
+            # spec 016: ficha vazia e texto sem pergunta: acrescenta a do modelo (so isso)
+            assert s == SaidaProcessada(
+                texto="texto Qual aparelho está procurando?",
+                eventos=(("pergunta_acrescentada", {"pendencia": "APARELHO_MODELO"}),),
             )
             continue
         assert s == SaidaProcessada(texto="texto")

@@ -91,6 +91,6 @@ async def test_liberar_depois_so_responde_a_mensagem_seguinte() -> None:
 
 
 async def test_sem_guarda_o_comportamento_e_o_de_hoje() -> None:
-    c = await criar_cenario([texto("Oi!")])
+    c = await criar_cenario([texto("Oi, tudo bem?")])
     await c.turno("oi")
-    assert c.canal.textos == ["Oi!"]
+    assert c.canal.textos == ["Oi, tudo bem?"]

@@ -62,13 +62,13 @@ async def test_proxima_rodada_considera_as_mensagens_antigas_e_as_novas_sem_dupl
     c = await _cenario(
         lambda x: [
             _chega(x, "e aceita pix?", "Temos o iPhone 16."),
-            RespostaRoteirizada(texto="Temos sim, e aceitamos pix."),
+            RespostaRoteirizada(texto="Temos sim, e aceitamos pix. Quer fechar?"),
         ]
     )
     await c.turno("oi, quero um iphone 16")
     await c.caso(c.conversa_id)
 
-    assert c.canal.textos == ["Temos sim, e aceitamos pix."]
+    assert c.canal.textos == ["Temos sim, e aceitamos pix. Quer fechar?"]
     vistas = _textos_do_cliente(c.llm.chamadas[1].mensagens)
     assert [t for t in vistas if "iphone 16" in t].__len__() == 1
     assert [t for t in vistas if "aceita pix" in t].__len__() == 1
@@ -85,7 +85,7 @@ async def test_estado_das_ferramentas_da_rodada_descartada_e_mantido() -> None:
         lambda x: [
             RespostaRoteirizada(chamadas=[chamada("t1", "registrar_interesse", INTERESSE_16)]),
             _chega(x, "e aceita pix?", "Temos o iPhone 16."),
-            RespostaRoteirizada(texto="Temos sim."),
+            RespostaRoteirizada(texto="Temos sim. Qual cor?"),
         ]
     )
     await c.turno("oi, quero um iphone 16 128")
@@ -94,16 +94,16 @@ async def test_estado_das_ferramentas_da_rodada_descartada_e_mantido() -> None:
     assert estado.ficha.interesse.modelo is not None  # ferramenta idempotente: mudanca preservada
 
     await c.caso(c.conversa_id)
-    assert c.canal.textos == ["Temos sim."]
+    assert c.canal.textos == ["Temos sim. Qual cor?"]
 
 
 async def test_depois_do_limite_de_descartes_a_resposta_sai_mesmo_assim() -> None:
     c = await _cenario(
         lambda x: [
-            _chega(x, "msg 2", "R1"),
-            _chega(x, "msg 3", "R2"),
-            _chega(x, "msg 4", "R3"),
-            RespostaRoteirizada(texto="R4"),
+            _chega(x, "msg 2", "R1?"),
+            _chega(x, "msg 3", "R2?"),
+            _chega(x, "msg 4", "R3?"),
+            RespostaRoteirizada(texto="R4?"),
         ],
         max_descartes=2,
     )
@@ -111,20 +111,20 @@ async def test_depois_do_limite_de_descartes_a_resposta_sai_mesmo_assim() -> Non
     await c.caso(c.conversa_id)
     assert c.canal.textos == []
     await c.caso(c.conversa_id)  # terceira: limite atingido, envia apesar da msg 4 chegando
-    assert c.canal.textos == ["R3"]
+    assert c.canal.textos == ["R3?"]
     assert c.tipos_de_evento().count("resposta_descartada") == 2
     # a msg 4 ficou pendente e e respondida na rodada seguinte
     await c.caso(c.conversa_id)
-    assert c.canal.textos == ["R3", "R4"]
+    assert c.canal.textos == ["R3?", "R4?"]
 
 
 async def test_resposta_enviada_zera_a_contagem_de_descartes() -> None:
     c = await _cenario(
         lambda x: [
-            _chega(x, "msg 2", "R1"),
-            RespostaRoteirizada(texto="R2"),
-            _chega(x, "msg 4", "R3"),
-            RespostaRoteirizada(texto="R4"),
+            _chega(x, "msg 2", "R1?"),
+            RespostaRoteirizada(texto="R2?"),
+            _chega(x, "msg 4", "R3?"),
+            RespostaRoteirizada(texto="R4?"),
         ],
         max_descartes=1,
     )
@@ -133,14 +133,14 @@ async def test_resposta_enviada_zera_a_contagem_de_descartes() -> None:
     c.cliente_diz("msg 3")
     await c.caso(c.conversa_id)  # de novo pode descartar
     await c.caso(c.conversa_id)
-    assert c.canal.textos == ["R2", "R4"]
+    assert c.canal.textos == ["R2?", "R4?"]
     assert c.tipos_de_evento().count("resposta_descartada") == 2
 
 
 async def test_sem_mensagem_nova_a_resposta_sai_normalmente() -> None:
-    c = await criar_cenario([RespostaRoteirizada(texto="Oi!")])
+    c = await criar_cenario([RespostaRoteirizada(texto="Oi, tudo bem?")])
     await c.turno("oi")
-    assert c.canal.textos == ["Oi!"]
+    assert c.canal.textos == ["Oi, tudo bem?"]
     assert "resposta_descartada" not in c.tipos_de_evento()
 
 

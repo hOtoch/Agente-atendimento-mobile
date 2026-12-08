@@ -14,7 +14,7 @@ from ..test_audio_saida import ArmazenamentoMemoria
 from .apoio_processar import CanalEmMemoria, Cenario, criar_cenario, texto
 
 BASE = "http://api.local"
-RESPOSTA = "O iPhone 16 128GB sai por R$ 4.599,00 no Pix."
+RESPOSTA = "O iPhone 16 128GB sai por R$ 4.599,00 no Pix. Quer ver outra cor?"
 
 
 async def _cenario(tts: TTSFake | None = None, *, com_audio: bool = True) -> Cenario:

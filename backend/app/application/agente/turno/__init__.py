@@ -15,7 +15,8 @@
 | | 5 | `apresentacao` (#111) |
 | | 6 | `repeticao.depois` (spec 010) |
 | | 7 | `retorno` (#222) |
-| | 8 | `validacao_saida` (#102) |
+| | 8 | `pergunta_final` (spec 016) |
+| | 9 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
@@ -58,6 +59,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         invariante,
         pedido_atendente,
         pedidos_preco,
+        pergunta_final,
         perguntas,
         preco_pedido,
         rastro,
@@ -85,6 +87,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             apresentacao.processar,
             repeticao.depois,
             retorno.processar,
+            pergunta_final.processar,
             validacao_saida.processar,
         ),
         garantia=invariante.garantir,

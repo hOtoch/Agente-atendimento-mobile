@@ -21,12 +21,12 @@ async def _com_frase(roteiro: list[Roteiro]) -> Cenario:
 
 
 async def test_a_primeira_resposta_traz_a_frase_e_a_segunda_nao() -> None:
-    c = await _com_frase([texto("Claro! Qual modelo?"), texto("Temos sim.")])
+    c = await _com_frase([texto("Claro! Qual modelo?"), texto("Temos sim. Quer ver?")])
 
     await c.turno("oi, tem iphone 16?")
     await c.turno("quero o 16")
 
-    assert c.canal.textos == [f"{ENVIADA}\n\nClaro! Qual modelo?", "Temos sim."]
+    assert c.canal.textos == [f"{ENVIADA}\n\nClaro! Qual modelo?", "Temos sim. Quer ver?"]
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.frase_retorno is None
     assert estado.ia_retornou is True
@@ -39,7 +39,7 @@ async def test_resposta_descartada_mantem_a_frase_para_a_proxima_rodada() -> Non
         caixa["c"].cliente_diz("e aceita pix?")
         return RespostaRoteirizada(texto="Temos o iPhone 16.")
 
-    c = await _com_frase([chega, texto("Aceitamos pix, sim.")])
+    c = await _com_frase([chega, texto("Aceitamos pix, sim. Quer ver?")])
     caixa["c"] = c
 
     await c.turno("oi, tem iphone 16?")
@@ -49,5 +49,5 @@ async def test_resposta_descartada_mantem_a_frase_para_a_proxima_rodada() -> Non
 
     await c.caso(c.conversa_id)
 
-    assert c.canal.textos == [f"{ENVIADA}\n\nAceitamos pix, sim."]
+    assert c.canal.textos == [f"{ENVIADA}\n\nAceitamos pix, sim. Quer ver?"]
     assert (await c.atendimento.obter(c.loja_id, c.lead_id)).frase_retorno is None

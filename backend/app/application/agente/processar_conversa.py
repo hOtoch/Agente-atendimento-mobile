@@ -30,6 +30,7 @@ from app.application.agente.emoji_saida import ler_voz, sem_emoji_se_proibido
 from app.application.agente.estado import EstadoAtendimento, fatos_do_lead
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.imagem import anexar_imagens
+from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
 from app.application.agente.prompt import marcas_do_estoque, mensagem_estado, montar_sistema
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.agente.texto_resposta import sem_repeticao, uma_pergunta
@@ -250,6 +251,7 @@ class _Turno:
         self._perfil: PerfilLoja = _PERFIL_PADRAO
         self._voz: PerfilAtendimento | None = None
         self._moedas: tuple[Moeda, ...] = ()
+        self._formas_aceitas: tuple[str, ...] = ()
         self._textos: tuple[str, ...] = ()
         self._estado_antes: EstadoAtendimento | None = None
         self._ferramentas: list[dict[str, Any]] = []
@@ -302,6 +304,7 @@ class _Turno:
             agora=self._agora_parede() or datetime.now(UTC),
             voz=self._voz,
             moedas=self._moedas,
+            formas_aceitas=self._formas_aceitas,
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:
@@ -499,6 +502,7 @@ class _Turno:
         pagamento = await c._config.obter_pagamento(loja_id)
         formas = pagamento.formas
         self._moedas = pagamento.moedas
+        self._formas_aceitas = tuple(rotulos_ao_cliente(formas))
         self._voz = await self._ler_voz(loja_id)
         sistema = montar_sistema(perfil, config_preco, marcas, formas, voz=self._voz)
 

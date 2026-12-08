@@ -62,6 +62,7 @@ def test_entra_na_ordem_depois_das_perguntas_e_antes_da_validacao() -> None:
         "apresentacao",
         "repeticao",
         "retorno",
+        "pergunta_final",
         "validacao_saida",
     ]
 

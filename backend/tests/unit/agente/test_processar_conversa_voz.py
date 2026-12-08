@@ -97,13 +97,13 @@ async def test_perfil_ativo_entra_no_bloco_da_loja_e_o_prefixo_nao_muda() -> Non
 
 async def test_perfil_desativado_usa_padrao() -> None:
     """Aprovado num turno e `None` (desativado) no seguinte: o sistema volta ao padrao."""
-    c = await criar_cenario([texto("Oi! 😍"), texto("Tudo bem? 😍")])
+    c = await criar_cenario([texto("Oi, tudo bem? 😍"), texto("Tudo bem? 😍")])
     leitor = LeitorFalso(_perfil(UsoEmoji.NENHUM))
     c.caso._perfis = leitor
     await c.turno("oi")
     leitor.perfil = None  # o dono desativou
     await c.turno("tem iphone?")
-    assert c.canal.textos == ["Oi!", "Tudo bem? 😍"]
+    assert c.canal.textos == ["Oi, tudo bem?", "Tudo bem? 😍"]
     primeiro, segundo = _sistema(c.llm, 0), _sistema(c.llm, 1)
     assert "Voz da loja" in primeiro[1]
     assert "Voz da loja" not in segundo[1]
@@ -117,10 +117,10 @@ async def test_falha_ao_ler_o_perfil_vale_o_padrao() -> None:
         async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
             raise RuntimeError("banco fora")
 
-    c = await criar_cenario([texto("Oi! 😍")])
+    c = await criar_cenario([texto("Oi, tudo bem? 😍")])
     c.caso._perfis = Quebrado()
     await c.turno("oi")
-    assert c.canal.textos == ["Oi! 😍"]
+    assert c.canal.textos == ["Oi, tudo bem? 😍"]
     assert "Voz da loja" not in _sistema(c.llm)[1]
 
 

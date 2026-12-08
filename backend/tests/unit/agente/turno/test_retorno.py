@@ -29,7 +29,7 @@ def _ctx() -> ContextoTurno:
 
 def test_roda_antes_da_validacao_da_saida() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
-    assert nomes[-2:] == ["retorno", "validacao_saida"]
+    assert nomes[-3:] == ["retorno", "pergunta_final", "validacao_saida"]
 
 
 async def test_frase_na_resposta() -> None:
