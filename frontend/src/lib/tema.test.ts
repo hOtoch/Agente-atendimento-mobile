@@ -36,19 +36,18 @@ afterEach(() => {
 })
 
 describe("temaInicial", () => {
-  it("sem escolha salva, segue o sistema", () => {
-    expect(temaInicial(null, false)).toBe("claro")
-    expect(temaInicial(null, true)).toBe("escuro")
+  it("sem escolha salva, abre escuro", () => {
+    expect(temaInicial(null)).toBe("escuro")
   })
 
-  it("a escolha salva vale mais que o sistema", () => {
-    expect(temaInicial("escuro", false)).toBe("escuro")
-    expect(temaInicial("claro", true)).toBe("claro")
+  it("a escolha salva vale", () => {
+    expect(temaInicial("escuro")).toBe("escuro")
+    expect(temaInicial("claro")).toBe("claro")
   })
 
-  it("valor salvo inválido é ignorado e segue o sistema", () => {
-    expect(temaInicial("roxo", true)).toBe("escuro")
-    expect(temaInicial("", false)).toBe("claro")
+  it("valor salvo inválido é ignorado e abre escuro", () => {
+    expect(temaInicial("roxo")).toBe("escuro")
+    expect(temaInicial("")).toBe("escuro")
   })
 })
 
@@ -62,8 +61,8 @@ describe("aplicarTema", () => {
 })
 
 describe("useTema", () => {
-  it("sem nada salvo e com o aparelho escuro, abre escuro", () => {
-    sistemaEscuro(true)
+  it("sem nada salvo abre escuro, mesmo com o aparelho claro", () => {
+    sistemaEscuro(false)
     const { result } = renderHook(() => useTema())
     expect(result.current.tema).toBe("escuro")
     expect(document.documentElement).toHaveClass("dark")
@@ -71,20 +70,20 @@ describe("useTema", () => {
 
   it("alternar troca na hora, aplica a classe e grava a escolha", () => {
     const { result } = renderHook(() => useTema())
-    expect(result.current.tema).toBe("claro")
-
-    act(() => result.current.alternar())
-
     expect(result.current.tema).toBe("escuro")
-    expect(document.documentElement).toHaveClass("dark")
-    expect(localStorage.getItem(CHAVE_TEMA)).toBe("escuro")
 
     act(() => result.current.alternar())
+
     expect(result.current.tema).toBe("claro")
+    expect(document.documentElement).not.toHaveClass("dark")
     expect(localStorage.getItem(CHAVE_TEMA)).toBe("claro")
+
+    act(() => result.current.alternar())
+    expect(result.current.tema).toBe("escuro")
+    expect(localStorage.getItem(CHAVE_TEMA)).toBe("escuro")
   })
 
-  it("usa a escolha salva no lugar do sistema", () => {
+  it("quem escolheu claro continua no claro, mesmo com o aparelho escuro", () => {
     sistemaEscuro(true)
     localStorage.setItem(CHAVE_TEMA, "claro")
     const { result } = renderHook(() => useTema())
@@ -92,8 +91,7 @@ describe("useTema", () => {
     expect(document.documentElement).not.toHaveClass("dark")
   })
 
-  it("com o storage bloqueado segue o sistema e alterna sem erro", () => {
-    sistemaEscuro(true)
+  it("com o storage bloqueado abre escuro e alterna sem erro", () => {
     bloquearStorage()
     const { result } = renderHook(() => useTema())
     expect(result.current.tema).toBe("escuro")
@@ -107,7 +105,7 @@ describe("useTema", () => {
     const a = renderHook(() => useTema())
     const b = renderHook(() => useTema())
     act(() => a.result.current.alternar())
-    expect(b.result.current.tema).toBe("escuro")
+    expect(b.result.current.tema).toBe("claro")
   })
 })
 
@@ -116,30 +114,42 @@ describe("SCRIPT_TEMA", () => {
     new Function(SCRIPT_TEMA)()
   }
 
-  it("aplica o tema salvo antes da pintura", () => {
+  it("aplica o tema escuro salvo antes da pintura", () => {
     localStorage.setItem(CHAVE_TEMA, "escuro")
     rodar()
     expect(document.documentElement).toHaveClass("dark")
+    expect(document.documentElement.dataset.tema).toBe("escuro")
   })
 
-  it("sem escolha salva segue o sistema", () => {
-    sistemaEscuro(true)
+  it("sem escolha salva abre escuro, mesmo com o aparelho claro", () => {
+    sistemaEscuro(false)
     rodar()
     expect(document.documentElement).toHaveClass("dark")
+    expect(document.documentElement.style.colorScheme).toBe("dark")
   })
 
-  it("a escolha clara vence o sistema escuro", () => {
+  it("com a escolha clara salva fica claro, mesmo com o aparelho escuro", () => {
     sistemaEscuro(true)
     localStorage.setItem(CHAVE_TEMA, "claro")
     rodar()
     expect(document.documentElement).not.toHaveClass("dark")
+    expect(document.documentElement.dataset.tema).toBe("claro")
   })
 
-  it("com o storage bloqueado não lança e segue o sistema", () => {
-    sistemaEscuro(true)
+  it("valor salvo inválido abre escuro", () => {
+    localStorage.setItem(CHAVE_TEMA, "roxo")
+    rodar()
+    expect(document.documentElement).toHaveClass("dark")
+  })
+
+  it("com o storage bloqueado não lança e abre escuro", () => {
     bloquearStorage()
     expect(rodar).not.toThrow()
     expect(document.documentElement).toHaveClass("dark")
+  })
+
+  it("não depende de matchMedia", () => {
+    expect(SCRIPT_TEMA).not.toContain("matchMedia")
   })
 })
 

@@ -27,6 +27,8 @@
   --color-stage-venda-fechada: var(--stage-venda-fechada);
   --width-sidebar: var(--sidebar-width);
   --width-sidebar-recolhida: var(--sidebar-width-recolhida);
+  --color-eixo-de: var(--eixo-de);
+  --color-eixo-ate: var(--eixo-ate);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-ia: var(--ia);
