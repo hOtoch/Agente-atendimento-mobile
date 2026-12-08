@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mocks.replace }),
-  useSearchParams: () => ({ get: (k: string) => (k === "volta" ? mocks.volta : null) }),
+  useSearchParams: () => ({
+    get: (k: string) => (k === "volta" ? mocks.volta : null),
+  }),
 }))
 
 vi.mock("@/lib/sessao", async (importOriginal) => ({
@@ -30,12 +32,17 @@ const IDENTIDADE = {
 const cliente = { POST: vi.fn() }
 
 function ok() {
-  cliente.POST.mockResolvedValue({ data: IDENTIDADE, response: new Response(null, { status: 200 }) })
+  cliente.POST.mockResolvedValue({
+    data: IDENTIDADE,
+    response: new Response(null, { status: 200 }),
+  })
 }
 
 function falha(status: number, headers: Record<string, string> = {}) {
   cliente.POST.mockResolvedValue({
-    error: { erros: [{ caminho: "credenciais", mensagem: "Credenciais inválidas." }] },
+    error: {
+      erros: [{ caminho: "credenciais", mensagem: "Credenciais inválidas." }],
+    },
     response: new Response(null, { status, headers }),
   })
 }
@@ -60,13 +67,28 @@ describe("LoginForm", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toHaveClass("font-heading")
   })
 
-  it("mostra o logotipo EquAItor e a frase da marca acima do formulário", () => {
+  it("mostra o logotipo EquAItor e a assinatura da marca acima do formulário", () => {
     render(<LoginForm cliente={cliente as never} />)
     expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+    expect(screen.getByText("Inteligência no seu eixo.")).toBeInTheDocument()
     expect(
-      screen.getByText("A IA que atende, qualifica e entrega a venda pronta para o seu time."),
-    ).toBeInTheDocument()
+      screen.queryByText("A IA que atende, qualifica e entrega a venda pronta para o seu time."),
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument()
+  })
+
+  it("o contêiner da tela vive em escopo escuro (Deep Space nos dois temas)", () => {
+    const { container } = render(<LoginForm cliente={cliente as never} />)
+    const raiz = container.firstElementChild as HTMLElement
+    expect(raiz).toHaveClass("dark", "bg-background", "text-foreground", "overflow-hidden")
+  })
+
+  it("o horizonte é decorativo, fica atrás do formulário e não captura clique", () => {
+    const { container } = render(<LoginForm cliente={cliente as never} />)
+    const horizonte = container.querySelector('[data-slot="horizonte"]')
+    expect(horizonte).not.toBeNull()
+    expect(horizonte).toHaveAttribute("aria-hidden", "true")
+    expect(horizonte?.parentElement).toHaveClass("pointer-events-none")
   })
 
   it("login ok envia e-mail e senha, guarda a identidade e vai para o kanban", async () => {
