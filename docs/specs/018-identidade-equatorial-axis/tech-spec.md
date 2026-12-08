@@ -125,3 +125,4 @@ Entre T1 e T2 (onda 1) o contrato é só o nome das variáveis `--eixo-de`/`--ei
 |---|---|
 | 2026-12-08 | Rascunho inicial |
 | 2026-12-08 | Integração da onda 1: `titulos.test.ts` entra na posse da T2 (conferia o desenho antigo do favicon). `--sidebar-primary` e os demais `var(--x)` de `:root` são redeclarados em `.dark` com valor próprio, porque um `var()` herdado já chega resolvido dentro do escopo escuro local. Etapas e gráficos do escuro com L ≤ 0,67 (faixa do `validate_palette`). Três testes de tema (shell e vitrine) passaram a partir do padrão escuro. |
+| 2026-12-08 | Integração da onda 2: o escopo escuro do login fica no `<main>` dentro do `LoginForm` (o `page.tsx` só tem o `Suspense`); o arco do horizonte é mais largo que a tela e deslocado para baixo, para não cruzar o formulário em telas largas; a T5 também trocou a amostra `tom="ia"` da vitrine; o sinônimo `"ia"` saiu de `marca.tsx`. |

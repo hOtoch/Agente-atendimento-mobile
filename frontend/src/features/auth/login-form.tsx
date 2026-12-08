@@ -67,7 +67,11 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
   return (
     // Escopo escuro local: a tela é Deep Space nos dois temas (spec 018).
     <main className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0">
+      {/* Arco mais largo que a tela e deslocado para baixo: só o topo aparece, abaixo do formulário. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-1/2 w-[160%] -translate-x-1/2 translate-y-[60%]"
+      >
         <Horizonte />
       </div>
       <div className="relative flex w-full max-w-sm flex-col gap-8">
