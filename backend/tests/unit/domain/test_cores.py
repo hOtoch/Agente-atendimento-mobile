@@ -107,3 +107,24 @@ def test_cores_pedidas(fala: str, pedidas: tuple[str, ...]) -> None:
 def test_sem_outra_palavra_no_meio_nao_e_recusa() -> None:
     """ "sem capinha preta" nao liga o "sem" ao "preta" (palavra entre eles): vira pedido."""
     assert cores_da_fala("sem capinha preta") == CoresDaFala(pedidas=("preto",), recusadas=())
+
+
+@pytest.mark.parametrize(
+    ("fala", "pedidas", "recusadas"),
+    [
+        ("nada de preto e quero rosa", ("rosa",), ("preto",)),
+        ("sem preto e quero rosa", ("rosa",), ("preto",)),
+        ("nada de preto e pode ser azul ou rosa", ("azul", "rosa"), ("preto",)),
+        ("não quero preto nem branco", (), ("preto", "branco")),
+        ("não pode ser preto", (), ("preto",)),
+    ],
+)
+def test_verbo_depois_da_cor_recusada_fecha_a_recusa(
+    fala: str, pedidas: tuple[str, ...], recusadas: tuple[str, ...]
+) -> None:
+    """Revisão do PR #321 (2026-12-08): "nada de preto e quero rosa" recusava também o rosa
+    pedido na mesma frase, e o estoque escondia o aparelho rosa. Depois de uma cor recusada, um
+    verbo ("quero", "pode ser") fecha a recusa: a cor seguinte é pedida."""
+    cores = cores_da_fala(fala)
+    assert cores.pedidas == pedidas
+    assert cores.recusadas == recusadas
