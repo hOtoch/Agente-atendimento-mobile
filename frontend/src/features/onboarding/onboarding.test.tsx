@@ -6,6 +6,7 @@ import { apiEnvio, versao } from "@/features/perfil-atendimento/testes"
 
 import { ESTADO, LOJA, apiFalsa, estadoFalso } from "./api-falsa"
 import { Onboarding } from "./onboarding"
+import type { RespostasNegocio } from "./passos"
 
 let params = new URLSearchParams()
 const replace = vi.fn()
@@ -282,7 +283,7 @@ describe("Onboarding: navegação", () => {
       canais: ["whatsapp"],
       objetivos: ["responder_rapido"],
       desafio: "Responder rápido.",
-    } as const
+    } satisfies RespostasNegocio
     const completo = estadoFalso({ negocio: respondido, abas: { negocio: { completa: true } } })
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: () => ({ corpo: salvo ? completo : estadoFalso({ negocio: respondido }) }),

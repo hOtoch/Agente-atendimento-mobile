@@ -288,8 +288,7 @@ export function PassoPreco({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Parcelamento, desconto à vista e limite de desconto que o atendimento pode oferecer.
-        Quem decide é o sistema, não a IA.
+        Quem calcula o preço é o sistema, não a IA.
       </p>
       <ImportarPlanilha
         tipo="taxas"
