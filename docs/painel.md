@@ -25,7 +25,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
 | Configurações | Follow-up automático, conexão com o ERP e o atalho para "Como sua IA atende" (a voz da loja). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
-| (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; sem escolha, o painel segue o tema do seu computador ou celular. |
+| (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; **sem escolha, o painel abre no tema escuro** (não depende mais do tema do seu computador ou celular). A barra lateral e a tela de login ficam sempre no escuro, mesmo no tema claro. |
 | (rodapé) Sair | Encerrar a sessão. |
 | (rodapé) Recolher menu / Expandir menu | Só no computador: encolhe a barra para mostrar só os ícones (passe o mouse para ver o nome). A escolha também fica salva neste navegador. |
 
@@ -37,7 +37,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
 - O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
 
-O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da loja logo abaixo. O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
+O painel se chama **EquAItor** (a marca-mãe; este painel é o produto **Atendimento**, e o logo traz a palavra "Atendimento" em letras pequenas sob o nome). O logo aparece no topo da barra, com o nome da loja logo abaixo (a barra lateral é sempre azul-escura, "Deep Space", nos dois temas). O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
 
 **Aviso no topo do painel (situação da IA da loja).** Enquanto a IA não está liberada para clientes reais, uma faixa aparece acima de qualquer tela:
 
@@ -50,7 +50,7 @@ O painel se chama **EquAItor**: o logo aparece no topo da barra, com o nome da l
 
 Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp entram no Kanban e em Conversas, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
 
-Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
+Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
 
 > Dica: se a sessão expirar, o painel leva você de volta ao login e, depois de entrar, **volta para a tela em que você estava**.
 
@@ -60,7 +60,7 @@ Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (
 
 ## Tela: Login (`/login`)
 
-**O que tem:** o logo EquAItor com a frase "A IA que atende, qualifica e entrega a venda pronta para o seu time.", os campos E-mail e Senha e o botão Entrar.
+**O que tem:** o logo EquAItor com a frase "Inteligência no seu eixo.", os campos E-mail e Senha e o botão Entrar, sobre um fundo escuro ("Deep Space") com um arco de horizonte em gradiente abaixo do formulário. A tela é escura mesmo para quem escolheu o tema claro.
 
 **Mensagens que você pode ver:**
 
@@ -88,6 +88,8 @@ Em todo o painel, o **símbolo âmbar com "IA"** marca o que foi feito pela IA (
 | Interesse qualificado | A ficha tem o que é preciso para falar de preço (troca, pagamento etc.). |
 | Com o vendedor | A conversa foi passada a um vendedor. |
 | Venda fechada | Venda concluída (etapa final). |
+
+**Cores das etapas** (a cor só identifica a etapa; roxo e ciano são da marca e nunca marcam etapa): Novo contato é cinza, Interesse identificado é laranja, Interesse qualificado é azul profundo, Com o vendedor é rosa e Venda fechada é verde.
 
 **O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web"), valor estimado, aparelho desejado ("Aparelho não definido" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d").
 
@@ -475,7 +477,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo, símbolo, paletas, tipografia e a assinatura da IA) e um botão para alternar o tema e ver tudo nos dois modos. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo e horizonte, paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
