@@ -253,7 +253,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M27 | Troca sem repetição e mensagens curtas | `milestone/m27-troca-sem-repeticao` | 2026-12-07 | ✅ concluído (PR do M27; spec `docs/specs/015-troca-sem-repeticao/`) |
 | M28 | Toda resposta puxa o próximo passo | `milestone/m28-pergunta-sempre` | 2026-12-08 | ✅ concluído (PR do M28; spec `docs/specs/016-pergunta-sempre/`) |
 | M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | ✅ concluído (PR do M29; spec `docs/specs/017-fala-natural/`) |
-| M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | — | 🟡 planejado (spec `docs/specs/018-identidade-equatorial-axis/`) |
+| M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | 2026-12-08 | ✅ concluído (PR do M30; spec `docs/specs/018-identidade-equatorial-axis/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -443,6 +443,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-07 | Limite de custo relativo: até 2x a mediana do próprio modelo nos 30 dias anteriores (mínimo de 20 conversas) | Produção usa o `gpt-6-luna` (OpenAI); um valor fixo em dólar não serve para todo modelo. Decisão do dono (spec 013) |
 | 2026-12-08 | Toda resposta da IA termina com uma pergunta sobre o próximo item que falta para fechar; o código garante (gancho `pergunta_final`, frase pronta por pendência), exceto com vendedor chamado, acordo fechado, despedida ou ficha completa. O código nunca mais reordena a mensagem (sai `pergunta_no_fim`); a bateria pergunta antes de dizer onde conferir. Preço pedido no meio da avaliação termina com a próxima pergunta da avaliação | Conversa de teste do dono (2026-12-07). Spec 016 |
 | 2026-12-08 | Estilo fica com a IA: o código não cola mais elogio, apresentação, lista de opções nem a linha do FAQ; preço pedido e pergunta do próximo passo continuam garantidos, mas o código pede uma reescrita à IA antes de colar a frase pronta; frase proibida é apagada (frase fixa só se não sobrar nada); cor recusada vale a conversa toda; cores comuns em português; aviso de bateria sem dado uma vez por aparelho | Conversa de teste do dono (2026-12-08): "Boa escolha!" em toda mensagem, preto oferecido depois de "nada de preto", lista no topo e "o vendedor confirma" repetido. Spec 017 |
+| 2026-12-08 | Identidade visual oficial "Equatorial Axis" no painel: Deep Space, roxo e ciano; logo novo (anel cortado pela lente, "AI" em gradiente); tema padrão escuro; barra lateral e login sempre em Deep Space; ação principal ciano no escuro e roxo no claro; a IA é marcada pelo símbolo em gradiente + "IA" (o âmbar sai); gradiente só em marca e IA, nunca em estado; etapas e gráficos com cores revalidadas (laranja, azul profundo, rosa, verde, cinza). Substitui a identidade provisória da spec 002 (que proibia gradiente). EquAItor é a marca-mãe e o painel é o produto "Atendimento" | Manual oficial da marca entregue em 2026-12-08 e protótipo aprovado pelo dono. Spec 018 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -786,3 +787,13 @@ _Atualizado ao final de cada milestone._
     - roteiro fake não exercita a reescrita (desligada com `FakeLLM`);
     - recusa de cor por regex de vocabulário fechado;
     - fallback da pergunta final sai sem as opções.
+
+- **2026-12-08 — M30 Identidade Equatorial Axis concluído** (#336–#341, spec 018). Origem: manual oficial da marca (Drive do dono) e protótipo aprovado.
+  - Só `frontend/` e `DESIGN.md`: tokens novos (`--eixo-de`/`--eixo-ate`, paleta, etapas e gráficos), `marca.tsx` (símbolo e logotipo em SVG, `LinhaEixo`, `Horizonte`), favicon, tema padrão escuro, escopo escuro local (classe `dark`) no shell e no login, assinatura da IA em gradiente, vitrine `/design` e `DESIGN.md` reescritos. Vetores oficiais em `docs/specs/018-identidade-equatorial-axis/vetores/`.
+  - Validação da paleta em `tokens.test.ts` (contraste WCAG e ΔE OKLab, roda no CI) e em `validacao-paleta.md`; nenhum critério relaxado.
+  - Ficou de fora (próxima milestone, de experiência): tela Hoje, menu de quatro itens, Quadro/Lista em Conversas, resumo do passe em três linhas, onboarding em capítulos e redução de texto. Protótipo aprovado: https://claude.ai/artifact/7uKK3JoFuciNmUknjCB1Qo
+  - Pontos de atenção:
+    - mudar um token de cor exige atualizar `tokens.css`, `tokens.test.ts`, `validacao-paleta.md` e a parte 9 do `DESIGN.md` (há teste que compara);
+    - dentro do escopo escuro local um `var()` de `:root` já chega resolvido: `.dark` redeclara esses tokens;
+    - o `Toaster` segue com `theme="light"` (as cores vêm dos tokens, mas vale conferir os avisos no tema escuro);
+    - o banco de desenvolvimento local desta máquina está com as migrations atrasadas (sem `usuarios`); a conferência visual usou o banco de teste (5433).
