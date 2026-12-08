@@ -15,11 +15,12 @@ from typing import Any
 from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.turno import ContextoTurno, ganchos_padrao, pergunta_final
+from app.application.agente.turno import ContextoTurno, ganchos_padrao, pergunta_final, repeticao
 from app.application.config.modelos import PerfilLoja
 from app.domain.ficha import Ficha, TipoPagamento
 from app.domain.ficha import Pendencia as P
 from app.domain.pergunta_pendente import pergunta_da_pendencia
+from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import Capacidade, ModeloAparelho
 
 PRECO_REAL = (
@@ -213,3 +214,37 @@ async def test_tudo_ignorado_nao_acrescenta() -> None:
     saida = await _processar(PRECO_REAL, estado)
 
     assert saida.texto == PRECO_REAL
+
+
+FALA_REAL = "também não, mas me fale o valor do iphone 16 primeiro"
+
+
+async def test_caso_2026_12_07_com_o_estado_real_da_conversa() -> None:
+    """Revisao do PR #309: no estado real a pergunta anterior da IA (vidro traseiro) estava em
+    `perguntas_anteriores` e o cliente respondeu "tambem nao, mas me fale o valor...". O estado do
+    usado nao e ignorado: a pergunta da carcaca sobrevive a `repeticao.depois` e o gancho, sem
+    pergunta no texto, acrescenta a da carcaca (nao a da data)."""
+    estado = _estado(perguntas_anteriores=("estado_usado",))
+    ctx = _ctx(FALA_REAL)
+
+    mantida = await repeticao.depois(ctx, estado, f"{PRECO_REAL} {CARCACA}", ())
+    assert mantida.texto == f"{PRECO_REAL} {CARCACA}"
+
+    saida = await _processar(PRECO_REAL, estado=estado, ctx=ctx)
+    assert saida.texto == f"{PRECO_REAL} {CARCACA}"
+    assert saida.eventos == (("pergunta_acrescentada", {"pendencia": "USADO_CARCACA"}),)
+
+
+async def test_cor_ja_dada_pede_a_escolha_da_opcao_e_nao_a_cor() -> None:
+    """Revisao do PR #309: entre consultar_estoque e confirmar_item (novo e seminovo da mesma cor)
+    a cor ja esta na ficha; perguntar "Qual cor prefere?" de novo seria repetir."""
+    base = Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 16"), capacidade=Capacidade(128))
+    for ficha in (
+        base.com_interesse(cor="Preto"),
+        base.com_interesse(sem_preferencia=frozenset({CampoPreferencia.COR})),
+    ):
+        saida = await _processar(
+            "Temos o iPhone 16 de 128GB preto, novo e seminovo.", estado=_estado(ficha)
+        )
+        assert saida.texto.endswith("Qual dessas opções prefere?")
+        assert "Qual cor" not in saida.texto

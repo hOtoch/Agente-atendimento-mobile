@@ -340,3 +340,18 @@ def test_frase_com_todos_os_valores_ja_ditos_e_repeticao() -> None:
     assert frases_repetidas(resposta, anterior) == (
         "Lembrando: R$ 3.950,00 no Pix ou 18x de R$ 255,96.",
     )
+
+
+@pytest.mark.parametrize(
+    "fala",
+    [
+        "tambem nao, mas me fale o valor do iphone 16 primeiro",
+        "também não, mas me fale o valor do iphone 16 primeiro",
+        "ok, não tem",
+    ],
+)
+def test_negativa_no_comeco_da_oracao_responde_o_estado_do_usado(fala: str) -> None:
+    """Caso de 2026-12-07 (revisao do PR #309): "tambem nao, mas me fale o valor..." respondeu a
+    pergunta do vidro traseiro; sem aceitar a negativa, o estado do usado contava como ignorado e
+    a pergunta da carcaca era cortada."""
+    assert respondeu(A.ESTADO_USADO, [fala]) is True

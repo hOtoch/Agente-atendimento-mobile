@@ -31,7 +31,7 @@ Cliente final no WhatsApp e no webchat. Indiretamente, o dono da loja, que perde
 |---|---|
 | Falta a bateria do usado | "Qual é a saúde da bateria? Você confere em Ajustes > Bateria > Saúde da Bateria." (a pergunta antes da dica) |
 | A IA escreve uma pergunta e depois uma explicação | A mensagem sai na ordem em que a IA escreveu; nada é movido |
-| Caso de 2026-12-07: preço pedido no meio da avaliação, falta a carcaça, e a IA manda só o preço | Sai o preço e, no fim, "A carcaça (laterais e bordas) tem marcas ou amassados?" |
+| Caso de 2026-12-07: preço pedido no meio da avaliação, falta a carcaça, e a IA manda só o preço | Sai o preço e, no fim, "A carcaça tem marcas ou amassados?" |
 | Preço pedido no meio da avaliação do usado | A pergunta depois do valor é a próxima da avaliação (tela, vidro traseiro, carcaça ou bateria), não "Para quando você pensa em comprar?" |
 | Preço pedido com a avaliação terminada e sem data de compra | Continua "Para quando você pensa em comprar?" (como hoje) |
 | Mensagem sem pergunta e falta a forma de pagamento | Acrescenta a pergunta da forma de pagamento, só com as formas que a loja aceita |
