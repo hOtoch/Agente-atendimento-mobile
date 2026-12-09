@@ -148,7 +148,38 @@ function AtendimentoConfig() {
   );
 }
 
-/** Tela Configurações: preferências da loja que não fazem parte do onboarding. */
+/** Atalho em cartão para outra tela: título, uma frase e o link. */
+function Atalho({
+  titulo,
+  frase,
+  href,
+}: {
+  titulo: string;
+  frase: string;
+  href: string;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{titulo}</h2>
+        </CardTitle>
+        <CardDescription>{frase}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Link
+          href={href}
+          aria-label={`Abrir ${titulo}`}
+          className={cn(buttonVariants({ variant: "outline" }))}
+        >
+          Abrir
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Tela Ajustes: atalhos para a loja e o Simulador, e as preferências da loja que não fazem parte do onboarding. */
 export function Configuracoes({
   lojaId,
   cliente = api,
@@ -158,6 +189,18 @@ export function Configuracoes({
 }) {
   return (
     <div className="flex flex-col gap-6">
+      <div className="grid gap-6 md:grid-cols-2">
+        <Atalho
+          titulo="Minha loja"
+          frase="Veja e ajuste os dados que a IA usa para atender."
+          href="/onboarding"
+        />
+        <Atalho
+          titulo="Testar a IA"
+          frase="Converse com a IA como se fosse um cliente da sua loja."
+          href="/simulador"
+        />
+      </div>
       <AtendimentoConfig />
       <FollowupConfig cliente={cliente} lojaId={lojaId} />
       <ComandosClienteConfig cliente={cliente} lojaId={lojaId} />

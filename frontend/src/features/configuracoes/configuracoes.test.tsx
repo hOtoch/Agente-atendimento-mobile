@@ -67,6 +67,20 @@ function clienteFalso(perfil: Record<string, unknown> | null = PERFIL) {
 }
 
 describe("Configuracoes", () => {
+  it("abre com os atalhos Minha loja (/onboarding) e Testar a IA (/simulador), cada um com uma frase", () => {
+    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
+    for (const [titulo, href] of [
+      ["Minha loja", "/onboarding"],
+      ["Testar a IA", "/simulador"],
+    ]) {
+      expect(screen.getByRole("heading", { name: titulo })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: new RegExp(titulo) })).toHaveAttribute(
+        "href",
+        href,
+      );
+    }
+  });
+
   it("tem o cartão que leva à página 'Como sua IA atende'", () => {
     render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
     expect(
