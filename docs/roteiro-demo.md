@@ -124,8 +124,8 @@ Quatro mostras de ~20 s, na ordem de prioridade do desafio:
    `OPENAI_API_KEY`; sem ela a IA pede para digitar, ver checklist.)
 3. **Distribuição por porcentagem**: mostrar vendedores 50/30/20 no onboarding e dois ou três leads
    caindo em vendedores diferentes no kanban (filtro por vendedor). Os pesos mudam ao vivo.
-4. **Follow-up automático**: `/configuracoes`, seção "Follow-up automático" (horas por etapa,
-   tentativas, horário comercial, só quando o dono é a IA). Não dá para esperar horas na gravação:
+4. **Follow-up automático**: `/configuracoes`, cartão "Follow-up automático" (interruptor, sequência em três passos e,
+   em "Ajustar detalhes", horas por etapa, tentativas e horário comercial; só quando o dono é a IA). Não dá para esperar horas na gravação:
    mostre a tela e diga que a decisão é uma função pura testada com relógio falso.
 
 ### Bloco 6 (6:45 a 7:30): loja nova no ar
@@ -168,12 +168,12 @@ da integração em [mercadophone.md](mercadophone.md).
    - Fala: "Antes de confirmar o item e calcular a proposta, o sistema pergunta ao ERP se o aparelho
      ainda está lá e por quanto: é a **confirmação ao vivo**, em cerca de meio segundo. Se tivesse sido
      vendido no balcão há um minuto, a IA já não ofereceria."
-3. Concluir e aceitar falar com o vendedor. **Só se a escrita estiver liberada** (`Exportar handoff para
-   o ERP` ligado, ver aviso abaixo): abrir o Mercado Phone e mostrar o cliente e o orçamento criados em
+3. Concluir e aceitar falar com o vendedor. **Só se a escrita estiver liberada** (`Exportar para o
+   ERP` ligado, ver aviso abaixo): abrir o Mercado Phone e mostrar o cliente e o orçamento criados em
    nome do vendedor atribuído, com a troca como forma de pagamento "APARELHO".
    - Se a escrita não estiver liberada, pule este passo e diga: "o handoff também sabe criar cliente e
      orçamento no ERP; está desligado por padrão e ainda não foi validado no ERP real."
-- **Não ligue `Exportar handoff para o ERP` para a apresentação sem antes validar a escrita numa loja de
+- **Não ligue `Exportar para o ERP` para a apresentação sem antes validar a escrita numa loja de
   teste** (premissas em `mercadophone.md`: id criado, desconto em reais, valor do crédito). Um orçamento
   errado no ERP de um lojista é pior do que um passo a menos na demo.
 - Plano B da cena: ERP fora ou sem rede → mostre o relatório da última sincronização
@@ -275,9 +275,9 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
 - [ ] **Só se for mostrar o estoque real (Mercado Phone)**: `MERCADOPHONE_API_KEY` no `.env` (reinicie
       API e worker); `cd backend && uv run python scripts/mercadophone_smoke.py --filtro-loja "Loja A"
       --conferir 2` (só leitura) sem erro; no painel, `/configuracoes` > **Conexão com o ERP**: unidade
-      e filtro salvos, **Testar conexão** ok e **Sincronizar agora** com status "Sincronizada" (leva
+      e filtro salvos, **Testar conexão** ok e **Sincronizar agora** com o selo "Em dia" (leva
       16 a 21 s). Anote um iPhone da Loja A para pedir no chat. Vendedores: **Importar do ERP** (e
-      depois telefone e porcentagem no onboarding). `Exportar handoff para o ERP` fica **desligado**
+      depois telefone e porcentagem no onboarding). `Exportar para o ERP` fica **desligado**
       a menos que a escrita já tenha sido validada. Sem a chave, a loja demo segue com o estoque do seed.
 - [ ] API acessível pela rede local: `cd backend && uv run uvicorn app.main:app --host 0.0.0.0`
       (a Evolution dentro do Docker chama `host.docker.internal:8000`; o celular do vendedor abre o painel
