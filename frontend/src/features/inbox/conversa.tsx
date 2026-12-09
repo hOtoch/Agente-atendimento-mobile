@@ -90,7 +90,7 @@ export function Conversa({
         <div>{barraVoltar}</div>
         <EmptyState
           title="Não foi possível abrir a conversa"
-          description="O lead pode não existir mais ou o servidor está fora do ar."
+          description="O cliente pode não existir mais ou o servidor caiu."
           action={
             <Button variant="outline" size="sm" onClick={onRecarregar}>
               Tentar de novo

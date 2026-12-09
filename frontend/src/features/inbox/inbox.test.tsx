@@ -392,7 +392,7 @@ describe("tempo real (SSE)", () => {
 
   it("etapa nova aparece na ficha", async () => {
     await abrirConversa()
-    const ficha = screen.getByRole("complementary", { name: "Ficha do lead" })
+    const ficha = screen.getByRole("complementary", { name: "Ficha do cliente" })
     expect(within(ficha).getByText("Interesse qualificado")).toBeInTheDocument()
     emitir({ evento: "EtapaMudou", lead_id: LEAD_MARIA, de: "interesse_qualificado", para: "com_o_vendedor", ator: "ia", motivo: "x", em: "2026-11-20T12:40:00Z" })
     expect(await within(ficha).findByText("Com o vendedor")).toBeInTheDocument()
@@ -400,7 +400,7 @@ describe("tempo real (SSE)", () => {
 })
 
 describe("resetar conversa", () => {
-  const ficha = () => screen.getByRole("complementary", { name: "Ficha do lead" })
+  const ficha = () => screen.getByRole("complementary", { name: "Ficha do cliente" })
   const lista = () => screen.getByRole("list", { name: "Conversas" })
 
   async function pedirReset(user: ReturnType<typeof userEvent.setup>) {
@@ -412,7 +412,7 @@ describe("resetar conversa", () => {
     const user = userEvent.setup()
     const api = await abrirConversa()
     const dialogo = await pedirReset(user)
-    expect(dialogo).toHaveAccessibleDescription(/apaga todas as mensagens, a ficha e o lead/i)
+    expect(dialogo).toHaveAccessibleDescription(/apaga mensagens, ficha e cliente, e não tem volta/i)
 
     await user.click(within(dialogo).getByRole("button", { name: "Cancelar" }))
 
@@ -465,7 +465,7 @@ describe("resetar conversa", () => {
 describe("painel da ficha", () => {
   it("mostra aparelho, troca, data, pagamento, pendências legíveis e proposta", async () => {
     await abrirConversa()
-    const ficha = screen.getByRole("complementary", { name: "Ficha do lead" })
+    const ficha = screen.getByRole("complementary", { name: "Ficha do cliente" })
     expect(within(ficha).getByText("iPhone 13 · 128 GB · Azul")).toBeInTheDocument()
     expect(within(ficha).getByText("iPhone 11 · 64 GB (tela danificada, bateria 82%)")).toBeInTheDocument()
     expect(within(ficha).getByText("05/12/2026")).toBeInTheDocument()
@@ -623,7 +623,7 @@ describe("handoff pedido pela IA", () => {
 
 
 describe("ficha nova e rastro na inbox (M13)", () => {
-  const ficha = () => screen.getByRole("complementary", { name: "Ficha do lead" })
+  const ficha = () => screen.getByRole("complementary", { name: "Ficha do cliente" })
 
   it("mostra as seções novas e abre o rastro do lead na rota certa", async () => {
     const user = userEvent.setup()
@@ -642,7 +642,7 @@ describe("ficha nova e rastro na inbox (M13)", () => {
 })
 
 describe("modo admin (só leitura)", () => {
-  const ficha = () => screen.getByRole("complementary", { name: "Ficha do lead" })
+  const ficha = () => screen.getByRole("complementary", { name: "Ficha do cliente" })
 
   beforeEach(() => {
     sessao.podeAgir = false

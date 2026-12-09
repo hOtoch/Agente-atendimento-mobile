@@ -98,7 +98,7 @@ export function useKanban(lojaId: string) {
         atualizar((c) => substituirCard(c, data))
       } else {
         atualizar((c) => restaurarCard(c, card, indice))
-        toast.erro("Não foi possível mover o lead", { descricao: mensagemDeErro(error) })
+        toast.erro("Não foi possível mover o cliente", { descricao: mensagemDeErro(error) })
       }
     },
     [lojaId, atualizar, toast],

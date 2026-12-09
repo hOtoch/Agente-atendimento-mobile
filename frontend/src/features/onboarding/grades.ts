@@ -120,7 +120,7 @@ async function carregarOuFalhar<T>(
 export const GRADE_VENDEDORES: DefinicaoGrade = {
   id: "vendedores",
   titulo: "Vendedores e distribuição",
-  descricao: "Quem atende os leads e a porcentagem de leads de cada um.",
+  descricao: "Quem atende e a parte de cada um.",
   ajuda: "A soma dos percentuais precisa dar 100.",
   rotuloGrade: "Vendedores",
   colunas: COLUNAS_VENDEDORES,

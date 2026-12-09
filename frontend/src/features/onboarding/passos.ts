@@ -54,7 +54,7 @@ export const PASSOS: Passo[] = [
     id: "vendedores",
     rotulo: "Vendedores",
     titulo: "Vendedores e distribuição",
-    descricao: "Quem recebe os leads e em que proporção.",
+    descricao: "Quem atende e a parte de cada um.",
     icone: Users,
   },
   {

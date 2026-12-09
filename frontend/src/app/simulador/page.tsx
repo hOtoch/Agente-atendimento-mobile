@@ -23,7 +23,7 @@ export default function Page() {
     <section>
       <PageHeader
         title="Simulador"
-        description="Converse como cliente: cada conversa nova vira um lead no kanban."
+        description="Cada conversa nova vira um cliente no kanban."
       >
         <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setGaveta(true)}>
           <Bug aria-hidden data-icon="inline-start" />

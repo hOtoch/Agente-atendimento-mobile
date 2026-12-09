@@ -3,6 +3,7 @@
 import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { SimboloEquador } from "@/components/ui/marca"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -219,9 +220,8 @@ function ResetarConversa({ ocupado, onResetar }: { ocupado: boolean; onResetar: 
         <CardTitle>Recomeçar do zero</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2">
-        <p className="text-xs text-muted-foreground">
-          Apaga o histórico e a memória da IA. Útil para testar o atendimento de novo.
-        </p>
+        <p className="text-xs text-muted-foreground">Apaga o histórico e a memória da IA.</p>
+        <AjudaCampo rotulo="Recomeçar do zero">Útil para testar o atendimento de novo.</AjudaCampo>
         <Dialog open={aberto} onOpenChange={setAberto}>
           <DialogTrigger
             render={
@@ -234,10 +234,10 @@ function ResetarConversa({ ocupado, onResetar }: { ocupado: boolean; onResetar: 
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Resetar esta conversa?</DialogTitle>
-              <DialogDescription>
-                Isso apaga todas as mensagens, a ficha e o lead, e não tem volta. Se o cliente escrever
-                de novo, a IA começa um atendimento do zero.
-              </DialogDescription>
+              <DialogDescription>Apaga mensagens, ficha e cliente, e não tem volta.</DialogDescription>
+              <AjudaCampo rotulo="Depois de apagar">
+                Se o cliente escrever de novo, a IA começa um atendimento do zero.
+              </AjudaCampo>
             </DialogHeader>
             <DialogFooter>
               <DialogClose render={<Button variant="outline">Cancelar</Button>} />

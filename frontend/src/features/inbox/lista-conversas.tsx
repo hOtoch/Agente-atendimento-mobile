@@ -45,7 +45,7 @@ export function ListaConversas({ conversas, status, leadId, onSelecionar, onReca
     corpo = (
       <EmptyState
         title="Nenhuma conversa ainda"
-        description="Os leads aparecem aqui assim que alguém chamar a loja."
+        description="Os clientes aparecem aqui quando alguém chamar a loja."
       />
     )
   } else {

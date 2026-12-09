@@ -46,7 +46,7 @@ const EVENTOS: Record<string, string> = {
   faq_acrescentada: "Resposta do FAQ acrescentada",
   entrada_dado_cartao: "Dado de cartão ocultado",
   entrada_manipulacao: "Tentativa de manipulação",
-  limite_iteracoes: "Limite de passos do agente",
+  limite_iteracoes: "Limite de passos da IA",
   handoff: "Vendedor chamado",
 }
 
