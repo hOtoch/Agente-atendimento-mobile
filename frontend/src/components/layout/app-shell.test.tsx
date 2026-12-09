@@ -116,18 +116,34 @@ describe("AppShell", () => {
     )
 
     const nav = screen.getByRole("navigation", { name: /principal/i })
-    for (const label of [
-      "Kanban",
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Hoje",
       "Conversas",
-      "Onboarding",
-      "Simulador",
       "Desempenho",
-      "Configurações",
-    ]) {
-      expect(within(nav).getByRole("link", { name: label })).toBeInTheDocument()
-    }
-    expect(NAV_ITEMS).toHaveLength(6)
+      "Ajustes",
+    ])
+    expect(NAV_ITEMS).toHaveLength(4)
     expect(screen.getByText("conteúdo")).toBeInTheDocument()
+  })
+
+  it("lojista aguardando o onboarding: Minha loja aparece primeiro e leva a /onboarding", () => {
+    rota.situacao = "aguardando_onboarding"
+    render(<AppShell>x</AppShell>)
+    const nav = screen.getByRole("navigation", { name: /principal/i })
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Minha loja",
+      "Hoje",
+      "Conversas",
+      "Desempenho",
+      "Ajustes",
+    ])
+    expect(within(nav).getByRole("link", { name: "Minha loja" })).toHaveAttribute("href", "/onboarding")
+  })
+
+  it("Conversas fica ativo também com ?visao= (o pathname não leva a query)", () => {
+    rota.atual = "/conversas"
+    render(<AppShell>x</AppShell>)
+    expect(screen.getByRole("link", { name: "Conversas" })).toHaveAttribute("aria-current", "page")
   })
 
   it("lojista: sem seletor de loja, sem faixa e sem Lojas/Qualidade", () => {
@@ -158,17 +174,17 @@ describe("AppShell", () => {
       expect(screen.queryByText(/Vendo como admin/)).toBeNull()
     })
 
-    it("com loja escolhida: faixa, seletor na loja e o menu da loja (sem Onboarding)", () => {
+    it("com loja escolhida: faixa, seletor na loja e o menu da loja (sem Minha loja, mesmo aguardando)", () => {
+      rota.situacao = "aguardando_onboarding"
       render(<AppShell>x</AppShell>)
       const nav = screen.getByRole("navigation", { name: /principal/i })
       expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
         "Lojas",
         "Qualidade da IA",
-        "Kanban",
+        "Hoje",
         "Conversas",
-        "Simulador",
         "Desempenho",
-        "Configurações",
+        "Ajustes",
       ])
       expect(screen.getByRole("status")).toHaveTextContent("Vendo como admin: Loja Demo")
       expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Loja Demo")
@@ -184,15 +200,15 @@ describe("AppShell", () => {
   it("aponta cada item para a rota correta e marca a rota ativa", () => {
     render(<AppShell>x</AppShell>)
 
-    expect(screen.getByRole("link", { name: "Kanban" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Hoje" })).toHaveAttribute(
       "href",
-      "/kanban",
+      "/hoje",
     )
     expect(screen.getByRole("link", { name: "Conversas" })).toHaveAttribute(
       "aria-current",
       "page",
     )
-    expect(screen.getByRole("link", { name: "Kanban" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Hoje" })).not.toHaveAttribute(
       "aria-current",
     )
   })
@@ -324,7 +340,7 @@ describe("AppShell", () => {
       await userEvent.click(within(barra).getByRole("button", { name: "Expandir menu" }))
 
       expect(barra).toHaveClass("w-sidebar")
-      expect(within(barra).getByText("Kanban")).toBeInTheDocument()
+      expect(within(barra).getByText("Hoje")).toBeInTheDocument()
       expect(localStorage.getItem(CHAVE_BARRA)).not.toBe("1")
     })
 
@@ -361,9 +377,9 @@ describe("AppShell", () => {
       expect(within(nav).getAllByRole("link")).toHaveLength(NAV_ITEMS.length)
       expect(within(menu).getByText("Loja Demo")).toBeInTheDocument()
 
-      const kanban = within(nav).getByRole("link", { name: "Kanban" })
-      expect(kanban).toHaveAttribute("href", "/kanban")
-      await userEvent.click(kanban)
+      const hoje = within(nav).getByRole("link", { name: "Hoje" })
+      expect(hoje).toHaveAttribute("href", "/hoje")
+      await userEvent.click(hoje)
 
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     })

@@ -1,12 +1,10 @@
 import {
   ChartNoAxesCombined,
-  Columns3,
   Gauge,
   MessageSquare,
-  MessagesSquare,
-  Rocket,
-  Settings,
+  SlidersHorizontal,
   Store,
+  Sun,
   type LucideIcon,
 } from "lucide-react"
 
@@ -16,26 +14,31 @@ export type NavItem = {
   icon: LucideIcon
 }
 
-const KANBAN: NavItem = { label: "Kanban", href: "/kanban", icon: Columns3 }
+const HOJE: NavItem = { label: "Hoje", href: "/hoje", icon: Sun }
 const CONVERSAS: NavItem = { label: "Conversas", href: "/conversas", icon: MessageSquare }
-const ONBOARDING: NavItem = { label: "Onboarding", href: "/onboarding", icon: Rocket }
-const SIMULADOR: NavItem = { label: "Simulador", href: "/simulador", icon: MessagesSquare }
 const DESEMPENHO: NavItem = { label: "Desempenho", href: "/desempenho", icon: ChartNoAxesCombined }
-const CONFIGURACOES: NavItem = { label: "Configurações", href: "/configuracoes", icon: Settings }
+const AJUSTES: NavItem = { label: "Ajustes", href: "/configuracoes", icon: SlidersHorizontal }
+const MINHA_LOJA: NavItem = { label: "Minha loja", href: "/onboarding", icon: Store }
 const LOJAS: NavItem = { label: "Lojas", href: "/lojas", icon: Store }
 const QUALIDADE: NavItem = { label: "Qualidade da IA", href: "/qualidade", icon: Gauge }
 
-/** Menu do lojista: as telas da loja dele. */
-export const NAV_ITEMS: readonly NavItem[] = [KANBAN, CONVERSAS, ONBOARDING, SIMULADOR, DESEMPENHO, CONFIGURACOES]
-
-/** Telas da loja que o admin vê (o onboarding é do lojista; a operação do admin está em Lojas). */
-const NAV_ITEMS_ADMIN_NA_LOJA: readonly NavItem[] = [KANBAN, CONVERSAS, SIMULADOR, DESEMPENHO, CONFIGURACOES]
+/** Menu do lojista com a loja liberada: o dia a dia em quatro itens. */
+export const NAV_ITEMS: readonly NavItem[] = [HOJE, CONVERSAS, DESEMPENHO, AJUSTES]
 
 /**
- * Itens do menu conforme o login (o acesso de verdade é negado pela API): lojista = menu da loja;
- * admin = Lojas e Qualidade da IA, mais o menu da loja quando há uma escolhida.
+ * Itens do menu conforme o login (o acesso de verdade é negado pela API): lojista = os quatro itens,
+ * com Minha loja no topo enquanto o onboarding não foi enviado; admin = Lojas e Qualidade da IA, mais
+ * os quatro itens quando há loja escolhida (o onboarding é do lojista, então sem Minha loja).
  */
-export function itensDoMenu({ admin, temLoja }: { admin: boolean; temLoja: boolean }): readonly NavItem[] {
-  if (!admin) return NAV_ITEMS
-  return temLoja ? [LOJAS, QUALIDADE, ...NAV_ITEMS_ADMIN_NA_LOJA] : [LOJAS, QUALIDADE]
+export function itensDoMenu({
+  admin,
+  temLoja,
+  aguardandoOnboarding,
+}: {
+  admin: boolean
+  temLoja: boolean
+  aguardandoOnboarding: boolean
+}): readonly NavItem[] {
+  if (!admin) return aguardandoOnboarding ? [MINHA_LOJA, ...NAV_ITEMS] : NAV_ITEMS
+  return temLoja ? [LOJAS, QUALIDADE, ...NAV_ITEMS] : [LOJAS, QUALIDADE]
 }
