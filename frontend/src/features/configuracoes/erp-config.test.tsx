@@ -86,7 +86,7 @@ describe("ErpConfig", () => {
     expect(screen.getByLabelText("Filtro da loja")).toHaveValue("Centro")
     expect(screen.getByLabelText("Intervalo de sincronização (minutos)")).toHaveValue(30)
     expect(screen.getByRole("checkbox", { name: /Sincronização ativa/ })).toBeChecked()
-    expect(screen.getByRole("checkbox", { name: /Exportar handoff/ })).not.toBeChecked()
+    expect(screen.getByRole("checkbox", { name: /Exportar para o ERP/ })).not.toBeChecked()
   })
 
   it("loja sem conexão mostra o formulário vazio e a sincronização nunca feita", async () => {
@@ -103,6 +103,8 @@ describe("ErpConfig", () => {
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Unidade do ERP")
     expect(screen.queryByLabelText(/chave|token|senha/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/chave de acesso fica no servidor/i)).not.toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole("button", { name: "Ajuda: Conexão com o ERP" }))
     expect(screen.getByText(/chave de acesso fica no servidor/i)).toBeInTheDocument()
   })
 
@@ -115,7 +117,7 @@ describe("ErpConfig", () => {
     await user.type(unidade, "20")
     const filtro = screen.getByLabelText("Filtro da loja")
     await user.clear(filtro)
-    await user.click(screen.getByRole("checkbox", { name: /Exportar handoff/ }))
+    await user.click(screen.getByRole("checkbox", { name: /Exportar para o ERP/ }))
     await user.click(screen.getByRole("button", { name: "Salvar" }))
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(puts[0]).toEqual({
@@ -161,7 +163,68 @@ describe("ErpConfig", () => {
     expect(await screen.findByText("deve ser maior que zero")).toBeInTheDocument()
   })
 
-  it("mostra o status e o relatório da última sincronização, só leitura", async () => {
+  it.each([
+    ["ok", "Em dia", "sucesso"],
+    ["parcial", "Com avisos", "aviso"],
+    ["erro", "Falhou", "perigo"],
+  ])("última sincronização %s mostra o selo %s", async (status, rotulo, tom) => {
+    const { cliente } = apiFalsa({
+      corpo: { ...SAIDA, ultima_sincronizacao_em: "2026-11-22T15:30:00Z", ultimo_status: status, ultimo_relatorio: RELATORIO_OK },
+    })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    const selo = screen.getByText(rotulo).closest("[data-slot='selo']")
+    expect(selo).toHaveAttribute("data-tom", tom)
+    expect(screen.getByText(/Última sincronização/)).toHaveTextContent(/22\/11\/2026/)
+  })
+
+  it("conexão salva que nunca sincronizou mostra Sem sincronizar", async () => {
+    const { cliente } = apiFalsa({ corpo: SAIDA })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    expect(screen.getByText("Sem sincronizar").closest("[data-slot='selo']")).toHaveAttribute("data-tom", "neutro")
+    expect(screen.getByText("Ainda não sincronizou.")).toBeInTheDocument()
+  })
+
+  it("conexão não salva mostra Não conectado e o Ajustar conexão já aberto", async () => {
+    const { cliente } = apiFalsa({ corpo: VAZIA })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    expect(screen.getByText("Não conectado").closest("[data-slot='selo']")).toHaveAttribute("data-tom", "neutro")
+    expect(screen.getByText("Ajustar conexão").closest("details")!.open).toBe(true)
+  })
+
+  it("conexão salva traz o Ajustar conexão fechado e abre ao clicar", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: SAIDA })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    const bloco = screen.getByText("Ajustar conexão").closest("details")!
+    expect(bloco.open).toBe(false)
+    await user.click(screen.getByText("Ajustar conexão"))
+    expect(bloco.open).toBe(true)
+    expect(within(bloco).getByLabelText("Unidade do ERP")).toBeVisible()
+    expect(within(bloco).getByRole("button", { name: "Salvar" })).toBeInTheDocument()
+  })
+
+  it("salvar com erro de campo abre o Ajustar conexão", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: SAIDA })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    const intervalo = await screen.findByLabelText("Intervalo de sincronização (minutos)")
+    const bloco = screen.getByText("Ajustar conexão").closest("details")!
+    await user.click(screen.getByText("Ajustar conexão"))
+    await user.clear(intervalo)
+    await user.type(intervalo, "2")
+    await user.click(screen.getByText("Ajustar conexão"))
+    expect(bloco.open).toBe(false)
+    await user.click(within(bloco).getByRole("button", { name: "Salvar" }))
+    await waitFor(() => expect(bloco.open).toBe(true))
+    expect(within(bloco).getByText(/entre 5 e 1440/)).toBeInTheDocument()
+  })
+
+  it("o relatório da última sincronização fica em Ver detalhes, fechado", async () => {
+    const user = userEvent.setup()
     const { cliente } = apiFalsa({
       corpo: {
         ...SAIDA,
@@ -172,18 +235,28 @@ describe("ErpConfig", () => {
     })
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Unidade do ERP")
-    expect(screen.getByText("Sincronizada")).toBeInTheDocument()
-    expect(screen.getByText(/22\/11\/2026/)).toBeInTheDocument()
-    const relatorio = screen.getByRole("region", { name: "Última sincronização" })
-    expect(within(relatorio).getByText("Itens lidos do ERP").nextSibling).toHaveTextContent("2.664")
-    expect(within(relatorio).getByText("Importados").nextSibling).toHaveTextContent("1.087")
-    expect(within(relatorio).getByText("De outra loja").nextSibling).toHaveTextContent("1.500")
-    expect(within(relatorio).getByText("Sem preço").nextSibling).toHaveTextContent("70")
-    expect(within(relatorio).getByText("Não é celular").nextSibling).toHaveTextContent("7")
-    expect(within(relatorio).getByText("Duração").nextSibling).toHaveTextContent("21,3 s")
+    const bloco = screen.getByText("Ver detalhes").closest("details")!
+    expect(bloco.open).toBe(false)
+    await user.click(screen.getByText("Ver detalhes"))
+    expect(bloco.open).toBe(true)
+    const relatorio = within(bloco)
+    expect(relatorio.getByText("Itens lidos do ERP").nextSibling).toHaveTextContent("2.664")
+    expect(relatorio.getByText("Importados").nextSibling).toHaveTextContent("1.087")
+    expect(relatorio.getByText("De outra loja").nextSibling).toHaveTextContent("1.500")
+    expect(relatorio.getByText("Sem preço").nextSibling).toHaveTextContent("70")
+    expect(relatorio.getByText("Não é celular").nextSibling).toHaveTextContent("7")
+    expect(relatorio.getByText("Duração").nextSibling).toHaveTextContent("21,3 s")
   })
 
-  it("mostra a mensagem de erro da última sincronização e que o estoque anterior ficou", async () => {
+  it("sem relatório não mostra Ver detalhes", async () => {
+    const { cliente } = apiFalsa({ corpo: SAIDA })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    expect(screen.queryByText("Ver detalhes")).not.toBeInTheDocument()
+  })
+
+  it("sincronização com erro: o relatório só aparece em Ver detalhes e diz que o estoque anterior ficou", async () => {
+    const user = userEvent.setup()
     const { cliente } = apiFalsa({
       corpo: {
         ...SAIDA,
@@ -195,8 +268,11 @@ describe("ErpConfig", () => {
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Unidade do ERP")
     expect(screen.getByText("Falhou")).toBeInTheDocument()
-    expect(screen.getByText(/ERP indisponível no momento: timeout/)).toBeInTheDocument()
-    expect(screen.getByText(/estoque anterior foi mantido/i)).toBeInTheDocument()
+    const bloco = screen.getByText("Ver detalhes").closest("details")!
+    expect(bloco.open).toBe(false)
+    await user.click(screen.getByText("Ver detalhes"))
+    expect(within(bloco).getByText(/ERP indisponível no momento: timeout/)).toBeInTheDocument()
+    expect(within(bloco).getByText(/estoque anterior foi mantido/i)).toBeInTheDocument()
   })
 
   it("loja sem conexão salva não pode testar nem sincronizar", async () => {
@@ -248,7 +324,7 @@ describe("ErpConfig", () => {
     await screen.findByLabelText("Unidade do ERP")
     expect(screen.getByText("Ainda não sincronizou.")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Sincronizar agora" }))
-    expect(await screen.findByText("Sincronizada")).toBeInTheDocument()
+    expect(await screen.findByText("Em dia")).toBeInTheDocument()
     expect(screen.getByText("2.664")).toBeInTheDocument()
     expect(posts).toEqual(["sincronizar"])
     expect(screen.queryByText("Ainda não sincronizou.")).not.toBeInTheDocument()

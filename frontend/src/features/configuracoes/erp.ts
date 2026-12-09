@@ -1,3 +1,4 @@
+import type { TomSelo } from "@/components/ui/selo"
 import type { components } from "@/lib/api/schema"
 
 export type ConexaoErp = components["schemas"]["ConexaoErpSaida"]
@@ -57,21 +58,18 @@ export function validarForm(f: FormErp): ErrosErp {
   return erros
 }
 
-const ROTULOS_STATUS: Record<string, string> = {
-  ok: "Sincronizada",
-  parcial: "Sincronizada com avisos",
-  erro: "Falhou",
+export type EstadoErp = {
+  tom: TomSelo
+  rotulo: "Em dia" | "Com avisos" | "Falhou" | "Sem sincronizar" | "Não conectado"
 }
 
-export function rotuloStatus(status: string): string {
-  return ROTULOS_STATUS[status] ?? status
-}
-
-export function variantStatus(status: string): "success" | "warning" | "danger" | "outline" {
-  if (status === "ok") return "success"
-  if (status === "parcial") return "warning"
-  if (status === "erro") return "danger"
-  return "outline"
+/** Estado da conexão para o selo: o que a tela já recebe (conexão salva e status da última sincronização). */
+export function estadoDoErp(conexao: { configurada: boolean }, ultima: { status: string } | null): EstadoErp {
+  if (!conexao.configurada) return { tom: "neutro", rotulo: "Não conectado" }
+  if (ultima?.status === "ok") return { tom: "sucesso", rotulo: "Em dia" }
+  if (ultima?.status === "parcial") return { tom: "aviso", rotulo: "Com avisos" }
+  if (ultima?.status === "erro") return { tom: "perigo", rotulo: "Falhou" }
+  return { tom: "neutro", rotulo: "Sem sincronizar" }
 }
 
 const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", {
