@@ -26,29 +26,53 @@ export type DefinicaoIndicador = {
   sentido: Sentido
 }
 
-/** Os KPIs da visão geral, na ordem em que aparecem. */
+const CONVERSAS: DefinicaoIndicador = {
+  chave: "conversas_ativas",
+  rotulo: "Conversas atendidas",
+  dica: "Clientes que trocaram mensagens com a IA no período.",
+  formato: "inteiro",
+  sentido: "maior-melhor",
+}
+const ACORDOS: DefinicaoIndicador = {
+  chave: "acordos_fechados",
+  rotulo: "Acordos fechados",
+  dica: "Negociações em que cliente e IA chegaram a um acordo de compra.",
+  formato: "inteiro",
+  sentido: "maior-melhor",
+}
+const CONVERSAO: DefinicaoIndicador = {
+  chave: "taxa_conversao",
+  rotulo: "Taxa de conversão",
+  dica: "De cada 100 conversas atendidas, quantas viraram acordo.",
+  formato: "percentual",
+  sentido: "maior-melhor",
+}
+const TEMPO_RESPOSTA: DefinicaoIndicador = {
+  chave: "tempo_resposta_media_ms",
+  rotulo: "Tempo médio de resposta",
+  dica: "Quanto o cliente espera, em média, até receber a resposta.",
+  formato: "duracao",
+  sentido: "menor-melhor",
+}
+const HANDOFF: DefinicaoIndicador = {
+  chave: "taxa_handoff",
+  rotulo: "Passadas ao vendedor",
+  dica: "Parte das conversas que a IA encaminhou a um vendedor (inclui acordos fechados).",
+  formato: "percentual",
+  sentido: "neutro",
+}
+
+/** Os 5 números da visão geral, na ordem em que aparecem (o dono de loja olha estes primeiro). */
 export const INDICADORES_PRINCIPAIS: readonly DefinicaoIndicador[] = [
-  {
-    chave: "conversas_ativas",
-    rotulo: "Conversas atendidas",
-    dica: "Clientes que trocaram mensagens com a IA no período.",
-    formato: "inteiro",
-    sentido: "maior-melhor",
-  },
-  {
-    chave: "acordos_fechados",
-    rotulo: "Acordos fechados",
-    dica: "Negociações em que cliente e IA chegaram a um acordo de compra.",
-    formato: "inteiro",
-    sentido: "maior-melhor",
-  },
-  {
-    chave: "taxa_conversao",
-    rotulo: "Taxa de conversão",
-    dica: "De cada 100 conversas atendidas, quantas viraram acordo.",
-    formato: "percentual",
-    sentido: "maior-melhor",
-  },
+  CONVERSAS,
+  ACORDOS,
+  CONVERSAO,
+  TEMPO_RESPOSTA,
+  HANDOFF,
+]
+
+/** Custo e erros: ficam em "Detalhes técnicos", fechados por padrão. */
+export const INDICADORES_TECNICOS: readonly DefinicaoIndicador[] = [
   {
     chave: "custo_total_usd",
     rotulo: "Gasto com a IA",
@@ -62,20 +86,6 @@ export const INDICADORES_PRINCIPAIS: readonly DefinicaoIndicador[] = [
     dica: "Gasto com a IA dividido pelas conversas atendidas.",
     formato: "usd",
     sentido: "menor-melhor",
-  },
-  {
-    chave: "tempo_resposta_media_ms",
-    rotulo: "Tempo médio de resposta",
-    dica: "Quanto o cliente espera, em média, até receber a resposta.",
-    formato: "duracao",
-    sentido: "menor-melhor",
-  },
-  {
-    chave: "taxa_handoff",
-    rotulo: "Passadas ao vendedor",
-    dica: "Parte das conversas que a IA encaminhou a um vendedor (inclui acordos fechados).",
-    formato: "percentual",
-    sentido: "neutro",
   },
   {
     chave: "erros",
