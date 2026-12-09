@@ -88,3 +88,4 @@ Dono da loja e vendedores (Ajustes, Desempenho, Como sua IA atende, onboarding) 
 |---|---|
 | 2026-12-09 | Rascunho inicial |
 | 2026-12-09 | Tech-spec: Gasto e Tempo de resposta usam o valor do período que o servidor já manda; caso de borda de ligar o follow-up sem prazos |
+| 2026-12-09 | Implementada na M33 (#369–#375) |
