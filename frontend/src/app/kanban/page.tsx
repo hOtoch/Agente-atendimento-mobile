@@ -1,15 +1,15 @@
 "use client"
 
-import { PageHeader } from "@/components/ui/page-header"
-import { KanbanBoard } from "@/features/kanban/kanban-board"
-import { useSessao } from "@/lib/sessao"
+import { useRouter } from "next/navigation"
+import { useEffect } from "react"
 
+/** O Kanban virou a visão Quadro de Conversas; o endereço antigo continua valendo. */
 export default function Page() {
-  const { lojaId } = useSessao()
-  return (
-    <section className="flex flex-col gap-4">
-      <PageHeader title="Kanban" description="Funil de leads por etapa, atualizado em tempo real." />
-      <KanbanBoard lojaId={lojaId} />
-    </section>
-  )
+  const router = useRouter()
+
+  useEffect(() => {
+    router.replace("/conversas?visao=quadro")
+  }, [router])
+
+  return null
 }
