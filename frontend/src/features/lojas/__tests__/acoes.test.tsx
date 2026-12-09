@@ -132,7 +132,7 @@ describe("PaginaLojas: suspender IA", () => {
 
     await userEvent.click(linha("Loja Beta").getByRole("button", { name: "Suspender IA" }))
     const dialogo = await screen.findByRole("dialog", { name: "Suspender a IA da Loja Beta?" })
-    expect(dialogo).toHaveTextContent("deixa de responder")
+    expect(dialogo).toHaveTextContent("A IA para de responder, e a equipe segue atendendo.")
     await userEvent.click(within(dialogo).getByRole("button", { name: "Suspender" }))
 
     await waitFor(() => expect(mocks.recarregarLojas).toHaveBeenCalledTimes(1))
@@ -149,7 +149,7 @@ describe("PaginaLojas: redefinir senha do dono", () => {
 
     await usuario.click(linha("Loja Alfa").getByRole("button", { name: "Redefinir senha" }))
     const confirmar = await screen.findByRole("dialog", { name: "Redefinir a senha do dono da Loja Alfa?" })
-    expect(confirmar).toHaveTextContent("desconecta")
+    expect(confirmar).toHaveTextContent("Desconecta o dono")
     expect(mocks.POST).not.toHaveBeenCalled()
     await usuario.click(within(confirmar).getByRole("button", { name: "Redefinir senha" }))
 

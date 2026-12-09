@@ -38,7 +38,7 @@ export function PaginaLojas() {
         <EmptyState
           icon={Lock}
           title="Acesso só para o admin"
-          description="Esta tela é do admin da plataforma."
+          description="Esta tela é só do admin da plataforma."
         />
       </div>
     )
@@ -64,7 +64,7 @@ export function PaginaLojas() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Lojas" description="Libere a IA, crie lojas e abra os dados de cada uma.">
+      <PageHeader title="Lojas" description="Libere a IA e abra os dados de cada loja.">
         <Button onClick={() => setDialogo({ tipo: "nova" })}>Nova loja</Button>
       </PageHeader>
 
@@ -74,7 +74,7 @@ export function PaginaLojas() {
           className="flex items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground"
         >
           <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          Escolha uma loja para ver Hoje, conversas, desempenho e ajustes.
+          Escolha uma loja para ver os dados dela.
         </div>
       ) : null}
 

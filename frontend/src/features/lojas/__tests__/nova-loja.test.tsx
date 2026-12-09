@@ -66,6 +66,9 @@ describe("PaginaLojas: nova loja", () => {
     expect(senha).toHaveTextContent("dono@x.com")
     expect(senha).toHaveTextContent("Prov-Nova-456")
     expect(senha).toHaveTextContent("só aparece agora")
+    expect(senha).not.toHaveTextContent("primeiro acesso")
+    await usuario.click(within(senha).getByRole("button", { name: "Ajuda: Senha provisória" }))
+    expect(senha).toHaveTextContent("No primeiro acesso ele escolhe uma nova")
     expect(mocks.recarregarLojas).toHaveBeenCalledTimes(1)
     expect(mocks.escolherLoja).not.toHaveBeenCalled()
 
