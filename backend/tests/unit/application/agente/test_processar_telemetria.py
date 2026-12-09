@@ -229,3 +229,63 @@ async def test_sem_relogios_injetados_o_agente_funciona_sem_as_latencias() -> No
     await c.turno("oi")
     (uso,) = _eventos(c, "llm_uso")
     assert "latencia_llm_ms" not in uso and "tempo_resposta_ms" not in uso
+
+
+async def test_llm_uso_grava_tempo_de_fila() -> None:
+    """Spec 022: espera na fila = inicio da rodada - (ultima entrada + janela do debounce)."""
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._janela_s = 6.0  # type: ignore[attr-defined]
+    entrada = c.conversas.adicionar_entrada(c.conversa_id, "oi")
+    c.parede.definir(entrada.criado_em + timedelta(seconds=6 + 12))  # esperou 12 s por vaga
+
+    await c.caso(c.conversa_id)
+
+    (uso,) = _eventos(c, "llm_uso")
+    assert uso["tempo_fila_ms"] == 12000
+
+
+async def test_tempo_de_fila_parte_da_ultima_entrada_da_rodada() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._janela_s = 6.0  # type: ignore[attr-defined]
+    c.conversas.adicionar_entrada(c.conversa_id, "oi")
+    ultima = c.conversas.adicionar_entrada(c.conversa_id, "tem iphone?")
+    c.parede.definir(ultima.criado_em + timedelta(seconds=6 + 3))
+
+    await c.caso(c.conversa_id)
+
+    (uso,) = _eventos(c, "llm_uso")
+    assert uso["tempo_fila_ms"] == 3000
+
+
+async def test_tempo_de_fila_zero_quando_nao_esperou() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._janela_s = 6.0  # type: ignore[attr-defined]
+    entrada = c.conversas.adicionar_entrada(c.conversa_id, "oi")
+    c.parede.definir(entrada.criado_em + timedelta(seconds=6))  # rodou na hora certa
+    await c.caso(c.conversa_id)
+    (uso,) = _eventos(c, "llm_uso")
+    assert uso["tempo_fila_ms"] == 0
+
+    d = await criar_cenario([texto("Oi!")])
+    d.caso._janela_s = 6.0  # type: ignore[attr-defined]
+    entrada = d.conversas.adicionar_entrada(d.conversa_id, "oi")
+    d.parede.definir(entrada.criado_em + timedelta(seconds=2))  # antes da janela: nunca negativo
+    await d.caso(d.conversa_id)
+    (uso,) = _eventos(d, "llm_uso")
+    assert uso["tempo_fila_ms"] == 0
+
+
+async def test_sem_janela_nao_grava_tempo_de_fila() -> None:
+    c = await criar_cenario([texto("Oi!")])
+    entrada = c.conversas.adicionar_entrada(c.conversa_id, "oi")
+    c.parede.definir(entrada.criado_em + timedelta(seconds=18))
+    await c.caso(c.conversa_id)
+    (uso,) = _eventos(c, "llm_uso")
+    assert "tempo_fila_ms" not in uso
+
+    d = await criar_cenario([texto("Oi!")])
+    d.caso._janela_s = 6.0  # type: ignore[attr-defined]
+    d.caso._parede = None  # type: ignore[attr-defined]  # sem relogio de parede
+    await d.turno("oi")
+    (uso,) = _eventos(d, "llm_uso")
+    assert "tempo_fila_ms" not in uso

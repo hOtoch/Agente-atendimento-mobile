@@ -12,7 +12,7 @@ import logging
 import traceback
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -174,9 +174,12 @@ class ProcessarConversa:
         perfis: LeitorPerfilAtivo | None = None,
         mensagem_parte_limite: int | None = None,
         mensagem_pausa_s: float = 0.0,
+        janela_s: float | None = None,
     ) -> None:
         """`mensagem_parte_limite` None = a resposta sai sempre inteira; com valor, resposta maior
-        sai em ate 3 mensagens, com a pausa `mensagem_pausa_s` (no `relogio`) entre elas."""
+        sai em ate 3 mensagens, com a pausa `mensagem_pausa_s` (no `relogio`) entre elas.
+        `janela_s` e a janela do debounce; com ela (e o relogio de parede) o `llm_uso` grava
+        `tempo_fila_ms`, a espera por uma vaga do worker depois de a janela vencer."""
         self._conversas = conversas
         self._transcricao = transcricao
         self._atendimento = atendimento
@@ -204,6 +207,7 @@ class ProcessarConversa:
         self._perfis = perfis
         self._parte_limite = mensagem_parte_limite
         self._pausa_s = mensagem_pausa_s
+        self._janela_s = janela_s
 
     async def __call__(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
@@ -245,6 +249,7 @@ class _Turno:
         self._inicio_rodada: float | None = None
         self._primeira_entrada_em: datetime | None = None
         self._latencia_llm_s = 0.0
+        self._tempo_fila_s: float | None = None
         self._mensagem_pronta: str | None = None
         """Texto que o codigo ja montou para o cliente (ex.: fechamento do acordo)."""
         # --- o que o `ResumoRodada` precisa (montado sempre, tambem quando a rodada falha) ---
@@ -278,6 +283,7 @@ class _Turno:
         self._ultima_foi_audio = entradas[-1].tipo is TipoMensagem.AUDIO
         self._inicio_rodada = self._c._relogio.agora() if self._c._relogio else None
         self._primeira_entrada_em = entradas[0].criado_em
+        self._tempo_fila_s = self._calcular_tempo_fila(entradas[-1].criado_em)
         erro: Exception | None = None
         try:
             await self._conversar(entradas, ate)
@@ -1035,6 +1041,14 @@ class _Turno:
         parede = self._c._parede
         return parede.agora() if parede else None
 
+    def _calcular_tempo_fila(self, ultima_entrada_em: datetime) -> float | None:
+        """Quanto a rodada atrasou depois de a janela vencer (fila do worker); nunca negativo."""
+        agora = self._agora_parede()
+        if self._c._janela_s is None or agora is None:
+            return None
+        previsto = ultima_entrada_em + timedelta(seconds=self._c._janela_s)
+        return max(0.0, (agora - previsto).total_seconds())
+
     def _duracao_da_rodada(self) -> float | None:
         relogio = self._c._relogio
         if relogio is None or self._inicio_rodada is None:
@@ -1060,6 +1074,8 @@ class _Turno:
                 duracao_rodada = self._duracao_da_rodada()
             payload["latencia_llm_ms"] = _ms(self._latencia_llm_s)
             payload["latencia_rodada_ms"] = _ms(duracao_rodada or 0.0)
+        if self._tempo_fila_s is not None:
+            payload["tempo_fila_ms"] = _ms(self._tempo_fila_s)
         if enviada_em is not None and self._primeira_entrada_em is not None:
             espera = (enviada_em - self._primeira_entrada_em).total_seconds()
             payload["tempo_resposta_ms"] = _ms(espera)

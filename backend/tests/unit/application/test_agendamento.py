@@ -228,10 +228,11 @@ async def test_tres_mensagens_com_6s_de_intervalo_geram_uma_resposta_so_com_a_ja
     assert chamadas == [(conversa, 1012.0 + 10.0)]
 
 
-def test_janela_padrao_do_debounce_e_10s() -> None:
+def test_janela_padrao_do_debounce() -> None:
+    """A janela das Settings caiu para 6 s (spec 022); os padroes das classes seguem em 10 s."""
     from app.infra.settings import Settings
 
-    assert Settings(_env_file=None).fila_janela_s == 10.0
+    assert Settings(_env_file=None).fila_janela_s == 6.0
     assert Settings(_env_file=None).fila_max_descartes == 2
     assert ProcessarQuandoQuieto.__init__.__kwdefaults__["janela_s"] == 10.0  # type: ignore[index]
     assert AgendadorEmMemoria.__init__.__kwdefaults__["janela_s"] == 10.0  # type: ignore[index]

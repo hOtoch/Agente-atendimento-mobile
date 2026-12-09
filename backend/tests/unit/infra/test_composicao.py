@@ -145,3 +145,11 @@ def test_estoque_do_agente_confere_ao_vivo_por_fora_da_resiliencia() -> None:
 
     assert isinstance(estoque, EstoqueConferidoAoVivo)
     assert isinstance(estoque._base, EstoqueResiliente)
+
+
+def test_processar_conversa_do_worker_recebe_a_janela_das_configuracoes() -> None:
+    """O `tempo_fila_ms` do rastro desconta a janela de debounce configurada (spec 022)."""
+    caso = composicao.montar_processar_conversa(
+        MagicMock(), llm=MagicMock(), canais={}, janela_s=composicao.get_settings().fila_janela_s
+    )
+    assert caso._janela_s == Settings(_env_file=None).fila_janela_s == 6.0
