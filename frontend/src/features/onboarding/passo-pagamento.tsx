@@ -241,7 +241,7 @@ export function PassoPagamento({
 
           <CartaoPergunta
             titulo="Moedas aceitas"
-            dica="Real: sempre aceito; marque as outras moedas que a loja recebe em dinheiro."
+            dica="Real é sempre aceito: marque as outras que a loja recebe."
             erro={erros.moedas}
           >
             {(p) => (
@@ -295,7 +295,7 @@ export function PassoPagamento({
 
           {pixSemChave ? (
             <p className="text-xs text-warning-foreground">
-              Cadastre a chave Pix: sem ela a IA não consegue passar os dados do Pix ao cliente.
+              Sem a chave Pix, a IA não passa os dados do Pix.
             </p>
           ) : null}
           {gerais.length > 0 ? (

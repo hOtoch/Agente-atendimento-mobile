@@ -9,7 +9,7 @@ import type { Etapa } from "@/lib/etapas"
 export type Movimento = { permitido: true } | { permitido: false; noop: boolean; motivo: string }
 
 export function validarMovimento(origem: Etapa, destino: Etapa): Movimento {
-  if (origem === destino) return { permitido: false, noop: true, motivo: "O lead já está nesta etapa." }
+  if (origem === destino) return { permitido: false, noop: true, motivo: "O cliente já está nesta etapa." }
   if (origem === "venda_fechada") {
     return { permitido: false, noop: false, motivo: "Venda fechada é uma etapa final." }
   }

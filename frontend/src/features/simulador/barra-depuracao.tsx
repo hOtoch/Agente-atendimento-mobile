@@ -93,7 +93,7 @@ export function BarraDepuracao({ status, dados, onAtualizar }: Props) {
       {status === "vazio" ? (
         <EmptyState
           title="Aguardando a primeira resposta"
-          description="O rastro, a ficha e o estado aparecem aqui assim que a IA responder."
+          description="O rastro e a ficha aparecem após a primeira resposta."
         />
       ) : null}
 

@@ -237,7 +237,7 @@ const ETAPAS: Etapa[] = [
       const { container } = render(
         <PassoWhatsapp cliente={cliente} lojaId={LOJA} />,
       );
-      if (status === "conectado") await screen.findByText(/está conectado/i);
+      if (status === "conectado") await screen.findByText(/whatsapp conectado/i);
       else {
         await screen.findByText("Desconectado");
         await userEvent.click(screen.getByRole("button", { name: "Conectar" }));

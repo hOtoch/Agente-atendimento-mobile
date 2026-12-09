@@ -94,7 +94,7 @@ export function ImportarVendedoresErp({
           <p>{resumirImportacaoVendedores(resultado.resumo)}</p>
           {resultado.resumo.criados > 0 ? (
             <p className="text-muted-foreground">
-              Vendedores novos entram com 0%: defina o percentual de cada um e salve.
+              Vendedores novos entram com 0%: defina e salve.
             </p>
           ) : null}
         </div>

@@ -243,7 +243,7 @@ export function VerRastro({ lojaId, leadId, cliente = api }: Props) {
           <SheetHeader>
             <SheetTitle>Rastro da conversa</SheetTitle>
             <SheetDescription>
-              O que a IA recebeu, decidiu e respondeu em cada rodada, da mais antiga para a mais recente.
+              O que a IA recebeu, decidiu e respondeu.
             </SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-3 px-4 pb-4">
@@ -264,7 +264,7 @@ export function VerRastro({ lojaId, leadId, cliente = api }: Props) {
             {status === "pronto" && turnos.length === 0 ? (
               <EmptyState
                 title="Nenhum rastro registrado"
-                description="O rastro de cada rodada fica guardado por alguns dias e some depois disso."
+                description="Fica guardado por alguns dias e depois some."
               />
             ) : null}
             {status === "pronto" ? turnos.map((t) => <CartaoTurno key={t.id} turno={t} />) : null}

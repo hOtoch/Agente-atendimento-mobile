@@ -32,7 +32,7 @@ export function ColunaDoKanban({
   const soma = formatarValor(somaDaColuna(coluna.leads))
   return (
     <section
-      aria-label={`${coluna.nome}, ${total} ${total === 1 ? "lead" : "leads"}`}
+      aria-label={`${coluna.nome}, ${total} ${total === 1 ? "cliente" : "clientes"}`}
       data-etapa={coluna.etapa}
       data-alvo={alvo}
       className="flex w-72 shrink-0 flex-col gap-2 lg:w-auto lg:min-w-56 lg:flex-1"
@@ -59,7 +59,7 @@ export function ColunaDoKanban({
           </p>
         ) : null}
         {total === 0 ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">Nenhum lead</p>
+          <p className="py-4 text-center text-xs text-muted-foreground">Nenhum cliente</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {coluna.leads.map((lead) => (

@@ -169,7 +169,7 @@ export function FotosEstoque({ cliente, lojaId }: { cliente: Cliente; lojaId: st
       <CardHeader>
         <CardTitle>Fotos dos aparelhos</CardTitle>
         <CardDescription>
-          O agente envia a foto do aparelho escolhido antes de falar do preço.
+          A IA envia a foto do aparelho antes do preço.
         </CardDescription>
         <AjudaCampo rotulo="Fotos dos aparelhos">
           Suba até {LIMITE_POR_ITEM} fotos por modelo e cor; informe o SKU para usar a foto real de um
@@ -189,7 +189,7 @@ export function FotosEstoque({ cliente, lojaId }: { cliente: Cliente; lojaId: st
         ) : grupos.length === 0 ? (
           <EmptyState
             title="Nenhuma foto ainda"
-            description="Sem foto, o agente segue a conversa normalmente, só com texto."
+            description="Sem foto, a IA segue só com texto."
           />
         ) : (
           <ul className="flex flex-col gap-3">

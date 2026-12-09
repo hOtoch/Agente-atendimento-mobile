@@ -132,7 +132,7 @@ describe("KanbanBoard", () => {
     carregar([CARD_A])
     await abrir()
     const col = screen.getByRole("region", { name: /^Venda fechada/ })
-    expect(within(col).getByText("Nenhum lead")).toBeInTheDocument()
+    expect(within(col).getByText("Nenhum cliente")).toBeInTheDocument()
   })
 
   it("erro ao carregar mostra aviso com botão para tentar de novo", async () => {
@@ -244,7 +244,7 @@ describe("KanbanBoard", () => {
     await abrir()
     await soltar(LEAD_A, "interesse_qualificado")
     await waitFor(() =>
-      expect(mocks.toast.erro).toHaveBeenCalledWith("Não foi possível mover o lead", {
+      expect(mocks.toast.erro).toHaveBeenCalledWith("Não foi possível mover o cliente", {
         descricao: "Somente o vendedor move etapas.",
       }),
     )

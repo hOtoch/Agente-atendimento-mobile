@@ -74,7 +74,7 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
     <form onSubmit={enviar} noValidate className="flex w-full max-w-sm flex-col gap-4">
       {sessao.senhaProvisoria ? (
         <p className="text-sm text-muted-foreground">
-          Sua senha é provisória. Escolha uma nova para acessar o painel.
+          Sua senha é provisória: escolha uma nova.
         </p>
       ) : null}
       <CampoSenha label="Senha atual" value={atual} onChange={setAtual} erro={erros.atual} />

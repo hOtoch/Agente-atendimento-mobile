@@ -12,7 +12,7 @@ export default function Page() {
     <section>
       <PageHeader
         title="Vamos colocar a sua loja no ar"
-        description="Três passos; o que você salva fica guardado e vale já na próxima mensagem."
+        description="Três passos, e o que você salva já vale na hora."
       />
       <Suspense fallback={null}>
         <Onboarding lojaId={lojaId} />

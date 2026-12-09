@@ -96,7 +96,7 @@ describe("PassoPagamento", () => {
 
   it("avisa quando o Pix está aceito sem chave", async () => {
     preparar({ ...PAGAMENTO, chave_pix_tipo: null, chave_pix: null, chave_pix_favorecido: null })
-    expect(await screen.findByText(/cadastre a chave pix/i)).toBeInTheDocument()
+    expect(await screen.findByText(/sem a chave pix/i)).toBeInTheDocument()
   })
 
   it("mostra o erro da API no campo da chave", async () => {
@@ -143,7 +143,7 @@ describe("PassoPagamento: moedas aceitas (cadastro 011)", () => {
   it("o real é sempre aceito e as outras moedas começam desmarcadas", async () => {
     preparar(PAGAMENTO)
     await screen.findByRole("textbox", { name: "Chave Pix" })
-    expect(screen.getByText(/real: sempre aceito/i)).toBeInTheDocument()
+    expect(screen.getByText(/real é sempre aceito/i)).toBeInTheDocument()
     for (const nome of ["Dólar", "Guarani", "Peso"]) {
       expect(moedas().getByRole("checkbox", { name: nome })).not.toBeChecked()
     }

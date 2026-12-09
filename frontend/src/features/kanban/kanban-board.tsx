@@ -120,7 +120,7 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
   }
   function nomeDe(id: string) {
     const c = localizarCard(colunas, id)?.card
-    return c?.nome ?? c?.telefone ?? "do lead"
+    return c?.nome ?? c?.telefone ?? "do cliente"
   }
 
   if (status === "carregando") return <Carregando />

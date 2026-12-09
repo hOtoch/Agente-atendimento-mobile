@@ -104,13 +104,13 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
           <div className="hidden min-h-0 lg:block">
             <EmptyState
               title="Selecione uma conversa"
-              description="Escolha um lead na lista para ver as mensagens, assumir o atendimento ou devolver para a IA."
+              description="Escolha um cliente na lista para ver as mensagens."
             />
           </div>
         )}
 
         <aside
-          aria-label="Ficha do lead"
+          aria-label="Ficha do cliente"
           className="hidden min-h-0 overflow-y-auto xl:block"
         >
           {inbox.detalhe ? (
@@ -128,7 +128,7 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
       <Sheet open={fichaAberta} onOpenChange={setFichaAberta}>
         <SheetContent side="right" className="overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>Ficha do lead</SheetTitle>
+            <SheetTitle>Ficha do cliente</SheetTitle>
             <SheetDescription>Dados coletados, pendências e proposta.</SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-4">
