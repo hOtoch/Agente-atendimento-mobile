@@ -297,7 +297,8 @@ graph TD
 | cron `sincronizar_estoque_erp` | idem, `timeout=600` | Cada loja só roda quando o `intervalo_min` dela venceu. |
 | `on_startup` / `on_shutdown` | `iniciar` / `encerrar` | `encerrar` só faz `dispose` da engine criada pelo worker. |
 | `redis_settings` | `RedisSettings.from_dsn(get_settings().redis_url)` | Avaliado na importação do módulo. |
-| `max_jobs`, `job_timeout`, `queue_name` | **não definidos** | Valem os padrões do arq (10 jobs simultâneos, timeout de 300 s, fila `arq:queue`). |
+| `max_jobs` | `get_settings().worker_max_jobs` (40; env `WORKER_MAX_JOBS`) | Conversas atendidas ao mesmo tempo por worker; avaliado na importação, como o `redis_settings` (spec 022). Antes valia o padrão do arq (10). |
+| `job_timeout`, `queue_name` | **não definidos** | Valem os padrões do arq (timeout de 300 s, fila `arq:queue`). |
 
 Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]`, `ctx["testar_perfil"]`, `ctx["varrer_testes"]`, `ctx["retorno_ia"]` e `ctx["analisar_qualidade"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
 
@@ -413,7 +414,8 @@ Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos
 | `DATABASE_URL` | `postgresql+asyncpg://atendimento:atendimento@localhost:5432/atendimento` | Postgres da API, do worker, do seed e do Alembic. |
 | `TEST_DATABASE_URL` | `postgresql+asyncpg://teste:teste@localhost:5433/teste` | Banco de teste (tmpfs, porta 5433); testes de integração são pulados se estiver fora. |
 | `REDIS_URL` | `redis://localhost:6379/0` | Fila arq, trava, sessões de login, pub/sub, limite de login. |
-| `FILA_JANELA_S` | `10.0` | Debounce: segundos sem mensagem nova antes de processar. |
+| `FILA_JANELA_S` | `6.0` | Debounce: segundos sem mensagem nova antes de processar (era 10 até a spec 022). |
+| `WORKER_MAX_JOBS` | `40` | `Field(ge=1)`: valor 0, negativo ou texto faz o `Settings` recusar e o worker não sobe. Vagas de conversa por worker. |
 | `FILA_MAX_DESCARTES` | `2` | Respostas seguidas descartáveis porque o cliente escreveu durante a geração; passado o limite, sai mesmo assim. |
 | `MENSAGEM_PARTE_LIMITE` | `300` | M27: caracteres a partir dos quais a resposta da IA sai em até 3 mensagens; `criar_processador` o passa a `montar_processar_conversa(mensagem_parte_limite=...)`. |
 | `MENSAGEM_PAUSA_S` | `1.5` | M27: pausa (com o "digitando...") entre as partes (`mensagem_pausa_s`). |
@@ -484,7 +486,7 @@ Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem 
 - **`/health` é raso**: não toca Postgres nem Redis, então não serve como readiness real.
 - **Transcrição do LLM dentro de `eventos`** (`tipo=llm_mensagem`, `conversa_id` só no payload JSONB): sem índice dedicado em `payload->>'conversa_id'` e sem `conversa_id` coluna; cresce com o tempo e entra nas consultas de auditoria/métricas (que filtram por `tipo`, não os confundem, mas pagam o volume).
 - **Defaults inseguros de segredos** em `Settings`: `EVOLUTION_API_KEY="troque-esta-chave"` e `EVOLUTION_WEBHOOK_TOKEN="troque-este-token"` valem se o `.env` não os definir; o `.env.example` (versionado) traz `SEED_SENHA_DEMO=demo-senha-dev-123` e as senhas de dev do Postgres. O `.env` real nunca é versionado (só `.env.example`). Em produção sobrescreva tudo.
-- **Worker sem `max_jobs`/`job_timeout` explícitos**: valem os padrões do arq (10 simultâneos, 300 s). Uma resposta do LLM + ferramentas lenta pode estourar o timeout; o `fila_trava_ttl_s` (120 s) é menor que o timeout do job, então a trava pode expirar antes do job ser abortado.
+- **Worker sem `job_timeout` explícito** (o `max_jobs` ficou explícito na spec 022, 40 por padrão): vale o padrão do arq (300 s). Uma resposta do LLM + ferramentas lenta pode estourar o timeout; o `fila_trava_ttl_s` (120 s) é menor que o timeout do job, então a trava pode expirar antes do job ser abortado.
 - **Followup e sincronização do ERP compartilham o mesmo minuto de disparo** (`0,5,...,55`) e cada um monta sua própria `LLM`/sessão; a primeira rodada cria engine/factory se `ctx` ainda não tiver (compartilhados via `ctx["factory"]`).
 - **`unidade_de_trabalho` (`db/session.py`) não é usada pelo código de produção** (API e worker abrem a sessão e fazem commit/rollback manualmente).
 - **`hoje_brasil()` usa UTC-3 fixo** (sem DST desde 2019); se o Brasil voltar ao horário de verão, quebra.
@@ -494,6 +496,7 @@ Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem 
 - **O job `testar_perfil_atendimento` gasta dinheiro real sem humano no meio** (até US$ 0,70 por teste; `timeout = 1800 s`). Ocupa uma vaga do arq por até 30 min; os outros voltam para a fila a cada 60 s em vez de esperar numa vaga. Fila separada é o próximo passo se o volume crescer.
 - **O cron `analisar_qualidade` monta a rotina de forma preguiçosa** (`ctx["analisar_qualidade"]`, na primeira rodada às 04h de Brasília, como `retorno_ia`) e lê `QUALIDADE_*` de `get_settings()` (com `lru_cache`): mudar o `.env` só vale depois de reiniciar o worker. Se o worker estiver parado às 07h UTC o dia fica sem análise e não há reexecução automática (ver [qualidade-ia.md](qualidade-ia.md)).
 
+- **40 vagas dividem 15 conexões do banco (spec 022).** `criar_engine` não define `pool_size`/`max_overflow` (padrão do SQLAlchemy: 5 + 10). Funciona porque o turno não segura conexão enquanto o LLM responde (teste `tests/integration/test_turno_sem_conexao_presa.py` lê `engine.pool.checkedout()` dentro de `responder` e exige 0); código novo que abra transação em volta da chamada ao LLM trava o pool no pico. O `max_jobs` é lido na importação de `worker.py`: mudar `WORKER_MAX_JOBS` exige reiniciar o worker. Cada vaga ocupa uma chamada ao LLM: confira o limite de requisições da conta antes de subir o valor.
 
 ## Como adicionar uma porta/adaptador novo
 
@@ -524,3 +527,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — migration 0016 (`usuarios.equipe` e `qualidade_*`), routers `equipe` e `qualidade`, cron `analisar_qualidade` e settings `QUALIDADE_*` (#274, #275, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — migration 0017 (`usuarios.admin`, `loja_id` nulo), routers `admin` e `admin_operacao` no lugar de `equipe`, handlers de erro com `codigo` e dependências `admin_autorizada`/`loja_autorizada_admin_altera` (#285 a #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — migration 0018 (`regras_preco.sem_juros_ate`), settings `MENSAGEM_PARTE_LIMITE` e `MENSAGEM_PAUSA_S` e a ligação em `criar_processador`/`montar_processar_conversa` (M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
+- [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md) — `Settings.worker_max_jobs` (`WORKER_MAX_JOBS`), `WorkerSettings.max_jobs`, janela do debounce de 6 s e `janela_s` repassado por `criar_processador`/`montar_processar_conversa` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).

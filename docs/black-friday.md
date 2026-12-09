@@ -61,8 +61,8 @@ novo) e mesmo com a fila saturada. Todas as conversas terminaram com resposta da
 1. **A ingestão não é o gargalo.** O webhook só valida, grava e enfileira: p99 de 43 ms a 10x e de
    37 ms a 20x, com uma única API (1 processo uvicorn). A latência de ingestão não muda com a
    saturação dos workers, então a Evolution nunca vai ver timeout nem reenviar por culpa da API.
-2. **O gargalo é a concorrência dos workers.** Cada worker arq roda até 10 jobs ao mesmo tempo
-   (padrão do arq). Cada turno ocupa um slot durante a chamada ao LLM (~2,75 s simulados, ~3,5 s
+2. **O gargalo é a concorrência dos workers.** Nesta medição cada worker arq rodava até 10 jobs ao mesmo tempo
+   (padrão do arq; desde a spec 022 o padrão é 40, `WORKER_MAX_JOBS`, ver a seção de 2026-12-09). Cada turno ocupa um slot durante a chamada ao LLM (~2,75 s simulados, ~3,5 s
    por job no total). Isso dá um teto de **~170 respostas/min por worker** nesta máquina, medido (pico
    de 172/min). O debounce junta as rajadas: 2.000 mensagens viraram ~940 turnos (0,47 turno por
    mensagem), então a demanda a 10x é de ~188 turnos/min. Um worker (teto 172) fica abaixo da
@@ -81,11 +81,36 @@ novo) e mesmo com a fila saturada. Todas as conversas terminaram com resposta da
 
 O teste usa 1 chamada de ~2,75 s por turno. Em produção `context.md` §6 estima ~6 s por chamada e
 `context.md` §7 ~1,5 chamada por turno (ferramentas), ou seja ~9 s por turno. Com 10 slots por
-worker isso cai para ~65 turnos/min por worker:
+worker isso cai para ~65 turnos/min por worker (com 40 slots, padrão desde a spec 022, ~260):
 
 - 10x (~190 turnos/min) pede **~3 workers** (4 com folga). O pico simultâneo de chamadas ao
   LLM sobe para ~190 x 9 / 60 = **~28 chamadas simultâneas** por loja em 10x.
 - 1x (~19 turnos/min) cabe em 1 worker com sobra.
+
+## Vagas por worker: 10 contra 40 (2026-12-09, spec 022)
+
+Motivo: no teste real de 2026-12-09 em produção (30+ conversas simultâneas, LLM real `gpt-6-luna`), a
+resposta levou 38,6 s em média, sendo ~20 s de fila, porque o worker parava em 10 jobs simultâneos (o pico
+medido foi exatamente 10). Medição na máquina de desenvolvimento (WSL), 1 worker, janela de 6 s, LLM
+simulado com 8,4 s ± 2 s por turno (o tempo medido em produção), sem custo.
+
+| Carga | `WORKER_MAX_JOBS` | Jobs simultâneos (máx.) | Prontos esperando vaga (máx.) | Respostas/min (média) | Até a resposta p50 / p95 / p99 (s) | Perdidas / duplicadas |
+|---|---|---|---|---|---|---|
+| 80 msg/min, 40 conversas, 3 min | 10 | 11 | 9 | 37,6 | 14,8 / 16,5 / 16,8 | 0 / 0 |
+| 80 msg/min, 40 conversas, 3 min | 40 | 9 | 9 | 37,6 | 14,8 / 16,6 / 16,7 | 0 / 0 |
+| 300 msg/min, 200 conversas, 3 min | 10 | 11 | 1.080 | 70,8 | **90,2 / 177,9 / 189,9** | 0 / 0 |
+| 300 msg/min, 200 conversas, 3 min | 40 | 30 | 41 | 140,4 | **14,9 / 16,6 / 16,9** | 0 / 0 |
+
+Leitura:
+- Abaixo de 10 conversas simultâneas (primeira carga, ~6 em andamento) as duas configurações são iguais:
+  a resposta é a janela (6 s) mais o turno (~8,4 s).
+- Acima disso, com 10 vagas a fila cresce sem parar (1.080 jobs prontos) e a resposta passa de 1,5 min; com
+  40 vagas o pico foi de 30 em andamento e a resposta continuou em ~15 s. O throughput dobrou (70,8 → 140,4
+  respostas/min) com o mesmo processo e a mesma máquina, porque o worker passa o turno esperando o LLM.
+- O LLM simulado não mede o limite de chamadas da conta da OpenAI: com 40 vagas e 3,6 chamadas por turno, o
+  pico chega a ~16 chamadas/s em produção. O relatório mostra 11 "jobs simultâneos" com o limite em 10; a amostragem
+  conta as chaves de job em andamento no Redis a cada 1 s (provavelmente um cron ou um job terminando), não investigado.
+- Comando: `WORKER_MAX_JOBS=<10|40> RATE_POR_MIN=300 DURACAO_S=180 LEADS=200 LLM_FAKE_LATENCIA_MS=8400 LLM_FAKE_JITTER_MS=2000 bash infra/k6/rodar_carga.sh`.
 
 ## Gargalos reais fora do que o teste mede
 
@@ -108,7 +133,7 @@ Complementa `context.md` §8 com o que os números mostraram.
    com `WORKERS=3` ou mais e o mesmo volume de 10x. Critério de aceite: fila esvazia em menos de 30 s
    após o fim do pico e p95 até a resposta < 20 s.
 3. Definir o número de workers pela conta: `workers = ceil(turnos/min no pico x segundos por turno
-   / 60 / 10)`. Para ~190 turnos/min a ~9 s por turno, 3 a 4 workers.
+   / 60 / WORKER_MAX_JOBS)` (40 por padrão desde a spec 022; antes 10). Para ~190 turnos/min a ~9 s por turno, 3 a 4 workers.
 4. Rodar o eval em modo real (com OK e custo estimado) para medir segundos e chamadas reais por turno
    e refinar a conta acima.
 5. Ensaiar a perda do LLM: com falha, o fluxo é retry com backoff, modelo reserva (Haiku) e, se

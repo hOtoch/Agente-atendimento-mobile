@@ -424,7 +424,7 @@ graph TD
 | Item | Onde | Efeito |
 |---|---|---|
 | `PAINEL_URL` (`Settings.painel_url`) | `.env` | Base do link `/conversas?lead=<id>` do aviso ao vendedor (padrão `http://localhost:3000`) |
-| `FILA_JANELA_S` | `.env` | Debounce, padrão 10 s |
+| `FILA_JANELA_S` | `.env` | Debounce, padrão 6 s (era 10 s até a spec 022) |
 | `FILA_TRAVA_TTL_S` | `.env` | TTL da trava de conversa, padrão 120 s |
 | `FILA_MAX_DESCARTES` | `.env` | Respostas descartadas por mensagem nova durante a geração (módulo do agente) |
 | Cron `followup_automatico` | `infra/worker.py` | Minutos múltiplos de 5, `unique=True`, `timeout=300`, sem `run_at_startup` |
