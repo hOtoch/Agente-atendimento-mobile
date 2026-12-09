@@ -213,7 +213,7 @@ sequenceDiagram
   end
 ```
 
-O agendamento é um **debounce**: o worker só processa depois de `FILA_JANELA_S` (10 s por padrão) sem mensagem nova da conversa. Detalhes em [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md).
+O agendamento é um **debounce**: o worker só processa depois de `FILA_JANELA_S` (6 s por padrão desde a spec 022) sem mensagem nova da conversa. Detalhes em [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md).
 
 ### WhatsApp: `fromMe` (vendedor respondendo pelo celular silencia a IA)
 
@@ -386,7 +386,7 @@ graph TD
 | `OPENAI_API_KEY` | vazio | Vazia: STT falha (cliente é convidado a digitar) e o TTS nem é criado (`criar_resposta_em_audio` devolve `None`) |
 | `STT_MODEL` | `gpt-4o-mini-transcribe` | Modelo de transcrição |
 | `TTS_MODEL` / `TTS_VOZ` | `gpt-4o-mini-tts` / `cedar` | Modelo e voz do TTS |
-| `FILA_JANELA_S` | `10` | Debounce entre a mensagem e o processamento (ver [atendimento-handoff.md](atendimento-handoff.md)) |
+| `FILA_JANELA_S` | `6` | Debounce entre a mensagem e o processamento (ver [atendimento-handoff.md](atendimento-handoff.md)) |
 | `MENSAGEM_PARTE_LIMITE` | `300` | Caracteres a partir dos quais a resposta de texto da IA sai em até 3 mensagens (M27; ver [agente.md](agente.md)) |
 | `MENSAGEM_PAUSA_S` | `1.5` | Pausa e "digitando..." entre as partes (M27) |
 

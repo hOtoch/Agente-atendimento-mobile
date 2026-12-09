@@ -440,7 +440,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 |---|---|---|
 | `llm_mensagem` | `RepositorioTranscricaoSql._gravar` | `{"conversa_id", "seq", ...}` + `serializar_mensagem(MensagemLLM)`: papel, blocos (`texto`, `imagem` {media_type, dados_base64}, `chamada_ferramenta` {id, nome, entrada}, `resultado_ferramenta` {id_chamada, conteudo, erro}) e `bruto`. Uma linha por mensagem do LLM, em ordem de `seq`; só INSERT. |
 | `llm_cursor` | idem | `{"conversa_id", "criado_em" (ISO), "id"}`: até onde as entradas do cliente já foram consumidas (vale o último por `criado_em`). |
-| `llm_uso` | `ProcessarConversa._registrar_uso` | `{"modelo", "entrada", "saida", "cache_leitura", "cache_escrita", "chamadas"}` (tokens somados da rodada) + opcionais `latencia_llm_ms`, `latencia_rodada_ms`, `tempo_resposta_ms`. Base do custo e da latência. |
+| `llm_uso` | `ProcessarConversa._registrar_uso` | `{"modelo", "entrada", "saida", "cache_leitura", "cache_escrita", "chamadas"}` (tokens somados da rodada) + opcionais `latencia_llm_ms`, `latencia_rodada_ms`, `tempo_resposta_ms` e `tempo_fila_ms` (spec 022: espera por vaga do worker depois de a janela do debounce vencer, em ms, nunca negativa; só quando o caso de uso recebe `janela_s` e o relógio de parede; rastros antigos não têm a chave). Base do custo e da latência. |
 | `ferramenta` | `CatalogoFerramentas.executar` e fallback do orquestrador | `{"nome", "entrada", "resultado_resumido", "erro" (bool)}`. |
 | `ferramenta_erro` | `ProcessarConversa._executar` | `{"nome", "entrada", "traceback"}` (cauda do traceback). |
 | `etapa_mudou` | IA (`_recalcular_etapa`) e painel (`mover_etapa`) | `{"de", "para", "ator" (ia\|vendedor\|sistema), "motivo"}`. |

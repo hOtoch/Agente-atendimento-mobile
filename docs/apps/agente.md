@@ -187,7 +187,7 @@ Contrato de `LLMPort`: `sistema[0]` é o prefixo estável e cacheável; os demai
 
 **Trava da liberação (M16).** Logo depois de ler as entradas novas, o caso de uso consulta a `GuardaLiberacao` (`application/onboarding/guarda.py`, injetada pela composição; sem ela tudo atende como antes): se a situação da loja não é `liberado` e a conversa não é de uma sessão registrada do simulador, as entradas são marcadas como consumidas e **nenhuma resposta sai** (mesmo caminho do dono vendedor: `ProcessarConversa._ia_atende`). Liberar depois só vale para as mensagens seguintes. Detalhes em [onboarding.md](onboarding.md).
 
-O worker (arq) só chama o caso de uso depois do **debounce** de 10 s sem mensagem nova (`fila_janela_s`) e com a trava da conversa (ver [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md)). Cada execução é uma "rodada"; tudo o que o cliente mandou desde a última rodada vira **um turno**.
+O worker (arq) só chama o caso de uso depois do **debounce** de 6 s sem mensagem nova (`fila_janela_s`; era 10 s até a spec 022) e com a trava da conversa (ver [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md)). Cada execução é uma "rodada"; tudo o que o cliente mandou desde a última rodada vira **um turno**.
 
 ```mermaid
 sequenceDiagram
@@ -852,7 +852,7 @@ Para cada modelo da lista `[principal, reserva]` o adaptador tenta até `tentati
 ### Telemetria e custo
 
 - Cada resposta traz `UsoTokens(modelo, entrada, saida, cache_leitura, cache_escrita)`. `entrada` é **só a parte não cacheada** do prompt. `UsoTokens` soma com `+`; se os modelos diferem (fallback no meio da rodada) o modelo vira `"misto"`.
-- `_Turno._registrar_uso` grava um evento `llm_uso` por rodada (modelo, os quatro contadores, `chamadas`) e, quando os relógios estão injetados, `latencia_llm_ms`, `latencia_rodada_ms` e `tempo_resposta_ms` (da primeira entrada do cliente até o envio). Alimenta o painel de desempenho (ver [painel-api.md](painel-api.md)).
+- `_Turno._registrar_uso` grava um evento `llm_uso` por rodada (modelo, os quatro contadores, `chamadas`) e, quando os relógios estão injetados, `latencia_llm_ms`, `latencia_rodada_ms` e `tempo_resposta_ms` (da primeira entrada do cliente até o envio). Com `janela_s` e o relógio de parede (spec 022), grava também `tempo_fila_ms` = início da rodada menos (última entrada consumida + janela), nunca negativo: mede só a espera por vaga no worker, também em resposta descartada. Alimenta o painel de desempenho (ver [painel-api.md](painel-api.md)).
 - Preços por modelo (US$ por milhão de tokens, `Decimal`) em `backend/app/domain/precos.py`: `claude-sonnet-5-5`, `claude-haiku-5-5`, `gpt-6-luna`, `gpt-5.4-mini`, `gpt-4.1-mini`, `gpt-4o-mini`. Modelo sem preço dá custo `None`, nunca um valor inventado.
 - Guia de custos completo: [../custos.md](../custos.md).
 
@@ -1037,7 +1037,7 @@ graph LR
 | `LLM_EFFORT` | `low` | Anthropic: `output_config.effort`. OpenAI: `reasoning_effort` (só modelos de raciocínio) |
 | `LLM_FAKE_LATENCIA_MS` | não definido | Liga o `LLMSimulado` (teste de carga); tem precedência sobre as chaves. **Nunca em produção** |
 | `LLM_FAKE_JITTER_MS` | `0` | Variação da latência simulada |
-| `FILA_JANELA_S` | `10.0` | Debounce antes de processar (a rodada só roda depois de 10 s sem mensagem nova) |
+| `FILA_JANELA_S` | `6.0` | Debounce antes de processar (a rodada só roda depois de 6 s sem mensagem nova; era 10 s até a spec 022). `criar_processador` o repassa como `janela_s` para o `tempo_fila_ms` |
 | `FILA_MAX_DESCARTES` | `2` | Máximo de respostas descartadas seguidas por conversa |
 | `MENSAGEM_PARTE_LIMITE` | `300` | M27: caracteres a partir dos quais a resposta de texto sai em até 3 mensagens (`ProcessarConversa(mensagem_parte_limite=...)`); evals e testes não passam limite e a resposta sai inteira |
 | `MENSAGEM_PAUSA_S` | `1.5` | M27: pausa, com o "digitando..." no WhatsApp, entre as partes de uma resposta |
@@ -1067,7 +1067,7 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `backend/tests/unit/application/agente/test_processar_conversa.py` | Fluxo completo (etapas, canal, transcrição por acréscimo), preço bloqueado sem valores no canal, resposta repetida e pergunta reescrita, "sem troca" presumido, dono vendedor, limite de iterações, falha do LLM com handoff, erro inesperado de ferramenta, mídia, painel, `chamar_vendedor`, acordo fechado pela IA |
 | `.../test_processar_descarte.py` | Descarte por mensagem nova, rodadas sem duplicar, estado mantido, limite de descartes, zerar contador, handoff não descartado, contador compartilhado |
 | `.../test_processar_confirmacao.py`, `test_confirmacao_pedido.py` | Ficha de confirmação, rodada, aceite, invalidação, escada de desconto, brinde, estados antigos; `proxima_pergunta` da retirada depois do "sim" (loja só retirada e com motoboy) |
-| `.../test_processar_telemetria.py` | `llm_uso`, latências e tempo de resposta |
+| `.../test_processar_telemetria.py` | `llm_uso`, latências, tempo de resposta e tempo de fila (spec 022) |
 | `.../test_processar_audio.py`, `test_processar_conversa_audio.py` | STT, falha de transcrição, resposta em áudio |
 | `backend/tests/unit/agente/turno/test_aprovacao.py`, `test_apresentacao.py`, `tests/unit/domain/test_elogio.py` | **Removidos no M29** junto com os ganchos e o domínio que testavam (spec 017) |
 | `backend/tests/unit/agente/turno/test_preco_pedido.py`, `tests/unit/application/agente/test_processar_preco_pedido.py`, `tests/unit/domain/test_abertura.py` | Gancho `preco_pedido` (texto real do caso `formal` de 2026-12-04; casos em que não mexe) e o turno inteiro com `FakeLLM`; `separar_abertura` |
@@ -1172,6 +1172,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **`cores_da_fala` é regra simples (M29).** "Sem" seguido de cor recusa a cor; cor logo depois de um acessório da lista `_ACESSORIOS` ("sem capinha preta") é ignorada, mas acessório fora da lista ainda gera falso positivo; o cliente pedir a cor de novo desfaz. Só reconhece nomes e apelidos do `domain/catalogo` (`canonico_exato`, sem tolerar erro de digitação) e famílias da tabela `_FAMILIA`; cor sem família (Desert Titanium) nunca é recusada nem filtrada.
 - **Cor em português só na saída (M29).** A ferramenta devolve `cor` e `rotulo` em português, mas `sku`, ficha e estoque continuam com o nome do cadastro (`chave_cor` reconhece os apelidos, então a IA pode devolver "rosa" na busca seguinte). Quem consumir `opcoes[].cor` fora do prompt (eval, painel) deve saber que não é mais o texto do ERP.
 - **Docstrings defasados (M29).** `domain/abertura.py` cita `turno/apresentacao.py` e o elogio; `estado.py` ainda comenta `tom_resposta` como governando elogio e apresentação. Código fora do escopo do doc-sync: ajustar numa próxima mudança.
+- **`tempo_fila_ms` depende do relógio de parede e da janela (spec 022).** `ProcessarConversa(janela_s=...)` vem de `criar_processador` (`settings.fila_janela_s`); evals, simulador e testes que não passam `janela_s` não gravam a chave (de propósito). A janela das `Settings` é 6 s, mas `ProcessarQuandoQuieto` e `AgendadorEmMemoria` mantêm 10 s como padrão do construtor.
 
 ## Specs relacionadas
 
@@ -1190,3 +1191,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md): troca só no fim da avaliação (`registrar_usado`, `estado.estimativa_troca_dita`, `ultima_resposta_ia`), gancho de frase repetida, envio em até 3 mensagens, foto pedida antes da escolha, `consultar_preco` com `com_troca` e `sem_juros_ate`, `registrar_compra.desconto_oportunidade` e roteiro da Power com 22 casos (#299, #300, #301) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [016-pergunta-sempre](../specs/016-pergunta-sempre/prd.md): gancho `turno/pergunta_final.py`, `domain/pergunta_pendente.py`, `ContextoTurno.formas_aceitas`, `_pergunta_final` do preço na avaliação do usado, regra da pergunta final no prompt e fim da correção `pergunta_no_fim` (#307, #308) ([tech-spec](../specs/016-pergunta-sempre/tech-spec.md)).
 - [017-fala-natural](../specs/017-fala-natural/prd.md): `domain/cores.py`, `cores_recusadas` e `bateria_avisada`, `consultar_estoque` com `cores`, `rotulo` e `so_cor_recusada`, fim dos ganchos de elogio, apresentação e FAQ colados, frase proibida apagada, verificadores e reescrita pela IA, eventos `saida_corrigida` e `reescrita_pedida` (#318, #319, #320) ([tech-spec](../specs/017-fala-natural/tech-spec.md)).
+- [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md): `ProcessarConversa(janela_s=...)` e o campo `tempo_fila_ms` do evento `llm_uso` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).

@@ -71,7 +71,7 @@ flowchart LR
 
     subgraph Backend[Backend Python]
         API[FastAPI<br/>valida, grava, enfileira<br/>responde rápido]
-        FILA[(Redis + arq<br/>debounce 10 s<br/>trava por conversa<br/>idempotência)]
+        FILA[(Redis + arq<br/>debounce 6 s<br/>trava por conversa<br/>idempotência)]
         WORKER[Worker<br/>ProcessarConversa]
         LLM[LLMPort<br/>Anthropic ou OpenAI<br/>+ ferramentas]
         DOM[Domínio<br/>troca, pagamento, desconto,<br/>ficha, kanban, distribuição, follow-up]
@@ -101,7 +101,7 @@ flowchart LR
     API -->|SSE via Redis pub/sub| PNL
 ```
 
-**Fluxo de uma mensagem**: o webhook (ou a API do chat web) normaliza, grava com idempotência por `(canal, id_externo)` e só enfileira. O arq espera 10 s sem mensagem nova para juntar a rajada do cliente num único turno (debounce; `FILA_JANELA_S`) e uma trava por conversa no Redis garante um worker por vez e a ordem das mensagens. O `ProcessarConversa` roda o laço LLM + ferramentas, as ferramentas chamam casos de uso que chamam o domínio, o kanban é recalculado e a resposta sai pelo canal de origem; se chegou mensagem nova no meio, a resposta é descartada e o turno roda de novo. Se a conversa pertence a um vendedor, o worker só persiste. Todo `ErroLLM` (inclusive falta de chave) vira mensagem de espera e handoff para um vendedor: o cliente nunca fica sem resposta.
+**Fluxo de uma mensagem**: o webhook (ou a API do chat web) normaliza, grava com idempotência por `(canal, id_externo)` e só enfileira. O arq espera 6 s sem mensagem nova para juntar a rajada do cliente num único turno (debounce; `FILA_JANELA_S`) e uma trava por conversa no Redis garante um worker por vez e a ordem das mensagens; cada worker atende até 40 conversas ao mesmo tempo (`WORKER_MAX_JOBS`). O `ProcessarConversa` roda o laço LLM + ferramentas, as ferramentas chamam casos de uso que chamam o domínio, o kanban é recalculado e a resposta sai pelo canal de origem; se chegou mensagem nova no meio, a resposta é descartada e o turno roda de novo. Se a conversa pertence a um vendedor, o worker só persiste. Todo `ErroLLM` (inclusive falta de chave) vira mensagem de espera e handoff para um vendedor: o cliente nunca fica sem resposta.
 
 ### Camadas (Clean Architecture / Ports & Adapters)
 
@@ -187,7 +187,7 @@ Teste de carga (k6) contra o mesmo webhook do WhatsApp, LLM simulado sem custo, 
 | **10x (400 msg/min)** | **2** | 43 ms | 49 | 8 s | **8,1 s** |
 | 20x (800 msg/min) | 2 | 37 ms | 755 | 41 s | 43,1 s |
 
-O teste rodou com o debounce antigo de 4 s; com o padrão atual de 10 s, a coluna "até a resposta" ganha ~6 s (não medido de novo).
+O teste rodou com o debounce antigo de 4 s; com o padrão atual de 6 s, a coluna "até a resposta" ganha ~2 s. Medição de 2026-12-09 com 10 e 40 vagas por worker em `docs/black-friday.md`.
 
 - **10x sem perda nem duplicação**: em todas as execuções, 0 mensagens perdidas, 0 duplicadas (inclusive com 5% de reentregas simultâneas do mesmo id) e todas as conversas respondidas.
 - **2 workers aguentam 10x** com folga e ainda seguram ~20x com atraso moderado. Com 1 worker a fila cresce, mas só atrasa (até 80 s), não perde.
