@@ -111,3 +111,4 @@ Nenhum.
 |---|---|
 | 2026-12-08 | Rascunho inicial |
 | 2026-12-08 | Integração da onda 1: `canalDoLead` aceita `webchat` (valor real do servidor) e `web`; `visual.ts` exporta `emCentavos`, `deCentavos` e `somarValores`, usados também por `hoje/regras.ts`; o resumo do passe mostra "Sem troca" pelo `troca_status` do resumo da API e mantém o rótulo acessível "Resumo do handoff"; o `nav-items.test.ts` já existia e foi reescrito. |
+| 2026-12-08 | Implementada (M32). Onda 2: o `PageHeader` de Hoje fica dentro de `features/hoje/hoje.tsx` (data no cliente); `login-form.test.tsx` ajustado para o novo destino `/hoje`; conferência no navegador achou colunas sobrepostas no Quadro (grupo encolhendo), corrigido com `min-w-max` nos grupos. |
