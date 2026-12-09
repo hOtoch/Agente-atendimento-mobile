@@ -9,13 +9,14 @@ O frontend é o **painel web** que o dono da loja e o time de vendas usam no dia
 O que a pessoa enxerga:
 
 - **A marca EquAItor**: o painel se chama EquAItor (identidade **Equatorial Axis**, spec 018: logo "anel cortado por uma lente horizontal" com o "AI" em gradiente roxo → ciano, base Deep Space; EquAItor é a marca-mãe e o painel é o produto "Atendimento"). A aba do navegador mostra "<Página> · EquAItor", e tudo o que a IA fez leva o símbolo em gradiente + "IA".
-- **Login** e uma barra lateral com seis áreas: Kanban, Conversas, Onboarding, Simulador, Desempenho e Configurações. Mais "Trocar senha", troca de tema (claro/escuro; sem escolha salva o painel abre escuro), "Sair" e "Recolher menu" no rodapé da barra. No celular a barra vira um menu que abre num painel lateral.
+- **Login** e uma barra lateral com quatro áreas (spec 020): Hoje, Conversas, Desempenho e Ajustes, mais **Minha loja** (o Onboarding) no topo enquanto a loja não enviou o onboarding. Mais "Trocar senha", troca de tema (claro/escuro; sem escolha salva o painel abre escuro), "Sair" e "Recolher menu" no rodapé da barra. No celular a barra vira um menu que abre num painel lateral.
 - **Kanban**: quadro do funil, com um cartão por cliente, que se movimenta sozinho conforme a IA atende (tempo real).
-- **Conversas**: caixa de entrada para ler a conversa, assumir o atendimento da IA e responder como vendedor.
+- **Hoje**: a tela de abertura do lojista (spec 020): números do dia, quem precisa de você, quem atende e o funil.
+- **Conversas**: os mesmos clientes em **Quadro** (o antigo Kanban, funil por etapa) e **Lista** (caixa de entrada para ler a conversa, assumir o atendimento da IA e responder como vendedor).
 - **Onboarding**: assistente em passos para colocar a loja no ar (dados, vendedores, preços, taxas, troca, estoque, WhatsApp).
 - **Simulador**: um chat de teste, como se fosse o cliente, com uma **barra de depuração** ao lado (custo, rastro das rodadas, ficha e estado em JSON; numa gaveta no celular). Não existe mais chat público: o link `/chat/{loja}` foi removido no M17 e só quem tem login conversa com a IA pelo navegador. Detalhes em [simulador.md](simulador.md).
 - **Desempenho**: gráficos de como a IA está atendendo.
-- **Configurações**: follow-up automático, conexão com o ERP e um atalho para **Como sua IA atende** (perfil de atendimento, página `/configuracoes/atendimento`).
+- **Ajustes** (antes Configurações; rota `/configuracoes`): atalhos para **Minha loja** e **Testar a IA**, follow-up automático, conexão com o ERP e um atalho para **Como sua IA atende** (perfil de atendimento, página `/configuracoes/atendimento`).
 
 O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Este documento é a visão de quem **mantém o código**. O que o servidor devolve a cada tela está em [painel-api.md](painel-api.md); login e sessão no backend em [auth.md](auth.md); a configuração da loja em [config-loja.md](config-loja.md).
 
@@ -37,7 +38,7 @@ O guia de uso em linguagem de balcão está em [../painel.md](../painel.md). Est
 | `frontend/components.json` | Configuração do shadcn (estilo `base-nova`, aliases `@/components`, `@/lib`, ícones `lucide`). |
 | `frontend/AGENTS.md` | Aviso para agentes: este Next.js tem mudanças incompatíveis; consultar `node_modules/next/dist/docs/` antes de escrever código. |
 | `frontend/src/app/` | Rotas do App Router (ver tabela abaixo) e `layout.tsx`, `globals.css`. |
-| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `qualidade` (só admin), `lojas` (só admin), `configuracoes`, `shell`). |
+| `frontend/src/features/<nome>/` | Uma pasta por funcionalidade (`auth`, `hoje`, `conversas`, `kanban`, `inbox`, `onboarding`, `perfil-atendimento`, `simulador`, `desempenho`, `qualidade` (só admin), `lojas` (só admin), `configuracoes`, `shell`). |
 | `frontend/src/components/ui/` | Design system (componentes reutilizáveis, base shadcn). |
 | `frontend/src/components/layout/` | `app-shell.tsx` (barra lateral recolhível, barra superior e menu do celular, tema), `use-barra-recolhida.ts` (estado da barra, lembrado no navegador) e `nav-items.ts` (itens do menu). |
 | `frontend/src/lib/api/` | Cliente HTTP tipado, `openapi.json`, `schema.d.ts` (gerado), assinatura SSE. |
@@ -87,16 +88,18 @@ Toda leitura/gravação de storage está em `try/catch`: se o navegador bloquear
 ```mermaid
 graph TD
   RAIZ["layout.tsx (SessaoProvider + AppShell + Toaster)"]
-  RAIZ --> HOME["/ (redireciona: admin para /lojas; onboarding se a IA aguarda onboarding; senão kanban)"]
+  RAIZ --> HOME["/ (redireciona: admin para /lojas; onboarding se a IA aguarda onboarding; senão /hoje)"]
   RAIZ --> LOGIN["/login (publica)"]
-  RAIZ --> KAN["/kanban"]
-  RAIZ --> CONV["/conversas?lead=id"]
+  RAIZ --> HOJ["/hoje"]
+  RAIZ --> KAN["/kanban (redireciona)"]
+  RAIZ --> CONV["/conversas?visao=quadro|lista&lead=id"]
+  KAN --> CONV
   RAIZ --> ONB["/onboarding?passo=id"]
   RAIZ --> SIM["/simulador"]
   RAIZ --> DES["/desempenho"]
   RAIZ --> LOJ["/lojas (so admin)"]
   RAIZ --> QUA["/qualidade (so admin)"]
-  RAIZ --> CFG["/configuracoes"]
+  RAIZ --> CFG["/configuracoes (Ajustes)"]
   CFG --> ATD["/configuracoes/atendimento (Como sua IA atende)"]
   RAIZ --> SEN["/conta/senha"]
   RAIZ --> DSG["/design (vitrine do design system)"]
@@ -104,26 +107,27 @@ graph TD
 
 | Rota | Arquivo da página | Feature / componente | O que faz |
 |---|---|---|---|
-| `/` | `src/app/page.tsx` | (redirecionamento no cliente) | `"use client"`: `router.replace` para `/onboarding` se `situacaoAgente === "aguardando_onboarding"`, senão `/kanban`. |
-| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/kanban` (admin sem `?volta=` vai para `/lojas`). Pública. (Quem ainda não enviou o onboarding cai nele pela raiz `/`.) |
-| `/kanban` | `src/app/kanban/page.tsx` | `features/kanban/kanban-board.tsx` | Funil em colunas, arrastar para mudar etapa, filtro por vendedor, tempo real. |
-| `/conversas` | `src/app/conversas/page.tsx` | `features/inbox/inbox-da-pagina.tsx` -> `inbox.tsx` | Lista + conversa + ficha; `?lead=<id>` abre uma conversa (o kanban linka assim). |
-| `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | Onboarding guiado em 3 capítulos (Sua loja, Suas regras, Conectar) sobre as 11 abas do servidor (10 obrigatórias e a opcional `atendimento`), com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma etapa. O título da página é "Vamos colocar a sua loja no ar". |
+| `/` | `src/app/page.tsx` | (redirecionamento no cliente) | `"use client"`: `router.replace` para `/lojas` (admin), `/onboarding` se `situacaoAgente === "aguardando_onboarding"`, senão `/hoje`. |
+| `/login` | `src/app/login/page.tsx` | `features/auth/login-form.tsx` (`LoginForm`) | E-mail e senha; `POST /auth/login`; vai para `?volta=` (sanitizado) ou `/hoje` (admin sem `?volta=` vai para `/lojas`). Pública. (Quem ainda não enviou o onboarding cai nele pela raiz `/`.) |
+| `/hoje` | `src/app/hoje/page.tsx` (+ `layout.tsx` com o título "Hoje") | `features/hoje/hoje.tsx` (`Hoje`) | Tela de abertura: 4 números do dia, "Precisa de você", "Quem está atendendo" e "Funil". Usa `useKanban` (carga + SSE). Ver [features/hoje](#featureshoje). |
+| `/kanban` | `src/app/kanban/page.tsx` (+ `layout.tsx` com o título "Kanban") | (redirecionamento no cliente) | `router.replace("/conversas?visao=quadro")`: o endereço antigo continua valendo. O `layout.tsx` fica, e `titulos.test.ts` ainda confere o título. |
+| `/conversas` | `src/app/conversas/page.tsx` | `features/conversas/conversas.tsx` (`Conversas`) -> `KanbanBoard` (Quadro) ou `InboxDaPagina` (Lista) | Quadro e Lista escolhidos por `?visao=quadro\|lista` (padrão Quadro); `?lead=<id>` **implica Lista** e abre a conversa (o Quadro e o Hoje linkam assim). Botão **Testar a IA** leva ao `/simulador`. |
+| `/onboarding` | `src/app/onboarding/page.tsx` | `features/onboarding/onboarding.tsx` | (menu "Minha loja" até o envio; depois, Ajustes > Minha loja) Onboarding guiado em 3 capítulos (Sua loja, Suas regras, Conectar) sobre as 11 abas do servidor (10 obrigatórias e a opcional `atendimento`), com barra de progresso, perguntas de opção pronta e envio; `?passo=<id da aba>` abre uma etapa. O título da página é "Vamos colocar a sua loja no ar". |
 | `/simulador` | `src/app/simulador/page.tsx` | `features/simulador/chat-web.tsx` + `barra-depuracao.tsx` | Chat de teste como cliente (tudo pelo cliente autenticado, `servicoSimulador`) em duas colunas com a barra de depuração (Rastro / Ficha / Estado); abaixo de `lg` a barra abre numa gaveta (`Sheet`) pelo botão "Depuração". Ver [simulador.md](simulador.md). |
 | `/desempenho` | `src/app/desempenho/page.tsx` | `features/desempenho/desempenho.tsx` | Métricas da IA por período (7/30/90 dias). |
 | `/lojas` | `src/app/lojas/page.tsx` (+ `layout.tsx` com o título "Lojas") | `features/lojas/pagina.tsx` (`PaginaLojas`) | **Só admin.** Lista das lojas com situação da IA e as ações de operação (abrir, liberar, suspender, redefinir senha, nova loja, revisar perfil). Quem não é admin vê "Acesso só para o admin" (sem chamar a API). Ver [Lojas](#featureslojas-lojas-só-admin) abaixo e [../painel.md](../painel.md). |
 | `/qualidade` | `src/app/qualidade/page.tsx` (+ `layout.tsx` com o título "Qualidade da IA") | `features/qualidade/pagina.tsx` -> `qualidade.tsx` | **Só admin.** Boletim da IA nas conversas reais: 4 cartões de métrica com variação, "Tom da loja: Em breve", gráficos por dia e lista de violações com trecho anonimizado e "Não é erro". Quem não é admin vê "Acesso só para o admin" (sem chamar a API); o item do menu também some para eles. Ver [qualidade-ia.md](qualidade-ia.md). |
-| `/configuracoes` | `src/app/configuracoes/page.tsx` | `features/configuracoes/configuracoes.tsx` | Atalho para "Como sua IA atende", follow-up automático e conexão com o ERP. |
-| `/configuracoes/atendimento` | `src/app/configuracoes/atendimento/page.tsx` (+ `layout.tsx` com o título "Como sua IA atende") | `features/perfil-atendimento/perfil-atendimento.tsx` | Perfil de atendimento da loja: situação (testando, em análise, aprovado, não aprovado), respostas, o texto exato que a IA recebe, refazer (formulário preenchido com o perfil vigente) e ativar/desativar. Não está na barra lateral: o acesso é pelo cartão em Configurações. |
+| `/configuracoes` | `src/app/configuracoes/page.tsx` (+ `layout.tsx` com o título "Ajustes") | `features/configuracoes/configuracoes.tsx` | Tela **Ajustes**: atalhos Minha loja (`/onboarding`) e Testar a IA (`/simulador`), atalho para "Como sua IA atende", follow-up, comandos do cliente e conexão com o ERP. |
+| `/configuracoes/atendimento` | `src/app/configuracoes/atendimento/page.tsx` (+ `layout.tsx` com o título "Como sua IA atende") | `features/perfil-atendimento/perfil-atendimento.tsx` | Perfil de atendimento da loja: situação (testando, em análise, aprovado, não aprovado), respostas, o texto exato que a IA recebe, refazer (formulário preenchido com o perfil vigente) e ativar/desativar. Não está na barra lateral: o acesso é pelo cartão em Ajustes. |
 | `/conta/senha` | `src/app/conta/senha/page.tsx` | `features/auth/trocar-senha-form.tsx` | Troca de senha (obrigatória se a senha for provisória). Não é pública, mas é a única rota liberada com senha provisória. |
 | `/design` | `src/app/design/page.tsx`, `vitrine.tsx` | `Vitrine` | Vitrine do design system (todos os componentes e tokens). Exige login; não aparece no menu. |
 
 Notas das rotas:
 
 - Quase todas as páginas são `"use client"` e leem `lojaId` de `useSessao()`; só `login`, `conta/senha` e `design` são componentes de servidor (as duas últimas apenas montam um componente cliente).
-- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Configurações", "Trocar senha", "Entrar"); a vitrine define "Design system" na própria `page.tsx` (sem o nome antigo do produto; o sufixo vem do template). Testes: `src/app/titulos.test.ts` (que também confere que `icon.svg` existe e que não sobrou `favicon.ico` nem SVG de exemplo do Next).
+- **Títulos da aba**: o layout raiz define `title: { template: "%s · EquAItor", default: "EquAItor" }`. Cada rota do painel tem um `layout.tsx` com `metadata.title` ("Hoje", "Kanban", "Conversas", "Onboarding", "Simulador", "Desempenho", "Ajustes", "Trocar senha", "Entrar"); a vitrine define "Design system" na própria `page.tsx` (sem o nome antigo do produto; o sufixo vem do template). Testes: `src/app/titulos.test.ts` (que também confere que `icon.svg` existe e que não sobrou `favicon.ico` nem SVG de exemplo do Next).
 - `/chat/<loja>` **não existe mais** (removido no M17): a rota responde "não encontrado"; `app/titulos.test.ts` garante que a pasta `app/chat` não volta.
-- `/conversas`, `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
+- `/conversas` (o `Suspense` fica na página, em volta de `Conversas`), `/onboarding` e `/login` usam `Suspense` porque seus componentes usam `useSearchParams()` (exigência do Cache Components).
 - O layout raiz (`src/app/layout.tsx`) define `lang="pt-BR"`, as fontes (**Inter** `--font-inter` para o texto, **Sora** `--font-sora` para títulos e marca, **Geist Mono** para preços e códigos), injeta o `SCRIPT_TEMA` no `<head>` (antes da primeira pintura, para o tema não piscar; o `<html>` leva `suppressHydrationWarning`) e monta `SessaoProvider > AppShell` e o `Toaster`.
 
 ### Rotas da API consumidas
@@ -148,26 +152,45 @@ Os handlers de cada rota estão documentados em [painel-api.md](painel-api.md), 
 ### `features/auth` (login e troca de senha)
 
 - `login-form.tsx`: é um `<main className="dark ...">` (Deep Space nos dois temas) com o arco `Horizonte` ao fundo (largura 160%, deslocado para baixo para só o topo aparecer abaixo do formulário). Acima do formulário mostra o `Logotipo` grande e a frase "Inteligência no seu eixo."; o `app/login/page.tsx` só envolve o formulário em `Suspense`, com um fallback já escuro para a tela não piscar clara. Valida campos vazios ("Informe e-mail e senha"), chama `POST /auth/login`, grava a identidade no contexto (`definirIdentidade`) e redireciona para `sanitizarVolta(?volta=)` (o admin sem `?volta=` vai para `/lojas`). Mensagens por status: 401 "E-mail ou senha incorretos"; 429 "Muitas tentativas, tente em X min" (lê o cabeçalho `Retry-After`, arredonda para cima, mínimo 1 min); qualquer outra falha "Não foi possível entrar".
-- `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto (para o admin, `loja_id`, `loja_nome` e `situacao_agente` nulos) e vai para `/kanban` (admin: `/lojas`; loja aguardando onboarding: `/onboarding`).
+- `trocar-senha-form.tsx`: exige senha atual, nova com pelo menos 10 caracteres e confirmação igual. Erros tipados do backend (`motivo`) são mapeados para o campo certo: `senha_atual_incorreta`, `senha_nova_curta`, `senha_nova_igual`. Ao sucesso, zera `senha_provisoria` no contexto (para o admin, `loja_id`, `loja_nome` e `situacao_agente` nulos) e vai para `/hoje` (admin: `/lojas`; loja aguardando onboarding: `/onboarding`).
 - O backend por trás: [auth.md](auth.md).
 
 ### `features/kanban`
 
 | Arquivo | Papel |
 |---|---|
-| `kanban-board.tsx` | Quadro com `@dnd-kit/core` (sensores de ponteiro com distância 6, toque com atraso 200 ms, teclado), filtro por vendedor, aviso "Tempo real indisponível, reconectando...", estados de carregando/erro e anúncios de acessibilidade em pt-BR. Um relógio `useAgora` atualiza o "há X min" a cada 30 s (no servidor vale 0 para não gerar data no prerender). |
-| `coluna-kanban.tsx`, `card-lead.tsx` | Coluna (alvo permitido/proibido/neutro durante o arrasto) e cartão (nome ou telefone, valor estimado, aparelho desejado, dono IA/vendedor, tempo na etapa; o título é link para `/conversas?lead=<id>`). |
+| `kanban-board.tsx` | Quadro com `@dnd-kit/core` (sensores de ponteiro com distância 6, toque com atraso 200 ms, teclado), filtro por vendedor, aviso "Tempo real indisponível, reconectando...", estados de carregando/erro e anúncios de acessibilidade em pt-BR. As colunas saem em dois grupos (`role="group"`: **IA atende** = novo contato, interesse identificado e qualificado; **Equipe atende** = com o vendedor e venda fechada) separados por uma linha do eixo (`role="separator"`); cada grupo tem `min-w-max` para as colunas nunca passarem por cima do grupo vizinho. Um relógio `useAgora` atualiza o "há X min" a cada 30 s (no servidor vale 0 para não gerar data no prerender). |
+| `coluna-kanban.tsx`, `card-lead.tsx` | Coluna (alvo permitido/proibido/neutro durante o arrasto; cabeçalho com o total e a **soma dos valores** da coluna via `somaDaColuna`) e cartão (nome ou telefone, valor, ícone do canal, etiqueta do aparelho ("Aparelho a definir"), dono IA/vendedor, tempo na etapa com **ponto de urgência**; o título é link para `/conversas?lead=<id>`). |
+| `visual.ts` | Regras puras do visual (spec 020): `urgencia(lead, agora)` (`alta` = aguardando vendedor há `MINUTOS_URGENCIA` = 5 min ou mais; `ok` em Venda fechada; senão `normal`), `emCentavos`/`deCentavos`/`somarValores` (soma em **centavos inteiros**, sem `float`; valor que não é decimal positivo fica fora da soma), `somaDaColuna`, `ETAPAS_DA_IA`/`ETAPAS_DA_EQUIPE` e `canalDoLead` (`whatsapp`, `webchat`/`web` -> "Chat web", `instagram`, `outro`). |
 | `use-kanban.ts` | Hook de estado: carrega `GET /leads`, assina o SSE, aplica eventos, move com **atualização otimista** e desfaz se a API recusar. |
 | `regras.ts` | Funções puras: `validarMovimento` (bloqueia mover para a mesma etapa e sair de `venda_fechada`), `moverCard`, `restaurarCard`, `substituirCard`, `aplicarEvento`, filtro por vendedor, `tempoNaEtapa`, `formatarValor`. |
 | `fixtures.ts` | Dados para testes (não é usado por código de produção). |
 
 Pontos finos:
 
+- O Quadro não tem mais página própria: é a visão `quadro` de `features/conversas`. Ver [features/conversas](#featuresconversas).
 - Sequência `sequencia` descarta respostas antigas (se duas cargas se cruzam, vale a última).
 - Evento SSE para um lead que o quadro não conhece dispara recarga completa (`recarregar: true`). `DonoMudou` sem o nome do vendedor no quadro também recarrega.
 - Ao voltar de uma queda do SSE (`voltou`), recarrega a lista para reconciliar eventos perdidos.
 
-### `features/inbox` (Conversas)
+### `features/hoje`
+
+| Arquivo | Papel |
+|---|---|
+| `hoje.tsx` | Tela `Hoje`: `useKanban(lojaId)` + relógio `useAgora` (passos de 30 s; vale `null` no servidor e mostra o esqueleto até o cliente hidratar). Quatro `StatTile` (Conversas abertas, Com a IA, Aguardando você com `ring-2 ring-primary` quando > 0, Vendas fechadas hoje com a soma), seção "Precisa de você" (`LinhaDeEspera`: nome, aparelho, tempo, ponto de urgência, valor e o link **Assumir** só com `usePodeAgir()`), "Quem está atendendo" (IA e Equipe ligados por `LinhaEixo`) e "Funil" (barra por etapa proporcional à maior). Estados: carregando (esqueleto), erro (`EmptyState` + **Tentar de novo**) e aviso "Tempo real indisponível, reconectando…". |
+| `regras.ts` | Funções puras sobre `ColunaKanban[]`: `numerosDoDia(colunas, agora)` (abertas = tudo fora de `venda_fechada`; `comIa`; `aguardando` = dono `vendedor` sem id; `fechadasHoje` e `somaFechadasHoje` pela data de `etapa_desde` em `America/Sao_Paulo`), `precisaDeVoce` (aguardando, **o mais antigo primeiro**), `quemAtende` (`ia` e `equipe` = abertas - ia) e `funil` (total por etapa, com Venda fechada). |
+
+Pontos finos:
+
+- Nenhuma rota, evento ou campo novo no servidor: é só apresentação sobre `GET /leads` e o SSE do Quadro (`DESIGN.md` §5 limita a uma frase de apoio por cartão; `src/test/frases.ts` é o contador, extraído do `textos.test.tsx` do onboarding).
+- "Vendas fechadas hoje" usa `etapa_desde` (quando o lead **entrou** em Venda fechada), não uma data de fechamento própria; como a venda fechada é final, vale como "fechou hoje".
+- "Aguardando você" e "Precisa de você" contam **todo** cliente aguardando vendedor da loja, não os de um vendedor específico (a lista não é filtrada por "Atendendo como").
+
+### `features/conversas`
+
+- `conversas.tsx`: `Conversas` escolhe a visão pelo endereço (`visaoDoEndereco`: `?lead=` implica `lista`; senão `?visao=lista`; padrão `quadro`). Dois botões (`aria-pressed`) trocam a visão com `router.replace(`${pathname}?visao=...`)` (isso descarta o `?lead=`) e o link **Testar a IA** vai para `/simulador`. Renderiza `KanbanBoard` ou `InboxDaPagina`; cada um abre a **sua própria conexão SSE** (só um fica montado por vez). A página `app/conversas/page.tsx` envolve em `Suspense` por causa do `useSearchParams`.
+
+### `features/inbox` (Lista de Conversas)
 
 | Arquivo | Papel |
 |---|---|
@@ -176,7 +199,7 @@ Pontos finos:
 | `use-inbox.ts` | Hook central: lista, detalhe, vendedores, ações `assumir`, `devolver`, `resetar`, `enviar`; SSE com `aplicarEvento`; cliente e assinatura injetáveis para teste. |
 | `lista-conversas.tsx` | Lista ordenada pela atividade mais recente (`achatarConversas`). |
 | `conversa.tsx` | Cabeçalho, balões (`MessageBubble`, com `origem="ia"` nas mensagens da IA e `"pessoa"` nas do vendedor), rodapé com situação ("IA atendendo", "Aguardando vendedor", "Você está atendendo", "Atendida por X"), botões **Assumir conversa** / **Devolver para a IA** e campo de resposta (Enter envia, Shift+Enter quebra linha). |
-| `painel-ficha.tsx` | Ficha do lead: etapa, **Resumo do handoff** (com o símbolo em gradiente e "Preparado pela IA"), Ficha (aparelho, usado/troca, data prevista, pagamento), Pendências, Proposta e o cartão **Recomeçar do zero** (resetar). |
+| `painel-ficha.tsx` | Ficha do lead: etapa, **Resumo do handoff** em três linhas **Quer / Troca / Paga** ("Sem troca" quando `troca_status` é `sem_troca` e não há troca; "Paga" mostra a proposta ou, sem ela, o pagamento) mais o bloco **Próximo passo** (cai no motivo se vazio) e um `<details>` "Ver detalhes" com motivo, observações da IA, valores, data prevista, acordo fechado, pendências além da primeira e últimas mensagens (com o símbolo em gradiente e "Preparado pela IA"), Ficha (aparelho, usado/troca, data prevista, pagamento), Pendências, Proposta e o cartão **Recomeçar do zero** (resetar). |
 | `regras.ts`, `ficha.ts`, `pendencias.ts`, `resumo-handoff.ts` | Funções puras de apresentação. `interpretarDono` entende `ia`, `vendedor:<uuid>` e `vendedor` (aguardando). `incorporarMensagem` evita duplicar a mensagem do vendedor (resposta do POST com id real + evento SSE com id `sse-<n>`, janela de 15 s). `pendencias.ts` traduz os códigos da ficha para frases. |
 | `vendedor-atual.ts` | "Atendendo como": guardado em `localStorage`; se o guardado não está mais ativo, usa o primeiro vendedor ativo. |
 | `fixtures.ts` | Só para testes. |
@@ -312,7 +335,7 @@ Há dois componentes novos do design system, usados aqui: `lista-textos` e `bloc
 
 ### `features/configuracoes`
 
-- `configuracoes.tsx` empilha três cartões: `AtendimentoConfig` (atalho "Como sua IA atende" para `/configuracoes/atendimento`), `FollowupConfig` e `ErpConfig`.
+- `configuracoes.tsx` (tela **Ajustes**) monta, nesta ordem: dois `Atalho` (cartão com título, uma frase e **Abrir**) para **Minha loja** (`/onboarding`) e **Testar a IA** (`/simulador`), `AtendimentoConfig` (atalho "Como sua IA atende" para `/configuracoes/atendimento`), `FollowupConfig`, `ComandosClienteConfig` (checkbox `/reset` e `/ia` do cliente) e `ErpConfig`.
 - `followup-config.tsx` + `followup.ts`: ligar/desligar; horas parado até o primeiro follow-up em cada etapa da IA (novo contato, interesse identificado, interesse qualificado; vazio = não faz naquela etapa); máximo de tentativas (1 a 5); intervalo entre tentativas; horário comercial (início/fim, fuso de Brasília); parar após N dias parado; prazo para a IA voltar a atender quando o vendedor não responde (`retorno_ia_minutos`, 2 a 60, com a caixa "A IA nunca volta sozinha" = `null`; M21). Validação local antes de salvar (`RETORNO_IA_MIN_MINUTOS`/`MAX` em `followup.ts`). Backend: [atendimento-handoff.md](atendimento-handoff.md).
 - `erp-config.tsx` + `erp.ts`: unidade do ERP (`system_unit_id`), filtro da loja, intervalo de sincronização (5 a 1440 min), "Sincronização ativa", "Exportar handoff para o ERP", botões **Testar conexão** e **Sincronizar agora** (só depois de salvar) e o bloco "Última sincronização" (status, data, contagens, erro). A chave de acesso do ERP **nunca** aparece no front (fica no servidor). Backend: [estoque-erp.md](estoque-erp.md).
 
@@ -385,7 +408,7 @@ Por que `tema-base.ts` e `tema.ts` são separados: o layout raiz é um Server Co
 
 ## `components/layout`
 
-- `nav-items.ts`: `NAV_ITEMS` (Kanban, Conversas, Onboarding, Simulador, Desempenho, Configurações) com ícones lucide, e `itensDoMenu({ admin, temLoja })`: lojista = `NAV_ITEMS`; admin sem loja escolhida = **Lojas** (`Store`) e **Qualidade da IA** (`Gauge`); admin com loja = Lojas, Qualidade e as telas da loja **sem Onboarding** (que é do lojista). O `AppShell` usa `itensDoMenu({ admin, temLoja: lojaId !== "" })`; esconder o item é só conforto, o acesso real é negado pela API.
+- `nav-items.ts`: `NAV_ITEMS` (**Hoje**, **Conversas**, **Desempenho**, **Ajustes**) com ícones lucide, e `itensDoMenu({ admin, temLoja, aguardandoOnboarding })`: lojista = `NAV_ITEMS`, com **Minha loja** (`/onboarding`, ícone `Store`) **no topo** enquanto `aguardandoOnboarding`; admin sem loja escolhida = **Lojas** (`Store`) e **Qualidade da IA** (`Gauge`); admin com loja = Lojas, Qualidade e os quatro itens, **sem Minha loja** (o onboarding é do lojista). Simulador e Onboarding **não são mais itens fixos**: abrem por atalhos (Testar a IA, Minha loja). O `AppShell` calcula `aguardandoOnboarding = !admin && situacaoAgente === "aguardando_onboarding"` e usa `itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding })`; esconder o item é só conforto, o acesso real é negado pela API.
 - `seletor-loja.tsx`: `SeletorLoja` (só admin), `Select` com `lojasDoAdmin` no topo da barra no lugar do nome da loja; escolher chama `escolherLoja`. `faixa-admin.tsx`: `FaixaAdmin`, "Vendo como admin: <loja>" com **Sair da loja** (limpa a escolha e vai para `/lojas`), no topo do `<main>`. O `aviso-situacao.tsx` não mostra nada para o admin.
 - `aviso-situacao.tsx`: `AvisoSituacao`, faixa no topo do `<main>` (dentro do `AppShell`) com a situação da IA lida de `useSessao().situacaoAgente`: "Complete o onboarding da sua loja" (com `Progresso` buscado em `GET /onboarding` e botão Continuar; em `/onboarding` o componente `ProgressoOnboarding` não renderiza nada nem busca o progresso, porque o cabeçalho da tela já o mostra; fora dela, o progresso é buscado de novo a cada troca de rota, pois o aviso mora no layout e fica montado na navegação), "Aguardando liberação..." ou "...pausado"; `liberado` não mostra nada. Cor de estado (`warning`), nunca a da IA.
 - `app-shell.tsx`: `AppShell` embrulha a casca em `Suspense` (por causa do `usePathname()` em rotas dinâmicas). Na **rota pública** (`/login`) renderiza só o conteúdo, sem barra; nas demais há três peças:
@@ -433,6 +456,7 @@ stateDiagram-v2
 
 - **Rotas públicas** (`ehRotaPublica` em `volta.ts`): só `/login`. Não chamam `/auth/eu` nem redirecionam.
 - **Senha provisória**: com `senha_provisoria = true`, qualquer rota que não seja `/conta/senha` redireciona para ela (sem mostrar a página original).
+- `ehRotaDeLoja` (`volta.ts`) lista os prefixos que exigem loja escolhida para o admin (`/hoje`, `/kanban`, `/conversas`, `/onboarding`, `/simulador`, `/desempenho`, `/configuracoes`); o destino padrão pós-login (`PADRAO`) agora é `/hoje`.
 - `sanitizarVolta`: o destino pós-login só aceita caminho interno (`/...`); rejeita `//host`, barra invertida, caracteres de controle, URL absoluta e o próprio `/login` (anti *open redirect*). `urlLogin(rota)` monta `/login?volta=<rota>`.
 - `useSessao()` expõe `lojaId`, `lojaNome`, `email`, `senhaProvisoria`, `situacaoAgente` (de `Identidade.situacao_agente`), `admin` (de `Identidade.admin`), `escolherLoja`, `lojasDoAdmin`, `recarregarLojas`, `definirIdentidade`, `recarregarIdentidade` (busca `/auth/eu` de novo, mantém a identidade se falhar; o envio do onboarding usa) e `sair`. Fora do provider, lança erro. Sem identidade (carregando), `situacaoAgente` vale `"liberado"` para o aviso não piscar.
 - **Admin geral (M26).** Quando `Identidade.admin` é verdadeiro, o provider também busca `GET /admin/lojas` (`lojasDoAdmin`; enquanto a lista não chega o admin vê o esqueleto "Carregando"). `lojaId`/`lojaNome`/`situacaoAgente` passam a ser os da **loja escolhida** (`""` e `"liberado"` se nenhuma); a escolha fica em `localStorage["admin.loja"]` (`CHAVE_LOJA_ADMIN`), é conferida contra a lista (loja que não existe mais é esquecida) e é apagada no logout. Se o admin abre uma rota de loja sem escolha (`ehRotaDeLoja` em `volta.ts`: `/kanban`, `/conversas`, `/onboarding`, `/simulador`, `/desempenho`, `/configuracoes`), é levado a `/lojas?aviso=escolha-loja`. `/qualidade` e `/lojas` não exigem loja.
@@ -449,7 +473,7 @@ Dois fluxos de eventos, ambos via `EventSource` (que reconecta sozinho):
 | Painel da loja | `useKanban`, `useInbox` (via `assinarEventosLoja`) | `/lojas/{loja_id}/eventos` (com cookie) | `EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido` |
 | Chat do Simulador | `ChatWeb` (via `assinarSessao`) | `/lojas/{loja_id}/simulador/sessoes/{sessao}/stream` (com cookie, `withCredentials`) | mensagens da IA/vendedor (`tipo` texto, audio, imagem) |
 
-Padrão de uso (kanban e inbox): carga inicial por GET + assinatura; ao receber evento, atualiza o estado local; em erro marca "Tempo real indisponível, reconectando..." e, **no primeiro evento depois da queda**, recarrega a lista para reconciliar o que foi perdido. Cada tela abre a sua própria conexão e fecha no *cleanup* do `useEffect`.
+Padrão de uso (Quadro, Hoje e Lista): carga inicial por GET + assinatura; ao receber evento, atualiza o estado local; em erro marca "Tempo real indisponível, reconectando..." e, **no primeiro evento depois da queda**, recarrega a lista para reconciliar o que foi perdido. Cada tela abre a sua própria conexão e fecha no *cleanup* do `useEffect`.
 
 ## Fluxos principais
 
@@ -574,10 +598,10 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 
 ## Testes
 
-- **Vitest + Testing Library** (`jsdom`), 92 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
+- **Vitest + Testing Library** (`jsdom`), 97 arquivos `*.test.ts(x)` ao lado do código. Testes de componente por **comportamento** (o que a pessoa vê e faz), com `@testing-library/user-event`.
 - Hooks e telas recebem o cliente da API e a assinatura SSE por parâmetro (`cliente`, `assinar`, `servico`), o que permite testar sem rede (por exemplo, `sessao.test.tsx` injeta `cliente` falso; `inbox.test.tsx` injeta SSE falso).
 - Testes de guarda do design system: `src/design-system.test.ts` (nenhuma cor crua em código de produção) e `src/styles/tokens.test.ts`; `components/ui/ui-acessibilidade.test.tsx` cobre acessibilidade básica dos componentes; `src/app/design/design-page.test.tsx` cobre a vitrine.
-- Cobertura por área: kanban (`kanban-board.test.tsx`, `regras.test.ts`), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `capitulos.test.ts`, `textos.test.tsx` (uma frase de apoio por cartão), `exemplo-preco.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), qualidade (`qualidade.test.tsx`, `pagina.test.tsx`, `formatar.test.ts`, `seletor-periodo.test.tsx`, `nav-items.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta`, `ajuda-campo`, `capitulos`, `campo`, `lista-textos`, `bloco-leitura` em `components/ui/*.test.tsx`), perfil de atendimento (`perfil-atendimento.test.tsx`, `formulario-perfil.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `design-md.test.ts` (confere que o `DESIGN.md` cita a paleta Equatorial Axis, não cita mais âmbar/azul-petróleo e traz a tabela de validação igual à de `docs/specs/018-.../validacao-paleta.md`), `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
+- Cobertura por área: hoje (`hoje.test.tsx`, `regras.test.ts`; o contador de frases está em `src/test/frases.ts`, que não é teste), conversas (`conversas.test.tsx`), kanban (`kanban-board.test.tsx`, `regras.test.ts`, `visual.test.ts`, `app/kanban/page.test.tsx` para o redirecionamento), inbox (`inbox.test.tsx`, `regras.test.ts`, `ficha.test.ts`, `resumo-handoff.test.ts`, `pendencias.test.ts`), onboarding (`onboarding.test.tsx`, `capitulos.test.ts`, `textos.test.tsx` (uma frase de apoio por cartão), `exemplo-preco.test.tsx`, `aba-negocio.test.tsx`, `adiar-reuniao.test.tsx`, `revisao-envio.test.tsx`, `passo-{perfil,preco,pagamento,whatsapp}.test.tsx`, `conversores.test.ts`, `erros.test.ts`, importação de vendedores do ERP), configurações (`configuracoes.test.tsx`, `erp.test.ts`, `followup.test.ts`, ...), desempenho (`desempenho.test.tsx`, `indicadores.test.ts`, `periodo.test.ts`, `formatar.test.ts`, `mapa-horario.test.ts`), qualidade (`qualidade.test.tsx`, `pagina.test.tsx`, `formatar.test.ts`, `seletor-periodo.test.tsx`, `nav-items.test.ts`), sessão (`sessao.test.tsx`, `volta.test.ts`), layout (`app-shell.test.tsx`, `aviso-situacao.test.tsx`), design system novo (`progresso`, `grupo-opcoes`, `cartao-pergunta`, `ajuda-campo`, `capitulos`, `campo`, `lista-textos`, `bloco-leitura` em `components/ui/*.test.tsx`), perfil de atendimento (`perfil-atendimento.test.tsx`, `formulario-perfil.test.tsx`), marca e tema (`marca.test.tsx`, `titulos-sora.test.tsx`, `lib/tema.test.ts`, `design-md.test.ts` (confere que o `DESIGN.md` cita a paleta Equatorial Axis, não cita mais âmbar/azul-petróleo e traz a tabela de validação igual à de `docs/specs/018-.../validacao-paleta.md`), `app/layout.test.ts`, `app/titulos.test.ts`, `badge.test.tsx`, `message-bubble.test.tsx`).
 - Nenhum teste chama API paga; o front não fala com LLM, STT ou TTS.
 - Os arquivos `fixtures.ts` de `kanban`, `inbox`, `desempenho` e `qualidade` só são importados por testes (e `vitrine.tsx` usa os seus próprios dados).
 
@@ -614,6 +638,11 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - **DESIGN.md ganhou a §9 (spec 018).** A validação da paleta (contraste WCAG e ΔE nos dois temas) está copiada em `DESIGN.md` §9 e `design-md.test.ts` exige que as linhas sejam idênticas às de `docs/specs/018-identidade-equatorial-axis/validacao-paleta.md`: mudar um token de cor exige atualizar os dois arquivos e `tokens.test.ts`.
 - **Escopo `dark` não herda `var()` de `:root`.** Um `var(--x)` declarado em `:root` já vem resolvido com o valor claro quando lido dentro de um contêiner `.dark` aninhado; por isso `--sidebar*` e os demais tokens do escopo são literais, e `.dark` redeclara também os aliases (`--primary`, `--destructive`...). Token novo que alias outro precisa entrar nos dois blocos. O escopo escuro local é exclusivo de barra lateral, topo do celular, `Sheet` do menu e login; usá-lo em conteúdo de página quebra a regra de tema.
 - **Padrão do tema mudou para escuro (spec 018).** Quem já tinha `equaitor:tema` salvo mantém a escolha; quem nunca escolheu passa a ver o painel escuro mesmo com o sistema claro. A pegadinha do `Toaster` fixo em `theme="light"` (acima) ficou mais visível porque o escuro agora é o padrão.
+- **Hoje e Quadro leem a mesma lista (`useKanban`)** e a regra de "aguardando vendedor" está em dois lugares do front: `urgencia` (`kanban/visual.ts`) e `aguardandoVendedor` (`hoje/regras.ts`), ambos via `interpretarDono`. As duas dependem de `interpretarDono` (`inbox/regras.ts`): mudar o formato de `dono` no servidor exige conferir as três.
+- **O limite de urgência (5 min) é do front** (`MINUTOS_URGENCIA`): não há regra equivalente no servidor, e o tempo vem de `etapa_desde` (quando o lead entrou na etapa), não de quando o cliente passou a aguardar.
+- **Menu sem Simulador e sem Onboarding fixos (spec 020).** Quem decorou o menu antigo não os acha: o Simulador abre por **Testar a IA** (Conversas e Ajustes) e o Onboarding por **Minha loja** (menu só até o envio; depois, Ajustes). Os endereços antigos (`/kanban`, `/simulador`, `/onboarding`) continuam válidos; `/kanban` só redireciona no cliente, então o primeiro render fica vazio.
+- **`?lead=` implica Lista e `?visao=` perde o `?lead=`.** Trocar de visão pelos botões faz `router.replace` só com `?visao=`, então a conversa aberta se fecha ao voltar ao Quadro e voltar à Lista.
+- **O título da aba não acompanha o nome da pasta.** A pasta `app/configuracoes` (e a feature `configuracoes`) mostra o título "Ajustes"; `app/kanban` ainda tem `layout.tsx` com "Kanban" mesmo só redirecionando. `titulos.test.ts` cobre os dois.
 
 ## Specs relacionadas
 
@@ -631,3 +660,4 @@ Build de produção: feito pelo CD no runner do GitHub (Linux) a cada deploy; n�
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — campo "Parcelas sem juros até" na aba Preço (`passo-preco.tsx`, que serve onboarding e configurações), `openapi.json` e `schema.d.ts` com `sem_juros_ate` (#298, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [018-identidade-equatorial-axis](../specs/018-identidade-equatorial-axis/prd.md) — identidade Equatorial Axis (milestone M30, issues #336 a #341): tokens roxo/ciano sobre Deep Space, tema padrão escuro, escopo escuro local (barra lateral e login), novo `Logotipo`/`SimboloEquador`/`LinhaEixo`/`Horizonte`, cores das etapas, vitrine e `DESIGN.md` ([tech-spec](../specs/018-identidade-equatorial-axis/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — onboarding em 3 capítulos, uma pergunta por vez em Negócio, "Como o cliente vai ver" nas regras de preço, `AjudaCampo`/`Capitulos` no design system e a regra de uma frase de apoio por cartão (milestone M31, issues #348 a #354) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
+- [020-dia-a-dia-vendedor](../specs/020-dia-a-dia-vendedor/prd.md) — menu de quatro itens, tela Hoje, Conversas com Quadro e Lista, Quadro mais visual (urgência, soma por coluna, canal, grupos IA/Equipe), resumo do passe em três linhas e Ajustes (milestone M32, issues #359 a #364) ([tech-spec](../specs/020-dia-a-dia-vendedor/tech-spec.md)).

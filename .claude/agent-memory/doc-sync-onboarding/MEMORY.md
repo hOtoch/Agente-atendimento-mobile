@@ -1,1 +1,1 @@
-- [Formato dos docs de módulo](feedback_formato_docs.md) — Specs relacionadas, rota pública, contagens defasadas, histórico por milestone (até M27)
+- [Formato dos docs de módulo](feedback_formato_docs.md) — Specs relacionadas, rota pública, contagens defasadas, histórico por milestone (até M32)
