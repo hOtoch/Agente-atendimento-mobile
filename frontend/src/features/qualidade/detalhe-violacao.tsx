@@ -110,13 +110,14 @@ export function DetalheViolacao({
 
             <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
               {marca ? (
-                <p className="text-sm text-muted-foreground">
-                  {`Marcada como "não é erro"${marca.por_email ? ` por ${marca.por_email}` : ""} em ${FORMATO_DATA.format(new Date(marca.em))}. Não entra na conta dos percentuais.`}
-                </p>
+                <>
+                  <p className="text-sm text-muted-foreground">Marcada como “não é erro”, fora dos percentuais.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {`${marca.por_email ? `Por ${marca.por_email} em` : "Em"} ${FORMATO_DATA.format(new Date(marca.em))}`}
+                  </p>
+                </>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Se a IA agiu certo, marque como “não é erro”: ela sai da conta dos percentuais.
-                </p>
+                <p className="text-sm text-muted-foreground">Se a IA agiu certo, marque: sai dos percentuais.</p>
               )}
               <Button
                 variant={marca ? "outline" : "default"}

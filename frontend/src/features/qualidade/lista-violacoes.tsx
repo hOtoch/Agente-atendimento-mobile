@@ -41,7 +41,7 @@ export function ListaViolacoes({
       <EmptyState
         icon={ShieldCheck}
         title="Nenhuma violação no período"
-        description="Nenhuma conversa analisada quebrou uma checagem neste filtro."
+        description="Nenhuma conversa quebrou uma checagem neste filtro."
       />
     )
   }

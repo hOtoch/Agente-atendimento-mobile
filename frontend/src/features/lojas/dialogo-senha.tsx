@@ -2,6 +2,7 @@
 
 import { Copy } from "lucide-react"
 
+import { AjudaCampo } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useToast } from "@/components/ui/toast"
@@ -29,9 +30,10 @@ export function DialogoSenha({ dados, onFechar }: { dados: SenhaProvisoria; onFe
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{dados.titulo}</DialogTitle>
-          <DialogDescription>
-            Esta senha só aparece agora. Envie para o dono; no primeiro acesso ele escolhe uma nova.
-          </DialogDescription>
+          <DialogDescription>Esta senha só aparece agora, então copie antes de fechar.</DialogDescription>
+          <AjudaCampo rotulo="Senha provisória">
+            Envie a senha ao dono. No primeiro acesso ele escolhe uma nova.
+          </AjudaCampo>
         </DialogHeader>
         <dl className="flex flex-col gap-3 text-sm">
           <div>

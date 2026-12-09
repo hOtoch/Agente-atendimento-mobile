@@ -98,11 +98,7 @@ export function DialogoPerfil({
     return (
       <DialogoConfirmacao
         titulo="Aprovar mesmo assim?"
-        descricao={
-          casos.length > 0
-            ? `O teste automático não aprovou esta versão (casos: ${casos.join(", ")}). Ela passa a valer para os clientes da ${loja.nome}.`
-            : `O teste automático não aprovou esta versão. Ela passa a valer para os clientes da ${loja.nome}.`
-        }
+        descricao="A versão reprovada passa a valer para os clientes."
         confirmar="Aprovar mesmo assim"
         erro={erro}
         enviando={enviando}
@@ -111,7 +107,9 @@ export function DialogoPerfil({
           setErro(null)
           setEtapa("ver")
         }}
-      />
+      >
+        {casos.length > 0 ? <p className="text-sm">{`Casos reprovados: ${casos.join(", ")}`}</p> : null}
+      </DialogoConfirmacao>
     )
   }
 
@@ -122,9 +120,7 @@ export function DialogoPerfil({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{`Perfil em análise: ${loja.nome}`}</DialogTitle>
-          <DialogDescription>
-            O perfil de atendimento que o lojista enviou e o teste automático não aprovou sozinho.
-          </DialogDescription>
+          <DialogDescription>O perfil que o lojista enviou e o teste não aprovou.</DialogDescription>
         </DialogHeader>
 
         {carga.estado === "carregando" ? <Skeleton aria-label="Carregando perfil" className="h-20 w-full" /> : null}

@@ -128,6 +128,15 @@ describe("Qualidade da IA: cartões", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/custo sem base de comparação/i)
   })
 
+  it("o aviso de custo sem base é curto e o '?' explica o efeito na Eficiência", async () => {
+    preparar({ resumo: resumo({ custo_sem_base: true }) })
+    await abrir()
+    const aviso = screen.getByRole("status")
+    expect(aviso).not.toHaveTextContent("Eficiência")
+    await userEvent.click(within(aviso).getByRole("button", { name: "Ajuda: Custo sem base" }))
+    expect(aviso).toHaveTextContent("a Eficiência pode estar incompleta")
+  })
+
   it("métrica sem conversa analisada mostra traço, sem inventar zero", async () => {
     preparar({
       resumo: resumo({

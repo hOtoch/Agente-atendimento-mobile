@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react"
 
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { CartaoGrafico } from "@/components/ui/cartao-grafico"
 import { GraficoSerie } from "@/components/ui/graficos"
 import { StatTile } from "@/components/ui/stat-tile"
@@ -19,6 +20,26 @@ function dataCurta(dia: string): string {
   return `${d}/${mes}`
 }
 
+/** Aviso de custo sem base de comparação: o "?" explica o efeito na Eficiência. */
+function AvisoCustoSemBase() {
+  const { aberta, textoId, alternar } = useAjuda()
+  return (
+    <div
+      role="status"
+      className="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/20 px-3 py-2 text-sm text-foreground"
+    >
+      <div className="flex items-center gap-2">
+        <AlertTriangle aria-hidden className="size-4 shrink-0" />
+        <p className="flex-1">Custo sem base de comparação em parte das conversas.</p>
+        <AjudaBotao rotulo="Custo sem base" aberta={aberta} textoId={textoId} aoAlternar={alternar} />
+      </div>
+      <AjudaTexto id={textoId} aberta={aberta}>
+        Sem histórico para medir se o custo ficou alto, então a Eficiência pode estar incompleta.
+      </AjudaTexto>
+    </div>
+  )
+}
+
 /** Os 4 cartões de métrica, o "Tom da loja" (em breve), o total analisado e o aviso de custo. */
 export function Cartoes({ resumo }: { resumo: ResumoQualidade }) {
   return (
@@ -32,14 +53,7 @@ export function Cartoes({ resumo }: { resumo: ResumoQualidade }) {
         </p>
       </div>
       {resumo.custo_sem_base ? (
-        <p
-          role="status"
-          className="flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/20 px-3 py-2 text-sm text-foreground"
-        >
-          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
-          Custo sem base de comparação: em parte das conversas não havia histórico para medir se o custo ficou alto,
-          então a Eficiência pode estar incompleta.
-        </p>
+        <AvisoCustoSemBase />
       ) : null}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {METRICAS.map((metrica) => {
@@ -93,7 +107,7 @@ export function Graficos({ serie }: { serie: PontoDia[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <CartaoGrafico
           titulo="Percentual por dia"
-          descricao="Conversas sem violação, por métrica. Dia sem análise fica em branco, não é zero."
+          ajuda="Conversas sem violação, por métrica. Dia sem análise fica em branco, não é zero."
           tabela={{
             colunas: ["Dia", ...SERIES.map((s) => s.rotulo)],
             linhas: serie.map((p, i) => [

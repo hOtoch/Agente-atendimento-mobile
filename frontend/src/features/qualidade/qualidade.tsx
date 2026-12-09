@@ -90,7 +90,7 @@ export function Qualidade({ hoje }: { hoje?: Date }) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Qualidade da IA"
-        description="Como a IA está indo nas conversas reais de todas as lojas, medido todo dia."
+        description="Como a IA vai nas conversas reais de todas as lojas."
       />
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -132,7 +132,7 @@ export function Qualidade({ hoje }: { hoje?: Date }) {
         <EmptyState
           icon={Gauge}
           title="Nenhuma conversa analisada no período"
-          description="A análise roda toda madrugada sobre o dia anterior. Escolha um período maior ou outra loja."
+          description="A análise roda de madrugada sobre o dia anterior."
         />
       ) : (
         <div aria-busy={atualizando} className={cn("flex flex-col gap-8 transition-opacity", atualizando && "opacity-60")}>

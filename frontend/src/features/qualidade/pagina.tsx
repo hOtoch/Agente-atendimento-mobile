@@ -21,7 +21,7 @@ export function PaginaQualidade() {
         <EmptyState
           icon={Lock}
           title="Acesso só para o admin"
-          description="Esta tela é do admin da plataforma. O desempenho da IA na sua loja está em Desempenho."
+          description="O desempenho da sua loja está em Desempenho."
         />
       </div>
     )

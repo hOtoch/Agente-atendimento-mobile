@@ -38,7 +38,7 @@ export function DialogoLiberar({ loja, onConcluir, onFechar }: Comum) {
     return (
       <DialogoConfirmacao
         titulo="Liberar mesmo assim?"
-        descricao={`${loja.nome} ainda não enviou o onboarding. A IA vai responder os clientes com a configuração que existir hoje.`}
+        descricao="A loja ainda não enviou o onboarding, mas a IA vai atender."
         confirmar="Liberar mesmo assim"
         erro={erro}
         enviando={enviando}
@@ -50,7 +50,7 @@ export function DialogoLiberar({ loja, onConcluir, onFechar }: Comum) {
   return (
     <DialogoConfirmacao
       titulo={`Liberar a IA da ${loja.nome}?`}
-      descricao="A IA passa a responder os clientes dessa loja e o aviso some do painel do lojista."
+      descricao="A IA passa a responder os clientes dessa loja."
       confirmar="Liberar"
       erro={erro}
       enviando={enviando}
@@ -76,7 +76,7 @@ export function DialogoSuspender({ loja, onConcluir, onFechar }: Comum) {
   return (
     <DialogoConfirmacao
       titulo={`Suspender a IA da ${loja.nome}?`}
-      descricao="A IA deixa de responder os clientes dessa loja até ser liberada de novo. Os vendedores continuam atendendo."
+      descricao="A IA para de responder, e a equipe segue atendendo."
       confirmar="Suspender"
       destrutivo
       erro={erro}
@@ -113,7 +113,7 @@ export function DialogoRedefinirSenha({
   return (
     <DialogoConfirmacao
       titulo={`Redefinir a senha do dono da ${loja.nome}?`}
-      descricao="Gera uma nova senha provisória e desconecta o dono de todos os aparelhos. A senha atual deixa de valer."
+      descricao="Desconecta o dono de todos os aparelhos e gera nova senha."
       confirmar="Redefinir senha"
       destrutivo
       erro={erro}

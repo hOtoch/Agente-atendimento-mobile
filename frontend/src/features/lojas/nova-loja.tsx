@@ -53,9 +53,7 @@ export function DialogoNovaLoja({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Nova loja</DialogTitle>
-          <DialogDescription>
-            Cria a loja e o login do dono. A IA começa desligada até você liberar.
-          </DialogDescription>
+          <DialogDescription>Cria o login do dono, e a IA começa desligada.</DialogDescription>
         </DialogHeader>
         <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
           <Campo label="Nome da loja" erro={erros.nome}>
