@@ -32,6 +32,10 @@ import { Capitulos, type ItemCapitulo } from "@/components/ui/capitulos"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
 import { BlocoLeitura } from "@/components/ui/bloco-leitura"
 import { Input } from "@/components/ui/input"
+import { Interruptor } from "@/components/ui/interruptor"
+import { Expansivel } from "@/components/ui/expansivel"
+import { SequenciaPassos } from "@/components/ui/sequencia-passos"
+import { Selo } from "@/components/ui/selo"
 import { ListaTextos } from "@/components/ui/lista-textos"
 import { Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
@@ -73,6 +77,66 @@ const MAPA_EXEMPLO = Array.from({ length: 7 }, (_, d) =>
   Array.from({ length: 24 }, (_, h) => (h >= 9 && h <= 20 ? ((d + 1) * (h - 8)) % 11 : 0)),
 )
 
+function InterruptorDemo() {
+  const [ligado, setLigado] = useState(false)
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="Interruptor (clique para trocar)">
+        <Interruptor rotulo="Follow-up" marcado={ligado} aoMudar={setLigado} />
+      </Subsecao>
+      <Subsecao titulo="Desabilitado e salvando">
+        <Linha>
+          <Interruptor rotulo="Desabilitado" marcado={false} aoMudar={() => {}} desabilitado />
+          <Interruptor rotulo="Salvando" marcado aoMudar={() => {}} ocupado />
+        </Linha>
+      </Subsecao>
+    </div>
+  )
+}
+
+function SeloDemo() {
+  return (
+    <Linha>
+      <Selo tom="sucesso">Em dia</Selo>
+      <Selo tom="aviso">Com avisos</Selo>
+      <Selo tom="perigo">Falhou</Selo>
+      <Selo tom="neutro">Não conectado</Selo>
+    </Linha>
+  )
+}
+
+function SequenciaDemo() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="Ligada">
+        <SequenciaPassos rotulo="Etapas do follow-up" passos={["Após 1 dia", "Após 3 dias", "Após 7 dias"]} />
+      </Subsecao>
+      <Subsecao titulo="Apagada (recurso desligado)">
+        <SequenciaPassos rotulo="Etapas desligadas" passos={["Após 1 dia", "Após 3 dias", "Após 7 dias"]} apagada />
+      </Subsecao>
+    </div>
+  )
+}
+
+function ExpansivelDemo() {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Subsecao titulo="Fechado por padrão">
+        <Expansivel titulo="Ver detalhes">
+          <p className="text-sm text-muted-foreground">Os detalhes ficam aqui dentro.</p>
+        </Expansivel>
+      </Subsecao>
+      <Subsecao titulo="Controlado (abre quando há erro)">
+        <Expansivel titulo="Ajustar detalhes" aberto={aberto} aoMudar={setAberto}>
+          <p className="text-sm text-muted-foreground">Quem salva pode abrir este bloco.</p>
+        </Expansivel>
+        <Button variant="outline" size="sm" onClick={() => setAberto(true)}>Abrir por fora</Button>
+      </Subsecao>
+    </div>
+  )
+}
+
 function GraficosDemo() {
   return (
     <div className="flex flex-col gap-4">
@@ -95,7 +159,8 @@ function GraficosDemo() {
       <div className="grid gap-4 lg:grid-cols-2">
         <CartaoGrafico
           titulo="Conversas por dia"
-          descricao="Duas séries: azul e laranja, sempre nessa ordem."
+          ajuda="Duas séries: azul e laranja, sempre nessa ordem."
+          destaque={{ valor: "12", rotulo: "no período" }}
           tabela={{
             colunas: ["Dia", "Atendidas", "Novas"],
             linhas: DIAS_EXEMPLO.map((d) => [d.dia.slice(8), d.atendidas, d.novas]),
@@ -718,6 +783,22 @@ export function Vitrine() {
           <Badge variant="warning">Atenção</Badge>
           <Badge variant="danger">Erro</Badge>
         </Linha>
+      </Secao>
+
+      <Secao titulo="Interruptor">
+        <InterruptorDemo />
+      </Secao>
+
+      <Secao titulo="Selo">
+        <SeloDemo />
+      </Secao>
+
+      <Secao titulo="SequenciaPassos">
+        <SequenciaDemo />
+      </Secao>
+
+      <Secao titulo="Expansivel">
+        <ExpansivelDemo />
       </Secao>
 
       <Secao titulo="Avatar">

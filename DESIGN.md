@@ -221,7 +221,9 @@ Falamos com o vendedor como um colega: direto, em pt-BR, sem jargão técnico, s
 1. **Diga o que aconteceu e o que fazer.** "Não foi possível salvar. Verifique a conexão e tente de novo."
 2. **Palavras do balcão, não do sistema.** "Conversa", "cliente", "vendedor"; nunca "payload", "lead transferido", "entidade", "stream".
 3. **Curto e específico.** Uma frase; a causa só quando ajuda a agir.
-   - **No máximo uma frase de apoio por cartão; o resto vai para o "?".** O texto de apoio (`dica`) cabe numa frase curta; explicação, exemplo e consequência vão em `ajuda`, atrás do botão "?" ao lado do título (`AjudaCampo`, `CartaoPergunta`, `Campo`). Mover o texto, nunca apagar a regra de negócio.
+   - **No máximo uma frase de apoio por cartão; o resto vai para o "?".** O texto de apoio (`dica`) cabe numa frase curta; explicação, exemplo e consequência vão em `ajuda`, atrás do botão "?" ao lado do título (`AjudaCampo`, `CartaoPergunta`, `Campo`, `CartaoGrafico`). Mover o texto, nunca apagar a regra de negócio.
+   - **Texto de apoio à vista: no máximo 60 caracteres, uma frase, sem ";" e sem a palavra "lead"** (diga "cliente" ou "conversa"). Vale para `dica`, `descricao`/`description`, `CardDescription`, `DialogDescription`, `SheetDescription` e `<p>`. Fora da regra: o texto dentro do "?", mensagens de erro, `placeholder`, a dica de passar o mouse do `StatTile` e o que vem do servidor. O varredor `frontend/src/test/textos-curtos.ts` confere o código das telas e o teste quebra se um texto novo passar do limite; exceção pontual só com o comentário `// texto-longo-ok: <motivo>` na linha anterior.
+   - **Estado e etapas em poucas palavras:** liga/desliga é o `Interruptor` ("Ligado"/"Desligado" ao lado); situação é o `Selo` (bolinha + palavra); etapas em ordem são a `SequenciaPassos`; o que o usuário raramente precisa fica num `Expansivel` fechado.
 4. **Sem alarme.** Erro é erro, não grita: sem CAIXA ALTA, sem ponto de exclamação, sem emoji.
 5. **A IA é a IA.** Dizemos "a IA" quando foi ela; a decisão de negócio (venda fechada) é do vendedor.
 6. **Acentos e pontuação corretos**, números e datas em pt-BR, moeda em R$.
@@ -362,7 +364,11 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linh
 | EmptyState | `empty-state.tsx` | ícone decorativo, título (h3), descrição e ação |
 | Chart | `chart.tsx` | base shadcn sobre recharts: `ChartContainer` (`config` {série: rótulo + token de cor}, `rotulo` vira `aria-label`, `altura`), `ChartTooltipContent`, `ChartLegendContent`; cor só por `var(--color-<série>)` |
 | GraficoSerie, GraficoBarras | `graficos.tsx` | linha/área por dia (uma série = área; várias = linhas, legenda, lacuna em `null`, último valor rotulado) e barras horizontais com valor na ponta; teclado via `accessibilityLayer` |
-| CartaoGrafico | `cartao-grafico.tsx` | moldura do gráfico: título (h3), descrição curta e `<details>` "Ver dados em tabela" (`tabela` {colunas, linhas}); `role="region"` nomeada |
+| CartaoGrafico | `cartao-grafico.tsx` | moldura do gráfico: título (h3), `ajuda` (o "?" ao lado do título), `destaque` {valor, rotulo} (o número do período, grande, sob o título), `descricao` curta opcional e `<details>` "Ver dados em tabela" (`tabela` {colunas, linhas}); `role="region"` nomeada |
+| Interruptor | `interruptor.tsx` (base shadcn `switch.tsx`) | liga/desliga: `rotulo` (nome acessível), `marcado`, `aoMudar(valor)`, `desabilitado`, `ocupado` (salvando); `role="switch"` com `aria-checked` e o texto "Ligado"/"Desligado" ao lado (nunca só pela posição) |
+| Selo | `selo.tsx` | bolinha colorida + uma ou duas palavras; `tom` `sucesso`/`aviso`/`perigo`/`neutro` (`data-tom`); o texto sempre aparece. Etiquetas ("Horário comercial", "Sem valores") continuam o `Badge variant="outline"` |
+| SequenciaPassos | `sequencia-passos.tsx` | `<ol>` de passos numerados ligados por uma linha (coluna abaixo de `sm`); `passos`, `rotulo` (nome acessível), `apagada` (esmaecida, `data-apagada`) |
+| Expansivel | `expansivel.tsx` | bloco fechado (`<details>`): `titulo`, `aberto`/`aoMudar` (controlado: quem salva abre o bloco se o erro for de um campo de dentro) |
 | StatTile | `stat-tile.tsx` | KPI: `rotulo`, `valor` (`null` vira "—" + `dicaSemValor`), `variacao` {texto, tom `bom`/`ruim`/`neutro`, direcao, descricao para leitor de tela}; `null` = "Sem comparação"; `children` para um `Medidor` |
 | Medidor | `medidor.tsx` | barra de proporção (`role="meter"`) sobre trilha neutra |
 | MapaCalor | `mapa-calor.tsx` | grade linhas x colunas como `<table>` (valor em texto para leitor de tela, `title` com a descrição), 4 degraus de `chart-1` |
