@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { ehRotaPublica, sanitizarVolta, urlLogin } from "./volta"
+import { ehRotaDeLoja, ehRotaPublica, sanitizarVolta, urlLogin } from "./volta"
 
 describe("sanitizarVolta", () => {
   it("aceita caminhos internos, com query", () => {
@@ -8,7 +8,7 @@ describe("sanitizarVolta", () => {
     expect(sanitizarVolta("/conversas?lead=1")).toBe("/conversas?lead=1")
   })
 
-  it("ignora destinos externos ou ambíguos e cai no kanban", () => {
+  it("ignora destinos externos ou ambíguos e cai no Hoje", () => {
     for (const ruim of [
       "https://evil.com",
       "http://evil.com/x",
@@ -21,13 +21,13 @@ describe("sanitizarVolta", () => {
       null,
       undefined,
     ]) {
-      expect(sanitizarVolta(ruim)).toBe("/kanban")
+      expect(sanitizarVolta(ruim)).toBe("/hoje")
     }
   })
 
   it("não volta para o próprio login", () => {
-    expect(sanitizarVolta("/login")).toBe("/kanban")
-    expect(sanitizarVolta("/login?volta=/x")).toBe("/kanban")
+    expect(sanitizarVolta("/login")).toBe("/hoje")
+    expect(sanitizarVolta("/login?volta=/x")).toBe("/hoje")
   })
 })
 
@@ -35,6 +35,10 @@ describe("urlLogin", () => {
   it("monta /login?volta=<rota> mantendo as barras legíveis", () => {
     expect(urlLogin("/kanban")).toBe("/login?volta=/kanban")
     expect(urlLogin("/conversas?lead=1&x=2")).toBe("/login?volta=/conversas%3Flead%3D1%26x%3D2")
+  })
+
+  it("o Hoje é o destino padrão: /hoje mantém a volta e rota inválida cai no login", () => {
+    expect(urlLogin("/hoje")).toBe("/login?volta=/hoje")
   })
 
   it("sem rota válida não leva volta", () => {
@@ -58,5 +62,13 @@ describe("ehRotaPublica", () => {
     expect(ehRotaPublica("/chatx")).toBe(false)
     expect(ehRotaPublica("/loginx")).toBe(false)
     expect(ehRotaPublica("/conta/senha")).toBe(false)
+  })
+})
+
+describe("ehRotaDeLoja", () => {
+  it("/hoje é tela de loja (o admin precisa ter escolhido uma)", () => {
+    expect(ehRotaDeLoja("/hoje")).toBe(true)
+    expect(ehRotaDeLoja("/conversas")).toBe(true)
+    expect(ehRotaDeLoja("/lojas")).toBe(false)
   })
 })

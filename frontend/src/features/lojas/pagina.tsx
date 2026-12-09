@@ -47,7 +47,7 @@ export function PaginaLojas() {
   function agir(acao: AcaoLoja, loja: LojaAdmin) {
     if (acao === "abrir") {
       escolherLoja(loja.id)
-      router.push("/kanban")
+      router.push("/hoje")
       return
     }
     setDialogo({ tipo: acao, loja })
@@ -74,7 +74,7 @@ export function PaginaLojas() {
           className="flex items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground"
         >
           <Info aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          Escolha uma loja para ver conversas, kanban, desempenho e configurações.
+          Escolha uma loja para ver Hoje, conversas, desempenho e ajustes.
         </div>
       ) : null}
 
