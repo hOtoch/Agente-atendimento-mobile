@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react"
 
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
@@ -9,31 +10,47 @@ export type TabelaDeDados = {
   linhas: (string | number | null)[][]
 }
 
+export type DestaqueGrafico = { valor: string; rotulo: string }
+
 /**
- * Moldura de um gráfico: título (h3), descrição curta e a alternativa em tabela (`<details>`).
+ * Moldura de um gráfico: título (h3), `ajuda` (o "?" ao lado do título), `destaque` (o número do período,
+ * grande, sob o título), `descricao` curta opcional e a alternativa em tabela (`<details>`).
  * O gráfico em si é decorativo para leitor de tela; a tabela traz os mesmos números.
  */
 export function CartaoGrafico({
   titulo,
   descricao,
+  ajuda,
+  destaque,
   tabela,
   children,
   className,
 }: {
   titulo: string
-  descricao: string
+  descricao?: string
+  ajuda?: ReactNode
+  destaque?: DestaqueGrafico
   tabela?: TabelaDeDados
   children: ReactNode
   className?: string
 }) {
   const id = useId()
+  const { aberta, textoId, alternar } = useAjuda()
   return (
     <Card data-slot="cartao-grafico" role="region" aria-labelledby={id} className={cn("min-w-0", className)}>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex items-center gap-2">
           <h3 id={id} className="font-heading">{titulo}</h3>
+          {ajuda ? <AjudaBotao rotulo={titulo} aberta={aberta} textoId={textoId} aoAlternar={alternar} /> : null}
         </CardTitle>
-        <CardDescription>{descricao}</CardDescription>
+        {ajuda ? <AjudaTexto id={textoId} aberta={aberta}>{ajuda}</AjudaTexto> : null}
+        {descricao ? <CardDescription>{descricao}</CardDescription> : null}
+        {destaque ? (
+          <p data-slot="cartao-grafico-destaque" className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-heading text-3xl font-semibold tabular-nums text-foreground">{destaque.valor}</span>
+            <span className="text-sm text-muted-foreground">{destaque.rotulo}</span>
+          </p>
+        ) : null}
       </CardHeader>
       <CardContent className="flex min-w-0 flex-col gap-3">
         {children}
