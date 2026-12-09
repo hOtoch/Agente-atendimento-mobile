@@ -255,6 +255,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | ✅ concluído (PR do M29; spec `docs/specs/017-fala-natural/`) |
 | M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | 2026-12-08 | ✅ concluído (PR do M30; spec `docs/specs/018-identidade-equatorial-axis/`) |
 | M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
+| M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | — | 🟡 planejado (spec `docs/specs/020-dia-a-dia-vendedor/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -291,6 +292,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M29 | #318 cores pedidas/recusadas, cor em português, rótulo e bateria uma vez; #319 sai o que o código cola de estilo, frase proibida apagada, prompt e eventos | #320 reescrita pela IA antes da frase pronta | |
 | M30 | #336 tokens, etapas/gráficos revalidados e tema padrão escuro, #337 símbolo, logotipo, eixo, horizonte e favicon | #338 shell em Deep Space, #339 login, #340 assinatura da IA | #341 vitrine e DESIGN.md | |
 | M31 | #348 exemplo de preço no backend, #349 ajuda "?" e capítulos no design system, #350 modelo dos capítulos | #351 cabeçalho e navegação, #352 Negócio uma por vez, #353 preço com exemplo ao vivo, #354 menos texto nas demais etapas | | |
+| M32 | #359 regras do dia e do Kanban, #360 menu e Ajustes, #361 passe em três linhas, #362 Conversas Quadro/Lista | #363 tela Hoje, #364 cartões do Quadro | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
