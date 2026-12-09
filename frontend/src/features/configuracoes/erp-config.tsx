@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react"
 
-import { Badge } from "@/components/ui/badge"
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Expansivel } from "@/components/ui/expansivel"
 import { Input } from "@/components/ui/input"
+import { Selo } from "@/components/ui/selo"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { errosPorCampo } from "@/features/onboarding/formulario"
@@ -15,14 +17,13 @@ import { errosDoCorpo, type Cliente } from "@/features/onboarding/grades"
 
 import {
   corpoParaForm,
+  estadoDoErp,
   formatarData,
   formatarRelatorio,
   formParaCorpo,
   INTERVALO_MAXIMO,
   INTERVALO_MINIMO,
-  rotuloStatus,
   validarForm,
-  variantStatus,
   type ConexaoErp,
   type ErrosErp,
   type FormErp,
@@ -36,25 +37,16 @@ function mensagemDaApi(error: unknown, padrao: string): string {
 
 type CampoTexto = "system_unit_id" | "filtro_loja" | "intervalo_min"
 
-function StatusSincronizacao({ conexao }: { conexao: ConexaoErp }) {
+function DetalhesSincronizacao({ conexao }: { conexao: ConexaoErp }) {
   const { linhas, erro } = formatarRelatorio(conexao.ultimo_relatorio)
+  const falhou = conexao.ultimo_status === "erro"
+  if (linhas.length === 0 && !erro && !falhou) return null
   return (
-    <section aria-label="Última sincronização" className="flex flex-col gap-2 rounded-lg border p-3">
-      <h3 className="text-sm font-medium">Última sincronização</h3>
-      {conexao.ultima_sincronizacao_em ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {conexao.ultimo_status ? (
-            <Badge variant={variantStatus(conexao.ultimo_status)}>{rotuloStatus(conexao.ultimo_status)}</Badge>
-          ) : null}
-          <span className="text-muted-foreground">em {formatarData(conexao.ultima_sincronizacao_em)}</span>
-        </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Ainda não sincronizou.</p>
-      )}
-      {erro ? (
+    <Expansivel titulo="Ver detalhes">
+      {erro || falhou ? (
         <p className="text-sm text-danger">
           {erro}
-          {conexao.ultimo_status === "erro" ? " O estoque anterior foi mantido." : null}
+          {falhou ? " O estoque anterior foi mantido." : null}
         </p>
       ) : null}
       {linhas.length > 0 ? (
@@ -67,7 +59,7 @@ function StatusSincronizacao({ conexao }: { conexao: ConexaoErp }) {
           ))}
         </dl>
       ) : null}
-    </section>
+    </Expansivel>
   )
 }
 
@@ -83,6 +75,8 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
   const [sincronizando, setSincronizando] = useState(false)
   const [teste, setTeste] = useState<TesteConexaoErp | null>(null)
   const [erroAcao, setErroAcao] = useState<string | null>(null)
+  const [ajusteAberto, setAjusteAberto] = useState(false)
+  const ajuda = useAjuda()
 
   useEffect(() => {
     let ativo = true
@@ -96,6 +90,7 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
         } else {
           setConexao(data)
           setForm(corpoParaForm(data))
+          setAjusteAberto(!data.configurada)
         }
       })
       .catch(() => ativo && setFalha(erroCarga))
@@ -119,6 +114,7 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
     setErros(locais)
     setGerais([])
     if (Object.keys(locais).length > 0) {
+      setAjusteAberto(true)
       toast.erro("Corrija os campos destacados e salve de novo.")
       return
     }
@@ -130,8 +126,10 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
       })
       if (response.ok && data) {
         setConexao(data)
+        setAjusteAberto(false)
         toast.sucesso("Conexão com o ERP: salva.")
       } else {
+        setAjusteAberto(true)
         const r = errosPorCampo(error)
         setErros(r.campos as ErrosErp)
         setGerais(r.gerais)
@@ -185,17 +183,27 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
 
   const acaoEmCurso = testando || sincronizando
   const semConexaoSalva = conexao !== null && !conexao.configurada
+  const estado = conexao
+    ? estadoDoErp(conexao, conexao.ultimo_status ? { status: conexao.ultimo_status } : null)
+    : null
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">
           <h2>Conexão com o ERP</h2>
+          {estado ? <Selo tom={estado.tom}>{estado.rotulo}</Selo> : null}
+          <AjudaBotao
+            rotulo="Conexão com o ERP"
+            aberta={ajuda.aberta}
+            textoId={ajuda.textoId}
+            aoAlternar={ajuda.alternar}
+          />
         </CardTitle>
-        <CardDescription>
-          Aponta a loja para a unidade do Mercado Phone, de onde vêm estoque e preços. A chave de
-          acesso fica no servidor: não é informada nem exibida aqui.
-        </CardDescription>
+        <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
+          A chave de acesso fica no servidor: não é informada nem exibida aqui.
+        </AjudaTexto>
+        <CardDescription>Estoque e preços vêm do Mercado Phone.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {falha ? (
@@ -209,79 +217,13 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
           </div>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Campo
-                label="Unidade do ERP"
-                dica="Número da unidade (system_unit_id) no Mercado Phone."
-                erro={erros.system_unit_id}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    value={form.system_unit_id}
-                    onChange={(e) => alterar("system_unit_id", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Filtro da loja"
-                dica="Só se outra loja dividir a mesma unidade. Deixe vazio caso contrário."
-                erro={erros.filtro_loja}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={form.filtro_loja}
-                    onChange={(e) => alterar("filtro_loja", e.target.value)}
-                  />
-                )}
-              </Campo>
-              <Campo
-                label="Intervalo de sincronização (minutos)"
-                dica={`De ${INTERVALO_MINIMO} a ${INTERVALO_MAXIMO} minutos.`}
-                erro={erros.intervalo_min}
-              >
-                {(p) => (
-                  <Input
-                    {...p}
-                    type="number"
-                    inputMode="numeric"
-                    min={INTERVALO_MINIMO}
-                    max={INTERVALO_MAXIMO}
-                    value={form.intervalo_min}
-                    onChange={(e) => alterar("intervalo_min", e.target.value)}
-                  />
-                )}
-              </Campo>
-            </div>
-            <div className="flex flex-col gap-3">
-              <Checkbox
-                rotulo="Sincronização ativa"
-                descricao="Busca estoque e preços do ERP no intervalo acima."
-                checked={form.ativo}
-                onCheckedChange={(ativo) => setForm((atual) => (atual ? { ...atual, ativo } : atual))}
-              />
-              <Checkbox
-                rotulo="Exportar handoff para o ERP"
-                descricao="Ao passar o lead para o vendedor, registra o cliente e o orçamento no ERP."
-                checked={form.exportar_handoff}
-                onCheckedChange={(exportar_handoff) =>
-                  setForm((atual) => (atual ? { ...atual, exportar_handoff } : atual))
-                }
-              />
-            </div>
+            <p className="text-sm text-muted-foreground">
+              {conexao.ultima_sincronizacao_em
+                ? `Última sincronização: ${formatarData(conexao.ultima_sincronizacao_em)}`
+                : "Ainda não sincronizou."}
+            </p>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => void testar()}
-                  disabled={semConexaoSalva || acaoEmCurso}
-                >
-                  {testando ? "Testando…" : "Testar conexão"}
-                </Button>
                 <Button
                   variant="outline"
                   onClick={() => void sincronizar()}
@@ -289,11 +231,16 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
                 >
                   {sincronizando ? "Sincronizando…" : "Sincronizar agora"}
                 </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void testar()}
+                  disabled={semConexaoSalva || acaoEmCurso}
+                >
+                  {testando ? "Testando…" : "Testar conexão"}
+                </Button>
               </div>
               {semConexaoSalva ? (
-                <p className="text-xs text-muted-foreground">
-                  Salve a conexão para poder testar e sincronizar.
-                </p>
+                <p className="text-xs text-muted-foreground">Salve a conexão para testar e sincronizar.</p>
               ) : null}
               {teste ? (
                 <p
@@ -309,19 +256,85 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
                 </p>
               ) : null}
             </div>
-            <StatusSincronizacao conexao={conexao} />
-            {gerais.length > 0 ? (
-              <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
-                {gerais.map((g, i) => (
-                  <p key={i}>{g}</p>
-                ))}
+            <DetalhesSincronizacao conexao={conexao} />
+            <Expansivel titulo="Ajustar conexão" aberto={ajusteAberto} aoMudar={setAjusteAberto}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Campo
+                  label="Unidade do ERP"
+                  dica="Número da unidade no Mercado Phone."
+                  erro={erros.system_unit_id}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      value={form.system_unit_id}
+                      onChange={(e) => alterar("system_unit_id", e.target.value)}
+                    />
+                  )}
+                </Campo>
+                <Campo
+                  label="Filtro da loja"
+                  dica="Só se outra loja dividir a mesma unidade."
+                  erro={erros.filtro_loja}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={form.filtro_loja}
+                      onChange={(e) => alterar("filtro_loja", e.target.value)}
+                    />
+                  )}
+                </Campo>
+                <Campo
+                  label="Intervalo de sincronização (minutos)"
+                  dica={`De ${INTERVALO_MINIMO} a ${INTERVALO_MAXIMO} minutos.`}
+                  erro={erros.intervalo_min}
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      min={INTERVALO_MINIMO}
+                      max={INTERVALO_MAXIMO}
+                      value={form.intervalo_min}
+                      onChange={(e) => alterar("intervalo_min", e.target.value)}
+                    />
+                  )}
+                </Campo>
               </div>
-            ) : null}
-            <div>
-              <Button onClick={() => void salvar()} disabled={salvando}>
-                {salvando ? "Salvando…" : "Salvar"}
-              </Button>
-            </div>
+              <div className="flex flex-col gap-3">
+                <Checkbox
+                  rotulo="Sincronização ativa"
+                  descricao="Busca estoque e preços do ERP no intervalo."
+                  checked={form.ativo}
+                  onCheckedChange={(ativo) => setForm((atual) => (atual ? { ...atual, ativo } : atual))}
+                />
+                <Checkbox
+                  rotulo="Exportar para o ERP"
+                  descricao="Ao passar para o vendedor, registra cliente e orçamento."
+                  checked={form.exportar_handoff}
+                  onCheckedChange={(exportar_handoff) =>
+                    setForm((atual) => (atual ? { ...atual, exportar_handoff } : atual))
+                  }
+                />
+              </div>
+              {gerais.length > 0 ? (
+                <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+                  {gerais.map((g, i) => (
+                    <p key={i}>{g}</p>
+                  ))}
+                </div>
+              ) : null}
+              <div>
+                <Button onClick={() => void salvar()} disabled={salvando}>
+                  {salvando ? "Salvando…" : "Salvar"}
+                </Button>
+              </div>
+            </Expansivel>
           </>
         )}
       </CardContent>

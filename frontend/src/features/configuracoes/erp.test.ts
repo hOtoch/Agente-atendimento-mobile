@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   corpoParaForm,
+  estadoDoErp,
   formatarRelatorio,
   formParaCorpo,
   rotuloMotivo,
-  rotuloStatus,
   validarForm,
   type FormErp,
 } from "./erp"
@@ -24,6 +24,33 @@ const SAIDA = {
 }
 
 const VAZIA = { ...SAIDA, configurada: false, system_unit_id: null, filtro_loja: null, ativo: false, intervalo_min: 15, exportar_handoff: false }
+
+describe("estadoDoErp", () => {
+  it("conexão não salva é Não conectado, neutro, mesmo com última sincronização", () => {
+    expect(estadoDoErp({ configurada: false }, null)).toEqual({ tom: "neutro", rotulo: "Não conectado" })
+    expect(estadoDoErp({ configurada: false }, { status: "ok" })).toEqual({ tom: "neutro", rotulo: "Não conectado" })
+  })
+
+  it("salva e nunca sincronizou é Sem sincronizar, neutro", () => {
+    expect(estadoDoErp({ configurada: true }, null)).toEqual({ tom: "neutro", rotulo: "Sem sincronizar" })
+  })
+
+  it("sincronização ok é Em dia, sucesso", () => {
+    expect(estadoDoErp({ configurada: true }, { status: "ok" })).toEqual({ tom: "sucesso", rotulo: "Em dia" })
+  })
+
+  it("sincronização parcial é Com avisos, aviso", () => {
+    expect(estadoDoErp({ configurada: true }, { status: "parcial" })).toEqual({ tom: "aviso", rotulo: "Com avisos" })
+  })
+
+  it("status desconhecido cai em Sem sincronizar", () => {
+    expect(estadoDoErp({ configurada: true }, { status: "outro" })).toEqual({ tom: "neutro", rotulo: "Sem sincronizar" })
+  })
+
+  it("sincronização com erro é Falhou, perigo", () => {
+    expect(estadoDoErp({ configurada: true }, { status: "erro" })).toEqual({ tom: "perigo", rotulo: "Falhou" })
+  })
+})
 
 describe("erp", () => {
   it("converte a resposta da API em formulário e de volta", () => {
@@ -69,13 +96,6 @@ describe("erp", () => {
     expect(validarForm({ ...base, intervalo_min: "1441" }).intervalo_min).toBeDefined()
     expect(validarForm({ ...base, intervalo_min: "5" })).toEqual({})
     expect(validarForm({ ...base, intervalo_min: "1440" })).toEqual({})
-  })
-
-  it("traduz o status da sincronização", () => {
-    expect(rotuloStatus("ok")).toBe("Sincronizada")
-    expect(rotuloStatus("parcial")).toBe("Sincronizada com avisos")
-    expect(rotuloStatus("erro")).toBe("Falhou")
-    expect(rotuloStatus("outro")).toBe("outro")
   })
 
   it("traduz os motivos de descarte para português", () => {

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -38,6 +40,7 @@ function ComandosClienteConfig({
   );
   const [falha, setFalha] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const ajuda = useAjuda();
 
   useEffect(() => {
     let ativo = true;
@@ -87,13 +90,23 @@ function ComandosClienteConfig({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">
           <h2>Comandos do cliente</h2>
+          <Badge variant="outline">Só para testes</Badge>
+          <AjudaBotao
+            rotulo="Comandos do cliente"
+            aberta={ajuda.aberta}
+            textoId={ajuda.textoId}
+            aoAlternar={ajuda.alternar}
+          />
         </CardTitle>
-        <CardDescription>
+        <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
           Permite que o cliente reinicie a conversa (/reset) ou devolva o
           atendimento à IA (/ia) pelo próprio canal. Em produção, desligue para
           não perder o histórico.
+        </AjudaTexto>
+        <CardDescription>
+          Deixa o cliente digitar /reset e /ia na conversa.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -108,7 +121,7 @@ function ComandosClienteConfig({
             rotulo="Aceitar /reset e /ia digitados pelo cliente"
             descricao={
               perfil === null
-                ? "Preencha os dados da loja no onboarding antes de mudar esta opção."
+                ? "Preencha os dados da loja no onboarding primeiro."
                 : "Desligado, o texto segue como mensagem comum."
             }
             checked={perfil?.comandos_cliente_ativos ?? true}
@@ -123,17 +136,25 @@ function ComandosClienteConfig({
 
 /** Cartão que leva à página do perfil de atendimento ("Como sua IA atende"). */
 function AtendimentoConfig() {
+  const ajuda = useAjuda();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="flex flex-wrap items-center gap-2">
           <h2>Como sua IA atende</h2>
+          <AjudaBotao
+            rotulo="Como sua IA atende"
+            aberta={ajuda.aberta}
+            textoId={ajuda.textoId}
+            aoAlternar={ajuda.alternar}
+          />
         </CardTitle>
-        <CardDescription>
+        <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
           Dê a voz da sua loja à IA: tom, emojis, diferenciais e, se quiser, o
           jeito da sua equipe a partir de conversas reais. O método de vendas da
           Power continua valendo.
-        </CardDescription>
+        </AjudaTexto>
+        <CardDescription>Tom, emojis e diferenciais da sua loja.</CardDescription>
       </CardHeader>
       <CardContent>
         <Link

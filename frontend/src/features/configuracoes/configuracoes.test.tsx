@@ -125,6 +125,26 @@ describe("Configuracoes", () => {
     expect(caixa).not.toBeChecked();
   });
 
+  it("Comandos do cliente mostra a etiqueta Só para testes e o aviso de produção no ?", async () => {
+    const { cliente } = clienteFalso();
+    render(<Configuracoes lojaId={LOJA} cliente={cliente} />);
+    expect(screen.getByText("Só para testes")).toBeInTheDocument();
+    expect(screen.queryByText(/Em produção, desligue/)).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ajuda: Comandos do cliente" }),
+    );
+    expect(screen.getByText(/Em produção, desligue/)).toBeInTheDocument();
+  });
+
+  it("Como sua IA atende tem uma linha e o resto no ?", async () => {
+    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
+    expect(screen.queryByText(/método de vendas da Power/)).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Ajuda: Como sua IA atende" }),
+    );
+    expect(screen.getByText(/método de vendas da Power/)).toBeInTheDocument();
+  });
+
   it("mostra desligado quando a loja já desligou", async () => {
     const { cliente } = clienteFalso({
       ...PERFIL,
