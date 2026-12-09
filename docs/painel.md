@@ -86,14 +86,14 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 |---|---|
 | Cabeçalho | "Hoje" e a data de hoje por extenso (horário de Brasília). |
 | Conversas abertas | Todos os clientes que ainda não estão em "Venda fechada". |
-| Com a IA | Quantos desses a IA ainda atende. |
+| Com a IA agora | Quantos desses a IA ainda atende. |
 | Aguardando você | Quantos a IA passou para um vendedor e ninguém assumiu ainda. Com ao menos um, o cartão ganha um contorno de destaque. |
 | Vendas fechadas hoje | Quantos clientes entraram em "Venda fechada" hoje, com a soma dos valores estimados quando houver. |
 | Precisa de você | Lista de quem aguarda vendedor, **o que espera há mais tempo primeiro**: nome (ou telefone), aparelho ("Aparelho não definido"), há quanto tempo espera, valor e o link **Assumir**, que abre a conversa na Lista. Vazia: "Ninguém esperando por você agora". |
 | Quem está atendendo | Dois números ligados pela linha do eixo da marca: **IA** de um lado e **Equipe** do outro (vendedor definido ou aguardando). Não conta "Venda fechada". |
 | Funil | Uma barra por etapa, proporcional à etapa mais cheia, com o total de clientes de cada uma (aqui "Venda fechada" entra). |
 
-Um ponto colorido ao lado do tempo de espera marca a urgência (laranja a partir de **5 minutos** aguardando o vendedor). Se a conexão em tempo real cair, aparece "Tempo real indisponível, reconectando…". Se não carregar, "Não foi possível carregar o Hoje" e o botão **Tentar de novo**.
+Um ponto colorido ao lado do tempo de espera marca a urgência (amarelo a partir de **5 minutos** aguardando o vendedor). Se a conexão em tempo real cair, aparece "Tempo real indisponível, reconectando…". Se não carregar, "Não foi possível carregar o Hoje" e o botão **Tentar de novo**.
 
 **Bloco técnico:** `frontend/src/features/hoje/hoje.tsx` (tela) e `regras.ts` (funções puras `numerosDoDia`, `precisaDeVoce`, `quemAtende`, `funil`); usa o mesmo `useKanban` do Quadro (`GET /leads` + SSE), sem rota nem regra nova no servidor. "Hoje" é o dia em `America/Sao_Paulo`; "vendas fechadas hoje" usa a data em que o cliente **entrou** na etapa (`etapa_desde`). O link **Assumir** só aparece para quem `usePodeAgir()` (o admin não vê). Ver [apps/frontend.md](apps/frontend.md#featureshoje).
 
@@ -190,7 +190,7 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 **Dois lados do funil:** as colunas ficam em dois grupos separados pela linha do eixo da marca: **IA atende** (Novo contato, Interesse identificado e Interesse qualificado) e **Equipe atende** (Com o vendedor e Venda fechada). No topo de cada coluna aparecem o total de clientes e a **soma dos valores estimados** da coluna (clientes sem valor ficam fora da soma).
 
-**O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web") e valor estimado, o **ícone do canal** (WhatsApp, Chat web, Instagram) ao lado do contato, uma etiqueta com o **aparelho desejado** ("Aparelho a definir" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d") com um **ponto de urgência**: laranja quando o cliente aguarda vendedor há **5 minutos ou mais** (o tempo fica em destaque), verde em "Venda fechada" e cinza no resto.
+**O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web") e valor estimado, o **ícone do canal** (WhatsApp, Chat web, Instagram) ao lado do contato, uma etiqueta com o **aparelho desejado** ("Aparelho a definir" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d") com um **ponto de urgência**: amarelo quando o cliente aguarda vendedor há **5 minutos ou mais** (o tempo fica em destaque), verde em "Venda fechada" e cinza no resto.
 
 **Filtro por vendedor:** acima do quadro, botões **Todos**, **IA** e um por vendedor que tenha cartões. "IA" mostra só o que a IA ainda atende.
 

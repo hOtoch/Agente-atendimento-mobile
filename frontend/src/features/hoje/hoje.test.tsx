@@ -84,7 +84,7 @@ describe("Hoje", () => {
   it("o exemplo dos 6 clientes mostra 4, 2, 1 e 1 com R$ 5.180,00", async () => {
     await abrir()
     expect(numero("Conversas abertas").getByText("4")).toBeInTheDocument()
-    expect(numero("Com a IA").getByText("2")).toBeInTheDocument()
+    expect(numero("Com a IA agora").getByText("2")).toBeInTheDocument()
     expect(numero("Aguardando você").getByText("1")).toBeInTheDocument()
     const vendas = numero("Vendas fechadas hoje")
     expect(vendas.getByText("1")).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe("Hoje", () => {
   it("Aguardando você aparece em destaque quando há alguém esperando", async () => {
     await abrir()
     expect(screen.getByRole("group", { name: "Aguardando você" })).toHaveClass("ring-primary")
-    expect(screen.getByRole("group", { name: "Com a IA" })).not.toHaveClass("ring-primary")
+    expect(screen.getByRole("group", { name: "Com a IA agora" })).not.toHaveClass("ring-primary")
   })
 
   it("Precisa de você lista nome, aparelho, tempo de espera, valor e urgência", async () => {
