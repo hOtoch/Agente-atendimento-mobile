@@ -150,7 +150,7 @@ export function Hoje({ lojaId }: { lojaId: string }) {
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile rotulo="Conversas abertas" valor={String(numeros.abertas)} />
-          <StatTile rotulo="Com a IA" valor={String(numeros.comIa)} />
+          <StatTile rotulo="Com a IA agora" valor={String(numeros.comIa)} />
           <StatTile
             rotulo="Aguardando você"
             valor={String(numeros.aguardando)}
