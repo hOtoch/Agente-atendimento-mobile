@@ -33,6 +33,7 @@ const CONVERSAS: DefinicaoIndicador = {
   formato: "inteiro",
   sentido: "maior-melhor",
 }
+// texto-longo-ok: dica de passar o mouse do StatTile, não fica à vista
 const ACORDOS: DefinicaoIndicador = {
   chave: "acordos_fechados",
   rotulo: "Acordos fechados",
@@ -54,6 +55,7 @@ const TEMPO_RESPOSTA: DefinicaoIndicador = {
   formato: "duracao",
   sentido: "menor-melhor",
 }
+// texto-longo-ok: dica de passar o mouse do StatTile, não fica à vista
 const HANDOFF: DefinicaoIndicador = {
   chave: "taxa_handoff",
   rotulo: "Passadas ao vendedor",

@@ -12,6 +12,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] })
 const sora = Sora({ variable: "--font-sora", subsets: ["latin"] })
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] })
 
+// texto-longo-ok: descrição para buscadores, não aparece no painel
 export const metadata: Metadata = {
   title: { template: "%s · EquAItor", default: "EquAItor" },
   description:

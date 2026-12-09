@@ -105,6 +105,27 @@ describe("varredor de textos curtos", () => {
     })
   })
 
+  it("lê descricao, dica e frase em objetos literais e a prop frase (revisão do PR #376)", () => {
+    // Caso da revisão (2026-12-09): GRADE_TROCA.descricao (69 caracteres) em grades.ts e a dica "Opcional. Até N caracteres."
+    // de PERGUNTAS em aba-negocio.tsx chegavam à tela por variável e passavam sem ser medidos.
+    expect(motivos(`export const GRADE = { titulo: "Troca", descricao: "${longo}" }`, "grades.ts")).toEqual([["longo"]])
+    expect(motivos("const PERGUNTAS = [{ dica: `Opcional. Até ${MAX} caracteres.` }]")).toEqual([["frases"]])
+    expect(motivos(`const A = () => <Atalho frase="${longo}" />`)).toEqual([["longo"]])
+    expect(motivos(`const ATALHOS = [{ frase: "Curta e boa." }]`)).toEqual([])
+    expect(motivos(`const P = { rotulo: "Novo lead", ajuda: "${longo}. Outra; frase." }`, "passos.ts")).toEqual([["lead"]])
+  })
+
+  it("descricao de toast é resposta a uma ação, fora da regra", () => {
+    expect(motivos(`const A = () => { toast.erro("Falhou", { descricao: "${longo}" }) }`)).toEqual([])
+  })
+
+  it("texto-longo-ok antes do objeto ou da lista vale para o que está dentro", () => {
+    const fonte = `// texto-longo-ok: dicas de passar o mouse do StatTile\nexport const I = [\n  { dica: "${longo}" },\n]`
+    expect(motivos(fonte, "indicadores.ts")).toEqual([])
+    const funcao = `// texto-longo-ok: motivo\nfunction A() {\n  return <p>${longo}</p>\n}`
+    expect(motivos(funcao)).toEqual([["longo"]])
+  })
+
   it("3º argumento de numero(campo, rotulo, dica)", () => {
     expect(motivos(`const A = () => numero("a", "Prazo", "${longo}")`)).toEqual([["longo"]])
     expect(motivos(`const A = () => numero("a", "Prazo", "Curto")`)).toEqual([])
@@ -114,14 +135,17 @@ describe("varredor de textos curtos", () => {
     const base = mkdtempSync(join(tmpdir(), "textos-"))
     afterAll(() => rmSync(base, { recursive: true, force: true }))
 
-    it("varre .tsx sem testes e devolve o caminho relativo a src/", () => {
+    it("varre .tsx e .ts sem testes nem .d.ts e devolve o caminho relativo a src/", () => {
       const pasta = join(base, "src", "features", "x")
       mkdirSync(pasta, { recursive: true })
       writeFileSync(join(pasta, "tela.tsx"), `export const A = () => <p>${longo}</p>`)
       writeFileSync(join(pasta, "tela.test.tsx"), `export const A = () => <p>${longo}</p>`)
       writeFileSync(join(pasta, "util.ts"), `export const t = "${longo}"`)
+      writeFileSync(join(pasta, "passos.ts"), `export const P = { descricao: "${longo}" }`)
+      writeFileSync(join(pasta, "passos.test.ts"), `export const P = { descricao: "${longo}" }`)
+      writeFileSync(join(pasta, "schema.d.ts"), `export const P = { descricao: "${longo}" }`)
       const v = violacoesDeTexto("features/x", join(base, "src"))
-      expect(v.map((x) => x.arquivo)).toEqual(["features/x/tela.tsx"])
+      expect(v.map((x) => x.arquivo)).toEqual(["features/x/passos.ts", "features/x/tela.tsx"])
     })
   })
 
