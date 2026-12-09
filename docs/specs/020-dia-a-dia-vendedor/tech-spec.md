@@ -110,3 +110,4 @@ Nenhum.
 | Data | Mudança |
 |---|---|
 | 2026-12-08 | Rascunho inicial |
+| 2026-12-08 | Integração da onda 1: `canalDoLead` aceita `webchat` (valor real do servidor) e `web`; `visual.ts` exporta `emCentavos`, `deCentavos` e `somarValores`, usados também por `hoje/regras.ts`; o resumo do passe mostra "Sem troca" pelo `troca_status` do resumo da API e mantém o rótulo acessível "Resumo do handoff"; o `nav-items.test.ts` já existia e foi reescrito. |
