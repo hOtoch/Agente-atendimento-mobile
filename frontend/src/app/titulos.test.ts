@@ -4,6 +4,7 @@ vi.mock("@/features/simulador/chat-web", () => ({ ChatWeb: () => null }))
 vi.mock("./design/vitrine", () => ({ Vitrine: () => null }))
 
 const ROTAS: [string, string, () => Promise<{ metadata: { title?: unknown } }>][] = [
+  ["hoje", "Hoje", () => import("./hoje/layout")],
   ["kanban", "Kanban", () => import("./kanban/layout")],
   ["conversas", "Conversas", () => import("./conversas/layout")],
   ["onboarding", "Onboarding", () => import("./onboarding/layout")],

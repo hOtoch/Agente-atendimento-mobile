@@ -56,7 +56,7 @@ export function TrocarSenhaForm({ cliente = api }: { cliente?: Cliente }) {
           admin: sessao.admin,
         })
         router.replace(
-          sessao.admin ? "/lojas" : sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/kanban",
+          sessao.admin ? "/lojas" : sessao.situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/hoje",
         )
         return
       }

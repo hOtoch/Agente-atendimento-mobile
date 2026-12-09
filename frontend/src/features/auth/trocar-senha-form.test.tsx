@@ -73,7 +73,7 @@ describe("TrocarSenhaForm", () => {
     expect(cliente.PUT).toHaveBeenCalledWith("/auth/senha", {
       body: { senha_atual: "provisoria-1", senha_nova: "senha-nova-123" },
     })
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/kanban"))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
     expect(mocks.definir).toHaveBeenCalledWith({
       loja_id: IDENTIDADE.lojaId,
       loja_nome: IDENTIDADE.lojaNome,
@@ -106,7 +106,7 @@ describe("TrocarSenhaForm", () => {
     await preencher("provisoria-1", "senha-nova-123", "senha-nova-123")
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/onboarding"))
-    expect(mocks.replace).not.toHaveBeenCalledWith("/kanban")
+    expect(mocks.replace).not.toHaveBeenCalledWith("/hoje")
   })
 
   it.each([

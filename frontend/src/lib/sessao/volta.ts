@@ -1,4 +1,4 @@
-const PADRAO = "/kanban"
+const PADRAO = "/hoje"
 
 /** Rotas que não exigem sessão: só a tela de login. */
 export function ehRotaPublica(pathname: string): boolean {
@@ -7,7 +7,7 @@ export function ehRotaPublica(pathname: string): boolean {
 
 /**
  * Valida o destino pós-login (`?volta=`): só caminhos internos, para evitar open redirect.
- * Qualquer outra coisa (URL absoluta, `//host`, barra invertida, o próprio login) vira o kanban.
+ * Qualquer outra coisa (URL absoluta, `//host`, barra invertida, o próprio login) vira o Hoje.
  */
 export function sanitizarVolta(valor: string | null | undefined): string {
   if (typeof valor !== "string" || !valor.startsWith("/")) return PADRAO
@@ -26,7 +26,7 @@ export function urlLogin(rota: string): string {
 }
 
 /** Telas que mostram dados de uma loja: o admin precisa ter escolhido uma para abri-las. */
-const PREFIXOS_DE_LOJA = ["/kanban", "/conversas", "/onboarding", "/simulador", "/desempenho", "/configuracoes"]
+const PREFIXOS_DE_LOJA = ["/hoje", "/kanban", "/conversas", "/onboarding", "/simulador", "/desempenho", "/configuracoes"]
 
 export function ehRotaDeLoja(pathname: string): boolean {
   return PREFIXOS_DE_LOJA.some((p) => pathname === p || pathname.startsWith(`${p}/`))

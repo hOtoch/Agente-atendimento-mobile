@@ -34,9 +34,9 @@ describe("raiz", () => {
     expect(mocks.replace).toHaveBeenCalledWith("/onboarding")
   })
 
-  it.each(["aguardando_liberacao", "liberado", "suspenso"])("leva para /kanban com a situação %s", (situacao) => {
+  it.each(["aguardando_liberacao", "liberado", "suspenso"])("leva para /hoje com a situação %s", (situacao) => {
     mocks.situacao = situacao
     render(<Home />)
-    expect(mocks.replace).toHaveBeenCalledWith("/kanban")
+    expect(mocks.replace).toHaveBeenCalledWith("/hoje")
   })
 })

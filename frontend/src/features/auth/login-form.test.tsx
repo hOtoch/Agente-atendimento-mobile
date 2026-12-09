@@ -91,14 +91,14 @@ describe("LoginForm", () => {
     expect(horizonte?.parentElement).toHaveClass("pointer-events-none")
   })
 
-  it("login ok envia e-mail e senha, guarda a identidade e vai para o kanban", async () => {
+  it("login ok envia e-mail e senha, guarda a identidade e vai para o Hoje", async () => {
     ok()
     await entrar()
 
     expect(cliente.POST).toHaveBeenCalledWith("/auth/login", {
       body: { email: "dono@loja.com", senha: "segredo-12345" },
     })
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/kanban"))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
     expect(mocks.definir).toHaveBeenCalledWith(IDENTIDADE)
   })
 
@@ -128,20 +128,20 @@ describe("LoginForm", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/qualidade"))
   })
 
-  it("lojista continua indo para o kanban (a tela Lojas é só do admin)", async () => {
+  it("lojista continua indo para o Hoje (a tela Lojas é só do admin)", async () => {
     cliente.POST.mockResolvedValue({
       data: { ...IDENTIDADE, admin: false },
       response: new Response(null, { status: 200 }),
     })
     await entrar()
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/kanban"))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
   })
 
   it.each(["https://evil.com/x", "//evil.com"])("`volta` externo (%s) é ignorado", async (externo) => {
     mocks.volta = externo
     ok()
     await entrar()
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/kanban"))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
   })
 
   it("credencial errada mostra o erro genérico e não navega", async () => {

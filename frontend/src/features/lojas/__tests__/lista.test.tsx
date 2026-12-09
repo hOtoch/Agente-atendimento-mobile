@@ -83,13 +83,13 @@ describe("PaginaLojas: lista", () => {
     expect(screen.getByRole("button", { name: "Nova loja" })).toBeInTheDocument()
   })
 
-  it("'Abrir' escolhe a loja e vai para o kanban", async () => {
+  it("'Abrir' escolhe a loja e vai para o Hoje", async () => {
     render(<PaginaLojas />)
 
     await userEvent.click(linha("Loja Alfa").getByRole("button", { name: "Abrir" }))
 
     expect(mocks.escolherLoja).toHaveBeenCalledWith(ID_A)
-    expect(mocks.push).toHaveBeenCalledWith("/kanban")
+    expect(mocks.push).toHaveBeenCalledWith("/hoje")
   })
 
   it("liberar só aparece para quem não está liberada e suspender só para a liberada", () => {
