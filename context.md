@@ -256,7 +256,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | 2026-12-08 | ✅ concluído (PR do M30; spec `docs/specs/018-identidade-equatorial-axis/`) |
 | M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
 | M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | 2026-12-08 | ✅ concluído (PR do M32; spec `docs/specs/020-dia-a-dia-vendedor/`) |
-| M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | 🟡 planejado (spec `docs/specs/021-menos-texto/`) |
+| M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | ✅ concluído (PR do M33; spec `docs/specs/021-menos-texto/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -452,6 +452,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-08 | Identidade visual oficial "Equatorial Axis" no painel: Deep Space, roxo e ciano; logo novo (anel cortado pela lente, "AI" em gradiente); tema padrão escuro; barra lateral e login sempre em Deep Space; ação principal ciano no escuro e roxo no claro; a IA é marcada pelo símbolo em gradiente + "IA" (o âmbar sai); gradiente só em marca e IA, nunca em estado; etapas e gráficos com cores revalidadas (laranja, azul profundo, rosa, verde, cinza). Substitui a identidade provisória da spec 002 (que proibia gradiente). EquAItor é a marca-mãe e o painel é o produto "Atendimento" | Manual oficial da marca entregue em 2026-12-08 e protótipo aprovado pelo dono. Spec 018 |
 | 2026-12-08 | Onboarding em 3 capítulos (Sua loja, Suas regras, Conectar) no painel, sem mudar as 11 abas do servidor; no máximo uma frase de apoio visível por cartão, o resto no "?" (há teste); "Sobre o seu negócio" uma pergunta por vez; exemplo de preço "Como o cliente vai ver" calculado no servidor com as regras ainda não salvas (mesma conta da IA, maior taxa entre as bandeiras). O dono autorizou aprovar PRD e tech-spec automaticamente nesta milestone | Pedido do dono: a M30 só trocou a cor e o logo, e o onboarding seguia com muito texto. Spec 019 |
 | 2026-12-08 | Painel do dia a dia: entrada em **Hoje** (números do dia, "Precisa de você", quem atende, funil, calculados no painel sobre a lista de leads e os eventos em tempo real, sem rota nova); menu de quatro itens (Hoje, Conversas, Desempenho, Ajustes) + "Minha loja" até o envio do onboarding; Conversas em Quadro/Lista (`/kanban` redireciona); cartões com canal, aparelho, urgência (≥ 5 min aguardando vendedor, só no painel) e soma por coluna; passe da IA em três linhas (Quer, Troca, Paga) | Protótipo aprovado e reclamação do dono sobre excesso de texto. Spec 020 |
+| 2026-12-09 | Texto de apoio à vista no painel todo: no máximo 60 caracteres, uma frase, sem ponto e vírgula e sem "lead"; a explicação vai para o "?" (regra nunca apagada). Um varredor do código (`src/test/textos-curtos.ts`) quebra o teste quando um texto novo passa disso (fora: "?", erros, texto do servidor, vitrine). Follow-up com interruptor que salva na hora, sequência e ajustes finos fechados; "Se o vendedor não responder" em cartão próprio; ERP com selo de estado; Desempenho com custo, tokens e erros em "Detalhes técnicos" fechado | Reclamação do dono (2026-12-09): ainda muito texto nos subtítulos. Spec 021 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -824,3 +825,11 @@ _Atualizado ao final de cada milestone._
     - a urgência conta a partir de `etapa_desde` e o limite de 5 min é fixo no painel;
     - "Vendas fechadas hoje" usa `etapa_desde` (Venda fechada é final);
     - "Aguardando você" conta todos os clientes aguardando da loja, sem filtrar pelo vendedor.
+
+- **2026-12-09 — M33 Menos texto concluído** (#369–#375, spec 021). Origem: o dono achou os subtítulos ainda longos ("pro cliente bater o olho e não se assustar").
+  - Só frontend: peças novas no design system (`Interruptor`, `Selo`, `SequenciaPassos`, `Expansivel`, `CartaoGrafico` com `ajuda` e `destaque`), varredor de textos e teste do painel todo; Ajustes (follow-up, retorno, indicação, comandos, ERP), Desempenho, Lojas, Qualidade, Como sua IA atende e o resto do painel reescritos com uma linha e o "?".
+  - Conferido no navegador (Ajustes em 800 e 390 px, sem rolar para o lado).
+  - Ficou de fora: dicas de passar o mouse do Desempenho e da Qualidade; barra inferior no celular.
+  - Pontos de atenção:
+    - o varredor só lê `.tsx` com texto literal: texto em `.ts` (rótulos, `grades.ts`) e montado em `${}` precisa de olho na revisão;
+    - o interruptor do follow-up salva sobre o último salvo, sem levar edições pendentes de "Ajustar detalhes".

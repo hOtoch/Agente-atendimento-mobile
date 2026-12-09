@@ -129,3 +129,4 @@ Nenhum. Nenhum endpoint novo; `openapi.json` e o cliente TS não mudam.
 | Data | Mudança |
 |---|---|
 | 2026-12-09 | Rascunho inicial |
+| 2026-12-09 | Implementada na M33 (#369–#375) |
