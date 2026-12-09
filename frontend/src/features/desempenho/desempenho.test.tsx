@@ -7,6 +7,7 @@ import type { Metricas } from "@/lib/api"
 
 import { Desempenho } from "./desempenho"
 import { metricasCompletas, metricasVazias } from "./fixtures"
+import { violacoesDeTexto } from "@/test/textos-curtos"
 
 const mocks = vi.hoisted(() => ({ GET: vi.fn() }))
 
@@ -40,28 +41,52 @@ async function abrir() {
 
 const tile = (nome: string) => screen.getByRole("group", { name: nome })
 
+async function abrirTecnicos() {
+  await userEvent.setup().click(screen.getByText("Detalhes técnicos"))
+}
+
 beforeEach(() => {
   mocks.GET.mockReset()
   responder(metricasCompletas())
 })
 
 describe("Desempenho: visão geral", () => {
-  it("mostra os KPIs com valores formatados em pt-BR e variação contra o período anterior", async () => {
+  it("mostra 5 números à vista, formatados em pt-BR e com variação contra o período anterior", async () => {
     await abrir()
 
+    const visao = screen.getByRole("region", { name: "Visão geral" })
+    expect(within(visao).getAllByRole("group")).toHaveLength(5)
     expect(within(tile("Conversas atendidas")).getByText("120")).toBeInTheDocument()
     expect(within(tile("Conversas atendidas")).getByText(/\+20%/)).toBeInTheDocument()
     expect(within(tile("Acordos fechados")).getByText("15")).toBeInTheDocument()
     expect(within(tile("Taxa de conversão")).getByText("12,5%")).toBeInTheDocument()
-    expect(within(tile("Gasto com a IA")).getByText("US$ 15,30")).toBeInTheDocument()
-    expect(within(tile("Custo por conversa")).getByText("US$ 0,1275")).toBeInTheDocument()
     expect(within(tile("Tempo médio de resposta")).getByText("2,4 s")).toBeInTheDocument()
     expect(within(tile("Passadas ao vendedor")).getByText("10%")).toBeInTheDocument()
+  })
+
+  it("gasto, custo por conversa, erros, custo e uso e qualidade só aparecem em Detalhes técnicos", async () => {
+    await abrir()
+    for (const nome of ["Gasto com a IA", "Custo por conversa", "Erros"]) {
+      expect(screen.queryByRole("group", { name: nome })).toBeNull()
+    }
+    for (const secao of ["Custo e uso", "Qualidade"]) {
+      expect(screen.queryByRole("heading", { level: 2, name: secao })).toBeNull()
+    }
+    expect(screen.queryByRole("region", { name: "Gasto por dia" })).toBeNull()
+
+    await abrirTecnicos()
+
+    expect(within(tile("Gasto com a IA")).getByText("US$ 15,30")).toBeInTheDocument()
+    expect(within(tile("Custo por conversa")).getByText("US$ 0,1275")).toBeInTheDocument()
     expect(within(tile("Erros")).getByText("5")).toBeInTheDocument()
+    for (const secao of ["Custo e uso", "Qualidade"]) {
+      expect(screen.getByRole("heading", { level: 2, name: secao })).toBeInTheDocument()
+    }
   })
 
   it("a cor da variação depende de o indicador subir ser bom ou ruim", async () => {
     await abrir()
+    await abrirTecnicos()
 
     // acordos +50%: subir é bom
     expect(within(tile("Acordos fechados")).getByText(/\+50%/).closest("[data-tom]")).toHaveAttribute(
@@ -82,6 +107,7 @@ describe("Desempenho: visão geral", () => {
 
   it("a variação tem texto para leitor de tela, não só seta e cor", async () => {
     await abrir()
+    await abrirTecnicos()
     expect(
       within(tile("Gasto com a IA")).getByText(/aumento de 50% em relação ao período anterior/i),
     ).toBeInTheDocument()
@@ -157,7 +183,7 @@ describe("Desempenho: estados", () => {
     render(<Desempenho lojaId={LOJA} hoje={HOJE} />)
 
     expect(await screen.findByText("Ainda não há dados neste período")).toBeInTheDocument()
-    expect(screen.getByText(/conforme a IA atender/i)).toBeInTheDocument()
+    expect(screen.getByText(/conforme a IA atender/i).textContent!.length).toBeLessThanOrEqual(60)
     expect(screen.queryByRole("group", { name: "Conversas atendidas" })).toBeNull()
     // o seletor de período continua disponível
     expect(screen.getByRole("button", { name: "90 dias" })).toBeInTheDocument()
@@ -191,6 +217,7 @@ describe("Desempenho: custo", () => {
       }),
     )
     await abrir()
+    await abrirTecnicos()
     const aviso = screen.getByRole("status")
     expect(aviso).toHaveTextContent(/não inclui/i)
     expect(aviso).toHaveTextContent("modelo-novo")
@@ -198,11 +225,13 @@ describe("Desempenho: custo", () => {
 
   it("sem modelos sem preço não mostra aviso", async () => {
     await abrir()
+    await abrirTecnicos()
     expect(screen.queryByText(/não inclui/i)).toBeNull()
   })
 
   it("mostra aproveitamento do cache e custo por acordo", async () => {
     await abrir()
+    await abrirTecnicos()
     const cache = tile("Aproveitamento do cache")
     expect(within(cache).getByText("90%")).toBeInTheDocument()
     expect(within(cache).getByRole("meter")).toHaveAttribute("aria-valuenow", "90")
@@ -211,8 +240,9 @@ describe("Desempenho: custo", () => {
 })
 
 describe("Desempenho: gráficos acessíveis", () => {
-  it("cada seção e cada gráfico têm título e descrição", async () => {
+  it("cada seção e cada gráfico têm título e botão de ajuda, sem descrição", async () => {
     await abrir()
+    await abrirTecnicos()
     for (const secao of ["Visão geral", "Volume", "Resultado", "Custo e uso", "Qualidade", "Demanda"]) {
       expect(screen.getByRole("heading", { level: 2, name: secao })).toBeInTheDocument()
     }
@@ -230,9 +260,33 @@ describe("Desempenho: gráficos acessíveis", () => {
       "Horários de pico",
     ]) {
       const regiao = screen.getByRole("region", { name: grafico })
-      expect(regiao).toBeInTheDocument()
-      expect(within(regiao).getByText(/\S{3,}/, { selector: "[data-slot='card-description']" })).toBeInTheDocument()
+      expect(within(regiao).getByRole("button", { name: `Ajuda: ${grafico}` })).toBeInTheDocument()
+      expect(regiao.querySelector("[data-slot='card-description']")).toBeNull()
     }
+  })
+
+  it("a ajuda abre com a explicação do gráfico", async () => {
+    const user = userEvent.setup()
+    await abrir()
+    const regiao = screen.getByRole("region", { name: "Funil de vendas" })
+    await user.click(within(regiao).getByRole("button", { name: "Ajuda: Funil de vendas" }))
+    expect(within(regiao).getByText(/etapa do kanban/)).toBeInTheDocument()
+  })
+
+  it("os números do período aparecem em destaque nos gráficos", async () => {
+    const m = metricasCompletas()
+    m.series = m.series.slice(0, 3).map((p, i) => ({ ...p, conversas_novas: [4, 6, 2][i], mensagens_recebidas: [10, 20, 5][i] }))
+    responder(m)
+    const user = userEvent.setup()
+    await abrir()
+    await user.click(screen.getByText("Detalhes técnicos"))
+
+    const destaque = (nome: string) =>
+      screen.getByRole("region", { name: nome }).querySelector("[data-slot='cartao-grafico-destaque']")
+    expect(destaque("Conversas por dia")).toHaveTextContent("12")
+    expect(destaque("Mensagens recebidas por dia")).toHaveTextContent("35")
+    expect(destaque("Gasto por dia")).toHaveTextContent("US$ 15,30")
+    expect(destaque("Tempo de resposta por dia")).toHaveTextContent("2,4 s")
   })
 
   it("o funil tem alternativa em tabela com leads e variação", async () => {
@@ -260,6 +314,7 @@ describe("Desempenho: gráficos acessíveis", () => {
   it("latência nula no dia aparece como traço na tabela", async () => {
     const user = userEvent.setup()
     await abrir()
+    await user.click(screen.getByText("Detalhes técnicos"))
     const regiao = screen.getByRole("region", { name: "Tempo de resposta por dia" })
     await user.click(within(regiao).getByText("Ver dados em tabela"))
     const primeira = within(regiao).getByRole("row", { name: /24\/10/ })
@@ -291,5 +346,11 @@ describe("Desempenho: demanda", () => {
     const regiao = screen.getByRole("region", { name: "Modelos mais procurados" })
     await user.click(within(regiao).getByText("Ver dados em tabela"))
     expect(within(regiao).getByRole("row", { name: /iPhone 13 128GB/ })).toHaveTextContent("18")
+  })
+})
+
+describe("Desempenho: textos curtos", () => {
+  it("nenhum texto de apoio acima do limite na pasta", () => {
+    expect(violacoesDeTexto("features/desempenho")).toEqual([])
   })
 })

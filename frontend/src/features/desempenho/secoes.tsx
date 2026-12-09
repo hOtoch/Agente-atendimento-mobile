@@ -6,8 +6,10 @@ import { StatTile } from "@/components/ui/stat-tile"
 import { ETAPAS } from "@/lib/etapas"
 import type { Metricas } from "@/lib/api"
 
+import { totalDaSerie } from "./destaques"
 import {
   INDICADORES_PRINCIPAIS,
+  INDICADORES_TECNICOS,
   formatarIndicador,
   variacaoDoIndicador,
   type DefinicaoIndicador,
@@ -19,6 +21,7 @@ import {
   formatarDuracao,
   formatarInteiro,
   formatarUsd,
+  TRACO,
 } from "./formatar"
 import { DIAS, DIAS_CURTOS, HORAS, horariosDePico, montarMapaHorario } from "./mapa-horario"
 import { Secao } from "./secao"
@@ -38,9 +41,20 @@ function Tile({ def, kpis }: { def: DefinicaoIndicador; kpis: Kpis }) {
   )
 }
 
+/** Os 3 números técnicos (gasto, custo por conversa e erros), no topo de "Detalhes técnicos". */
+export function NumerosTecnicos({ m }: { m: Metricas }) {
+  return (
+    <Secao titulo="Números técnicos" colunas={3}>
+      {INDICADORES_TECNICOS.map((def) => (
+        <Tile key={def.chave} def={def} kpis={m.kpis} />
+      ))}
+    </Secao>
+  )
+}
+
 export function VisaoGeral({ m }: { m: Metricas }) {
   return (
-    <Secao titulo="Visão geral" colunas={4}>
+    <Secao titulo="Visão geral" colunas={5}>
       {INDICADORES_PRINCIPAIS.map((def) => (
         <Tile key={def.chave} def={def} kpis={m.kpis} />
       ))}
@@ -56,7 +70,8 @@ export function Volume({ m }: { m: Metricas }) {
     <Secao titulo="Volume">
       <CartaoGrafico
         titulo="Conversas por dia"
-        descricao="Conversas novas e conversas atendidas (com mensagens) em cada dia."
+        ajuda="Conversas novas e conversas atendidas (com mensagens) em cada dia."
+        destaque={{ valor: formatarInteiro(totalDaSerie(m.series, "conversas_novas")), rotulo: "conversas novas no período" }}
         tabela={{
           colunas: ["Dia", "Novas", "Atendidas"],
           linhas: m.series.map((p) => [formatarDataCurta(p.dia), p.conversas_novas, p.conversas_ativas]),
@@ -76,7 +91,11 @@ export function Volume({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Mensagens recebidas por dia"
-        descricao="Mensagens que os clientes enviaram em cada dia."
+        ajuda="Mensagens que os clientes enviaram em cada dia."
+        destaque={{
+          valor: formatarInteiro(totalDaSerie(m.series, "mensagens_recebidas")),
+          rotulo: "mensagens no período",
+        }}
         tabela={{
           colunas: ["Dia", "Mensagens"],
           linhas: m.series.map((p) => [formatarDataCurta(p.dia), p.mensagens_recebidas]),
@@ -110,7 +129,7 @@ export function Resultado({ m }: { m: Metricas }) {
     <Secao titulo="Resultado">
       <CartaoGrafico
         titulo="Funil de vendas"
-        descricao="Quantos clientes chegaram a cada etapa do kanban no período."
+        ajuda="Quantos clientes chegaram a cada etapa do kanban no período."
         tabela={{
           colunas: ["Etapa", "Clientes", "Período anterior"],
           linhas: m.funil.map((e) => [e.nome, e.leads, e.leads_anterior]),
@@ -126,7 +145,7 @@ export function Resultado({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Passadas ao vendedor, por motivo"
-        descricao="Por que a IA chamou um vendedor para continuar o atendimento."
+        ajuda="Por que a IA chamou um vendedor para continuar o atendimento."
         tabela={{
           colunas: ["Motivo", "Quantidade", "Período anterior"],
           linhas: m.handoffs.por_motivo.map((x) => [x.nome, x.quantidade, x.anterior]),
@@ -154,8 +173,7 @@ function AvisoCusto({ custo }: { custo: Metricas["custo"] }) {
       role="status"
       className="rounded-lg border border-warning bg-warning/10 px-3 py-2 text-sm text-foreground lg:col-span-2"
     >
-      O gasto mostrado não inclui os modelos de IA sem preço cadastrado ({custo.modelos_sem_preco.join(", ")}). O
-      valor real pode ser maior.
+      O total não inclui modelos sem preço: {custo.modelos_sem_preco.join(", ")}.
     </div>
   )
 }
@@ -172,7 +190,8 @@ export function Custo({ m }: { m: Metricas }) {
       <AvisoCusto custo={m.custo} />
       <CartaoGrafico
         titulo="Gasto por dia"
-        descricao="Quanto a IA custou em cada dia, em dólares."
+        ajuda="Quanto a IA custou em cada dia, em dólares. Modelos sem preço cadastrado ficam fora do total, que pode ser maior."
+        destaque={{ valor: formatarIndicador("usd", kpis.custo_total_usd.valor) ?? TRACO, rotulo: "no período" }}
         tabela={{
           colunas: ["Dia", "Gasto"],
           linhas: m.series.map((p) => [formatarDataCurta(p.dia), formatarUsd(p.custo_usd)]),
@@ -191,7 +210,7 @@ export function Custo({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Tokens por tipo"
-        descricao="Tokens são as palavras que a IA lê e escreve; são a base do custo."
+        ajuda="Tokens são as palavras que a IA lê e escreve; são a base do custo."
         tabela={{
           colunas: ["Tipo", "Tokens"],
           linhas: tokensPorTipo(tokens).map((t) => [t.nome, t.valor]),
@@ -250,7 +269,11 @@ export function Qualidade({ m }: { m: Metricas }) {
     <Secao titulo="Qualidade">
       <CartaoGrafico
         titulo="Tempo de resposta por dia"
-        descricao="Quanto o cliente esperou pela resposta. Os 5% mais lentos mostram os piores casos."
+        ajuda="Quanto o cliente esperou pela resposta. Os 5% mais lentos mostram os piores casos."
+        destaque={{
+          valor: formatarIndicador("duracao", kpis.tempo_resposta_media_ms.valor) ?? TRACO,
+          rotulo: "em média no período",
+        }}
         tabela={{
           colunas: ["Dia", "Média", "5% mais lentos"],
           linhas: m.series.map((p) => [
@@ -274,7 +297,7 @@ export function Qualidade({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Tempo de processamento da IA por dia"
-        descricao="Tempo que a IA levou só para montar a resposta, sem contar esperas do atendimento."
+        ajuda="Tempo que a IA levou só para montar a resposta, sem contar esperas do atendimento."
         tabela={{
           colunas: ["Dia", "Média", "5% mais lentos"],
           linhas: m.series.map((p) => [
@@ -298,7 +321,7 @@ export function Qualidade({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Erros por tipo"
-        descricao="Falhas da IA e das ferramentas, limite de passos e respostas bloqueadas."
+        ajuda="Falhas da IA e das ferramentas, limite de passos e respostas bloqueadas."
         tabela={{
           colunas: ["Tipo", "Quantidade"],
           linhas: [
@@ -339,7 +362,7 @@ export function Demanda({ m }: { m: Metricas }) {
     <Secao titulo="Demanda" colunas={1}>
       <CartaoGrafico
         titulo="Modelos mais procurados"
-        descricao="Aparelhos que os clientes mais pediram no período (até 10)."
+        ajuda="Aparelhos que os clientes mais pediram no período (até 10)."
         tabela={{
           colunas: ["Modelo", "Clientes"],
           linhas: m.modelos_procurados.map((x) => [x.modelo, x.leads]),
@@ -359,7 +382,7 @@ export function Demanda({ m }: { m: Metricas }) {
       </CartaoGrafico>
       <CartaoGrafico
         titulo="Horários de pico"
-        descricao="Quando os clientes mais mandam mensagem, por dia da semana e hora (horário de Brasília)."
+        ajuda="Quando os clientes mais mandam mensagem, por dia da semana e hora (horário de Brasília)."
       >
         <MapaCalor
           legenda="Mapa de horários: mensagens recebidas por dia da semana e hora"

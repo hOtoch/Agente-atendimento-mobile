@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { metricasCompletas, metricasVazias } from "./fixtures"
-import { INDICADORES_PRINCIPAIS, semDados, tomDaVariacao } from "./indicadores"
+import { INDICADORES_PRINCIPAIS, INDICADORES_TECNICOS, semDados, tomDaVariacao } from "./indicadores"
 
 describe("tomDaVariacao", () => {
   it("maior-melhor: alta é boa, queda é ruim", () => {
@@ -22,22 +22,30 @@ describe("tomDaVariacao", () => {
 })
 
 describe("indicadores principais", () => {
-  it("são os 8 pedidos, na ordem", () => {
+  it("são 5, na ordem", () => {
+    expect(INDICADORES_PRINCIPAIS.map((i) => i.chave)).toEqual([
+      "conversas_ativas",
+      "acordos_fechados",
+      "taxa_conversao",
+      "tempo_resposta_media_ms",
+      "taxa_handoff",
+    ])
     expect(INDICADORES_PRINCIPAIS.map((i) => i.rotulo)).toEqual([
       "Conversas atendidas",
       "Acordos fechados",
       "Taxa de conversão",
-      "Gasto com a IA",
-      "Custo por conversa",
       "Tempo médio de resposta",
       "Passadas ao vendedor",
-      "Erros",
     ])
+  })
+
+  it("os técnicos são gasto, custo por conversa e erros", () => {
+    expect(INDICADORES_TECNICOS.map((i) => i.rotulo)).toEqual(["Gasto com a IA", "Custo por conversa", "Erros"])
   })
 
   it("todas as chaves existem nos KPIs da API", () => {
     const { kpis } = metricasCompletas()
-    for (const i of INDICADORES_PRINCIPAIS) expect(kpis[i.chave]).toBeDefined()
+    for (const i of [...INDICADORES_PRINCIPAIS, ...INDICADORES_TECNICOS]) expect(kpis[i.chave]).toBeDefined()
   })
 })
 
