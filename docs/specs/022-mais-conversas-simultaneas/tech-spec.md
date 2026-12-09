@@ -98,3 +98,4 @@ Depois da integração (orquestrador, na `/executar`): rodar o k6 nas duas confi
 | Data | Mudança |
 |---|---|
 | 2026-12-09 | Rascunho inicial |
+| 2026-12-09 | Implementação (#382): o teste de integração passou sem correção (`engine.pool.checkedout() == 0` nas chamadas ao LLM, com controle negativo que falha com um `select 1` aberto), então o `LLMSemConexaoPresa` **não foi criado**. `montar_processar_conversa` ganhou o parâmetro `janela_s` (ela não recebe `settings`); quem repassa `settings.fila_janela_s` é o `criar_processador`. `tempo_fila_ms` também é gravado quando a resposta é descartada. |
