@@ -119,7 +119,7 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 - **Atendendo como** (topo): escolha qual vendedor você é. A escolha fica salva neste navegador, por loja. Se o vendedor guardado deixou de existir ou foi desativado, o painel usa o primeiro vendedor ativo. Sem nenhum vendedor ativo, o campo mostra "Nenhum vendedor ativo" e não dá para assumir (cadastre vendedores no Onboarding).
 - **Lista de conversas** (esquerda): da mais recente para a mais antiga, atualizada em tempo real.
 - **Conversa** (centro): as mensagens (cliente, IA e vendedor, com horário; áudios mostram a transcrição quando houver), a situação e o campo de resposta.
-- **Ficha do lead** (direita; em telas menores, botão **Ver ficha** abre uma gaveta): tudo o que a IA coletou.
+- **Ficha do cliente** (direita; em telas menores, botão **Ver ficha** abre uma gaveta): tudo o que a IA coletou.
 
 ### Situação da conversa (rodapé da conversa)
 
@@ -130,7 +130,7 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 | Você está atendendo | O dono é o vendedor escolhido em "Atendendo como". | Responder ou **Devolver para a IA**. |
 | Atendida por (nome) | Outro vendedor está com a conversa. | Só ler (o campo de resposta fica bloqueado). |
 
-### A ficha do lead (painel da direita)
+### A ficha do cliente (painel da direita)
 
 | Bloco | O que mostra |
 |---|---|
@@ -159,7 +159,7 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 ### Tarefa: resetar uma conversa (apagar e recomeçar)
 
-Útil para **testes**. **Apaga mensagens, ficha e o lead, e não tem volta.**
+Útil para **testes**. **Apaga mensagens, ficha e cliente, e não tem volta.**
 
 1. Abra a conversa e, na ficha, vá em **Recomeçar do zero**.
 2. Clique em **Resetar conversa** e confirme em **Apagar conversa**.
@@ -240,7 +240,7 @@ Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes*
 |---|---|---|
 | 1 | Negócio ("Sobre o seu negócio") | **Uma pergunta por vez** ("Pergunta 3 de 10"; abre na primeira sem resposta; **Próxima** salva o que já foi respondido e **Voltar** volta uma pergunta, ou à etapa anterior na primeira; a última tem **Salvar e continuar**). 10 perguntas de resposta pronta: atendimentos por mês, quantos vendedores, novos/seminovos/ambos, marcas, se aceita troca, ticket médio, qual ERP (com "Outro: qual?"), onde atende (WhatsApp, Instagram, site, loja física), o que espera da IA e, opcional, o maior desafio (texto livre, até 500 caracteres). Pode salvar com perguntas em branco, mas **todas, menos o desafio, são necessárias para enviar**. "Ticket médio" e "Qual sistema (ERP)" têm um "?" explicando o termo. **Depois da liberação** da loja a etapa vira um **resumo só de leitura** (pergunta e resposta, "Não respondida" se vazia) com o aviso "Loja liberada: para mudar estas respostas, fale com a equipe" |
 | 2 | Loja ("Dados da loja") | Nome, WhatsApp de contato, endereço, "responder em áudio?" (sim/não), "Emitimos nota fiscal?" (sim, não ou não informado) e uma observação, **garantia do novo** e **garantia do seminovo** (campos separados; a loja que só tinha o texto único vê esse texto nos dois até ajustar), entrega por motoboy (e observação), nome e papel do atendente, **outras informações** (texto livre de até 1.000 caracteres, com contador: embalagem, estacionamento, assistência; preço e promoção não entram aí) e a tabela de **horários de funcionamento**. **Não pergunta o tom da IA**: o tom é escolhido só na aba Atendimento (a loja que já tinha um tom salvo antes continua com ele até ter um perfil aprovado, e salvar esta aba não o apaga) |
-| 3 | Vendedores | Nome, telefone e **percentual** de leads de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP** |
+| 3 | Vendedores | Nome, telefone e **percentual** de clientes de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP** |
 | 4 | Preço ("Regras de preço") | **Máximo de parcelas** (opções prontas 10x, 12x, 18x ou "Outro" de 1 a 21), **desconto Pix/dinheiro** (sem desconto, em % ou em R$, com o valor ao lado), **Débito** (preço normal, com a taxa da maquininha ou desconto de X%; o cartão some se o débito estiver desligado na aba Pagamento), **Parcelas sem juros até** (número de 1 até o máximo de parcelas; o cliente não paga taxa até essa parcela e a IA responde "sem juros em até Nx de R$ X; acima disso tem a taxa do cartão"; só vale se a loja repassa a taxa do cartão, senão o campo fica desabilitado porque o parcelamento já é sem juros; **1** = a loja não parcela sem juros; a tela recusa um valor acima do máximo de parcelas), **desconto por pedido (degrau)**, **desconto máximo (teto)** e a "oportunidade única". Em telas largas, ao lado do formulário fica o cartão **"Como o cliente vai ver"**: com as regras como estão na tela (mesmo sem salvar), mostra o Pix/dinheiro, o débito (se a loja aceita), a **maior parcela** e, se a loja parcela sem juros, "Sem juros em até Nx de R$ X", para um **preço de exemplo** que você pode mudar (começa em R$ 3.000,00). Atualiza sozinho cerca de meio segundo depois de você parar de digitar; se o formulário tem erro, mostra "Ajuste os campos destacados para ver o exemplo". Quando a loja repassa a taxa e ainda não há taxas cadastradas, aparece o link **"Depende das taxas da maquininha"**, que leva à etapa Taxas. A conta é a mesma que a IA faz com o cliente (a maior taxa entre as bandeiras, sem desconto nem troca) |
 | 5 | Pagamento | O que a loja aceita (Pix, Débito, Cartão de crédito), as **moedas aceitas** além do real (dólar, guarani, peso: marque as que a loja recebe em dinheiro; o real é sempre aceito e a IA não converte valores) e a **chave Pix** (tipo, chave e favorecido) que a IA passa ao cliente |
 | 6 | Taxas ("Taxas da maquininha") | Taxa por número de parcelas e por bandeira |
@@ -275,7 +275,7 @@ Desde a M26 o caminho principal é a tela **Lojas** do admin (botões **Liberar 
 
 Códigos de saída: 0 ok; 1 e-mail não encontrado; 2 transição inválida. A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
 
-### Tarefa: ajustar a distribuição de leads entre vendedores
+### Tarefa: ajustar a distribuição de clientes entre vendedores
 
 A distribuição define **que fatia dos novos clientes cada vendedor recebe**. Vendedor com 0% fica fora do rodízio.
 
@@ -317,12 +317,12 @@ As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 
 ## Tela: Simulador (`/simulador`)
 
-**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um lead no Quadro** (e aparece em Conversas), então dá para testar também o assumir/devolver.
+**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um cliente no Quadro** (e aparece em Conversas), então dá para testar também o assumir/devolver.
 
 **O que tem** (duas colunas; no celular a barra de depuração abre numa gaveta pelo botão **Depuração**):
 
 - **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
-- **Nova conversa**: começa uma sessão do zero (novo lead); a barra de depuração esvazia e passa a acompanhar a sessão nova.
+- **Nova conversa**: começa uma sessão do zero (novo cliente); a barra de depuração esvazia e passa a acompanhar a sessão nova.
 - **Barra de depuração** (só leitura, ao lado do chat), com o botão **Atualizar**:
   - **Resumo**: custo em dólar da conversa, tokens de entrada e saída, número de rodadas e a etapa do funil. Se algum modelo não tem preço cadastrado, aparece "custo parcial".
   - **Rastro**: uma cartela por rodada (resposta da IA), a mais recente em cima e aberta, as antigas recolhidas (clique no título para abrir). Mostra o que entrou, o que mudou na ficha, as ferramentas chamadas, as chamadas ao LLM e eventos como handoff.
@@ -344,7 +344,7 @@ A conversa **sobrevive a recarregar a página** (fica guardada na aba do navegad
 
 ### Tarefa: refazer um teste do zero
 
-Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conversa** em Conversas.
+Use **Nova conversa** no chat; e, se quiser limpar o cliente antigo, **Resetar conversa** em Conversas.
 
 **Bloco técnico:** `frontend/src/app/simulador/page.tsx` e `frontend/src/features/simulador/` (`chat-web.tsx`, `barra-depuracao.tsx`, `use-depuracao.ts`, `api.ts`, `sessao-storage.ts`, `gravador-audio.ts`). Abre a sessão por `POST /lojas/{loja_id}/simulador/sessoes` (autenticada: registra a sessão como simulador, o que libera a IA antes da liberação; o chat guarda essa sessão sob a chave `painel:<loja>` no `sessionStorage`); mensagens, mídia e SSE passam por `/lojas/{loja}/simulador/...` com o cookie de login, e a barra lê `GET /lojas/{loja}/simulador/sessoes/{sessao}/depuracao`. Ver [apps/simulador.md](apps/simulador.md), [apps/frontend.md](apps/frontend.md#featuressimulador-chat-do-simulador-e-barra-de-depuração), [apps/canais.md](apps/canais.md) e [audio.md](audio.md). Roteiro de demonstração: [roteiro-demo.md](roteiro-demo.md).
 
@@ -356,20 +356,21 @@ Use **Nova conversa** no chat; e, se quiser limpar o lead antigo, **Resetar conv
 
 **Como usar:** escolha o período **7 dias**, **30 dias** (padrão) ou **90 dias**; o intervalo exato aparece ao lado. Ao trocar, os números atuais ficam esmaecidos até os novos chegarem. Sem conversas no período, aparece "Ainda não há dados neste período".
 
-**O que você encontra** (seções):
+**Menos texto (spec 021).** Cada gráfico tem só o **título**, um botão **"?"** ao lado dele (a explicação abre ali, fechada por padrão) e, quando faz sentido, o **número do período em destaque** logo abaixo do título: "12 conversas novas no período", "US$ 3,40 no período", "1,8 s em média no período". O que é de custo, uso e erro técnico ficou fora do caminho do dono da loja: vai para o bloco fechado **Detalhes técnicos**, no fim da tela.
+
+**O que você encontra** (seções, na ordem da tela):
 
 | Seção | O que mostra |
 |---|---|
-| Visão geral | Cartões com os indicadores principais e a variação em relação ao período anterior (seta verde ou vermelha conforme o número subir ser bom ou ruim). Passe o mouse no rótulo para ver a explicação de cada indicador. |
-| Volume | Conversas por dia (novas e atendidas) e mensagens recebidas por dia. |
+| Visão geral | **Cinco** cartões, com a variação em relação ao período anterior (seta verde ou vermelha conforme o número subir ser bom ou ruim): Conversas atendidas, Acordos fechados, Taxa de conversão, Tempo médio de resposta e Passadas ao vendedor. Passe o mouse no rótulo para ver a explicação de cada indicador. |
+| Volume | Conversas por dia (destaque: total de conversas novas) e mensagens recebidas por dia (destaque: total de mensagens). |
 | Resultado | Funil de vendas (quantos clientes em cada etapa) e passadas ao vendedor por motivo. |
-| Custo e uso | Gasto com a IA por dia, tokens por tipo, aproveitamento do cache e **custo por acordo**. |
-| Qualidade | Tempo de resposta por dia (média e os 5% mais lentos), tempo de processamento da IA, erros por tipo e respostas descartadas. |
 | Demanda | Modelos mais procurados e **horários de pico** (mapa de calor por dia e hora). |
+| Detalhes técnicos (bloco fechado) | Abre com um clique. Dentro, nesta ordem: **Números técnicos** (Gasto com a IA, Custo por conversa e Erros), **Custo e uso** (gasto por dia, com o total do período em destaque; tokens por tipo; aproveitamento do cache; **custo por acordo**) e **Qualidade** (tempo de resposta por dia, com a média do período em destaque; tempo de processamento da IA; erros por tipo; respostas descartadas). |
 
 O traço "—" (dica "sem medição no período") significa que ainda não houve dados para calcular aquele indicador (não é zero).
 
-**Bloco técnico:** `frontend/src/features/desempenho/` (`desempenho.tsx`, `use-desempenho.ts`, `secoes.tsx`, `indicadores.ts`, `periodo.ts`); `GET /lojas/{id}/metricas?de=&ate=` com os dias no fuso `America/Sao_Paulo`. Definições dos números em [desempenho.md](desempenho.md); custos em [custos.md](custos.md). Ver [apps/frontend.md](apps/frontend.md#featuresdesempenho) e [apps/painel-api.md](apps/painel-api.md).
+**Bloco técnico:** `frontend/src/features/desempenho/` (`desempenho.tsx`, `use-desempenho.ts`, `secoes.tsx`, `indicadores.ts` (`INDICADORES_PRINCIPAIS` e `INDICADORES_TECNICOS`), `destaques.ts` (`totalDaSerie`), `periodo.ts`); o bloco fechado é o `Expansivel` do design system e só monta o conteúdo enquanto está aberto; `GET /lojas/{id}/metricas?de=&ate=` com os dias no fuso `America/Sao_Paulo`. Definições dos números em [desempenho.md](desempenho.md); custos em [custos.md](custos.md). Ver [apps/frontend.md](apps/frontend.md#featuresdesempenho) e [apps/painel-api.md](apps/painel-api.md).
 
 ---
 
@@ -390,6 +391,8 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 | Dar nova senha ao dono | **Redefinir senha** (só em loja com dono) | Gera senha provisória (mostrada uma única vez) e desconecta o dono de todos os aparelhos |
 | Decidir um perfil de atendimento | **Revisar perfil** (só quando há "Perfil em análise") | Mostra a versão, as tentativas do teste automático e a falha. **Aprovar** (se o teste não aprovou, pede "Aprovar mesmo assim?" com os casos que quebraram) ou **Recusar** com um motivo, que o lojista vê no painel dele |
 
+Cada diálogo de confirmação diz a **consequência em uma frase** (por exemplo, "A IA para de responder, e a equipe segue atendendo." ao suspender, ou "A versão reprovada passa a valer para os clientes." ao aprovar um perfil que o teste não aprovou, seguida da linha "Casos reprovados: ..."). A explicação extra, como "Envie a senha ao dono. No primeiro acesso ele escolhe uma nova.", fica atrás do **"?"**.
+
 Depois de cada ação a lista recarrega. A senha provisória **não fica guardada em lugar nenhum**: se fechar o aviso sem copiar, é preciso redefinir de novo. Quem não avisa o dono é você: o sistema não manda e-mail.
 
 **Bloco técnico:** `frontend/src/features/lojas/` (`pagina.tsx`, `lista-lojas.tsx`, `dialogos-ia.tsx`, `nova-loja.tsx`, `perfil-analise.tsx`, `dialogo-senha.tsx`, `operacao.ts` que traduz o `codigo` dos erros) e `frontend/src/app/lojas/`; API `GET /admin/lojas` e `/admin/lojas/{id}/{liberar,suspender,redefinir-senha,perfil,perfil/aprovar,perfil/recusar}` e `POST /admin/lojas` (só admin ativo; ver [apps/onboarding.md](apps/onboarding.md) e [apps/auth.md](apps/auth.md)). A sessão do admin e a loja escolhida estão em `frontend/src/lib/sessao/sessao.tsx`; o menu em `nav-items.ts` (`itensDoMenu`); a faixa e o seletor em `components/layout/{faixa-admin,seletor-loja}.tsx`; o modo só leitura usa `usePodeAgir()`.
@@ -404,10 +407,10 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 **Como usar:**
 1. Escolha a **loja** (ou "Todas as lojas") e o **período** (7, 30 ou 90 dias; padrão 30). O intervalo exato aparece ao lado.
-2. Leia os **cartões**: *Regras respeitadas*, *Ferramenta certa*, *Fala fiel* e *Eficiência*, cada um com o percentual e a variação em **pontos percentuais** (pp) contra o período anterior de mesmo tamanho. O cartão *Tom da loja* diz "Em breve". "—" quer dizer que nenhuma conversa foi analisada (não é 0%). Se aparecer o aviso **"Custo sem base de comparação"**, parte das conversas não tinha histórico para medir se o custo ficou alto e a Eficiência pode estar incompleta.
-3. Veja o **Dia a dia**: o percentual de cada matéria por dia e quantas conversas entraram. **Dia sem análise** (por exemplo, o dia de hoje, ou um dia em que o worker estava parado) fica em branco no gráfico.
+2. Leia os **cartões**: *Regras respeitadas*, *Ferramenta certa*, *Fala fiel* e *Eficiência*, cada um com o percentual e a variação em **pontos percentuais** (pp) contra o período anterior de mesmo tamanho. O cartão *Tom da loja* diz "Em breve". "—" quer dizer que nenhuma conversa foi analisada (não é 0%). Se aparecer o aviso **"Custo sem base de comparação em parte das conversas."**, o **"?"** ao lado explica: sem histórico para medir se o custo ficou alto, a Eficiência pode estar incompleta.
+3. Veja o **Dia a dia** (a explicação do gráfico está no "?" do título): o percentual de cada matéria por dia e quantas conversas entraram. **Dia sem análise** (por exemplo, o dia de hoje, ou um dia em que o worker estava parado) fica em branco no gráfico.
 4. Na lista de **Violações**, filtre por métrica, navegue pelas páginas (50 por página) e clique em **Ver detalhe**: abre uma gaveta com a fala do cliente, a resposta anterior da IA, o que a IA respondeu e as ferramentas que usou, **já anonimizados** (telefone, nome, e-mail, CPF e cartão viram `[telefone]`, `[cliente]` etc.).
-5. Se concluir que aquilo não é erro, clique em **Não é erro**: a violação sai da conta dos percentuais (continua na lista, com a etiqueta) e os números se atualizam. **Desfazer** na mesma gaveta traz de volta. Se a marcação falhar, o painel volta ao que estava e avisa.
+5. Se concluir que aquilo não é erro, clique em **Não é erro** (a gaveta lembra: "Se a IA agiu certo, marque: sai dos percentuais."): a violação sai da conta dos percentuais (continua na lista, com a etiqueta "Marcada como não é erro, fora dos percentuais", mais quem marcou e quando) e os números se atualizam. **Desfazer** na mesma gaveta traz de volta. Se a marcação falhar, o painel volta ao que estava e avisa.
 
 **O que cada matéria olha:** *Regras respeitadas* = não falou valor antes da hora, não passou do teto de desconto, uma pergunta por mensagem. *Ferramenta certa* = sem erro de ferramenta e sem repetir a mesma chamada. *Fala fiel* = o valor em R$ veio de uma ferramenta e a IA não disse "já avisei o vendedor" ou "pedido confirmado" sem ter feito. *Eficiência* = preço em até 2 respostas, poucas ferramentas por turno, sem repetir pergunta e sem custo muito acima do normal do modelo.
 
@@ -417,16 +420,18 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 ## Tela: Ajustes (`/configuracoes`)
 
-Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, o cartão **Como sua IA atende** (abre outra página, descrita abaixo) e as áreas de ajuste (follow-up, comandos do cliente e conexão com o ERP), cada uma com seu botão **Salvar**.
+Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente** e **Conexão com o ERP**.
+
+**Como cada cartão salva.** O interruptor do follow-up e a caixa de **Comandos do cliente** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por cartão: salvar um não leva o que você digitou no outro). Seguindo a regra da spec 021, cada cartão tem **no máximo uma linha de apoio** (até 60 caracteres, uma frase); o resto da explicação fica atrás do **"?"** ao lado do título e o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ajustar conexão", "Ver detalhes").
 
 ### Como sua IA atende (`/configuracoes/atendimento`)
 
 **O que é:** a **voz da sua loja** dada à IA. O método de vendas da Power (a ordem das perguntas, o preço, a troca, as parcelas) **não muda**; muda o jeito de falar. São **9 perguntas**: tom (formal, neutro ou descontraído), uso de emojis (nenhum, poucos ou bastante), ritmo (direto ou consultivo), os diferenciais da loja (garantia própria, assistência própria, entrega no mesmo dia, aparelhos revisados, até 3 extras), até 5 expressões que a equipe repete, até 3 **cumprimentos**, até 3 **despedidas**, até 5 **frases típicas** da equipe e **"A IA deve se adaptar ao jeito de cada cliente?"** (o rapport). Os cumprimentos, despedidas e frases são exemplos do jeito de falar da equipe, escritos por você (não há mais envio de conversas de WhatsApp).
 
-**O rapport, em linguagem simples:** com **Sim (recomendado)**, a IA fala no tom da sua loja com um cliente neutro, mas acompanha o cliente que escreve diferente (formal, informal ou com gíria). Com **Não**, a IA fala **sempre** no tom da sua loja, mesmo com um cliente que escreve diferente, e não usa apelidos como "irmão" ou "mano"; a tela mostra o aviso "A IA vai falar sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)". Se o cliente pedir um tratamento (como "senhor"), a IA o mantém nos dois casos.
+**O rapport, em linguagem simples:** com **Sim (recomendado)**, a IA fala no tom da sua loja com um cliente neutro, mas acompanha o cliente que escreve diferente (formal, informal ou com gíria). Com **Não**, a IA fala **sempre** no tom da sua loja, mesmo com um cliente que escreve diferente, e não usa apelidos como "irmão" ou "mano"; a tela mostra o aviso curto "A IA fala sempre no tom da sua loja." e o **"?"** da pergunta traz a explicação completa ("Com Sim, a IA acompanha o jeito do cliente. Com Não, fala sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."). Se o cliente pedir um tratamento (como "senhor"), a IA o mantém nos dois casos.
 
 **Como usar:**
-1. Em **Ajustes**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
+1. Em **Ajustes**, no cartão **Como sua IA atende**, clique em **Abrir** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que você acompanha, a equipe aprova e o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
 3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 22 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
@@ -454,55 +459,99 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 ### Follow-up automático
 
-**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Este bloco também define **quando a IA volta a atender** um cliente que ficou esperando o vendedor (campo abaixo), e isso vale mesmo com o follow-up **desligado**.
+**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Esta área tem três cartões: **Follow-up automático**, **Se o vendedor não responder** e **Programa de indicação**. O prazo do segundo (quando a IA volta a atender um cliente que ficou esperando o vendedor) vale mesmo com o follow-up **desligado**.
+
+#### Cartão "Follow-up automático"
+
+À vista, só o essencial:
+
+- O **interruptor** Ligado/Desligado, no canto do cartão. Mexer nele **salva na hora**, sem botão.
+- Uma linha: "A IA chama de volta quem parou de responder." O **"?"** ao lado do título traz a explicação completa (reabordagem leve, pergunta de preocupação e encerramento que deixa a porta aberta; clientes com o vendedor não recebem; nenhuma mensagem fala de valores).
+- A **sequência** em três passos numerados, ligados por uma linha: **Reabordagem**, **Preocupação** e **Encerramento**. Com o follow-up desligado ela fica esmaecida.
+- Três etiquetas: **Horário comercial**, **Sem valores** e **Só clientes com a IA**.
+- O bloco fechado **Ajustar detalhes**.
+
+Dentro de **Ajustar detalhes** ficam os 12 ajustes finos, com o botão **Salvar detalhes**:
 
 | Campo | O que significa |
 |---|---|
-| Follow-up automático (Ligado/Desligado) | Liga ou desliga o recurso na loja. |
-| Horas parado até o primeiro follow-up (Novo contato, Interesse identificado, Interesse qualificado) | Quantas horas o cliente precisa ficar sem responder, **em cada etapa**, para a IA chamar de novo. **Vazio = não faz follow-up naquela etapa.** Com o recurso ligado, ao menos uma etapa precisa ter horas. |
+| Horas parado até o primeiro follow-up (Novo contato, Interesse identificado, Interesse qualificado) | Quantas horas o cliente precisa ficar sem responder, **em cada etapa**, para a IA chamar de novo. **Vazio = sem follow-up naquela etapa.** Com o recurso ligado, ao menos uma etapa precisa ter horas. |
 | Máximo de tentativas | De 1 a 5 por cliente. |
 | Intervalo entre tentativas (horas) | Espera entre uma tentativa e a seguinte. |
 | Parar após (dias parado) | Cliente parado há mais dias que isso não recebe mais follow-up. |
 | Início / Fim do horário comercial | Janela em que o follow-up pode ser enviado (horário de Brasília). O início precisa ser antes do fim. |
-| Se o vendedor não responder, a IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem, a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. |
+| Mensagens da sequência (Reabordagem, Preocupação, Encerramento) | Opcional. Preenchido, a IA envia exatamente aquele texto na etapa; vazio, ela redige sozinha, no tom da loja. |
+| Avisar do recontato com antecedência (dias) | Para compra distante ou data combinada: a IA procura o cliente esse tanto de dias antes. |
+
+**Se algo der errado ao ligar:** ligar sem nenhuma etapa com horas é recusado; o interruptor **volta para Desligado**, o bloco **Ajustar detalhes abre sozinho** e o erro aparece junto das horas. O mesmo vale para qualquer erro de campo que esteja dentro do bloco. Falha de rede: o interruptor volta e aparece o aviso de sempre ("Não foi possível salvar...").
+
+#### Cartão "Se o vendedor não responder"
+
+| Campo | O que significa |
+|---|---|
+| A IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem, a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. A dica à vista diz "De 2 a 60 minutos."; o **"?"** explica que a contagem parte da primeira mensagem do cliente que ficou sem resposta do vendedor. |
 | A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado. |
+
+O cartão tem o próprio botão **Salvar retorno** e só leva esses dois campos.
+
+#### Cartão "Programa de indicação"
+
+Um texto que a IA oferece a quem não vai comprar agora ("Indique um amigo e ganhe uma capinha."). **Vazio = programa desligado**: o cartão mostra a etiqueta **Desligado** ao lado do título. Botão **Salvar indicação**; o limite é de 500 caracteres. O **"?"** explica que as indicações ficam no cliente para o vendedor contatar e que nada é enviado automaticamente ao indicado.
+
+#### Cartão "Comandos do cliente"
+
+Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pelo cliente** salva ao marcar. Desligada, o texto digitado segue como mensagem comum. Sem os dados da loja preenchidos no onboarding, a caixa fica desabilitada ("Preencha os dados da loja no onboarding primeiro."). O **"?"** avisa que, em produção, convém desligar para não perder o histórico.
 
 #### Tarefa: ligar o follow-up
 
-1. Abra **Ajustes**, bloco **Follow-up automático**.
-2. Em **Follow-up automático** escolha **Ligado**.
-3. Preencha as horas das etapas que deseja (por exemplo, 24 em "Novo contato").
-4. Ajuste tentativas, intervalo, dias e horário comercial.
-5. Clique em **Salvar**. Aparece "Follow-up automático: salvo." Campos com problema ficam destacados com a explicação.
+1. Abra **Ajustes**, cartão **Follow-up automático**.
+2. Clique no **interruptor** (Desligado passa a Ligado). Aparece "Follow-up ligado".
+3. Se a loja ainda não tem horas em nenhuma etapa, o interruptor volta e o bloco **Ajustar detalhes** abre sozinho: preencha as horas (por exemplo, 24 em "Novo contato"), ajuste tentativas, intervalo, dias e horário comercial se quiser, clique em **Salvar detalhes** ("Follow-up: ajustes salvos") e ligue de novo.
+4. Para desligar, clique no interruptor outra vez ("Follow-up desligado").
 
 #### Tarefa: mudar o prazo para a IA voltar a atender
 
-1. Em **Ajustes**, bloco **Follow-up automático**, ache **Se o vendedor não responder, a IA volta a atender depois de (minutos)**.
+1. Em **Ajustes**, cartão **Se o vendedor não responder**, ache **A IA volta a atender depois de (minutos)**.
 2. Digite um número de 2 a 60 (ou marque **A IA nunca volta sozinha**).
-3. Clique em **Salvar**. O novo prazo vale na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
+3. Clique em **Salvar retorno** ("Retorno da IA: salvo."). O novo prazo vale na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
 
 **O que o vendedor precisa saber:** a conversa em que o vendedor **assumiu e não escreveu nada** também volta para a IA no prazo (assumir sozinho não conta como resposta). Ao voltar, o vendedor é avisado no WhatsApp ("o cliente esperou sem resposta e a IA voltou a atender"), e o card dele mostra a IA como dona, com o nome do vendedor no card. Para a IA parar de atender, o vendedor **assume** de novo pelo painel e responde. Quem fecha o acordo com a IA também recebe um aviso, mas a conversa **continua com a IA** (o card vai para "Com o vendedor", sem a IA ficar em silêncio).
 
 ### Conexão com o ERP (Mercado Phone)
 
-**O que é:** aponta a loja para a unidade do ERP de onde vêm **estoque e preços**. A chave de acesso fica no servidor e **nunca aparece no painel**.
+**O que é:** aponta a loja para a unidade do ERP de onde vêm **estoque e preços**. A chave de acesso fica no servidor e **nunca aparece no painel** (o **"?"** do título diz isso).
 
-| Campo | O que significa |
+**À vista:** ao lado do título, um **selo** com a situação da conexão (bolinha e palavra, nunca só cor); uma linha "Última sincronização: <data>" (ou "Ainda não sincronizou."); os botões **Sincronizar agora** e **Testar conexão**; e dois blocos fechados.
+
+| Selo | Quando aparece |
+|---|---|
+| Não conectado (cinza) | A conexão ainda não foi salva |
+| Sem sincronizar (cinza) | Conexão salva, mas nenhuma sincronização feita |
+| Em dia (verde) | A última sincronização terminou bem |
+| Com avisos (amarelo) | A última terminou com avisos (parcial) |
+| Falhou (vermelho) | A última deu erro |
+
+| Bloco fechado | O que tem |
+|---|---|
+| **Ver detalhes** (só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." |
+| **Ajustar conexão** (abre sozinho enquanto a conexão não foi salva, e também quando um erro de campo aparece ao salvar) | Os campos abaixo e o botão **Salvar**. Depois de salvar com sucesso o bloco se fecha |
+
+| Campo (dentro de Ajustar conexão) | O que significa |
 |---|---|
 | Unidade do ERP | Número da unidade (`system_unit_id`) no Mercado Phone. |
 | Filtro da loja | Só se outra loja dividir a mesma unidade; vazio caso contrário. |
-| Intervalo de sincronização | De 5 a 1440 minutos. |
-| Sincronização ativa | Busca estoque e preços do ERP no intervalo definido. |
-| Exportar handoff para o ERP | Ao passar o cliente para o vendedor, registra o cliente e o orçamento no ERP. |
+| Intervalo de sincronização (minutos) | De 5 a 1440. |
+| Sincronização ativa | Busca estoque e preços do ERP no intervalo. |
+| Exportar para o ERP | Ao passar para o vendedor, registra cliente e orçamento no ERP (o antigo "Exportar handoff para o ERP"). |
 
 #### Tarefa: conectar e sincronizar o ERP
 
-1. Preencha **Unidade do ERP** e o intervalo; marque **Sincronização ativa**.
-2. Clique em **Salvar** ("Conexão com o ERP: salva.").
+1. Com o selo em **Não conectado**, o bloco **Ajustar conexão** já vem aberto: preencha **Unidade do ERP** e o intervalo; marque **Sincronização ativa**.
+2. Clique em **Salvar** ("Conexão com o ERP: salva."). O selo passa a **Sem sincronizar**.
 3. Clique em **Testar conexão** (só depois de salvar). Resposta em verde = ok.
-4. Clique em **Sincronizar agora** para puxar o estoque já. O bloco **Última sincronização** mostra status, data, contagens e, se falhou, o erro, com a nota "O estoque anterior foi mantido.".
+4. Clique em **Sincronizar agora** para puxar o estoque já. O selo e a data da última sincronização se atualizam; se falhou, abra **Ver detalhes** para ler o erro.
 
-**Bloco técnico:** `frontend/src/features/configuracoes/` (`followup-config.tsx`/`followup.ts`, `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+**Bloco técnico:** `frontend/src/features/configuracoes/` (`configuracoes.tsx` com Comandos do cliente e o atalho Como sua IA atende; `followup-config.tsx` (cartão), `followup-detalhes.tsx`, `followup-retorno.tsx`, `followup-indicacao.tsx`, `followup-cartao.tsx`, `use-config-followup.ts` e `followup.ts`; `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/perfil` (indicação e comandos do cliente), `GET/PUT /lojas/{id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
 
 ---
 
@@ -524,7 +573,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo e horizonte, paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo e horizonte, paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
@@ -539,14 +588,14 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
-| Mudar quem recebe quantos leads | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
-| Ligar o follow-up | Ajustes | Ligar, preencher horas e **Salvar**. |
+| Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
+| Ligar o follow-up | Ajustes > Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
 | Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > Como sua IA atende | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Conversas ou Ajustes > **Testar a IA** (Simulador) | Conversar; **Nova conversa** para recomeçar. |
 | Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
-| Ver custo e qualidade | Desempenho | Escolher o período. |
+| Ver como a IA está atendendo | Desempenho | Escolher o período; custo, erros e tempos ficam em **Detalhes técnicos**. |
 | Conferir como a IA se saiu nas conversas reais (admin) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
 | Liberar a IA de uma loja, criar loja ou redefinir a senha do dono (admin) | Lojas | **Liberar IA**, **Nova loja** ou **Redefinir senha** no cartão da loja. |
 | Olhar uma loja como admin | Lojas ou seletor de loja | **Abrir** (ou escolha no seletor do topo); **Sair da loja** na faixa volta à lista. |
@@ -576,3 +625,4 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 - Criar, listar, desativar e reativar o login de admin (que vê Lojas e a Qualidade da IA) é `scripts/admin.py --criar --email ...` (ver [apps/auth.md](apps/auth.md)); criar loja, liberar/suspender e redefinir senha também têm tela em Lojas; refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)).
 - Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
 - Deploy do painel: [deploy-vps.md](deploy-vps.md).
+- **Texto curto no painel (spec 021).** O texto de apoio que fica à vista (dica, descrição de cartão, diálogo, página, `<p>`) tem no máximo **60 caracteres, uma frase, sem ";" e sem a palavra "lead"** (no painel é "cliente" ou "conversa"). Explicação, exemplo e consequência vão para o **"?"**; o que raramente se mexe vai para um bloco fechado. O teste `frontend/src/test/painel-sem-texto-longo.test.ts` varre o código de todas as telas e quebra o build se um texto novo passar do limite (regras e exceções em [apps/frontend.md](apps/frontend.md#varredor-de-textos-curtos-srctesttextos-curtosts)). Ao escrever tela nova ou mexer num texto, siga a regra; os nomes de tela e botões citados neste guia são os que o painel mostra hoje.
