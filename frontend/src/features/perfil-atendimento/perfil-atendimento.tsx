@@ -134,7 +134,7 @@ export function PerfilAtendimento({
         <EmptyState
           icon={UserRoundPen}
           title="A IA atende no padrão da Power"
-          description="Responda às perguntas para a IA falar com a voz da sua equipe sem mudar o método de vendas."
+          description="Responda às perguntas e a IA fala como a sua equipe."
           action={<Button onClick={() => setEditando(true)}>Montar o perfil</Button>}
         />
       ) : (
@@ -147,7 +147,7 @@ export function PerfilAtendimento({
               {usandoPerfil
                 ? `A IA atende com o perfil da sua loja (versão ${vigente.numero}).`
                 : vigente
-                  ? "A IA atende no padrão da Power: o perfil aprovado da sua loja está desativado."
+                  ? "A IA atende no padrão da Power (perfil desativado)."
                   : "A IA atende no padrão da Power."}
             </CardDescription>
           </CardHeader>

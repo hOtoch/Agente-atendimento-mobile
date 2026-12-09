@@ -34,17 +34,19 @@ function CartaoEnviado({ situacao }: { situacao: EstadoOnboarding["situacao"] })
   const textos: Record<string, { titulo: string; resumo: string; ajuda?: string }> = {
     aguardando_liberacao: {
       titulo: "Recebemos suas respostas",
-      resumo: "A equipe EquAItor vai entrar em contato para marcar a reunião.",
+      resumo: "A EquAItor entra em contato para marcar a reunião.",
       ajuda:
         "A IA começa a atender depois da reunião com a nossa equipe. Até lá, você pode testar tudo no Simulador.",
     },
     liberado: {
       titulo: "O atendimento da IA está liberado",
-      resumo: "As respostas foram recebidas e a IA já atende os clientes da loja.",
+      resumo: "A IA já atende os clientes da loja.",
+      ajuda: "As respostas foram recebidas.",
     },
     suspenso: {
       titulo: "O atendimento da IA está pausado",
-      resumo: "As respostas foram recebidas; fale com a equipe EquAItor para retomar o atendimento.",
+      resumo: "Fale com a equipe EquAItor para retomar.",
+      ajuda: "As respostas foram recebidas. Fale com a equipe EquAItor para retomar o atendimento.",
     },
   }
   const t = textos[situacao]
@@ -163,9 +165,10 @@ export function RevisaoEnvio({
       <Card>
         <CardHeader>
           <CardTitle>Teste a IA antes de enviar</CardTitle>
-          <CardDescription>
-            Converse como cliente no Simulador e confira preço, troca e tom com as regras que você preencheu.
-          </CardDescription>
+          <CardDescription>Converse como cliente e confira preço, troca e tom.</CardDescription>
+          <AjudaCampo rotulo="Teste a IA antes de enviar">
+            Use o Simulador, com as regras que você preencheu.
+          </AjudaCampo>
         </CardHeader>
         <CardContent>
           <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }))}>

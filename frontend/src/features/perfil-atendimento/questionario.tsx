@@ -6,6 +6,7 @@ import { ListaTextos } from "@/components/ui/lista-textos"
 
 import type { CampoPerfil, FormPerfil } from "./formulario"
 import {
+  AJUDA_RAPPORT,
   AVISO_SEM_RAPPORT,
   CUMPRIMENTOS_MAX,
   CUMPRIMENTO_TAMANHO_MAX,
@@ -85,7 +86,8 @@ export function QuestionarioAtendimento({
 
       <CartaoPergunta
         titulo="O que diferencia sua loja?"
-        dica={`Marque o que vale e, se quiser, acrescente até ${DIFERENCIAIS_EXTRAS_MAX} itens em poucas palavras.`}
+        dica={`Marque o que vale ou acrescente até ${DIFERENCIAIS_EXTRAS_MAX}.`}
+        ajuda="Os itens que você acrescentar devem ter poucas palavras."
         erro={erros.diferenciais ?? erros.diferenciais_extras}
       >
         {(p) => (
@@ -115,7 +117,8 @@ export function QuestionarioAtendimento({
 
       <CartaoPergunta
         titulo="Expressões que sua equipe usa"
-        dica={`Opcional: até ${EXPRESSOES_MAX}, como "show", "fechou" ou "tamo junto".`}
+        dica={`Opcional: até ${EXPRESSOES_MAX}.`}
+        ajuda={`Por exemplo, "show", "fechou" ou "tamo junto".`}
         erro={erros.expressoes}
       >
         {(p) => (
@@ -134,7 +137,8 @@ export function QuestionarioAtendimento({
 
       <CartaoPergunta
         titulo="Como sua equipe cumprimenta o cliente"
-        dica={`Opcional: até ${CUMPRIMENTOS_MAX} exemplos, do jeito que a equipe fala de verdade.`}
+        dica={`Opcional: até ${CUMPRIMENTOS_MAX} exemplos.`}
+        ajuda="Escreva do jeito que a equipe fala de verdade."
         erro={erros.cumprimentos}
       >
         {(p) => (
@@ -193,7 +197,7 @@ export function QuestionarioAtendimento({
         )}
       </CartaoPergunta>
 
-      <CartaoPergunta titulo="A IA deve se adaptar ao jeito de cada cliente?">
+      <CartaoPergunta titulo="A IA deve se adaptar ao jeito de cada cliente?" ajuda={AJUDA_RAPPORT}>
         {(p) => (
           <div className="flex flex-col gap-3">
             <GrupoOpcoes

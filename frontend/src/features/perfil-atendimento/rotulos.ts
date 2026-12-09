@@ -30,8 +30,11 @@ export const OPCOES_RAPPORT: OpcaoGrupo[] = [
   { valor: "nao", rotulo: "Não" },
 ]
 
-export const AVISO_SEM_RAPPORT =
-  "A IA vai falar sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."
+export const AVISO_SEM_RAPPORT = "A IA fala sempre no tom da sua loja."
+
+/** Explicação (no "?") do aviso acima: o que muda quando a IA não se adapta. */
+export const AJUDA_RAPPORT =
+  "Com Sim, a IA acompanha o jeito do cliente. Com Não, fala sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."
 
 /** Limites do backend (domínio do perfil). */
 export const DIFERENCIAIS_EXTRAS_MAX = 3

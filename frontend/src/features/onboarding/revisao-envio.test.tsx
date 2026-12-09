@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { frases } from "@/test/frases"
+
 import { ESTADO, LOJA, apiFalsa, estadoFalso, type Estado } from "./api-falsa"
 import { RevisaoEnvio } from "./revisao-envio"
 
@@ -100,7 +102,7 @@ describe("RevisaoEnvio", () => {
   it("já enviado: mostra 'Recebemos suas respostas' e a IA começa depois da reunião", async () => {
     montar(estadoFalso({ abas: TUDO_OK, situacao: "aguardando_liberacao", enviado_em: "2026-12-02T12:00:00Z" }))
     expect(screen.getByRole("heading", { name: "Recebemos suas respostas" })).toBeInTheDocument()
-    expect(screen.getByText(/equipe equaitor vai entrar em contato/i)).toBeInTheDocument()
+    expect(screen.getByText(/a equaitor entra em contato para marcar a reunião/i)).toBeInTheDocument()
     // A explicação da liberação fica atrás do "?" do cartão.
     await userEvent.click(screen.getByRole("button", { name: "Ajuda: Recebemos suas respostas" }))
     expect(screen.getByText(/a ia começa a atender depois da reunião/i)).toBeInTheDocument()
@@ -125,5 +127,48 @@ describe("RevisaoEnvio", () => {
     expect(aoAtualizar).not.toHaveBeenCalled()
     expect(recarregarIdentidade).not.toHaveBeenCalled()
     expect(screen.getByRole("button", { name: "Enviar onboarding" })).toBeEnabled()
+  })
+
+  describe("textos curtos (spec 021)", () => {
+    function apoioLongo(container: HTMLElement): string[] {
+      const achados: string[] = []
+      for (const el of container.querySelectorAll("p, [data-slot=card-description], span.text-muted-foreground")) {
+        if (el.closest("[role=alert], [data-slot=ajuda-texto], .text-danger, [data-servidor]")) continue
+        const texto = (el.textContent ?? "").trim()
+        if (texto === "") continue
+        if (texto.length > 60 || frases(texto) > 1 || texto.includes(";") || /\blead\b/i.test(texto))
+          achados.push(texto)
+      }
+      return achados
+    }
+
+    it.each(["aguardando_onboarding", "aguardando_liberacao", "liberado", "suspenso"] as const)(
+      "situação %s: todo apoio à vista cabe em 60 caracteres e uma frase",
+      (situacao) => {
+        const api = apiFalsa({})
+        const { container } = render(
+          <RevisaoEnvio
+            estado={estadoFalso({ situacao, abas: { ...TUDO_OK, whatsapp: { completa: false } } })}
+            cliente={api.cliente}
+            lojaId={LOJA}
+            aoAtualizar={vi.fn()}
+            aoIrParaAba={vi.fn()}
+          />,
+        )
+        expect(apoioLongo(container)).toEqual([])
+      },
+    )
+
+    it("o que saiu da vista está no ? de 'Teste a IA antes de enviar'", async () => {
+      montar(estadoFalso({ abas: TUDO_OK }))
+      await userEvent.click(screen.getByRole("button", { name: "Ajuda: Teste a IA antes de enviar" }))
+      expect(screen.getByText(/regras que você preencheu/i)).toBeInTheDocument()
+    })
+
+    it("liberado e pausado: o que foi recebido e como retomar está no ?", async () => {
+      montar(estadoFalso({ abas: TUDO_OK, situacao: "suspenso", enviado_em: "2026-12-02T12:00:00Z" }))
+      await userEvent.click(screen.getByRole("button", { name: /^Ajuda: O atendimento da IA está pausado/ }))
+      expect(screen.getByText(/as respostas foram recebidas/i)).toBeInTheDocument()
+    })
   })
 })

@@ -4,11 +4,26 @@ import { act } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { LOJA, apiFalsa } from "@/features/onboarding/api-falsa"
+import { frases } from "@/test/frases"
 
 import { PerfilAtendimento } from "./perfil-atendimento"
 import { estado, versao } from "./testes"
 
 const BASE = `/lojas/${LOJA}/perfil-atendimento`
+
+/** Texto de apoio à vista (spec 021): até 60 caracteres, uma frase, sem ";" nem "lead". Erros, "?" e texto do servidor ficam de fora. */
+function apoioLongo(container: HTMLElement): string[] {
+  const achados: string[] = []
+  const apoio = container.querySelectorAll("p, [data-slot=card-description], span.text-muted-foreground")
+  for (const el of apoio) {
+    if (el.closest("[role=alert], [data-slot=ajuda-texto], .text-danger, [data-servidor]")) continue
+    const texto = (el.textContent ?? "").trim()
+    if (texto === "") continue
+    if (texto.length > 60 || frases(texto) > 1 || texto.includes(";") || /\blead\b/i.test(texto))
+      achados.push(texto)
+  }
+  return achados
+}
 
 function montar(rotas = {}) {
   const api = apiFalsa(rotas)
@@ -294,5 +309,46 @@ describe("PerfilAtendimento", () => {
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }))
     await waitFor(() => expect(screen.getByText(/atende no padrão da Power/)).toBeInTheDocument())
     expect(within(document.body).queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  describe("textos curtos (spec 021)", () => {
+    it("estado vazio e formulário: todo apoio à vista cabe em 60 caracteres e uma frase", async () => {
+      const user = userEvent.setup()
+      const { container } = render(
+        <PerfilAtendimento cliente={apiFalsa({ [`GET ${BASE}`]: { corpo: estado() } }).cliente} lojaId={LOJA} />,
+      )
+      await screen.findByText(/atende no padrão da Power/)
+      expect(apoioLongo(container)).toEqual([])
+      await user.click(screen.getByRole("button", { name: "Montar o perfil" }))
+      await user.click(screen.getByRole("radio", { name: "Não" }))
+      expect(apoioLongo(container)).toEqual([])
+    })
+
+    it("situação com perfil ligado, desligado e em teste: apoio curto", async () => {
+      for (const corpo of [
+        estado({ ativo: true, vigente: versao() }),
+        estado({ ativo: false, vigente: versao() }),
+        estado({ em_andamento: versao({ numero: 2, situacao: "em_teste" }) }),
+      ]) {
+        const { container, unmount } = render(
+          <PerfilAtendimento cliente={apiFalsa({ [`GET ${BASE}`]: { corpo } }).cliente} lojaId={LOJA} />,
+        )
+        await screen.findAllByRole("heading", { name: /situação|versão/i })
+        expect(apoioLongo(container)).toEqual([])
+        unmount()
+      }
+    })
+
+    it("o que saiu da vista está no ? do questionário", async () => {
+      const user = userEvent.setup()
+      montar({ [`GET ${BASE}`]: { corpo: estado() } })
+      await user.click(await screen.findByRole("button", { name: "Montar o perfil" }))
+      await user.click(screen.getByRole("button", { name: "Ajuda: Expressões que sua equipe usa" }))
+      expect(screen.getByText(/"tamo junto"/)).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Ajuda: Como sua equipe cumprimenta o cliente" }))
+      expect(screen.getByText(/do jeito que a equipe fala de verdade/i)).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Ajuda: A IA deve se adaptar ao jeito de cada cliente?" }))
+      expect(screen.getByText(/mesmo com um cliente que escreve diferente/i)).toBeInTheDocument()
+    })
   })
 })

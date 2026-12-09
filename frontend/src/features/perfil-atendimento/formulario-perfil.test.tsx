@@ -117,7 +117,7 @@ describe("FormularioPerfil", () => {
   it("avisa que a IA fala sempre no tom da loja quando o rapport é Não", async () => {
     const user = userEvent.setup()
     montar()
-    const aviso = "A IA vai falar sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."
+    const aviso = "A IA fala sempre no tom da sua loja."
     expect(screen.queryByText(aviso)).not.toBeInTheDocument()
     await user.click(screen.getByRole("radio", { name: "Não" }))
     expect(screen.getByText(aviso)).toBeInTheDocument()
@@ -166,7 +166,7 @@ describe("FormularioPerfil", () => {
   it("abre com o rapport Não e o aviso quando o perfil anterior desligou", () => {
     montar({}, { inicial: { ...versao().respostas, rapport: false } })
     expect(screen.getByRole("radio", { name: "Não" })).toBeChecked()
-    expect(screen.getByText(/A IA vai falar sempre no tom da sua loja/)).toBeInTheDocument()
+    expect(screen.getByText(/A IA fala sempre no tom da sua loja/)).toBeInTheDocument()
   })
 
   it("mostra os erros 422 da API em cada campo", async () => {
