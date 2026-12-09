@@ -18,10 +18,10 @@ export type Violacao = { arquivo: string; linha: number; texto: string; motivo: 
 /** O vitest roda na raiz do frontend. */
 const RAIZ_SRC = join(process.cwd(), "src")
 
-/** Atributos JSX cujo valor é texto de apoio à vista. */
-const ATRIBUTOS_DE_APOIO = new Set(["dica", "descricao", "description"])
+/** Atributos JSX (e propriedades de objetos literais) cujo valor é texto de apoio à vista. */
+const ATRIBUTOS_DE_APOIO = new Set(["dica", "descricao", "description", "frase"])
 /** Atributos de texto onde "lead" também é proibido (rótulos e nomes acessíveis). */
-const ATRIBUTOS_COM_LEAD = new Set(["aria-label", "title", "rotulo", "label", ...ATRIBUTOS_DE_APOIO])
+const ATRIBUTOS_COM_LEAD = new Set(["aria-label", "title", "rotulo", "label", "titulo", ...ATRIBUTOS_DE_APOIO])
 /** Elementos cujo filho literal é texto de apoio. */
 const TAGS_DE_APOIO = new Set(["CardDescription", "DialogDescription", "SheetDescription", "p"])
 /** Elementos que são o "?": o que está dentro não conta. */
@@ -105,6 +105,21 @@ function textoDoElemento(el: ts.JsxElement): string {
   return limpar(partes.join(""))
 }
 
+function nomeDaPropriedade(p: ts.PropertyAssignment): string {
+  return ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : ""
+}
+
+/** Opções de `toast.*(...)`: a descrição é resposta a uma ação, não explicação. */
+function dentroDeToast(no: ts.Node): boolean {
+  for (let n: ts.Node | undefined = no.parent; n; n = n.parent) {
+    if (ts.isCallExpression(n)) {
+      const f = n.expression
+      return ts.isPropertyAccessExpression(f) && ts.isIdentifier(f.expression) && f.expression.text === "toast"
+    }
+  }
+  return false
+}
+
 export function violacoesDeFonte(arquivo: string, fonte: string): Violacao[] {
   const caminho = arquivo.split(sep).join("/")
   if (caminho.startsWith("app/design/")) return []
@@ -116,6 +131,17 @@ export function violacoesDeFonte(arquivo: string, fonte: string): Violacao[] {
   const linhaDe = (pos: number) => sf.getLineAndCharacterOfPosition(pos).line + 1
 
   const comExcecao = (linha: number) => (linhasDoArquivo[linha - 2] ?? "").includes(MARCA_EXCECAO)
+
+  /** `texto-longo-ok:` antes de um objeto ou lista literal vale para o que está dentro (ex.: dicas do StatTile). */
+  const objetoComExcecao = (no: ts.Node): boolean => {
+    for (let n: ts.Node | undefined = no.parent; n; n = n.parent) {
+      if (ts.isObjectLiteralExpression(n) || ts.isArrayLiteralExpression(n)) {
+        const declaracao = ts.isVariableDeclaration(n.parent) ? n.parent.parent.parent : n
+        if (comExcecao(linhaDe(declaracao.getStart(sf)))) return true
+      }
+    }
+    return false
+  }
 
   function registrar(no: ts.Node, textoBruto: string, apoio: boolean, lead: boolean, pos = no.getStart(sf)) {
     const texto = limpar(textoBruto)
@@ -142,6 +168,13 @@ export function violacoesDeFonte(arquivo: string, fonte: string): Violacao[] {
           const apoio = ATRIBUTOS_DE_APOIO.has(nome) && !eStatTileDica && !foraDaRegra(n)
           registrar(n, texto, apoio, true)
         }
+      }
+    } else if (ts.isPropertyAssignment(n) && ATRIBUTOS_COM_LEAD.has(nomeDaPropriedade(n))) {
+      // Texto definido em objeto (grades, passos, perguntas) e repassado por variável à tela.
+      const texto = literal(n.initializer)
+      if (texto !== null) {
+        const apoio = ATRIBUTOS_DE_APOIO.has(nomeDaPropriedade(n)) && !dentroDeToast(n) && !objetoComExcecao(n)
+        registrar(n.initializer, texto, apoio, true)
       }
     } else if (ts.isJsxElement(n) && TAGS_DE_APOIO.has(nomeDaTag(n))) {
       registrar(n, textoDoElemento(n), !foraDaRegra(n), true)
@@ -172,19 +205,19 @@ export function violacoesDeFonte(arquivo: string, fonte: string): Violacao[] {
   return saida
 }
 
-function arquivosTsx(pasta: string): string[] {
+function arquivosDoPainel(pasta: string): string[] {
   const achados: string[] = []
   for (const nome of readdirSync(pasta)) {
     const caminho = join(pasta, nome)
-    if (statSync(caminho).isDirectory()) achados.push(...arquivosTsx(caminho))
-    else if (nome.endsWith(".tsx") && !/\.test\./.test(nome)) achados.push(caminho)
+    if (statSync(caminho).isDirectory()) achados.push(...arquivosDoPainel(caminho))
+    else if (/\.tsx?$/.test(nome) && !/\.test\.|\.d\.ts$/.test(nome)) achados.push(caminho)
   }
   return achados.sort()
 }
 
-/** Varre os .tsx (sem testes) da pasta, relativa a `src/` (ou a `raiz`, para testes do próprio varredor). */
+/** Varre os .tsx e .ts (sem testes nem .d.ts) da pasta, relativa a `src/` (ou a `raiz`, para testes do próprio varredor). */
 export function violacoesDeTexto(pasta: string, raiz: string = RAIZ_SRC): Violacao[] {
-  return arquivosTsx(join(raiz, pasta)).flatMap((arq) =>
+  return arquivosDoPainel(join(raiz, pasta)).flatMap((arq) =>
     violacoesDeFonte(relative(raiz, arq), readFileSync(arq, "utf8")),
   )
 }

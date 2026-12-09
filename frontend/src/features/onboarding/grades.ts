@@ -188,7 +188,7 @@ export const GRADE_TAXAS: DefinicaoGrade = {
 export const GRADE_TROCA: DefinicaoGrade = {
   id: "troca",
   titulo: "Tabela de troca",
-  descricao: "Valor do aparelho usado perfeito e quanto descontar de cada problema.",
+  descricao: "Valor do usado perfeito e o desconto de cada problema.",
   ajuda: "Em cada desconto use um valor, 0 ou SEM (avaliação na loja).",
   rotuloGrade: "Tabela de troca",
   colunas: COLUNAS_TROCA,
@@ -266,7 +266,7 @@ export const GRADE_ESTOQUE: DefinicaoGrade = {
 export const GRADE_MAPEAMENTO: DefinicaoGrade = {
   id: "mapeamento-sku",
   titulo: "Mapeamento de SKU",
-  descricao: "Relaciona o código do SKU do ERP com o modelo, a capacidade, a cor e a condição.",
+  descricao: "Liga o SKU do ERP ao modelo, capacidade, cor e condição.",
   rotuloGrade: "Mapeamento de SKU",
   colunas: COLUNAS_MAPEAMENTO,
   rotuloAdicionar: "Adicionar SKU",

@@ -163,7 +163,7 @@ const PERGUNTAS: Pergunta[] = [
   {
     campo: "desafio",
     titulo: "Qual o maior desafio do atendimento hoje?",
-    dica: `Opcional. Até ${DESAFIO_MAX} caracteres.`,
+    dica: `Opcional, até ${DESAFIO_MAX} caracteres.`,
   },
 ]
 const CAMPOS: Campo[] = PERGUNTAS.map((p) => p.campo)
