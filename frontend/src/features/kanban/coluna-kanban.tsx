@@ -7,6 +7,8 @@ import type { ColunaKanban } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 import { CardDoLead } from "./card-lead"
+import { formatarValor } from "./regras"
+import { somaDaColuna } from "./visual"
 
 export type EstadoAlvo = "neutro" | "permitido" | "proibido"
 
@@ -27,6 +29,7 @@ export function ColunaDoKanban({
 }) {
   const { setNodeRef } = useDroppable({ id: coluna.etapa })
   const total = coluna.leads.length
+  const soma = formatarValor(somaDaColuna(coluna.leads))
   return (
     <section
       aria-label={`${coluna.nome}, ${total} ${total === 1 ? "lead" : "leads"}`}
@@ -36,7 +39,10 @@ export function ColunaDoKanban({
     >
       <header className="flex items-center justify-between gap-2 px-1">
         <EtapaBadge etapa={coluna.etapa} />
-        <span className="font-mono text-xs text-muted-foreground">{total}</span>
+        <span className="flex items-baseline gap-2 font-mono text-xs text-muted-foreground">
+          <span className="text-sm font-semibold text-foreground">{total}</span>
+          {soma ? <span>{soma}</span> : null}
+        </span>
       </header>
       <div
         ref={setNodeRef}

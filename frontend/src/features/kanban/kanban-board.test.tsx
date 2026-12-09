@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { EventoPainel } from "@/lib/api"
 
-import { CARD_A, CARD_B, CARD_C, LEAD_A, LEAD_C, VENDEDOR_ANA, colunas } from "./fixtures"
+import { CARD_A, CARD_B, CARD_C, LEAD_A, LEAD_B, LEAD_C, VENDEDOR_ANA, card, colunas } from "./fixtures"
 import { KanbanBoard } from "./kanban-board"
 
 const mocks = vi.hoisted(() => ({
@@ -272,5 +272,78 @@ describe("KanbanBoard", () => {
     await screen.findByText("Maria Souza")
     unmount()
     expect(fechar).toHaveBeenCalled()
+  })
+})
+
+describe("KanbanBoard visual (spec 020)", () => {
+  it("cartão aguardando vendedor há 18 min mostra 'há 18 min' com o ponto de urgência alta", async () => {
+    const agora = Date.parse("2026-12-08T15:00:00Z") // múltiplo do passo de 30 s do relógio do quadro
+    vi.useFakeTimers({ toFake: ["Date"], now: agora })
+    const desde = new Date(agora - 18 * 60_000).toISOString()
+    carregar([card({ id: LEAD_B, etapa: "com_o_vendedor", nome: "João Lima", dono: "vendedor", etapa_desde: desde })])
+    render(<KanbanBoard lojaId={LOJA} />)
+    const cartao = await screen.findByRole("group", { name: /João Lima/ })
+    const tempo = within(cartao).getByText("há 18 min")
+    expect(tempo.parentElement?.querySelector("[data-urgencia='alta']")).toHaveClass("bg-warning")
+    vi.useRealTimers()
+  })
+
+  it("venda fechada tem o ponto ok e lead normal tem o ponto neutro", async () => {
+    await abrir()
+    const fechada = screen.getByRole("group", { name: /Carla Dias/ })
+    expect(fechada.querySelector("[data-urgencia='ok']")).toHaveClass("bg-success")
+    const normal = screen.getByRole("group", { name: /Maria Souza/ })
+    expect(normal.querySelector("[data-urgencia='normal']")).toHaveClass("bg-muted-foreground")
+  })
+
+  it("cabeçalho da coluna mostra a quantidade e a soma em reais", async () => {
+    carregar([
+      card({ id: LEAD_A, etapa: "interesse_qualificado", nome: "Ana", valor_estimado: "3099.00" }),
+      card({ id: LEAD_B, etapa: "interesse_qualificado", nome: "Bia", valor_estimado: "4650.00" }),
+    ])
+    render(<KanbanBoard lojaId={LOJA} />)
+    await screen.findByText("Ana")
+    const coluna = screen.getByRole("region", { name: /^Interesse qualificado/ })
+    const cabecalho = coluna.querySelector("header") as HTMLElement
+    expect(within(cabecalho).getByText("2")).toBeInTheDocument()
+    expect(within(cabecalho).getByText(/R\$\s7\.749,00/)).toBeInTheDocument()
+  })
+
+  it("coluna sem valores não mostra soma", async () => {
+    await abrir()
+    const cabecalho = screen.getByRole("region", { name: /^Venda fechada/ }).querySelector("header") as HTMLElement
+    expect(within(cabecalho).queryByText(/R\$/)).not.toBeInTheDocument()
+  })
+
+  it("mostra os grupos IA atende e Equipe atende com a linha do eixo entre eles", async () => {
+    await abrir()
+    const ia = screen.getByRole("group", { name: "IA atende" })
+    const equipe = screen.getByRole("group", { name: "Equipe atende" })
+    expect(within(ia).getByRole("region", { name: /^Novo contato/ })).toBeInTheDocument()
+    expect(within(ia).getByRole("region", { name: /^Interesse qualificado/ })).toBeInTheDocument()
+    expect(within(equipe).getByRole("region", { name: /^Com o vendedor/ })).toBeInTheDocument()
+    expect(within(equipe).getByRole("region", { name: /^Venda fechada/ })).toBeInTheDocument()
+    const eixo = screen.getByRole("separator")
+    expect(eixo).toHaveAttribute("aria-orientation", "vertical")
+    expect(ia.compareDocumentPosition(eixo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(eixo.compareDocumentPosition(equipe) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("o ícone do canal tem o nome acessível do canal", async () => {
+    carregar([
+      CARD_A,
+      card({ id: LEAD_B, etapa: "novo_contato", nome: null, telefone: "sessao", canal: "webchat" }),
+      card({ id: LEAD_C, etapa: "novo_contato", nome: "Zé", canal: "instagram" }),
+    ])
+    await abrir()
+    expect(within(screen.getByRole("group", { name: /Maria Souza/ })).getByRole("img", { name: "WhatsApp" })).toBeInTheDocument()
+    expect(within(screen.getByRole("group", { name: "Visitante do chat web" })).getByRole("img", { name: "Chat web" })).toBeInTheDocument()
+    expect(within(screen.getByRole("group", { name: /Zé/ })).getByRole("img", { name: "Instagram" })).toBeInTheDocument()
+  })
+
+  it("aparelho vira etiqueta e, sem aparelho, mostra 'Aparelho a definir'", async () => {
+    await abrir()
+    expect(within(screen.getByRole("group", { name: /Maria Souza/ })).getByText("iPhone 13 128GB")).toBeInTheDocument()
+    expect(within(screen.getByRole("group", { name: /João Lima/ })).getByText("Aparelho a definir")).toBeInTheDocument()
   })
 })
