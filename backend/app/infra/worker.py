@@ -298,3 +298,4 @@ class WorkerSettings:
     on_startup = iniciar
     on_shutdown = encerrar
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    max_jobs = get_settings().worker_max_jobs  # lido no import, como o redis_settings

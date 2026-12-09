@@ -2,6 +2,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,7 +19,12 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://atendimento:atendimento@localhost:5432/atendimento"
     test_database_url: str = "postgresql+asyncpg://teste:teste@localhost:5433/teste"
     redis_url: str = "redis://localhost:6379/0"
-    fila_janela_s: float = 10.0  # debounce: espera sem mensagem nova antes de processar
+    fila_janela_s: float = 6.0
+    """Debounce: espera sem mensagem nova antes de processar. Era 10 s (decisao de 2026-11-22);
+    revista em 2026-12-09 (spec 022) para encurtar a resposta no pico."""
+    worker_max_jobs: int = Field(default=40, ge=1)
+    """Conversas (jobs) atendidas ao mesmo tempo por worker. Teste de 2026-12-09: com 10 (padrao do
+    arq) a fila somava ~20 s a resposta no pico de 30+ conversas."""
     fila_max_descartes: int = 2
     """Quantas respostas seguidas de uma conversa podem ser descartadas porque o cliente escreveu
     durante a geracao; passado o limite a resposta sai mesmo assim."""

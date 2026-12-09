@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from app.infra.settings import Settings
 
@@ -119,3 +120,25 @@ def test_settings_mercadophone_le_do_ambiente(monkeypatch: pytest.MonkeyPatch) -
 
     assert s.mercadophone_mcp_url == "https://outro.test/mcp/"
     assert s.mercadophone_api_key == "chave-teste"
+
+
+def test_worker_max_jobs_padrao_e_40(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WORKER_MAX_JOBS", raising=False)
+    assert Settings(_env_file=None).worker_max_jobs == 40
+
+
+def test_worker_max_jobs_do_ambiente(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WORKER_MAX_JOBS", "20")
+    assert Settings(_env_file=None).worker_max_jobs == 20
+
+
+@pytest.mark.parametrize("valor", ["0", "-1", "abc"])
+def test_worker_max_jobs_invalido_recusa(monkeypatch: pytest.MonkeyPatch, valor: str) -> None:
+    monkeypatch.setenv("WORKER_MAX_JOBS", valor)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_janela_padrao_e_6_segundos(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FILA_JANELA_S", raising=False)
+    assert Settings(_env_file=None).fila_janela_s == 6.0
