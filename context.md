@@ -255,7 +255,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M29 | Fala natural | `milestone/m29-fala-natural` | 2026-12-08 | ✅ concluído (PR do M29; spec `docs/specs/017-fala-natural/`) |
 | M30 | Identidade Equatorial Axis | `milestone/m30-identidade-equatorial-axis` | 2026-12-08 | ✅ concluído (PR do M30; spec `docs/specs/018-identidade-equatorial-axis/`) |
 | M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
-| M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | — | 🟡 planejado (spec `docs/specs/020-dia-a-dia-vendedor/`) |
+| M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | 2026-12-08 | ✅ concluído (PR do M32; spec `docs/specs/020-dia-a-dia-vendedor/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -449,6 +449,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-08 | Estilo fica com a IA: o código não cola mais elogio, apresentação, lista de opções nem a linha do FAQ; preço pedido e pergunta do próximo passo continuam garantidos, mas o código pede uma reescrita à IA antes de colar a frase pronta; frase proibida é apagada (frase fixa só se não sobrar nada); cor recusada vale a conversa toda; cores comuns em português; aviso de bateria sem dado uma vez por aparelho | Conversa de teste do dono (2026-12-08): "Boa escolha!" em toda mensagem, preto oferecido depois de "nada de preto", lista no topo e "o vendedor confirma" repetido. Spec 017 |
 | 2026-12-08 | Identidade visual oficial "Equatorial Axis" no painel: Deep Space, roxo e ciano; logo novo (anel cortado pela lente, "AI" em gradiente); tema padrão escuro; barra lateral e login sempre em Deep Space; ação principal ciano no escuro e roxo no claro; a IA é marcada pelo símbolo em gradiente + "IA" (o âmbar sai); gradiente só em marca e IA, nunca em estado; etapas e gráficos com cores revalidadas (laranja, azul profundo, rosa, verde, cinza). Substitui a identidade provisória da spec 002 (que proibia gradiente). EquAItor é a marca-mãe e o painel é o produto "Atendimento" | Manual oficial da marca entregue em 2026-12-08 e protótipo aprovado pelo dono. Spec 018 |
 | 2026-12-08 | Onboarding em 3 capítulos (Sua loja, Suas regras, Conectar) no painel, sem mudar as 11 abas do servidor; no máximo uma frase de apoio visível por cartão, o resto no "?" (há teste); "Sobre o seu negócio" uma pergunta por vez; exemplo de preço "Como o cliente vai ver" calculado no servidor com as regras ainda não salvas (mesma conta da IA, maior taxa entre as bandeiras). O dono autorizou aprovar PRD e tech-spec automaticamente nesta milestone | Pedido do dono: a M30 só trocou a cor e o logo, e o onboarding seguia com muito texto. Spec 019 |
+| 2026-12-08 | Painel do dia a dia: entrada em **Hoje** (números do dia, "Precisa de você", quem atende, funil, calculados no painel sobre a lista de leads e os eventos em tempo real, sem rota nova); menu de quatro itens (Hoje, Conversas, Desempenho, Ajustes) + "Minha loja" até o envio do onboarding; Conversas em Quadro/Lista (`/kanban` redireciona); cartões com canal, aparelho, urgência (≥ 5 min aguardando vendedor, só no painel) e soma por coluna; passe da IA em três linhas (Quer, Troca, Paga) | Protótipo aprovado e reclamação do dono sobre excesso de texto. Spec 020 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -812,3 +813,12 @@ _Atualizado ao final de cada milestone._
     - a ordem de navegação dos capítulos difere da ordem das abas no servidor (Atendimento): aba nova precisa entrar em `CAPITULOS`;
     - o exemplo de preço usa taxas e formas de pagamento já salvas; só as regras de preço vêm da tela;
     - a sessão reiniciou no meio da onda 2; os operários foram retomados das próprias worktrees sem perda.
+
+- **2026-12-08 — M32 Dia a dia do vendedor concluído** (#359–#364, spec 020). Origem: segunda parte da repaginação de experiência (protótipo aprovado).
+  - Só frontend: `features/hoje` (tela e regras), `features/conversas` (Quadro/Lista), `features/kanban/visual.ts` e cartões/colunas novos, menu de quatro itens e Ajustes com atalhos, passe em três linhas, entrada padrão em `/hoje`.
+  - Conferido no navegador (1100 e 390 px) com clientes de exemplo no banco de teste; a sobreposição de colunas no Quadro, vista ali, foi corrigida.
+  - Ficou de fora: menos texto em Desempenho, Lojas e Qualidade da IA; barra inferior no celular; filtro de "Aguardando você" por vendedor; métricas de "Hoje" no servidor.
+  - Pontos de atenção:
+    - a urgência conta a partir de `etapa_desde` e o limite de 5 min é fixo no painel;
+    - "Vendas fechadas hoje" usa `etapa_desde` (Venda fechada é final);
+    - "Aguardando você" conta todos os clientes aguardando da loja, sem filtrar pelo vendedor.
