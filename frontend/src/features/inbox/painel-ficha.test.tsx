@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import { CARD_JOAO, DETALHE_M13, DETALHE_MARIA, detalhe } from "./fixtures"
+import { CARD_JOAO, DETALHE_M13, DETALHE_MARIA, MENSAGENS_MARIA, RESUMO_API, detalhe } from "./fixtures"
 import { PainelFicha } from "./painel-ficha"
 
 const sessao = vi.hoisted(() => ({ podeAgir: true }))
@@ -139,6 +140,75 @@ describe("PainelFicha: resumo do handoff", () => {
     expect(simbolo).not.toBeNull()
     expect(simbolo).not.toHaveClass("text-ia")
     expect(simbolo?.querySelector("linearGradient")).not.toBeNull()
+  })
+})
+
+describe("PainelFicha: resumo do passe em três linhas", () => {
+  const comResumo = (parcial = {}) => ({
+    ...structuredClone(DETALHE_MARIA),
+    handoff_solicitado: true,
+    resumo_handoff: { ...RESUMO_API, ...parcial },
+  })
+  const resumo = () => screen.getByRole("region", { name: "Resumo do handoff" })
+
+  it("mostra Quer, Troca e Paga com os valores e o Próximo passo em destaque", () => {
+    render(<PainelFicha detalhe={comResumo()} />)
+    const r = resumo()
+    expect(within(r).getByText("Quer")).toBeVisible()
+    expect(within(r).getByText("iPhone 16 128GB")).toBeVisible()
+    expect(within(r).getByText("Troca")).toBeVisible()
+    expect(within(r).getByText(/iPhone 13 128GB/)).toBeVisible()
+    expect(within(r).getByText("Paga")).toBeVisible()
+    expect(within(r).getByText(/Cartão de crédito em 12x Mastercard/)).toBeVisible()
+    expect(within(r).getByText("Próximo passo")).toBeVisible()
+    expect(within(r).getByText("bandeira do cartão")).toBeVisible()
+  })
+
+  it("sem proposta, Paga usa o pagamento", () => {
+    render(<PainelFicha detalhe={comResumo({ proposta: null, valor_proposta: null })} />)
+    expect(within(resumo()).getByText("crédito, 12x, bandeira mastercard")).toBeVisible()
+  })
+
+  it("sem troca, Troca mostra 'Sem troca'", () => {
+    render(<PainelFicha detalhe={comResumo({ troca: null, valor_troca: null, troca_status: "sem_troca" })} />)
+    expect(within(resumo()).getByText("Sem troca")).toBeVisible()
+  })
+
+  it("sem resumo da API, usa a ficha e 'Sem troca' quando o cliente não tem troca", () => {
+    const d = structuredClone(DETALHE_MARIA)
+    d.handoff_solicitado = true
+    d.motivo_handoff = "x"
+    d.ficha = { ...d.ficha, tem_troca: false }
+    render(<PainelFicha detalhe={d} />)
+    expect(within(resumo()).getByText("Sem troca")).toBeVisible()
+  })
+
+  it("sem pendências, o Próximo passo mostra o passo padrão", () => {
+    render(<PainelFicha detalhe={comResumo({ pendencias: [] })} />)
+    const r = resumo()
+    expect(within(r).getByText("Próximo passo")).toBeVisible()
+    expect(within(r).getByText("Fechar a venda com o cliente")).toBeVisible()
+  })
+
+  it("com o bloco fechado, motivo, observações e últimas mensagens não aparecem; ao abrir Ver detalhes, aparecem", async () => {
+    const user = userEvent.setup()
+    render(<PainelFicha detalhe={{ ...comResumo(), mensagens: MENSAGENS_MARIA }} />)
+    const r = resumo()
+    expect(within(r).getByText("Ver detalhes")).toBeVisible()
+    expect(within(r).getByText("Cliente quer fechar a compra")).not.toBeVisible()
+    expect(within(r).getByText("Cliente decidido, quer parcelar e fechar ainda hoje.")).not.toBeVisible()
+    expect(within(r).getByText("Últimas mensagens")).not.toBeVisible()
+    await user.click(within(r).getByText("Ver detalhes"))
+    expect(within(r).getByText("Cliente quer fechar a compra")).toBeVisible()
+    expect(within(r).getByText("Cliente decidido, quer parcelar e fechar ainda hoje.")).toBeVisible()
+    expect(within(r).getByText("Últimas mensagens")).toBeVisible()
+  })
+
+  it("o bloco não tem mais de uma frase de apoio visível", () => {
+    render(<PainelFicha detalhe={comResumo()} />)
+    const visiveis = Array.from(resumo().querySelectorAll("p")).filter((p) => !p.closest("details"))
+    const frases = visiveis.flatMap((p) => (p.textContent ?? "").split(/[.!?](?:\s|$)/).filter((f) => f.trim()))
+    expect(frases.length).toBeLessThanOrEqual(1)
   })
 })
 

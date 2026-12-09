@@ -555,6 +555,10 @@ describe("handoff pedido pela IA", () => {
     expect(within(resumo).getByText("Cliente quer fechar a compra")).toBeInTheDocument()
     expect(within(resumo).getByText("Cliente decidido, quer parcelar e fechar ainda hoje.")).toBeInTheDocument()
     expect(within(resumo).getByText("iPhone 16 128GB")).toBeInTheDocument()
+    for (const rotulo of ["Quer", "Troca", "Paga", "Próximo passo"]) {
+      expect(within(resumo).getByText(rotulo)).toBeVisible()
+    }
+    expect(within(resumo).getByText("Cliente quer fechar a compra")).not.toBeVisible()
   })
 
   it("mostra o bloco 'Acordo fechado' quando a IA fechou o acordo", async () => {

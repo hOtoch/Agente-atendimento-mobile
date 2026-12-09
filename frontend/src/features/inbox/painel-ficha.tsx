@@ -46,6 +46,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string }) {
 
 function ResumoHandoff({ detalhe }: { detalhe: DetalheLead }) {
   const r = montarResumoHandoff(detalhe)
+  const semTroca = detalhe.resumo_handoff?.troca_status === "sem_troca" && !detalhe.resumo_handoff.troca
   return (
     <section aria-label="Resumo do handoff">
       <Card size="sm">
@@ -57,42 +58,70 @@ function ResumoHandoff({ detalhe }: { detalhe: DetalheLead }) {
           <CardDescription>Preparado pela IA</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <p className="text-sm text-foreground">{r.motivo}</p>
           <dl className="flex flex-col gap-2">
-            <Linha rotulo="Aparelho" valor={r.aparelho} />
-            <Linha rotulo="Troca" valor={r.troca} />
-            <Linha rotulo="Pagamento" valor={r.pagamento} />
-            {r.proposta ? <Linha rotulo="Proposta" valor={r.proposta} /> : null}
-            {r.valores ? <Linha rotulo="Valores" valor={r.valores} /> : null}
-            {r.dataPrevista ? <Linha rotulo="Data prevista" valor={r.dataPrevista} /> : null}
-            <Linha rotulo="Próximo passo" valor={r.proximoPasso} />
+            <Linha rotulo="Quer" valor={r.aparelho} />
+            <Linha rotulo="Troca" valor={semTroca ? "Sem troca" : r.troca} />
+            <Linha rotulo="Paga" valor={r.proposta ?? r.pagamento} />
           </dl>
-          {r.acordo?.length ? (
-            <dl role="group" aria-label="Acordo fechado" className="flex flex-col gap-2">
-              <h4 className="text-xs font-medium text-foreground">Acordo fechado</h4>
-              {r.acordo.map((l) => (
-                <Linha key={l.rotulo} rotulo={l.rotulo} valor={l.valor} />
-              ))}
-            </dl>
-          ) : null}
-          {r.observacoes ? (
-            <div className="flex flex-col gap-1">
-              <h4 className="text-xs text-muted-foreground">Observações da IA</h4>
-              <p className="text-sm text-foreground">{r.observacoes}</p>
+          <div className="flex flex-col gap-0.5 rounded-md bg-muted px-3 py-2">
+            <h4 className="text-xs text-muted-foreground">Próximo passo</h4>
+            <p className="text-sm font-medium text-foreground">{r.proximoPasso || r.motivo}</p>
+          </div>
+          <details className="group text-sm">
+            <summary className="w-fit cursor-pointer rounded-sm text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+              Ver detalhes
+            </summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <h4 className="text-xs text-muted-foreground">Motivo</h4>
+                <p className="text-sm text-foreground">{r.motivo}</p>
+              </div>
+              {r.observacoes ? (
+                <div className="flex flex-col gap-1">
+                  <h4 className="text-xs text-muted-foreground">Observações da IA</h4>
+                  <p className="text-sm text-foreground">{r.observacoes}</p>
+                </div>
+              ) : null}
+              {r.valores || r.dataPrevista ? (
+                <dl className="flex flex-col gap-2">
+                  {r.valores ? <Linha rotulo="Valores" valor={r.valores} /> : null}
+                  {r.dataPrevista ? <Linha rotulo="Data prevista" valor={r.dataPrevista} /> : null}
+                </dl>
+              ) : null}
+              {r.acordo?.length ? (
+                <dl role="group" aria-label="Acordo fechado" className="flex flex-col gap-2">
+                  <h4 className="text-xs font-medium text-foreground">Acordo fechado</h4>
+                  {r.acordo.map((l) => (
+                    <Linha key={l.rotulo} rotulo={l.rotulo} valor={l.valor} />
+                  ))}
+                </dl>
+              ) : null}
+              {r.pendencias.length > 1 ? (
+                <div className="flex flex-col gap-1">
+                  <h4 className="text-xs text-muted-foreground">Pendências</h4>
+                  <ul className="flex flex-col gap-1">
+                    {r.pendencias.slice(1).map((p) => (
+                      <li key={p} className="text-sm text-foreground">
+                        {p}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {r.ultimasMensagens.length ? (
+                <div className="flex flex-col gap-1">
+                  <h4 className="text-xs text-muted-foreground">Últimas mensagens</h4>
+                  <ul className="flex flex-col gap-1">
+                    {r.ultimasMensagens.map((m, i) => (
+                      <li key={i} className="text-xs text-foreground">
+                        <span className="font-medium">{m.autor}:</span> {m.texto}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
-          ) : null}
-          {r.ultimasMensagens.length ? (
-            <div className="flex flex-col gap-1">
-              <h4 className="text-xs text-muted-foreground">Últimas mensagens</h4>
-              <ul className="flex flex-col gap-1">
-                {r.ultimasMensagens.map((m, i) => (
-                  <li key={i} className="text-xs text-foreground">
-                    <span className="font-medium">{m.autor}:</span> {m.texto}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          </details>
         </CardContent>
       </Card>
     </section>
