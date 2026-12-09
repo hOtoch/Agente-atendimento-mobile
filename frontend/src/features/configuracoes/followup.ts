@@ -164,3 +164,24 @@ export function validarForm(f: FormFollowup): ErrosFollowup {
   }
   return erros
 }
+
+/** Campos do bloco "Ajustar detalhes": tudo menos o interruptor e o retorno da IA, que salvam à parte. */
+export type DetalhesFollowup = Omit<FormFollowup, "ligado" | "retorno_ia_minutos" | "ia_nunca_volta">
+
+export function detalhesDe(f: FormFollowup): DetalhesFollowup {
+  return {
+    horas: f.horas,
+    max_tentativas: f.max_tentativas,
+    intervalo_horas: f.intervalo_horas,
+    hora_inicio: f.hora_inicio,
+    hora_fim: f.hora_fim,
+    max_dias_parado: f.max_dias_parado,
+    textos: f.textos,
+    recontato_antecedencia_dias: f.recontato_antecedencia_dias,
+  }
+}
+
+/** O erro é de um campo que fica dentro de "Ajustar detalhes"? */
+export function erroDeDetalhes(chave: string): boolean {
+  return chave !== "retorno_ia_minutos"
+}
