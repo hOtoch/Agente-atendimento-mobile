@@ -9,10 +9,11 @@ Links rápidos (loja demo, `LOJA_DEMO_ID` = `00000000-0000-4000-8000-00000000de3
 |---|---|
 | Login do painel (antes de qualquer tela abaixo) | `http://localhost:3000/login` com `demo@atendimento.local` e a senha de `SEED_SENHA_DEMO` |
 | Simulador (chat como cliente + barra de depuração; exige login) | `http://localhost:3000/simulador` |
-| Kanban | `http://localhost:3000/kanban` |
-| Inbox (conversas, ficha, Assumir/Devolver) | `http://localhost:3000/conversas` |
+| Hoje (abertura do painel) | `http://localhost:3000/hoje` |
+| Quadro (o antigo Kanban; `/kanban` redireciona) | `http://localhost:3000/conversas?visao=quadro` |
+| Lista de conversas (ficha, Assumir/Devolver) | `http://localhost:3000/conversas?visao=lista` |
 | Onboarding (passo WhatsApp: `?passo=whatsapp`, vendedores: `?passo=vendedores`) | `http://localhost:3000/onboarding` |
-| Configurações (follow-up automático) | `http://localhost:3000/configuracoes` |
+| Ajustes (follow-up automático; antes "Configurações") | `http://localhost:3000/configuracoes` |
 
 ---
 
@@ -186,10 +187,10 @@ da integração em [mercadophone.md](mercadophone.md).
 ### Abas abertas (nesta ordem, para trocar com Ctrl+1..7)
 0. **Antes de tudo, entre no painel** em `/login` (usuário demo, senha de `SEED_SENHA_DEMO`) em todas as abas (desde o M17 o chat do cliente também exige login: não há mais link público). A sessão dura 7 dias, mas confira que não caiu antes de começar.
 1. Simulador (`/simulador`), o chat do cliente da loja demo (a aba que o avaliador usa, logado; ou o WhatsApp no celular de teste).
-2. Kanban (`/kanban`), ao lado do chat, em tela dividida.
-3. Inbox (`/conversas`), com "Atendendo como" já em um vendedor.
+2. Quadro (`/conversas?visao=quadro`, o antigo `/kanban`), ao lado do chat, em tela dividida.
+3. Lista (`/conversas?visao=lista`), com "Atendendo como" já em um vendedor.
 4. Segunda janela do Simulador, plano B do chat (ou o WhatsApp).
-5. Onboarding (`/onboarding`) e 6. Configurações (`/configuracoes`).
+5. Onboarding (`/onboarding`) e 6. Ajustes (`/configuracoes`).
 7. `docs/custos.md` e `docs/black-friday.md` renderizados (ou o README).
 8. Terminal com os logs do worker (só para você; se der erro, é aqui que se vê).
 9. O vídeo de backup já carregado (plano C), em outra janela.

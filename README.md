@@ -21,7 +21,7 @@ Depois: [o que já funciona](#o-que-já-funciona), [integração com o ERP](#int
 - **Atendimento**: entende o aparelho, consulta o estoque (capacidade primeiro, depois cor), qualifica (usado: tela, traseira, carcaça, bateria, câmera; data da compra; forma de pagamento) e só então passa preço, troca e parcelas.
 - **Fechamento pela IA**: quando o cliente aceita, a IA registra o acordo, combina endereço/horário, passa a chave Pix da loja, agradece e entrega ao vendedor com o acordo no resumo.
 - **Canais**: WhatsApp via Evolution API e chat web (Simulador do painel, com login e barra de depuração). Instagram: adaptador testado com fixtures e com teste de paridade com o WhatsApp, não ligado à Graph API; plano de ação em [docs/instagram.md](docs/instagram.md).
-- **Kanban** de 5 etapas (`Novo contato → Interesse identificado → Interesse qualificado → Com o vendedor → Venda fechada`), atualizado em tempo real por SSE.
+- **Hoje** como entrada do painel (números do dia e quem está esperando o vendedor) e **Conversas** em Quadro (funil de 5 etapas: `Novo contato → Interesse identificado → Interesse qualificado → Com o vendedor → Venda fechada`) ou Lista, atualizados em tempo real por SSE.
 - **Inbox** com ficha do cliente, resumo do handoff, **Assumir** e **Devolver para a IA**. O vendedor também pode responder direto pelo celular: a IA percebe o `fromMe` e silencia.
 - **Distribuição de leads por porcentagem** entre vendedores (ex.: 50/30/20), com resumo e link da conversa enviados ao WhatsApp do vendedor.
 - **Visão**: lê foto do aparelho e print da saúde da bateria.
@@ -96,7 +96,7 @@ flowchart LR
     CAN --> WA
     CAN --> WEB
 
-    PNL[Painel Next.js<br/>kanban, inbox, onboarding,<br/>simulador, desempenho]
+    PNL[Painel Next.js<br/>hoje, conversas, onboarding,<br/>simulador, desempenho]
     PNL <-->|REST| API
     API -->|SSE via Redis pub/sub| PNL
 ```
@@ -240,7 +240,7 @@ A plataforma é multi-loja: loja nova é **dados**, não código nem deploy de b
 | 4 | Formas de pagamento | O que a loja aceita e a chave Pix que a IA passa no fechamento | 5 min |
 | 5 | Taxas da maquininha | Importar `modelo-taxas.xlsx` (taxa por parcela e bandeira) ou editar na grade | 10 min |
 | 6 | Tabela de troca | Importar `modelo-troca.xlsx` (valor por modelo + capacidade e descontos por defeito). É o passo mais trabalhoso: a loja precisa decidir seus valores | 30 a 90 min |
-| 7 | Estoque e SKU | Importar `modelo-estoque.xlsx`, ou conectar o Mercado Phone (`/configuracoes` > Conexão com o ERP > Testar > Sincronizar) | 15 a 45 min |
+| 7 | Estoque e SKU | Importar `modelo-estoque.xlsx`, ou conectar o Mercado Phone (Ajustes, `/configuracoes` > Conexão com o ERP > Testar > Sincronizar) | 15 a 45 min |
 | 8 | Conectar WhatsApp | Escanear o QR code do número da loja (a instância é criada pela API) | 5 min |
 | 9 | Conversa de teste | Conversar no simulador como cliente, conferir preço, troca, fechamento e handoff | 15 a 30 min |
 
@@ -260,7 +260,7 @@ O que garante o prazo:
 
 O estoque e os preços da loja podem vir do ERP Mercado Phone, lido por um servidor MCP. Quem fala com o ERP é o backend, por um adaptador atrás de `EstoquePort`; a IA nunca recebe as ferramentas do MCP nem a chave (uma allowlist de 8 ferramentas, sem nenhuma de exclusão).
 
-- **Conectar**: `MERCADOPHONE_API_KEY` no `.env`; no painel, `/configuracoes` > **Conexão com o ERP** (unidade, filtro da loja, intervalo, **Testar conexão**, **Sincronizar agora**).
+- **Conectar**: `MERCADOPHONE_API_KEY` no `.env`; no painel, Ajustes (`/configuracoes`) > **Conexão com o ERP** (unidade, filtro da loja, intervalo, **Testar conexão**, **Sincronizar agora**).
 - **Sincronização**: cron do worker a cada 5 min respeitando o intervalo da loja. O estoque só é substituído quando a leitura vem completa; leitura vazia ou sem nada importável é erro e o estoque anterior fica.
 - **Só celulares ofertáveis**: regras de descarte no domínio (sem preço, indisponível, sem capacidade, outra loja...), com relatório por motivo.
 - **Confirmação ao vivo**: antes da proposta, o agente confere o SKU no ERP (timeout de 2 s); ERP fora = dado local marcado como desatualizado.
@@ -321,7 +321,7 @@ npm run dev                     # http://localhost:3000
 - Limite de tentativas: 5 falhas por e-mail e 20 por IP em 15 min viram `429` com `Retry-After` (`LOGIN_*` no `.env`).
 - Produção na VPS (HTTPS, um domínio, cookie `Secure`): [docs/deploy-vps.md](docs/deploy-vps.md).
 
-Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece no **Kanban** e na **Conversas** (inbox). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o Simulador mostra, ao lado do chat, a barra de depuração (rastro, ficha, estado e custo de cada resposta). Para o WhatsApp, conecte o número pelo QR na aba WhatsApp do onboarding (loja nova só responde clientes reais depois de `scripts/liberar_loja.py --liberar`; a loja demo já nasce liberada). Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
+Depois de entrar: use o **Simulador** (`/simulador`) para conversar como cliente; o lead aparece em **Hoje** e em **Conversas** (Quadro e Lista). A loja demo tem o ID fixo `00000000-0000-4000-8000-00000000de30` e o Simulador mostra, ao lado do chat, a barra de depuração (rastro, ficha, estado e custo de cada resposta). Para o WhatsApp, conecte o número pelo QR na aba WhatsApp do onboarding (loja nova só responde clientes reais depois de `scripts/liberar_loja.py --liberar`; a loja demo já nasce liberada). Para ver o painel de desempenho com dados, popule a loja demo: `uv run python scripts/popular_metricas_demo.py --loja 00000000-0000-4000-8000-00000000de30 --dias 30` (em `backend/`; `--remover` desfaz).
 
 **Conversar pelo terminal, sem painel, sem Redis e sem custo:**
 

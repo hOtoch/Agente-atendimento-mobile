@@ -11,19 +11,18 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 ## Como entrar e se movimentar
 
 1. Abra o endereço do painel e informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
-2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a raiz `/` também leva para lá); as demais lojas vão para o Kanban.
-3. A **barra lateral** à esquerda tem sempre as mesmas áreas:
+2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a raiz `/` também leva para lá); as demais lojas vão para o **Hoje**.
+3. A **barra lateral** à esquerda tem **quatro itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo):
 
 | Item do menu | Para que serve |
 |---|---|
-| Kanban | Ver todos os clientes por etapa do funil, em tempo real. |
-| Conversas | Ler conversas, assumir o atendimento e responder como vendedor. |
-| Onboarding | Responder sobre o negócio, preencher as regras da loja (em abas) e enviar para a equipe. |
-| Simulador | Conversar como se fosse um cliente, para testar a IA, e ver na barra de depuração o que ela fez (custo, rastro, ficha e estado). |
+| Minha loja | **Só aparece enquanto a loja não enviou o onboarding** (e nunca para o admin): responder sobre o negócio, preencher as regras da loja (em capítulos) e enviar para a equipe. Depois do envio o item some do menu e o mesmo caminho fica em **Ajustes > Minha loja**. |
+| Hoje | A tela de abertura: números do dia, quem está esperando por você, quem atende (IA ou equipe) e o funil. |
+| Conversas | Os mesmos clientes em duas visões: **Quadro** (o funil por etapa, o antigo Kanban) e **Lista** (a caixa de entrada para ler, assumir e responder). Tem o botão **Testar a IA**. |
 | Desempenho | Números e gráficos do atendimento da IA. |
 | Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
-| Configurações | Follow-up automático, conexão com o ERP e o atalho para "Como sua IA atende" (a voz da loja). |
+| Ajustes | Atalhos para **Minha loja** (onboarding) e **Testar a IA** (Simulador), o atalho para "Como sua IA atende" (a voz da loja), o follow-up automático, os comandos do cliente e a conexão com o ERP. |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; **sem escolha, o painel abre no tema escuro** (não depende mais do tema do seu computador ou celular). A barra lateral e a tela de login ficam sempre no escuro, mesmo no tema claro. |
 | (rodapé) Sair | Encerrar a sessão. |
@@ -32,8 +31,8 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 **Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
 
 - Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas** e **Qualidade da IA** enquanto nenhuma loja estiver escolhida.
-- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Kanban, Conversas, Simulador, Desempenho e Configurações (sem Onboarding) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/kanban`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver conversas, kanban, desempenho e configurações".
-- **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Kanban os cards não arrastam; no WhatsApp some o botão de conectar (o QR é da loja).
+- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho e Ajustes (sem Minha loja, que é do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
+- **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Quadro os cards não arrastam e, no Hoje, some o link **Assumir**; no WhatsApp some o botão de conectar (o QR é da loja).
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
 - O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
 
@@ -48,13 +47,15 @@ O painel se chama **EquAItor** (a marca-mãe; este painel é o produto **Atendim
 | Suspenso | "O atendimento da IA está pausado. Fale com a equipe EquAItor" | Falar com a equipe |
 | Liberado | (nada) | |
 
-Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp entram no Kanban e em Conversas, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
+Com a IA fora do ar o resto do painel **funciona normal**: os clientes que escrevem no WhatsApp entram em Conversas (Quadro e Lista) e no Hoje, mas **a IA não responde** (e não manda lembretes); o vendedor pode assumir a conversa e responder pelo painel.
 
 Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"** marca o que foi feito pela IA (dono da conversa, mensagens e resumo do handoff); o que é do vendedor não leva o símbolo.
 
 > Dica: se a sessão expirar, o painel leva você de volta ao login e, depois de entrar, **volta para a tela em que você estava**.
 
-**Bloco técnico:** guarda de sessão em `frontend/src/lib/sessao/sessao.tsx`; menu em `frontend/src/components/layout/app-shell.tsx` e `nav-items.ts`; tema em `frontend/src/lib/tema.ts` (`localStorage["equaitor:tema"]`) e barra recolhida em `use-barra-recolhida.ts` (`localStorage["equaitor:barra-recolhida"]`). Detalhes em [apps/frontend.md](apps/frontend.md) (seções `lib/sessao` e `components/layout`). Login e senhas no backend: [apps/auth.md](apps/auth.md).
+**Onde ficou o Simulador e o Onboarding:** nenhum dos dois é item fixo do menu. O Simulador abre pelo botão **Testar a IA** (em Conversas e em Ajustes) e o Onboarding por **Minha loja** (no menu antes do envio, em Ajustes depois). Os endereços `/simulador` e `/onboarding` continuam valendo, e o antigo `/kanban` leva ao Quadro de Conversas.
+
+**Bloco técnico:** guarda de sessão em `frontend/src/lib/sessao/sessao.tsx`; menu em `frontend/src/components/layout/app-shell.tsx` e `nav-items.ts` (`itensDoMenu`); tema em `frontend/src/lib/tema.ts` (`localStorage["equaitor:tema"]`) e barra recolhida em `use-barra-recolhida.ts` (`localStorage["equaitor:barra-recolhida"]`). Detalhes em [apps/frontend.md](apps/frontend.md) (seções `lib/sessao` e `components/layout`). Login e senhas no backend: [apps/auth.md](apps/auth.md).
 
 ---
 
@@ -77,43 +78,24 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 
 ---
 
-## Tela: Kanban (`/kanban`)
+## Tela: Hoje (`/hoje`)
 
-**Para que serve:** é o **funil de vendas** visual. Cada cliente é um cartão, e as colunas são as etapas:
+**Para que serve:** é a **primeira tela** de quem entra: em poucos segundos mostra como está o dia e quem precisa de você agora. Depois do login, da troca de senha e da raiz `/`, o lojista que já enviou o onboarding cai aqui; quem ainda não enviou abre em **Minha loja**, e o admin abre em **Lojas** (e cai no Hoje ao abrir uma loja). A tela se atualiza em tempo real, como o Quadro.
 
-| Etapa | Significado em linguagem simples |
+| Bloco | O que mostra |
 |---|---|
-| Novo contato | O cliente acabou de chamar. |
-| Interesse identificado | A IA já sabe qual aparelho o cliente quer e consultou o estoque. |
-| Interesse qualificado | A ficha tem o que é preciso para falar de preço (troca, pagamento etc.). |
-| Com o vendedor | A conversa foi passada a um vendedor. |
-| Venda fechada | Venda concluída (etapa final). |
+| Cabeçalho | "Hoje" e a data de hoje por extenso (horário de Brasília). |
+| Conversas abertas | Todos os clientes que ainda não estão em "Venda fechada". |
+| Com a IA | Quantos desses a IA ainda atende. |
+| Aguardando você | Quantos a IA passou para um vendedor e ninguém assumiu ainda. Com ao menos um, o cartão ganha um contorno de destaque. |
+| Vendas fechadas hoje | Quantos clientes entraram em "Venda fechada" hoje, com a soma dos valores estimados quando houver. |
+| Precisa de você | Lista de quem aguarda vendedor, **o que espera há mais tempo primeiro**: nome (ou telefone), aparelho ("Aparelho não definido"), há quanto tempo espera, valor e o link **Assumir**, que abre a conversa na Lista. Vazia: "Ninguém esperando por você agora". |
+| Quem está atendendo | Dois números ligados pela linha do eixo da marca: **IA** de um lado e **Equipe** do outro (vendedor definido ou aguardando). Não conta "Venda fechada". |
+| Funil | Uma barra por etapa, proporcional à etapa mais cheia, com o total de clientes de cada uma (aqui "Venda fechada" entra). |
 
-**Cores das etapas** (a cor só identifica a etapa; roxo e ciano são da marca e nunca marcam etapa): Novo contato é cinza, Interesse identificado é laranja, Interesse qualificado é azul profundo, Com o vendedor é rosa e Venda fechada é verde.
+Um ponto colorido ao lado do tempo de espera marca a urgência (laranja a partir de **5 minutos** aguardando o vendedor). Se a conexão em tempo real cair, aparece "Tempo real indisponível, reconectando…". Se não carregar, "Não foi possível carregar o Hoje" e o botão **Tentar de novo**.
 
-**O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web"), valor estimado, aparelho desejado ("Aparelho não definido" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d").
-
-**Filtro por vendedor:** acima do quadro, botões **Todos**, **IA** e um por vendedor que tenha cartões. "IA" mostra só o que a IA ainda atende.
-
-**Tempo real:** os cartões se movem sozinhos quando a IA avança o cliente de etapa ou quando alguém assume uma conversa. Se aparecer **"Tempo real indisponível, reconectando…"**, a conexão caiu; ela volta sozinha e o quadro se atualiza por completo quando retornar.
-
-### Tarefa: mover um cliente de etapa na mão
-
-1. Clique e segure o cartão (no celular, segure por um instante) e arraste até a coluna desejada. Pelo teclado: foque o cartão, tecle espaço ou Enter, use as setas e solte com espaço ou Enter; Esc cancela.
-2. Ao soltar, o cartão muda de lugar na hora.
-3. Se o sistema recusar, o cartão volta ao lugar e aparece um aviso vermelho com o motivo.
-
-Regras a lembrar:
-
-- **Venda fechada é final**: dali o cartão não sai. Arrastar para a mesma coluna não faz nada.
-- Durante o arrasto, colunas proibidas ficam sinalizadas.
-- Só o vendedor move etapas na mão; a IA avança sozinha, conforme os fatos da conversa, e **nunca volta uma etapa**.
-
-### Tarefa: abrir a conversa de um cliente
-
-Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cliente.
-
-**Bloco técnico:** `frontend/src/features/kanban/` (`kanban-board.tsx`, `use-kanban.ts`, `regras.ts`); `GET /lojas/{id}/leads`, `POST .../leads/{id}/etapa`, SSE `/lojas/{id}/eventos`. Regra de domínio: `backend/app/domain/kanban.py` (`mover_manual`). Ver [apps/frontend.md](apps/frontend.md#featureskanban) e [apps/painel-api.md](apps/painel-api.md).
+**Bloco técnico:** `frontend/src/features/hoje/hoje.tsx` (tela) e `regras.ts` (funções puras `numerosDoDia`, `precisaDeVoce`, `quemAtende`, `funil`); usa o mesmo `useKanban` do Quadro (`GET /leads` + SSE), sem rota nem regra nova no servidor. "Hoje" é o dia em `America/Sao_Paulo`; "vendas fechadas hoje" usa a data em que o cliente **entrou** na etapa (`etapa_desde`). O link **Assumir** só aparece para quem `usePodeAgir()` (o admin não vê). Ver [apps/frontend.md](apps/frontend.md#featureshoje).
 
 ---
 
@@ -121,7 +103,18 @@ Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cli
 
 **Para que serve:** a **caixa de entrada**. Você lê o que o cliente e a IA conversaram, assume o atendimento quando quiser, responde como vendedor e devolve para a IA.
 
-### Como a tela é organizada
+### Quadro e Lista
+
+No topo há dois botões, **Quadro** e **Lista**, e o botão **Testar a IA** (abre o Simulador). Os dois botões mostram os **mesmos clientes** de jeitos diferentes:
+
+| Visão | Para que serve | Como abre |
+|---|---|---|
+| Quadro (padrão) | Ver o funil por etapa, com os cartões em tempo real (ver [O Quadro de Conversas](#o-quadro-de-conversas-antigo-kanban-conversasvisaoquadro)) | Abrir **Conversas**, o endereço antigo `/kanban` ou `?visao=quadro` |
+| Lista | Ler, assumir e responder (a caixa de entrada descrita abaixo) | Botão **Lista**, `?visao=lista` ou clicar no nome de um cartão (o endereço com `?lead=` abre sempre a Lista) |
+
+A visão escolhida fica no endereço da página, então dá para guardar ou compartilhar o link.
+
+### Como a tela é organizada (visão Lista)
 
 - **Atendendo como** (topo): escolha qual vendedor você é. A escolha fica salva neste navegador, por loja. Se o vendedor guardado deixou de existir ou foi desativado, o painel usa o primeiro vendedor ativo. Sem nenhum vendedor ativo, o campo mostra "Nenhum vendedor ativo" e não dá para assumir (cadastre vendedores no Onboarding).
 - **Lista de conversas** (esquerda): da mais recente para a mais antiga, atualizada em tempo real.
@@ -142,7 +135,7 @@ Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cli
 | Bloco | O que mostra |
 |---|---|
 | Cabeçalho | Nome ou telefone, e a etapa do funil. |
-| Resumo do handoff | Aparece quando a IA chamou um vendedor ou a conversa já está com um (com o símbolo da IA e a legenda "Preparado pela IA"). Traz o motivo, aparelho, troca, pagamento, proposta e valores já apresentados, data prevista, **próximo passo**, "acordo fechado" (se a IA fechou), observações da IA e as últimas mensagens. É o "passe de bastão" para você não precisar reler tudo. |
+| Resumo do handoff | Aparece quando a IA chamou um vendedor ou a conversa já está com um (com o símbolo da IA e a legenda "Preparado pela IA"). É o "passe de bastão" em **três linhas** (**Quer**: o aparelho; **Troca**, com "Sem troca" quando o cliente não tem aparelho para dar; **Paga**: a proposta, ou a forma de pagamento se ainda não há proposta) e o destaque **Próximo passo** (se a IA não deixou um, aparece o motivo do handoff). O resto fica escondido em **Ver detalhes**: motivo, observações da IA, valores já apresentados, data prevista, "acordo fechado" (se a IA fechou), demais pendências e as últimas mensagens. |
 | Ficha | Aparelho desejado, usado/troca, data prevista da compra e forma de pagamento. |
 | Pendências | O que ainda falta saber para a IA poder passar preço (por exemplo "Saúde da bateria do usado"). "Ficha completa: nada pendente." quando não falta nada. |
 | Proposta | Quando já existe: preço do aparelho, troca, desconto, forma, parcelas e total. Todos os números vêm do sistema. |
@@ -151,7 +144,7 @@ Clique no **nome** do cartão: abre a tela Conversas já na conversa daquele cli
 ### Tarefa: assumir uma conversa e responder
 
 1. Em **Conversas**, escolha em **Atendendo como** o seu nome.
-2. Clique na conversa na lista (ou chegue por um cartão do Kanban).
+2. Clique na conversa na lista (ou chegue pelo nome de um cartão do Quadro ou pelo **Assumir** do Hoje).
 3. Leia a ficha e o **Resumo do handoff**.
 4. Clique em **Assumir conversa**. A situação muda para "Você está atendendo" e o campo de resposta é liberado. A IA **para de responder** esse cliente.
 5. Escreva no campo "Escreva a resposta ao cliente" e tecle **Enter** (ou clique em **Enviar**). **Shift+Enter** quebra a linha.
@@ -170,20 +163,62 @@ Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e
 
 1. Abra a conversa e, na ficha, vá em **Recomeçar do zero**.
 2. Clique em **Resetar conversa** e confirme em **Apagar conversa**.
-3. O cartão some do Kanban. Se o cliente escrever de novo, a IA começa um atendimento do zero.
+3. O cartão some do Quadro. Se o cliente escrever de novo, a IA começa um atendimento do zero.
 
 ### Observações
 
 - Se alguém resetar a conversa em outra aba ou máquina, a conversa aberta fecha sozinha e você volta à lista.
 - No chat web, o "telefone" é só um código de sessão e nunca é exibido; aparece "Chat web".
 
-**Bloco técnico:** `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). "Atendendo como" é uma conveniência (`localStorage`), **não** controle de acesso. Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+**Bloco técnico:** `frontend/src/features/conversas/conversas.tsx` (os botões Quadro/Lista e o `?visao=`) e `frontend/src/features/inbox/` (`inbox.tsx`, `use-inbox.ts`, `conversa.tsx`, `painel-ficha.tsx`, `regras.ts`, `resumo-handoff.ts`). Chamadas: `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/assumir`, `/devolver`, `/mensagens`, `DELETE /leads/{id}`. O dono vem como `ia`, `vendedor:<uuid>` ou `vendedor` (aguardando). "Atendendo como" é uma conveniência (`localStorage`), **não** controle de acesso. Ver [apps/frontend.md](apps/frontend.md#featuresinbox-conversas), [apps/painel-api.md](apps/painel-api.md) e [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+
+---
+
+## O Quadro de Conversas (antigo Kanban, `/conversas?visao=quadro`)
+
+**Para que serve:** é o **funil de vendas** visual, uma das duas visões de **Conversas** (a outra é a Lista). O endereço antigo `/kanban` leva direto para cá. Cada cliente é um cartão, e as colunas são as etapas:
+
+| Etapa | Significado em linguagem simples |
+|---|---|
+| Novo contato | O cliente acabou de chamar. |
+| Interesse identificado | A IA já sabe qual aparelho o cliente quer e consultou o estoque. |
+| Interesse qualificado | A ficha tem o que é preciso para falar de preço (troca, pagamento etc.). |
+| Com o vendedor | A conversa foi passada a um vendedor. |
+| Venda fechada | Venda concluída (etapa final). |
+
+**Cores das etapas** (a cor só identifica a etapa; roxo e ciano são da marca e nunca marcam etapa): Novo contato é cinza, Interesse identificado é laranja, Interesse qualificado é azul profundo, Com o vendedor é rosa e Venda fechada é verde.
+
+**Dois lados do funil:** as colunas ficam em dois grupos separados pela linha do eixo da marca: **IA atende** (Novo contato, Interesse identificado e Interesse qualificado) e **Equipe atende** (Com o vendedor e Venda fechada). No topo de cada coluna aparecem o total de clientes e a **soma dos valores estimados** da coluna (clientes sem valor ficam fora da soma).
+
+**O que tem em cada cartão:** nome do cliente (ou telefone; no chat web aparece "Visitante do chat web") e valor estimado, o **ícone do canal** (WhatsApp, Chat web, Instagram) ao lado do contato, uma etiqueta com o **aparelho desejado** ("Aparelho a definir" se ainda não se sabe), quem está atendendo (selo **IA** ou **Vendedor** e o nome do vendedor) e há quanto tempo o cliente está naquela etapa ("agora", "há 5 min", "há 3 h", "há 2 d") com um **ponto de urgência**: laranja quando o cliente aguarda vendedor há **5 minutos ou mais** (o tempo fica em destaque), verde em "Venda fechada" e cinza no resto.
+
+**Filtro por vendedor:** acima do quadro, botões **Todos**, **IA** e um por vendedor que tenha cartões. "IA" mostra só o que a IA ainda atende.
+
+**Tempo real:** os cartões se movem sozinhos quando a IA avança o cliente de etapa ou quando alguém assume uma conversa. Se aparecer **"Tempo real indisponível, reconectando…"**, a conexão caiu; ela volta sozinha e o quadro se atualiza por completo quando retornar.
+
+### Tarefa: mover um cliente de etapa na mão
+
+1. Clique e segure o cartão (no celular, segure por um instante) e arraste até a coluna desejada. Pelo teclado: foque o cartão, tecle espaço ou Enter, use as setas e solte com espaço ou Enter; Esc cancela.
+2. Ao soltar, o cartão muda de lugar na hora.
+3. Se o sistema recusar, o cartão volta ao lugar e aparece um aviso vermelho com o motivo.
+
+Regras a lembrar:
+
+- **Venda fechada é final**: dali o cartão não sai. Arrastar para a mesma coluna não faz nada.
+- Durante o arrasto, colunas proibidas ficam sinalizadas.
+- Só o vendedor move etapas na mão; a IA avança sozinha, conforme os fatos da conversa, e **nunca volta uma etapa**.
+
+### Tarefa: abrir a conversa de um cliente
+
+Clique no **nome** do cartão: abre Conversas na **Lista**, já na conversa daquele cliente.
+
+**Bloco técnico:** `frontend/src/features/kanban/` (`kanban-board.tsx`, `use-kanban.ts`, `regras.ts`, `visual.ts` com urgência, soma por coluna e canal); `GET /lojas/{id}/leads`, `POST .../leads/{id}/etapa`, SSE `/lojas/{id}/eventos`. Regra de domínio: `backend/app/domain/kanban.py` (`mover_manual`). A página `/kanban` só redireciona (`router.replace`) para `/conversas?visao=quadro`. Ver [apps/frontend.md](apps/frontend.md#featureskanban) e [apps/painel-api.md](apps/painel-api.md).
 
 ---
 
 ## Tela: Onboarding (`/onboarding`)
 
-**Para que serve:** colocar a loja "no ar" em poucos passos e **avisar a nossa equipe quando estiver pronta**. É a primeira tela que um cliente novo vê. O que você salva fica guardado (pode sair e voltar) e as regras da loja (preço, pagamento, taxas, troca...) valem já na próxima mensagem do cliente. Depois de enviado, a tela continua no menu para ajustes do dia a dia.
+**Para que serve:** colocar a loja "no ar" em poucos passos e **avisar a nossa equipe quando estiver pronta**. É a primeira tela que um cliente novo vê. O que você salva fica guardado (pode sair e voltar) e as regras da loja (preço, pagamento, taxas, troca...) valem já na próxima mensagem do cliente. Enquanto a loja não enviou, a tela está no menu como **Minha loja**; depois de enviado, o item sai do menu e o caminho para ajustes do dia a dia é **Ajustes > Minha loja**.
 
 No topo: o título **"Vamos colocar a sua loja no ar"**, três **cartões de capítulo** e a **barra de progresso** ("Etapas prontas", "X de 10"). Os onze passos do servidor (chamados de **etapas**) estão agrupados em três capítulos, na ordem em que a tela leva você:
 
@@ -244,7 +279,7 @@ Códigos de saída: 0 ok; 1 e-mail não encontrado; 2 transição inválida. A l
 
 A distribuição define **que fatia dos novos clientes cada vendedor recebe**. Vendedor com 0% fica fora do rodízio.
 
-1. Abra **Onboarding** e entre na aba **Vendedores**.
+1. Abra **Minha loja** (o Onboarding; depois do envio, em **Ajustes**) e entre na aba **Vendedores**.
 2. Edite o campo **Percentual (%)** de cada vendedor. O contador **"Soma: X%"** fica verde quando chega a 100.
 3. Para tirar alguém do rodízio, ponha 0% (ele continua cadastrado). Para remover o vendedor da lista, apague a linha: o sistema o **desativa** (nunca apaga o histórico).
 4. Para adicionar alguém, **Adicionar vendedor**, preencha nome, telefone e percentual.
@@ -257,7 +292,7 @@ A distribuição define **que fatia dos novos clientes cada vendedor recebe**. V
 3. Leia o resumo ("N criados, N atualizados, N desativados" ou "Nenhuma mudança...").
 4. **Vendedores novos entram com 0%**: defina o percentual de cada um e salve.
 
-A conexão com o ERP precisa estar configurada (tela Configurações).
+A conexão com o ERP precisa estar configurada (tela Ajustes).
 
 ### Tarefa: importar planilhas (troca, taxas e estoque)
 
@@ -282,14 +317,14 @@ As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 
 ## Tela: Simulador (`/simulador`)
 
-**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um lead no Kanban** (e aparece em Conversas), então dá para testar também o assumir/devolver.
+**Para que serve:** **testar o atendimento sem WhatsApp**. Você conversa como se fosse um cliente e a IA responde com as regras reais da loja. **Funciona mesmo antes da liberação da loja**: o Simulador é o único lugar onde a IA responde enquanto a equipe ainda não liberou o agente. **Cada conversa nova vira um lead no Quadro** (e aparece em Conversas), então dá para testar também o assumir/devolver.
 
 **O que tem** (duas colunas; no celular a barra de depuração abre numa gaveta pelo botão **Depuração**):
 
 - **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
 - **Nova conversa**: começa uma sessão do zero (novo lead); a barra de depuração esvazia e passa a acompanhar a sessão nova.
 - **Barra de depuração** (só leitura, ao lado do chat), com o botão **Atualizar**:
-  - **Resumo**: custo em dólar da conversa, tokens de entrada e saída, número de rodadas e a etapa do Kanban. Se algum modelo não tem preço cadastrado, aparece "custo parcial".
+  - **Resumo**: custo em dólar da conversa, tokens de entrada e saída, número de rodadas e a etapa do funil. Se algum modelo não tem preço cadastrado, aparece "custo parcial".
   - **Rastro**: uma cartela por rodada (resposta da IA), a mais recente em cima e aberta, as antigas recolhidas (clique no título para abrir). Mostra o que entrou, o que mudou na ficha, as ferramentas chamadas, as chamadas ao LLM e eventos como handoff.
   - **Ficha**: a ficha de qualificação do cliente, igual à de Conversas.
   - **Estado (JSON)**: o estado interno do atendimento; **Copiar** leva o JSON para a área de transferência (útil para anexar a um relato de erro).
@@ -348,7 +383,7 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 | Quero... | Como | O que acontece |
 |---|---|---|
-| Ver os dados de uma loja | **Abrir** | Escolhe a loja e leva ao Kanban com a faixa "Vendo como admin" |
+| Ver os dados de uma loja | **Abrir** | Escolhe a loja e leva ao Hoje com a faixa "Vendo como admin" |
 | Criar uma loja | **Nova loja** (nome e e-mail do dono) | Cria a loja e o login do dono com a IA desligada e mostra a **senha provisória uma única vez** (botão **Copiar senha**). E-mail repetido: "E-mail já cadastrado" |
 | Liberar a IA | **Liberar IA** | Confirma e libera. Se a loja ainda não enviou o onboarding, a tela pede uma segunda confirmação ("Liberar mesmo assim?") |
 | Pausar a IA | **Suspender IA** (só em loja liberada) | A IA para de responder; a conversa continua entrando |
@@ -380,9 +415,9 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 ---
 
-## Tela: Configurações (`/configuracoes`)
+## Tela: Ajustes (`/configuracoes`)
 
-O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas áreas de ajuste, cada uma com seu botão **Salvar**.
+Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, o cartão **Como sua IA atende** (abre outra página, descrita abaixo) e as áreas de ajuste (follow-up, comandos do cliente e conexão com o ERP), cada uma com seu botão **Salvar**.
 
 ### Como sua IA atende (`/configuracoes/atendimento`)
 
@@ -391,7 +426,7 @@ O cartão **Como sua IA atende** (abre outra página, descrita abaixo) e duas á
 **O rapport, em linguagem simples:** com **Sim (recomendado)**, a IA fala no tom da sua loja com um cliente neutro, mas acompanha o cliente que escreve diferente (formal, informal ou com gíria). Com **Não**, a IA fala **sempre** no tom da sua loja, mesmo com um cliente que escreve diferente, e não usa apelidos como "irmão" ou "mano"; a tela mostra o aviso "A IA vai falar sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)". Se o cliente pedir um tratamento (como "senhor"), a IA o mantém nos dois casos.
 
 **Como usar:**
-1. Em **Configurações**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
+1. Em **Ajustes**, no cartão **Como sua IA atende**, clique em **Abrir**. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
 3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (os mesmos 22 casos de atendimento da Power, com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
@@ -434,7 +469,7 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 #### Tarefa: ligar o follow-up
 
-1. Abra **Configurações**, bloco **Follow-up automático**.
+1. Abra **Ajustes**, bloco **Follow-up automático**.
 2. Em **Follow-up automático** escolha **Ligado**.
 3. Preencha as horas das etapas que deseja (por exemplo, 24 em "Novo contato").
 4. Ajuste tentativas, intervalo, dias e horário comercial.
@@ -442,7 +477,7 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 #### Tarefa: mudar o prazo para a IA voltar a atender
 
-1. Em **Configurações**, bloco **Follow-up automático**, ache **Se o vendedor não responder, a IA volta a atender depois de (minutos)**.
+1. Em **Ajustes**, bloco **Follow-up automático**, ache **Se o vendedor não responder, a IA volta a atender depois de (minutos)**.
 2. Digite um número de 2 a 60 (ou marque **A IA nunca volta sozinha**).
 3. Clique em **Salvar**. O novo prazo vale na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
 
@@ -479,7 +514,7 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 1. Informe a **Senha atual** (no primeiro acesso, a provisória).
 2. Digite a **Nova senha** (mínimo de **10 caracteres**, diferente da atual) e repita em **Confirmar nova senha**.
-3. Clique em **Trocar senha**. Em caso de sucesso você vai para o Kanban (ou para o Onboarding, se a loja ainda não o enviou).
+3. Clique em **Trocar senha**. Em caso de sucesso você vai para o Hoje (ou para o Onboarding, se a loja ainda não o enviou).
 
 Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo menos 10 caracteres.", "A nova senha precisa ser diferente da atual.", "A confirmação não é igual à nova senha.".
 
@@ -497,18 +532,19 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 
 | Quero... | Vá em... | Faça |
 |---|---|---|
-| Ver onde cada cliente está no funil | Kanban | Olhe as colunas; filtre por vendedor. |
+| Ver como está o dia e quem espera por você | Hoje | Olhe os números e a lista **Precisa de você**; **Assumir** abre a conversa. |
+| Ver onde cada cliente está no funil | Conversas > Quadro | Olhe as colunas; filtre por vendedor. |
 | Falar com um cliente que a IA está atendendo | Conversas | Escolha seu nome em "Atendendo como" e clique em **Assumir conversa**. |
 | Passar o cliente de volta para a IA | Conversas | **Devolver para a IA**. |
-| Mudar a etapa de um cliente | Kanban | Arraste o cartão (venda fechada é final). |
-| Atualizar o preço de troca ou o estoque em lote | Onboarding (Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
+| Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
+| Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
 | Mudar quem recebe quantos leads | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
-| Ligar o follow-up | Configurações | Ligar, preencher horas e **Salvar**. |
-| Dar a voz da loja à IA (tom, emojis, expressões) | Configurações > Como sua IA atende | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
+| Ligar o follow-up | Ajustes | Ligar, preencher horas e **Salvar**. |
+| Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > Como sua IA atende | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
-| Testar a IA (mesmo antes da liberação) | Simulador | Conversar; **Nova conversa** para recomeçar. |
+| Testar a IA (mesmo antes da liberação) | Conversas ou Ajustes > **Testar a IA** (Simulador) | Conversar; **Nova conversa** para recomeçar. |
 | Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
 | Ver custo e qualidade | Desempenho | Escolher o período. |
 | Conferir como a IA se saiu nas conversas reais (admin) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
