@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ETAPAS, rotuloDaEtapa, type Etapa } from "@/lib/etapas"
 import { usePodeAgir } from "@/lib/sessao"
+import { cn } from "@/lib/utils"
 
 import { ConteudoCard } from "./card-lead"
 import { ColunaDoKanban, type EstadoAlvo } from "./coluna-kanban"
@@ -33,6 +34,7 @@ import {
   type FiltroVendedor,
 } from "./regras"
 import { useKanban } from "./use-kanban"
+import { ETAPAS_DA_EQUIPE, ETAPAS_DA_IA } from "./visual"
 
 const ehEtapa = (id: unknown): id is Etapa => ETAPAS.some((e) => e.valor === id)
 
@@ -133,6 +135,32 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
     )
   }
 
+  function renderGrupo(rotulo: string, etapas: Etapa[]) {
+    return (
+      <div
+        role="group"
+        aria-label={rotulo}
+        className={cn("flex shrink-0 flex-col gap-2 lg:min-w-0 lg:shrink", etapas.length > 2 ? "lg:flex-[3]" : "lg:flex-[2]")}
+      >
+        <h3 className="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{rotulo}</h3>
+        <div className="flex flex-1 gap-3">
+          {visiveis
+            .filter((coluna) => etapas.includes(coluna.etapa))
+            .map((coluna) => (
+              <ColunaDoKanban
+                key={coluna.etapa}
+                coluna={coluna}
+                agora={agora}
+                alvo={alvoDa(coluna.etapa)}
+                motivoProibido={motivoDaRegra(coluna.etapa)}
+                sobre={sobre === coluna.etapa}
+              />
+            ))}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -175,16 +203,13 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
         }}
       >
         <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
-          {visiveis.map((coluna) => (
-            <ColunaDoKanban
-              key={coluna.etapa}
-              coluna={coluna}
-              agora={agora}
-              alvo={alvoDa(coluna.etapa)}
-              motivoProibido={motivoDaRegra(coluna.etapa)}
-              sobre={sobre === coluna.etapa}
-            />
-          ))}
+          {renderGrupo("IA atende", ETAPAS_DA_IA)}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            className="w-px shrink-0 self-stretch bg-linear-to-b from-eixo-de to-eixo-ate"
+          />
+          {renderGrupo("Equipe atende", ETAPAS_DA_EQUIPE)}
         </div>
         <DragOverlay>
           {arrastando ? (
