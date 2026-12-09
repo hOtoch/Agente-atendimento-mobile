@@ -329,6 +329,16 @@ describe("KanbanBoard visual (spec 020)", () => {
     expect(eixo.compareDocumentPosition(equipe) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it("os grupos nunca ficam mais estreitos que as próprias colunas (sem uma coluna por cima da outra)", async () => {
+    // Visto no navegador (2026-12-08): em 1100 px o grupo da IA encolhia e "Interesse qualificado" cobria "Com o vendedor".
+    await abrir()
+    for (const nome of ["IA atende", "Equipe atende"]) {
+      const grupo = screen.getByRole("group", { name: nome })
+      expect(grupo).toHaveClass("min-w-max", "shrink-0")
+      expect(grupo.className).not.toMatch(/(^|\s)lg:shrink(\s|$)/)
+    }
+  })
+
   it("o ícone do canal tem o nome acessível do canal", async () => {
     carregar([
       CARD_A,

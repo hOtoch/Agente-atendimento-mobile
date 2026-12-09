@@ -140,7 +140,8 @@ export function KanbanBoard({ lojaId }: { lojaId: string }) {
       <div
         role="group"
         aria-label={rotulo}
-        className={cn("flex shrink-0 flex-col gap-2 lg:min-w-0 lg:shrink", etapas.length > 2 ? "lg:flex-[3]" : "lg:flex-[2]")}
+        // Nunca menor que as próprias colunas: o grupo encolhido deixava as colunas passarem por cima do vizinho.
+        className={cn("flex min-w-max shrink-0 flex-col gap-2", etapas.length > 2 ? "lg:grow-[3]" : "lg:grow-[2]")}
       >
         <h3 className="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{rotulo}</h3>
         <div className="flex flex-1 gap-3">
