@@ -138,6 +138,8 @@ jobs:
         working-directory: frontend
         env:
           NEXT_PUBLIC_API_URL: /api
+          # chave publica do Turnstile (variavel do ambiente `producao`, nao segredo): vai embutida no JS
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
         run: |
           npm ci --no-audit --no-fund
           NEXT_PUBLIC_API_URL=/api npm run build

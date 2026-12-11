@@ -161,6 +161,15 @@ def test_build_do_painel_confere_o_bundle(wf: dict[str, Any]) -> None:
     assert node and node[0]["with"]["node-version"] == 24
 
 
+def test_chave_publica_do_turnstile_chega_ao_build_do_painel(wf: dict[str, Any]) -> None:
+    """Spec 027: a chave publica (variavel, nao segredo, do ambiente `producao`) vai no JS."""
+    passo = _passo(wf, "Build do painel")
+    esperado = "${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}"
+    assert passo["env"]["NEXT_PUBLIC_TURNSTILE_SITE_KEY"] == esperado
+    assert "secrets." not in str(passo)
+    assert "npm run build" in passo["run"]
+
+
 def test_pacotes_e_envio_so_com_os_dois_pedidos_do_receptor(wf: dict[str, Any]) -> None:
     pacotes = _passo(wf, "Pacotes")["run"]
     assert "git archive --format=tar.gz -o app.tar.gz" in pacotes
