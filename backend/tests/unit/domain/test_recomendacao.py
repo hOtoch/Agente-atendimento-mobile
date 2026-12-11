@@ -15,8 +15,10 @@ from app.domain.recomendacao import (
     candidato_de_upgrade,
     formatar_orcamento,
     parse_orcamento,
+    pede_barato,
     recomendar,
     sem_limite,
+    sugestoes_de_entrada,
     usos_de,
 )
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -463,3 +465,106 @@ def test_propriedade_tres_opcoes_com_estoque_e_nas_faixas_de_preco(
         assert r.abaixo.item in disponiveis
         assert r.abaixo.item.preco_pix < r.principal.preco_pix
         assert r.abaixo.motivo.strip()
+
+
+# --- marca pedida e "mais em conta" so a pedido (spec 024, rodada 4 de 2026-12-09) -------------
+
+_MOTO = _i("MOTO-G34", "Moto G34", 128, 900, marca="Motorola")
+_SAMSUNG = _i("SAM-A15", "Galaxy A15", 128, 1100, marca="Samsung")
+_MIX = [
+    _MOTO,
+    _SAMSUNG,
+    _i("IP12-128", "iPhone 12", 128, 1999, SEMI),
+    _i("IP13-128", "iPhone 13", 128, 2499, SEMI),
+    _i("IP13-256", "iPhone 13", 256, 2799, SEMI),
+    _i("IP14-128", "iPhone 14", 128, 2999, SEMI),
+    _i("IP15-128", "iPhone 15", 128, 4199),
+]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "quero algo mais em conta",
+        "tem algo barato?",
+        "Algo baratinho",
+        "quero um mais econômico",
+        "não quero gastar muito",
+        "quero gastar pouco",
+        "algo mais acessível",
+        "preço baixo",
+    ],
+)
+def test_pede_barato_reconhece_o_pedido(texto: str) -> None:
+    assert pede_barato(texto)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "quero um iPhone bom",
+        "tenho 3 mil para gastar",
+        "quanto custa o 13?",
+        "não quero um barato, quero qualidade",
+        "",
+    ],
+)
+def test_pede_barato_nao_dispara_sem_pedido(texto: str) -> None:
+    assert not pede_barato(texto)
+
+
+def test_marca_pedida_so_recomenda_a_marca() -> None:
+    """Rodada 4 (2026-12-09): "um iPhone bom" recebeu um Moto G34 como alternativa."""
+    r = recomendar(_MIX, _din(2500), None, marca="Apple")
+    assert r is not None
+    itens = [r.principal, *(a.item for a in (r.acima, r.abaixo) if a is not None)]
+    assert itens and all(i.modelo.marca == "Apple" for i in itens)
+
+
+def test_marca_pedida_vale_sem_diferenciar_maiusculas() -> None:
+    r = recomendar(_MIX, _din(1000), None, marca="motorola")
+    assert r is not None and r.principal.sku == "MOTO-G34"
+
+
+def test_marca_sem_estoque_nao_recomenda_nada() -> None:
+    assert recomendar(_MIX, _din(2500), None, marca="Xiaomi") is None
+
+
+def test_marca_pedida_acima_do_orcamento_so_mostra_a_marca() -> None:
+    r = recomendar(_MIX, _din(500), None, marca="Apple")
+    assert r is not None and r.acima_do_orcamento and r.principal.sku == "IP12-128"
+
+
+def test_sem_marca_nada_muda() -> None:
+    assert recomendar(_MIX, _din(1000), None) == recomendar(_MIX, _din(1000), None, marca=None)
+
+
+def test_sem_teto_e_pediu_barato_o_principal_e_o_mais_em_conta() -> None:
+    r = recomendar(_MIX, None, None, marca="Apple", pediu_barato=True)
+    assert r is not None and r.principal.sku == "IP12-128"
+    r2 = recomendar(_MIX, None, None, marca="Apple")
+    assert r2 is not None and r2.principal.sku == "IP15-128"  # sem pedido: segue o mais caro
+
+
+def test_entrada_com_marca_so_traz_a_marca() -> None:
+    itens = sugestoes_de_entrada(_MIX, None, marca="Apple", pediu_barato=True)
+    assert [i.modelo.nome for i in itens] == ["iPhone 12", "iPhone 13", "iPhone 14"]
+
+
+def test_entrada_pediu_barato_sem_marca_traz_os_mais_baratos_de_qualquer_marca() -> None:
+    itens = sugestoes_de_entrada(_MIX, None, marca=None, pediu_barato=True)
+    assert [i.sku for i in itens] == ["MOTO-G34", "SAM-A15", "IP12-128"]
+
+
+def test_entrada_sem_pedido_de_barato_nao_oferece_os_mais_em_conta() -> None:
+    """Sem falar de preco: os modelos mais novos da marca, nunca o Moto G34 do fim da fila."""
+    itens = sugestoes_de_entrada(_MIX, None, marca="Apple", pediu_barato=False)
+    assert [i.modelo.nome for i in itens] == ["iPhone 15", "iPhone 14", "iPhone 13"]
+    sem_marca = sugestoes_de_entrada(_MIX, None, marca=None, pediu_barato=False)
+    assert "MOTO-G34" not in {i.sku for i in sem_marca}
+
+
+def test_entrada_respeita_a_condicao_e_marca_sem_estoque_vazia() -> None:
+    novos = sugestoes_de_entrada(_MIX, Condicao.NOVO, marca="Apple", pediu_barato=True)
+    assert [i.sku for i in novos] == ["IP15-128"]
+    assert sugestoes_de_entrada(_MIX, None, marca="Xiaomi", pediu_barato=True) == []

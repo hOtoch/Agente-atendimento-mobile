@@ -3,8 +3,10 @@
 `recomendar_aparelho`: com o orcamento (e o uso) do cliente o dominio escolhe o aparelho que mais se
 aproxima do teto e os dois vizinhos de preco (um pouco acima, ate 15% alem do teto, e um pouco
 abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta so. Sem orcamento
-pergunta o orcamento; se o cliente ja ignorou essa pergunta (spec 010) devolve os 3 iPhones mais
-em conta, com preco, em vez de repetir.
+pergunta o orcamento; se o cliente ja ignorou essa pergunta (spec 010) devolve 3 opcoes, com
+preco, em vez de repetir: as mais em conta so se ele falou de preco baixo (spec 024).
+Marca pedida (na fala ou na ficha): so itens dela; sem estoque da marca, o codigo pergunta se
+aceita outra (`sem_marca`), sem listar outra marca.
 `sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta do degrau
 acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
 """
@@ -19,15 +21,19 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
+from app.domain.catalogo import inferir_marca
 from app.domain.estoque import Condicao, ItemEstoque
-from app.domain.ficha import pendencias
+from app.domain.ficha import Ficha, pendencias
 from app.domain.recomendacao import (
     Alternativa,
     Recomendacao,
     Upsell,
     candidato_de_upgrade,
+    da_marca,
     formatar_orcamento,
+    pede_barato,
     recomendar,
+    sugestoes_de_entrada,
 )
 from app.domain.repeticao import AssuntoPergunta
 from app.domain.valores import Dinheiro
@@ -44,9 +50,6 @@ from .estoque import com_preco_a_vista, itens_da_loja
 from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
 
 _PERGUNTA_ORCAMENTO = "Quanto você pretende investir no aparelho?"
-
-_ENTRADA_MAX = 3
-"""Sem orçamento (o cliente ignorou a pergunta): quantos iPhones de entrada sugerir."""
 
 _INSTRUCAO = (
     "Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a "
@@ -65,9 +68,22 @@ _INSTRUCAO_SO_PRINCIPAL = (
 )
 _INSTRUCAO_ENTRADA = (
     "O cliente não disse quanto quer investir: não pergunte o orçamento de novo. Envie o "
-    "texto_pronto como está (os iPhones mais em conta do estoque, com o valor à vista no Pix) e "
-    "siga a conversa com uma pergunta só no fim, sem fazer contas. Quando ele escolher, chame "
-    "registrar_interesse com o modelo (capacidade e cor) e depois consultar_estoque."
+    "texto_pronto como está (opções do estoque, com o valor à vista no Pix) e siga a conversa "
+    "com uma pergunta só no fim, sem fazer contas. Não as apresente como as mais baratas: ele "
+    "não falou de preço. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e "
+    "cor) e depois consultar_estoque."
+)
+_INSTRUCAO_ENTRADA_BARATO = (
+    "O cliente não disse quanto quer investir, mas pediu algo mais em conta: não pergunte o "
+    "orçamento de novo. Envie o texto_pronto como está (as opções mais em conta do estoque, com "
+    "o valor à vista no Pix) e siga a conversa com uma pergunta só no fim, sem fazer contas. "
+    "Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois "
+    "consultar_estoque."
+)
+_INSTRUCAO_SEM_MARCA = (
+    "Envie o texto_pronto como está: a loja não tem a marca que o cliente pediu. Não ofereça "
+    "nem cite aparelho de outra marca até ele dizer se aceita. Se aceitar, chame esta ferramenta "
+    "de novo (ou consultar_estoque) com a marca que ele escolher."
 )
 _MOTIVO_ENTRADA = "uma opção de entrada"
 _AVISO_ACIMA = (
@@ -175,19 +191,17 @@ def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
     return conteudo
 
 
-def _mais_em_conta(itens: list[ItemEstoque], condicao: Condicao | None) -> list[ItemEstoque]:
-    """O item mais barato de cada modelo; os `_ENTRADA_MAX` modelos mais em conta."""
-    por_modelo: dict[str, ItemEstoque] = {}
-    for i in sorted(itens, key=lambda x: (x.preco_pix, x.sku)):
-        if i.disponivel and condicao in (None, i.condicao):
-            por_modelo.setdefault(_nome_exibicao(i.modelo), i)
-    return sorted(por_modelo.values(), key=lambda x: (x.preco_pix, x.sku))[:_ENTRADA_MAX]
+def _sugestao_de_entrada(
+    itens: list[ItemEstoque],
+    condicao: Condicao | None,
+    marca: str | None,
+    pediu_barato: bool,
+) -> dict[str, Any]:
+    """Sem orcamento: opcoes com preco em vez de perguntar o orcamento de novo (spec 010).
 
-
-def _sugestao_de_entrada(itens: list[ItemEstoque], condicao: Condicao | None) -> dict[str, Any]:
-    """Sem orcamento: os iPhones mais em conta, com preco, em vez de perguntar o orcamento de novo
-    (spec 010). O codigo escolhe e monta o texto; a IA so o envia."""
-    escolhidos = _mais_em_conta(itens, condicao)
+    So a marca pedida; "mais em conta" so se o cliente falou de preco baixo (spec 024). O codigo
+    escolhe e monta o texto; a IA so o envia."""
+    escolhidos = sugestoes_de_entrada(itens, condicao, marca, pediu_barato)
     if not escolhidos:
         return {
             "status": "sem_estoque",
@@ -196,7 +210,12 @@ def _sugestao_de_entrada(itens: list[ItemEstoque], condicao: Condicao | None) ->
                 "citar valores, e ofereça chamar o vendedor."
             ),
         }
-    linhas = ["Para começar, estas são as opções mais em conta que temos:"]
+    abertura = (
+        "Para começar, estas são as opções mais em conta que temos:"
+        if pediu_barato
+        else "Para começar, estas são algumas opções que temos:"
+    )
+    linhas = [abertura]
     linhas.extend(
         f"• {_descricao(i)} por {destacar(str(i.preco_pix))} à vista no Pix." for i in escolhidos
     )
@@ -205,7 +224,32 @@ def _sugestao_de_entrada(itens: list[ItemEstoque], condicao: Condicao | None) ->
         "status": "sugestao_de_entrada",
         "opcoes": [_item_para_ia(i, _MOTIVO_ENTRADA) for i in escolhidos],
         "texto_pronto": "\n".join(linhas),
-        "instrucao": _INSTRUCAO_ENTRADA,
+        "instrucao": _INSTRUCAO_ENTRADA_BARATO if pediu_barato else _INSTRUCAO_ENTRADA,
+    }
+
+
+def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | None:
+    """A marca que o cliente pediu: a da fala do turno ("um iPhone bom") ou a do modelo da ficha."""
+    if ctx.fala_do_cliente:
+        achada = inferir_marca(ctx.fala_do_cliente)
+        if achada is not None:
+            return achada
+    modelo = ficha.interesse.modelo
+    return None if modelo is None else modelo.marca
+
+
+def _pediu_barato(ficha: Ficha, ctx: ContextoFerramentas) -> bool:
+    """O cliente falou de preco baixo neste turno (ou no uso que contou, "algo barato")?"""
+    return any(t and pede_barato(t) for t in (ctx.fala_do_cliente, ficha.uso))
+
+
+def _sem_a_marca(marca: str) -> dict[str, Any]:
+    nome = "iPhone" if marca == "Apple" else marca
+    return {
+        "status": "sem_marca",
+        "marca": marca,
+        "texto_pronto": f"Não temos {nome} agora. Quer ver de outra marca?",
+        "instrucao": _INSTRUCAO_SEM_MARCA,
     }
 
 
@@ -217,10 +261,14 @@ async def _recomendar_aparelho(
     novo = replace(estado, ficha=ficha)
     orcamento = ficha.orcamento_max
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
+    marca = _marca_pedida(ficha, ctx)
+    pediu_barato = _pediu_barato(ficha, ctx)
+    if marca is not None and not da_marca([i for i in itens if i.disponivel], marca):
+        return _Saida(_sem_a_marca(marca), novo)  # nao lista outra marca sem ele aceitar
     if orcamento is None:
         if AssuntoPergunta.ORCAMENTO.value in estado.perguntas_anteriores:
             # a IA perguntou o orcamento e o cliente nao deu valor: sugere em vez de repetir
-            return _Saida(_sugestao_de_entrada(itens, condicao), novo)
+            return _Saida(_sugestao_de_entrada(itens, condicao, marca, pediu_barato), novo)
         return _Saida(
             {
                 "status": "precisa_orcamento",
@@ -233,7 +281,7 @@ async def _recomendar_aparelho(
             },
             novo,
         )
-    rec = recomendar(itens, orcamento, ficha.uso, condicao)
+    rec = recomendar(itens, orcamento, ficha.uso, condicao, marca, pediu_barato)
     if rec is None:
         return _Saida(
             {
@@ -371,8 +419,10 @@ _DEF_RECOMENDAR = DefinicaoFerramenta(
         "já em lista de tópicos no texto_pronto: envie a lista e faça uma pergunta só. Não "
         "pergunte o modelo antes. Registra o orçamento e o uso na ficha. Sem "
         "orçamento (nem na ficha) devolve a pergunta a fazer; se o cliente já ignorou essa "
-        "pergunta (não deu valor), devolve os 3 iPhones mais em conta do estoque, com preço e "
-        "texto_pronto, e você não pergunta o orçamento de novo. "
+        "pergunta (não deu valor), devolve 3 opções do estoque (as mais em conta só se ele pediu "
+        "algo barato), com preço e texto_pronto, e você não pergunta o orçamento de novo. Só da "
+        "marca que ele pediu; sem estoque dela (status sem_marca) envie o texto_pronto e não cite "
+        "outra marca. "
         "Valores só desta ferramenta."
     ),
     esquema_json=_objeto(

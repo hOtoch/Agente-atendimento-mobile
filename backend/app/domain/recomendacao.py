@@ -9,6 +9,9 @@ O codigo decide, o LLM so apresenta:
   aparelho ou modelo mais novo da mesma linha; entre os dois, o mais barato); sem degrau, fica
   vazio. Cada opcao e um aparelho diferente (modelo, capacidade e condicao; a cor nao conta).
   Uso "fotos" prefere 128GB ou mais; o motivo de cada opcao e ligado ao uso.
+- Marca e preco (spec 024): quem pede uma marca so recebe itens dela (`marca`); o "mais em conta"
+  (a lista de entrada sem orcamento) so aparece quando o cliente falou de preco baixo
+  (`pede_barato`).
 - `candidato_de_upgrade`: depois da ficha, o proximo degrau do item escolhido (mesmo modelo e
   condicao com a proxima capacidade, ou o modelo logo acima na linha), ate `UPSELL_MAX_PCT` acima
   dele, da mesma marca e sem passar do orcamento.
@@ -78,6 +81,31 @@ _SEM_LIMITE = re.compile(
 def sem_limite(texto: str) -> bool:
     """O cliente disse que nao ha teto ("sem limite", "sem teto"): o orcamento anterior some."""
     return _SEM_LIMITE.search(_sem_acento(texto)) is not None
+
+
+_PEDE_BARATO = re.compile(
+    r"\bbarat\w*"
+    r"|\b(?:mais|bem|algo|aparelho|celular|preco|valor|opcao|opcoes) em conta\b"
+    r"|\beconomic\w*|\bsimples\b|\bacessivel\b|\bpreco baixo\b|\bmenor preco\b"
+    r"|\bgastar (?:pouco|o minimo)\b"
+    r"|\bnao (?:quero|posso|da pra|vou) gastar muito\b"
+)
+_NEGA_BARATO = re.compile(
+    r"\bnao (?:quero|preciso|precisa|curto|gosto de|e|eh)\b[^.,;!?]{0,20}"
+    r"\b(?:barat\w*|economic\w*|simples|em conta)\b"
+)
+
+
+def pede_barato(texto: str) -> bool:
+    """O cliente falou de preco baixo ("mais em conta", "barato", "nao quero gastar muito")?
+
+    So isso autoriza oferecer as opcoes mais em conta sem orcamento.
+    "Nao quero um barato" nao conta.
+    """
+    normal = _sem_acento(texto)
+    if _NEGA_BARATO.search(normal):
+        return False
+    return _PEDE_BARATO.search(normal) is not None
 
 
 def formatar_orcamento(valor: Dinheiro) -> str:
@@ -349,8 +377,18 @@ def _degrau_real_acima(
     return min(degraus, key=lambda d: _chave_preco(d.item), default=None)
 
 
-def _disponiveis(itens: Iterable[ItemEstoque], condicao: Condicao | None) -> list[ItemEstoque]:
-    return [i for i in itens if i.disponivel and condicao in (None, i.condicao)]
+def da_marca(itens: Iterable[ItemEstoque], marca: str | None) -> list[ItemEstoque]:
+    """Os itens da marca pedida (sem diferenciar maiusculas); sem marca, todos."""
+    if marca is None:
+        return list(itens)
+    alvo = marca.strip().casefold()
+    return [i for i in itens if i.modelo.marca.casefold() == alvo]
+
+
+def _disponiveis(
+    itens: Iterable[ItemEstoque], condicao: Condicao | None, marca: str | None = None
+) -> list[ItemEstoque]:
+    return da_marca([i for i in itens if i.disponivel and condicao in (None, i.condicao)], marca)
 
 
 def _mais_barato_proximo(pool: list[ItemEstoque], principal: ItemEstoque) -> ItemEstoque | None:
@@ -371,14 +409,18 @@ def recomendar(
     orcamento_max: Dinheiro | None,
     uso: str | None = None,
     condicao: Condicao | None = None,
+    marca: str | None = None,
+    pediu_barato: bool = False,
 ) -> Recomendacao | None:
     """O principal mais proximo do teto, o degrau real acima e o mais barato; None sem estoque.
 
-    Com `orcamento_max=None` nao ha teto (quem chama costuma exigir um): o principal e o mais caro.
+    `marca`: so itens dela (o cliente pediu "um iPhone"; nada de outra marca nas alternativas).
+    Com `orcamento_max=None` nao ha teto (quem chama costuma exigir um): o principal e o mais caro,
+    ou o mais em conta se o cliente pediu algo barato (`pediu_barato`).
     Sem nada dentro do teto, o principal e o mais barato do estoque (`acima_do_orcamento=True`) e
     nao ha alternativas.
     """
-    pool = _disponiveis(itens, condicao)
+    pool = _disponiveis(itens, condicao, marca)
     if not pool:
         return None
     usos = usos_de(uso)
@@ -390,7 +432,10 @@ def recomendar(
         )
     candidatos = _para_o_uso(pool, usos)
     dentro_do_uso = [i for i in candidatos if i in dentro] or dentro
-    principal = _escolher_principal(dentro_do_uso)
+    if orcamento_max is None and pediu_barato:
+        principal = min(dentro_do_uso, key=_chave_preco)
+    else:
+        principal = _escolher_principal(dentro_do_uso)
     teto = principal.preco_pix if orcamento_max is None else orcamento_max
     acima = _degrau_real_acima(candidatos, principal, usos, teto * (1 + ACIMA_DO_ORCAMENTO_MAX_PCT))
     abaixo = _mais_barato_proximo(candidatos, principal)
@@ -400,6 +445,34 @@ def recomendar(
         acima=None if acima is None else Alternativa(acima.item, acima.motivo),
         abaixo=None if abaixo is None else Alternativa(abaixo, _MOTIVO_ABAIXO),
     )
+
+
+ENTRADA_MAX: Final = 3
+"""Sem orcamento: quantos modelos a lista de entrada traz."""
+
+
+def sugestoes_de_entrada(
+    itens: Iterable[ItemEstoque],
+    condicao: Condicao | None,
+    marca: str | None = None,
+    pediu_barato: bool = False,
+    maximo: int = ENTRADA_MAX,
+) -> list[ItemEstoque]:
+    """Sem orcamento (o cliente ignorou a pergunta): o item mais barato de ate `maximo` modelos.
+
+    So da `marca` pedida. Com `pediu_barato` sao os modelos mais em conta; sem o pedido, nunca a
+    lista dos mais baratos: vao os modelos mais novos (iPhone pela ordem de lancamento; marca sem
+    ordem, os de maior preco, como no principal da recomendacao).
+    """
+    por_modelo: dict[ModeloAparelho, ItemEstoque] = {}
+    for i in sorted(_disponiveis(itens, condicao, marca), key=_chave_preco):
+        por_modelo.setdefault(i.modelo, i)
+    modelos = list(por_modelo.values())
+    if pediu_barato:
+        modelos.sort(key=_chave_preco)
+    else:
+        modelos.sort(key=_chave_principal)
+    return modelos[:maximo]
 
 
 def teto_da_busca(orcamento_max: Dinheiro) -> Dinheiro:
