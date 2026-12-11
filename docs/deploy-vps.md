@@ -149,6 +149,7 @@ Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 fa
 acima do teto. Código diferente de 0 vira `::warning::` e um bloco **AVISO** no resumo do run: **o deploy já seguiu**, então
 leia o resumo depois de cada deploy que mexeu na conversa e corrija a regressão num commit novo.
 
+
 ### Passo único do dono (antes do primeiro deploy pelo CD)
 
 Faça uma vez; nada disso é refeito a cada deploy. O primeiro deploy pelo CD só funciona com o receptor já instalado na VPS.

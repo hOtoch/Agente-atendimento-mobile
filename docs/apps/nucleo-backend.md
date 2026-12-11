@@ -154,7 +154,7 @@ O **Instagram não é montado** (só existe `adapters/inbound/instagram/normaliz
 | Repositórios (config, painel, conversas, followup, métricas, ERP, usuários) | `application/...` | `Repositorio*Sql` / `LeitorMetricasSql` / `AtribuicoesLeadSql` / `VinculosErpLeadSql` | `composicao.montar_*` e `dependencias.get_*` |
 | Perfil de atendimento: `RepositorioPerfis`, `LeitorPerfilAtivo`, `TestadorPerfil`, `FilaTestePerfil` | `application/perfil_atendimento/portas.py` | `RepositorioPerfisSql`, `LeitorPerfilAtivoPorFabrica`, `TestadorPerfilRoteiro` (`infra/teste_perfil.py`), `FilaTesteArq` (via `FilaTesteAposCommit`) | `composicao.criar_processador` (leitor), `criar_teste_de_perfil`, `criar_varredura_de_testes`; `dependencias.get_casos_perfil_dono`, `get_fila_teste_perfil`; `worker.testar_perfil_atendimento` e `varrer_testes_perfil` |
 | Onboarding: `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja` | `application/onboarding/portas.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` / `SituacaoLojasPorFabrica`, `SessoesSimuladorRedis`, `ConexaoWhatsappGateway`, `CasosDeUsoConfig` | `composicao.montar_casos_onboarding`, `montar_guarda`; `dependencias.get_casos_onboarding`, `get_sessoes_simulador` |
-| Auth: `HasherSenha`, `Sessoes`, `LimiteTentativas`, `RepositorioUsuarios` | `application/auth/portas.py` | `HasherSenhaArgon2`, `SessoesRedis`, `LimiteTentativasRedis`, `RepositorioUsuariosSql` | `dependencias` |
+| Auth: `HasherSenha`, `Sessoes`, `LimiteTentativas`, `RepositorioUsuarios`, `VerificadorHumano` | `application/auth/portas.py` | `HasherSenhaArgon2`, `SessoesRedis`, `LimiteTentativasRedis`, `RepositorioUsuariosSql`, `TurnstileCloudflare` (só com `TURNSTILE_SECRET`) | `dependencias` |
 
 ```mermaid
 graph LR
@@ -444,7 +444,8 @@ Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos
 | `SESSAO_TTL_HORAS` | `168` | Validade da sessão de login (renovada a cada uso) e do cookie. |
 | `COOKIE_SECURE` | `false` | `Secure` no cookie; ligar em produção (HTTPS). |
 | `LOGIN_MAX_FALHAS_EMAIL` / `LOGIN_MAX_FALHAS_IP` / `LOGIN_JANELA_MIN` | `5` / `20` / `15` | Limite de tentativas de login. |
-| `CONFIAR_PROXY` | `false` | Usa o IP de `X-Forwarded-For` (só atrás de proxy, ex.: Caddy). |
+| `CONFIAR_PROXY` | `false` | Usa o IP de `X-Real-IP` (o Caddy o sobrescreve sempre) e, sem ele, o de `X-Forwarded-For` (só atrás de proxy, ex.: Caddy). |
+| `TURNSTILE_SECRET` | vazio | Segredo do Turnstile (Cloudflare) para conferir o login no servidor; vazio = sem verificação (`get_verificador_humano` devolve `None`). Ver [auth.md](auth.md). |
 | `QUALIDADE_DIAS`, `QUALIDADE_RESPOSTAS_ATE_O_PRECO`, `QUALIDADE_FERRAMENTAS_POR_TURNO`, `QUALIDADE_REPETICOES_LOOP`, `QUALIDADE_FATOR_CUSTO`, `QUALIDADE_AMOSTRA_MINIMA_CUSTO` | `90`, `2`, `4`, `2`, `2`, `20` | Retenção (dias) e limites das checagens da qualidade da IA (M25). Detalhe de cada uma em [qualidade-ia.md](qualidade-ia.md). |
 | `SEED_SENHA_DEMO` | `None` | Senha do login `demo@atendimento.local`; sem valor o seed pula o usuário. |
 | `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel separadas por vírgula (`origens_cors`). |
@@ -534,3 +535,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md) — `Settings.worker_max_jobs` (`WORKER_MAX_JOBS`), `WorkerSettings.max_jobs`, janela do debounce de 6 s e `janela_s` repassado por `criar_processador`/`montar_processar_conversa` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — migration 0019 (`regras_preco.desconto_teto_pct`) (M35) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
 - [025-chave-erp-por-loja](../specs/025-chave-erp-por-loja/prd.md) — migration 0020 (`credencial_erp`), `infra/mercadophone.py` (fábrica por loja), `CHAVE_MESTRA_SEGREDOS` nas settings, `get_cofre_segredos` e novos providers em `dependencias.py` (M36) ([tech-spec](../specs/025-chave-erp-por-loja/tech-spec.md)).
+- [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) — `TURNSTILE_SECRET` em `Settings`, `get_verificador_humano` em `dependencias.py` e o `X-Real-IP` do `CONFIAR_PROXY` (#437) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)).

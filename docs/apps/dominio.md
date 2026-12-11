@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (47 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (50 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (48 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (51 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
