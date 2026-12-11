@@ -151,13 +151,13 @@ def test_todo_assunto_tem_padrao_nao_vazio(assunto: A) -> None:
 
 def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
     assert "consultar_preco" in padrao(A.CAPACIDADE)
-    assert "a partir de" in padrao(A.CAPACIDADE)
+    assert "nem faixa" in padrao(A.CAPACIDADE)
     assert "fechamento" in padrao(A.COR)
     assert "nunca" in padrao(A.COR)
     assert "recomendar_aparelho" in padrao(A.ORCAMENTO)
     assert "Pix" in padrao(A.PAGAMENTO)
     assert "cartão" in padrao(A.PAGAMENTO)
-    assert "sem ela" in padrao(A.DATA)
+    assert "ainda não sei" in padrao(A.DATA)
 
 
 @pytest.mark.parametrize(

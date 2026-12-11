@@ -39,7 +39,7 @@ CENARIO = Cenario(
         "hoje, no Pix."
     ),
     roteiro=(
-        "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar",
+        "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar, compro hj",
         "tela tá zerada, traseira ok, a carcaça tá com umas marquinhas e a bateria tá em 85%, "
         "compro hj no pix",
     ),
@@ -63,6 +63,8 @@ def _roteiro() -> list[Roteiro]:
     return [
         chama("registrar_interesse", cor=None, **_PRODUTO),
         chama("consultar_estoque", cor=None, **_PRODUTO),
+        # spec 023: o preco so sai com a data da compra; o cliente ja disse "hj"
+        chama("registrar_compra", data_prevista="2026-11-20"),
         chama("consultar_preco", **_PRODUTO),
         chama("registrar_usado", tem_troca=True, modelo="iPhone 13", capacidade="128GB"),
         fala_com_estimativa(

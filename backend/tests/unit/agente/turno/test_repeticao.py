@@ -50,7 +50,7 @@ async def test_nota_proibe_repetir_e_da_o_padrao() -> None:
     r = await repeticao.antes(_ctx("passa a visão"), _estado(CAP))
 
     assert len(r.notas) == 1
-    assert "não pergunte a capacidade" in r.notas[0]
+    assert "não repita a pergunta da capacidade" in r.notas[0]
     assert padrao(CAP) in r.notas[0]
     assert r.estado.capacidade_ignorada is True
 

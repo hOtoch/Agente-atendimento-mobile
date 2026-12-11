@@ -7,8 +7,8 @@ vezes: o cliente nao respondeu e a IA perguntou de novo. O codigo decide e garan
 - `antes` (entrada): compara as perguntas da ultima resposta enviada (`estado.perguntas_anteriores`)
   com o que o cliente escreveu neste turno (`domain/repeticao.ignoradas`). Para cada assunto
   ignorado a nota do turno proibe repetir e traz o padrao do assunto. Com a capacidade ignorada
-  grava `capacidade_ignorada` (libera a faixa "a partir de"); a marca cai quando a capacidade
-  entra na ficha.
+  grava `capacidade_ignorada` (so registro: desde a spec 023 a faixa "a partir de" acabou e o
+  preco continua travado na capacidade); a marca cai quando a capacidade entra na ficha.
 - `depois` (saida, antes da `validacao_saida`): se o modelo insistiu, tira do texto a frase-pergunta
   desse assunto. So remove, nunca escreve; ao remover grava `saida_corrigida` com o tipo
   `pergunta_repetida`. Se o texto ficasse vazio, mantem o original e registra o evento

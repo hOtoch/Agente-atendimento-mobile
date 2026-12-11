@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -167,6 +168,12 @@ class Cenario:
 
     def cliente_diz(self, conteudo: str) -> None:
         self.conversas.adicionar_entrada(self.conversa_id, conteudo)
+
+    async def com_data_da_compra(self) -> None:
+        """Grava a data da compra na ficha: sem ela `consultar_preco` nao passa valor (spec 023)."""
+        estado = await self.atendimento.obter(self.loja_id, self.lead_id)
+        ficha = estado.ficha.com(data_prevista_compra=date(2026, 12, 12))
+        await self.atendimento.salvar(self.loja_id, self.lead_id, replace(estado, ficha=ficha))
 
     async def turno(self, conteudo: str) -> None:
         self.cliente_diz(conteudo)

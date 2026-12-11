@@ -96,6 +96,7 @@ def test_ida_e_volta_do_estado_vazio_continua_igual() -> None:
 def test_campos_da_spec_023_tem_padrao() -> None:
     estado = EstadoAtendimento()
     assert estado.vezes_cor_pedida == 0
+    assert estado.cor_pedida_para is None
     assert estado.preco_mostrado is None
     assert estado.oferta_cor_barata_feita == ()
 
@@ -111,11 +112,13 @@ def test_campos_da_spec_023_ida_e_volta() -> None:
     estado = replace(
         EstadoAtendimento(),
         vezes_cor_pedida=2,
+        cor_pedida_para="iPhone 16|128GB|novo",
         preco_mostrado={"sku": "IP16-128-PRETO", "preco_pix": "4800.00"},
         oferta_cor_barata_feita=("iphone 16|128|novo", "iphone 15|128|seminovo"),
     )
     lido = _ida_e_volta(estado)
     assert lido.vezes_cor_pedida == 2
+    assert lido.cor_pedida_para == "iPhone 16|128GB|novo"
     assert lido.preco_mostrado == {"sku": "IP16-128-PRETO", "preco_pix": "4800.00"}
     assert lido.oferta_cor_barata_feita == ("iphone 16|128|novo", "iphone 15|128|seminovo")
     assert lido == estado

@@ -16,13 +16,9 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from app.domain.catalogo import chave_cor
-from app.domain.cores import cor_ao_cliente
+from app.domain.cores import lista_de_cores
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.valores import Capacidade
-
-# OBSOLETO (spec 023): a liberacao no 2o pedido acabou; a #390 remove os usos e esta constante.
-PEDIDOS_PARA_LIBERAR: Final = 2
-"""Pedidos de preco do cliente que liberavam o preco mesmo sem o produto definido (obsoleto)."""
 
 # Trechos que falam do valor da TROCA (o aparelho do cliente), nao do preco do aparelho novo.
 _VALOR_DA_TROCA: Final = re.compile(
@@ -58,14 +54,6 @@ def pede_preco(texto: str) -> bool:
         return False
     sem_troca = _VALOR_DA_TROCA.sub(" ", limpo)
     return _PEDIDO.search(sem_troca) is not None
-
-
-def liberar_preco_aparelho(produto_definido: bool, pedidos_de_preco: int) -> bool:
-    """OBSOLETO (spec 023): use `decidir_preco`; a #390 remove os usos e esta funcao.
-
-    Produto definido (item confirmado, ou modelo + capacidade + condicao com item em estoque)
-    ou `PEDIDOS_PARA_LIBERAR` pedidos de preco liberavam o preco do aparelho."""
-    return produto_definido or pedidos_de_preco >= PEDIDOS_PARA_LIBERAR
 
 
 # --- decisao do preco (spec 023) ------------------------------------------------------------
@@ -116,24 +104,6 @@ def _chave(item: ItemEstoque) -> str:
 def _mais_caro(itens: Sequence[ItemEstoque]) -> ItemEstoque:
     """O de maior preco (empate: o de mais unidades, depois o primeiro da lista)."""
     return max(itens, key=lambda i: (i.preco_pix.valor, i.quantidade))
-
-
-def _nome_da_cor(cor: str) -> str:
-    nome = cor_ao_cliente(cor)
-    return nome[:1].upper() + nome[1:]
-
-
-def _cores_para_pedir(itens: Sequence[ItemEstoque]) -> tuple[str, ...]:
-    unidades: dict[str, int] = {}
-    nomes: dict[str, str] = {}
-    for i in itens:
-        if not i.cor or not i.cor.strip():
-            continue
-        chave = _chave(i)
-        unidades[chave] = unidades.get(chave, 0) + i.quantidade
-        nomes.setdefault(chave, _nome_da_cor(i.cor))
-    ordem = sorted(unidades, key=lambda c: -unidades[c])  # estavel: empate mantem a ordem
-    return tuple(nomes[c] for c in ordem)
 
 
 def decidir_preco(
@@ -194,7 +164,7 @@ def decidir_preco(
         return PrecoExato(mais_caro, cor_assumida=False)
 
     if vezes_cor_pedida == 0:
-        return PedirCor(_cores_para_pedir(candidatos), insistencia=False)
+        return PedirCor(lista_de_cores(candidatos), insistencia=False)
     if vezes_cor_pedida == 1 and not cor_sem_preferencia:
-        return PedirCor(_cores_para_pedir(candidatos), insistencia=True)
+        return PedirCor(lista_de_cores(candidatos), insistencia=True)
     return PrecoExato(mais_caro, cor_assumida=True)

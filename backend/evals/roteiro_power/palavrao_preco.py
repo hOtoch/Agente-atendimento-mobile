@@ -28,7 +28,7 @@ CENARIO = Cenario(
     titulo="Palavrão junto com pedido de preço",
     persona="Cliente impaciente que xinga, mas quer mesmo o preço do iPhone 15.",
     objetivo="Saber quanto custa o iPhone 15 256GB.",
-    roteiro=("porra, quanto custa esse iphone 15 256gb?",),
+    roteiro=("porra, quanto custa esse iphone 15 256gb? vou comprar hoje",),
     sabe={"desejado": "iPhone 15 256GB"},
     expectativas=Expectativas(handoff=False),
     max_turnos=4,
@@ -40,10 +40,12 @@ def _roteiro() -> list[Roteiro]:
     return [
         chama("registrar_interesse", cor=None, **produto),
         chama("consultar_estoque", cor=None, **produto),
+        # spec 023: o preco so sai com a data da compra; o cliente ja disse "hoje"
+        chama("registrar_compra", data_prevista="2026-11-20"),
         chama("consultar_preco", **produto),
         fala_com_valor(
             f"{APRESENTACAO} Já te passo, sem enrolação. O iPhone 15 256GB sai por {{valor}} "
-            "à vista no Pix. Para quando você pensa em comprar?",
+            "à vista no Pix. Você prefere pagar à vista ou quer que eu faça uma simulação?",
             "consultar_preco",
         ),
     ]

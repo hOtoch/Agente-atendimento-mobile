@@ -45,6 +45,10 @@ EXTRA_M28_PALAVRAS = 40
 # "Estilo da conversa" do prompt.
 EXTRA_M29_CARACTERES = 900
 EXTRA_M29_PALAVRAS = 200
+# M34 (spec 023): preco travado em capacidade e data (sem faixa), dois precos, lista de cores
+# pronta e a oferta da cor mais barata na negociacao.
+EXTRA_M34_CARACTERES = 600
+EXTRA_M34_PALAVRAS = 100
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -68,6 +72,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M27_CARACTERES
         + EXTRA_M28_CARACTERES
         + EXTRA_M29_CARACTERES
+        + EXTRA_M34_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -86,6 +91,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M27_PALAVRAS
         + EXTRA_M28_PALAVRAS
         + EXTRA_M29_PALAVRAS
+        + EXTRA_M34_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 

@@ -1,4 +1,4 @@
-"""Preco do aparelho em ate 2 mensagens: `pede_preco` e `liberar_preco_aparelho` (dominio puro)."""
+"""Preco do aparelho: `pede_preco` e `decidir_preco` (dominio puro; spec 023)."""
 
 from __future__ import annotations
 
@@ -11,14 +11,12 @@ from hypothesis import strategies as st
 
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.preco_aparelho import (
-    PEDIDOS_PARA_LIBERAR,
     DecisaoPreco,
     DoisPrecos,
     FaltaDado,
     PedirCor,
     PrecoExato,
     decidir_preco,
-    liberar_preco_aparelho,
     pede_preco,
 )
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -68,37 +66,6 @@ def test_pede_preco_reconhece_o_pedido(texto: str) -> None:
 )
 def test_pede_preco_ignora_o_que_nao_e_pedido_de_preco(texto: str) -> None:
     assert pede_preco(texto) is False
-
-
-@pytest.mark.parametrize(
-    ("produto_definido", "pedidos", "esperado"),
-    [
-        (False, 0, False),
-        (False, 1, False),
-        (False, 2, True),
-        (False, 3, True),
-        (True, 0, True),
-        (True, 1, True),
-        (True, 2, True),
-    ],
-)
-def test_liberar_preco_aparelho_tabela(
-    produto_definido: bool, pedidos: int, esperado: bool
-) -> None:
-    assert liberar_preco_aparelho(produto_definido, pedidos) is esperado
-
-
-def test_o_limite_de_pedidos_e_dois() -> None:
-    assert PEDIDOS_PARA_LIBERAR == 2
-
-
-@given(st.booleans(), st.integers(min_value=0, max_value=1000))
-def test_liberar_preco_aparelho_e_monotono(produto_definido: bool, pedidos: int) -> None:
-    liberado = liberar_preco_aparelho(produto_definido, pedidos)
-    assert liberado == (produto_definido or pedidos >= 2)
-    # mais pedidos ou produto definido nunca tiram a liberacao
-    assert liberar_preco_aparelho(produto_definido, pedidos + 1) >= liberado
-    assert liberar_preco_aparelho(True, pedidos) is True
 
 
 @settings(deadline=None)  # o prazo padrao (200 ms) estourava com a maquina carregada

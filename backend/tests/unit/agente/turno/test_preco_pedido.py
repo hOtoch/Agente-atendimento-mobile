@@ -93,12 +93,40 @@ async def test_resposta_sem_abertura_fica_so_com_o_texto_pronto() -> None:
     assert saida.texto == TEXTO_PRONTO
 
 
-async def test_faixa_tambem_entra() -> None:
+DOIS_PRECOS = (
+    "O iPhone 15 128GB tem duas opções:\n"
+    "- Novo: R$ 5.499,00 à vista no Pix ou até 18x de R$ 356,34 no cartão\n"
+    "- Seminovo (bateria em 90%): R$ 4.299,00 à vista no Pix ou até 18x de R$ 278,58 no cartão\n"
+    "Qual você prefere, novo ou seminovo?"
+)
+
+
+async def test_dois_precos_entra_se_a_ia_nao_trouxe_o_valor() -> None:
+    """Spec 023: o gancho cola o `texto_pronto` de `dois_precos` como cola o do `preco`."""
+    r = _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
+    saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
+    assert saida.texto == DOIS_PRECOS
+    assert saida.eventos == (("saida_corrigida", {"tipo": "preco_acrescentado", "sku": None}),)
+
+
+async def test_dois_precos_com_o_valor_ja_na_resposta_nao_cola() -> None:
+    r = _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
+    resposta = "O novo sai por R$ 5.499,00 e o seminovo por R$ 4.299,00. Qual prefere?"
+    saida = await _rodar(resposta, [r], "quanto custa o iphone 15?")
+    assert saida.texto == resposta
+
+
+async def test_faixa_antiga_nao_entra_mais() -> None:
     faixa = "O iPhone 15 sai a partir de *R$ 4.199,00* à vista no Pix. Qual a capacidade?"
     r = _preco(status="faixa", texto_pronto=faixa, sku=None)
     saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
-    assert saida.texto == faixa
-    assert saida.eventos == (("saida_corrigida", {"tipo": "preco_acrescentado", "sku": None}),)
+    assert saida.texto == "Qual a capacidade que você quer?"
+
+
+async def test_pedir_cor_nao_entra() -> None:
+    r = _preco(status="pedir_cor", texto_pronto="Temos:\n- Preto\n- Rosa\nQual cor?", sku=None)
+    saida = await _rodar("Qual cor você quer?", [r], "quanto custa o iphone 15?")
+    assert saida.texto == "Qual cor você quer?"
 
 
 async def test_usa_o_ultimo_consultar_preco_sem_erro() -> None:
