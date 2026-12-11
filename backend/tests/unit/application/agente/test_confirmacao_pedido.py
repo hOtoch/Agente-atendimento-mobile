@@ -106,8 +106,10 @@ async def test_opcao_desmarcada_a_ficha_diz_troca_descontada_sem_o_valor_do_usad
     assert "Troca do seu iPhone 16 128GB: já descontada" in msg
     assert "Valor final, já descontada a troca:" in msg
     # o desconto negociado continua na ficha
+    # spec 028 (T5): o desconto sai em frase curta; a ficha nova vem no aceite (calcular_proposta)
     d = await amb.rodar("liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado)
-    com_desconto = d.conteudo["mensagem_ao_cliente"]
+    f = await amb.rodar("calcular_proposta", {}, d.estado)
+    com_desconto = f.conteudo["mensagem_ao_cliente"]
     assert "Desconto: R$ 50,00" in com_desconto and p["troca"]["valor"] not in com_desconto
 
 
