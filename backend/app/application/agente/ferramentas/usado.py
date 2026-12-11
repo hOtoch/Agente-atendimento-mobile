@@ -10,6 +10,7 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta,
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.imagem import LeituraImagem, TipoImagem, decidir_leitura
 from app.application.agente.pergunta_pagamento import pergunta_pagamento_ao_cliente
+from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
 from app.domain.estoque import ItemEstoque, filtrar
@@ -234,12 +235,21 @@ async def _diferenca(
     formas = (await ctx.config.obter_pagamento(ctx.loja_id)).formas
     if formas.credito and not cobre:
         parcelas = parcela_ate(base, config.regras, taxas)
+    # o preco cheio ao lado, com a parcela dele: a parcela da diferenca nunca fica colada no
+    # preco sem troca (caso de 2026-12-09)
+    cheio = calcular_pagamento(item.preco_pix, zero, zero, PixDinheiro(), config.regras, taxas)
+    parcelas_cheio = parcela_ate(item.preco_pix, config.regras, taxas) if formas.credito else None
     return {
         "aparelho": descricao,
         "pix": str(pix.total_pago),
         "parcelas": None if parcelas is None else parcelas.parcelas,
         "valor_parcela": None if parcelas is None else str(parcelas.valor_parcela),
         "troca_cobre_o_aparelho": cobre,
+        "sem_troca": {
+            "pix": str(cheio.total_pago),
+            "parcelas": None if parcelas_cheio is None else parcelas_cheio.parcelas,
+            "valor_parcela": None if parcelas_cheio is None else str(parcelas_cheio.valor_parcela),
+        },
     }
 
 
@@ -322,16 +332,24 @@ async def _estimativa_troca(
         maximo = maximo_sem_avarias(tabela, u.modelo, u.capacidade)
         if maximo is None:
             return None
-        return {"maximo_sem_avarias": str(maximo), "instrucao": _INSTRUCAO_MAXIMO}
-    diferenca = await _diferenca(estado, res.valor, ctx)
+        maximo, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, maximo)
+        saida: dict[str, Any] = {"maximo_sem_avarias": str(maximo), "instrucao": _INSTRUCAO_MAXIMO}
+        if limitada:
+            saida["limitada_ao_preco_de_venda"] = True
+        return saida
+    # a troca nunca passa do menor preco de venda do mesmo modelo e capacidade na loja
+    valor_troca, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, res.valor)
+    sinal: dict[str, Any] = {"limitada_ao_preco_de_venda": True} if limitada else {}
+    diferenca = await _diferenca(estado, valor_troca, ctx)
     if estado.estimativa_troca_dita:
         return {
-            "valor": str(res.valor),
+            "valor": str(valor_troca),
+            **sinal,
             "diferenca": diferenca,
             "instrucao": _INSTRUCAO_JA_DITA,
         }
     leve = _leve(estado)
-    valor = destacar(str(res.valor))
+    valor = destacar(str(valor_troca))
     nome = f"{_nome_exibicao(u.modelo)} {u.capacidade}"
     if leve:
         texto = (
@@ -350,7 +368,8 @@ async def _estimativa_troca(
         texto += " " + pergunta
     return {
         "tipo": "estimado",
-        "valor": str(res.valor),
+        "valor": str(valor_troca),
+        **sinal,
         "diferenca": diferenca,
         "texto_pronto": texto,
         "mensagem": _ENVIAR,

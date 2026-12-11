@@ -27,6 +27,7 @@ from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.proposta import garantia_do_item
+from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import chave_cor
@@ -717,6 +718,8 @@ class _ComTroca:
     base: Dinheiro
     cobre: bool
     parcelamento: ParcelaAte | None
+    limitada: bool = False
+    """A tabela valia mais que o menor preco de venda do modelo: a troca foi limitada a ele."""
 
 
 async def _com_troca(
@@ -744,14 +747,15 @@ async def _com_troca(
     )
     if isinstance(avaliacao, AvaliacaoNaLoja):
         return None
+    valor, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, avaliacao.valor)
     config = await _config_preco(ctx)
     taxas = await ctx.config.obter_taxas(ctx.loja_id)
     zero = Dinheiro.zero()
-    pix = calcular_pagamento(preco, zero, avaliacao.valor, PixDinheiro(), config.regras, taxas)
-    base = (preco - avaliacao.valor).nao_negativo()
+    pix = calcular_pagamento(preco, zero, valor, PixDinheiro(), config.regras, taxas)
+    base = (preco - valor).nao_negativo()
     cobre = pix.aviso is AvisoProposta.TROCA_COBRE_O_VALOR or base.zerado
     parcelamento = None if cobre else await _maior_parcelamento(ctx, base, parcelas)
-    return _ComTroca(avaliacao.valor, pix.total_pago, base, cobre, parcelamento)
+    return _ComTroca(valor, pix.total_pago, base, cobre, parcelamento, limitada)
 
 
 async def _preco_exato(
@@ -838,6 +842,21 @@ async def _preco_exato(
     }
     if com_troca is not None:
         saida["preco_pix_sem_troca"] = str(await _a_vista(ctx, item.preco_pix))
+        # o preco cheio com a parcela dele: a parcela com troca nunca fica colada no preco sem troca
+        cheio = await _maior_parcelamento(ctx, item.preco_pix, parcelas)
+        saida["sem_troca"] = {
+            "pix": saida["preco_pix_sem_troca"],
+            "parcelas": (
+                None
+                if cheio is None
+                else {
+                    "parcelas": cheio.parcelas,
+                    "valor_parcela": str(cheio.valor_parcela),
+                    "total": str(cheio.valor_parcela * cheio.parcelas),
+                    "limitada_ao_maximo": cheio.limitada_ao_maximo,
+                }
+            ),
+        }
         saida["com_troca"] = {
             "troca": str(com_troca.troca),
             "pix": str(com_troca.pix),
@@ -855,6 +874,8 @@ async def _preco_exato(
             ),
             "troca_cobre_o_aparelho": com_troca.cobre,
         }
+        if com_troca.limitada:
+            saida["com_troca"]["limitada_ao_preco_de_venda"] = True
         mensagem += _USAR_COM_TROCA
     if parcelamento is not None:
         saida["cartao"] = {
