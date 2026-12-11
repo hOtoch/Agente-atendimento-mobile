@@ -25,6 +25,7 @@ TABELAS = {
     "regras_preco",
     "taxas",
     "tabela_troca",
+    "troca_loja",
     "estoque_local",
     "mapeamento_sku",
     "config_followup",

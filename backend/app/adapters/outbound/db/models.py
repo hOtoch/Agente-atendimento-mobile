@@ -349,6 +349,20 @@ class TaxaRow(Base):
     taxa_pct: Mapped[Decimal | None] = mapped_column(Numeric(8, 4))
 
 
+class TrocaLojaRow(Base):
+    """Opcoes da troca da loja (uma linha por loja). Sem linha = padrao (tudo desmarcado)."""
+
+    __tablename__ = "troca_loja"
+
+    loja_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), primary_key=True
+    )
+    mostrar_valor_troca: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    """Spec 028: a IA diz ao cliente quanto vale o aparelho da troca (padrao: desmarcada)."""
+
+
 class TrocaRow(Base):
     """Linha da tabela de troca. SEM = coluna `desconto_<x>` NULL + `desconto_<x>_sem` true."""
 

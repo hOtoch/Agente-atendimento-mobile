@@ -162,7 +162,8 @@ def _linha_troca_out(x: LinhaTroca) -> s.LinhaTrocaSchema:
 
 def _troca_out(t: TabelaTroca) -> s.TrocaSchema:
     return s.TrocaSchema(
-        tabela_troca=[_linha_troca_out(x) for x in (*t.linhas_apple, *t.linhas_outras_marcas)]
+        tabela_troca=[_linha_troca_out(x) for x in (*t.linhas_apple, *t.linhas_outras_marcas)],
+        mostrar_valor_troca=t.mostrar_valor_troca,
     )
 
 
@@ -313,7 +314,9 @@ async def atualizar_troca(
     loja_id: UUID, corpo: s.TrocaSchema, casos: Casos, sessao: Sessao
 ) -> s.TrocaSchema:
     tabela = await casos.atualizar_troca(
-        loja_id, [EntradaLinhaTroca(**x.model_dump()) for x in corpo.tabela_troca]
+        loja_id,
+        [EntradaLinhaTroca(**x.model_dump()) for x in corpo.tabela_troca],
+        mostrar_valor_troca=corpo.mostrar_valor_troca,
     )
     await sessao.commit()
     return _troca_out(tabela)

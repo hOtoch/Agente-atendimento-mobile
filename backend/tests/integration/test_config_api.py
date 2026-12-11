@@ -505,3 +505,34 @@ async def test_teto_pct_fora_do_intervalo_da_422(client: httpx.AsyncClient, pct:
     assert r.status_code == 422
     assert [e["caminho"] for e in r.json()["erros"]] == ["desconto_teto_pct"]
     assert "maior que 0" in r.json()["erros"][0]["mensagem"]
+
+
+async def test_troca_mostrar_valor_padrao_false_ida_e_volta(client: httpx.AsyncClient) -> None:
+    """Spec 028 (#442): nasce desmarcada, grava, desmarca; o PUT sem a opcao mantem a gravada."""
+    loja = await criar_loja(client)
+    inicial = (await client.get(f"/lojas/{loja}/config/troca")).json()
+    assert inicial["mostrar_valor_troca"] is False
+
+    r = await client.put(
+        f"/lojas/{loja}/config/troca",
+        json={"tabela_troca": [LINHA_TROCA], "mostrar_valor_troca": True},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["mostrar_valor_troca"] is True
+    assert (await client.get(f"/lojas/{loja}/config/troca")).json()["mostrar_valor_troca"] is True
+
+    r = await client.put(
+        f"/lojas/{loja}/config/troca",
+        json={"tabela_troca": [LINHA_TROCA], "mostrar_valor_troca": False},
+    )
+    assert r.json()["mostrar_valor_troca"] is False
+    assert (await client.get(f"/lojas/{loja}/config/troca")).json()["mostrar_valor_troca"] is False
+    # PUT sem a opcao (a grade do painel salva so as linhas) mantem a gravada
+    await client.put(
+        f"/lojas/{loja}/config/troca",
+        json={"tabela_troca": [LINHA_TROCA], "mostrar_valor_troca": True},
+    )
+    r = await client.put(f"/lojas/{loja}/config/troca", json={"tabela_troca": [LINHA_TROCA]})
+    assert r.status_code == 200, r.text
+    assert r.json()["mostrar_valor_troca"] is True
+    assert (await client.get(f"/lojas/{loja}/config/troca")).json()["mostrar_valor_troca"] is True

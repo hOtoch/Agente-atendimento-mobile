@@ -5687,6 +5687,17 @@
       },
       "TrocaSchema-Input": {
         "properties": {
+          "mostrar_valor_troca": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mostrar Valor Troca"
+          },
           "tabela_troca": {
             "items": {
               "$ref": "#/components/schemas/LinhaTrocaSchema-Input"
@@ -5703,6 +5714,17 @@
       },
       "TrocaSchema-Output": {
         "properties": {
+          "mostrar_valor_troca": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mostrar Valor Troca"
+          },
           "tabela_troca": {
             "items": {
               "$ref": "#/components/schemas/LinhaTrocaSchema-Output"
