@@ -592,6 +592,11 @@ def test_entrada_respeita_a_condicao_e_marca_sem_estoque_vazia() -> None:
         ("tenho um samsung galaxy a10 e quero um celular", None),
         ("quero um poco x6", "Xiaomi"),
         ("tem moto g84?", "Motorola"),
+        ("dou um iphone 11 na troca e quero um samsung", "Samsung"),
+        ("na troca vai um iphone xr, quero samsung", "Samsung"),
+        ("o iphone 12 fica na troca, quero um samsung", "Samsung"),
+        ("quero um iphone de entrada", "Apple"),
+        ("dou meu samsung e quero outro samsung", "Samsung"),
     ],
 )
 def test_marca_desejada(fala: str, marca: str | None) -> None:

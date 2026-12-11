@@ -201,3 +201,24 @@ async def test_desconto_do_aparelho_caro_nao_vale_inteiro_no_concorrente_do_bara
     cobre = await _comparar(amb, no_barato, "1900")
     assert str(Dinheiro.de("1849.00")) not in str(cobre.conteudo)
     assert cobre.conteudo["status"] == "vendedor"  # 1.939,03 > 1.900 e o teto já foi usado
+
+
+async def test_comparar_no_aparelho_barato_nao_apaga_o_desconto_do_caro() -> None:
+    """Revisao do PR #410, rodada 3 (2026-12-11): depois de R$ 150 liberados no iPhone de
+    R$ 5.000, comparar o concorrente no iPhone 12 (teto R$ 59,97) gravava R$ 59,97 no estado e
+    o cliente perdia o desconto já prometido ao voltar ao aparelho caro."""
+    amb = await _amb_5000()
+    estado = _estado(MOSTRADO_5000)
+    for n in range(3):
+        estado = (
+            await na_rodada(amb, f"r{n + 3}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        ).estado
+    no_barato = replace(estado, preco_mostrado=MOSTRADO_1999)
+    r = await _comparar(amb, no_barato, "1945")
+    assert r.conteudo["status"] == "desconto"
+    assert str(Dinheiro.de("1939.03")) in r.conteudo["texto_pronto"]
+    assert r.estado.desconto.liberado == Dinheiro.de(150)
+
+    de_volta = replace(r.estado, preco_mostrado=MOSTRADO_5000)
+    r2 = await _comparar(amb, de_volta, "4900")
+    assert str(Dinheiro.de("4850.00")) in r2.conteudo["texto_pronto"]
