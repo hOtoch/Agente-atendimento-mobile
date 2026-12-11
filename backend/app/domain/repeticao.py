@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
+from app.domain.preco_aparelho import pede_preco
 
 
 def _normalizar(texto: str) -> str:
@@ -167,6 +168,21 @@ def respondeu(assunto: AssuntoPergunta, falas: Sequence[str]) -> bool:
     return any(_respondeu_uma(assunto, f) for f in falas)
 
 
+_TRAVAM_O_PRECO: frozenset[AssuntoPergunta] = frozenset(
+    {AssuntoPergunta.CAPACIDADE, AssuntoPergunta.DATA}
+)
+
+
+def podem_ser_perguntados_de_novo(
+    ignorados: Sequence[AssuntoPergunta], falas: Sequence[str]
+) -> tuple[AssuntoPergunta, ...]:
+    """Os ignorados cuja pergunta pode sair de novo: capacidade e data travam o preco (spec 023),
+    e o cliente que pede o preco sem dar o dado precisa ouvir de novo o que falta."""
+    if not any(pede_preco(f) for f in falas):
+        return ()
+    return tuple(a for a in ignorados if a in _TRAVAM_O_PRECO)
+
+
 def ignoradas(
     anteriores: Sequence[AssuntoPergunta], falas: Sequence[str]
 ) -> tuple[AssuntoPergunta, ...]:
@@ -185,8 +201,9 @@ _PADRAO: dict[AssuntoPergunta, str] = {
         "depende da capacidade, citando as que a loja tem"
     ),
     AssuntoPergunta.COR: (
-        "não pergunte a cor; responda o que o cliente perguntou e siga. A cor só entra na hora do "
-        "fechamento, e você nunca escolhe a cor pelo cliente"
+        "não repita a pergunta da cor; responda o que o cliente perguntou e siga. Se "
+        "consultar_preco devolver pedir_cor (a cor muda o valor), envie o texto_pronto dela; senão "
+        "a cor só entra na hora do fechamento. Você nunca escolhe a cor pelo cliente"
     ),
     AssuntoPergunta.ORCAMENTO: (
         "não pergunte o orçamento; chame recomendar_aparelho sem orçamento e sugira 2 ou 3 "

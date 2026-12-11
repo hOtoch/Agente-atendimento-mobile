@@ -16,6 +16,7 @@ from app.domain.repeticao import (
     frases_repetidas,
     ignoradas,
     padrao,
+    podem_ser_perguntados_de_novo,
     respondeu,
     sem_frases,
 )
@@ -130,6 +131,21 @@ def test_tanto_faz_nao_e_ignorar() -> None:
 
 def test_cor_ignorada_com_pergunta_de_preco() -> None:
     assert ignoradas((A.COR,), ["qual o menor preço final mesmo?"]) == (A.COR,)
+
+
+def test_pedido_de_preco_deixa_perguntar_de_novo_capacidade_e_data() -> None:
+    """Spec 023 (2026-12-10): capacidade e data travam o preco. O cliente que pula a pergunta e
+    pede o preco de novo precisa ouvir de novo o que falta; tirar a pergunta deixava a conversa
+    sem preco e sem o pedido do dado."""
+    ignorados = (A.CAPACIDADE, A.DATA, A.COR)
+    assert podem_ser_perguntados_de_novo(ignorados, ["só me fala o preço"]) == (
+        A.CAPACIDADE,
+        A.DATA,
+    )
+
+
+def test_sem_pedido_de_preco_nada_pode_ser_perguntado_de_novo() -> None:
+    assert podem_ser_perguntados_de_novo((A.DATA,), ["tem na cor azul?"]) == ()
 
 
 def test_ignoradas_so_as_nao_respondidas_e_sem_repetir() -> None:

@@ -286,3 +286,14 @@ async def test_falta_pula_assunto_ignorado() -> None:
     nota = await _falta(PRECO_REAL, estado)
     assert nota is not None
     assert pergunta_da_pendencia(P.DATA_COMPRA) in nota and CARCACA not in nota
+
+
+async def test_data_ignorada_volta_quando_o_cliente_pede_o_preco() -> None:
+    """Spec 023 (2026-12-10): a data trava o preco. O cliente que pulou a pergunta da data e pede
+    o preco ouve de novo a pergunta da data (antes ela era pulada e o preco nunca saia)."""
+    estado = _estado(perguntas_anteriores=("estado_usado", "data"))
+    ctx = _ctx("me fale o valor do iphone 16 primeiro")
+
+    saida = await _processar(PRECO_REAL, estado, ctx=ctx)
+
+    assert saida.texto == f"{PRECO_REAL} {pergunta_da_pendencia(P.DATA_COMPRA)}"

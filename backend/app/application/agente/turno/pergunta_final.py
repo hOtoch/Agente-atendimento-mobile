@@ -25,7 +25,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.ficha import Pendencia
 from app.domain.pergunta_pendente import e_despedida, pergunta_da_pendencia, proxima_pendencia
-from app.domain.repeticao import AssuntoPergunta, ignoradas
+from app.domain.repeticao import AssuntoPergunta, ignoradas, podem_ser_perguntados_de_novo
 
 EVENTO = "pergunta_acrescentada"
 
@@ -59,7 +59,10 @@ def _assuntos_ignorados(
             anteriores.append(AssuntoPergunta(valor))
         except ValueError:
             continue  # estado antigo com assunto que nao existe mais
-    return frozenset(ignoradas(anteriores, ctx.textos))
+    ignorados = ignoradas(anteriores, ctx.textos)
+    # spec 023: capacidade e data travam o preco; quem pede o preco ouve de novo o que falta
+    de_novo = podem_ser_perguntados_de_novo(ignorados, ctx.textos)
+    return frozenset(a for a in ignorados if a not in de_novo)
 
 
 def _encerrou_a_rodada(resultados: Sequence[dict[str, Any]]) -> bool:
