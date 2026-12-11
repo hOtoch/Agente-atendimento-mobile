@@ -249,6 +249,14 @@ def destacar(texto: str) -> str:
     return f"*{texto}*"
 
 
+def _desconto_do_acordo(acordo: Mapping[str, Any]) -> str | None:
+    """O desconto total do acordo (a mesma linha "Desconto:" da ficha), None se nao houve."""
+    total = (acordo.get("desconto") or {}).get("total")
+    if isinstance(total, str) and total != str(Dinheiro.zero()):
+        return total
+    return None
+
+
 def _valores(
     acordo: Mapping[str, Any],
     tipo: TipoPagamento,
@@ -256,9 +264,11 @@ def _valores(
     *,
     destaque: bool = False,
 ) -> str:
-    """Primeiro o que o usado vale na troca, depois o valor final (ja com a troca descontada).
+    """O usado na troca (com o valor, se a loja mostra; senao "ja descontada"), o desconto e o
+    valor final (ja com a troca descontada).
 
     `destaque` poe o valor final em negrito (um destaque por mensagem, como manda o metodo).
+    Acordo sem `mostrar_valor` (gravado antes da spec 028) mostra o valor, como sempre foi.
     """
     troca = acordo.get("troca") or {}
     usado = troca.get("aparelho_usado")
@@ -267,12 +277,13 @@ def _valores(
         valor = destacar(valor)
     linha_desconto = [] if desconto is None else [f"Desconto: {desconto}"]
     if troca.get("status") == "avaliada":
+        linha_troca = (
+            f"Seu {usado} na troca: {troca['valor']}"
+            if troca.get("mostrar_valor", True)
+            else f"Troca do seu {usado}: já descontada"
+        )
         return "\n".join(
-            [
-                f"Seu {usado} na troca: {troca['valor']}",
-                *linha_desconto,
-                f"Valor final, já descontada a troca: {valor}",
-            ]
+            [linha_troca, *linha_desconto, f"Valor final, já descontada a troca: {valor}"]
         )
     if troca.get("status") == "avaliacao_na_loja":
         return "\n".join(
@@ -326,7 +337,7 @@ def mensagem_fechamento(
     informado = acordo["informado"]
     paragrafos = [
         f"Fechado! 🎉 Resumo do seu pedido: {_aparelho(acordo)}.",
-        _valores(acordo, tipo),
+        _valores(acordo, tipo, _desconto_do_acordo(acordo)),
     ]
 
     if paga_via_pix(tipo):

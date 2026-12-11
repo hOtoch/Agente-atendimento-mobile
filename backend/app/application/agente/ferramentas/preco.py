@@ -61,11 +61,18 @@ from app.domain.preco_aparelho import (
     PedirCor,
     PrecoExato,
     decidir_preco,
+    pergunta_valor_troca,
 )
 from app.domain.preferencia import CampoPreferencia, sem_preferencia_em
 from app.domain.registro import Registro
 from app.domain.repeticao import AssuntoPergunta
-from app.domain.troca import AvaliacaoNaLoja, CondicaoParcial, avaliacao_fechada, estimar_troca
+from app.domain.troca import (
+    AvaliacaoNaLoja,
+    CondicaoParcial,
+    TabelaTroca,
+    avaliacao_fechada,
+    estimar_troca,
+)
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -95,6 +102,10 @@ _ENVIAR = (
 _USAR_COM_TROCA = (
     " O cliente já tem a troca avaliada: use SÓ os valores de `com_troca` (e o texto_pronto) em "
     "todo valor que disser, Pix e parcelas; nunca o preço do aparelho sem a troca."
+)
+_SEM_VALOR_DO_USADO = (
+    " A loja não mostra o valor do aparelho da troca: diga só o valor final já descontado, sem "
+    "citar quanto vale o usado (só se o cliente perguntar diretamente)."
 )
 _USAR_SEM_JUROS = (
     " Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`."
@@ -581,7 +592,7 @@ async def _dois_precos(
     texto = f"O {descricao} tem duas opções:\n" + "\n".join(linhas)
     com_troca = novo.com_troca or seminovo.com_troca
     if com_troca is not None and not com_troca.cobre:
-        texto += f"\nA troca de {com_troca.troca} já está descontada nos dois valores."
+        texto += f"\n{_capitalizar(com_troca.descricao)} já está descontada nos dois valores."
     texto += "\nQual você prefere, novo ou seminovo?"
     return {
         "status": "dois_precos",
@@ -590,6 +601,10 @@ async def _dois_precos(
         "texto_pronto": texto,
         "mensagem": _ENVIAR_DOIS_PRECOS,
     }
+
+
+def _capitalizar(frase: str) -> str:
+    return frase[:1].upper() + frase[1:]
 
 
 def _frase_parcelas(
@@ -708,6 +723,14 @@ async def _frase_sem_juros(
     return frase
 
 
+def pode_dizer_o_valor_do_usado(tabela: TabelaTroca, ctx: ContextoFerramentas) -> bool:
+    """Spec 028: com a opcao da loja desmarcada a IA nao diz o valor do usado por conta propria;
+    so se o cliente perguntar diretamente quanto vale o aparelho dele (a fala deste turno)."""
+    return tabela.mostrar_valor_troca or (
+        ctx.fala_do_cliente is not None and pergunta_valor_troca(ctx.fala_do_cliente)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _ComTroca:
     """O preco com a troca ja avaliada (avaliacao fechada pela ficha): a mesma conta de
@@ -720,6 +743,15 @@ class _ComTroca:
     parcelamento: ParcelaAte | None
     limitada: bool = False
     """A tabela valia mais que o menor preco de venda do modelo: a troca foi limitada a ele."""
+    mostrar: bool = True
+    """A IA pode dizer o valor do usado (opcao da loja ou o cliente perguntou; spec 028)."""
+    aparelho: str = ""
+    """O usado do cliente ("iPhone 12"), para a frase "a troca do seu iPhone 12" sem o valor."""
+
+    @property
+    def descricao(self) -> str:
+        """Como o texto cita a troca: "a troca de R$ 1.050,00" ou, sem o valor, "a troca do X"."""
+        return f"a troca de {self.troca}" if self.mostrar else f"a troca do seu {self.aparelho}"
 
 
 async def _com_troca(
@@ -731,8 +763,9 @@ async def _com_troca(
         return None
     if u.modelo is None or u.capacidade is None:
         return None
+    tabela = await ctx.config.obter_troca(ctx.loja_id)
     avaliacao = estimar_troca(
-        await ctx.config.obter_troca(ctx.loja_id),
+        tabela,
         u.modelo,
         u.capacidade,
         CondicaoParcial(
@@ -755,7 +788,16 @@ async def _com_troca(
     base = (preco - valor).nao_negativo()
     cobre = pix.aviso is AvisoProposta.TROCA_COBRE_O_VALOR or base.zerado
     parcelamento = None if cobre else await _maior_parcelamento(ctx, base, parcelas)
-    return _ComTroca(valor, pix.total_pago, base, cobre, parcelamento, limitada)
+    return _ComTroca(
+        valor,
+        pix.total_pago,
+        base,
+        cobre,
+        parcelamento,
+        limitada,
+        mostrar=pode_dizer_o_valor_do_usado(tabela, ctx),
+        aparelho=_nome_exibicao(u.modelo),
+    )
 
 
 async def _preco_exato(
@@ -792,8 +834,8 @@ async def _preco_exato(
     vista = str(a_vista) if da_forma is not None else destacar(str(a_vista))
     if com_troca is not None and com_troca.cobre:
         texto = (
-            f"{_atributos(modelo, item, citar_cor)}. A troca de {com_troca.troca} cobre o valor do "
-            "aparelho, então não sobra diferença a pagar; a loja confirma o fechamento"
+            f"{_atributos(modelo, item, citar_cor)}. {_capitalizar(com_troca.descricao)} cobre o "
+            "valor do aparelho, então não sobra diferença a pagar; a loja confirma o fechamento"
         )
     elif _leve(estado):
         texto = "Esse" + _atributos(modelo, item, citar_cor).removeprefix("O")
@@ -822,7 +864,7 @@ async def _preco_exato(
                 parcelamento, parcelas, False, sem_juros
             )
     if com_troca is not None and not com_troca.cobre:
-        texto += f". A troca de {com_troca.troca} já está descontada"
+        texto += f". {_capitalizar(com_troca.descricao)} já está descontada"
     texto += f". {_pergunta_final(estado)}"
     mensagem = _ENVIAR
     saida: dict[str, Any] = {
@@ -858,7 +900,7 @@ async def _preco_exato(
             ),
         }
         saida["com_troca"] = {
-            "troca": str(com_troca.troca),
+            **({"troca": str(com_troca.troca)} if com_troca.mostrar else {}),
             "pix": str(com_troca.pix),
             "parcelas": (
                 None
@@ -877,6 +919,8 @@ async def _preco_exato(
         if com_troca.limitada:
             saida["com_troca"]["limitada_ao_preco_de_venda"] = True
         mensagem += _USAR_COM_TROCA
+        if not com_troca.mostrar:
+            mensagem += _SEM_VALOR_DO_USADO
     if parcelamento is not None:
         saida["cartao"] = {
             "parcelas": parcelamento.parcelas,

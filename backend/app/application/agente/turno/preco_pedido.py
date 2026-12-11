@@ -95,7 +95,11 @@ def _frases_que_ficam(resto: str, modelos: tuple[str, ...]) -> list[str]:
 
 def _ja_traz_o_valor(texto: str, texto_pronto: str) -> bool:
     valor = _VALOR.search(texto_pronto)
-    return valor is not None and _normalizar(valor.group()) in _normalizar(texto)
+    if valor is None:
+        # sem valor para garantir (spec 028: a estimativa da troca sem o valor do usado, quando a
+        # loja nao o mostra e a data da compra ainda nao saiu): nada a colar
+        return True
+    return _normalizar(valor.group()) in _normalizar(texto)
 
 
 def _ultima_estimativa(resultados: Sequence[dict[str, Any]]) -> str | None:

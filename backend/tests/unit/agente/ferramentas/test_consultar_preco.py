@@ -19,7 +19,12 @@ from app.domain.ficha import Ficha
 from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from app.infra.seed_data.preco import PRECO
-from tests.unit.application.agente.apoio_ferramentas import Ambiente, criar_ambiente, item
+from tests.unit.application.agente.apoio_ferramentas import (
+    Ambiente,
+    criar_ambiente,
+    item,
+    mostrar_valor_da_troca,
+)
 
 ITENS = [item("IP16PM-256-DESERT", "iPhone 16 Pro Max", 256, "Desert Titanium", 5000)]
 PEDIDO = {"modelo": "iPhone 16 Pro Max", "capacidade": "256GB", "condicao": "novo"}
@@ -46,8 +51,10 @@ def _preco(**mudancas: Any) -> EntradaPreco:
     return replace(PRECO, **mudancas)
 
 
-async def _amb(**regras: Any) -> Ambiente:
+async def _amb(*, mostrar: bool = True, **regras: Any) -> Ambiente:
+    """`mostrar=True`: opcao da loja ligada ("como hoje"); a loja nova nasce desmarcada."""
     amb = await criar_ambiente(ITENS)
+    await mostrar_valor_da_troca(amb, mostrar)
     if regras:
         await amb.casos.atualizar_preco(amb.loja_id, _preco(**regras))
     return amb
@@ -141,6 +148,55 @@ async def test_troca_maior_que_o_aparelho_nao_deixa_valor_negativo() -> None:
     assert com["parcelas"] is None
     assert com["troca_cobre_o_aparelho"] is True
     assert "cobre" in r.conteudo["texto_pronto"]
+
+
+# --- spec 028, T4: valor do usado conforme a opcao da loja ---------------------------------------
+
+
+async def test_opcao_desmarcada_o_preco_com_troca_nao_diz_o_valor_do_usado() -> None:
+    amb = await _amb(mostrar=False)
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado())
+    c = r.conteudo
+    assert c["com_troca"]["pix"] == str(Dinheiro(Decimal(3950)))  # o valor final continua
+    assert "troca" not in c["com_troca"]
+    texto = c["texto_pronto"]
+    assert "R$ 3.950,00" in texto
+    assert "R$ 1.050,00" not in texto and "R$ 1.050,00" not in str(c["com_troca"])
+    assert "A troca do seu iPhone 11 já está descontada" in texto
+
+
+async def test_opcao_desmarcada_troca_que_cobre_o_aparelho_nao_diz_o_valor() -> None:
+    amb = await criar_ambiente([item("IP11-64-PRETO", "iPhone 11", 64, "Preto", 1000)])
+    await mostrar_valor_da_troca(amb, False)
+    estado = _estado()
+    ficha = estado.ficha.com_interesse(
+        modelo=ModeloAparelho.de("iPhone 11"),
+        capacidade=Capacidade(64),
+        sku_estoque_confirmado="IP11-64-PRETO",
+    )
+    r = await amb.rodar(
+        "consultar_preco",
+        {"modelo": "iPhone 11", "capacidade": "64GB", "condicao": "novo"},
+        replace(estado, ficha=ficha),
+    )
+    com = r.conteudo["com_troca"]
+    assert com["troca_cobre_o_aparelho"] is True and "troca" not in com
+    assert "cobre" in r.conteudo["texto_pronto"]
+    assert str(Dinheiro(Decimal(1000))) not in r.conteudo["texto_pronto"]
+
+
+async def test_opcao_desmarcada_se_o_cliente_perguntar_o_valor_o_preco_traz_o_valor() -> None:
+    amb = await _amb(mostrar=False)
+    amb.ctx = replace(amb.ctx, fala_do_cliente="quanto vale o meu iPhone 11 e quanto fica?")
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado())
+    assert r.conteudo["com_troca"]["troca"] == str(Dinheiro(Decimal(1050)))
+    assert "R$ 1.050,00" in r.conteudo["texto_pronto"]
+
+
+async def test_opcao_marcada_o_preco_com_troca_diz_o_valor_do_usado() -> None:
+    amb = await _amb(mostrar=True)
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado())
+    assert "A troca de R$ 1.050,00 já está descontada" in r.conteudo["texto_pronto"]
 
 
 # --- sem juros ate N ---------------------------------------------------------------------------

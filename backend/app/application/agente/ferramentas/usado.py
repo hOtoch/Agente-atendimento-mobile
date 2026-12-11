@@ -45,7 +45,15 @@ from ._comum import (
     _texto_opcional,
     _txt,
 )
-from .preco import _ENVIAR, _descricao, _faltas, _leve, _produto_confirmado
+from .preco import (
+    _ENVIAR,
+    _data_dita,
+    _descricao,
+    _faltas,
+    _leve,
+    _produto_confirmado,
+    pode_dizer_o_valor_do_usado,
+)
 
 _MARCAS_OUTRAS = {
     "samsung": "Samsung",
@@ -340,26 +348,27 @@ async def _estimativa_troca(
     # a troca nunca passa do menor preco de venda do mesmo modelo e capacidade na loja
     valor_troca, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, res.valor)
     sinal: dict[str, Any] = {"limitada_ao_preco_de_venda": True} if limitada else {}
-    diferenca = await _diferenca(estado, valor_troca, ctx)
+    # o preco com a troca so sai com a data da compra (caso real de 2026-12-11: saiu antes dela e a
+    # IA pediu a data logo depois); o preco do aparelho ja segue essa trava (spec 023)
+    diferenca = await _diferenca(estado, valor_troca, ctx) if _data_dita(estado) else None
+    dizer_o_valor = pode_dizer_o_valor_do_usado(tabela, ctx)
+    valor = {"valor": str(valor_troca)} if dizer_o_valor else {}
     if estado.estimativa_troca_dita:
-        return {
-            "valor": str(valor_troca),
-            **sinal,
-            "diferenca": diferenca,
-            "instrucao": _INSTRUCAO_JA_DITA,
-        }
+        return {**valor, **sinal, "diferenca": diferenca, "instrucao": _INSTRUCAO_JA_DITA}
     leve = _leve(estado)
-    valor = destacar(str(valor_troca))
     nome = f"{_nome_exibicao(u.modelo)} {u.capacidade}"
-    if leve:
+    if not dizer_o_valor:
+        # sem o valor do usado: ele entra como desconto no valor final (opcao da loja desmarcada)
+        texto = f"Avaliação anotada: a troca do seu {nome} entra como desconto no valor final."
+    elif leve:
         texto = (
-            f"Pela tabela, o seu {nome} sai por uns {valor}, só uma pré-análise: a loja confirma "
-            "o valor com o aparelho em mãos."
+            f"Pela tabela, o seu {nome} sai por uns {destacar(str(valor_troca))}, só uma "
+            "pré-análise: a loja confirma o valor com o aparelho em mãos."
         )
     else:
         texto = (
-            f"Pela nossa tabela, o seu {nome} sai por cerca de {valor}. Essa é uma pré-análise: "
-            "o valor final é confirmado na loja, com o aparelho em mãos."
+            f"Pela nossa tabela, o seu {nome} sai por cerca de {destacar(str(valor_troca))}. "
+            "Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos."
         )
     if diferenca is not None:
         texto += " " + _texto_da_diferenca(diferenca, leve)
@@ -368,7 +377,7 @@ async def _estimativa_troca(
         texto += " " + pergunta
     return {
         "tipo": "estimado",
-        "valor": str(valor_troca),
+        **valor,
         **sinal,
         "diferenca": diferenca,
         "texto_pronto": texto,

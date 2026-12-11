@@ -121,6 +121,15 @@ class Ambiente:
         return estado, resultados
 
 
+async def mostrar_valor_da_troca(amb: Ambiente, mostrar: bool = True) -> None:
+    """Liga (ou desliga) a opcao da loja "mostrar ao cliente quanto vale o aparelho da troca"
+    (spec 028; a loja nasce com ela desmarcada)."""
+    tabela = await amb.casos.obter_troca(amb.loja_id)
+    await amb.casos.config.salvar_tabela_troca(
+        amb.loja_id, replace(tabela, mostrar_valor_troca=mostrar)
+    )
+
+
 async def criar_ambiente(
     itens: list[ItemEstoque] | None = None, estoque: Any = None, hoje: date = HOJE
 ) -> Ambiente:

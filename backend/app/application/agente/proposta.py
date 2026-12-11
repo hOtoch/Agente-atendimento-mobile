@@ -59,6 +59,10 @@ _PROBLEMAS = {
     "carcaca": "carcaça marcada",
     "bateria": "bateria abaixo do limite",
 }
+_OBSERVACAO_SEM_VALOR_DO_USADO = (
+    "A loja não mostra o valor do aparelho da troca: não diga quanto vale o usado (só se o "
+    "cliente perguntar diretamente); a ficha já diz que a troca está descontada."
+)
 _AVISO_TROCA_COBRE = (
     "O valor da troca cobre o valor do aparelho: não há saldo a pagar no cartão. "
     "Confirme o restante com o vendedor."
@@ -187,6 +191,11 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
                     for nome, d in avaliacao.descontos_aplicados
                 ],
             }
+            # opcao da loja (spec 028): a ficha e a mensagem final leem daqui se o valor do usado
+            # aparece; o calculo (`valor`) e o mesmo nos dois casos
+            troca_info["mostrar_valor"] = tabela.mostrar_valor_troca
+            if not tabela.mostrar_valor_troca:
+                troca_info["observacao_valor"] = _OBSERVACAO_SEM_VALOR_DO_USADO
             if limitada:
                 troca_info["limitada_ao_preco_de_venda"] = True
         else:

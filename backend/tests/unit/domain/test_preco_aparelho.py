@@ -18,6 +18,7 @@ from app.domain.preco_aparelho import (
     PrecoExato,
     decidir_preco,
     pede_preco,
+    pergunta_valor_troca,
 )
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
@@ -248,3 +249,37 @@ def test_cores_so_contam_na_capacidade_do_cliente() -> None:
         _item("c", cor="Azul", gb=256, preco=5400),
     ]
     assert isinstance(_decidir(itens, capacidade=Capacidade(128)), PrecoExato)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "quanto vale o meu iPhone 12?",
+        "Quanto vale meu aparelho?",
+        "quanto vale a minha troca",
+        "qual o valor do meu usado?",
+        "e quanto vocês dão no meu 12?",
+        "quanto voces pagam no meu celular",
+        "quanto vale a troca?",
+    ],
+)
+def test_pergunta_valor_troca_reconhece_o_cliente_perguntando_quanto_vale_o_usado(
+    texto: str,
+) -> None:
+    """Spec 028: com a opcao da loja desmarcada, so esta pergunta libera o valor do usado."""
+    assert pergunta_valor_troca(texto) is True
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "",
+        "quanto custa o iPhone 15?",
+        "quanto fica no pix?",
+        "tenho um iPhone 12 128GB para dar na troca",
+        "pra quando eu compro? semana que vem",
+        "a bateria está em 90%",
+    ],
+)
+def test_pergunta_valor_troca_ignora_o_resto(texto: str) -> None:
+    assert pergunta_valor_troca(texto) is False

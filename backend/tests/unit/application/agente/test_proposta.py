@@ -20,6 +20,7 @@ from .apoio_ferramentas import (
     USADO_EXEMPLO,
     Ambiente,
     criar_ambiente,
+    mostrar_valor_da_troca,
 )
 
 VAZIO = EstadoAtendimento()
@@ -108,6 +109,17 @@ async def test_exemplo_oficial_ponta_a_ponta_com_repositorio_em_memoria() -> Non
 
     # um evento por execucao
     assert r.eventos[0]["nome"] == "calcular_proposta"
+
+
+async def test_proposta_guarda_a_opcao_da_loja_de_mostrar_o_valor_do_usado() -> None:
+    """Spec 028: a ficha e a mensagem final leem da proposta se o valor do usado aparece."""
+    amb = await criar_ambiente()
+    r = await _ate_proposta(amb, USADO_EXEMPLO, COMPRA_HOJE_12X)
+    assert r.conteudo["troca"]["mostrar_valor"] is False  # a loja nasce com a opcao desmarcada
+    assert r.conteudo["troca"]["valor"] == "R$ 2.310,00"  # o calculo nao muda
+    await mostrar_valor_da_troca(amb, True)
+    r = await _ate_proposta(amb, USADO_EXEMPLO, COMPRA_HOJE_12X)
+    assert r.conteudo["troca"]["mostrar_valor"] is True
 
 
 async def test_troca_na_loja_calcula_sem_troca_e_avisa() -> None:
