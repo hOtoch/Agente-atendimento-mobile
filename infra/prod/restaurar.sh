@@ -74,10 +74,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[[ "$DATA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && date -d "$DATA" +%F >/dev/null 2>&1 || {
+if ! [[ "$DATA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -d "$DATA" +%F >/dev/null 2>&1; then
   echo "data invalida: '$DATA' (use AAAA-MM-DD)" >&2
   exit 2
-}
+fi
 if [ "$SOBRE_PRODUCAO" = 1 ] && [ "$BANCO_INFORMADO" = 1 ]; then
   echo "--banco e --sobre-producao nao se combinam" >&2
   exit 2
