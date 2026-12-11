@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -497,6 +498,26 @@ class ConexaoErpRow(Base):
     ultima_sincronizacao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ultimo_status: Mapped[str | None] = mapped_column(String(32))
     ultimo_relatorio: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class CredencialErpRow(Base):
+    """Chave do Mercado Phone da loja, cifrada com Fernet (a chave mestra fica no .env)."""
+
+    __tablename__ = "credencial_erp"
+    __table_args__ = (
+        CheckConstraint("provedor IN ('mercadophone')", name="provedor_valido"),
+        CheckConstraint("tipo IN ('token_link', 'chave')", name="tipo_valido"),
+    )
+
+    loja_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), primary_key=True
+    )
+    provedor: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default=text("'mercadophone'")
+    )
+    tipo: Mapped[str] = mapped_column(String(16), nullable=False)
+    valor_cifrado: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    atualizada_em: Mapped[datetime] = _agora()
 
 
 class UsuarioRow(Base):

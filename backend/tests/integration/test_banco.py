@@ -29,6 +29,7 @@ TABELAS = {
     "mapeamento_sku",
     "config_followup",
     "conexao_erp",
+    "credencial_erp",
     "pagamento_loja",
     "usuarios",
     "rastro_turno",
