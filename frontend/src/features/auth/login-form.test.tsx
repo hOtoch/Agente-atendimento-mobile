@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LoginForm } from "./login-form"
 
@@ -174,5 +174,157 @@ describe("LoginForm", () => {
     render(<LoginForm cliente={cliente as never} />)
     await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
     expect(cliente.POST).not.toHaveBeenCalled()
+  })
+})
+
+/** `window.turnstile` falso: o teste nunca carrega o script real da Cloudflare. */
+type ParamsTurnstile = {
+  sitekey: string
+  language?: string
+  callback: (token: string) => void
+  "expired-callback": () => void
+  "error-callback": () => void
+}
+
+function instalarTurnstileFalso() {
+  const estado = { params: null as ParamsTurnstile | null }
+  const reset = vi.fn()
+  const remove = vi.fn()
+  const render = vi.fn((_el: HTMLElement, params: ParamsTurnstile) => {
+    estado.params = params
+    return "widget-1"
+  })
+  ;(window as unknown as { turnstile: unknown }).turnstile = { render, reset, remove }
+  return { estado, reset, remove, render }
+}
+
+function entregarToken(estado: { params: ParamsTurnstile | null }, token: string) {
+  act(() => estado.params?.callback(token))
+}
+
+describe("LoginForm com Turnstile", () => {
+  let fake: ReturnType<typeof instalarTurnstileFalso>
+
+  beforeEach(() => {
+    fake = instalarTurnstileFalso()
+  })
+
+  afterEach(() => {
+    delete (window as unknown as { turnstile?: unknown }).turnstile
+  })
+
+  async function preencher() {
+    await userEvent.type(screen.getByLabelText("E-mail"), "dono@loja.com")
+    await userEvent.type(screen.getByLabelText("Senha"), "segredo-12345")
+  }
+
+  function renderizar() {
+    render(<LoginForm cliente={cliente as never} siteKey="chave-publica" />)
+  }
+
+  it("renderiza o widget com a chave pública, em pt-br", () => {
+    renderizar()
+    expect(fake.render).toHaveBeenCalledTimes(1)
+    expect(fake.estado.params?.sitekey).toBe("chave-publica")
+    expect(fake.estado.params?.language).toBe("pt-br")
+  })
+
+  it("'Entrar' fica desabilitado até o widget entregar o token", async () => {
+    renderizar()
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled()
+    entregarToken(fake.estado, "tok-1")
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled()
+  })
+
+  it("manda o turnstile_token no corpo e entra", async () => {
+    ok()
+    renderizar()
+    await preencher()
+    entregarToken(fake.estado, "tok-1")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(cliente.POST).toHaveBeenCalledWith("/auth/login", {
+      body: { email: "dono@loja.com", senha: "segredo-12345", turnstile_token: "tok-1" },
+    })
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
+  })
+
+  it("token expirado ou erro do widget desabilita o botão de novo", () => {
+    renderizar()
+    entregarToken(fake.estado, "tok-1")
+    act(() => fake.estado.params?.["expired-callback"]())
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled()
+
+    entregarToken(fake.estado, "tok-2")
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled()
+    act(() => fake.estado.params?.["error-callback"]())
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled()
+  })
+
+  it("401 reinicia o widget e o botão espera o novo token", async () => {
+    falha(401)
+    renderizar()
+    await preencher()
+    entregarToken(fake.estado, "tok-1")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(await screen.findByText("E-mail ou senha incorretos")).toBeInTheDocument()
+    expect(fake.reset).toHaveBeenCalledWith("widget-1")
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled()
+
+    entregarToken(fake.estado, "tok-2")
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled()
+  })
+
+  it("429 também reinicia o widget", async () => {
+    falha(429, { "Retry-After": "60" })
+    renderizar()
+    await preencher()
+    entregarToken(fake.estado, "tok-1")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(await screen.findByText("Muitas tentativas, tente em 1 min")).toBeInTheDocument()
+    expect(fake.reset).toHaveBeenCalledTimes(1)
+  })
+
+  it("400 verificacao_humana mostra a mensagem própria e reinicia o widget", async () => {
+    cliente.POST.mockResolvedValue({
+      error: { detail: "verificacao_humana" },
+      response: new Response(null, { status: 400 }),
+    })
+    renderizar()
+    await preencher()
+    entregarToken(fake.estado, "tok-1")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(
+      await screen.findByText("Não foi possível confirmar que você não é um robô. Tente de novo."),
+    ).toBeInTheDocument()
+    expect(fake.reset).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeDisabled()
+  })
+
+  it("falha de rede também reinicia o widget", async () => {
+    cliente.POST.mockRejectedValue(new TypeError("Failed to fetch"))
+    renderizar()
+    await preencher()
+    entregarToken(fake.estado, "tok-1")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(await screen.findByText(/não foi possível entrar/i)).toBeInTheDocument()
+    expect(fake.reset).toHaveBeenCalledTimes(1)
+  })
+
+  it("sem a chave pública não há widget e o login é como antes", async () => {
+    ok()
+    render(<LoginForm cliente={cliente as never} siteKey="" />)
+    expect(fake.render).not.toHaveBeenCalled()
+    await preencher()
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+
+    expect(cliente.POST).toHaveBeenCalledWith("/auth/login", {
+      body: { email: "dono@loja.com", senha: "segredo-12345" },
+    })
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
   })
 })

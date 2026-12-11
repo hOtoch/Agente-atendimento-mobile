@@ -1,13 +1,14 @@
 "use client"
 
 import { useRouter, useSearchParams } from "next/navigation"
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { CampoSenha } from "@/components/ui/campo-senha"
 import { Input } from "@/components/ui/input"
 import { Horizonte, Logotipo } from "@/components/ui/marca"
+import { VerificacaoHumana, type VerificacaoHumanaRef } from "@/components/ui/verificacao-humana"
 import { api } from "@/lib/api"
 import { sanitizarVolta, useSessao } from "@/lib/sessao"
 
@@ -22,7 +23,21 @@ function mensagemLimite(retryAfter: string | null): string {
   return `Muitas tentativas, tente em ${Math.max(1, Math.ceil(segundos / 60))} min`
 }
 
-export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
+const MENSAGEM_VERIFICACAO = "Não foi possível confirmar que você não é um robô. Tente de novo."
+
+/** O 400 da verificação foge do padrão `{erros: [...]}`: vem `{detail: "verificacao_humana"}` (spec 027). */
+function falhouVerificacao(erro: unknown): boolean {
+  return typeof erro === "object" && erro !== null && (erro as { detail?: unknown }).detail === "verificacao_humana"
+}
+
+export function LoginForm({
+  cliente = api,
+  siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+}: {
+  cliente?: Cliente
+  /** Chave pública do Turnstile; sem ela o login funciona sem a verificação. */
+  siteKey?: string
+}) {
   const router = useRouter()
   const params = useSearchParams()
   const { definirIdentidade } = useSessao()
@@ -30,6 +45,8 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
   const [senha, setSenha] = useState("")
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const verificacao = useRef<VerificacaoHumanaRef>(null)
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -37,11 +54,12 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
       setErro("Informe e-mail e senha")
       return
     }
+    if (siteKey && !token) return
     setEnviando(true)
     setErro(null)
     try {
-      const { data, response } = await cliente.POST("/auth/login", {
-        body: { email: email.trim(), senha },
+      const { data, error, response } = await cliente.POST("/auth/login", {
+        body: { email: email.trim(), senha, ...(siteKey && token ? { turnstile_token: token } : {}) },
       })
       if (data) {
         definirIdentidade(data)
@@ -50,14 +68,19 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
         router.replace(data.admin && !volta ? "/lojas" : sanitizarVolta(volta))
         return
       }
+      // o token é de uso único: qualquer falha pede outro ao widget
+      verificacao.current?.reiniciar()
       setErro(
         response.status === 429
           ? mensagemLimite(response.headers.get("Retry-After"))
           : response.status === 401
             ? "E-mail ou senha incorretos"
-            : "Não foi possível entrar. Tente novamente.",
+            : response.status === 400 && falhouVerificacao(error)
+              ? MENSAGEM_VERIFICACAO
+              : "Não foi possível entrar. Tente novamente.",
       )
     } catch {
+      verificacao.current?.reiniciar()
       setErro("Não foi possível entrar. Tente novamente.")
     } finally {
       setEnviando(false)
@@ -101,7 +124,8 @@ export function LoginForm({ cliente = api }: { cliente?: Cliente }) {
               {erro}
             </p>
           ) : null}
-          <Button type="submit" disabled={enviando}>
+          <VerificacaoHumana ref={verificacao} siteKey={siteKey} onToken={setToken} tema="dark" />
+          <Button type="submit" disabled={enviando || (!!siteKey && !token)}>
             Entrar
           </Button>
         </form>
