@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from app.domain.catalogo import canonico_exato, familia_da_canonica, normalizar_cor
+from app.domain.catalogo import canonico_exato, chave_cor, familia_da_canonica, normalizar_cor
+from app.domain.estoque import ItemEstoque
 
 _EM_PORTUGUES: Final[dict[str, str]] = {
     "Black": "preto",
@@ -51,6 +53,53 @@ def cor_ao_cliente(cor: str) -> str:
         if comum is not None:
             return comum
     return " ".join(cor.split())
+
+
+def _primeira_maiuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
+def lista_de_cores(itens: Sequence[ItemEstoque]) -> tuple[str, ...]:
+    """Todas as cores informadas dos itens, sem repetir ('Black' e 'Preto' sao uma so), no nome
+    que o cliente le e com a primeira letra maiuscula ('rosa' -> 'Rosa'; 'Desert Titanium' fica
+    igual). Mais unidades primeiro; empate pela ordem de entrada. Cor nao informada nao entra.
+
+    Rodada 4 (2026-12-09): as cores saiam numa frase, no maximo 3; agora vao todas, em lista."""
+    unidades: dict[str, int] = {}
+    nomes: dict[str, str] = {}
+    for item in itens:
+        if item.cor is None or not normalizar_cor(item.cor, item.modelo).informada:
+            continue
+        chave = chave_cor(item.cor, item.modelo)
+        if chave not in nomes:
+            nomes[chave] = _primeira_maiuscula(cor_ao_cliente(item.cor))
+        unidades[chave] = unidades.get(chave, 0) + item.quantidade
+    ordem = sorted(nomes, key=lambda chave: -unidades[chave])  # sorted e estavel: empate = entrada
+    return tuple(nomes[chave] for chave in ordem)
+
+
+def formatar_lista_cores(cores: Sequence[str]) -> str:
+    """'- Preto\n- Azul\n- Rosa': uma cor por linha."""
+    return "\n".join(f"- {cor}" for cor in cores)
+
+
+def cor_mais_barata(itens: Sequence[ItemEstoque], referencia: ItemEstoque) -> ItemEstoque | None:
+    """O item de menor `preco_pix` com o mesmo modelo, capacidade e condicao da referencia, de
+    outra cor e mais barato que ela; None se nao ha (a referencia ja e a mais barata)."""
+    chave_referencia = chave_cor(referencia.cor, referencia.modelo)
+    mais_barata: ItemEstoque | None = None
+    for item in itens:
+        if (
+            item.modelo != referencia.modelo
+            or item.capacidade != referencia.capacidade
+            or item.condicao != referencia.condicao
+            or chave_cor(item.cor, item.modelo) == chave_referencia
+            or item.preco_pix >= referencia.preco_pix
+        ):
+            continue
+        if mais_barata is None or item.preco_pix < mais_barata.preco_pix:
+            mais_barata = item
+    return mais_barata
 
 
 @dataclass(frozen=True, slots=True)
