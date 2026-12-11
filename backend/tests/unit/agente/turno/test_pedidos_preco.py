@@ -106,9 +106,11 @@ async def test_o_llm_nao_consegue_mexer_no_contador() -> None:
 # --- preco pedido que nao se perde (spec 026) ---------------------------------------------
 
 
-async def test_pedido_de_preco_grava_a_pendencia() -> None:
+async def test_pedido_de_preco_nao_liga_a_pendencia_na_entrada() -> None:
+    """Revisao do PR #433: quem liga a pendencia e a saida, quando a `consultar_preco` bloqueia
+    ("qual o valor do frete?" tambem e `pede_preco` e nao pode deixar pendencia)."""
     r = await processar(_ctx("quanto custa o iPhone 15?"), EstadoAtendimento())
-    assert r.estado.preco_pendente is True
+    assert r.estado.preco_pendente is False
 
 
 async def test_pendencia_sem_novo_pedido_manda_a_mesma_nota_com_o_aviso() -> None:

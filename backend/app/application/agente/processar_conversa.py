@@ -699,7 +699,9 @@ class _Turno:
                     frase_retorno=antes.frase_retorno,
                     ultima_resposta_ia=antes.ultima_resposta_ia,
                     estimativa_troca_dita=antes.estimativa_troca_dita,
-                    preco_pendente=antes.preco_pendente,
+                    # o valor nao saiu: a pendencia de antes continua, e a ligada pela
+                    # ferramenta neste turno tambem (revisao do PR #433)
+                    preco_pendente=antes.preco_pendente or self._estado.preco_pendente,
                     oferta_cor_barata_feita=antes.oferta_cor_barata_feita,
                 )
                 if restaurado != self._estado:
