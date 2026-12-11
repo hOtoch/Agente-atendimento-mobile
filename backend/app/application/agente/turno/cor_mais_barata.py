@@ -34,7 +34,7 @@ from app.application.agente.ferramentas.preco import _a_vista
 from app.application.agente.texto_resposta import e_mensagem_pronta
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.application.estoque import EstoqueIndisponivel
-from app.domain.cores import cor_mais_barata, lista_de_cores
+from app.domain.cores import cor_mais_barata, familia_da_cor, lista_de_cores
 from app.domain.desinteresse import mostra_desinteresse
 from app.domain.estoque import ItemEstoque
 
@@ -81,9 +81,12 @@ async def oferta_da_cor_barata(
         referencia = await ctx.estoque.obter(ctx.loja_id, sku)
         if referencia is None or chave_do_aparelho(referencia) in estado.oferta_cor_barata_feita:
             return None
-        barata = cor_mais_barata(
-            await ctx.estoque.buscar(ctx.loja_id, referencia.modelo), referencia
-        )
+        todos = await ctx.estoque.buscar(ctx.loja_id, referencia.modelo)
+        # cor recusada ("nada de rosa") nunca e oferecida (revisao do PR #393)
+        aceitos = [
+            i for i in todos if not (i.cor and familia_da_cor(i.cor) in estado.cores_recusadas)
+        ]
+        barata = cor_mais_barata(aceitos, referencia)
         cores = lista_de_cores([barata]) if barata is not None else ()
         if barata is None or not cores:
             return None

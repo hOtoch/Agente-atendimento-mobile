@@ -14,6 +14,7 @@ from app.domain.cores import (
     familia_da_cor,
     formatar_lista_cores,
     lista_de_cores,
+    sem_cores_recusadas,
 )
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -294,3 +295,14 @@ def test_cor_mais_barata_ignora_a_mesma_cor_em_outra_grafia() -> None:
     ref = _item("Black", sku="ref", preco="4500")
     mesma_cor = _item("Preto", sku="outra", preco="4000")
     assert cor_mais_barata([ref, mesma_cor], ref) is None
+
+
+def test_sem_cores_recusadas_tira_a_familia_recusada() -> None:
+    """Revisao do PR #393 (2026-12-10): "nada de preto" tira Preto e Black da decisao do preco."""
+    itens = [_item("Black"), _item("Preto"), _item("Pink")]
+    assert [i.cor for i in sem_cores_recusadas(itens, ("preto",))] == ["Pink"]
+
+
+def test_sem_cores_recusadas_so_com_a_recusada_devolve_todos() -> None:
+    itens = [_item("Preto")]
+    assert sem_cores_recusadas(itens, ("preto",)) == itens

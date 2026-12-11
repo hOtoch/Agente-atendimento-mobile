@@ -219,3 +219,19 @@ async def test_verificador_calado_quando_o_texto_traz_o_valor_ou_nao_ha_oferta()
         await cor_mais_barata.falta(_ctx(amb, "achei caro"), EstadoAtendimento(), RESPOSTA, [])
         is None
     )
+
+
+async def test_cor_recusada_nao_e_oferecida() -> None:
+    """Revisao do PR #393 (2026-12-10): a cor mais barata (Rosa) foi recusada pelo cliente ("nada
+    de rosa"): a oferta vai para a proxima mais barata que ele aceita (Azul)."""
+    amb = await _amb()
+    saida = await _rodar(amb, _estado(cores_recusadas=("rosa",)), "achei caro")
+    assert "Na cor Azul" in saida.texto
+    assert "Rosa" not in saida.texto
+
+
+async def test_todas_as_mais_baratas_recusadas_nao_ha_oferta() -> None:
+    amb = await _amb()
+    saida = await _rodar(amb, _estado(cores_recusadas=("rosa", "azul")), "achei caro")
+    assert saida.texto == RESPOSTA
+    assert saida.eventos == ()

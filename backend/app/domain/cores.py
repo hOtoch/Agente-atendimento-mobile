@@ -247,3 +247,15 @@ def cores_da_fala(fala: str) -> CoresDaFala:
         i += 1
     pedidas = [f for f in pedidas if f not in recusadas]
     return CoresDaFala(pedidas=tuple(pedidas), recusadas=tuple(recusadas))
+
+
+def sem_cores_recusadas(
+    itens: Sequence[ItemEstoque], recusadas: Sequence[str]
+) -> list[ItemEstoque]:
+    """Os itens sem as cores que o cliente recusou ("nada de preto"; `recusadas` sao familias em
+    portugues). Se so sobram as recusadas, devolve todos: e o que a loja tem (o mesmo criterio do
+    `consultar_estoque`). Revisao do PR #393: a cor recusada entrava na decisao do preco."""
+    if not recusadas:
+        return list(itens)
+    aceitos = [i for i in itens if not (i.cor and familia_da_cor(i.cor) in recusadas)]
+    return aceitos or list(itens)

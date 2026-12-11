@@ -374,3 +374,28 @@ async def test_a_vista_vem_da_mesma_conta_da_proposta() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 13"}, _estado())
     assert r.conteudo["preco_pix"] == str(await _pix(amb, 2399))
+
+
+async def test_cor_recusada_nao_conta_na_decisao_do_preco() -> None:
+    """Revisao do PR #393 (2026-12-10): o cliente disse "nada de preto" e o iPhone 14 128GB novo
+    tem Preto (R$ 5.499) e Rosa (R$ 5.299). A cor recusada entrava na decisao: a IA pedia a cor
+    com o Preto na lista e, depois de insistir, passava o preco do Preto. Sem ela so sobra a
+    Rosa, e o valor sai ja na 1a consulta."""
+    amb = await _amb()
+    estado = _estado(cores_recusadas=("preto",))
+
+    r = await amb.rodar("consultar_preco", IP14_128_NOVO, estado)
+
+    assert r.conteudo["status"] == "preco"
+    assert r.conteudo["preco_pix"] == str(await _pix(amb, 5299))
+    assert "Preto" not in r.conteudo["texto_pronto"]
+
+
+async def test_so_a_cor_recusada_em_estoque_segue_com_ela() -> None:
+    """Sem outra cor, a recusada continua valendo (mesmo criterio do consultar_estoque)."""
+    amb = await _amb()
+    estado = _estado(cores_recusadas=("azul",))
+
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 13", "capacidade": "128GB"}, estado)
+
+    assert r.conteudo["status"] == "preco"
