@@ -21,6 +21,8 @@ Arquivos de produção em [`infra/prod/`](../infra/prod):
 | `atendimento-api.service`, `atendimento-worker.service`, `atendimento-painel.service` | `/etc/systemd/system/` |
 | `deploy-remoto.sh` | roda na VPS a cada deploy (chamado pelo receptor): release, migrations, systemd, Caddy, rollback |
 | `receber-deploy.sh` | `/usr/local/sbin/receber-deploy`: receptor SSH da chave do CD (instalação inicial manual; depois o `deploy-remoto.sh` o atualiza) |
+| `backup.sh`, `restaurar.sh`, `backup.env.example`, `atendimento-backup.{service,timer}` | backup diário no R2 e restauração (seção 8, partes 3 e 7); o deploy instala o service e o timer, e `backup.env.example` vira `shared/backup.env` |
+| `cloudflare-ips.sh`, `atendimento-cloudflare-ips.{service,timer}` | IPs da Cloudflare no Caddy e no `ufw` (seção 8, parte 5); o deploy instala o script em `/usr/local/sbin/cloudflare-ips` e liga os timers |
 
 O CD fica em [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) e a decisão do que publicar em
 [`backend/scripts/mudancas.py`](../backend/scripts/mudancas.py).
@@ -38,7 +40,7 @@ A pilha mede cerca de **1,5 a 2 GB de RAM**: Postgres + Redis ~130 MB, Evolution
 - **Swap**: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`
   e a linha `/swapfile none swap sw 0 0` no `/etc/fstab`.
 - **Firewall**: `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable`
-  (libere o SSH **antes** de ligar). Atenção: portas publicadas pelo Docker passam por cima do ufw;
+  (libere o SSH **antes** de ligar; a seção 8 troca o "80/443 para todos" por "80/443 só para a Cloudflare", por último). Atenção: portas publicadas pelo Docker passam por cima do ufw;
   por isso o override de produção prende Postgres, Redis e Evolution em `127.0.0.1`.
 - **Usuário de serviço**: `useradd --system --create-home --home-dir /opt/atendimento --shell
   /usr/sbin/nologin atendimento && usermod -aG docker atendimento`.
@@ -54,7 +56,8 @@ copie os do dev. Troque `dominio.com` pelo seu domínio.
 | Variável | Valor em produção | Por quê |
 |---|---|---|
 | `COOKIE_SECURE` | `true` | O cookie `sessao` só trafega por HTTPS |
-| `CONFIAR_PROXY` | `true` | A API está atrás do Caddy: usa o **último** IP do `X-Forwarded-For` no limite de tentativas de login |
+| `CONFIAR_PROXY` | `true` | A API está atrás do Caddy: no limite de tentativas de login usa o `X-Real-IP` (o Caddy o sobrescreve sempre com o IP real do visitante, que atrás da Cloudflare vem do `CF-Connecting-IP`) e, sem ele, o **último** IP do `X-Forwarded-For` |
+| `TURNSTILE_SECRET` | **só na parte 2 da seção 8** (vazio ou ausente = desligado) | Segredo do Turnstile, conferido no servidor a cada login. **Só ponha depois** de o painel publicado ter a chave pública (senão todo login dá erro 400) |
 | `CORS_ORIGINS` | `https://dominio.com` | Origem exata do painel; o CORS usa credenciais, não aceita `*` |
 | `API_PUBLICA_URL` | `https://dominio.com/api` | Base das URLs de mídia (imagens/áudios) que a API devolve |
 | `PAINEL_URL` | `https://dominio.com` | Base do link da conversa na mensagem ao vendedor |
@@ -317,9 +320,384 @@ Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`
   mostra `: heartbeat` a cada 15 s (a rota exige o cookie de login; o stream do chat do Simulador,
   `/api/lojas/<loja>/simulador/sessoes/<sessao>/stream`, também, e exige sessão registrada). Abrir sessão de chat não cria lead; só a primeira mensagem.
 - De fora, só 22, 80 e 443 respondem (5432, 6379, 8080, 8000 e 3000 fechadas).
+  Com a Cloudflare ligada até o fim (seção 8), 80 e 443 só respondem para as faixas dela.
 
 ## 7. Pendências de operação
 
-- **Backup** do Postgres (snapshots da hospedagem ou `pg_dump` diário para fora da VPS).
+- **Backup**: não é mais pendência. O backup diário do banco e das mídias no R2, com aviso se falhar, e a restauração estão
+  na seção 8 (partes 3 e 7). Os snapshots da hospedagem continuam valendo como segunda camada, mas **não** substituem o backup
+  da seção 8: ficam no mesmo provedor da VPS.
 - Atualizar uma versão: o CD faz tudo (merge na `main` ou botão manual). À mão, só em emergência: refaça os passos 4 e 5
   (o `alembic upgrade head` aplica migrations novas) e `systemctl restart atendimento-api atendimento-worker atendimento-painel`.
+
+## 8. Cloudflare, Turnstile e backup (passo a passo do dono, M37)
+
+Três proteções, ligadas por você no painel da Cloudflare e na VPS, **uma de cada vez**:
+
+- **Turnstile** no login do painel (confere que é uma pessoa, não um robô tentando senhas);
+- **Backup diário** do banco e das mídias no R2 (Cloudflare), criptografado, com e-mail de aviso se falhar;
+- **Proxy da Cloudflare** na frente da VPS (esconde e protege a porta de entrada).
+
+A ordem abaixo foi pensada para o atendimento nunca cair: cada passo tem **Conferir** (como saber que deu certo) e **Desfazer**.
+Se um passo não passar na conferência, **pare ali** e desfaça; não siga para o próximo. Os comandos de "VPS" rodam como `root`
+na VPS (SSH) e `dominio.com` é o seu domínio.
+
+| Parte | O que liga | Pode derrubar o atendimento? |
+|---|---|---|
+| 1 | Zona na Cloudflare (DNS), tudo ainda em cinza | Não: o tráfego continua indo direto à VPS |
+| 2 | Turnstile no login | Só se a ordem dos dois passos for trocada (por isso a ordem) |
+| 3 | R2 e backup diário | Não: roda de madrugada, num processo à parte |
+| 4 | Proxy (nuvem laranja), regras e Origin CA | Cada passo é reversível em minutos |
+| 5 | Firewall só para a Cloudflare (por último) | Só se algo antes estiver errado, por isso vem depois do checklist |
+| 6 | Checklist e como desfazer tudo | — |
+| 7 | Teste de restauração (todo mês) | Não: restaura num banco de conferência |
+
+### Antes de começar
+
+1. A milestone M37 já está publicada pelo CD (merge na `main` com o CD verde). Confira na VPS:
+   ```bash
+   ls -l /usr/local/sbin/cloudflare-ips /opt/atendimento/app/infra/prod/backup.sh /opt/atendimento/app/infra/prod/restaurar.sh
+   systemctl list-timers 'atendimento-*' --no-pager
+   ```
+   Devem aparecer os três arquivos e os timers `atendimento-backup.timer` e `atendimento-cloudflare-ips.timer`. O Caddy já usa o
+   `Caddyfile` novo, mas sem os arquivos da Cloudflare ele age exatamente como antes (certificado Let's Encrypt, sem proxy).
+   Não há `/etc/caddy/cloudflare` ainda, então o timer dos IPs existe mas **não faz nada** (de propósito).
+2. Tenha um **cofre** de senhas (gerenciador de senhas ou papel guardado) à mão. Várias chaves abaixo aparecem **uma vez só**.
+3. Tenha um jeito de entrar na VPS que **não dependa do site**: o SSH (porta 22) nunca é tocado, e o painel da hospedagem
+   (Hostinger) tem console de emergência.
+4. Faça a parte 5 (firewall) num horário calmo, com tempo para conferir.
+
+### Parte 1. Zona na Cloudflare (tudo em cinza)
+
+1. Crie a conta em `dash.cloudflare.com` (plano **Free**) e clique em **Add a domain** com `dominio.com`.
+2. A Cloudflare copia os registros DNS que já existem. **Compare com os de hoje** (no Registro.br ou no painel da hospedagem)
+   e acrescente o que faltar (e-mail/MX, TXT de verificação...). Os registros `A` de `@` (o domínio) e `www` (só se o `www`
+   já existe hoje; o Caddyfile só atende o domínio principal) devem apontar para o IP da VPS e ficar com a nuvem **cinza**
+   ("DNS only"). Nuvem cinza = a Cloudflare só responde o endereço; o tráfego segue direto para a VPS, como hoje.
+3. A Cloudflare mostra **dois nameservers** (algo como `ana.ns.cloudflare.com`). Anote os nameservers **atuais** antes de trocar.
+4. No Registro.br: **Domínio → DNS → Alterar servidores DNS → Usar outros servidores** e troque pelos dois da Cloudflare.
+   Se o **DNSSEC** estiver ligado no Registro.br, desligue-o **antes** (senão o domínio some para parte da internet).
+5. Espere a Cloudflare avisar por e-mail que o domínio está **Active** (minutos a 24 h). O site não para nesse intervalo.
+
+**Conferir** (no seu computador):
+```bash
+dig +short NS dominio.com          # os dois nameservers da Cloudflare
+dig +short dominio.com             # o IP da VPS (cinza: nada mudou para o visitante)
+curl -sI https://dominio.com/login | head -1   # HTTP/2 200
+```
+**Desfazer:** no Registro.br, volte aos nameservers anotados no item 3 (e religue o DNSSEC, se tinha).
+
+### Parte 2. Turnstile no login (a ordem importa)
+
+O Turnstile tem duas chaves: a **pública** (vai para o painel) e a **secreta** (vai para a API). Se a API passar a exigir o
+Turnstile antes de o painel enviá-lo, **todo login dá erro**. Por isso: primeiro o painel, depois a API.
+
+1. Na Cloudflare: **Turnstile → Add widget**. Nome `login-atendimento`, domínio `dominio.com` (cobre os subdomínios), modo
+   **Managed**. Anote a **Site Key** (pública) e a **Secret Key**; guarde a secreta no cofre.
+2. No GitHub: **Settings → Environments → producao → Variables → Add variable**: nome `NEXT_PUBLIC_TURNSTILE_SITE_KEY`,
+   valor = a Site Key. É uma **variável**, não segredo (ela fica visível no JavaScript do painel de qualquer jeito).
+3. **Publique o painel de novo** para a chave entrar no build: Actions → **CD** → Run workflow, `ref = main`, `roteiro = pular`
+   (o botão sempre publica; ver "Botão manual"). Se a M37 ainda nem foi publicada, o próprio merge faz isso.
+4. **Confira o painel** antes de continuar: `https://dominio.com/login` mostra o quadradinho de verificação do Turnstile e o
+   login continua funcionando (a API ainda ignora o token).
+5. **Só agora** ponha o segredo na VPS e reinicie a API:
+   ```bash
+   nano /opt/atendimento/app/.env          # acrescente a linha:  TURNSTILE_SECRET=<a Secret Key>
+   systemctl restart atendimento-api
+   ```
+   Confira também que a linha `CONFIAR_PROXY=true` está no `.env` (seção 3).
+
+**Conferir:**
+```bash
+curl -s -X POST https://dominio.com/api/auth/login -H 'content-type: application/json' \
+  -d '{"email":"teste@teste.com","senha":"x"}'
+```
+Deve responder `verificacao_humana` (código 400): sem o token do widget, o login é recusado. Depois entre pelo navegador com a
+sua conta: tem de funcionar. (Essa chamada conta como uma tentativa falha do seu IP; 1 não bloqueia ninguém.)
+Se o serviço do Turnstile estiver fora do ar, o login **libera** (decisão do dono) e a API registra `turnstile_indisponivel` no log.
+
+**Desfazer:** deixe a linha `TURNSTILE_SECRET=` vazia no `.env` e `systemctl restart atendimento-api`. O login volta a não
+exigir verificação na hora (o widget pode continuar aparecendo, sem efeito).
+
+### Parte 3. R2 e backup diário
+
+O que vai para o R2 (bucket `atendimento-backup`, tudo criptografado na VPS antes de sair, pelo `rclone`): `banco/` (um dump por dia;
+guarda 7 diários, 4 semanais e 6 mensais), `midias/` (espelho das fotos e áudios do chat) e `midias-removidas/` (o que foi apagado
+na VPS, guardado por 6 meses). **Não entram** o `.env` e a `CHAVE_MESTRA_SEGREDOS`: guarde-os no cofre.
+
+**3.1 Bucket e token (no painel da Cloudflare)**
+
+1. **R2 Object Storage**: se pedir, cadastre o cartão (o uso pequeno cabe na cota grátis de 10 GB). **Create bucket** com o
+   nome `atendimento-backup`; deixe o acesso público **desligado**.
+2. **R2 → Manage API tokens → Create API token**: permissão **Object Read & Write**, em **Specify bucket(s)** escolha só
+   `atendimento-backup`. Anote o **Access Key ID**, o **Secret Access Key** (aparece **uma vez**) e o endereço
+   `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`. Guarde tudo no cofre. Com o token só deste bucket, uma chave vazada não
+   alcança nada além dos backups.
+
+**3.2 `rclone` na VPS**
+
+```bash
+apt install -y rclone python3
+export RCLONE_CONFIG=/opt/atendimento/shared/rclone.conf
+rclone config
+```
+
+No assistente (`n` = new remote), crie **dois** remotos, nesta ordem:
+
+| Remoto | Perguntas e respostas |
+|---|---|
+| `r2` | storage `s3` → provider `Cloudflare` → `env_auth` false → cole o Access Key ID e o Secret Access Key → region `auto` → endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` → o resto, Enter (padrão) |
+| `r2cripto` | storage `crypt` → remote `r2:atendimento-backup` → `filename_encryption` `standard` → `directory_name_encryption` `true` → password: **`g`** (gerar), tamanho 1024 → password2 (salt): **`g`** de novo |
+
+Quando o `rclone` mostrar as senhas geradas do `r2cripto`, **copie as duas para o cofre na hora**: ele só mostra em texto aberto agora.
+Saia do assistente (`q`) e rode:
+
+```bash
+rclone config update r2 no_check_bucket true
+chmod 600 /opt/atendimento/shared/rclone.conf
+```
+
+(`no_check_bucket` evita que o `rclone` tente criar o bucket, coisa que o token só deste bucket não pode fazer.)
+
+> **A senha do crypt (as duas) é a única chave dos backups.** Guarde no cofre, junto das outras chaves do servidor (`CHAVE_MESTRA_SEGREDOS`,
+> `.env`), **nunca** no R2 nem na VPS como única cópia. **Perdeu = todos os backups viram lixo ilegível.** As chaves do R2, ao
+> contrário, podem ser refeitas no painel da Cloudflare.
+
+**Conferir:**
+```bash
+export RCLONE_CONFIG=/opt/atendimento/shared/rclone.conf
+echo "ola" | rclone rcat r2cripto:teste.txt && rclone cat r2cripto:teste.txt   # imprime: ola
+rclone lsf r2:atendimento-backup                                                # nome embaralhado (criptografia ok)
+rclone deletefile r2cripto:teste.txt
+```
+**Desfazer:** `rclone deletefile`/`purge` do que criou, e apague o token e o bucket no painel da Cloudflare.
+
+**3.3 Arquivo `backup.env`**
+
+```bash
+cp /opt/atendimento/app/infra/prod/backup.env.example /opt/atendimento/shared/backup.env
+chmod 600 /opt/atendimento/shared/backup.env
+nano /opt/atendimento/shared/backup.env      # troque só o BACKUP_HEALTHCHECK_URL (3.4)
+```
+Deixe `RCLONE_CONFIG=/opt/atendimento/shared/rclone.conf` e `BACKUP_REMOTO=r2cripto` como estão no modelo.
+
+**3.4 Healthchecks.io (o aviso por e-mail)**
+
+1. Crie a conta em `healthchecks.io`, depois **Add Check**: nome `atendimento-backup`, **Period 1 day**, **Grace Time 2 hours**,
+   e confirme que o seu e-mail está em **Integrations**.
+2. Copie a **ping URL** (`https://hc-ping.com/<uuid>`) para `BACKUP_HEALTHCHECK_URL` no `backup.env`, **sem barra no fim**.
+
+Como funciona: o script avisa o início (`/start`), o sucesso (a própria URL) e qualquer erro (`/fail`). Você recebe e-mail se o
+backup falhar **ou** se não avisar nada em 1 dia + 2 h (VPS desligada, timer parado). Sem a URL o backup roda, mas ninguém é avisado.
+Se o Healthchecks estiver fora do ar, o backup continua e não falha por isso.
+
+**3.5 Primeiro backup (à mão)**
+
+```bash
+systemctl start --no-block atendimento-backup
+journalctl -u atendimento-backup -f           # Ctrl+C sai do log, o backup segue
+```
+A primeira vez demora (sobe todas as mídias). Termina com `backup: ok`. Daí em diante o timer roda todo dia às 3h (Brasília).
+
+**Conferir:**
+```bash
+export RCLONE_CONFIG=/opt/atendimento/shared/rclone.conf
+rclone lsf r2cripto:banco                       # AAAA-MM-DD.dump (sem .parcial)
+rclone size r2cripto:midias
+systemctl list-timers atendimento-backup.timer --no-pager   # próxima rodada às 03:00
+```
+No Healthchecks o check fica **verde** (UP). Opcional: abra `https://hc-ping.com/<uuid>/fail` no navegador para ver o e-mail de
+alarme chegar, e depois rode o backup de novo para voltar ao verde.
+Se falhar: `journalctl -u atendimento-backup -n 50`. O dump vai primeiro para `AAAA-MM-DD.dump.parcial` e só vira `.dump` quando
+termina bem; **depois de uma falha nada é apagado**.
+
+**Desfazer:** `systemctl stop atendimento-backup.timer` e **pause** o check no Healthchecks (senão ele avisa a falta do ping em
+1 dia). O próximo deploy liga de novo todos os timers de `infra/prod/`: se quiser manter parado, repita o `stop` depois de cada deploy.
+
+> O primeiro teste de restauração (parte 7) deve ser feito **agora**, antes de seguir. Um backup que nunca foi restaurado não é backup.
+
+### Parte 4. Proxy da Cloudflare (nuvem laranja), em ordem
+
+Faça os passos 4.1 a 4.5 **nesta ordem**. Nenhum derruba o atendimento, desde que cada conferência passe.
+
+**4.1 SSL/TLS (ainda com a nuvem cinza, sem efeito para o visitante)**
+
+No painel da Cloudflare, **SSL/TLS → Overview**: modo **Full (strict)**. Em **Edge Certificates**: **Always Use HTTPS** ligado e
+**Minimum TLS Version** `1.2`. O certificado Let's Encrypt que o Caddy tem hoje já é aceito pelo modo strict.
+*Conferir:* `curl -sI https://dominio.com/login | head -1` continua `200`.
+*Desfazer:* modo **Full** (sem strict), desligar o Always Use HTTPS.
+
+**4.2 Regras de segurança (menu Security do painel)**
+
+1. **Security → Bots → Bot Fight Mode: desligado.** No plano grátis ele não aceita exceção e pode desafiar o webhook da Evolution.
+2. **Security → WAF → Managed rules**: deixe ligadas as regras gerenciadas gratuitas (Cloudflare Free Managed Ruleset).
+3. **Security → WAF → Custom rules → Create rule**, **no topo da lista**: nome `webhooks sem filtro`, expressão
+   `(starts_with(http.request.uri.path, "/api/webhooks/"))`, ação **Skip**, marcando para pular as demais regras personalizadas,
+   as regras gerenciadas e o Bot Fight/Super Bot (as opções disponíveis variam por plano; marque tudo o que o painel oferecer).
+   É por esse caminho que a Evolution (WhatsApp) entrega as mensagens; um desafio da Cloudflare ali derruba o atendimento.
+
+*Conferir:* a regra aparece ativa e em primeiro. O teste de verdade é a mensagem de WhatsApp do checklist (parte 6).
+*Desfazer:* apagar a regra ou desativá-la (**Disable**), religar o que desligou.
+
+**4.3 Nuvem laranja**
+
+**DNS → Records**: clique na nuvem do registro `@` (e do `www`, se existir) para ficar **laranja** ("Proxied").
+
+*Conferir:*
+```bash
+dig +short dominio.com                                           # agora são IPs da Cloudflare (104.x / 172.67.x), não o da VPS
+curl -sI https://dominio.com/api/health | grep -i -E '^(HTTP|server|cf-ray)'   # server: cloudflare, 200
+```
+**Rode já o checklist da parte 6** (SSE, WhatsApp, login). Se algo falhar, volte a nuvem para cinza (**Desfazer**) e investigue.
+*Desfazer:* clique de novo na nuvem para ficar **cinza**; em poucos minutos o visitante volta a falar direto com a VPS.
+
+**4.4 Certificado Origin CA (nunca com a nuvem cinza)**
+
+O Origin CA é um certificado de 15 anos que **só a Cloudflare reconhece**. Com a nuvem cinza o navegador o recusa e o site mostra
+"conexão não segura". Por isso só vem **depois** da nuvem laranja (4.3) e substitui o Let's Encrypt, cuja renovação fica
+instável atrás do proxy.
+
+1. Cloudflare: **SSL/TLS → Origin Server → Create Certificate**: chave RSA, hostnames `dominio.com` e `*.dominio.com`, validade
+   **15 anos**. A Cloudflare mostra o **certificado** e a **chave privada** (a chave só aparece agora).
+2. Na VPS, instale (cole o certificado e depois a chave, `Ctrl+O`, `Enter`, `Ctrl+X`):
+   ```bash
+   install -d /etc/caddy/origem
+   nano /etc/caddy/origem.pem        # cole o "Origin Certificate"
+   nano /etc/caddy/origem.key        # cole a "Private Key"
+   chown root:caddy /etc/caddy/origem.pem /etc/caddy/origem.key
+   chmod 644 /etc/caddy/origem.pem && chmod 640 /etc/caddy/origem.key
+   echo 'tls /etc/caddy/origem.pem /etc/caddy/origem.key' > /etc/caddy/origem/tls.caddy
+   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && systemctl reload caddy
+   ```
+3. Guarde também o certificado e a chave no cofre.
+
+*Conferir:*
+```bash
+openssl s_client -connect 127.0.0.1:443 -servername dominio.com </dev/null 2>/dev/null | openssl x509 -noout -issuer -enddate
+# issuer: ... CloudFlare Origin SSL Certificate Authority ...   (validade daqui a ~15 anos)
+curl -sI https://dominio.com/login | head -1                   # 200, pelo domínio (via Cloudflare, modo Full strict)
+```
+Se `/login` der erro **526** ou **525**, o certificado não foi aceito: desfaça já.
+*Desfazer:* `rm /etc/caddy/origem/tls.caddy && systemctl reload caddy`; o Caddy volta a cuidar do certificado Let's Encrypt
+sozinho. Para a troca não derrubar o site, ponha antes o SSL em **Full** (sem strict) no painel, espere
+`journalctl -u caddy -n 30` mostrar o certificado obtido e só então volte a **Full (strict)**.
+
+**4.5 Conferir tudo de novo.** Rode o checklist inteiro da parte 6, **exceto** a última linha (acesso direto pelo IP, que só passa
+depois da parte 5).
+
+### Parte 5. Firewall só para a Cloudflare (por último)
+
+Até aqui qualquer pessoa que descobrir o IP da VPS ainda consegue falar com o Caddy direto, passando por cima do proxy. Este passo
+fecha as portas 80 e 443 para todo mundo que **não** seja a Cloudflare. O SSH (22) **não é tocado**.
+
+Só faça se a parte 4 inteira passou no checklist e se a nuvem está **laranja** (com a nuvem cinza este passo tira o site do ar).
+
+```bash
+cloudflare-ips
+```
+
+O script baixa as faixas oficiais (`cloudflare.com/ips-v4` e `ips-v6`), valida, grava `/etc/caddy/cloudflare/ips.caddy` (a pasta é
+criada por ele; é isso que liga o Caddy aos IPs reais dos visitantes e o timer semanal), recarrega o Caddy e troca no `ufw` o
+"qualquer um em 80/443" pelas faixas da Cloudflare. Se a lista vier vazia ou estranha, ele **não mexe em nada** e sai com erro.
+Dali em diante o timer `atendimento-cloudflare-ips` atualiza as faixas toda semana, sozinho.
+
+*Conferir:*
+```bash
+ufw status | grep -E '80|443' | head -5     # ALLOW só de faixas da Cloudflare; sem "80/tcp ALLOW Anywhere"
+ls /etc/caddy/cloudflare/ips.caddy
+systemctl list-timers atendimento-cloudflare-ips.timer --no-pager
+```
+E, **do seu computador** (fora da VPS), o teste da parte 6: o acesso direto pelo IP não responde. Rode o checklist inteiro de novo.
+
+*Desfazer (emergência, site fora do ar):* na VPS (SSH ou console da hospedagem)
+```bash
+cloudflare-ips --abrir        # reabre 80/443 para todos
+```
+Isso é **temporário**: o timer semanal fecha de novo. Para manter aberto de vez (por exemplo, para voltar à nuvem cinza), apague a pasta
+que liga o recurso; sem ela o timer é pulado, mesmo nos próximos deploys:
+```bash
+rm -r /etc/caddy/cloudflare && systemctl reload caddy
+```
+(Não use só `systemctl disable` no timer: **todo deploy liga de novo todos os timers de `infra/prod/`**.)
+
+### Parte 6. Checklist depois de ligar (rode após as partes 4 e 5)
+
+1. **Tempo real (SSE) passa pelo proxy.** Entre no painel, copie o cookie `sessao` (DevTools → Application → Cookies) e o id da loja
+   da URL, e rode **por mais de 2 minutos** (a Cloudflare derruba conexões mudas após 100 s; o heartbeat a cada 15 s as mantém):
+   ```bash
+   timeout 150 curl -sN --compressed -b "sessao=<cookie>" https://dominio.com/api/lojas/<loja>/eventos
+   ```
+   Devem aparecer linhas `: heartbeat` até o `timeout` encerrar, sem a conexão cair antes.
+2. **WhatsApp:** mande uma mensagem de teste para o número da loja e confira que a IA responde (o webhook da Evolution sai da
+   VPS, passa pela Cloudflare e volta: é o que a regra "Skip" e o Bot Fight desligado protegem).
+3. **Login com o Turnstile:** abra `https://dominio.com/login` numa janela anônima, o quadradinho aparece e o login entra.
+4. **O bloqueio de tentativas vê o IP do visitante, não o da Cloudflare** (bloqueio por e-mail em 5 falhas; por IP em 20, por 15 min).
+   Do seu computador, mande 20 tentativas sem token (com o Turnstile ligado, cada uma conta como falha do seu IP):
+   ```bash
+   for i in $(seq 1 20); do curl -s -o /dev/null -X POST https://dominio.com/api/auth/login \
+     -H 'content-type: application/json' -d "{\"email\":\"t$i@teste.com\",\"senha\":\"x\"}"; done
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST https://dominio.com/api/auth/login \
+     -H 'content-type: application/json' -d '{"email":"t@teste.com","senha":"x"}'     # 429
+   ```
+   Depois, **pelo celular no 4G (outro IP)**, entre normalmente: se o IP fosse o da Cloudflare, todo mundo estaria bloqueado
+   junto com você. O seu computador volta ao normal em 15 minutos. (Se o celular também for bloqueado, confira
+   `CONFIAR_PROXY=true` no `.env` e se o Caddy tem o arquivo `/etc/caddy/cloudflare/ips.caddy`, parte 5.)
+5. **O CD passa:** Actions → CD → Run workflow (`ref = main`, `roteiro = pular`) termina verde (ele confere `/api/health` e `/login`
+   pelo domínio, agora através da Cloudflare).
+6. **Acesso direto ao IP não responde** (só depois da parte 5), do seu computador:
+   ```bash
+   curl -k -m 10 https://<ip-da-vps>/ ; echo "codigo $?"      # tem de dar timeout: "codigo 28", sem resposta do Caddy
+   curl -m 10 http://<ip-da-vps>/ ; echo "codigo $?"          # idem
+   ```
+
+Se algum item falhar, desfaça só o último passo que mexeu naquilo (resumo abaixo) e volte a conferir.
+
+### Como desfazer cada passo (resumo, na ordem inversa)
+
+| Passo | Desfazer |
+|---|---|
+| 5. Firewall (`cloudflare-ips`) | `cloudflare-ips --abrir`; para ficar aberto de vez: `rm -r /etc/caddy/cloudflare && systemctl reload caddy` |
+| 4.4 Origin CA | `rm /etc/caddy/origem/tls.caddy && systemctl reload caddy` (SSL em Full, sem strict, durante a troca) |
+| 4.3 Nuvem laranja | nuvem **cinza** nos registros `@` e `www`. **Antes**, se o passo 5 foi feito, rode o `--abrir` e apague `/etc/caddy/cloudflare`; e se o 4.4 foi feito, volte ao Let's Encrypt (linha acima): a nuvem cinza com Origin CA dá "conexão não segura" |
+| 4.2 Regras | apagar/desativar a regra "Skip" e religar o que desligou |
+| 4.1 SSL/TLS | modo Full e Always Use HTTPS desligado |
+| 3. Backup | `systemctl stop atendimento-backup.timer` (o deploy religa os timers; ver parte 3) |
+| 2. Turnstile | `TURNSTILE_SECRET=` vazio no `.env` e `systemctl restart atendimento-api` |
+| 1. Zona | nameservers antigos de volta no Registro.br |
+
+**Voltar à nuvem cinza, em resumo (na ordem):** `cloudflare-ips --abrir` → `rm -r /etc/caddy/cloudflare && systemctl reload caddy`
+→ `rm /etc/caddy/origem/tls.caddy && systemctl reload caddy` (espere o certificado Let's Encrypt aparecer em `journalctl -u caddy`)
+→ nuvem cinza no painel. Nunca ao contrário.
+
+### Parte 7. Teste de restauração (todo mês) e desastre
+
+Um backup só vale se der para restaurar. Uma vez por mês (e logo depois do primeiro backup), na VPS, como `root`:
+
+```bash
+/opt/atendimento/app/infra/prod/restaurar.sh AAAA-MM-DD      # uma data que apareça em: rclone lsf r2cripto:banco
+```
+O script cria um banco **novo** `restauracao_AAAA_MM_DD` no mesmo Postgres, restaura a cópia nele e imprime as contagens de
+`lojas`, `leads` e `mensagens`. **A produção não é tocada.** Compare com as contagens reais (devem ser parecidas, um pouco
+menores se a cópia for de ontem):
+
+```bash
+cd /opt/atendimento/app && docker compose -f infra/docker-compose.yml -f infra/prod/docker-compose.prod.yml \
+  --env-file /opt/atendimento/shared/.env exec -T postgres psql -U atendimento -d atendimento -At \
+  -c "select (select count(*) from lojas), (select count(*) from leads), (select count(*) from mensagens)"
+```
+(Usuário e banco `atendimento` são o padrão; se o `.env` mudou `POSTGRES_USER`/`POSTGRES_DB`, use os valores de lá.)
+Opcionalmente, confira também as mídias com `--midias /root/teste-midias` (copia `r2cripto:midias` para essa pasta; apague depois com
+`rm -r /root/teste-midias`).
+
+**Limpar o banco de conferência** (apague **só** o `restauracao_...`, nunca o `atendimento`):
+```bash
+cd /opt/atendimento/app && docker compose -f infra/docker-compose.yml -f infra/prod/docker-compose.prod.yml \
+  --env-file /opt/atendimento/shared/.env exec -T postgres psql -U atendimento -d postgres \
+  -c 'DROP DATABASE "restauracao_AAAA_MM_DD"'
+```
+
+**Em desastre de verdade** (banco perdido ou corrompido): `restaurar.sh AAAA-MM-DD --sobre-producao CONFIRMO` para a API e o
+worker, restaura **por cima** do banco de produção (`pg_restore --clean`) e sobe os dois de novo. Se a restauração falhar, eles
+**ficam parados** (para não subirem sobre um banco pela metade) e o script imprime o `systemctl start` a rodar depois de você
+conferir. Numa VPS nova: instale o `rclone`, recrie os remotos `r2` e `r2cripto` **com as mesmas senhas do cofre** (parte 3.2),
+restaure o banco e as mídias (`--midias /opt/atendimento/shared/midias`) e ponha de volta o `.env`, que **não** está no backup.
