@@ -1860,6 +1860,20 @@
             ],
             "title": "Desconto Teto"
           },
+          "desconto_teto_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desconto Teto Pct"
+          },
           "max_parcelas": {
             "title": "Max Parcelas",
             "type": "integer"
@@ -4417,6 +4431,20 @@
             ],
             "title": "Desconto Teto"
           },
+          "desconto_teto_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desconto Teto Pct"
+          },
           "max_parcelas": {
             "title": "Max Parcelas",
             "type": "integer"
@@ -4507,6 +4535,17 @@
           "desconto_teto": {
             "title": "Desconto Teto",
             "type": "string"
+          },
+          "desconto_teto_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desconto Teto Pct"
           },
           "max_parcelas": {
             "title": "Max Parcelas",

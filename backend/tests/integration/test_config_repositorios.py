@@ -348,3 +348,31 @@ async def test_campos_novos_da_011_ida_e_volta(session: AsyncSession) -> None:
     lido = await repo.obter_config_preco(loja)
     assert lido == com_sem_juros
     assert lido is not None and lido.regras.sem_juros_ate == 3
+
+
+async def test_config_preco_teto_pct_ida_e_volta(session: AsyncSession) -> None:
+    """Spec 024 (#406): `teto_pct` grava e le; nulo continua nulo."""
+    loja = await _loja(session)
+    repo = RepositorioConfigLojaSql(session)
+    regras = RegrasPreco(12, True, DescontoPixNenhum(), False)
+    oportunidade = RegraOportunidadeUnica(
+        ativa=False, dias_minimos=0, valor=Dinheiro.de("0"), conta_no_teto=False
+    )
+    com_pct = ConfigPreco(
+        regras,
+        PoliticaDesconto(Dinheiro.de("100"), Dinheiro.de("50"), teto_pct=Decimal("7.50")),
+        oportunidade,
+    )
+    await repo.salvar_config_preco(loja, com_pct)
+    session.expire_all()
+    lido = await repo.obter_config_preco(loja)
+    assert lido == com_pct
+    assert lido is not None and lido.politica.teto_pct == Decimal("7.50")
+
+    sem_pct = ConfigPreco(
+        regras, PoliticaDesconto(Dinheiro.de("100"), Dinheiro.de("50")), oportunidade
+    )
+    await repo.salvar_config_preco(loja, sem_pct)
+    session.expire_all()
+    lido = await repo.obter_config_preco(loja)
+    assert lido is not None and lido.politica.teto_pct is None

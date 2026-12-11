@@ -64,6 +64,8 @@ class PrecoSchema(BaseModel):
     """So com `regra_debito="desconto"` (0 < pct < 100); nas outras regras precisa ser 0."""
     sem_juros_ate: int = 1
     """Parcelas sem juros ate N (1 a `max_parcelas`); so vale se a loja repassa a taxa."""
+    desconto_teto_pct: Num | None = None
+    """Teto de desconto em % do preco (0 < pct <= 100); nulo = vale `desconto_teto` em reais."""
 
 
 class ExemploPrecoIn(PrecoSchema):

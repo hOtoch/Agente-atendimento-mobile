@@ -247,6 +247,11 @@ def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
                 ErroCampo("desconto_degrau", "Degrau do desconto deve ser de ao menos R$ 0,01.")
             )
             degrau = None
+    teto_pct = e.desconto_teto_pct
+    if teto_pct is not None and (not _finito(teto_pct) or not _ZERO < teto_pct <= _CEM):
+        erros.append(
+            ErroCampo("desconto_teto_pct", "Desconto máximo em % deve ser maior que 0 e até 100.")
+        )
     if not _int_valido(e.oportunidade_dias_minimos) or e.oportunidade_dias_minimos < 0:
         erros.append(ErroCampo("oportunidade_dias_minimos", "Dias mínimos não pode ser negativo."))
     if not _finito(e.oportunidade_valor) or e.oportunidade_valor < _ZERO:
@@ -280,7 +285,7 @@ def montar_config_preco(e: EntradaPreco) -> ConfigPreco:
             desconto_debito_pct=debito[1],
             sem_juros_ate=e.sem_juros_ate,
         ),
-        PoliticaDesconto(teto=teto, degrau=degrau),
+        PoliticaDesconto(teto=teto, degrau=degrau, teto_pct=teto_pct),
         RegraOportunidadeUnica(
             ativa=e.oportunidade_ativa,
             dias_minimos=e.oportunidade_dias_minimos,

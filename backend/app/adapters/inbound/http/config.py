@@ -95,6 +95,7 @@ def _preco_out(c: ConfigPreco) -> s.PrecoSchema:
         aceita_entrada_mais_cartao=c.regras.aceita_entrada_mais_cartao,
         desconto_teto=pol.teto.valor,
         desconto_degrau=pol.degrau.valor,
+        desconto_teto_pct=pol.teto_pct,
         oportunidade_ativa=op.ativa,
         oportunidade_dias_minimos=op.dias_minimos,
         oportunidade_valor=op.valor.valor,
