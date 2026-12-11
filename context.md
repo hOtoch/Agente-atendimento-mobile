@@ -257,7 +257,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
 | M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | 2026-12-08 | ✅ concluído (PR do M32; spec `docs/specs/020-dia-a-dia-vendedor/`) |
 | M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | ✅ concluído (PR do M33; spec `docs/specs/021-menos-texto/`) |
-| M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | 🟡 planejado (spec `docs/specs/023-preco-cor-condicao/`) |
+| M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | ✅ concluído (PR do M34; spec `docs/specs/023-preco-cor-condicao/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -456,6 +456,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-08 | Painel do dia a dia: entrada em **Hoje** (números do dia, "Precisa de você", quem atende, funil, calculados no painel sobre a lista de leads e os eventos em tempo real, sem rota nova); menu de quatro itens (Hoje, Conversas, Desempenho, Ajustes) + "Minha loja" até o envio do onboarding; Conversas em Quadro/Lista (`/kanban` redireciona); cartões com canal, aparelho, urgência (≥ 5 min aguardando vendedor, só no painel) e soma por coluna; passe da IA em três linhas (Quer, Troca, Paga) | Protótipo aprovado e reclamação do dono sobre excesso de texto. Spec 020 |
 | 2026-12-09 | Texto de apoio à vista no painel todo: no máximo 60 caracteres, uma frase, sem ponto e vírgula e sem "lead"; a explicação vai para o "?" (regra nunca apagada). Um varredor do código (`src/test/textos-curtos.ts`) quebra o teste quando um texto novo passa disso (fora: "?", erros, texto do servidor, vitrine). Follow-up com interruptor que salva na hora, sequência e ajustes finos fechados; "Se o vendedor não responder" em cartão próprio; ERP com selo de estado; Desempenho com custo, tokens e erros em "Detalhes técnicos" fechado | Reclamação do dono (2026-12-09): ainda muito texto nos subtítulos. Spec 021 |
 | 2026-12-09 | Worker com até **40 conversas simultâneas** (`WORKER_MAX_JOBS`, antes 10, o padrão do arq) e janela de agrupamento de **6 s** (`FILA_JANELA_S`, revê a decisão de 2026-11-22 de 10 s); o turno não segura conexão do banco durante a chamada à IA (teste de integração) e o rastro grava `tempo_fila_ms` (spec 022, #382) | Teste real de 30+ conversas: 38,6 s de média, ~20 s de fila com o pico travado em 10 jobs e a VPS ociosa (95% do turno é espera pela OpenAI). k6 com 300 msg/min: p50 de 90 s com 10 vagas e de 14,9 s com 40, nada perdido. Janela menor gera mais respostas descartadas entre 6 e 10 s; limite de chamadas da OpenAI (~16/s no pico) a conferir pelo dono |
+| 2026-12-10 | Preço do aparelho travado em modelo + capacidade + **data da compra** (trava total: pedir de novo não libera; "ainda não sei" conta como resposta); sem a condição saem os dois preços, novo primeiro; a cor só segura o preço quando as cores têm preços diferentes (pede, insiste uma vez, depois sai a mais cara); acabou a faixa "a partir de"; cores sempre todas, em lista "- X" com maiúscula; desconto ou desinteresse depois do preço oferece a cor mais barata uma vez, antes dos degraus | Rodada 4 de testes (2026-12-09): preço preso atrás de cor e condição foi a maior causa de falha. Decisão do dono, spec 023. O relatório sugeria não travar na data; o dono manteve a data na trava |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -836,3 +837,13 @@ _Atualizado ao final de cada milestone._
   - Pontos de atenção:
     - o varredor só lê `.tsx` com texto literal: texto em `.ts` (rótulos, `grades.ts`) e montado em `${}` precisa de olho na revisão;
     - o interruptor do follow-up salva sobre o último salvo, sem levar edições pendentes de "Ajustar detalhes".
+- **2026-12-10 — M34 Preço sem enrolação e lista de cores concluído** (#388–#392, spec 023). Origem: rodada 4 de testes (2026-12-09).
+  - `decidir_preco` (domínio) decide se o preço sai: falta capacidade ou data, dois preços, pedir a cor ou o preço exato; `consultar_preco` com status `bloqueado`/`dois_precos`/`pedir_cor`/`preco`.
+  - `consultar_estoque` manda todas as cores em `texto_pronto` (lista); cor inexistente abre com "Não temos X nessa versão, mas temos:".
+  - Gancho `cor_mais_barata` e `liberar_desconto` oferecem a cor mais barata uma vez antes do desconto.
+  - Correção na integração: capacidade e data ignoradas voltam a ser perguntadas quando o cliente pede o preço (antes o gancho `repeticao` cortava e o preço nunca saía).
+  - Ficou de fora: os itens 3 a 11 da rodada 4 (política de desconto por loja, concorrente, preço mínimo, mensagem perdida sob carga, estoque único, troca × desejado, hora atual, "já te confirmo", handoff no WhatsApp).
+  - Pontos de atenção:
+    - o CD roda o roteiro real (a conversa mudou); 4 cenários do roteiro ganharam "compro hoje" na 1ª fala;
+    - a checagem `preco_demorou` da qualidade da IA pode acusar a trava nova como demora;
+    - `mostra_desinteresse` é vocabulário fechado.
