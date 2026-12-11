@@ -79,3 +79,5 @@
 | 2026-12-11 | T1: a opção fica na tabela nova `troca_loja` (uma linha por loja, sem linha = desmarcada), porque `tabela_troca` tem uma linha por modelo; no PUT, campo ausente mantém o valor gravado (a grade do painel salva só as linhas); a planilha não lê nem zera a opção |
 | 2026-12-11 | T4: a loja do eval e do roteiro liga a opção (as checagens do valor da troca continuam valendo); o caminho padrão (desmarcada) fica coberto pelos testes de unidade |
 | 2026-12-11 | T5: `comparar_concorrente` ganhou `origem` (`concorrente`/`contraproposta`); a ficha nova sai em `calcular_proposta` no aceite |
+| 2026-12-11 | T2: o nome do cliente vai como nota do gancho `turno/registro.py` (não na mensagem de estado de `prompt.py`); o nome chega por `ContextoTurno.nome_perfil`, lido de `leads.nome` |
+| 2026-12-11 | Implementada (M38) |
