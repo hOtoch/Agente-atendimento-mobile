@@ -491,30 +491,39 @@ def candidato_de_upgrade(
     return _proximo_degrau(pool, atual, usos_de(uso), orcamento_max)
 
 
-_ORACAO = re.compile(r"[,.;!?\n]+|\s+(?:e|mas|porem|so que)\s+")
-_DO_USADO = re.compile(
-    r"\b(tenho|tem um|meu|minha|na troca|pra troca|para troca|dar|dou|usado|velho|atual|quebrado)\b"
+# Nomes de marca para a marca *desejada*: os de `catalogo._MARCAS`, sem as palavras soltas que
+# aparecem em fala comum ("de moto", "um poco menos", "edge") a nao ser com cara de modelo.
+_MARCAS_DESEJADAS: tuple[tuple[str, str], ...] = (
+    ("Apple", r"iphone|apple"),
+    ("Samsung", r"samsung|galaxy"),
+    ("Xiaomi", r"xiaomi|redmi|poco\s*[xfmc]\d+"),
+    ("Motorola", r"motorola|moto\s*(?:g|e)\s*\d+|edge\s*\d+|razr"),
+    ("Realme", r"realme"),
+    ("Oppo", r"oppo"),
+    ("Google", r"google|pixel"),
+    ("Asus", r"asus|zenfone|rog phone"),
+    ("Huawei", r"huawei"),
+    ("Honor", r"honor"),
+    ("OnePlus", r"oneplus"),
+    ("Nokia", r"nokia"),
 )
-_MARCAS_DA_FALA: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\b(iphone|apple)\b"), "Apple"),
-    (re.compile(r"\b(samsung|galaxy)\b"), "Samsung"),
-    (re.compile(r"\b(motorola|moto\s+(g|e|edge)\d*)\b"), "Motorola"),
-    (re.compile(r"\b(xiaomi|redmi)\b"), "Xiaomi"),
-    (re.compile(r"\b(google\s+pixel|pixel)\b"), "Google"),
+_QUALQUER_MARCA = "|".join(p for _, p in _MARCAS_DESEJADAS)
+# O aparelho que o cliente ja tem ou da na troca: "tenho um Samsung", "meu iPhone 11",
+# "trocar meu Samsung por...". So a marca logo depois do possessivo sai; "pro meu filho" nao.
+_DO_CLIENTE = re.compile(
+    rf"\b(?:tenho|meu|minha|troco)\s+(?:(?:o|a|um|uma)\s+)?(?:{_QUALQUER_MARCA})\b"
+    rf"(?:\s+(?:{_QUALQUER_MARCA})\b)*"
 )
 
 
 def marca_desejada(texto: str) -> str | None:
-    """A marca que o cliente quer comprar, dita pelo nome ("um iPhone bom", "quero Samsung").
+    """A marca que o cliente quer comprar, dita pelo nome ("um iPhone bom", "tem Samsung?").
 
-    Revisao do PR #410: a marca do aparelho da troca ("tenho um Samsung A10 velho") e palavras
-    soltas ("trabalho de moto", "um poco menos") nao contam. Cada oracao com cara de usado e
-    ignorada; so nomes explicitos de marca valem."""
-    limpo = _sem_acento(texto.lower())
-    for oracao in _ORACAO.split(limpo):
-        if not oracao or _DO_USADO.search(oracao):
-            continue
-        for padrao, marca in _MARCAS_DA_FALA:
-            if padrao.search(oracao):
-                return marca
+    Revisao do PR #410: a marca do aparelho que ele ja tem ou da na troca ("tenho um Samsung
+    A10 velho", "trocar meu Samsung por um iPhone") e palavras soltas ("de moto", "um poco
+    menos") nao contam; "iPhone usado", "tem um iPhone?" e "pro meu filho" continuam valendo."""
+    limpo = _DO_CLIENTE.sub(" ", _sem_acento(texto))
+    for marca, padrao in _MARCAS_DESEJADAS:
+        if re.search(rf"\b(?:{padrao})\b", limpo):
+            return marca
     return None

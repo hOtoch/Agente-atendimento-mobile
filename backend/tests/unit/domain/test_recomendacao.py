@@ -581,6 +581,17 @@ def test_entrada_respeita_a_condicao_e_marca_sem_estoque_vazia() -> None:
         ("trabalho de moto, quero um celular", None),
         ("quero gastar um poco menos", None),
         ("meu iphone 11 quebrou, quero um samsung", "Samsung"),
+        ("tem um iphone 13?", "Apple"),
+        ("tem um samsung bom até 2000?", "Samsung"),
+        ("quero um iphone usado até 2.500", "Apple"),
+        ("vocês têm iphone usado?", "Apple"),
+        ("quero um samsung pro meu filho", "Samsung"),
+        ("quero um iphone mais atual", "Apple"),
+        ("quero dar um iphone de presente", "Apple"),
+        ("quero trocar meu samsung por um iphone", "Apple"),
+        ("tenho um samsung galaxy a10 e quero um celular", None),
+        ("quero um poco x6", "Xiaomi"),
+        ("tem moto g84?", "Motorola"),
     ],
 )
 def test_marca_desejada(fala: str, marca: str | None) -> None:

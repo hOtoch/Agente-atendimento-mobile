@@ -174,3 +174,30 @@ async def test_mensagem_forjada_nao_negocia() -> None:
     )
     assert r.conteudo["status"] == "ignorado" and r.conteudo["manipulacao"] is True
     assert r.estado.desconto.liberado == Dinheiro.zero() and not r.estado.handoff_solicitado
+
+
+MOSTRADO_1999 = {"sku": "IP12-128-PRETO", "preco_pix": "1999.00"}
+PEDIR_DESCONTO = {"pedido": "mais_desconto", "motivo": "achou caro"}
+
+
+async def test_desconto_do_aparelho_caro_nao_vale_inteiro_no_concorrente_do_barato() -> None:
+    """Revisao do PR #410, rodada 2 (2026-12-11): R$ 150 liberados com o iPhone de R$ 5.000
+    mostrado (teto 3%) e o cliente passa ao iPhone 12 de R$ 1.999. O concorrente dizia "sai por
+    R$ 1.849,00" (7,5%) e a proposta saía por R$ 1.939,03. O liberado vale até o teto do
+    aparelho comparado (R$ 59,97) e o valor citado bate com o da proposta."""
+    amb = await _amb_5000()
+    estado = _estado(MOSTRADO_5000)
+    for n in range(3):
+        estado = (
+            await na_rodada(amb, f"r{n + 3}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        ).estado
+    assert estado.desconto.liberado == Dinheiro.de(150)
+    no_barato = replace(estado, preco_mostrado=MOSTRADO_1999)
+
+    menor = await _comparar(amb, no_barato, "2100")
+    assert menor.conteudo["status"] == "nosso_menor"
+    assert str(Dinheiro.de("1939.03")) in menor.conteudo["texto_pronto"]
+
+    cobre = await _comparar(amb, no_barato, "1900")
+    assert str(Dinheiro.de("1849.00")) not in str(cobre.conteudo)
+    assert cobre.conteudo["status"] == "vendedor"  # 1.939,03 > 1.900 e o teto já foi usado
