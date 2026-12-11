@@ -19,6 +19,7 @@ from .apoio_ferramentas import (
     agendar,
     confirmar,
     criar_ambiente,
+    mostrar_valor_da_troca,
 )
 
 VAZIO = EstadoAtendimento()
@@ -304,3 +305,41 @@ async def test_sem_retirada_devolve_a_pergunta_pronta() -> None:
         "Que horas fica melhor para você retirar hoje na loja? Ela abre das 9h às 18h."
     )
     assert r.conteudo["proxima_pergunta"].count("?") == 1
+
+
+async def test_regressao_2026_12_11_mensagem_final_traz_a_linha_do_desconto_da_ficha() -> None:
+    """Caso real de 2026-12-11 (anonimizado): a ficha tinha "Desconto: R$ 100,00" e a mensagem
+    final do fechamento omitiu a linha (o valor final ja vinha descontado, sem dizer por que)."""
+    amb = await criar_ambiente()
+    estado = await _com_proposta(amb)
+    estado, _ = await amb.seq(estado, ("liberar_desconto", {"motivo": "pediu desconto"}))
+    r = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, estado)))
+    assert not r.erro, r.conteudo
+    assert "Desconto: R$ 50,00" in r.conteudo["mensagem_ao_cliente"]
+
+
+async def test_mensagem_final_sem_desconto_nao_tem_a_linha() -> None:
+    amb = await criar_ambiente()
+    r = await amb.rodar("fechar_acordo", {}, await _com_proposta(amb))
+    assert "Desconto" not in r.conteudo["mensagem_ao_cliente"]
+
+
+async def test_opcao_desmarcada_mensagem_final_nao_diz_o_valor_do_usado() -> None:
+    amb = await criar_ambiente()
+    await mostrar_valor_da_troca(amb, False)
+    estado = await _com_proposta(amb)
+    r = await amb.rodar("fechar_acordo", {}, estado)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    valor = estado.ultima_proposta["troca"]["valor"]  # type: ignore[index]
+    assert valor not in msg
+    assert "Troca do seu iPhone 16 128GB: já descontada" in msg
+    assert "Valor final, já descontada a troca:" in msg
+
+
+async def test_opcao_marcada_mensagem_final_diz_o_valor_do_usado() -> None:
+    amb = await criar_ambiente()
+    await mostrar_valor_da_troca(amb, True)
+    estado = await _com_proposta(amb)
+    r = await amb.rodar("fechar_acordo", {}, estado)
+    valor = estado.ultima_proposta["troca"]["valor"]  # type: ignore[index]
+    assert f"Seu iPhone 16 128GB na troca: {valor}" in r.conteudo["mensagem_ao_cliente"]

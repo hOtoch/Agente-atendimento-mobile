@@ -14,6 +14,7 @@ from dataclasses import replace
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.turno import ganchos_padrao
 
+from .apoio_ferramentas import mostrar_valor_da_troca
 from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
 
 PEDIDO = "Boa tarde. Gostaria de informações sobre o iPhone 13 128 GB seminovo, valor à vista."
@@ -110,6 +111,7 @@ async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
         ],
         ganchos=ganchos_padrao(),
     )
+    await mostrar_valor_da_troca(c.amb)  # opcao da loja ligada (spec 028)
     await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB, tudo perfeito, bateria em 90%.")
 
     ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
@@ -120,6 +122,46 @@ async def test_turno_com_usado_completo_sai_com_a_estimativa_da_troca() -> None:
     assert "pré-análise" in saida
     assert saida.count("?") == 1
     assert "estimativa_troca_acrescentada" in c.tipos_de_evento()
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.estimativa_troca_dita is True
+
+
+async def test_opcao_desmarcada_a_estimativa_sem_valor_nao_e_colada_nem_traz_o_valor() -> None:
+    """Spec 028: com a opcao da loja desmarcada a estimativa nao tem R$ (o usado entra como
+    desconto no valor final); o gancho nao cola de novo um texto que nao traz valor e a resposta
+    enviada e a da IA, sem o valor do usado."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada(
+                        "t1",
+                        "registrar_usado",
+                        {
+                            "tem_troca": True,
+                            "modelo": "iPhone 13",
+                            "capacidade": "128GB",
+                            "tela_danificada": False,
+                            "traseira_danificada": False,
+                            "carcaca_marcada": False,
+                            "bateria_pct": 90,
+                        },
+                    )
+                ]
+            ),
+            texto("Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"),
+        ],
+        ganchos=ganchos_padrao(),
+    )
+    await c.turno("Boa tarde, tenho um iPhone 13 de 128 GB, tudo perfeito, bateria em 90%.")
+
+    ferramenta = resultados_json(c.llm.chamadas[1].mensagens[-1])[0]
+    estimativa = ferramenta["estimativa_troca"]
+    assert estimativa["tipo"] == "estimado" and "valor" not in estimativa
+    assert c.canal.textos == [
+        "Boa tarde. Anotei o seu iPhone 13. Quando você pretende fazer a compra?"
+    ]
+    assert "estimativa_troca_acrescentada" not in c.tipos_de_evento()
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.estimativa_troca_dita is True
 

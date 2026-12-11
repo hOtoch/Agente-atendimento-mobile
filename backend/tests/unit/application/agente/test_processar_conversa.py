@@ -25,6 +25,7 @@ from app.application.llm import (
 )
 from app.domain.kanban import Etapa
 
+from .apoio_ferramentas import mostrar_valor_da_troca
 from .apoio_processar import (
     COMPRA_HOJE_12X,
     INTERESSE_16,
@@ -69,6 +70,7 @@ def _estado_msg(msgs: list[MensagemLLM]) -> list[MensagemLLM]:
 
 async def test_fluxo_completo_etapas_canal_e_transcricao_por_acrescimo() -> None:
     c = await criar_cenario(_roteiro_completo(), llm_cls=LLMComBruto)
+    await mostrar_valor_da_troca(c.amb)  # opcao da loja ligada (spec 028): o texto diz o usado
     assert c.etapa() is Etapa.NOVO_CONTATO
 
     await c.turno("oi, quero um iphone 16 128")

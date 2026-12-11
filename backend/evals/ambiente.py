@@ -105,6 +105,11 @@ async def montar_ambiente(
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
     await aplicar_dados(casos, loja_id)
+    # spec 028: a loja nasce com a opcao "mostrar o valor do usado" desmarcada; o roteiro e o eval
+    # conferem o valor da troca em cada canal, entao a loja do eval a liga (a opcao desmarcada
+    # tem os testes proprios das ferramentas)
+    tabela_troca = await casos.obter_troca(loja_id)
+    await casos.config.salvar_tabela_troca(loja_id, replace(tabela_troca, mostrar_valor_troca=True))
     if perfil_loja:
         perfil = await casos.obter_perfil(loja_id)
         assert perfil is not None

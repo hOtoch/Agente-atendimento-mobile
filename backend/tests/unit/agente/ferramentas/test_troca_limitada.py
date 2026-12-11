@@ -24,6 +24,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
     EstoqueFora,
     criar_ambiente,
     item,
+    mostrar_valor_da_troca,
 )
 
 ITENS = [
@@ -66,6 +67,7 @@ def _linha(modelo: str, capacidade: int, valor: int) -> EntradaLinhaTroca:
 async def _amb(valor_tabela: int = 4100, itens: Any = None) -> Ambiente:
     amb = await criar_ambiente(ITENS if itens is None else itens)
     await amb.casos.atualizar_troca(amb.loja_id, (_linha("iPhone 13", 128, valor_tabela),))
+    await mostrar_valor_da_troca(amb)  # opcao da loja ligada (spec 028): o valor do usado sai
     return amb
 
 

@@ -18,6 +18,7 @@ from typing import Final, Literal
 from app.domain.catalogo import chave_cor
 from app.domain.cores import lista_de_cores
 from app.domain.estoque import Condicao, ItemEstoque
+from app.domain.intencoes import TipoPergunta, extrair_perguntas
 from app.domain.valores import Capacidade
 
 # Trechos que falam do valor da TROCA (o aparelho do cliente), nao do preco do aparelho novo.
@@ -34,6 +35,21 @@ _PEDIDO: Final = re.compile(
     r"|\bpreco\w*"
     r"|\bcust(?:a|am|ando|aria|ar)\b"
     r"|\bsai\s+por\b"
+)
+
+
+# Pergunta direta sobre o que vale o aparelho do cliente (spec 028): "quanto vale o meu iPhone?",
+# "quanto vale a troca?", "quanto voces dao no meu 12?". Mais larga que `_VALOR_DA_TROCA`, que so
+# serve para a fala nao contar como pedido de preco do aparelho novo.
+_PERGUNTA_VALOR_TROCA: Final = re.compile(
+    r"\bquanto\s+(?:o\s+|a\s+)?(?:vale|valem|valeria)\s+(?:o\s+|a\s+)?"
+    r"(?:meu|minha|seu|sua|usado|aparelho|troca|celular)\b"
+    r"|\bquanto\s+(?:(?:voces?|vcs?|vc|a\s+loja|eles?)\s+)?"
+    r"(?:da|dao|daria|dariam|paga|pagam|pagaria|pagariam|oferece|oferecem)\b"
+    r".*\b(?:meu|minha|usado|troca)\b"
+    r"|\bvalor\s+(?:d[aeo]s?|na)\s+(?:minha\s+|meu\s+)?troca\b"
+    r"|\bvalor\s+d[aeo]s?\s+(?:meu|minha|seu|sua)\s+\w+"
+    r"|\bvalor\s+do\s+usado\b"
 )
 
 
@@ -54,6 +70,20 @@ def pede_preco(texto: str) -> bool:
         return False
     sem_troca = _VALOR_DA_TROCA.sub(" ", limpo)
     return _PEDIDO.search(sem_troca) is not None
+
+
+def pergunta_valor_troca(texto: str) -> bool:
+    """O cliente perguntou quanto vale o aparelho dele na troca? ("quanto vale o meu iPhone 12?").
+
+    Com a opcao da loja desmarcada (spec 028) a IA nao diz o valor do usado por conta propria; esta
+    pergunta direta e a unica coisa que o libera.
+    """
+    limpo = _normalizar(texto)
+    if not limpo:
+        return False
+    return _PERGUNTA_VALOR_TROCA.search(limpo) is not None or any(
+        p.tipo is TipoPergunta.VALOR_TROCA for p in extrair_perguntas(texto)
+    )
 
 
 # --- decisao do preco (spec 023) ------------------------------------------------------------

@@ -10,6 +10,7 @@ carcaca e bateria informadas). Antes, so o maximo sem avarias, e so se o cliente
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -20,7 +21,12 @@ from app.application.config.entradas import EntradaLinhaTroca
 from app.domain.ficha import Ficha
 from app.domain.pagamento import PixDinheiro, calcular_pagamento, parcela_ate
 from app.domain.valores import Dinheiro, ModeloAparelho
-from tests.unit.application.agente.apoio_ferramentas import Ambiente, criar_ambiente, item
+from tests.unit.application.agente.apoio_ferramentas import (
+    Ambiente,
+    criar_ambiente,
+    item,
+    mostrar_valor_da_troca,
+)
 
 ITENS = [
     item("IP16-128-PRETO", "iPhone 16", 128, "Preto", 5000),
@@ -57,20 +63,28 @@ def _linha(modelo: str, capacidade: int, valor: int) -> EntradaLinhaTroca:
     )
 
 
-async def _amb(*linhas: EntradaLinhaTroca) -> Ambiente:
+async def _amb(*linhas: EntradaLinhaTroca, mostrar: bool = True) -> Ambiente:
+    """`mostrar=True` e a opcao da loja ligada ("como hoje"); a loja nova nasce desmarcada."""
     amb = await criar_ambiente(ITENS)
     await amb.casos.atualizar_troca(amb.loja_id, linhas or (_linha("iPhone 13", 128, 2000),))
+    await mostrar_valor_da_troca(amb, mostrar)
     return amb
 
 
-def _estado_com_aparelho(sku: str | None = "IP16-128-PRETO", **interesse: Any) -> EstadoAtendimento:
+def _estado_com_aparelho(
+    sku: str | None = "IP16-128-PRETO", *, data: bool = True, **interesse: Any
+) -> EstadoAtendimento:
+    """O cliente ja disse para quando e a compra (`data=True`): o preco com a troca pode sair."""
     campos: dict[str, Any] = {
         "modelo": ModeloAparelho.de("iPhone 16"),
         "capacidade": None,
         "sku_estoque_confirmado": sku,
         **interesse,
     }
-    return EstadoAtendimento(ficha=Ficha().com_interesse(**campos))
+    ficha = Ficha().com_interesse(**campos)
+    if data:
+        ficha = ficha.com(data_prevista_compra=date(2026, 12, 20))
+    return EstadoAtendimento(ficha=ficha)
 
 
 async def _pix_e_parcela(amb: Ambiente, preco: int, troca: int) -> tuple[Dinheiro, Any]:
@@ -205,11 +219,10 @@ async def test_diferenca_com_preco_conhecido() -> None:
 async def test_diferenca_com_produto_definido_de_preco_unico() -> None:
     """Sem SKU confirmado, mas o modelo tem uma capacidade e um preco so: o preco e conhecido."""
     amb = await _amb()
-    estado = EstadoAtendimento(
-        ficha=Ficha().com_interesse(
-            modelo=ModeloAparelho.de("iPhone 16"), capacidade=None, sku_estoque_confirmado=None
-        )
+    ficha = Ficha().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 16"), capacidade=None, sku_estoque_confirmado=None
     )
+    estado = EstadoAtendimento(ficha=ficha.com(data_prevista_compra=date(2026, 12, 20)))
     r = await amb.rodar("registrar_usado", COMPLETO, estado)
     pix, _ = await _pix_e_parcela(amb, 5000, 2000)
     assert r.conteudo["estimativa_troca"]["diferenca"]["pix"] == str(pix)
@@ -295,3 +308,119 @@ async def test_diferenca_com_estado_completo_e_valor_fechado() -> None:
     est = r.conteudo["estimativa_troca"]
     assert est["tipo"] == "estimado"
     assert "a partir de" not in est["texto_pronto"]
+
+
+# --- spec 028, T4: preco com troca so com a data; valor do usado conforme a opcao da loja ---------
+
+
+async def test_regressao_2026_12_11_estimativa_sem_data_nao_traz_o_preco_com_a_troca() -> None:
+    """Caso real de 2026-12-11 (anonimizado): iPhone 12 128GB na troca (pre-analise R$ 1.030,00) e
+    iPhone 15 Pro Max 256GB seminovo; a estimativa saiu "com a troca, R$ 3.470,00 no Pix ou 18x de
+    R$ 224,86" ANTES de a cliente dizer a data da compra, e a IA pediu a data logo depois."""
+    amb = await _amb()
+    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho(data=False))
+    est = r.conteudo["estimativa_troca"]
+    assert est["tipo"] == "estimado"
+    assert est["diferenca"] is None
+    texto = est["texto_pronto"]
+    assert "Com a troca" not in texto and "com a troca" not in texto
+    assert "R$ 3" not in texto and "R$ 5" not in texto  # nenhum preco do aparelho
+    assert "parcel" not in texto.lower()
+    # a pergunta do estado (a data da compra) fecha o texto
+    assert texto.endswith(r.conteudo["proxima_pergunta"])
+
+
+async def test_estimativa_com_a_data_traz_o_preco_com_a_troca() -> None:
+    amb = await _amb()
+    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho(data=True))
+    est = r.conteudo["estimativa_troca"]
+    assert est["diferenca"] is not None
+    assert "Com a troca" in est["texto_pronto"]
+
+
+async def test_cliente_que_nao_sabe_a_data_conta_como_data_dita() -> None:
+    """ "Ainda nao sei" e resposta (mesma regra da trava de preco do aparelho)."""
+    from app.domain.preferencia import CampoPreferencia
+
+    amb = await _amb()
+    estado = _estado_com_aparelho(
+        data=False, sem_preferencia=frozenset({CampoPreferencia.DATA_COMPRA})
+    )
+    est = (await amb.rodar("registrar_usado", COMPLETO, estado)).conteudo["estimativa_troca"]
+    assert est["diferenca"] is not None
+
+
+async def test_sem_a_data_a_estimativa_ja_dita_tambem_nao_traz_a_diferenca() -> None:
+    amb = await _amb()
+    estado = replace(_estado_com_aparelho(data=False), estimativa_troca_dita=True)
+    est = (await amb.rodar("registrar_usado", COMPLETO, estado)).conteudo["estimativa_troca"]
+    assert est["diferenca"] is None
+
+
+async def test_opcao_desmarcada_estimativa_nao_traz_o_valor_do_usado() -> None:
+    amb = await _amb(mostrar=False)
+    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho(data=False))
+    est = r.conteudo["estimativa_troca"]
+    texto = est["texto_pronto"]
+    assert "R$ 2.000,00" not in texto and "pré-análise" not in texto
+    assert "iPhone 13 128GB" in texto and "entra como desconto no valor final" in texto
+    assert "valor" not in est  # nem a chave com o valor: a IA nao pode dizer o que nao sabe
+    assert "R$ 2.000,00" not in str(est)
+    assert est["mensagem"]  # segue sendo texto pronto para enviar
+    assert texto.endswith(r.conteudo["proxima_pergunta"])
+
+
+async def test_opcao_desmarcada_com_a_data_traz_so_o_valor_final_com_a_troca() -> None:
+    amb = await _amb(mostrar=False)
+    r = await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho())
+    est = r.conteudo["estimativa_troca"]
+    pix, _ = await _pix_e_parcela(amb, 5000, 2000)
+    texto = est["texto_pronto"]
+    assert str(pix) in texto
+    assert "R$ 2.000,00" not in texto and "R$ 2.000,00" not in str(est)
+    assert est["diferenca"]["pix"] == str(pix)
+
+
+async def test_opcao_desmarcada_troca_que_cobre_o_aparelho_nao_diz_o_valor() -> None:
+    amb = await _amb(mostrar=False)
+    estado = _estado_com_aparelho(
+        sku="IP11-64-PRETO", modelo=ModeloAparelho.de("iPhone 11"), capacidade=None
+    )
+    est = (await amb.rodar("registrar_usado", COMPLETO, estado)).conteudo["estimativa_troca"]
+    assert "cobre" in est["texto_pronto"]
+    assert "R$ 2.000,00" not in est["texto_pronto"]
+
+
+async def test_opcao_desmarcada_estimativa_ja_dita_tambem_esconde_o_valor() -> None:
+    amb = await _amb(mostrar=False)
+    estado = replace(_estado_com_aparelho(), estimativa_troca_dita=True)
+    est = (await amb.rodar("registrar_usado", COMPLETO, estado)).conteudo["estimativa_troca"]
+    assert "valor" not in est and "R$ 2.000,00" not in str(est)
+
+
+async def test_opcao_desmarcada_se_o_cliente_perguntar_o_valor_sai() -> None:
+    """Decisao do dono (2026-12-11): perguntou diretamente quanto vale o aparelho dele, a IA diz o
+    valor da pre-analise."""
+    amb = await _amb(mostrar=False)
+    amb.ctx = replace(amb.ctx, fala_do_cliente="quanto vale o meu iPhone 13?")
+    estado = _estado_com_aparelho(data=False)
+    estado = replace(estado, ficha=estado.ficha.com(tem_troca=True))
+    r = await amb.rodar("registrar_usado", COMPLETO, estado)
+    est = r.conteudo["estimativa_troca"]
+    assert est["valor"] == "R$ 2.000,00"
+    assert "R$ 2.000,00" in est["texto_pronto"] and "pré-análise" in est["texto_pronto"]
+    # perguntar de novo com a estimativa ja dita: o valor tambem sai
+    ja_dita = _estado_com_aparelho()
+    ja_dita = replace(ja_dita, ficha=ja_dita.ficha.com(tem_troca=True), estimativa_troca_dita=True)
+    est = (await amb.rodar("registrar_usado", COMPLETO, ja_dita)).conteudo["estimativa_troca"]
+    assert est["valor"] == "R$ 2.000,00"
+
+
+async def test_opcao_marcada_traz_o_valor_do_usado_como_antes() -> None:
+    amb = await _amb(mostrar=True)
+    est = (await amb.rodar("registrar_usado", COMPLETO, _estado_com_aparelho(data=False))).conteudo[
+        "estimativa_troca"
+    ]
+    assert est["valor"] == "R$ 2.000,00"
+    assert "R$ 2.000,00" in est["texto_pronto"] and "pré-análise" in est["texto_pronto"]
+    assert "Com a troca" not in est["texto_pronto"]  # a data ainda falta

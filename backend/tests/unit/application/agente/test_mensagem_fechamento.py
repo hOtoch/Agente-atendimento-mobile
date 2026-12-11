@@ -88,6 +88,59 @@ def test_com_troca_mostra_primeiro_o_usado_e_depois_o_valor_final_descontado() -
     assert texto.endswith(OBS)
 
 
+def test_mensagem_final_traz_a_linha_do_desconto_quando_houve() -> None:
+    """Caso real de 2026-12-11: a ficha tinha "Desconto: R$ 100,00" e a final omitiu a linha."""
+    acordo = _acordo(
+        forma={"rotulo": "Pix ou dinheiro à vista", "valor_a_vista": "R$ 1.250,00"},
+        troca={"status": "avaliada", "valor": "R$ 2.950,00", "aparelho_usado": "iPhone 15 256GB"},
+    )
+    acordo["desconto"] = {
+        "negociado": "R$ 100,00",
+        "oportunidade_unica": None,
+        "total": "R$ 100,00",
+    }
+    texto = mensagem_fechamento(acordo, TipoPagamento.PIX)
+    assert (
+        "Seu iPhone 15 256GB na troca: R$ 2.950,00\n"
+        "Desconto: R$ 100,00\n"
+        "Valor final, já descontada a troca: R$ 1.250,00 à vista no Pix"
+    ) in texto
+
+
+def test_mensagem_final_sem_troca_com_desconto_e_sem_desconto() -> None:
+    acordo = _acordo()
+    acordo["desconto"] = {"negociado": "R$ 50,00", "oportunidade_unica": None, "total": "R$ 50,00"}
+    assert "Desconto: R$ 50,00\nValor final: R$ 3.100,00 à vista no Pix" in mensagem_fechamento(
+        acordo, TipoPagamento.PIX
+    )
+    acordo["desconto"] = {"negociado": "R$ 0,00", "oportunidade_unica": None, "total": "R$ 0,00"}
+    assert "Desconto" not in mensagem_fechamento(acordo, TipoPagamento.PIX)
+
+
+def test_opcao_desmarcada_a_final_diz_a_troca_descontada_sem_o_valor() -> None:
+    acordo = _acordo(
+        forma={"rotulo": "Pix ou dinheiro à vista", "valor_a_vista": "R$ 1.250,00"},
+        troca={
+            "status": "avaliada",
+            "valor": "R$ 2.950,00",
+            "mostrar_valor": False,
+            "aparelho_usado": "iPhone 15 256GB",
+        },
+    )
+    acordo["desconto"] = {
+        "negociado": "R$ 100,00",
+        "oportunidade_unica": None,
+        "total": "R$ 100,00",
+    }
+    texto = mensagem_fechamento(acordo, TipoPagamento.PIX)
+    assert "R$ 2.950,00" not in texto
+    assert (
+        "Troca do seu iPhone 15 256GB: já descontada\n"
+        "Desconto: R$ 100,00\n"
+        "Valor final, já descontada a troca: R$ 1.250,00 à vista no Pix"
+    ) in texto
+
+
 def test_credito_com_troca_avaliada_diz_parcelas_e_o_usado() -> None:
     texto = mensagem_fechamento(
         _acordo(

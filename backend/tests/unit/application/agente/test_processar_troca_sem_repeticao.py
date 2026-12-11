@@ -17,6 +17,7 @@ from app.application.config.entradas import EntradaLinhaTroca
 from app.domain.ficha import Ficha
 from app.domain.valores import Capacidade, ModeloAparelho
 
+from .apoio_ferramentas import mostrar_valor_da_troca
 from .apoio_processar import Cenario, chamada, criar_cenario, resultados_json, texto
 
 VALOR_TROCA = "R$ 1.050,00"
@@ -56,6 +57,7 @@ async def _cenario() -> Cenario:
         ),
     ]
     c = await criar_cenario(roteiro)
+    await mostrar_valor_da_troca(c.amb)  # opcao da loja ligada (spec 028): o valor do usado sai
     await c.amb.casos.atualizar_troca(
         c.loja_id,
         (
@@ -97,16 +99,21 @@ async def test_valor_da_troca_so_na_resposta_da_bateria_e_nunca_repetido() -> No
     # da capacidade a carcaca: nenhum valor da troca nem preco com troca
     for r in respostas[:5]:
         assert "R$" not in r, r
-    # fim da avaliacao: valor estimado + preco com troca, uma vez, como pre-analise
+    # fim da avaliacao: valor estimado, uma vez, como pre-analise; o preco com troca so sai depois
+    # da data da compra (spec 028, caso de 2026-12-11)
     final = respostas[5]
-    assert VALOR_TROCA in final and PRECO_COM_TROCA in final
+    assert VALOR_TROCA in final and PRECO_COM_TROCA not in final
     assert "pré-análise" in final
     assert final.rstrip().endswith("?") and final.count("?") == 1
-    # a resposta seguinte (data) nao repete os valores nem o aviso, mesmo que a LLM os repita
+    # a resposta seguinte (data) nao repete o valor nem o aviso, mesmo que a LLM os repita; o preco
+    # com a troca e informacao nova (so sai depois da data) e fica
     seguinte = respostas[6]
-    assert VALOR_TROCA not in seguinte and PRECO_COM_TROCA not in seguinte
+    assert VALOR_TROCA not in seguinte and PRECO_COM_TROCA in seguinte
     assert "pré-análise" not in seguinte and "em mãos" not in seguinte
-    assert seguinte == "Fechou, janeiro como referência. Como você prefere pagar?"
+    assert seguinte == (
+        "Fechou, janeiro como referência. Com a troca, o iPhone 16 128GB fica R$ 3.780,00 no Pix. "
+        "Como você prefere pagar?"
+    )
 
 
 async def test_estimativa_marcada_como_dita_so_no_fim_e_ferramenta_para_de_colar() -> None:

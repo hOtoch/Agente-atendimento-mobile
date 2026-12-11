@@ -23,6 +23,7 @@ from .apoio_ferramentas import (
     confirmar,
     criar_ambiente,
     item,
+    mostrar_valor_da_troca,
     na_rodada,
 )
 
@@ -62,6 +63,7 @@ async def _com_ficha_mostrada(
 async def test_ficha_tem_aparelho_troca_valor_na_forma_escolhida_data_e_pergunta() -> None:
     itens = [item("IP15-128-AZUL", "iPhone 15", 128, "Azul", 4199, condicao=Condicao.SEMINOVO)]
     amb = await criar_ambiente(itens)
+    await mostrar_valor_da_troca(amb, True)
     interesse = {"modelo": "iPhone 15", "capacidade": "128GB", "cor": "Azul"}
     estado, _ = await amb.seq(
         VAZIO,
@@ -91,6 +93,33 @@ async def test_ficha_tem_aparelho_troca_valor_na_forma_escolhida_data_e_pergunta
     # nenhum valor inventado: todo "R$ x" da ficha existe na proposta
     for valor in re.findall(r"R\$ [\d.]+,\d{2}", msg):
         assert valor in json.dumps(p, ensure_ascii=False)
+
+
+async def test_opcao_desmarcada_a_ficha_diz_troca_descontada_sem_o_valor_do_usado() -> None:
+    """Spec 028: a loja nasce com a opcao desmarcada; a ficha so tem o valor final."""
+    amb = await criar_ambiente()
+    r = await _com_ficha_mostrada(amb)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    p = r.estado.ultima_proposta
+    assert p is not None and p["troca"]["status"] == "avaliada"
+    assert p["troca"]["valor"] not in msg
+    assert "Troca do seu iPhone 16 128GB: já descontada" in msg
+    assert "Valor final, já descontada a troca:" in msg
+    # o desconto negociado continua na ficha
+    d = await amb.rodar("liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado)
+    com_desconto = d.conteudo["mensagem_ao_cliente"]
+    assert "Desconto: R$ 50,00" in com_desconto and p["troca"]["valor"] not in com_desconto
+
+
+async def test_opcao_marcada_a_ficha_diz_o_valor_do_usado_como_antes() -> None:
+    amb = await criar_ambiente()
+    await mostrar_valor_da_troca(amb, True)
+    r = await _com_ficha_mostrada(amb)
+    p = r.estado.ultima_proposta
+    assert p is not None
+    assert (
+        f"Seu iPhone 16 128GB na troca: {p['troca']['valor']}" in r.conteudo["mensagem_ao_cliente"]
+    )
 
 
 async def test_ficha_so_mostra_desconto_quando_ha() -> None:
