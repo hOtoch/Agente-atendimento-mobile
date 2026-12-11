@@ -25,13 +25,13 @@ JOBS = ("backend", "frontend", "erp-mock", "infra")
 
 # Prefixos por job (pasta ou arquivo inteiro).
 CAMINHOS_JOB: dict[str, tuple[str, ...]] = {
-    # backend/ e os arquivos de fora que so os testes do backend conferem: o receptor e o deploy da
-    # VPS (test_receber_deploy.py), o cd.yml (test_workflow_cd.py), o openapi do painel
-    # (test_openapi.py) e os dados do ERP simulado (test_parser_sku.py).
+    # backend/ e os arquivos de fora que so os testes do backend conferem: tudo de infra/prod
+    # (receptor, deploy, Caddyfile, backup, restauracao, IPs da Cloudflare e units), o cd.yml
+    # (test_workflow_cd.py), o openapi do painel (test_openapi.py) e os dados do ERP simulado
+    # (test_parser_sku.py).
     "backend": (
         "backend/",
-        "infra/prod/receber-deploy.sh",
-        "infra/prod/deploy-remoto.sh",
+        "infra/prod/",
         ".github/workflows/cd.yml",
         "frontend/src/lib/api/openapi.json",
         "services/erp-mock/app/dados/",

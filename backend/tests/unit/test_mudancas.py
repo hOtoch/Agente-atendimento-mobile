@@ -49,6 +49,12 @@ def test_cada_pasta_liga_o_seu_job() -> None:
         # testados por tests/unit/test_receber_deploy.py (receptor = comando forçado do CD)
         ("infra/prod/receber-deploy.sh", {"backend", "infra"}),
         ("infra/prod/deploy-remoto.sh", {"backend", "infra"}),
+        # testados por test_backup_sh, test_restaurar_sh, test_cloudflare_ips_sh e test_caddyfile
+        ("infra/prod/backup.sh", {"backend", "infra"}),
+        ("infra/prod/restaurar.sh", {"backend", "infra"}),
+        ("infra/prod/cloudflare-ips.sh", {"backend", "infra"}),
+        ("infra/prod/Caddyfile", {"backend", "infra"}),
+        ("infra/prod/atendimento-backup.timer", {"backend", "infra"}),
         # testado por tests/unit/test_workflow_cd.py
         (".github/workflows/cd.yml", {"backend", "infra"}),
         # lido por tests/unit/test_openapi.py

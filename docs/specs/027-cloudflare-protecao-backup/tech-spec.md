@@ -89,7 +89,7 @@ Nenhuma tabela nova. Nada muda no banco.
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
 | Backup sobe dump e mídias e bate o ponto | `tests/unit/test_backup_sh.py::test_sucesso_sobe_dump_e_midias_e_bate_ponto` (docker, rclone e curl falsos no PATH) | unit (bash) |
-| Retenção 7+4+6 | `tests/unit/test_retencao_backup.py` (exemplos com datas reais: 200 dias seguidos → 17 cópias; buracos; virada de ano; nunca apaga a mais recente) | unit |
+| Retenção 7+4+6 | `tests/unit/domain/test_retencao_backup.py` (exemplos com datas reais: 200 dias seguidos → 17 cópias; buracos; virada de ano; nunca apaga a mais recente) | unit |
 | Falha não bate o ponto e não apaga nada | `test_backup_sh.py::test_pg_dump_falha_manda_fail_e_nao_apaga`, `::test_envio_falha_deixa_parcial_e_nao_promove` | unit (bash) |
 | Restauração em banco de conferência; produção só com confirmação | `tests/unit/test_restaurar_sh.py::test_restaura_em_banco_de_conferencia`, `::test_sobre_producao_sem_confirmacao_recusa` | unit (bash) |
 | Login com Turnstile aprovado entra | `tests/unit/application/auth/test_entrar_verificacao.py::test_aprovado_entra`; `tests/integration/test_auth_api.py::test_login_com_token_turnstile` (verificador falso) | unit / integration |
@@ -156,3 +156,4 @@ Também ficam documentados:
 |---|---|
 | 2026-12-11 | Rascunho inicial |
 | 2026-12-11 | Ordem do passo a passo: Origin CA só depois da nuvem laranja (com a nuvem cinza o navegador recusaria o certificado) |
+| 2026-12-11 | Desvios da implementação (onda 1): retenção em três faixas encadeadas por tempo (7 dias; semanas ISO nos 28 dias anteriores; meses nos 6 meses anteriores), para nunca repetir cópia e dar 17 com 200 dias seguidos; banco de conferência `restauracao_AAAA_MM_DD` (com underscores); `ConditionPathIsDirectory` no `.service` do `cloudflare-ips`, não no timer (o timer fica ativo e o serviço é pulado até a pasta existir); `cloudflare-ips.sh` instalado pelo deploy em `/usr/local/sbin/cloudflare-ips`; `restaurar.sh --sobre-producao` deixa API e worker parados se a restauração falhar; o filtro do CI (`mudancas.py`) passa a ligar o job `backend` para todo `infra/prod/` |
