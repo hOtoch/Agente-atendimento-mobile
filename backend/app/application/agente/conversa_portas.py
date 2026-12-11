@@ -24,6 +24,8 @@ class ConversaLead:
     contato: str
     etapa: Etapa
     dono: str
+    nome_perfil: str | None = None
+    """Nome do lead (o do perfil do WhatsApp, gravado so quando estava vazio)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +97,7 @@ class _Lead:
     contato: str
     etapa: Etapa
     dono: str
+    nome: str | None = None
 
 
 @dataclass(slots=True)
@@ -122,8 +125,9 @@ class ConversasEmMemoria:
         contato: str,
         etapa: Etapa = Etapa.NOVO_CONTATO,
         dono: str = DONO_IA,
+        nome: str | None = None,
     ) -> UUID:
-        self._leads[lead_id] = _Lead(loja_id, canal, contato, etapa, dono)
+        self._leads[lead_id] = _Lead(loja_id, canal, contato, etapa, dono, nome)
         conversa_id = uuid4()
         self._conversas[conversa_id] = _Conversa(lead_id)
         return conversa_id
@@ -157,7 +161,7 @@ class ConversasEmMemoria:
         lead = self._leads[conversa.lead_id]
         return ConversaLead(
             conversa_id, lead.loja_id, conversa.lead_id, lead.canal, lead.contato, lead.etapa,
-            lead.dono,
+            lead.dono, lead.nome,
         )  # fmt: skip
 
     async def entradas_novas(

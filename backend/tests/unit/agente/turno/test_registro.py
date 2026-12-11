@@ -318,3 +318,90 @@ async def test_sem_mensagem_do_cliente_o_estado_das_cores_fica() -> None:
     estado = EstadoAtendimento(cores_recusadas=("preto",))
     r = await gancho_registro.processar(_ctx(), estado)
     assert r.estado.cores_recusadas == ("preto",)
+
+
+# --- nome do perfil do WhatsApp (spec 028, criterio 6) --------------------------------------------
+
+
+def _ctx_com_perfil(nome_perfil: str | None, *textos: str) -> ContextoTurno:
+    return replace(_ctx(*textos), nome_perfil=nome_perfil)
+
+
+async def test_nome_do_perfil_vira_o_primeiro_nome_no_estado_e_na_nota() -> None:
+    r = await gancho_registro.processar(_ctx_com_perfil("Murillo Pinna", "oi"), EstadoAtendimento())
+    assert r.estado.nome_cliente == "Murillo"
+    assert r.estado.nome_perguntado is False
+    junto = "\n".join(r.notas)
+    assert "Murillo" in junto
+    assert "Pinna" not in junto
+    assert "Pergunte" not in junto
+
+
+async def test_nome_do_perfil_sem_emoji() -> None:
+    r = await gancho_registro.processar(_ctx_com_perfil("🔥Mari🔥", "oi"), EstadoAtendimento())
+    assert r.estado.nome_cliente == "Mari"
+
+
+async def test_perfil_de_loja_nao_vira_nome_e_a_ia_pergunta_uma_vez() -> None:
+    r1 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "oi"), EstadoAtendimento())
+    assert r1.estado.nome_cliente is None
+    assert r1.estado.nome_perguntado is True
+    assert "Pergunte como pode chamar o cliente" in "\n".join(r1.notas)
+    # no turno seguinte a pergunta nao se repete
+    r2 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "tem o 15?"), r1.estado)
+    assert r2.estado.nome_cliente is None
+    assert "Pergunte como pode chamar" not in "\n".join(r2.notas)
+
+
+async def test_sem_perfil_nenhum_tambem_pergunta_o_nome_uma_vez() -> None:
+    r = await gancho_registro.processar(_ctx("oi"), EstadoAtendimento())
+    assert r.estado.nome_perguntado is True
+    assert "Pergunte como pode chamar o cliente" in "\n".join(r.notas)
+
+
+async def test_nome_dito_pelo_cliente_tem_prioridade_sobre_o_perfil() -> None:
+    estado = replace(EstadoAtendimento(), nome_cliente="Ricardo")
+    r = await gancho_registro.processar(_ctx_com_perfil("Murillo Pinna", "oi"), estado)
+    assert r.estado.nome_cliente == "Ricardo"
+    assert "Ricardo" in "\n".join(r.notas)
+
+
+async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
+    """Turno inteiro: o perfil traz "Murillo"; o cliente diz "meu nome é Ricardo"."""
+    c = await criar_cenario(
+        [
+            texto("Oi, Murillo! Qual iPhone você procura?"),
+            RespostaRoteirizada(chamadas=[chamada("c1", "registrar_cliente", {"nome": "Ricardo"})]),
+            texto("Prazer, Ricardo! Qual iPhone?"),
+        ],
+        ganchos=ganchos_padrao(),
+        nome_contato="Murillo Pinna",
+    )
+    await c.turno("oi")
+    assert "Nome do cliente: Murillo." in _mensagem_de_estado(c.llm, 0)
+    assert (await c.atendimento.obter(c.loja_id, c.lead_id)).nome_cliente == "Murillo"
+    await c.turno("meu nome é Ricardo")
+    assert (await c.atendimento.obter(c.loja_id, c.lead_id)).nome_cliente == "Ricardo"
+
+
+async def test_turno_inteiro_com_perfil_de_loja_pergunta_o_nome() -> None:
+    c = await criar_cenario(
+        [texto("Oi! Como posso te chamar?"), texto("Qual iPhone?")],
+        ganchos=ganchos_padrao(),
+        nome_contato="Assistência 24h",
+    )
+    await c.turno("oi")
+    assert "Pergunte como pode chamar o cliente" in _mensagem_de_estado(c.llm, 0)
+    await c.turno("quero um 15")
+    assert "Pergunte como pode chamar" not in _mensagem_de_estado(c.llm, 1)
+
+
+def test_estado_antigo_sem_os_campos_novos_le_o_padrao() -> None:
+    estado = EstadoAtendimento.de_dict({})
+    assert estado.nome_perguntado is False
+    assert estado.ficha_desatualizada is False
+    de_volta = EstadoAtendimento.de_dict(
+        replace(estado, nome_perguntado=True, ficha_desatualizada=True).para_dict()
+    )
+    assert de_volta.nome_perguntado is True
+    assert de_volta.ficha_desatualizada is True

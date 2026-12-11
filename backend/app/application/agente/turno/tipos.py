@@ -43,6 +43,9 @@ class ContextoTurno:
     """Estoque da loja, para o gancho que precisa dos itens (`cor_mais_barata`, spec 023)."""
     config: CasosDeUsoConfig | None = None
     """Config da loja (regras de preco e taxas), lida a cada turno; vai com o `estoque`."""
+    nome_perfil: str | None = None
+    """Nome do perfil do contato (o do WhatsApp), do jeito que chegou: o gancho `registro` tira o
+    primeiro nome (`domain/nome_cliente`). None = canal sem nome."""
 
 
 @dataclass(frozen=True, slots=True)

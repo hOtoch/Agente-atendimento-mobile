@@ -321,6 +321,7 @@ class _Turno:
             formas_aceitas=self._formas_aceitas,
             estoque=self._c._estoque,
             config=self._c._config,
+            nome_perfil=conversa.nome_perfil,
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:

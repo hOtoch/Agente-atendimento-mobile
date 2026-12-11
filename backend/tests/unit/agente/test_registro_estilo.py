@@ -58,7 +58,10 @@ def _ctx(*textos: str, voz: PerfilAtendimento | None = None) -> ContextoTurno:
 
 
 async def test_sem_perfil_a_nota_e_a_linha_de_registro_de_sempre() -> None:
-    r = await gancho_registro.processar(_ctx("oi, quero um iphone 13"), EstadoAtendimento())
+    estado = replace(
+        EstadoAtendimento(), nome_perguntado=True
+    )  # a pergunta do nome tem teste a parte
+    r = await gancho_registro.processar(_ctx("oi, quero um iphone 13"), estado)
     registro = Registro(r.estado.registro_cliente or "")
     esperado = linha_de_registro(registro, tratamento=None, usa_emoji=False, vocativo=None)
     assert r.notas == (esperado,)
@@ -144,7 +147,8 @@ async def test_nome_e_perfil_do_cliente_continuam_nas_notas(rapport: bool) -> No
 
 
 async def test_sem_perfil_e_sem_tom_detectado_nao_ha_nota_nem_tom_resposta() -> None:
-    r = await gancho_registro.processar(_ctx(), EstadoAtendimento())
+    estado = replace(EstadoAtendimento(), nome_perguntado=True)
+    r = await gancho_registro.processar(_ctx(), estado)
     assert r.notas == ()
     assert r.estado.tom_resposta is None
 

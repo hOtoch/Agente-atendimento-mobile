@@ -34,6 +34,7 @@ class RepositorioProcessamentoSql:
                     Lead.telefone,
                     Lead.etapa,
                     Lead.dono,
+                    Lead.nome,
                 )
                 .join(Lead, Lead.id == Conversa.lead_id)
                 .where(Conversa.id == conversa_id)
@@ -41,9 +42,9 @@ class RepositorioProcessamentoSql:
         ).one_or_none()
         if linha is None:
             return None
-        loja_id, lead_id, canal, contato, etapa, dono = linha
+        loja_id, lead_id, canal, contato, etapa, dono, nome = linha
         return ConversaLead(
-            conversa_id, loja_id, lead_id, Canal(canal), contato, Etapa(etapa), dono
+            conversa_id, loja_id, lead_id, Canal(canal), contato, Etapa(etapa), dono, nome
         )
 
     async def entradas_novas(
