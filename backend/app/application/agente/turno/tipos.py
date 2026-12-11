@@ -13,7 +13,9 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from app.application.agente.estado import EstadoAtendimento
+from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import Moeda, PerfilLoja
+from app.application.estoque import EstoquePort
 from app.domain.perfil_atendimento import PerfilAtendimento
 
 Eventos = tuple[tuple[str, dict[str, Any]], ...]
@@ -37,6 +39,10 @@ class ContextoTurno:
     formas_aceitas: tuple[str, ...] = ()
     """Formas de pagamento da loja, em rotulos para o cliente ("Pix", "cartão de crédito"); a
     pergunta final de pagamento (`pergunta_final`) lista so estas. Vazio = pergunta em aberto."""
+    estoque: EstoquePort | None = None
+    """Estoque da loja, para o gancho que precisa dos itens (`cor_mais_barata`, spec 023)."""
+    config: CasosDeUsoConfig | None = None
+    """Config da loja (regras de preco e taxas), lida a cada turno; vai com o `estoque`."""
 
 
 @dataclass(frozen=True, slots=True)
