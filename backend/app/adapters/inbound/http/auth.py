@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.auth.casos_de_uso import Entrar, QuemSouEu, Sair, TrocarSenha
 from app.application.auth.modelos import Identidade, SessaoAtual
-from app.application.auth.portas import HasherSenha, LimiteTentativas, RepositorioUsuarios, Sessoes
+from app.application.auth.portas import (
+    HasherSenha,
+    LimiteTentativas,
+    RepositorioUsuarios,
+    Sessoes,
+    VerificadorHumano,
+)
 from app.domain.onboarding import SituacaoAgente
 from app.infra.dependencias import (
     COOKIE_SESSAO,
@@ -20,6 +26,7 @@ from app.infra.dependencias import (
     get_repositorio_usuarios,
     get_session,
     get_sessoes,
+    get_verificador_humano,
     sessao_atual,
 )
 from app.infra.settings import Settings, get_settings
@@ -30,6 +37,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 class LoginEntrada(BaseModel):
     email: str = Field(max_length=320)
     senha: str = Field(max_length=1024)
+    turnstile_token: str | None = Field(default=None, max_length=4096)
+    """Token do widget Turnstile; so e exigido com `TURNSTILE_SECRET` configurado."""
 
 
 class TrocaSenhaEntrada(BaseModel):
@@ -85,11 +94,16 @@ SessoesDep = Annotated[Sessoes, Depends(get_sessoes)]
 Config = Annotated[Settings, Depends(get_settings)]
 Sessao = Annotated[AsyncSession, Depends(get_session)]
 Limite = Annotated[LimiteTentativas, Depends(get_limite_tentativas)]
+Humano = Annotated[VerificadorHumano | None, Depends(get_verificador_humano)]
 
 
 def _ip_cliente(request: Request, settings: Settings) -> str | None:
-    """IP da conexao; atras de proxy confiavel, o ultimo de `X-Forwarded-For` (o que ele viu)."""
+    """IP do cliente. Atras de proxy confiavel: `X-Real-IP` (o Caddy sempre o sobrescreve com o
+    IP que a Cloudflare viu) e, sem ele, o ultimo de `X-Forwarded-For`; senao, o da conexao."""
     if settings.confiar_proxy:
+        real = request.headers.get("x-real-ip", "").strip()
+        if real:
+            return real
         encaminhado = request.headers.get("x-forwarded-for", "")
         ultimo = encaminhado.rsplit(",", 1)[-1].strip()
         if ultimo:
@@ -100,7 +114,10 @@ def _ip_cliente(request: Request, settings: Settings) -> str | None:
 @router.post(
     "/login",
     response_model=IdentidadeSchema,
-    responses={429: {"description": "Muitas tentativas; veja o header `Retry-After` (segundos)."}},
+    responses={
+        400: {"description": "Verificacao de humano (Turnstile) recusada: `verificacao_humana`."},
+        429: {"description": "Muitas tentativas; veja o header `Retry-After` (segundos)."},
+    },
 )
 async def login(
     request: Request,
@@ -112,16 +129,23 @@ async def login(
     settings: Config,
     db: Sessao,
     limite: Limite,
+    verificador: Humano,
 ) -> IdentidadeSchema:
     entrar = Entrar(
         usuarios,
         hasher,
         sessoes,
         limite=limite,
+        verificador=verificador,
         max_falhas_email=settings.login_max_falhas_email,
         max_falhas_ip=settings.login_max_falhas_ip,
     )
-    resultado = await entrar(corpo.email, corpo.senha, _ip_cliente(request, settings))
+    resultado = await entrar(
+        corpo.email,
+        corpo.senha,
+        _ip_cliente(request, settings),
+        token_humano=corpo.turnstile_token,
+    )
     await db.commit()
     _gravar_cookie(response, resultado.token, settings)
     return _out(resultado.identidade)

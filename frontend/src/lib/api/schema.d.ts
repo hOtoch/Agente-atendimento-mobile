@@ -2359,6 +2359,8 @@ export interface components {
             email: string;
             /** Senha */
             senha: string;
+            /** Turnstile Token */
+            turnstile_token?: string | null;
         };
         /** LojaAdminSchema */
         LojaAdminSchema: {
@@ -4044,6 +4046,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IdentidadeSchema"];
                 };
+            };
+            /** @description Verificacao de humano (Turnstile) recusada: `verificacao_humana`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

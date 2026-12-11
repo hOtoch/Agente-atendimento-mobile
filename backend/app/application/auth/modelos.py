@@ -67,6 +67,21 @@ class ChaveLimite:
     max_falhas: int
 
 
+class ResultadoVerificacao(StrEnum):
+    """Resposta do verificador de humano (Turnstile)."""
+
+    APROVADO = "aprovado"
+    RECUSADO = "recusado"  # token ausente, invalido, expirado, reutilizado ou de outro dominio
+    INDISPONIVEL = "indisponivel"  # timeout, erro de rede, HTTP 5xx, "internal-error"
+
+
+class VerificacaoHumanaFalhou(Exception):
+    """O verificador de humano recusou o token (ou ele nao veio): o login nem confere a senha."""
+
+    def __init__(self) -> None:
+        super().__init__("Não foi possível confirmar que você é uma pessoa.")
+
+
 class MuitasTentativas(Exception):
     """Limite de falhas de login atingido; `segundos` e o que falta para a janela expirar."""
 

@@ -3247,6 +3247,18 @@
             "maxLength": 1024,
             "title": "Senha",
             "type": "string"
+          },
+          "turnstile_token": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnstile Token"
           }
         },
         "required": [
@@ -7262,6 +7274,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Verificacao de humano (Turnstile) recusada: `verificacao_humana`."
           },
           "422": {
             "content": {

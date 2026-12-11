@@ -14,11 +14,13 @@ from app.adapters.outbound.auth.limite import LimiteTentativasRedis
 from app.adapters.outbound.auth.sessoes import SessoesRedis
 from app.adapters.outbound.auth.usuarios import RepositorioUsuariosSql
 from app.adapters.outbound.db.config import RepositorioLojasSql
-from app.application.auth.modelos import SessaoAtual
+from app.application.auth.memoria import VerificadorHumanoMemoria
+from app.application.auth.modelos import ResultadoVerificacao, SessaoAtual
 from app.infra.dependencias import (
     get_limite_tentativas,
     get_session,
     get_sessoes,
+    get_verificador_humano,
     sessao_atual,
 )
 from app.main import app
@@ -99,3 +101,22 @@ async def test_dependencia_sessao_atual_le_o_cookie(client: httpx.AsyncClient) -
         app.router.routes[:] = [
             x for x in app.router.routes if getattr(x, "path", "") != "/_teste/sessao"
         ]
+
+
+async def test_login_com_token_turnstile(client: httpx.AsyncClient) -> None:
+    app.dependency_overrides[get_verificador_humano] = lambda: VerificadorHumanoMemoria(
+        ResultadoVerificacao.APROVADO
+    )
+    r = await client.post(
+        "/auth/login", json={"email": "dono@loja.com", "senha": SENHA, "turnstile_token": "tok"}
+    )
+    assert r.status_code == 200
+
+
+async def test_login_recusado_pelo_turnstile_da_400(client: httpx.AsyncClient) -> None:
+    app.dependency_overrides[get_verificador_humano] = lambda: VerificadorHumanoMemoria(
+        ResultadoVerificacao.RECUSADO
+    )
+    r = await client.post("/auth/login", json={"email": "dono@loja.com", "senha": SENHA})
+    assert r.status_code == 400 and r.json() == {"detail": "verificacao_humana"}
+    assert "set-cookie" not in r.headers

@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.application.auth.modelos import ChaveLimite, DadosSessao, Usuario
+from app.application.auth.modelos import ChaveLimite, DadosSessao, ResultadoVerificacao, Usuario
 
 
 class RepositorioUsuarios(Protocol):
@@ -72,3 +72,9 @@ class LimiteTentativas(Protocol):
     async def registrar_falha(self, chaves: Sequence[ChaveLimite]) -> None: ...
 
     async def limpar(self, chaves: Sequence[ChaveLimite]) -> None: ...
+
+
+class VerificadorHumano(Protocol):
+    """Confere no servidor que o login veio de uma pessoa (ex.: Turnstile da Cloudflare)."""
+
+    async def verificar(self, token: str | None, ip: str | None) -> ResultadoVerificacao: ...
