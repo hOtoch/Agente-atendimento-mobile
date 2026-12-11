@@ -28,6 +28,7 @@ from app.domain.desconto import (
     NossoJaEMenor,
     PedidoCliente,
     decidir_concorrente,
+    negociado_no_teto,
 )
 from app.domain.ficha import pendencias
 from app.domain.valores import Dinheiro
@@ -122,10 +123,14 @@ async def _comparar_concorrente(
         )
     politica = await _politica(ctx)
     nosso = await a_vista_com_desconto(ctx, preco, Dinheiro.zero())
-    decisao = decidir_concorrente(nosso, deles, politica, estado.desconto)
+    # o liberado num aparelho mais caro so vale ate o teto deste (a mesma conta da proposta)
+    desconto = replace(
+        estado.desconto, liberado=negociado_no_teto(politica, estado.desconto, preco)
+    )
+    decisao = decidir_concorrente(nosso, deles, politica, desconto)
     base = {"nosso": str(nosso), "deles": str(deles), "forma_citada": forma}
     if isinstance(decisao, NossoJaEMenor):
-        final = await a_vista_com_desconto(ctx, preco, estado.desconto.liberado)
+        final = await a_vista_com_desconto(ctx, preco, desconto.liberado)
         texto = f"O nosso já sai por {destacar(str(final))} à vista."
         return _Saida(
             {
@@ -145,7 +150,7 @@ async def _comparar_concorrente(
             estado,
             motivo=decisao.motivo,
             deles=deles,
-            liberado=estado.desconto.liberado,
+            liberado=desconto.liberado,
             teto=teto,
             extras={**base, "mensagem": _COM_VENDEDOR},
         )
@@ -165,7 +170,7 @@ async def _comparar_concorrente(
             teto=teto,
             extras={**base, "texto_pronto": texto, "mensagem": _COM_VENDEDOR},
         )
-    if ficha_no_ar and decisao.total > estado.desconto.liberado:
+    if ficha_no_ar and decisao.total > desconto.liberado:
         saida = await _ficha_com_desconto(
             ctx,
             estado,

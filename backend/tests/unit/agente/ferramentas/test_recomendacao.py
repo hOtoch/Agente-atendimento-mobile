@@ -645,3 +645,20 @@ async def test_marca_do_usado_ou_palavra_solta_nao_vira_marca_pedida(fala: str) 
     amb = await _com_fala(fala, ITENS)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert not r.erro and r.conteudo["status"] != "sem_marca"
+
+
+@pytest.mark.parametrize("fala", ["quero um iPhone usado até 1.000", "tem um iPhone até 1.000?"])
+async def test_marca_pedida_com_usado_ou_tem_um_continua_so_a_marca(fala: str) -> None:
+    """Revisao do PR #410, rodada 2 (2026-12-11): a primeira correção da marca descartava a
+    oração com "usado"/"tem um" e o cliente que pediu iPhone recebia o Moto G34."""
+    amb = await _com_fala(fala, ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "1000"}, VAZIO)
+    assert not r.erro
+    assert "Moto" not in str(r.conteudo)
+
+
+async def test_marca_pedida_com_tem_um_sem_estoque_avisa() -> None:
+    """Revisao do PR #410, rodada 2: "tem um samsung até 2500?" listava iPhones."""
+    amb = await _com_fala("tem um samsung até 2500?", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+    assert r.conteudo["status"] == "sem_marca"
