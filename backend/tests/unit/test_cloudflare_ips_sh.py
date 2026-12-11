@@ -288,3 +288,15 @@ def test_timer_e_semanal_e_persistente() -> None:
     assert "Persistent=true" in texto
     assert "WantedBy=timers.target" in texto
     assert "Unit=atendimento-cloudflare-ips.service" in texto or "[Timer]" in texto
+
+
+def test_abrir_ensina_a_desligar_pela_pasta_e_nao_pelo_systemctl(amb: Ambiente) -> None:
+    """O deploy roda `systemctl enable --now` em todo timer: um `disable` seria desfeito no
+    próximo deploy. O que mantém 80/443 abertas é remover a pasta (o service tem
+    `ConditionPathIsDirectory`)."""
+    r = amb.rodar("--abrir")
+    assert r.returncode == 0, r.stderr
+    saida = r.stdout + r.stderr
+    assert "rm -rf" in saida
+    assert "disable" not in saida
+    assert "disable" not in SCRIPT.read_text()

@@ -5,7 +5,8 @@
 #   cloudflare-ips.sh           baixa as faixas oficiais, valida, regrava /etc/caddy/cloudflare/ips.caddy (reload do Caddy
 #                               so se mudou) e deixa 80/443 abertas SO para essas faixas no ufw
 #   cloudflare-ips.sh --abrir   emergencia: reabre 80/443 para todos (o timer fecha de novo na proxima rodada; para
-#                               manter aberto, `systemctl disable --now atendimento-cloudflare-ips.timer`)
+#                               manter aberto, remova a pasta /etc/caddy/cloudflare: o deploy religa todo timer,
+#                               mas o service so roda se a pasta existir)
 #
 # Lista invalida (curl falhou, linha que nao e CIDR, menos de 10 faixas IPv4 ou nenhuma IPv6): sai com erro SEM mexer
 # em nada (nem arquivo, nem ufw, nem Caddy). O SSH (22) nunca e tocado.
@@ -27,7 +28,8 @@ erro() {
 abrir() {
   ufw allow 80/tcp
   ufw allow 443/tcp
-  echo "80/443 abertas para todos. O timer semanal fecha de novo; desative-o para manter assim."
+  echo "80/443 abertas para todos. O timer semanal fecha de novo enquanto $DIR existir;"
+  echo "para manter aberto, remova a pasta: rm -rf $DIR (e systemctl reload caddy)."
 }
 
 # Imprime as faixas do texto (uma por linha, sem CR nem linhas em branco).
