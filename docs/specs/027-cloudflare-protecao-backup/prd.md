@@ -93,3 +93,4 @@ Ter uma cópia diária, criptografada e fora da VPS, de tudo que é preciso para
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Rascunho inicial |
+| 2026-12-11 | Implementada (M37, #437–#441) |
