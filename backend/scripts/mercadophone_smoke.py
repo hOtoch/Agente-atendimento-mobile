@@ -1,10 +1,15 @@
-"""Smoke do Mercado Phone: SO LEITURA, para rodar a mao com a chave do `.env`.
+"""Smoke do Mercado Phone de UMA loja: SO LEITURA, para a equipe diagnosticar pelo terminal.
 
     cd backend
-    uv run python scripts/mercadophone_smoke.py
-    uv run python scripts/mercadophone_smoke.py --unidade 4 \\
+    uv run python scripts/mercadophone_smoke.py --email dono@loja.com
+    uv run python scripts/mercadophone_smoke.py --email dono@loja.com --unidade 4 \\
         --filtro-loja "Loja A" --filtro-loja "Loja B"
-    uv run python scripts/mercadophone_smoke.py --filtro-loja "Loja A" --conferir 3
+    uv run python scripts/mercadophone_smoke.py --email dono@loja.com --filtro-loja "Loja A" \\
+        --conferir 3
+
+`--email` acha a loja do dono e usa a chave que ELA guardou em Ajustes (cifrada no banco, aberta
+com a `CHAVE_MESTRA_SEGREDOS` do `.env`). A unidade padrao e a da conexao salva da loja (sem
+conexao, a primeira de `list_my_stores`).
 
 O que faz: `list_my_stores` (as unidades da chave), le o inventario inteiro da unidade (uma vez)
 e, para cada `--filtro-loja`, imprime quantos itens foram lidos, importados, de outra loja e
@@ -12,7 +17,9 @@ descartados por motivo, mais a duracao. Com `--conferir N`, confere ao vivo os N
 importados (a mesma conferencia que o agente usa antes da proposta).
 
 Nunca escreve nada no ERP: so usa ferramentas `list_*` (o teste do script garante). Nao grava nada
-no banco. A chave nunca e impressa. Sem chave: mensagem clara e codigo de saida 2.
+no banco. A chave nunca e impressa. Saida: 0 ok; 1 falha do ERP (unidade inexistente, ERP fora,
+chave recusada); 2 uso ou configuracao (e-mail sem loja, loja sem chave, sem chave mestra).
+Usa o banco das settings (`DATABASE_URL`) ou `--database-url`.
 """
 
 from __future__ import annotations
@@ -21,13 +28,21 @@ import argparse
 import asyncio
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.adapters.outbound.cripto.fernet import CofreFernet  # noqa: E402
+from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql  # noqa: E402
+from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql  # noqa: E402
+from app.adapters.outbound.db.onboarding import SituacaoLojasSql  # noqa: E402
+from app.adapters.outbound.db.session import criar_engine, criar_session_factory  # noqa: E402
 from app.adapters.outbound.mercadophone.cliente import (  # noqa: E402
     ClienteMercadoPhone,
     ErroMercadoPhone,
@@ -36,33 +51,58 @@ from app.adapters.outbound.mercadophone.conferencia import (  # noqa: E402
     ConferenciaItemMercadoPhone,
 )
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone  # noqa: E402
+from app.application.config.credencial_erp import (  # noqa: E402
+    CofreIndisponivel,
+    CredencialIlegivel,
+)
 from app.application.estoque_ao_vivo import SituacaoAoVivo  # noqa: E402
 from app.application.estoque_erp import LeituraErp  # noqa: E402
 from app.domain.conexao_erp import ConexaoErp  # noqa: E402
+from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial  # noqa: E402
 from app.domain.estoque import Condicao, ItemEstoque  # noqa: E402
-from app.infra.mercadophone import (  # noqa: E402
-    MercadoPhoneNaoConfigurado,
-    get_cliente_mercadophone,
-)
+from app.infra.settings import get_settings  # noqa: E402
 
 MENSAGEM_SEM_CHAVE = (
-    "MERCADOPHONE_API_KEY nao configurada. Defina a chave no .env (raiz do repo) ou no ambiente "
-    "e rode de novo. Este smoke so le dados (nao escreve nada no ERP)."
+    "A loja ainda nao tem a chave do Mercado Phone. Cole a chave do Mercado Phone em Ajustes "
+    "(painel da loja) e rode de novo. Este smoke so le dados (nao escreve nada no ERP)."
+)
+MENSAGEM_SEM_CHAVE_MESTRA = (
+    "CHAVE_MESTRA_SEGREDOS ausente ou invalida: sem ela nao ha como abrir a chave da loja. "
+    "Gere a chave mestra e ponha no .env antes."
+)
+MENSAGEM_CHAVE_ILEGIVEL = (
+    "A chave guardada da loja nao abre com a chave mestra atual. Peca para o dono colar a chave "
+    "de novo em Ajustes."
 )
 SEM_FILTRO = "(sem filtro)"
 
 Saida = Callable[[str], None]
 
 
+@dataclass(frozen=True, slots=True)
+class ContaSmoke:
+    """O que o smoke precisa da loja: a chave (None = ainda nao colou) e a unidade da conexao."""
+
+    credencial: CredencialMercadoPhone | None
+    unidade_padrao: int | None
+
+
+ObterConta = Callable[[str], Awaitable[ContaSmoke | None]]
+"""Acha a loja pelo e-mail do dono; None = nao existe loja com esse e-mail."""
+FabricaCliente = Callable[[CredencialMercadoPhone], ClienteMercadoPhone]
+
+
 def montar_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Smoke do Mercado Phone (so leitura): unidades, leitura do estoque e descartes."
+        description="Smoke do Mercado Phone de uma loja (so leitura): unidades, estoque, descartes."
     )
+    parser.add_argument("--email", required=True, help="e-mail do dono da loja (usa a chave dela)")
     parser.add_argument(
         "--unidade",
         type=int,
         default=None,
-        help="system_unit_id a ler (padrao: a primeira de list_my_stores)",
+        help="system_unit_id a ler (padrao: a da conexao salva da loja, senao a 1a de "
+        "list_my_stores)",
     )
     parser.add_argument(
         "--filtro-loja",
@@ -78,6 +118,7 @@ def montar_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="confere ao vivo N itens importados (so leitura, nada e gravado)",
     )
+    parser.add_argument("--database-url", default=None)
     return parser
 
 
@@ -203,29 +244,89 @@ async def executar(
     return 0
 
 
-def main(
-    argv: Sequence[str] | None = None,
-    *,
-    cliente_factory: Callable[[], ClienteMercadoPhone] = get_cliente_mercadophone,
+def montar_cliente(
+    http: httpx.AsyncClient, credencial: CredencialMercadoPhone, url: str | None = None
+) -> ClienteMercadoPhone:
+    """Cliente da loja: chave `mpk_` no header, token `mpl_` na query."""
+    return ClienteMercadoPhone(
+        http,
+        url or get_settings().mercadophone_mcp_url,
+        credencial.valor,
+        via_header=credencial.tipo is TipoCredencial.CHAVE,
+    )
+
+
+def obter_conta_sql(database_url: str, chave_mestra: str | None) -> ObterConta:
+    """Busca a loja do e-mail no banco; abre a chave com a chave mestra (so leitura, sem commit)."""
+
+    async def obter(email: str) -> ContaSmoke | None:
+        engine = criar_engine(database_url)
+        try:
+            async with criar_session_factory(engine)() as session:
+                loja_id = await SituacaoLojasSql(session).por_email(email)
+                if loja_id is None:
+                    return None
+                credencial = await RepositorioCredencialErpSql(
+                    session, CofreFernet(chave_mestra)
+                ).obter(loja_id)
+                conexao = await RepositorioConexaoErpSql(session).obter(loja_id)
+                return ContaSmoke(
+                    credencial=credencial,
+                    unidade_padrao=conexao.system_unit_id if conexao else None,
+                )
+        finally:
+            await engine.dispose()
+
+    return obter
+
+
+async def rodar(
+    args: argparse.Namespace, obter_conta: ObterConta, fabrica: FabricaCliente | None
 ) -> int:
-    args = montar_parser().parse_args(argv)
     try:
-        cliente = cliente_factory()
-    except MercadoPhoneNaoConfigurado:
+        conta = await obter_conta(args.email)
+    except CofreIndisponivel:
+        print(MENSAGEM_SEM_CHAVE_MESTRA, file=sys.stderr)
+        return 2
+    except CredencialIlegivel:
+        print(MENSAGEM_CHAVE_ILEGIVEL, file=sys.stderr)
+        return 2
+    if conta is None:
+        print(f"Erro: nao ha loja com o e-mail {args.email.strip().lower()}.", file=sys.stderr)
+        return 2
+    if conta.credencial is None:
         print(MENSAGEM_SEM_CHAVE, file=sys.stderr)
         return 2
+    unidade = args.unidade if args.unidade is not None else conta.unidade_padrao
     try:
-        return asyncio.run(
-            executar(
-                cliente,
-                unidade=args.unidade,
-                filtros=args.filtro_loja,
-                conferir=args.conferir,
+        if fabrica is not None:
+            cliente = fabrica(conta.credencial)
+            return await executar(
+                cliente, unidade=unidade, filtros=args.filtro_loja, conferir=args.conferir
             )
-        )
+        async with httpx.AsyncClient() as http:
+            cliente = montar_cliente(http, conta.credencial)
+            return await executar(
+                cliente, unidade=unidade, filtros=args.filtro_loja, conferir=args.conferir
+            )
     except ErroMercadoPhone as exc:
         print(f"Falha ao falar com o Mercado Phone: {exc}", file=sys.stderr)
         return 1
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    obter_conta: ObterConta | None = None,
+    cliente_factory: FabricaCliente | None = None,
+) -> int:
+    args = montar_parser().parse_args(argv)
+    if obter_conta is None:
+        config = get_settings()
+        obter_conta = obter_conta_sql(
+            args.database_url or config.database_url, config.chave_mestra_segredos
+        )
+    return asyncio.run(rodar(args, obter_conta, cliente_factory))
 
 
 if __name__ == "__main__":

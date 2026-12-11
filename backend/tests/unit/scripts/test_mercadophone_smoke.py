@@ -11,11 +11,12 @@ import re
 import sys
 from types import ModuleType
 
+import httpx
 import pytest
 
 from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone
 from app.application.relogio import RelogioFalso
-from app.infra.mercadophone import MercadoPhoneNaoConfigurado
+from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial
 from tests.mercadophone_falso import CHAVE, URL, McpFalso, item
 from tests.unit.scripts.carregar import BACKEND
 
@@ -61,7 +62,8 @@ def _mcp() -> McpFalso:
 
 
 def test_argumentos_padrao() -> None:
-    args = smoke.montar_parser().parse_args([])
+    args = smoke.montar_parser().parse_args(["--email", "dono@loja.com"])
+    assert args.email == "dono@loja.com"
     assert args.unidade is None
     assert args.filtro_loja == []
     assert args.conferir == 0
@@ -69,7 +71,18 @@ def test_argumentos_padrao() -> None:
 
 def test_argumentos_filtro_repetivel_unidade_e_conferir() -> None:
     args = smoke.montar_parser().parse_args(
-        ["--unidade", "4", "--filtro-loja", "Loja A", "--filtro-loja", "Loja B", "--conferir", "2"]
+        [
+            "--email",
+            "x@y.com",
+            "--unidade",
+            "4",
+            "--filtro-loja",
+            "Loja A",
+            "--filtro-loja",
+            "Loja B",
+            "--conferir",
+            "2",
+        ]
     )
     assert args.unidade == 4
     assert args.filtro_loja == ["Loja A", "Loja B"]
@@ -203,41 +216,122 @@ def test_codigo_do_script_nao_menciona_ferramenta_de_escrita() -> None:
 
 # --- main / chave --------------------------------------------------------------------------
 
-
-def _sem_chave() -> ClienteMercadoPhone:
-    raise MercadoPhoneNaoConfigurado("MERCADOPHONE_API_KEY nao configurada")
+CREDENCIAL = CredencialMercadoPhone(TipoCredencial.CHAVE, "mpk_segredoDaLoja123456")
 
 
-def test_sem_chave_mensagem_clara_e_exit_2(capsys: pytest.CaptureFixture[str]) -> None:
-    codigo = smoke.main([], cliente_factory=_sem_chave)
-    saida = capsys.readouterr()
-    assert codigo == 2
-    assert "MERCADOPHONE_API_KEY" in saida.err
-    assert ".env" in saida.err
+def _conta(
+    credencial: CredencialMercadoPhone | None = CREDENCIAL, unidade: int | None = None
+) -> object:
+    async def obter(email: str) -> object:
+        return smoke.ContaSmoke(credencial=credencial, unidade_padrao=unidade)
+
+    return obter
 
 
-def test_main_com_cliente_injetado_imprime_resumo(capsys: pytest.CaptureFixture[str]) -> None:
+def _fabrica(mcp: McpFalso, usadas: list[CredencialMercadoPhone] | None = None):  # type: ignore[no-untyped-def]
+    def criar(credencial: CredencialMercadoPhone) -> ClienteMercadoPhone:
+        if usadas is not None:
+            usadas.append(credencial)
+        return _cliente(mcp)
+
+    return criar
+
+
+def test_email_e_obrigatorio(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as saida:
+        smoke.main([])
+    assert saida.value.code == 2
+    assert "--email" in capsys.readouterr().err
+
+
+def test_sem_chave_na_loja_mensagem_clara_e_exit_2(capsys: pytest.CaptureFixture[str]) -> None:
     mcp = _mcp()
     codigo = smoke.main(
-        ["--unidade", "4", "--filtro-loja", "Loja A"], cliente_factory=lambda: _cliente(mcp)
+        ["--email", "dono@loja.com"],
+        obter_conta=_conta(credencial=None),
+        cliente_factory=_fabrica(mcp),
+    )
+    saida = capsys.readouterr()
+    assert codigo == 2
+    assert "Cole a chave do Mercado Phone em Ajustes" in saida.err
+    assert mcp.chamadas == []
+
+
+def test_email_sem_loja_sai_2(capsys: pytest.CaptureFixture[str]) -> None:
+    async def ninguem(email: str) -> None:
+        return None
+
+    codigo = smoke.main(
+        ["--email", "nao@existe.com"],
+        obter_conta=ninguem,
+        cliente_factory=_fabrica(_mcp()),
+    )
+    assert codigo == 2
+    assert "nao@existe.com" in capsys.readouterr().err
+
+
+def test_usa_a_chave_da_loja_e_a_saida_nao_a_contem(capsys: pytest.CaptureFixture[str]) -> None:
+    usadas: list[CredencialMercadoPhone] = []
+    codigo = smoke.main(
+        ["--email", "dono@loja.com", "--unidade", "4", "--filtro-loja", "Loja A"],
+        obter_conta=_conta(),
+        cliente_factory=_fabrica(_mcp(), usadas),
     )
     saida = capsys.readouterr()
     assert codigo == 0
+    assert usadas == [CREDENCIAL]
     assert "Loja A" in saida.out
-    assert CHAVE not in saida.out and CHAVE not in saida.err
+    assert CREDENCIAL.valor not in saida.out + saida.err
+    assert CHAVE not in saida.out + saida.err
+
+
+def test_unidade_padrao_e_a_da_conexao_salva_da_loja(capsys: pytest.CaptureFixture[str]) -> None:
+    mcp = _mcp()
+    codigo = smoke.main(
+        ["--email", "dono@loja.com"],
+        obter_conta=_conta(unidade=9),
+        cliente_factory=_fabrica(mcp),
+    )
+    assert codigo == 0
+    assert "Unidade 9" in capsys.readouterr().out
+    assert all(a.get("system_unit_id") == 9 for a in mcp.chamadas_de("list_inventory"))
+
+
+def test_unidade_do_argumento_vence_a_da_conexao(capsys: pytest.CaptureFixture[str]) -> None:
+    mcp = _mcp()
+    codigo = smoke.main(
+        ["--email", "dono@loja.com", "--unidade", "4"],
+        obter_conta=_conta(unidade=9),
+        cliente_factory=_fabrica(mcp),
+    )
+    assert codigo == 0
+    assert "Unidade 4" in capsys.readouterr().out
+
+
+def test_cliente_padrao_usa_header_para_chave_e_query_para_token() -> None:
+    chave = smoke.montar_cliente(
+        httpx.AsyncClient(), CredencialMercadoPhone(TipoCredencial.CHAVE, "mpk_abcdefgh12")
+    )
+    token = smoke.montar_cliente(
+        httpx.AsyncClient(), CredencialMercadoPhone(TipoCredencial.TOKEN_LINK, "mpl_abcdefgh12")
+    )
+    assert chave._via_header is True  # noqa: SLF001
+    assert token._via_header is False  # noqa: SLF001
+    assert "abcdefgh12" not in repr(chave) + repr(token)
 
 
 def test_main_erro_do_erp_vira_exit_1_sem_vazar_a_chave(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import httpx
-
     mcp = McpFalso(
         {4: [item(1)]},
         falha_ferramentas={"list_my_stores": httpx.Response(401, text="nao")},
     )
-    codigo = smoke.main([], cliente_factory=lambda: _cliente(mcp))
+    codigo = smoke.main(
+        ["--email", "dono@loja.com"], obter_conta=_conta(), cliente_factory=_fabrica(mcp)
+    )
     saida = capsys.readouterr()
     assert codigo == 1
-    assert CHAVE not in saida.out and CHAVE not in saida.err
+    assert CHAVE not in saida.out + saida.err
+    assert CREDENCIAL.valor not in saida.out + saida.err
     assert saida.err
