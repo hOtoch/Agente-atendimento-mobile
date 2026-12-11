@@ -12,6 +12,7 @@ from app.application.agente.acordo import (
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
+from app.application.agente.turno.cor_mais_barata import com_oferta_feita, oferta_da_cor_barata
 from app.application.llm import DefinicaoFerramenta
 from app.domain.desconto import (
     AnotarBrinde,
@@ -233,6 +234,22 @@ async def _liberar_desconto(
                 ),
             },
             estado,
+        )
+    if pedido is PedidoCliente.MAIS_DESCONTO and (
+        oferta := await oferta_da_cor_barata(ctx, estado)
+    ):
+        # spec 023: antes de qualquer degrau, a mesma opcao em cor mais barata (1 vez por aparelho)
+        return _Saida(
+            {
+                "status": "ok",
+                **oferta.para_dict(),
+                "mensagem": (
+                    "Antes de falar de desconto, ofereça ao cliente a cor mais barata do mesmo "
+                    "aparelho com o texto_pronto (pode adaptar o tom, sem mudar valores) e "
+                    "pergunte se ele quer nessa cor. Não cite desconto nem outro valor agora."
+                ),
+            },
+            com_oferta_feita(estado, oferta.chave),
         )
     politica = await _politica(ctx)
     ficha_no_ar = estado.confirmacao is not None and not pendencias(estado.ficha)

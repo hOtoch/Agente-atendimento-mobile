@@ -318,6 +318,8 @@ class _Turno:
             voz=self._voz,
             moedas=self._moedas,
             formas_aceitas=self._formas_aceitas,
+            estoque=self._c._estoque,
+            config=self._c._config,
         )
 
     def _resumo(self, erro: Exception | None) -> ResumoRodada:
@@ -696,6 +698,7 @@ class _Turno:
                     frase_retorno=antes.frase_retorno,
                     ultima_resposta_ia=antes.ultima_resposta_ia,
                     estimativa_troca_dita=antes.estimativa_troca_dita,
+                    oferta_cor_barata_feita=antes.oferta_cor_barata_feita,
                 )
                 if restaurado != self._estado:
                     await self._aplicar_estado(restaurado)

@@ -9,17 +9,18 @@
 | | 5 | `perguntas.antes` (#107) |
 | | 6 | `repeticao.antes` (spec 010) |
 | depois do texto | 1 | `preco_pedido` (PRD 008) |
-| | 2 | `troca_presumida` (caso real 2026-12-02) |
-| | 3 | `repeticao.depois` (spec 010) |
-| | 4 | `retorno` (#222) |
-| | 5 | `pergunta_final` (spec 016) |
-| | 6 | `validacao_saida` (#102) |
+| | 2 | `cor_mais_barata` (spec 023) |
+| | 3 | `troca_presumida` (caso real 2026-12-02) |
+| | 4 | `repeticao.depois` (spec 010) |
+| | 5 | `retorno` (#222) |
+| | 6 | `pergunta_final` (spec 016) |
+| | 7 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
 Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
-`pergunta_final.falta`); se o texto da IA falhar, ela reescreve uma vez, e so entao os ganchos
-colam a frase pronta (fallback).
+`cor_mais_barata.falta`, `pergunta_final.falta`); se o texto da IA falhar, ela reescreve uma
+vez, e so entao os ganchos colam a frase pronta (fallback).
 
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
@@ -60,6 +61,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
     """Os ganchos na ordem fixa. `observador` troca o do rastro (a composicao injeta o de SQL)."""
     # import tardio: os modulos importam os tipos deste pacote
     from app.application.agente.turno import (
+        cor_mais_barata,
         guarda,
         invariante,
         pedido_atendente,
@@ -86,6 +88,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         ),
         depois=(
             preco_pedido.processar,
+            cor_mais_barata.processar,
             troca_presumida.processar,
             repeticao.depois,
             retorno.processar,
@@ -94,7 +97,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         ),
         garantia=invariante.garantir,
         observador=observador or rastro.observar,
-        verificadores=(preco_pedido.falta, pergunta_final.falta),
+        verificadores=(preco_pedido.falta, cor_mais_barata.falta, pergunta_final.falta),
     )
 
 

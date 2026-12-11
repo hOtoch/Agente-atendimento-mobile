@@ -61,6 +61,7 @@ def test_ordem_dos_ganchos_de_saida() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
     assert nomes == [
         "preco_pedido",
+        "cor_mais_barata",
         "troca_presumida",
         "repeticao",
         "retorno",
