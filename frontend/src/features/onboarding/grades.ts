@@ -26,6 +26,9 @@ import { lerCaminhoApi, type ErroApi } from "./erros"
 export type Cliente = ReturnType<typeof criarCliente>
 export type TipoImportacao = "troca" | "taxas" | "estoque"
 
+/** O que uma grade carrega: as linhas e, quando a grade tem, o valor da caixa que a acompanha. */
+export type Carga = { linhas: DataGridRow[]; caixa?: boolean }
+
 export type CelulaComErro = { linha: number; coluna: string; mensagem: string }
 export type ResultadoGrade =
   | { ok: true }
@@ -43,9 +46,17 @@ export type DefinicaoGrade = {
   rotuloAdicionar: string
   /** Planilha que alimenta esta grade (modo validar e depois aplicar). */
   importar?: TipoImportacao
+  /** Caixa de marcar que acompanha a grade (ex.: a opção da troca); o valor vem em `Carga.caixa`. */
+  caixa?: { rotulo: string; descricao?: string }
   linhaVazia: () => DataGridRow
-  carregar: (cliente: Cliente, lojaId: string) => Promise<DataGridRow[]>
-  salvar: (cliente: Cliente, lojaId: string, linhas: DataGridRow[]) => Promise<ResultadoGrade>
+  carregar: (cliente: Cliente, lojaId: string) => Promise<Carga>
+  /** `caixa` só vem quando o dono mexeu nela: sem ela, o servidor mantém o valor gravado. */
+  salvar: (
+    cliente: Cliente,
+    lojaId: string,
+    linhas: DataGridRow[],
+    caixa?: boolean,
+  ) => Promise<ResultadoGrade>
   /** Regra checada no cliente antes de chamar a API; devolve a mensagem de erro. */
   validarLocal?: (linhas: DataGridRow[]) => string | null
   /** Linhas por página da grade (com filtro); sem ele mostra tudo. Para grades grandes. */
@@ -127,13 +138,13 @@ export const GRADE_VENDEDORES: DefinicaoGrade = {
   rotuloAdicionar: "Adicionar vendedor",
   linhaVazia: () => ({ id: null, nome: "", telefone: "", peso_percentual: null }),
   carregar: async (c, lojaId) =>
-    vendedoresParaLinhas(
+    ({ linhas: vendedoresParaLinhas(
       (
         await carregarOuFalhar(
           c.GET("/lojas/{loja_id}/config/vendedores", { params: { path: { loja_id: lojaId } } }),
         )
       ).vendedores,
-    ),
+    ) }),
   salvar: async (c, lojaId, linhas) =>
     resultado(
       await c.PUT("/lojas/{loja_id}/config/vendedores", {
@@ -161,13 +172,13 @@ export const GRADE_TAXAS: DefinicaoGrade = {
   importar: "taxas",
   linhaVazia: () => ({ chave: "", mastercard: "", visa: "", elo: "", hipercard: "", amex: "" }),
   carregar: async (c, lojaId) =>
-    taxasParaLinhas(
+    ({ linhas: taxasParaLinhas(
       (
         await carregarOuFalhar(
           c.GET("/lojas/{loja_id}/config/taxas", { params: { path: { loja_id: lojaId } } }),
         )
       ).taxas,
-    ),
+    ) }),
   salvar: async (c, lojaId, linhas) => {
     const { taxas, origens } = linhasParaTaxas(linhas)
     return resultado(
@@ -194,6 +205,10 @@ export const GRADE_TROCA: DefinicaoGrade = {
   colunas: COLUNAS_TROCA,
   rotuloAdicionar: "Adicionar modelo",
   importar: "troca",
+  caixa: {
+    rotulo: "Mostrar ao cliente quanto vale o aparelho da troca",
+    descricao: "Desmarcada, a IA só diz o valor final com a troca.",
+  },
   linhaVazia: () => ({
     marca: "Apple",
     modelo: "",
@@ -205,19 +220,23 @@ export const GRADE_TROCA: DefinicaoGrade = {
     desconto_bateria: "",
     limite_bateria_pct: 80,
   }),
-  carregar: async (c, lojaId) =>
-    trocaParaLinhas(
-      (
-        await carregarOuFalhar(
-          c.GET("/lojas/{loja_id}/config/troca", { params: { path: { loja_id: lojaId } } }),
-        )
-      ).tabela_troca,
-    ),
-  salvar: async (c, lojaId, linhas) =>
+  carregar: async (c, lojaId) => {
+    const dados = await carregarOuFalhar(
+      c.GET("/lojas/{loja_id}/config/troca", { params: { path: { loja_id: lojaId } } }),
+    )
+    return {
+      linhas: trocaParaLinhas(dados.tabela_troca),
+      caixa: dados.mostrar_valor_troca ?? false,
+    }
+  },
+  salvar: async (c, lojaId, linhas, caixa) =>
     resultado(
       await c.PUT("/lojas/{loja_id}/config/troca", {
         params: { path: { loja_id: lojaId } },
-        body: linhasParaTroca(linhas),
+        body: {
+          ...linhasParaTroca(linhas),
+          ...(caixa === undefined ? {} : { mostrar_valor_troca: caixa }),
+        },
       }),
       "tabela_troca",
     ),
@@ -246,13 +265,13 @@ export const GRADE_ESTOQUE: DefinicaoGrade = {
     bateria_pct: null,
   }),
   carregar: async (c, lojaId) =>
-    estoqueParaLinhas(
+    ({ linhas: estoqueParaLinhas(
       (
         await carregarOuFalhar(
           c.GET("/lojas/{loja_id}/config/estoque", { params: { path: { loja_id: lojaId } } }),
         )
       ).estoque,
-    ),
+    ) }),
   salvar: async (c, lojaId, linhas) =>
     resultado(
       await c.PUT("/lojas/{loja_id}/config/estoque", {
@@ -279,7 +298,7 @@ export const GRADE_MAPEAMENTO: DefinicaoGrade = {
     condicao: "novo",
   }),
   carregar: async (c, lojaId) =>
-    mapeamentoParaLinhas(
+    ({ linhas: mapeamentoParaLinhas(
       (
         await carregarOuFalhar(
           c.GET("/lojas/{loja_id}/config/mapeamento-sku", {
@@ -287,7 +306,7 @@ export const GRADE_MAPEAMENTO: DefinicaoGrade = {
           }),
         )
       ).mapeamento_sku,
-    ),
+    ) }),
   salvar: async (c, lojaId, linhas) =>
     resultado(
       await c.PUT("/lojas/{loja_id}/config/mapeamento-sku", {

@@ -397,6 +397,94 @@ describe("Onboarding: tabela de troca (grade editável)", () => {
     )
   })
 
+  it("a caixa de mostrar o valor do usado vem desmarcada e vai no PUT quando o dono marca", async () => {
+    params = new URLSearchParams("passo=troca")
+    let salvo: unknown = null
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/troca`]: { corpo: { ...trocaComDuasLinhas(), mostrar_valor_troca: false } },
+      [`PUT /lojas/${LOJA}/config/troca`]: async (req) => {
+        salvo = await req.json()
+        return { corpo: salvo }
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const caixa = await screen.findByRole("checkbox", {
+      name: "Mostrar ao cliente quanto vale o aparelho da troca",
+    })
+    expect(caixa).not.toBeChecked()
+    await user.click(caixa)
+    expect(caixa).toBeChecked()
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).not.toBeNull())
+    const corpo = salvo as { mostrar_valor_troca: boolean; tabela_troca: unknown[] }
+    expect(corpo.mostrar_valor_troca).toBe(true)
+    expect(corpo.tabela_troca).toHaveLength(2)
+  })
+
+  it("a caixa vem marcada quando a loja já escolheu mostrar e desmarcar manda false", async () => {
+    params = new URLSearchParams("passo=troca")
+    let salvo: unknown = null
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/troca`]: { corpo: { ...trocaComDuasLinhas(), mostrar_valor_troca: true } },
+      [`PUT /lojas/${LOJA}/config/troca`]: async (req) => {
+        salvo = await req.json()
+        return { corpo: salvo }
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const caixa = await screen.findByRole("checkbox", {
+      name: "Mostrar ao cliente quanto vale o aparelho da troca",
+    })
+    expect(caixa).toBeChecked()
+    await user.click(caixa)
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).not.toBeNull())
+    expect((salvo as { mostrar_valor_troca: boolean }).mostrar_valor_troca).toBe(false)
+  })
+
+  it("sem mexer na caixa, o PUT não manda a opção (o servidor mantém o valor gravado)", async () => {
+    params = new URLSearchParams("passo=troca")
+    let salvo: unknown = null
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/troca`]: { corpo: { ...trocaComDuasLinhas(), mostrar_valor_troca: true } },
+      [`PUT /lojas/${LOJA}/config/troca`]: async (req) => {
+        salvo = await req.json()
+        return { corpo: salvo }
+      },
+    })
+    const user = userEvent.setup()
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+
+    const campo = await screen.findByLabelText("Valor sem detalhes (R$), linha 2")
+    await user.clear(campo)
+    await user.type(campo, "2700")
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }))
+
+    await waitFor(() => expect(salvo).not.toBeNull())
+    expect(salvo).not.toHaveProperty("mostrar_valor_troca")
+  })
+
+  it("resposta sem a opção (API antiga) deixa a caixa desmarcada", async () => {
+    params = new URLSearchParams("passo=troca")
+    const { cliente } = apiFalsa({
+      [`GET ${ESTADO}`]: { corpo: estadoFalso() },
+      [`GET /lojas/${LOJA}/config/troca`]: { corpo: trocaComDuasLinhas() },
+    })
+    render(<Onboarding cliente={cliente} lojaId={LOJA} />)
+    expect(
+      await screen.findByRole("checkbox", { name: "Mostrar ao cliente quanto vale o aparelho da troca" }),
+    ).not.toBeChecked()
+  })
+
   it("erro de validação da API aparece na célula certa (linha e coluna)", async () => {
     params = new URLSearchParams("passo=troca")
     const { cliente } = apiFalsa({
