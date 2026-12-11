@@ -233,3 +233,78 @@ async def test_orquestrador_fechar_acordo_sem_confirmar_pedido_continua_recusand
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.acordo is None
     assert CHAVE not in "".join(c.canal.textos)
+
+
+# --- "nao temos <modelo>" com o modelo no estoque (spec 024, T6, issue #408) ---------------
+
+
+def _ctx_com_estoque(*itens: Any) -> ContextoTurno:
+    from dataclasses import replace
+
+    from app.adapters.outbound.estoque.memoria import FonteEstoqueEmMemoria
+    from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
+
+    base = _ctx()
+    fonte = FonteEstoqueEmMemoria({base.loja_id: list(itens)})
+    return replace(base, estoque=PlanilhaAdapter(fonte))
+
+
+def _it(sku: str, modelo: str, qtd: int = 2) -> Any:
+    from tests.unit.application.agente.apoio_ferramentas import item
+
+    return item(sku, modelo, 128, "Preto", 3000, qtd=qtd)
+
+
+async def test_negacao_de_modelo_disponivel_sai() -> None:
+    """Caso de 2026-12-09 (rodada 4): "nao temos iPhone 13 nem 14" com os dois no estoque."""
+    ctx = _ctx_com_estoque(_it("A", "iPhone 13"), _it("B", "iPhone 14"))
+    t = "Entendi! Não temos iPhone 13 nem 14. Qual você prefere?"
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    assert saida.texto == "Entendi! Qual você prefere?"
+    assert saida.eventos == (("saida_corrigida", {"tipo": "negou_estoque"}),)
+
+
+async def test_negacao_de_modelo_realmente_ausente_e_mantida() -> None:
+    ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
+    t = "No momento não temos o iPhone 15 Pro Max. Quer ver o iPhone 13?"
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    assert saida.texto == t
+    assert saida.eventos == ()
+
+
+async def test_modelo_sem_unidade_no_estoque_conta_como_ausente() -> None:
+    ctx = _ctx_com_estoque(_it("A", "iPhone 13", qtd=0))
+    t = "Não temos o iPhone 13 agora."
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    assert saida.texto == t and saida.eventos == ()
+
+
+async def test_estoque_fora_do_ar_nao_corrige() -> None:
+    from dataclasses import replace
+
+    from tests.unit.application.agente.apoio_ferramentas import EstoqueFora
+
+    ctx = replace(_ctx(), estoque=EstoqueFora())
+    t = "Não temos iPhone 13 nem 14. Qual você prefere?"
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    assert saida.texto == t and saida.eventos == ()
+
+
+async def test_sem_estoque_no_contexto_nao_corrige() -> None:
+    t = "Não temos iPhone 13 nem 14. Qual você prefere?"
+    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, ())
+    assert saida.texto == t and saida.eventos == ()
+
+
+async def test_negacao_de_cor_do_modelo_disponivel_fica() -> None:
+    ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
+    t = "Não temos o iPhone 13 na cor azul. Tenho o preto."
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    assert saida.texto == t and saida.eventos == ()
+
+
+async def test_so_a_negacao_vira_frase_neutra() -> None:
+    ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), "Não temos iPhone 13.", ())
+    assert saida.texto == FRASE_NEUTRA
+    assert saida.eventos == (("saida_corrigida", {"tipo": "negou_estoque"}),)

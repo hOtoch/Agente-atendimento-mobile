@@ -13,6 +13,7 @@ from typing import Any
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.conversao import entradas_de_calculo
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.config.modelos import PerfilLoja
 from app.domain.desconto import desconto_total, oportunidade_unica
 from app.domain.estoque import Condicao
@@ -174,15 +175,20 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         else:
             avaliacao = avaliar_troca(tabela, u.modelo, u.capacidade, u.condicao)
         if isinstance(avaliacao, ValorTroca):
-            troca = avaliacao.valor
+            # nunca acima do menor preco de venda do mesmo modelo e capacidade (spec 024)
+            troca, limitada = await limitar_ao_preco_de_venda(
+                ctx, u.modelo, u.capacidade, avaliacao.valor
+            )
             troca_info = {
                 "status": "avaliada",
-                "valor": str(avaliacao.valor),
+                "valor": str(troca),
                 "descontos_aplicados": [
                     {"problema": _PROBLEMAS.get(nome, nome), "desconto": str(d)}
                     for nome, d in avaliacao.descontos_aplicados
                 ],
             }
+            if limitada:
+                troca_info["limitada_ao_preco_de_venda"] = True
         else:
             assert isinstance(avaliacao, AvaliacaoNaLoja)
             troca_info = {
@@ -223,6 +229,8 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         key=lambda o: _prioridade(o, regras.max_parcelas),
     )[:3]
 
+    # a troca limitada ao preco de venda pode igualar o aparelho: saldo zero tambem e "cobre"
+    troca_cobre = escolhida.aviso is not None or (not troca.zerado and escolhida.base.zerado)
     conteudo: dict[str, Any] = {
         "bloqueado": False,
         "aparelho": {
@@ -244,7 +252,7 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         "base_parcelamento": str(escolhida.base),
         "forma_escolhida": _descrever(escolhida),
         "alternativas": [_descrever(a) for a in alternativas],
-        "aviso": _AVISO_TROCA_COBRE if escolhida.aviso is not None else None,
+        "aviso": _AVISO_TROCA_COBRE if troca_cobre else None,
         "pode_negociar_mais": negociado < politica.teto,
         "frase_obrigatoria": FRASE_OBRIGATORIA,
     }
