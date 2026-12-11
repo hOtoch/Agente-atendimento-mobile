@@ -489,3 +489,32 @@ def candidato_de_upgrade(
     """O degrau acima do item escolhido (depois da ficha); nunca passa do orcamento do cliente."""
     pool = [i for i in _disponiveis(itens, None) if i.sku != atual.sku]
     return _proximo_degrau(pool, atual, usos_de(uso), orcamento_max)
+
+
+_ORACAO = re.compile(r"[,.;!?\n]+|\s+(?:e|mas|porem|so que)\s+")
+_DO_USADO = re.compile(
+    r"\b(tenho|tem um|meu|minha|na troca|pra troca|para troca|dar|dou|usado|velho|atual|quebrado)\b"
+)
+_MARCAS_DA_FALA: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(iphone|apple)\b"), "Apple"),
+    (re.compile(r"\b(samsung|galaxy)\b"), "Samsung"),
+    (re.compile(r"\b(motorola|moto\s+(g|e|edge)\d*)\b"), "Motorola"),
+    (re.compile(r"\b(xiaomi|redmi)\b"), "Xiaomi"),
+    (re.compile(r"\b(google\s+pixel|pixel)\b"), "Google"),
+)
+
+
+def marca_desejada(texto: str) -> str | None:
+    """A marca que o cliente quer comprar, dita pelo nome ("um iPhone bom", "quero Samsung").
+
+    Revisao do PR #410: a marca do aparelho da troca ("tenho um Samsung A10 velho") e palavras
+    soltas ("trabalho de moto", "um poco menos") nao contam. Cada oracao com cara de usado e
+    ignorada; so nomes explicitos de marca valem."""
+    limpo = _sem_acento(texto.lower())
+    for oracao in _ORACAO.split(limpo):
+        if not oracao or _DO_USADO.search(oracao):
+            continue
+        for padrao, marca in _MARCAS_DA_FALA:
+            if padrao.search(oracao):
+                return marca
+    return None

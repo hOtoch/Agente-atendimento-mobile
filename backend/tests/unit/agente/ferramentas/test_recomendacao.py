@@ -7,6 +7,8 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
+import pytest
+
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
@@ -626,3 +628,20 @@ async def test_marca_pedida_sem_estoque_avisa_tambem_sem_orcamento() -> None:
     r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
     assert r.conteudo["status"] == "sem_marca"
     assert "Não temos Samsung agora" in r.conteudo["texto_pronto"]
+
+
+@pytest.mark.parametrize(
+    "fala",
+    [
+        "tenho um Samsung A10 velho e quero um celular novo até 2500",
+        "trabalho de moto, quero um celular até 2500",
+        "quero gastar um poco menos, até 2500",
+    ],
+)
+async def test_marca_do_usado_ou_palavra_solta_nao_vira_marca_pedida(fala: str) -> None:
+    """Revisao do PR #410 (2026-12-11): a marca do aparelho da troca ("tenho um Samsung") e
+    palavras soltas ("moto", "poco") viravam marca pedida e o cliente ouvia "Não temos Samsung
+    agora" sem ter pedido Samsung."""
+    amb = await _com_fala(fala, ITENS)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+    assert not r.erro and r.conteudo["status"] != "sem_marca"

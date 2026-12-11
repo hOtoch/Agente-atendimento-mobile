@@ -15,7 +15,7 @@ from app.application.agente.conversao import entradas_de_calculo
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.config.modelos import PerfilLoja
-from app.domain.desconto import desconto_total, oportunidade_unica
+from app.domain.desconto import desconto_total, negociado_no_teto, oportunidade_unica
 from app.domain.estoque import Condicao
 from app.domain.intencoes import garantias_da_loja
 from app.domain.pagamento import (
@@ -206,7 +206,7 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
     desconto = desconto_total(
         politica, estado.desconto, oportunidade, regra_op, preco=item.preco_pix
     )
-    negociado = estado.desconto.liberado
+    negociado = negociado_no_teto(politica, estado.desconto, item.preco_pix)
     observacao = (
         "Desconto negociado = liberado na conversa (limitado ao teto da loja). "
         "Oportunidade única = bônus por antecipar a compra"

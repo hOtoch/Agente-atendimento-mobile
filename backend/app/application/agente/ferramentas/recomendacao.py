@@ -21,7 +21,6 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
-from app.domain.catalogo import inferir_marca
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import Ficha, pendencias
 from app.domain.recomendacao import (
@@ -31,6 +30,7 @@ from app.domain.recomendacao import (
     candidato_de_upgrade,
     da_marca,
     formatar_orcamento,
+    marca_desejada,
     pede_barato,
     recomendar,
     sugestoes_de_entrada,
@@ -231,7 +231,7 @@ def _sugestao_de_entrada(
 def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | None:
     """A marca que o cliente pediu: a da fala do turno ("um iPhone bom") ou a do modelo da ficha."""
     if ctx.fala_do_cliente:
-        achada = inferir_marca(ctx.fala_do_cliente)
+        achada = marca_desejada(ctx.fala_do_cliente)
         if achada is not None:
             return achada
     modelo = ficha.interesse.modelo

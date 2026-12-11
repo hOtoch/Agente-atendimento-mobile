@@ -747,7 +747,7 @@ O prompt manda dizer **só o valor devolvido**, sem citar a tabela.
 
 | Peça | Comportamento (M35) |
 |---|---|
-| Marca pedida | `_marca_pedida`: a marca da fala do turno (`inferir_marca`, "um iPhone bom") ou, sem ela, a do modelo da ficha. Só itens da marca |
+| Marca pedida | `_marca_pedida`: a marca que o cliente quer comprar, dita pelo nome na fala do turno (`domain/recomendacao.marca_desejada`: ignora a oração do usado, "tenho um Samsung A10", e palavras soltas como "moto" e "poco") ou, sem ela, a do modelo da ficha. Só itens da marca |
 | Sem estoque da marca | `status: sem_marca`, `marca`, `texto_pronto` "Não temos iPhone agora. Quer ver de outra marca?" e instrução de **não citar outra marca** até ele aceitar. Vale antes de qualquer outro caminho (com ou sem orçamento) |
 | Sem orçamento, depois de ignorado | `sugestoes_de_entrada`: modelos mais novos da marca; só com `_pediu_barato` (fala do turno ou `ficha.uso`, `pede_barato`) são os mais em conta, com a abertura "as opções mais em conta que temos" e `_INSTRUCAO_ENTRADA_BARATO`; sem o pedido, a abertura é "algumas opções que temos" e a instrução proíbe chamá-las de as mais baratas |
 | Com orçamento | `recomendar(..., marca, pediu_barato)` |

@@ -247,7 +247,8 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 | `MotivoPassagem` | `ACIMA_DO_TETO` (`"acima_do_teto"`), `BRINDE_OU_BENEFICIO` (continua na enumeração, mas a decisão não o produz mais) |
 | `RegraOportunidadeUnica(ativa, dias_minimos, valor, conta_no_teto=False)` | parâmetros validados (`dias_minimos >= 0`, `valor >= 0`) |
 | `oportunidade_unica(data_prevista, hoje, regra)` | `Dinheiro` ou `None` |
-| `desconto_total(politica, estado, oportunidade, regra, preco=None)` | `liberado + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto (`teto_para(preco)` desde o M35), senão a oportunidade soma **por fora** do teto |
+| `negociado_no_teto(politica, estado, preco)` | O liberado na conversa limitado a `teto_para(preco)`: degraus liberados num aparelho caro não valem inteiros num mais barato (revisão do PR #410). A proposta mostra este valor como `negociado` |
+| `desconto_total(politica, estado, oportunidade, regra, preco=None)` | `negociado_no_teto + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto (`teto_para(preco)` desde o M35), senão a oportunidade soma **por fora** do teto |
 | `decidir_concorrente(nosso, deles, politica, estado)` (M35) | `NossoJaEMenor`, `CobrirComDesconto(estado, total, cobre)` ou `ConcorrenteAoVendedor(motivo)`; ver a seção 30 |
 
 Premissa registrada no context.md: "data da compra" = quando o cliente **pretende** comprar.
