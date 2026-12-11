@@ -2,9 +2,29 @@
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from datetime import date, timedelta
+from types import ModuleType
 
-from app.domain.retencao_backup import mais_antigas_que, selecionar_para_apagar
+from tests.unit.scripts.carregar import BACKEND
+
+
+def _carregar() -> ModuleType:
+    if "backup_retencao" in sys.modules:
+        return sys.modules["backup_retencao"]
+    spec = importlib.util.spec_from_file_location(
+        "backup_retencao", BACKEND / "scripts" / "backup_retencao.py"
+    )
+    assert spec is not None and spec.loader is not None
+    modulo = importlib.util.module_from_spec(spec)
+    sys.modules["backup_retencao"] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+selecionar_para_apagar = _carregar().selecionar_para_apagar
+mais_antigas_que = _carregar().mais_antigas_que
 
 
 def _dias(fim: date, quantos: int) -> list[date]:

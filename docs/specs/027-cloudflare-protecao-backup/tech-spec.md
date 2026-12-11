@@ -28,11 +28,11 @@ Três frentes independentes, quase todas de infra. O que é decisão vira códig
 ## Arquitetura
 | Camada | O que entra | Arquivos |
 |---|---|---|
-| domain | `selecionar_para_apagar(datas, hoje)` (retenção GFS), pura | `backend/app/domain/retencao_backup.py` (novo) |
+| domain | Nada (a regra de retenção fica no script, ver abaixo) | — |
 | application | Porta `VerificadorHumano`, enum `ResultadoVerificacao`, erro `VerificacaoHumanaFalhou`; `Entrar` recebe `verificador` opcional | `backend/app/application/auth/{portas,modelos,casos_de_uso,memoria}.py` |
 | adapters | `TurnstileCloudflare` (httpx, siteverify); rota de login aceita `turnstile_token`, mapeia o erro para 400; `_ip_cliente` lê `X-Real-IP` | `backend/app/adapters/outbound/auth/turnstile.py` (novo), `backend/app/adapters/inbound/http/{auth,erros}.py` |
 | infra | Setting `turnstile_secret`; `get_verificador_humano` | `backend/app/infra/{settings,dependencias}.py` |
-| scripts | `backup_retencao.py` (lê nomes no stdin e imprime os que saem) | `backend/scripts/backup_retencao.py` (novo) |
+| scripts | `backup_retencao.py`: a regra pura `selecionar_para_apagar(datas, hoje)` (retenção GFS) e a CLI que lê nomes no stdin e imprime os que saem | `backend/scripts/backup_retencao.py` (novo) |
 | infra/prod | `backup.sh`, `restaurar.sh`, `cloudflare-ips.sh`, units e timers, Caddyfile, deploy instala timers | `infra/prod/*` |
 | frontend | Componente `VerificacaoHumana` (script do Turnstile, sem dependência nova) no design system; formulário de login manda o token e reinicia o widget após erro | `frontend/src/components/ui/verificacao-humana.tsx` (novo), `frontend/src/features/auth/login-form.tsx` |
 | CD | Build do painel recebe `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (variável do ambiente `producao`) | `.github/workflows/cd.yml` |
@@ -57,7 +57,7 @@ class VerificacaoHumanaFalhou(Exception): ...   # -> HTTP 400 {"detail": "verifi
 # ordem: limite bloqueado? -> verificador (RECUSADO: registra falha nas chaves e levanta) -> senha
 # INDISPONIVEL: logger.warning("turnstile_indisponivel") e segue
 
-# domain/retencao_backup.py (T2)
+# backend/scripts/backup_retencao.py (T2; saiu de domain/ na integração, ver histórico)
 def selecionar_para_apagar(
     datas: Iterable[date], hoje: date, *, diarios: int = 7, semanais: int = 4, mensais: int = 6
 ) -> set[date]:
@@ -89,7 +89,7 @@ Nenhuma tabela nova. Nada muda no banco.
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
 | Backup sobe dump e mídias e bate o ponto | `tests/unit/test_backup_sh.py::test_sucesso_sobe_dump_e_midias_e_bate_ponto` (docker, rclone e curl falsos no PATH) | unit (bash) |
-| Retenção 7+4+6 | `tests/unit/domain/test_retencao_backup.py` (exemplos com datas reais: 200 dias seguidos → 17 cópias; buracos; virada de ano; nunca apaga a mais recente) | unit |
+| Retenção 7+4+6 | `tests/unit/scripts/test_retencao_backup.py` (exemplos com datas reais: 200 dias seguidos → 17 cópias; buracos; virada de ano; nunca apaga a mais recente) | unit |
 | Falha não bate o ponto e não apaga nada | `test_backup_sh.py::test_pg_dump_falha_manda_fail_e_nao_apaga`, `::test_envio_falha_deixa_parcial_e_nao_promove` | unit (bash) |
 | Restauração em banco de conferência; produção só com confirmação | `tests/unit/test_restaurar_sh.py::test_restaura_em_banco_de_conferencia`, `::test_sobre_producao_sem_confirmacao_recusa` | unit (bash) |
 | Login com Turnstile aprovado entra | `tests/unit/application/auth/test_entrar_verificacao.py::test_aprovado_entra`; `tests/integration/test_auth_api.py::test_login_com_token_turnstile` (verificador falso) | unit / integration |
@@ -107,7 +107,7 @@ Nenhuma tabela nova. Nada muda no banco.
 | T | Título | Onda | Depende de | Arquivos (posse) | Issue |
 |---|---|---|---|---|---|
 | T1 | Turnstile e IP real no backend | 1 | — | `backend/app/application/auth/{portas,modelos,casos_de_uso,memoria}.py`, `backend/app/adapters/outbound/auth/turnstile.py`, `backend/app/adapters/inbound/http/{auth,erros}.py`, `backend/app/infra/{settings,dependencias}.py`, `.env.example`, `frontend/src/lib/api/{openapi.json,schema.d.ts}` (gerados), testes citados | #437 |
-| T2 | Backup diário no R2 e restauração | 1 | — | `backend/app/domain/retencao_backup.py`, `backend/scripts/backup_retencao.py`, `infra/prod/{backup.sh,restaurar.sh,backup.env.example,atendimento-backup.service,atendimento-backup.timer}`, testes citados | #438 |
+| T2 | Backup diário no R2 e restauração | 1 | — | `backend/scripts/backup_retencao.py`, `infra/prod/{backup.sh,restaurar.sh,backup.env.example,atendimento-backup.service,atendimento-backup.timer}`, testes citados | #438 |
 | T3 | Caddy atrás da Cloudflare e firewall só para ela | 1 | — | `infra/prod/{Caddyfile,cloudflare-ips.sh,atendimento-cloudflare-ips.service,atendimento-cloudflare-ips.timer,deploy-remoto.sh}`, testes citados | #439 |
 | T4 | Widget do Turnstile no login do painel | 2 | T1 | `frontend/src/components/ui/verificacao-humana.tsx`, `frontend/src/features/auth/{login-form.tsx,login-form.test.tsx}`, `.github/workflows/cd.yml`, `backend/tests/unit/test_workflow_cd.py` | #440 |
 | T5 | Passo a passo da Cloudflare, do R2 e do Healthchecks | 2 | T2, T3 | `docs/deploy-vps.md` | #441 |
@@ -134,7 +134,7 @@ Também ficam documentados:
 
 ## Riscos e decisões
 - **rclone crypt em vez de criptografia própria.** Motivo: criptografa em fluxo, faz o envio incremental das mídias e fala S3/R2 sem dependência Python nova. É um binário instalado na VPS pelo passo a passo.
-- **Retenção em Python, não em bash.** Motivo: "o código decide" (CLAUDE.md §1). A regra 7+4+6 tem casos de borda (semana ISO, virada de ano) que precisam de teste.
+- **Retenção em Python, não em bash.** Motivo: "o código decide" (CLAUDE.md §1). A regra 7+4+6 tem casos de borda (semana ISO, virada de ano) que precisam de teste. Fica em `backend/scripts/backup_retencao.py`, e não em `app/domain/`, porque o CD trata `app/domain/` como "conversa da IA" e rodaria o roteiro pago a cada mudança (decisão do dono, 2026-12-11).
 - **Origin CA em vez de ACME.** Atrás do proxy laranja, o desafio HTTP do Let's Encrypt fica instável ("Always Use HTTPS" redireciona antes) e o TLS-ALPN não passa. O Origin CA vale 15 anos e só a Cloudflare confia nele, o que serve, porque só ela fala com a VPS.
 - **Imports com glob no Caddyfile.** Sem os arquivos, o Caddy se comporta como hoje. A milestone pode entrar na `main` e publicar antes de o dono configurar a Cloudflare, sem risco para a produção.
 - **`ufw` fechado por último.** Se a lista de IPs vier vazia ou inválida (menos de 10 faixas IPv4, ou linha que não é CIDR), o script não mexe em nada e sai com erro (o timer registra a falha no journal). `--abrir` é a saída de emergência.
@@ -157,3 +157,4 @@ Também ficam documentados:
 | 2026-12-11 | Rascunho inicial |
 | 2026-12-11 | Ordem do passo a passo: Origin CA só depois da nuvem laranja (com a nuvem cinza o navegador recusaria o certificado) |
 | 2026-12-11 | Desvios da implementação (onda 1): retenção em três faixas encadeadas por tempo (7 dias; semanas ISO nos 28 dias anteriores; meses nos 6 meses anteriores), para nunca repetir cópia e dar 17 com 200 dias seguidos; banco de conferência `restauracao_AAAA_MM_DD` (com underscores); `ConditionPathIsDirectory` no `.service` do `cloudflare-ips`, não no timer (o timer fica ativo e o serviço é pulado até a pasta existir); `cloudflare-ips.sh` instalado pelo deploy em `/usr/local/sbin/cloudflare-ips`; `restaurar.sh --sobre-producao` deixa API e worker parados se a restauração falhar; o filtro do CI (`mudancas.py`) passa a ligar o job `backend` para todo `infra/prod/` |
+| 2026-12-11 | A regra de retenção sai de `app/domain/` e vai para `backend/scripts/backup_retencao.py` (decisão do dono): `app/domain/` conta como "conversa da IA" no CD e o merge da M37 rodaria o roteiro pago sem motivo |
