@@ -45,6 +45,13 @@ describe("estadoDoErp", () => {
     expect(estadoDoErp({ configurada: true }, { status: "parcial" })).toEqual({ tom: "aviso", rotulo: "Com avisos" })
   })
 
+  it("chave recusada é Chave recusada, perigo", () => {
+    expect(estadoDoErp({ configurada: true }, { status: "chave_recusada" })).toEqual({
+      tom: "perigo",
+      rotulo: "Chave recusada",
+    })
+  })
+
   it("status desconhecido cai em Sem sincronizar", () => {
     expect(estadoDoErp({ configurada: true }, { status: "outro" })).toEqual({ tom: "neutro", rotulo: "Sem sincronizar" })
   })

@@ -20,11 +20,14 @@ export function SeletorCampo({
   valor,
   itens,
   aoMudar,
+  placeholder,
 }: {
   controle: CampoControle
   valor: string
   itens: ItemSeletor[]
   aoMudar: (valor: string) => void
+  /** Texto cinza enquanto nenhum item está escolhido (`valor` vazio). */
+  placeholder?: string
 }) {
   return (
     <Select value={valor} items={itens} onValueChange={(v) => aoMudar(String(v))}>
@@ -35,7 +38,7 @@ export function SeletorCampo({
         aria-describedby={controle["aria-describedby"]}
         className="w-full"
       >
-        <SelectValue />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {itens.map((i) => (

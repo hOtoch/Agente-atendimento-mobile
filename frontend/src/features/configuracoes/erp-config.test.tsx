@@ -17,6 +17,8 @@ const SAIDA = {
   ativo: true,
   intervalo_min: 30,
   exportar_handoff: false,
+  chave_configurada: true,
+  chave_atualizada_em: "2026-12-10T12:00:00Z",
   ultima_sincronizacao_em: null,
   ultimo_status: null,
   ultimo_relatorio: null,
@@ -25,6 +27,8 @@ const SAIDA = {
 const VAZIA = {
   ...SAIDA,
   configurada: false,
+  chave_configurada: false,
+  chave_atualizada_em: null,
   system_unit_id: null,
   filtro_loja: null,
   ativo: false,
@@ -41,17 +45,32 @@ type Acoes = {
   put?: (corpo: unknown) => Resposta
   testar?: () => Resposta
   sincronizar?: () => Resposta
+  putChave?: (corpo: unknown) => Resposta
 }
 
 function apiFalsa(get: Resposta, acoes: Acoes | ((corpo: unknown) => Resposta) = {}) {
-  const { put, testar, sincronizar }: Acoes = typeof acoes === "function" ? { put: acoes } : acoes
+  const { put, testar, sincronizar, putChave }: Acoes = typeof acoes === "function" ? { put: acoes } : acoes
   const puts: unknown[] = []
+  const putsChave: unknown[] = []
+  const deletes: string[] = []
   const posts: string[] = []
   const fetchFalso = vi.fn(async (req: Request) => {
     const { pathname } = new URL(req.url)
+    if (pathname === `${ROTA}/chave`) {
+      if (req.method === "DELETE") {
+        deletes.push("chave")
+        return new Response(null, { status: 204 })
+      }
+      const corpo = await req.json()
+      putsChave.push(corpo)
+      const r = putChave?.(corpo) ?? { corpo: { configurada: true, atualizada_em: "2026-12-11T10:00:00Z" } }
+      return json(r.corpo, r.status ?? 200)
+    }
     if (req.method === "POST" && pathname === `${ROTA}/testar`) {
       posts.push("testar")
-      const r = testar?.() ?? { corpo: { ok: true, mensagem: "Conexão ok: a unidade 12 existe na chave do ERP." } }
+      const r = testar?.() ?? {
+        corpo: { ok: true, mensagem: "Conexão ok: a unidade 12 existe na chave do ERP.", unidades: [] },
+      }
       return json(r.corpo, r.status ?? 200)
     }
     if (req.method === "POST" && pathname === `${ROTA}/sincronizar`) {
@@ -66,7 +85,7 @@ function apiFalsa(get: Resposta, acoes: Acoes | ((corpo: unknown) => Resposta) =
     const r: Resposta = put ? put(corpo) : { corpo: { ...SAIDA, ...(corpo as object) } }
     return json(r.corpo, r.status ?? 200)
   })
-  return { cliente: criarCliente("http://api.local", fetchFalso), puts, posts }
+  return { cliente: criarCliente("http://api.local", fetchFalso), puts, posts, putsChave, deletes }
 }
 
 const RELATORIO_OK = {
@@ -96,16 +115,6 @@ describe("ErpConfig", () => {
     expect(screen.getByLabelText("Intervalo de sincronização (minutos)")).toHaveValue(15)
     expect(screen.getByRole("checkbox", { name: /Sincronização ativa/ })).not.toBeChecked()
     expect(screen.getByText("Ainda não sincronizou.")).toBeInTheDocument()
-  })
-
-  it("nunca pede nem mostra a chave do ERP", async () => {
-    const { cliente } = apiFalsa({ corpo: SAIDA })
-    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
-    await screen.findByLabelText("Unidade do ERP")
-    expect(screen.queryByLabelText(/chave|token|senha/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/chave de acesso fica no servidor/i)).not.toBeInTheDocument()
-    await userEvent.setup().click(screen.getByRole("button", { name: "Ajuda: Conexão com o ERP" }))
-    expect(screen.getByText(/chave de acesso fica no servidor/i)).toBeInTheDocument()
   })
 
   it("salva as alterações com PUT no formato da API", async () => {
@@ -275,12 +284,22 @@ describe("ErpConfig", () => {
     expect(within(bloco).getByText(/estoque anterior foi mantido/i)).toBeInTheDocument()
   })
 
-  it("loja sem conexão salva não pode testar nem sincronizar", async () => {
+  it("loja sem chave nem conexão não pode testar nem sincronizar", async () => {
     const { cliente } = apiFalsa({ corpo: VAZIA })
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Unidade do ERP")
     expect(screen.getByRole("button", { name: "Testar conexão" })).toBeDisabled()
     expect(screen.getByRole("button", { name: "Sincronizar agora" })).toBeDisabled()
+    expect(screen.getByText("Cole a chave primeiro")).toBeInTheDocument()
+  })
+
+  it("com chave e sem conexão salva, testa antes de salvar a unidade e só sincroniza depois", async () => {
+    const { cliente } = apiFalsa({ corpo: { ...VAZIA, chave_configurada: true } })
+    render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Unidade do ERP")
+    expect(screen.getByRole("button", { name: "Testar conexão" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Sincronizar agora" })).toBeDisabled()
+    expect(screen.queryByText("Cole a chave primeiro")).not.toBeInTheDocument()
   })
 
   it("Testar conexão chama a API e mostra o resultado", async () => {
@@ -297,7 +316,11 @@ describe("ErpConfig", () => {
     const user = userEvent.setup()
     const { cliente } = apiFalsa(
       { corpo: SAIDA },
-      { testar: () => ({ corpo: { ok: false, mensagem: "A unidade 12 não existe na chave do ERP." } }) },
+      {
+        testar: () => ({
+          corpo: { ok: false, mensagem: "A unidade 12 não existe na chave do ERP.", unidades: [] },
+        }),
+      },
     )
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Unidade do ERP")
@@ -374,5 +397,259 @@ describe("ErpConfig", () => {
     const { cliente } = apiFalsa({ status: 500, corpo: { erros: [] } })
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar")
+  })
+
+  describe("chave do Mercado Phone", () => {
+    const DUAS = [
+      { system_unit_id: 1252, nome: "Loja Centro" },
+      { system_unit_id: 1300, nome: "Loja Shopping" },
+    ]
+
+    it("sem chave mostra o campo de senha com o placeholder e o botão Salvar chave", async () => {
+      const { cliente } = apiFalsa({ corpo: VAZIA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      const campo = await screen.findByLabelText("Chave do Mercado Phone")
+      expect(campo).toHaveAttribute("type", "password")
+      expect(campo).toHaveAttribute("placeholder", "Cole o link MCP do Mercado Phone")
+      expect(screen.getByRole("button", { name: "Salvar chave" })).toBeDisabled()
+      expect(screen.queryByText("Chave configurada")).not.toBeInTheDocument()
+      expect(screen.queryByText(/chave de acesso fica no servidor/i)).not.toBeInTheDocument()
+    })
+
+    it("o \"?\" do campo explica como criar a chave no Mercado Phone", async () => {
+      const { cliente } = apiFalsa({ corpo: VAZIA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Chave do Mercado Phone")
+      await userEvent.setup().click(screen.getByRole("button", { name: "Ajuda: Chave do Mercado Phone" }))
+      expect(screen.getByText(/platform\.mercadophone\.tech\/account/)).toBeInTheDocument()
+      expect(screen.getByText(/Somente leitura/)).toBeInTheDocument()
+    })
+
+    it("colar o link e salvar mostra Chave configurada e o campo some", async () => {
+      const user = userEvent.setup()
+      const { cliente, putsChave } = apiFalsa({ corpo: VAZIA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      const link = "https://platform.mercadophone.tech/mcp/platform/?key=mpl_abc12345"
+      await user.type(await screen.findByLabelText("Chave do Mercado Phone"), link)
+      await user.click(screen.getByRole("button", { name: "Salvar chave" }))
+      expect(await screen.findByText("Chave configurada")).toBeInTheDocument()
+      expect(putsChave).toEqual([{ chave: link }])
+      expect(screen.queryByLabelText("Chave do Mercado Phone")).not.toBeInTheDocument()
+      expect(screen.queryByDisplayValue(/mpl_/)).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Testar conexão" })).toBeEnabled()
+    })
+
+    it("texto inválido: a mensagem do servidor aparece no campo e a chave não fica salva", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: VAZIA },
+        {
+          putChave: () => ({
+            status: 422,
+            corpo: {
+              codigo: "credencial_invalida",
+              erros: [{ caminho: "chave", mensagem: "Cole o link MCP ou a chave que o Mercado Phone mostrou" }],
+            },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      const campo = await screen.findByLabelText("Chave do Mercado Phone")
+      await user.type(campo, "minha senha")
+      await user.click(screen.getByRole("button", { name: "Salvar chave" }))
+      expect(await screen.findByText("Cole o link MCP ou a chave que o Mercado Phone mostrou")).toBeInTheDocument()
+      expect(campo).toHaveAccessibleDescription(/Cole o link MCP ou a chave/)
+      expect(screen.queryByText("Chave configurada")).not.toBeInTheDocument()
+    })
+
+    it("cofre indisponível aparece como aviso geral", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: VAZIA },
+        {
+          putChave: () => ({
+            status: 409,
+            corpo: {
+              codigo: "cofre_indisponivel",
+              erros: [{ caminho: "chave", mensagem: "O servidor não está pronto para guardar chaves; fale com a equipe" }],
+            },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.type(await screen.findByLabelText("Chave do Mercado Phone"), "mpk_abc12345")
+      await user.click(screen.getByRole("button", { name: "Salvar chave" }))
+      expect(await screen.findByRole("alert")).toHaveTextContent("O servidor não está pronto para guardar chaves")
+      expect(screen.queryByText("Chave configurada")).not.toBeInTheDocument()
+    })
+
+    it("com chave mostra o selo e os botões Trocar e Remover, nunca a chave", async () => {
+      const { cliente } = apiFalsa({ corpo: SAIDA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      expect(await screen.findByText("Chave configurada")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Trocar chave" })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Remover chave" })).toBeInTheDocument()
+      expect(screen.queryByLabelText("Chave do Mercado Phone")).not.toBeInTheDocument()
+      expect(screen.queryByText(/mp[kl]_/)).not.toBeInTheDocument()
+    })
+
+    it("Trocar chave reabre o campo vazio e Cancelar volta ao selo", async () => {
+      const user = userEvent.setup()
+      const { cliente, putsChave } = apiFalsa({ corpo: SAIDA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.click(await screen.findByRole("button", { name: "Trocar chave" }))
+      const campo = screen.getByLabelText("Chave do Mercado Phone")
+      expect(campo).toHaveValue("")
+      await user.click(screen.getByRole("button", { name: "Cancelar" }))
+      expect(screen.queryByLabelText("Chave do Mercado Phone")).not.toBeInTheDocument()
+      expect(screen.getByText("Chave configurada")).toBeInTheDocument()
+      await user.click(screen.getByRole("button", { name: "Trocar chave" }))
+      await user.type(screen.getByLabelText("Chave do Mercado Phone"), "mpk_nova12345")
+      await user.click(screen.getByRole("button", { name: "Salvar chave" }))
+      expect(await screen.findByText("Chave configurada")).toBeInTheDocument()
+      expect(putsChave).toEqual([{ chave: "mpk_nova12345" }])
+    })
+
+    it("Remover chave pede confirmação e, confirmada, volta o campo vazio", async () => {
+      const user = userEvent.setup()
+      const { cliente, deletes } = apiFalsa({ corpo: SAIDA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.click(await screen.findByRole("button", { name: "Remover chave" }))
+      expect(deletes).toEqual([])
+      const dialogo = await screen.findByRole("dialog")
+      await user.click(within(dialogo).getByRole("button", { name: "Remover chave" }))
+      expect(await screen.findByLabelText("Chave do Mercado Phone")).toHaveValue("")
+      expect(deletes).toEqual(["chave"])
+      expect(screen.queryByText("Chave configurada")).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Testar conexão" })).toBeDisabled()
+    })
+
+    it("Remover chave cancelado não apaga nada", async () => {
+      const user = userEvent.setup()
+      const { cliente, deletes } = apiFalsa({ corpo: SAIDA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.click(await screen.findByRole("button", { name: "Remover chave" }))
+      await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancelar" }))
+      expect(deletes).toEqual([])
+      expect(screen.getByText("Chave configurada")).toBeInTheDocument()
+    })
+
+    it("Testar com duas unidades mostra a lista pelo nome e o salvar grava a escolhida", async () => {
+      const user = userEvent.setup()
+      const { cliente, puts } = apiFalsa(
+        { corpo: { ...VAZIA, chave_configurada: true } },
+        {
+          testar: () => ({
+            corpo: { ok: true, mensagem: "Conexão ok.", codigo: null, unidades: DUAS, unidade_salva_presente: null },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Testar conexão" }))
+      const lista = await screen.findByRole("combobox", { name: "Unidade do ERP" })
+      expect(screen.queryByRole("spinbutton", { name: "Unidade do ERP" })).not.toBeInTheDocument()
+      await user.click(lista)
+      expect(await screen.findByRole("option", { name: "Loja Centro (1252)" })).toBeInTheDocument()
+      await user.click(screen.getByRole("option", { name: "Loja Shopping (1300)" }))
+      await user.click(screen.getByRole("button", { name: "Salvar" }))
+      await waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]).toMatchObject({ system_unit_id: 1300 })
+    })
+
+    it("Testar com uma unidade só já vem com ela escolhida e o salvar grava o id", async () => {
+      const user = userEvent.setup()
+      const { cliente, puts } = apiFalsa(
+        { corpo: { ...VAZIA, chave_configurada: true } },
+        {
+          testar: () => ({
+            corpo: { ok: true, mensagem: "Conexão ok.", codigo: null, unidades: [DUAS[0]], unidade_salva_presente: null },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Testar conexão" }))
+      expect(await screen.findByRole("combobox", { name: "Unidade do ERP" })).toHaveTextContent("Loja Centro")
+      await user.click(screen.getByRole("button", { name: "Salvar" }))
+      await waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]).toMatchObject({ system_unit_id: 1252 })
+    })
+
+    it("Testar mantém a unidade já salva quando ela está na lista", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: { ...SAIDA, system_unit_id: 1300 } },
+        {
+          testar: () => ({
+            corpo: { ok: true, mensagem: "Conexão ok.", codigo: null, unidades: DUAS, unidade_salva_presente: true },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Testar conexão" }))
+      expect(await screen.findByRole("combobox", { name: "Unidade do ERP" })).toHaveTextContent("Loja Shopping")
+    })
+
+    it.each([
+      ["chave_recusada", [], /Gere uma nova chave e cole aqui/],
+      ["sem_unidades", [], /não tem nenhuma loja liberada/],
+      ["erp_indisponivel", [], /Não foi possível falar com o Mercado Phone agora/],
+      ["unidade_ausente", DUAS, /A loja escolhida não está nesta chave/],
+    ])("o código %s vira uma mensagem curta", async (codigo, unidades, texto) => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: SAIDA },
+        {
+          testar: () => ({
+            corpo: { ok: false, mensagem: "mensagem crua do servidor", codigo, unidades, unidade_salva_presente: false },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Testar conexão" }))
+      expect(await screen.findByRole("alert")).toHaveTextContent(texto)
+      expect(screen.queryByText("mensagem crua do servidor")).not.toBeInTheDocument()
+    })
+
+    it("unidade_ausente limpa a escolha para o dono escolher de novo", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: SAIDA },
+        {
+          testar: () => ({
+            corpo: { ok: false, mensagem: "x", codigo: "unidade_ausente", unidades: DUAS, unidade_salva_presente: false },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Testar conexão" }))
+      const lista = await screen.findByRole("combobox", { name: "Unidade do ERP" })
+      expect(lista).not.toHaveTextContent("Loja")
+    })
+
+    it("último status chave_recusada mostra o selo Chave recusada e pede uma chave nova", async () => {
+      const { cliente } = apiFalsa({
+        corpo: { ...SAIDA, ultima_sincronizacao_em: "2026-12-10T15:30:00Z", ultimo_status: "chave_recusada" },
+      })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      expect(await screen.findByText("Chave recusada")).toBeInTheDocument()
+      expect(screen.getByText("Chave recusada").closest("[data-slot='selo']")).toHaveAttribute("data-tom", "perigo")
+      expect(screen.getByText("Gere uma nova chave e cole aqui")).toBeInTheDocument()
+    })
+
+    it("trocar a chave recusada tira o aviso", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa({ corpo: { ...SAIDA, ultimo_status: "chave_recusada" } })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.click(await screen.findByRole("button", { name: "Trocar chave" }))
+      await user.type(screen.getByLabelText("Chave do Mercado Phone"), "mpk_nova12345")
+      await user.click(screen.getByRole("button", { name: "Salvar chave" }))
+      await screen.findByText("Chave configurada")
+      expect(screen.queryByText("Gere uma nova chave e cole aqui")).not.toBeInTheDocument()
+    })
   })
 })

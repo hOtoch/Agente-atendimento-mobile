@@ -58,9 +58,37 @@ export function validarForm(f: FormErp): ErrosErp {
   return erros
 }
 
+/** Mensagens curtas do `codigo` que o Testar conexão devolve (o texto cru do servidor é o plano B). */
+const MENSAGENS_TESTE: Record<string, string> = {
+  chave_recusada: "O Mercado Phone recusou a chave. Gere uma nova chave e cole aqui.",
+  sem_unidades: "Essa chave não tem nenhuma loja liberada.",
+  unidade_ausente: "A loja escolhida não está nesta chave. Escolha de novo.",
+  erp_indisponivel: "Não foi possível falar com o Mercado Phone agora.",
+}
+
+export function mensagemDoTeste(teste: Pick<TesteConexaoErp, "codigo" | "mensagem">): string {
+  return (teste.codigo ? MENSAGENS_TESTE[teste.codigo] : undefined) ?? teste.mensagem
+}
+
+export type UnidadeErp = TesteConexaoErp["unidades"][number]
+
+/** Itens da lista "Unidade do ERP": o nome da loja e o id entre parênteses. */
+export function itensDeUnidades(unidades: UnidadeErp[]): { value: string; label: string }[] {
+  return unidades.map((u) => ({ value: String(u.system_unit_id), label: `${u.nome} (${u.system_unit_id})` }))
+}
+
+/**
+ * Unidade escolhida depois do Testar: com uma só ela já vem escolhida; com várias fica a salva, se ainda
+ * estiver na lista, senão volta vazio para o dono escolher de novo.
+ */
+export function unidadeAposTeste(atual: string, unidades: UnidadeErp[]): string {
+  if (unidades.length === 1) return String(unidades[0].system_unit_id)
+  return unidades.some((u) => String(u.system_unit_id) === atual) ? atual : ""
+}
+
 export type EstadoErp = {
   tom: TomSelo
-  rotulo: "Em dia" | "Com avisos" | "Falhou" | "Sem sincronizar" | "Não conectado"
+  rotulo: "Em dia" | "Com avisos" | "Falhou" | "Chave recusada" | "Sem sincronizar" | "Não conectado"
 }
 
 /** Estado da conexão para o selo: o que a tela já recebe (conexão salva e status da última sincronização). */
@@ -69,6 +97,7 @@ export function estadoDoErp(conexao: { configurada: boolean }, ultima: { status:
   if (ultima?.status === "ok") return { tom: "sucesso", rotulo: "Em dia" }
   if (ultima?.status === "parcial") return { tom: "aviso", rotulo: "Com avisos" }
   if (ultima?.status === "erro") return { tom: "perigo", rotulo: "Falhou" }
+  if (ultima?.status === "chave_recusada") return { tom: "perigo", rotulo: "Chave recusada" }
   return { tom: "neutro", rotulo: "Sem sincronizar" }
 }
 
