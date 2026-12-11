@@ -75,3 +75,7 @@
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Criada; aguardando o merge da M37 para executar |
+| 2026-12-11 | Executada antes do merge da M37, por decisão do dono |
+| 2026-12-11 | T1: a opção fica na tabela nova `troca_loja` (uma linha por loja, sem linha = desmarcada), porque `tabela_troca` tem uma linha por modelo; no PUT, campo ausente mantém o valor gravado (a grade do painel salva só as linhas); a planilha não lê nem zera a opção |
+| 2026-12-11 | T4: a loja do eval e do roteiro liga a opção (as checagens do valor da troca continuam valendo); o caminho padrão (desmarcada) fica coberto pelos testes de unidade |
+| 2026-12-11 | T5: `comparar_concorrente` ganhou `origem` (`concorrente`/`contraproposta`); a ficha nova sai em `calcular_proposta` no aceite |
