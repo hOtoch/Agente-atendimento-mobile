@@ -155,7 +155,11 @@ async def test_usa_o_ultimo_consultar_preco_sem_erro() -> None:
 async def test_nao_mexe(
     caso: str, texto: str, resultados: list[dict[str, Any]], textos: tuple[str, ...]
 ) -> None:
-    assert await _rodar(texto, resultados, *textos) == SaidaProcessada(texto=texto)
+    saida = await _rodar(texto, resultados, *textos)
+    assert saida.texto == texto and saida.eventos == ()
+    # bloqueado com o preco pedido: o texto fica, mas a pendencia liga (revisao do PR #433)
+    esperado = caso == "preco_nao_liberado"
+    assert (saida.estado is not None and saida.estado.preco_pendente) is esperado
 
 
 async def test_mensagem_pronta_de_ferramenta_nao_mexe() -> None:
@@ -476,3 +480,32 @@ async def test_falta_mensagem_pronta_nao_cobra() -> None:
         "erro": False,
     }
     assert await preco_pedido.falta(_ctx(SO_A_DATA), PENDENTE, ficha, [pronta]) is None
+
+
+async def test_bloqueado_com_pedido_no_turno_liga_a_pendencia() -> None:
+    """Revisao do PR #433: a pendencia so liga quando a `consultar_preco` do turno bloqueia ou
+    pede a cor, com o cliente pedindo o preco."""
+    bloqueado = _preco(status="bloqueado", texto_pronto="", sku=None)
+    saida = await preco_pedido.processar(
+        _ctx(PEDIDO), EstadoAtendimento(), "Para quando é a compra?", [bloqueado]
+    )
+    assert saida.estado is not None and saida.estado.preco_pendente is True
+
+
+async def test_pedido_sem_consultar_preco_nao_liga_a_pendencia() -> None:
+    saida = await preco_pedido.processar(
+        _ctx("qual o valor do frete?"), EstadoAtendimento(), "A entrega é grátis.", []
+    )
+    assert saida.estado is None or saida.estado.preco_pendente is False
+
+
+async def test_ficha_da_proposta_apaga_a_pendencia() -> None:
+    """Revisao do PR #433: a ficha (`calcular_proposta`) ja traz o valor; a pendencia acaba."""
+    ficha = {
+        "nome": "calcular_proposta",
+        "entrada": {},
+        "saida": {"mensagem_ao_cliente": "Ficha: total R$ 5.000,00"},
+        "erro": False,
+    }
+    saida = await _rodar_pendente("Ficha: total R$ 5.000,00", [ficha])
+    assert saida.estado is not None and saida.estado.preco_pendente is False

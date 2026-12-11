@@ -771,7 +771,7 @@ O prompt manda dizer **só o valor devolvido**, sem citar a tabela.
 ```mermaid
 stateDiagram-v2
     [*] --> SemPedido
-    SemPedido --> Pendente: cliente pede o preço<br/>(pedidos_preco grava preco_pendente)
+    SemPedido --> Pendente: consultar_preco bloqueia ou pede a cor<br/>com o preço pedido (preco_pedido grava)
     Pendente --> Pendente: turno seguinte, sem novo "quanto fica?"<br/>(nota "ainda não recebeu")
     Pendente --> Pendente: consultar_preco devolve<br/>bloqueado ou pedir_cor
     Pendente --> SemPedido: valor sai (preco ou dois_precos)<br/>no texto da IA ou colado pelo gancho
@@ -782,11 +782,11 @@ stateDiagram-v2
 | Peça | Onde | O que faz |
 |---|---|---|
 | Campo | `estado.preco_pendente` (bool, padrão `False`) | Estado antigo lê `False`; sem migration (JSON de `fichas.dados`) |
-| Gravação | `turno/pedidos_preco.py::processar` | Com `pede_preco` na fala do turno: soma `pedidos_de_preco` (métrica), grava `preco_pendente=True` e manda a nota de sempre. **Sem** pedido no turno mas com a pendência: devolve a mesma nota com o prefixo "O cliente pediu o preço antes e ainda não recebeu:" e **não** mexe no contador |
+| Gravação | `turno/preco_pedido.py::_pendencia` (saída) | Liga só quando o cliente pediu o preço (no turno ou antes) e a última `consultar_preco` do turno devolveu `bloqueado` ou `pedir_cor` (revisão do PR #433: "qual o valor do frete?" sem `consultar_preco` não liga nada). A entrada (`turno/pedidos_preco.py`) só soma `pedidos_de_preco` e manda a nota; **sem** pedido no turno mas com a pendência, manda a mesma nota com o prefixo "O cliente pediu o preço antes e ainda não recebeu:" |
 | Condição "pediu" | `turno/preco_pedido.py::_achados` | `estado.preco_pendente or any(pede_preco(t) ...)`: o gancho de saída e o verificador `falta` passam a colar/cobrar o valor da `consultar_preco` do turno também quando o pedido veio de um turno anterior |
-| Apagar | `turno/preco_pedido.py::processar` | Quando a última `consultar_preco` do turno tem `preco`/`dois_precos`, o valor sai (já no texto da IA ou colado) e o estado volta com `preco_pendente=False` (junto de `estimativa_troca_dita`, se for o caso) |
+| Apagar | `turno/preco_pedido.py::_pendencia` | Quando a `consultar_preco` do turno traz `preco`/`dois_precos` com `texto_pronto` (o valor sai, no texto da IA ou colado) ou quando a ficha (`calcular_proposta`) sai |
 | Cobrança da chamada | `turno/preco_pedido.py::_nota_de_chamar_a_ferramenta` (chamada por `falta`) | Só para a **pendência herdada**: sem `pede_preco` no turno, sem mensagem pronta e **nenhuma** `consultar_preco` na rodada, a IA recebe a nota para reescrever chamando `consultar_preco` com o que o cliente já disse (modelo, capacidade, condição) e enviar o `texto_pronto`. A reescrita da spec 017 pode chamar ferramenta (ver `_pedir_reescrita`). Com `bloqueado`/`pedir_cor` no turno a IA seguiu a ferramenta e nada é cobrado |
-| Descarte | `processar_conversa.py` (`restaurado`) | Se a resposta é descartada (cliente escreveu durante a geração), `preco_pendente` volta ao valor de antes: o cliente nunca viu aquela resposta, então o pedido continua valendo |
+| Descarte | `processar_conversa.py` (`restaurado`) | Resposta descartada (cliente escreveu durante a geração): `preco_pendente = antes or depois`. O valor não chegou ao cliente, então a pendência de antes continua, e a ligada pela ferramenta neste turno ("quanto fica?" seguido de "o rosa") também |
 
 **Elogio uma vez só.**
 
@@ -1407,7 +1407,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **A qualidade da IA ainda lê só o teto em reais (M35).** `desconto_acima_do_teto` pode marcar como violação um desconto legítimo de loja que usa `desconto_teto_pct` maior que o teto em reais; ver [qualidade-ia.md](qualidade-ia.md).
 - **`negou_estoque` só corrige iPhone e só frase de modelo inteiro (M35).** "Não temos o 15 Pro Max de 512GB" passa; marca sem regex também. A frase é apagada por inteiro (inclusive o resto dela), e com o texto vazio entra a frase neutra.
 - **A conversa da IA mudou de novo (M35).** `application/agente/` e `domain/` estão em `CAMINHOS_CONVERSA`: o CD roda o roteiro real da Power (teto US$ 0,70). Os casos novos (concorrente, ameaça, troca limitada) têm teste de unidade, mas nenhum caso foi acrescentado ao roteiro (`backend/evals/` não mudou neste milestone); no CD, sem `ROTEIRO_ANTHROPIC_API_KEY` o roteiro não roda (aconteceu no M34).
-- **A pendência de preço não tem prazo (spec 026).** `preco_pendente` só é apagada quando o valor sai (`preco`/`dois_precos`). Cliente que desiste do preço e muda de assunto continua recebendo a nota "ainda não recebeu" a cada turno, e com a ferramenta sempre `bloqueado` (ele nunca dá a data) a IA volta a pedir a data. Não há limite de turnos nem apagamento por mudança de aparelho.
+- **A pendência de preço não tem prazo (spec 026).** `preco_pendente` só é apagada quando o valor sai (`preco`/`dois_precos`) ou a ficha sai. Cliente que desiste do preço e muda de assunto continua recebendo a nota "ainda não recebeu" a cada turno, e com a ferramenta sempre `bloqueado` (ele nunca dá a data) a IA volta a pedir a data. Não há limite de turnos nem apagamento por mudança de aparelho.
 - **O elogio gravado pelo `confirmar_item` não cobre a confirmação automática (spec 026).** Quando `consultar_estoque` confirma sozinho o único item compatível (`len(itens) == 1` ou novos iguais), ele grava `sku_estoque_confirmado` mas **não** `elogiado`: o aviso "não elogie de novo" só aparece depois de um `confirmar_item` explícito, e o prompt (não o código) segura a repetição nesse caminho.
 - **O elogio é do prompt, só o aviso é do código (spec 026).** Nada impede a IA de elogiar antes de confirmar ou de elogiar de novo; o código só lembra, no turno seguinte, que já elogiou. Colado o `texto_pronto` do preço como último recurso, o elogio da IA pode ficar antes do valor. A chave `modelo|capacidade` ignora cor e condição (novo e seminovo do mesmo modelo contam como o mesmo aparelho).
 - **`elogiado` não é restaurado no descarte, `preco_pendente` é (spec 026).** Resposta descartada depois de um `confirmar_item` mantém `elogiado` gravado mesmo que o cliente nunca tenha lido o elogio, e o turno seguinte manda a IA não elogiar. Para o preço o código escolheu o oposto (restaura), porque perder o pedido é pior do que repetir a nota.

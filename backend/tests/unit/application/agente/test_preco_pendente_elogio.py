@@ -176,3 +176,41 @@ async def test_outro_aparelho_confirmado_volta_a_valer_o_elogio() -> None:
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.elogiado == "iPhone 16|128GB"
     assert LINHA_ELOGIO in _estado_da_chamada(c, 4)
+
+
+async def test_descarte_mantem_o_pedido_de_preco_feito_no_turno() -> None:
+    """Revisao do PR #433 (2026-12-11): "quanto fica o 15 128?" e logo depois "o rosa" (a
+    resposta e descartada): o pedido de preco se perdia, porque o descarte voltava a pendencia
+    ao estado de antes da entrada."""
+    caixa: dict[str, Cenario] = {}
+
+    def chega(_: list[MensagemLLM]) -> RespostaRoteirizada:
+        caixa["c"].cliente_diz("o rosa")
+        return texto(PERGUNTA_DA_DATA)
+
+    c = await criar_cenario(
+        [RespostaRoteirizada(chamadas=[chamada("a1", "consultar_preco", PRECO)]), chega],
+        ganchos=ganchos_sem_troca_presumida(reescrita=True),
+    )
+    caixa["c"] = c
+    await c.turno("quanto fica o iPhone 15 128?")
+    assert "resposta_descartada" in [t for t, _ in _eventos(c)]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.preco_pendente is True
+
+
+async def test_valor_do_frete_nao_deixa_pendencia_de_preco() -> None:
+    """Revisao do PR #433 (2026-12-11): "qual o valor do frete?" ligava a pendencia e, nos turnos
+    seguintes, a IA recebia "ainda não recebeu o preço" e uma reescrita paga a cada turno."""
+    c = await criar_cenario(
+        # a `pergunta_final` pede uma reescrita por turno (nao e o que se testa aqui)
+        [texto("A entrega é grátis."), texto("A entrega é grátis. Qual modelo você procura?")]
+        + [texto("Por nada!"), texto("Por nada! Qual modelo você procura?")],
+        ganchos=ganchos_sem_troca_presumida(reescrita=True),
+    )
+    await c.turno("qual o valor do frete?")
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.preco_pendente is False
+    await c.turno("ótimo, obrigado")
+    assert ("reescrita_pedida", {"faltas": ["preco_pedido"]}) not in _eventos(c)
+    assert "ainda não recebeu" not in _estado_da_chamada(c, -1)

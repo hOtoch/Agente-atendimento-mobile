@@ -34,5 +34,5 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
         if estado.preco_pendente:
             return ResultadoEntrada(estado=estado, notas=(_NOTA_PENDENTE,))
         return ResultadoEntrada(estado=estado)
-    novo = replace(estado, pedidos_de_preco=estado.pedidos_de_preco + pedidos, preco_pendente=True)
+    novo = replace(estado, pedidos_de_preco=estado.pedidos_de_preco + pedidos)
     return ResultadoEntrada(estado=novo, notas=(_NOTA,))

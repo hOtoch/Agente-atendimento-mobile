@@ -128,6 +128,35 @@ def _separar_pergunta(pronto: str) -> tuple[str, str]:
     return pronto, ""
 
 
+_STATUS_SEM_VALOR = ("bloqueado", "pedir_cor")
+
+
+def _pendencia(
+    ctx: ContextoTurno, estado: EstadoAtendimento, resultados: Sequence[dict[str, Any]]
+) -> bool:
+    """A pendencia de preco depois do turno (spec 026; revisao do PR #433).
+
+    Liga so quando o cliente pediu o preco (agora ou antes) e a ultima `consultar_preco` do turno
+    bloqueou ou pediu a cor; acaba quando ela trouxe o valor ou quando a ficha
+    (`calcular_proposta`) saiu. "Qual o valor do frete?" sem `consultar_preco` nao liga nada.
+    """
+    pendente = estado.preco_pendente
+    pediu = pendente or any(pede_preco(t) for t in ctx.textos)
+    for r in resultados:
+        saida = r.get("saida")
+        if r.get("erro") or not isinstance(saida, dict):
+            continue
+        if r.get("nome") == "calcular_proposta":
+            pendente = False
+        elif r.get("nome") == "consultar_preco":
+            status = saida.get("status")
+            if status in _STATUS_COM_VALOR and saida.get("texto_pronto"):
+                pendente = False
+            elif status in _STATUS_SEM_VALOR and pediu:
+                pendente = True
+    return pendente
+
+
 def _achados(
     ctx: ContextoTurno, estado: EstadoAtendimento, texto: str, resultados: Sequence[dict[str, Any]]
 ) -> tuple[dict[str, Any] | None, str | None] | None:
@@ -209,10 +238,18 @@ async def processar(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
+    pendente = _pendencia(ctx, estado, resultados)
+    com_pendencia = (
+        estado if pendente == estado.preco_pendente else (replace(estado, preco_pendente=pendente))
+    )
     achados = _achados(ctx, estado, texto, resultados)
     if achados is None:
-        return SaidaProcessada(texto=texto)
+        return SaidaProcessada(
+            texto=texto, estado=None if com_pendencia is estado else com_pendencia
+        )
     consulta, estimativa = achados
+    estado_entrada = estado
+    estado = com_pendencia
     prontos: list[str] = []
     modelos: tuple[str, ...] = _modelos_do_usado(resultados) if estimativa is not None else ()
     eventos: list[tuple[str, dict[str, Any]]] = []
@@ -233,7 +270,7 @@ async def processar(
         atualizado = replace(atualizado, estimativa_troca_dita=True)
     if consulta is not None:
         atualizado = replace(atualizado, preco_pendente=False)
-    novo_estado = None if atualizado == estado else atualizado
+    novo_estado = None if atualizado == estado_entrada else atualizado
     if not faltou:
         return SaidaProcessada(texto=texto, estado=novo_estado)
     if len(prontos) == 2:
