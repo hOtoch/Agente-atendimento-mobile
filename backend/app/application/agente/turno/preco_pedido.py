@@ -21,6 +21,11 @@ O valor vem da ferramenta, nunca do modelo. Roda antes dos outros ganchos de sai
 Spec 017: a colagem e o ultimo recurso; antes dela o laco do turno roda o verificador `falta`
 (mesmas condicoes) e pede a IA que reescreva uma vez. Ao colar grava `saida_corrigida`
 (`preco_acrescentado`).
+Spec 026 (caso real de 2026-12-11): "o cliente pediu" tambem vale quando `estado.preco_pendente`
+(o pedido veio de um turno anterior e o valor ainda nao saiu: a `consultar_preco` bloqueou por
+falta da data, por exemplo). Quando o valor sai (no texto da IA ou colado) a pendencia e apagada;
+com `bloqueado`/`pedir_cor` ela continua. Pendencia de turno anterior e nenhuma `consultar_preco`
+no turno: o verificador manda a IA chamar a ferramenta com o que o cliente ja disse.
 """
 
 from __future__ import annotations
@@ -124,12 +129,13 @@ def _separar_pergunta(pronto: str) -> tuple[str, str]:
 
 
 def _achados(
-    ctx: ContextoTurno, texto: str, resultados: Sequence[dict[str, Any]]
+    ctx: ContextoTurno, estado: EstadoAtendimento, texto: str, resultados: Sequence[dict[str, Any]]
 ) -> tuple[dict[str, Any] | None, str | None] | None:
     """(consulta de preco, estimativa da troca) que o turno pede; None se o gancho nao age."""
     if not texto.strip():
         return None
-    consulta = _ultimo_preco(resultados) if any(pede_preco(t) for t in ctx.textos) else None
+    pediu = estado.preco_pendente or any(pede_preco(t) for t in ctx.textos)
+    consulta = _ultimo_preco(resultados) if pediu else None
     estimativa = _ultima_estimativa(resultados)
     if (consulta is None and estimativa is None) or e_mensagem_pronta(texto, resultados):
         return None
@@ -150,6 +156,29 @@ def _prontos_que_faltam(
     return faltam
 
 
+def _nota_de_chamar_a_ferramenta(
+    ctx: ContextoTurno, estado: EstadoAtendimento, texto: str, resultados: Sequence[dict[str, Any]]
+) -> str | None:
+    """Pendencia de um turno anterior e a IA nem chamou `consultar_preco`: pede a chamada.
+
+    So a pendencia herdada (o turno nao traz um pedido novo, que ja recebe a nota de entrada) e so
+    sem nenhuma `consultar_preco` no turno: com `bloqueado`/`pedir_cor` a IA seguiu a ferramenta.
+    """
+    if (
+        not estado.preco_pendente
+        or not texto.strip()
+        or any(pede_preco(t) for t in ctx.textos)
+        or e_mensagem_pronta(texto, resultados)
+        or any(r.get("nome") == "consultar_preco" for r in resultados)
+    ):
+        return None
+    return (
+        "o cliente pediu o preço antes e ainda não recebeu o valor. Chame `consultar_preco` com o "
+        "que ele já disse (modelo, capacidade e condição) e envie o `texto_pronto` que a "
+        "ferramenta devolver, com as suas palavras e sem mudar nenhum número"
+    )
+
+
 async def falta(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
@@ -161,9 +190,9 @@ async def falta(
     As mesmas condicoes do `processar`; a IA reescreve com as palavras dela antes de o gancho
     colar o texto pronto. O valor vem da ferramenta, nunca do modelo.
     """
-    achados = _achados(ctx, texto, resultados)
+    achados = _achados(ctx, estado, texto, resultados)
     if achados is None:
-        return None
+        return _nota_de_chamar_a_ferramenta(ctx, estado, texto, resultados)
     faltam = _prontos_que_faltam(texto, *achados)
     if not faltam:
         return None
@@ -180,7 +209,7 @@ async def processar(
     texto: str,
     resultados: Sequence[dict[str, Any]],
 ) -> SaidaProcessada:
-    achados = _achados(ctx, texto, resultados)
+    achados = _achados(ctx, estado, texto, resultados)
     if achados is None:
         return SaidaProcessada(texto=texto)
     consulta, estimativa = achados
@@ -197,8 +226,14 @@ async def processar(
         prontos.append(estimativa)
         eventos.append(("estimativa_troca_acrescentada", {}))
     faltou = bool(_prontos_que_faltam(texto, consulta, estimativa))
-    # a estimativa sai nesta resposta (colada abaixo ou ja trazida pela IA): nao se cola de novo
-    novo_estado = None if estimativa is None else replace(estado, estimativa_troca_dita=True)
+    # a estimativa sai nesta resposta (colada abaixo ou ja trazida pela IA): nao se cola de novo;
+    # o valor do preco tambem sai (colado abaixo ou ja trazido): a pendencia acaba (spec 026)
+    atualizado = estado
+    if estimativa is not None:
+        atualizado = replace(atualizado, estimativa_troca_dita=True)
+    if consulta is not None:
+        atualizado = replace(atualizado, preco_pendente=False)
+    novo_estado = None if atualizado == estado else atualizado
     if not faltou:
         return SaidaProcessada(texto=texto, estado=novo_estado)
     if len(prontos) == 2:

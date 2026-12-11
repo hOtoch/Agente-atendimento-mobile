@@ -327,6 +327,7 @@ def mensagem_estado(
     confirmacao_mostrada: bool = False,
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
+    elogio_ja_feito: bool = False,
     notas: Sequence[str] = (),
 ) -> str:
     """Mensagem de sistema do turno: data, ficha, pendencias, proxima pergunta e lembretes.
@@ -335,6 +336,7 @@ def mensagem_estado(
     `acordo_fechado`: `fechar_acordo` ja gravou o acordo (falta so agradecer e chamar o vendedor).
     `confirmacao_mostrada`: a ficha esta com o cliente; `pedido_confirmado`: ele aceitou.
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
+    `elogio_ja_feito`: a IA ja elogiou a escolha do aparelho confirmado (spec 026).
     `notas`: linhas extras que os ganchos do turno juntam (so nesta mensagem; o prefixo nao muda).
     """
     faltas = pendencias(ficha)
@@ -379,6 +381,10 @@ def mensagem_estado(
         linhas.append(
             f"Desconto já liberado pela ferramenta: {desconto_liberado}. "
             "Não ofereça mais que isso; para mais, só chamando liberar_desconto."
+        )
+    if elogio_ja_feito:
+        linhas.append(
+            "Você já elogiou a escolha deste aparelho: não elogie de novo (nem cor nem capacidade)."
         )
     if handoff_solicitado:
         linhas.append(

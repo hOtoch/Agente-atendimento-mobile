@@ -101,3 +101,30 @@ async def test_o_llm_nao_consegue_mexer_no_contador() -> None:
     )
     await c.turno("oi")
     assert (await c.atendimento.obter(c.loja_id, c.lead_id)).pedidos_de_preco == 0
+
+
+# --- preco pedido que nao se perde (spec 026) ---------------------------------------------
+
+
+async def test_pedido_de_preco_grava_a_pendencia() -> None:
+    r = await processar(_ctx("quanto custa o iPhone 15?"), EstadoAtendimento())
+    assert r.estado.preco_pendente is True
+
+
+async def test_pendencia_sem_novo_pedido_manda_a_mesma_nota_com_o_aviso() -> None:
+    """Caso de 2026-12-11: o cliente so disse a data; o pedido de antes continua valendo."""
+    novo = await processar(_ctx("quanto custa o iPhone 15?"), EstadoAtendimento())
+    (nota_do_pedido,) = novo.notas
+    estado = replace(EstadoAtendimento(), preco_pendente=True, pedidos_de_preco=1)
+    r = await processar(_ctx("Queria ainda essa semana se possível"), estado)
+    (nota,) = r.notas
+    assert nota == f"O cliente pediu o preço antes e ainda não recebeu: {nota_do_pedido}"
+    assert r.estado.pedidos_de_preco == 1  # o contador so conta pedidos novos
+    assert r.estado.preco_pendente is True
+
+
+async def test_pendencia_apagada_nao_manda_nota() -> None:
+    estado = replace(EstadoAtendimento(), preco_pendente=False, pedidos_de_preco=1)
+    r = await processar(_ctx("Queria ainda essa semana se possível"), estado)
+    assert r.notas == ()
+    assert r.estado is estado

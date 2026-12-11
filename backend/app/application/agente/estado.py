@@ -129,6 +129,13 @@ class EstadoAtendimento:
     """O preco exato que saiu para o cliente: `{"sku": ..., "preco_pix": "4800.00"}`."""
     oferta_cor_barata_feita: tuple[str, ...] = ()
     """Chaves `modelo|capacidade|condicao` em que a cor mais barata ja foi oferecida (uma vez)."""
+    # --- preco pedido e elogio uma vez so (spec 026): todos com padrao, estado antigo le igual ---
+    preco_pendente: bool = False
+    """O cliente pediu o preco e o valor ainda nao saiu (`preco`/`dois_precos`): enquanto estiver
+    True, cada turno trata o preco como pedido, mesmo sem um novo "quanto fica?"."""
+    elogiado: str | None = None
+    """Chave `modelo|capacidade` do aparelho cuja escolha a IA ja elogiou (gravada no
+    `confirmar_item`); o turno seguinte avisa a IA de que nao elogie de novo."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -183,6 +190,8 @@ class EstadoAtendimento:
             "cor_pedida_para": self.cor_pedida_para,
             "preco_mostrado": self.preco_mostrado,
             "oferta_cor_barata_feita": list(self.oferta_cor_barata_feita),
+            "preco_pendente": self.preco_pendente,
+            "elogiado": self.elogiado,
         }
 
     @classmethod
@@ -243,6 +252,8 @@ class EstadoAtendimento:
             cor_pedida_para=dados.get("cor_pedida_para"),
             preco_mostrado=dados.get("preco_mostrado"),
             oferta_cor_barata_feita=tuple(dados.get("oferta_cor_barata_feita") or ()),
+            preco_pendente=bool(dados.get("preco_pendente", False)),
+            elogiado=dados.get("elogiado"),
         )
 
 
@@ -268,6 +279,20 @@ def aparelho_desejado(estado: EstadoAtendimento) -> str | None:
     if i.modelo is None:
         return None
     return f"{i.modelo.nome} {i.capacidade}" if i.capacidade is not None else i.modelo.nome
+
+
+def chave_aparelho(estado: EstadoAtendimento) -> str | None:
+    """`iPhone 15|256`: o aparelho confirmado no estoque (modelo e capacidade); None sem item."""
+    i = estado.ficha.interesse
+    if i.sku_estoque_confirmado is None or i.modelo is None or i.capacidade is None:
+        return None
+    return f"{i.modelo.nome}|{i.capacidade}"
+
+
+def elogio_ja_feito(estado: EstadoAtendimento) -> bool:
+    """A IA ja elogiou a escolha do aparelho que esta confirmado agora (spec 026)."""
+    chave = chave_aparelho(estado)
+    return chave is not None and chave == estado.elogiado
 
 
 def descrever_troca(estado: EstadoAtendimento) -> str | None:
