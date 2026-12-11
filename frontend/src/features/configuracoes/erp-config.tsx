@@ -9,10 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { Expansivel } from "@/components/ui/expansivel"
 import { Input } from "@/components/ui/input"
+import { SeletorCampo } from "@/components/ui/seletor-campo"
 import { Selo } from "@/components/ui/selo"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { errosPorCampo } from "@/features/onboarding/formulario"
+import { DialogoConfirmacao } from "@/features/lojas/dialogo-confirmacao"
+import { executar } from "@/features/lojas/operacao"
 import { errosDoCorpo, type Cliente } from "@/features/onboarding/grades"
 
 import {
@@ -23,11 +26,15 @@ import {
   formParaCorpo,
   INTERVALO_MAXIMO,
   INTERVALO_MINIMO,
+  itensDeUnidades,
+  mensagemDoTeste,
+  unidadeAposTeste,
   validarForm,
   type ConexaoErp,
   type ErrosErp,
   type FormErp,
   type TesteConexaoErp,
+  type UnidadeErp,
 } from "./erp"
 
 function mensagemDaApi(error: unknown, padrao: string): string {
@@ -76,6 +83,15 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
   const [teste, setTeste] = useState<TesteConexaoErp | null>(null)
   const [erroAcao, setErroAcao] = useState<string | null>(null)
   const [ajusteAberto, setAjusteAberto] = useState(false)
+  const [unidades, setUnidades] = useState<UnidadeErp[]>([])
+  const [trocando, setTrocando] = useState(false)
+  const [chaveTexto, setChaveTexto] = useState("")
+  const [erroChave, setErroChave] = useState<string | undefined>(undefined)
+  const [avisoChave, setAvisoChave] = useState<string | null>(null)
+  const [salvandoChave, setSalvandoChave] = useState(false)
+  const [confirmandoRemocao, setConfirmandoRemocao] = useState(false)
+  const [removendo, setRemovendo] = useState(false)
+  const [erroRemocao, setErroRemocao] = useState<string | null>(null)
   const ajuda = useAjuda()
 
   useEffect(() => {
@@ -150,8 +166,16 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
       const { data, response, error } = await cliente.POST("/lojas/{loja_id}/config/erp/testar", {
         params: { path: { loja_id: lojaId } },
       })
-      if (response.ok && data) setTeste(data)
-      else setErroAcao(mensagemDaApi(error, "Não foi possível testar a conexão."))
+      if (response.ok && data) {
+        setTeste(data)
+        setUnidades(data.unidades)
+        if (data.unidades.length > 0) {
+          setAjusteAberto(true)
+          setForm((atual) =>
+            atual ? { ...atual, system_unit_id: unidadeAposTeste(atual.system_unit_id, data.unidades) } : atual,
+          )
+        }
+      } else setErroAcao(mensagemDaApi(error, "Não foi possível testar a conexão."))
     } catch {
       setErroAcao("Não foi possível testar a conexão. Verifique a rede e tente de novo.")
     } finally {
@@ -181,8 +205,76 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
     }
   }
 
+  async function salvarChave() {
+    setSalvandoChave(true)
+    setErroChave(undefined)
+    setAvisoChave(null)
+    const r = await executar(() =>
+      cliente.PUT("/lojas/{loja_id}/config/erp/chave", {
+        params: { path: { loja_id: lojaId } },
+        body: { chave: chaveTexto },
+      }),
+    )
+    setSalvandoChave(false)
+    if (r.ok) {
+      setChaveTexto("")
+      setTrocando(false)
+      setTeste(null)
+      setUnidades([])
+      setConexao((atual) =>
+        atual
+          ? {
+              ...atual,
+              chave_configurada: r.dados.configurada,
+              chave_atualizada_em: r.dados.atualizada_em,
+              ultimo_status: atual.ultimo_status === "chave_recusada" ? null : atual.ultimo_status,
+            }
+          : atual,
+      )
+      toast.sucesso("Chave do Mercado Phone: salva.")
+    } else if (r.erro.codigo === "credencial_invalida") {
+      setErroChave(r.erro.mensagem)
+    } else {
+      setAvisoChave(r.erro.mensagem)
+    }
+  }
+
+  async function removerChave() {
+    setRemovendo(true)
+    setErroRemocao(null)
+    try {
+      const { response } = await cliente.DELETE("/lojas/{loja_id}/config/erp/chave", {
+        params: { path: { loja_id: lojaId } },
+      })
+      if (!response.ok) {
+        setErroRemocao("Não foi possível remover a chave. Tente de novo.")
+        return
+      }
+      setConfirmandoRemocao(false)
+      setTrocando(false)
+      setChaveTexto("")
+      setTeste(null)
+      setUnidades([])
+      setConexao((atual) => (atual ? { ...atual, chave_configurada: false, chave_atualizada_em: null } : atual))
+      toast.sucesso("Chave do Mercado Phone: removida.")
+    } catch {
+      setErroRemocao("Não foi possível remover a chave. Verifique a rede e tente de novo.")
+    } finally {
+      setRemovendo(false)
+    }
+  }
+
+  function cancelarTroca() {
+    setTrocando(false)
+    setChaveTexto("")
+    setErroChave(undefined)
+    setAvisoChave(null)
+  }
+
   const acaoEmCurso = testando || sincronizando
+  const semChave = conexao !== null && !conexao.chave_configurada
   const semConexaoSalva = conexao !== null && !conexao.configurada
+  const mostrarCampoChave = semChave || trocando
   const estado = conexao
     ? estadoDoErp(conexao, conexao.ultimo_status ? { status: conexao.ultimo_status } : null)
     : null
@@ -201,7 +293,7 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
           />
         </CardTitle>
         <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
-          A chave de acesso fica no servidor: não é informada nem exibida aqui.
+          A chave fica guardada com segurança e nunca é mostrada de novo.
         </AjudaTexto>
         <CardDescription>Estoque e preços vêm do Mercado Phone.</CardDescription>
       </CardHeader>
@@ -217,6 +309,75 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
           </div>
         ) : (
           <>
+            <div className="flex flex-col gap-2">
+              {mostrarCampoChave ? (
+                <>
+                  <Campo
+                    label="Chave do Mercado Phone"
+                    erro={erroChave}
+                    ajuda={
+                      <>
+                        Em platform.mercadophone.tech/account, crie uma chave nova. Marque a loja e escolha
+                        Somente leitura. Depois copie o link MCP e cole aqui.
+                      </>
+                    }
+                  >
+                    {(p) => (
+                      <Input
+                        {...p}
+                        type="password"
+                        autoComplete="off"
+                        placeholder="Cole o link MCP do Mercado Phone"
+                        value={chaveTexto}
+                        onChange={(e) => {
+                          setChaveTexto(e.target.value)
+                          setErroChave(undefined)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && chaveTexto.trim() && !salvandoChave) void salvarChave()
+                        }}
+                      />
+                    )}
+                  </Campo>
+                  {avisoChave ? (
+                    <p role="alert" className="text-sm text-danger">
+                      {avisoChave}
+                    </p>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button onClick={() => void salvarChave()} disabled={salvandoChave || !chaveTexto.trim()}>
+                      {salvandoChave ? "Salvando…" : "Salvar chave"}
+                    </Button>
+                    {trocando ? (
+                      <Button variant="outline" onClick={cancelarTroca} disabled={salvandoChave}>
+                        Cancelar
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Selo tom="sucesso">Chave configurada</Selo>
+                  <Button variant="outline" onClick={() => setTrocando(true)}>
+                    Trocar chave
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setErroRemocao(null)
+                      setConfirmandoRemocao(true)
+                    }}
+                  >
+                    Remover chave
+                  </Button>
+                </div>
+              )}
+              {conexao.ultimo_status === "chave_recusada" ? (
+                <p role="alert" className="text-sm text-danger">
+                  Gere uma nova chave e cole aqui
+                </p>
+              ) : null}
+            </div>
             <p className="text-sm text-muted-foreground">
               {conexao.ultima_sincronizacao_em
                 ? `Última sincronização: ${formatarData(conexao.ultima_sincronizacao_em)}`
@@ -227,27 +388,29 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
                 <Button
                   variant="outline"
                   onClick={() => void sincronizar()}
-                  disabled={semConexaoSalva || acaoEmCurso}
+                  disabled={semChave || semConexaoSalva || acaoEmCurso}
                 >
                   {sincronizando ? "Sincronizando…" : "Sincronizar agora"}
                 </Button>
                 <Button
                   variant="outline"
                   onClick={() => void testar()}
-                  disabled={semConexaoSalva || acaoEmCurso}
+                  disabled={semChave || acaoEmCurso}
                 >
                   {testando ? "Testando…" : "Testar conexão"}
                 </Button>
               </div>
-              {semConexaoSalva ? (
-                <p className="text-xs text-muted-foreground">Salve a conexão para testar e sincronizar.</p>
+              {semChave ? (
+                <p className="text-xs text-muted-foreground">Cole a chave primeiro</p>
+              ) : semConexaoSalva ? (
+                <p className="text-xs text-muted-foreground">Escolha a unidade e salve para sincronizar.</p>
               ) : null}
               {teste ? (
                 <p
                   role={teste.ok ? "status" : "alert"}
                   className={teste.ok ? "text-sm text-success" : "text-sm text-danger"}
                 >
-                  {teste.mensagem}
+                  {mensagemDoTeste(teste)}
                 </p>
               ) : null}
               {erroAcao ? (
@@ -259,22 +422,36 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
             <DetalhesSincronizacao conexao={conexao} />
             <Expansivel titulo="Ajustar conexão" aberto={ajusteAberto} aoMudar={setAjusteAberto}>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Campo
-                  label="Unidade do ERP"
-                  dica="Número da unidade no Mercado Phone."
-                  erro={erros.system_unit_id}
-                >
-                  {(p) => (
-                    <Input
-                      {...p}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      value={form.system_unit_id}
-                      onChange={(e) => alterar("system_unit_id", e.target.value)}
-                    />
-                  )}
-                </Campo>
+                {unidades.length > 0 ? (
+                  <Campo label="Unidade do ERP" dica="Escolha a loja pelo nome." erro={erros.system_unit_id}>
+                    {(p) => (
+                      <SeletorCampo
+                        controle={p}
+                        valor={form.system_unit_id}
+                        itens={itensDeUnidades(unidades)}
+                        aoMudar={(v) => alterar("system_unit_id", v)}
+                        placeholder="Escolha a unidade"
+                      />
+                    )}
+                  </Campo>
+                ) : (
+                  <Campo
+                    label="Unidade do ERP"
+                    dica="Número da unidade no Mercado Phone."
+                    erro={erros.system_unit_id}
+                  >
+                    {(p) => (
+                      <Input
+                        {...p}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={form.system_unit_id}
+                        onChange={(e) => alterar("system_unit_id", e.target.value)}
+                      />
+                    )}
+                  </Campo>
+                )}
                 <Campo
                   label="Filtro da loja"
                   dica="Só se outra loja dividir a mesma unidade."
@@ -338,6 +515,18 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
           </>
         )}
       </CardContent>
+      {confirmandoRemocao ? (
+        <DialogoConfirmacao
+          titulo="Remover a chave do Mercado Phone?"
+          descricao="O estoque salvo continua, mas a sincronização para."
+          confirmar="Remover chave"
+          destrutivo
+          erro={erroRemocao}
+          enviando={removendo}
+          onConfirmar={() => void removerChave()}
+          onFechar={() => setConfirmandoRemocao(false)}
+        />
+      ) : null}
     </Card>
   )
 }

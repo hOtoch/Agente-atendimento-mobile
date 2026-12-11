@@ -33,6 +33,15 @@ describe("SeletorCampo", () => {
     expect(aoMudar).toHaveBeenCalledWith("sim")
   })
 
+  it("sem valor escolhido mostra o placeholder", () => {
+    render(
+      <Campo label="Aceita?">
+        {(p) => <SeletorCampo controle={p} valor="" itens={ITENS} aoMudar={() => {}} placeholder="Escolha" />}
+      </Campo>,
+    )
+    expect(screen.getByRole("combobox", { name: "Aceita?" })).toHaveTextContent("Escolha")
+  })
+
   it("erro do Campo marca o gatilho como inválido", () => {
     render(
       <Campo label="Aceita?" erro="Obrigatório">
