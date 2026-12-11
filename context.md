@@ -260,6 +260,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | ✅ concluído (PR do M34; spec `docs/specs/023-preco-cor-condicao/`) |
 | M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | ✅ concluído (PR do M35; spec `docs/specs/024-negociacao-preco-seguro/`) |
 | M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | ✅ concluído (PR do M36; spec `docs/specs/025-chave-erp-por-loja/`) |
+| M37 | Cloudflare: backup, Turnstile e proxy | `milestone/m37-cloudflare-protecao-backup` | — | 🟡 planejado (spec `docs/specs/027-cloudflare-protecao-backup/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -301,6 +302,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M34 | #388 decidir_preco e estado, #389 lista de cores, cor mais barata e desinteresse | #390 consultar_preco sem faixa, #391 consultar_estoque com todas as cores, #392 cor mais barata na negociação | | |
 | M35 | #403 teto em %, concorrente e falas, #404 limite da troca e equivalente, #405 recomendação na marca | #406 config desconto_teto_pct, #407 desconto antes da ficha, concorrente e ameaça, #408 troca limitada, parcela e "não temos" | #409 campo % no painel | |
 | M36 | #419 guarda criptografada da chave (cofre, tabela `credencial_erp`), #420 cliente MCP com credencial tipada e adaptadores por loja | #421 chave por loja no servidor (fábrica, rotas, testar com unidades), #422 comandos (migrar a chave do .env, smoke por loja) | #423 tela da chave em Ajustes | |
+| M37 | #437 Turnstile e IP real no backend, #438 backup diário no R2 e restauração, #439 Caddy atrás da Cloudflare e firewall só para ela | #440 widget do Turnstile no login, #441 passo a passo da Cloudflare, do R2 e do Healthchecks | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
