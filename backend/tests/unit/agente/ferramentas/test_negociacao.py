@@ -318,3 +318,107 @@ async def test_desconto_do_aparelho_caro_nao_passa_do_teto_do_aparelho_barato() 
         ("calcular_proposta", {}),
     )
     assert rs[-1].conteudo["desconto"]["negociado"] == str(Dinheiro.de("59.97"))
+
+
+# --- desconto com a ficha no ar: sem reenviar a ficha (spec 028, T5) ------------------------------
+
+PIX_HOJE = {
+    **dict.fromkeys(COMPRA_HOJE_12X),
+    "data_prevista": "2026-11-20",
+    "tipo_pagamento": "pix",
+}
+SEM_USADO = {"tem_troca": False}
+
+
+async def _ficha_pix(amb: Ambiente) -> EstadoAtendimento:
+    estado, _ = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", INTERESSE_16),
+        ("consultar_estoque", INTERESSE_16),
+        ("registrar_usado", SEM_USADO),
+        ("registrar_compra", PIX_HOJE),
+        ("calcular_proposta", {}),
+    )
+    assert estado.confirmacao is not None
+    return estado
+
+
+async def test_desconto_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
+    """Caso de 2026-12-11: a cliente pediu um valor com a ficha no ar e a IA reenviou a ficha
+    inteira com R$ 100 de desconto. Agora sai uma frase (o valor novo e a pergunta), sem ficha."""
+    amb = await criar_ambiente()
+    estado = await _ficha_pix(amb)
+    r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert not r.erro, r.conteudo
+    assert "mensagem_ao_cliente" not in r.conteudo
+    assert r.estado.desconto.liberado == Dinheiro.de(50)
+    assert r.estado.ficha_desatualizada is True
+    assert not r.estado.pedido_confirmado and not r.estado.handoff_solicitado
+    assert r.conteudo["texto_pronto"] == (
+        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(4780)}* no Pix. "
+        "Fechamos assim?"
+    )
+    assert r.conteudo["desconto_liberado_agora"] == str(Dinheiro.de(50))
+    # o aceite da ficha antiga cai: ela nao vale para o valor novo
+    assert r.estado.confirmacao is None
+
+
+async def test_segundo_desconto_com_a_ficha_no_ar_diz_o_total() -> None:
+    amb = await criar_ambiente()
+    estado = await _ficha_pix(amb)
+    um = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    dois = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, um.estado)
+    assert dois.estado.ficha_desatualizada is True
+    assert dois.conteudo["texto_pronto"] == (
+        f"Consegui {Dinheiro.de(100)} de desconto: fica *{Dinheiro.de(4730)}* no Pix. "
+        "Fechamos assim?"
+    )
+
+
+async def test_desconto_com_a_ficha_no_ar_no_cartao_diz_a_parcela() -> None:
+    amb = await criar_ambiente()
+    estado = await _com_ficha(amb)  # 12x no cartao, com troca
+    r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    novo = await na_rodada(amb, "r3").rodar("calcular_proposta", {}, r.estado)
+    forma = novo.conteudo["forma_escolhida"]
+    assert f"{forma['parcelas']}x de" in r.conteudo["texto_pronto"]
+    assert forma["valor_parcela"] in r.conteudo["texto_pronto"]
+    assert "Fechamos assim?" in r.conteudo["texto_pronto"]
+    assert "mensagem_ao_cliente" not in r.conteudo
+
+
+async def test_aceite_do_desconto_gera_a_ficha_final_uma_vez() -> None:
+    amb = await criar_ambiente()
+    estado = await _ficha_pix(amb)
+    desconto = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    # o aceite antes da ficha nova nunca fecha o pedido
+    recusado = await na_rodada(amb, "r3", "sim, fechado").rodar(
+        "confirmar_pedido", {}, desconto.estado
+    )
+    assert recusado.erro and "calcular_proposta" in recusado.conteudo["erro"]
+    assert not recusado.estado.pedido_confirmado
+
+    ficha = await na_rodada(amb, "r3", "sim, fechado").rodar(
+        "calcular_proposta", {}, desconto.estado
+    )
+    assert not ficha.erro
+    assert ficha.estado.ficha_desatualizada is False
+    assert ficha.estado.confirmacao is not None and ficha.estado.confirmacao["rodada"] == "r3"
+    assert "mensagem_ao_cliente" in ficha.conteudo
+    assert str(Dinheiro.de(4780)) in ficha.conteudo["mensagem_ao_cliente"]
+
+    # o "sim" a essa ficha, numa rodada seguinte, segue para o fechamento
+    ok = await na_rodada(amb, "r4", "sim").rodar("confirmar_pedido", {}, ficha.estado)
+    assert not ok.erro and ok.estado.pedido_confirmado
+
+
+async def test_ficha_igual_nao_fica_desatualizada() -> None:
+    """Pedido de desconto recusado (acima do teto) nao desatualiza a ficha."""
+    amb = await criar_ambiente()
+    estado = await _ficha_pix(amb)
+    estado = replace(estado, ficha_desatualizada=False)
+    teto = (await amb.casos.obter_preco(amb.loja_id)).politica.teto  # type: ignore[union-attr]
+    estado = replace(estado, desconto=replace(estado.desconto, liberado=teto))
+    r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert r.estado.handoff_solicitado
+    assert r.estado.ficha_desatualizada is False

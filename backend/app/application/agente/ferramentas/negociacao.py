@@ -42,6 +42,11 @@ _AGUARDAR_CONFIRMACAO = (
     "calcule, nunca feche. Só depois de o cliente dizer 'sim' numa mensagem seguinte use "
     "confirmar_pedido."
 )
+_APOS_DESCONTO_COM_FICHA = (
+    "Desconto liberado. Envie o texto_pronto (pode adaptar o tom, sem mudar valores) e NÃO "
+    "reenvie a ficha. Se o cliente aceitar, chame calcular_proposta: a ficha final sai uma vez "
+    "só e é a que ele confirma. Antes disso, confirmar_pedido não vale."
+)
 _TEXTO_PEDIDO_MAX = 140
 _BRINDES_MAX = 5
 _APOS_CONFIRMAR = (
@@ -60,6 +65,7 @@ def _com_confirmacao(
         ultima_proposta=proposta,
         confirmacao={"proposta": proposta, "rodada": ctx.rodada},
         pedido_confirmado=False,
+        ficha_desatualizada=False,
     )
 
 
@@ -194,7 +200,9 @@ async def _calcular_proposta(
     )
     if mesma:
         # nada mudou: a ficha vale com a rodada em que foi mostrada (o aceite nao e refeito)
-        novo = replace(base, proposta_apresentada=True, ultima_proposta=proposta)
+        novo = replace(
+            base, proposta_apresentada=True, ultima_proposta=proposta, ficha_desatualizada=False
+        )
     else:
         novo = _com_confirmacao(base, proposta, ctx)
     aviso = aviso_orcamento(novo, proposta)
@@ -295,6 +303,33 @@ def desconto_de_mensagem_forjada(
     )
 
 
+def ficha_no_ar(estado: EstadoAtendimento) -> bool:
+    """O cliente ja viu a ficha do pedido (mesmo que um desconto a tenha deixado desatualizada:
+    a ferramenta derruba o aceite, mas a negociacao segue no mesmo ponto)."""
+    viu = estado.confirmacao is not None or estado.ficha_desatualizada
+    return viu and not pendencias(estado.ficha)
+
+
+def _fica_em(estado: EstadoAtendimento, proposta: dict[str, Any]) -> str:
+    """O valor novo na forma de pagamento da ficha, numa frase curta (`fica R$ X no Pix`)."""
+    forma = proposta.get("forma_escolhida") or {}
+    if "valor_a_vista" in forma:
+        return f"fica {destacar(str(forma['valor_a_vista']))} no Pix"
+    # sem bandeira (nunca e perguntada) o cartao sai pela maior taxa: o valor vai como "ate"
+    ate = "" if estado.ficha.pagamento.bandeira else "até "
+    if str(forma.get("rotulo", "")).startswith("Débito"):
+        return f"fica {ate}{destacar(str(forma['total_pago']))} no débito"
+    parcelado = f"{forma.get('parcelas')}x de {ate}{destacar(str(forma['valor_parcela']))}"
+    if "entrada" in forma:
+        return f"fica entrada de {forma['entrada']} + {parcelado} no cartão"
+    return f"fica {parcelado} no cartão"
+
+
+def frase_do_desconto(estado: EstadoAtendimento, proposta: dict[str, Any], total: Dinheiro) -> str:
+    """A frase que diz o desconto conseguido e o valor novo, sem reenviar a ficha."""
+    return f"Consegui {total} de desconto: {_fica_em(estado, proposta)}. Fechamos assim?"
+
+
 async def _ficha_com_desconto(
     ctx: ContextoFerramentas,
     antes: EstadoAtendimento,
@@ -302,19 +337,21 @@ async def _ficha_com_desconto(
     total: Dinheiro,
     mensagem: str,
 ) -> _Saida:
-    """Desconto liberado com a ficha no ar: refaz a proposta, e ela e a resposta do turno."""
+    """Desconto liberado com a ficha no ar (spec 028): NAO refaz a ficha. A frase pronta diz o
+    desconto e o valor novo e pergunta se fecha; a ficha do cliente fica desatualizada ate ele
+    aceitar e a IA chamar `calcular_proposta` (a ficha final sai uma vez)."""
     proposta = await montar_proposta(ctx, novo)  # se falhar, nada foi liberado
-    novo = _com_confirmacao(novo, proposta, ctx)
+    novo = replace(novo, ficha_desatualizada=True, pedido_confirmado=False)
     ganho = str(total - antes.desconto.liberado)
     aviso = aviso_orcamento(novo, proposta)
     conteudo = {
-        **proposta,
-        **({"aviso_orcamento": aviso} if aviso else {}),
         "status": "ok",
         "desconto_liberado_agora": ganho,
-        "mensagem_ao_cliente": _mensagem_da_ficha(novo, proposta, aviso, ganho),
+        "desconto_total": str(total),
+        "desconto": proposta["desconto"],
+        "texto_pronto": frase_do_desconto(novo, proposta, total),
+        **({"aviso_orcamento": aviso} if aviso else {}),
         "mensagem": mensagem,
-        "proximo_passo": _AGUARDAR_CONFIRMACAO,
     }
     return _Saida(conteudo, novo)
 
@@ -379,8 +416,8 @@ async def _liberar_desconto(
             com_oferta_feita(estado, oferta.chave),
         )
     politica = await _politica(ctx)
-    ficha_no_ar = estado.confirmacao is not None and not pendencias(estado.ficha)
-    if not ficha_no_ar and pedido is PedidoCliente.MAIS_DESCONTO:
+    sem_ficha = not ficha_no_ar(estado)
+    if sem_ficha and pedido is PedidoCliente.MAIS_DESCONTO:
         preco = await preco_para_o_teto(ctx, estado, ficha_primeiro=False)
         if estado.preco_mostrado is not None and preco is not None:
             return await _degrau_sem_ficha(ctx, estado, politica, preco, motivo)
@@ -407,7 +444,7 @@ async def _liberar_desconto(
         estado,
         replace(estado, desconto=decisao.estado),
         decisao.total,
-        "Desconto liberado e ficha refeita; ela é a resposta deste turno.",
+        _APOS_DESCONTO_COM_FICHA,
     )
 
 
@@ -436,8 +473,9 @@ _DEF_LIBERAR_DESCONTO = DefinicaoFerramenta(
     descricao=(
         "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir (ou "
         "quando ameaçar ir embora por causa do preço). Com o preço do aparelho já mostrado "
-        "libera o próximo degrau na hora e devolve o texto_pronto; depois da ficha devolve a "
-        "ficha refeita (mensagem_ao_cliente, enviada pelo sistema). Sem preço mostrado só anota "
+        "libera o próximo degrau na hora e devolve o texto_pronto (com a ficha já no ar ele diz o "
+        "desconto e o valor novo em uma frase e pergunta se fecha: não reenvie a ficha; quando "
+        "o cliente aceitar, chame calcular_proposta). Sem preço mostrado só anota "
         "o pedido (a primeira ficha já traz o degrau). Acima do teto o sistema passa a "
         "negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema "
         "anota o pedido, e você diz que o vendedor vê o brinde com o cliente na hora de "
