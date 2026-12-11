@@ -153,6 +153,9 @@ def test_valor_citado_ignora_o_que_nao_e_preco(texto: str) -> None:
         "consegue chegar em 3300?",
         "se chegar a R$ 3.300 eu levo",
         "pago 3.300 no pix",
+        "fecho por 3000 a vista",
+        "pago 3200 no pix",
+        "fecho o de 512 por 4000",
     ],
 )
 def test_faz_contraproposta_detecta(texto: str) -> None:
@@ -176,6 +179,14 @@ def test_faz_contraproposta_detecta(texto: str) -> None:
         "consegue fazer em 10x de 350?",
         "dou 2 mil de entrada e parcelo o resto",
         "pago em 12 parcelas de 400",
+        # revisao do PR #453 (rodada 2): pagamento dividido em dois valores, "o restante" e
+        # capacidade sem o "de"
+        "pago 1500 no pix e 2000 no cartão",
+        "pago 1.500 no pix e o restante no cartão",
+        "consigo pagar 2000 agora e 1500 semana que vem",
+        "pago 1000 no dinheiro e 2470 no cartão",
+        "levo o 512",
+        "fecho o 512 hoje",
     ],
 )
 def test_faz_contraproposta_nao_dispara(texto: str) -> None:
