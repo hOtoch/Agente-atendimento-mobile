@@ -76,6 +76,18 @@ async def test_fala_neutra_nao_ha_nota() -> None:
         assert (await desconto_pedido.antes(_ctx(fala), _estado())).notas == (), fala
 
 
+async def test_fala_de_pagamento_ou_capacidade_nao_vira_contraproposta() -> None:
+    """Revisao do PR #453 (rodada 1): 'fecho o de 512', '1.500 no pix e o resto no cartao' e
+    '10x de 350' iam para comparar_concorrente como valor suspeito e o cliente ia ao vendedor."""
+    for fala in (
+        "fecho o de 512 hoje",
+        "posso pagar 1000 de entrada?",
+        "pago 1.500 no pix e o resto no cartão",
+        "consegue fazer em 10x de 350?",
+    ):
+        assert (await desconto_pedido.antes(_ctx(fala), _estado())).notas == (), fala
+
+
 async def test_concorrente_sem_valor_manda_perguntar_quanto_estava() -> None:
     r = await desconto_pedido.antes(_ctx(SEM_VALOR), _estado())
     assert len(r.notas) == 1

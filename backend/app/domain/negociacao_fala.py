@@ -122,10 +122,19 @@ def valor_citado(texto: str) -> Decimal | None:
             return valor
     for padrao in (_VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
         for achou in padrao.finditer(t):
+            if padrao is _VALOR_SIMPLES and _CAPACIDADE_ANTES.search(t[: achou.start()]):
+                continue  # "o de 512": a versao do aparelho, nao um preco
             valor = _parse_valor(achou.group(1))
             if valor is not None and valor >= _VALOR_MINIMO:
                 return valor
     return None
+
+
+_CAPACIDADE_ANTES: Final = re.compile(r"\b(?:o|a|do|da|no|na) de\s*$")
+_FORMA_DE_PAGAMENTO: Final = re.compile(
+    r"\bentrada\b|\bo resto\b|\bparcel|\bvezes\b|\d\s*x\b|\bpor mes\b"
+)
+"""Entrada, parcela e pagamento dividido: o numero e parte do pagamento, nao o preco proposto."""
 
 
 def faz_contraproposta(texto: str) -> bool:
@@ -133,4 +142,6 @@ def faz_contraproposta(texto: str) -> bool:
     'consegue chegar em 3300?'): um valor na fala e um verbo de proposta. Sem o verbo ('3.470 ta
     puxado', 'o preco e 3.470?') e so comentario sobre o nosso preco."""
     t = _normalizar(texto)
+    if _FORMA_DE_PAGAMENTO.search(t):
+        return False
     return valor_citado(texto) is not None and _VERBO_DE_CONTRAPROPOSTA.search(t) is not None

@@ -167,6 +167,15 @@ def test_faz_contraproposta_detecta(texto: str) -> None:
         "o preço é 3.470?",
         "tem desconto?",
         "quero o de 256gb",
+        # revisao do PR #453 (rodada 1): capacidade, parcela, entrada e pagamento dividido
+        # nao sao o preco que o cliente propoe
+        "fecho o de 512 hoje",
+        "deixa o de 512 então",
+        "posso pagar 1000 de entrada?",
+        "pago 1.500 no pix e o resto no cartão",
+        "consegue fazer em 10x de 350?",
+        "dou 2 mil de entrada e parcelo o resto",
+        "pago em 12 parcelas de 400",
     ],
 )
 def test_faz_contraproposta_nao_dispara(texto: str) -> None:
