@@ -259,7 +259,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | ✅ concluído (PR do M33; spec `docs/specs/021-menos-texto/`) |
 | M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | ✅ concluído (PR do M34; spec `docs/specs/023-preco-cor-condicao/`) |
 | M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | ✅ concluído (PR do M35; spec `docs/specs/024-negociacao-preco-seguro/`) |
-| M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | 🟡 planejado (spec `docs/specs/025-chave-erp-por-loja/`) |
+| M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | ✅ concluído (PR do M36; spec `docs/specs/025-chave-erp-por-loja/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -462,6 +462,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-09 | Worker com até **40 conversas simultâneas** (`WORKER_MAX_JOBS`, antes 10, o padrão do arq) e janela de agrupamento de **6 s** (`FILA_JANELA_S`, revê a decisão de 2026-11-22 de 10 s); o turno não segura conexão do banco durante a chamada à IA (teste de integração) e o rastro grava `tempo_fila_ms` (spec 022, #382) | Teste real de 30+ conversas: 38,6 s de média, ~20 s de fila com o pico travado em 10 jobs e a VPS ociosa (95% do turno é espera pela OpenAI). k6 com 300 msg/min: p50 de 90 s com 10 vagas e de 14,9 s com 40, nada perdido. Janela menor gera mais respostas descartadas entre 6 e 10 s; limite de chamadas da OpenAI (~16/s no pico) a conferir pelo dono |
 | 2026-12-10 | Preço do aparelho travado em modelo + capacidade + **data da compra** (trava total: pedir de novo não libera; "ainda não sei" conta como resposta); sem a condição saem os dois preços, novo primeiro; a cor só segura o preço quando as cores têm preços diferentes (pede, insiste uma vez, depois sai a mais cara); acabou a faixa "a partir de"; cores sempre todas, em lista "- X" com maiúscula; desconto ou desinteresse depois do preço oferece a cor mais barata uma vez, antes dos degraus | Rodada 4 de testes (2026-12-09): preço preso atrás de cor e condição foi a maior causa de falha. Decisão do dono, spec 023. O relatório sugeria não travar na data; o dono manteve a data na trava |
 | 2026-12-10 | Negociação: teto de desconto em **% do preço** (`desconto_teto_pct`, opcional; sem ele vale o teto em reais); com o preço mostrado o degrau sai na hora (a cor mais barata antes); preço de concorrente comparado pelo código (o nosso menor → "o nosso já sai por"; maior → degraus até cobrir ou o teto, senão vendedor); "vou embora" → contraproposta ou vendedor, nunca pergunta de cadastro; recomendação só na marca pedida e "mais em conta" só a pedido; troca limitada ao menor preço de venda do mesmo modelo e capacidade. **Preço mínimo de item não é tratado** (decisão do dono: é cadastro do lojista) | Rodada 4 de testes (2026-12-09), itens 3, 4 e 6. Spec 024 |
+| 2026-12-11 | Chave do Mercado Phone **por loja**: cada cliente gera a chave na conta dele (platform.mercadophone.tech/account, Somente leitura) e cola o link MCP ou a chave em Ajustes; a chave fica cifrada (Fernet, `CHAVE_MESTRA_SEGREDOS`) na tabela `credencial_erp` e nunca volta ao painel; Testar lista as lojas da chave e a unidade é escolhida numa lista; **toda loja com chave própria, inclusive a Power** (`MERCADOPHONE_API_KEY` sai do servidor; `migrar_chave_erp.py` copia a chave atual uma vez); dono e admin geral podem trocar; chave recusada mantém o estoque, avisa e segue tentando; conexão fica em Ajustes, fora do onboarding | Cada cliente novo tem conta própria no Mercado Phone e não há acesso de parceiro. Decisão do dono, spec 025 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -859,3 +860,11 @@ _Atualizado ao final de cada milestone._
     - importar a planilha de taxas sem a linha do % apaga o % definido no painel;
     - a checagem `desconto_acima_do_teto` da qualidade da IA ainda lê só o teto em reais;
     - nenhum caso novo no roteiro da Power; o roteiro real no CD depende de `ROTEIRO_ANTHROPIC_API_KEY`.
+- **2026-12-11 — M36 Chave do Mercado Phone por loja concluído** (#419–#423, spec 025). Origem: onboarding de clientes novos, cada um com a própria conta no Mercado Phone.
+  - Tabela `credencial_erp` (migration 0020) com a chave cifrada; cliente MCP aceita o link (`mpl_` na query) ou a chave (`mpk_` no header `X-API-Key`); fábrica de clientes por loja com cache; rotas `PUT/DELETE .../config/erp/chave` e Testar com as unidades da chave; status `chave_recusada`; comandos `migrar_chave_erp.py` e smoke por `--email`; tela com campo só de escrita e unidade em lista.
+  - Ficou de fora: passo do ERP no onboarding; aviso por e-mail de chave recusada; rotação da chave mestra.
+  - Pontos de atenção:
+    - deploy: `CHAVE_MESTRA_SEGREDOS` no `.env` da VPS **antes** do merge, depois `migrar_chave_erp.py` e apagar `MERCADOPHONE_API_KEY` (`docs/deploy-vps.md`);
+    - o formato `mpk_` pelo header não foi validado no Mercado Phone real (o link MCP é o caminho validado);
+    - `ultimo_status = chave_recusada` só some na próxima sincronização depois de trocar a chave;
+    - duas lojas na mesma unidade passam a ler o ERP uma vez cada.

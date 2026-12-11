@@ -195,3 +195,4 @@ T1 e T2 não dependem uma da outra: `UnidadeErp` e `ErpChaveRecusada` são da T2
 |---|---|
 | 2026-12-11 | Rascunho inicial |
 | 2026-12-11 | Ondas reorganizadas na publicação: os contratos de `estoque_erp.py` e `UnidadeErp` passam para a T2, que vai para a onda 1 com a ponte na composição; T4 vai para a onda 2 (não precisa da fábrica). Motivo: a T3 consome as assinaturas da T2 e não pode rodar em paralelo com ela |
+| 2026-12-11 | Implementada no M36 (#419–#423) |

@@ -99,3 +99,4 @@ Na call de onboarding, o cliente gera a chave dele, cola no nosso painel, escolh
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Rascunho inicial |
+| 2026-12-11 | Implementada no M36 (#419–#423) |
