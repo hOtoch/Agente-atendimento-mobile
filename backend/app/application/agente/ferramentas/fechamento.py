@@ -73,6 +73,13 @@ async def _confirmar_pedido(
 ) -> _Saida:
     """O cliente aceitou a ficha? So vale com a ficha mostrada numa rodada ANTERIOR, a proposta
     atual igual a confirmada e uma fala de aceite (que nao seja pergunta nem pedido)."""
+    if estado.ficha_desatualizada:
+        raise ErroFerramenta(
+            "A ficha que o cliente viu está desatualizada: o desconto mudou o valor depois dela. "
+            "O 'sim' dele ao valor novo ainda não confirma o pedido. Chame calcular_proposta, "
+            "deixe o sistema enviar a ficha final e pergunte se está tudo certo; só confirme "
+            "depois do 'sim' dele a essa ficha, numa mensagem seguinte."
+        )
     conf = estado.confirmacao
     if conf is None or pendencias(estado.ficha):
         raise ErroFerramenta(
