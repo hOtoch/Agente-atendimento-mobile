@@ -7,8 +7,9 @@
 | | 3 | `registro` (#100) |
 | | 4 | `pedidos_preco` (#105) |
 | | 5 | `perguntas.antes` (#107) |
-| | 6 | `repeticao.antes` (spec 010) |
-| | 7 | `ameaca` (spec 024) |
+| | 6 | `desconto_pedido` (spec 028) |
+| | 7 | `repeticao.antes` (spec 010) |
+| | 8 | `ameaca` (spec 024) |
 | depois do texto | 1 | `preco_pedido` (PRD 008) |
 | | 2 | `ameaca` (spec 024) |
 | | 3 | `cor_mais_barata` (spec 023) |
@@ -21,8 +22,8 @@
 | fim da rodada (observador) | - | `rastro` (#108) |
 
 Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
-`ameaca.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`); se o texto da IA falhar, ela
-reescreve uma vez, e so entao os ganchos colam a frase pronta (fallback).
+`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`); se o
+texto da IA falhar, ela reescreve uma vez, e so entao os ganchos colam a frase pronta (fallback).
 
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
@@ -65,6 +66,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
     from app.application.agente.turno import (
         ameaca,
         cor_mais_barata,
+        desconto_pedido,
         guarda,
         invariante,
         pedido_atendente,
@@ -87,6 +89,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             registro.processar,
             pedidos_preco.processar,
             perguntas.antes,
+            desconto_pedido.antes,
             repeticao.antes,
             ameaca.antes,
         ),
@@ -105,6 +108,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         verificadores=(
             preco_pedido.falta,
             ameaca.falta,
+            desconto_pedido.falta,
             cor_mais_barata.falta,
             pergunta_final.falta,
         ),

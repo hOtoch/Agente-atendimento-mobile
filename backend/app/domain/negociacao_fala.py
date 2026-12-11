@@ -2,13 +2,19 @@
 
 Puro, sem IO. O CODIGO le a fala e decide se o gancho do turno age; a IA so conversa.
 Comparacao sem acento e sem diferenca de caixa.
+
+Spec 028: `pede_desconto` (reexportada de `desinteresse`), `valor_citado` (o preco na fala) e
+`faz_contraproposta` ("se fizer 3.300 eu fecho": o cliente propoe o valor dele).
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from decimal import Decimal
 from typing import Final
+
+from app.domain.desinteresse import pede_desconto as pede_desconto  # reexporta (spec 028)
 
 _NEGADORES: Final = frozenset({"nao", "nem", "nunca", "jamais"})
 _JANELA_DA_NEGACAO: Final = 3
@@ -73,3 +79,58 @@ def cita_concorrente(texto: str) -> bool:
     """O cliente cita outra loja, o concorrente ou um site (com ou sem valor)."""
     t = _normalizar(texto)
     return any(padrao.search(t) for padrao in _CITA_CONCORRENTE)
+
+
+_VALOR_MIL: Final = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*mil\b")
+_VALOR_RS: Final = re.compile(r"r\$\s*(\d[\d.,]*)")
+_VALOR_COM_PONTO: Final = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)(?![\d.])")
+_VALOR_SIMPLES: Final = re.compile(
+    r"(?<![\d.,])(\d{3,6}(?:[.,]\d{1,2})?)(?![\d.,]|\s*(?:gb|tb|g\b|x\b|%|mah))"
+)
+_VALOR_MINIMO: Final = Decimal(300)
+"""Abaixo disso nao e preco de aparelho (capacidade, numero de parcelas, modelo)."""
+_COM_PONTO_DE_MILHAR: Final = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
+
+_VERBO_DE_CONTRAPROPOSTA: Final = re.compile(
+    r"\b(?:faz|fazem|fazer|fizer|fizerem|faca|fecha|fechar|fecho|fechamos|chega|chegar|chegando|"
+    r"consegue|deixa|deixar|deixando|pago|pagar|pagaria|paga|topa|topam|levo|levar)\b"
+)
+
+
+def _parse_valor(bruto: str) -> Decimal | None:
+    s = bruto.strip(".,")
+    if "," in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif _COM_PONTO_DE_MILHAR.match(s):
+        s = s.replace(".", "")
+    try:
+        return Decimal(s)
+    except ArithmeticError:
+        return None
+
+
+def valor_citado(texto: str) -> Decimal | None:
+    """O primeiro preco que o cliente escreveu ('R$ 4.999', '4.500', '3800,50', '4 mil'), ou None.
+
+    So conta de R$ 300 para cima e ignora capacidade ('256 GB'), parcelas ('12x') e modelo ('15').
+    O valor e do CODIGO ler: a IA nao extrai numero de cabeca (CLAUDE.md 1.1)."""
+    t = _normalizar(texto)
+    if achou := _VALOR_MIL.search(t):
+        base = _parse_valor(achou.group(1).replace(",", "."))
+        valor = base * 1000 if base is not None else None
+        if valor is not None and valor >= _VALOR_MINIMO:
+            return valor
+    for padrao in (_VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
+        for achou in padrao.finditer(t):
+            valor = _parse_valor(achou.group(1))
+            if valor is not None and valor >= _VALOR_MINIMO:
+                return valor
+    return None
+
+
+def faz_contraproposta(texto: str) -> bool:
+    """O cliente propoe o valor dele ('faz 3.300 no Pix?', 'se fizer 3.300 eu fecho hoje',
+    'consegue chegar em 3300?'): um valor na fala e um verbo de proposta. Sem o verbo ('3.470 ta
+    puxado', 'o preco e 3.470?') e so comentario sobre o nosso preco."""
+    t = _normalizar(texto)
+    return valor_citado(texto) is not None and _VERBO_DE_CONTRAPROPOSTA.search(t) is not None
