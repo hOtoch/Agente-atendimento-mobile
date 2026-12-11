@@ -334,6 +334,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/config/erp/chave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Salvar Chave Erp
+         * @description Guarda (cifrada) a chave do Mercado Phone da loja. So escrita: nada devolve a chave.
+         *
+         *     422 `credencial_invalida` se o texto nao for link MCP, token ou chave; 409
+         *     `cofre_indisponivel` se o servidor nao tem chave mestra. Nos dois casos nada e gravado.
+         */
+        put: operations["salvar_chave_erp_lojas__loja_id__config_erp_chave_put"];
+        post?: never;
+        /**
+         * Remover Chave Erp
+         * @description Apaga a chave da loja (idempotente). A conexao e o estoque salvo continuam.
+         */
+        delete: operations["remover_chave_erp_lojas__loja_id__config_erp_chave_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/config/erp/sincronizar": {
         parameters: {
             query?: never;
@@ -347,7 +374,8 @@ export interface paths {
          * Sincronizar Estoque Erp
          * @description Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.
          *
-         *     Falha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` com o motivo.
+         *     Falha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou
+         *     `chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`.
          */
         post: operations["sincronizar_estoque_erp_lojas__loja_id__config_erp_sincronizar_post"];
         delete?: never;
@@ -367,7 +395,8 @@ export interface paths {
         put?: never;
         /**
          * Testar Conexao Erp
-         * @description A unidade configurada existe entre as da chave do servidor? Nao grava nada.
+         * @description Lista as unidades que a chave da loja enxerga. So a chave e necessaria (a conexao salva
+         *     nao): com ela, diz tambem se a unidade salva esta entre as da chave. Nao grava nada.
          */
         post: operations["testar_conexao_erp_lojas__loja_id__config_erp_testar_post"];
         delete?: never;
@@ -1269,6 +1298,18 @@ export interface components {
              */
             saida?: number | null;
         };
+        /** ChaveErpEntrada */
+        ChaveErpEntrada: {
+            /** Chave */
+            chave: string;
+        };
+        /** ChaveErpSaida */
+        ChaveErpSaida: {
+            /** Atualizada Em */
+            atualizada_em: string | null;
+            /** Configurada */
+            configurada: boolean;
+        };
         /** ChecklistSchema */
         ChecklistSchema: {
             /** Itens */
@@ -1313,6 +1354,10 @@ export interface components {
         ConexaoErpSaida: {
             /** Ativo */
             ativo: boolean;
+            /** Chave Atualizada Em */
+            chave_atualizada_em: string | null;
+            /** Chave Configurada */
+            chave_configurada: boolean;
             /** Configurada */
             configurada: boolean;
             /** Exportar Handoff */
@@ -3152,10 +3197,19 @@ export interface components {
         };
         /** TesteConexaoErpSaida */
         TesteConexaoErpSaida: {
+            /** Codigo */
+            codigo?: string | null;
             /** Mensagem */
             mensagem: string;
             /** Ok */
             ok: boolean;
+            /** Unidade Salva Presente */
+            unidade_salva_presente?: boolean | null;
+            /**
+             * Unidades
+             * @default []
+             */
+            unidades: components["schemas"]["UnidadeErpSaida"][];
         };
         /** TokensSchema */
         TokensSchema: {
@@ -3252,6 +3306,13 @@ export interface components {
             saidas_enviadas: number;
             /** Texto Final */
             texto_final?: string | null;
+        };
+        /** UnidadeErpSaida */
+        UnidadeErpSaida: {
+            /** Nome */
+            nome: string;
+            /** System Unit Id */
+            system_unit_id: number;
         };
         /**
          * UsoEmoji
@@ -4144,6 +4205,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConexaoErpSaida"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    salvar_chave_erp_lojas__loja_id__config_erp_chave_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChaveErpEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChaveErpSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remover_chave_erp_lojas__loja_id__config_erp_chave_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

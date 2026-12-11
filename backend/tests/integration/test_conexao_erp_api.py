@@ -1,11 +1,12 @@
 """API da conexao da loja com o ERP, com o app real e um banco de teste isolado."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 from uuid import uuid4
 
 import httpx
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.infra.dependencias import get_session
@@ -61,6 +62,8 @@ async def test_loja_sem_conexao_responde_config_vazia_e_nao_404(client: httpx.As
         "ativo": False,
         "intervalo_min": 15,
         "exportar_handoff": False,
+        "chave_configurada": False,
+        "chave_atualizada_em": None,
         "ultima_sincronizacao_em": None,
         "ultimo_status": None,
         "ultimo_relatorio": None,
@@ -115,3 +118,70 @@ async def test_status_da_sincronizacao_e_somente_leitura(client: httpx.AsyncClie
 async def test_loja_inexistente_da_404(client: httpx.AsyncClient) -> None:
     assert (await client.get(f"/lojas/{uuid4()}/config/erp")).status_code == 404
     assert (await client.put(f"/lojas/{uuid4()}/config/erp", json=CORPO)).status_code == 404
+
+
+# --- chave por loja (spec 025), com o banco real e o cofre Fernet ---------------------------------
+
+
+@pytest.fixture
+def cofre_real() -> Iterator[None]:
+    from cryptography.fernet import Fernet
+
+    from app.adapters.outbound.cripto.fernet import CofreFernet
+    from app.infra.dependencias import get_cofre_segredos
+
+    cofre = CofreFernet(Fernet.generate_key().decode())
+    app.dependency_overrides[get_cofre_segredos] = lambda: cofre
+    yield
+    app.dependency_overrides.pop(get_cofre_segredos, None)
+
+
+LINK = "https://platform.mercadophone.tech/mcp/platform/?key=mpl_abc12345segredo"
+
+
+@pytest.mark.usefixtures("cofre_real")
+async def test_chave_salva_cifrada_e_nunca_volta_na_api(
+    client: httpx.AsyncClient, db_url: str
+) -> None:
+    loja = await _loja(client)
+    r = await client.put(f"/lojas/{loja}/config/erp/chave", json={"chave": LINK})
+    assert r.status_code == 200, r.text
+    assert r.json()["configurada"] is True
+
+    g = await client.get(f"/lojas/{loja}/config/erp")
+    assert g.json()["chave_configurada"] is True
+    assert g.json()["chave_atualizada_em"] is not None
+    assert "abc12345segredo" not in r.text + g.text
+
+    engine = create_async_engine(db_url)
+    try:
+        async with engine.connect() as conn:
+            bruto = (
+                await conn.execute(
+                    text("SELECT valor_cifrado FROM credencial_erp WHERE loja_id = :l"),
+                    {"l": loja},
+                )
+            ).scalar_one()
+    finally:
+        await engine.dispose()
+    assert b"abc12345segredo" not in bytes(bruto)
+
+    assert (await client.delete(f"/lojas/{loja}/config/erp/chave")).status_code == 204
+    assert (await client.get(f"/lojas/{loja}/config/erp")).json()["chave_configurada"] is False
+
+
+async def test_sem_chave_mestra_o_servidor_recusa_guardar_a_chave(
+    client: httpx.AsyncClient,
+) -> None:
+    from app.adapters.outbound.cripto.fernet import CofreFernet
+    from app.infra.dependencias import get_cofre_segredos
+
+    cofre = CofreFernet(None)
+    app.dependency_overrides[get_cofre_segredos] = lambda: cofre
+    loja = await _loja(client)
+
+    r = await client.put(f"/lojas/{loja}/config/erp/chave", json={"chave": LINK})
+
+    assert r.status_code == 409
+    assert r.json()["codigo"] == "cofre_indisponivel"
+    assert (await client.get(f"/lojas/{loja}/config/erp")).json()["chave_configurada"] is False

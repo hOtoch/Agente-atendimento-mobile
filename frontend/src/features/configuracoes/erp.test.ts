@@ -18,6 +18,8 @@ const SAIDA = {
   ativo: true,
   intervalo_min: 30,
   exportar_handoff: true,
+  chave_configurada: false,
+  chave_atualizada_em: null,
   ultima_sincronizacao_em: null,
   ultimo_status: null,
   ultimo_relatorio: null,

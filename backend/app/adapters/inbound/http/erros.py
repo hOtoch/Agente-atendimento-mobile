@@ -19,8 +19,10 @@ from app.application.auth.modelos import (
     SessaoInvalida,
     TrocaSenhaInvalida,
 )
+from app.application.config.credencial_erp import CofreIndisponivel
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.config.vendedores_erp import (
+    MENSAGEM_SEM_CHAVE,
     ErpCredencialInvalida,
     ErpIndisponivel,
     ErpRespostaVazia,
@@ -28,7 +30,7 @@ from app.application.config.vendedores_erp import (
     LojaSemConexaoErp,
 )
 from app.application.config.vendedores_erp import ErpNaoConfigurado as VendedoresErpNaoConfigurado
-from app.application.estoque_erp import ConexaoErpNaoConfigurada, ErpNaoConfigurado
+from app.application.estoque_erp import ConexaoErpNaoConfigurada, LojaSemChaveErp
 from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
@@ -37,6 +39,7 @@ from app.application.perfil_atendimento.casos_de_uso import AprovacaoBloqueada, 
 from app.application.qualidade.consultar import ViolacaoNaoEncontrada
 from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
 from app.application.whatsapp import ErroGateway
+from app.domain.credencial_erp import CredencialInvalida
 from app.domain.onboarding import LiberacaoSemEnvio, OnboardingIncompleto, TransicaoInvalida
 from app.domain.perfil_atendimento import TransicaoPerfilInvalida
 
@@ -209,10 +212,23 @@ def registrar_handlers(app: FastAPI) -> None:
         erro = ErroCampo("whatsapp", "Não foi possível falar com o WhatsApp (Evolution API).")
         return JSONResponse(_corpo([erro]), status_code=502)
 
-    @app.exception_handler(ErpNaoConfigurado)
-    async def _erp_sem_chave(_: Request, exc: ErpNaoConfigurado) -> JSONResponse:
-        erro = ErroCampo("erp", "Integração com o ERP não configurada no servidor.")
-        return JSONResponse(_corpo([erro]), status_code=409)
+    # --- chave do Mercado Phone por loja: `codigo` estavel para a tela ---
+    @app.exception_handler(LojaSemChaveErp)
+    async def _erp_sem_chave(_: Request, exc: LojaSemChaveErp) -> JSONResponse:
+        corpo = _corpo([ErroCampo("erp", MENSAGEM_SEM_CHAVE)], codigo="sem_chave")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(CredencialInvalida)
+    async def _credencial_invalida(_: Request, exc: CredencialInvalida) -> JSONResponse:
+        # a mensagem e fixa: o texto colado (que pode ser uma chave) nunca volta na resposta
+        corpo = _corpo([ErroCampo("chave", str(exc))], codigo="credencial_invalida")
+        return JSONResponse(corpo, status_code=422)
+
+    @app.exception_handler(CofreIndisponivel)
+    async def _cofre_indisponivel(_: Request, exc: CofreIndisponivel) -> JSONResponse:
+        mensagem = "O servidor não está pronto para guardar chaves; fale com a equipe."
+        corpo = _corpo([ErroCampo("chave", mensagem)], codigo="cofre_indisponivel")
+        return JSONResponse(corpo, status_code=409)
 
     @app.exception_handler(ConexaoErpNaoConfigurada)
     async def _conexao_erp(_: Request, exc: ConexaoErpNaoConfigurada) -> JSONResponse:
@@ -223,7 +239,8 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(ErroIntegracaoErp)
     async def _integracao_erp(_: Request, exc: ErroIntegracaoErp) -> JSONResponse:
         status = _STATUS_ERP.get(type(exc), 502)
-        return JSONResponse(_corpo([ErroCampo("erp", exc.mensagem)]), status_code=status)
+        extra = {"codigo": "sem_chave"} if isinstance(exc, VendedoresErpNaoConfigurado) else {}
+        return JSONResponse(_corpo([ErroCampo("erp", exc.mensagem)], **extra), status_code=status)
 
 
 _MENSAGEM_TRANSICAO = {

@@ -56,7 +56,7 @@ def test_suite_nunca_herda_chave_paga_nem_provedor_do_env_local() -> None:
 
     s = Settings()
     assert s.llm_provider == "anthropic"
-    assert not s.anthropic_api_key and not s.openai_api_key and not s.mercadophone_api_key
+    assert not s.anthropic_api_key and not s.openai_api_key
 
 
 def test_fake_conversa_de_ponta_a_ponta() -> None:

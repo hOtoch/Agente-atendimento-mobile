@@ -1,7 +1,8 @@
 """Schemas da API da conexao da loja com o ERP.
 
-A chave de acesso do ERP NAO existe aqui (fica no .env do servidor): o corpo de entrada recusa
-qualquer campo desconhecido, e o status da ultima sincronizacao e so de saida.
+A chave do ERP so ENTRA por `ChaveErpEntrada` (corpo do `PUT .../chave`) e nunca sai: nenhuma
+saida a traz, so `configurada`/`atualizada_em`. O corpo da conexao recusa qualquer campo
+desconhecido (a chave nao viaja ali), e o status da ultima sincronizacao e so de saida.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ConexaoErpEntrada(BaseModel):
@@ -34,12 +35,39 @@ class ConexaoErpSaida(BaseModel):
     ativo: bool
     intervalo_min: int
     exportar_handoff: bool
+    chave_configurada: bool
+    """A loja ja colou a chave do Mercado Phone (a chave em si nunca e devolvida)."""
+    chave_atualizada_em: datetime | None
     ultima_sincronizacao_em: datetime | None
     ultimo_status: str | None
     ultimo_relatorio: dict[str, Any] | None
 
 
+class ChaveErpEntrada(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chave: str = Field(min_length=1, max_length=2000)
+    """Link MCP, token `mpl_...` ou chave `mpk_...` do Mercado Phone (so escrita)."""
+
+
+class ChaveErpSaida(BaseModel):
+    configurada: bool
+    atualizada_em: datetime | None
+
+
+class UnidadeErpSaida(BaseModel):
+    system_unit_id: int
+    nome: str
+
+
 class TesteConexaoErpSaida(BaseModel):
     ok: bool
-    """True quando a unidade da conexao existe entre as da chave do servidor."""
+    """True quando a chave funciona (e, se ha unidade salva, ela esta entre as da chave)."""
     mensagem: str
+    codigo: str | None = None
+    """None se ok; senao `chave_recusada`, `erp_indisponivel`, `sem_unidades` ou
+    `unidade_ausente` (`sem_chave` e 409)."""
+    unidades: list[UnidadeErpSaida] = []
+    """As lojas a que a chave tem acesso, por nome (a tela deixa escolher uma)."""
+    unidade_salva_presente: bool | None = None
+    """A unidade salva esta entre as da chave? None se a loja ainda nao salvou a conexao."""

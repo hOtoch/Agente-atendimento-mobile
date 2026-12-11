@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -103,23 +106,36 @@ def test_settings_de_tts_sao_opcionais(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_settings_mercadophone_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    for nome in ("MERCADOPHONE_MCP_URL", "MERCADOPHONE_API_KEY"):
-        monkeypatch.delenv(nome, raising=False)
+    monkeypatch.delenv("MERCADOPHONE_MCP_URL", raising=False)
 
     s = Settings(_env_file=None)
 
     assert s.mercadophone_mcp_url == "https://platform.mercadophone.tech/mcp/platform/"
-    assert s.mercadophone_api_key is None
 
 
 def test_settings_mercadophone_le_do_ambiente(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MERCADOPHONE_MCP_URL", "https://outro.test/mcp/")
-    monkeypatch.setenv("MERCADOPHONE_API_KEY", "chave-teste")
 
     s = Settings(_env_file=None)
 
     assert s.mercadophone_mcp_url == "https://outro.test/mcp/"
-    assert s.mercadophone_api_key == "chave-teste"
+
+
+def test_sem_mercadophone_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A chave de cada loja fica no banco (spec 025): o servidor nao tem mais chave unica."""
+    monkeypatch.setenv("MERCADOPHONE_API_KEY", "chave-do-ambiente")
+    assert not hasattr(Settings(_env_file=None), "mercadophone_api_key")
+
+
+def test_nada_em_app_le_mercadophone_api_key() -> None:
+    """Varredura: so o comando de transicao (em `scripts/`) pode conhecer a variavel antiga."""
+    app_dir = Path(__file__).resolve().parents[2] / "app"
+    achados = [
+        str(arquivo.relative_to(app_dir))
+        for arquivo in app_dir.rglob("*.py")
+        if re.search("mercadophone_api_key", arquivo.read_text(), re.IGNORECASE)
+    ]
+    assert achados == []
 
 
 def test_worker_max_jobs_padrao_e_40(monkeypatch: pytest.MonkeyPatch) -> None:

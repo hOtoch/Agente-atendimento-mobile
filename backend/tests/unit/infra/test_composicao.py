@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 
 from app.application.canal import Canal
 from app.application.notificar_vendedor import NotificarVendedorNoHandoff
+from app.domain.conexao_erp import ConexaoErp
 from app.infra import composicao, dependencias, worker
 from app.infra.fila import AgendadorArq
 from app.infra.settings import Settings
@@ -120,33 +122,24 @@ def test_gancho_de_handoff_compoe_o_aviso_e_depois_a_exportacao_ao_erp() -> None
     assert isinstance(exportar, ExportarHandoffParaErp)  # depois da atribuicao do vendedor
 
 
-async def test_sem_chave_do_erp_a_exportacao_falha_com_erro_tipado_e_sem_rede(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_loja_sem_chave_a_exportacao_falha_com_erro_tipado_e_sem_rede() -> None:
     from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp
-    from app.infra.mercadophone import MercadoPhoneNaoConfigurado
 
-    def sem_chave() -> Any:
-        raise MercadoPhoneNaoConfigurado("x")
+    async def sem_cliente(loja_id: Any) -> None:
+        return None
 
-    monkeypatch.setattr(composicao, "get_cliente_mercadophone", sem_chave)
-    pedido = composicao.criar_pedido_erp()
-    dados = DadosHandoff("N", None, None, None, None)
-    with pytest.raises(FalhaPedidoErp, match="MERCADOPHONE_API_KEY"):
-        await pedido.registrar_handoff(MagicMock(), dados)
+    pedido = composicao.criar_pedido_erp(MagicMock(), provedor=sem_cliente)
+    conexao = ConexaoErp(loja_id=uuid4(), system_unit_id=4)
+    with pytest.raises(FalhaPedidoErp, match="Cole a chave do Mercado Phone em Ajustes"):
+        await pedido.registrar_handoff(conexao, DadosHandoff("N", None, None, None, None))
 
 
-async def test_ponte_do_provedor_ignora_a_loja_e_usa_o_cliente_do_ambiente(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Ate a fabrica por loja (spec 025), todas as lojas usam a chave do .env, como antes."""
-    from uuid import uuid4
-
-    cliente = object()
-    monkeypatch.setattr(composicao, "cliente_erp_ou_none", lambda: cliente)
-    assert await composicao.provedor_cliente_do_ambiente(uuid4()) is cliente
-    monkeypatch.setattr(composicao, "cliente_erp_ou_none", lambda: None)
-    assert await composicao.provedor_cliente_do_ambiente(uuid4()) is None
+def test_o_provedor_de_clientes_e_um_so_por_fabrica_de_sessoes() -> None:
+    """Conferencia, pedido e sincronizacao do worker dividem o cache de clientes por loja."""
+    factory, outra = MagicMock(), MagicMock()
+    primeiro = composicao.criar_provedor_cliente_erp(factory)
+    assert composicao.criar_provedor_cliente_erp(factory) == primeiro
+    assert composicao.criar_provedor_cliente_erp(outra) != primeiro
 
 
 def test_estoque_do_agente_confere_ao_vivo_por_fora_da_resiliencia() -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 import pytest
@@ -57,19 +56,41 @@ async def test_cron_monta_o_executor_real_uma_vez(monkeypatch: pytest.MonkeyPatc
         await worker.encerrar(ctx)
 
 
-async def test_sem_chave_o_sincronizador_nao_faz_nada_e_avisa_uma_vez(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+async def test_o_sincronizador_usa_as_fontes_por_loja_e_devolve_quantas_rodou(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.infra.mercadophone import MercadoPhoneNaoConfigurado
+    from contextlib import asynccontextmanager
+    from uuid import uuid4
 
-    def sem_chave() -> None:
-        raise MercadoPhoneNaoConfigurado("sem chave")
+    from app.application.estoque_erp import ResultadoSincronizacao
 
-    monkeypatch.setattr(composicao, "get_cliente_mercadophone", sem_chave)
-    sincronizar = composicao.criar_sincronizador_erp(object())  # type: ignore[arg-type]
-    with caplog.at_level(logging.INFO, logger=composicao.__name__):
-        assert await sincronizar() == 0
-        assert await sincronizar() == 0
-    avisos = [r for r in caplog.records if "ERP" in r.getMessage()]
-    assert len(avisos) == 1
-    assert avisos[0].levelno == logging.INFO
+    recebidas: list[Any] = []
+    sessoes: list[Any] = []
+
+    class Sessao:
+        async def rollback(self) -> None:
+            return None
+
+    @asynccontextmanager
+    async def factory() -> Any:
+        sessao = Sessao()
+        sessoes.append(sessao)
+        yield sessao
+
+    class Caso:
+        async def sincronizar_vencidas(self) -> list[ResultadoSincronizacao]:
+            return [
+                ResultadoSincronizacao(uuid4(), "ok", {}),
+                ResultadoSincronizacao(uuid4(), "erro", {"erro": "x"}),
+            ]
+
+    def montar(session: Any, fontes: Any, *, agora: Any) -> Caso:
+        recebidas.append((session, fontes))
+        return Caso()
+
+    monkeypatch.setattr(composicao, "montar_sincronizar_estoque_erp", montar)
+    fontes = object()
+    sincronizar = composicao.criar_sincronizador_erp(factory, fontes=fontes)  # type: ignore[arg-type]
+
+    assert await sincronizar() == 2
+    assert recebidas == [(sessoes[0], fontes)]
