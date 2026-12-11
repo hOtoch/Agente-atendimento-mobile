@@ -26,13 +26,21 @@ from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.config.portas import RepositorioConexaoErp, RepositorioEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
 from app.application.relogio import RelogioPort
-from app.domain.conexao_erp import ConexaoErp, sincronizacao_vencida
+from app.domain.conexao_erp import ConexaoErp, UnidadeErp, sincronizacao_vencida
 from app.domain.oferta import MotivoDescarte
 
 log = logging.getLogger(__name__)
 
 STATUS_OK = "ok"
 STATUS_ERRO = "erro"
+STATUS_CHAVE_RECUSADA = "chave_recusada"
+"""`ultimo_status` da conexao quando o ERP recusou a chave da loja."""
+
+
+class ErpChaveRecusada(EstoqueIndisponivel):
+    """O ERP recusou a chave (401 ou `invalid_key`): so colar outra resolve, retry nao ajuda."""
+
+    retentavel = False
 
 
 class ErpNaoConfigurado(Exception):
@@ -71,6 +79,18 @@ class FonteEstoqueErp(Protocol):
 
     async def unidade_existe(self, system_unit_id: int) -> bool:
         """A unidade esta entre as da chave? Levanta `EstoqueIndisponivel` se o ERP falhar."""
+        ...
+
+    async def listar_unidades(self) -> list[UnidadeErp]:
+        """As unidades a que a chave tem acesso, por nome. Levanta `EstoqueIndisponivel`."""
+        ...
+
+
+class FontesErpPorLoja(Protocol):
+    """Uma fonte do ERP por loja, com a chave DA LOJA."""
+
+    async def para_loja(self, loja_id: UUID) -> FonteEstoqueErp | None:
+        """A fonte da loja, ou None se ela ainda nao colou a chave."""
         ...
 
 

@@ -50,7 +50,7 @@ from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
-from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone
+from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone, ProvedorCliente
 from app.adapters.outbound.mercadophone.conferencia import ConferenciaItemMercadoPhone
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
@@ -245,7 +245,8 @@ class _PedidoErpDesligado:
 def criar_pedido_erp() -> PedidoPort:
     """Pedido no Mercado Phone; sem `MERCADOPHONE_API_KEY` devolve um que falha com erro tipado."""
     try:
-        return PedidoMercadoPhone(get_cliente_mercadophone())
+        get_cliente_mercadophone()  # so para saber se o servidor tem a chave
+        return PedidoMercadoPhone(provedor_cliente_do_ambiente)
     except MercadoPhoneNaoConfigurado:
         log.info("exportacao do handoff ao ERP sem efeito: MERCADOPHONE_API_KEY nao configurada")
         return _PedidoErpDesligado()
@@ -415,10 +416,15 @@ def cliente_erp_ou_none() -> ClienteMercadoPhone | None:
         return None
 
 
+async def provedor_cliente_do_ambiente(loja_id: UUID) -> ClienteMercadoPhone | None:
+    """Ponte ate a chave por loja (spec 025): ignora a loja e usa a chave do `.env`, como hoje."""
+    return cliente_erp_ou_none()
+
+
 def montar_estoque_do_agente(
     session: AsyncSession,
     casos: CasosDeUsoConfig,
-    cliente_erp: Callable[[], ClienteMercadoPhone | None] = cliente_erp_ou_none,
+    cliente_erp: ProvedorCliente = provedor_cliente_do_ambiente,
 ) -> EstoquePort:
     """Estoque do agente: conferencia ao vivo (por fora) -> resiliente (cache) -> banco.
 
@@ -448,7 +454,7 @@ def montar_processar_conversa(
     max_iteracoes: int = MAX_ITERACOES_PADRAO,
     midia: ArmazenamentoMidia | None = None,
     audio_saida: ResponderEmAudio | None = None,
-    cliente_erp: Callable[[], ClienteMercadoPhone | None] = cliente_erp_ou_none,
+    cliente_erp: ProvedorCliente = provedor_cliente_do_ambiente,
     descartes: ContadorDescartes | None = None,
     max_descartes: int = 2,
     ganchos: GanchosTurno | None = None,

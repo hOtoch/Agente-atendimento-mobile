@@ -136,12 +136,28 @@ async def test_sem_chave_do_erp_a_exportacao_falha_com_erro_tipado_e_sem_rede(
         await pedido.registrar_handoff(MagicMock(), dados)
 
 
+async def test_ponte_do_provedor_ignora_a_loja_e_usa_o_cliente_do_ambiente(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ate a fabrica por loja (spec 025), todas as lojas usam a chave do .env, como antes."""
+    from uuid import uuid4
+
+    cliente = object()
+    monkeypatch.setattr(composicao, "cliente_erp_ou_none", lambda: cliente)
+    assert await composicao.provedor_cliente_do_ambiente(uuid4()) is cliente
+    monkeypatch.setattr(composicao, "cliente_erp_ou_none", lambda: None)
+    assert await composicao.provedor_cliente_do_ambiente(uuid4()) is None
+
+
 def test_estoque_do_agente_confere_ao_vivo_por_fora_da_resiliencia() -> None:
     """A ordem importa: o cache de 60 s da resiliencia nao pode esconder a conferencia."""
     from app.application.estoque_ao_vivo import EstoqueConferidoAoVivo
     from app.application.estoque_resiliente import EstoqueResiliente
 
-    estoque = composicao.montar_estoque_do_agente(MagicMock(), MagicMock(), lambda: None)
+    async def sem_cliente(loja_id: Any) -> None:
+        return None
+
+    estoque = composicao.montar_estoque_do_agente(MagicMock(), MagicMock(), sem_cliente)
 
     assert isinstance(estoque, EstoqueConferidoAoVivo)
     assert isinstance(estoque._base, EstoqueResiliente)

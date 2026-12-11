@@ -104,8 +104,12 @@ async def _montar(
     await session.commit()
     cliente = ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
     base = EstoqueResiliente(PlanilhaAdapter(FonteEstoqueLocalSql(repo)), RelogioParede())
+
+    async def provedor(loja_id: UUID) -> ClienteMercadoPhone | None:
+        return cliente
+
     estoque = EstoqueConferidoAoVivo(
-        base, ConferenciaItemMercadoPhone(conexoes, lambda: cliente), repo, commit=session.commit
+        base, ConferenciaItemMercadoPhone(conexoes, provedor), repo, commit=session.commit
     )
     return loja, estoque, repo
 

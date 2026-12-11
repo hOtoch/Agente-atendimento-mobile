@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -33,7 +33,12 @@ CONEXAO = ConexaoErp(uuid4(), UNIDADE, ativo=True, exportar_handoff=True)
 
 
 def pedido_com(falso: McpFalso) -> PedidoMercadoPhone:
-    return PedidoMercadoPhone(ClienteMercadoPhone(falso.cliente_http(), URL, CHAVE))
+    cliente = ClienteMercadoPhone(falso.cliente_http(), URL, CHAVE)
+
+    async def provedor(loja_id: UUID) -> ClienteMercadoPhone | None:
+        return cliente
+
+    return PedidoMercadoPhone(provedor)
 
 
 def orcamento(**campos: Any) -> DadosOrcamento:
@@ -276,3 +281,53 @@ async def test_so_usa_ferramentas_da_allowlist_de_escrita_do_handoff() -> None:
         "list_payment_methods",
         "create_estimate",
     }
+
+
+# --- chave por loja (spec 025) -------------------------------------------------------------------
+
+
+async def test_usa_cliente_da_loja_da_conexao() -> None:
+    falso_a = McpFalso({UNIDADE: []})
+    falso_b = McpFalso({UNIDADE: []})
+    loja_a, loja_b = uuid4(), uuid4()
+    por_loja = {
+        loja_a: ClienteMercadoPhone(falso_a.cliente_http(), URL, "chave-a"),
+        loja_b: ClienteMercadoPhone(falso_b.cliente_http(), URL, "chave-b"),
+    }
+    pedidos: list[UUID] = []
+
+    async def provedor(loja_id: UUID) -> ClienteMercadoPhone | None:
+        pedidos.append(loja_id)
+        return por_loja[loja_id]
+
+    pedido = PedidoMercadoPhone(provedor)
+
+    await pedido.registrar_handoff(ConexaoErp(loja_b, UNIDADE, ativo=True), dados())
+    await pedido.registrar_handoff(ConexaoErp(loja_a, UNIDADE, ativo=True), dados())
+
+    assert pedidos == [loja_b, loja_a]
+    assert len(falso_b.orcamentos) == 1 and len(falso_a.orcamentos) == 1
+
+
+async def test_sem_cliente_da_loja_falha_tipada_e_sem_rede() -> None:
+    falso = McpFalso({UNIDADE: []})
+
+    async def sem_chave(loja_id: UUID) -> ClienteMercadoPhone | None:
+        return None
+
+    with pytest.raises(FalhaPedidoErp, match="Cole a chave do Mercado Phone em Ajustes") as erro:
+        await PedidoMercadoPhone(sem_chave).registrar_handoff(CONEXAO, dados())
+
+    assert erro.value.cliente_id is None
+    assert falso.chamadas == []
+
+
+async def test_403_ao_criar_o_orcamento_e_chave_so_de_leitura() -> None:
+    falso = McpFalso({UNIDADE: []}, falha_ferramentas={"create_estimate": httpx.Response(403)})
+
+    with pytest.raises(FalhaPedidoErp, match="chave só de leitura") as erro:
+        await pedido_com(falso).registrar_handoff(CONEXAO, dados())
+
+    assert "o orçamento não foi criado no ERP" in str(erro.value)
+    assert erro.value.cliente_id == falso.clientes[0]["id"]  # o cliente ja existia no ERP
+    assert CHAVE not in str(erro.value)

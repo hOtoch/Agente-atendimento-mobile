@@ -19,12 +19,14 @@ from app.adapters.outbound.mercadophone.cliente import (
     ClienteMercadoPhone,
     ErroMercadoPhone,
     FerramentaNaoPermitida,
+    MercadoPhoneChaveSomenteLeitura,
     MercadoPhoneCredencialInvalida,
     MercadoPhoneIndisponivel,
     MercadoPhoneLimiteExcedido,
     MercadoPhoneUsoIndevido,
 )
 from app.application.estoque import EstoqueIndisponivel
+from app.application.estoque_erp import ErpChaveRecusada
 from app.application.relogio import RelogioFalso
 
 URL = "https://mp.exemplo.test/mcp/platform/"
@@ -637,3 +639,135 @@ async def test_logs_do_httpx_nao_vazam_a_chave(caplog: pytest.LogCaptureFixture)
     assert any(r.name == "httpx" for r in caplog.records)  # o log existe...
     assert CHAVE not in caplog.text  # ...mas sem a chave
     assert CHAVE not in "".join(r.getMessage() for r in caplog.records)
+
+
+# --- chave no header (`mpk_`) e erros de chave (spec 025) ----------------------------------------
+
+URL_SEM_BARRA = "https://mp.exemplo.test/mcp/platform"
+RESPOSTA_VAZIA = {"total": 0, "items": [], "page": 1, "limit": 300}
+
+
+async def test_via_header_manda_x_api_key_e_url_sem_barra_final_nem_key_na_query() -> None:
+    srv = Servidor({"list_brands": RESPOSTA_VAZIA})
+    cliente, _ = montar(srv, via_header=True)
+
+    await cliente.chamar("list_brands", {})
+
+    assert len(srv.requisicoes) == 3  # initialize, notificacao e a chamada
+    for req in srv.requisicoes:
+        assert req.headers["x-api-key"] == CHAVE
+        assert str(req.url) == URL_SEM_BARRA
+        assert "key" not in parse_qs(req.url.query.decode())
+        assert CHAVE not in str(req.url)
+
+
+async def test_via_header_falso_continua_com_a_chave_na_query_e_sem_header() -> None:
+    srv = Servidor({"list_brands": RESPOSTA_VAZIA})
+    cliente, _ = montar(srv, via_header=False)
+
+    await cliente.chamar("list_brands", {})
+
+    for req in srv.requisicoes:
+        assert parse_qs(req.url.query.decode())["key"] == [CHAVE]
+        assert str(req.url).startswith(URL)  # com a barra final, como hoje
+        assert "x-api-key" not in req.headers
+
+
+async def test_via_header_sem_chave_nao_manda_header_nenhum() -> None:
+    srv = Servidor({"list_brands": RESPOSTA_VAZIA})
+    cliente, _ = montar(srv, chave=None, via_header=True)
+
+    await cliente.chamar("list_brands", {})
+
+    assert all("x-api-key" not in r.headers for r in srv.requisicoes)
+
+
+async def test_via_header_repr_e_logs_do_httpx_nao_vazam_a_chave(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    srv = Servidor({"list_brands": RESPOSTA_VAZIA})
+    cliente, _ = montar(srv, via_header=True)
+
+    with caplog.at_level(logging.DEBUG):
+        await cliente.chamar("list_brands", {})
+        # O httpcore (transporte real) registra os headers em DEBUG, com o valor em bytes.
+        logging.getLogger("httpcore").debug(
+            "send_request_headers headers=%s", [(b"X-API-Key", CHAVE.encode())]
+        )
+
+    assert any(r.name == "httpx" for r in caplog.records)
+    assert CHAVE not in caplog.text
+    assert CHAVE not in "".join(r.getMessage() for r in caplog.records)
+    assert CHAVE not in repr(cliente) and CHAVE not in str(cliente)
+
+
+async def test_via_header_erro_que_ecoa_a_chave_sai_mascarado() -> None:
+    srv = Servidor(
+        {"list_brands": erro_tool("validation_error", 422, f"header X-API-Key: {CHAVE} invalido")}
+    )
+    cliente, _ = montar(srv, via_header=True)
+
+    with pytest.raises(MercadoPhoneUsoIndevido) as exc:
+        await cliente.chamar("list_brands", {})
+
+    assert CHAVE not in str(exc.value) and CHAVE not in repr(exc.value)
+    assert "***" in str(exc.value)
+
+
+async def test_via_header_erro_de_rede_nao_vaza_a_chave() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(f"falha {request.headers['x-api-key']}", request=request)
+
+    cliente, _ = montar(handler, via_header=True)
+
+    with pytest.raises(MercadoPhoneIndisponivel) as exc:
+        await cliente.chamar("list_brands", {})
+
+    assert CHAVE not in str(exc.value) and CHAVE not in repr(exc.value)
+
+
+@pytest.mark.parametrize("via_header", [False, True])
+async def test_http_401_vira_erp_chave_recusada(via_header: bool) -> None:
+    srv = Servidor({"list_brands": httpx.Response(401, text="nope")})
+    cliente, _ = montar(srv, via_header=via_header)
+
+    with pytest.raises(ErpChaveRecusada) as exc:
+        await cliente.chamar("list_brands", {})
+
+    assert isinstance(exc.value, MercadoPhoneCredencialInvalida)  # hierarquia mantida
+    assert isinstance(exc.value, EstoqueIndisponivel)
+    assert exc.value.retentavel is False
+    assert exc.value.status == 401
+
+
+async def test_invalid_key_vira_erp_chave_recusada() -> None:
+    srv = Servidor({"list_brands": erro_tool("invalid_key", 401)})
+    cliente, _ = montar(srv, via_header=True)
+
+    with pytest.raises(ErpChaveRecusada) as exc:
+        await cliente.chamar("list_brands", {})
+
+    assert exc.value.codigo == "invalid_key"
+
+
+@pytest.mark.parametrize("ferramenta", ["create_customer", "create_estimate"])
+async def test_http_403_em_escrita_e_chave_somente_leitura(ferramenta: str) -> None:
+    srv = Servidor({ferramenta: httpx.Response(403, text="forbidden")})
+    cliente, _ = montar(srv, via_header=True)
+
+    with pytest.raises(MercadoPhoneChaveSomenteLeitura) as exc:
+        await cliente.chamar(ferramenta, {})
+
+    assert not isinstance(exc.value, ErpChaveRecusada)
+    assert isinstance(exc.value, EstoqueIndisponivel)
+    assert exc.value.retentavel is False
+    assert exc.value.status == 403
+    assert len(srv.chamadas_tool) == 1
+
+
+async def test_403_em_leitura_continua_chave_recusada() -> None:
+    srv = Servidor({"list_brands": httpx.Response(403, text="forbidden")})
+    cliente, _ = montar(srv)
+
+    with pytest.raises(ErpChaveRecusada):
+        await cliente.chamar("list_brands", {})

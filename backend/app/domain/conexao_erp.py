@@ -1,7 +1,7 @@
 """Conexao da loja com o ERP (Mercado Phone): a que unidade a loja aponta e como sincroniza.
 
-A chave de acesso NAO faz parte do dominio: fica no ambiente do servidor (uma chave pode cobrir
-varias unidades). O status da ultima sincronizacao e escrito pelo job de sincronizacao.
+A chave de acesso NAO faz parte da conexao (fica cifrada, por loja, em outra tabela; uma chave
+pode cobrir varias unidades). O status da ultima sincronizacao e escrito pelo job de sincronizacao.
 """
 
 from __future__ import annotations
@@ -27,6 +27,15 @@ class ConexaoErpInvalida(ValueError):
         super().__init__(f"{campo}: {mensagem}")
         self.campo = campo
         self.mensagem = mensagem
+
+
+@dataclass(frozen=True, slots=True)
+class UnidadeErp:
+    """Unidade (loja do ERP) a que uma chave tem acesso, para o dono escolher no painel."""
+
+    system_unit_id: int
+    nome: str
+    """"Unidade <id>" quando o ERP nao manda nome."""
 
 
 @dataclass(frozen=True, slots=True)
