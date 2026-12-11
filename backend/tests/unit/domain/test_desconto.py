@@ -7,14 +7,18 @@ from hypothesis import strategies as st
 
 from app.domain.desconto import (
     AnotarBrinde,
+    CobrirComDesconto,
+    ConcorrenteAoVendedor,
     DescontoLiberado,
     EstadoDesconto,
     MotivoPassagem,
+    NossoJaEMenor,
     PassarAoVendedor,
     PedidoCliente,
     PoliticaDesconto,
     RegraOportunidadeUnica,
     TetoAtingido,
+    decidir_concorrente,
     decidir_pedido_desconto,
     desconto_total,
     liberar_proximo,
@@ -259,3 +263,137 @@ def test_propriedade_pedidos_ate_o_vendedor_e_teto_sobre_degrau_mais_um(
 ) -> None:
     politica = PoliticaDesconto(teto=din(teto), degrau=din(degrau))
     assert len(_pedir_ate_vendedor(politica)) == -(-teto // degrau) + 1
+
+
+# --- teto em % do preco (spec 024) ----------------------------------------
+
+
+def pol_pct(pct: str, *, teto: int = 100, degrau: int = 50) -> PoliticaDesconto:
+    return PoliticaDesconto(teto=din(teto), degrau=din(degrau), teto_pct=Decimal(pct))
+
+
+def _escada(politica: PoliticaDesconto, preco: Dinheiro | None) -> list[Dinheiro]:
+    estado = EstadoDesconto()
+    totais: list[Dinheiro] = []
+    while True:
+        r = liberar_proximo(politica, estado, preco)
+        if isinstance(r, TetoAtingido):
+            return totais
+        estado, total = r
+        totais.append(total)
+
+
+def test_teto_percentual_preco_alto_libera_tres_degraus() -> None:
+    """Teto 3% de R$ 5.000 = R$ 150: 50, 100, 150 e depois teto atingido."""
+    assert _escada(pol_pct("3"), din(5000)) == [din(50), din(100), din(150)]
+
+
+def test_teto_percentual_preco_baixo_tem_degrau_parcial() -> None:
+    """Teto 3% de R$ 2.000 = R$ 60: 50 e 60."""
+    assert _escada(pol_pct("3"), din(2000)) == [din(50), din(60)]
+
+
+def test_teto_para_arredonda_meio_para_cima() -> None:
+    # 2,5% de 3,01 = 0,07525 -> 0,08 ; 3% de 1.000,50 = 30,015 -> 30,02
+    assert pol_pct("3").teto_para(din("1000.50")) == din("30.02")
+
+
+def test_sem_pct_vale_teto_em_reais() -> None:
+    politica = PoliticaDesconto(teto=din(100), degrau=din(50))
+    assert politica.teto_para(din(5000)) == din(100)
+    assert politica.teto_para(None) == din(100)
+    assert _escada(politica, din(5000)) == [din(50), din(100)]
+
+
+def test_pct_sem_preco_cai_no_teto_em_reais() -> None:
+    assert pol_pct("3", teto=100).teto_para(None) == din(100)
+    assert _escada(pol_pct("3", teto=100), None) == [din(50), din(100)]
+
+
+@pytest.mark.parametrize("pct", ["0", "-1", "100.01", "150"])
+def test_teto_pct_invalido_e_rejeitado(pct: str) -> None:
+    with pytest.raises(ValueError, match="teto_pct"):
+        pol_pct(pct)
+
+
+def test_teto_pct_100_e_valido() -> None:
+    assert pol_pct("100").teto_para(din(800)) == din(800)
+
+
+def test_decidir_pedido_desconto_usa_o_preco() -> None:
+    politica = pol_pct("3")
+    estado = EstadoDesconto(liberado=din(150))
+    resultado = decidir_pedido_desconto(politica, estado, PedidoCliente.MAIS_DESCONTO, din(5000))
+    assert resultado == PassarAoVendedor(MotivoPassagem.ACIMA_DO_TETO, din(150))
+    # com o preco menor o teto e 60: ja passou
+    estado2 = EstadoDesconto(liberado=din(50))
+    r2 = decidir_pedido_desconto(politica, estado2, PedidoCliente.MAIS_DESCONTO, din(2000))
+    assert isinstance(r2, DescontoLiberado)
+    assert r2.total == din(60)
+
+
+# --- decisao do concorrente -------------------------------------------------
+
+
+def test_concorrente_mais_caro_que_o_nosso() -> None:
+    """Regressao rodada 4 (2026-12-09): nosso R$ 3.600 x loja R$ 4.999 nao pede desconto."""
+    r = decidir_concorrente(din(3600), din(4999), pol_pct("3"), EstadoDesconto())
+    assert r == NossoJaEMenor(nosso=din(3600))
+
+
+def test_concorrente_preco_igual_nosso_ja_e_menor_ou_igual() -> None:
+    r = decidir_concorrente(din(3600), din(3600), pol_pct("3"), EstadoDesconto())
+    assert isinstance(r, NossoJaEMenor)
+
+
+def test_concorrente_cobre_com_desconto_no_segundo_degrau() -> None:
+    r = decidir_concorrente(din(5000), din(4900), pol_pct("3"), EstadoDesconto())
+    assert r == CobrirComDesconto(
+        estado=EstadoDesconto(liberado=din(100)), total=din(100), cobre=True
+    )
+
+
+def test_concorrente_cobre_parte_e_chama_vendedor_no_teto() -> None:
+    r = decidir_concorrente(din(5000), din(4500), pol_pct("3"), EstadoDesconto())
+    assert r == CobrirComDesconto(
+        estado=EstadoDesconto(liberado=din(150)), total=din(150), cobre=False
+    )
+
+
+def test_concorrente_valor_suspeito_abaixo_de_metade() -> None:
+    r = decidir_concorrente(din(5000), din(2000), pol_pct("3"), EstadoDesconto())
+    assert r == ConcorrenteAoVendedor(motivo="valor_suspeito")
+
+
+def test_concorrente_exatamente_metade_nao_e_suspeito() -> None:
+    r = decidir_concorrente(din(5000), din(2500), pol_pct("3"), EstadoDesconto())
+    assert isinstance(r, CobrirComDesconto)
+    assert r.cobre is False
+
+
+def test_concorrente_parte_do_que_ja_foi_liberado() -> None:
+    estado = EstadoDesconto(liberado=din(100))
+    r = decidir_concorrente(din(5000), din(4850), pol_pct("3"), estado)
+    assert r == CobrirComDesconto(
+        estado=EstadoDesconto(liberado=din(150)), total=din(150), cobre=True
+    )
+
+
+def test_concorrente_ja_coberto_pelo_liberado_nao_libera_mais() -> None:
+    estado = EstadoDesconto(liberado=din(100))
+    r = decidir_concorrente(din(5000), din(4900), pol_pct("3"), estado)
+    assert r == CobrirComDesconto(estado=estado, total=din(100), cobre=True)
+
+
+def test_concorrente_teto_ja_atingido_vai_ao_vendedor() -> None:
+    estado = EstadoDesconto(liberado=din(150))
+    r = decidir_concorrente(din(5000), din(4500), pol_pct("3"), estado)
+    assert r == ConcorrenteAoVendedor(motivo="acima_do_teto")
+
+
+def test_concorrente_com_teto_em_reais() -> None:
+    politica = PoliticaDesconto(teto=din(100), degrau=din(50))
+    r = decidir_concorrente(din(5000), din(4800), politica, EstadoDesconto())
+    assert r == CobrirComDesconto(
+        estado=EstadoDesconto(liberado=din(100)), total=din(100), cobre=False
+    )
