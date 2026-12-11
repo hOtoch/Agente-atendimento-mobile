@@ -76,6 +76,8 @@ class TabelaTroca:
 
     linhas_apple: tuple[LinhaTroca, ...] = ()
     linhas_outras_marcas: tuple[LinhaTroca, ...] = ()
+    mostrar_valor_troca: bool = False
+    """Opcao da loja: a IA diz ao cliente quanto vale o aparelho da troca. Padrao: desmarcada."""
 
     def _linhas_do_modelo(self, modelo: ModeloAparelho) -> list[LinhaTroca]:
         pool = self.linhas_apple if modelo.marca == _MARCA_APPLE else self.linhas_outras_marcas

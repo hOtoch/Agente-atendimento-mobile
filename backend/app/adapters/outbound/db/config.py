@@ -22,6 +22,7 @@ from app.adapters.outbound.db.models import (
     PerfilLojaRow,
     RegrasPrecoRow,
     TaxaRow,
+    TrocaLojaRow,
     TrocaRow,
     Vendedor,
 )
@@ -315,12 +316,22 @@ class RepositorioConfigLojaSql:
         outras: list[LinhaTroca] = []
         for r in rows:
             (apple if r.marca == _MARCA_APPLE else outras).append(_row_para_linha_troca(r))
-        return TabelaTroca(linhas_apple=tuple(apple), linhas_outras_marcas=tuple(outras))
+        opcoes = await self._s.get(TrocaLojaRow, loja_id, populate_existing=True)
+        return TabelaTroca(
+            linhas_apple=tuple(apple),
+            linhas_outras_marcas=tuple(outras),
+            mostrar_valor_troca=opcoes is not None and opcoes.mostrar_valor_troca,
+        )
 
     async def salvar_tabela_troca(self, loja_id: uuid.UUID, tabela: TabelaTroca) -> None:
         await self._s.execute(delete(TrocaRow).where(TrocaRow.loja_id == loja_id))
         linhas = [*tabela.linhas_apple, *tabela.linhas_outras_marcas]
         self._s.add_all(_linha_troca_para_row(loja_id, i, linha) for i, linha in enumerate(linhas))
+        opcoes = await self._s.get(TrocaLojaRow, loja_id)
+        if opcoes is None:
+            opcoes = TrocaLojaRow(loja_id=loja_id)
+            self._s.add(opcoes)
+        opcoes.mostrar_valor_troca = tabela.mostrar_valor_troca
         await self._s.flush()
 
 

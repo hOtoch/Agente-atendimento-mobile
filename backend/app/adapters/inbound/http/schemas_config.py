@@ -135,6 +135,11 @@ class LinhaTrocaSchema(BaseModel):
 
 class TrocaSchema(BaseModel):
     tabela_troca: list[LinhaTrocaSchema]
+    mostrar_valor_troca: bool | None = None
+    """Opcao da loja: mostrar ao cliente quanto vale o aparelho da troca (padrao: desmarcada).
+
+    No GET vem sempre preenchida. No PUT, ausente/null = mantem a opcao gravada (a grade da
+    tabela salva so as linhas)."""
 
 
 class LinhaEstoqueSchema(BaseModel):

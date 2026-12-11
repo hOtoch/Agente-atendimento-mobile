@@ -3249,11 +3249,15 @@ export interface components {
         };
         /** TrocaSchema */
         "TrocaSchema-Input": {
+            /** Mostrar Valor Troca */
+            mostrar_valor_troca?: boolean | null;
             /** Tabela Troca */
             tabela_troca: components["schemas"]["LinhaTrocaSchema-Input"][];
         };
         /** TrocaSchema */
         "TrocaSchema-Output": {
+            /** Mostrar Valor Troca */
+            mostrar_valor_troca?: boolean | null;
             /** Tabela Troca */
             tabela_troca: components["schemas"]["LinhaTrocaSchema-Output"][];
         };

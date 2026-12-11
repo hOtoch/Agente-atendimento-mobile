@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from uuid import UUID
 
@@ -167,10 +168,19 @@ class CasosDeUsoConfig:
         return await self.config.obter_tabela_troca(loja_id)
 
     async def atualizar_troca(
-        self, loja_id: UUID, entradas: Sequence[EntradaLinhaTroca]
+        self,
+        loja_id: UUID,
+        entradas: Sequence[EntradaLinhaTroca],
+        mostrar_valor_troca: bool | None = None,
     ) -> TabelaTroca:
+        """`mostrar_valor_troca=None` mantem a opcao gravada (a planilha so troca as linhas)."""
         await self._loja(loja_id)
         tabela = validacao.montar_tabela_troca(entradas)
+        if mostrar_valor_troca is None:
+            mostrar_valor_troca = (
+                await self.config.obter_tabela_troca(loja_id)
+            ).mostrar_valor_troca
+        tabela = replace(tabela, mostrar_valor_troca=mostrar_valor_troca)
         await self.config.salvar_tabela_troca(loja_id, tabela)
         return tabela
 
