@@ -155,7 +155,11 @@ async def _comparar_concorrente(
             extras={**base, "mensagem": _COM_VENDEDOR},
         )
     assert isinstance(decisao, CobrirComDesconto)
-    novo = replace(estado, desconto=decisao.estado)
+    # o estado so muda com degrau novo: o corte ao teto deste aparelho vale para a conta e o
+    # texto, e o desconto ja prometido num aparelho mais caro continua gravado (rodada 3, #410)
+    novo = (
+        estado if decisao.total == desconto.liberado else replace(estado, desconto=decisao.estado)
+    )
     final = await a_vista_com_desconto(ctx, preco, decisao.total)
     if not decisao.cobre:
         texto = (

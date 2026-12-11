@@ -662,3 +662,12 @@ async def test_marca_pedida_com_tem_um_sem_estoque_avisa() -> None:
     amb = await _com_fala("tem um samsung até 2500?", ITENS_MIX)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert r.conteudo["status"] == "sem_marca"
+
+
+async def test_marca_dada_na_troca_nao_vira_marca_pedida() -> None:
+    """Revisao do PR #410, rodada 3 (2026-12-11): "dou um iPhone 11 na troca e quero um
+    Samsung" listava iPhones para quem pediu Samsung."""
+    amb = await _com_fala("dou um iPhone 11 na troca e quero um Samsung até 2500", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+    assert r.conteudo["status"] == "sem_marca"
+    assert "Samsung" in r.conteudo["texto_pronto"]
