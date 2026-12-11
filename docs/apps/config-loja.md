@@ -58,6 +58,7 @@ Cada bloco vira uma tabela (detalhes de colunas, índices e constraints em [../d
 | Pagamento | `pagamento_loja` | 1 linha por loja; **sem linha = padrão** (Pix, débito e crédito aceitos, sem chave, só real) | Os 3 campos da chave Pix andam juntos (CHECK); `moedas` (M23) é um array com as moedas além do real |
 | Taxas | `taxas` | N linhas por loja, única por (`loja_id`, `chave`, `bandeira`) | `chave` = `'1'..'21'` ou `'debito'`; `taxa_pct` NULL = "igual" (usa a Mastercard) |
 | Troca | `tabela_troca` | N linhas por loja, ordenadas por `posicao` | "SEM" = coluna `desconto_x` NULL + `desconto_x_sem` true |
+| Opção da troca | `troca_loja` (M38) | 1 linha por loja (PK = `loja_id`); **sem linha = desmarcada** | `mostrar_valor_troca` (boolean, padrão `false`): a IA pode dizer quanto vale o aparelho da troca |
 | Estoque local | `estoque_local` | N linhas por loja, ordenadas por `posicao` | `erp_produto_id` só nas linhas sincronizadas do ERP |
 | Mapeamento SKU | `mapeamento_sku` | N linhas por loja | |
 | Vendedores | `vendedores` | N linhas por loja | Nunca se apaga: só `ativo=false` (leads e conversas referenciam o vendedor) |
@@ -99,8 +100,8 @@ Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depe
 | `PUT /lojas/{loja_id}/config/pagamento` | `atualizar_pagamento` | `atualizar_pagamento` | Grava formas e chave Pix; devolve a visão completa |
 | `GET /lojas/{loja_id}/config/taxas` | `obter_taxas` | `obter_taxas` | Tabela de taxas, ordenada por chave e bandeira |
 | `PUT /lojas/{loja_id}/config/taxas` | `atualizar_taxas` | `atualizar_taxas` | Substitui a tabela inteira |
-| `GET /lojas/{loja_id}/config/troca` | `obter_troca` | `obter_troca` | Tabela de troca (Apple primeiro, depois outras marcas) |
-| `PUT /lojas/{loja_id}/config/troca` | `atualizar_troca` | `atualizar_troca` | Substitui a tabela inteira |
+| `GET /lojas/{loja_id}/config/troca` | `obter_troca` | `obter_troca` | Tabela de troca (Apple primeiro, depois outras marcas) e `mostrar_valor_troca` (sempre `true`/`false`) |
+| `PUT /lojas/{loja_id}/config/troca` | `atualizar_troca` | `atualizar_troca` | Substitui a tabela inteira; `mostrar_valor_troca` ausente ou `null` **mantém** a opção gravada (spec 028) |
 | `GET /lojas/{loja_id}/config/estoque` | `obter_estoque` | `obter_estoque` | Estoque local |
 | `PUT /lojas/{loja_id}/config/estoque` | `atualizar_estoque` | `atualizar_estoque` | Substitui o estoque local inteiro |
 | `GET /lojas/{loja_id}/config/mapeamento-sku` | `obter_mapeamento` | `obter_mapeamento` | Mapeamento de SKU |
@@ -122,7 +123,7 @@ Dinheiro e percentuais trafegam como `Decimal` (JSON: string `"3100.00"`; na ent
 | `PagamentoIn` | `aceita_pix`, `aceita_debito`, `aceita_credito` (padrão `true`), `chave_pix_tipo` (`cpf`, `cnpj`, `email`, `telefone`, `aleatoria`), `chave_pix`, `chave_pix_favorecido`, `moedas` (lista de `dolar`/`guarani`/`peso`; padrão vazia = só real) |
 | `PagamentoSchema` (saída) | tudo de `PagamentoIn` + `aceita_entrada_mais_credito` (**somente leitura**, derivada das regras de preço) |
 | `TaxasSchema` / `TaxaSchema` | `taxas[]` com `chave` (int 1..21 ou `"debito"`), `bandeira`, `taxa_pct` (`null` = igual à Mastercard) |
-| `TrocaSchema` / `LinhaTrocaSchema` | `marca` (padrão `Apple`), `modelo`, `capacidade_gb`, `valor_sem_detalhes`, para cada peça (`tela`, `traseira`, `carcaca`, `bateria`) um par `desconto_x` + `desconto_x_sem`, e `limite_bateria_pct` |
+| `TrocaSchema` / `LinhaTrocaSchema` | `marca` (padrão `Apple`), `modelo`, `capacidade_gb`, `valor_sem_detalhes`, para cada peça (`tela`, `traseira`, `carcaca`, `bateria`) um par `desconto_x` + `desconto_x_sem`, e `limite_bateria_pct` Mais `mostrar_valor_troca` (`bool \| None`, padrão `None`) no `TrocaSchema`, nos dois sentidos (spec 028) |
 | `EstoqueSchema` / `LinhaEstoqueSchema` | `sku`, `marca`, `modelo`, `capacidade_gb`, `cor`, `condicao`, `preco_pix`, `quantidade`, `bateria_pct` |
 | `MapeamentoSchema` / `LinhaMapeamentoSchema` | `sku_externo`, `marca`, `modelo`, `capacidade_gb`, `cor`, `condicao` |
 | `VendedoresIn` / `VendedorIn` | `id` (ausente = novo), `nome`, `telefone`, `peso_percentual`, `ativo` |
@@ -259,6 +260,7 @@ Valores padrão quando a loja nunca salvou nada:
 | Perfil, Preço | `obter_*` devolve `None`; o agente usa `_PERFIL_PADRAO` (perfil) e prompt sem regras de preço |
 | Pagamento | `ConfigPagamento()`: Pix, débito e crédito aceitos, sem chave Pix |
 | Taxas, Troca, Estoque, Mapeamento | Listas vazias |
+| Opção da troca (`mostrar_valor_troca`) | `False` (desmarcada): `obter_tabela_troca` devolve `TabelaTroca(mostrar_valor_troca=False)` |
 
 ## Testes (onde estão e o que cobrem)
 
@@ -299,6 +301,7 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - **O exemplo de preço usa as taxas e o `aceita_debito` já salvos, não os da tela (spec 019).** Só as regras de preço vêm do formulário não salvo; editar taxas ou desligar o débito noutra etapa só aparece no exemplo depois de salvar (a tela de Pagamento é outra etapa). Sem taxas cadastradas e com repasse, o exemplo traz `parcela_maxima = null` e `depende_de_taxas = true` (o painel mostra o link para Taxas). O exemplo ignora bandeira, desconto e troca: é a "maior parcela" que a IA falaria, não a de um caso específico.
 - **Teto em % e teto em reais convivem (M35, spec 024).** `PrecoSchema.desconto_teto` continua obrigatório (>= 0) mesmo com `desconto_teto_pct` preenchido: o painel esconde o campo em reais, mas ainda o envia (o valor que estava na tela). Quem lê só `desconto_teto` (a checagem `desconto_acima_do_teto` da qualidade da IA) ignora o %. Um `PUT` que não manda `desconto_teto_pct` apaga o % (campo ausente assume `null`), igual aos outros campos opcionais.
 - **Importar a planilha de taxas sem a linha "Desconto máximo (%)" zera o % (M35).** O leitor trata a linha como opcional (`desconto_teto_pct = None` quando falta) e a importação grava o bloco inteiro: lojas com o % definido no painel o perdem ao importar um modelo antigo. O modelo baixável (`GET /modelos/taxas`) já traz a linha.
+- **A opção "mostrar o valor do usado" não é uma linha da grade (spec 028).** Ela vive em `troca_loja` (uma linha por loja) e o `PUT /config/troca` troca só as linhas quando o campo vem vazio: a grade do painel só manda a caixa se o dono mexeu nela, e `CasosDeUsoConfig.atualizar_troca(mostrar_valor_troca=None)` lê o valor gravado e o regrava. **A importação da planilha de troca não lê nem zera a opção** (chama `atualizar_troca` sem o argumento). Lojas existentes nascem desmarcadas (sem linha): só passam a mostrar o valor do usado quando o dono marcar. O GET devolve `mostrar_valor_troca` sempre preenchido, mas o schema aceita `null` na leitura do cliente TS (`bool | null`).
 
 ## Specs relacionadas
 
@@ -311,3 +314,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — `regras_preco.sem_juros_ate` (migration 0018), campo `sem_juros_ate` em `PrecoSchema`/`EntradaPreco`/`montar_config_preco` e a tela de Preço (#298, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — rota `POST /config/preco/exemplo`, `CasosDeUsoConfig.exemplo_preco` e `domain/pagamento.exemplo_preco` para o cartão "Como o cliente vai ver" (milestone M31, issue #353) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — `regras_preco.desconto_teto_pct` (migration 0019), campo `desconto_teto_pct` em `PrecoSchema`/`EntradaPreco`/`montar_config_preco`, leitura na planilha de taxas e repositório SQL (#406) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
+- [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md) — `troca_loja.mostrar_valor_troca` (migration 0021), `TabelaTroca.mostrar_valor_troca`, `TrocaSchema` e `atualizar_troca` com a opção, caixa no passo Troca do painel (#442, #447, M38) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).

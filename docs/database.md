@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0020), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0021), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-23 tabelas de negócio descritas aqui (`credencial_erp` veio na migration 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+24 tabelas de negócio descritas aqui (`troca_loja` veio na migration 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -44,6 +44,7 @@ erDiagram
     lojas ||--o| credencial_erp : "chave do ERP (cifrada)"
     lojas ||--o{ taxas : "configura"
     lojas ||--o{ tabela_troca : "configura"
+    lojas ||--o| troca_loja : "opções da troca"
     lojas ||--o{ estoque_local : "guarda"
     lojas ||--o{ mapeamento_sku : "guarda"
     lojas ||--o{ usuarios : "tem login"
@@ -208,6 +209,10 @@ erDiagram
         bytea valor_cifrado
         timestamptz atualizada_em
     }
+    troca_loja {
+        uuid loja_id PK
+        boolean mostrar_valor_troca
+    }
     usuarios {
         uuid id PK
         uuid loja_id FK "nulo no admin"
@@ -254,7 +259,7 @@ Agrupamento lógico:
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
-| Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
+| Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
 
 Convenção dos modelos (`backend/app/adapters/outbound/db/models.py`): PK `uuid` gerada no Python (`uuid.uuid4`) nas tabelas com várias linhas por loja; nas tabelas de configuração "uma linha por loja" a PK **é** o `loja_id`. Datas sempre `timestamptz`. Dinheiro sempre `Numeric` (nunca float). Os nomes de constraints seguem o `NAMING_CONVENTION` (`models.py:28`): `pk_<tabela>`, `fk_<tabela>_<coluna>_<tabela_ref>`, `ck_<tabela>_<nome>`, `ix_<coluna>`. Atenção: as UNIQUE declaradas com `name=` explícito mantêm o nome curto literal (ex.: `contato`, `loja_sku`); veja a seção 8.
@@ -423,6 +428,9 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `oferta_cor_barata_feita` | lista de textos `modelo\|capacidade\|condicao` (padrão `[]`). M34: aparelhos em que a cor mais barata já foi oferecida (uma vez cada); a resposta descartada a restaura. Sem migration. |
 | `preco_pendente` | bool (padrão `false`). Spec 026: o cliente pediu o preço e o valor ainda não saiu; ligado e apagado por `turno/preco_pedido.py` (liga quando a `consultar_preco` bloqueia ou pede a cor com o preço pedido; apaga quando o valor ou a ficha sai); a resposta descartada mantém a pendência. Sem migration (estado antigo lê `false`). |
 | `elogiado` | texto `modelo\|capacidade` (ex.: `iPhone 15\|256GB`) ou null. Spec 026: aparelho cuja escolha a IA já elogiou, gravado por `confirmar_item`; a mensagem de estado do turno seguinte manda não elogiar de novo. Sem migration (estado antigo lê `null`). |
+| `nome_cliente` | texto ou null. Desde a spec 028 também nasce do **nome do perfil do WhatsApp** (só o primeiro nome, sem emoji, e só se parecer pessoa: `domain/nome_cliente.py`), gravado pelo gancho `registro` quando está vazio; o `registrar_cliente(nome)` dito pelo cliente sempre sobrescreve. |
+| `nome_perguntado` | bool (padrão `false`). Spec 028: a IA já foi mandada perguntar "como posso te chamar?" (perfil sem nome de pessoa); só pergunta uma vez. Sem migration (estado antigo lê `false`). |
+| `ficha_desatualizada` | bool (padrão `false`). Spec 028: um desconto mudou o valor **depois** da ficha de confirmação; enquanto `true`, `confirmar_pedido` recusa. `liberar_desconto` liga; `calcular_proposta` desliga. Sem migration (estado antigo lê `false`). |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
@@ -582,7 +590,7 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 - **Constraints:** `UNIQUE loja_modelo_cap (loja_id, marca, modelo, capacidade_gb)`; `ck_tabela_troca_limite_ok`; quatro checks `ck_tabela_troca_desconto_<x>_sem_ou_valor`: **`sem` verdadeiro implica valor NULL; `sem` falso implica valor preenchido**.
 - **Semântica "SEM":** `SEM` significa que a loja **não faz** a troca nesse cenário (ex.: sem valor para tela quebrada). É um sentinela do domínio (`app/domain/troca.py: SEM`), diferente de desconto zero. No banco: coluna NULL + flag `_sem = true` (`db/config.py: _desc_para_colunas`).
-- **Escreve:** `salvar_tabela_troca` (apaga e reinsere; `posicao` = índice da lista). **Lê:** `obter_tabela_troca`.
+- **Escreve:** `salvar_tabela_troca` (apaga e reinsere; `posicao` = índice da lista; grava também a opção em `troca_loja`, seção 3.22). **Lê:** `obter_tabela_troca` (as linhas mais a opção de `troca_loja`).
 
 ### 3.13 `estoque_local`
 
@@ -793,6 +801,20 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - **A chave mestra nunca entra no banco** (nem em consultas SQL ou logs do Postgres), motivo de usar Fernet em Python e não `pgcrypto`.
 - Veja [apps/estoque-erp.md](apps/estoque-erp.md) (seção 10) e [mercadophone.md](mercadophone.md).
 
+### 3.22 `troca_loja`
+
+**Para que serve:** guarda as **opções da troca de cada loja**. Hoje é uma só: "Mostrar ao cliente quanto vale o aparelho da troca" (caixa no passo Troca do painel). Desmarcada (o padrão, inclusive nas lojas que já existiam), a IA diz só o valor final com a troca já descontada e a ficha e a mensagem final falam "troca do seu iPhone 12 já descontada"; o valor do usado só sai se o cliente perguntar direto. Marcada, tudo sai como antes. Fica numa tabela própria porque `tabela_troca` tem **uma linha por modelo**, e a opção é da loja inteira.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `mostrar_valor_troca` | boolean | não | `false` (servidor) | A IA pode dizer ao cliente quanto vale o aparelho da troca. |
+
+- **Chaves/índices:** `pk_troca_loja` (`loja_id`) e `fk_troca_loja_loja_id_lojas` (CASCADE). Sem outros índices.
+- **Sem linha = desmarcada** (mesma ideia de `pagamento_loja` e `config_followup`): a migration 0021 não faz backfill, então as lojas existentes seguem sem mostrar o valor do usado até o dono marcar a caixa.
+- **Escreve:** `RepositorioConfigLojaSql.salvar_tabela_troca` (cria a linha na primeira gravação e atualiza depois; só `flush`, quem comita é a rota). **Lê:** `obter_tabela_troca` (`get` com `populate_existing`, para não devolver cópia velha da sessão; sem linha vira `False`) e, por ele, `TabelaTroca.mostrar_valor_troca` em todo turno do agente.
+- Veja [apps/config-loja.md](apps/config-loja.md) e [apps/agente.md](apps/agente.md) (seção "Nome do WhatsApp, valor da troca e negociação sem repetir a ficha").
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -810,7 +832,7 @@ graph TD
 Regras do schema:
 
 1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
-2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
+2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `troca_loja`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
 3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`, `perfis_atendimento (loja_id, numero)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
 5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
@@ -844,6 +866,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0018 | `0018_sem_juros_ate.py` | Parcelas sem juros até N (M27, spec 015), só aditiva: `regras_preco.sem_juros_ate` (integer NOT NULL, padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (`>= 1`). O padrão 1 mantém as lojas existentes como antes; o código antigo ignora a coluna (rollback do CD). O `downgrade` remove o CHECK e a coluna |
 | 0019 | `0019_desconto_teto_pct.py` | Teto de desconto em % (M35, spec 024), só aditiva: `regras_preco.desconto_teto_pct` (numeric(5,2) NULL, sem CHECK). Loja existente fica com NULL e o teto em reais segue valendo; o código antigo ignora a coluna (rollback do CD). O `downgrade` apaga a coluna |
 | 0020 | `0020_credencial_erp.py` | Chave do Mercado Phone por loja (M36, spec 025), só aditiva: cria `credencial_erp` (PK/FK `loja_id` CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`, dois CHECKs). **Não copia nada do `.env`**: a chave das lojas existentes entra pelo comando `scripts/migrar_chave_erp.py`. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
+| 0021 | `0021_troca_loja.py` | Opção da troca por loja (M38, spec 028), só aditiva: cria `troca_loja` (PK/FK `loja_id` CASCADE e `mostrar_valor_troca` boolean NOT NULL, padrão `false` no servidor). **Sem backfill**: sem linha vale desmarcada, então as lojas existentes não mostram o valor do usado até o dono marcar. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -977,3 +1000,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`regras_preco.sem_juros_ate` tem padrão 1, e 1 significa "sem parcelamento sem juros" (M27).** Não é "sem juros no 1x": com `repassa_taxa` e valor 1, o 1x continua com a taxa de 1x, como antes da coluna. Só `>= 2` zera a taxa até N parcelas. Sem `repassa_taxa` o campo é ignorado (tudo já é sem juros) e a tela o desabilita enviando 1. O banco não tem o CHECK `sem_juros_ate <= max_parcelas`: a API valida os dois campos juntos no mesmo PUT, mas um valor gravado por fora dela (SQL direto) com `sem_juros_ate > max_parcelas` faz `RegrasPreco` levantar `SemJurosAcimaDoMaximo` ao ler a config.
 - **`regras_preco.desconto_teto_pct` nulo é "sem teto em %", não "sem desconto" (M35, spec 024).** Nulo mantém o `desconto_teto` em reais; preenchido, o teto é `preço * pct / 100` e o teto em reais vira reserva (a API ainda o exige). Não há CHECK de `0 < pct <= 100`: quem garante é `PoliticaDesconto.__post_init__` (levanta `ValueError` ao ler a config) e a validação da API (422); um valor gravado por SQL direto fora da faixa derruba a leitura da config da loja. A checagem de qualidade da IA (`qualidade_fonte.py`) lê só `desconto_teto`.
 - **`credencial_erp` só é segura enquanto a chave mestra estiver fora do banco e do backup do banco.** Quem tiver o dump do Postgres **e** a `CHAVE_MESTRA_SEGREDOS` lê todas as chaves; guarde a chave mestra no mesmo cofre das outras chaves do `.env`, não junto do dump. O `tipo` revela o formato (`token_link` ou `chave`), nunca o valor. Trocar a chave mestra sem recolar as chaves faz a leitura levantar `CredencialIlegivel` (a loja aparece como "chave recusada"). `conexao_erp.ultimo_status = 'chave_recusada'` não é zerado ao salvar chave nova: só a próxima sincronização o troca.
+- **`troca_loja` sem linha é "desmarcada", e o `PUT` da troca sem a caixa mantém o valor gravado (spec 028).** `salvar_tabela_troca` apaga e reinsere as linhas de `tabela_troca`, mas a opção sobrevive (é outra tabela). A grade do painel só manda `mostrar_valor_troca` quando o dono mexeu na caixa (`TrocaSchema.mostrar_valor_troca` é `bool | None`: `null` mantém), e a planilha de troca **não lê nem zera** a opção. Um `PUT` que mande `false` desmarca de propósito. O GET devolve sempre `true`/`false`.

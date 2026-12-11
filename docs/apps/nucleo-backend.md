@@ -60,7 +60,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, e `credencial_erp` na 0020; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, `credencial_erp` na 0020 e `troca_loja` na 0021; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -82,7 +82,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0020_*.py` | Vinte revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0021_*.py` | Vinte e uma revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -370,6 +370,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0018` | parcelas sem juros até N (M27): `regras_preco.sem_juros_ate` (padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (aditiva; o código antigo ignora a coluna) |
 | `0019` | teto de desconto em % (M35): `regras_preco.desconto_teto_pct` (numeric(5,2) nulo, sem CHECK; aditiva, o código antigo ignora a coluna) |
 | `0020` | chave do Mercado Phone por loja (M36): tabela `credencial_erp` (`loja_id` PK/FK CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`; aditiva, o código antigo a ignora; não copia nada do `.env`, a transição é o comando `migrar_chave_erp.py`) |
+| `0021` | opção da troca por loja (M38, spec 028): tabela `troca_loja` (`loja_id` PK/FK CASCADE, `mostrar_valor_troca` boolean NOT NULL, padrão `false`; aditiva, sem backfill: sem linha vale desmarcada; o código antigo a ignora) |
 
 Como funciona:
 
@@ -536,3 +537,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — migration 0019 (`regras_preco.desconto_teto_pct`) (M35) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
 - [025-chave-erp-por-loja](../specs/025-chave-erp-por-loja/prd.md) — migration 0020 (`credencial_erp`), `infra/mercadophone.py` (fábrica por loja), `CHAVE_MESTRA_SEGREDOS` nas settings, `get_cofre_segredos` e novos providers em `dependencias.py` (M36) ([tech-spec](../specs/025-chave-erp-por-loja/tech-spec.md)).
 - [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) — `TURNSTILE_SECRET` em `Settings`, `get_verificador_humano` em `dependencias.py` e o `X-Real-IP` do `CONFIAR_PROXY` (#437) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)).
+- [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md) — migration 0021 (`troca_loja`), `TrocaLojaRow` em `models.py`, `RepositorioConfigLojaSql.obter/salvar_tabela_troca` com a opção e `Lead.nome` na consulta de `RepositorioProcessamentoSql.conversa` (M38) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).
