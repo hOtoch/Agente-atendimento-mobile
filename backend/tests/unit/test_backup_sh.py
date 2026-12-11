@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit._falsos_infra import BACKUP_SH, Ambiente
+from tests.unit._falsos_infra import BACKUP_SH, RAIZ, Ambiente
 
 HOJE = date(2026, 12, 11)
 URL = "https://hc.test/abc"
@@ -210,3 +210,12 @@ def test_pg_dump_que_falha_depois_de_mandar_bytes_nao_promove(amb: Ambiente) -> 
     amb.rodar(BACKUP_SH, FALHA_PGDUMP="1")
     assert amb.arquivo_remoto("banco/2026-12-11.dump.parcial").read_text().startswith("DUMP")
     assert not amb.arquivo_remoto("banco/2026-12-11.dump").exists()
+
+
+def test_service_do_backup_so_roda_depois_do_backup_env_existir() -> None:
+    """O deploy liga o timer no merge, antes de o dono configurar o R2: sem o `backup.env` o service
+    e pulado (sem pg_dump sem destino, sem falha silenciosa toda noite)."""
+    texto = (RAIZ / "infra" / "prod" / "atendimento-backup.service").read_text(encoding="utf-8")
+    assert "ConditionPathExists=/opt/atendimento/shared/backup.env" in texto.splitlines()
+    # A condicao e do [Unit]: no [Service] o systemd a ignora.
+    assert texto.index("ConditionPathExists=") < texto.index("[Service]")

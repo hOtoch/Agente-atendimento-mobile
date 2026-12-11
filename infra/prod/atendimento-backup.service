@@ -1,5 +1,8 @@
 [Unit]
 Description=Atendimento Mobile - backup diario (banco e midias) para o R2
+# O deploy liga o timer no merge, antes de o dono configurar o R2: sem o backup.env o service e pulado
+# (e nao falha toda noite). Passa a rodar sozinho assim que o arquivo existir.
+ConditionPathExists=/opt/atendimento/shared/backup.env
 After=network-online.target docker.service
 Wants=network-online.target
 
