@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -13,9 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.application.relogio import RelogioFalso
-from app.infra import dependencias
-from app.infra.dependencias import get_fonte_estoque_erp, get_session
-from app.infra.mercadophone import MercadoPhoneNaoConfigurado
+from app.infra.dependencias import get_fontes_erp, get_session
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 from tests.integration.lojas import criar_loja_no_banco
@@ -30,6 +28,14 @@ CORPO: dict[str, Any] = {
     "intervalo_min": 15,
     "exportar_handoff": False,
 }
+
+
+class FontesFixas:
+    def __init__(self, fonte: FonteEstoqueMercadoPhone | None) -> None:
+        self.fonte = fonte
+
+    async def para_loja(self, loja_id: UUID) -> FonteEstoqueMercadoPhone | None:
+        return self.fonte
 
 
 @pytest.fixture
@@ -53,7 +59,8 @@ async def client(db_url: str, mcp: McpFalso) -> AsyncIterator[httpx.AsyncClient]
 
     cliente = ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
     app.dependency_overrides[get_session] = _sessao
-    app.dependency_overrides[get_fonte_estoque_erp] = lambda: FonteEstoqueMercadoPhone(cliente)
+    fontes = FontesFixas(FonteEstoqueMercadoPhone(cliente))
+    app.dependency_overrides[get_fontes_erp] = lambda: fontes
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c
     app.dependency_overrides.clear()
@@ -103,7 +110,6 @@ async def test_sincronizar_sem_conexao_configurada_da_409(client: httpx.AsyncCli
     r = await client.post(f"/lojas/{loja}/config/erp/sincronizar")
     assert r.status_code == 409
     assert r.json()["erros"][0]["caminho"] == "conexao"
-    assert (await client.post(f"/lojas/{loja}/config/erp/testar")).status_code == 409
 
 
 async def test_loja_inexistente_da_404(client: httpx.AsyncClient) -> None:
@@ -111,12 +117,25 @@ async def test_loja_inexistente_da_404(client: httpx.AsyncClient) -> None:
     assert (await client.post(f"/lojas/{uuid4()}/config/erp/testar")).status_code == 404
 
 
-async def test_testar_confirma_que_a_unidade_existe_na_chave(client: httpx.AsyncClient) -> None:
+async def test_testar_lista_as_unidades_da_chave_e_confirma_a_salva(
+    client: httpx.AsyncClient,
+) -> None:
     loja = await _loja(client)
     r = await client.post(f"/lojas/{loja}/config/erp/testar")
     assert r.status_code == 200
+    corpo = r.json()
+    assert (corpo["ok"], corpo["codigo"], corpo["unidade_salva_presente"]) == (True, None, True)
+    assert corpo["unidades"] == [{"system_unit_id": 4, "nome": "Unidade 4"}]
+    assert "4" in corpo["mensagem"]
+
+
+async def test_testar_sem_conexao_salva_funciona_so_com_a_chave(client: httpx.AsyncClient) -> None:
+    loja = await _loja(client, conexao=None)
+    r = await client.post(f"/lojas/{loja}/config/erp/testar")
+    assert r.status_code == 200
     assert r.json()["ok"] is True
-    assert "4" in r.json()["mensagem"]
+    assert r.json()["unidade_salva_presente"] is None
+    assert len(r.json()["unidades"]) == 1
 
 
 async def test_testar_unidade_que_nao_existe_na_chave(client: httpx.AsyncClient) -> None:
@@ -124,7 +143,8 @@ async def test_testar_unidade_que_nao_existe_na_chave(client: httpx.AsyncClient)
     r = await client.post(f"/lojas/{loja}/config/erp/testar")
     assert r.status_code == 200
     assert r.json()["ok"] is False
-    assert "77" in r.json()["mensagem"]
+    assert r.json()["codigo"] == "unidade_ausente"
+    assert r.json()["unidade_salva_presente"] is False
 
 
 async def test_testar_nao_mexe_no_estoque_nem_no_status(client: httpx.AsyncClient) -> None:
@@ -134,24 +154,29 @@ async def test_testar_nao_mexe_no_estoque_nem_no_status(client: httpx.AsyncClien
     assert (await client.get(f"/lojas/{loja}/config/estoque")).json()["estoque"] == []
 
 
-@pytest.fixture
-def sem_chave(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    def _levanta() -> None:
-        raise MercadoPhoneNaoConfigurado("MERCADOPHONE_API_KEY nao configurada")
+async def test_chave_recusada_pelo_erp_grava_status_e_mantem_o_estoque(
+    client: httpx.AsyncClient, mcp: McpFalso
+) -> None:
+    loja = await _loja(client)
+    await client.post(f"/lojas/{loja}/config/erp/sincronizar")
+    mcp.falha_ferramentas["list_inventory"] = httpx.Response(401)
 
-    monkeypatch.setattr(dependencias, "get_cliente_mercadophone", _levanta)
-    yield
+    r = await client.post(f"/lojas/{loja}/config/erp/sincronizar")
+
+    assert r.status_code == 200
+    assert r.json()["ultimo_status"] == "chave_recusada"
+    assert r.json()["ultimo_relatorio"]["erro"].startswith("O Mercado Phone recusou a chave")
+    assert CHAVE not in r.text
+    assert len((await client.get(f"/lojas/{loja}/config/estoque")).json()["estoque"]) == 5
 
 
-@pytest.mark.usefixtures("sem_chave")
-async def test_sem_chave_no_servidor_as_rotas_respondem_409_claro(
+async def test_sem_chave_da_loja_as_rotas_respondem_409_sem_chave(
     client: httpx.AsyncClient,
 ) -> None:
-    app.dependency_overrides.pop(get_fonte_estoque_erp, None)
+    app.dependency_overrides[get_fontes_erp] = lambda: FontesFixas(None)
     loja = await _loja(client)
     for rota in ("testar", "sincronizar"):
         r = await client.post(f"/lojas/{loja}/config/erp/{rota}")
         assert r.status_code == 409, r.text
-        erro = r.json()["erros"][0]
-        assert erro["caminho"] == "erp"
-        assert erro["mensagem"] == "Integração com o ERP não configurada no servidor."
+        assert r.json()["codigo"] == "sem_chave"
+        assert r.json()["erros"][0]["mensagem"] == "Cole a chave do Mercado Phone em Ajustes."

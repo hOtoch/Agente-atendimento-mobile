@@ -19,9 +19,11 @@ from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.canal.enviadas import RegistroEnviadasRedis
 from app.adapters.outbound.canal.evolution import EvolutionAdapter
 from app.adapters.outbound.canal.evolution_api import EvolutionGateway
+from app.adapters.outbound.cripto.fernet import CofreFernet
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVendedoresSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
+from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
@@ -31,7 +33,7 @@ from app.adapters.outbound.db.qualidade_consulta import LeituraQualidadeSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
-from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
+from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
 from app.adapters.outbound.mercadophone.vendedores import LeitorVendedoresMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
@@ -53,13 +55,14 @@ from app.application.auth.portas import (
 from app.application.canal import BarramentoMensagens, ReceberMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.conexao_erp import ConfigurarConexaoErp
+from app.application.config.credencial_erp import CofreSegredos, GerenciarCredencialErp
 from app.application.config.portas import RepositorioLojas
 from app.application.config.vendedores_erp import (
     ImportarVendedoresErp,
     LeitorVendedoresErp,
     LeitorVendedoresErpNaoConfigurado,
 )
-from app.application.estoque_erp import ErpNaoConfigurado, FonteEstoqueErp, SincronizarEstoqueErp
+from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
 from app.application.followup import ConfigurarFollowup
 from app.application.importacao.importar import ImportarPlanilha
 from app.application.importacao.portas import GeradorModelo
@@ -92,7 +95,7 @@ from app.infra.composicao import (
     montar_casos_painel,
     montar_sincronizar_estoque_erp,
 )
-from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
+from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
 from app.infra.perfil_atendimento import FilaTesteAposCommit, FilaTesteArq
 from app.infra.relogio import RelogioParedeSistema
 from app.infra.settings import Settings, get_settings
@@ -148,12 +151,42 @@ def get_configurar_conexao_erp(
     return ConfigurarConexaoErp(RepositorioLojasSql(session), RepositorioConexaoErpSql(session))
 
 
-def get_leitor_vendedores_erp() -> LeitorVendedoresErp:
-    """Leitor do Mercado Phone; sem `MERCADOPHONE_API_KEY` devolve um que falha com mensagem."""
-    try:
-        return LeitorVendedoresMercadoPhone(get_cliente_mercadophone())
-    except MercadoPhoneNaoConfigurado:
+@lru_cache
+def get_cofre_segredos() -> CofreSegredos:
+    """Cofre das chaves por loja; sem `CHAVE_MESTRA_SEGREDOS` no servidor ele fica indisponivel
+    (salvar e recusado e o ERP das lojas fica desligado), mas a API sobe normalmente."""
+    return CofreFernet(get_settings().chave_mestra_segredos)
+
+
+def get_gerenciar_credencial_erp(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    cofre: Annotated[CofreSegredos, Depends(get_cofre_segredos)],
+) -> GerenciarCredencialErp:
+    return GerenciarCredencialErp(
+        RepositorioLojasSql(session), RepositorioCredencialErpSql(session, cofre)
+    )
+
+
+def get_provedor_cliente_erp() -> ProvedorCliente:
+    """Cliente do Mercado Phone da loja (chave dela, lida do banco a cada uso); None sem chave."""
+    return clientes_por_loja(_factory()).para_loja
+
+
+def get_fontes_erp(
+    provedor: Annotated[ProvedorCliente, Depends(get_provedor_cliente_erp)],
+) -> FontesErpPorLoja:
+    return FontesErpMercadoPhone(provedor)
+
+
+async def get_leitor_vendedores_erp(
+    loja_id: UUID,
+    provedor: Annotated[ProvedorCliente, Depends(get_provedor_cliente_erp)],
+) -> LeitorVendedoresErp:
+    """Leitor do Mercado Phone com a chave da loja; sem chave, um que falha com mensagem."""
+    cliente = await provedor(loja_id)
+    if cliente is None:
         return LeitorVendedoresErpNaoConfigurado()
+    return LeitorVendedoresMercadoPhone(cliente)
 
 
 def get_importar_vendedores_erp(
@@ -364,19 +397,11 @@ def get_receber_midia() -> ReceberMidia:
     return ReceberMidia(get_armazenamento_midia(), get_settings().midia_max_bytes)
 
 
-def get_fonte_estoque_erp() -> FonteEstoqueErp:
-    """Fonte de estoque do ERP; sem `MERCADOPHONE_API_KEY` no servidor, fica desligada."""
-    try:
-        return FonteEstoqueMercadoPhone(get_cliente_mercadophone())
-    except MercadoPhoneNaoConfigurado as exc:
-        raise ErpNaoConfigurado(str(exc)) from exc
-
-
 def get_sincronizar_estoque_erp(
     session: Annotated[AsyncSession, Depends(get_session)],
-    fonte: Annotated[FonteEstoqueErp, Depends(get_fonte_estoque_erp)],
+    fontes: Annotated[FontesErpPorLoja, Depends(get_fontes_erp)],
 ) -> SincronizarEstoqueErp:
-    return montar_sincronizar_estoque_erp(session, fonte)
+    return montar_sincronizar_estoque_erp(session, fontes)
 
 
 # --- autenticacao ---------------------------------------------------------------------------

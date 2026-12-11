@@ -35,6 +35,8 @@ ID = "00000000-0000-0000-0000-000000000001"
 ESCRITAS_DO_ADMIN = frozenset(
     {
         ("PUT", "/lojas/{loja_id}/config/erp"),
+        ("DELETE", "/lojas/{loja_id}/config/erp/chave"),
+        ("PUT", "/lojas/{loja_id}/config/erp/chave"),
         ("POST", "/lojas/{loja_id}/config/erp/sincronizar"),
         ("POST", "/lojas/{loja_id}/config/erp/testar"),
         ("PUT", "/lojas/{loja_id}/config/estoque"),

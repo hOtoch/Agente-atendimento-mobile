@@ -452,6 +452,48 @@
         "title": "ChamadaLLMRastroSchema",
         "type": "object"
       },
+      "ChaveErpEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "chave": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Chave",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chave"
+        ],
+        "title": "ChaveErpEntrada",
+        "type": "object"
+      },
+      "ChaveErpSaida": {
+        "properties": {
+          "atualizada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Atualizada Em"
+          },
+          "configurada": {
+            "title": "Configurada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configurada",
+          "atualizada_em"
+        ],
+        "title": "ChaveErpSaida",
+        "type": "object"
+      },
       "ChecklistSchema": {
         "properties": {
           "itens": {
@@ -548,6 +590,22 @@
             "title": "Ativo",
             "type": "boolean"
           },
+          "chave_atualizada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave Atualizada Em"
+          },
+          "chave_configurada": {
+            "title": "Chave Configurada",
+            "type": "boolean"
+          },
           "configurada": {
             "title": "Configurada",
             "type": "boolean"
@@ -630,6 +688,8 @@
           "ativo",
           "intervalo_min",
           "exportar_handoff",
+          "chave_configurada",
+          "chave_atualizada_em",
           "ultima_sincronizacao_em",
           "ultimo_status",
           "ultimo_relatorio"
@@ -5475,6 +5535,17 @@
       },
       "TesteConexaoErpSaida": {
         "properties": {
+          "codigo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo"
+          },
           "mensagem": {
             "title": "Mensagem",
             "type": "string"
@@ -5482,6 +5553,25 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "unidade_salva_presente": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unidade Salva Presente"
+          },
+          "unidades": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UnidadeErpSaida"
+            },
+            "title": "Unidades",
+            "type": "array"
           }
         },
         "required": [
@@ -5747,6 +5837,24 @@
           "eventos"
         ],
         "title": "TurnoRastroSchema",
+        "type": "object"
+      },
+      "UnidadeErpSaida": {
+        "properties": {
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "system_unit_id": {
+            "title": "System Unit Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "system_unit_id",
+          "nome"
+        ],
+        "title": "UnidadeErpSaida",
         "type": "object"
       },
       "UsoEmoji": {
@@ -7427,9 +7535,140 @@
         ]
       }
     },
+    "/lojas/{loja_id}/config/erp/chave": {
+      "delete": {
+        "description": "Apaga a chave da loja (idempotente). A conexao e o estoque salvo continuam.",
+        "operationId": "remover_chave_erp_lojas__loja_id__config_erp_chave_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Remover Chave Erp",
+        "tags": [
+          "config"
+        ]
+      },
+      "put": {
+        "description": "Guarda (cifrada) a chave do Mercado Phone da loja. So escrita: nada devolve a chave.\n\n422 `credencial_invalida` se o texto nao for link MCP, token ou chave; 409\n`cofre_indisponivel` se o servidor nao tem chave mestra. Nos dois casos nada e gravado.",
+        "operationId": "salvar_chave_erp_lojas__loja_id__config_erp_chave_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaveErpEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaveErpSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Salvar Chave Erp",
+        "tags": [
+          "config"
+        ]
+      }
+    },
     "/lojas/{loja_id}/config/erp/sincronizar": {
       "post": {
-        "description": "Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.\n\nFalha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` com o motivo.",
+        "description": "Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.\n\nFalha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou\n`chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`.",
         "operationId": "sincronizar_estoque_erp_lojas__loja_id__config_erp_sincronizar_post",
         "parameters": [
           {
@@ -7494,7 +7733,7 @@
     },
     "/lojas/{loja_id}/config/erp/testar": {
       "post": {
-        "description": "A unidade configurada existe entre as da chave do servidor? Nao grava nada.",
+        "description": "Lista as unidades que a chave da loja enxerga. So a chave e necessaria (a conexao salva\nnao): com ela, diz tambem se a unidade salva esta entre as da chave. Nao grava nada.",
         "operationId": "testar_conexao_erp_lojas__loja_id__config_erp_testar_post",
         "parameters": [
           {

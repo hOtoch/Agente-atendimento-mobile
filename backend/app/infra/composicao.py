@@ -50,9 +50,8 @@ from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
-from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone, ProvedorCliente
+from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
 from app.adapters.outbound.mercadophone.conferencia import ConferenciaItemMercadoPhone
-from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
@@ -74,7 +73,7 @@ from app.application.entrada import AposRegistrar, PreprocessadorEntrada
 from app.application.entrada import mascarar as mascarar_entrada
 from app.application.estoque import EstoquePort
 from app.application.estoque_ao_vivo import EstoqueConferidoAoVivo
-from app.application.estoque_erp import FonteEstoqueErp, SincronizarEstoqueErp
+from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
 from app.application.estoque_resiliente import EstoqueResiliente
 from app.application.exportar_handoff_erp import ExportarHandoffParaErp, ServicosDaExportacao
 from app.application.followup import EnviarFollowups, RedatorFollowupLLM
@@ -87,11 +86,10 @@ from app.application.onboarding import CasosOnboarding, GuardaLiberacao
 from app.application.onboarding.conexao import ConexaoWhatsappGateway
 from app.application.painel.casos_de_uso import CasosPainel
 from app.application.painel.publicador import PublicadorPainel, PublicadorPainelNulo
-from app.application.pedido_erp import DadosHandoff, FalhaPedidoErp, PedidoPort, RegistroErp
+from app.application.pedido_erp import PedidoPort
 from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.qualidade.analisar import AnalisarDia
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
-from app.domain.conexao_erp import ConexaoErp
 from app.domain.qualidade.modelos import Limites
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
 from app.infra.ganchos import comandos as ganchos_comandos
@@ -99,7 +97,7 @@ from app.infra.ganchos import fotos as ganchos_fotos
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.llm import criar_llm
-from app.infra.mercadophone import MercadoPhoneNaoConfigurado, get_cliente_mercadophone
+from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
 from app.infra.perfil_atendimento import (
     ConsultaPerfilSql,
     FilaTesteArq,
@@ -235,21 +233,26 @@ def criar_aviso_handoff(
     )
 
 
-class _PedidoErpDesligado:
-    """`PedidoPort` de quando o servidor nao tem a chave do ERP: falha tipada, sem rede."""
+def criar_provedor_cliente_erp(
+    factory: async_sessionmaker[AsyncSession], settings: Settings | None = None
+) -> ProvedorCliente:
+    """Cliente do Mercado Phone DA LOJA (chave dela, lida do banco a cada uso); None sem chave.
 
-    async def registrar_handoff(self, conexao: ConexaoErp, dados: DadosHandoff) -> RegistroErp:
-        raise FalhaPedidoErp("MERCADOPHONE_API_KEY não configurada: nada foi enviado ao ERP")
+    O cache de clientes e um so por fabrica de sessoes: conferencia, pedido e sincronizacao do
+    mesmo processo o dividem.
+    """
+    return clientes_por_loja(factory, settings).para_loja
 
 
-def criar_pedido_erp() -> PedidoPort:
-    """Pedido no Mercado Phone; sem `MERCADOPHONE_API_KEY` devolve um que falha com erro tipado."""
-    try:
-        get_cliente_mercadophone()  # so para saber se o servidor tem a chave
-        return PedidoMercadoPhone(provedor_cliente_do_ambiente)
-    except MercadoPhoneNaoConfigurado:
-        log.info("exportacao do handoff ao ERP sem efeito: MERCADOPHONE_API_KEY nao configurada")
-        return _PedidoErpDesligado()
+async def _sem_cliente(loja_id: UUID) -> None:
+    return None
+
+
+def criar_pedido_erp(
+    factory: async_sessionmaker[AsyncSession], *, provedor: ProvedorCliente | None = None
+) -> PedidoPort:
+    """Pedido no Mercado Phone com a chave da loja; loja sem chave falha com erro tipado."""
+    return PedidoMercadoPhone(provedor or criar_provedor_cliente_erp(factory))
 
 
 def montar_exportar_handoff_erp(
@@ -277,7 +280,7 @@ def montar_exportar_handoff_erp(
                 await session.rollback()
                 raise
 
-    return ExportarHandoffParaErp(abrir=abrir, pedido=pedido or criar_pedido_erp())
+    return ExportarHandoffParaErp(abrir=abrir, pedido=pedido or criar_pedido_erp(factory))
 
 
 def montar_gancho_handoff(
@@ -408,28 +411,15 @@ def montar_casos_painel(
     )
 
 
-def cliente_erp_ou_none() -> ClienteMercadoPhone | None:
-    """Cliente do Mercado Phone, ou None se o servidor nao tem a chave (integracao desligada)."""
-    try:
-        return get_cliente_mercadophone()
-    except MercadoPhoneNaoConfigurado:
-        return None
-
-
-async def provedor_cliente_do_ambiente(loja_id: UUID) -> ClienteMercadoPhone | None:
-    """Ponte ate a chave por loja (spec 025): ignora a loja e usa a chave do `.env`, como hoje."""
-    return cliente_erp_ou_none()
-
-
 def montar_estoque_do_agente(
     session: AsyncSession,
     casos: CasosDeUsoConfig,
-    cliente_erp: ProvedorCliente = provedor_cliente_do_ambiente,
+    cliente_erp: ProvedorCliente = _sem_cliente,
 ) -> EstoquePort:
     """Estoque do agente: conferencia ao vivo (por fora) -> resiliente (cache) -> banco.
 
     A conferencia fica por fora da resiliencia para o cache de 60 s nao esconde-la; so age com
-    conexao do ERP ativa e chave no servidor, senao o comportamento e o de sempre.
+    conexao do ERP ativa e chave da loja, senao o comportamento e o de sempre.
     """
     resiliente = EstoqueResiliente(
         PlanilhaAdapter(FonteEstoqueLocalSql(casos.estoque)), RelogioParede()
@@ -454,7 +444,7 @@ def montar_processar_conversa(
     max_iteracoes: int = MAX_ITERACOES_PADRAO,
     midia: ArmazenamentoMidia | None = None,
     audio_saida: ResponderEmAudio | None = None,
-    cliente_erp: ProvedorCliente = provedor_cliente_do_ambiente,
+    cliente_erp: ProvedorCliente = _sem_cliente,
     descartes: ContadorDescartes | None = None,
     max_descartes: int = 2,
     ganchos: GanchosTurno | None = None,
@@ -528,6 +518,7 @@ def criar_processador(
     ganchos = ganchos_padrao(observador=ganchos_rastro.criar(factory, settings))
     fotos = ganchos_fotos.criar(factory, settings)
     perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta: falha aqui nao suja o turno
+    cliente_erp = criar_provedor_cliente_erp(factory, settings)
 
     async def processar(conversa_id: UUID) -> None:
         async with factory() as session:
@@ -550,6 +541,7 @@ def criar_processador(
                     mensagem_parte_limite=settings.mensagem_parte_limite,
                     mensagem_pausa_s=settings.mensagem_pausa_s,
                     janela_s=settings.fila_janela_s,
+                    cliente_erp=cliente_erp,
                 )(conversa_id)
             except BaseException:
                 await session.rollback()
@@ -690,7 +682,7 @@ def _criar_canais(
 
 def montar_sincronizar_estoque_erp(
     session: AsyncSession,
-    fonte: FonteEstoqueErp,
+    fontes: FontesErpPorLoja,
     *,
     agora: Callable[[], datetime] = agora_utc,
 ) -> SincronizarEstoqueErp:
@@ -698,7 +690,7 @@ def montar_sincronizar_estoque_erp(
     return SincronizarEstoqueErp(
         RepositorioConexaoErpSql(session),
         RepositorioEstoqueLocalSql(session),
-        fonte,
+        fontes,
         relogio=RelogioSistema(),
         agora=agora,
         commit=session.commit,
@@ -709,32 +701,16 @@ def montar_sincronizar_estoque_erp(
 def criar_sincronizador_erp(
     factory: async_sessionmaker[AsyncSession],
     *,
-    fonte: FonteEstoqueErp | None = None,
+    fontes: FontesErpPorLoja | None = None,
     agora: Callable[[], datetime] = agora_utc,
 ) -> Callable[[], Awaitable[int]]:
     """`sincronizar()` do cron do worker: uma sessao nova por rodada; devolve quantas lojas rodou.
 
-    Sem `MERCADOPHONE_API_KEY` no servidor a integracao esta desligada: a rodada nao faz nada
-    (um aviso no log, so na primeira vez).
+    Cada loja le o ERP com a chave dela; loja sem chave fica de fora da rodada (sem erro).
     """
-    avisou = False
-
-    def _fonte() -> FonteEstoqueErp | None:
-        nonlocal avisou
-        if fonte is not None:
-            return fonte
-        try:
-            return FonteEstoqueMercadoPhone(get_cliente_mercadophone())
-        except MercadoPhoneNaoConfigurado:
-            if not avisou:
-                avisou = True
-                log.info("sincronizacao do ERP desligada: MERCADOPHONE_API_KEY nao configurada")
-            return None
+    origem = fontes or FontesErpMercadoPhone(criar_provedor_cliente_erp(factory))
 
     async def sincronizar() -> int:
-        origem = _fonte()
-        if origem is None:
-            return 0
         async with factory() as session:
             try:
                 resultados = await montar_sincronizar_estoque_erp(

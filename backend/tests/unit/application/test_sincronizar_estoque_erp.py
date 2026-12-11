@@ -11,11 +11,17 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+import pytest
+
 from app.application.config.memoria import MemoriaConexaoErp, MemoriaEstoqueLocal
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
 from app.application.estoque_erp import (
+    STATUS_CHAVE_RECUSADA,
+    ErpChaveRecusada,
+    FonteEstoqueErp,
     LeituraErp,
+    LojaSemChaveErp,
     SincronizarEstoqueErp,
 )
 from app.application.relogio import RelogioFalso
@@ -81,6 +87,7 @@ class FonteFalsa:
         self.falhas: dict[int, Exception] = {}
         self.existentes: set[int] = set(self.unidades)
         self.lidas: list[int] = []
+        self.falha_lista: Exception | None = None
         self.segundos_por_leitura = segundos_por_leitura
 
     async def ler_unidade(self, system_unit_id: int) -> UnidadeFalsa:
@@ -99,7 +106,30 @@ class FonteFalsa:
         return system_unit_id in self.existentes
 
     async def listar_unidades(self) -> list[UnidadeErp]:
+        if self.falha_lista is not None:
+            raise self.falha_lista
         return [UnidadeErp(u, f"Unidade {u}") for u in sorted(self.existentes)]
+
+
+class FontesFalsas:
+    """`FontesErpPorLoja`: uma fonte padrao para todas as lojas, com excecoes por loja.
+
+    `None` para uma loja = ela ainda nao colou a chave.
+    """
+
+    def __init__(self, padrao: FonteEstoqueErp | None) -> None:
+        self.padrao = padrao
+        self.por_loja: dict[UUID, FonteEstoqueErp | None] = {}
+        self.pedidas: list[UUID] = []
+        self.quebradas: set[UUID] = set()
+
+    async def para_loja(self, loja_id: UUID) -> FonteEstoqueErp | None:
+        self.pedidas.append(loja_id)
+        if loja_id in self.quebradas:
+            raise RuntimeError("banco caiu")
+        if loja_id in self.por_loja:
+            return self.por_loja[loja_id]
+        return self.padrao
 
 
 class EstoqueQueFalhaAoGravar(MemoriaEstoqueLocal):
@@ -111,6 +141,7 @@ class EstoqueQueFalhaAoGravar(MemoriaEstoqueLocal):
 class Cenario:
     caso: SincronizarEstoqueErp
     fonte: FonteFalsa
+    fontes: FontesFalsas
     conexoes: MemoriaConexaoErp
     estoque: MemoriaEstoqueLocal
     relogio: RelogioFalso
@@ -151,16 +182,17 @@ def montar(
     async def rollback() -> None:
         transacoes.append("rollback")
 
+    fontes = FontesFalsas(fonte)
     caso = SincronizarEstoqueErp(
         conexoes,
         estoque,
-        fonte,
+        fontes,
         relogio=relogio,
         agora=lambda: relogio_parede[0],
         commit=commit,
         rollback=rollback,
     )
-    return Cenario(caso, fonte, conexoes, estoque, relogio, relogio_parede, transacoes)
+    return Cenario(caso, fonte, fontes, conexoes, estoque, relogio, relogio_parede, transacoes)
 
 
 UNIDADE_4 = UnidadeFalsa({None: [linha("A-1", erp_id=11), linha("A-2", erp_id=12, gb=512)]})
@@ -310,36 +342,187 @@ async def test_sincronizar_manual_funciona_com_a_conexao_inativa() -> None:
 # --- testar conexao ----------------------------------------------------------------------------
 
 
-async def test_testar_unidade_existente() -> None:
-    c = montar({4: UNIDADE_4})
-    conexao = await c.ligar()
-    teste = await c.caso.testar(conexao)
+async def test_testar_lista_unidades_e_confirma_a_salva() -> None:
+    c = montar({4: UNIDADE_4, 5: UNIDADE_4})
+    teste = await c.caso.testar(uuid4(), 4)
     assert teste.ok is True
+    assert teste.codigo is None
+    assert teste.unidades == (UnidadeErp(4, "Unidade 4"), UnidadeErp(5, "Unidade 5"))
+    assert teste.unidade_salva_presente is True
     assert "4" in teste.mensagem
 
 
-async def test_testar_unidade_que_nao_existe_na_chave() -> None:
+async def test_testar_sem_conexao_salva_nao_exige_unidade() -> None:
+    c = montar({4: UNIDADE_4, 5: UNIDADE_4})
+    teste = await c.caso.testar(uuid4(), None)
+    assert teste.ok is True
+    assert teste.codigo is None
+    assert [u.system_unit_id for u in teste.unidades] == [4, 5]
+    assert teste.unidade_salva_presente is None
+
+
+async def test_testar_unidade_salva_ausente_da_a_lista_para_escolher_de_novo() -> None:
     c = montar({4: UNIDADE_4})
-    conexao = await c.ligar(system_unit_id=99)
-    teste = await c.caso.testar(conexao)
+    teste = await c.caso.testar(uuid4(), 99)
     assert teste.ok is False
-    assert "99" in teste.mensagem
+    assert teste.codigo == "unidade_ausente"
+    assert teste.unidade_salva_presente is False
+    assert [u.system_unit_id for u in teste.unidades] == [4]
+    assert teste.mensagem == "A loja escolhida não está nesta chave."
+
+
+async def test_testar_chave_sem_lojas() -> None:
+    c = montar({})
+    teste = await c.caso.testar(uuid4(), 4)
+    assert teste.ok is False
+    assert teste.codigo == "sem_unidades"
+    assert teste.unidades == ()
+    assert "nenhuma loja liberada" in teste.mensagem
 
 
 async def test_testar_com_erp_fora_nao_levanta() -> None:
     c = montar({4: UNIDADE_4})
-    c.fonte.falhas[4] = ErroDeConexao("timeout")
-    teste = await c.caso.testar(await c.ligar())
+    c.fonte.falha_lista = ErroDeConexao("timeout")
+    teste = await c.caso.testar(uuid4(), 4)
     assert teste.ok is False
-    assert "indispon" in teste.mensagem.lower()
+    assert teste.codigo == "erp_indisponivel"
+    assert teste.mensagem == "Não foi possível falar com o Mercado Phone agora."
 
 
-async def test_testar_nao_grava_nada() -> None:
+async def test_testar_com_chave_recusada() -> None:
+    c = montar({4: UNIDADE_4})
+    c.fonte.falha_lista = ErpChaveRecusada("invalid_key")
+    teste = await c.caso.testar(uuid4(), 4)
+    assert (teste.ok, teste.codigo) == (False, STATUS_CHAVE_RECUSADA)
+    assert teste.mensagem == "O Mercado Phone recusou a chave. Gere uma nova e cole aqui."
+    assert "invalid_key" not in teste.mensagem
+
+
+async def test_testar_sem_chave_levanta_loja_sem_chave() -> None:
+    c = montar({4: UNIDADE_4})
+    loja = uuid4()
+    c.fontes.por_loja[loja] = None
+    with pytest.raises(LojaSemChaveErp):
+        await c.caso.testar(loja, 4)
+
+
+async def test_testar_usa_a_fonte_da_loja_e_nao_grava_nada() -> None:
     c = montar({4: UNIDADE_4})
     conexao = await c.ligar()
-    await c.caso.testar(conexao)
+    await c.caso.testar(conexao.loja_id, conexao.system_unit_id)
+    assert c.fontes.pedidas == [conexao.loja_id]
     assert (await c.estado(conexao)).ultimo_status is None
     assert await c.estoque.listar(conexao.loja_id) == []
+
+
+# --- chave por loja ----------------------------------------------------------------------------
+
+
+async def test_sincronizar_sem_chave_levanta_e_nao_grava_status() -> None:
+    c = montar({4: UNIDADE_4})
+    conexao = await c.ligar()
+    c.fontes.por_loja[conexao.loja_id] = None
+    with pytest.raises(LojaSemChaveErp):
+        await c.caso.sincronizar(conexao)
+    assert (await c.estado(conexao)).ultimo_status is None
+
+
+async def test_chave_recusada_mantem_estoque_e_status() -> None:
+    c = montar({4: UNIDADE_4})
+    conexao = await c.ligar()
+    await c.caso.sincronizar(conexao)
+    antes = await c.estoque.listar(conexao.loja_id)
+    c.fonte.falhas[4] = ErpChaveRecusada("401 invalid_key")
+    c.passar(minutes=15)
+
+    resultado = await c.caso.sincronizar(await c.estado(conexao))
+
+    assert resultado.status == STATUS_CHAVE_RECUSADA
+    assert await c.estoque.listar(conexao.loja_id) == antes
+    gravada = await c.estado(conexao)
+    assert gravada.ultimo_status == "chave_recusada"
+    assert gravada.ultimo_relatorio is not None
+    assert gravada.ultimo_relatorio["erro"] == (
+        "O Mercado Phone recusou a chave. Gere uma nova e cole aqui."
+    )
+    assert gravada.ultimo_relatorio["codigo"] == "chave_recusada"
+    assert "invalid_key" not in str(gravada.ultimo_relatorio)
+
+
+async def test_chave_recusada_na_rodada_tenta_de_novo_na_seguinte() -> None:
+    c = montar({4: UNIDADE_4})
+    conexao = await c.ligar(intervalo_min=15)
+    c.fonte.falhas[4] = ErpChaveRecusada("revogada")
+    (r1,) = await c.caso.sincronizar_vencidas()
+    assert r1.status == STATUS_CHAVE_RECUSADA
+
+    del c.fonte.falhas[4]  # o dono colou uma chave nova
+    c.passar(minutes=15)
+    (r2,) = await c.caso.sincronizar_vencidas()
+
+    assert r2.status == "ok"
+    assert (await c.estado(conexao)).ultimo_status == "ok"
+    assert len(await c.estoque.listar(conexao.loja_id)) == 2
+
+
+async def test_vencidas_usam_fonte_da_loja() -> None:
+    relogio = RelogioFalso()
+    fonte_a = FonteFalsa(relogio, {4: UnidadeFalsa({None: [linha("A-1", erp_id=1)]})})
+    fonte_b = FonteFalsa(relogio, {4: UnidadeFalsa({None: [linha("B-1", erp_id=2)]})})
+    c = montar({4: UNIDADE_4})
+    loja_a = await c.ligar(system_unit_id=4)
+    loja_b = await c.ligar(system_unit_id=4)
+    c.fontes.por_loja[loja_a.loja_id] = fonte_a
+    c.fontes.por_loja[loja_b.loja_id] = fonte_b
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert [r.status for r in resultados] == ["ok", "ok"]
+    assert [x.sku for x in await c.estoque.listar(loja_a.loja_id)] == ["A-1"]
+    assert [x.sku for x in await c.estoque.listar(loja_b.loja_id)] == ["B-1"]
+    assert fonte_a.lidas == [4] and fonte_b.lidas == [4]
+    assert c.fonte.lidas == []
+
+
+async def test_vencidas_pula_a_loja_sem_chave_sem_erro_e_sem_status() -> None:
+    c = montar({4: UNIDADE_4})
+    sem_chave = await c.ligar(system_unit_id=4)
+    com_chave = await c.ligar(system_unit_id=4)
+    c.fontes.por_loja[sem_chave.loja_id] = None
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert [r.loja_id for r in resultados] == [com_chave.loja_id]
+    assert (await c.estado(sem_chave)).ultimo_status is None
+    assert await c.estoque.listar(sem_chave.loja_id) == []
+
+
+async def test_vencidas_chave_recusada_de_uma_loja_nao_impede_as_outras() -> None:
+    relogio = RelogioFalso()
+    ruim = FonteFalsa(relogio, {4: UNIDADE_4})
+    ruim.falhas[4] = ErpChaveRecusada("revogada")
+    c = montar({4: UNIDADE_4})
+    loja_ruim = await c.ligar(system_unit_id=4)
+    loja_boa = await c.ligar(system_unit_id=4)
+    c.fontes.por_loja[loja_ruim.loja_id] = ruim
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert {r.loja_id: r.status for r in resultados} == {
+        loja_ruim.loja_id: STATUS_CHAVE_RECUSADA,
+        loja_boa.loja_id: "ok",
+    }
+
+
+async def test_vencidas_erro_ao_obter_a_fonte_de_uma_loja_nao_derruba_a_rodada() -> None:
+    c = montar({4: UNIDADE_4})
+    ruim = await c.ligar()
+    boa = await c.ligar()
+    c.fontes.quebradas.add(ruim.loja_id)
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert [r.loja_id for r in resultados] == [boa.loja_id]
 
 
 # --- cron --------------------------------------------------------------------------------------

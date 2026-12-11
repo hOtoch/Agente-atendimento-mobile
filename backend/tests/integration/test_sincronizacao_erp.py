@@ -47,6 +47,16 @@ def _distinto(erp_id: int, **campos: Any) -> dict[str, Any]:
     return item(erp_id, capacidade=f"{erp_id}gb", **campos)
 
 
+class FontesFixas:
+    """`FontesErpPorLoja`: a mesma fonte do MCP falso para toda loja."""
+
+    def __init__(self, fonte: FonteEstoqueMercadoPhone | None) -> None:
+        self.fonte = fonte
+
+    async def para_loja(self, loja_id: UUID) -> FonteEstoqueMercadoPhone | None:
+        return self.fonte
+
+
 def _fonte(mcp: McpFalso) -> FonteEstoqueMercadoPhone:
     return FonteEstoqueMercadoPhone(
         ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
@@ -64,7 +74,7 @@ async def _loja_com_conexao(session: AsyncSession, **campos: Any) -> UUID:
 
 
 def _caso(session: AsyncSession, mcp: McpFalso, agora: datetime = AGORA) -> SincronizarEstoqueErp:
-    return montar_sincronizar_estoque_erp(session, _fonte(mcp), agora=lambda: agora)
+    return montar_sincronizar_estoque_erp(session, FontesFixas(_fonte(mcp)), agora=lambda: agora)
 
 
 async def _skus(session: AsyncSession, loja_id: UUID) -> list[str]:
@@ -214,7 +224,9 @@ async def test_hook_do_cron_abre_sessao_propria_e_devolve_quantas_lojas_sincroni
         loja_id = await _loja_com_conexao(s)
     mcp = McpFalso({4: [_distinto(1), _distinto(2)]})
 
-    sincronizar = criar_sincronizador_erp(factory, fonte=_fonte(mcp), agora=lambda: AGORA)
+    sincronizar = criar_sincronizador_erp(
+        factory, fontes=FontesFixas(_fonte(mcp)), agora=lambda: AGORA
+    )
     assert await sincronizar() == 1
     assert await sincronizar() == 0  # ainda nao venceu
 

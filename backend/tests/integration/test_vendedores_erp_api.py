@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -15,9 +15,11 @@ from app.adapters.outbound.mercadophone.cliente import (
     MercadoPhoneIndisponivel,
 )
 from app.application.config.vendedores_erp import VendedorErp
-from app.infra import dependencias
-from app.infra.dependencias import get_leitor_vendedores_erp, get_session
-from app.infra.mercadophone import MercadoPhoneNaoConfigurado
+from app.infra.dependencias import (
+    get_leitor_vendedores_erp,
+    get_provedor_cliente_erp,
+    get_session,
+)
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 from tests.integration.lojas import criar_loja_no_banco
@@ -142,17 +144,18 @@ async def test_credencial_invalida_502_sem_vazar_a_chave(ctx: Any) -> None:
     assert "segredo-abc" not in r.text
 
 
-async def test_sem_chave_no_servidor_409(ctx: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_loja_sem_chave_409_sem_chave(ctx: Any) -> None:
     client, _ = ctx
     loja = await _loja(client)
 
-    def _sem_chave() -> None:
-        raise MercadoPhoneNaoConfigurado("MERCADOPHONE_API_KEY nao configurada")
+    async def _sem_cliente(loja_id: UUID) -> None:
+        return None
 
-    monkeypatch.setattr(dependencias, "get_cliente_mercadophone", _sem_chave)
     app.dependency_overrides.pop(get_leitor_vendedores_erp)
+    app.dependency_overrides[get_provedor_cliente_erp] = lambda: _sem_cliente
 
     r = await client.post(_url(loja))
 
     assert r.status_code == 409
-    assert r.json()["erros"][0]["mensagem"] == "Integração com o ERP não configurada no servidor."
+    assert r.json()["codigo"] == "sem_chave"
+    assert r.json()["erros"][0]["mensagem"] == "Cole a chave do Mercado Phone em Ajustes."

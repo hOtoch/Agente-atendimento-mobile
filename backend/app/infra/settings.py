@@ -69,9 +69,6 @@ class Settings(BaseSettings):
     """Base do painel: vira o link `/conversas?lead=<id>` enviado ao vendedor no handoff."""
     mercadophone_mcp_url: str = "https://platform.mercadophone.tech/mcp/platform/"
     """Servidor MCP do Mercado Phone (ERP dos lojistas). Nao e segredo."""
-    mercadophone_api_key: str | None = None
-    """Chave da API do Mercado Phone (segredo). So serve para `scripts/migrar_chave_erp.py`, uma
-    vez: a chave de cada loja fica cifrada no banco (spec 025; a #421 tira este campo)."""
     chave_mestra_segredos: str | None = None
     """Chave Fernet (segredo) que cifra as chaves por loja no banco. Sem ela o cofre fica
     indisponivel: nada e gravado em claro e o ERP das lojas fica desligado."""

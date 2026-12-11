@@ -1,6 +1,7 @@
-"""Portas da guarda da chave do Mercado Phone por loja (spec 025).
+"""Guarda da chave do Mercado Phone por loja (spec 025): portas e casos de uso.
 
-Os casos de uso (salvar, remover, estado) entram na T3 (#421); aqui ficam so os contratos.
+A chave so entra (`salvar`); nenhuma operacao a devolve. O estado diz apenas se ha chave, de que
+tipo e quando foi gravada.
 """
 
 from __future__ import annotations
@@ -10,7 +11,13 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial
+from app.application.config.modelos import LojaNaoEncontrada
+from app.application.config.portas import RepositorioLojas
+from app.domain.credencial_erp import (
+    CredencialMercadoPhone,
+    TipoCredencial,
+    interpretar_credencial,
+)
 
 
 class CofreIndisponivel(Exception):
@@ -52,3 +59,31 @@ class RepositorioCredencialErp(Protocol):
     async def remover(self, loja_id: UUID) -> None:
         """Idempotente."""
         ...
+
+
+class GerenciarCredencialErp:
+    """Salvar, remover e consultar a chave da loja. Quem comita e o chamador."""
+
+    def __init__(self, lojas: RepositorioLojas, repo: RepositorioCredencialErp) -> None:
+        self._lojas = lojas
+        self._repo = repo
+
+    async def estado(self, loja_id: UUID) -> EstadoCredencial:
+        await self._loja(loja_id)
+        return await self._repo.estado(loja_id)
+
+    async def salvar(self, loja_id: UUID, texto: str) -> EstadoCredencial:
+        """`CredencialInvalida` se o texto nao for link/token/chave; `CofreIndisponivel` se o
+        servidor nao tem chave mestra. Nos dois casos nada e gravado."""
+        await self._loja(loja_id)
+        credencial = interpretar_credencial(texto)
+        await self._repo.salvar(loja_id, credencial)
+        return await self._repo.estado(loja_id)
+
+    async def remover(self, loja_id: UUID) -> None:
+        await self._loja(loja_id)
+        await self._repo.remover(loja_id)
+
+    async def _loja(self, loja_id: UUID) -> None:
+        if not await self._lojas.existe(loja_id):
+            raise LojaNaoEncontrada(loja_id)

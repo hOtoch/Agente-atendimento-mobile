@@ -22,6 +22,8 @@ from app.application.config.portas import (
 )
 from app.application.estoque import EstoqueIndisponivel
 
+MENSAGEM_SEM_CHAVE = "Cole a chave do Mercado Phone em Ajustes."
+
 
 @dataclass(frozen=True, slots=True)
 class VendedorErp:
@@ -52,10 +54,10 @@ class LojaSemConexaoErp(ErroIntegracaoErp):
 
 
 class ErpNaoConfigurado(ErroIntegracaoErp):
-    """O servidor nao tem a chave do ERP (`MERCADOPHONE_API_KEY`)."""
+    """A loja ainda nao colou a chave do Mercado Phone."""
 
     def __init__(self) -> None:
-        super().__init__("Integração com o ERP não configurada no servidor.")
+        super().__init__(MENSAGEM_SEM_CHAVE)
 
 
 class ErpIndisponivel(ErroIntegracaoErp):
@@ -78,11 +80,11 @@ class ErpCredencialInvalida(ErroIntegracaoErp):
     """O ERP recusou a chave ou a unidade: so a configuracao resolve."""
 
     def __init__(self) -> None:
-        super().__init__("O ERP recusou o acesso. Confira a chave do servidor e a unidade da loja.")
+        super().__init__("O ERP recusou o acesso. Confira a chave e a unidade da loja.")
 
 
 class LeitorVendedoresErpNaoConfigurado:
-    """Implementacao nula: sem chave no servidor, toda leitura falha com mensagem clara."""
+    """Implementacao nula: loja sem chave, toda leitura falha com mensagem clara."""
 
     async def listar(self, system_unit_id: int) -> list[VendedorErp]:
         raise ErpNaoConfigurado

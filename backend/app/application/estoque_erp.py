@@ -3,7 +3,8 @@
 `FonteEstoqueErp` e a porta que um ERP implementa: ler o inventario inteiro de uma unidade (uma
 vez por rodada) e aplicar o filtro de cada loja que aponta para ela. `SincronizarEstoqueErp` so
 substitui o estoque quando a leitura inteira deu certo; qualquer falha mantem o ultimo estoque
-bom e grava o motivo em `ultimo_status`/`ultimo_relatorio` da conexao.
+bom e grava o motivo em `ultimo_status`/`ultimo_relatorio` da conexao (`erro`, ou
+`chave_recusada` quando o ERP recusou a chave da loja).
 
 Formato do relatorio (JSON gravado na conexao):
 - ok: `lidos`, `importados`, `outra_loja`, `descartados`, `por_motivo`, `duracao_s` e, so quando
@@ -43,8 +44,24 @@ class ErpChaveRecusada(EstoqueIndisponivel):
     retentavel = False
 
 
-class ErpNaoConfigurado(Exception):
-    """O servidor nao tem a chave do ERP (`MERCADOPHONE_API_KEY`): a integracao esta desligada."""
+MENSAGEM_CHAVE_RECUSADA = "O Mercado Phone recusou a chave. Gere uma nova e cole aqui."
+MENSAGEM_ERP_FORA = "Não foi possível falar com o Mercado Phone agora."
+MENSAGEM_SEM_UNIDADES = (
+    "Essa chave não tem nenhuma loja liberada. No Mercado Phone, marque a loja ao criar a chave."
+)
+MENSAGEM_UNIDADE_AUSENTE = "A loja escolhida não está nesta chave."
+
+CODIGO_ERP_INDISPONIVEL = "erp_indisponivel"
+CODIGO_SEM_UNIDADES = "sem_unidades"
+CODIGO_UNIDADE_AUSENTE = "unidade_ausente"
+
+
+class LojaSemChaveErp(Exception):
+    """A loja ainda nao colou a chave do Mercado Phone: o ERP dela esta desligado."""
+
+    def __init__(self, loja_id: UUID | None = None) -> None:
+        super().__init__(f"loja {loja_id} sem chave do ERP")
+        self.loja_id = loja_id
 
 
 class ConexaoErpNaoConfigurada(Exception):
@@ -103,8 +120,17 @@ class ResultadoSincronizacao:
 
 @dataclass(frozen=True, slots=True)
 class ResultadoTeste:
+    """Resposta do "Testar conexao": as unidades da chave e se a unidade salva esta entre elas.
+
+    `codigo` e None quando deu certo; senao `chave_recusada`, `erp_indisponivel`, `sem_unidades`
+    ou `unidade_ausente`. `unidade_salva_presente` e None quando nao ha unidade salva.
+    """
+
     ok: bool
     mensagem: str
+    codigo: str | None = None
+    unidades: tuple[UnidadeErp, ...] = ()
+    unidade_salva_presente: bool | None = None
 
 
 Acao = Callable[[], Awaitable[None]]
@@ -126,14 +152,15 @@ class SincronizarEstoqueErp:
     """Sincroniza uma loja (`sincronizar`) ou todas as vencidas (`sincronizar_vencidas`).
 
     `commit`/`rollback` fecham a transacao de cada loja: o estoque novo e o status entram juntos;
-    na falha, desfaz a tentativa e confirma so o status de erro.
+    na falha, desfaz a tentativa e confirma so o status de erro. Cada loja le o ERP com a chave
+    dela (`FontesErpPorLoja`); loja sem chave e pulada na rodada e recusada no manual.
     """
 
     def __init__(
         self,
         conexoes: RepositorioConexaoErp,
         estoque: RepositorioEstoqueLocal,
-        fonte: FonteEstoqueErp,
+        fontes: FontesErpPorLoja,
         *,
         relogio: RelogioPort,
         agora: Callable[[], datetime],
@@ -142,7 +169,7 @@ class SincronizarEstoqueErp:
     ) -> None:
         self._conexoes = conexoes
         self._estoque = estoque
-        self._fonte = fonte
+        self._fontes = fontes
         self._relogio = relogio
         self._agora = agora
         self._commit = commit or _nada
@@ -150,40 +177,77 @@ class SincronizarEstoqueErp:
 
     # --- testar -------------------------------------------------------------------------------
 
-    async def testar(self, conexao: ConexaoErp) -> ResultadoTeste:
-        """A unidade da conexao existe na chave? Nao grava nada."""
-        unidade = conexao.system_unit_id
+    async def testar(self, loja_id: UUID, system_unit_id: int | None) -> ResultadoTeste:
+        """Lista as unidades da chave da loja; `system_unit_id` e a unidade salva, se houver.
+
+        So a chave e necessaria: a conexao salva nao. `LojaSemChaveErp` se a loja nao tem chave.
+        Nao grava nada.
+        """
+        fonte = await self._fontes.para_loja(loja_id)
+        if fonte is None:
+            raise LojaSemChaveErp(loja_id)
         try:
-            existe = await self._fonte.unidade_existe(unidade)
-        except EstoqueIndisponivel as exc:
-            return ResultadoTeste(False, _mensagem_de_falha(exc))
-        if existe:
-            return ResultadoTeste(True, f"Conexão ok: a unidade {unidade} existe na chave do ERP.")
-        return ResultadoTeste(False, f"A unidade {unidade} não existe na chave do ERP.")
+            unidades = tuple(await fonte.listar_unidades())
+        except ErpChaveRecusada:
+            return ResultadoTeste(False, MENSAGEM_CHAVE_RECUSADA, STATUS_CHAVE_RECUSADA)
+        except EstoqueIndisponivel:
+            return ResultadoTeste(False, MENSAGEM_ERP_FORA, CODIGO_ERP_INDISPONIVEL)
+        if not unidades:
+            return ResultadoTeste(False, MENSAGEM_SEM_UNIDADES, CODIGO_SEM_UNIDADES)
+        if system_unit_id is None:
+            return ResultadoTeste(True, "Conexão ok.", None, unidades, None)
+        if any(u.system_unit_id == system_unit_id for u in unidades):
+            mensagem = f"Conexão ok: a unidade {system_unit_id} está na chave do ERP."
+            return ResultadoTeste(True, mensagem, None, unidades, True)
+        return ResultadoTeste(
+            False, MENSAGEM_UNIDADE_AUSENTE, CODIGO_UNIDADE_AUSENTE, unidades, False
+        )
 
     # --- sincronizar --------------------------------------------------------------------------
 
     async def sincronizar(self, conexao: ConexaoErp) -> ResultadoSincronizacao:
-        """Sincroniza agora (nao exige `ativo`; ele so vale para o cron)."""
+        """Sincroniza agora (nao exige `ativo`; ele so vale para o cron).
+
+        `LojaSemChaveErp` se a loja nao tem chave (nada e gravado).
+        """
+        fonte = await self._fontes.para_loja(conexao.loja_id)
+        if fonte is None:
+            raise LojaSemChaveErp(conexao.loja_id)
         inicio, em = self._relogio.agora(), self._agora()
         try:
-            unidade = await self._fonte.ler_unidade(conexao.system_unit_id)
+            unidade = await fonte.ler_unidade(conexao.system_unit_id)
         except Exception as exc:
             return await self._falhar(conexao, exc, inicio, em)
         return await self._aplicar(conexao, unidade, inicio, em)
 
     async def sincronizar_vencidas(self) -> list[ResultadoSincronizacao]:
-        """Rodada do cron: as conexoes ativas cujo intervalo venceu, uma leitura por unidade."""
+        """Rodada do cron: as conexoes ativas cujo intervalo venceu.
+
+        Cada loja le com a fonte (a chave) dela; lojas que dividem a MESMA fonte e a mesma unidade
+        compartilham uma leitura so. Loja sem chave e pulada, sem erro e sem mexer no status.
+        """
         agora = self._agora()
-        por_unidade: dict[int, list[ConexaoErp]] = {}
+        grupos: dict[tuple[int, int], tuple[FonteEstoqueErp, int, list[ConexaoErp]]] = {}
         for conexao in await self._conexoes.listar_ativas():
-            if sincronizacao_vencida(conexao, agora):
-                por_unidade.setdefault(conexao.system_unit_id, []).append(conexao)
+            if not sincronizacao_vencida(conexao, agora):
+                continue
+            try:
+                fonte = await self._fontes.para_loja(conexao.loja_id)
+            except Exception:
+                log.exception("nao foi possivel obter a fonte do ERP da loja %s", conexao.loja_id)
+                continue
+            if fonte is None:
+                log.debug("loja %s sem chave do ERP: sincronizacao pulada", conexao.loja_id)
+                continue
+            chave = (conexao.system_unit_id, id(fonte))
+            if chave not in grupos:
+                grupos[chave] = (fonte, conexao.system_unit_id, [])
+            grupos[chave][2].append(conexao)
         resultados: list[ResultadoSincronizacao] = []
-        for unidade_id, conexoes in por_unidade.items():
+        for fonte, unidade_id, conexoes in grupos.values():
             inicio, em = self._relogio.agora(), self._agora()
             try:
-                unidade = await self._fonte.ler_unidade(unidade_id)
+                unidade = await fonte.ler_unidade(unidade_id)
             except Exception as exc:
                 for conexao in conexoes:
                     resultados.append(await self._falhar(conexao, exc, inicio, em))
@@ -243,8 +307,18 @@ class SincronizarEstoqueErp:
         self, conexao: ConexaoErp, exc: Exception, inicio: float, em: datetime
     ) -> ResultadoSincronizacao:
         relatorio: dict[str, Any]
+        status = STATUS_ERRO
         if isinstance(exc, _LeituraRejeitada):
             relatorio = {**exc.relatorio, "erro": str(exc)}
+        elif isinstance(exc, ErpChaveRecusada):
+            # a chave da loja foi recusada (revogada, errada): o texto do ERP nao vai ao painel
+            status = STATUS_CHAVE_RECUSADA
+            relatorio = {
+                "erro": MENSAGEM_CHAVE_RECUSADA,
+                "retentavel": False,
+                "codigo": STATUS_CHAVE_RECUSADA,
+                "duracao_s": self._duracao(inicio),
+            }
         elif isinstance(exc, EstoqueIndisponivel):
             relatorio = {
                 "erro": _mensagem_de_falha(exc),
@@ -264,10 +338,10 @@ class SincronizarEstoqueErp:
         # apenas o status de erro
         await self._rollback()
         await self._conexoes.registrar_sincronizacao(
-            conexao.loja_id, em=em, status=STATUS_ERRO, relatorio=relatorio
+            conexao.loja_id, em=em, status=status, relatorio=relatorio
         )
         await self._commit()
-        return ResultadoSincronizacao(conexao.loja_id, STATUS_ERRO, relatorio)
+        return ResultadoSincronizacao(conexao.loja_id, status, relatorio)
 
     def _duracao(self, inicio: float) -> float:
         return round(self._relogio.agora() - inicio, 3)
