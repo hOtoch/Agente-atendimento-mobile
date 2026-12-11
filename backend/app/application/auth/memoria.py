@@ -8,7 +8,13 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from app.application.auth.modelos import ChaveLimite, DadosSessao, Usuario, normalizar_email
+from app.application.auth.modelos import (
+    ChaveLimite,
+    DadosSessao,
+    ResultadoVerificacao,
+    Usuario,
+    normalizar_email,
+)
 from app.domain.onboarding import SituacaoAgente
 
 
@@ -174,3 +180,15 @@ class LimiteTentativasMemoria:
     async def limpar(self, chaves: Sequence[ChaveLimite]) -> None:
         for c in chaves:
             self._falhas.pop(c.chave, None)
+
+
+class VerificadorHumanoMemoria:
+    """Verificador de mentira: devolve sempre o resultado combinado e guarda as chamadas."""
+
+    def __init__(self, resultado: ResultadoVerificacao = ResultadoVerificacao.APROVADO) -> None:
+        self.resultado = resultado
+        self.chamadas: list[tuple[str | None, str | None]] = []
+
+    async def verificar(self, token: str | None, ip: str | None) -> ResultadoVerificacao:
+        self.chamadas.append((token, ip))
+        return self.resultado

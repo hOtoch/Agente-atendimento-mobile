@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import ClassVar
@@ -15,12 +16,22 @@ from app.application.auth.modelos import (
     MotivoTrocaSenha,
     MuitasTentativas,
     ResultadoEntrar,
+    ResultadoVerificacao,
     SessaoInvalida,
     TrocaSenhaInvalida,
     Usuario,
+    VerificacaoHumanaFalhou,
     normalizar_email,
 )
-from app.application.auth.portas import HasherSenha, LimiteTentativas, RepositorioUsuarios, Sessoes
+from app.application.auth.portas import (
+    HasherSenha,
+    LimiteTentativas,
+    RepositorioUsuarios,
+    Sessoes,
+    VerificadorHumano,
+)
+
+log = logging.getLogger(__name__)
 
 
 def identidade_de(usuario: Usuario) -> Identidade:
@@ -47,6 +58,7 @@ class Entrar:
         agora: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         limite: LimiteTentativas | None = None,
+        verificador: VerificadorHumano | None = None,
         max_falhas_email: int = 5,
         max_falhas_ip: int = 20,
     ) -> None:
@@ -55,6 +67,7 @@ class Entrar:
         self._sessoes = sessoes
         self._agora = agora
         self._limite = limite
+        self._verificador = verificador
         self._max_email = max_falhas_email
         self._max_ip = max_falhas_ip
 
@@ -64,7 +77,9 @@ class Entrar:
             Entrar._hashes_falsos[tipo] = await self._hasher.gerar("senha-que-ninguem-tem")
         return Entrar._hashes_falsos[tipo]
 
-    async def __call__(self, email: str, senha: str, ip: str | None = None) -> ResultadoEntrar:
+    async def __call__(
+        self, email: str, senha: str, ip: str | None = None, token_humano: str | None = None
+    ) -> ResultadoEntrar:
         email = normalizar_email(email)
         chave_email = ChaveLimite(f"email:{email}", self._max_email)
         chaves = [chave_email] + ([ChaveLimite(f"ip:{ip}", self._max_ip)] if ip else [])
@@ -73,6 +88,8 @@ class Entrar:
             segundos = await self._limite.bloqueado(chaves)
             if segundos is not None:
                 raise MuitasTentativas(segundos)
+        if self._verificador is not None:
+            await self._verificar_humano(token_humano, ip, chaves)
         try:
             resultado = await self._autenticar(email, senha)
         except CredenciaisInvalidas:
@@ -82,6 +99,19 @@ class Entrar:
         if self._limite is not None:
             await self._limite.limpar([chave_email])
         return resultado
+
+    async def _verificar_humano(
+        self, token: str | None, ip: str | None, chaves: list[ChaveLimite]
+    ) -> None:
+        assert self._verificador is not None
+        resultado = await self._verificador.verificar(token, ip)
+        if resultado == ResultadoVerificacao.RECUSADO:
+            if self._limite is not None:
+                await self._limite.registrar_falha(chaves)
+            raise VerificacaoHumanaFalhou
+        if resultado == ResultadoVerificacao.INDISPONIVEL:
+            # a Cloudflare fora do ar nao pode trancar o dono: segue so com o limite de tentativas
+            log.warning("turnstile_indisponivel", extra={"ip": ip})
 
     async def _autenticar(self, email: str, senha: str) -> ResultadoEntrar:
         usuario = await self._usuarios.obter_por_email(email)

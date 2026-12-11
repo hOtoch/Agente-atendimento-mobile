@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.adapters.outbound.auth.hasher import HasherSenhaArgon2
 from app.adapters.outbound.auth.limite import LimiteTentativasRedis
 from app.adapters.outbound.auth.sessoes import SessoesRedis
+from app.adapters.outbound.auth.turnstile import TurnstileCloudflare
 from app.adapters.outbound.auth.usuarios import RepositorioUsuariosSql
 from app.adapters.outbound.barramento.painel import PublicadorPainelBarramento
 from app.adapters.outbound.barramento.redis import BarramentoRedis
@@ -51,6 +52,7 @@ from app.application.auth.portas import (
     LimiteTentativas,
     RepositorioUsuarios,
     Sessoes,
+    VerificadorHumano,
 )
 from app.application.canal import BarramentoMensagens, ReceberMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
@@ -539,3 +541,12 @@ def get_limite_tentativas(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> LimiteTentativas:
     return LimiteTentativasRedis(_redis(), janela_s=settings.login_janela_min * 60)
+
+
+def get_verificador_humano(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> VerificadorHumano | None:
+    """Turnstile so quando ha segredo configurado; sem ele (dev e testes) o login nao verifica."""
+    if not settings.turnstile_secret:
+        return None
+    return TurnstileCloudflare(settings.turnstile_secret)

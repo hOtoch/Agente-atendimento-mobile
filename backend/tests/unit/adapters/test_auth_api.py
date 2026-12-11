@@ -307,3 +307,47 @@ async def test_admin_desativado_nao_entra(ambiente: Ambiente) -> None:
     usuarios.desativar(admin.id)
     r = await c.post("/auth/login", json={"email": "adm@x.com", "senha": SENHA})
     assert r.status_code == 401
+
+
+async def test_login_recusado_pelo_verificador_da_400_e_nao_confere_a_senha(
+    ambiente: Ambiente,
+) -> None:
+    from app.application.auth.memoria import VerificadorHumanoMemoria
+    from app.application.auth.modelos import ResultadoVerificacao
+    from app.infra.dependencias import get_verificador_humano
+
+    c, _, sessoes = ambiente
+    app.dependency_overrides[get_verificador_humano] = lambda: VerificadorHumanoMemoria(
+        ResultadoVerificacao.RECUSADO
+    )
+    r = await c.post(
+        "/auth/login", json={"email": "dono@loja.com", "senha": SENHA, "turnstile_token": "x"}
+    )
+    assert r.status_code == 400 and r.json() == {"detail": "verificacao_humana"}
+    assert "set-cookie" not in r.headers and sessoes.ativos() == 0
+
+
+async def test_login_aprovado_pelo_verificador_entra_e_recebe_o_token_e_o_ip(
+    ambiente: Ambiente,
+) -> None:
+    from app.application.auth.memoria import VerificadorHumanoMemoria
+    from app.application.auth.modelos import ResultadoVerificacao
+    from app.infra.dependencias import get_verificador_humano
+
+    c, _, _ = ambiente
+    verificador = VerificadorHumanoMemoria(ResultadoVerificacao.APROVADO)
+    app.dependency_overrides[get_verificador_humano] = lambda: verificador
+    app.dependency_overrides[get_settings] = lambda: Settings(confiar_proxy=True)
+    r = await c.post(
+        "/auth/login",
+        json={"email": "dono@loja.com", "senha": SENHA, "turnstile_token": "tok"},
+        headers={"X-Real-IP": "8.8.8.8"},
+    )
+    assert r.status_code == 200
+    assert verificador.chamadas == [("tok", "8.8.8.8")]
+
+
+async def test_login_sem_verificador_ignora_o_token(ambiente: Ambiente) -> None:
+    c, _, _ = ambiente
+    r = await c.post("/auth/login", json={"email": "dono@loja.com", "senha": SENHA})
+    assert r.status_code == 200

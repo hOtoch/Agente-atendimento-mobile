@@ -18,6 +18,7 @@ from app.application.auth.modelos import (
     MuitasTentativas,
     SessaoInvalida,
     TrocaSenhaInvalida,
+    VerificacaoHumanaFalhou,
 )
 from app.application.config.credencial_erp import CofreIndisponivel
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
@@ -93,6 +94,11 @@ def registrar_handlers(app: FastAPI) -> None:
             status_code=429,
             headers={"Retry-After": str(exc.segundos)},
         )
+
+    @app.exception_handler(VerificacaoHumanaFalhou)
+    async def _verificacao_humana(_: Request, __: VerificacaoHumanaFalhou) -> JSONResponse:
+        # o painel reconhece este codigo para reiniciar o widget do Turnstile
+        return JSONResponse({"detail": "verificacao_humana"}, status_code=400)
 
     @app.exception_handler(SessaoInvalida)
     async def _sessao(_: Request, exc: SessaoInvalida) -> JSONResponse:

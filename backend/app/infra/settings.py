@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     """Janela (minutos, a partir da primeira falha) do limite de tentativas de login."""
     confiar_proxy: bool = False
     """Usa o IP de `X-Forwarded-For` (acrescentado pelo proxy, ex. Caddy). So atras de proxy."""
+    turnstile_secret: str = ""
+    """Segredo do Turnstile (Cloudflare) para conferir o login no servidor. Vazio = desligado."""
     seed_senha_demo: str | None = None
     """Senha do login `demo@atendimento.local` do seed. Sem valor, o seed pula o usuario."""
     cors_origins: str = "http://localhost:3000"
