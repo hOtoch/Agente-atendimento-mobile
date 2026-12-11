@@ -81,14 +81,15 @@ async def test_ate_3_capacidades_nao_traz_outras() -> None:
     assert "outras" not in c
 
 
-async def test_cores_ate_3_por_quantidade_em_estoque() -> None:
+async def test_cores_todas_por_quantidade_em_estoque() -> None:
     amb = await _ambiente(_varias_cores())
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["etapa"] == "cores"
-    assert [x["cor"] for x in c["cores"]] == ["Teal", "branco", "Ultramarine"]  # 9, 5, 4
-    assert c["outras_cores"] == 2  # a contagem, sem nomear (#252)
-    assert "outras" not in c
-    assert c["total_opcoes"] == 5  # nunca esconde que existem outras
+    assert len(c["cores"]) == 5  # todas, sem corte (spec 023)
+    assert [x["cor"] for x in c["cores"]][:3] == ["Teal", "branco", "Ultramarine"]  # 9, 5, 4
+    assert "outras_cores" not in c and "outras" not in c
+    assert c["texto_pronto"].splitlines()[:3] == ["- Teal", "- Branco", "- Ultramarine"]
+    assert c["total_opcoes"] == 5
 
 
 async def test_opcoes_da_mesma_cor_ate_3_com_outras() -> None:
@@ -113,11 +114,12 @@ async def test_opcoes_da_mesma_cor_ate_3_com_outras() -> None:
     assert c["outras"] == "também tem seminovo com 85% de bateria e seminovo com 80% de bateria"
 
 
-async def test_nunca_mais_de_3_opcoes_em_nenhuma_etapa() -> None:
+async def test_nunca_mais_de_3_capacidades_ou_opcoes_em_nenhuma_etapa() -> None:
+    """Cores ficam de fora do limite: vão todas, em lista (spec 023)."""
     amb = await _ambiente(_varias_capacidades() + _varias_cores())
     for entrada in ({}, {"capacidade": "128GB"}, {"capacidade": "128GB", "cor": "Black"}):
         c = (await _consultar(amb, **entrada)).conteudo
-        for chave in ("capacidades", "cores", "opcoes"):
+        for chave in ("capacidades", "opcoes"):
             assert len(c.get(chave, [])) <= 3
 
 

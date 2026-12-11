@@ -12,7 +12,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import ResultadoFerramenta
 from app.application.config.modelos import LinhaEstoqueLocal
-from app.domain.estoque import ItemEstoque
+from app.domain.estoque import Condicao, ItemEstoque
 from tests.unit.application.agente.apoio_ferramentas import Ambiente, criar_ambiente, item
 
 VAZIO = EstadoAtendimento()
@@ -110,46 +110,110 @@ def _oito_cores() -> list[ItemEstoque]:
     ]
 
 
-async def test_oito_cores_mostram_3_e_a_contagem_sem_nomear_as_outras() -> None:
+async def test_oito_cores_vao_todas_no_texto_pronto_em_lista() -> None:
     amb = await _ambiente(_oito_cores())
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["etapa"] == "cores"
-    assert [x["cor"] for x in c["cores"]] == ["preto", "branco", "rosa"]  # as de mais unidades
-    assert c["outras_cores"] == 5
-    assert "outras" not in c
-    corpo = json.dumps(c, ensure_ascii=False)
-    for escondida in _OITO[3:]:
-        assert escondida not in corpo
-    assert "mais 5 cores" in c["mensagem"] and "quer que eu mande" in c["mensagem"]
+    assert len(c["cores"]) == 8
+    assert "outras_cores" not in c and "outras" not in c and "lista_completa" not in c
+    linhas = c["texto_pronto"].splitlines()
+    assert [ln for ln in linhas if ln.startswith("- ")] == [
+        "- Preto",
+        "- Branco",
+        "- Rosa",
+        "- Teal",
+        "- Ultramarine",
+        "- Vermelho",
+        "- Amarelo",
+        "- Cinza",
+    ]
+    assert linhas[-1] == "Qual cor você prefere?"
+    assert "texto_pronto" in c["instrucao"] and "3 opções" not in c["instrucao"]
+    assert "mais 5 cores" not in c["mensagem"]
 
 
-async def test_todas_as_cores_devolve_as_oito() -> None:
-    amb = await _ambiente(_oito_cores())
-    c = (await _consultar(amb, capacidade="128GB", todas_as_cores=True)).conteudo
-    # em portugues ao cliente; nome proprio da Apple (Teal, Ultramarine) fica como esta
-    esperado = ["preto", "branco", "rosa", "Teal", "Ultramarine", "vermelho", "amarelo", "cinza"]
-    assert [x["cor"] for x in c["cores"]] == esperado
-    assert "outras_cores" not in c
-    assert "3 opções" not in c["instrucao"]
-
-
-async def test_ate_3_cores_nao_traz_outras_cores() -> None:
-    amb = await _ambiente(_oito_cores()[:3])
+async def test_seis_cores_modelo_todas_no_texto_pronto() -> None:
+    seis = ["Black", "White", "Pink", "Blue", "Green", "Yellow"]
+    itens = [item(f"S-{cor}", "iPhone 16", 128, cor, 4800, qtd=9 - n) for n, cor in enumerate(seis)]
+    amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
-    assert len(c["cores"]) == 3
-    assert "outras_cores" not in c
+    em_lista = [ln for ln in c["texto_pronto"].splitlines() if ln.startswith("- ")]
+    assert em_lista == ["- Preto", "- Branco", "- Rosa", "- Azul", "- Verde", "- Amarelo"]
 
 
-async def test_todas_as_cores_falso_e_o_padrao() -> None:
-    amb = await _ambiente(_oito_cores())
-    c = (await _consultar(amb, capacidade="128GB", todas_as_cores=False)).conteudo
-    assert c["outras_cores"] == 5
-
-
-async def test_mensagem_orienta_usar_todas_as_cores_quando_o_cliente_pede_as_outras() -> None:
-    amb = await _ambiente(_oito_cores())
+async def test_cor_com_novo_e_seminovo_aparece_uma_vez_na_lista() -> None:
+    itens = [
+        item("N", "iPhone 16", 128, "Black", 4800, qtd=3),
+        item("S", "iPhone 16", 128, "Black", 4000, qtd=1, condicao=Condicao.SEMINOVO),
+        item("R", "iPhone 16", 128, "Pink", 4800, qtd=2),
+    ]
+    amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
-    assert "todas_as_cores" in c["mensagem"]
+    em_lista = [ln for ln in c["texto_pronto"].splitlines() if ln.startswith("- ")]
+    assert em_lista == ["- Preto", "- Rosa"]
+
+
+async def test_todas_as_cores_continua_aceito_sem_efeito() -> None:
+    amb = await _ambiente(_oito_cores())
+    sem = (await _consultar(amb, capacidade="128GB")).conteudo
+    com = (await _consultar(amb, capacidade="128GB", todas_as_cores=True)).conteudo
+    assert com["texto_pronto"] == sem["texto_pronto"]
+    assert len(com["cores"]) == 8
+    assert "outras_cores" not in com
+
+
+async def test_cor_pedida_inexistente_diz_que_nao_tem_e_lista_todas() -> None:
+    """Rodada 4 (2026-12-09): a cliente pediu rosa ou lilas, nao havia, e a IA so disse "nao
+    apareceu rosa nem lilas", sem oferecer as cores que existem."""
+    itens = [
+        item("A", "iPhone 16", 128, "Black", 4800, qtd=5),
+        item("B", "iPhone 16", 128, "White", 4800, qtd=4),
+        item("C", "iPhone 16", 128, "Teal", 4800, qtd=3),
+        item("D", "iPhone 16", 128, "Blue", 4800, qtd=2),
+    ]
+    amb = await _ambiente(itens)
+    c = (await _consultar(amb, capacidade="128GB", cores=["rosa", "lilás"])).conteudo
+    assert c["etapa"] == "cores"
+    linhas = c["texto_pronto"].splitlines()
+    assert linhas[0] == "Não temos rosa e lilás nessa versão, mas temos:"
+    assert [ln for ln in linhas if ln.startswith("- ")] == [
+        "- Preto",
+        "- Branco",
+        "- Teal",
+        "- Azul",
+    ]
+    assert "texto_pronto" in c["instrucao"]
+
+
+async def test_uma_cor_pedida_inexistente_sem_capacidade_no_modelo_de_uma_capacidade() -> None:
+    itens = [
+        item("A", "iPhone 16", 128, "Black", 4800, qtd=5),
+        item("B", "iPhone 16", 128, "White", 4800, qtd=4),
+    ]
+    amb = await _ambiente(itens)
+    c = (await _consultar(amb, cor="rosa")).conteudo
+    assert c["etapa"] == "cores"
+    assert c["texto_pronto"].splitlines()[0] == "Não temos rosa nessa versão, mas temos:"
+    assert "- Preto" in c["texto_pronto"] and "- Branco" in c["texto_pronto"]
+
+
+async def test_cor_recusada_continua_fora_da_lista() -> None:
+    estado = EstadoAtendimento(cores_recusadas=("preto",))
+    amb = await _ambiente(_oito_cores())
+    r = await amb.rodar(
+        "consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}, estado
+    )
+    assert not r.erro, r.conteudo
+    em_lista = [ln for ln in r.conteudo["texto_pronto"].splitlines() if ln.startswith("- ")]
+    assert "- Preto" not in em_lista and len(em_lista) == 7
+
+
+async def test_cor_nao_informada_continua_a_confirmar_sem_texto_pronto() -> None:
+    itens = [item("A", "iPhone 16", 128, "não informada", 4800, qtd=4)]
+    amb = await _ambiente(itens)
+    c = (await _consultar(amb, capacidade="128GB")).conteudo
+    assert c["cor_a_confirmar"] is True
+    assert "texto_pronto" not in c
 
 
 # --- capacidades: mesma regra -----------------------------------------------------------------
