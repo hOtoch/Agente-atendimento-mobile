@@ -81,7 +81,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0018_*.py` | Dezoito revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0019_*.py` | Dezenove revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -366,6 +366,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0016` | raio-x da produção (M25): `usuarios.equipe` e as tabelas `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` (aditiva, sem backfill) |
 | `0017` | admin geral (M26): `usuarios.admin`, `usuarios.loja_id` nulo e o CHECK `ck_usuarios_admin_sem_loja` (aditiva; `usuarios.equipe` fica sem uso) |
 | `0018` | parcelas sem juros até N (M27): `regras_preco.sem_juros_ate` (padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (aditiva; o código antigo ignora a coluna) |
+| `0019` | teto de desconto em % (M35): `regras_preco.desconto_teto_pct` (numeric(5,2) nulo, sem CHECK; aditiva, o código antigo ignora a coluna) |
 
 Como funciona:
 
@@ -528,3 +529,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — migration 0017 (`usuarios.admin`, `loja_id` nulo), routers `admin` e `admin_operacao` no lugar de `equipe`, handlers de erro com `codigo` e dependências `admin_autorizada`/`loja_autorizada_admin_altera` (#285 a #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — migration 0018 (`regras_preco.sem_juros_ate`), settings `MENSAGEM_PARTE_LIMITE` e `MENSAGEM_PAUSA_S` e a ligação em `criar_processador`/`montar_processar_conversa` (M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md) — `Settings.worker_max_jobs` (`WORKER_MAX_JOBS`), `WorkerSettings.max_jobs`, janela do debounce de 6 s e `janela_s` repassado por `criar_processador`/`montar_processar_conversa` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).
+- [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — migration 0019 (`regras_preco.desconto_teto_pct`) (M35) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).

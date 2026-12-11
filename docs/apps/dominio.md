@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (45 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (48 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (47 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (50 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -52,9 +52,11 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/dinheiro.py` | `Dinheiro`: valor monetário imutável (Decimal, 2 casas, `ROUND_HALF_UP`), parse pt-BR, formatação `R$ 2.310,00` |
 | `backend/app/domain/bandeira.py` | `Bandeira` (enum) + `Bandeira.parse` tolerante ("Master", "American Express") |
 | `backend/app/domain/aparelho.py` | `Capacidade` (GB inteiro), lista canônica `MODELOS_IPHONE` e `ModeloAparelho` (normaliza texto livre) |
-| `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" e, desde o M22, `estimar_troca` (estimativa com o estado parcial do usado); no M27, `avaliacao_fechada` (a ficha do usado tem tudo o que se pergunta) e `maximo_sem_avarias` (o "até R$ X" com o aparelho perfeito) |
+| `backend/app/domain/troca.py` | Avaliação do aparelho usado: tabela de troca, descontos por problema, motivos de "avaliação na loja" e, desde o M22, `estimar_troca` (estimativa com o estado parcial do usado); no M27, `avaliacao_fechada` (a ficha do usado tem tudo o que se pergunta) e `maximo_sem_avarias` (o "até R$ X" com o aparelho perfeito); no M35, `limitar_troca` (a troca nunca passa do menor preço de venda do modelo) |
 | `backend/app/domain/pagamento.py` | Pix/débito/crédito/entrada+cartão, tabela de taxas por bandeira, `Proposta`, `simular_opcoes`, desde o M22 a maior taxa sem bandeira (`maior_taxa`, `parcela_ate`) e, desde o M23, a regra do débito (`RegraDebito`) e a entrada do pagamento misto (`entrada_do_misto`); no M27, `RegrasPreco.sem_juros_ate` (crédito sem taxa até N parcelas) e `SemJurosAcimaDoMaximo`; no M31, `ExemploPreco` e `exemplo_preco` (o "Como o cliente vai ver" do painel) |
-| `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, `AnotarBrinde` (M21), oportunidade única |
+| `backend/app/domain/desconto.py` | Escada de desconto (`PoliticaDesconto`), pedido do cliente, passagem ao vendedor, `AnotarBrinde` (M21), oportunidade única; no M35, teto em % do preço (`teto_pct`, `teto_para`) e `decidir_concorrente`; ver a seção 30 |
+| `backend/app/domain/negociacao_fala.py` | Falas de negociação do cliente (M35, spec 024): `ameaca_ir_embora` e `cita_concorrente`; ver a seção 30 |
+| `backend/app/domain/negacao_estoque.py` | Os modelos de iPhone que uma frase da IA diz não ter (`modelos_negados`, M35); ver a seção 30 |
 | `backend/app/domain/ficha.py` | Ficha de qualificação parcial, `Pendencia`, trava `pode_passar_preco`, (de)serialização JSON |
 | `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
 | `backend/app/domain/kanban.py` | Etapas do funil, `calcular_etapa`, movimento manual, evento `EtapaMudou` |
@@ -237,15 +239,16 @@ O domínio **não expõe rotas, ferramentas nem portas**. Sua "interface" é o c
 
 | Item | Papel |
 |---|---|
-| `PoliticaDesconto(teto, degrau)` | `degrau > 0` e `teto >= 0`, senão `ValueError` |
+| `PoliticaDesconto(teto, degrau, teto_pct=None)` | `degrau > 0` e `teto >= 0`, senão `ValueError`. **M35:** `teto_pct` opcional (`Decimal`, `0 < pct <= 100`, senão `ValueError`); `teto_para(preco)` devolve o teto em reais ou, com `teto_pct` e preço, `preco * pct / 100` (2 casas, `ROUND_HALF_UP`) |
 | `EstadoDesconto(liberado)` | imutável: cada liberação gera novo estado (guardado por lead na conversa) |
-| `liberar_proximo(politica, estado)` | `(novo_estado, total)` ou `TetoAtingido(total)` |
-| `decidir_pedido_desconto(politica, estado, pedido)` | `DescontoLiberado(estado, total)`, `PassarAoVendedor(motivo, liberado)` (só `ACIMA_DO_TETO`) ou `AnotarBrinde(liberado)` |
+| `liberar_proximo(politica, estado, preco=None)` | `(novo_estado, total)` ou `TetoAtingido(total)`; o `preco` (M35) escolhe o teto em % |
+| `decidir_pedido_desconto(politica, estado, pedido, preco=None)` | `DescontoLiberado(estado, total)`, `PassarAoVendedor(motivo, liberado)` (só `ACIMA_DO_TETO`) ou `AnotarBrinde(liberado)` |
 | `PedidoCliente` | `MAIS_DESCONTO`, `BRINDE_OU_BENEFICIO` |
 | `MotivoPassagem` | `ACIMA_DO_TETO` (`"acima_do_teto"`), `BRINDE_OU_BENEFICIO` (continua na enumeração, mas a decisão não o produz mais) |
 | `RegraOportunidadeUnica(ativa, dias_minimos, valor, conta_no_teto=False)` | parâmetros validados (`dias_minimos >= 0`, `valor >= 0`) |
 | `oportunidade_unica(data_prevista, hoje, regra)` | `Dinheiro` ou `None` |
-| `desconto_total(politica, estado, oportunidade, regra)` | `liberado + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto, senão a oportunidade soma **por fora** do teto |
+| `desconto_total(politica, estado, oportunidade, regra, preco=None)` | `liberado + oportunidade`; se `conta_no_teto=True` a soma é limitada ao teto (`teto_para(preco)` desde o M35), senão a oportunidade soma **por fora** do teto |
+| `decidir_concorrente(nosso, deles, politica, estado)` (M35) | `NossoJaEMenor`, `CobrirComDesconto(estado, total, cobre)` ou `ConcorrenteAoVendedor(motivo)`; ver a seção 30 |
 
 Premissa registrada no context.md: "data da compra" = quando o cliente **pretende** comprar.
 
@@ -465,7 +468,7 @@ Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone
 **Visão leiga:** se o cliente diz quanto quer gastar, o código escolhe o aparelho que mais aproveita esse valor e mais duas opções: uma um pouco acima (passa do orçamento em no máximo 15%) e uma um pouco abaixo. E se o cliente chama o atendente de "irmão" ou "mano", a IA passa a chamá-lo assim também, em 1 de cada 3 respostas e alternando gírias parecidas.
 
 - `parse_orcamento` aceita "até 2.500", "2,5 mil", "3k"; abaixo de R$ 100 é erro (`ORCAMENTO_MINIMO`).
-- `recomendar(itens, orcamento_max, uso, condicao) -> Recomendacao | None` (os itens já vêm com o preço à vista no Pix):
+- `recomendar(itens, orcamento_max, uso, condicao, marca=None, pediu_barato=False) -> Recomendacao | None` (os itens já vêm com o preço à vista no Pix; `marca` e `pediu_barato` são do M35, ver a seção 30):
   - **principal**: o de maior preço dentro do orçamento; empate: o modelo mais novo (`_chave_principal`), depois o novo. Uso `fotos` prefere 128 GB ou mais (`CAPACIDADE_MINIMA_FOTOS`); "presente" não filtra mais só novos.
   - **acima** (mudou no M23): só existe como **degrau real** do principal, ou seja, o mesmo aparelho com a capacidade seguinte ou o modelo logo acima da mesma linha (o mais barato dos dois), até `ACIMA_DO_ORCAMENTO_MAX_PCT` (15%) além do orçamento (`_degrau_real_acima`, que ignora o limite de 25% do upsell: `limitar_upsell=False`). Sem degrau, fica vazio: acabou o "qualquer aparelho mais caro" que sugeria geração anterior como passo acima, e `_MOTIVO_ACIMA_GERAL` deixou de existir; o motivo vem do degrau (`Upsell`). **abaixo**: o vizinho de preço logo abaixo (`_mais_barato_proximo`). Cada opção é um aparelho diferente (modelo, capacidade e condição; a cor não conta). Os motivos são ligados ao uso (`_MOTIVO_PRINCIPAL`, `_MOTIVO_ABAIXO`).
   - Nada dentro do orçamento: o principal é o mais barato do estoque, `acima_do_orcamento=True`, sem alternativas.
@@ -625,7 +628,7 @@ Importa de `evidencia.py` (`Assunto`, `fala_cita`, `afirma_troca`): é a única 
 | `ultimas_unidades(qtd)` | Escassez verdadeira: só com 1 ou 2 unidades (`ULTIMAS_UNIDADES_MAX`) |
 | `faixa_do_modelo(modelo) -> Faixa \| None` | Nível pelo nome (`Faixa.ENTRADA`, `INTERMEDIARIO`, `TOPO`), por regras por marca (`_REGRAS_FAIXA`) e gerais (`_REGRAS_GERAIS`). **M23:** devolve `None` (nível desconhecido) para marca sem regra própria que não casa nas regras gerais; marca com regras que não casa em nenhuma segue intermediária |
 | `ano_lancamento(modelo) -> int \| None` | Ano estimado pelo nome (M23): iPhone N = 2008 + N (SE, XR, XS, X, Air, 16e e 6 a 8 por tabela `_ANO_APPLE`); Galaxy S e Note (S10 e anteriores = 2009 + N; S20 em diante = 2000 + NN), Z Fold/Flip (2018 + N); Galaxy A e M = 2019 + último dígito (A55 = 2024, A21s = 2020; A0x = 2018 + dígito); Moto G, Edge, Redmi Note, Xiaomi e Pixel por regra. Tab e nome desconhecido devolvem `None` |
-| `equivalentes(modelo_pedido, itens, limite=3)` | Até 3 itens (um por modelo), só **disponíveis**, nunca o próprio modelo, só do mesmo nível do pedido, de qualquer marca, ordenados por ano de lançamento decrescente (ano desconhecido por último, depois pelo nome). Nível do pedido desconhecido, ou nenhum aparelho do mesmo nível: lista vazia |
+| `equivalentes(modelo_pedido, itens, limite=3)` | Até 3 itens (um por modelo), só **disponíveis**, nunca o próprio modelo, só do mesmo nível do pedido, de qualquer marca, ordenados pelo **ano de lançamento mais próximo do ano do modelo pedido** (**M35**; até o M34 era do mais novo para o mais antigo; empate pelo menor preço Pix; ano desconhecido por último, depois pelo nome; pedido de ano desconhecido mantém a ordem antiga, do mais novo ao mais antigo). Nível do pedido desconhecido, ou nenhum aparelho do mesmo nível: lista vazia |
 | `canonico_exato(texto) -> str \| None` (M29) | Nome canônico só se o texto é **exatamente** um nome ou apelido conhecido (sem tolerar erro de digitação), para ler a fala do cliente sem confundir uma palavra qualquer com cor |
 | `familia_da_canonica(canonico) -> str \| None` (M29) | Família em português ('preto', 'rosa') de uma cor canônica; `None` sem família ('Desert Titanium', 'Ultramarine'). O M29 acrescentou à tabela `_FAMILIA` Graphite, Red, Yellow, Pink, Orange, Cosmic Orange, Silver e Sage |
 
@@ -730,6 +733,26 @@ Quem usa: `application/agente/turno/registro.py` (grava `estado.cores_recusadas`
 | `CampoPreferencia.DATA_COMPRA` | "Ainda não sei" a data (`não sei`, `não tenho data/previsão`, `sem data/previsão`, `não decidi`) conta como resposta; fica fora do enum de `registrar_interesse` (só o código a detecta, na `consultar_preco`) |
 
 Dependências: `preco_aparelho.py` importa `cores.py` (`lista_de_cores`) e `catalogo.py` (`chave_cor`); `cores.py` passou a importar `estoque.py` (`ItemEstoque`); `repeticao.py` importa `preco_aparelho.pede_preco`. O valor da troca e a proposta completa continuam exigindo a ficha completa (`ficha.pode_passar_preco`): a trava do M34 é só do preço do **aparelho**.
+
+### 30. Negociação e preço seguro (`desconto.py`, `negociacao_fala.py`, `negacao_estoque.py`, `troca.py`, `recomendacao.py`, M35)
+
+**Visão leiga:** a rodada 4 de testes (2026-12-09) mostrou cinco furos na conversa de preço, e o M35 fecha todos no código. (1) O teto de desconto passa a poder ser uma **porcentagem do preço** (3% de um aparelho de R$ 5.000 = R$ 150), em vez de um valor fixo em reais para qualquer aparelho. (2) Quando o cliente diz "na outra loja está R$ X", o código compara com o **nosso** preço: se o nosso já é menor, diz isso, em vez de oferecer desconto; se é maior, libera degraus até cobrir ou até o teto e, se não der, chama o vendedor. Valor absurdo (menos da metade do nosso) vai direto ao vendedor. (3) "Se não der desconto eu vou embora" é lido pelo código e vira contraproposta, nunca outra pergunta de cadastro. (4) A **troca nunca vale mais que o aparelho** que a loja vende: o usado é limitado ao menor preço de venda do mesmo modelo e capacidade. (5) A IA não pode dizer "não temos iPhone 13" quando temos, e quem pede "um iPhone" não recebe Motorola.
+
+| Item | Onde | O que faz |
+|---|---|---|
+| `PoliticaDesconto.teto_pct`, `teto_para(preco)` | `desconto.py` | O teto em % do preço (arredondado `ROUND_HALF_UP`, 2 casas) ou, sem `teto_pct` ou sem preço, o `teto` em reais (comportamento de antes). `liberar_proximo`, `decidir_pedido_desconto` e `desconto_total` recebem o `preco` opcional e passam por ele. Degrau parcial no fim: teto de 3% sobre R$ 5.000 = R$ 150 com degrau de R$ 50 libera 50, 100 e 150; sobre R$ 4.999 o teto é R$ 149,97 e o último degrau é parcial |
+| `decidir_concorrente(nosso, deles, politica, estado)` | `desconto.py` | Ordem: nosso <= deles: `NossoJaEMenor`; deles abaixo de **metade** do nosso (`_FRACAO_SUSPEITA` = 2): `ConcorrenteAoVendedor("valor_suspeito")`; o que já foi liberado já cobre (`nosso - liberado <= deles`): `CobrirComDesconto(cobre=True)` sem liberar mais; teto já dado e não cobre: `ConcorrenteAoVendedor("acima_do_teto")`; senão libera **degraus inteiros** a partir de `estado.liberado` até cobrir (`cobre=True`) ou até o `teto_para(nosso)` (`cobre=False`: oferece o que liberou e também chama o vendedor) |
+| `ameaca_ir_embora(texto)` | `negociacao_fala.py` | Sem acento nem caixa. "vou comprar/procurar/fechar/buscar em/na/no/com/de outro lugar/outra loja/concorrente", "vou desistir/cancelar" e "deixa pra lá" sempre contam; "vou embora" só com contexto de compra na fala (`desconto`, `caro`, `preço`, `parcela`, `senão`, `proposta`...): "vou embora às 18h" é só um aviso. Negador (`não`, `nem`, `nunca`, `jamais`) até 3 palavras antes, na mesma oração, anula ("não vou comprar em outro lugar") |
+| `cita_concorrente(texto)` | `negociacao_fala.py` | "outra loja/revenda/lugar", "concorrente/concorrência", "no site", nomes de varejistas (Mercado Livre, Magalu, Amazon, Shopee, Americanas, Fast Shop, Casas Bahia, Kabum, Ponto Frio), "mais barato no/na/em/lá" e "lá na/no X" (menos "minha casa", "roça", "escola", "trabalho"...). **Não é chamada por nenhum código de produção hoje**: só tem teste (dívida) |
+| `limitar_troca(valor, precos_venda_do_modelo)` | `troca.py` | `min(valor, menores preços)`; sem preço de venda, vale o valor da tabela. A busca dos preços é de `application/agente/troca_limite.py` |
+| `modelos_negados(frase)` | `negacao_estoque.py` | Os modelos que a frase diz **não ter** ("não temos/tenho/trabalhamos com/vendemos/possuímos/dispomos de iPhone 13 nem 14"). Só conta o **modelo inteiro**: "não temos o 13 na cor azul" ou "de 256GB" nega cor ou capacidade e devolve vazio, assim como qualquer sobra que não seja "no momento", "agora", "hoje" etc. Só iPhone (8 a 17, X, XR, XS, Air, 16e, com sufixo Pro, Pro Max, Plus, Mini); modelo sem `conhecido` devolve vazio |
+| `pede_barato(texto)` | `recomendacao.py` | "barato", "mais/bem/algo/aparelho/celular/preço/valor/opção em conta", "econômico", "simples", "acessível", "preço baixo", "menor preço", "gastar pouco/o mínimo", "não quero/posso/vou gastar muito"; "não quero um barato" não conta |
+| `da_marca(itens, marca)` | `recomendacao.py` | Itens da marca (sem diferenciar maiúsculas); sem marca, todos. `_disponiveis` aceita a `marca` |
+| `recomendar(..., marca, pediu_barato)` | `recomendacao.py` | Só itens da marca pedida (alternativas inclusive). Sem orçamento e `pediu_barato`, o principal é o **mais barato** (antes sempre o mais caro dentro do uso) |
+| `sugestoes_de_entrada(itens, condicao, marca, pediu_barato, maximo=3)` | `recomendacao.py` | Sem orçamento, depois de ignorada a pergunta: o item mais barato de até 3 modelos, só da marca. Com `pediu_barato`, os mais em conta; sem o pedido, os **modelos mais novos** (`_chave_principal`; marca sem ano fica pelo maior preço). Substitui `_mais_em_conta` e `_ENTRADA_MAX` da ferramenta |
+| `equivalentes` | `catalogo.py` | Ordem pelo ano mais próximo do pedido (ver a seção 23) |
+
+Dependências: `negacao_estoque.py` importa `aparelho.py`; `negociacao_fala.py` não importa nada do projeto; `desconto.py` só `valores.py`. Todas puras.
 
 ## Fluxos principais (com diagramas)
 
@@ -870,15 +893,16 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_perfil_atendimento.py`, `test_palavroes.py`, `test_estilo.py` | Filtros, validação dos campos novos e palavrões, transições, `perfil_vigente`, `decidir_teste`, motivos, restauração do anterior e limite diário; tabela de verdade do estilo do turno (sem perfil a linha é igual à de `linha_de_registro`) |
 | `test_dinheiro.py` | arredondamento half-up, parse pt-BR, formatação, operadores, `float` rejeitado, propriedades de soma/subtração |
 | `test_aparelho.py`, `test_capacidade.py`, `test_bandeira.py` | normalização de modelo, `Capacidade` (GB/TB), `Bandeira.parse` |
-| `test_troca.py` | exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas; `estimar_troca` (parcial desconta só o contado, sem estado = valor sem detalhes, completa = `avaliar_troca` com Hypothesis) |
+| `test_troca.py` | `limitar_troca` (M35: nunca acima do menor preço de venda; sem preço vale a tabela), exemplo oficial (R$ 2.310), limite de bateria, `SEM`, capacidade mais próxima, todas as precedências, outras marcas; `estimar_troca` (parcial desconta só o contado, sem estado = valor sem detalhes, completa = `avaliar_troca` com Hypothesis) |
 | `test_pagamento.py` | exemplo oficial 12x (R$ 444,92), sem repasse, entrada + cartão, Pix (% e valor), débito, bandeira "igual", troca maior que o preço, `simular_opcoes`; `maior_taxa`, crédito sem bandeira pela maior taxa e `parcela_ate` (número pedido, acima do máximo, loja sem parcelamento); regra do débito (normal, com taxa, desconto, percentual inválido) e `entrada_do_misto` |
-| `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde anotado (`AnotarBrinde`), oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto) |
+| `test_desconto.py` | escada 50/100, teto não múltiplo do degrau, teto zero, brinde anotado (`AnotarBrinde`), oportunidade única (14 vs 15 dias), `conta_no_teto`, propriedades (nunca passa do teto); M35: `teto_pct` e `teto_para`, degraus com teto em %, `desconto_total(preco=)` e `decidir_concorrente` (caso real de R$ 3.600 x R$ 4.999) |
+| `test_negociacao_fala.py`, `test_negacao_estoque.py` | M35: `ameaca_ir_embora` ("vou embora" só com contexto de compra, negação, "deixa pra lá") e `cita_concorrente`; `modelos_negados` (modelo inteiro x cor ou capacidade, lista "13 nem 14", só iPhone) |
 | `test_ficha.py` | pendências em ordem, sem troca, usado na loja, campos por tipo de pagamento (a bandeira não é pendência), atualização imutável, JSON ida e volta, propriedades |
 | `test_repeticao.py` | assuntos da resposta (só frases com `?`), `respondeu` por assunto, `ignoradas` e `padrao`; M27: `frases_repetidas` (valor igual em formatos diferentes, aviso de pré-análise, pergunta nunca entra, anterior vazia) e `sem_frases` (devolve a original se não sobra texto) |
 | `test_pergunta_pendente.py` | M28: toda pendência perguntável tem frase com uma pergunta, a bandeira nunca, bateria pergunta antes da dica, frases neutras (sem "senhor" nem gíria) e reconhecidas pelo assunto da pendência (`assuntos_da_resposta`), pagamento com as formas aceitas (várias, uma, nenhuma), `proxima_pergunta` na ordem, com `pular` e com ficha completa, `e_despedida` e `nao_e_despedida` parametrizados |
 | `test_mensagem_partes.py`, `test_foto.py` | M27: `quebrar_mensagem` (cabe = inteira, parágrafo/linha/frase, lista e valor inteiros, excedente na última, pergunta na última, sem parte vazia) e `escolher_foto` com `exigir_cor` |
 | `test_formas_pagamento.py` | formas aceitas e regra de entrada + crédito |
-| `test_catalogo.py` | `normalizar_cor` (aliases, paleta do modelo, cor curta e a ambígua, idempotência), `ultimas_unidades`, `faixa_do_modelo` e `ano_lancamento` parametrizados, nível desconhecido, `equivalentes` (mesmo nível, ordem por ano, sem ano por último, S24 nunca traz A21s) |
+| `test_catalogo.py` | `normalizar_cor` (aliases, paleta do modelo, cor curta e a ambígua, idempotência), `ultimas_unidades`, `faixa_do_modelo` e `ano_lancamento` parametrizados, nível desconhecido, `equivalentes` (mesmo nível, ordem por ano, sem ano por último, S24 nunca traz A21s; M35: ano mais próximo do pedido, caso do S24 FE) |
 | `test_intencoes.py`, `test_recomendacao.py` | Extração das perguntas (nota fiscal, juros, débito, moeda, misto; "desconto no débito" não é negociação), `responder_faq` (garantia por tipo e texto antigo, nota fiscal, moeda) e `resposta_cobre`; `recomendar` com `acima` só por degrau real (geração anterior nunca é "passo acima") |
 | `test_kanban.py` | derivação da etapa, não regressão, venda fechada, movimento manual, eventos, propriedade da cadeia |
 | `test_estoque.py` | `ItemEstoque`, `filtrar`, `resolver_modelo` (ambiguidade, exato vs prefixo) |
@@ -940,6 +964,10 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **A trava do preço é só do aparelho e é função pura, mas a "data respondida" vem de fora (M34).** `decidir_preco` recebe `data_respondida` já calculado; quem lê a ficha, o "ainda não sei" e a fala é `consultar_preco` (aplicação). Mudar o vocabulário do "ainda não sei" (`_NAO_SEI_A_DATA` em `preferencia.py`) não muda `decidir_preco`, e vice-versa.
 - **`mostra_desinteresse` e `cores_da_fala` são regex de vocabulário fechado (M34).** "Vou pensar", "tem desconto?" e "caro" disparam a oferta da cor mais barata; frase fora da lista ("tá puxadinho") não. Negação por janela de 3 palavras: "não, achei caro" (vírgula no meio) conta como desinteresse. Palavra nova exige teste em `test_desinteresse.py`.
 - **`cores.py` agora importa `estoque.py` (M34).** `lista_de_cores` e `cor_mais_barata` recebem `ItemEstoque`; a regra do `import-linter` (domínio não importa fora de `app.domain`) continua valendo, mas `estoque.py` não pode importar `cores.py` (ciclo).
+- **`cita_concorrente` existe mas ninguém a chama (M35).** O gancho `ameaca` só usa `ameaca_ir_embora`; a decisão de chamar `comparar_concorrente` é da IA, pelo prompt, e `cita_concorrente` ficou só com testes. Se a IA não chamar a ferramenta quando o cliente cita o preço da outra loja, nenhum gancho garante a resposta.
+- **`ameaca_ir_embora` e `pede_barato` são regex (M35).** Frase fora dos padrões ("então eu vou dar uma olhada por aí") não dispara o gancho nem a lista "mais em conta"; vocabulário novo exige teste em `test_negociacao_fala.py` ou `test_recomendacao.py`. A janela de negação é de 3 palavras na mesma oração.
+- **`modelos_negados` só cobre iPhone (M35).** Marca nova no catálogo precisa de regex própria; negação de Samsung ou Motorola passa batida pelo gancho `negou_estoque`.
+- **Teto em % e `desconto_teto` em reais convivem (M35).** `PoliticaDesconto` sempre exige o `teto` em reais (>= 0); com `teto_pct` ele é só reserva (a API, o painel e a planilha ainda o gravam). Quem lê `politica.teto` diretamente ignora o %: a checagem `desconto_acima_do_teto` da qualidade da IA (`domain/qualidade/checagens.py`, alimentada por `adapters/outbound/db/qualidade_fonte.py`) ainda usa só o teto em reais.
 
 ## Specs relacionadas
 
@@ -960,3 +988,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [017-fala-natural](../specs/017-fala-natural/prd.md): `domain/cores.py` (cores pedidas, recusadas e em português; seção 28), `canonico_exato` e `familia_da_canonica` em `domain/catalogo.py` e a remoção de `domain/elogio.py` (#318, #319) ([tech-spec](../specs/017-fala-natural/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md): `ExemploPreco` e `exemplo_preco` em `domain/pagamento.py` (o "Como o cliente vai ver" das regras de preço; #353) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
 - [023-preco-cor-condicao](../specs/023-preco-cor-condicao/prd.md): `decidir_preco` e a trava do preço (`domain/preco_aparelho.py`), `lista_de_cores`, `formatar_lista_cores` e `cor_mais_barata` (`domain/cores.py`), `domain/desinteresse.py`, `CampoPreferencia.DATA_COMPRA` e `podem_ser_perguntados_de_novo` (seção 29) (#388, #389) ([tech-spec](../specs/023-preco-cor-condicao/tech-spec.md)).
+- [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md): `teto_pct`, `teto_para` e `decidir_concorrente` em `domain/desconto.py`, `domain/negociacao_fala.py`, `domain/negacao_estoque.py`, `limitar_troca` em `domain/troca.py`, equivalente de lançamento mais próximo em `domain/catalogo.py` e marca e `pede_barato` em `domain/recomendacao.py`; seção 30 (#403, #404, #405) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
