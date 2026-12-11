@@ -30,7 +30,12 @@ from app.application.agente.proposta import garantia_do_item
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import chave_cor
-from app.domain.cores import cor_ao_cliente, formatar_lista_cores, lista_de_cores
+from app.domain.cores import (
+    cor_ao_cliente,
+    formatar_lista_cores,
+    lista_de_cores,
+    sem_cores_recusadas,
+)
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
 from app.domain.ficha import Pendencia, pendencias
 from app.domain.pagamento import (
@@ -380,6 +385,7 @@ async def _consultar_preco(
                 estado,
             )
 
+    itens = sem_cores_recusadas(itens, estado.cores_recusadas)
     data_respondida, data_dita_agora = _data_respondida(estado, ctx)
     if data_dita_agora:
         estado = _com_data_sem_saber(estado)
