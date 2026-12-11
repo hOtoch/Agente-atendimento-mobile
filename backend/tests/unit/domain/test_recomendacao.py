@@ -600,6 +600,9 @@ def test_entrada_respeita_a_condicao_e_marca_sem_estoque_vazia() -> None:
         ("quanto fica o samsung s23 na troca do meu iphone 11", "Samsung"),
         ("quero um iphone 13 na troca do meu samsung", "Apple"),
         ("aceita iphone na troca?", None),
+        ("o iphone 12 vai na troca do samsung s23", "Samsung"),
+        ("o iphone 11 entra na troca do samsung?", "Samsung"),
+        ("iphone 11 fica na troca do samsung a54?", "Samsung"),
         ("dou meu samsung e quero outro samsung", "Samsung"),
     ],
 )
