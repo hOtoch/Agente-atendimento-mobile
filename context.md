@@ -261,7 +261,6 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | ✅ concluído (PR do M35; spec `docs/specs/024-negociacao-preco-seguro/`) |
 | M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | ✅ concluído (PR do M36; spec `docs/specs/025-chave-erp-por-loja/`) |
 | M37 | Cloudflare: backup, Turnstile e proxy | `milestone/m37-cloudflare-protecao-backup` | 2026-12-11 | ✅ concluído (PR do M37; spec `docs/specs/027-cloudflare-protecao-backup/`) |
-| M38 | Nome do WhatsApp, valor da troca e negociação | `milestone/m38-negociacao-troca-nome` | 2026-12-11 | 🟡 planejado (spec `docs/specs/028-negociacao-troca-nome/`; começa depois do merge da M37) |
 | M38 | Nome do WhatsApp, valor da troca e negociação | `milestone/m38-negociacao-troca-nome` | 2026-12-11 | ✅ implementado (spec `docs/specs/028-negociacao-troca-nome/`; executado antes do merge da M37, por decisão do dono) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
