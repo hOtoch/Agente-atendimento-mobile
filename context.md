@@ -257,6 +257,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M31 | Onboarding em capítulos | `milestone/m31-onboarding-capitulos` | 2026-12-08 | ✅ concluído (PR do M31; spec `docs/specs/019-onboarding-capitulos/`) |
 | M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | 2026-12-08 | ✅ concluído (PR do M32; spec `docs/specs/020-dia-a-dia-vendedor/`) |
 | M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | ✅ concluído (PR do M33; spec `docs/specs/021-menos-texto/`) |
+| M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | 🟡 planejado (spec `docs/specs/023-preco-cor-condicao/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -295,6 +296,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M31 | #348 exemplo de preço no backend, #349 ajuda "?" e capítulos no design system, #350 modelo dos capítulos | #351 cabeçalho e navegação, #352 Negócio uma por vez, #353 preço com exemplo ao vivo, #354 menos texto nas demais etapas | | |
 | M32 | #359 regras do dia e do Kanban, #360 menu e Ajustes, #361 passe em três linhas, #362 Conversas Quadro/Lista | #363 tela Hoje, #364 cartões do Quadro | | |
 | M33 | #369 design system (interruptor, selo, sequência, bloco fechado, gráfico com ajuda) e varredor de textos, #370 Como sua IA atende e revisão do onboarding | #371 follow-up, retorno e indicação, #372 ERP, comandos e Como sua IA atende, #373 Desempenho, #374 Lojas e Qualidade | #375 varredor no painel todo e limpeza do resto | |
+| M34 | #388 decidir_preco e estado, #389 lista de cores, cor mais barata e desinteresse | #390 consultar_preco sem faixa, #391 consultar_estoque com todas as cores, #392 cor mais barata na negociação | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
