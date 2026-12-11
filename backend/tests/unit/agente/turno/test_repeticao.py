@@ -323,3 +323,27 @@ async def test_consulta_de_preco_com_erro_nao_libera_a_repeticao() -> None:
     resultados = [{"nome": "consultar_preco", "erro": "sem estoque"}]
     saida = await repeticao.depois(_ctx("Nao"), _depois_da(RESPOSTA_14), RESPOSTA_16, resultados)
     assert saida.texto != RESPOSTA_16
+
+
+async def test_insistencia_da_cor_do_pedir_cor_nao_e_cortada() -> None:
+    """Spec 023 (2026-12-10): com cores de precos diferentes, `consultar_preco` devolve `pedir_cor`
+    e a IA insiste na cor (decisao do dono). O gancho nao pode tirar essa pergunta."""
+    texto = "O valor muda conforme a cor. Temos:\n- Preto\n- Rosa\nQual cor você prefere?"
+    resultados = [{"nome": "consultar_preco", "saida": {"status": "pedir_cor"}}]
+
+    saida = await repeticao.depois(_ctx("só me fala o preço"), _estado(COR), texto, resultados)
+
+    assert saida.texto == texto
+
+
+async def test_pergunta_da_data_sai_de_novo_quando_o_cliente_pede_o_preco() -> None:
+    """Spec 023 (2026-12-10): sem a data o preco nao sai; cortar a pergunta da data deixava o
+    cliente sem preco e sem saber o que falta."""
+    texto = (
+        "Preciso saber para quando é a compra para passar o valor. Para quando pensa em comprar?"
+    )
+    data = AssuntoPergunta.DATA
+
+    saida = await repeticao.depois(_ctx("só me fala o preço"), _estado(data), texto, [])
+
+    assert saida.texto == texto

@@ -42,6 +42,7 @@ from app.domain.repeticao import (
     frases_repetidas,
     ignoradas,
     padrao,
+    podem_ser_perguntados_de_novo,
     sem_frases,
 )
 
@@ -160,6 +161,16 @@ def _sem_frase_repetida(
     return (novo, len(repetidas)) if novo != texto else (texto, 0)
 
 
+def _pediu_a_cor(resultados: Sequence[dict[str, Any]]) -> bool:
+    """`consultar_preco` devolveu `pedir_cor` neste turno."""
+    return any(
+        r.get("nome") == "consultar_preco"
+        and isinstance(r.get("saida"), dict)
+        and r["saida"].get("status") == "pedir_cor"
+        for r in resultados
+    )
+
+
 async def depois(
     ctx: ContextoTurno,
     estado: EstadoAtendimento,
@@ -168,6 +179,11 @@ async def depois(
 ) -> SaidaProcessada:
     eventos: list[tuple[str, dict[str, Any]]] = []
     ignorados = _ignorados(ctx, estado)
+    de_novo = podem_ser_perguntados_de_novo(ignorados, ctx.textos)
+    ignorados = tuple(a for a in ignorados if a not in de_novo)
+    if _pediu_a_cor(resultados):
+        # spec 023: a cor muda o valor e a insistencia e do codigo (`pedir_cor`), nao do modelo
+        ignorados = tuple(a for a in ignorados if a is not AssuntoPergunta.COR)
     achados = set(assuntos_da_resposta(texto)) & set(ignorados) if ignorados else set()
     if achados:
         novo = _tirar(texto, ignorados)
