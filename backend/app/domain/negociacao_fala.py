@@ -134,23 +134,44 @@ def _e_capacidade(t: str, achou: re.Match[str]) -> bool:
     return achou.group(1) in _CAPACIDADES or bool(_CAPACIDADE_ANTES.search(t[: achou.start()]))
 
 
-def _valores_distintos(texto: str) -> set[Decimal]:
-    """Todos os precos da fala (mesmos filtros de `valor_citado`), sem repetir."""
+def _valores_na_fala(texto: str) -> list[Decimal]:
+    """Cada preco escrito na fala, na ordem e pela posicao (um trecho conta uma vez so, mesmo
+    lido por dois padroes, como 'R$ 3.300'); mesmos filtros de `valor_citado`, 'N mil' incluido."""
     t = _normalizar(texto)
-    valores: set[Decimal] = set()
-    for padrao in (_VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
+    achados: list[tuple[int, int, Decimal]] = []
+    for padrao in (_VALOR_MIL, _VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
         for achou in padrao.finditer(t):
+            if any(achou.start() < fim and inicio < achou.end() for inicio, fim, _ in achados):
+                continue
             if padrao is _VALOR_SIMPLES and _e_capacidade(t, achou):
                 continue
-            valor = _parse_valor(achou.group(1))
+            if padrao is _VALOR_MIL:
+                base = _parse_valor(achou.group(1).replace(",", "."))
+                valor = base * 1000 if base is not None else None
+            else:
+                valor = _parse_valor(achou.group(1))
             if valor is not None and valor >= _VALOR_MINIMO:
-                valores.add(valor)
-    return valores
+                achados.append((achou.start(), achou.end(), valor))
+    return [valor for _, _, valor in sorted(achados)]
+
+
+def _pagamento_dividido(texto: str) -> bool:
+    """Dois precos diferentes, ou o mesmo preco em duas formas de pagamento ('1500 no pix e 1500
+    no cartao'): e a divisao do pagamento, nao o preco proposto. A proposta repetida ('faz 3300?
+    3300 no pix eu fecho') continua sendo uma so."""
+    valores = _valores_na_fala(texto)
+    if len(set(valores)) > 1:
+        return True
+    formas = set(_FORMAS.findall(_normalizar(texto)))
+    return len(valores) > 1 and len(formas) > 1
 
 
 _CAPACIDADE_ANTES: Final = re.compile(r"\b(?:o|a|do|da|no|na) de\s*$")
 _CAPACIDADES: Final = frozenset({"512", "1024", "2048"})
 """Capacidades (em GB) que passam do minimo de preco: sem 'R$', ponto ou 'mil' nao sao preco."""
+_FORMAS: Final = re.compile(
+    r"\b(pix|cartao|credito|debito|dinheiro|especie|boleto|agora|depois|semana)\b"
+)
 _FORMA_DE_PAGAMENTO: Final = re.compile(
     r"\bentrada\b|\bo rest(?:o|ante)\b|\bparcel|\bvezes\b|\d\s*x\b|\bpor mes\b"
 )
@@ -162,6 +183,6 @@ def faz_contraproposta(texto: str) -> bool:
     'consegue chegar em 3300?'): um valor na fala e um verbo de proposta. Sem o verbo ('3.470 ta
     puxado', 'o preco e 3.470?') e so comentario sobre o nosso preco."""
     t = _normalizar(texto)
-    if _FORMA_DE_PAGAMENTO.search(t) or len(_valores_distintos(texto)) > 1:
+    if _FORMA_DE_PAGAMENTO.search(t) or _pagamento_dividido(texto):
         return False  # entrada, parcela, "o resto", ou o pagamento dividido em dois valores
     return valor_citado(texto) is not None and _VERBO_DE_CONTRAPROPOSTA.search(t) is not None
