@@ -868,3 +868,13 @@ _Atualizado ao final de cada milestone._
     - o formato `mpk_` pelo header não foi validado no Mercado Phone real (o link MCP é o caminho validado);
     - `ultimo_status = chave_recusada` só some na próxima sincronização depois de trocar a chave;
     - duas lojas na mesma unidade passam a ler o ERP uma vez cada.
+- **2026-12-11 — Spec 026 Preço pedido não se perde e elogio uma vez só** (#432). Origem: caso real do dono no mesmo dia (iPhone 15 256GB rosa: a cliente deu a data, a IA elogiou de novo e perguntou da troca sem passar o valor).
+  - O que entrou:
+    - `preco_pendente` no estado, até o valor sair;
+    - nota e verificador nos turnos seguintes;
+    - `elogiado` gravado no `confirmar_item`, com o aviso na mensagem de estado;
+    - prompt: a primeira frase reage ao cliente, o elogio só sai na confirmação e o preço pendente vem antes da troca.
+  - Riscos:
+    - a pendência não expira;
+    - o `consultar_estoque` que confirma sozinho não grava o elogio;
+    - na colagem de último recurso, o elogio da IA pode ficar antes do preço.
