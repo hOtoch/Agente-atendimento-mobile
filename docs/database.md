@@ -421,6 +421,8 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `vezes_cor_pedida`, `cor_pedida_para` | inteiro (padrão `0`) e texto ou null. M34 (spec 023): quantas vezes `consultar_preco` pediu a cor e a chave `modelo\|capacidade\|condicao` da consulta; chave nova zera o contador. Sem migration (estado antigo lê `0` e `null`). |
 | `preco_mostrado` | objeto `{"sku": texto, "preco_pix": "4800.00"}` ou null. M34: o preço exato que saiu para o cliente (gravado por `consultar_preco` com `status: preco`); referência da cor mais barata. |
 | `oferta_cor_barata_feita` | lista de textos `modelo\|capacidade\|condicao` (padrão `[]`). M34: aparelhos em que a cor mais barata já foi oferecida (uma vez cada); a resposta descartada a restaura. Sem migration. |
+| `preco_pendente` | bool (padrão `false`). Spec 026: o cliente pediu o preço e o valor ainda não saiu; gravado por `turno/pedidos_preco.py`, apagado por `turno/preco_pedido.py` quando o valor sai; a resposta descartada o restaura. Sem migration (estado antigo lê `false`). |
+| `elogiado` | texto `modelo\|capacidade` (ex.: `iPhone 15\|256GB`) ou null. Spec 026: aparelho cuja escolha a IA já elogiou, gravado por `confirmar_item`; a mensagem de estado do turno seguinte manda não elogiar de novo. Sem migration (estado antigo lê `null`). |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
