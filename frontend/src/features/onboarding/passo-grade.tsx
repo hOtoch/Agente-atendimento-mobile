@@ -11,6 +11,7 @@ import {
   type DataGridErrors,
   type DataGridRow,
 } from "@/components/ui/data-grid"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 
@@ -71,6 +72,9 @@ export function PassoGrade({
   const [versao, setVersao] = useState(0)
   // Grade que o dono ainda não mexeu desde a última carga/gravação.
   const [alterada, setAlterada] = useState(false)
+  // Caixa que acompanha a grade (se a definição tem); `caixaMexida` é o que decide mandar o valor no PUT.
+  const [caixa, setCaixa] = useState(false)
+  const [caixaMexida, setCaixaMexida] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -78,7 +82,9 @@ export function PassoGrade({
       .carregar(cliente, lojaId)
       .then((dados) => {
         if (!ativo) return
-        setLinhas(dados)
+        setLinhas(dados.linhas)
+        setCaixa(dados.caixa ?? false)
+        setCaixaMexida(false)
         setFalhaAoCarregar(null)
         setErros({})
         setGerais([])
@@ -109,11 +115,12 @@ export function PassoGrade({
     }
     setSalvando(true)
     try {
-      const r = await definicao.salvar(cliente, lojaId, linhas)
+      const r = await definicao.salvar(cliente, lojaId, linhas, caixaMexida ? caixa : undefined)
       if (r.ok) {
         setErros({})
         setGerais([])
         setAlterada(false)
+        setCaixaMexida(false)
         toast.sucesso(`${definicao.titulo}: salvo.`)
         aoSalvar()
         return true
@@ -163,6 +170,18 @@ export function PassoGrade({
           </div>
         ) : (
           <>
+            {definicao.caixa ? (
+              <Checkbox
+                rotulo={definicao.caixa.rotulo}
+                descricao={definicao.caixa.descricao}
+                checked={caixa}
+                onCheckedChange={(marcada) => {
+                  setCaixa(marcada)
+                  setCaixaMexida(true)
+                  setAlterada(true)
+                }}
+              />
+            ) : null}
             <DataGrid
               aria-label={definicao.rotuloGrade}
               columns={definicao.colunas}
