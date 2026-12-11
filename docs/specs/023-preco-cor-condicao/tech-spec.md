@@ -119,3 +119,4 @@ Nenhuma tabela. O estado da conversa é JSON: campos novos com padrão na leitur
 | Data | Mudança |
 |---|---|
 | 2026-12-10 | Rascunho inicial, aprovado automaticamente (autorização do dono na conversa) |
+| 2026-12-10 | Onda 1 (#388, #389): `oferta_cor_barata_feita` é `tuple[str, ...]` (lista no JSON); `DATA_COMPRA` fica fora do enum `sem_preferencia` de `registrar_interesse` (snapshot das ferramentas/cache) e é detectada pela fala; `decidir_preco` usa um helper próprio de cores que a #390 troca por `lista_de_cores`; `mostra_desinteresse` também reconhece pedido de desconto explícito |
