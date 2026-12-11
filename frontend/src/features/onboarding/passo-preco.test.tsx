@@ -95,6 +95,68 @@ describe("PassoPreco: escada de desconto", () => {
   })
 })
 
+const PCT = "Desconto máximo (% do preço)"
+
+describe("PassoPreco: teto de desconto em % do preço", () => {
+  it("mostra o campo do % vazio e o teto em reais como alternativa", async () => {
+    preparar()
+    expect(await screen.findByRole("textbox", { name: PCT })).toHaveValue("")
+    expect(screen.getByRole("textbox", { name: "Desconto máximo (teto)" })).toBeInTheDocument()
+  })
+
+  it("mostra o % que a loja já tem e esconde o teto em reais", async () => {
+    preparar({ ...PRECO, desconto_teto_pct: "7.50" })
+    expect(await screen.findByRole("textbox", { name: PCT })).toHaveValue("7,5")
+    expect(screen.queryByRole("textbox", { name: "Desconto máximo (teto)" })).not.toBeInTheDocument()
+  })
+
+  it("salvar com % envia desconto_teto_pct", async () => {
+    const { enviados } = preparar()
+    await userEvent.type(await screen.findByRole("textbox", { name: PCT }), "10")
+    expect(screen.queryByRole("textbox", { name: "Desconto máximo (teto)" })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toMatchObject({ desconto_teto_pct: 10, desconto_teto: 100 })
+  })
+
+  it("limpar o % envia null e o teto em reais volta a valer", async () => {
+    const { enviados } = preparar({ ...PRECO, desconto_teto_pct: "10.00" })
+    await userEvent.clear(await screen.findByRole("textbox", { name: PCT }))
+    expect(screen.getByRole("textbox", { name: "Desconto máximo (teto)" })).toHaveValue("100")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toHaveProperty("desconto_teto_pct", null)
+  })
+
+  it("sem mexer no %, salvar envia null", async () => {
+    const { enviados } = preparar()
+    await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
+    await vi.waitFor(() => expect(enviados).toHaveLength(1))
+    expect(enviados[0]).toHaveProperty("desconto_teto_pct", null)
+  })
+
+  it("mostra a mensagem do servidor no campo quando o % é inválido", async () => {
+    preparar(
+      PRECO,
+      () => ({
+        status: 422,
+        corpo: { erros: [{ caminho: "desconto_teto_pct", mensagem: "O teto em % deve ficar entre 0 e 100." }] },
+      }),
+    )
+    await userEvent.type(await screen.findByRole("textbox", { name: PCT }), "150")
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+    expect(await screen.findByText("O teto em % deve ficar entre 0 e 100.")).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: PCT })).toBeInvalid()
+  })
+
+  it("o exemplo ao vivo recebe o %", async () => {
+    const { exemplos } = preparar({ ...PRECO, desconto_teto_pct: "10.00" })
+    await screen.findByRole("textbox", { name: PCT })
+    await vi.waitFor(() => expect(exemplos.length).toBeGreaterThan(0))
+    expect(exemplos[exemplos.length - 1]).toMatchObject({ desconto_teto_pct: 10 })
+  })
+})
+
 function grupo(nome: RegExp) {
   return screen.getByRole("radiogroup", { name: nome })
 }

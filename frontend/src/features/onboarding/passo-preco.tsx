@@ -23,6 +23,7 @@ type Form = {
   desconto_pix_valor: string
   aceita_entrada_mais_cartao: "sim" | "nao"
   desconto_teto: string
+  desconto_teto_pct: string
   desconto_degrau: string
   oportunidade_ativa: "sim" | "nao"
   oportunidade_dias_minimos: string
@@ -39,6 +40,7 @@ const PADRAO: Form = {
   desconto_pix_valor: "",
   aceita_entrada_mais_cartao: "sim",
   desconto_teto: "0",
+  desconto_teto_pct: "",
   desconto_degrau: "50",
   oportunidade_ativa: "nao",
   oportunidade_dias_minimos: "0",
@@ -63,6 +65,9 @@ const AJUDA_SEM_JUROS =
 
 const AJUDA_ESCADA =
   "A IA libera o degrau a cada pedido do cliente até o teto. Se ele pedir mais que o teto, ou brinde/benefício, o atendimento vai para o vendedor com um resumo."
+
+const AJUDA_TETO_PCT =
+  "Percentual do preço do aparelho, de 0 a 100. Ex.: 10 num celular de R$ 3.000 libera até R$ 300 de desconto. Vazio usa o teto em reais."
 
 const SIM_NAO: OpcaoGrupo[] = [
   { valor: "sim", rotulo: "Sim" },
@@ -97,6 +102,7 @@ function paraForm(d: {
   desconto_pix_valor?: string | null
   aceita_entrada_mais_cartao: boolean
   desconto_teto: string
+  desconto_teto_pct?: string | number | null
   desconto_degrau: string
   oportunidade_ativa: boolean
   oportunidade_dias_minimos: number
@@ -112,6 +118,7 @@ function paraForm(d: {
     desconto_pix_valor: numeroTexto(d.desconto_pix_valor),
     aceita_entrada_mais_cartao: d.aceita_entrada_mais_cartao ? "sim" : "nao",
     desconto_teto: numeroTexto(d.desconto_teto),
+    desconto_teto_pct: numeroTexto(d.desconto_teto_pct),
     desconto_degrau: numeroTexto(d.desconto_degrau),
     oportunidade_ativa: d.oportunidade_ativa ? "sim" : "nao",
     oportunidade_dias_minimos: String(d.oportunidade_dias_minimos),
@@ -135,6 +142,8 @@ function paraCorpo(f: Form) {
     desconto_pix_valor: f.desconto_pix_tipo === "nenhum" ? null : envio(f.desconto_pix_valor),
     aceita_entrada_mais_cartao: f.aceita_entrada_mais_cartao === "sim",
     desconto_teto: envio(f.desconto_teto),
+    // vazio = sem teto em %: vale o teto em reais
+    desconto_teto_pct: f.desconto_teto_pct.trim() === "" ? null : envio(f.desconto_teto_pct),
     desconto_degrau: envio(f.desconto_degrau),
     oportunidade_ativa: f.oportunidade_ativa === "sim",
     oportunidade_dias_minimos: envio(f.oportunidade_dias_minimos) as number,
@@ -378,7 +387,13 @@ export function PassoPreco({
             </CartaoPergunta>
           )}
           {cartaoTexto("desconto_degrau", "Desconto por pedido (degrau)")}
-          {cartaoTexto("desconto_teto", "Desconto máximo (teto)", { ajuda: AJUDA_ESCADA })}
+          {cartaoTexto("desconto_teto_pct", "Desconto máximo (% do preço)", {
+            dica: "Opcional: se preenchido, vale no lugar do teto em reais.",
+            ajuda: AJUDA_TETO_PCT,
+          })}
+          {form.desconto_teto_pct.trim() === ""
+            ? cartaoTexto("desconto_teto", "Desconto máximo (teto)", { ajuda: AJUDA_ESCADA })
+            : null}
           {cartaoSimNao("oportunidade_ativa", "Oportunidade única ativa?")}
           {form.oportunidade_ativa === "sim"
             ? cartaoTexto("oportunidade_dias_minimos", "Oportunidade: dias mínimos até a compra", {
