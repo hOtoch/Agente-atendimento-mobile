@@ -52,7 +52,7 @@ Em volta disso há uma segunda parte do módulo: o **eval**, um conjunto de conv
 | `turno/pergunta_final.py` | Gancho de saída `pergunta_final` (M28, spec 016): se o texto não tem pergunta de verdade e ainda há pendência na ficha, acrescenta no fim a frase pronta de `domain/pergunta_pendente.py` e grava o evento `pergunta_acrescentada`; no M29 tem o verificador `falta` (a IA reescreve antes de o gancho colar); ver "Toda resposta puxa o próximo passo (gancho `pergunta_final`, M28, spec 016)" |
 | `turno/tipos.py`, `turno/__init__.py` | `ContextoTurno`, `SaidaProcessada`, `ResultadoEntrada` e os protocolos dos ganchos; no M29 ganham o protocolo `Verificador` e `GanchosTurno.verificadores` (padrão no M34: `preco_pedido.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`; **no M35** entra `ameaca.falta` em 2º lugar); no M34 `ContextoTurno` ganha `estoque` e `config` (o gancho `cor_mais_barata` precisa dos itens e das regras de preço); `ganchos_padrao` fixa a ordem |
 | `contexto.py` | `ContextoFerramentas` (loja, lead, estoque, config, hoje, `agora`, fala do cliente, id da rodada), `ErroFerramenta` e `RecusaDeNegocio` (a recusa de propósito, com `recusa: true`) |
-| `turno/preco_pedido.py` | Gancho de saída `preco_pedido` (M20): garante o valor calculado no turno na resposta quando o cliente o pediu; ver "Preço na hora"; no M27 só cola a estimativa final da troca e grava `estimativa_troca_dita`; no M29 tem o verificador `falta` (a IA reescreve antes de o gancho colar) |
+| `turno/preco_pedido.py` | Gancho de saída `preco_pedido` (M20): garante o valor calculado no turno na resposta quando o cliente o pediu; ver "Preço na hora"; no M27 só cola a estimativa final da troca e grava `estimativa_troca_dita`; no M29 tem o verificador `falta` (a IA reescreve antes de o gancho colar); na spec 026 a condição "o cliente pediu" passa a incluir `estado.preco_pendente` e o gancho apaga a pendência quando o valor sai; ver "Preço pedido não se perde e elogio uma vez só (spec 026)" |
 | `turno/cor_mais_barata.py` | Gancho de saída `cor_mais_barata` (M34, spec 023) e seu verificador `falta`: depois do preço, desconto ou desinteresse do cliente abrem com a **cor mais barata** do mesmo aparelho, uma vez; também exporta `oferta_da_cor_barata` e `com_oferta_feita` (usados por `liberar_desconto`); ver "Preço por capacidade, data, condição e cor (M34)" |
 | `ferramentas/concorrente.py` | Ferramenta `comparar_concorrente` (M35, spec 024): o cliente cita o preço de outra loja e o **código** compara com o nosso (`decidir_concorrente`); ver "Negociação e preço seguro (M35, spec 024)" |
 | `turno/ameaca.py` | Gancho `ameaca` (M35): "se não der desconto eu vou embora" vira contraproposta ou vendedor, em três camadas (`antes`, `falta`, `processar`); ver "Negociação e preço seguro (M35)" |
@@ -139,6 +139,8 @@ O módulo não cria tabelas; usa três armazenamentos, todos por porta (detalhes
 | `cor_pedida_para` (M34) | Chave `modelo\|capacidade\|condicao` da consulta que somou `vezes_cor_pedida` | `consultar_preco`, a cada chamada que não termina em `bloqueado` | Sobrescrita; chave nova zera o contador (`_vezes_da_cor`) |
 | `preco_mostrado` (M34) | `{"sku": ..., "preco_pix": "4800.00"}` do preço exato que saiu para o cliente | `consultar_preco` com status `preco` (`_preco_decidido`); `dois_precos` e `pedir_cor` **não** gravam | Sobrescrito a cada preço exato. É o que o gancho `cor_mais_barata` usa como referência |
 | `oferta_cor_barata_feita` (M34) | Chaves `modelo\|capacidade\|condicao` em que a cor mais barata já foi oferecida (no JSON, lista; no estado, tupla) | O gancho `cor_mais_barata` ou `liberar_desconto` (`com_oferta_feita`) | Nunca zera; a **resposta descartada** (cliente escreveu durante a geração) a restaura ao valor de antes (`restaurado` em `processar_conversa.py`) |
+| `preco_pendente` (spec 026) | O cliente pediu o preço e o valor ainda não saiu (`preco` ou `dois_precos`): enquanto `True`, todo turno trata o preço como pedido, mesmo sem novo "quanto fica?" | Gancho de entrada `turno/pedidos_preco.py::processar`, ao achar `pede_preco` na fala do turno | Apagada (`False`) por `turno/preco_pedido.py::processar` quando o valor sai (colado ou já no texto da IA); `bloqueado` e `pedir_cor` mantêm. A **resposta descartada** a restaura ao valor de antes (`restaurado` em `processar_conversa.py`) |
+| `elogiado` (spec 026) | Chave `modelo\|capacidade` (ex.: `iPhone 15\|256GB`) do aparelho cuja escolha a IA já elogiou; `elogio_ja_feito` só vale se for o aparelho confirmado agora | `confirmar_item` (`ferramentas/estoque.py`), com `chave_aparelho(novo)`: grava na própria rodada da confirmação | Sobrescrita a cada `confirmar_item`; aparelho confirmado diferente volta a permitir o elogio. **Não** é restaurada no descarte |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha mostrada ao cliente | `calcular_proposta`, `liberar_desconto` (via `_com_confirmacao`) | `_sem_confirmacao_velha` (ferramentas.py:1511): se ficha, desconto ou proposta mudam sem refazer a ficha; `_esquecer_ficha_nao_vista` quando a resposta da própria rodada é descartada |
 | `pedido_confirmado` | O cliente aceitou a ficha numa rodada seguinte | `confirmar_pedido` | Mesmos gatilhos de `confirmacao`; uma nova ficha zera (`_com_confirmacao`) |
 | `desconto_pedido_antes` | O cliente pediu desconto antes da ficha; a primeira ficha já traz o primeiro degrau | `liberar_desconto` (antes da ficha, pedido `mais_desconto`) | `calcular_proposta` consome (volta a `False`) |
@@ -339,6 +341,8 @@ O prompt (`templates/sistema_base.md`) manda apresentar opções (capacidades, c
 
 ### Elogio da escolha (gancho `aprovacao`, #111)
 
+> Para a regra atual do elogio (uma vez por aparelho, `estado.elogiado`), ver "Preço pedido não se perde e elogio uma vez só (spec 026)".
+
 > **Superado pelo M29 (spec 017).** O gancho `aprovacao`, o gancho `apresentacao`, `domain/elogio.py` e o `perguntas.depois` **não existem mais**: elogio, apresentação, lista de opções e linha do FAQ são da IA, orientada pela seção "Estilo da conversa" do prompt (caso de 2026-12-08: "Boa escolha!" colado até em notícia ruim, cor preta elogiada a quem recusou preto). O texto abaixo fica como histórico do que existiu até o M28; o que vale hoje está em "Fala natural (M29, spec 017)".
 
 **Visão leiga:** o método de vendas manda aprovar a escolha do cliente com um elogio verdadeiro ("ótima escolha: a bateria em 94% está ótima"). O prompt já pede isso, mas o modelo às vezes só descreve o aparelho. Então o código confere: se neste turno um aparelho foi confirmado e o texto não elogia, ele acrescenta o elogio **depois da abertura** da resposta (cumprimento e apresentação, `domain/abertura.py::separar_abertura`; sem abertura, no começo), sempre ligado a algo que o aparelho realmente tem. Antes do M20 o elogio ia na frente de tudo e saía "Ótima escolha: ... Boa tarde. Sou Lucas...". Mensagem pronta de ferramenta (a ficha, o fechamento) nunca é tocada.
@@ -404,6 +408,8 @@ Exemplo: "Sou da equipe da Loja X e vou ajudar você com a troca." vira "Sou da 
 **M27 (spec 015):** o gancho **só cola a estimativa final** (a que traz `texto_pronto`, isto é, a avaliação fechada e ainda não dita) e, quando ela sai (colada ou já trazida pela IA), grava `estimativa_troca_dita` no estado (`SaidaProcessada.estado`). Com a avaliação aberta a ferramenta não devolve `texto_pronto`, então o gancho não acrescenta mais nada: era ele que repetia a estimativa em toda resposta (caso real de 2026-12-07). Ver "Troca só no fim, sem frase repetida e mensagens curtas (M27)".
 
 O valor vem sempre da ferramenta, nunca do modelo. O gancho **só garante o preço calculado no turno**: se a IA nem chama `consultar_preco`, a nota do turno (`turno/pedidos_preco.py`) e o prompt mandam consultar. Desde o M34 não existe mais "o 2º pedido libera": quem decide se o valor sai é só `decidir_preco` (ver "Preço por capacidade, data, condição e cor (M34)").
+
+**Spec 026:** a condição "o cliente pediu" também vale com `estado.preco_pendente` (pedido de um turno anterior que ainda não recebeu o valor); ver "Preço pedido não se perde e elogio uma vez só (spec 026)".
 
 ### Preço sem trava e estimativa da troca (M22, spec 010)
 
@@ -758,6 +764,46 @@ O prompt manda dizer **só o valor devolvido**, sem citar a tabela.
 
 **Painel e config.** O campo "Desconto máximo (% do preço)" está no passo Preço ([painel.md](../painel.md), [frontend.md](frontend.md)); a API e a planilha em [config-loja.md](config-loja.md).
 
+### Preço pedido não se perde e elogio uma vez só (spec 026)
+
+**Visão leiga:** caso real do dono (2026-12-11, conversa de teste): o cliente disse "Ai, rosa é minha cor! Quanto fica cada um?". A IA perguntou a data (o preço só sai com data, spec 023). Ele respondeu "Queria ainda essa semana se possível" e a IA, em vez de passar os valores, elogiou a cor e a capacidade ("uma ótima combinação para guardar muitas fotos") e perguntou da troca. O pedido de preço tinha "evaporado": só valia no turno em que o cliente digitou "quanto fica". Além disso a IA elogiava a escolha do aparelho em mensagens seguidas, até antes de o item estar confirmado. Agora o pedido fica **pendente** até o valor sair, e o elogio é de uma vez só por aparelho.
+
+```mermaid
+stateDiagram-v2
+    [*] --> SemPedido
+    SemPedido --> Pendente: cliente pede o preço<br/>(pedidos_preco grava preco_pendente)
+    Pendente --> Pendente: turno seguinte, sem novo "quanto fica?"<br/>(nota "ainda não recebeu")
+    Pendente --> Pendente: consultar_preco devolve<br/>bloqueado ou pedir_cor
+    Pendente --> SemPedido: valor sai (preco ou dois_precos)<br/>no texto da IA ou colado pelo gancho
+```
+
+**Preço pendente.**
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Campo | `estado.preco_pendente` (bool, padrão `False`) | Estado antigo lê `False`; sem migration (JSON de `fichas.dados`) |
+| Gravação | `turno/pedidos_preco.py::processar` | Com `pede_preco` na fala do turno: soma `pedidos_de_preco` (métrica), grava `preco_pendente=True` e manda a nota de sempre. **Sem** pedido no turno mas com a pendência: devolve a mesma nota com o prefixo "O cliente pediu o preço antes e ainda não recebeu:" e **não** mexe no contador |
+| Condição "pediu" | `turno/preco_pedido.py::_achados` | `estado.preco_pendente or any(pede_preco(t) ...)`: o gancho de saída e o verificador `falta` passam a colar/cobrar o valor da `consultar_preco` do turno também quando o pedido veio de um turno anterior |
+| Apagar | `turno/preco_pedido.py::processar` | Quando a última `consultar_preco` do turno tem `preco`/`dois_precos`, o valor sai (já no texto da IA ou colado) e o estado volta com `preco_pendente=False` (junto de `estimativa_troca_dita`, se for o caso) |
+| Cobrança da chamada | `turno/preco_pedido.py::_nota_de_chamar_a_ferramenta` (chamada por `falta`) | Só para a **pendência herdada**: sem `pede_preco` no turno, sem mensagem pronta e **nenhuma** `consultar_preco` na rodada, a IA recebe a nota para reescrever chamando `consultar_preco` com o que o cliente já disse (modelo, capacidade, condição) e enviar o `texto_pronto`. A reescrita da spec 017 pode chamar ferramenta (ver `_pedir_reescrita`). Com `bloqueado`/`pedir_cor` no turno a IA seguiu a ferramenta e nada é cobrado |
+| Descarte | `processar_conversa.py` (`restaurado`) | Se a resposta é descartada (cliente escreveu durante a geração), `preco_pendente` volta ao valor de antes: o cliente nunca viu aquela resposta, então o pedido continua valendo |
+
+**Elogio uma vez só.**
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Campo | `estado.elogiado` (texto ou `None`) | Chave `modelo\|capacidade` (`chave_aparelho`, em `estado.py`; `None` sem item confirmado, modelo ou capacidade) |
+| Gravação | `ferramentas/estoque.py::_confirmar_item` | Ao confirmar o item grava `elogiado=chave_aparelho(novo)`. A confirmação e o elogio acontecem **na mesma resposta** |
+| Lembrete | `prompt.py::mensagem_estado(elogio_ja_feito=...)`, alimentado por `estado.elogio_ja_feito` em `_Turno` | A mensagem de estado é montada **antes** das ferramentas do turno, então a linha "Você já elogiou a escolha deste aparelho..." só aparece nos turnos **seguintes**; trocando de aparelho a chave deixa de bater e o elogio volta a valer |
+
+**Prompt (`templates/sistema_base.md`).** Três trechos novos: (1) em "Estilo da conversa": a primeira frase reage ao que o cliente acabou de dizer (respondeu a data: reconheça a data), antes de elogio, aviso ou pergunta; (2) elogio "só na resposta em que o item é confirmado, nunca antes (lista de opções, cores)" e "se o estado disser que você já elogiou, não elogie de novo"; (3) em "Item confirmado": com preço já pedido e ainda não passado (a nota do turno avisa), o valor vem antes da pergunta da troca. Os snapshots `sistema_loja_demo*.txt` mudaram com o texto.
+
+**Casos de borda.**
+
+- Pendência e o cliente muda de assunto: a nota continua a cada turno até o valor sair (não há prazo nem limite de turnos).
+- Pendência com `bloqueado` (falta data, capacidade): fica, e a próxima pergunta da ferramenta é a que o cliente precisa responder; quando ele responde, o turno seguinte já recebe a nota "ainda não recebeu".
+- `texto_pronto` colado como último recurso: o gancho cola o valor no fim do que a IA escreveu, então o elogio da IA pode ficar **antes** do preço na mesma mensagem.
+
 ### Catálogo limpo e perguntas laterais (M23, spec 011)
 
 **Visão leiga:** três problemas reais da conversa foram resolvidos. (1) A IA listava a mesma cor duas vezes ("Desert" e "Desert Titanium"), citava cor "não informada" como opção e despejava uma lista longa de cores; agora cada cor aparece uma vez, a IA mostra 3 e diz "tenho mais N cores, quer que eu mande?", e só lista as outras se o cliente pedir. (2) Quando a loja não tem o modelo pedido, ela sugeria um aparelho de outro nível (um A21s no lugar de um S24); agora só sugere o do mesmo nível e, se não houver, pergunta o orçamento. (3) O cliente pergunta coisas que não são o fluxo da venda (nota fiscal, garantia do seminovo, "tem juros?", "no débito tem desconto?", "aceita dólar?", "posso pagar metade no Pix?") e a IA agora responde com o dado cadastrado pela loja ou com a conta do código, nunca de cabeça.
@@ -958,6 +1004,7 @@ O prompt tem quatro camadas, da mais estável à mais volátil:
 | Proposta apresentada | `_lembrete_acordo`: acordo fechado (enviar o que a ferramenta devolveu e chamar o vendedor), pedido confirmado (chamar `fechar_acordo`), ficha mostrada (aguardar o "sim"; desconto ou brinde vão para `liberar_desconto`; "quanto fica em Nx?" é simulação e nunca fecha), ainda não mostrada (chamar `calcular_proposta`) |
 | `desconto_pedido_antes` | "Não negocie agora; a primeira ficha já traz o primeiro degrau" |
 | Desconto liberado | "Desconto já liberado pela ferramenta: R$ X. Não ofereça mais que isso" |
+| `elogio_ja_feito` (spec 026) | "Você já elogiou a escolha deste aparelho: não elogie de novo (nem cor nem capacidade)" (`estado.elogiado` igual à chave do aparelho confirmado) |
 | `handoff_solicitado` | "Um vendedor já foi chamado: avise o cliente e não prossiga com a venda" |
 | Interesse sem estoque consultado | "Chame consultar_estoque antes de oferecer" |
 | Sempre | "uma pergunta por mensagem, no máximo 3 frases, sem inventar valores" e outros dois lembretes |
@@ -1257,6 +1304,7 @@ Todos usam `FakeLLM`; nenhum chama API paga.
 | `backend/tests/unit/agente/ferramentas/test_consultar_preco_trava.py`, `test_consultar_preco.py`, `test_negociacao.py`, `test_estoque_cores.py`, `tests/unit/agente/turno/test_cor_mais_barata.py`, `test_pedidos_preco.py`, `test_preco_pedido.py`, `test_repeticao.py`, `test_pergunta_final.py`, `tests/unit/application/agente/test_processar_cor_mais_barata.py`, `test_estoque_catalogo.py`, `tests/unit/agente/test_estado_campos_m13.py` | M34: `consultar_preco` sem data nunca libera (nem no 3º pedido), sem faixa, `dois_precos` com o novo primeiro, `pedir_cor` sem valor, insistência e cor mais cara, cor inexistente, `vezes_cor_pedida` zera ao mudar o aparelho, `preco_mostrado`; oferta da cor mais barata no gancho e em `liberar_desconto` (uma vez, descartada com a resposta); lista de cores completa com "- " e maiúscula; campos novos do estado com leitura tolerante |
 | `backend/tests/unit/domain/test_preco_aparelho.py`, `test_cores.py`, `test_desinteresse.py`, `test_preferencia.py`, `test_repeticao.py` | M34: `decidir_preco` em todas as combinações (inclui o caso de "depende da cor" com cores no mesmo preço), `lista_de_cores`, `formatar_lista_cores`, `cor_mais_barata`, `mostra_desinteresse` (com negação e "caro amigo"), "ainda não sei" para `DATA_COMPRA`, `podem_ser_perguntados_de_novo` |
 | `backend/tests/unit/agente/ferramentas/test_concorrente.py`, `test_negociacao.py` (degrau antes da ficha, teto em %), `test_troca_limitada.py`, `test_recomendacao.py`, `tests/unit/agente/turno/test_ameaca.py`, `test_pergunta_final.py`, `test_validacao_saida.py`, `test_ganchos.py` | M35: `comparar_concorrente` (regressão R$ 3.600 x R$ 4.999, valor suspeito, teto), degraus de 50 com teto de 3%, troca limitada (R$ 4.100 x R$ 3.500) com `registrar_usado`, `consultar_preco` e a proposta, marca respeitada e `sem_marca` (regressão do Motorola para "um iPhone bom"), gancho `ameaca` nas três camadas, sem pergunta de cadastro na ameaça, `negou_estoque` (regressão "não temos 13 nem 14") e a nova ordem dos ganchos |
+| `backend/tests/unit/application/agente/test_preco_pendente_elogio.py`, `tests/unit/agente/test_estado_preco_elogio.py`, `tests/unit/agente/turno/test_pedidos_preco.py`, `test_preco_pedido.py`, `tests/unit/agente/ferramentas/test_foto.py`, `tests/unit/agente/test_prompt.py`, `test_prompt_metodo.py` | Spec 026: regressão do caso de 2026-12-11 (a data chega e o valor sai pelo gancho), pendência apagada, mantida em `bloqueado`/`pedir_cor`, restaurada no descarte, nota "ainda não recebeu", cobrança da chamada de `consultar_preco` só na pendência herdada, `elogiado` gravado no `confirmar_item` e a linha do elogio só nos turnos seguintes, estado antigo lido com os padrões |
 | `backend/tests/unit/evals/test_roteiro_m21.py` | Os casos novos e ajustados do roteiro (cada um com um agente que erra de propósito e deve reprovar) |
 | `backend/tests/unit/agente/test_evidencia_ferramentas.py` | `registrar_usado` e `registrar_compra` com e sem prova: `nao_registrado`/`instrucao`, prova pela pergunta anterior, `tem_troca=true` e `false`, chamada sem fala |
 | `.../test_ferramentas.py`, `test_ferramentas_esquemas.py`, `test_ferramentas_pagamento.py`, `test_estoque_bateria.py` | Handlers, esquemas strict e limite de uniões da API, formas de pagamento, estoque em etapas e bateria |
@@ -1359,6 +1407,11 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **A qualidade da IA ainda lê só o teto em reais (M35).** `desconto_acima_do_teto` pode marcar como violação um desconto legítimo de loja que usa `desconto_teto_pct` maior que o teto em reais; ver [qualidade-ia.md](qualidade-ia.md).
 - **`negou_estoque` só corrige iPhone e só frase de modelo inteiro (M35).** "Não temos o 15 Pro Max de 512GB" passa; marca sem regex também. A frase é apagada por inteiro (inclusive o resto dela), e com o texto vazio entra a frase neutra.
 - **A conversa da IA mudou de novo (M35).** `application/agente/` e `domain/` estão em `CAMINHOS_CONVERSA`: o CD roda o roteiro real da Power (teto US$ 0,70). Os casos novos (concorrente, ameaça, troca limitada) têm teste de unidade, mas nenhum caso foi acrescentado ao roteiro (`backend/evals/` não mudou neste milestone); no CD, sem `ROTEIRO_ANTHROPIC_API_KEY` o roteiro não roda (aconteceu no M34).
+- **A pendência de preço não tem prazo (spec 026).** `preco_pendente` só é apagada quando o valor sai (`preco`/`dois_precos`). Cliente que desiste do preço e muda de assunto continua recebendo a nota "ainda não recebeu" a cada turno, e com a ferramenta sempre `bloqueado` (ele nunca dá a data) a IA volta a pedir a data. Não há limite de turnos nem apagamento por mudança de aparelho.
+- **O elogio gravado pelo `confirmar_item` não cobre a confirmação automática (spec 026).** Quando `consultar_estoque` confirma sozinho o único item compatível (`len(itens) == 1` ou novos iguais), ele grava `sku_estoque_confirmado` mas **não** `elogiado`: o aviso "não elogie de novo" só aparece depois de um `confirmar_item` explícito, e o prompt (não o código) segura a repetição nesse caminho.
+- **O elogio é do prompt, só o aviso é do código (spec 026).** Nada impede a IA de elogiar antes de confirmar ou de elogiar de novo; o código só lembra, no turno seguinte, que já elogiou. Colado o `texto_pronto` do preço como último recurso, o elogio da IA pode ficar antes do valor. A chave `modelo|capacidade` ignora cor e condição (novo e seminovo do mesmo modelo contam como o mesmo aparelho).
+- **`elogiado` não é restaurado no descarte, `preco_pendente` é (spec 026).** Resposta descartada depois de um `confirmar_item` mantém `elogiado` gravado mesmo que o cliente nunca tenha lido o elogio, e o turno seguinte manda a IA não elogiar. Para o preço o código escolheu o oposto (restaura), porque perder o pedido é pior do que repetir a nota.
+- **A conversa da IA mudou de novo (spec 026).** `application/agente/` está em `CAMINHOS_CONVERSA`: o CD roda o roteiro real da Power (teto US$ 0,70). Nenhum caso novo entrou no roteiro; o caso de 2026-12-11 só tem teste de unidade com a resposta real da IA como entrada.
 
 ## Specs relacionadas
 
@@ -1380,3 +1433,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md): `ProcessarConversa(janela_s=...)` e o campo `tempo_fila_ms` do evento `llm_uso` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).
 - [023-preco-cor-condicao](../specs/023-preco-cor-condicao/prd.md): preço travado em capacidade e data, `dois_precos` e `pedir_cor` em `consultar_preco`, lista de cores completa em `consultar_estoque`, gancho `cor_mais_barata` e a oferta em `liberar_desconto`, estado com `vezes_cor_pedida`, `preco_mostrado` e `oferta_cor_barata_feita`, fim da faixa "a partir de" (#388 a #392) ([tech-spec](../specs/023-preco-cor-condicao/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md): ferramenta `comparar_concorrente`, gancho `ameaca`, degrau antes da ficha em `liberar_desconto`, teto em % na proposta, troca limitada ao preço de venda e `sem_troca`, correção de "não temos" na `validacao_saida`, recomendação por marca e `pede_barato`, prompt (#407, #408, #405) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
+- [026-preco-pendente-elogio](../specs/026-preco-pendente-elogio/prd.md): `estado.preco_pendente` e `estado.elogiado`, nota "ainda não recebeu" em `pedidos_preco.py`, `preco_pedido` com a pendência e a cobrança de `consultar_preco`, linha do elogio na mensagem de estado e trechos novos do prompt (#432) ([tech-spec](../specs/026-preco-pendente-elogio/tech-spec.md)).
