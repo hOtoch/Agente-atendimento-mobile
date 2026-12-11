@@ -1,6 +1,7 @@
 [Unit]
 Description=Atendimento Mobile - IPs da Cloudflare no Caddy e no ufw
-# So age depois que o dono ligou a Cloudflare (criou a pasta). Antes disso o ufw fica intocado.
+# So age depois que o dono ligou a Cloudflare (criou a pasta). O --timer atualiza o Caddy e so mexe no ufw
+# se o dono ja fechou o firewall (marca ufw-fechado na pasta); antes disso o ufw fica intocado.
 # A condicao fica no service (e nao no timer) para o timer continuar ativo e passar a valer assim
 # que a pasta existir, sem precisar religar nada.
 ConditionPathIsDirectory=/etc/caddy/cloudflare
@@ -9,4 +10,4 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/cloudflare-ips
+ExecStart=/usr/local/sbin/cloudflare-ips --timer

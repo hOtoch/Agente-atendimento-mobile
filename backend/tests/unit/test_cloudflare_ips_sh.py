@@ -93,6 +93,10 @@ class Ambiente:
         return arq.read_text(encoding="utf-8").splitlines() if arq.exists() else []
 
     @property
+    def marca(self) -> Path:
+        return self.caddy / "ufw-fechado"
+
+    @property
     def arquivo_caddy(self) -> Path:
         return self.caddy / "ips.caddy"
 
@@ -120,7 +124,7 @@ def test_gera_o_trecho_do_caddy_com_todas_as_faixas(amb: Ambiente) -> None:
     for faixa in [*V4, *V6]:
         assert faixa in linha.split()
     # Nenhum arquivo temporario sobra na pasta (escrita atomica).
-    assert [p.name for p in amb.caddy.iterdir()] == ["ips.caddy"]
+    assert sorted(p.name for p in amb.caddy.iterdir()) == ["ips.caddy", "ufw-fechado"]
 
 
 def test_baixa_as_duas_listas_oficiais_com_curl_fsS(amb: Ambiente) -> None:
@@ -277,7 +281,7 @@ def test_argumento_desconhecido_sai_com_erro_sem_mexer_em_nada(amb: Ambiente) ->
 def test_service_e_oneshot_e_so_roda_com_a_pasta_da_cloudflare() -> None:
     texto = SERVICO.read_text(encoding="utf-8")
     assert "Type=oneshot" in texto
-    assert "ExecStart=/usr/local/sbin/cloudflare-ips" in texto
+    assert "ExecStart=/usr/local/sbin/cloudflare-ips --timer" in texto
     # Sem a pasta (o dono ainda nao ligou a Cloudflare) o ufw fica intocado.
     assert "ConditionPathIsDirectory=/etc/caddy/cloudflare" in texto
 
@@ -290,13 +294,68 @@ def test_timer_e_semanal_e_persistente() -> None:
     assert "Unit=atendimento-cloudflare-ips.service" in texto or "[Timer]" in texto
 
 
-def test_abrir_ensina_a_desligar_pela_pasta_e_nao_pelo_systemctl(amb: Ambiente) -> None:
-    """O deploy roda `systemctl enable --now` em todo timer: um `disable` seria desfeito no
-    próximo deploy. O que mantém 80/443 abertas é remover a pasta (o service tem
-    `ConditionPathIsDirectory`)."""
+def test_abrir_remove_a_marca_para_o_timer_nao_fechar_de_novo(amb: Ambiente) -> None:
+    """`--abrir` mantém 80/443 abertas de vez: tira a marca, e o timer volta a agir só no Caddy.
+    Não manda `disable` nem apagar a pasta (o deploy religa todo timer)."""
+    amb.rodar()
+    assert amb.marca.exists()
     r = amb.rodar("--abrir")
     assert r.returncode == 0, r.stderr
+    assert not amb.marca.exists()
     saida = r.stdout + r.stderr
-    assert "rm -rf" in saida
+    assert "timer nao fecha de novo" in saida
+    assert "rodar cloudflare-ips" in saida or "rode cloudflare-ips" in saida
     assert "disable" not in saida
+    assert "rm -rf" not in saida
     assert "disable" not in SCRIPT.read_text()
+
+
+# --- --so-caddy, completo e --timer ----------------------------------------------------
+
+
+def test_so_caddy_grava_o_trecho_e_recarrega_sem_tocar_no_ufw_nem_criar_a_marca(
+    amb: Ambiente,
+) -> None:
+    r = amb.rodar("--so-caddy")
+    assert r.returncode == 0, r.stderr
+    texto = amb.arquivo_caddy.read_text(encoding="utf-8")
+    assert "trusted_proxies static" in texto
+    assert amb.log("systemctl") == ["reload caddy"]
+    assert amb.log("ufw") == []
+    assert not amb.marca.exists()
+
+
+def test_completo_cria_a_marca_de_ufw_fechado_fora_do_glob_do_caddy(amb: Ambiente) -> None:
+    r = amb.rodar()
+    assert r.returncode == 0, r.stderr
+    assert amb.marca.exists()
+    # O Caddyfile importa /etc/caddy/cloudflare/*.caddy: a marca nao pode casar com o glob.
+    assert not amb.marca.name.endswith(".caddy")
+    assert amb.log("ufw") != []
+
+
+def test_timer_sem_marca_age_so_no_caddy(amb: Ambiente) -> None:
+    r = amb.rodar("--timer")
+    assert r.returncode == 0, r.stderr
+    assert amb.arquivo_caddy.exists()
+    assert amb.log("ufw") == []
+    assert not amb.marca.exists()
+
+
+def test_timer_com_marca_age_como_o_completo(amb: Ambiente) -> None:
+    amb.caddy.mkdir(parents=True)
+    amb.marca.write_text("", encoding="utf-8")
+    r = amb.rodar("--timer")
+    assert r.returncode == 0, r.stderr
+    ufw = amb.log("ufw")
+    assert "delete allow 80/tcp" in ufw
+    assert amb.marca.exists()
+
+
+@pytest.mark.parametrize("modo", ["--so-caddy", "--timer"])
+def test_lista_invalida_nos_outros_modos_tambem_nao_mexe_em_nada(amb: Ambiente, modo: str) -> None:
+    amb.listas("", "")
+    r = amb.rodar(modo)
+    assert r.returncode != 0
+    _nada_mudou(amb)
+    assert not amb.marca.exists()

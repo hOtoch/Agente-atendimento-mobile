@@ -362,7 +362,8 @@ na VPS (SSH) e `dominio.com` é o seu domínio.
    ```
    Devem aparecer os três arquivos e os timers `atendimento-backup.timer` e `atendimento-cloudflare-ips.timer`. O Caddy já usa o
    `Caddyfile` novo, mas sem os arquivos da Cloudflare ele age exatamente como antes (certificado Let's Encrypt, sem proxy).
-   Não há `/etc/caddy/cloudflare` ainda, então o timer dos IPs existe mas **não faz nada** (de propósito).
+   Não há `/etc/caddy/cloudflare` ainda, então o timer dos IPs existe mas **não faz nada** (de propósito). Depois do
+   `cloudflare-ips --so-caddy` (parte 4.3) ele passa a só atualizar o Caddy toda semana; o `ufw` só é mexido depois da parte 5.
 2. Tenha um **cofre** de senhas (gerenciador de senhas ou papel guardado) à mão. Várias chaves abaixo aparecem **uma vez só**.
 3. Tenha um jeito de entrar na VPS que **não dependa do site**: o SSH (porta 22) nunca é tocado, e o painel da hospedagem
    (Hostinger) tem console de emergência.
@@ -542,6 +543,15 @@ No painel da Cloudflare, **SSL/TLS → Overview**: modo **Full (strict)**. Em **
 
 **4.3 Nuvem laranja**
 
+**Antes de clicar na nuvem**, na VPS, ensine o Caddy a confiar na Cloudflare:
+```bash
+cloudflare-ips --so-caddy
+```
+Ele baixa e valida as faixas oficiais, grava `/etc/caddy/cloudflare/ips.caddy` (`trusted_proxies` + `client_ip_headers CF-Connecting-IP`)
+e recarrega o Caddy. **Não mexe no `ufw`.** Com a nuvem ainda cinza é inofensivo: ninguém chega por IP da Cloudflare, e quem chega direto
+continua sendo visto pelo próprio IP. Sem isso, assim que a nuvem ficar laranja o Caddy veria só o IP da Cloudflare e o limite de
+tentativas de login (por IP) trataria todo mundo como uma pessoa só. Se o script reclamar da lista, ele não mexeu em nada: não siga.
+
 **DNS → Records**: clique na nuvem do registro `@` (e do `www`, se existir) para ficar **laranja** ("Proxied").
 
 *Conferir:*
@@ -551,6 +561,7 @@ curl -sI https://dominio.com/api/health | grep -i -E '^(HTTP|server|cf-ray)'   #
 ```
 **Rode já o checklist da parte 6** (SSE, WhatsApp, login). Se algo falhar, volte a nuvem para cinza (**Desfazer**) e investigue.
 *Desfazer:* clique de novo na nuvem para ficar **cinza**; em poucos minutos o visitante volta a falar direto com a VPS.
+O `ips.caddy` pode ficar (com a nuvem cinza não atrapalha); para tirá-lo, veja "Como desfazer" na parte 6.
 
 **4.4 Certificado Origin CA (nunca com a nuvem cinza)**
 
@@ -591,21 +602,24 @@ depois da parte 5).
 Até aqui qualquer pessoa que descobrir o IP da VPS ainda consegue falar com o Caddy direto, passando por cima do proxy. Este passo
 fecha as portas 80 e 443 para todo mundo que **não** seja a Cloudflare. O SSH (22) **não é tocado**.
 
-Só faça se a parte 4 inteira passou no checklist e se a nuvem está **laranja** (com a nuvem cinza este passo tira o site do ar).
+Só faça se a parte 4 inteira passou no checklist (inclusive o `cloudflare-ips --so-caddy` da 4.3) e se a nuvem está **laranja**
+(com a nuvem cinza este passo tira o site do ar).
 
 ```bash
 cloudflare-ips
 ```
 
-O script baixa as faixas oficiais (`cloudflare.com/ips-v4` e `ips-v6`), valida, grava `/etc/caddy/cloudflare/ips.caddy` (a pasta é
-criada por ele; é isso que liga o Caddy aos IPs reais dos visitantes e o timer semanal), recarrega o Caddy e troca no `ufw` o
-"qualquer um em 80/443" pelas faixas da Cloudflare. Se a lista vier vazia ou estranha, ele **não mexe em nada** e sai com erro.
+Sem argumento, é a versão **completa**: baixa as faixas oficiais (`cloudflare.com/ips-v4` e `ips-v6`), valida, regrava
+`/etc/caddy/cloudflare/ips.caddy`, recarrega o Caddy se mudou e troca no `ufw` o "qualquer um em 80/443" pelas faixas da Cloudflare.
+No fim grava a marca `/etc/caddy/cloudflare/ufw-fechado`, que avisa ao timer semanal que o firewall já está fechado e que ele deve
+manter também o `ufw` atualizado (sem a marca, o timer só atualiza o Caddy). Se a lista vier vazia ou estranha, ele **não mexe em
+nada** e sai com erro.
 Dali em diante o timer `atendimento-cloudflare-ips` atualiza as faixas toda semana, sozinho.
 
 *Conferir:*
 ```bash
 ufw status | grep -E '80|443' | head -5     # ALLOW só de faixas da Cloudflare; sem "80/tcp ALLOW Anywhere"
-ls /etc/caddy/cloudflare/ips.caddy
+ls /etc/caddy/cloudflare/ips.caddy /etc/caddy/cloudflare/ufw-fechado
 systemctl list-timers atendimento-cloudflare-ips.timer --no-pager
 ```
 E, **do seu computador** (fora da VPS), o teste da parte 6: o acesso direto pelo IP não responde. Rode o checklist inteiro de novo.
@@ -614,12 +628,13 @@ E, **do seu computador** (fora da VPS), o teste da parte 6: o acesso direto pelo
 ```bash
 cloudflare-ips --abrir        # reabre 80/443 para todos
 ```
-Isso é **temporário**: o timer semanal fecha de novo. Para manter aberto de vez (por exemplo, para voltar à nuvem cinza), apague a pasta
-que liga o recurso; sem ela o timer é pulado, mesmo nos próximos deploys:
+O `--abrir` também remove a marca `ufw-fechado`: o timer semanal **não fecha de novo** (continua só atualizando o Caddy). Para
+fechar outra vez, rode `cloudflare-ips`. Isso vale também para os próximos deploys. (Não use `systemctl disable` no timer:
+**todo deploy liga de novo todos os timers de `infra/prod/`**.) Para tirar também o `trusted_proxies` do Caddy (só se for voltar à
+nuvem cinza de vez), apague o trecho e recarregue:
 ```bash
-rm -r /etc/caddy/cloudflare && systemctl reload caddy
+rm /etc/caddy/cloudflare/ips.caddy && systemctl reload caddy
 ```
-(Não use só `systemctl disable` no timer: **todo deploy liga de novo todos os timers de `infra/prod/`**.)
 
 ### Parte 6. Checklist depois de ligar (rode após as partes 4 e 5)
 
@@ -633,7 +648,8 @@ rm -r /etc/caddy/cloudflare && systemctl reload caddy
    VPS, passa pela Cloudflare e volta: é o que a regra "Skip" e o Bot Fight desligado protegem).
 3. **Login com o Turnstile:** abra `https://dominio.com/login` numa janela anônima, o quadradinho aparece e o login entra.
 4. **O bloqueio de tentativas vê o IP do visitante, não o da Cloudflare** (bloqueio por e-mail em 5 falhas; por IP em 20, por 15 min).
-   Do seu computador, mande 20 tentativas sem token (com o Turnstile ligado, cada uma conta como falha do seu IP):
+   **Só rode este item depois do `cloudflare-ips --so-caddy` (4.3)**: sem o `ips.caddy` o Caddy só vê o IP da Cloudflare e as 20
+   tentativas bloqueariam por 15 minutos os lojistas reais. Do seu computador, mande 20 tentativas sem token (com o Turnstile ligado, cada uma conta como falha do seu IP):
    ```bash
    for i in $(seq 1 20); do curl -s -o /dev/null -X POST https://dominio.com/api/auth/login \
      -H 'content-type: application/json' -d "{\"email\":\"t$i@teste.com\",\"senha\":\"x\"}"; done
@@ -642,7 +658,7 @@ rm -r /etc/caddy/cloudflare && systemctl reload caddy
    ```
    Depois, **pelo celular no 4G (outro IP)**, entre normalmente: se o IP fosse o da Cloudflare, todo mundo estaria bloqueado
    junto com você. O seu computador volta ao normal em 15 minutos. (Se o celular também for bloqueado, confira
-   `CONFIAR_PROXY=true` no `.env` e se o Caddy tem o arquivo `/etc/caddy/cloudflare/ips.caddy`, parte 5.)
+   `CONFIAR_PROXY=true` no `.env` e se o Caddy tem o arquivo `/etc/caddy/cloudflare/ips.caddy`, parte 4.3.)
 5. **O CD passa:** Actions → CD → Run workflow (`ref = main`, `roteiro = pular`) termina verde (ele confere `/api/health` e `/login`
    pelo domínio, agora através da Cloudflare).
 6. **Acesso direto ao IP não responde** (só depois da parte 5), do seu computador:
@@ -657,18 +673,20 @@ Se algum item falhar, desfaça só o último passo que mexeu naquilo (resumo aba
 
 | Passo | Desfazer |
 |---|---|
-| 5. Firewall (`cloudflare-ips`) | `cloudflare-ips --abrir`; para ficar aberto de vez: `rm -r /etc/caddy/cloudflare && systemctl reload caddy` |
+| 5. Firewall (`cloudflare-ips`) | `cloudflare-ips --abrir` (reabre 80/443 e tira a marca: o timer não fecha de novo; para fechar, rode `cloudflare-ips`) |
+| 4.3 (`cloudflare-ips --so-caddy`) | só se for ficar na nuvem cinza de vez: `rm /etc/caddy/cloudflare/ips.caddy && systemctl reload caddy` (com a nuvem cinza o arquivo é inofensivo) |
 | 4.4 Origin CA | `rm /etc/caddy/origem/tls.caddy && systemctl reload caddy` (SSL em Full, sem strict, durante a troca) |
-| 4.3 Nuvem laranja | nuvem **cinza** nos registros `@` e `www`. **Antes**, se o passo 5 foi feito, rode o `--abrir` e apague `/etc/caddy/cloudflare`; e se o 4.4 foi feito, volte ao Let's Encrypt (linha acima): a nuvem cinza com Origin CA dá "conexão não segura" |
+| 4.3 Nuvem laranja | nuvem **cinza** nos registros `@` e `www`. **Antes**, se o passo 5 foi feito, rode o `--abrir`; e se o 4.4 foi feito, volte ao Let's Encrypt (linha acima): a nuvem cinza com Origin CA dá "conexão não segura" |
 | 4.2 Regras | apagar/desativar a regra "Skip" e religar o que desligou |
 | 4.1 SSL/TLS | modo Full e Always Use HTTPS desligado |
 | 3. Backup | `systemctl stop atendimento-backup.timer` (o deploy religa os timers; ver parte 3) |
 | 2. Turnstile | `TURNSTILE_SECRET=` vazio no `.env` e `systemctl restart atendimento-api` |
 | 1. Zona | nameservers antigos de volta no Registro.br |
 
-**Voltar à nuvem cinza, em resumo (na ordem):** `cloudflare-ips --abrir` → `rm -r /etc/caddy/cloudflare && systemctl reload caddy`
+**Voltar à nuvem cinza, em resumo (na ordem):** `cloudflare-ips --abrir` (basta para manter o firewall aberto)
 → `rm /etc/caddy/origem/tls.caddy && systemctl reload caddy` (espere o certificado Let's Encrypt aparecer em `journalctl -u caddy`)
-→ nuvem cinza no painel. Nunca ao contrário.
+→ nuvem cinza no painel. Nunca ao contrário. (O `ips.caddy` pode ficar; para tirar também o `trusted_proxies`:
+`rm /etc/caddy/cloudflare/ips.caddy && systemctl reload caddy`.)
 
 ### Parte 7. Teste de restauração (todo mês) e desastre
 

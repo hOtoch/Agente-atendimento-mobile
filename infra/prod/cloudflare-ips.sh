@@ -2,11 +2,14 @@
 # IPs da Cloudflare no Caddy e no firewall, na VPS (como root). Instalado em /usr/local/sbin/cloudflare-ips pelo
 # deploy-remoto.sh e chamado pelo timer semanal (atendimento-cloudflare-ips.timer) e pelo dono, uma vez, ao ligar a Cloudflare.
 #
-#   cloudflare-ips.sh           baixa as faixas oficiais, valida, regrava /etc/caddy/cloudflare/ips.caddy (reload do Caddy
-#                               so se mudou) e deixa 80/443 abertas SO para essas faixas no ufw
-#   cloudflare-ips.sh --abrir   emergencia: reabre 80/443 para todos (o timer fecha de novo na proxima rodada; para
-#                               manter aberto, remova a pasta /etc/caddy/cloudflare: o deploy religa todo timer,
-#                               mas o service so roda se a pasta existir)
+#   cloudflare-ips.sh --so-caddy  baixa as faixas oficiais, valida e regrava /etc/caddy/cloudflare/ips.caddy (reload do
+#                                 Caddy so se mudou). NAO mexe no ufw e nao cria a marca. E o passo anterior a nuvem
+#                                 laranja: com a nuvem cinza ninguem chega por IP da Cloudflare, entao e inofensivo.
+#   cloudflare-ips.sh             completo: o mesmo do --so-caddy e deixa 80/443 abertas SO para essas faixas no ufw;
+#                                 no fim grava a marca /etc/caddy/cloudflare/ufw-fechado
+#   cloudflare-ips.sh --timer     o que o service semanal chama: com a marca, age como o completo; sem ela, como --so-caddy
+#   cloudflare-ips.sh --abrir     emergencia: reabre 80/443 para todos e remove a marca (o timer passa a so atualizar o
+#                                 Caddy e nao fecha de novo; para fechar outra vez, rode cloudflare-ips)
 #
 # Lista invalida (curl falhou, linha que nao e CIDR, menos de 10 faixas IPv4 ou nenhuma IPv6): sai com erro SEM mexer
 # em nada (nem arquivo, nem ufw, nem Caddy). O SSH (22) nunca e tocado.
@@ -15,6 +18,8 @@ set -euo pipefail
 
 DIR="${CF_CADDY_DIR:-/etc/caddy/cloudflare}"
 ARQUIVO="$DIR/ips.caddy"
+# Marca de "ufw fechado para a Cloudflare". Sem a extensao .caddy: o Caddyfile importa $DIR/*.caddy.
+MARCA="$DIR/ufw-fechado"
 URL_V4="${CF_URL_V4:-https://www.cloudflare.com/ips-v4}"
 URL_V6="${CF_URL_V6:-https://www.cloudflare.com/ips-v6}"
 MIN_V4=10
@@ -28,8 +33,9 @@ erro() {
 abrir() {
   ufw allow 80/tcp
   ufw allow 443/tcp
-  echo "80/443 abertas para todos. O timer semanal fecha de novo enquanto $DIR existir;"
-  echo "para manter aberto, remova a pasta: rm -rf $DIR (e systemctl reload caddy)."
+  rm -f "$MARCA"
+  echo "80/443 abertas para todos. O timer nao fecha de novo (so atualiza o Caddy);"
+  echo "para fechar, rode cloudflare-ips."
 }
 
 # Imprime as faixas do texto (uma por linha, sem CR nem linhas em branco).
@@ -62,13 +68,18 @@ baixar() {
   printf '%s\n' "$texto" | limpar
 }
 
+# Modo: "completo" (Caddy + ufw + marca) ou "so-caddy".
 case "${1:-}" in
-  "") ;;
+  "") MODO=completo ;;
+  --so-caddy) MODO=so-caddy ;;
+  --timer)
+    if [ -f "$MARCA" ]; then MODO=completo; else MODO=so-caddy; fi
+    ;;
   --abrir)
     abrir
     exit 0
     ;;
-  *) erro "uso: cloudflare-ips.sh [--abrir]" ;;
+  *) erro "uso: cloudflare-ips.sh [--so-caddy | --timer | --abrir]" ;;
 esac
 
 # 1. Baixar e validar TUDO antes de mexer em qualquer coisa.
@@ -113,6 +124,8 @@ if ! cmp -s "$NOVO" "$ARQUIVO" 2>/dev/null; then
   echo "ips.caddy atualizado e Caddy recarregado"
 fi
 
+[ "$MODO" = completo ] || exit 0
+
 # 3. ufw: libera cada faixa em 80/443, tira as regras da Cloudflare que sairam da lista e, por ultimo, o acesso geral.
 for faixa in "${TODAS[@]}"; do
   ufw allow from "$faixa" to any port 80,443 proto tcp comment "$COMENTARIO"
@@ -127,3 +140,5 @@ done < <(ufw show added | sed -n "s/^ufw allow from \([^ ]*\) to any port 80,443
 ufw delete allow 80/tcp || true
 ufw delete allow 443/tcp || true
 echo "ufw: 80/443 so para a Cloudflare (${#TODAS[@]} faixas)"
+mkdir -p "$DIR"
+: >"$MARCA"
