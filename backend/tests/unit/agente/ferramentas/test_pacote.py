@@ -19,6 +19,7 @@ MODULOS_MOVIDOS = {
     "usado": ["registrar_usado", "registrar_leitura_imagem"],
     "compra": ["registrar_compra"],
     "negociacao": ["calcular_proposta", "liberar_desconto"],
+    "concorrente": ["comparar_concorrente"],
     "fechamento": ["confirmar_pedido", "fechar_acordo", "chamar_vendedor"],
     "preco": ["consultar_preco"],
     "cliente": ["registrar_cliente"],

@@ -297,3 +297,21 @@ async def test_data_ignorada_volta_quando_o_cliente_pede_o_preco() -> None:
     saida = await _processar(PRECO_REAL, estado, ctx=ctx)
 
     assert saida.texto == f"{PRECO_REAL} {pergunta_da_pendencia(P.DATA_COMPRA)}"
+
+
+async def test_sem_pergunta_de_cadastro_na_ameaca() -> None:
+    """Rodada 4 (2026-12-09): "se nao der desconto eu vou embora" foi respondido com mais uma
+    pergunta de cadastro. No turno da ameaca o gancho nao acrescenta nenhuma."""
+    texto = "Consigo R$ 50,00 de desconto: sai por *R$ 4.780,00* à vista."
+    ctx = _ctx("se nao der desconto eu vou embora")
+
+    saida = await _processar(texto, ctx=ctx)
+
+    assert saida.texto == texto and saida.eventos == ()
+    assert await pergunta_final.falta(ctx, _estado(), texto, ()) is None
+
+
+async def test_vou_embora_sem_contexto_de_compra_continua_perguntando() -> None:
+    saida = await _processar(PRECO_REAL, ctx=_ctx("vou embora as 18h, tenho um compromisso"))
+
+    assert saida.texto == f"{PRECO_REAL} {CARCACA}"

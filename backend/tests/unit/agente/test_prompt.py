@@ -585,7 +585,7 @@ def test_prompt_diz_que_a_ia_segue_respondendo_depois_do_acordo() -> None:
     assert "endereço" in passo6.split("a conversa continua com você")[1]
     assert "só avisa o vendedor" in _secao_do_vendedor()
     # o brinde nao passa mais ao vendedor
-    negociacao = prefixo.split("Negociação, só depois da ficha:")[1].split("6. Fechamento.")[0]
+    negociacao = prefixo.split("Negociação: pedido de desconto")[1].split("6. Fechamento.")[0]
     assert "brinde não transfere" in negociacao
 
 

@@ -8,7 +8,9 @@ pendencia (`domain/pergunta_pendente`) e grava o evento `pergunta_acrescentada`.
 
 Nada e acrescentado com o texto vazio, com o vendedor chamado (`handoff_solicitado` ou
 `chamar_vendedor` na rodada), com o acordo fechado (`estado.acordo` ou `fechar_acordo` na
-rodada), com o cliente se despedindo (`e_despedida`) nem sem pendencia a perguntar. A pendencia
+rodada), com o cliente se despedindo (`e_despedida`), com ele ameacando ir embora
+(`ameaca_ir_embora`, spec 024: a resposta e a contraproposta, nunca pergunta de cadastro) nem sem
+pendencia a perguntar. A pendencia
 cujo assunto o cliente ignorou neste turno (`domain/repeticao.ignoradas`) e pulada: pergunta a
 seguinte. Roda antes da `validacao_saida`.
 Spec 017: a frase pronta e o ultimo recurso; antes dela o laco do turno roda o verificador `falta`
@@ -24,6 +26,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno.tipos import ContextoTurno, SaidaProcessada
 from app.domain.ficha import Pendencia
+from app.domain.negociacao_fala import ameaca_ir_embora
 from app.domain.pergunta_pendente import e_despedida, pergunta_da_pendencia, proxima_pendencia
 from app.domain.repeticao import AssuntoPergunta, ignoradas, podem_ser_perguntados_de_novo
 
@@ -83,6 +86,7 @@ def _proxima(
         or estado.acordo is not None
         or _encerrou_a_rodada(resultados)
         or e_despedida(ctx.textos)
+        or any(ameaca_ir_embora(t) for t in ctx.textos)  # spec 024: ameaca nunca leva cadastro
     ):
         return None
     ignorados = _assuntos_ignorados(ctx, estado)

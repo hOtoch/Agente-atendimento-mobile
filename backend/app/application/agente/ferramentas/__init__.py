@@ -22,6 +22,7 @@ from app.application.llm import DefinicaoFerramenta
 from . import (
     cliente,
     compra,
+    concorrente,
     estoque,
     fechamento,
     foto,
@@ -102,6 +103,7 @@ FERRAMENTAS: list[Ferramenta] = _juntar(
     retirada.FERRAMENTAS,
     foto.FERRAMENTAS,
     recontato.FERRAMENTAS,
+    concorrente.FERRAMENTAS,
 )
 
 
