@@ -203,7 +203,9 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
     # desconto: negociado (degraus liberados) e oportunidade unica ficam separados
     regras, politica, regra_op = preco_cfg.regras, preco_cfg.politica, preco_cfg.oportunidade
     oportunidade = oportunidade_unica(entradas.data_compra, ctx.hoje, regra_op)
-    desconto = desconto_total(politica, estado.desconto, oportunidade, regra_op)
+    desconto = desconto_total(
+        politica, estado.desconto, oportunidade, regra_op, preco=item.preco_pix
+    )
     negociado = estado.desconto.liberado
     observacao = (
         "Desconto negociado = liberado na conversa (limitado ao teto da loja). "
@@ -253,7 +255,7 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         "forma_escolhida": _descrever(escolhida),
         "alternativas": [_descrever(a) for a in alternativas],
         "aviso": _AVISO_TROCA_COBRE if troca_cobre else None,
-        "pode_negociar_mais": negociado < politica.teto,
+        "pode_negociar_mais": negociado < politica.teto_para(item.preco_pix),
         "frase_obrigatoria": FRASE_OBRIGATORIA,
     }
     perfil = await ctx.config.obter_perfil(ctx.loja_id)

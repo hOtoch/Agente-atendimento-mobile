@@ -41,6 +41,7 @@ PERGUNTAS_REGRAS: Final[tuple[str, ...]] = (
     "Repassa a taxa da maquininha ao cliente? (sim/não)",
     "Desconto Pix/dinheiro (% ou R$)",
     "Desconto máximo por cliente (R$)",
+    "Desconto máximo (%)",
     "Degrau do desconto (R$)",
     "Oportunidade única ativa? (sim/não)",
     "Oportunidade única: dias mínimos até a compra",
@@ -163,7 +164,9 @@ def _modelo_taxas() -> Workbook:
             "s ou n.",
             "Desconto Pix: use 5% (percentual), R$ 100 (valor em reais) ou deixe em branco "
             "quando o preço à vista já é o Pix. Um número sem R$ é tratado como percentual.",
-            "Desconto máximo por cliente e degrau: valores em reais (ex.: máximo 100, degrau 50).",
+            "Desconto máximo por cliente e degrau: valores em reais (ex.: máximo 100, degrau 50). "
+            "Desconto máximo (%): opcional, em % do preço do aparelho (ex.: 3); vale no lugar do "
+            "máximo em reais.",
             "Oportunidade única: se ativa, informe os dias mínimos até a compra e o valor.",
             "Taxas: percentual cobrado pela maquininha por número de parcelas (1 a 21) e por "
             "bandeira. Use vírgula decimal (10,54).",
