@@ -61,7 +61,7 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 
 ## Tela: Login (`/login`)
 
-**O que tem:** o logo EquAItor com a frase "Inteligência no seu eixo.", os campos E-mail e Senha e o botão Entrar, sobre um fundo escuro ("Deep Space") com um arco de horizonte em gradiente abaixo do formulário. A tela é escura mesmo para quem escolheu o tema claro.
+**O que tem:** o logo EquAItor com a frase "Inteligência no seu eixo.", os campos E-mail e Senha e o botão Entrar, sobre um fundo escuro ("Deep Space") com um arco de horizonte em gradiente abaixo do formulário. A tela é escura mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
 
 **Mensagens que você pode ver:**
 
@@ -70,11 +70,12 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 | "Informe e-mail e senha" | Algum campo está vazio. |
 | "E-mail ou senha incorretos" | Dados não conferem. Confira digitação e tente de novo. |
 | "Muitas tentativas, tente em X min" | O sistema bloqueou temporariamente depois de várias tentativas erradas. Espere o tempo indicado. |
+| "Não foi possível confirmar que você não é um robô. Tente de novo." | A verificação do quadradinho falhou ou venceu (ela vale uma vez só). Espere o quadradinho confirmar de novo e entre outra vez. Se nunca confirmar, tente outra rede ou desligue extensões que bloqueiam scripts. |
 | "Não foi possível entrar. Tente novamente." | Problema de conexão ou do servidor. |
 
 **Esqueci a senha:** não há recuperação por e-mail. Peça ao time técnico para gerar uma nova senha provisória (ele usa o script `redefinir_senha.py`, que também derruba as sessões abertas).
 
-**Bloco técnico:** `frontend/src/features/auth/login-form.tsx`; chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos). Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
+**Bloco técnico:** `frontend/src/features/auth/login-form.tsx`; chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos); o quadradinho é o `VerificacaoHumana` (Turnstile), que só aparece se o painel foi construído com `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, e o token segue em `turnstile_token` no `POST /auth/login`. Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
 
 ---
 

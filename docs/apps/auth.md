@@ -16,12 +16,13 @@ Pontos de segurança em linguagem simples:
 - O crachá é um número aleatório longo; o servidor guarda só a impressão digital dele (se o Redis vazar, ninguém consegue usar os crachás).
 - O navegador não deixa nenhum script da página ler o crachá (cookie `httpOnly`).
 - Mensagem de erro de login é sempre a mesma ("E-mail ou senha inválidos"), exista ou não o e-mail, e leva o mesmo tempo para responder.
+- Em produção, antes de conferir a senha, o servidor confirma com a Cloudflare que quem está digitando é uma **pessoa** (o quadradinho "Turnstile" da tela de login; spec 027, M37). É o porteiro que pede para olhar para a câmera antes de pegar o crachá: um robô tentando senhas em série não passa. Se a Cloudflare estiver fora do ar, o porteiro deixa passar (decisão do dono) e só o limite de tentativas protege.
 
 ## Responsabilidades
 
 - Autenticar por e-mail e senha e abrir a sessão (cookie).
 - Manter a sessão (Redis, TTL deslizante) e encerrá-la (logout, troca de senha, redefinição).
-- Limitar tentativas de login por e-mail e por IP.
+- Limitar tentativas de login por e-mail e por IP e, quando `TURNSTILE_SECRET` está configurado, exigir a verificação de humano (Turnstile) antes de conferir a senha.
 - Garantir que **toda rota de loja** só responda à sessão da própria loja (`loja_autorizada`) ou ao admin geral ativo, com um teste de varredura que impede rota nova de nascer aberta (e de nascer com escrita aberta ao admin).
 - Prover os comandos de operação: criar loja + login e redefinir senha.
 - Distinguir o **admin geral** (quem opera a plataforma) dos logins de loja: `usuarios.admin` (login sem `loja_id`, CHECK admin ⇔ sem loja), dependência `admin_autorizada` para as rotas `/admin/*`, regra de acesso às rotas de loja (`domain/acesso.py`) e comando `scripts/admin.py` (spec 014; substituiu a marca `equipe` da spec 013).
@@ -31,22 +32,23 @@ Pontos de segurança em linguagem simples:
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/auth/modelos.py` | `Usuario` e `Identidade` (o que o painel pode saber, sem segredos; `loja_id`, `loja_nome` e `situacao_agente` aceitam `None` para o admin e ambos têm `admin: bool`), `DadosSessao` e `SessaoAtual` (com `loja_id: UUID | None`), `ResultadoEntrar`, `ChaveLimite`; exceções `MuitasTentativas`, `CredenciaisInvalidas`, `LojaNaoAutorizada`, `AdminNaoAutorizado`, `SessaoInvalida`, `TrocaSenhaInvalida` (+ `MotivoTrocaSenha`); `SENHA_MIN_CARACTERES = 10`; `normalizar_email` |
-| `backend/app/application/auth/portas.py` | Portas (`Protocol`): `RepositorioUsuarios` (com `criar_admin`, `listar_admins` e `definir_ativo`), `HasherSenha`, `Sessoes`, `LimiteTentativas` |
-| `backend/app/application/auth/casos_de_uso.py` | `Entrar`, `Sair`, `QuemSouEu`, `TrocarSenha`, `identidade_de` |
+| `backend/app/application/auth/modelos.py` | `Usuario` e `Identidade` (o que o painel pode saber, sem segredos; `loja_id`, `loja_nome` e `situacao_agente` aceitam `None` para o admin e ambos têm `admin: bool`), `DadosSessao` e `SessaoAtual` (com `loja_id: UUID | None`), `ResultadoEntrar`, `ChaveLimite`; `ResultadoVerificacao` (`aprovado`, `recusado`, `indisponivel`); exceções `MuitasTentativas`, `VerificacaoHumanaFalhou`, `CredenciaisInvalidas`, `LojaNaoAutorizada`, `AdminNaoAutorizado`, `SessaoInvalida`, `TrocaSenhaInvalida` (+ `MotivoTrocaSenha`); `SENHA_MIN_CARACTERES = 10`; `normalizar_email` |
+| `backend/app/application/auth/portas.py` | Portas (`Protocol`): `RepositorioUsuarios` (com `criar_admin`, `listar_admins` e `definir_ativo`), `HasherSenha`, `Sessoes`, `LimiteTentativas`, `VerificadorHumano` (`verificar(token, ip) -> ResultadoVerificacao`) |
+| `backend/app/application/auth/casos_de_uso.py` | `Entrar` (recebe `verificador` opcional e `token_humano` na chamada), `Sair`, `QuemSouEu`, `TrocarSenha`, `identidade_de` |
 | `backend/app/application/auth/contas.py` | `CriarLojaComLogin`, `RedefinirSenha`, `gerar_senha_aleatoria`, `EmailJaCadastrado`, `UsuarioNaoEncontrado`, `ContaCriada` |
 | `backend/app/application/auth/admin.py` | `ConferirAdmin` (usuário existe, está ativo e é admin; senão `AdminNaoAutorizado`) e `GerirAdmins` (`criar`, `listar`, `desativar` — encerra as sessões —, `reativar`; recusa login de loja com `UsuarioNaoEncontrado`; o chamador faz o commit); `ContaAdmin` |
 | `backend/app/domain/acesso.py` | Regra pura `decidir_acesso_loja(...)` e o enum `Escrita` (`SO_LOJA`, `ADMIN_ALTERA`): quem passa numa rota de loja (ver "Acesso às rotas de loja") |
-| `backend/app/application/auth/memoria.py` | Implementações em memória (usuários, hasher, sessões, limite) para testes unitários |
+| `backend/app/application/auth/memoria.py` | Implementações em memória (usuários, hasher, sessões, limite e `VerificadorHumanoMemoria`, que devolve o resultado combinado e guarda as chamadas) para testes unitários |
 | `backend/app/adapters/outbound/auth/hasher.py` | `HasherSenhaArgon2`: argon2id (`argon2-cffi`, parâmetros padrão) rodando em thread (`anyio.to_thread`) |
 | `backend/app/adapters/outbound/auth/sessoes.py` | `SessoesRedis`: sessões com token opaco; no Redis só o SHA-256 do token |
 | `backend/app/adapters/outbound/auth/limite.py` | `LimiteTentativasRedis`: contador de falhas com TTL = janela |
+| `backend/app/adapters/outbound/auth/turnstile.py` | `TurnstileCloudflare`: chama o `siteverify` da Cloudflare (`https://challenges.cloudflare.com/turnstile/v0/siteverify`, `httpx`, timeout de 5 s) com `secret`, `response` (o token) e `remoteip`. Token vazio: `recusado` sem gastar a chamada; `success: true`: `aprovado`; erro de rede, HTTP 5xx, corpo que não é JSON objeto ou `internal-error`: `indisponivel`; qualquer outro `success: false`: `recusado` |
 | `backend/app/adapters/outbound/auth/usuarios.py` | `RepositorioUsuariosSql`: consulta `usuarios` com **join externo** em `lojas` (nome e `situacao_agente`; o admin não tem loja); `criar_admin`, `listar_admins` (por e-mail) e `definir_ativo` |
 | `backend/app/adapters/inbound/http/admin.py` | Router `/admin` (`dependencies=[Depends(admin_autorizada)]`): `GET /admin/lojas` (substitui `GET /equipe/lojas`; usa `SituacaoLojas.listar()` + `CasosPerfilEquipe.listar_em_revisao()`) |
 | `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas/...` (criar loja, liberar, suspender, redefinir senha, perfil em análise): ver [onboarding.md](onboarding.md) |
-| `backend/app/adapters/inbound/http/auth.py` | Router `/auth/*`: `login`, `logout`, `eu`, `trocar_senha`; cookie; extração do IP do cliente |
-| `backend/app/infra/dependencias.py` | `COOKIE_SESSAO = "sessao"`, `sessao_atual`, `loja_autorizada`, `loja_autorizada_admin_altera`, `admin_autorizada`, `get_usuarios_da_autorizacao`, `get_sessoes`, `get_limite_tentativas`, `get_hasher_senha`, `get_repositorio_usuarios`, `get_situacao_lojas`, `get_casos_perfil_equipe` |
-| `backend/app/adapters/inbound/http/erros.py` | Converte as exceções de auth em 401/403/429/400 com corpo `{"erros": [...]}` |
+| `backend/app/adapters/inbound/http/auth.py` | Router `/auth/*`: `login`, `logout`, `eu`, `trocar_senha`; cookie; extração do IP do cliente (`_ip_cliente`: `X-Real-IP` antes de `X-Forwarded-For`, só com `CONFIAR_PROXY=true`); `LoginEntrada` aceita `turnstile_token` |
+| `backend/app/infra/dependencias.py` | `COOKIE_SESSAO = "sessao"`, `sessao_atual`, `loja_autorizada`, `loja_autorizada_admin_altera`, `admin_autorizada`, `get_usuarios_da_autorizacao`, `get_sessoes`, `get_limite_tentativas`, `get_verificador_humano`, `get_hasher_senha`, `get_repositorio_usuarios`, `get_situacao_lojas`, `get_casos_perfil_equipe` |
+| `backend/app/adapters/inbound/http/erros.py` | Converte as exceções de auth em 401/403/429/400 com corpo `{"erros": [...]}`; a exceção é `VerificacaoHumanaFalhou`, que devolve **400 `{"detail": "verificacao_humana"}`** (fora do padrão `erros`, de propósito: o painel reconhece esse código para reiniciar o widget) |
 | `backend/scripts/criar_loja.py` | CLI: cria loja + login do dono (senha provisória) |
 | `backend/scripts/redefinir_senha.py` | CLI: nova senha provisória + derruba sessões |
 | `backend/scripts/admin.py` | CLI: cria, lista, desativa e reativa admins gerais |
@@ -77,7 +79,7 @@ Pontos de segurança em linguagem simples:
 | `login_falhas:email:<email>` | contador | falhas de login desse e-mail | `LOGIN_JANELA_MIN` minutos a partir da **primeira** falha |
 | `login_falhas:ip:<ip>` | contador | falhas de login desse IP | idem |
 
-Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1024)}`, `TrocaSenhaEntrada {senha_atual, senha_nova}`, `IdentidadeSchema {loja_id: uuid|null, loja_nome: str|null, email, senha_provisoria, situacao_agente: enum|null, admin: bool}` (o campo `equipe` saiu; o admin vem com os três primeiros nulos). `situacao_agente` (`SituacaoAgente`: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso`) vem de `lojas.situacao_agente` por join em `RepositorioUsuariosSql` (`Usuario` e `Identidade` ganharam o campo, padrão `liberado` nas implementações em memória). O painel usa para decidir se abre no onboarding e mostrar o aviso do topo; é só informação, **não** autoriza nem bloqueia nada no backend (a trava da IA é `GuardaLiberacao`, ver [onboarding.md](onboarding.md)).
+Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1024), turnstile_token (opcional, <=4096)}`, `TrocaSenhaEntrada {senha_atual, senha_nova}`, `IdentidadeSchema {loja_id: uuid|null, loja_nome: str|null, email, senha_provisoria, situacao_agente: enum|null, admin: bool}` (o campo `equipe` saiu; o admin vem com os três primeiros nulos). `situacao_agente` (`SituacaoAgente`: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso`) vem de `lojas.situacao_agente` por join em `RepositorioUsuariosSql` (`Usuario` e `Identidade` ganharam o campo, padrão `liberado` nas implementações em memória). O painel usa para decidir se abre no onboarding e mostrar o aviso do topo; é só informação, **não** autoriza nem bloqueia nada no backend (a trava da IA é `GuardaLiberacao`, ver [onboarding.md](onboarding.md)).
 
 ## Interfaces (rotas: método/rota → handler → o que faz; portas: Protocol → adaptadores)
 
@@ -85,7 +87,7 @@ Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1
 
 | Método e rota | Handler | Autenticação | O que faz |
 |---|---|---|---|
-| `POST /auth/login` | `login` | pública | `Entrar`: confere limite, senha, cria sessão, grava `ultimo_login_em`, `commit`, seta cookie; devolve `IdentidadeSchema`. Erros: 401 credenciais, 429 (`Retry-After`), 422 corpo inválido |
+| `POST /auth/login` | `login` | pública | `Entrar`: confere limite, senha, cria sessão, grava `ultimo_login_em`, `commit`, seta cookie; devolve `IdentidadeSchema`. Erros: 401 credenciais, 429 (`Retry-After`), 400 `verificacao_humana` (Turnstile recusou ou o token não veio; só com `TURNSTILE_SECRET`), 422 corpo inválido |
 | `POST /auth/logout` | `logout` | cookie opcional | Encerra a sessão do cookie (se houver), apaga o cookie; sempre 204 (idempotente) |
 | `GET /auth/eu` | `eu` | cookie (`sessao_atual`) | Devolve a identidade (com `admin: bool`); **reescreve o cookie** com novo `max_age` (validade acompanha a sessão). 401 se usuário sumiu ou ficou inativo |
 | `PUT /auth/senha` | `trocar_senha` | cookie | `TrocarSenha`: confere a atual, valida a nova, grava com `senha_provisoria=false`, derruba as **outras** sessões. 204; 400 com `motivo` |
@@ -102,6 +104,7 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 |---|---|---|---|
 | `CredenciaisInvalidas` | 401 | `credenciais` | Mesma mensagem para e-mail inexistente, senha errada e usuário inativo |
 | `MuitasTentativas` | 429 | `login` + header `Retry-After: <segundos>` | Corpo genérico, igual para e-mail existente ou não |
+| `VerificacaoHumanaFalhou` | 400 | `{"detail": "verificacao_humana"}` (sem a lista `erros`) | Token do Turnstile ausente, inválido, expirado ou reutilizado. Conta como falha do e-mail e do IP e **não confere a senha** |
 | `SessaoInvalida` | 401 | `sessao` | Sem cookie, token desconhecido/expirado |
 | `LojaNaoAutorizada` | 403 | `loja_id` | Sessão válida, loja diferente (ou admin tentando escrever onde só a loja escreve) |
 | `AdminNaoAutorizado` | 403 | `admin` | Sessão válida, mas o usuário não é admin ativo (ou foi desativado): rota `/admin/*` |
@@ -115,6 +118,7 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 | `HasherSenha` | `HasherSenhaArgon2` | `SenhaSemHash` (sem custo de CPU) |
 | `Sessoes` | `SessoesRedis` | `MemoriaSessoes` |
 | `LimiteTentativas` | `LimiteTentativasRedis` | `LimiteTentativasMemoria` |
+| `VerificadorHumano` | `TurnstileCloudflare` (só com `TURNSTILE_SECRET`; sem segredo a dependência devolve `None` e o login não verifica) | `VerificadorHumanoMemoria` |
 
 ### Dependências FastAPI (`backend/app/infra/dependencias.py`)
 
@@ -127,6 +131,7 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 | `get_usuarios_da_autorizacao` | `RepositorioUsuariosSql` com sessão de banco de **escopo de função** (`Depends(get_session, scope="function")`): a conexão volta ao pool quando a rota retorna, antes de um stream SSE começar (mesmo motivo de `get_lojas_antes_do_stream`) |
 | `get_situacao_lojas`, `get_casos_perfil_equipe` | `SituacaoLojasSql` e `CasosPerfilEquipe` para `GET /admin/lojas` (reaproveitados por `admin_operacao.py`) |
 | `get_limite_tentativas` | `LimiteTentativasRedis(janela_s = LOGIN_JANELA_MIN * 60)` |
+| `get_verificador_humano` | `TurnstileCloudflare(settings.turnstile_secret)` se o segredo existir; senão `None` (dev e testes: o login não verifica) |
 
 Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declara `dependencies=[Depends(loja_autorizada)]` **ou** `loja_autorizada_admin_altera`. Os routers atuais:
 
@@ -148,16 +153,24 @@ sequenceDiagram
     participant R as POST /auth/login
     participant E as Entrar
     participant L as LimiteTentativasRedis
+    participant V as TurnstileCloudflare (só com TURNSTILE_SECRET)
     participant U as RepositorioUsuariosSql
     participant H as HasherSenhaArgon2 (thread)
     participant S as SessoesRedis
-    B->>R: {email, senha}
+    B->>R: {email, senha, turnstile_token?}
     R->>R: ip = _ip_cliente(request, settings)
-    R->>E: entrar(email, senha, ip)
+    R->>E: entrar(email, senha, ip, token_humano)
     E->>E: email = trim + minusculas
     E->>L: bloqueado([email:x (max 5), ip:y (max 20)])
     alt alguma chave no maximo
         L-->>B: segundos restantes -> 429 + Retry-After (sem gastar argon2)
+    end
+    E->>V: verificar(token, ip)  [Cloudflare siteverify]
+    alt recusado (sem token, invalido, expirado, reutilizado)
+        E->>L: registrar_falha(email, ip)
+        E-->>B: 400 {detail: verificacao_humana} (a senha nem e conferida)
+    else indisponivel (timeout, 5xx, internal-error)
+        E->>E: log turnstile_indisponivel e segue so com o limite
     end
     E->>U: obter_por_email(email)
     alt e-mail inexistente
@@ -253,7 +266,7 @@ stateDiagram-v2
 - Duas chaves por tentativa: `email:<email>` (padrão **5** falhas) e `ip:<ip>` (padrão **20** falhas). Se **qualquer** uma atingiu o máximo, o login é negado com 429 **antes** de qualquer hash: nem a senha certa entra durante o bloqueio.
 - Janela **fixa** (`LOGIN_JANELA_MIN`, padrão 15 min) contada a partir da primeira falha: `registrar_falha` faz `INCR` e, se a chave não tem TTL, `EXPIRE`. O `Retry-After` é o maior TTL restante entre as chaves estouradas.
 - Login bem-sucedido limpa **só** o contador do e-mail.
-- IP do cliente (`_ip_cliente`, `auth.py:82`): por padrão `request.client.host`. Com `CONFIAR_PROXY=true`, usa o **último** elemento do `X-Forwarded-For` (o que o proxy confiável, Caddy, acrescentou; os anteriores podem ser forjados pelo cliente). Só ligue atrás de proxy.
+- IP do cliente (`_ip_cliente`, `auth.py:100`): por padrão `request.client.host`. Com `CONFIAR_PROXY=true`, usa primeiro o `X-Real-IP` (spec 027: o Caddy o **sobrescreve sempre** com o IP que a Cloudflare viu, via `header_up X-Real-IP {client_ip}`, então o cliente não consegue forjá-lo); sem ele (ou vazio), cai no **último** elemento do `X-Forwarded-For` (o que o proxy confiável acrescentou; os anteriores podem ser forjados) e, por fim, no IP da conexão. Só ligue atrás de proxy. Atrás da Cloudflare, sem o `X-Real-IP` todo visitante pareceria ter o IP da própria Cloudflare e o limite por IP bloquearia todo mundo junto.
 
 ### Trocar senha
 
@@ -320,7 +333,8 @@ Em `backend/app/infra/settings.py` e `.env.example`:
 | `LOGIN_MAX_FALHAS_EMAIL` | `5` | Falhas por e-mail antes de bloquear |
 | `LOGIN_MAX_FALHAS_IP` | `20` | Falhas por IP antes de bloquear |
 | `LOGIN_JANELA_MIN` | `15` | Janela (minutos) do limite, a partir da primeira falha |
-| `CONFIAR_PROXY` | `false` | Usa o último IP do `X-Forwarded-For`. **Ligar só atrás do Caddy** (produção) |
+| `CONFIAR_PROXY` | `false` | Usa o `X-Real-IP` (e, sem ele, o último IP do `X-Forwarded-For`). **Ligar só atrás do Caddy** (produção) |
+| `TURNSTILE_SECRET` | vazio (desligado) | Segredo do Turnstile (Cloudflare) conferido no servidor a cada login. Vazio: o login não verifica (dev e testes). **Só ligar depois de o painel publicado ter `NEXT_PUBLIC_TURNSTILE_SITE_KEY`**, senão todo login dá 400 (ordem em [../deploy-vps.md](../deploy-vps.md), seção 8) |
 | `REDIS_URL` | — | Onde ficam sessões e contadores (também lido por `redefinir_senha.py`) |
 | `DATABASE_URL` | — | Banco dos usuários |
 | `SEED_SENHA_DEMO` | vazio | Senha do `demo@atendimento.local` no seed; sem valor, o seed não cria o usuário |
@@ -336,7 +350,8 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 |---|---|
 | `backend/tests/unit/application/auth/test_casos_de_uso.py`, `test_contas.py` | Casos de uso em memória: login, hash falso, limite, troca de senha, criar/redefinir |
 | `backend/tests/unit/adapters/test_hasher_argon2.py` | Hash argon2id |
-| `backend/tests/unit/adapters/test_auth_api.py` | API de auth com ASGI e memória: cookie (`Secure` opcional), 401 igual, logout idempotente, troca de senha (400 com motivo), 429 + `Retry-After`, limite por IP, `X-Forwarded-For` ignorado/usado |
+| `backend/tests/unit/adapters/test_auth_api.py` | API de auth com ASGI e memória: cookie (`Secure` opcional), 401 igual, logout idempotente, troca de senha (400 com motivo), 429 + `Retry-After`, limite por IP, `X-Forwarded-For` ignorado/usado, `turnstile_token` repassado ao verificador e 400 `verificacao_humana` |
+| `backend/tests/unit/adapters/test_turnstile.py`, `backend/tests/unit/application/auth/test_entrar_verificacao.py`, `backend/tests/unit/test_ip_cliente.py`, `backend/tests/unit/test_dependencias_turnstile.py` | Adaptador do Turnstile com transporte HTTP simulado (aprovado, recusado, indisponível), a ordem no `Entrar` (limite, depois verificação, depois senha; recusa conta falha, indisponível libera), `X-Real-IP` antes do `X-Forwarded-For` e a dependência que só cria o verificador com segredo |
 | `backend/tests/unit/adapters/test_loja_autorizada.py`, `backend/tests/unit/domain/test_acesso.py` | `loja_autorizada`/`loja_autorizada_admin_altera` isoladas e a regra pura `decidir_acesso_loja` |
 | `backend/tests/unit/application/auth/test_admin.py`, `backend/tests/unit/scripts/test_admin.py`, `backend/tests/integration/test_admin_sql.py` | `ConferirAdmin`/`GerirAdmins` em memória, o comando `admin.py` e o repositório SQL (`criar_admin`, `listar_admins`, `definir_ativo`) |
 | `backend/tests/integration/test_migration_0017.py`, `backend/tests/integration/test_acesso_admin_loja.py` | Migration 0017 (upgrade/downgrade, CHECK, login de loja com `equipe` antiga barrado) e o acesso do admin às rotas de loja com Postgres/Redis reais |
@@ -367,6 +382,12 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - **A coluna `usuarios.equipe` ficou no banco sem uso** (e mapeada em `UsuarioRow`): migration só aditiva, por causa do rollback do CD (o código antigo a lê e usa join interno, então um admin só não entra após o rollback; sessão de admin aberta dá 401). Dívida: remover depois que nenhum release antigo precisar dela. Um login de loja que tinha `equipe=true` perdeu o acesso à "Qualidade da IA" (agora só `admin` vale); o dono precisa de um login `admin` novo.
 - **A sessão do admin guarda `loja_id = null`**; qualquer código que leia `SessaoAtual.loja_id` precisa tratar o `None` (o tipo é `UUID | None`). A "loja escolhida" do admin é só do painel (`localStorage`, `admin.loja`): o servidor sempre confere pela URL.
 - **Admin enviando perfil de atendimento gasta o teste pago da loja** (mesmo limite de 3 por dia, mesmo teto de US$ 0,70): `perfil_atendimento` aceita escrita do admin.
+- **O Turnstile libera o login quando a Cloudflare falha (decisão do dono, spec 027).** `ResultadoVerificacao.INDISPONIVEL` (timeout de 5 s, erro de rede, HTTP 5xx, `internal-error`) só grava `turnstile_indisponivel` no log e segue para a senha, protegida apenas pelo limite de tentativas. Quem quiser endurecer troca esse ramo em `Entrar._verificar_humano`.
+- **Ligar `TURNSTILE_SECRET` antes de o painel ter a chave pública derruba todo login.** O servidor passa a exigir o token e o painel antigo não o envia (400 `verificacao_humana` em tudo). Por isso a ordem é primeiro o build do painel com `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (variável do ambiente `producao`), depois o segredo no `.env` e `systemctl restart atendimento-api`. Desfazer: `TURNSTILE_SECRET=` vazio.
+- **Token recusado conta falha do e-mail e do IP.** Quem manda tentativas sem token (um robô) esgota o limite de 20 do próprio IP, mas também soma falhas no e-mail alvo (5 bloqueiam o e-mail por 15 min); é o mesmo efeito de errar a senha, só que mais barato para o atacante.
+- **O 400 do Turnstile foge do padrão `{"erros": [...]}`** (vem `{"detail": "verificacao_humana"}`): `erros.py` o escreve à mão e o painel confere esse texto (`falhouVerificacao` em `login-form.tsx`). Mudar o corpo exige mudar os dois lados.
+- **`X-Real-IP` só é confiável porque o Caddy o sobrescreve.** `header_up X-Real-IP {client_ip}` roda em toda requisição `/api/*`; se a API ficar alcançável sem o Caddy (porta 8000 exposta) com `CONFIAR_PROXY=true`, o cliente forja o IP e foge do limite por IP. A API escuta só em `127.0.0.1` e o `ufw` fecha o resto; não afrouxe isso.
+- **O `TurnstileCloudflare` é criado a cada requisição de login** (`get_verificador_humano`) e abre um `httpx.AsyncClient` por chamada, sem reaproveitar conexão: aceitável pelo volume de logins, mas não serve de modelo para caminho quente.
 
 ## Specs relacionadas
 
@@ -374,3 +395,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — fim da única exceção pública (`/webchat/{loja_id}/...`): o chat do Simulador passa a exigir `loja_autorizada`; o parâmetro do cookie em `sessao_atual` virou `token` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — `usuarios.equipe`, `equipe_autorizada`, `GET /equipe/lojas`, `equipe` em `GET /auth/eu` e o comando `scripts/equipe.py` (#274) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — `usuarios.admin` e `loja_id` nulo (migration 0017), `admin_autorizada`, `loja_autorizada_admin_altera`, `domain/acesso.py`, rotas `/admin/*`, `scripts/admin.py` no lugar de `equipe.py`, `admin` em `GET /auth/eu` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
+- [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) — Turnstile no login: porta `VerificadorHumano`, `TurnstileCloudflare`, `TURNSTILE_SECRET`, 400 `verificacao_humana`, `X-Real-IP` no `_ip_cliente` (#437) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)).

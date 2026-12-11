@@ -1,6 +1,6 @@
 # Infra (Docker local, produção na VPS, teste de carga e CI)
 
-> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`), `.github/workflows/` (`ci.yml` e `cd.yml`) e `backend/scripts/mudancas.py` (o decisor do CI e do CD)
+> Código: `infra/` (`docker-compose.yml`, `dev.sh`, `smoke.sh`, `README.md`, `k6/`, `prod/`), `.github/workflows/` (`ci.yml` e `cd.yml`) `backend/scripts/mudancas.py` (o decisor do CI e do CD) e `backend/scripts/backup_retencao.py` (a retenção do backup, chamada pelo `backup.sh`)
 
 ## Visão geral (para quem não é técnico)
 
@@ -17,6 +17,7 @@ memória rápida para a fila de trabalho (Redis) e o programa que fala com o Wha
   mudança mexe na **conversa da IA**, ele roda antes o **ensaio de conversas da Power com a IA de verdade** (custo limitado
   a US$ 0,70 por rodada): é o "teste de direção" antes de entregar o carro. Se o ensaio reprovar, o deploy só avisa e segue.
   Para refazer um deploy, voltar de versão ou pular o ensaio, há um botão manual no GitHub (Actions > CD > Run workflow).
+- **Proteção e backup (M37)**: três peças opcionais que o dono liga uma de cada vez (passo a passo em [../deploy-vps.md](../deploy-vps.md), seção 8). A **Cloudflare** pode ficar na frente do Caddy (o Caddy passa a confiar só nela e a VPS só atende a ela, via `ufw`); o **backup diário** (3h) manda o banco e as mídias, criptografados na própria VPS, para o R2 e avisa por e-mail (Healthchecks) se falhar; e há um **comando de restauração**. É o seguro da casa: o cofre fica em outro prédio e a chave só o dono tem.
 - **Teste de carga**: um ensaio geral que simula 10 vezes o movimento de uma Black Friday, numa cópia isolada do sistema, sem
   gastar nada com IA e sem mandar mensagem a ninguém.
 - **CI (integração contínua)**: um robô do GitHub que, a cada envio de código, roda lint, tipos, testes e build, **só das
@@ -32,7 +33,10 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | Verificar se a infra local está saudável | `infra/smoke.sh` |
 | Prender as portas de produção em `127.0.0.1` e reiniciar sempre | `infra/prod/docker-compose.prod.yml` |
 | HTTPS, roteamento `/api` x painel, SSE sem buffer | `infra/prod/Caddyfile` |
-| Manter API, worker e painel vivos na VPS | `infra/prod/atendimento-*.service` (systemd) |
+| Manter API, worker e painel vivos na VPS | `infra/prod/atendimento-{api,worker,painel}.service` (systemd) |
+| Backup diário do banco e das mídias no R2 (criptografado, com aviso se falhar) e retenção | `infra/prod/backup.sh`, `atendimento-backup.{service,timer}`, `backend/scripts/backup_retencao.py` (a regra pura e a CLI no mesmo arquivo) |
+| Restaurar um backup (banco de conferência ou por cima da produção) | `infra/prod/restaurar.sh` |
+| Cloudflare na frente: IPs confiáveis no Caddy e firewall só para ela | `infra/prod/cloudflare-ips.sh`, `atendimento-cloudflare-ips.{service,timer}`, `infra/prod/Caddyfile` |
 | Decidir quais jobs do CI rodam e se o CD publica / roda o roteiro real | `backend/scripts/mudancas.py` |
 | Publicar uma versão automaticamente (build do painel, envio por SSH, roteiro real) | `.github/workflows/cd.yml` |
 | Receber o pedido do CD na VPS (comando forçado da chave SSH) | `infra/prod/receber-deploy.sh` |
@@ -53,8 +57,14 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | `infra/k6/stub_evolution.py` | Evolution falsa (só biblioteca padrão) que registra os envios. |
 | `infra/k6/README.md`, `infra/k6/.gitignore` | Instruções; `saida/` fica fora do git. |
 | `infra/prod/docker-compose.prod.yml` | Override de produção do compose. |
-| `infra/prod/Caddyfile` | Proxy reverso (modelo; `DOMINIO` é substituído no deploy). |
+| `infra/prod/Caddyfile` | Proxy reverso (modelo; `DOMINIO` é substituído no deploy), com os `import` opcionais da Cloudflare e do certificado de origem e o `X-Real-IP`. |
 | `infra/prod/atendimento-api.service`, `-worker.service`, `-painel.service` | Units systemd. |
+| `infra/prod/backup.sh` | Backup diário para o R2 (`rclone` com remoto `crypt`): `pg_dump -Fc` do container, espelho das mídias, retenção e ping no Healthchecks. |
+| `infra/prod/restaurar.sh` | Restaura uma cópia (padrão: banco novo `restauracao_AAAA_MM_DD`; `--sobre-producao CONFIRMO`; `--midias DESTINO`). |
+| `infra/prod/backup.env.example` | Modelo de `/opt/atendimento/shared/backup.env` (`BACKUP_HEALTHCHECK_URL`, `RCLONE_CONFIG`, `BACKUP_REMOTO`). |
+| `infra/prod/atendimento-backup.service`, `.timer` | `oneshot` que roda o `backup.sh` do release atual (`TimeoutStartSec=3h`, `Nice=10`, I/O ocioso) e o timer das 3h de Brasília (`Persistent=true`, atraso aleatório até 5 min). Sem `[Install]` no service. |
+| `infra/prod/cloudflare-ips.sh`, `atendimento-cloudflare-ips.service`, `.timer` | Baixa as faixas da Cloudflare, grava `/etc/caddy/cloudflare/ips.caddy` e prende 80/443 no `ufw`; o timer é semanal (`Persistent=true`) e o service só roda se `/etc/caddy/cloudflare` existir. |
+| `backend/scripts/backup_retencao.py` | Lê nomes do `rclone lsf` no stdin e imprime os que a retenção manda apagar (`--tipo banco` ou `midias-removidas`, `--hoje AAAA-MM-DD`). |
 | `infra/prod/receber-deploy.sh` | Receptor SSH na VPS (`/usr/local/sbin/receber-deploy`): só entende `versao` e `implantar <sha> <dominio>`. |
 | `infra/prod/deploy-remoto.sh` | Lado VPS do deploy (releases, dependências, migrations, systemd, rollback; atualiza o receptor). |
 | `.github/workflows/ci.yml` | CI do GitHub Actions (job `mudancas` + 4 jobs filtrados por pasta). |
@@ -165,6 +175,16 @@ publicadas pelo Docker passam por cima do `ufw`; `"5432:5432"` deixaria o Postgr
 
 Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o domínio precisa apontar para a VPS, com as portas 80/443 abertas).
 
+**Cloudflare no `Caddyfile` (M37, spec 027).** Dois `import` com *glob*, que só valem se os arquivos existirem na VPS (glob sem arquivo não é erro: o Caddy só registra um aviso), então sem a Cloudflare tudo age como antes (certificado Let's Encrypt, sem proxy confiável):
+
+| Trecho | Efeito |
+|---|---|
+| Bloco global `{ servers { import /etc/caddy/cloudflare/*.caddy } }` | Carrega o `ips.caddy` gerado pelo `cloudflare-ips.sh`: `trusted_proxies static <faixas>` e `client_ip_headers CF-Connecting-IP`. Só quem está nessas faixas pode dizer qual é o IP do visitante. |
+| `import /etc/caddy/origem/*.caddy` dentro do site | O dono põe aqui `tls /etc/caddy/origem.pem /etc/caddy/origem.key` (certificado Origin CA, modo SSL Full (strict)). |
+| `header_up X-Real-IP {client_ip}` na rota `/api` | Sobrescreve **sempre** o `X-Real-IP` com o IP real; é o que a API lê com `CONFIAR_PROXY=true` (`docs/apps/auth.md`). Convive com o `flush_interval -1` do SSE. |
+
+O teste `backend/tests/unit/test_caddyfile.py` garante que a linha `DOMINIO {` continua exatamente assim (o `sed` do deploy a troca), que o bloco global vem antes do site e que nenhum trecho da Cloudflare fica fixo no arquivo.
+
 **Units systemd** (rodam como usuário `atendimento`, `Restart=always`, `RestartSec=3`, `SuccessExitStatus=143` porque `uv`/`npm` saem com 143 no SIGTERM):
 
 | Unit | Comando | Observação |
@@ -175,6 +195,8 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 
 `/opt/atendimento/app` é um link simbólico para o release ativo, então as units não mudam a cada deploy.
 
+**Timers (M37)**: `atendimento-backup.timer` (todo dia às 03:00 de `America/Sao_Paulo`) aciona `atendimento-backup.service`, e `atendimento-cloudflare-ips.timer` (semanal) aciona `atendimento-cloudflare-ips.service`. Ambos rodam como **root** (o backup precisa do Docker e de `shared/`; o outro mexe em `ufw` e Caddy). O `deploy-remoto.sh` instala os `*.service` e `*.timer` do release, copia o `cloudflare-ips.sh` para `/usr/local/sbin/cloudflare-ips` (fora do release, que é do usuário `atendimento`) e liga cada timer com `systemctl enable --now` (falha só avisa).
+
 **Layout na VPS** (descrito no cabeçalho de `deploy-remoto.sh`):
 
 | Caminho | Conteúdo |
@@ -183,6 +205,9 @@ Também `encode zstd gzip`. O Caddy emite e renova o certificado sozinho (o dom�
 | `/opt/atendimento/app` | Link para o release atual (usado pelo systemd). |
 | `/opt/atendimento/shared/.env` | `.env` de produção (fora dos releases, `chmod 600`; linkado em cada release). |
 | `/opt/atendimento/shared/midias/` | Mídias do chat (`backend/.midias` de cada release aponta para cá). |
+| `/opt/atendimento/shared/backup.env` | Variáveis do backup e da restauração (`chmod 600`, fora do git; modelo `backup.env.example`). Criado pelo dono. |
+| `/opt/atendimento/shared/rclone.conf` | Configuração do `rclone` (remoto `r2` e remoto `crypt` `r2cripto`, com a senha do crypt). Criado pelo dono; **a senha do crypt é a única chave dos backups**. |
+| `/etc/caddy/cloudflare/ips.caddy`, `/etc/caddy/origem/*.caddy` | Trechos que o Caddyfile importa (IPs da Cloudflare, gerado; certificado de origem, do dono). |
 
 **CD (`.github/workflows/cd.yml`)**: um único job `Implantar` (ambiente `producao` do GitHub, restrito à `main`, timeout de 40 min).
 Dois gatilhos: `workflow_run` do CI (só `conclusion == success` e só na `main`) e `workflow_dispatch` (botão manual). Toda decisão vem do
@@ -241,7 +266,7 @@ flowchart TD
     C --> D["uv sync --no-dev --frozen e npm ci --omit=dev"]
     D --> E["docker compose up -d --wait dos 5 servicos de infra"]
     E --> F["alembic upgrade head"]
-    F --> G["Instala units systemd e atualiza Caddyfile se mudou"]
+    F --> G["Instala units e timers systemd, cloudflare-ips e atualiza Caddyfile se mudou"]
     G --> H["Troca o link app para o release novo e reinicia api, worker, painel"]
     H --> I{"API e painel respondem em ate 2 min?"}
     I -- sim --> J["Confere worker ativo e remove releases antigos"]
@@ -256,6 +281,47 @@ o anterior. As migrations rodam **antes** da troca: se o release novo falhar e v
 Depois do health check (e antes da limpeza), o script **reinstala o receptor** (`install -m 755 .../receber-deploy.sh /usr/local/sbin/receber-deploy`): o `install` troca o arquivo por outro inode, então o receptor em execução (quem chamou o script) não é afetado.
 Preparo da VPS, firewall, domínio sslip.io e operação: [../deploy-vps.md](../deploy-vps.md).
 
+### Backup, restauração e IPs da Cloudflare (M37, spec 027)
+
+**Visão leiga.** Todo dia às 3h um robô da própria VPS tira uma "foto" do banco e copia as fotos e áudios do chat para um cofre na nuvem (R2, da Cloudflare). Antes de sair da VPS, tudo é trancado com uma senha que só o dono tem; o cofre guarda só dados embaralhados. Se o robô falhar (ou simplesmente não rodar), o Healthchecks manda e-mail. Para não pagar por foto velha, ficam as dos últimos 7 dias, uma por semana das 4 semanas seguintes e uma por mês dos 6 meses seguintes ([dominio.md](dominio.md), seção 31). Para conferir que a foto serve, há o `restaurar.sh`, que devolve tudo num banco de teste sem tocar na produção. A outra peça, o `cloudflare-ips.sh`, é o porteiro: depois que a Cloudflare vira a única porta de entrada, ele fecha 80 e 443 para todo mundo que não seja ela e se atualiza toda semana.
+
+**`backup.sh`** (como root, pelo `atendimento-backup.service`; falha em qualquer passo manda `/fail` e **interrompe antes da retenção**, via `set -euo pipefail` e um `trap` no `EXIT`):
+
+```mermaid
+flowchart TD
+    A["ping /start no Healthchecks"] --> B["pg_dump -Fc no container postgres, direto para rclone rcat banco/AAAA-MM-DD.dump.parcial"]
+    B --> C["rclone moveto: .dump.parcial vira .dump (so um envio completo e promovido)"]
+    C --> D{"pasta shared/midias existe?"}
+    D -- nao --> X["falha: /fail"]
+    D -- sim --> E["rclone sync midias para r2cripto:midias, apagados vao para midias-removidas/AAAA-MM-DD (--backup-dir)"]
+    E --> F["retencao do banco: backup_retencao.py --tipo banco, rclone deletefile de cada um"]
+    F --> G["apaga restos .dump.parcial de dias anteriores"]
+    G --> H["retencao de midias-removidas: apaga pastas com mais de 6 meses (rclone purge)"]
+    H --> I["ping de sucesso e log ok"]
+```
+
+- O banco vai por **pipe** (sem arquivo temporário no disco da VPS); `pipefail` faz um `pg_dump` que falha depois de mandar bytes **não** promover o `.dump.parcial`.
+- A data (`HOJE`) é a de Brasília (`TZ=America/Sao_Paulo date +%F`), não a do servidor (UTC).
+- O remoto `crypt` criptografa conteúdo e **nomes** (`filename_encryption standard`): `rclone lsf r2:atendimento-backup` mostra nomes embaralhados; só `r2cripto:` lista de verdade.
+- A `CHAVE_MESTRA_SEGREDOS` e o `.env` **não** entram no backup (teste `test_o_env_e_a_chave_mestra_nao_entram_no_backup`): quem restaurar precisa de outro canal para eles.
+- Pasta `midias-removidas` que ainda não existe (nada foi apagado até hoje): o `rclone lsf` sai com 3 e o script trata como "nada a apagar".
+- Healthchecks fora do ar não derruba o backup (`avisar` só loga).
+
+**`restaurar.sh <AAAA-MM-DD>`** (como root, na VPS; saída 0 ok, 1 falha ou cópia inexistente, 2 uso errado):
+
+| Modo | O que faz |
+|---|---|
+| Padrão (seguro) | Cria o banco novo `restauracao_AAAA_MM_DD` (ou o nome de `--banco`, só minúsculas, números e `_`) no mesmo Postgres, restaura a cópia nele com `pg_restore --no-owner` e imprime as contagens de `lojas`, `leads` e `mensagens`. A produção não é tocada. |
+| `--sobre-producao CONFIRMO` | Para `atendimento-api` e `atendimento-worker`, restaura **por cima** do banco de produção (`pg_restore --clean --if-exists`), imprime as contagens e sobe os serviços. Só com a palavra exata `CONFIRMO`; não combina com `--banco`. Se a restauração falhar, os serviços **ficam parados** (não sobem sobre um banco pela metade) e o script diz o comando para subir depois de conferir. |
+| `--midias DESTINO` | Copia `r2cripto:midias` para a pasta `DESTINO` (junto de qualquer modo acima). |
+
+**`cloudflare-ips.sh`** (instalado em `/usr/local/sbin/cloudflare-ips`; o timer semanal e o dono o chamam; o service só age se `/etc/caddy/cloudflare` existir, via `ConditionPathIsDirectory`):
+
+1. Baixa `https://www.cloudflare.com/ips-v4` e `ips-v6` com `curl -fsS` e **valida tudo antes de mexer em qualquer coisa**: cada linha tem de ser um CIDR válido, com no mínimo 10 faixas IPv4 e pelo menos 1 IPv6. Lista estranha: sai com erro sem tocar em arquivo, `ufw` nem Caddy.
+2. Grava `/etc/caddy/cloudflare/ips.caddy` (`trusted_proxies static ...` e `client_ip_headers CF-Connecting-IP`) de forma atômica; só recarrega o Caddy se o conteúdo mudou, e se o reload falhar **restaura o arquivo anterior** e não mexe no `ufw`.
+3. No `ufw`: `allow from <faixa> to any port 80,443 proto tcp comment cloudflare` para cada faixa, remove as regras `cloudflare` que saíram da lista e, por último, apaga as regras `80/tcp` e `443/tcp` abertas a todos. O SSH (22) nunca é tocado.
+4. `--abrir` (emergência): reabre 80/443 para todos. Para **manter** aberto, é preciso remover a pasta `/etc/caddy/cloudflare` (o timer fecha de novo enquanto ela existir).
+
 ### CI (`.github/workflows/ci.yml`)
 
 Dispara **só em `push`** (sem `pull_request`: um push com PR aberto roda uma vez só); `concurrency` cancela execuções antigas da mesma ref, menos na `main` (lá cada merge roda inteiro, para não ficar sem CD); permissão só de leitura.
@@ -268,7 +334,7 @@ Base da comparação: na `main`, o `github.event.before` do push (zeros ou commi
 | Job | Roda quando muda | Timeout | Passos |
 |---|---|---|---|
 | `mudancas` | sempre | 5 min | Decide as quatro saídas (acima). |
-| `backend` | `backend/` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular); eval fake; roteiro da Power fake. |
+| `backend` | `backend/`, `infra/prod/`, `.github/workflows/cd.yml`, `frontend/src/lib/api/openapi.json`, `services/erp-mock/app/dados/` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular); eval fake; roteiro da Power fake. |
 | `frontend` | `frontend/` | 15 min | Node 24; `npm ci`; `npm run lint`; `npm run typecheck`; `npm test -- --run`; `npm run build`. |
 | `erp-mock` | `services/erp-mock/` | 10 min | `uv sync --frozen`; ruff check e format; `mypy app tests`; `pytest`. |
 | `infra` | `infra/`, `.env.example`, `.github/workflows/` | 5 min | Copia `.env.example` para `.env`; `docker compose config -q` (dev e dev+prod); verifica que **nenhuma porta dos serviços de produção sai de `127.0.0.1`**; `shellcheck infra/prod/*.sh`. |
@@ -280,7 +346,7 @@ Só biblioteca padrão (roda com `python3` no runner, antes do `uv sync`, e não
 
 | Função | Regra |
 |---|---|
-| `jobs_ci(arquivos)` | Por prefixo: `backend/`, `frontend/`, `services/erp-mock/`, e `infra/` + `.env.example` + `.github/workflows/` para o job `infra`. `.md` fora de `backend/app/` não liga job nenhum. Mudou `.github/workflows/ci.yml` ou o próprio `mudancas.py`: **todos** os jobs rodam. |
+| `jobs_ci(arquivos)` | Por prefixo: `backend/` (e, desde o M37, **tudo** de `infra/prod/`, além do `cd.yml`, do `openapi.json` e dos dados do erp-mock: os testes dessas coisas moram no backend), `frontend/`, `services/erp-mock/`, e `infra/` + `.env.example` + `.github/workflows/` para o job `infra`. `.md` fora de `backend/app/` não liga job nenhum. Mudou `.github/workflows/ci.yml` ou o próprio `mudancas.py`: **todos** os jobs rodam. |
 | `implantavel(arquivos)` | Falso só se **todos** os arquivos forem `docs/`, `.claude/`, `.github/` ou `*.md`. Exceção: `.md` dentro de `backend/app/` é código (o prompt do agente, `application/agente/templates/sistema_base.md`, muda o comportamento e precisa de deploy). |
 | `conversa_mudou(arquivos)` | Algum arquivo em `backend/app/application/agente/`, `application/perfil_atendimento/`, `application/llm.py`, `adapters/outbound/llm/`, `domain/`, `backend/evals/`, `backend/pyproject.toml` ou `backend/uv.lock`. |
 | `decidir_cd(arquivos, modo, manual)` | Automático e nada implantável: não publica. Senão: `forcar` roda o roteiro, `pular` não; `automatico` roda se a base é desconhecida (por segurança) ou se `conversa_mudou`. O botão manual (`manual=True`) sempre publica. |
@@ -333,7 +399,7 @@ Comandos prontos estão no CLAUDE.md §5.
 
 ```mermaid
 graph TD
-    NAV["Navegador / cliente"] -->|"https :443"| CADDY["Caddy (certificado automatico)"]
+    NAV["Navegador / cliente"] -->|"https :443 (com a Cloudflare ligada, passa por ela)"| CADDY["Caddy (Let's Encrypt ou Origin CA)"]
     EVWA["WhatsApp via Evolution"] -.->|"webhook"| CADDY
     CADDY -->|"/api/* sem o prefixo, SSE sem buffer"| API["atendimento-api uvicorn 127.0.0.1:8000"]
     CADDY -->|"demais caminhos"| PAINEL["atendimento-painel next start 127.0.0.1:3000"]
@@ -356,6 +422,9 @@ graph TD
     LINK --- WRK
     LINK --- PAINEL
     SHARED["shared/.env e shared/midias"] --- LINK
+    TBKP["timer 3h: backup.sh"] -->|"pg_dump + rclone crypt"| R2[("R2")]
+    TBKP -.-> PG
+    TCF["timer semanal: cloudflare-ips.sh"] -->|"ips.caddy + ufw"| CADDY
 ```
 
 ### Deploy (visão de sequência)
@@ -434,6 +503,18 @@ Variáveis lidas pelo compose (todas com default de dev; valores reais em `.env`
 | `ERP_MOCK_TOKEN` / `ERP_MOCK_LATENCIA_MS` / `ERP_MOCK_ERRO_PCT` | `token-dev` / `0` / `0` | `erp-mock` |
 | `COMPOSE_PROJECT_NAME` | `atendimento` | prefixo dos contêineres no `smoke.sh` |
 
+Variáveis do backup (`/opt/atendimento/shared/backup.env`, lido por `backup.sh` e `restaurar.sh`; modelo em `infra/prod/backup.env.example`):
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `BACKUP_HEALTHCHECK_URL` | vazio | URL de ping do Healthchecks, sem barra no fim: o script chama `/start`, a própria URL no sucesso e `/fail` em qualquer erro. Vazia: o backup roda e só avisa no log que ninguém será avisado. |
+| `RCLONE_CONFIG` | (nenhum; o exemplo aponta `/opt/atendimento/shared/rclone.conf`) | Onde o `rclone` encontra os remotos. |
+| `BACKUP_REMOTO` | `r2cripto` | Nome do remoto `crypt` (sem os dois pontos): `r2cripto:banco/`, `r2cripto:midias/` e `r2cripto:midias-removidas/`. |
+
+Só para os testes: `BACKUP_BASE` (padrão `/opt/atendimento`), `BACKUP_ENV` (padrão `$BACKUP_BASE/shared/backup.env`), `BACKUP_HOJE` (padrão: a data de Brasília) e `BACKUP_PYTHON` (padrão `python3`) no `backup.sh`; `CF_CADDY_DIR`, `CF_URL_V4` e `CF_URL_V6` no `cloudflare-ips.sh`. O `POSTGRES_USER` e o `POSTGRES_DB` o script lê do `.env` de produção sem executá-lo (`valor_env`).
+
+Variável de build do painel: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (variável, não segredo, do ambiente `producao`) é repassada pelo passo "Build do painel" do `cd.yml`; está no [frontend.md](frontend.md).
+
 Em produção, o destino do deploy **não está no repositório**: vem dos segredos do ambiente `producao` do GitHub (`DEPLOY_HOST`, `DEPLOY_DOMINIO`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `ROTEIRO_ANTHROPIC_API_KEY`) e das variáveis `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` (tabela completa em [../deploy-vps.md](../deploy-vps.md)). Trocar de VPS é trocar esses segredos e refazer o preparo do receptor. A Evolution roda com `SERVER_URL: http://localhost:8080` fixo no compose.
 
 ## Testes
@@ -445,6 +526,10 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
 | Decisor do CI/CD | `backend/tests/unit/test_mudancas.py` (CI) | Funções puras e CLI do `mudancas.py`: jobs por pasta, `.md` fora de `backend/app/`, base desconhecida, lista da conversa da IA, botão manual, modos do roteiro. |
 | Workflows | `backend/tests/unit/test_workflow_ci.py` e `test_workflow_cd.py` (CI) | Leem o YAML (com `pyyaml`, dependência de dev): só `push` no CI e `needs`/`if` de cada job; no CD, os dois gatilhos, fila sem cancelar, ambiente `producao`, roteiro que não bloqueia, chave da LLM só no passo do roteiro, SSH estrito, só os dois pedidos do receptor, resumo `always()`, nenhum segredo em `run:` e que `deploy.ps1` não existe mais. Não disparam nada. |
+| Backup e restauração | `backend/tests/unit/test_backup_sh.py`, `test_restaurar_sh.py` (CI) | Rodam os `.sh` com `docker`, `rclone`, `curl` e `systemctl` **falsos** (`backend/tests/unit/_falsos_infra.py`, o "R2" é uma pasta temporária): ordem dump, mídias, ping; retenção deixa 17 em 200 dias; mídias removidas com mais de 6 meses; falha do `pg_dump`/envio/promoção/sync manda `/fail` e **não roda a retenção**; `.env` e chave mestra fora do backup; restauração padrão, nome inválido, cópia inexistente, `--sobre-producao` com e sem confirmação e com falha (serviços ficam parados). |
+| Retenção (script) | `backend/tests/unit/scripts/test_backup_retencao.py`, `backend/tests/unit/scripts/test_retencao_backup.py` (CI) | A regra pura e a CLI (200 dias apagam 183, `.parcial` e lixo ignorados, `--hoje` inválido sai com 2). |
+| IPs da Cloudflare | `backend/tests/unit/test_cloudflare_ips_sh.py` (CI) | `cloudflare-ips.sh` com `curl`, `ufw` e `systemctl` falsos: trecho do Caddy, regras por faixa, SSH intocado, reload só se mudou, rollback do arquivo, lista inválida sem efeito, `--abrir`, e o service/timer (oneshot, condição da pasta, semanal). |
+| Caddyfile e timers | `backend/tests/unit/test_caddyfile.py`, `test_deploy_remoto_timers.py` (CI) | Texto do `Caddyfile` (bloco global antes do site, `import` com glob, `X-Real-IP`, SSE sem buffer, nada da Cloudflare fixo) e o laço de timers do `deploy-remoto.sh` (glob tolerante, `install -m 644`, `enable --now` depois do `daemon-reload`). |
 | Receptor SSH | `backend/tests/unit/test_receber_deploy.py` (CI) | Roda o `receber-deploy.sh` com `bash`, sem root (`RECEPTOR_BASE` temporário e um `deploy-remoto.sh` falso): pedido desconhecido, SHA/domínio inválidos recusados antes do stdin, `versao` (REVISION, sha7 do nome, legado), `implantar` (extrai, grava `REVISION`, devolve o código) e que o `deploy-remoto.sh` instala o receptor depois do health check. O `deploy-remoto.sh` em si só é exercitado em deploys reais (no CI, apenas `shellcheck` do `.sh`). |
 
 ## Pegadinhas e dívidas técnicas
@@ -470,7 +555,17 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - **`.github/` não é implantável, mas `cd.yml` liga o CI.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga os jobs `infra` e `backend` (o `test_workflow_cd.py` está no backend); só `ci.yml` e o `mudancas.py` ligam **todos** os jobs. Arquivos de fora do `backend/` que só os testes do backend conferem (receptor, `deploy-remoto.sh`, `cd.yml`, `openapi.json` do painel, dados do ERP simulado) também ligam o Backend: teste novo do backend que leia arquivo de fora precisa entrar em `CAMINHOS_JOB["backend"]`.
 - **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
 - **`pyyaml` entrou como dependência de dev** (`backend/pyproject.toml`) só para os testes lerem os workflows.
+- **Mexer em qualquer coisa de `infra/prod/` liga o job `backend` do CI** (M37): os testes do Caddyfile, do backup, da restauração e dos IPs moram em `backend/tests/unit/`. O job `infra` (compose, portas, `shellcheck infra/prod/*.sh`) continua rodando junto.
+- **A senha do crypt é o ponto único de falha do backup.** Sem ela os dados no R2 são ilegíveis; ela só existe no `rclone.conf` da VPS e no cofre do dono. Perder os dois = backup inútil. As chaves do R2, ao contrário, podem ser refeitas no painel da Cloudflare.
+- **Backup nunca validado é só esperança.** O `backup.sh` não restaura nada sozinho: quem confere é o dono, com `restaurar.sh` (padrão seguro), uma vez por mês e logo depois do primeiro backup (`deploy-vps.md`, seção 8, parte 7). O que o Healthchecks garante é que o script terminou sem erro, não que o dump seja restaurável.
+- **O log "FALHOU (código N): nada foi apagado" é só um aviso otimista.** O `trap` roda para qualquer erro, inclusive de uma falha no meio da retenção (um `deletefile` que falha depois de outros terem apagado). A garantia real é a ordem: dump, mídias e só então retenção.
+- **O backup copia o que o `rclone sync` vê, sem snapshot do banco com as mídias.** Banco e mídias são copiados em momentos diferentes (minutos de diferença); uma mídia criada entre os dois pode aparecer sem a mensagem, ou ao contrário. Aceitável para o uso (fotos e áudios do chat).
+- **Dois mecanismos de fecho de portas.** O `ufw` (via `cloudflare-ips.sh`) e o Docker (`127.0.0.1` no override) são independentes: o script não mexe nas portas publicadas pelo Docker, que continuam presas ao `127.0.0.1` pelo `docker-compose.prod.yml`.
+- **Timer do `cloudflare-ips` ligado, service dormindo.** O `deploy-remoto.sh` liga todo `*.timer` do release; o service só age se `/etc/caddy/cloudflare` existir (`ConditionPathIsDirectory`). Por isso "desfazer" é remover a pasta, e não `systemctl disable` (o próximo deploy religa todo timer).
+- **O `Caddyfile` depende do `sed` do deploy.** A linha `DOMINIO {` precisa continuar exatamente assim e o bloco global `{ servers { ... } }` precisa vir antes (o `test_caddyfile.py` cobre); o `import` com glob só não falha porque o Caddy trata glob sem arquivo como aviso (segundo o comentário do próprio `Caddyfile`; nenhum teste roda um Caddy de verdade).
+- **A regra de retenção do backup mora em `backend/scripts/backup_retencao.py`, não em `backend/app/domain/`, de propósito.** `mudancas.py` trata `backend/app/domain/` inteira como "conversa da IA": uma regra de backup ali faria cada mudança dela rodar o roteiro real pago no CD (decisão do dono, 2026-12-11, spec 027). A regra é pura (7 dias; a mais recente de cada semana ISO nos 28 dias anteriores; a mais recente de cada mês nos 6 meses anteriores; 17 cópias com backups diários; nunca apaga a mais recente nem datas futuras) e tem os testes em `tests/unit/scripts/test_retencao_backup.py`.
 
 ## Specs relacionadas
 
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge, receptor SSH e aposentadoria do `deploy.ps1`.
+- [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)): backup diário no R2 (`backup.sh`, `restaurar.sh`, `backup_retencao.py`), Caddy atrás da Cloudflare, `cloudflare-ips.sh`, timers instalados pelo `deploy-remoto.sh` e `infra/prod/` ligando o job `backend` do CI (#437 a #441).

@@ -40,6 +40,7 @@ Esta é a regra central do projeto (CLAUDE.md, regra 1): **o código decide, o L
 - **Liberação do agente**: loja nova nasce com a IA desligada; o dono preenche o onboarding e envia, a equipe libera pela tela **Lojas** do admin (ou pelo comando `scripts/liberar_loja.py`) e só então a IA atende clientes reais. O simulador do painel responde antes da liberação ([apps/onboarding.md](apps/onboarding.md)).
 - **Admin geral da plataforma (M26)**: quem opera o produto tem um login **sem loja** (`usuarios.admin`, criado por `scripts/admin.py`). No painel ele escolhe uma loja no seletor, vê a faixa "Vendo como admin", consulta conversas e kanban só em leitura, altera configuração, perfil, estoque e simulador, e na tela **Lojas** cria loja, libera/suspende a IA, redefine senha e aprova ou recusa perfil em análise ([apps/auth.md](apps/auth.md), [apps/onboarding.md](apps/onboarding.md)).
 - **Qualidade da IA (só admin)**: todo dia de madrugada o sistema confere, por código e sem custo, as conversas reais do dia anterior em 4 métricas (regras, ferramenta, fala fiel, eficiência); o admin geral vê o resultado na tela `/qualidade`, com trechos anonimizados ([apps/qualidade-ia.md](apps/qualidade-ia.md)).
+- **Proteção e backup (M37)**: o login do painel pede uma verificação de "você é uma pessoa" (Turnstile da Cloudflare), a Cloudflare pode ficar na frente do servidor (escondendo a porta de entrada e deixando só ela falar com a VPS) e **todo dia, às 3h**, o banco e as mídias vão para um cofre na nuvem (R2), **criptografados antes de sair**, com aviso por e-mail se o backup falhar. Tudo isso é ligado pelo dono, passo a passo, em [deploy-vps.md](deploy-vps.md) (seção 8).
 - **Multi-loja**: tudo é separado por loja; cada login enxerga só a sua.
 
 ---
@@ -72,7 +73,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | Testes (frontend) | Vitest + Testing Library + jsdom | vitest `^5.1.1` | Testes por comportamento. |
 | ERP simulado | FastAPI separado (`services/erp-mock`) | fastapi `>=0.165.0`, uvicorn `>=0.30` | ERP de brinquedo (auth, paginação, nomes sujos, latência e falhas) para testar sem o ERP real. |
 | Infra local | Docker Compose | Postgres 16, Redis 7, Evolution | Sobe tudo com `bash infra/dev.sh up` (no Windows, o desenvolvimento inteiro roda dentro do WSL, no disco do próprio WSL). |
-| Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution) | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
+| Produção | VPS Ubuntu + Caddy + systemd + Docker (só para Postgres/Redis/Evolution); Cloudflare opcional na frente (proxy, Turnstile) e R2 para o backup | ver [deploy-vps.md](deploy-vps.md) | Um domínio só: painel em `/`, API em `/api`. |
 | Carga | k6 | (imagem `grafana/k6`) | Teste de carga sem custo (LLM simulado). |
 | CI e CD | GitHub Actions | `actions/checkout@v4`, `setup-node@v4` (Node 24) | CI (só em `push`): job `mudancas` + backend, frontend, erp-mock, infra filtrados por pasta. CD (`cd.yml`): deploy automático na `main` e botão manual. |
 
@@ -103,10 +104,10 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 |---|---|---|
 | `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 20 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
-| `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `admin.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
+| `backend/scripts/` | `backup_retencao.py` (retenção dos backups no R2, chamado pelo `infra/prod/backup.sh`), `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `admin.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
 | `services/erp-mock/` | ERP simulado; contrato HTTP no seu `README.md`. | [apps/erp-mock.md](apps/erp-mock.md) |
-| `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `receber-deploy.sh`, `deploy-remoto.sh`, override de compose). | [apps/infra.md](apps/infra.md) |
+| `infra/` | `docker-compose.yml` (Postgres dev e teste, Redis, Evolution + banco/redis próprios, erp-mock), `dev.sh`, `smoke.sh`, `k6/`, `prod/` (Caddyfile, 3 unidades systemd, `receber-deploy.sh`, `deploy-remoto.sh`, override de compose, `backup.sh`, `restaurar.sh`, `cloudflare-ips.sh` e os timers do backup e dos IPs da Cloudflare). | [apps/infra.md](apps/infra.md) |
 | `docs/` | Esta documentação, guias temáticos ([audio](audio.md), [black-friday](black-friday.md), [custos](custos.md), [deploy-vps](deploy-vps.md), [desempenho](desempenho.md), [instagram](instagram.md), [mercadophone](mercadophone.md), [roteiro-demo](roteiro-demo.md), [whatsapp-oficial](whatsapp-oficial.md)), `specs/` e `modelos/`. | [index.md](index.md) |
 
 ### 3.2 `backend/app` por camada
@@ -563,7 +564,7 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 | Rota | Proteção |
 |---|---|
 | `GET /health` | nenhuma |
-| `POST /auth/login` | limite de tentativas (abaixo) |
+| `POST /auth/login` | limite de tentativas e, com `TURNSTILE_SECRET`, verificação de humano (abaixo) |
 | `GET /midias/{nome}` | nenhuma (nome opaco; `X-Content-Type-Options: nosniff`, cache de 1 ano) |
 | `POST /webhooks/evolution` | token compartilhado em `X-Webhook-Token` ou `?token=` (`secrets.compare_digest`; token vazio nunca autoriza). Fora do OpenAPI (`include_in_schema=False`). |
 | `GET` do modelo de planilha em branco (`importacao.router`) | nenhuma |
@@ -571,7 +572,7 @@ Tudo é montado em `backend/app/main.py`. Ordem em que uma requisição atravess
 
 ### 8.2 Limite de tentativas de login
 
-Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limite.py` (`LimiteTentativasRedis`): por e-mail (`LOGIN_MAX_FALHAS_EMAIL`, 5) e por IP (`LOGIN_MAX_FALHAS_IP`, 20) dentro de `LOGIN_JANELA_MIN` (15 min, a partir da primeira falha). Estourou: `MuitasTentativas` → **429** com `Retry-After`. O IP vem de `request.client.host`; com `CONFIAR_PROXY=true` vale o **último** valor de `X-Forwarded-For` (o que o Caddy viu; o primeiro é forjável). Para e-mail inexistente a API gera/confere um hash falso para o tempo de resposta não revelar quem existe. O cookie é `HttpOnly`, `SameSite=Lax`, `Secure` conforme `COOKIE_SECURE`, validade `SESSAO_TTL_HORAS` (168 h, renovada a cada uso).
+Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limite.py` (`LimiteTentativasRedis`): por e-mail (`LOGIN_MAX_FALHAS_EMAIL`, 5) e por IP (`LOGIN_MAX_FALHAS_IP`, 20) dentro de `LOGIN_JANELA_MIN` (15 min, a partir da primeira falha). Estourou: `MuitasTentativas` → **429** com `Retry-After`. O IP vem de `request.client.host`; com `CONFIAR_PROXY=true` vale o `X-Real-IP` (o Caddy o sobrescreve sempre com o IP que a Cloudflare viu, via `header_up X-Real-IP {client_ip}`) e, sem ele, o **último** valor de `X-Forwarded-For` (o que o Caddy viu; o primeiro é forjável). Para e-mail inexistente a API gera/confere um hash falso para o tempo de resposta não revelar quem existe. O cookie é `HttpOnly`, `SameSite=Lax`, `Secure` conforme `COOKIE_SECURE`, validade `SESSAO_TTL_HORAS` (168 h, renovada a cada uso).
 
 ### 8.3 Tabela de erros (`registrar_handlers`)
 
@@ -631,6 +632,7 @@ Pontos de atenção:
 - Os crons montam o seu estado de forma **preguiçosa** (na primeira rodada, via `ctx["followup"]` / `ctx["sincronizar_erp"]` / `ctx["retorno_ia"]` / `ctx["analisar_qualidade"]`), e podem criar um **segundo engine** se `iniciar` não tiver rodado antes (`ctx["factory"]` ausente). Em produção `iniciar` roda primeiro e o `factory` é reaproveitado.
 - O `WorkerSettings` define `max_jobs = Settings.worker_max_jobs` (40 por padrão; env `WORKER_MAX_JOBS`, mínimo 1; spec 022), lido na importação do módulo. Não define `job_timeout`, `max_tries` nem `health_check`: valem os padrões do arq 0.28 (por exemplo, `job_timeout` de 300 s). Com 40 vagas e um worker só, a espera por vaga some até ~40 conversas ao mesmo tempo; acima disso a fila volta. Cada conversa passa quase todo o tempo esperando o LLM sem segurar conexão do banco (ver 13.2). Se o job levantar exceção, o arq pode tentar de novo (`max_tries` padrão); a idempotência vem do cursor da transcrição e da trava. Ver seção 13.
 - Não há worker para o Instagram (canal não ligado) nem job periódico de limpeza de mídias.
+- O **backup diário** e a **atualização semanal dos IPs da Cloudflare** não são tarefas do arq: são timers do systemd (`atendimento-backup.timer`, `atendimento-cloudflare-ips.timer`) que rodam scripts de shell como root na VPS (ver seção 12).
 - Mais workers: basta subir mais processos `arq`; a fila e a trava são compartilhadas no Redis (ver [black-friday.md](black-friday.md) e `infra/k6/`).
 
 ---
@@ -652,6 +654,8 @@ Pontos de atenção:
 | Postgres | `adapters/outbound/db/*` (SQLAlchemy async) | `Repositorio*` (várias, em `application/...`) | Persistência | Postgres de teste na porta 5433 (tmpfs, banco isolado por teste); testes `@pytest.mark.integration` pulam se estiver fora (no CI, `EXIGIR_INTEGRACAO=1` os torna obrigatórios) |
 | Redis (fila, sessão, pub/sub) | `infra/fila.py`, `adapters/outbound/barramento/redis.py`, `adapters/outbound/auth/sessoes.py` e `limite.py` | `AgendadorConversas`, `TravaConversa`, `BarramentoMensagens`, `Sessoes`, `LimiteTentativas` | Debounce, trava, eventos, login | Versões em memória (`AgendadorEmMemoria`, `TravaEmMemoria`, `barramento/memoria.py`) e testes de integração |
 | Disco local | `adapters/outbound/midia/disco.py` | `ArmazenamentoMidia` | Mídias do cliente e áudios gerados | Pasta temporária |
+| Cloudflare Turnstile | `adapters/outbound/auth/turnstile.py` (`TurnstileCloudflare`, `siteverify` por `httpx`, timeout de 5 s) | `VerificadorHumano` (`application/auth/portas.py`) | Confirmar no servidor que o login veio de uma pessoa | `VerificadorHumanoMemoria` e transporte HTTP simulado; sem `TURNSTILE_SECRET` a dependência devolve `None` |
+| Cloudflare R2 e Healthchecks (backup) | **Não passam pelo `app`**: `infra/prod/backup.sh` usa o `rclone` (remoto `crypt` em cima do R2) e `curl` no Healthchecks | (sem porta: é shell, fora das camadas) | Backup diário criptografado do banco e das mídias, com aviso se falhar | `backend/tests/unit/test_backup_sh.py` e `test_restaurar_sh.py`, com `rclone`/`docker`/`curl` falsos (ver [apps/infra.md](apps/infra.md)) |
 
 **Regra de custo (CLAUDE.md, regra 6):** testes nunca chamam API paga. `backend/tests/conftest.py` zera `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` e `MERCADOPHONE_API_KEY` e força `LLM_PROVIDER=anthropic` e os modelos padrão. Eval com LLM real só com `--confirmo-custo` e OK explícito do usuário.
 
@@ -707,7 +711,8 @@ A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.
 | `LOGIN_MAX_FALHAS_EMAIL` | `5` | Falhas por e-mail na janela antes de bloquear | sim |
 | `LOGIN_MAX_FALHAS_IP` | `20` | Falhas por IP na janela | sim |
 | `LOGIN_JANELA_MIN` | `15` | Janela (min) do limite, contada da primeira falha | sim |
-| `CONFIAR_PROXY` | `false` | Usa o `X-Forwarded-For` (só atrás do Caddy) | sim |
+| `CONFIAR_PROXY` | `false` | Usa o `X-Real-IP` (e, sem ele, o `X-Forwarded-For`) para achar o IP do cliente (só atrás do Caddy) | sim |
+| `TURNSTILE_SECRET` | vazio | Segredo do Turnstile (Cloudflare) conferido no servidor a cada login; vazio = login sem verificação. Só ligar depois de o painel ter a chave pública ([apps/auth.md](apps/auth.md)) | sim (comentada) |
 | `SEED_SENHA_DEMO` | vazio | Senha do login `demo@atendimento.local` criado pelo seed; vazia = o seed pula o usuário | sim (com valor de dev) |
 | `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel liberadas no CORS (separadas por vírgula; com cookie, liste a origem exata) | sim |
 
@@ -730,7 +735,7 @@ Variáveis lidas **fora** da classe `Settings`:
 |---|---|
 | `FILA_TRAVA_TTL_S` | Existe em `Settings` e **não** está no `.env.example`. |
 | `.env.example` com variáveis que o `Settings` não conhece | `POSTGRES_*`, `EVOLUTION_IMAGE`, `EVOLUTION_DB_PASSWORD`, `ERP_MOCK_*`, `NEXT_PUBLIC_API_URL`: legítimas (compose, erp-mock e build do frontend), não são erro. |
-| `LLM_FAKE_*`, `FILA_*`, `MENSAGEM_*` | No exemplo estão comentadas (usam o padrão do código). |
+| `LLM_FAKE_*`, `FILA_*`, `MENSAGEM_*`, `TURNSTILE_SECRET` | No exemplo estão comentadas (usam o padrão do código; o Turnstile fica desligado). |
 | Padrões divergentes | Nenhum: todos os valores do exemplo coincidem com os padrões do código. `SEED_SENHA_DEMO=demo-senha-dev-123` é valor de **desenvolvimento** commitado de propósito (o `.env` real é ignorado pelo git; `git ls-files` só lista `.env.example`). |
 | Valores "troque-..." | `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são padrões **também no código**; subir produção sem trocar deixa o webhook com token conhecido. |
 | context.md | Cita `NEXT_PUBLIC_LOJA_ID` (decisão de 2026-11-20, "até existir login"); a variável **não existe mais** no código (o login resolveu a loja). |
@@ -740,8 +745,9 @@ Variáveis lidas **fora** da classe `Settings`:
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` (em `frontend/src/lib/api/cliente.ts`) | Base da API vista **pelo navegador**. É lida **no build** (variáveis `NEXT_PUBLIC_*` são embutidas no JavaScript), então mudar exige novo build. Em produção vale `/api` (o `cd.yml` define antes de `npm run build`, no runner do GitHub). |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | vazio (sem ela o login não mostra o widget) | Chave **pública** do Turnstile, embutida no JavaScript no build. Em produção vem da variável (não segredo) `NEXT_PUBLIC_TURNSTILE_SITE_KEY` do ambiente `producao` do GitHub, repassada no passo "Build do painel" do `cd.yml`. Não está no `.env.example`. |
 
-É a única variável `NEXT_PUBLIC_*` usada em `frontend/src` (conferido por busca). `next.config.ts` não define `rewrites`: o proxy `/api` é feito pelo Caddy, não pelo Next. O CORS da API (`CORS_ORIGINS`) precisa da origem do painel no desenvolvimento (`http://localhost:3000`).
+São as duas variáveis `NEXT_PUBLIC_*` usadas em `frontend/src` (conferido por busca). `next.config.ts` não define `rewrites`: o proxy `/api` é feito pelo Caddy, não pelo Next. O CORS da API (`CORS_ORIGINS`) precisa da origem do painel no desenvolvimento (`http://localhost:3000`).
 
 ---
 
@@ -762,6 +768,25 @@ Variáveis lidas **fora** da classe `Settings`:
 
 Um domínio só: o **Caddy** termina o HTTPS, serve o painel (`next start`, 127.0.0.1:3000) em `/` e a API (uvicorn, 127.0.0.1:8000) em `/api/*` (o prefixo é removido; `flush_interval -1` para o SSE). API, worker e painel são três unidades **systemd** (`infra/prod/atendimento-*.service`); Postgres, Redis e Evolution seguem em Docker com portas presas em `127.0.0.1` (o job Infra do CI falha se alguma porta de produção sair de 127.0.0.1, porque portas do Docker passam por cima do ufw). O deploy é **automático**: o merge na `main` com o CI verde dispara o CD (`.github/workflows/cd.yml`), que builda o painel no runner com `NEXT_PUBLIC_API_URL=/api`, envia o pacote por SSH ao receptor da VPS (`infra/prod/receber-deploy.sh`, só aceita `versao` e `implantar`), cria release novo e faz rollback automático se API ou painel não responderem (`deploy-remoto.sh`). Só docs/`.claude/`/`.github/`/`.md` não publicam; o roteiro real da Power roda antes só se a conversa da IA mudou (ver [apps/infra.md](apps/infra.md) e [deploy-vps.md](deploy-vps.md)).
 
+**Cloudflare, backup e firewall (M37, spec 027; tudo ligado pelo dono em [deploy-vps.md](deploy-vps.md), seção 8, e opcional: sem os arquivos novos o Caddy age como antes).**
+
+- **Proxy da Cloudflare na frente.** O `Caddyfile` importa, por *glob* (sem arquivo, o Caddy só avisa e segue), `/etc/caddy/cloudflare/*.caddy` (o `ips.caddy` gerado pelo `cloudflare-ips.sh`: `trusted_proxies` com as faixas da Cloudflare e `client_ip_headers CF-Connecting-IP`) e `/etc/caddy/origem/*.caddy` (o certificado Origin CA do dono, para o modo SSL Full (strict)). A rota `/api` repassa o IP real em `X-Real-IP` (`header_up X-Real-IP {client_ip}`), que a API lê com `CONFIAR_PROXY=true`.
+- **Firewall só para a Cloudflare.** O `cloudflare-ips.sh` (instalado pelo deploy em `/usr/local/sbin/cloudflare-ips` e chamado toda semana pelo timer) baixa as faixas oficiais, valida, regrava o trecho do Caddy e deixa 80/443 abertas **só** para elas no `ufw`; o SSH não é tocado. O service só age se a pasta `/etc/caddy/cloudflare` existir (o dono a cria ao ligar a Cloudflare).
+- **Backup diário no R2.** O timer `atendimento-backup.timer` (3h de Brasília) roda `infra/prod/backup.sh`: `pg_dump -Fc` do container direto para o `rclone` (remoto `crypt`, criptografia na VPS), `rclone sync` das mídias (o apagado vai para `midias-removidas/<data>/`), retenção decidida por `backend/scripts/backup_retencao.py` e ping no Healthchecks (`/start`, sucesso ou `/fail`). `restaurar.sh` restaura num banco de conferência (padrão) ou, com `--sobre-producao CONFIRMO`, por cima da produção.
+- **Deploy instala os timers.** O `deploy-remoto.sh` copia `*.service` e `*.timer` do release para o systemd, instala o `cloudflare-ips.sh` e liga cada timer (`enable --now`; falha só avisa).
+
+```mermaid
+graph TD
+    NAV["Navegador / WhatsApp"] -->|"https"| CF["Cloudflare (proxy, Turnstile, WAF)"]
+    CF -->|"so as faixas da Cloudflare passam no ufw"| CADDY["Caddy (Origin CA)"]
+    CADDY -->|"X-Real-IP = CF-Connecting-IP"| API["API 127.0.0.1:8000"]
+    CADDY --> PAINEL["Painel 127.0.0.1:3000"]
+    API -->|"siteverify"| TS["Turnstile"]
+    T1["timer 3h: backup.sh"] -->|"pg_dump + rclone (crypt)"| R2[("R2: banco/, midias/, midias-removidas/")]
+    T1 -->|"/start, ok, /fail"| HC["Healthchecks"]
+    T2["timer semanal: cloudflare-ips.sh"] -->|"ips.caddy + ufw"| CADDY
+```
+
 ### CI (`.github/workflows/ci.yml`) e CD (`.github/workflows/cd.yml`)
 
 O CI dispara só em `push` (sem `pull_request`). O job `mudancas` roda `backend/scripts/mudancas.py ci` e liga só os jobs das pastas que mudaram; **job pulado conta como verde**. Mudar `ci.yml` ou o `mudancas.py` liga todos.
@@ -769,7 +794,7 @@ O CI dispara só em `push` (sem `pull_request`). O job `mudancas` roda `backend/
 | Job | Roda quando muda | O que roda |
 |---|---|---|
 | Mudanças | sempre | decide as quatro saídas (`backend`, `frontend`, `erp-mock`, `infra`) |
-| Backend | `backend/` | Postgres 16 e Redis 7 como serviços; `ruff check`, `ruff format --check`, `mypy app evals`, `lint-imports`, `pytest` completo (com integração obrigatória), eval fake e roteiro da Power fake |
+| Backend | `backend/`, `infra/prod/` (inteira: Caddyfile, scripts de backup e de IPs, units; os testes dela moram no backend), `.github/workflows/cd.yml`, `frontend/src/lib/api/openapi.json`, `services/erp-mock/app/dados/` | Postgres 16 e Redis 7 como serviços; `ruff check`, `ruff format --check`, `mypy app evals`, `lint-imports`, `pytest` completo (com integração obrigatória), eval fake e roteiro da Power fake |
 | Frontend | `frontend/` | Node 24; `npm run lint`, `typecheck`, `npm test -- --run`, `npm run build` |
 | ERP mock | `services/erp-mock/` | `ruff`, `mypy app tests`, `pytest` |
 | Infra | `infra/`, `.env.example`, `.github/workflows/` | `docker compose config -q` (dev e produção), checagem de portas em 127.0.0.1, `shellcheck infra/prod/*.sh` |
@@ -826,7 +851,7 @@ Itens verificados no código nesta geração da documentação:
 - **Pausa do vendedor no celular é "provisória".** `get_pausar_ia` usa `PausarIAProvisorio` (documentado como "sera religada ao handoff (#32)"): define `dono=vendedor` sem atribuir quem falou. O handoff completo (`CasosHandoff`) é outro caminho.
 - **Fusos e relógios.** O "dia" de negócio é UTC-3 fixo (`hoje_brasil`, `_BRASILIA`), sem tzdata; as métricas usam America/Sao_Paulo (context.md §10). Dois relógios coexistem no agente (monotônico e de parede); a fila usa relógio de parede (`RelogioParede`) por ser comparável entre processos.
 - **Divergências do context.md com o código.** Diagrama da §4 fala em buffer de ~4 s (o padrão atual é 6 s, `FILA_JANELA_S`); a §5 cita TanStack Query (não usado); menciona `NEXT_PUBLIC_LOJA_ID` (removido); o `Settings` tem `LLM_PROVIDER=openai` com modelos `gpt-*` documentados só no `.env.example`. O context.md é a fonte da verdade do plano, mas o **código vence** em caso de conflito.
-- **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação).
+- **Mídia em disco local.** `ArmazenamentoMidiaDisco` grava em `MIDIA_DIR` (em produção, symlink para `/opt/atendimento/shared/midias`); não escala para vários servidores sem trocar a porta por S3/R2 (decisão registrada, sem implementação). O R2 já é usado, mas só como **backup** das mídias (`rclone sync`, M37), não como armazenamento.
 - **Compose sem backend/worker/frontend.** O repositório não tem Dockerfile da API; produção depende de systemd e `uv run --no-sync`. Containerizar é trabalho futuro.
 - **Negociação e preço seguro (M35, spec 024).** Dentro do turno: `liberar_desconto` libera o degrau na hora quando o preço do aparelho já foi mostrado (antes esperava a ficha); o teto de desconto pode ser % do preço (`regras_preco.desconto_teto_pct`, migration 0019); a ferramenta nova `comparar_concorrente` compara o valor citado pelo cliente com o nosso Pix (`decidir_concorrente`) e o gancho `ameaca` (entrada, verificador e saída) responde a "vou embora" com contraproposta ou vendedor, sem pergunta de cadastro (o `pergunta_final` também se cala). A troca é limitada ao menor preço de venda do modelo (`troca_limite.py`), `consultar_preco`/`registrar_usado` trazem `sem_troca` ao lado de `com_troca`, e a `validacao_saida` apaga "não temos <modelo>" quando o estoque tem (evento `saida_corrigida` tipo `negou_estoque`). A recomendação respeita a marca pedida (`sem_marca`) e só mostra "mais em conta" a pedido. Os ganchos de saída passam a ser `preco_pedido`, `ameaca`, `cor_mais_barata`, `troca_presumida`, `repeticao.depois`, `retorno`, `pergunta_final` e `validacao_saida`; os verificadores, `preco_pedido.falta`, `ameaca.falta`, `cor_mais_barata.falta` e `pergunta_final.falta`. Detalhes em [apps/agente.md](apps/agente.md).
 - **Loja nova nasce com a IA desligada (M16).** Quem criar loja por SQL direto, fixture ou script novo sem informar `situacao_agente` obtém uma loja muda (`aguardando_onboarding`); só o seed força `liberado`. A trava consulta o banco a cada mensagem e o Redis (sessão do simulador); sem Redis, o simulador também fica mudo antes da liberação. Detalhes e outras pegadinhas em [apps/onboarding.md](apps/onboarding.md).
@@ -851,6 +876,8 @@ Itens verificados no código nesta geração da documentação:
 - **Comparar com o concorrente depende da IA chamar a ferramenta (M35).** O gancho `ameaca` é do código, mas "na outra loja está R$ X" só gera resposta de código se a IA chamar `comparar_concorrente` (`cita_concorrente` não é usada em produção); a tech-spec previa o evento `concorrente_comparado`, que não existe.
 - **A chave do ERP é por loja e cifrada, e a chave mestra é ponto único de falha (M36, spec 025).** `credencial_erp` guarda a chave de cada loja (Fernet); a `CHAVE_MESTRA_SEGREDOS` fica só no `.env`. Sem ela o ERP some para todas as lojas (cofre indisponível); mudada ou perdida, todas aparecem como "chave recusada" até cada dono colar de novo. A fábrica `ClientesMercadoPhonePorLoja` lê e decifra a credencial **a cada uso** (uma consulta curta ao banco) para a troca valer na hora, e o cache de clientes (256 entradas, por loja + hash) faz duas lojas na mesma unidade lerem o ERP uma vez cada. O formato `mpk_` (header `X-API-Key`) não foi validado no ERP real. A ordem do deploy (chave mestra no `.env` antes do merge, depois `migrar_chave_erp.py`) está em [deploy-vps.md](deploy-vps.md). Detalhes em [apps/estoque-erp.md](apps/estoque-erp.md).
 - **O pedido de preço agora é estado (spec 026).** `estado.preco_pendente` sobrevive entre turnos (e continua no descarte, `pendencia_no_descarte`), sem prazo: só o valor (`preco`/`dois_precos`) ou a ficha o apagam; ele só liga quando a `consultar_preco` bloqueia ou pede a cor. O elogio uma vez por aparelho é só um lembrete do código (`estado.elogiado`); a IA decide o texto.
+- **Cloudflare, Turnstile e backup dependem de ordem e de o dono ter guardado a senha do crypt (M37, spec 027).** Ligar `TURNSTILE_SECRET` antes de o painel ter `NEXT_PUBLIC_TURNSTILE_SITE_KEY` derruba todo login (400 `verificacao_humana`); fechar o `ufw` para a Cloudflare antes da nuvem laranja e do certificado de origem derruba o site; e **perdida a senha do remoto crypt do `rclone`, todos os backups viram lixo ilegível** (o `.env` e a `CHAVE_MESTRA_SEGREDOS` também ficam fora do backup, de propósito). O Turnstile indisponível **libera** o login (decisão do dono). Ver [apps/auth.md](apps/auth.md) e [apps/infra.md](apps/infra.md).
+- **A retenção do backup fica fora de `domain/` (M37).** A regra 7+4+6 é pura e testada, mas mora em `backend/scripts/backup_retencao.py`: `mudancas.py` trata `backend/app/domain/` inteira como "conversa da IA" e cada mudança ali rodaria o roteiro pago no CD. Ver [apps/infra.md](apps/infra.md).
 
 ### 13.3 Specs relacionadas
 
@@ -872,3 +899,4 @@ Itens verificados no código nesta geração da documentação:
 - [024-negociacao-preco-seguro](specs/024-negociacao-preco-seguro/prd.md): teto de desconto em %, `comparar_concorrente`, gancho `ameaca`, troca limitada ao preço de venda, correção de "não temos" e recomendação por marca; migration 0019 (mapa do turno e pegadinhas 13.2) ([tech-spec](specs/024-negociacao-preco-seguro/tech-spec.md)).
 - [025-chave-erp-por-loja](specs/025-chave-erp-por-loja/prd.md): chave do Mercado Phone por loja, cifrada no banco (`credencial_erp`, migration 0020, `CHAVE_MESTRA_SEGREDOS`), fábrica de clientes por loja, testar com lista de unidades e `chave_recusada` (pegadinhas 13.2) ([tech-spec](specs/025-chave-erp-por-loja/tech-spec.md)).
 - [026-preco-pendente-elogio](specs/026-preco-pendente-elogio/prd.md): `estado.preco_pendente` e `estado.elogiado` (pedido de preço que não se perde e elogio uma vez por aparelho), sem migration (mapa do turno e pegadinhas 13.2) ([tech-spec](specs/026-preco-pendente-elogio/tech-spec.md)).
+- [027-cloudflare-protecao-backup](specs/027-cloudflare-protecao-backup/prd.md): Turnstile no login (porta `VerificadorHumano`, `TURNSTILE_SECRET`), `X-Real-IP` pelo Caddy atrás da Cloudflare, backup diário no R2 (`backup.sh`, `restaurar.sh`, `backup_retencao.py`), IPs da Cloudflare no Caddy e no `ufw` e timers instalados pelo deploy (pipeline HTTP, integrações, config por ambiente e produção) ([tech-spec](specs/027-cloudflare-protecao-backup/tech-spec.md)).
