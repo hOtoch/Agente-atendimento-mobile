@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
-from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.estado import EstadoAtendimento, chave_aparelho
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import (
@@ -799,9 +799,9 @@ async def _confirmar_item(
     if _sem_bateria(item) and item.sku not in avisados:
         conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
         avisados = _sem_repetir(avisados, [item.sku])
-    return _Saida(
-        conteudo, replace(estado, ficha=ficha, estoque_consultado=True, bateria_avisada=avisados)
-    )
+    novo = replace(estado, ficha=ficha, estoque_consultado=True, bateria_avisada=avisados)
+    # o elogio da escolha sai na resposta deste turno; o turno seguinte avisa que ja foi feito
+    return _Saida(conteudo, replace(novo, elogiado=chave_aparelho(novo)))
 
 
 _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(

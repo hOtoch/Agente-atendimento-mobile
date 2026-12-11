@@ -360,3 +360,119 @@ async def test_cola_grava_saida_corrigida_preco_acrescentado() -> None:
     assert saida.eventos == (
         ("saida_corrigida", {"tipo": "preco_acrescentado", "sku": "IP15PM-256-SEMI-AZUL"}),
     )
+
+
+# --- caso real de 2026-12-11: o preco pedido nao se perde (spec 026) ------------------------
+
+# A cliente pediu o valor de dois iPhone 15 ("Ai, rosa e minha cor! Quanto fica cada um?"), a
+# `consultar_preco` bloqueou por falta da data da compra e a IA perguntou a data. No turno seguinte
+# ela respondeu so "Queria ainda essa semana se possivel": sem novo "quanto fica?" o pedido se
+# perdia e a IA elogiou de novo a cor e a capacidade e perguntou da troca, sem passar o valor.
+RESPOSTA_REAL_DA_IA_2026_12_11 = (
+    "A cor rosa e os 256GB são uma ótima combinação para guardar muitas fotos e vídeos. "
+    "Você vai dar um aparelho usado na troca?"
+)
+SO_A_DATA = "Queria ainda essa semana se possível"
+PENDENTE = EstadoAtendimento(preco_pendente=True)
+
+
+def _dois_precos() -> dict[str, Any]:
+    return _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
+
+
+async def _rodar_pendente(
+    texto: str, resultados: list[dict[str, Any]], estado: EstadoAtendimento = PENDENTE
+) -> SaidaProcessada:
+    return await preco_pedido.processar(_ctx(SO_A_DATA), estado, texto, resultados)
+
+
+async def test_regressao_2026_12_11_pendencia_cola_os_dois_precos_e_apaga() -> None:
+    saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_dois_precos()])
+    assert DOIS_PRECOS in saida.texto
+    assert "troca" not in saida.texto
+    assert saida.estado is not None and saida.estado.preco_pendente is False
+
+
+async def test_pendencia_com_o_valor_ja_no_texto_apaga_sem_colar() -> None:
+    resposta = "Essa semana dá. O novo sai por R$ 5.499,00 e o seminovo por R$ 4.299,00. Qual?"
+    saida = await _rodar_pendente(resposta, [_dois_precos()])
+    assert saida.texto == resposta
+    assert saida.estado is not None and saida.estado.preco_pendente is False
+
+
+async def test_preco_simples_tambem_apaga_a_pendencia() -> None:
+    saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_preco()])
+    assert TEXTO_PRONTO in saida.texto
+    assert saida.estado is not None and saida.estado.preco_pendente is False
+
+
+@pytest.mark.parametrize(
+    "resultado",
+    [
+        _preco(status="bloqueado", texto_pronto="", sku=None),
+        _preco(status="pedir_cor", texto_pronto="Temos:\n- Preto\n- Rosa\nQual cor?", sku=None),
+    ],
+)
+async def test_bloqueado_ou_pedir_cor_mantem_a_pendencia(resultado: dict[str, Any]) -> None:
+    saida = await _rodar_pendente("Qual a data da compra?", [resultado])
+    assert saida.texto == "Qual a data da compra?"
+    assert saida.estado is None or saida.estado.preco_pendente is True
+
+
+async def test_sem_a_ferramenta_a_pendencia_fica() -> None:
+    saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [])
+    assert saida.estado is None or saida.estado.preco_pendente is True
+
+
+async def test_pendencia_apagada_com_estimativa_no_mesmo_turno_guarda_os_dois() -> None:
+    saida = await _rodar_pendente("Anotei. Qual a saúde da bateria?", [_dois_precos(), _usado()])
+    assert saida.estado is not None
+    assert saida.estado.preco_pendente is False
+    assert saida.estado.estimativa_troca_dita is True
+
+
+async def test_falta_pendencia_sem_consultar_preco_manda_chamar_a_ferramenta() -> None:
+    nota = await preco_pedido.falta(_ctx(SO_A_DATA), PENDENTE, RESPOSTA_REAL_DA_IA_2026_12_11, [])
+    assert nota is not None
+    assert "consultar_preco" in nota and "texto_pronto" in nota
+
+
+async def test_falta_pendencia_com_a_ferramenta_chamada_nao_cobra_a_chamada() -> None:
+    # bloqueado/pedir_cor: a IA seguiu a ferramenta (pergunta ou lista de cores)
+    bloqueado = _preco(status="bloqueado", texto_pronto="", sku=None)
+    assert await preco_pedido.falta(_ctx(SO_A_DATA), PENDENTE, "Qual a data?", [bloqueado]) is None
+
+
+async def test_falta_com_preco_na_ferramenta_e_fora_do_texto_cobra_o_valor_pela_pendencia() -> None:
+    nota = await preco_pedido.falta(
+        _ctx(SO_A_DATA), PENDENTE, RESPOSTA_REAL_DA_IA_2026_12_11, [_dois_precos()]
+    )
+    assert nota is not None and DOIS_PRECOS in nota
+
+
+async def test_falta_sem_pendencia_e_sem_pedido_nao_cobra() -> None:
+    assert (
+        await preco_pedido.falta(
+            _ctx(SO_A_DATA), EstadoAtendimento(), RESPOSTA_REAL_DA_IA_2026_12_11, []
+        )
+        is None
+    )
+
+
+async def test_falta_pedido_do_proprio_turno_sem_ferramenta_fica_so_com_a_nota_de_entrada() -> None:
+    """O pedido novo ja recebe a nota de entrada; a cobranca da ferramenta e so para a pendencia
+    que vem de um turno anterior (evita reescrita a cada "quanto custa o frete?")."""
+    assert (
+        await preco_pedido.falta(_ctx(PEDIDO), PENDENTE, RESPOSTA_REAL_DA_IA_2026_12_11, []) is None
+    )
+
+
+async def test_falta_mensagem_pronta_nao_cobra() -> None:
+    ficha = "Confere seu pedido:\n\niPhone 15 Pro Max 256GB.\n\nEstá tudo certo?"
+    pronta = {
+        "nome": "calcular_proposta",
+        "entrada": {},
+        "saida": {"bloqueado": False, "mensagem_ao_cliente": ficha},
+        "erro": False,
+    }
+    assert await preco_pedido.falta(_ctx(SO_A_DATA), PENDENTE, ficha, [pronta]) is None

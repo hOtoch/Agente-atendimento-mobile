@@ -131,6 +131,7 @@ def estado(
     confirmacao_mostrada: bool = False,
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
+    elogio_ja_feito: bool = False,
 ) -> str:
     return mensagem_estado(
         ficha,
@@ -144,6 +145,7 @@ def estado(
         confirmacao_mostrada=confirmacao_mostrada,
         pedido_confirmado=pedido_confirmado,
         desconto_pedido_antes=desconto_pedido_antes,
+        elogio_ja_feito=elogio_ja_feito,
     )
 
 
@@ -662,6 +664,31 @@ def test_prompt_manda_nao_repetir_pergunta_ignorada() -> None:
     prefixo = carregar_prefixo()
     assert "não repita" in prefixo.lower()
     assert "padrão" in prefixo and "nota do turno" in prefixo
+
+
+# --- elogio uma vez so e primeira frase (spec 026) ---------------------------------------------
+
+LINHA_ELOGIO = (
+    "Você já elogiou a escolha deste aparelho: não elogie de novo (nem cor nem capacidade)."
+)
+
+
+def test_mensagem_de_estado_avisa_que_o_elogio_ja_foi_feito() -> None:
+    assert LINHA_ELOGIO in estado(ficha_intermediaria(), elogio_ja_feito=True)
+
+
+def test_mensagem_de_estado_sem_elogio_feito_nao_traz_a_linha() -> None:
+    assert "já elogiou" not in estado(ficha_intermediaria())
+
+
+def test_prompt_pede_reagir_ao_cliente_elogio_so_na_confirmacao_e_preco_antes_da_troca() -> None:
+    prefixo = carregar_prefixo()
+    # a primeira frase reage ao que o cliente acabou de dizer
+    assert "A primeira frase" in prefixo and "acabou de dizer" in prefixo
+    # o elogio so sai na resposta em que o item e confirmado
+    assert "só na resposta em que o item é confirmado" in prefixo
+    # com preco pedido e ainda nao passado, o valor vem antes da pergunta da troca
+    assert "o valor vem antes da pergunta da troca" in prefixo
 
 
 # --- bloco "Voz da loja" (M18, #180) -------------------------------------------------------

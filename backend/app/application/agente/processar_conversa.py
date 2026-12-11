@@ -27,7 +27,7 @@ from app.application.agente.conversa_portas import (
 )
 from app.application.agente.descartes import ContadorDescartes, DescartesEmMemoria
 from app.application.agente.emoji_saida import ler_voz, sem_emoji_se_proibido
-from app.application.agente.estado import EstadoAtendimento, fatos_do_lead
+from app.application.agente.estado import EstadoAtendimento, elogio_ja_feito, fatos_do_lead
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.imagem import anexar_imagens
 from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
@@ -549,6 +549,7 @@ class _Turno:
                         confirmacao_mostrada=self._estado.confirmacao is not None,
                         pedido_confirmado=self._estado.pedido_confirmado,
                         desconto_pedido_antes=self._estado.desconto_pedido_antes,
+                        elogio_ja_feito=elogio_ja_feito(self._estado),
                         notas=notas,
                     )
                 )
@@ -698,6 +699,7 @@ class _Turno:
                     frase_retorno=antes.frase_retorno,
                     ultima_resposta_ia=antes.ultima_resposta_ia,
                     estimativa_troca_dita=antes.estimativa_troca_dita,
+                    preco_pendente=antes.preco_pendente,
                     oferta_cor_barata_feita=antes.oferta_cor_barata_feita,
                 )
                 if restaurado != self._estado:

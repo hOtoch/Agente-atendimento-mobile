@@ -266,6 +266,23 @@ async def test_confirmar_item_manda_aprovar_a_escolha_mesmo_sem_foto() -> None:
     assert "não invente" in passo
 
 
+async def test_confirmar_item_grava_o_aparelho_elogiado() -> None:
+    """Spec 026: a ferramenta marca o aparelho; o turno seguinte avisa a IA de que ja elogiou."""
+    amb, _, _ = await _amb()
+
+    r = await amb.rodar("confirmar_item", {"sku": SKU}, EstadoAtendimento())
+
+    assert r.estado.elogiado == "iPhone 16|128GB"
+
+
+async def test_confirmar_item_com_erro_nao_grava_elogio() -> None:
+    amb, _, _ = await _amb()
+
+    r = await amb.rodar("confirmar_item", {"sku": "NAO-EXISTE"}, EstadoAtendimento())
+
+    assert r.erro is True and r.estado.elogiado is None
+
+
 # --- foto pedida antes da escolha (spec 015, T5) -------------------------------------------
 # Caso real de 2026-12-07 (simulador, loja demo): o cliente viu as cores do iPhone 16 Pro Max e
 # perguntou "Tem foto do desert?"; a ferramenta so aceitava o item ja escolhido (modelo +

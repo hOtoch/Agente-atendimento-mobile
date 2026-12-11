@@ -54,6 +54,10 @@ EXTRA_M34_PALAVRAS = 100
 # cada valor (com e sem troca).
 EXTRA_M35_CARACTERES = 1000
 EXTRA_M35_PALAVRAS = 170
+# Spec 026: a primeira frase reage ao cliente, o elogio so na confirmacao do item e, com preco
+# pedido e nao passado, o valor vem antes da pergunta da troca.
+EXTRA_M36_CARACTERES = 250
+EXTRA_M36_PALAVRAS = 40
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -79,6 +83,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M29_CARACTERES
         + EXTRA_M34_CARACTERES
         + EXTRA_M35_CARACTERES
+        + EXTRA_M36_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -99,6 +104,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M29_PALAVRAS
         + EXTRA_M34_PALAVRAS
         + EXTRA_M35_PALAVRAS
+        + EXTRA_M36_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
