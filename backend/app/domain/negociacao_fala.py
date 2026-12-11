@@ -122,17 +122,37 @@ def valor_citado(texto: str) -> Decimal | None:
             return valor
     for padrao in (_VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
         for achou in padrao.finditer(t):
-            if padrao is _VALOR_SIMPLES and _CAPACIDADE_ANTES.search(t[: achou.start()]):
-                continue  # "o de 512": a versao do aparelho, nao um preco
+            if padrao is _VALOR_SIMPLES and _e_capacidade(t, achou):
+                continue  # "o de 512", "o 512": a versao do aparelho, nao um preco
             valor = _parse_valor(achou.group(1))
             if valor is not None and valor >= _VALOR_MINIMO:
                 return valor
     return None
 
 
+def _e_capacidade(t: str, achou: re.Match[str]) -> bool:
+    return achou.group(1) in _CAPACIDADES or bool(_CAPACIDADE_ANTES.search(t[: achou.start()]))
+
+
+def _valores_distintos(texto: str) -> set[Decimal]:
+    """Todos os precos da fala (mesmos filtros de `valor_citado`), sem repetir."""
+    t = _normalizar(texto)
+    valores: set[Decimal] = set()
+    for padrao in (_VALOR_RS, _VALOR_COM_PONTO, _VALOR_SIMPLES):
+        for achou in padrao.finditer(t):
+            if padrao is _VALOR_SIMPLES and _e_capacidade(t, achou):
+                continue
+            valor = _parse_valor(achou.group(1))
+            if valor is not None and valor >= _VALOR_MINIMO:
+                valores.add(valor)
+    return valores
+
+
 _CAPACIDADE_ANTES: Final = re.compile(r"\b(?:o|a|do|da|no|na) de\s*$")
+_CAPACIDADES: Final = frozenset({"512", "1024", "2048"})
+"""Capacidades (em GB) que passam do minimo de preco: sem 'R$', ponto ou 'mil' nao sao preco."""
 _FORMA_DE_PAGAMENTO: Final = re.compile(
-    r"\bentrada\b|\bo resto\b|\bparcel|\bvezes\b|\d\s*x\b|\bpor mes\b"
+    r"\bentrada\b|\bo rest(?:o|ante)\b|\bparcel|\bvezes\b|\d\s*x\b|\bpor mes\b"
 )
 """Entrada, parcela e pagamento dividido: o numero e parte do pagamento, nao o preco proposto."""
 
@@ -142,6 +162,6 @@ def faz_contraproposta(texto: str) -> bool:
     'consegue chegar em 3300?'): um valor na fala e um verbo de proposta. Sem o verbo ('3.470 ta
     puxado', 'o preco e 3.470?') e so comentario sobre o nosso preco."""
     t = _normalizar(texto)
-    if _FORMA_DE_PAGAMENTO.search(t):
-        return False
+    if _FORMA_DE_PAGAMENTO.search(t) or len(_valores_distintos(texto)) > 1:
+        return False  # entrada, parcela, "o resto", ou o pagamento dividido em dois valores
     return valor_citado(texto) is not None and _VERBO_DE_CONTRAPROPOSTA.search(t) is not None
