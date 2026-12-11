@@ -1,0 +1,13 @@
+[Unit]
+Description=Atendimento Mobile - backup diario (banco e midias) para o R2
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Roda o script do release atual (o link app muda a cada deploy). Precisa do docker e le shared/, entao root.
+ExecStart=/usr/bin/env bash /opt/atendimento/app/infra/prod/backup.sh
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+# Nao tem [Install]: quem dispara e o atendimento-backup.timer.

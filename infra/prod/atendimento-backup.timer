@@ -1,0 +1,12 @@
+[Unit]
+Description=Atendimento Mobile - backup diario as 3h (Brasilia)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 America/Sao_Paulo
+# Se a VPS estava desligada as 3h, roda assim que subir.
+Persistent=true
+RandomizedDelaySec=5m
+Unit=atendimento-backup.service
+
+[Install]
+WantedBy=timers.target
