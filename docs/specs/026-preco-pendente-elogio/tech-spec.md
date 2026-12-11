@@ -50,3 +50,4 @@
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Criada a partir do caso real reportado pelo dono |
+| 2026-12-11 | Implementada (#432). Desvios: a cobrança de `consultar_preco` no `falta` vale só para pendência herdada (sem `pede_preco` no turno) e sem nenhuma `consultar_preco` no turno; `elogiado` é gravado direto no `confirmar_item` (a mensagem de estado é montada antes das ferramentas, então a linha só aparece nos turnos seguintes); chave `modelo|capacidade` (`iPhone 15|256GB`); `processar_conversa` restaura `preco_pendente` quando o texto é descartado |
