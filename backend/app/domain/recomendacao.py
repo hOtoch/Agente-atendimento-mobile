@@ -517,7 +517,8 @@ _DO_CLIENTE = re.compile(
     rf"(?:(?:o|a|um|uma|meu|minha)\s+)?{_MARCA_E_MODELO}"
     # "o iPhone 12 fica na troca": a marca antes de "na troca" ("iPhone de entrada" e pedido)
     rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:vai\s+|fica\s+|entra\s+)?"
-    rf"(?:na|pra|para)\s+troca\b"
+    # "quero um Samsung na troca do meu iPhone": o X antes de "na troca do..." e o pedido
+    rf"(?:na|pra|para)\s+troca\b(?!\s+(?:do|da|de|dos|das|com|pelo|pela)\b)"
 )
 
 
