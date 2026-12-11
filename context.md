@@ -260,7 +260,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | ✅ concluído (PR do M34; spec `docs/specs/023-preco-cor-condicao/`) |
 | M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | ✅ concluído (PR do M35; spec `docs/specs/024-negociacao-preco-seguro/`) |
 | M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | ✅ concluído (PR do M36; spec `docs/specs/025-chave-erp-por-loja/`) |
-| M37 | Cloudflare: backup, Turnstile e proxy | `milestone/m37-cloudflare-protecao-backup` | — | 🟡 planejado (spec `docs/specs/027-cloudflare-protecao-backup/`) |
+| M37 | Cloudflare: backup, Turnstile e proxy | `milestone/m37-cloudflare-protecao-backup` | 2026-12-11 | ✅ concluído (PR do M37; spec `docs/specs/027-cloudflare-protecao-backup/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -465,6 +465,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-10 | Preço do aparelho travado em modelo + capacidade + **data da compra** (trava total: pedir de novo não libera; "ainda não sei" conta como resposta); sem a condição saem os dois preços, novo primeiro; a cor só segura o preço quando as cores têm preços diferentes (pede, insiste uma vez, depois sai a mais cara); acabou a faixa "a partir de"; cores sempre todas, em lista "- X" com maiúscula; desconto ou desinteresse depois do preço oferece a cor mais barata uma vez, antes dos degraus | Rodada 4 de testes (2026-12-09): preço preso atrás de cor e condição foi a maior causa de falha. Decisão do dono, spec 023. O relatório sugeria não travar na data; o dono manteve a data na trava |
 | 2026-12-10 | Negociação: teto de desconto em **% do preço** (`desconto_teto_pct`, opcional; sem ele vale o teto em reais); com o preço mostrado o degrau sai na hora (a cor mais barata antes); preço de concorrente comparado pelo código (o nosso menor → "o nosso já sai por"; maior → degraus até cobrir ou o teto, senão vendedor); "vou embora" → contraproposta ou vendedor, nunca pergunta de cadastro; recomendação só na marca pedida e "mais em conta" só a pedido; troca limitada ao menor preço de venda do mesmo modelo e capacidade. **Preço mínimo de item não é tratado** (decisão do dono: é cadastro do lojista) | Rodada 4 de testes (2026-12-09), itens 3, 4 e 6. Spec 024 |
 | 2026-12-11 | Chave do Mercado Phone **por loja**: cada cliente gera a chave na conta dele (platform.mercadophone.tech/account, Somente leitura) e cola o link MCP ou a chave em Ajustes; a chave fica cifrada (Fernet, `CHAVE_MESTRA_SEGREDOS`) na tabela `credencial_erp` e nunca volta ao painel; Testar lista as lojas da chave e a unidade é escolhida numa lista; **toda loja com chave própria, inclusive a Power** (`MERCADOPHONE_API_KEY` sai do servidor; `migrar_chave_erp.py` copia a chave atual uma vez); dono e admin geral podem trocar; chave recusada mantém o estoque, avisa e segue tentando; conexão fica em Ajustes, fora do onboarding | Cada cliente novo tem conta própria no Mercado Phone e não há acesso de parceiro. Decisão do dono, spec 025 |
+| 2026-12-11 | Cloudflare na frente da VPS: backup diário às 3h do banco e das mídias novas, **criptografado na VPS** (rclone crypt, senha só do dono, nunca junto da `CHAVE_MESTRA_SEGREDOS`) no R2, com retenção 7 diários + 4 semanais + 6 mensais e aviso por e-mail pelo Healthchecks.io; Turnstile **em todo login**, invisível, conferido antes da senha (recusado conta no limite; **Cloudflare fora do ar libera o login** só com o limite de tentativas); proxy laranja com SSL Full (strict) e Origin CA, IP real pelo `X-Real-IP` do Caddy, **80/443 só para a Cloudflare** (`ufw`), **sem filtro por país**; a regra de retenção mora em `backend/scripts/`, fora de `app/domain/`, para não disparar o roteiro pago no CD | Não havia backup (tudo só na VPS), o login só tinha o limite de tentativas e a VPS ficava exposta. Decisão do dono, spec 027 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -786,6 +787,20 @@ _Atualizado ao final de cada milestone._
     - despedida por lista fechada de palavras;
     - ignorar o estado do usado pula as 4 perguntas do estado de uma vez.
 ---
+- **2026-12-11 — M37 Cloudflare: backup, Turnstile e proxy concluído** (#437–#441, spec 027). Origem: o dono registrando o domínio na Cloudflare.
+  - O que entrou:
+    - backup diário (`infra/prod/backup.sh`, timer às 3h) com dump e mídias criptografados no R2, retenção 7+4+6 e Healthchecks; `restaurar.sh` num banco de conferência (produção só com `--sobre-producao CONFIRMO`);
+    - Turnstile no login (porta `VerificadorHumano`, `TURNSTILE_SECRET`, 400 `verificacao_humana`) e widget no painel (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` no build do CD);
+    - Caddy pronto para a Cloudflare (imports com glob, `X-Real-IP`), `cloudflare-ips` (faixas no Caddy e no `ufw`, timer semanal) e o deploy instalando os timers;
+    - passo a passo do dono em `docs/deploy-vps.md`, seção 8; o filtro do CI liga o job `backend` para todo `infra/prod/`.
+  - Nada muda em produção até o dono seguir o passo a passo: sem os arquivos da Cloudflare na VPS, o Caddy se comporta como antes.
+  - Ficou de fora: mídias morando no R2, Zero Trust, Pages, Email Routing, filtro por país, backup da Evolution e do Redis.
+  - Pontos de atenção:
+    - **ordem obrigatória do Turnstile**: chave pública no GitHub e deploy antes do `TURNSTILE_SECRET` na VPS, senão todo login dá 400;
+    - se o script da Cloudflare não carregar no navegador, o botão Entrar fica travado sem mensagem;
+    - a senha do crypt do rclone é o ponto único de falha do backup: perdê-la = backups inúteis;
+    - nenhum teste roda um Caddy ou um rclone de verdade: conferir o `caddy validate` no primeiro deploy e o primeiro backup à mão;
+    - o webhook da Evolution passa pela Cloudflare: Bot Fight Mode desligado e regra Skip em `/api/webhooks/`.
 
 ## 13. Retomar em outra máquina
 
