@@ -515,10 +515,11 @@ _DO_CLIENTE = re.compile(
     # "tenho um Samsung", "meu iPhone 11", "troco meu X", "dou um iPhone 11", "na troca vai um X"
     rf"\b(?:tenho|meu|minha|troco|dou|na troca(?:\s+(?:vai|entra|fica|dou))?)\s+"
     rf"(?:(?:o|a|um|uma|meu|minha)\s+)?{_MARCA_E_MODELO}"
-    # "o iPhone 12 fica na troca": a marca antes de "na troca" ("iPhone de entrada" e pedido)
-    rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:vai\s+|fica\s+|entra\s+)?"
-    # "quero um Samsung na troca do meu iPhone": o X antes de "na troca do..." e o pedido
-    rf"(?:na|pra|para)\s+troca\b(?!\s+(?:do|da|de|dos|das|com|pelo|pela)\b)"
+    # "o iPhone 12 fica/vai/entra na troca (do Samsung)": com o verbo, a marca e a dada
+    rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:vai|fica|entra)\s+(?:na|pra|para)\s+troca\b"
+    # "aceita iPhone na troca?"; mas em "quero um Samsung na troca do meu iPhone" o X e o pedido
+    rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:na|pra|para)\s+troca\b"
+    rf"(?!\s+(?:do|da|de|dos|das|com|pelo|pela)\b)"
 )
 
 
