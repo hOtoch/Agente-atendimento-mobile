@@ -218,10 +218,12 @@ def desconto_total(
     estado: EstadoDesconto,
     oportunidade: Dinheiro | None,
     regra: RegraOportunidadeUnica,
+    preco: Dinheiro | None = None,
 ) -> Dinheiro:
-    """Desconto liberado + oportunidade; com `conta_no_teto` a soma e limitada ao teto."""
+    """Desconto liberado + oportunidade; com `conta_no_teto` a soma e limitada ao teto (o teto
+    em % do `preco`, se a loja usa %; spec 024)."""
     extra = oportunidade if oportunidade is not None else Dinheiro.zero()
     soma = estado.liberado + extra
     if regra.conta_no_teto:
-        return min(soma, politica.teto)
+        return min(soma, politica.teto_para(preco))
     return soma

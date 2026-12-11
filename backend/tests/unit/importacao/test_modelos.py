@@ -58,3 +58,9 @@ def test_modelo_estoque() -> None:
         "Bateria (%)",
     ]
     assert ler_estoque(gerar_modelo("estoque")).entradas == []
+
+
+def test_modelo_taxas_tem_desconto_maximo_em_percentual() -> None:
+    """Spec 024: o modelo baixavel traz a linha do teto em % (o leitor ja aceita)."""
+    perguntas = [r[0] for r in _abas("taxas")["Regras de preço"][1:]]
+    assert "Desconto máximo (%)" in perguntas

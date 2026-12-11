@@ -279,3 +279,18 @@ async def test_pedido_de_desconto_na_primeira_ficha_respeita_o_pct() -> None:
     _teto_pct(amb, "3")
     antes = await na_rodada(amb, "r1").rodar("liberar_desconto", PEDIR_DESCONTO, VAZIO)
     assert antes.conteudo["negociacao_adiada"] is True and antes.estado.desconto_pedido_antes
+
+
+async def test_proposta_com_teto_percentual_ainda_pode_negociar_acima_do_teto_em_reais() -> None:
+    """Integracao do M35: com R$ 100 liberados, o teto em reais (R$ 100) dizia que nao dava mais
+    para negociar; com 3% de R$ 5.000 o teto e R$ 150 e a proposta ainda pode negociar."""
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    _teto_pct(amb, "3")
+    estado = await _com_ficha(amb, INTERESSE_17)
+    for n in range(2):
+        estado = (
+            await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        ).estado
+    r = await na_rodada(amb, "r9").rodar("calcular_proposta", {}, estado)
+    assert not r.erro
+    assert r.conteudo["pode_negociar_mais"] is True

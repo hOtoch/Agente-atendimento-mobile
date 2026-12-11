@@ -397,3 +397,13 @@ def test_concorrente_com_teto_em_reais() -> None:
     assert r == CobrirComDesconto(
         estado=EstadoDesconto(liberado=din(100)), total=din(100), cobre=False
     )
+
+
+def test_oportunidade_conta_no_teto_percentual_do_preco() -> None:
+    """Spec 024: com teto em % a soma e limitada ao teto do preco do aparelho (3% de 5.000 = 150),
+    nao ao teto em reais."""
+    politica = PoliticaDesconto(teto=din(100), degrau=din(50), teto_pct=Decimal("3"))
+    r = regra(conta_no_teto=True)
+    estado = EstadoDesconto(liberado=din(100))
+    assert desconto_total(politica, estado, din(100), r, preco=din(5000)) == din(150)
+    assert desconto_total(politica, estado, din(100), r) == din(100)

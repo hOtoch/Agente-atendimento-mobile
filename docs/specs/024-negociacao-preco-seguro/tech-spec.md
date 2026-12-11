@@ -117,3 +117,4 @@ def pede_barato(texto: str) -> bool          # "barato", "mais em conta", "econo
 | Data | Mudança |
 |---|---|
 | 2026-12-10 | Rascunho inicial, aprovado automaticamente (autorização do dono) |
+| 2026-12-11 | Ondas 1 e 2 (#403–#408): sem evento `concorrente_comparado` (ferramentas não emitem eventos; os valores ficam no rastro); a comparação com o concorrente é sempre contra o nosso Pix; gancho `ameaca` em três camadas (nota, verificador, contraproposta do código); helpers novos `application/agente/troca_limite.py` e `domain/negacao_estoque.py` (só iPhone); a parcela com troca não reproduziu erro de cálculo, e a ferramenta passou a devolver `sem_troca` separado (o caso da rodada 4 era a parcela de um valor colada no outro); recomendação sem "mais em conta" mostra os modelos mais novos da marca. Integração: `desconto_total` e `pode_negociar_mais` da proposta passam pelo teto em %; o modelo de planilha de taxas ganhou "Desconto máximo (%)" |
