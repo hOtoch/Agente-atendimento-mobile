@@ -201,7 +201,7 @@ Os testes do ERP não dormem (usam `SleepFalso`) e não dependem de sorteio real
 
 ## Pegadinhas e dívidas técnicas
 
-- **`ErpSimuladoAdapter` não está ligado à composição do app**: o `grep` em `backend/app/infra` não encontra o adaptador nem leitura de `ERP_MOCK_URL`/`ERP_MOCK_TOKEN`. O backend de produção usa o ERP real (Mercado Phone, `cliente_erp_ou_none` em `backend/app/infra/composicao.py`) e a sincronização `sincronizar_erp_cron`. O ERP simulado hoje só é exercitado por testes (contrato com `respx` e integração real com URL e token fixos no teste) e por quem rodar o adaptador à mão. As variáveis `ERP_MOCK_URL`/`ERP_MOCK_TOKEN` do `.env.example` servem ao compose/smoke, não ao `app`.
+- **`ErpSimuladoAdapter` não está ligado à composição do app**: o `grep` em `backend/app/infra` não encontra o adaptador nem leitura de `ERP_MOCK_URL`/`ERP_MOCK_TOKEN`. O backend de produção usa o ERP real (Mercado Phone, `criar_provedor_cliente_erp` em `backend/app/infra/composicao.py`, com a chave de cada loja) e a sincronização `sincronizar_erp_cron`. O ERP simulado hoje só é exercitado por testes (contrato com `respx` e integração real com URL e token fixos no teste) e por quem rodar o adaptador à mão. As variáveis `ERP_MOCK_URL`/`ERP_MOCK_TOKEN` do `.env.example` servem ao compose/smoke, não ao `app`.
 - **`ERP_MOCK_SEED` não passa pelo compose** (ver Configuração).
 - **Catálogo imutável**: preço e estoque nunca mudam em memória; não há endpoint de escrita, reserva ou webhook (por isso `capacidades` do adaptador diz `suporta_reserva=False, suporta_webhook=False`).
 - **`app = create_app()` em tempo de import** lê `Settings()` e o JSON ao importar `app.main`; nos testes usa-se `create_app` com `Settings(token=...)` para não depender do env.

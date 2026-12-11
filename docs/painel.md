@@ -519,9 +519,9 @@ Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pe
 
 ### Conexão com o ERP (Mercado Phone)
 
-**O que é:** aponta a loja para a unidade do ERP de onde vêm **estoque e preços**. A chave de acesso fica no servidor e **nunca aparece no painel** (o **"?"** do título diz isso).
+**O que é:** liga a loja ao ERP de onde vêm **estoque e preços**. Cada loja cola a **própria chave** do Mercado Phone; o sistema a guarda cifrada e **nunca a mostra de volta** (o **"?"** do título diz isso: "A chave fica guardada com segurança e nunca é mostrada de novo."). O dono e o admin geral podem trocar; a chave só entra, nunca sai.
 
-**À vista:** ao lado do título, um **selo** com a situação da conexão (bolinha e palavra, nunca só cor); uma linha "Última sincronização: <data>" (ou "Ainda não sincronizou."); os botões **Sincronizar agora** e **Testar conexão**; e dois blocos fechados.
+**À vista:** ao lado do título, um **selo** com a situação da conexão (bolinha e palavra, nunca só cor); a área da **chave** (abaixo); uma linha "Última sincronização: <data>" (ou "Ainda não sincronizou."); os botões **Sincronizar agora** e **Testar conexão**; e dois blocos fechados.
 
 | Selo | Quando aparece |
 |---|---|
@@ -530,6 +530,16 @@ Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pe
 | Em dia (verde) | A última sincronização terminou bem |
 | Com avisos (amarelo) | A última terminou com avisos (parcial) |
 | Falhou (vermelho) | A última deu erro |
+| Chave recusada (vermelho) | O Mercado Phone recusou a chave na última sincronização (revogada ou errada); o estoque anterior foi mantido. Aparece também o aviso "Gere uma nova chave e cole aqui" |
+
+**A chave do Mercado Phone:**
+
+| Situação | O que a tela mostra |
+|---|---|
+| Loja sem chave | Campo **Chave do Mercado Phone** (escrita apenas, os caracteres ficam escondidos; o "?" explica: em platform.mercadophone.tech/account crie uma chave nova, marque a loja, escolha **Somente leitura** e cole o link MCP) e o botão **Salvar chave**. **Sincronizar agora** e **Testar conexão** ficam desligados, com a nota "Cole a chave primeiro" |
+| Chave salva | O selo **Chave configurada** e os botões **Trocar chave** (reabre o campo, com **Cancelar**) e **Remover chave** (pede confirmação: "O estoque salvo continua, mas a sincronização para.") |
+| Texto colado que não é link nem chave | Erro no campo: "Cole o link MCP ou a chave que o Mercado Phone mostrou" (nada é gravado) |
+| Servidor sem chave mestra | Aviso em vermelho: "O servidor não está pronto para guardar chaves; fale com a equipe." |
 
 | Bloco fechado | O que tem |
 |---|---|
@@ -538,7 +548,7 @@ Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pe
 
 | Campo (dentro de Ajustar conexão) | O que significa |
 |---|---|
-| Unidade do ERP | Número da unidade (`system_unit_id`) no Mercado Phone. |
+| Unidade do ERP | Antes de **Testar conexão**: número da unidade (`system_unit_id`) no Mercado Phone. Depois do teste vira uma **lista com o nome de cada loja da chave** ("Nome (id)"); com uma só, ela já vem escolhida. |
 | Filtro da loja | Só se outra loja dividir a mesma unidade; vazio caso contrário. |
 | Intervalo de sincronização (minutos) | De 5 a 1440. |
 | Sincronização ativa | Busca estoque e preços do ERP no intervalo. |
@@ -546,12 +556,15 @@ Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pe
 
 #### Tarefa: conectar e sincronizar o ERP
 
-1. Com o selo em **Não conectado**, o bloco **Ajustar conexão** já vem aberto: preencha **Unidade do ERP** e o intervalo; marque **Sincronização ativa**.
-2. Clique em **Salvar** ("Conexão com o ERP: salva."). O selo passa a **Sem sincronizar**.
-3. Clique em **Testar conexão** (só depois de salvar). Resposta em verde = ok.
-4. Clique em **Sincronizar agora** para puxar o estoque já. O selo e a data da última sincronização se atualizam; se falhou, abra **Ver detalhes** para ler o erro.
+1. No Mercado Phone, em Conta (platform.mercadophone.tech/account), crie uma **Nova chave**: marque a loja certa e escolha **Somente leitura**. Copie o link MCP.
+2. Em **Conexão com o ERP**, cole no campo **Chave do Mercado Phone** e clique em **Salvar chave** ("Chave do Mercado Phone: salva."). Aparece **Chave configurada**.
+3. Clique em **Testar conexão** (não precisa ter salvo a conexão): a tela lista as lojas da chave e abre **Ajustar conexão**. Escolha a **Unidade do ERP** pelo nome, ajuste o intervalo e marque **Sincronização ativa**.
+4. Clique em **Salvar** ("Conexão com o ERP: salva."). O selo passa a **Sem sincronizar**.
+5. Clique em **Sincronizar agora** para puxar o estoque já (só depois de salvar a conexão). O selo e a data da última sincronização se atualizam; se falhou, abra **Ver detalhes** para ler o erro.
 
-**Bloco técnico:** `frontend/src/features/configuracoes/` (`configuracoes.tsx` com Comandos do cliente e o atalho Como sua IA atende; `followup-config.tsx` (cartão), `followup-detalhes.tsx`, `followup-retorno.tsx`, `followup-indicacao.tsx`, `followup-cartao.tsx`, `use-config-followup.ts` e `followup.ts`; `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/perfil` (indicação e comandos do cliente), `GET/PUT /lojas/{id}/config/erp`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+**Se aparecer "Chave recusada":** gere uma chave nova no Mercado Phone e use **Trocar chave**. O selo só sai da tela depois da próxima sincronização (a tela esconde o aviso ao salvar, mas ele volta se você recarregar antes disso). **Remover chave** desliga o ERP da loja: o estoque salvo continua e a IA segue com ele.
+
+**Bloco técnico:** `frontend/src/features/configuracoes/` (`configuracoes.tsx` com Comandos do cliente e o atalho Como sua IA atende; `followup-config.tsx` (cartão), `followup-detalhes.tsx`, `followup-retorno.tsx`, `followup-indicacao.tsx`, `followup-cartao.tsx`, `use-config-followup.ts` e `followup.ts`; `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/perfil` (indicação e comandos do cliente), `GET/PUT /lojas/{id}/config/erp`, `PUT/DELETE .../config/erp/chave`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
 
 ---
 

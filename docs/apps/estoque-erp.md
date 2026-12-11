@@ -1,6 +1,6 @@
 # Estoque, ERP (Mercado Phone) e importação de planilhas
 
-> Código: `backend/app/application/{estoque,estoque_ao_vivo,estoque_erp,estoque_resiliente,pedido_erp,exportar_handoff_erp}.py`, `backend/app/application/importacao/`, `backend/app/application/config/{conexao_erp,vendedores_erp}.py`, `backend/app/adapters/outbound/{estoque,mercadophone,planilhas}/`, `backend/app/adapters/inbound/http/{importacao,conexao_erp,schemas_conexao_erp,vendedores_erp}.py`, `backend/app/infra/mercadophone.py`, `backend/scripts/{mercadophone_smoke,gerar_modelos_xlsx}.py`
+> Código: `backend/app/application/{estoque,estoque_ao_vivo,estoque_erp,estoque_resiliente,pedido_erp,exportar_handoff_erp}.py`, `backend/app/application/importacao/`, `backend/app/application/config/{conexao_erp,credencial_erp,vendedores_erp}.py`, `backend/app/domain/credencial_erp.py`, `backend/app/adapters/outbound/{estoque,mercadophone,planilhas,cripto}/`, `backend/app/adapters/outbound/db/credencial_erp.py`, `backend/app/adapters/inbound/http/{importacao,conexao_erp,schemas_conexao_erp,vendedores_erp}.py`, `backend/app/infra/mercadophone.py`, `backend/migrations/versions/0020_credencial_erp.py`, `backend/scripts/{mercadophone_smoke,migrar_chave_erp,gerar_modelos_xlsx}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -14,6 +14,8 @@ Quando o cliente pergunta "tem iPhone 15 Pro 256 GB azul?", o agente de IA **nã
 4. **Devolver o lead ao ERP.** Quando o cliente fecha e a conversa passa para um vendedor (handoff), o sistema pode (se a loja ligar a opção, desligada por padrão) criar o **cliente** e um **orçamento** no ERP com os valores que o código já calculou. O vendedor abre o ERP e o orçamento está lá.
 
 Analogia: o ERP é o "caderno oficial" da loja; o `estoque_local` é uma **fotocópia** que o agente lê o tempo todo; a sincronização refaz a fotocópia periodicamente; e a conferência ao vivo é uma **ligação rápida ao balcão** ("ainda tem esse aqui?") feita só no momento em que o preço vai ser dito ao cliente.
+
+**Cada loja usa a própria chave do Mercado Phone (M36, spec 025).** O dono gera uma chave **somente leitura** no Mercado Phone, cola o link em Ajustes e o sistema a guarda **cifrada** no banco; nenhuma tela a mostra de volta. Antes havia uma chave única no `.env` do servidor para todas as lojas. Sem chave, a loja fica sem ERP (o agente usa o estoque salvo); com a chave recusada (revogada), o estoque anterior é mantido e o painel avisa.
 
 Regra de ouro do projeto que vale aqui: **o código decide, o LLM conversa**. Nenhum valor é calculado neste módulo; preço, troca, parcela e desconto vêm da proposta calculada pelo domínio e só são reorganizados para o formato do ERP.
 
@@ -31,9 +33,11 @@ Regra de ouro do projeto que vale aqui: **o código decide, o LLM conversa**. Ne
 | Exportar handoff (cliente + orçamento) para o ERP | `application/pedido_erp.py`, `application/exportar_handoff_erp.py`, `adapters/outbound/mercadophone/pedido.py` |
 | Importar vendedores do ERP | `application/config/vendedores_erp.py`, `adapters/outbound/mercadophone/vendedores.py` |
 | Conexão ERP por loja (unidade, filtro, intervalo, flags) | `application/config/conexao_erp.py`, `domain/conexao_erp.py` |
+| Chave do Mercado Phone por loja: interpretar o que o dono colou, cifrar, guardar, remover (M36) | `domain/credencial_erp.py`, `application/config/credencial_erp.py`, `adapters/outbound/cripto/fernet.py`, `adapters/outbound/db/credencial_erp.py` |
+| Um cliente MCP por loja, com cache e troca de chave sem reiniciar (M36) | `infra/mercadophone.py` (`ClientesMercadoPhonePorLoja`, `FontesErpMercadoPhone`) |
 | Importar planilhas xlsx (troca, taxas/regras, estoque) e gerar modelos | `application/importacao/`, `adapters/outbound/planilhas/` |
 | Rotas HTTP do escopo | `adapters/inbound/http/{importacao,conexao_erp,vendedores_erp}.py` |
-| Scripts de apoio | `scripts/mercadophone_smoke.py`, `scripts/gerar_modelos_xlsx.py` |
+| Scripts de apoio | `scripts/mercadophone_smoke.py`, `scripts/migrar_chave_erp.py`, `scripts/gerar_modelos_xlsx.py` |
 
 ## Arquivos (tabela: arquivo → papel)
 
@@ -44,23 +48,27 @@ Todos os caminhos a partir de `backend/app/` (exceto scripts).
 | `application/estoque.py` | `EstoquePort` (`buscar`, `obter`, `capacidades`), `FonteEstoqueLocal`, `FonteMapeamentoSku`, `CapacidadesEstoque`, `EstoqueIndisponivel` (com atributo `retentavel`) |
 | `application/estoque_resiliente.py` | Decorator `EstoqueResiliente`: cache TTL 60 s, 3 tentativas, timeout 3 s, backoff exponencial com jitter, fallback para cache vencido marcado `desatualizado`; `MetricasEstoque` |
 | `application/estoque_ao_vivo.py` | Decorator `EstoqueConferidoAoVivo` (confere `obter` no ERP), porta `ConferenciaItemErp`, `ConferenciaAoVivo`/`SituacaoAoVivo` |
-| `application/estoque_erp.py` | `SincronizarEstoqueErp` (testar/sincronizar/sincronizar_vencidas), portas `FonteEstoqueErp` e `LeituraUnidade`, `LeituraErp`, erros `ErpNaoConfigurado` e `ConexaoErpNaoConfigurada` |
+| `application/estoque_erp.py` | `SincronizarEstoqueErp` (testar/sincronizar/sincronizar_vencidas), portas `FonteEstoqueErp` (agora com `listar_unidades`), `FontesErpPorLoja` e `LeituraUnidade`, `LeituraErp`, `ResultadoTeste` (com `codigo`, `unidades`, `unidade_salva_presente`), `ErpChaveRecusada`, `STATUS_CHAVE_RECUSADA`, erros `LojaSemChaveErp` e `ConexaoErpNaoConfigurada` (o antigo `ErpNaoConfigurado` desta camada foi removido) |
 | `application/pedido_erp.py` | Porta `PedidoPort`, `VinculosErpLead`, DTOs (`DadosHandoff`, `DadosOrcamento`, `ItemPedido`, `PagamentoPedido`, `RegistroErp`, `VinculoErp`), `FalhaPedidoErp` e a função pura `montar_dados_pedido` |
 | `application/exportar_handoff_erp.py` | `ExportarHandoffParaErp` (implementa `AoSolicitarHandoff`): lê, chama o ERP com a sessão fechada, grava vínculos e evento `erp_handoff` |
 | `application/importacao/importar.py` | Caso de uso `ImportarPlanilha` (validar/aplicar), `RelatorioImportacao`, mapeamento de erros de negócio para célula da planilha |
 | `application/importacao/portas.py` | `LeitorPlanilha`, `GeradorModelo`, `Leitura[T]`, `LeituraPreco`, constante `LINHA` |
 | `application/config/conexao_erp.py` | `ConfigurarConexaoErp` (obter/atualizar) e `EntradaConexaoErp` |
 | `application/config/vendedores_erp.py` | `ImportarVendedoresErp`, porta `LeitorVendedoresErp`, hierarquia `ErroIntegracaoErp` (mensagens prontas para o painel) |
-| `domain/conexao_erp.py` (fora do escopo, referenciado) | Entidade `ConexaoErp`, validações e `sincronizacao_vencida` |
+| `application/config/credencial_erp.py` | Portas `CofreSegredos` e `RepositorioCredencialErp`, `EstadoCredencial`, erros `CofreIndisponivel` e `CredencialIlegivel`, caso de uso `GerenciarCredencialErp` (`estado`, `salvar`, `remover`) |
+| `domain/credencial_erp.py` | `TipoCredencial` (`token_link`/`chave`), `CredencialMercadoPhone` (`repr`/`str` mascarados), `interpretar_credencial`, `CredencialInvalida` |
+| `domain/conexao_erp.py` (fora do escopo, referenciado) | Entidade `ConexaoErp`, validações e `sincronizacao_vencida`; `UnidadeErp` (id + nome de uma unidade da chave) |
+| `adapters/outbound/cripto/fernet.py` | `CofreFernet`: `CofreSegredos` sobre Fernet; chave mestra ausente ou malformada deixa o cofre indisponível sem derrubar a construção |
+| `adapters/outbound/db/credencial_erp.py` | `RepositorioCredencialErpSql`: `obter` (decifra), `estado` (sem decifrar), `salvar` (upsert, cifra antes de tocar no banco), `remover`; só `flush` |
 | `adapters/outbound/estoque/banco.py` | `FonteEstoqueLocalSql`: `FonteEstoqueLocal` sobre `RepositorioEstoqueLocal` (tabela `estoque_local`) |
 | `adapters/outbound/estoque/planilha.py` | `PlanilhaAdapter`: `EstoquePort` sobre qualquer `FonteEstoqueLocal` (é o adaptador usado em produção, apesar do nome) |
 | `adapters/outbound/estoque/memoria.py` | `FonteEstoqueEmMemoria` e `FonteMapeamentoEmMemoria` (testes) |
 | `adapters/outbound/estoque/erp_simulado.py` | `ErpSimuladoAdapter`: `EstoquePort` sobre a API HTTP do [ERP simulado](erp-mock.md) (paginação, mapeamento de SKU, itens malformados) |
-| `adapters/outbound/mercadophone/cliente.py` | `ClienteMercadoPhone` (MCP), allowlist, erros tipados, máscara da chave, `paginar` |
+| `adapters/outbound/mercadophone/cliente.py` | `ClienteMercadoPhone` (MCP), allowlist, erros tipados, máscara da chave, `paginar`; `via_header` (chave `mpk_` em `X-API-Key`), `ProvedorCliente`, `MercadoPhoneChaveSomenteLeitura` |
 | `adapters/outbound/mercadophone/mapear.py` | Mapeamento puro `list_inventory` -> `LinhaEstoqueLocal` / `Descarte` / `ForaDaLoja` |
-| `adapters/outbound/mercadophone/fonte.py` | `FonteEstoqueMercadoPhone`, `InventarioMercadoPhone` (leitura única da unidade; filtro por loja depois) |
-| `adapters/outbound/mercadophone/conferencia.py` | `ConferenciaItemMercadoPhone` (1 SKU ao vivo) |
-| `adapters/outbound/mercadophone/pedido.py` | `PedidoMercadoPhone`: acha/cria cliente e cria/edita orçamento |
+| `adapters/outbound/mercadophone/fonte.py` | `FonteEstoqueMercadoPhone` (agora com `listar_unidades`), `InventarioMercadoPhone` (leitura única da unidade; filtro por loja depois) |
+| `adapters/outbound/mercadophone/conferencia.py` | `ConferenciaItemMercadoPhone` (1 SKU ao vivo; pede o cliente da loja ao `ProvedorCliente`) |
+| `adapters/outbound/mercadophone/pedido.py` | `PedidoMercadoPhone`: acha/cria cliente e cria/edita orçamento, com o cliente da loja (`ProvedorCliente`); sem chave ou com chave só de leitura levanta `FalhaPedidoErp` |
 | `adapters/outbound/mercadophone/vendedores.py` | `LeitorVendedoresMercadoPhone` (`list_salespeople`) e `nome_legivel` |
 | `adapters/outbound/planilhas/leitor.py` | `LeitorXlsx`: lê troca, taxas+regras e estoque com openpyxl, erros com referência de célula |
 | `adapters/outbound/planilhas/celulas.py` | Conversão tolerante de células (`10,54`, `R$ 3.100`, `1TB`, sim/não) |
@@ -68,8 +76,10 @@ Todos os caminhos a partir de `backend/app/` (exceto scripts).
 | `adapters/inbound/http/importacao.py` | `POST /lojas/{id}/importar/{tipo}` e `GET /modelos/{tipo}` |
 | `adapters/inbound/http/conexao_erp.py` + `schemas_conexao_erp.py` | Rotas e schemas da conexão ERP, teste e sincronização manual |
 | `adapters/inbound/http/vendedores_erp.py` | `POST /lojas/{id}/vendedores/importar-erp` |
-| `infra/mercadophone.py` | `get_cliente_mercadophone()` (singleton via `lru_cache`), `MercadoPhoneNaoConfigurado` |
-| `scripts/mercadophone_smoke.py` | Smoke somente leitura contra o ERP real |
+| `infra/mercadophone.py` | `ClientesMercadoPhonePorLoja` (fábrica: cache por loja + hash da credencial, um `httpx.AsyncClient` por processo), `FontesErpMercadoPhone` (`FontesErpPorLoja`), `clientes_por_loja(fabrica_sessao)` |
+| `migrations/versions/0020_credencial_erp.py` | Cria `credencial_erp` (ver [../database.md](../database.md)) |
+| `scripts/mercadophone_smoke.py` | Smoke somente leitura contra o ERP real, com a chave de uma loja (`--email`) |
+| `scripts/migrar_chave_erp.py` | Transição, uma vez: copia `MERCADOPHONE_API_KEY` do `.env` para as lojas que já têm `conexao_erp` |
 | `scripts/gerar_modelos_xlsx.py` | Regera `docs/modelos/modelo-{troca,taxas,estoque}.xlsx` |
 
 ## Entidades e dados (resumo + link para ../database.md quando houver tabela)
@@ -79,13 +89,14 @@ Detalhes de colunas em [../database.md](../database.md). O que este módulo lê/
 | Tabela | Campos relevantes aqui | Quem escreve |
 |---|---|---|
 | `estoque_local` | `sku` (único por loja, constraint `loja_sku`), `modelo`, `marca`, `capacidade_gb`, `cor`, `condicao` (`novo`/`seminovo`), `preco_pix`, `quantidade >= 0`, `bateria_pct` (0 a 100), `posicao`, **`erp_produto_id`** (só linhas vindas do ERP) | Importação de planilha, painel (`PUT /config/estoque`), sincronização do ERP, conferência ao vivo (`atualizar_linha`) |
-| `conexao_erp` | `loja_id` (PK), `provedor` (só `mercadophone`), `system_unit_id > 0`, `filtro_loja`, `ativo`, `intervalo_min` (5 a 1440), `exportar_handoff`, `ultima_sincronizacao_em`, `ultimo_status` (`ok`/`erro`), `ultimo_relatorio` (JSONB) | Painel (config) e `SincronizarEstoqueErp` (status) |
+| `conexao_erp` | `loja_id` (PK), `provedor` (só `mercadophone`), `system_unit_id > 0`, `filtro_loja`, `ativo`, `intervalo_min` (5 a 1440), `exportar_handoff`, `ultima_sincronizacao_em`, `ultimo_status` (`ok`/`erro`/**`chave_recusada`**), `ultimo_relatorio` (JSONB) | Painel (config) e `SincronizarEstoqueErp` (status) |
+| `credencial_erp` (0020) | `loja_id` (PK, FK `lojas` CASCADE), `provedor` (só `mercadophone`), `tipo` (`token_link`/`chave`), `valor_cifrado` (bytea, Fernet), `atualizada_em` | `PUT/DELETE .../config/erp/chave` (`GerenciarCredencialErp`) e `migrar_chave_erp.py` |
 | `mapeamento_sku` | `sku_externo -> modelo/capacidade/cor/condicao` | Painel; lido só pelo `ErpSimuladoAdapter` |
 | `leads` | `erp_cliente_id`, `erp_orcamento_id` (vínculo do lead com o ERP) | `VinculosErpLeadSql` ao exportar o handoff |
 | `vendedores` | `codigo_erp` (id do vendedor no ERP) | `ImportarVendedoresErp`; lido na exportação do handoff |
 | `eventos` do lead | evento `erp_handoff` com o resultado da exportação | `ExportarHandoffParaErp._gravar` |
 
-A chave de API do ERP **nunca** é gravada no banco nem exposta pelo painel: só existe em `MERCADOPHONE_API_KEY` no `.env` do servidor.
+A chave do ERP de cada loja é gravada **só cifrada** (Fernet; a chave mestra `CHAVE_MESTRA_SEGREDOS` fica no `.env`, nunca no banco) e **nenhuma rota a devolve**: o `GET .../config/erp` traz só `chave_configurada` e `chave_atualizada_em`. A tabela é separada de `conexao_erp` porque a chave chega **antes** da unidade (o dono cola, testa e só então escolhe a unidade) e para a chave nunca entrar na dataclass `ConexaoErp`.
 
 Relatório de sincronização (JSON em `conexao_erp.ultimo_relatorio`):
 
@@ -96,35 +107,39 @@ Relatório de sincronização (JSON em `conexao_erp.ultimo_relatorio`):
 | `outra_loja` | idem | itens de outra loja da mesma unidade (filtro) — não é descarte de qualidade |
 | `descartados` / `por_motivo` | idem | total e contagem por `MotivoDescarte` (`nao_e_celular`, `indisponivel`, `sem_quantidade`, `sem_modelo`, `marca_nao_identificada`, `sem_capacidade`, `estado_nao_informado`, `sem_preco`, `item_malformado`, `sku_duplicado`) |
 | `duracao_s` | sempre | tempo da rodada |
-| `erro`, `retentavel`, `codigo` | só em erro | mensagem para o painel; se vale tentar de novo; código do erro do ERP |
+| `erro`, `retentavel`, `codigo` | só em erro | mensagem para o painel; se vale tentar de novo; código do erro do ERP (`chave_recusada` quando o ERP recusou a chave: `retentavel=false`, texto fixo, sem o texto cru do ERP) |
 
 ## Interfaces (rotas: método/rota → handler → o que faz; ferramentas do agente; portas: Protocol → adaptadores; o que couber)
 
 ### Rotas HTTP
 
-Todas as rotas `/lojas/{loja_id}/...` declaram `dependencies=[Depends(loja_autorizada)]`. Os routers são registrados em `backend/app/main.py` (linhas 37 a 40).
+Todas as rotas `/lojas/{loja_id}/...` declaram `dependencies=[Depends(loja_autorizada)]`; o router `conexao_erp.py` usa `loja_autorizada_admin_altera` (dono e admin geral escrevem; as duas rotas novas da chave entraram em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py`). Os routers são registrados em `backend/app/main.py` (linhas 37 a 40).
 
 | Método e rota | Handler | O que faz |
 |---|---|---|
-| `GET /lojas/{loja_id}/config/erp` | `obter_conexao_erp` | Devolve a conexão da loja. Sem conexão salva: `configurada=false` com padrões (`intervalo_min=15`, `system_unit_id=null`) |
+| `GET /lojas/{loja_id}/config/erp` | `obter_conexao_erp` | Devolve a conexão da loja, mais `chave_configurada` e `chave_atualizada_em` (a chave nunca vem). Sem conexão salva: `configurada=false` com padrões (`intervalo_min=15`, `system_unit_id=null`) |
 | `PUT /lojas/{loja_id}/config/erp` | `atualizar_conexao_erp` | Salva a conexão (`ConexaoErpEntrada` com `extra="forbid"`: nenhum campo de segredo é aceito). Valida via `ConexaoErp` e commita |
-| `POST /lojas/{loja_id}/config/erp/testar` | `testar_conexao_erp` | Confere se a unidade existe entre as da chave (`list_my_stores`). Não grava. Sem conexão salva: 409 |
-| `POST /lojas/{loja_id}/config/erp/sincronizar` | `sincronizar_estoque_erp` | Sincroniza agora (mesmo com `ativo=false`). Falha do ERP **não** é erro HTTP: volta 200 com `ultimo_status="erro"` e o motivo |
+| `PUT /lojas/{loja_id}/config/erp/chave` | `salvar_chave_erp` | Corpo `{ "chave": str }` (1 a 2.000 caracteres, `extra="forbid"`): link MCP, `mpl_...` ou `mpk_...`. Guarda cifrada e devolve `{ configurada, atualizada_em }`. 422 `credencial_invalida` (texto não reconhecido; a mensagem é fixa e o texto colado nunca volta) e 409 `cofre_indisponivel` (servidor sem chave mestra): nos dois nada é gravado |
+| `DELETE /lojas/{loja_id}/config/erp/chave` | `remover_chave_erp` | 204, idempotente. A conexão e o estoque salvo continuam |
+| `POST /lojas/{loja_id}/config/erp/testar` | `testar_conexao_erp` | Lista as unidades da chave (`list_my_stores`) e, se há unidade salva, diz se ela está entre elas. **Só a chave é necessária** (a conexão salva não). Não grava. Resposta: `ok`, `mensagem`, `codigo`, `unidades` (`system_unit_id`, `nome`) e `unidade_salva_presente`. `codigo`: `null` (ok), `chave_recusada`, `erp_indisponivel`, `sem_unidades`, `unidade_ausente` (os quatro com HTTP 200 e `ok=false`); sem chave da loja: 409 `sem_chave` |
+| `POST /lojas/{loja_id}/config/erp/sincronizar` | `sincronizar_estoque_erp` | Sincroniza agora (mesmo com `ativo=false`). Falha do ERP **não** é erro HTTP: volta 200 com `ultimo_status="erro"` (ou `"chave_recusada"`) e o motivo. Sem chave da loja: 409 `sem_chave`; sem conexão salva: 409 `conexao` |
 | `POST /lojas/{loja_id}/vendedores/importar-erp` | `importar_vendedores_erp` | Cria/atualiza/desativa vendedores a partir do ERP; devolve `criados`, `atualizados`, `desativados`, `sem_alteracao` |
 | `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar` | `importar` | Upload multipart (`arquivo`, máx. 10 MB). `tipo` = `troca`, `taxas` ou `estoque`. 200 com relatório se válido, 422 com relatório (lista de `{caminho, mensagem}`) se não |
 | `GET /modelos/{tipo}` | `baixar_modelo` | **Público** (sem login): baixa `modelo-{tipo}.xlsx` em branco |
 
-Mapeamento de erros para HTTP (`adapters/inbound/http/erros.py`, linhas 142 a 165):
+Mapeamento de erros para HTTP (`adapters/inbound/http/erros.py`, handlers do ERP; o `codigo` é estável para a tela):
 
 | Exceção | Status | Mensagem para o painel |
 |---|---|---|
-| `ErpNaoConfigurado` (de `estoque_erp`, servidor sem chave) | 409 | "Integração com o ERP não configurada no servidor." |
+| `LojaSemChaveErp` (loja sem chave) | 409, `codigo: "sem_chave"` | "Cole a chave do Mercado Phone em Ajustes." |
+| `CredencialInvalida` (texto colado não reconhecido) | 422, `codigo: "credencial_invalida"` | "Cole o link MCP ou a chave que o Mercado Phone mostrou" (campo `chave`) |
+| `CofreIndisponivel` (servidor sem `CHAVE_MESTRA_SEGREDOS`) | 409, `codigo: "cofre_indisponivel"` | "O servidor não está pronto para guardar chaves; fale com a equipe." |
 | `ConexaoErpNaoConfigurada` | 409 | "Configure e salve a conexão com o ERP antes de usar." |
 | `LojaSemConexaoErp` | 409 | "Loja sem conexão com o ERP." |
-| `ErpNaoConfigurado` (de `vendedores_erp`, importado como `VendedoresErpNaoConfigurado`) | 409 | idem |
+| `ErpNaoConfigurado` (de `vendedores_erp`, importado como `VendedoresErpNaoConfigurado`; loja sem chave) | 409, `codigo: "sem_chave"` | "Cole a chave do Mercado Phone em Ajustes." |
 | `ErpRespostaVazia` | 409 | ERP devolveu zero vendedores e a loja já tem vendedores do ERP; nada alterado |
 | `ErpIndisponivel` | 503 | "ERP indisponível no momento. Tente novamente em instantes." |
-| `ErpCredencialInvalida` (de `vendedores_erp`) | 502 | "O ERP recusou o acesso..." |
+| `ErpCredencialInvalida` (de `vendedores_erp`) | 502 | "O ERP recusou o acesso. Confira a chave e a unidade da loja." |
 | Qualquer outro `ErroIntegracaoErp` | 502 | `exc.mensagem` |
 
 ### Portas (Protocol) e adaptadores
@@ -134,12 +149,16 @@ Mapeamento de erros para HTTP (`adapters/inbound/http/erros.py`, linhas 142 a 16
 | `EstoquePort` (`buscar`, `obter`, `capacidades`) | `application/estoque.py` | `PlanilhaAdapter` (lê `FonteEstoqueLocal`); `ErpSimuladoAdapter` (HTTP); decorators `EstoqueResiliente` e `EstoqueConferidoAoVivo` |
 | `FonteEstoqueLocal` (`listar`) | `application/estoque.py` | `FonteEstoqueLocalSql` (banco), `FonteEstoqueEmMemoria` |
 | `FonteMapeamentoSku` (`listar`) | `application/estoque.py` | `FonteMapeamentoEmMemoria` (testes); o repositório SQL de mapeamento em `adapters/outbound/db/config.py` |
-| `FonteEstoqueErp` (`ler_unidade`, `ler`, `unidade_existe`) | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` |
+| `FonteEstoqueErp` (`ler_unidade`, `ler`, `unidade_existe`, `listar_unidades`) | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` |
+| `FontesErpPorLoja` (`para_loja(loja_id)` -> fonte ou `None` sem chave) | `application/estoque_erp.py` | `FontesErpMercadoPhone` (`infra/mercadophone.py`) |
+| `ProvedorCliente` (`Callable[[UUID], Awaitable[ClienteMercadoPhone \| None]]`) | `adapters/outbound/mercadophone/cliente.py` | `ClientesMercadoPhonePorLoja.para_loja` (usado por conferência, pedido, fonte e leitor de vendedores) |
+| `CofreSegredos` (`cifrar`, `decifrar`) | `application/config/credencial_erp.py` | `CofreFernet` |
+| `RepositorioCredencialErp` (`obter`, `estado`, `salvar`, `remover`) | `application/config/credencial_erp.py` | `RepositorioCredencialErpSql` |
 | `LeituraUnidade` (`para_loja(filtro)`) | `application/estoque_erp.py` | `InventarioMercadoPhone` |
 | `ConferenciaItemErp` (`conferir`) | `application/estoque_ao_vivo.py` | `ConferenciaItemMercadoPhone` |
-| `PedidoPort` (`registrar_handoff`) | `application/pedido_erp.py` | `PedidoMercadoPhone`; `_PedidoErpDesligado` (em `infra/composicao.py:177`, falha tipada sem rede) |
+| `PedidoPort` (`registrar_handoff`) | `application/pedido_erp.py` | `PedidoMercadoPhone` (loja sem chave: `FalhaPedidoErp` "Cole a chave do Mercado Phone em Ajustes..."; o antigo `_PedidoErpDesligado` foi removido) |
 | `VinculosErpLead` (`obter`, `gravar`) | `application/pedido_erp.py` | `VinculosErpLeadSql` (em `adapters/outbound/db`) |
-| `LeitorVendedoresErp` (`listar`) | `application/config/vendedores_erp.py` | `LeitorVendedoresMercadoPhone`; `LeitorVendedoresErpNaoConfigurado` (nulo, sempre levanta `ErpNaoConfigurado`) |
+| `LeitorVendedoresErp` (`listar`) | `application/config/vendedores_erp.py` | `LeitorVendedoresMercadoPhone`; `LeitorVendedoresErpNaoConfigurado` (nulo, usado quando a loja não tem chave; sempre levanta `ErpNaoConfigurado`) |
 | `LeitorPlanilha` | `application/importacao/portas.py` | `LeitorXlsx` |
 | `GeradorModelo` | `application/importacao/portas.py` | `GeradorModeloXlsx` |
 
@@ -167,7 +186,8 @@ graph TD
     D --> E["FonteEstoqueLocalSql"]
     E --> F[("estoque_local")]
     B -. "so em obter" .-> G["ConferenciaItemMercadoPhone"]
-    G --> H["ClienteMercadoPhone (MCP)"]
+    G --> PV["ProvedorCliente: cliente da loja<br/>(chave dela, lida do banco)"]
+    PV --> H["ClienteMercadoPhone (MCP)"]
     G -. "corrige/remove a linha" .-> F
 ```
 
@@ -199,7 +219,7 @@ sequenceDiagram
     RS-->>CV: item local
     CV->>CF: conferir(loja, item) com timeout 2 s
     CF->>DB: conexao ativa? (conexao_erp)
-    alt sem conexao ativa ou sem chave
+    alt sem conexao ativa ou sem chave da loja
         CF-->>CV: NAO_CONFERIDO
         CV-->>AG: item local, sem mudanca
     else com conexao
@@ -259,7 +279,7 @@ Na composição de produção a fonte debaixo da resiliência é o **banco local
 
 Dois gatilhos: o **cron do worker** (`sincronizar_erp_cron`, a cada 5 minutos, `infra/worker.py:84` e `:122`) e o botão **Sincronizar agora** (`POST .../config/erp/sincronizar`). O cron só considera conexões `ativo=true` cujo intervalo venceu (`domain/conexao_erp.py::sincronizacao_vencida`, com tolerância de 60 s para a deriva do cron). O botão sincroniza mesmo com `ativo=false`.
 
-Detalhe importante: o cron agrupa as lojas **por unidade** e lê o inventário **uma vez por unidade**; cada loja aplica depois o seu filtro (`filtro_loja`) sobre a mesma leitura.
+Detalhe importante: **cada loja lê o ERP com a chave dela** (`FontesErpPorLoja.para_loja`). O cron só agrupa lojas que recebem **a mesma fonte** e a mesma unidade (uma leitura, cada loja aplica depois o seu `filtro_loja`); com a fábrica de produção (`FontesErpMercadoPhone` cria uma fonte nova por chamada) cada loja vira o seu próprio grupo e lê uma vez, mesmo dividindo a unidade. Loja sem chave é **pulada** na rodada (log em `debug`, sem erro e sem mexer no status); no botão manual ela recebe 409 `sem_chave`.
 
 ```mermaid
 sequenceDiagram
@@ -273,8 +293,9 @@ sequenceDiagram
 
     CR->>UC: sincronizar_vencidas()
     UC->>CN: listar_ativas()
-    UC->>UC: agrupa vencidas por system_unit_id
-    loop cada unidade
+    UC->>UC: para cada vencida: para_loja(loja) (sem chave: pula)
+    UC->>UC: agrupa por (fonte, system_unit_id)
+    loop cada grupo
         UC->>FT: ler_unidade(unidade)
         FT->>CL: paginar list_brands
         CL->>ERP: list_brands (page 1..n, limit 300)
@@ -309,7 +330,8 @@ Garantias (`application/estoque_erp.py`):
 - **SKU duplicado**: mantém a primeira linha (a constraint `loja_sku` não aceita repetição) e conta como descarte `sku_duplicado`.
 - **Falha**: `rollback` do que a tentativa tenha feito, depois grava só o status de erro e commita.
 - **Substituição integral**: o estoque da loja é apagado e recriado (`substituir`), inclusive linhas que tinham sido cadastradas por planilha ou painel.
-- `testar()` chama `unidade_existe` (`list_my_stores`, aceita `stores` ou `items`) e **não grava nada**.
+- `testar(loja_id, system_unit_id)` chama `listar_unidades` (`list_my_stores`, aceita `stores` ou `items`; ordena por nome sem diferenciar caixa; sem nome vira "Unidade <id>") e **não grava nada**. Sem chave levanta `LojaSemChaveErp`; chave recusada, ERP fora, chave sem unidades e unidade salva ausente voltam como `ResultadoTeste(ok=False, codigo=...)`, não como exceção.
+- **Chave recusada na sincronização** (`ErpChaveRecusada`: 401, `invalid_key` ou chave guardada ilegível): `_falhar` grava `ultimo_status = "chave_recusada"` com relatório `{erro, retentavel: false, codigo: "chave_recusada", duracao_s}`, mantém o estoque e **continua tentando a cada rodada** (colar chave nova resolve na seguinte).
 
 ### 5. Mapeamento do item do Mercado Phone (qualidade dos dados)
 
@@ -355,14 +377,16 @@ sequenceDiagram
     CH->>CL: chamar(ferramenta, args)
     CL->>CL: ferramenta na allowlist? (senao FerramentaNaoPermitida)
     opt primeira chamada (initialize, com Lock)
-        CL->>ERP: POST initialize (key na query)
+        CL->>ERP: POST initialize (mpl_ na query key, ou mpk_ no header X-API-Key)
         ERP-->>CL: mcp-session-id
         CL->>ERP: notifications/initialized
     end
     CL->>ERP: POST tools/call (JSON-RPC 2.0)
     ERP-->>CL: JSON ou SSE (text/event-stream)
-    alt HTTP 401/403 ou invalid_key/store_missing_api_token
-        CL-->>CH: MercadoPhoneCredencialInvalida (retentavel=False)
+    alt HTTP 403 em ferramenta de escrita (create_*)
+        CL-->>CH: MercadoPhoneChaveSomenteLeitura
+    else HTTP 401/403 ou invalid_key/store_missing_api_token
+        CL-->>CH: MercadoPhoneCredencialInvalida (retentavel=False, e ErpChaveRecusada)
     else HTTP 429 ou rate_limited
         CL->>CL: dorme retry-after (1 s padrao, max 60 s) e repete ate 3x
         CL-->>CH: MercadoPhoneLimiteExcedido (retentavel=True) se persistir
@@ -380,9 +404,10 @@ Pontos técnicos:
 - Protocolo `2025-06-18`; a resposta pode vir como JSON puro ou SSE (`_decodificar_corpo` pega a mensagem cujo `id` bate com a requisição).
 - `paginar` junta `items` de todas as páginas (`limit` máximo 300), para ao fim ou quando atinge `total`; teto de 1000 páginas.
 - Resposta que é uma lista vira `{"items": lista, "total": n}`.
-- **Chave**: vai na query `key`; é mascarada em `repr`/`str`, em mensagens de erro e, por um `logging.Filter`, nos loggers `httpx` e `httpcore` (que registrariam a URL inteira). O filtro registra a chave num `set` global de módulo.
+- **Chave**: o token `mpl_` do link MCP vai na query `key` (URL com a barra final); a chave `mpk_` vai no header `X-API-Key` (`via_header=True`, URL **sem** a barra final e nunca `key` na query; formato tirado da documentação do Mercado Phone, **não validado no servidor real**). Nos dois casos é mascarada em `repr`/`str`, em mensagens de erro e, por um `logging.Filter`, nos loggers `httpx` e `httpcore` (que registrariam a URL inteira). O filtro registra a chave num `set` global de módulo.
+- **Escrita com chave só de leitura**: 403 numa ferramenta de `FERRAMENTAS_ESCRITA` (`create_customer`, `create_estimate`) vira `MercadoPhoneChaveSomenteLeitura`; `PedidoMercadoPhone` a converte em `FalhaPedidoErp("chave só de leitura: o orçamento não foi criado no ERP")` e o handoff não é desfeito.
 - Hierarquia de erros: `ErroMercadoPhone` herda de `EstoqueIndisponivel` (por isso o caso de uso trata tudo como "ERP indisponível") mas com `retentavel=False` por padrão; só `MercadoPhoneIndisponivel` (e `MercadoPhoneLimiteExcedido`) são retentáveis.
-- A fábrica `get_cliente_mercadophone()` (`infra/mercadophone.py`) é `lru_cache`: um cliente (e um `httpx.AsyncClient`) por processo. Sem chave levanta `MercadoPhoneNaoConfigurado`, que cada ponto de composição converte em "integração desligada".
+- O cliente deixou de ser um por processo: quem o entrega é a fábrica por loja (seção 10). `MercadoPhoneCredencialInvalida` agora herda também de `ErpChaveRecusada` (é o que a sincronização reconhece para gravar `chave_recusada`).
 
 ### 7. Exportar o handoff para o ERP
 
@@ -488,6 +513,72 @@ Detalhes:
 - **Modelos**: `GET /modelos/{tipo}` gera o xlsx em memória (`modelos_xlsx.py`) com cabeçalho formatado, aba "Como preencher" e linhas pré-listadas (troca: um iPhone por modelo e capacidades típicas; taxas: parcelas 1 a 21 e Débito, bandeiras Mastercard, Visa, Elo, Hipercard e Amex). `scripts/gerar_modelos_xlsx.py` grava cópias em `docs/modelos/`.
 - O estoque importado por planilha **substitui** o estoque da loja inteiro (`RepositorioEstoqueLocal.substituir`) e não preenche `erp_produto_id`.
 
+### 10. Chave do Mercado Phone por loja (M36, spec 025)
+
+**Visão leiga:** é o "cofre de chaves" da plataforma. O dono cola a chave que gerou no Mercado Phone; o sistema a tranca com uma chave mestra que só o servidor conhece e guarda o resultado. Sempre que precisa falar com o ERP daquela loja, abre o cofre, usa a chave e fecha. Se o dono trocar a chave, a próxima conversa com o ERP já usa a nova.
+
+**Quem recebe o quê:**
+
+| Colou | `tipo` guardado | Como vai ao Mercado Phone |
+|---|---|---|
+| Link MCP (`https://platform.mercadophone.tech/...?key=mpl_...`; só `https`, só esse host, sem porta nem usuário, exatamente um `key`) | `token_link` (guarda só o `mpl_...`) | query `key` |
+| Token `mpl_...` | `token_link` | query `key` |
+| Chave `mpk_...` | `chave` | header `X-API-Key` |
+| Qualquer outra coisa (outro host, outro prefixo, vazio, corpo fora de `[A-Za-z0-9_-]` com 8 a 256 caracteres) | nada é gravado | 422 `credencial_invalida` |
+
+```mermaid
+sequenceDiagram
+    participant PN as Painel (Ajustes)
+    participant RT as PUT /config/erp/chave
+    participant GC as GerenciarCredencialErp
+    participant DM as interpretar_credencial
+    participant RP as RepositorioCredencialErpSql
+    participant CF as CofreFernet
+    participant DB as credencial_erp
+
+    PN->>RT: { chave: "<link ou chave>" }
+    RT->>GC: salvar(loja, texto)
+    GC->>DM: interpretar
+    alt texto nao reconhecido
+        DM-->>RT: CredencialInvalida (422, nada gravado)
+    else
+        GC->>RP: salvar(loja, credencial)
+        RP->>CF: cifrar(valor)
+        alt sem CHAVE_MESTRA_SEGREDOS valida
+            CF-->>RT: CofreIndisponivel (409, nada gravado)
+        else
+            RP->>DB: upsert (tipo, valor_cifrado, atualizada_em)
+            RT-->>PN: { configurada: true, atualizada_em }
+        end
+    end
+```
+
+**Uso (fábrica por loja)** — `ClientesMercadoPhonePorLoja.para_loja(loja_id)` (`infra/mercadophone.py`), usada por sincronização, testar, conferência ao vivo, vendedores e pedido do handoff:
+
+```mermaid
+graph TD
+    U["Uso do ERP (loja X)"] --> P["para_loja(X): sessao propria e curta"]
+    P --> L["RepositorioCredencialErpSql.obter: le e decifra"]
+    L --> R{"resultado"}
+    R -- "sem linha" --> N["None: loja sem chave (ERP desligado so para ela)"]
+    R -- "CofreIndisponivel" --> N2["None + log de erro uma vez: ERP desligado para TODAS as lojas"]
+    R -- "CredencialIlegivel" --> I["cliente que recusa tudo (credencial_ilegivel): vira chave recusada"]
+    R -- "credencial" --> H["hash sha256 de tipo e valor"]
+    H --> C{"cache (loja, hash)"}
+    C -- "acerto" --> CL["reaproveita ClienteMercadoPhone"]
+    C -- "nao achou: loja nova ou chave trocada" --> D["apaga os clientes antigos da loja, cria o novo (sessao MCP nova)"]
+```
+
+Regras (`infra/mercadophone.py`):
+
+- **Uma consulta ao banco por uso do ERP** (ler e decifrar); é o que faz a troca da chave valer na hora, sem reiniciar API nem worker.
+- Cache LRU com no máximo 256 entradas (`MAX_ENTRADAS_PADRAO`); um único `httpx.AsyncClient` por processo (`_HTTP`), compartilhado; um `ClientesMercadoPhonePorLoja` por fábrica de sessões (`clientes_por_loja`, `WeakKeyDictionary`), então API/worker/conferência do mesmo processo dividem o cache. A sessão MCP (`Mcp-Session-Id`) é por cliente.
+- `CofreFernet` aceita chave mestra ausente ou malformada sem falhar na construção: a API sobe sem `.env`, mas salvar devolve 409 e o ERP de todas as lojas fica desligado (um `log.error` por processo, `_avisar_cofre_indisponivel`).
+- `RepositorioCredencialErpSql.estado` não decifra: o `GET .../config/erp` funciona mesmo sem chave mestra.
+- Perder ou trocar a chave mestra deixa todas as chaves ilegíveis (`CredencialIlegivel`): cada loja passa a "chave recusada" até o dono colar de novo. Não há rotação nem re-criptografia em lote.
+
+**Transição (`scripts/migrar_chave_erp.py`)**: a migration 0020 **não** copia nada do `.env`. O comando, rodado uma vez na VPS, grava a `MERCADOPHONE_API_KEY` cifrada em toda loja com `conexao_erp` sem chave própria. Ver [../deploy-vps.md](../deploy-vps.md) e [../mercadophone.md](../mercadophone.md).
+
 ## Integração com outros módulos (diagrama: quem chama quem)
 
 ```mermaid
@@ -527,9 +618,9 @@ graph LR
 | Quem | Usa deste módulo | Onde |
 |---|---|---|
 | Agente (`application/agente/ferramentas.py`) | `EstoquePort.buscar/obter` e o flag `desatualizado` | linhas ~314, ~501, ~613 |
-| `infra/composicao.py` | `montar_estoque_do_agente`, `montar_sincronizar_estoque_erp`, `criar_sincronizador_erp`, `montar_exportar_handoff_erp`, `criar_pedido_erp`, `cliente_erp_ou_none` | linhas ~177 a 260, 340 a 375, 548 a 610 |
+| `infra/composicao.py` | `montar_estoque_do_agente`, `montar_sincronizar_estoque_erp` (recebe `FontesErpPorLoja`), `criar_sincronizador_erp`, `montar_exportar_handoff_erp`, `criar_pedido_erp`, `criar_provedor_cliente_erp` (no lugar do antigo `cliente_erp_ou_none`; `criar_processador` o injeta no agente) | |
 | `infra/worker.py` | `sincronizar_erp_cron` (cron `sincronizar_estoque_erp`, a cada 5 min, timeout 600 s, `unique=True`) | linhas 84 e 122 |
-| `infra/dependencias.py` | `get_fonte_estoque_erp`, `get_sincronizar_estoque_erp`, `get_importador`, `get_gerador_modelo`, `get_configurar_conexao_erp`, `get_importar_vendedores_erp` | |
+| `infra/dependencias.py` | `get_cofre_segredos`, `get_gerenciar_credencial_erp`, `get_provedor_cliente_erp`, `get_fontes_erp`, `get_sincronizar_estoque_erp`, `get_leitor_vendedores_erp` (agora por `loja_id`), `get_importador`, `get_gerador_modelo`, `get_configurar_conexao_erp`, `get_importar_vendedores_erp` | |
 | Handoff ([atendimento-handoff.md](atendimento-handoff.md)) | `ExportarHandoffParaErp` como `AoSolicitarHandoff` (depois do aviso ao vendedor) | `infra/composicao.py:225` |
 | Config da loja ([config-loja.md](config-loja.md)) | `CasosDeUsoConfig.atualizar_estoque/troca/preco/taxas`, `validacao.*`, repositórios de estoque, conexão e vendedores | |
 | Domínio ([dominio.md](dominio.md)) | `ItemEstoque`, `filtrar`, `MapeamentoSku`, `parser_sku`, `oferta.motivo_nao_ofertavel`, `ConexaoErp` | `domain/estoque.py`, `domain/oferta.py`, `domain/conexao_erp.py` |
@@ -539,12 +630,14 @@ Documentação operacional do ERP real (passo a passo de conexão, medições de
 
 ## Configuração (variáveis de ambiente / config da loja que afetam o módulo)
 
-### Variáveis de ambiente (`backend/app/infra/settings.py`, linhas 56 e 58)
+### Variáveis de ambiente (`backend/app/infra/settings.py`)
 
 | Variável | Padrão | Efeito |
 |---|---|---|
 | `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP (não é segredo) |
-| `MERCADOPHONE_API_KEY` | vazio | Chave do ERP. **Sem ela a integração inteira fica desligada**: cron não faz nada (um log na primeira vez), conferência ao vivo devolve `NAO_CONFERIDO`, exportação do handoff vira `FalhaPedidoErp` tipada sem rede, rotas de teste/sincronização devolvem 409 |
+| `CHAVE_MESTRA_SEGREDOS` | vazio | Chave Fernet (segredo) que cifra as chaves por loja no banco (gerar: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Sem ela (ou malformada) o cofre fica indisponível: salvar chave devolve 409 `cofre_indisponivel` e o ERP de **todas** as lojas fica desligado (cron pula, conferência devolve `NAO_CONFERIDO`, exportação do handoff falha tipada). **Perdê-la = todos colarem a chave de novo** |
+
+`MERCADOPHONE_API_KEY` **saiu das settings** (spec 025): nada em `app/` a lê (um teste varre o código). Só `scripts/migrar_chave_erp.py` a conhece, para a transição. `tests/conftest.py` ainda a zera por precaução.
 
 ### Config da loja (tabela `conexao_erp`, painel Configurações, seção "Conexão com o ERP")
 
@@ -585,10 +678,12 @@ Em `backend/tests/` (as regras do projeto: nada chama API paga; o ERP real nunca
 | `unit/adapters/test_mercadophone_{cliente,mapear,fonte,conferencia,pedido,vendedores}.py` | cliente MCP (SSE, rate limit, máscara da chave, allowlist), mapeamento, paginação, conferência, pedido, vendedores |
 | `unit/adapters/test_erp_simulado.py` | `ErpSimuladoAdapter` com ERP falso (`tests/erp_falso.py`, respx) |
 | `unit/importacao/test_{importar,leitor,modelos}.py` | importação, leitura de células e planilhas, modelos gerados |
-| `unit/infra/test_mercadophone_fabrica.py`, `test_worker_erp.py` | fábrica do cliente e cron do worker |
+| `unit/infra/test_clientes_mercadophone_por_loja.py`, `test_worker_erp.py` | fábrica por loja (cada loja usa a sua chave, troca gera cliente novo, cache LRU, cofre indisponível, chave ilegível) e cron do worker |
+| `unit/domain/test_credencial_erp.py`, `unit/application/test_credencial_erp.py`, `unit/adapters/test_cofre_fernet.py` | interpretação do que o dono colou, `GerenciarCredencialErp`, cofre Fernet |
+| `unit/adapters/test_conexao_erp_api.py` | rotas da chave, testar com unidades e códigos, 409 `sem_chave`/`cofre_indisponivel`, `autenticacao_real` |
 | `unit/scripts/test_mercadophone_smoke.py` | smoke só usa `list_*` |
 | `contract/estoque_contrato.py` + `test_{erp_simulado,planilha,resiliente}_contrato.py` | **mesma suíte** para todos os adaptadores de `EstoquePort` |
-| `integration/test_conexao_erp_{sql,api}.py`, `test_sincronizacao_erp{,_api}.py`, `test_estoque_ao_vivo_sql.py`, `test_estoque_local_erp_id.py`, `test_exportar_handoff_erp_sql.py`, `test_vendedores_erp_{sql,api}.py`, `test_importacao{,_api}.py` | Postgres de teste (porta 5433), rotas HTTP e repositórios |
+| `integration/test_credencial_erp_sql.py` (coluna não contém o texto colado), `test_migrar_chave_erp.py` (copia, idempotente, não sobrescreve), `test_conexao_erp_{sql,api}.py`, `test_sincronizacao_erp{,_api}.py`, `test_estoque_ao_vivo_sql.py`, `test_estoque_local_erp_id.py`, `test_exportar_handoff_erp_sql.py`, `test_vendedores_erp_{sql,api}.py`, `test_importacao{,_api}.py` | Postgres de teste (porta 5433), rotas HTTP e repositórios |
 | `integration/test_erp_simulado_real.py` | `ErpSimuladoAdapter` contra o [ERP simulado](erp-mock.md) real em `localhost:8090` (pula se estiver fora) |
 | `tests/mercadophone_falso.py` | servidor MCP falso usado pelos testes |
 
@@ -598,25 +693,35 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 
 | Script | Uso |
 |---|---|
-| `scripts/mercadophone_smoke.py` | `cd backend && uv run python scripts/mercadophone_smoke.py [--unidade N] [--filtro-loja "Loja A"]... [--conferir N]`. **Só leitura**: lista as unidades da chave (`list_my_stores`), lê o inventário uma vez e, por filtro, imprime lidos/importados/outra loja/descartes por motivo e duração; com `--conferir N` confere ao vivo os N primeiros itens. Não grava no banco, não imprime a chave; sem chave sai com código 2. Usa dados reais do ERP da loja: rode só com a chave no `.env` |
+| `scripts/mercadophone_smoke.py` | `cd backend && uv run python scripts/mercadophone_smoke.py --email dono@loja.com [--unidade N] [--filtro-loja "Loja A"]... [--conferir N] [--database-url URL]`. **Só leitura**: acha a loja pelo e-mail do dono, abre a chave que ela guardou (precisa da `CHAVE_MESTRA_SEGREDOS` no `.env`), lista as unidades da chave (`list_my_stores`), lê o inventário uma vez (unidade padrão = a da conexão salva) e, por filtro, imprime lidos/importados/outra loja/descartes por motivo e duração; com `--conferir N` confere ao vivo os N primeiros itens. Não grava no banco, não imprime a chave. Saída 0 ok; 1 falha do ERP; 2 e-mail sem loja, loja sem chave, sem chave mestra ou chave ilegível. Usa dados reais do ERP da loja |
+| `scripts/migrar_chave_erp.py` | `cd backend && uv run python scripts/migrar_chave_erp.py [--simular] [--database-url URL]`. Transição (uma vez, na VPS): grava a `MERCADOPHONE_API_KEY` do ambiente/`.env`, cifrada, em toda loja com `conexao_erp` e sem chave própria; quem já tem não é tocado. Saída 2 sem a variável, com valor não reconhecido ou sem chave mestra (nada gravado). Não imprime a chave |
 | `scripts/gerar_modelos_xlsx.py` | `cd backend && PYTHONPATH=. uv run python scripts/gerar_modelos_xlsx.py`. Regera `docs/modelos/modelo-{troca,taxas,estoque}.xlsx` (sobrescreve) |
 
 ## Pegadinhas e dívidas técnicas
 
 - **Não existe circuit breaker.** O brief e a conversa falam em "retry/circuit/cache", mas só há cache TTL + retry com backoff + timeout + fallback. Com o ERP simulado fora, cada busca gasta até 3 tentativas x 3 s mais esperas. Em produção isso é mitigado porque o `EstoqueResiliente` envolve o banco local, não o ERP.
 - **`ErpSimuladoAdapter` não está ligado na composição de produção.** `montar_estoque_do_agente` usa `PlanilhaAdapter(FonteEstoqueLocalSql)`. O adaptador do ERP simulado só aparece em testes (contrato e integração). O nome `PlanilhaAdapter` engana: ele lê o `estoque_local` seja qual for a origem (planilha, painel ou sincronização do ERP).
-- **Nomes de exceção duplicados.** `ErpNaoConfigurado` existe em `application/estoque_erp.py` (herda de `Exception`) e em `application/config/vendedores_erp.py` (herda de `ErroIntegracaoErp`); `erros.py` importa a segunda com alias `VendedoresErpNaoConfigurado` e cadastra handlers separados. `ErpCredencialInvalida` também existe duas vezes (`estoque/erp_simulado.py`, subclasse de `EstoqueIndisponivel`, e `vendedores_erp.py`). Fácil importar o errado.
+- **Nomes de exceção duplicados.** Desde o M36 `ErpNaoConfigurado` existe só em `application/config/vendedores_erp.py` (herda de `ErroIntegracaoErp`; a de `estoque_erp.py` virou `LojaSemChaveErp`); `erros.py` ainda a importa com o alias `VendedoresErpNaoConfigurado`. `ErpCredencialInvalida` também existe duas vezes (`estoque/erp_simulado.py`, subclasse de `EstoqueIndisponivel`, e `vendedores_erp.py`). Fácil importar o errado.
 - **Planilha e ERP se sobrescrevem.** `substituir` apaga todo o `estoque_local` da loja. Uma loja com conexão ERP **ativa** perde o estoque importado por planilha na próxima rodada do cron (até 15 min), e uma importação de planilha apaga o `erp_produto_id` das linhas, o que faz o handoff exportar **só o cliente** (aviso "SKU sem produto do ERP") até a próxima sincronização.
 - **A conferência ao vivo grava no banco no meio da conversa** (`atualizar_linha` + `commit` da sessão do agente). Um SKU "vendido" é **removido** do `estoque_local`; só reaparece na próxima sincronização. Se o ERP devolver item sem preço por engano, o aparelho some até o cron.
 - **Respostas de escrita do ERP não foram validadas no servidor real.** `pedido.py` documenta que `create_customer`/`create_estimate` foram conferidos só no `tools/list`; o id criado é lido de forma tolerante (`id` no topo, em `data` ou `item`). Dinheiro vai como `float` com 2 casas na borda do protocolo JSON (única exceção à regra de `Decimal`).
-- **Estado global em módulo**: `_CHAVES_MASCARADAS` (cliente) e `_ja_avisou` (conferência) são `set` globais que nunca esvaziam; `get_cliente_mercadophone` é `lru_cache` (uma chave por processo, trocar `.env` exige reiniciar API e worker). O cliente MCP guarda `_session_id` e `_proximo_id` sem proteção além do lock do `initialize`.
+- **Estado global em módulo**: `_CHAVES_MASCARADAS` (cliente) e `_ja_avisou` (conferência) são `set` globais que nunca esvaziam; com uma chave por loja o `_CHAVES_MASCARADAS` cresce a cada chave vista no processo (dívida conhecida, poucas lojas; trocar a chave não tira a antiga do set). O cliente MCP guarda `_session_id` e `_proximo_id` sem proteção além do lock do `initialize`.
 - **Cache do `EstoqueResiliente` sem limite nem invalidação.** O dict cresce por combinação de (loja, modelo, capacidade, cor) e o fallback devolve entrada **mesmo muito antiga** marcada `desatualizado`. Como o cache fica no objeto montado por turno (`montar_estoque_do_agente` cria um `EstoqueResiliente` novo a cada montagem), na prática o cache de 60 s só ajuda dentro de um mesmo turno, e `MetricasEstoque` não é lida por ninguém.
 - **`GET /modelos/{tipo}` é público** (sem `loja_autorizada`) de propósito: é o modelo em branco. O resto do roteador de importação exige a sessão da loja.
 - **`linha_de_item`** (`estoque_ao_vivo.py`) é exportada mas não é usada em código de produção (só aparece como definição); candidato a remoção.
 - **Divergência de leitura do relatório**: `outra_loja` não entra em `descartados`, por desenho. Quem somar `importados + descartados` não chega a `lidos` quando há filtro de loja.
 - **Ordem do gancho do handoff é frágil**: a exportação depende de a atribuição do vendedor já ter acontecido. A ordem é garantida só pela lista em `montar_gancho_handoff`/`criar_gancho_handoff`; inverter quebra o `codigo_erp` (o orçamento sai só com cliente).
+- **Loja na mesma unidade lê duas vezes.** Duas lojas que dividem a unidade (com `filtro_loja`) passam a ler o inventário **uma vez cada**: a fábrica cria uma fonte nova por chamada, então `sincronizar_vencidas` (que agrupa por `(unidade, id(fonte))`) nunca junta lojas. A docstring ainda fala em leitura compartilhada; só vale com fontes que devolvem a mesma instância (testes). Também cada loja tem a sua sessão MCP.
+- **`ultimo_status = chave_recusada` não é zerado ao salvar chave nova.** O backend só troca o status na próxima sincronização. A tela tira o aviso **localmente** ao salvar; ao recarregar a página o aviso volta até a próxima sincronização (manual ou do cron).
+- **Chave `mpk_` não validada no ERP real.** `X-API-Key` e URL sem a barra final vêm da documentação do Mercado Phone. Se o servidor recusar, a loja vê "chave recusada" e deve colar o **link MCP** (caminho validado, token na query).
+- **Chave mestra perdida ou trocada = todas as lojas em "chave recusada".** `CredencialIlegivel` vira um cliente que recusa tudo (`credencial_ilegivel`) e a sincronização grava `chave_recusada`; só colar a chave de novo resolve. Chave mestra **ausente** é outro caso: o cofre fica indisponível e o ERP some para todas (log de erro uma vez por processo), sem marcar `chave_recusada`.
+- **Uma ida ao banco por uso do ERP** (ler e decifrar a credencial, sessão própria e curta), inclusive na conferência ao vivo de cada `confirmar_item`. O custo é pequeno perto da chamada ao ERP, mas é um acesso extra por turno com conexão ativa.
+- **Entre o deploy do M36 e o `migrar_chave_erp.py` o ERP da Power não sincroniza** (loja sem chave é pulada; o estoque é mantido). A chave mestra tem de estar no `.env` **antes** do merge. Ver [../deploy-vps.md](../deploy-vps.md).
+- **Chave só de leitura com `exportar_handoff` ligado**: o 403 do ERP vira `FalhaPedidoErp` "chave só de leitura" e o handoff segue (evento `erp_handoff` com falha). A tela recomenda "Somente leitura", então quem quer exportar precisa de chave com escrita.
+- **A migration 0020 não copia nada do `.env`** de propósito (não pode depender do ambiente); o comando de transição é manual.
 
 ## Specs relacionadas
 
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — a conferência ao vivo (`EstoqueConferidoAoVivo`) unifica a cor antes de comparar e não regrava a cor crua do ERP (#252) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — linha opcional "Desconto máximo (%)" na planilha de taxas (`leitor.py`, `modelos_xlsx.py`) e `modelo-taxas.xlsx` regerado (#406) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
+- [025-chave-erp-por-loja](../specs/025-chave-erp-por-loja/prd.md) — chave do Mercado Phone por loja, cifrada no banco (`credencial_erp`, migration 0020), fábrica de clientes por loja, testar com unidades, `chave_recusada`, comando de transição e smoke por `--email` (#419 a #423) ([tech-spec](../specs/025-chave-erp-por-loja/tech-spec.md)).

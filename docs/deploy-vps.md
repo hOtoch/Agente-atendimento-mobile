@@ -64,8 +64,37 @@ copie os do dev. Troque `dominio.com` pelo seu domínio.
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` | os mesmos do dev | Provedor e modelos |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | suas chaves | Só no `.env` do servidor; o dono coloca com `nano`, sem passar por histórico de shell |
 | `SEED_SENHA_DEMO` | **ausente** | Em produção não rode o seed da loja demo |
+| `CHAVE_MESTRA_SEGREDOS` | chave Fernet gerada no servidor (**antes do merge do M36**) | Cifra as chaves do Mercado Phone de cada loja no banco. Gere com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. **Perdê-la = todos os donos colarem a chave de novo**: guarde no mesmo cofre/backup das outras chaves do `.env` (não junto do dump do banco). Sem ela o ERP de todas as lojas fica desligado |
+| `MERCADOPHONE_API_KEY` | **só durante a transição** | Chave única antiga; só o `migrar_chave_erp.py` a lê. Depois da transição, apague a linha |
 
 `NEXT_PUBLIC_API_URL` não fica no `.env` do servidor: é lida **no build** do painel (abaixo).
+
+### Chave do Mercado Phone por loja (M36, spec 025)
+
+O deploy do M36 tira a chave do ERP do `.env` e passa a guardá-la **por loja, cifrada no banco**. Como o CD publica
+sozinho no merge, a ordem importa (o `.env` tem de estar pronto **antes**):
+
+1. **Antes do merge**: gere a `CHAVE_MESTRA_SEGREDOS` (comando na tabela acima) e ponha no `.env` da VPS
+   (`/opt/atendimento/app/.env`). Guarde uma cópia no mesmo backup das outras chaves.
+2. **Merge na `main`**: o CD publica e aplica a migration `0020` (cria `credencial_erp`; ela **não** copia nada do `.env`).
+   A partir daqui, até o passo 3, o ERP da Power **não sincroniza** (loja sem chave é pulada; o estoque salvo é mantido).
+3. **Rode a transição** na VPS (mesmo padrão dos outros comandos da equipe, ver seção 5; `--simular` antes, se quiser):
+
+   ```
+   cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
+     uv run --no-sync python scripts/migrar_chave_erp.py --simular
+   cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
+     uv run --no-sync python scripts/migrar_chave_erp.py
+   ```
+
+   Ele copia a `MERCADOPHONE_API_KEY` (cifrada) para toda loja que já tem conexão com o ERP e ainda não tem chave
+   própria; rodar de novo é seguro (quem já tem não é tocado). Sai com código 2, sem gravar nada, se faltar a
+   `MERCADOPHONE_API_KEY`, se ela não for um link MCP, `mpl_...` ou `mpk_...`, ou se a chave mestra faltar.
+4. **Apague `MERCADOPHONE_API_KEY` do `.env`** (nada em `app/` a lê mais) e confira com o smoke de uma loja
+   (`scripts/mercadophone_smoke.py --email dono@loja.com`, só leitura; ver [mercadophone.md](mercadophone.md)).
+
+Depois disso cada dono pode trocar a chave em Ajustes (**Trocar chave**); vale na chamada seguinte, sem reiniciar. Se
+a chave mestra se perder, todas as lojas aparecem como "chave recusada" até colarem a chave de novo.
 
 ## Atualizar a versão no ar (o CD)
 

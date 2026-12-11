@@ -55,7 +55,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | API HTTP | FastAPI + Uvicorn | `>=0.165.0` (0.165.0) / `>=0.54.0` (0.54.0) | Async para webhooks e LLM, OpenAPI automático (gera o cliente TypeScript do painel). |
 | Validação | Pydantic v2 + pydantic-settings | `>=2` (2.14.4) / `>=2.16.3` | Esquemas de entrada/saída e leitura de configuração do ambiente (`.env`). |
 | Banco de dados | PostgreSQL | 16 (imagem `postgres:16`) | Multi-loja, transações, JSONB (ficha e eventos). |
-| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 19 migrations em `backend/migrations/versions/`. |
+| ORM / migrações | SQLAlchemy async + asyncpg + Alembic | `>=2` (2.1.9) / `>=0.32.0` / `>=1.20.1` | Acesso assíncrono; 20 migrations em `backend/migrations/versions/`. |
 | Fila e agendamento | Redis + arq | Redis 7 (`redis:7`); `redis>=5.2,<6` (5.3.1); `arq>=0.28.0` | Debounce por conversa, trava distribuída, crons, escala com mais workers. `redis<6` porque o arq 0.28 exige. |
 | Cache/sessão/pub-sub | Redis | idem | Sessões de login, limite de tentativas, ecos do WhatsApp, contador de descartes e **barramento de eventos** (pub/sub) entre API e worker. |
 | LLM (conversa) | Anthropic SDK (padrão) ou OpenAI via `httpx` | `anthropic>=2.11.0` (2.11.0); modelos `claude-sonnet-5-5` (principal) e `claude-haiku-5-5` (reserva) | Tool use, visão, prompt caching e fallback de modelo. Provedor e modelos trocáveis por env (`LLM_PROVIDER`, `LLM_MODEL`). |
@@ -63,6 +63,7 @@ Versões: o `backend/pyproject.toml` declara limites mínimos (`>=`); a coluna "
 | WhatsApp | Evolution API (Docker) | imagem `evoapicloud/evolution-api:v2.3.7` (`EVOLUTION_IMAGE`) | Grátis, conexão por QR, `fromMe` para pausar a IA. Risco: API não oficial (ver [whatsapp-oficial.md](whatsapp-oficial.md)). |
 | ERP | Mercado Phone via MCP (JSON-RPC sobre HTTP) | cliente próprio (`httpx`) | ERP real do lojista; o backend fala direto, com allowlist de ferramentas. |
 | Senhas / planilhas | argon2-cffi, openpyxl, python-multipart | `>=25.1.0` / `>=3.1.5` / `>=0.0.34` | Hash argon2id; importar/gerar `.xlsx`; upload de arquivos. |
+| Segredos por loja | cryptography (Fernet) | `>=51.0.1` | Cifra a chave do Mercado Phone de cada loja no banco (M36); a chave mestra fica no `.env`. |
 | Qualidade (backend) | pytest, pytest-asyncio, pytest-xdist (bateria rápida em paralelo), hypothesis, respx, ruff, mypy (strict), import-linter | pytest 9.2.0, ruff 0.17.6, mypy 2.4.1, import-linter 2.17 | TDD, tipos estritos e verificação automática das camadas. |
 | Painel (frontend) | Next.js (App Router) + React + TypeScript | Next `16.4.6`, React `19.3.0`, TypeScript `^5` | Produtividade e SSR/rotas; Node 24 no CI. |
 | Estilo / design system | Tailwind CSS 4 + shadcn/ui (base-nova) + `@base-ui/react` + `class-variance-authority` + `lucide-react` | Tailwind `4.3.3` | Tokens em CSS variables; componentes em `frontend/src/components/ui`. Fonte da verdade visual e guia da marca EquAItor (nome do painel, logo, paleta, tipografia Inter/Sora/Geist Mono, tema claro/escuro): [DESIGN.md](../DESIGN.md). |
@@ -100,7 +101,7 @@ PS Power/                      raiz do repositório (aninhado em outro repo git:
 
 | Pasta | Papel | Doc |
 |---|---|---|
-| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 19 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
+| `backend/` | Todo o servidor: `app/` (código), `migrations/` (Alembic, 20 versões), `tests/`, `evals/` (avaliação da IA), `scripts/` (utilitários de linha de comando), `pyproject.toml`, `uv.lock`, `.python-version`. | [apps/nucleo-backend.md](apps/nucleo-backend.md) |
 | `backend/evals/` | Cenários de conversa e harness que mede a qualidade/custo do agente (modo `fake` no CI; `real` é pago). | [apps/agente.md](apps/agente.md) |
 | `backend/scripts/` | `conversar.py` (conversa pelo terminal), `custos.py`, `criar_loja.py`, `redefinir_senha.py`, `liberar_loja.py`, `admin.py`, `qualidade.py`, `popular_metricas_demo.py`, `exportar_openapi.py`, `gerar_modelos_xlsx.py`, `mercadophone_smoke.py`, `amostrar_fila.py`, `analisar_carga.py`, `checar_contagem.py`. | cada módulo cita os seus |
 | `frontend/` | Painel Next.js: `src/app/` (rotas), `src/features/` (telas por funcionalidade), `src/components/` (`ui/` = design system, `layout/`), `src/lib/` (cliente da API, sessão, helpers), `src/styles/tokens.css` (tokens). | [apps/frontend.md](apps/frontend.md) |
@@ -140,6 +141,7 @@ backend/app/
 │       ├── planilhas/            leitura/geração de xlsx
 │       ├── midia/                armazenamento em disco
 │       ├── auth/                 hasher argon2, sessões e limite de login no Redis, usuários
+│       ├── cripto/               cofre Fernet das chaves por loja (M36)
 │       └── barramento/           pub/sub (Redis e memória) e publicador do painel
 └── infra/                        COMPOSIÇÃO e configuração (pode importar tudo)
     ├── settings.py               variáveis de ambiente
@@ -148,7 +150,7 @@ backend/app/
     ├── fila.py                   agendador arq, trava Redis, contador de descartes
     ├── worker.py                 WorkerSettings do arq (job e crons)
     ├── llm.py                    fábrica do LLMPort a partir das settings
-    ├── mercadophone.py           fábrica do cliente do ERP (desligado sem chave)
+    ├── mercadophone.py           fábrica de clientes do ERP por loja (chave de cada loja, cache e cofre)
     ├── relogio.py                relógios reais
     ├── seed.py + seed_data/      loja demo
     └── ...
@@ -232,7 +234,7 @@ Lacunas conhecidas (ver seção 13): o linter **não** proíbe `adapters` de imp
 | `montar_enviar_followups`, `criar_followups` | Rodada do follow-up automático (usada pelo cron). |
 | `ganchos/retorno_ia.criar_cron` (usa `montar_casos_config`, `montar_casos_handoff`, `criar_gancho_handoff`, `criar_agendador`, `montar_guarda`) | Executor do cron `retorno_ia`: uma sessão nova por conversa candidata. |
 | `montar_sincronizar_estoque_erp`, `criar_sincronizador_erp` | Sincronização do estoque do ERP (usada pelo cron). |
-| `criar_pedido_erp`, `cliente_erp_ou_none` | Pedido/cliente do Mercado Phone, ou versão "desligada" sem chave. |
+| `criar_pedido_erp`, `criar_provedor_cliente_erp` | Pedido e provedor do cliente do Mercado Phone **da loja** (chave dela, lida do banco a cada uso; `None` sem chave). |
 | `hoje_brasil` | Data de hoje em UTC-3 (sem depender de tzdata). |
 
 ---
@@ -588,7 +590,8 @@ Em `application/auth/casos_de_uso.py` (`Entrar`) e `adapters/outbound/auth/limit
 | `TrocaSenhaInvalida` | 400 | `senha_atual` ou `senha_nova` (+ `motivo`) |
 | `LojaNaoEncontrada`, `LeadNaoEncontrado`, `VendedorNaoEncontrado`, `MidiaNaoEncontrada`, `ViolacaoNaoEncontrada` | 404 | `loja_id`, `lead_id`, `vendedor_id`, `nome`, `violacao_id` |
 | `MovimentoEtapaInvalido`, `ConflitoDono` | 409 | `etapa`, `dono` |
-| `ErpNaoConfigurado`, `ConexaoErpNaoConfigurada` | 409 | `erp`, `conexao` |
+| `LojaSemChaveErp` (+ `ErpNaoConfigurado` de vendedores), `ConexaoErpNaoConfigurada`, `CofreIndisponivel` | 409 (`codigo`: `sem_chave`, `cofre_indisponivel`) | `erp`, `conexao`, `chave` |
+| `CredencialInvalida` (texto colado não é link nem chave do ERP) | 422 (`codigo: credencial_invalida`) | `chave` |
 | `ErroIntegracaoErp` e filhos | 409 / 502 / 503 conforme o tipo | `erp` (mensagem pronta, sem segredos) |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
@@ -615,7 +618,7 @@ Arquivo: `backend/app/infra/worker.py`. Comando: `cd backend && uv run arq app.i
 | `processar_conversa` (registrada com nome `processar_conversa`, `keep_result=0`) | Job sob demanda | Enfileirado pela API em cada mensagem nova, com atraso de `FILA_JANELA_S` (6 s) | Chama `ProcessarQuandoQuieto`: checa a janela de silêncio, pega a trava da conversa, executa `ProcessarConversa` (IA) e conclui. Ver seção 7. |
 | `followup_cron` (`followup_automatico`) | Cron | A cada 5 min (minutos 0, 5, 10 ... 55); `unique=True`, `timeout=300 s`, `run_at_startup=False` | `EnviarFollowups`: acha leads parados que cumprem as regras do domínio (etapa, horas sem resposta, tentativas, intervalo, horário comercial UTC-3, dono = IA), pede à IA só a **redação** do texto (sem valores), envia pelo canal e registra a tentativa. Usa `TravaRedis` para não colidir com uma conversa em andamento. Devolve quantas mensagens enviou. |
 | `retorno_ia_cron` (`retorno_ia`) | Cron | **A cada minuto**; `unique=True`, `timeout=120 s`, `keep_result=0`, `run_at_startup=False` | `RetornarIA` para cada conversa com o vendedor em que o cliente espera além do prazo da loja (`retorno_ia_minutos`, padrão 5) e o vendedor não falou: devolve a conversa à IA com a frase de retorno, reavisa o vendedor e agenda a resposta. Trava por conversa; devolve quantas tratou. Ver [apps/atendimento-handoff.md](apps/atendimento-handoff.md). |
-| `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone e substitui o `estoque_local` (só com leitura completa e válida). Sem `MERCADOPHONE_API_KEY` não faz nada (um aviso no log). Devolve quantas lojas rodou. |
+| `sincronizar_erp_cron` (`sincronizar_estoque_erp`) | Cron | A cada 5 min; `unique=True`, `timeout=600 s`, `run_at_startup=False` | `SincronizarEstoqueErp.sincronizar_vencidas`: para cada loja com conexão ERP ativa cujo intervalo (padrão 15 min, por loja) venceu, lê o estoque no Mercado Phone **com a chave da própria loja** e substitui o `estoque_local` (só com leitura completa e válida). Loja sem chave é pulada; chave recusada grava `ultimo_status = chave_recusada` e mantém o estoque; sem `CHAVE_MESTRA_SEGREDOS` no servidor o ERP de todas as lojas fica desligado (um erro no log por processo). Devolve quantas lojas rodou. |
 | `testar_perfil_atendimento` (`keep_result=0`, `timeout=1800`, `max_tries=1`) | Job sob demanda | Enfileirado pela API ao enviar o formulário do perfil (só depois do commit; job id `perfil-teste:<versao>:<tentativa>`) e pelo próprio job na repetição (atraso de 300 s) | Roda o roteiro da Power com o perfil e a LLM real (`TestadorPerfilRoteiro`, teto de US$ 0,70), fora de transação; o domínio decide: aprova, recusa com motivo, repete (falha nossa, 1ª vez) ou manda para a equipe (`em_revisao`, 2ª vez). Um teste por vez por processo: com outro rodando, volta para a fila (60 s) em vez de esperar numa vaga. Não tenta de novo pelo arq. Ver [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 | `varrer_testes_perfil` | Cron | A cada 10 min (minutos 0, 10 ... 50); `unique=True`, `timeout=300 s`, `run_at_startup=False` | Trata como falha nossa a versão `em_teste` parada há mais de 40 min (worker que morreu no meio): repete ou manda para a equipe. |
 | `analisar_qualidade_cron` (`analisar_qualidade`) | Cron | **07h UTC = 04h de Brasília**; `unique=True`, `timeout=1800 s`, `keep_result=0`, `run_at_startup=False` | `AnalisarDia` sobre o dia anterior (calculado em `America/Sao_Paulo`): lê o `rastro_turno` das conversas reais de lojas liberadas, confere as 4 métricas por código (sem LLM, sem custo), grava `qualidade_*` e apaga o que passou de `QUALIDADE_DIAS` (90). Devolve quantas conversas analisou. Ver [apps/qualidade-ia.md](apps/qualidade-ia.md). |
@@ -643,7 +646,7 @@ Pontos de atenção:
 | Evolution API (WhatsApp) | `adapters/outbound/canal/evolution_api.py` (`EvolutionGateway`) e `canal/evolution.py` (`EvolutionAdapter`) | `WhatsAppGateway` e `CanalPort` (`application/whatsapp.py`, `application/canal.py`) | Instância por loja (`loja-<uuid>`), QR, envio, download de mídia, `fromMe` | Gateway/canal falsos nos testes; fixtures de payload em `tests/fixtures/evolution`; integração com a Evolution real só manual |
 | Redis (ecos enviados) | `adapters/outbound/canal/enviadas.py` (`RegistroEnviadasRedis`) | `RegistroEnviadas` | Ignorar o eco das mensagens que a própria API enviou | Redis de teste (integração) / memória |
 | Instagram / Meta | `adapters/outbound/canal/instagram.py` (`InstagramAdapter`) + `adapters/inbound/instagram/` | `CanalPort` | Canal futuro (não ligado) | Fixtures em `tests/fixtures/instagram` e transporte HTTP falso |
-| Mercado Phone (ERP, via MCP) | `adapters/outbound/mercadophone/` (`ClienteMercadoPhone`, `FonteEstoqueMercadoPhone`, `PedidoMercadoPhone`, `ConferenciaItemMercadoPhone`, `LeitorVendedoresMercadoPhone`) | `FonteEstoqueErp`, `PedidoPort`, conferência de item, `LeitorVendedoresErp` | Sincronizar estoque, conferir SKU ao vivo, exportar lead/orçamento, importar vendedores | `tests/mercadophone_falso.py`; suíte de contrato; `scripts/mercadophone_smoke.py` é só leitura e exige chave (manual) |
+| Mercado Phone (ERP, via MCP) | `adapters/outbound/mercadophone/` (`ClienteMercadoPhone`, `FonteEstoqueMercadoPhone`, `PedidoMercadoPhone`, `ConferenciaItemMercadoPhone`, `LeitorVendedoresMercadoPhone`); um cliente por loja em `infra/mercadophone.py` (`ClientesMercadoPhonePorLoja`, chave cifrada em `credencial_erp`) | `FonteEstoqueErp`, `FontesErpPorLoja`, `ProvedorCliente`, `PedidoPort`, conferência de item, `LeitorVendedoresErp` | Sincronizar estoque, conferir SKU ao vivo, exportar lead/orçamento, importar vendedores | `tests/mercadophone_falso.py`; suíte de contrato; `scripts/mercadophone_smoke.py --email` é só leitura e usa a chave da loja (manual) |
 | ERP simulado | `adapters/outbound/estoque/erp_simulado.py` (`ErpSimuladoAdapter`) + `services/erp-mock/` | `EstoquePort` | Contrato de estoque e testes de resiliência | `tests/erp_falso.py`; testes marcados `erp` pulam se `localhost:8090` estiver fora |
 | Postgres | `adapters/outbound/db/*` (SQLAlchemy async) | `Repositorio*` (várias, em `application/...`) | Persistência | Postgres de teste na porta 5433 (tmpfs, banco isolado por teste); testes `@pytest.mark.integration` pulam se estiver fora (no CI, `EXIGIR_INTEGRACAO=1` os torna obrigatórios) |
 | Redis (fila, sessão, pub/sub) | `infra/fila.py`, `adapters/outbound/barramento/redis.py`, `adapters/outbound/auth/sessoes.py` e `limite.py` | `AgendadorConversas`, `TravaConversa`, `BarramentoMensagens`, `Sessoes`, `LimiteTentativas` | Debounce, trava, eventos, login | Versões em memória (`AgendadorEmMemoria`, `TravaEmMemoria`, `barramento/memoria.py`) e testes de integração |
@@ -691,7 +694,7 @@ A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.
 | `WHATSAPP_ECO_GRACA_S` | `0.5` | Espera antes de tratar um `fromMe` desconhecido como do vendedor (corrida com o retorno do envio) | sim |
 | `PAINEL_URL` | `http://localhost:3000` | Base do link `/conversas?lead=<id>` mandado ao vendedor no handoff | sim |
 | `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP do ERP (não é segredo) | sim |
-| `MERCADOPHONE_API_KEY` | vazio | Chave do ERP (segredo). Vazia = integração desligada (sync, conferência e exportação não fazem nada). | sim (vazia) |
+| `CHAVE_MESTRA_SEGREDOS` | vazio | Chave Fernet (segredo) que cifra as chaves do Mercado Phone por loja no banco (M36). Vazia ou inválida = cofre indisponível: salvar chave dá 409 e o ERP de todas as lojas fica desligado (sync, conferência e exportação não fazem nada). Perdê-la = todos colarem a chave de novo. | sim (vazia) |
 | `QUALIDADE_DIAS` | `90` | Dias que a análise de qualidade da IA fica no banco | sim |
 | `QUALIDADE_RESPOSTAS_ATE_O_PRECO` | `2` | Respostas até o primeiro preço antes de `preco_demorou` | sim |
 | `QUALIDADE_FERRAMENTAS_POR_TURNO` | `4` | Ferramentas num turno acima das quais `ferramentas_demais` acusa | sim |
@@ -706,6 +709,8 @@ A classe `Settings` (pydantic-settings) lê o ambiente e o arquivo `.env` (`../.
 | `CONFIAR_PROXY` | `false` | Usa o `X-Forwarded-For` (só atrás do Caddy) | sim |
 | `SEED_SENHA_DEMO` | vazio | Senha do login `demo@atendimento.local` criado pelo seed; vazia = o seed pula o usuário | sim (com valor de dev) |
 | `CORS_ORIGINS` | `http://localhost:3000` | Origens do painel liberadas no CORS (separadas por vírgula; com cookie, liste a origem exata) | sim |
+
+`MERCADOPHONE_API_KEY` saiu das settings no M36 (a chave é por loja, em `credencial_erp`); só `scripts/migrar_chave_erp.py` lê a variável antiga, uma vez, na transição. Ver [deploy-vps.md](deploy-vps.md).
 
 Variáveis lidas **fora** da classe `Settings`:
 
@@ -843,6 +848,7 @@ Itens verificados no código nesta geração da documentação:
 - **A oferta da cor mais barata é do código, mas depende de um preço exato já mostrado (M34).** O gancho só age com `estado.preco_mostrado` (gravado só em `consultar_preco` com `status: preco`) e uma vez por `modelo|capacidade|condicao` (`oferta_cor_barata_feita`, desfeita se a resposta for descartada). A conta usa o mesmo preço à vista da `consultar_preco`. `vezes_cor_pedida` e `preco_mostrado` não são restaurados no descarte. Ver [apps/agente.md](apps/agente.md).
 - **O teto em % existe em dois lugares e a qualidade da IA só lê o de reais (M35, spec 024).** `regras_preco.desconto_teto_pct` vale no lugar de `desconto_teto` quando preenchido, mas o painel, a API e a planilha ainda exigem o teto em reais, e `adapters/outbound/db/qualidade_fonte.py` só lê esse: a checagem `desconto_acima_do_teto` pode acusar desconto legítimo de loja com % alto. A planilha de taxas sem a linha "Desconto máximo (%)" zera o % ao importar (o `PUT` substitui o bloco inteiro). Ver [apps/config-loja.md](apps/config-loja.md) e [apps/qualidade-ia.md](apps/qualidade-ia.md).
 - **Comparar com o concorrente depende da IA chamar a ferramenta (M35).** O gancho `ameaca` é do código, mas "na outra loja está R$ X" só gera resposta de código se a IA chamar `comparar_concorrente` (`cita_concorrente` não é usada em produção); a tech-spec previa o evento `concorrente_comparado`, que não existe.
+- **A chave do ERP é por loja e cifrada, e a chave mestra é ponto único de falha (M36, spec 025).** `credencial_erp` guarda a chave de cada loja (Fernet); a `CHAVE_MESTRA_SEGREDOS` fica só no `.env`. Sem ela o ERP some para todas as lojas (cofre indisponível); mudada ou perdida, todas aparecem como "chave recusada" até cada dono colar de novo. A fábrica `ClientesMercadoPhonePorLoja` lê e decifra a credencial **a cada uso** (uma consulta curta ao banco) para a troca valer na hora, e o cache de clientes (256 entradas, por loja + hash) faz duas lojas na mesma unidade lerem o ERP uma vez cada. O formato `mpk_` (header `X-API-Key`) não foi validado no ERP real. A ordem do deploy (chave mestra no `.env` antes do merge, depois `migrar_chave_erp.py`) está em [deploy-vps.md](deploy-vps.md). Detalhes em [apps/estoque-erp.md](apps/estoque-erp.md).
 
 ### 13.3 Specs relacionadas
 
@@ -862,3 +868,4 @@ Itens verificados no código nesta geração da documentação:
 - [022-mais-conversas-simultaneas](specs/022-mais-conversas-simultaneas/prd.md): worker com 40 vagas (`WORKER_MAX_JOBS`), janela de 6 s e `tempo_fila_ms` no rastro (tarefas assíncronas, config por ambiente e pegadinhas 13.2) ([tech-spec](specs/022-mais-conversas-simultaneas/tech-spec.md)).
 - [023-preco-cor-condicao](specs/023-preco-cor-condicao/prd.md): preço travado em capacidade e data, `dois_precos`/`pedir_cor`, lista de cores completa, gancho `cor_mais_barata` e estado novo sem migration (mapa do turno e pegadinhas 13.2) ([tech-spec](specs/023-preco-cor-condicao/tech-spec.md)).
 - [024-negociacao-preco-seguro](specs/024-negociacao-preco-seguro/prd.md): teto de desconto em %, `comparar_concorrente`, gancho `ameaca`, troca limitada ao preço de venda, correção de "não temos" e recomendação por marca; migration 0019 (mapa do turno e pegadinhas 13.2) ([tech-spec](specs/024-negociacao-preco-seguro/tech-spec.md)).
+- [025-chave-erp-por-loja](specs/025-chave-erp-por-loja/prd.md): chave do Mercado Phone por loja, cifrada no banco (`credencial_erp`, migration 0020, `CHAVE_MESTRA_SEGREDOS`), fábrica de clientes por loja, testar com lista de unidades e `chave_recusada` (pegadinhas 13.2) ([tech-spec](specs/025-chave-erp-por-loja/tech-spec.md)).

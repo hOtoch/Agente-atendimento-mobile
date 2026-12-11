@@ -272,10 +272,12 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
       cenários, ~1/20 do custo). Escolha **um**, rode a conversa de teste com ele e filme com ele.
 - [ ] `OPENAI_API_KEY` no `.env` **só se for mostrar áudio** (STT/TTS). Sem ela o atendimento segue em
       texto e a IA pede para o cliente digitar.
-- [ ] **Só se for mostrar o estoque real (Mercado Phone)**: `MERCADOPHONE_API_KEY` no `.env` (reinicie
-      API e worker); `cd backend && uv run python scripts/mercadophone_smoke.py --filtro-loja "Loja A"
-      --conferir 2` (só leitura) sem erro; no painel, `/configuracoes` > **Conexão com o ERP**: unidade
-      e filtro salvos, **Testar conexão** ok e **Sincronizar agora** com o selo "Em dia" (leva
+- [ ] **Só se for mostrar o estoque real (Mercado Phone)**: `CHAVE_MESTRA_SEGREDOS` no `.env` (reinicie
+      API e worker) e a chave do Mercado Phone da loja colada no painel, em `/configuracoes` > **Conexão
+      com o ERP** > **Chave do Mercado Phone** (cada loja tem a sua; já não há chave no `.env`);
+      `cd backend && uv run python scripts/mercadophone_smoke.py --email dono@loja.com --filtro-loja
+      "Loja A" --conferir 2` (só leitura) sem erro; no painel: unidade (escolhida na lista que o
+      **Testar conexão** mostra) e filtro salvos, **Testar conexão** ok e **Sincronizar agora** com o selo "Em dia" (leva
       16 a 21 s). Anote um iPhone da Loja A para pedir no chat. Vendedores: **Importar do ERP** (e
       depois telefone e porcentagem no onboarding). `Exportar para o ERP` fica **desligado**
       a menos que a escrita já tenha sido validada. Sem a chave, a loja demo segue com o estoque do seed.

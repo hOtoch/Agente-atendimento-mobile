@@ -288,7 +288,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `ConflitoDono` | 409 | `dono` |
 | `OnboardingIncompleto` | 409 (um erro por pendência) | `onboarding` |
 | `TransicaoInvalida` (onboarding: "Onboarding já enviado." / "A loja já foi liberada: as respostas do negócio ficam só para consulta.") | 409 | `onboarding` |
-| `ErpNaoConfigurado` (estoque), `ConexaoErpNaoConfigurada`, e erros de integração do ERP | 409 / 502 / 503 | `erp`, `conexao` |
+| `LojaSemChaveErp`, `ConexaoErpNaoConfigurada`, `CofreIndisponivel`, `CredencialInvalida` (422) e erros de integração do ERP | 409 / 422 / 502 / 503 | `erp`, `conexao`, `chave` |
 | `SessaoSimuladorNaoEncontrada` (depuração do Simulador, [simulador.md](simulador.md)) | 404 | `sessao` |
 | `ViolacaoNaoEncontrada` (API da qualidade da IA, [qualidade-ia.md](qualidade-ia.md)) | 404 | `violacao_id` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
