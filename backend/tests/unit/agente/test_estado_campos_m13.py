@@ -88,3 +88,42 @@ def test_ida_e_volta_com_todos_os_campos_novos_preenchidos() -> None:
 
 def test_ida_e_volta_do_estado_vazio_continua_igual() -> None:
     assert _ida_e_volta(EstadoAtendimento()) == EstadoAtendimento()
+
+
+# --- spec 023: preco por data, condicao e cor ---------------------------------------------
+
+
+def test_campos_da_spec_023_tem_padrao() -> None:
+    estado = EstadoAtendimento()
+    assert estado.vezes_cor_pedida == 0
+    assert estado.preco_mostrado is None
+    assert estado.oferta_cor_barata_feita == ()
+
+
+def test_estado_antigo_sem_os_campos_da_spec_023_le_com_padrao() -> None:
+    estado = EstadoAtendimento.de_dict({"pedidos_de_preco": 2})
+    assert estado.vezes_cor_pedida == 0
+    assert estado.preco_mostrado is None
+    assert estado.oferta_cor_barata_feita == ()
+
+
+def test_campos_da_spec_023_ida_e_volta() -> None:
+    estado = replace(
+        EstadoAtendimento(),
+        vezes_cor_pedida=2,
+        preco_mostrado={"sku": "IP16-128-PRETO", "preco_pix": "4800.00"},
+        oferta_cor_barata_feita=("iphone 16|128|novo", "iphone 15|128|seminovo"),
+    )
+    lido = _ida_e_volta(estado)
+    assert lido.vezes_cor_pedida == 2
+    assert lido.preco_mostrado == {"sku": "IP16-128-PRETO", "preco_pix": "4800.00"}
+    assert lido.oferta_cor_barata_feita == ("iphone 16|128|novo", "iphone 15|128|seminovo")
+    assert lido == estado
+
+
+def test_leitura_tolera_valores_nulos_da_spec_023() -> None:
+    estado = EstadoAtendimento.de_dict(
+        {"vezes_cor_pedida": None, "preco_mostrado": None, "oferta_cor_barata_feita": None}
+    )
+    assert estado.vezes_cor_pedida == 0
+    assert estado.oferta_cor_barata_feita == ()
