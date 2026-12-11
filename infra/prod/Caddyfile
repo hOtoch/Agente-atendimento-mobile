@@ -1,6 +1,21 @@
 # /etc/caddy/Caddyfile — troque DOMINIO pelo dominio (deve apontar para o IP da VPS; portas 80/443
 # abertas). O Caddy emite e renova o certificado sozinho.
+#
+# Cloudflare na frente (spec 027). Os dois `import` abaixo sao com glob e so valem quando os arquivos
+# existem na VPS; sem eles o Caddy age como antes (ACME, sem proxy confiavel). Glob que nao casa arquivo
+# nao e erro: o parser do Caddyfile so registra um aviso (docs da diretiva `import`, secao glob).
+#   /etc/caddy/cloudflare/ips.caddy  gerado por cloudflare-ips.sh (trusted_proxies + client_ip_headers)
+#   /etc/caddy/origem/*.caddy        o dono coloca aqui `tls /etc/caddy/origem.pem /etc/caddy/origem.key`
+#                                    (certificado Origin CA, SSL Full (strict)); ver docs/deploy-vps.md
+{
+	servers {
+		import /etc/caddy/cloudflare/*.caddy
+	}
+}
+
 DOMINIO {
+	import /etc/caddy/origem/*.caddy
+
 	encode zstd gzip
 
 	# API em /api: o prefixo e removido antes de chegar ao uvicorn.
@@ -8,6 +23,9 @@ DOMINIO {
 		# SSE do painel e do chat: sem buffer, a conexao fica aberta.
 		reverse_proxy 127.0.0.1:8000 {
 			flush_interval -1
+			# IP real do visitante (com a Cloudflare: CF-Connecting-IP, so de quem esta em trusted_proxies;
+			# sem ela: o IP da conexao). Sobrescreve sempre, entao o cliente nao consegue forjar o header.
+			header_up X-Real-IP {client_ip}
 		}
 	}
 

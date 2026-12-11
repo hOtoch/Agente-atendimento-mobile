@@ -60,7 +60,20 @@ ANTERIOR="$(readlink -f "$APP" 2>/dev/null || true)"
 for unidade in "$RELEASE"/infra/prod/*.service; do
   install -m 644 "$unidade" /etc/systemd/system/
 done
+# Timers (backup, IPs da Cloudflare...): o glob sem arquivo fica literal, entao o laco pula o que nao e arquivo.
+for timer in "$RELEASE"/infra/prod/*.timer; do
+  [ -f "$timer" ] || continue
+  install -m 644 "$timer" /etc/systemd/system/
+done
+# Scripts que o systemd roda como root ficam fora do release (que e do usuario atendimento).
+if [ -f "$RELEASE/infra/prod/cloudflare-ips.sh" ]; then
+  install -m 755 "$RELEASE/infra/prod/cloudflare-ips.sh" /usr/local/sbin/cloudflare-ips
+fi
 systemctl daemon-reload
+for timer in "$RELEASE"/infra/prod/*.timer; do
+  [ -f "$timer" ] || continue
+  systemctl enable --now "$(basename "$timer")" || echo "aviso: nao consegui ligar $(basename "$timer")" >&2
+done
 sed "s/^DOMINIO {/$DOMINIO {/" infra/prod/Caddyfile > /tmp/Caddyfile.novo
 if ! cmp -s /tmp/Caddyfile.novo /etc/caddy/Caddyfile; then
   caddy validate --config /tmp/Caddyfile.novo --adapter caddyfile >/dev/null
