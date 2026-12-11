@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -346,3 +347,48 @@ def test_modelo_sem_ano_conhecido_vai_por_ultimo() -> None:
 
 def test_nivel_desconhecido_do_pedido_nao_tem_equivalente() -> None:
     assert equivalentes(ModeloAparelho.de("Pixel 9", "Google"), LOJA_IPHONE) == []
+
+
+def _item_preco(modelo: str, marca: str, preco: int) -> ItemEstoque:
+    return replace(_item(modelo, marca=marca), preco_pix=Dinheiro(Decimal(preco)))
+
+
+def test_equivalente_ano_mais_proximo() -> None:
+    """Rodada 4 (2026-12-09): para um S24 FE a IA ofereceu um lancamento bem mais novo.
+
+    Mesmo nivel (intermediario), mas o de 2024 vem antes dos de 2025 e 2023, mesmo que mais novo.
+    """
+    loja = [
+        _item("Galaxy S25 FE", marca="Samsung"),  # 2025
+        _item("iPhone 16"),  # 2024
+        _item("Galaxy S23 FE", marca="Samsung"),  # 2023
+    ]
+    pedido = ModeloAparelho.de("Galaxy S24 FE", "Samsung")
+    nomes = [i.modelo.nome.lower() for i in equivalentes(pedido, loja)]
+    assert nomes[0] == "iphone 16"
+    assert set(nomes[1:]) == {"galaxy s25 fe", "galaxy s23 fe"}
+
+
+def test_equivalente_mesma_distancia_desempata_pelo_menor_preco() -> None:
+    loja = [
+        _item_preco("Galaxy S25 FE", "Samsung", 4500),  # 2025
+        _item_preco("Galaxy S23 FE", "Samsung", 3000),  # 2023
+    ]
+    pedido = ModeloAparelho.de("Galaxy S24 FE", "Samsung")
+    nomes = [i.modelo.nome.lower() for i in equivalentes(pedido, loja)]
+    assert nomes == ["galaxy s23 fe", "galaxy s25 fe"]
+
+
+def test_equivalente_pedido_sem_ano_mantem_o_mais_novo_primeiro() -> None:
+    loja = [_item("iPhone 14"), _item("iPhone 16"), _item("iPhone 15")]
+    pedido = ModeloAparelho.de("Galaxy Tab S9", "Samsung")  # sem ano; nivel intermediario
+    assert faixa_do_modelo(pedido) is Faixa.INTERMEDIARIO
+    nomes = [i.modelo.nome for i in equivalentes(pedido, loja)]
+    assert nomes == ["iPhone 16", "iPhone 15", "iPhone 14"]
+
+
+def test_equivalente_ano_desconhecido_continua_por_ultimo_com_o_pedido_de_ano_conhecido() -> None:
+    loja = [_item("Galaxy Tab S9 Ultra", marca="Samsung"), _item("iPhone 14 Pro")]
+    pedido = ModeloAparelho.de("iPhone 17 Pro")
+    nomes = [i.modelo.nome for i in equivalentes(pedido, loja)]
+    assert nomes == ["iPhone 14 Pro", "Galaxy Tab S9 Ultra"]

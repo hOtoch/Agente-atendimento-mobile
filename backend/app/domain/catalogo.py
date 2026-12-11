@@ -21,7 +21,7 @@ from enum import IntEnum
 from typing import Final
 
 from app.domain.estoque import ItemEstoque
-from app.domain.valores import ModeloAparelho
+from app.domain.valores import Dinheiro, ModeloAparelho
 
 ULTIMAS_UNIDADES_MAX: Final = 2
 """Quantidade (do item: modelo + capacidade + condicao + cor) ate a qual vale 'ultimas unidades'."""
@@ -448,8 +448,9 @@ def equivalentes(
     """Ate `limite` itens (um por modelo) para oferecer no lugar do modelo que a loja nao tem.
 
     So o mesmo nivel (entrada, intermediario ou topo), de qualquer marca, do ano de lancamento
-    mais novo para o mais antigo (ano desconhecido por ultimo). Nivel desconhecido = nenhum.
-    Nunca devolve esgotado nem o proprio modelo.
+    mais proximo do ano do modelo pedido para o mais distante; empate pelo menor preco a vista
+    (ano desconhecido por ultimo). Pedido de ano desconhecido: do mais novo para o mais antigo.
+    Nivel desconhecido = nenhum. Nunca devolve esgotado nem o proprio modelo.
     """
     faixa = faixa_do_modelo(modelo_pedido)
     if faixa is None:
@@ -462,8 +463,16 @@ def equivalentes(
         if atual is None or i.quantidade > atual.quantidade:
             por_modelo[i.modelo] = i
 
-    def ordem(m: ModeloAparelho) -> tuple[int, int, str]:
+    ano_pedido = ano_lancamento(modelo_pedido)
+
+    def ordem(m: ModeloAparelho) -> tuple[bool, int, Dinheiro, str]:
         ano = ano_lancamento(m)
-        return (ano is None, -(ano or 0), m.nome)
+        if ano is None:
+            distancia = 0
+        elif ano_pedido is None:
+            distancia = -ano  # sem referencia: o mais novo primeiro
+        else:
+            distancia = abs(ano - ano_pedido)
+        return (ano is None, distancia, por_modelo[m].preco_pix, m.nome)
 
     return [por_modelo[m] for m in sorted(por_modelo, key=ordem)[:limite]]

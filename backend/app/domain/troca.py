@@ -23,6 +23,7 @@ registrar o modelo do usado, para não perguntar o estado de um aparelho que a t
 from __future__ import annotations
 
 import enum
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
@@ -273,3 +274,11 @@ def maximo_sem_avarias(
     valor (modelo, marca ou capacidade fora dela). E o de `estimar_troca` sem nada informado."""
     res = estimar_troca(tabela, modelo, capacidade, CondicaoParcial())
     return None if isinstance(res, AvaliacaoNaLoja) else res.valor
+
+
+def limitar_troca(valor: Dinheiro, precos_venda_do_modelo: Iterable[Dinheiro]) -> Dinheiro:
+    """A troca nunca passa do menor preco de venda do mesmo modelo na loja.
+
+    Sem preco de venda do modelo, vale o valor da tabela.
+    """
+    return min((valor, *precos_venda_do_modelo))
