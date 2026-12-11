@@ -316,7 +316,9 @@ async def test_regressao_2026_12_11_mensagem_final_traz_a_linha_do_desconto_da_f
     final do fechamento omitiu a linha (o valor final ja vinha descontado, sem dizer por que)."""
     amb = await criar_ambiente()
     estado = await _com_proposta(amb)
-    estado, _ = await amb.seq(estado, ("liberar_desconto", {"motivo": "pediu desconto"}))
+    estado, _ = await amb.seq(
+        estado, ("liberar_desconto", {"motivo": "pediu desconto"}), ("calcular_proposta", {})
+    )
     r = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, estado)))
     assert not r.erro, r.conteudo
     assert "Desconto: R$ 50,00" in r.conteudo["mensagem_ao_cliente"]
