@@ -481,6 +481,7 @@ Detalhes:
 
 - **Duas fases** no painel: `validar` nunca grava; `aplicar` valida tudo de novo antes de gravar e usa **uma transação** (`commit` no final; em exceção `rollback` e propaga).
 - **Os três tipos**: `troca` (abas "Tabela de troca" e opcional "Outras marcas", com coluna Marca), `taxas` (abas de regras de preço e de taxas; grava preço **e** taxas), `estoque` (aba "Estoque"). A aba é achada por trecho do título normalizado; as colunas, por palavras-chave do cabeçalho normalizado (sem acento, minúsculo), então a ordem das colunas não importa.
+- **Desconto máximo em % (M35, spec 024)**: a aba de regras da planilha de taxas aceita uma linha opcional "Desconto máximo (%)" (`leitor.py::_classificar_regra`: rótulo com `%` e `máximo` ou `teto`, antes da checagem do teto em reais; sem a linha o valor é nulo, sem erro). O modelo baixável (`modelos_xlsx.py`, `PERGUNTAS_REGRAS`) traz a linha e a aba "Como preencher" explica que ela vale no lugar do máximo em reais; o `docs/modelos/modelo-taxas.xlsx` foi regerado. Importar um modelo **sem** a linha zera o % da loja (o bloco de preço é gravado inteiro).
 - **Resumos**: troca -> `linhas`, `apple`, `outras_marcas`; estoque -> `linhas`, `unidades`; taxas -> `taxas`, `regras` (bool).
 - **Leitura tolerante** (`celulas.py`): decimais `10,54`, `R$ 3.100`, `3.100,50`, `5%`; capacidade `128`, `256GB`, `1TB` (1024 GB); sim/não (`s`, `n`, `true`, `1`...); desconto `SEM` (a loja não avalia aquele defeito: vai para avaliação na loja); `igual` numa bandeira usa a taxa da Mastercard. Linhas totalmente vazias são ignoradas. Arquivo inválido: `arquivo: O arquivo não é uma planilha .xlsx válida.`; abre com `data_only=True` (lê o valor, não a fórmula).
 - **Erros** sempre com `caminho` = referência de célula (`troca!D7`) ou nome do campo, para o painel mostrar o problema exato.
@@ -618,3 +619,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 ## Specs relacionadas
 
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — a conferência ao vivo (`EstoqueConferidoAoVivo`) unifica a cor antes de comparar e não regrava a cor crua do ERP (#252) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
+- [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — linha opcional "Desconto máximo (%)" na planilha de taxas (`leitor.py`, `modelos_xlsx.py`) e `modelo-taxas.xlsx` regerado (#406) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
