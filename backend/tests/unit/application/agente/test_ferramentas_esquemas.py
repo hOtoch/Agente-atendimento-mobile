@@ -26,6 +26,7 @@ NOMES = {
     "agendar_retirada",
     "recomendar_aparelho",
     "sugerir_upgrade",
+    "comparar_concorrente",
 }
 
 

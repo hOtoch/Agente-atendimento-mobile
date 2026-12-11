@@ -430,7 +430,7 @@
   },
   {
     "nome": "liberar_desconto",
-    "descricao": "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir. Antes da ficha do pedido só anota (diga que vê o desconto quando a ficha estiver pronta). Depois da ficha libera o próximo degrau e devolve a ficha refeita (mensagem_ao_cliente, enviada pelo sistema); acima do teto o sistema passa a negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema anota o pedido, e você diz que o vendedor vê o brinde com o cliente na hora de fechar e segue a venda. Nunca prometa desconto por conta própria nem invente valores.",
+    "descricao": "Trata o pedido de desconto ou brinde do cliente. Use SOMENTE quando ele pedir (ou quando ameaçar ir embora por causa do preço). Com o preço do aparelho já mostrado libera o próximo degrau na hora e devolve o texto_pronto; depois da ficha devolve a ficha refeita (mensagem_ao_cliente, enviada pelo sistema). Sem preço mostrado só anota o pedido (a primeira ficha já traz o degrau). Acima do teto o sistema passa a negociação ao vendedor e você só avisa o cliente. Brinde não transfere: o sistema anota o pedido, e você diz que o vendedor vê o brinde com o cliente na hora de fechar e segue a venda. Nunca prometa desconto por conta própria nem invente valores.",
     "esquema_json": {
       "type": "object",
       "properties": {

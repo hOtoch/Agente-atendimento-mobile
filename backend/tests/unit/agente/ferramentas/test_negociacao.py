@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
@@ -136,14 +137,17 @@ async def test_desconto_segue_o_degrau_depois_da_oferta() -> None:
     assert r.estado.oferta_cor_barata_feita == (CHAVE_16,)
 
 
-async def test_antes_da_ficha_a_oferta_vem_antes_de_adiar() -> None:
+async def test_antes_da_ficha_a_oferta_vem_antes_do_degrau() -> None:
     amb = await _com_cor_barata()
     estado = _preco_mostrado(VAZIO)
     r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
     assert r.conteudo["cor_mais_barata_oferecida"] is True
     assert not r.estado.desconto_pedido_antes
-    adiado = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, r.estado)
-    assert adiado.conteudo["negociacao_adiada"] is True and adiado.estado.desconto_pedido_antes
+    # spec 024: com o preco mostrado o degrau sai na hora, sem esperar a ficha
+    degrau = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, r.estado)
+    assert "negociacao_adiada" not in degrau.conteudo
+    assert degrau.estado.desconto.liberado == Dinheiro.de(50)
+    assert not degrau.estado.desconto_pedido_antes
 
 
 async def test_preco_ja_da_cor_mais_barata_segue_o_fluxo_atual() -> None:
@@ -170,3 +174,108 @@ async def test_brinde_nao_dispara_a_oferta_de_cor() -> None:
     r = await na_rodada(amb, "r2").rodar("liberar_desconto", _brinde("uma capinha"), estado)
     assert r.conteudo.get("brinde_anotado") is True
     assert r.estado.oferta_cor_barata_feita == ()
+
+
+# --- desconto antes da ficha e teto em % (spec 024) ----------------------------------------------
+
+ITEM_5000 = item("IP17-256-AZUL", "iPhone 17", 256, "Azul", 5000)
+MOSTRADO_5000 = {"sku": "IP17-256-AZUL", "preco_pix": "5000.00"}
+INTERESSE_17 = {"modelo": "iPhone 17", "capacidade": "256GB", "cor": None}
+
+
+def _teto_pct(amb: Ambiente, pct: str) -> None:
+    """A loja informou o desconto maximo em % do preco (a config chega pela #406)."""
+    original = amb.casos.obter_preco
+
+    async def obter(loja_id: Any) -> Any:
+        config = await original(loja_id)
+        return replace(config, politica=replace(config.politica, teto_pct=Decimal(pct)))
+
+    amb.casos.obter_preco = obter  # type: ignore[method-assign]
+
+
+async def test_desconto_antes_da_ficha_com_preco_mostrado() -> None:
+    """Rodada 4 (2026-12-09): com o preco do iPhone ja mostrado e a ficha incompleta, a IA disse
+    "vejo o desconto quando a ficha estiver pronta" 5 vezes. Agora o degrau sai na hora."""
+    amb = await criar_ambiente()
+    estado = replace(VAZIO, preco_mostrado=PRETO_MOSTRADO)
+    r = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert not r.erro
+    assert "negociacao_adiada" not in r.conteudo
+    assert not r.estado.desconto_pedido_antes
+    assert r.estado.desconto.liberado == Dinheiro.de(50)
+    assert r.conteudo["desconto_liberado_agora"] == str(Dinheiro.de(50))
+    assert r.conteudo["texto_pronto"] == (
+        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista."
+    )
+    assert "mensagem_ao_cliente" not in r.conteudo
+    assert not r.estado.handoff_solicitado
+
+
+async def test_segundo_pedido_antes_da_ficha_soma_o_degrau() -> None:
+    amb = await criar_ambiente()
+    estado = replace(VAZIO, preco_mostrado=PRETO_MOSTRADO)
+    um = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    dois = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, um.estado)
+    assert dois.estado.desconto.liberado == Dinheiro.de(100)
+    assert dois.conteudo["texto_pronto"] == (
+        f"Consigo {Dinheiro.de(100)} de desconto: sai por *{Dinheiro.de(4730)}* à vista."
+    )
+
+
+async def test_degraus_com_teto_percentual() -> None:
+    """Teto 3% de um aparelho de R$ 5.000 = R$ 150: degraus de 50, 100 e 150 e, no 4o pedido,
+    o vendedor (sem ficha: o preco ja foi mostrado)."""
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    _teto_pct(amb, "3")
+    estado = replace(VAZIO, preco_mostrado=MOSTRADO_5000)
+    liberados = []
+    for n in range(3):
+        r = await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        assert not r.erro and not r.estado.handoff_solicitado
+        estado = r.estado
+        liberados.append(estado.desconto.liberado)
+    assert liberados == [Dinheiro.de(50), Dinheiro.de(100), Dinheiro.de(150)]
+    quarto = await na_rodada(amb, "r5").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert quarto.estado.handoff_solicitado and quarto.estado.motivo_handoff == "negociacao"
+    assert quarto.conteudo["passou_ao_vendedor"] is True
+    negociacao = quarto.estado.negociacao
+    assert negociacao is not None and negociacao["motivo"] == "acima_do_teto"
+    assert negociacao["liberado"] == str(Dinheiro.de(150))
+    assert negociacao["teto"] == str(Dinheiro.de(150))
+
+
+async def test_teto_percentual_vale_na_proposta() -> None:
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    _teto_pct(amb, "3")
+    estado = await _com_ficha(amb, INTERESSE_17)
+    for n in range(3):
+        r = await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        assert not r.erro and not r.estado.handoff_solicitado
+        estado = r.estado
+    assert estado.desconto.liberado == Dinheiro.de(150)  # o teto em reais seria R$ 100
+    quarto = await na_rodada(amb, "r5").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert quarto.estado.handoff_solicitado
+    assert quarto.estado.negociacao is not None
+    assert quarto.estado.negociacao["teto"] == str(Dinheiro.de(150))
+
+
+async def test_sem_pct_vale_o_teto_em_reais_antes_da_ficha() -> None:
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    estado = replace(VAZIO, preco_mostrado=MOSTRADO_5000)
+    for n in range(2):
+        r = await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        estado = r.estado
+    assert estado.desconto.liberado == Dinheiro.de(100)
+    terceiro = await na_rodada(amb, "r4").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+    assert terceiro.estado.handoff_solicitado
+    assert terceiro.estado.negociacao is not None
+    assert terceiro.estado.negociacao["teto"] == str(Dinheiro.de(100))
+
+
+async def test_pedido_de_desconto_na_primeira_ficha_respeita_o_pct() -> None:
+    """Sem preco mostrado o pedido fica anotado; a primeira ficha traz o degrau (regra atual)."""
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    _teto_pct(amb, "3")
+    antes = await na_rodada(amb, "r1").rodar("liberar_desconto", PEDIR_DESCONTO, VAZIO)
+    assert antes.conteudo["negociacao_adiada"] is True and antes.estado.desconto_pedido_antes

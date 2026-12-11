@@ -76,9 +76,11 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "pedidos_preco",
         "perguntas.antes",
         "repeticao.antes",
+        "ameaca",
     ]
     assert [_nome(x) for x in g.depois] == [
         "preco_pedido",
+        "ameaca",
         "cor_mais_barata",
         "troca_presumida",
         "repeticao.depois",
@@ -90,12 +92,13 @@ def test_ordem_fixa_dos_ganchos() -> None:
     assert g.observador is not None and _nome(g.observador) == "rastro"
 
 
-def test_verificadores_padrao_sao_o_preco_a_cor_barata_e_a_pergunta() -> None:
-    """Spec 017: a reescrita antes da frase pronta verifica o preco, a oferta da cor
-    mais barata (spec 023) e depois a pergunta."""
+def test_verificadores_padrao_sao_o_preco_a_ameaca_a_cor_barata_e_a_pergunta() -> None:
+    """Spec 017: a reescrita antes da frase pronta verifica o preco, a contraproposta da
+    ameaca (spec 024), a oferta da cor mais barata (spec 023) e depois a pergunta."""
     g = ganchos_padrao()
     assert [(_nome(v), v.__name__) for v in g.verificadores] == [
         ("preco_pedido", "falta"),
+        ("ameaca", "falta"),
         ("cor_mais_barata", "falta"),
         ("pergunta_final", "falta"),
     ]

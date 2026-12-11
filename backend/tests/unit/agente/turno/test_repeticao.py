@@ -40,7 +40,7 @@ COR = AssuntoPergunta.COR
 
 def test_entra_no_fim_da_entrada_e_antes_da_validacao_da_saida() -> None:
     ganchos = ganchos_padrao()
-    assert ganchos.antes[-1] is repeticao.antes
+    assert ganchos.antes[-2] is repeticao.antes
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos.depois]
     assert nomes.index("repeticao") > nomes.index("troca_presumida")
     assert nomes.index("repeticao") < nomes.index("validacao_saida")
