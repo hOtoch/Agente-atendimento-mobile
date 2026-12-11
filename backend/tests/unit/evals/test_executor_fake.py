@@ -104,8 +104,17 @@ async def test_escada_de_desconto_termina_no_vendedor_com_motivo_negociacao() ->
     cenario = next(c for c in CENARIOS if c.id == "desconto_escada")
     r = await rodar_cenario_fake(cenario)
     assert r.aprovado, [c for c in r.checagens if c.aplicavel and not c.passou]
+    # spec 028: com a ficha no ar o desconto vira uma frase do codigo, sem reenviar a ficha
+    frases = [
+        f.resultado["texto_pronto"]
+        for f in r.transcricao.ferramentas
+        if f.nome == "liberar_desconto" and "texto_pronto" in f.resultado
+    ]
+    assert frases[0].startswith("Consegui R$ 50,00 de desconto: fica ")
+    assert frases[1].startswith("Consegui R$ 100,00 de desconto: fica ")
     textos = " ".join(m.texto for m in r.transcricao.mensagens_agente)
-    assert "Desconto: R$ 50,00" in textos and "Desconto: R$ 100,00" in textos
+    assert "Confere seu pedido" in textos.split("Consegui um desconto")[0]
+    assert textos.count("Confere seu pedido") == 1
     assert r.transcricao.motivo_handoff == "negociacao"
 
 

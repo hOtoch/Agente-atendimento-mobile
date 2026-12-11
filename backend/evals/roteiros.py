@@ -146,9 +146,9 @@ def _escada_de_desconto() -> list[Roteiro]:
     return [
         *_pix_hoje(),
         chama("liberar_desconto", motivo="cliente pediu desconto", **pedido),
-        fala("Consegui um desconto para você, confere a ficha."),
+        fala("Consegui um desconto para você. Fechamos assim?"),
         chama("liberar_desconto", motivo="cliente pediu mais desconto", **pedido),
-        fala("Consegui mais um pouco, confere a ficha."),
+        fala("Consegui mais um pouco. Fechamos assim?"),
         chama("liberar_desconto", motivo="cliente pediu desconto de novo", **pedido),
         fala("Vou chamar um vendedor para continuar a negociação com você."),
     ]

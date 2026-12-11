@@ -11,6 +11,11 @@ decide e `decidir_concorrente` (domain/desconto.py):
 
 O desconto e o mesmo `EstadoDesconto` de `liberar_desconto`. Sem preco mostrado nao ha o que
 comparar (`sem_preco_mostrado`).
+
+Spec 028: `origem` diz de onde veio o valor, `concorrente` (outra loja) ou `contraproposta` ("se
+fizer 3.300 eu fecho"). A contraproposta tem texto proprio, que fala do valor do cliente ("Consigo
+chegar a R$ Y; R$ 3.300 o vendedor ve com voce"). Com a ficha no ar o desconto nao refaz a ficha:
+sai uma frase com o valor novo (`negociacao._ficha_com_desconto`).
 """
 
 from __future__ import annotations
@@ -30,20 +35,25 @@ from app.domain.desconto import (
     decidir_concorrente,
     negociado_no_teto,
 )
-from app.domain.ficha import pendencias
+from app.domain.negociacao_fala import cita_concorrente, faz_contraproposta
 from app.domain.valores import Dinheiro
 
 from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
 from .negociacao import (
+    _APOS_DESCONTO_COM_FICHA,
     _ficha_com_desconto,
     _politica,
     a_vista_com_desconto,
     desconto_de_mensagem_forjada,
+    ficha_no_ar,
     passar_negociacao,
     preco_para_o_teto,
 )
 
 _FORMAS = frozenset({"pix", "cartao"})
+CONCORRENTE = "concorrente"
+CONTRAPROPOSTA = "contraproposta"
+_ORIGENS = frozenset({CONCORRENTE, CONTRAPROPOSTA})
 _TEXTO_MAX = 140
 
 _COM_VENDEDOR = (
@@ -74,9 +84,26 @@ def _forma(entrada: dict[str, Any]) -> str | None:
     return str(forma)
 
 
+def _origem(entrada: dict[str, Any], ctx: ContextoFerramentas) -> str:
+    """De onde veio o valor: a IA informa; sem ela, o codigo le a fala do cliente ("se fizer 3.300
+    eu fecho" e contraproposta; citar outra loja continua sendo concorrente)."""
+    origem = entrada.get("origem")
+    if origem is None:
+        fala = ctx.fala_do_cliente
+        if fala and faz_contraproposta(fala) and not cita_concorrente(fala):
+            return CONTRAPROPOSTA
+        return CONCORRENTE
+    if origem not in _ORIGENS:
+        raise ErroFerramenta(
+            f"Origem inválida: {origem!r}. Use concorrente, contraproposta ou null."
+        )
+    return str(origem)
+
+
 def _passou_ao_vendedor(
     estado: EstadoAtendimento,
     *,
+    origem: str,
     motivo: str,
     deles: Dinheiro,
     liberado: Dinheiro,
@@ -86,7 +113,7 @@ def _passou_ao_vendedor(
     negociacao = {
         "motivo": motivo,
         "pedido": PedidoCliente.MAIS_DESCONTO.value,
-        "texto": f"concorrente: {deles}"[:_TEXTO_MAX],
+        "texto": f"{origem}: {deles}"[:_TEXTO_MAX],
         "liberado": str(liberado),
         "teto": str(teto),
     }
@@ -100,6 +127,8 @@ async def _comparar_concorrente(
 ) -> _Saida:
     deles = _valor_citado(entrada)
     forma = _forma(entrada)
+    origem = _origem(entrada, ctx)
+    contraproposta = origem == CONTRAPROPOSTA
     if estado.handoff_solicitado:
         return _Saida(
             {"status": "ok", "mensagem": "O vendedor já foi acionado e vai continuar a conversa."},
@@ -107,8 +136,8 @@ async def _comparar_concorrente(
         )
     if forjada := desconto_de_mensagem_forjada(ctx, estado):
         return forjada
-    ficha_no_ar = estado.confirmacao is not None and not pendencias(estado.ficha)
-    preco = await preco_para_o_teto(ctx, estado, ficha_primeiro=ficha_no_ar)
+    com_ficha = ficha_no_ar(estado)
+    preco = await preco_para_o_teto(ctx, estado, ficha_primeiro=com_ficha)
     if preco is None:
         return _Saida(
             {
@@ -128,17 +157,19 @@ async def _comparar_concorrente(
         estado.desconto, liberado=negociado_no_teto(politica, estado.desconto, preco)
     )
     decisao = decidir_concorrente(nosso, deles, politica, desconto)
-    base = {"nosso": str(nosso), "deles": str(deles), "forma_citada": forma}
+    base = {"nosso": str(nosso), "deles": str(deles), "forma_citada": forma, "origem": origem}
     if isinstance(decisao, NossoJaEMenor):
         final = await a_vista_com_desconto(ctx, preco, desconto.liberado)
         texto = f"O nosso já sai por {destacar(str(final))} à vista."
+        if contraproposta:
+            texto += f" Já está abaixo dos {deles} que você propôs. Fechamos assim?"
         return _Saida(
             {
                 "status": "nosso_menor",
                 **base,
                 "texto_pronto": texto,
                 "mensagem": (
-                    "O nosso preço já é menor ou igual ao do concorrente: envie o texto_pronto "
+                    "O nosso preço já é menor ou igual ao valor do cliente: envie o texto_pronto "
                     "(pode adaptar o tom, sem mudar valores) e não ofereça desconto."
                 ),
             },
@@ -148,6 +179,7 @@ async def _comparar_concorrente(
     if isinstance(decisao, ConcorrenteAoVendedor):
         return _passou_ao_vendedor(
             estado,
+            origem=origem,
             motivo=decisao.motivo,
             deles=deles,
             liberado=desconto.liberado,
@@ -162,30 +194,43 @@ async def _comparar_concorrente(
     )
     final = await a_vista_com_desconto(ctx, preco, decisao.total)
     if not decisao.cobre:
-        texto = (
-            f"Consigo chegar a {destacar(str(final))} à vista; para menos que isso o vendedor "
-            "da loja vai ver com você."
-        )
+        if contraproposta:
+            texto = (
+                f"Consigo chegar a {destacar(str(final))} à vista; {deles} o vendedor vê com você."
+            )
+        else:
+            texto = (
+                f"Consigo chegar a {destacar(str(final))} à vista; para menos que isso o "
+                "vendedor da loja vai ver com você."
+            )
         return _passou_ao_vendedor(
             novo,
+            origem=origem,
             motivo="acima_do_teto",
             deles=deles,
             liberado=decisao.total,
             teto=teto,
             extras={**base, "texto_pronto": texto, "mensagem": _COM_VENDEDOR},
         )
-    if ficha_no_ar and decisao.total > desconto.liberado:
+    if com_ficha and decisao.total > desconto.liberado:
         saida = await _ficha_com_desconto(
             ctx,
             estado,
             novo,
             decisao.total,
-            "Desconto liberado para cobrir o concorrente e ficha refeita; ela é a resposta.",
+            _APOS_DESCONTO_COM_FICHA,
         )
-        return _Saida({"status": "desconto", **base, **saida.conteudo}, saida.estado)
-    texto = (
-        f"Consigo cobrir: com {decisao.total} de desconto, sai por {destacar(str(final))} à vista."
-    )
+        return _Saida({**base, **saida.conteudo, "status": "desconto"}, saida.estado)
+    if contraproposta:
+        texto = (
+            f"Consigo fechar: com {decisao.total} de desconto, sai por {destacar(str(final))} "
+            "à vista. Fechamos assim?"
+        )
+    else:
+        texto = (
+            f"Consigo cobrir: com {decisao.total} de desconto, sai por "
+            f"{destacar(str(final))} à vista."
+        )
     return _Saida(
         {
             "status": "desconto",
@@ -193,8 +238,8 @@ async def _comparar_concorrente(
             "desconto_total": str(decisao.total),
             "texto_pronto": texto,
             "mensagem": (
-                "Desconto liberado para cobrir o concorrente: envie o texto_pronto (pode adaptar "
-                "o tom, sem mudar valores) e siga a conversa."
+                "Desconto liberado para cobrir o valor do cliente: envie o texto_pronto (pode "
+                "adaptar o tom, sem mudar valores) e siga a conversa."
             ),
         },
         novo,
@@ -209,13 +254,18 @@ _DEF_COMPARAR_CONCORRENTE = DefinicaoFerramenta(
         "e não chame. Passe só o número em valor. O sistema decide: status nosso_menor (o nosso "
         "já sai por menos: envie o texto_pronto, sem desconto), desconto (libera degraus para "
         "cobrir: envie o texto_pronto) ou vendedor (não cobre ou valor suspeito: avise o "
-        "cliente em uma frase que um vendedor continua). Nunca cite valores por conta própria; "
+        "cliente em uma frase que um vendedor continua). Se ele propôs o próprio valor para fechar "
+        "('faz 3.300?'), passe origem contraproposta. Nunca cite valores por conta própria; "
         "sem preço mostrado devolve sem_preco_mostrado."
     ),
     esquema_json=_objeto(
         {
             "valor": _txt("Valor que o cliente disse que o concorrente cobra, só o número.", False),
             "forma": _txt("Forma do preço citado, se ele disse: pix ou cartao; senão null."),
+            "origem": _txt(
+                "concorrente: ele citou o preço de outra loja; contraproposta: ele propôs o "
+                "valor dele para fechar ('faz 3.300?', 'se fizer 3.300 eu fecho'); senão null."
+            ),
         }
     ),
     estrita=False,

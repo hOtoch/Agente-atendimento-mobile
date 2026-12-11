@@ -13,6 +13,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.domain.valores import Dinheiro
 from tests.unit.application.agente.apoio_ferramentas import (
+    COMPRA_HOJE_12X,
     ITENS_PADRAO,
     Ambiente,
     criar_ambiente,
@@ -222,3 +223,120 @@ async def test_comparar_no_aparelho_barato_nao_apaga_o_desconto_do_caro() -> Non
     de_volta = replace(r.estado, preco_mostrado=MOSTRADO_5000)
     r2 = await _comparar(amb, de_volta, "4900")
     assert str(Dinheiro.de("4850.00")) in r2.conteudo["texto_pronto"]
+
+
+# --- contraproposta com valor (spec 028, T5) ------------------------------------------------------
+
+ITEM_3470 = item("IP15PM-256-SEMI", "iPhone 15 Pro Max", 256, "Preto", 3470)
+MOSTRADO_3470 = {"sku": "IP15PM-256-SEMI", "preco_pix": "3470.00"}
+FALA_DA_CLIENTE = "se fizer 3.300 no Pix eu fecho hoje"
+
+
+async def _amb_3470() -> Ambiente:
+    amb = await criar_ambiente([ITEM_3470])
+    _teto_pct(amb, "3")  # teto de R$ 104,10, degraus de R$ 50
+    return amb
+
+
+async def _contraproposta(
+    amb: Ambiente, estado: EstadoAtendimento, reais: str, **entrada: Any
+) -> Any:
+    return await na_rodada(amb, "r2", FALA_DA_CLIENTE).rodar(
+        "comparar_concorrente", {**_valor(reais), "origem": "contraproposta", **entrada}, estado
+    )
+
+
+async def test_contraproposta_abaixo_do_teto_diz_ate_onde_vai_e_cita_o_valor_dela() -> None:
+    """Caso de 2026-12-11 (anonimizado): preco R$ 3.470,00 ja mostrado, a cliente disse "se fizer
+    3.300 no Pix eu fecho hoje" e a IA reenviou a ficha com R$ 100 de desconto (R$ 3.370,00) sem
+    responder aos R$ 3.300. O texto pronto da contraproposta diz ate onde o sistema vai e que o
+    valor dela o vendedor ve com ela."""
+    amb = await _amb_3470()
+    r = await _contraproposta(amb, _estado(MOSTRADO_3470), "3300")
+    assert not r.erro, r.conteudo
+    assert r.conteudo["status"] == "vendedor" and r.conteudo["origem"] == "contraproposta"
+    assert r.conteudo["texto_pronto"] == (
+        f"Consigo chegar a *{Dinheiro.de('3365.90')}* à vista; "
+        f"{Dinheiro.de(3300)} o vendedor vê com você."
+    )
+    assert r.estado.handoff_solicitado and r.estado.motivo_handoff == "negociacao"
+    assert r.estado.negociacao is not None
+    assert r.estado.negociacao["texto"] == f"contraproposta: {Dinheiro.de(3300)}"
+    assert "ficha" not in r.conteudo["texto_pronto"]
+
+
+async def test_contraproposta_que_o_sistema_cobre_fecha_com_o_valor_novo() -> None:
+    amb = await _amb_3470()
+    r = await _contraproposta(amb, _estado(MOSTRADO_3470), "3420")
+    assert not r.erro and r.conteudo["status"] == "desconto"
+    assert r.conteudo["origem"] == "contraproposta"
+    assert r.estado.desconto.liberado == Dinheiro.de(50)
+    assert r.conteudo["texto_pronto"] == (
+        f"Consigo fechar: com {Dinheiro.de(50)} de desconto, sai por "
+        f"*{Dinheiro.de(3420)}* à vista. Fechamos assim?"
+    )
+
+
+async def test_contraproposta_acima_do_nosso_preco_nao_da_desconto() -> None:
+    amb = await _amb_3470()
+    r = await _contraproposta(amb, _estado(MOSTRADO_3470), "3600")
+    assert r.conteudo["status"] == "nosso_menor"
+    assert r.estado.desconto.liberado == Dinheiro.zero()
+    assert "Fechamos assim?" in r.conteudo["texto_pronto"]
+    assert str(Dinheiro.de(3470)) in r.conteudo["texto_pronto"]
+
+
+async def test_origem_padrao_e_concorrente_e_o_texto_nao_muda() -> None:
+    amb = await _amb_5000()
+    r = await _comparar(amb, _estado(MOSTRADO_5000), "4500")
+    assert r.conteudo["origem"] == "concorrente"
+    assert "o vendedor da loja vai ver com você" in r.conteudo["texto_pronto"]
+    assert r.estado.negociacao is not None
+    assert r.estado.negociacao["texto"] == f"concorrente: {Dinheiro.de(4500)}"
+
+
+async def test_origem_vem_da_fala_quando_a_ia_nao_informa() -> None:
+    """A IA pode esquecer o `origem`: o codigo le a fala ("se fizer 3.300 eu fecho")."""
+    amb = await _amb_3470()
+    r = await na_rodada(amb, "r2", FALA_DA_CLIENTE).rodar(
+        "comparar_concorrente", _valor("3300"), _estado(MOSTRADO_3470)
+    )
+    assert r.conteudo["origem"] == "contraproposta"
+    assert "o vendedor vê com você" in r.conteudo["texto_pronto"]
+
+
+async def test_origem_invalida_e_erro() -> None:
+    amb = await _amb_3470()
+    r = await _contraproposta(amb, _estado(MOSTRADO_3470), "3300", origem="boleto")
+    assert r.erro
+
+
+async def test_contraproposta_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
+    amb = await _amb_3470()
+    estado, _ = await amb.seq(
+        VAZIO,
+        (
+            "registrar_interesse",
+            {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": None},
+        ),
+        ("consultar_estoque", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "cor": None}),
+        ("registrar_usado", {"tem_troca": False}),
+        (
+            "registrar_compra",
+            {
+                **dict.fromkeys(COMPRA_HOJE_12X),
+                "data_prevista": "2026-11-20",
+                "tipo_pagamento": "pix",
+            },
+        ),
+        ("calcular_proposta", {}),
+    )
+    assert estado.confirmacao is not None
+    r = await _contraproposta(amb, replace(estado, preco_mostrado=MOSTRADO_3470), "3420")
+    assert r.conteudo["status"] == "desconto"
+    assert "mensagem_ao_cliente" not in r.conteudo
+    assert r.estado.ficha_desatualizada is True
+    assert r.conteudo["texto_pronto"] == (
+        f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(3420)}* no Pix. "
+        "Fechamos assim?"
+    )

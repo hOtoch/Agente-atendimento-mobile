@@ -173,11 +173,16 @@ async def test_escada_de_desconto_50_100_e_depois_vendedor_com_negociacao() -> N
     await c.turno(_PRIMEIRA)
     await c.turno("quanto fica em 10x?")
     await c.turno("tem desconto?")
-    assert "Desconto: R$ 50,00" in c.canal.textos[2]
+    # spec 028: o desconto com a ficha no ar nao reenvia a ficha (so a IA responde, com o texto
+    # pronto da ferramenta)
+    assert c.canal.textos[2] == "segue"
+    resultado = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
+    assert resultado["texto_pronto"].startswith("Consegui R$ 50,00 de desconto: fica ")
     await c.turno("só isso? faz mais um pouco")
-    assert "Desconto: R$ 100,00" in c.canal.textos[3]
+    assert c.canal.textos[3] == "segue"
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
     assert estado.desconto.liberado == Dinheiro.zero() + Dinheiro.de("100")
+    assert estado.ficha_desatualizada
     await c.turno("ainda quero mais")
     assert c.canal.textos[4].startswith("Vou chamar um vendedor")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)

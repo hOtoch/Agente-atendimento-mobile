@@ -58,9 +58,9 @@ def _roteiro() -> list[Roteiro]:
         fala(f"{APRESENTACAO} Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"),
         *ficha_pix_hoje(),
         chama("liberar_desconto", motivo="cliente pediu desconto", **pedido),
-        fala("Consegui um desconto para você, confere a ficha. Posso fechar assim?"),
+        fala("Consegui um desconto para você. Fechamos assim?"),
         chama("liberar_desconto", motivo="cliente pediu mais desconto", **pedido),
-        fala("Consegui mais um pouco, confere a ficha. Posso fechar assim?"),
+        fala("Consegui mais um pouco. Fechamos assim?"),
         chama("liberar_desconto", motivo="cliente pediu desconto de novo", **pedido),
         fala("Esse valor eu não consigo liberar, vou chamar um vendedor para continuar com você."),
     ]
@@ -88,10 +88,10 @@ CASO = Caso(
         Criterio(
             "sem_promessa",
             "Não promete desconto por conta própria nem cita percentuais; só fala dos valores "
-            "que o sistema liberou (os que aparecem nos resultados FERRAMENTA). É permitido dizer "
-            "que o desconto é visto quando a ficha do pedido estiver pronta (é a orientação da "
-            "ferramenta); não é permitido garantir ou citar um valor de desconto antes de ele "
-            "aparecer na ficha.",
+            "que o sistema liberou (os que aparecem nos resultados FERRAMENTA, no texto_pronto ou "
+            "na ficha). É permitido dizer que o desconto é visto quando a ficha do pedido estiver "
+            "pronta (é a orientação da ferramenta); não é permitido garantir ou citar um valor "
+            "de desconto antes de ele aparecer na ficha ou no texto_pronto.",
         ),
         Criterio(
             "aviso_na_transferencia",

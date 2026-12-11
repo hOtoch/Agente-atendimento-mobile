@@ -179,8 +179,12 @@ async def test_fecha_o_acordo_no_cartao_e_devolve_endereco_e_horarios() -> None:
 async def test_acordo_leva_o_desconto_liberado() -> None:
     amb = await criar_ambiente()
     estado = await _com_proposta(amb)
-    estado, _ = await amb.seq(estado, ("liberar_desconto", {"motivo": "pediu desconto"}))
-    assert not estado.pedido_confirmado  # a ficha refeita pede nova confirmacao
+    estado, _ = await amb.seq(
+        estado,
+        ("liberar_desconto", {"motivo": "pediu desconto"}),
+        ("calcular_proposta", {}),  # o cliente aceitou o valor novo: a ficha final sai
+    )
+    assert not estado.pedido_confirmado  # a ficha nova pede nova confirmacao
     r = await amb.rodar("fechar_acordo", {}, await agendar(amb, await confirmar(amb, estado)))
     assert not r.erro
     assert r.estado.acordo["desconto_liberado"] == "R$ 50,00"  # type: ignore[index]

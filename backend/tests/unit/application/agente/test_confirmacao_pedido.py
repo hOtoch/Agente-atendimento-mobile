@@ -126,10 +126,13 @@ async def test_ficha_so_mostra_desconto_quando_ha() -> None:
     amb = await criar_ambiente()
     r = await _com_ficha_mostrada(amb)
     assert "Desconto" not in r.conteudo["mensagem_ao_cliente"]
-    d = await amb.rodar("liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado)
-    msg = d.conteudo["mensagem_ao_cliente"]
-    assert "Desconto: R$ 50,00" in msg
-    assert "Consegui um desconto de R$ 50,00" in msg
+    d = await na_rodada(amb, "r2").rodar(
+        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, r.estado
+    )
+    # spec 028: o desconto com a ficha no ar nao reenvia a ficha; ela final sai no aceite
+    assert "mensagem_ao_cliente" not in d.conteudo
+    final = await na_rodada(amb, "r3").rodar("calcular_proposta", {}, d.estado)
+    assert "Desconto: R$ 50,00" in final.conteudo["mensagem_ao_cliente"]
 
 
 async def test_texto_do_desconto_diz_o_total_acumulado_no_segundo_degrau() -> None:
@@ -141,20 +144,28 @@ async def test_texto_do_desconto_diz_o_total_acumulado_no_segundo_degrau() -> No
     d2 = await na_rodada(amb, "r3").rodar(
         "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, d1.estado
     )
-    msg = d2.conteudo["mensagem_ao_cliente"]
-    assert "Desconto: R$ 100,00" in msg
-    assert "Consegui um desconto de R$ 100,00 para você." in msg
-    assert "desconto de R$ 50,00" not in msg
+    assert d2.conteudo["texto_pronto"].startswith("Consegui R$ 100,00 de desconto:")
+    assert "R$ 50,00 de desconto" not in d2.conteudo["texto_pronto"]
+    final = await na_rodada(amb, "r4").rodar("calcular_proposta", {}, d2.estado)
+    assert "Desconto: R$ 100,00" in final.conteudo["mensagem_ao_cliente"]
 
 
-async def test_texto_do_desconto_respeita_o_tratamento_do_cliente() -> None:
+async def test_primeiro_degrau_pedido_antes_da_ficha_vai_na_primeira_ficha() -> None:
+    """Sem ficha no ar nao ha o que nao reenviar: o desconto pedido antes entra na primeira ficha,
+    com a frase 'Consegui um desconto' (que respeita o tratamento do cliente)."""
     amb = await criar_ambiente()
-    r = await _com_ficha_mostrada(amb)
-    estado = replace(r.estado, tratamento="o senhor")
-    d = await na_rodada(amb, "r2").rodar(
-        "liberar_desconto", {"pedido": "mais_desconto", "motivo": "x"}, estado
+    estado, _ = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", INTERESSE_16),
+        ("consultar_estoque", INTERESSE_16),
+        ("registrar_usado", USADO_EXEMPLO),
+        ("registrar_compra", COMPRA_HOJE_12X),
     )
-    assert "Consegui um desconto de R$ 50,00 para o senhor." in d.conteudo["mensagem_ao_cliente"]
+    estado = replace(estado, desconto_pedido_antes=True, tratamento="o senhor")
+    r = await amb.rodar("calcular_proposta", {}, estado)
+    msg = r.conteudo["mensagem_ao_cliente"]
+    assert "Consegui um desconto de R$ 50,00 para o senhor." in msg
+    assert "Desconto: R$ 50,00" in msg
 
 
 async def test_ficha_sem_troca_e_troca_na_loja() -> None:
@@ -242,8 +253,8 @@ async def test_escada_50_100_e_depois_vendedor_com_negociacao() -> None:
         assert not d.erro
         estado = d.estado
         totais.append(estado.desconto.liberado)
-        assert estado.confirmacao["rodada"] == f"r{n + 1}"
-        assert "Confere seu pedido:" in d.conteudo["mensagem_ao_cliente"]
+        assert "mensagem_ao_cliente" not in d.conteudo  # a ficha nao e reenviada (spec 028)
+        assert estado.ficha_desatualizada
         assert not estado.handoff_solicitado
     assert totais == [Dinheiro(Decimal(50)), Dinheiro(Decimal(100))]
     d3 = await amb.rodar(

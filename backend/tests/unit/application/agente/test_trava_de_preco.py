@@ -144,6 +144,7 @@ async def test_oportunidade_unica_aparece_separada_do_desconto_negociado() -> No
     assert "por fora" in json.dumps(r.conteudo, ensure_ascii=False).lower()
     # depois de um degrau, os dois aparecem separados e somam
     r2 = await amb.rodar("liberar_desconto", {"motivo": "pediu"}, r.estado)
+    r2 = await amb.rodar("calcular_proposta", {}, r2.estado)  # a ficha nova sai no aceite
     d2 = r2.conteudo["desconto"]
     assert d2["negociado"] == "R$ 50,00"
     assert d2["oportunidade_unica"] == "R$ 100,00"

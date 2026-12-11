@@ -953,11 +953,18 @@ async def test_liberar_desconto_libera_degrau_e_recalcula() -> None:
     r = await amb.rodar("liberar_desconto", {"motivo": "pediu desconto"}, estado)
     assert not r.erro
     assert r.estado.desconto.liberado == Dinheiro(Decimal(50))
-    assert r.conteudo["desconto"]["negociado"] == "R$ 50,00"
-    assert r.conteudo["bloqueado"] is False
-    assert "Desconto: R$ 50,00" in r.conteudo["mensagem_ao_cliente"]
-    assert r.estado.ultima_proposta is not None
-    assert r.estado.ultima_proposta["desconto"] == r.conteudo["desconto"]
+    # spec 028: com a ficha no ar o desconto nao reenvia a ficha; a nova sai no aceite
+    assert r.conteudo["desconto_total"] == "R$ 50,00"
+    assert r.conteudo["texto_pronto"].startswith("Consegui R$ 50,00 de desconto: fica ")
+    assert "mensagem_ao_cliente" not in r.conteudo
+    assert r.estado.ficha_desatualizada
+    nova = await amb.rodar("calcular_proposta", {}, r.estado)
+    assert nova.conteudo["desconto"]["negociado"] == "R$ 50,00"
+    assert nova.conteudo["bloqueado"] is False
+    assert "Desconto: R$ 50,00" in nova.conteudo["mensagem_ao_cliente"]
+    assert nova.estado.ultima_proposta is not None
+    assert nova.estado.ultima_proposta["desconto"] == nova.conteudo["desconto"]
+    assert not nova.estado.ficha_desatualizada
 
 
 async def test_desconto_nunca_passa_do_teto() -> None:
