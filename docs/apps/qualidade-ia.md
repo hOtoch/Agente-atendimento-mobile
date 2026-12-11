@@ -260,6 +260,7 @@ O cron fica em `hour=7, minute=0` UTC (04h de Brasília), `unique=True`, `timeou
 - **`Metrica` não tem CHECK no banco** (`qualidade_violacoes.metrica` é texto livre); métrica nova (o `tom` da M27) não exige migration, mas o tipo do OpenAPI e os rótulos da tela precisam acompanhar.
 - **A tech-spec cita `tests/integration/test_qualidade_sql.py`** nos critérios de aceite; no código os testes de SQL estão divididos em `test_qualidade_{fonte,gravacao,consulta}.py`.
 - **Quem era `equipe` (M25) perdeu o acesso na M26**: só `usuarios.admin` vale; é preciso criar o login com `scripts/admin.py --criar`. As rotas mudaram de `/equipe/*` para `/admin/*` sem alias (o cliente TS foi regerado junto).
+- **`preco_demorou` não conhece a trava do preço (M34, spec 023).** Desde o M34 o valor do aparelho só sai com capacidade e data da compra respondidas (`consultar_preco` devolve `bloqueado`). Cliente que pede o preço sem ter dito nenhuma das duas recebe a capacidade na 1ª resposta, a data na 2ª e o valor na 3ª; como a checagem conta a resposta e só depois procura o R$ (`checagens.py::preco_demorou`), a 3ª já passa de `QUALIDADE_RESPOSTAS_ATE_O_PRECO` (2) e é acusada **mesmo trazendo o valor**. Falso positivo que a checagem não separa (ela só vê o texto); o botão "Não é erro" cobre, e ajustar o limite ou a checagem fica como issue `pos-revisao`. Previsto pela leitura do código, não verificado em conversa real.
 
 ## Specs relacionadas
 
