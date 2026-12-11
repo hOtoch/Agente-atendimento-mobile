@@ -223,6 +223,7 @@ async def criar_cenario(
     fotos: RepositorioFotos | None = None,
     parte_limite: int | None = None,
     pausa_s: float = 0.0,
+    nome_contato: str | None = None,
 ) -> Cenario:
     """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
     roteirizadas de todo teste do orquestrador; ela tem os seus testes) e sem os verificadores da
@@ -235,6 +236,7 @@ async def criar_cenario(
         canal=Canal.WEBCHAT,
         contato="sessao-1",
         dono=dono,
+        nome=nome_contato,
     )
     relogio = relogio or RelogioFalso()
     parede = parede or RelogioParedeFalso(conversas._relogio)

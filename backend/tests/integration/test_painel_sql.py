@@ -189,3 +189,20 @@ async def test_apagar_lead_leva_conversa_mensagens_e_memoria_e_desvincula_evento
     assert await contar(Ficha) == 0
     evento_lead = (await session.execute(select(Evento.lead_id))).scalar_one()
     assert evento_lead is None  # metrica fica, sem o lead
+
+
+async def test_obter_conversa_traz_o_nome_do_perfil_do_lead(session: AsyncSession) -> None:
+    """Spec 028: o nome do perfil do WhatsApp (`Lead.nome`) chega ao turno em `nome_perfil`."""
+    _, conversa = await _conversa(session)
+    repo = RepositorioProcessamentoSql(session)
+    sem_nome = await repo.obter_conversa(conversa)
+    assert sem_nome is not None
+    assert sem_nome.nome_perfil is None
+
+    lead = (await session.execute(select(Lead))).scalar_one()
+    lead.nome = "🔥Mari🔥"
+    await session.commit()
+
+    com_nome = await repo.obter_conversa(conversa)
+    assert com_nome is not None
+    assert com_nome.nome_perfil == "🔥Mari🔥"

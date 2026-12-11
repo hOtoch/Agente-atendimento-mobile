@@ -136,6 +136,12 @@ class EstadoAtendimento:
     elogiado: str | None = None
     """Chave `modelo|capacidade` do aparelho cuja escolha a IA ja elogiou (gravada no
     `confirmar_item`); o turno seguinte avisa a IA de que nao elogie de novo."""
+    # --- nome do WhatsApp e negociacao sem repetir a ficha (spec 028): todos com padrao ---
+    nome_perguntado: bool = False
+    """A IA ja foi mandada perguntar como pode chamar o cliente (so uma vez por conversa)."""
+    ficha_desatualizada: bool = False
+    """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
+    ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -192,6 +198,8 @@ class EstadoAtendimento:
             "oferta_cor_barata_feita": list(self.oferta_cor_barata_feita),
             "preco_pendente": self.preco_pendente,
             "elogiado": self.elogiado,
+            "nome_perguntado": self.nome_perguntado,
+            "ficha_desatualizada": self.ficha_desatualizada,
         }
 
     @classmethod
@@ -254,6 +262,8 @@ class EstadoAtendimento:
             oferta_cor_barata_feita=tuple(dados.get("oferta_cor_barata_feita") or ()),
             preco_pendente=bool(dados.get("preco_pendente", False)),
             elogiado=dados.get("elogiado"),
+            nome_perguntado=bool(dados.get("nome_perguntado", False)),
+            ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
         )
 
 
