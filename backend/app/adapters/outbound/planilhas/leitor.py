@@ -325,6 +325,8 @@ def _classificar_regra(p: str) -> str | None:
         return "desconto_pix"
     if "degrau" in p:
         return "desconto_degrau"
+    if "%" in p and ("maximo" in p or "teto" in p):
+        return "desconto_teto_pct"
     if "maximo" in p or "teto" in p:
         return "desconto_teto"
     if "entrada" in p:
@@ -388,6 +390,7 @@ def _ler_regras(ws: Worksheet, chave: str) -> LeituraPreco:
         "repassa_taxa": obter("repassa_taxa", para_bool, "Responda sim ou não."),
         "desconto_teto": obter("desconto_teto", para_decimal, "Informe o valor."),
         "desconto_degrau": obter("desconto_degrau", para_decimal, "Informe o valor."),
+        "teto_pct": obter("desconto_teto_pct", para_decimal, None),
         "aceita": obter("aceita_entrada_mais_cartao", para_bool, "Responda sim ou não."),
         "dias": obter("oportunidade_dias_minimos", inteiro, exigir, 0),
         "valor": obter("oportunidade_valor", para_decimal, exigir, Decimal(0)),
@@ -404,6 +407,7 @@ def _ler_regras(ws: Worksheet, chave: str) -> LeituraPreco:
         aceita_entrada_mais_cartao=valores["aceita"],
         desconto_teto=valores["desconto_teto"],
         desconto_degrau=valores["desconto_degrau"],
+        desconto_teto_pct=valores["teto_pct"],
         oportunidade_ativa=ativa,
         oportunidade_dias_minimos=valores["dias"],
         oportunidade_valor=valores["valor"],

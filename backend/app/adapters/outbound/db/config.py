@@ -217,7 +217,11 @@ class RepositorioConfigLojaSql:
                 ),
                 sem_juros_ate=r.sem_juros_ate,
             ),
-            PoliticaDesconto(teto=Dinheiro(r.desconto_teto), degrau=Dinheiro(r.desconto_degrau)),
+            PoliticaDesconto(
+                teto=Dinheiro(r.desconto_teto),
+                degrau=Dinheiro(r.desconto_degrau),
+                teto_pct=r.desconto_teto_pct,
+            ),
             RegraOportunidadeUnica(
                 ativa=r.oportunidade_ativa,
                 dias_minimos=r.oportunidade_dias_minimos,
@@ -242,6 +246,7 @@ class RepositorioConfigLojaSql:
         r.sem_juros_ate = config.regras.sem_juros_ate
         r.desconto_teto = config.politica.teto.valor
         r.desconto_degrau = config.politica.degrau.valor
+        r.desconto_teto_pct = config.politica.teto_pct
         r.oportunidade_ativa = config.oportunidade.ativa
         r.oportunidade_dias_minimos = config.oportunidade.dias_minimos
         r.oportunidade_valor = config.oportunidade.valor.valor

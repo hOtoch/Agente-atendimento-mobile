@@ -1805,6 +1805,8 @@ export interface components {
             desconto_pix_valor?: number | string | null;
             /** Desconto Teto */
             desconto_teto: number | string;
+            /** Desconto Teto Pct */
+            desconto_teto_pct?: number | string | null;
             /** Max Parcelas */
             max_parcelas: number;
             /** Oportunidade Ativa */
@@ -2773,6 +2775,8 @@ export interface components {
             desconto_pix_valor?: number | string | null;
             /** Desconto Teto */
             desconto_teto: number | string;
+            /** Desconto Teto Pct */
+            desconto_teto_pct?: number | string | null;
             /** Max Parcelas */
             max_parcelas: number;
             /** Oportunidade Ativa */
@@ -2816,6 +2820,8 @@ export interface components {
             desconto_pix_valor?: string | null;
             /** Desconto Teto */
             desconto_teto: string;
+            /** Desconto Teto Pct */
+            desconto_teto_pct?: string | null;
             /** Max Parcelas */
             max_parcelas: number;
             /** Oportunidade Ativa */

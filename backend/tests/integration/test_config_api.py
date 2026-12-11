@@ -478,3 +478,30 @@ async def test_exemplo_preco_invalido_vira_422_e_nao_grava(client: httpx.AsyncCl
     ambos = await client.post(url, json={**PRECO, "max_parcelas": 30, "preco_exemplo": "0"})
     assert {e["caminho"] for e in ambos.json()["erros"]} == {"max_parcelas", "preco_exemplo"}
     assert (await client.get(f"/lojas/{loja}/config/preco")).json() is None
+
+
+async def test_teto_pct_ida_e_volta_e_padrao_nulo(client: httpx.AsyncClient) -> None:
+    """Spec 024 (#406): cliente antigo (sem o campo) segue valendo; GET devolve null."""
+    loja = await criar_loja(client)
+    r = await client.put(f"/lojas/{loja}/config/preco", json=PRECO)
+    assert r.status_code == 200
+    assert r.json()["desconto_teto_pct"] is None
+
+    r = await client.put(f"/lojas/{loja}/config/preco", json={**PRECO, "desconto_teto_pct": "7.5"})
+    assert r.status_code == 200
+    assert Decimal(r.json()["desconto_teto_pct"]) == Decimal("7.5")
+    lido = (await client.get(f"/lojas/{loja}/config/preco")).json()
+    assert Decimal(lido["desconto_teto_pct"]) == Decimal("7.5")
+
+    r = await client.put(f"/lojas/{loja}/config/preco", json={**PRECO, "desconto_teto_pct": None})
+    assert r.status_code == 200
+    assert (await client.get(f"/lojas/{loja}/config/preco")).json()["desconto_teto_pct"] is None
+
+
+@pytest.mark.parametrize("pct", ["0", "-5", "100.01", "250"])
+async def test_teto_pct_fora_do_intervalo_da_422(client: httpx.AsyncClient, pct: str) -> None:
+    loja = await criar_loja(client)
+    r = await client.put(f"/lojas/{loja}/config/preco", json={**PRECO, "desconto_teto_pct": pct})
+    assert r.status_code == 422
+    assert [e["caminho"] for e in r.json()["erros"]] == ["desconto_teto_pct"]
+    assert "maior que 0" in r.json()["erros"][0]["mensagem"]

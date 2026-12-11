@@ -287,6 +287,8 @@ class RegrasPrecoRow(Base):
         Numeric(5, 2), nullable=False, server_default=text("0")
     )
     sem_juros_ate: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    desconto_teto_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    """Teto de desconto em % do preco (spec 024); nulo = vale `desconto_teto` em reais."""
 
 
 class PagamentoLojaRow(Base):
