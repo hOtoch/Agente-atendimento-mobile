@@ -258,7 +258,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M32 | Dia a dia do vendedor | `milestone/m32-dia-a-dia-vendedor` | 2026-12-08 | ✅ concluído (PR do M32; spec `docs/specs/020-dia-a-dia-vendedor/`) |
 | M33 | Menos texto | `milestone/m33-menos-texto` | 2026-12-09 | ✅ concluído (PR do M33; spec `docs/specs/021-menos-texto/`) |
 | M34 | Preço sem enrolação e lista de cores | `milestone/m34-preco-cor-condicao` | 2026-12-10 | ✅ concluído (PR do M34; spec `docs/specs/023-preco-cor-condicao/`) |
-| M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | 🟡 planejado (spec `docs/specs/024-negociacao-preco-seguro/`) |
+| M35 | Negociação e preço seguro | `milestone/m35-negociacao-preco-seguro` | 2026-12-10 | ✅ concluído (PR do M35; spec `docs/specs/024-negociacao-preco-seguro/`) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -459,6 +459,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-09 | Texto de apoio à vista no painel todo: no máximo 60 caracteres, uma frase, sem ponto e vírgula e sem "lead"; a explicação vai para o "?" (regra nunca apagada). Um varredor do código (`src/test/textos-curtos.ts`) quebra o teste quando um texto novo passa disso (fora: "?", erros, texto do servidor, vitrine). Follow-up com interruptor que salva na hora, sequência e ajustes finos fechados; "Se o vendedor não responder" em cartão próprio; ERP com selo de estado; Desempenho com custo, tokens e erros em "Detalhes técnicos" fechado | Reclamação do dono (2026-12-09): ainda muito texto nos subtítulos. Spec 021 |
 | 2026-12-09 | Worker com até **40 conversas simultâneas** (`WORKER_MAX_JOBS`, antes 10, o padrão do arq) e janela de agrupamento de **6 s** (`FILA_JANELA_S`, revê a decisão de 2026-11-22 de 10 s); o turno não segura conexão do banco durante a chamada à IA (teste de integração) e o rastro grava `tempo_fila_ms` (spec 022, #382) | Teste real de 30+ conversas: 38,6 s de média, ~20 s de fila com o pico travado em 10 jobs e a VPS ociosa (95% do turno é espera pela OpenAI). k6 com 300 msg/min: p50 de 90 s com 10 vagas e de 14,9 s com 40, nada perdido. Janela menor gera mais respostas descartadas entre 6 e 10 s; limite de chamadas da OpenAI (~16/s no pico) a conferir pelo dono |
 | 2026-12-10 | Preço do aparelho travado em modelo + capacidade + **data da compra** (trava total: pedir de novo não libera; "ainda não sei" conta como resposta); sem a condição saem os dois preços, novo primeiro; a cor só segura o preço quando as cores têm preços diferentes (pede, insiste uma vez, depois sai a mais cara); acabou a faixa "a partir de"; cores sempre todas, em lista "- X" com maiúscula; desconto ou desinteresse depois do preço oferece a cor mais barata uma vez, antes dos degraus | Rodada 4 de testes (2026-12-09): preço preso atrás de cor e condição foi a maior causa de falha. Decisão do dono, spec 023. O relatório sugeria não travar na data; o dono manteve a data na trava |
+| 2026-12-10 | Negociação: teto de desconto em **% do preço** (`desconto_teto_pct`, opcional; sem ele vale o teto em reais); com o preço mostrado o degrau sai na hora (a cor mais barata antes); preço de concorrente comparado pelo código (o nosso menor → "o nosso já sai por"; maior → degraus até cobrir ou o teto, senão vendedor); "vou embora" → contraproposta ou vendedor, nunca pergunta de cadastro; recomendação só na marca pedida e "mais em conta" só a pedido; troca limitada ao menor preço de venda do mesmo modelo e capacidade. **Preço mínimo de item não é tratado** (decisão do dono: é cadastro do lojista) | Rodada 4 de testes (2026-12-09), itens 3, 4 e 6. Spec 024 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -849,3 +850,10 @@ _Atualizado ao final de cada milestone._
     - o CD roda o roteiro real (a conversa mudou); 4 cenários do roteiro ganharam "compro hoje" na 1ª fala;
     - a checagem `preco_demorou` da qualidade da IA pode acusar a trava nova como demora;
     - `mostra_desinteresse` é vocabulário fechado.
+- **2026-12-11 — M35 Negociação e preço seguro concluído** (#403–#409, spec 024). Origem: rodada 4 de testes (itens 3, 4 e 6).
+  - Teto de desconto em % (migration 0019, API, planilha, painel); degrau antes da ficha; ferramenta `comparar_concorrente`; gancho `ameaca`; troca limitada ao preço de venda; `sem_troca` separado no preço; correção de "não temos" para iPhone disponível; recomendação na marca pedida; equivalente de lançamento mais próximo.
+  - Ficou de fora: preço mínimo de item (decisão do dono); itens 5 e 7 a 11 (specs 025 e 026).
+  - Pontos de atenção:
+    - importar a planilha de taxas sem a linha do % apaga o % definido no painel;
+    - a checagem `desconto_acima_do_teto` da qualidade da IA ainda lê só o teto em reais;
+    - nenhum caso novo no roteiro da Power; o roteiro real no CD depende de `ROTEIRO_ANTHROPIC_API_KEY`.
