@@ -156,6 +156,9 @@ def test_valor_citado_ignora_o_que_nao_e_preco(texto: str) -> None:
         "fecho por 3000 a vista",
         "pago 3200 no pix",
         "fecho o de 512 por 4000",
+        "faz por 4 mil",
+        "faz R$ 3.300,00 no pix?",
+        "faz 3300? 3300 no pix eu fecho",
     ],
 )
 def test_faz_contraproposta_detecta(texto: str) -> None:
@@ -187,6 +190,13 @@ def test_faz_contraproposta_detecta(texto: str) -> None:
         "pago 1000 no dinheiro e 2470 no cartão",
         "levo o 512",
         "fecho o 512 hoje",
+        # revisao do PR #453 (rodada 3): pagamento dividido com "mil" ou em partes iguais
+        "pago 2 mil no pix e 1500 no cartão",
+        "pago 1500 no pix e 2 mil no cartão",
+        "pago 2 mil no pix e 1.500 no cartão",
+        "consigo pagar 2 mil agora e 1500 semana que vem",
+        "pago 1500 no pix e 1500 no cartão",
+        "pago 1500 agora e 1500 semana que vem",
     ],
 )
 def test_faz_contraproposta_nao_dispara(texto: str) -> None:

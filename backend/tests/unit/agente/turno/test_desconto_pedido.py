@@ -87,6 +87,8 @@ async def test_fala_de_pagamento_ou_capacidade_nao_vira_contraproposta() -> None
         "pago 1500 no pix e 2000 no cartão",
         "pago 1.500 no pix e o restante no cartão",
         "levo o 512",
+        "pago 2 mil no pix e 1500 no cartão",
+        "pago 1500 no pix e 1500 no cartão",
     ):
         assert (await desconto_pedido.antes(_ctx(fala), _estado())).notas == (), fala
 
