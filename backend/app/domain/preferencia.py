@@ -22,6 +22,8 @@ class CampoPreferencia(StrEnum):
     COR = "cor"
     CAPACIDADE = "capacidade"
     BATERIA = "bateria"
+    DATA_COMPRA = "data_compra"
+    """"Ainda nao sei" para a data da compra: conta como resposta (spec 023)."""
 
 
 _APELIDOS: dict[str, CampoPreferencia] = {"armazenamento": CampoPreferencia.CAPACIDADE}
@@ -107,10 +109,14 @@ _FRASES = re.compile(
     r"\b(?:tanto faz|qualquer (?:uma|um|cor|capacidade|armazenamento|bateria)"
     r"|nao importa|nao tenho preferencia|sem preferencia|pode ser qualquer|indiferente)\b"
 )
+_NAO_SEI_A_DATA = re.compile(
+    r"\b(?:(?:ainda )?nao sei|nao tenho (?:data|previsao)|sem (?:data|previsao)|nao decidi)\b"
+)
 _TOPICOS: dict[CampoPreferencia, frozenset[str]] = {
     CampoPreferencia.COR: frozenset({"cor", "cores"}),
     CampoPreferencia.CAPACIDADE: frozenset({"capacidade", "armazenamento", "memoria", "giga"}),
     CampoPreferencia.BATERIA: frozenset({"bateria", "saude"}),
+    CampoPreferencia.DATA_COMPRA: frozenset({"data", "quando", "dia", "previsao"}),
 }
 _OUTROS_TOPICOS = frozenset(
     {
@@ -167,7 +173,13 @@ def sem_preferencia_em(
     Sem `campo`, basta a expressao de indiferenca.
     """
     normal = _normalizar(texto)
-    for achado in _FRASES.finditer(normal):
+    frases = [_FRASES]
+    if campo is CampoPreferencia.DATA_COMPRA:
+        frases.append(_NAO_SEI_A_DATA)
+    achados = sorted(
+        (a for padrao in frases for a in padrao.finditer(normal)), key=lambda a: a.start()
+    )
+    for achado in achados:
         if campo is None:
             return True
         janela = _janela(normal, achado.start(), achado.end())

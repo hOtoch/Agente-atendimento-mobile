@@ -118,6 +118,14 @@ class EstadoAtendimento:
     bateria_avisada: tuple[str, ...] = ()
     """SKUs de seminovo sem bateria cadastrada que a IA ja foi mandada avisar ("o vendedor
     confirma na loja"): o aviso sai uma vez por aparelho."""
+    # --- preco por data, condicao e cor (spec 023): todos com padrao, estado antigo le igual ---
+    vezes_cor_pedida: int = 0
+    """Vezes que `consultar_preco` pediu a cor (a 2a e a insistencia; depois sai a mais cara).
+    Zera quando muda modelo, capacidade ou condicao."""
+    preco_mostrado: dict[str, Any] | None = None
+    """O preco exato que saiu para o cliente: `{"sku": ..., "preco_pix": "4800.00"}`."""
+    oferta_cor_barata_feita: tuple[str, ...] = ()
+    """Chaves `modelo|capacidade|condicao` em que a cor mais barata ja foi oferecida (uma vez)."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -168,6 +176,9 @@ class EstadoAtendimento:
             "ultima_resposta_ia": self.ultima_resposta_ia,
             "cores_recusadas": list(self.cores_recusadas),
             "bateria_avisada": list(self.bateria_avisada),
+            "vezes_cor_pedida": self.vezes_cor_pedida,
+            "preco_mostrado": self.preco_mostrado,
+            "oferta_cor_barata_feita": list(self.oferta_cor_barata_feita),
         }
 
     @classmethod
@@ -224,6 +235,9 @@ class EstadoAtendimento:
             ultima_resposta_ia=dados.get("ultima_resposta_ia"),
             cores_recusadas=tuple(dados.get("cores_recusadas") or ()),
             bateria_avisada=tuple(dados.get("bateria_avisada") or ()),
+            vezes_cor_pedida=int(dados.get("vezes_cor_pedida") or 0),
+            preco_mostrado=dados.get("preco_mostrado"),
+            oferta_cor_barata_feita=tuple(dados.get("oferta_cor_barata_feita") or ()),
         )
 
 

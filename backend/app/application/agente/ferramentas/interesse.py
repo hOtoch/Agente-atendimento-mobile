@@ -163,7 +163,11 @@ def preferencias_do_turno(
 def sem_preferencia_esquema() -> dict[str, Any]:
     return {
         "type": ["array", "null"],
-        "items": {"type": "string", "enum": [c.value for c in CampoPreferencia]},
+        "items": {
+            "type": "string",
+            # a data da compra e detectada pelo codigo na fala (spec 023): nao vai ao modelo
+            "enum": [c.value for c in CampoPreferencia if c is not CampoPreferencia.DATA_COMPRA],
+        },
         "description": (
             "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não "
             "importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; "

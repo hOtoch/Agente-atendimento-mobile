@@ -262,3 +262,46 @@ def test_sem_preferencia_em_capacidade_tira_a_pendencia_do_campo() -> None:
 def test_sem_preferencia_em_cor_nao_cria_nem_remove_pendencia() -> None:
     ficha = Ficha.vazia().com_interesse(modelo=ModeloAparelho.de("iPhone 16"))
     assert pendencias(ficha.com_interesse(sem_preferencia=frozenset({COR}))) == pendencias(ficha)
+
+
+# --- data da compra (spec 023) --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "ainda não sei a data",
+        "ainda nao sei quando vou comprar",
+        "não sei a data ainda",
+        "tanto faz a data",
+        "não tenho data definida",
+    ],
+)
+def test_sem_data_de_compra_casos_positivos(texto: str) -> None:
+    assert sem_preferencia_em(texto, CampoPreferencia.DATA_COMPRA)
+    assert sem_preferencia_em(texto, CampoPreferencia.DATA_COMPRA, citando=True)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "não sei a cor",
+        "ainda não sei o valor",
+        "tanto faz a cor",
+        "quero comprar semana que vem",
+        "",
+    ],
+)
+def test_sem_data_de_compra_casos_negativos(texto: str) -> None:
+    assert not sem_preferencia_em(texto, CampoPreferencia.DATA_COMPRA)
+
+
+def test_nao_sei_solto_vale_para_a_data_mas_nao_para_a_cor() -> None:
+    assert sem_preferencia_em("ainda não sei", CampoPreferencia.DATA_COMPRA)
+    assert not sem_preferencia_em("ainda não sei", CampoPreferencia.DATA_COMPRA, citando=True)
+    assert not sem_preferencia_em("ainda não sei", COR)
+
+
+def test_data_compra_e_campo_tipado() -> None:
+    assert campo_de("data_compra") is CampoPreferencia.DATA_COMPRA
+    assert CampoPreferencia.DATA_COMPRA.value == "data_compra"
