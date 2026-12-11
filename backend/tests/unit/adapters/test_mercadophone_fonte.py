@@ -19,7 +19,7 @@ from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.application.estoque import EstoqueIndisponivel
 from app.application.estoque_erp import FonteEstoqueErp
 from app.application.relogio import RelogioFalso
-from app.domain.conexao_erp import ConexaoErp
+from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.oferta import MotivoDescarte
 from tests.mercadophone_falso import CHAVE, URL, McpFalso, item
 
@@ -143,3 +143,59 @@ async def test_unidade_existe_consulta_as_lojas_da_chave() -> None:
     assert await fonte.unidade_existe(4) is True
     assert await fonte.unidade_existe(5) is False
     assert mcp.chamadas[0][0] == "list_my_stores"
+
+
+async def test_listar_unidades_devolve_as_lojas_da_chave_ordenadas_por_nome() -> None:
+    mcp = McpFalso({}, lojas_da_chave=[4, 9])
+    mcp.lojas_cruas = [
+        {"system_unit_id": 9, "name": "Loja Teste Sul"},
+        {"system_unit_id": 1252},  # sem nome
+        {"system_unit_id": 4, "name": "  "},  # nome em branco
+        {"system_unit_id": 7, "name": "loja Teste Centro"},
+    ]
+
+    unidades = await montar(mcp).listar_unidades()
+
+    assert unidades == [
+        UnidadeErp(system_unit_id=7, nome="loja Teste Centro"),
+        UnidadeErp(system_unit_id=9, nome="Loja Teste Sul"),
+        UnidadeErp(system_unit_id=1252, nome="Unidade 1252"),
+        UnidadeErp(system_unit_id=4, nome="Unidade 4"),
+    ]
+    assert mcp.chamadas[0][0] == "list_my_stores"
+
+
+async def test_listar_unidades_sem_nome_vira_unidade_id() -> None:
+    mcp = McpFalso({})
+    mcp.lojas_cruas = [{"system_unit_id": 3, "name": "Loja A"}, {"system_unit_id": 1252}]
+
+    unidades = await montar(mcp).listar_unidades()
+
+    assert unidades == [
+        UnidadeErp(3, "Loja A"),
+        UnidadeErp(1252, "Unidade 1252"),
+    ]
+
+
+async def test_listar_unidades_tolera_items_e_ignora_entrada_sem_id() -> None:
+    mcp = McpFalso({})
+    mcp.lojas_cruas = None
+    mcp.payload_lojas = {"items": [{"system_unit_id": "5", "name": "Loja B"}, {"name": "sem id"}]}
+
+    assert await montar(mcp).listar_unidades() == [UnidadeErp(5, "Loja B")]
+
+
+async def test_listar_unidades_sem_lojas_devolve_lista_vazia() -> None:
+    mcp = McpFalso({})
+    mcp.lojas_cruas = []
+
+    assert await montar(mcp).listar_unidades() == []
+
+
+async def test_listar_unidades_propaga_chave_recusada() -> None:
+    from app.application.estoque_erp import ErpChaveRecusada
+
+    mcp = McpFalso({}, falha_ferramentas={"list_my_stores": httpx.Response(401)})
+
+    with pytest.raises(ErpChaveRecusada):
+        await montar(mcp).listar_unidades()

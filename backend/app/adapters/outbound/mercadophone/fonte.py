@@ -19,7 +19,7 @@ from app.adapters.outbound.mercadophone.cliente import (
 )
 from app.adapters.outbound.mercadophone.mapear import mapa_de_marcas, mapear_inventario
 from app.application.estoque_erp import LeituraErp, LeituraUnidade
-from app.domain.conexao_erp import ConexaoErp
+from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 
 ARG_UNIDADE: Final = "system_unit_id"
 _CHAVES_ID_DA_UNIDADE: Final = ("system_unit_id", "systemUnitId", "unit_id", "store_id", "id")
@@ -60,12 +60,22 @@ class FonteEstoqueMercadoPhone:
         return unidade.para_loja(conexao.filtro_loja)
 
     async def unidade_existe(self, system_unit_id: int) -> bool:
+        return any(_id_da_unidade(i) == system_unit_id for i in await self._lojas_da_chave())
+
+    async def listar_unidades(self) -> list[UnidadeErp]:
+        """As unidades da chave (`list_my_stores`), por nome; sem nome vira "Unidade <id>"."""
+        unidades: list[UnidadeErp] = []
+        for loja in await self._lojas_da_chave():
+            unidade_id = _id_da_unidade(loja)
+            if unidade_id is not None:
+                unidades.append(UnidadeErp(unidade_id, _nome_da_unidade(loja, unidade_id)))
+        return sorted(unidades, key=lambda u: (u.nome.casefold(), u.system_unit_id))
+
+    async def _lojas_da_chave(self) -> list[Any]:
         resposta = await self._cliente.chamar("list_my_stores", {})
         # O servidor real devolve `stores`; `items` fica por tolerancia a resposta em lista.
         itens = resposta.get("stores", resposta.get("items"))
-        if not isinstance(itens, list):
-            return False
-        return any(_id_da_unidade(i) == system_unit_id for i in itens)
+        return itens if isinstance(itens, list) else []
 
     async def _marcas(self, system_unit_id: int) -> dict[int, str]:
         try:
@@ -89,3 +99,9 @@ def _id_da_unidade(item: Any) -> int | None:
         if isinstance(valor, str) and valor.strip().isdigit():
             return int(valor)
     return None
+
+
+def _nome_da_unidade(item: Any, unidade_id: int) -> str:
+    nome = item.get("name") or item.get("nome") if isinstance(item, dict) else None
+    nome = " ".join(nome.split()) if isinstance(nome, str) else ""
+    return nome or f"Unidade {unidade_id}"

@@ -6,7 +6,7 @@ Servidor MCP falso em memoria (`tests/mercadophone_falso.py`), dados SINTETICOS.
 from __future__ import annotations
 
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -49,12 +49,61 @@ async def montar(
     if isinstance(conexao, ConexaoErp):
         await conexoes.salvar(conexao)
     http = ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
-    return ConferenciaItemMercadoPhone(conexoes, lambda: http if cliente else None)
+
+    async def provedor(loja_id: UUID) -> ClienteMercadoPhone | None:
+        return http if cliente else None
+
+    return ConferenciaItemMercadoPhone(conexoes, provedor)
+
+
+async def _sem_cliente(loja_id: UUID) -> ClienteMercadoPhone | None:
+    return None
 
 
 def test_implementa_a_porta() -> None:
-    conferencia: ConferenciaItemErp = ConferenciaItemMercadoPhone(MemoriaConexaoErp(), lambda: None)
+    conferencia: ConferenciaItemErp = ConferenciaItemMercadoPhone(MemoriaConexaoErp(), _sem_cliente)
     assert conferencia is not None
+
+
+async def test_usa_cliente_da_loja() -> None:
+    """Duas conversas de lojas diferentes: o provedor e chamado com o `loja_id` de cada uma."""
+    outra_loja = uuid4()
+    conexoes = MemoriaConexaoErp()
+    await conexoes.salvar(ConexaoErp(loja_id=LOJA, system_unit_id=4, ativo=True))
+    await conexoes.salvar(ConexaoErp(loja_id=outra_loja, system_unit_id=5, ativo=True))
+    mcp_a = McpFalso({4: [item(7, sku="TESTE-A", preco=4300)]})
+    mcp_b = McpFalso({5: [item(8, sku="TESTE-A", preco=3900)]})
+    por_loja = {
+        LOJA: ClienteMercadoPhone(mcp_a.cliente_http(), URL, "chave-a", relogio=RelogioFalso()),
+        outra_loja: ClienteMercadoPhone(
+            mcp_b.cliente_http(), URL, "chave-b", relogio=RelogioFalso()
+        ),
+    }
+    pedidos: list[UUID] = []
+
+    async def provedor(loja_id: UUID) -> ClienteMercadoPhone | None:
+        pedidos.append(loja_id)
+        return por_loja[loja_id]
+
+    conferencia = ConferenciaItemMercadoPhone(conexoes, provedor)
+
+    a = await conferencia.conferir(LOJA, local("TESTE-A"))
+    b = await conferencia.conferir(outra_loja, local("TESTE-A"))
+
+    assert pedidos == [LOJA, outra_loja]
+    assert a.linha is not None and a.linha.erp_produto_id == 7
+    assert b.linha is not None and b.linha.erp_produto_id == 8
+    assert mcp_a.chamadas_de("list_inventory")[0]["system_unit_id"] == 4
+    assert mcp_b.chamadas_de("list_inventory")[0]["system_unit_id"] == 5
+
+
+async def test_sem_chave_nao_conferido() -> None:
+    mcp = McpFalso({4: [item(7, sku="TESTE-A")]})
+
+    r = await (await montar(mcp, cliente=False)).conferir(LOJA, local("TESTE-A"))
+
+    assert r.situacao is SituacaoAoVivo.NAO_CONFERIDO
+    assert mcp.chamadas == []  # sem rede
 
 
 async def test_item_disponivel_devolve_a_linha_do_erp_com_o_id_do_produto() -> None:

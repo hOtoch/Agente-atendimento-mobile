@@ -19,7 +19,7 @@ from app.application.estoque_erp import (
     SincronizarEstoqueErp,
 )
 from app.application.relogio import RelogioFalso
-from app.domain.conexao_erp import ConexaoErp
+from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -97,6 +97,9 @@ class FonteFalsa:
         if system_unit_id in self.falhas:
             raise self.falhas[system_unit_id]
         return system_unit_id in self.existentes
+
+    async def listar_unidades(self) -> list[UnidadeErp]:
+        return [UnidadeErp(u, f"Unidade {u}") for u in sorted(self.existentes)]
 
 
 class EstoqueQueFalhaAoGravar(MemoriaEstoqueLocal):

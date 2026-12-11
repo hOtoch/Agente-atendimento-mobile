@@ -112,6 +112,10 @@ class McpFalso:
         self.formas_pagamento = list(formas_pagamento)
         self.formato_escrita = formato_escrita
         self.falha_ferramentas = dict(falha_ferramentas or {})
+        self.lojas_cruas: list[dict[str, Any]] | None = None
+        """Se definido, `list_my_stores` devolve estas lojas (ex.: uma sem nome)."""
+        self.payload_lojas: Any | None = None
+        """Se definido (e sem `lojas_cruas`), a resposta inteira de `list_my_stores`."""
 
     def chamadas_de(self, ferramenta: str) -> list[dict[str, Any]]:
         return [a for n, a in self.chamadas if n == ferramenta]
@@ -161,7 +165,13 @@ class McpFalso:
     def _payload(self, nome: str, args: dict[str, Any]) -> Any:
         if nome == "list_my_stores":
             # Formato real: {"cross_unit", "stores": [{"system_unit_id", "name"}], "note"}.
-            lojas = [{"system_unit_id": u, "name": f"Unidade {u}"} for u in self.lojas_da_chave]
+            if self.payload_lojas is not None and self.lojas_cruas is None:
+                return self.payload_lojas
+            lojas = (
+                self.lojas_cruas
+                if self.lojas_cruas is not None
+                else [{"system_unit_id": u, "name": f"Unidade {u}"} for u in self.lojas_da_chave]
+            )
             return {"cross_unit": len(lojas) > 1, "stores": lojas, "note": None}
         if nome == "list_brands":
             if self.marcas_exigem_loja and "system_unit_id" not in args:

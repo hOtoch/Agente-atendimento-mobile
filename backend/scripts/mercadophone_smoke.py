@@ -138,7 +138,11 @@ async def _conferir(
         return
     loja_id = uuid4()
     conexao = ConexaoErp(loja_id=loja_id, system_unit_id=unidade, filtro_loja=filtro, ativo=True)
-    conferencia = ConferenciaItemMercadoPhone(_ConexaoUnica(conexao), lambda: cliente)
+
+    async def provedor(_loja_id: UUID) -> ClienteMercadoPhone:
+        return cliente
+
+    conferencia = ConferenciaItemMercadoPhone(_ConexaoUnica(conexao), provedor)
     for posicao, linha in enumerate(leitura.linhas[:quantidade], start=1):
         inicio = time.perf_counter()
         resultado = await conferencia.conferir(loja_id, _item_de_linha(linha))

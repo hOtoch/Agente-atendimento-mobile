@@ -26,7 +26,12 @@ import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone, ErroMercadoPhone
+from app.adapters.outbound.mercadophone.cliente import (
+    ClienteMercadoPhone,
+    ErroMercadoPhone,
+    MercadoPhoneChaveSomenteLeitura,
+    ProvedorCliente,
+)
 from app.application.estoque import EstoqueIndisponivel
 from app.application.pedido_erp import (
     DadosHandoff,
@@ -43,6 +48,8 @@ DIGITOS_DA_BUSCA = 8
 _LIMITE_BUSCA = 50
 _DDI_BRASIL = "55"
 _CENTAVOS = Decimal("0.01")
+MENSAGEM_SEM_CHAVE = "Cole a chave do Mercado Phone em Ajustes: nada foi enviado ao ERP desta loja"
+MENSAGEM_SOMENTE_LEITURA = "chave só de leitura: o orçamento não foi criado no ERP"
 
 
 def normalizar_nome(nome: str) -> str:
@@ -114,40 +121,49 @@ def escolher_forma(formas: list[dict[str, Any]], forma: FormaPedido) -> int | No
 class PedidoMercadoPhone:
     """Implementa `PedidoPort` sobre o cliente MCP."""
 
-    def __init__(self, cliente: ClienteMercadoPhone) -> None:
-        self._cliente = cliente
+    def __init__(self, provedor: ProvedorCliente) -> None:
+        self._provedor = provedor
 
     async def registrar_handoff(self, conexao: ConexaoErp, dados: DadosHandoff) -> RegistroErp:
+        cliente = await self._provedor(conexao.loja_id)
+        if cliente is None:
+            raise FalhaPedidoErp(MENSAGEM_SEM_CHAVE)
         unidade = conexao.system_unit_id
         cliente_id = dados.cliente_id
         try:
             if cliente_id is None:
-                cliente_id = await self._cliente_do_erp(unidade, dados)
+                cliente_id = await self._cliente_do_erp(cliente, unidade, dados)
             if dados.orcamento is None:
                 return RegistroErp(cliente_id, None)
             avisos: list[str] = []
             orcamento_id = await self._orcamento(
-                unidade, cliente_id, dados.orcamento, dados.orcamento_id, avisos
+                cliente, unidade, cliente_id, dados.orcamento, dados.orcamento_id, avisos
             )
+        except MercadoPhoneChaveSomenteLeitura:
+            raise FalhaPedidoErp(MENSAGEM_SOMENTE_LEITURA, cliente_id=cliente_id) from None
         except EstoqueIndisponivel as exc:  # `ErroMercadoPhone` herda daqui
             raise FalhaPedidoErp(str(exc), cliente_id=cliente_id) from exc
         return RegistroErp(cliente_id, orcamento_id, tuple(avisos))
 
     # -- cliente --
 
-    async def _cliente_do_erp(self, unidade: int, dados: DadosHandoff) -> int:
+    async def _cliente_do_erp(
+        self, cliente: ClienteMercadoPhone, unidade: int, dados: DadosHandoff
+    ) -> int:
         if dados.telefone:
-            existente = await self._buscar_por_telefone(unidade, dados.telefone)
+            existente = await self._buscar_por_telefone(cliente, unidade, dados.telefone)
             if existente is not None:
                 return existente
         argumentos: dict[str, Any] = {"nome": dados.nome_cliente, ARGUMENTO_UNIDADE: unidade}
         if dados.telefone:
             argumentos["telefone"] = dados.telefone
-        criado = await self._cliente.chamar("create_customer", argumentos)
+        criado = await cliente.chamar("create_customer", argumentos)
         return _id_criado(criado, "create_customer")
 
-    async def _buscar_por_telefone(self, unidade: int, telefone: str) -> int | None:
-        resposta = await self._cliente.chamar(
+    async def _buscar_por_telefone(
+        self, cliente: ClienteMercadoPhone, unidade: int, telefone: str
+    ) -> int | None:
+        resposta = await cliente.chamar(
             "list_customers",
             {
                 "telefone": _digitos(telefone)[-DIGITOS_DA_BUSCA:],
@@ -172,13 +188,14 @@ class PedidoMercadoPhone:
 
     async def _orcamento(
         self,
+        cliente: ClienteMercadoPhone,
         unidade: int,
         cliente_id: int,
         o: DadosOrcamento,
         orcamento_id: int | None,
         avisos: list[str],
     ) -> int:
-        resposta = await self._cliente.chamar("list_payment_methods", {ARGUMENTO_UNIDADE: unidade})
+        resposta = await cliente.chamar("list_payment_methods", {ARGUMENTO_UNIDADE: unidade})
         formas = resposta.get("items")
         pagamentos = self._pagamentos(
             formas if isinstance(formas, list) else [], o.pagamentos, avisos
@@ -203,7 +220,7 @@ class PedidoMercadoPhone:
             argumentos["previsaoOrcamento"] = o.previsao.isoformat()
         if orcamento_id is not None:
             argumentos["id"] = orcamento_id
-        criado = await self._cliente.chamar("create_estimate", argumentos)
+        criado = await cliente.chamar("create_estimate", argumentos)
         return _id_criado(criado, "create_estimate")
 
     @staticmethod

@@ -3,20 +3,20 @@
 `list_inventory(sku=..., system_unit_id=..., limit=...)` faz busca PARCIAL por SKU e, por padrao,
 so devolve itens com quantidade > 0: o resultado e filtrado pelo SKU EXATO e nenhum item exato
 significa vendido. A marca (`marcaId -> nome`) vem da linha local, entao nao ha `list_brands` por
-conferencia. Sem conexao ativa ou sem chave no servidor, nada e conferido (nem chama a rede).
+conferencia. Sem conexao ativa ou sem chave da loja, nada e conferido (nem chama a rede).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any, Final
 from uuid import UUID
 
 from app.adapters.outbound.mercadophone.cliente import (
     LIMITE_MAXIMO_PAGINA,
-    ClienteMercadoPhone,
     ErroMercadoPhone,
+    ProvedorCliente,
 )
 from app.adapters.outbound.mercadophone.fonte import ARG_UNIDADE
 from app.adapters.outbound.mercadophone.mapear import LinhaErp, mapear_item
@@ -32,16 +32,16 @@ class ConferenciaItemMercadoPhone:
     def __init__(
         self,
         conexoes: RepositorioConexaoErp,
-        cliente: Callable[[], ClienteMercadoPhone | None],
+        provedor: ProvedorCliente,
     ) -> None:
         self._conexoes = conexoes
-        self._cliente = cliente
+        self._provedor = provedor
 
     async def conferir(self, loja_id: UUID, item: ItemEstoque) -> ConferenciaAoVivo:
         conexao = await self._conexoes.obter(loja_id)
         if conexao is None or not conexao.ativo:
             return ConferenciaAoVivo.nao_conferido()
-        cliente = self._cliente()
+        cliente = await self._provedor(loja_id)
         if cliente is None:
             return ConferenciaAoVivo.nao_conferido()
 

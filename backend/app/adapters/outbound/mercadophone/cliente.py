@@ -2,7 +2,9 @@
 
 O backend fala direto com o servidor MCP (a IA nunca recebe as ferramentas). So as ferramentas da
 `FERRAMENTAS_PERMITIDAS` passam; qualquer outra (`delete_*` inclusive) e recusada antes da rede.
-A chave de API vai na query `key` (montada aqui) e e mascarada em `repr`, logs e mensagens de erro.
+A chave de API vai na query `key` (token do link, `mpl_`; URL com barra final) ou, com
+`via_header=True`, no header `X-API-Key` (chave `mpk_`; URL sem a barra final, nunca `key` na
+query). Nos dois casos ela e mascarada em `repr`, logs e mensagens de erro.
 """
 
 from __future__ import annotations
@@ -10,12 +12,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any, NoReturn
 from urllib.parse import quote, quote_plus
+from uuid import UUID
 
 import httpx
 
 from app.application.estoque import EstoqueIndisponivel
+from app.application.estoque_erp import ErpChaveRecusada
 from app.application.relogio import RelogioPort
 from app.infra.relogio import RelogioSistema
 
@@ -40,6 +45,11 @@ FERRAMENTAS_PERMITIDAS: frozenset[str] = frozenset(
     }
 )
 """Unicas ferramentas do MCP que o projeto usa. O servidor tem 81 (inclusive de exclusao)."""
+
+FERRAMENTAS_ESCRITA: frozenset[str] = frozenset({"create_customer", "create_estimate"})
+"""Ferramentas que gravam no ERP: uma chave so de leitura recebe 403 nelas."""
+
+HEADER_CHAVE = "X-API-Key"
 
 _CODIGOS_CREDENCIAL = frozenset({"invalid_key", "store_missing_api_token"})
 _CODIGOS_USO_INDEVIDO = frozenset({"validation_error", "store_selection_required"})
@@ -77,8 +87,12 @@ class MercadoPhoneLimiteExcedido(MercadoPhoneIndisponivel):
     """`rate_limited` persistiu depois de todas as esperas: vale tentar mais tarde."""
 
 
-class MercadoPhoneCredencialInvalida(ErroMercadoPhone):
-    """Chave recusada ou loja sem token (erro de configuracao): retry nao resolve."""
+class MercadoPhoneCredencialInvalida(ErroMercadoPhone, ErpChaveRecusada):
+    """Chave recusada (401/`invalid_key`) ou loja sem token: retry nao resolve."""
+
+
+class MercadoPhoneChaveSomenteLeitura(ErroMercadoPhone):
+    """403 numa ferramenta de escrita: a chave le o ERP mas nao grava nele."""
 
 
 class MercadoPhoneUsoIndevido(ErroMercadoPhone):
@@ -128,6 +142,10 @@ def _registrar_chave(chave: str | None) -> None:
             logger.addFilter(_FILTRO)
 
 
+ProvedorCliente = Callable[[UUID], Awaitable["ClienteMercadoPhone | None"]]
+"""Cliente do Mercado Phone DA LOJA (com a chave dela); None = a loja ainda nao colou a chave."""
+
+
 # --- cliente -----------------------------------------------------------------------------------
 
 
@@ -140,6 +158,7 @@ class ClienteMercadoPhone:
         url: str = URL_PADRAO,
         chave: str | None = None,
         *,
+        via_header: bool = False,
         relogio: RelogioPort | None = None,
         max_repeticoes_rate_limit: int = 3,
         timeout_s: float = 15.0,
@@ -147,8 +166,10 @@ class ClienteMercadoPhone:
         versao_cliente: str = "1.0",
     ) -> None:
         self._cliente = cliente
-        self._url = httpx.URL(url)
+        # Com a chave no header a URL nao leva a barra final (`/mcp/platform`).
+        self._url = httpx.URL(url.rstrip("/") if via_header else url)
         self._chave = chave or None
+        self._via_header = via_header
         self._relogio: RelogioPort = relogio or RelogioSistema()
         self._max_repeticoes = max_repeticoes_rate_limit
         self._timeout_s = timeout_s
@@ -245,7 +266,9 @@ class ClienteMercadoPhone:
         resultado = await self._requisitar(
             "tools/call", {"name": ferramenta, "arguments": argumentos}
         )
-        return _decodificar_resultado(resultado, self._chave)
+        return _decodificar_resultado(
+            resultado, self._chave, escrita=ferramenta in FERRAMENTAS_ESCRITA
+        )
 
     async def _requisitar(
         self, metodo: str, params: dict[str, Any], *, capturar_sessao: bool = False
@@ -276,7 +299,12 @@ class ClienteMercadoPhone:
         }
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
-        url = self._url.copy_merge_params({"key": self._chave}) if self._chave else self._url
+        url = self._url
+        if self._chave:
+            if self._via_header:
+                headers[HEADER_CHAVE] = self._chave
+            else:
+                url = url.copy_merge_params({"key": self._chave})
         try:
             resposta = await self._cliente.post(
                 url, json=corpo, headers=headers, timeout=self._timeout_s
@@ -289,7 +317,7 @@ class ClienteMercadoPhone:
             raise MercadoPhoneIndisponivel(
                 f"Mercado Phone inacessivel ({type(exc).__name__}): {detalhe}"
             ) from None
-        _checar_http(resposta, self._chave)
+        _checar_http(resposta, self._chave, escrita=_e_escrita(corpo))
         return resposta
 
 
@@ -318,10 +346,23 @@ def _espera(valor: Any) -> float:
     return min(espera, ESPERA_RATE_LIMIT_MAXIMA_S)
 
 
-def _checar_http(resposta: httpx.Response, chave: str | None) -> None:
+def _e_escrita(corpo: dict[str, Any]) -> bool:
+    if corpo.get("method") != "tools/call":
+        return False
+    params = corpo.get("params")
+    return isinstance(params, dict) and params.get("name") in FERRAMENTAS_ESCRITA
+
+
+def _checar_http(resposta: httpx.Response, chave: str | None, *, escrita: bool = False) -> None:
     status = resposta.status_code
     if status < 400:
         return
+    if status == 403 and escrita:
+        raise MercadoPhoneChaveSomenteLeitura(
+            "Mercado Phone recusou a escrita: a chave e somente leitura (HTTP 403)",
+            codigo="forbidden",
+            status=status,
+        )
     if status in (401, 403):
         raise MercadoPhoneCredencialInvalida(
             f"Mercado Phone recusou a chave (HTTP {status})", codigo="invalid_key", status=status
@@ -387,7 +428,9 @@ def _erro_jsonrpc(erro: Any, chave: str | None) -> ErroMercadoPhone:
     return MercadoPhoneUsoIndevido(f"Mercado Phone: {mensagem}", codigo=str(codigo))
 
 
-def _decodificar_resultado(resultado: dict[str, Any], chave: str | None) -> dict[str, Any]:
+def _decodificar_resultado(
+    resultado: dict[str, Any], chave: str | None, *, escrita: bool = False
+) -> dict[str, Any]:
     conteudo = resultado.get("content")
     texto = None
     if isinstance(conteudo, list) and conteudo and isinstance(conteudo[0], dict):
@@ -407,7 +450,7 @@ def _decodificar_resultado(resultado: dict[str, Any], chave: str | None) -> dict
         and "error" in payload
         and (resultado.get("isError") or "code" in payload or "status" in payload)
     ):
-        _levantar_erro_da_ferramenta(payload, chave)
+        _levantar_erro_da_ferramenta(payload, chave, escrita=escrita)
     if isinstance(payload, list):
         return {"items": payload, "total": len(payload)}
     if not isinstance(payload, dict):
@@ -417,7 +460,9 @@ def _decodificar_resultado(resultado: dict[str, Any], chave: str | None) -> dict
     return payload
 
 
-def _levantar_erro_da_ferramenta(payload: dict[str, Any], chave: str | None) -> NoReturn:
+def _levantar_erro_da_ferramenta(
+    payload: dict[str, Any], chave: str | None, *, escrita: bool = False
+) -> NoReturn:
     codigo = payload.get("code")
     codigo = codigo if isinstance(codigo, str) else None
     status = payload.get("status")
@@ -429,6 +474,8 @@ def _levantar_erro_da_ferramenta(payload: dict[str, Any], chave: str | None) -> 
     detalhes: dict[str, Any] = {"codigo": codigo, "status": status, "hint": hint}
     if codigo == "rate_limited":
         raise _RateLimited(_espera(payload.get("retry_after_seconds")))
+    if escrita and status == 403 and codigo not in _CODIGOS_CREDENCIAL:
+        raise MercadoPhoneChaveSomenteLeitura(texto, **detalhes)
     if codigo in _CODIGOS_CREDENCIAL:
         raise MercadoPhoneCredencialInvalida(texto, **detalhes)
     if codigo in _CODIGOS_USO_INDEVIDO:
