@@ -41,6 +41,11 @@ from app.domain.desinteresse import mostra_desinteresse
         "abaixa um pouco?",
         "dá pra abaixar?",
         "me dá um desconto",
+        # caso de 2026-12-11 (iPhone 15 Pro Max com iPhone 12 na troca, preço com troca R$ 3.470)
+        "3.470 tá puxado",
+        "tá pesado esse valor",
+        "achei caro demais",
+        "ficou salgado",
     ],
 )
 def test_detecta_desinteresse_e_pedido_de_desconto(texto: str) -> None:

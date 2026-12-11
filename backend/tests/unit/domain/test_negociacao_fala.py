@@ -1,6 +1,14 @@
+from decimal import Decimal
+
 import pytest
 
-from app.domain.negociacao_fala import ameaca_ir_embora, cita_concorrente
+from app.domain.negociacao_fala import (
+    ameaca_ir_embora,
+    cita_concorrente,
+    faz_contraproposta,
+    pede_desconto,
+    valor_citado,
+)
 
 
 @pytest.mark.parametrize(
@@ -71,3 +79,95 @@ def test_cita_concorrente_detecta(texto: str) -> None:
 )
 def test_cita_concorrente_nao_dispara(texto: str) -> None:
     assert cita_concorrente(texto) is False
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        # caso de 2026-12-11 (iPhone 15 Pro Max seminovo com iPhone 12 na troca)
+        "Consegue melhorar esse valor?",
+        "tem desconto?",
+        "faz por menos?",
+        "dá pra abaixar um pouco?",
+        "me dá um desconto",
+        "qual o último preço?",
+        "tem como baixar?",
+    ],
+)
+def test_pede_desconto_detecta(texto: str) -> None:
+    assert pede_desconto(texto) is True
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "3.470 tá puxado",
+        "vou pensar",
+        "sem desconto mesmo, quero levar",
+        "não quero desconto",
+        "quero um iphone 15",
+        "qual o preço?",
+        "pode ser no pix",
+        "",
+    ],
+)
+def test_pede_desconto_nao_dispara(texto: str) -> None:
+    assert pede_desconto(texto) is False
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("na outra loja está R$ 4.999", Decimal("4999")),
+        ("o concorrente faz por 4.500", Decimal("4500")),
+        ("vi por 3800,50 no site", Decimal("3800.50")),
+        ("se fizer 3.300 no Pix eu fecho hoje", Decimal("3300")),
+        ("faz 3300?", Decimal("3300")),
+        ("achei por 4 mil", Decimal("4000")),
+    ],
+)
+def test_valor_citado_extrai_o_valor(texto: str, esperado: Decimal) -> None:
+    assert valor_citado(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "vi mais barato em outra loja",
+        "quero o de 256gb",
+        "iPhone 15 Pro Max 256 GB",
+        "em 12x",
+        "quero o 15 pro",
+        "",
+    ],
+)
+def test_valor_citado_ignora_o_que_nao_e_preco(texto: str) -> None:
+    assert valor_citado(texto) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "se fizer 3.300 no Pix eu fecho hoje",
+        "Faz 3.300 no Pix?",
+        "consegue chegar em 3300?",
+        "se chegar a R$ 3.300 eu levo",
+        "pago 3.300 no pix",
+    ],
+)
+def test_faz_contraproposta_detecta(texto: str) -> None:
+    assert faz_contraproposta(texto) is True
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "3.470 tá puxado",
+        "vi mais barato em outra loja",
+        "o preço é 3.470?",
+        "tem desconto?",
+        "quero o de 256gb",
+    ],
+)
+def test_faz_contraproposta_nao_dispara(texto: str) -> None:
+    assert faz_contraproposta(texto) is False

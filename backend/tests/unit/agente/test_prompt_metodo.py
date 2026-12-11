@@ -58,6 +58,10 @@ EXTRA_M35_PALAVRAS = 170
 # pedido e nao passado, o valor vem antes da pergunta da troca.
 EXTRA_M36_CARACTERES = 250
 EXTRA_M36_PALAVRAS = 40
+# Spec 028 (T3): desconto em frase curta sem a ficha, cor alternativa so mais barata, valores na
+# mesma base, contraproposta com valor e a regra do nome do cliente.
+EXTRA_M38_NEGOCIACAO_CARACTERES = 500
+EXTRA_M38_NEGOCIACAO_PALAVRAS = 90
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -84,6 +88,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M34_CARACTERES
         + EXTRA_M35_CARACTERES
         + EXTRA_M36_CARACTERES
+        + EXTRA_M38_NEGOCIACAO_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -105,6 +110,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M34_PALAVRAS
         + EXTRA_M35_PALAVRAS
         + EXTRA_M36_PALAVRAS
+        + EXTRA_M38_NEGOCIACAO_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
@@ -368,3 +374,20 @@ def test_estilo_fica_com_a_ia() -> None:
     # promete "nada"
     assert "não cola nada" not in estilo
     assert "não cola elogio, apresentação nem lista" in estilo
+
+
+def test_negociacao_desconto_curto_cor_mais_barata_mesma_base_e_contraproposta() -> None:
+    """Spec 028 (T3), caso de 2026-12-11: pedido de desconto sem a ficha, sem cor mais cara e com
+    os valores na mesma base; contraproposta com valor vai para `comparar_concorrente`."""
+    prefixo = carregar_prefixo()
+    assert "sem reenviar a ficha" in prefixo
+    assert "Outra cor só se for mais barata" in prefixo
+    assert "na mesma base" in prefixo
+    assert 'Contraproposta com valor ("faz 3.300?")' in prefixo
+    assert "Sem o valor, pergunte quanto está e não chame" in prefixo
+
+
+def test_nome_do_cliente_vem_do_estado_e_sem_nome_pergunta_uma_vez() -> None:
+    prefixo = carregar_prefixo()
+    assert "nome que a mensagem de estado trouxer" in prefixo
+    assert "pergunte uma vez como pode chamá-lo" in prefixo

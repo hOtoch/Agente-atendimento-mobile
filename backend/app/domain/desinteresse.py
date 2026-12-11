@@ -53,6 +53,28 @@ desconto; a negacao ja faz parte delas ('nao compensa')."""
 _QUEM_PEDE_DESCONTO: Final = frozenset(
     {"desconto", "descontinho", "abaixa", "abaixar", "abatimento"}
 )
+_PEDIDOS_DE_DESCONTO: Final[tuple[tuple[str, ...], ...]] = (
+    ("faz", "por", "menos"),
+    ("fazer", "por", "menos"),
+    ("faz", "mais", "barato"),
+    ("consegue", "melhorar"),
+    ("consegue", "baixar"),
+    ("da", "pra", "abaixar"),
+    ("da", "pra", "baixar"),
+    ("tem", "como", "baixar"),
+    ("tem", "como", "melhorar"),
+    ("melhorar", "o", "preco"),
+    ("melhorar", "o", "valor"),
+    ("melhorar", "esse", "preco"),
+    ("melhorar", "esse", "valor"),
+    ("baixar", "o", "preco"),
+    ("baixar", "o", "valor"),
+    ("baixar", "esse", "preco"),
+    ("baixar", "esse", "valor"),
+    ("ultimo", "preco"),
+    ("melhor", "preco"),
+)
+"""So o pedido explicito de desconto (spec 028): 'vou pensar' e 'achei caro' nao entram."""
 
 
 def _palavras(texto: str) -> list[str]:
@@ -112,3 +134,17 @@ def mostra_desinteresse(texto: str) -> bool:
     if any(_tem_sequencia(palavras, frase) for frase in _FRASES):
         return True
     return any(_reclama_do_preco(palavras, i) for i in range(len(palavras)))
+
+
+def pede_desconto(texto: str) -> bool:
+    """True quando o cliente PEDE desconto ('consegue melhorar esse valor?', 'tem desconto?',
+    'faz por menos', 'da pra abaixar', 'ultimo preco'). Diferente de `mostra_desinteresse`, nao
+    conta reclamacao ('achei caro', 'ta puxado') nem 'vou pensar'. Negado ('sem desconto mesmo',
+    'nao quero desconto') nao conta."""
+    palavras = _palavras(texto)
+    if any(_tem_sequencia(palavras, frase) for frase in _PEDIDOS_DE_DESCONTO):
+        return True
+    return any(
+        palavra in _QUEM_PEDE_DESCONTO and not _negada(palavras, i)
+        for i, palavra in enumerate(palavras)
+    )
