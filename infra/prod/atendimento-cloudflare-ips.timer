@@ -1,0 +1,11 @@
+[Unit]
+Description=Atendimento Mobile - atualiza os IPs da Cloudflare toda semana
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=1h
+Persistent=true
+Unit=atendimento-cloudflare-ips.service
+
+[Install]
+WantedBy=timers.target
