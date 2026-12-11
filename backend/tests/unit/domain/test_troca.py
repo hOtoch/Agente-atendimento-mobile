@@ -20,6 +20,7 @@ from app.domain.troca import (
     avaliacao_fechada,
     avaliar_troca,
     estimar_troca,
+    limitar_troca,
     maximo_sem_avarias,
     motivo_fora_da_tabela,
 )
@@ -521,3 +522,17 @@ def test_maximo_sem_avarias_none_fora_da_tabela() -> None:
     assert maximo_sem_avarias(tab, IPHONE_15, Capacidade(128)) is None  # modelo sem linha
     assert maximo_sem_avarias(tab, GALAXY, Capacidade(128)) is None  # outra marca
     assert maximo_sem_avarias(tab, IPHONE_16, Capacidade(64)) is None  # abaixo da tabela
+
+
+def test_limitar_troca_nao_passa_do_menor_preco_de_venda() -> None:
+    """Rodada 4 (2026-12-09): usado avaliado em R$ 4.100 e o mesmo modelo vendido desde R$ 3.500."""
+    assert limitar_troca(R("4100"), [R("3500"), R("3900")]) == R("3500")
+
+
+def test_limitar_troca_mantem_o_valor_quando_ja_e_menor() -> None:
+    assert limitar_troca(R("3000"), [R("3500"), R("3900")]) == R("3000")
+
+
+def test_limitar_troca_sem_preco_de_venda_fica_com_o_valor_da_tabela() -> None:
+    assert limitar_troca(R("4100"), []) == R("4100")
+    assert limitar_troca(R("4100"), iter(())) == R("4100")
