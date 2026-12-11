@@ -21,7 +21,7 @@ Arquivos de produção em [`infra/prod/`](../infra/prod):
 | `atendimento-api.service`, `atendimento-worker.service`, `atendimento-painel.service` | `/etc/systemd/system/` |
 | `deploy-remoto.sh` | roda na VPS a cada deploy (chamado pelo receptor): release, migrations, systemd, Caddy, rollback |
 | `receber-deploy.sh` | `/usr/local/sbin/receber-deploy`: receptor SSH da chave do CD (instalação inicial manual; depois o `deploy-remoto.sh` o atualiza) |
-| `backup.sh`, `restaurar.sh`, `backup.env.example`, `atendimento-backup.{service,timer}` | backup diário no R2 e restauração (seção 8, partes 3 e 7); o deploy instala o service e o timer, e `backup.env.example` vira `shared/backup.env` |
+| `backup.sh`, `restaurar.sh`, `backup.env.example`, `atendimento-backup.{service,timer}` | backup diário no R2 e restauração (seção 8, partes 3 e 7); o deploy instala o service e o timer, e `backup.env.example` vira `shared/backup.env`; o timer fica ativo, mas o service é pulado até existir `shared/backup.env` |
 | `cloudflare-ips.sh`, `atendimento-cloudflare-ips.{service,timer}` | IPs da Cloudflare no Caddy e no `ufw` (seção 8, parte 5); o deploy instala o script em `/usr/local/sbin/cloudflare-ips` e liga os timers |
 
 O CD fica em [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) e a decisão do que publicar em
@@ -362,7 +362,8 @@ na VPS (SSH) e `dominio.com` é o seu domínio.
    ```
    Devem aparecer os três arquivos e os timers `atendimento-backup.timer` e `atendimento-cloudflare-ips.timer`. O Caddy já usa o
    `Caddyfile` novo, mas sem os arquivos da Cloudflare ele age exatamente como antes (certificado Let's Encrypt, sem proxy).
-   Não há `/etc/caddy/cloudflare` ainda, então o timer dos IPs existe mas **não faz nada** (de propósito). Depois do
+   O `atendimento-backup.timer` também já está ativo, mas o service é **pulado** (`ConditionPathExists`) enquanto não existir
+   `/opt/atendimento/shared/backup.env` (parte 3): sem R2 configurado, nada roda nem falha. Não há `/etc/caddy/cloudflare` ainda, então o timer dos IPs existe mas **não faz nada** (de propósito). Depois do
    `cloudflare-ips --so-caddy` (parte 4.3) ele passa a só atualizar o Caddy toda semana; o `ufw` só é mexido depois da parte 5.
 2. Tenha um **cofre** de senhas (gerenciador de senhas ou papel guardado) à mão. Várias chaves abaixo aparecem **uma vez só**.
 3. Tenha um jeito de entrar na VPS que **não dependa do site**: o SSH (porta 22) nunca é tocado, e o painel da hospedagem
@@ -513,7 +514,7 @@ alarme chegar, e depois rode o backup de novo para voltar ao verde.
 Se falhar: `journalctl -u atendimento-backup -n 50`. O dump vai primeiro para `AAAA-MM-DD.dump.parcial` e só vira `.dump` quando
 termina bem; **depois de uma falha nada é apagado**.
 
-**Desfazer:** `systemctl stop atendimento-backup.timer` e **pause** o check no Healthchecks (senão ele avisa a falta do ping em
+**Desfazer:** `systemctl stop atendimento-backup.timer` (ou renomeie o `shared/backup.env`: sem ele o service é pulado) e **pause** o check no Healthchecks (senão ele avisa a falta do ping em
 1 dia). O próximo deploy liga de novo todos os timers de `infra/prod/`: se quiser manter parado, repita o `stop` depois de cada deploy.
 
 > O primeiro teste de restauração (parte 7) deve ser feito **agora**, antes de seguir. Um backup que nunca foi restaurado não é backup.

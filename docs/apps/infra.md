@@ -62,7 +62,7 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | `infra/prod/backup.sh` | Backup diário para o R2 (`rclone` com remoto `crypt`): `pg_dump -Fc` do container, espelho das mídias, retenção e ping no Healthchecks. |
 | `infra/prod/restaurar.sh` | Restaura uma cópia (padrão: banco novo `restauracao_AAAA_MM_DD`; `--sobre-producao CONFIRMO`; `--midias DESTINO`). |
 | `infra/prod/backup.env.example` | Modelo de `/opt/atendimento/shared/backup.env` (`BACKUP_HEALTHCHECK_URL`, `RCLONE_CONFIG`, `BACKUP_REMOTO`). |
-| `infra/prod/atendimento-backup.service`, `.timer` | `oneshot` que roda o `backup.sh` do release atual (`TimeoutStartSec=3h`, `Nice=10`, I/O ocioso) e o timer das 3h de Brasília (`Persistent=true`, atraso aleatório até 5 min). Sem `[Install]` no service. |
+| `infra/prod/atendimento-backup.service`, `.timer` | `oneshot` que roda o `backup.sh` do release atual (`TimeoutStartSec=3h`, `Nice=10`, I/O ocioso) e o timer das 3h de Brasília (`Persistent=true`, atraso aleatório até 5 min). Sem `[Install]` no service. O service tem `ConditionPathExists=/opt/atendimento/shared/backup.env`: o timer fica ativo desde o deploy, mas a rodada é pulada (sem falha) até o dono criar o `backup.env`. |
 | `infra/prod/cloudflare-ips.sh`, `atendimento-cloudflare-ips.service`, `.timer` | Baixa as faixas da Cloudflare, grava `/etc/caddy/cloudflare/ips.caddy` e prende 80/443 no `ufw`; o timer é semanal (`Persistent=true`) e o service só roda se `/etc/caddy/cloudflare` existir e chama `cloudflare-ips --timer` (só Caddy, ou Caddy e `ufw` se a marca `ufw-fechado` existir). |
 | `backend/scripts/backup_retencao.py` | Lê nomes do `rclone lsf` no stdin e imprime os que a retenção manda apagar (`--tipo banco` ou `midias-removidas`, `--hoje AAAA-MM-DD`). |
 | `infra/prod/receber-deploy.sh` | Receptor SSH na VPS (`/usr/local/sbin/receber-deploy`): só entende `versao` e `implantar <sha> <dominio>`. |
@@ -195,7 +195,7 @@ O teste `backend/tests/unit/test_caddyfile.py` garante que a linha `DOMINIO {` c
 
 `/opt/atendimento/app` é um link simbólico para o release ativo, então as units não mudam a cada deploy.
 
-**Timers (M37)**: `atendimento-backup.timer` (todo dia às 03:00 de `America/Sao_Paulo`) aciona `atendimento-backup.service`, e `atendimento-cloudflare-ips.timer` (semanal) aciona `atendimento-cloudflare-ips.service`. Ambos rodam como **root** (o backup precisa do Docker e de `shared/`; o outro mexe em `ufw` e Caddy). O `deploy-remoto.sh` instala os `*.service` e `*.timer` do release, copia o `cloudflare-ips.sh` para `/usr/local/sbin/cloudflare-ips` (fora do release, que é do usuário `atendimento`) e liga cada timer com `systemctl enable --now` (falha só avisa).
+**Timers (M37)**: `atendimento-backup.timer` (todo dia às 03:00 de `America/Sao_Paulo`) aciona `atendimento-backup.service`, e `atendimento-cloudflare-ips.timer` (semanal) aciona `atendimento-cloudflare-ips.service`. Ambos rodam como **root** (o backup precisa do Docker e de `shared/`; o outro mexe em `ufw` e Caddy). O `deploy-remoto.sh` instala os `*.service` e `*.timer` do release, copia o `cloudflare-ips.sh` para `/usr/local/sbin/cloudflare-ips` (fora do release, que é do usuário `atendimento`) e liga cada timer com `systemctl enable --now` (falha só avisa). O backup só roda depois de configurado: sem `shared/backup.env` o `ConditionPathExists` do service pula a rodada.
 
 **Layout na VPS** (descrito no cabeçalho de `deploy-remoto.sh`):
 
