@@ -42,6 +42,7 @@ from app.application.agente.turno import (
     ganchos_padrao,
 )
 from app.application.agente.turno.invariante import motivo_sem_resposta
+from app.application.agente.turno.preco_pedido import pendencia_no_descarte
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
 from app.application.canal import (
@@ -699,9 +700,10 @@ class _Turno:
                     frase_retorno=antes.frase_retorno,
                     ultima_resposta_ia=antes.ultima_resposta_ia,
                     estimativa_troca_dita=antes.estimativa_troca_dita,
-                    # o valor nao saiu: a pendencia de antes continua, e a ligada pela
-                    # ferramenta neste turno tambem (revisao do PR #433)
-                    preco_pendente=antes.preco_pendente or self._estado.preco_pendente,
+                    # o valor nao chegou ao cliente: a pendencia continua (revisao do PR #433)
+                    preco_pendente=pendencia_no_descarte(
+                        self._contexto_turno(), antes, self._estado, tuple(self._ferramentas)
+                    ),
                     oferta_cor_barata_feita=antes.oferta_cor_barata_feita,
                 )
                 if restaurado != self._estado:

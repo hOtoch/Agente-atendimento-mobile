@@ -4,9 +4,10 @@ Cada mensagem do cliente em que `pede_preco` e verdadeira soma 1 em `pedidos_de_
 desde a spec 023 o contador nao libera mais o preco). A nota vai para a mensagem de estado do
 turno; quem decide se o valor sai (capacidade, data, condicao e cor) e a `consultar_preco`.
 
-Spec 026 (caso real de 2026-12-11): o pedido nao se perde. Com pedido no turno o estado grava
-`preco_pendente`; nos turnos seguintes, sem novo "quanto fica?", a mesma nota volta com o aviso de
-que o cliente ja pediu, ate o valor sair (quem apaga a pendencia e o gancho `preco_pedido`).
+Spec 026 (caso real de 2026-12-11): o pedido nao se perde. Quem liga e apaga `preco_pendente` e
+o gancho de saida `preco_pedido` (liga quando a `consultar_preco` bloqueia ou pede a cor; revisao
+do PR #433); aqui, com a pendencia e sem novo "quanto fica?", a mesma nota volta com o aviso de
+que o cliente ja pediu, ate o valor sair.
 """
 
 from __future__ import annotations

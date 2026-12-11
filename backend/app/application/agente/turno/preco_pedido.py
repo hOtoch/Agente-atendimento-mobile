@@ -157,6 +157,22 @@ def _pendencia(
     return pendente
 
 
+def pendencia_no_descarte(
+    ctx: ContextoTurno,
+    antes: EstadoAtendimento,
+    depois: EstadoAtendimento,
+    resultados: Sequence[dict[str, Any]],
+) -> bool:
+    """A pendencia quando a resposta e descartada (o cliente nao viu nada; revisao do PR #433).
+
+    Continua a de antes, a que a ferramenta ligou neste turno e tambem o pedido deste turno cuja
+    `consultar_preco` ja tinha o valor: ele foi calculado, mas nao chegou ao cliente.
+    """
+    pediu = antes.preco_pendente or any(pede_preco(t) for t in ctx.textos)
+    consultou = any(r.get("nome") == "consultar_preco" and not r.get("erro") for r in resultados)
+    return antes.preco_pendente or depois.preco_pendente or (pediu and consultou)
+
+
 def _achados(
     ctx: ContextoTurno, estado: EstadoAtendimento, texto: str, resultados: Sequence[dict[str, Any]]
 ) -> tuple[dict[str, Any] | None, str | None] | None:

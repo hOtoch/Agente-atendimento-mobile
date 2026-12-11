@@ -214,3 +214,25 @@ async def test_valor_do_frete_nao_deixa_pendencia_de_preco() -> None:
     await c.turno("ótimo, obrigado")
     assert ("reescrita_pedida", {"faltas": ["preco_pedido"]}) not in _eventos(c)
     assert "ainda não recebeu" not in _estado_da_chamada(c, -1)
+
+
+async def test_descarte_com_o_valor_calculado_mantem_o_pedido() -> None:
+    """Revisao do PR #433, rodada 2 (2026-12-11): com a data ja dada, "quanto fica o iPhone 15
+    128?" calcula o valor, mas o cliente escreve "e no cartão?" durante a geracao e a resposta e
+    descartada. O gancho de saida apagava a pendencia ("o valor saiu") e o pedido se perdia."""
+    caixa: dict[str, Cenario] = {}
+
+    def chega(_: list[MensagemLLM]) -> RespostaRoteirizada:
+        caixa["c"].cliente_diz("e no cartão?")
+        return texto("Sai por um ótimo valor.")
+
+    c = await criar_cenario(
+        [RespostaRoteirizada(chamadas=[chamada("a1", "consultar_preco", PRECO)]), chega],
+        ganchos=ganchos_sem_troca_presumida(reescrita=True),
+    )
+    caixa["c"] = c
+    await c.com_data_da_compra()
+    await c.turno("quanto fica o iPhone 15 128?")
+    assert "resposta_descartada" in [t for t, _ in _eventos(c)]
+    estado = await c.atendimento.obter(c.loja_id, c.lead_id)
+    assert estado.preco_pendente is True
