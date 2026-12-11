@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from app.domain.valores import Dinheiro
@@ -15,16 +16,28 @@ class PoliticaDesconto:
 
     Se o teto nao for multiplo do degrau, o ultimo degrau e parcial: libera so
     o que falta ate o teto (ex.: teto 120, degrau 50 -> 50, 100, 120).
+
+    `teto_pct` (spec 024): se definido (0 < pct <= 100), o teto e esse percentual do preco
+    do aparelho (`teto_para(preco)`); sem `teto_pct`, ou sem preco, vale `teto` em reais.
     """
 
     teto: Dinheiro
     degrau: Dinheiro
+    teto_pct: Decimal | None = None
 
     def __post_init__(self) -> None:
         if self.degrau <= Dinheiro.zero():
             raise ValueError("degrau deve ser maior que zero")
         if self.teto < Dinheiro.zero():
             raise ValueError("teto nao pode ser negativo")
+        if self.teto_pct is not None and not Decimal(0) < self.teto_pct <= Decimal(100):
+            raise ValueError("teto_pct deve ficar entre 0 (exclusivo) e 100")
+
+    def teto_para(self, preco: Dinheiro | None) -> Dinheiro:
+        """Teto de desconto para o preco: pct do preco (ROUND_HALF_UP) ou o teto em reais."""
+        if self.teto_pct is None or preco is None:
+            return self.teto
+        return Dinheiro(preco.valor * self.teto_pct / 100)
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,12 +55,16 @@ class TetoAtingido:
 
 
 def liberar_proximo(
-    politica: PoliticaDesconto, estado: EstadoDesconto
+    politica: PoliticaDesconto, estado: EstadoDesconto, preco: Dinheiro | None = None
 ) -> tuple[EstadoDesconto, Dinheiro] | TetoAtingido:
-    """Libera o proximo degrau. Retorna (novo estado, total liberado) ou `TetoAtingido`."""
-    if estado.liberado >= politica.teto:
+    """Libera o proximo degrau. Retorna (novo estado, total liberado) ou `TetoAtingido`.
+
+    `preco` (opcional) permite o teto em % do preco (`PoliticaDesconto.teto_para`).
+    """
+    teto = politica.teto_para(preco)
+    if estado.liberado >= teto:
         return TetoAtingido(total=estado.liberado)
-    total = min(estado.liberado + politica.degrau, politica.teto)
+    total = min(estado.liberado + politica.degrau, teto)
     return EstadoDesconto(liberado=total), total
 
 
@@ -89,7 +106,10 @@ class AnotarBrinde:
 
 
 def decidir_pedido_desconto(
-    politica: PoliticaDesconto, estado: EstadoDesconto, pedido: PedidoCliente
+    politica: PoliticaDesconto,
+    estado: EstadoDesconto,
+    pedido: PedidoCliente,
+    preco: Dinheiro | None = None,
 ) -> DescontoLiberado | PassarAoVendedor | AnotarBrinde:
     """Escada de desconto: libera o proximo degrau ate o teto; alem disso, vendedor.
 
@@ -97,11 +117,70 @@ def decidir_pedido_desconto(
     """
     if pedido is PedidoCliente.BRINDE_OU_BENEFICIO:
         return AnotarBrinde(estado.liberado)
-    liberado = liberar_proximo(politica, estado)
+    liberado = liberar_proximo(politica, estado, preco)
     if isinstance(liberado, TetoAtingido):
         return PassarAoVendedor(MotivoPassagem.ACIMA_DO_TETO, liberado.total)
     novo_estado, total = liberado
     return DescontoLiberado(estado=novo_estado, total=total)
+
+
+@dataclass(frozen=True, slots=True)
+class NossoJaEMenor:
+    """O nosso preco ja e menor ou igual ao do concorrente: nao ha desconto a dar."""
+
+    nosso: Dinheiro
+
+
+@dataclass(frozen=True, slots=True)
+class CobrirComDesconto:
+    """Degraus liberados para cobrir o concorrente. `cobre=False`: acabou o teto e ainda falta
+    (a IA oferece o que liberou e tambem chama o vendedor)."""
+
+    estado: EstadoDesconto
+    total: Dinheiro
+    cobre: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ConcorrenteAoVendedor:
+    """A IA nao cobre: `valor_suspeito` (deles < 50% do nosso) ou `acima_do_teto` (teto ja dado)."""
+
+    motivo: str
+
+
+DecisaoConcorrente = NossoJaEMenor | CobrirComDesconto | ConcorrenteAoVendedor
+
+_FRACAO_SUSPEITA = 2
+"""Valor do concorrente abaixo de 1/2 do nosso e tratado como suspeito (erro ou golpe)."""
+
+
+def decidir_concorrente(
+    nosso: Dinheiro, deles: Dinheiro, politica: PoliticaDesconto, estado: EstadoDesconto
+) -> DecisaoConcorrente:
+    """Quanto liberar para cobrir o preco do concorrente, em degraus inteiros.
+
+    Parte do que ja foi liberado e vai ate cobrir (`nosso - total <= deles`) ou ate o teto
+    para o nosso preco, o que vier primeiro.
+    """
+    if nosso <= deles:
+        return NossoJaEMenor(nosso=nosso)
+    if deles * _FRACAO_SUSPEITA < nosso:
+        return ConcorrenteAoVendedor(motivo="valor_suspeito")
+    if nosso - estado.liberado <= deles:
+        return CobrirComDesconto(estado=estado, total=estado.liberado, cobre=True)
+    teto = politica.teto_para(nosso)
+    if estado.liberado >= teto:
+        return ConcorrenteAoVendedor(motivo="acima_do_teto")
+    atual = estado
+    while True:
+        liberado = liberar_proximo(politica, atual, nosso)
+        if isinstance(liberado, TetoAtingido):  # pragma: no cover - guardado acima
+            return CobrirComDesconto(estado=atual, total=atual.liberado, cobre=False)
+        atual, total = liberado
+        if nosso - total <= deles:
+            return CobrirComDesconto(estado=atual, total=total, cobre=True)
+        if total >= teto:
+            return CobrirComDesconto(estado=atual, total=total, cobre=False)
 
 
 @dataclass(frozen=True, slots=True)
