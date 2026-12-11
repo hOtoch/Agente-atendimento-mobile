@@ -83,14 +83,14 @@ Nenhuma tabela. O estado da conversa é JSON: campos novos com padrão na leitur
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
-| Sem data: nenhum valor, nem no 3º pedido | `tests/unit/domain/test_preco_aparelho.py::test_sem_data_nunca_libera` + `tests/unit/agente/test_consultar_preco.py::test_sem_data_bloqueia_no_terceiro_pedido` | unit |
+| Sem data: nenhum valor, nem no 3º pedido | `tests/unit/domain/test_preco_aparelho.py::test_sem_data_nunca_libera` + `tests/unit/agente/ferramentas/test_consultar_preco_trava.py::test_sem_data_bloqueia_no_terceiro_pedido` | unit |
 | Sem capacidade: sem valor nem "a partir de" | `test_preco_aparelho.py::test_sem_capacidade_pede_capacidade`, `test_consultar_preco.py::test_sem_faixa` | unit |
 | Condição não dita: dois preços, novo primeiro | `test_preco_aparelho.py::test_dois_precos_novo_primeiro`, `test_consultar_preco.py::test_texto_dois_precos_novo_primeiro` | unit |
 | Cores no mesmo preço: valor sem cor | `test_preco_aparelho.py::test_cores_mesmo_preco_libera` (regressão rodada 4: "depende da cor" com cores no mesmo preço) | unit |
 | Cores com preços diferentes: lista + aviso, sem valor | `test_preco_aparelho.py::test_cores_precos_diferentes_pede_cor`, `test_consultar_preco.py::test_pedir_cor_sem_valor` | unit |
 | Insistência e depois "tanto faz" → cor mais cara | `test_preco_aparelho.py::test_tanto_faz_apos_insistir_mais_cara` | unit |
 | Desconto/desinteresse → cor mais barata, uma vez | `tests/unit/agente/turno/test_cor_mais_barata.py`, `tests/unit/domain/test_desinteresse.py`, `test_negociacao.py::test_desconto_oferece_cor_barata_antes` | unit |
-| Lista com todas as cores, "- " e maiúscula | `tests/unit/domain/test_cores.py::test_lista_*`, `tests/unit/agente/test_consultar_estoque.py::test_lista_todas_as_cores` | unit |
+| Lista com todas as cores, "- " e maiúscula | `tests/unit/domain/test_cores.py::test_lista_*`, `tests/unit/agente/ferramentas/test_estoque_cores.py::test_lista_todas_as_cores` | unit |
 | Cor inexistente: diz que não tem e lista todas | `test_consultar_estoque.py::test_cor_inexistente_lista_todas` (regressão rodada 4: Influente pediu rosa/lilás sem alternativas) | unit |
 | Regressões da rodada 4 | Docstrings citam 2026-12-09 e o caso; roteiro fake (`evals.roteiro --modo fake`) verde | unit / eval fake |
 

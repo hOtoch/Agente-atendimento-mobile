@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (44 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (47 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (45 arquivos, mais o pacote `qualidade/`) · Testes: `backend/tests/unit/domain/` (48 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -72,14 +72,17 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima`, só como degrau real, e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14 |
 | `backend/app/domain/catalogo.py` | Catálogo da loja: `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `canonico_exato` e `familia_da_canonica` (M29, usadas por `cores.py`), `ultimas_unidades`, `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
-| `backend/app/domain/cores.py` | Cor na conversa (M29): `familia_da_cor`, `cor_ao_cliente` (cor em português) e `cores_da_fala` (cores pedidas e recusadas pelo cliente); ver a seção 28. **`domain/elogio.py` foi removido no M29** (a seção 16 ficou como histórico) |
+| `backend/app/domain/cores.py` | Cor na conversa (M29): `familia_da_cor`, `cor_ao_cliente` (cor em português) e `cores_da_fala` (cores pedidas e recusadas pelo cliente); ver a seção 28. No M34: `lista_de_cores`, `formatar_lista_cores` e `cor_mais_barata` (seção 29). **`domain/elogio.py` foi removido no M29** (a seção 16 ficou como histórico) |
 | `backend/app/domain/retirada.py` | Retirada na loja e entrega por motoboy: `HorarioFuncionamento`, `validar_retirada`, `validar_periodo`, `validar_entrega` e, desde o M20, `pergunta_da_retirada` (a pergunta pronta); ver a seção 19 |
 | `backend/app/domain/abertura.py` | `separar_abertura`: o cumprimento e a apresentação do começo de uma resposta; ver a seção 19 |
 | `backend/app/domain/intencoes.py` | `extrair_perguntas` (o que o cliente quer saber, por regras), `responder_faq` (resposta do FAQ com os dados da loja, inclusive nota fiscal e moeda) e `garantias_da_loja` (garantia por tipo); ver a seção 13; no M27, `VALOR_TROCA` e `FOTO` (ver a seção 13) |
 | `backend/app/domain/evidencia.py` | Prova de que o cliente informou um campo da ficha: `Assunto`, `fala_cita`, `assuntos_perguntados`, `afirma_troca`; ver a seção 15 |
 | `backend/app/domain/onboarding.py` | Onboarding guiado e liberação do agente: `SituacaoAgente`, as 11 `Aba`s (10 obrigatórias e 1 opcional), `RespostasNegocio`, `avaliar_abas`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`; ver a seção 17 e [onboarding.md](onboarding.md) |
 | `backend/app/domain/perfil_atendimento.py` | Perfil de atendimento da loja (a voz por cima do método da Power), só por formulário: enums, `RespostasAtendimento` (com `cumprimentos`, `despedidas`, `frases`, `rapport`), `VersaoPerfil` e suas transições, filtros, `perfil_vigente`, decisão do teste automático (`decidir_teste`, `aplicar_decisao`, `MOTIVO_POR_CASO`) e limite diário; ver a seção 18 e [perfil-atendimento.md](perfil-atendimento.md) |
-| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22; no M27, `frases_repetidas` e `sem_frases` (ver a seção 22) |
+| `backend/app/domain/repeticao.py` | Perguntas repetidas (M22): `AssuntoPergunta`, `assuntos_da_resposta`, `respondeu`, `cita_cor`, `ignoradas`, `padrao`; ver a seção 22; no M27, `frases_repetidas` e `sem_frases` (ver a seção 22); no M34, `podem_ser_perguntados_de_novo` |
+| `backend/app/domain/preco_aparelho.py` | Quando e qual preço do aparelho sai: `pede_preco` (o cliente pediu preço) e, no M34, `decidir_preco` com `FaltaDado`, `DoisPrecos`, `PedirCor` e `PrecoExato`; ver a seção 29. `liberar_preco_aparelho` e `PEDIDOS_PARA_LIBERAR` foram removidos no M34 |
+| `backend/app/domain/preferencia.py` | "Tanto faz" do cliente por campo (`CampoPreferencia`: `cor`, `capacidade`, `bateria` e, no M34, `data_compra`) e `sem_preferencia_em`; "ainda não sei" para a data conta como resposta |
+| `backend/app/domain/desinteresse.py` | `mostra_desinteresse(texto)` (M34): reclamação de preço, "vou pensar" ou pedido de desconto na fala do cliente; ver a seção 29 |
 | `backend/app/domain/mensagem_partes.py` | `quebrar_mensagem`: a resposta da IA em até 3 mensagens curtas (M27; seção 26) |
 | `backend/app/domain/foto.py` | Foto do aparelho: `Foto`, chaves de comparação (`chave_modelo`, `chave_sku`, `chave_destino`), `LIMITE_FOTOS_POR_ITEM` (3 por destino) e `escolher_foto` (SKU, depois modelo + cor, depois modelo; no M27, `exigir_cor`); seção 26 |
 | `backend/app/domain/pergunta_pendente.py` | Perguntas prontas das pendências da ficha e regras do gancho `pergunta_final` (M28): `pergunta_da_pendencia`, `proxima_pergunta`, `proxima_pendencia`, `e_despedida`, `NUNCA_PERGUNTADAS`; ver a seção 27 |
@@ -599,7 +602,8 @@ Os padrões ficam em **dados** (tupla de regex), fáceis de ajustar sem mexer na
 | `respondeu(assunto, falas)` | Alguma fala do cliente traz o dado do assunto: capacidade (64/128/256/512, "1 tera", "256gb"), nome de cor, valor ("R$", "5 mil"), `fala_cita` de `evidencia.py` para data, pagamento e parcelas, `fala_cita` ou `afirma_troca` para troca, palavras de estado (tela, bateria, %, arranhado) e dia/hora para a retirada. Negativa ("não", "nenhum"), "tanto faz" e fala **inteira** afirmativa ("sim", "tem sim", "isso mesmo", "pode ser", "ok, pode"; `_AFIRMATIVA`) contam como resposta em qualquer assunto; "tem desconto no pix?" é outra pergunta e não conta. No estado do usado também "inteira", "intacta", "perfeita", "ok" e número de bateria ("87", "87%", "está com 85"; "iPhone 13" e "o de 128" não) |
 | `cita_cor(fala)` | A fala traz o nome de uma cor ("quero o azul"); "sim" ou "tanto faz a cor" não. Era usado pelo elogio (`turno/aprovacao.py`, removido no M29); hoje **sem uso** na aplicação (a leitura de cores da fala é `domain/cores.py::cores_da_fala`) |
 | `ignoradas(anteriores, falas)` | Assuntos perguntados na última resposta da IA e não respondidos nas falas do turno (sem repetir) |
-| `padrao(assunto)` | A instrução do padrão a assumir (`_PADRAO`), no texto que vira nota do turno: sem capacidade, faixa "a partir de"; sem cor, não pergunta; sem orçamento, 2 ou 3 iPhones de entrada; sem data, segue sem ela; sem pagamento ou parcelas, Pix e o máximo de parcelas; troca, estado do usado e retirada: responde e segue |
+| `padrao(assunto)` | A instrução do padrão a assumir (`_PADRAO`), no texto que vira nota do turno. **Desde o M34:** capacidade e data não repetem a pergunta com as mesmas palavras e explicam em uma frase por que o valor depende delas (a faixa "a partir de" e o "segue sem a data" acabaram); cor não repete e, se `consultar_preco` devolver `pedir_cor`, envia o texto pronto. Sem orçamento, 2 ou 3 iPhones de entrada; sem pagamento ou parcelas, Pix e o máximo de parcelas; troca, estado do usado e retirada: responde e segue |
+| `podem_ser_perguntados_de_novo(ignorados, falas)` (M34) | Dos assuntos ignorados, devolve capacidade e data (`_TRAVAM_O_PRECO`) quando alguma fala do cliente `pede_preco`; senão `()`. O gancho `repeticao` e o `pergunta_final` os tiram da lista de ignorados, para a pergunta poder sair de novo (sem ela o preço não sai) |
 
 Importa de `evidencia.py` (`Assunto`, `fala_cita`, `afirma_troca`): é a única dependência interna nova do domínio.
 
@@ -711,6 +715,22 @@ Funções puras, sem IO (`backend/app/domain/cores.py`; as famílias vêm de `do
 
 Quem usa: `application/agente/turno/registro.py` (grava `estado.cores_recusadas`) e `application/agente/ferramentas/estoque.py` (`familia_da_cor`, `cor_ao_cliente`). Fluxo completo em [agente.md](agente.md#fala-natural-estilo-da-ia-cores-certas-e-reescrita-m29-spec-017).
 
+### 29. Preço por capacidade, data, condição e cor (`preco_aparelho.py`, `cores.py`, `desinteresse.py`, M34)
+
+**Visão leiga:** é o "porteiro do preço". Antes o preço saía quando o cliente insistia duas vezes, ou como uma faixa "a partir de". Agora o porteiro tem uma regra fixa: sem a capacidade e sem a data da compra, **nenhum valor** sai. Com os dois, decide se mostra os dois preços (novo e seminovo), se pede a cor (quando a cor muda o valor) ou se já diz o preço exato. Ao lado dele há o "organizador de cores" (lista todas, acha a mais barata) e o "detector de desinteresse" ("achei caro", "vou pensar", "tem desconto?"). Quem chama é a ferramenta `consultar_preco` e o gancho `cor_mais_barata` (ver [agente.md](agente.md#preço-por-capacidade-data-condição-e-cor-m34-spec-023)).
+
+| Item | O que faz |
+|---|---|
+| `decidir_preco(itens, *, capacidade, condicao, cor, data_respondida, cor_sem_preferencia, vezes_cor_pedida) -> DecisaoPreco` | Função pura, `itens` não vazio (senão `ValueError`). Ordem: **capacidade** (mais de uma em estoque e não dita: `FaltaDado("capacidade")`), **data** (`data_respondida` falso: `FaltaDado("data")`), **condição** (não dita e há novo e seminovo: `DoisPrecos`, cada um pelo item mais caro), **cor**. Cor escolhida que existe: `PrecoExato`. Cores com o mesmo preço, ou só uma cor, ou nenhuma informada: `PrecoExato` do mais caro. Preços diferentes sem cor escolhida: `vezes_cor_pedida == 0` → `PedirCor(insistencia=False)` (mesmo com "tanto faz"); `== 1` sem "tanto faz" → `PedirCor(insistencia=True)`; `>= 2`, ou `1` com "tanto faz" → `PrecoExato(mais cara, cor_assumida=True)` |
+| `FaltaDado`, `DoisPrecos`, `PedirCor`, `PrecoExato` | `dataclass(frozen=True, slots=True)`; `DecisaoPreco` é a união dos quatro. `PedirCor.cores` vem de `lista_de_cores` |
+| `lista_de_cores(itens) -> tuple[str, ...]` | Todas as cores informadas, sem repetir (`chave_cor`: "Black" e "Preto" são uma só), no nome que o cliente lê (`cor_ao_cliente`) e com a primeira letra maiúscula ("rosa" → "Rosa"; "Desert Titanium" fica igual); mais unidades primeiro, empate pela ordem de entrada. Cor não informada não entra |
+| `formatar_lista_cores(cores) -> str` | `"- Preto\n- Azul\n- Rosa"` |
+| `cor_mais_barata(itens, referencia) -> ItemEstoque \| None` | Mesmo modelo, capacidade e condição da referência, de outra cor e com `preco_pix` **menor**; a mais barata, ou `None` |
+| `mostra_desinteresse(texto) -> bool` | Sem acento nem caixa. Verdadeiro para adjetivo de preço (`caro`, `salgado`, `puxado`, `pesado`, `preço/valor alto`, `tá muito caro/alto`), expressões inteiras (`vou pensar`, `não compensa`, `fora do orçamento`, `faz por menos`, `consegue melhorar`, `último preço`...) e pedido de desconto (`desconto`, `abaixa`, `abatimento`). Falso quando o cliente nega até 3 palavras antes na mesma frase ("não achei caro", "sem desconto mesmo") e para "caro amigo" (tratamento) |
+| `CampoPreferencia.DATA_COMPRA` | "Ainda não sei" a data (`não sei`, `não tenho data/previsão`, `sem data/previsão`, `não decidi`) conta como resposta; fica fora do enum de `registrar_interesse` (só o código a detecta, na `consultar_preco`) |
+
+Dependências: `preco_aparelho.py` importa `cores.py` (`lista_de_cores`) e `catalogo.py` (`chave_cor`); `cores.py` passou a importar `estoque.py` (`ItemEstoque`); `repeticao.py` importa `preco_aparelho.pede_preco`. O valor da troca e a proposta completa continuam exigindo a ficha completa (`ficha.pode_passar_preco`): a trava do M34 é só do preço do **aparelho**.
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -801,7 +821,8 @@ graph LR
 | Módulo do domínio | Quem usa (exemplos reais) |
 |---|---|
 | `troca`, `pagamento`, `desconto` | `application/agente/proposta.py`, `application/agente/ferramentas.py`; `estimar_troca` e `parcela_ate` também em `ferramentas/usado.py` e `ferramentas/preco.py` (M22) |
-| `cores` | `application/agente/turno/registro.py`, `application/agente/ferramentas/estoque.py` |
+| `cores` | `application/agente/turno/registro.py`, `application/agente/ferramentas/estoque.py`, `ferramentas/preco.py`, `turno/cor_mais_barata.py` (M34) |
+| `preco_aparelho`, `desinteresse` | `application/agente/ferramentas/preco.py` (`decidir_preco`), `turno/preco_pedido.py`, `turno/pedidos_preco.py`, `turno/cor_mais_barata.py`; `desinteresse` só no gancho `cor_mais_barata` (M34) |
 | `abertura` | `application/agente/turno/preco_pedido.py` |
 | `retirada` | `application/agente/ferramentas/retirada.py` (`validar_*`, `pergunta_da_retirada`), `ferramentas/fechamento.py` (via `pergunta_da_retirada_na_loja`) |
 | `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
@@ -868,7 +889,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retorno_ia.py`, `test_transferencia.py` | `deve_retornar` (volta após o prazo, não volta antes, vendedor que falou, prazo `None`, dono IA), frases dentro e fora do horário, "amanhã às 9h", sem horário; motivos válidos, `fala_de_pos_venda` parametrizada (e o que **não** é pós-venda) |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
-| `test_cores.py` | `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"; verbo depois da cor recusada fecha a recusa, `test_verbo_depois_da_cor_recusada_fecha_a_recusa`), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
+| `test_preco_aparelho.py`, `test_desinteresse.py` | M34: `decidir_preco` (sem data nunca libera, sem capacidade pede capacidade, dois preços com o novo primeiro, cores no mesmo preço saem direto, cores com preços diferentes pedem a cor, insistência e "tanto faz" → cor mais cara) e `mostra_desinteresse` (negação, "caro amigo", pedido de desconto). `test_preco_aparelho.py` mantém os casos de `pede_preco` |
+| `test_preferencia.py` | `sem_preferencia_em` e, no M34, "ainda não sei" para `DATA_COMPRA` |
+| `test_cores.py` | M34: `lista_de_cores` (sem repetir, maiúscula, ordem por unidades), `formatar_lista_cores`, `cor_mais_barata`; M29: `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"; verbo depois da cor recusada fecha a recusa, `test_verbo_depois_da_cor_recusada_fecha_a_recusa`), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
@@ -914,6 +937,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`quebrar_mensagem` conta caracteres, não o tamanho na tela (M27).** O limite de 300 vale para o texto bruto, com marcação (`*negrito*`); e o excedente de `max_partes` pode deixar a última parte bem maior que o limite.
 - **`e_despedida` e `_FRASES` são texto fixo (M28).** A despedida é regex (marca de agradecimento sem palavra de pedido): na dúvida conta como despedida e nada é acrescentado; e as frases prontas não seguem o tom do cliente nem o perfil da loja. Frase nova de pendência precisa ser reconhecida pelo assunto certo em `repeticao.assuntos_da_resposta` (o teste `test_a_frase_e_reconhecida_como_o_assunto_da_pendencia` cobre).
 - **`cores_da_fala` é regra de regex e vocabulário fechado (M29).** Só entende nomes e apelidos do `catalogo` (`canonico_exato`, sem tolerar erro de digitação) que tenham família; "sem" + cor sempre recusa; cor logo depois de um acessório da lista `_ACESSORIOS` ("sem capinha preta") é ignorada, mas acessório fora da lista ainda pode virar pedido (o cliente pedir a cor de novo desfaz a recusa). Cor sem família (Desert Titanium) nunca é recusada. Ao incluir uma cor nova no cadastro, acrescente-a a `_FAMILIA` (catalogo) e, se for cor comum, a `_EM_PORTUGUES` (cores).
+- **A trava do preço é só do aparelho e é função pura, mas a "data respondida" vem de fora (M34).** `decidir_preco` recebe `data_respondida` já calculado; quem lê a ficha, o "ainda não sei" e a fala é `consultar_preco` (aplicação). Mudar o vocabulário do "ainda não sei" (`_NAO_SEI_A_DATA` em `preferencia.py`) não muda `decidir_preco`, e vice-versa.
+- **`mostra_desinteresse` e `cores_da_fala` são regex de vocabulário fechado (M34).** "Vou pensar", "tem desconto?" e "caro" disparam a oferta da cor mais barata; frase fora da lista ("tá puxadinho") não. Negação por janela de 3 palavras: "não, achei caro" (vírgula no meio) conta como desinteresse. Palavra nova exige teste em `test_desinteresse.py`.
+- **`cores.py` agora importa `estoque.py` (M34).** `lista_de_cores` e `cor_mais_barata` recebem `ItemEstoque`; a regra do `import-linter` (domínio não importa fora de `app.domain`) continua valendo, mas `estoque.py` não pode importar `cores.py` (ciclo).
 
 ## Specs relacionadas
 
@@ -933,3 +959,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [016-pergunta-sempre](../specs/016-pergunta-sempre/prd.md): `domain/pergunta_pendente.py` (frases prontas das pendências, `proxima_pendencia`, `e_despedida`; seção 27) (#308) ([tech-spec](../specs/016-pergunta-sempre/tech-spec.md)).
 - [017-fala-natural](../specs/017-fala-natural/prd.md): `domain/cores.py` (cores pedidas, recusadas e em português; seção 28), `canonico_exato` e `familia_da_canonica` em `domain/catalogo.py` e a remoção de `domain/elogio.py` (#318, #319) ([tech-spec](../specs/017-fala-natural/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md): `ExemploPreco` e `exemplo_preco` em `domain/pagamento.py` (o "Como o cliente vai ver" das regras de preço; #353) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
+- [023-preco-cor-condicao](../specs/023-preco-cor-condicao/prd.md): `decidir_preco` e a trava do preço (`domain/preco_aparelho.py`), `lista_de_cores`, `formatar_lista_cores` e `cor_mais_barata` (`domain/cores.py`), `domain/desinteresse.py`, `CampoPreferencia.DATA_COMPRA` e `podem_ser_perguntados_de_novo` (seção 29) (#388, #389) ([tech-spec](../specs/023-preco-cor-condicao/tech-spec.md)).

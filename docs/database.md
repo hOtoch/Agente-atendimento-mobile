@@ -406,9 +406,12 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `troca_perguntada` | a IA já perguntou pelo aparelho de troca. |
 | `assuntos_perguntados` | lista de textos (`troca`, `data`, `pagamento`, `parcelas`, `bandeira`, `entrada`) que a última resposta da IA perguntou; prova de que a resposta do cliente vale para gravar esses campos. Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
 | `perguntas_anteriores` | lista de textos (`capacidade`, `cor`, `orcamento`, `data`, `pagamento`, `parcelas`, `troca`, `estado_usado`, `retirada`: `AssuntoPergunta`, `app/domain/repeticao.py`) das perguntas da última resposta da IA; o turno seguinte confere se o cliente respondeu (M22). Substituída a cada resposta; `de_dict` tolera a chave ausente (`[]`). Sem migration (vive no JSONB). |
-| `capacidade_ignorada` | bool (padrão `false`). M22: o cliente ignorou a pergunta da capacidade; libera a faixa "a partir de". Volta a `false` quando a capacidade entra na ficha. Sem migration. |
+| `capacidade_ignorada` | bool (padrão `false`). M22: o cliente ignorou a pergunta da capacidade. Desde o M34 só registra (a faixa "a partir de" acabou). Volta a `false` quando a capacidade entra na ficha. Sem migration. |
 | `estimativa_troca_dita` | bool (padrão `false`). M27: o valor estimado da troca (fim da avaliação do usado) já saiu numa resposta; não se cola de novo. Gravado pelo gancho `preco_pedido`; a resposta descartada o restaura. Sem migration. |
 | `ultima_resposta_ia` | texto ou null. M27: a última resposta enviada pela IA, gravada pelo gancho `repeticao.depois`; dela vem a comparação que tira a frase com valor em R$ ou aviso de pré-análise já dita. Sem migration (estado antigo lê `null`). |
+| `vezes_cor_pedida`, `cor_pedida_para` | inteiro (padrão `0`) e texto ou null. M34 (spec 023): quantas vezes `consultar_preco` pediu a cor e a chave `modelo\|capacidade\|condicao` da consulta; chave nova zera o contador. Sem migration (estado antigo lê `0` e `null`). |
+| `preco_mostrado` | objeto `{"sku": texto, "preco_pix": "4800.00"}` ou null. M34: o preço exato que saiu para o cliente (gravado por `consultar_preco` com `status: preco`); referência da cor mais barata. |
+| `oferta_cor_barata_feita` | lista de textos `modelo\|capacidade\|condicao` (padrão `[]`). M34: aparelhos em que a cor mais barata já foi oferecida (uma vez cada); a resposta descartada a restaura. Sem migration. |
 | `confirmacao` | `{"proposta": ..., "rodada": id}` da ficha de confirmação mostrada; ou null. |
 | `pedido_confirmado` | o cliente aceitou a ficha numa rodada seguinte. |
 | `desconto_pedido_antes` | o cliente pediu desconto antes da ficha. |
