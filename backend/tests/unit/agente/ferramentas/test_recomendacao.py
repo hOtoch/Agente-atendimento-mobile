@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from decimal import Decimal
 from typing import Any
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import CatalogoFerramentas
+from app.application.config.entradas import EntradaLinhaEstoque
 from app.domain.estoque import Condicao
-from app.domain.valores import Dinheiro
+from app.domain.valores import Dinheiro, ModeloAparelho
+from app.infra.seed_data.estoque import ESTOQUE as ESTOQUE_SEED
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
     Ambiente,
@@ -238,8 +241,10 @@ async def test_pergunta_de_outro_assunto_nao_libera_a_sugestao() -> None:
 
 
 async def test_orcamento_ignorado_sugere_os_tres_iphones_mais_em_conta() -> None:
-    """Spec 010: o cliente ignorou a pergunta do orcamento; a IA nao pergunta de novo, sugere."""
+    """Spec 010: o cliente ignorou a pergunta do orcamento; a IA nao pergunta de novo, sugere.
+    Spec 024: "mais em conta" so quando o cliente pediu algo barato."""
     amb = await _amb()
+    amb.ctx = replace(amb.ctx, fala_do_cliente="quero um iPhone mais em conta")
     r = await amb.rodar("recomendar_aparelho", {"uso": "fotos"}, IGNOROU_O_ORCAMENTO)
 
     assert not r.erro
@@ -259,6 +264,7 @@ async def test_orcamento_ignorado_sugere_os_tres_iphones_mais_em_conta() -> None
 
 async def test_orcamento_ignorado_respeita_a_condicao_pedida() -> None:
     amb = await _amb()
+    amb.ctx = replace(amb.ctx, fala_do_cliente="algo barato")
     r = await amb.rodar("recomendar_aparelho", {"condicao": "novo"}, IGNOROU_O_ORCAMENTO)
     assert [o["modelo"] for o in r.conteudo["opcoes"]] == ["iPhone 15", "iPhone 16"]
 
@@ -530,3 +536,93 @@ async def test_orquestrador_ficha_upgrade_aceito_nova_ficha() -> None:
 def test_catalogo_oferece_as_duas_ferramentas_novas() -> None:
     nomes = [d.nome for d in CatalogoFerramentas().definicoes()]
     assert "recomendar_aparelho" in nomes and "sugerir_upgrade" in nomes
+
+
+# --- marca pedida e "mais em conta" so a pedido (spec 024) ------------------------------------
+
+MOTO = ModeloAparelho.de("Moto G34", "Motorola")
+ITENS_MIX = [
+    *ITENS,
+    replace(item("MOTO-G34", "iPhone 13", 128, "Azul", 900), modelo=MOTO),
+]
+
+
+async def _com_fala(fala: str, itens: Any = None) -> Ambiente:
+    amb = await _amb(itens)
+    moto = EntradaLinhaEstoque(
+        sku="MOTO-G34",
+        marca="Motorola",
+        modelo="Moto G34",
+        capacidade_gb=128,
+        cor="Azul",
+        condicao="novo",
+        preco_pix=Decimal(900),
+        quantidade=2,
+        bateria_pct=None,
+    )
+    await amb.casos.atualizar_estoque(
+        amb.loja_id, [*ESTOQUE_SEED, moto]
+    )  # a loja trabalha o modelo
+    amb.ctx = replace(amb.ctx, fala_do_cliente=fala)
+    return amb
+
+
+async def test_um_iphone_bom_sem_orcamento_nao_oferece_mais_em_conta_nem_outra_marca() -> None:
+    """Rodada 4 (2026-12-09): quem pediu "um iPhone bom" (sem falar de preco, depois de ignorar a
+    pergunta do orcamento) recebeu um Moto G34 e "as opcoes mais em conta"."""
+    amb = await _com_fala("quero um iPhone bom", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+
+    assert not r.erro and r.conteudo["status"] == "sugestao_de_entrada"
+    assert all(o["modelo"].startswith("iPhone") for o in r.conteudo["opcoes"])
+    pronto = r.conteudo["texto_pronto"]
+    assert "Moto" not in pronto and "em conta" not in pronto
+    assert "em conta" not in r.conteudo["instrucao"]
+    assert "1.999" not in pronto and "900" not in pronto  # nao e a lista dos mais baratos
+
+
+async def test_pedido_de_algo_mais_em_conta_traz_os_mais_baratos() -> None:
+    amb = await _com_fala("quero algo mais em conta", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+
+    assert r.conteudo["status"] == "sugestao_de_entrada"
+    assert [o["sku"] for o in r.conteudo["opcoes"]][0] == "MOTO-G34"
+    assert "em conta" in r.conteudo["texto_pronto"]
+
+
+async def test_pedido_de_iphone_barato_so_traz_iphones_baratos() -> None:
+    amb = await _com_fala("tem iphone barato?", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+    assert [o["modelo"] for o in r.conteudo["opcoes"]] == ["iPhone 12", "iPhone 13", "iPhone 14"]
+
+
+async def test_marca_da_ficha_vale_sem_a_marca_na_fala() -> None:
+    amb = await _com_fala("tanto faz", ITENS_MIX)
+    ficha = VAZIO.ficha.com_interesse(modelo=ModeloAparelho.de("iPhone 13"))
+    estado = replace(IGNOROU_O_ORCAMENTO, ficha=ficha)
+    r = await amb.rodar("recomendar_aparelho", {}, estado)
+    assert all(o["modelo"].startswith("iPhone") for o in r.conteudo["opcoes"])
+
+
+async def test_recomendacao_com_orcamento_so_da_marca_pedida() -> None:
+    amb = await _com_fala("quero um iPhone até 1.000", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "1000"}, VAZIO)
+    c = r.conteudo
+    assert c["status"] == "acima_do_orcamento"  # o Moto de R$ 900 cabe, mas ele pediu iPhone
+    assert c["principal"]["modelo"] == "iPhone 12"
+    assert "Moto" not in c["texto_pronto"]
+
+
+async def test_marca_pedida_sem_estoque_pergunta_se_aceita_outra() -> None:
+    amb = await _com_fala("quero um Samsung", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+    assert not r.erro and r.conteudo["status"] == "sem_marca"
+    assert r.conteudo["texto_pronto"] == "Não temos Samsung agora. Quer ver de outra marca?"
+    assert "R$" not in str(r.conteudo)  # nao lista outra marca
+
+
+async def test_marca_pedida_sem_estoque_avisa_tambem_sem_orcamento() -> None:
+    amb = await _com_fala("quero um Samsung", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+    assert r.conteudo["status"] == "sem_marca"
+    assert "Não temos Samsung agora" in r.conteudo["texto_pronto"]
