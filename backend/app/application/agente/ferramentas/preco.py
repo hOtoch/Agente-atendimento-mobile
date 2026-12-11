@@ -1,10 +1,15 @@
 """Ferramenta `consultar_preco`: preco do aparelho (nao da troca) com texto pronto do codigo.
 
-A regra de quando o preco sai e do dominio (`liberar_preco_aparelho`): produto definido OU o
-cliente pediu preco 2 vezes (contador `pedidos_de_preco`, incrementado pelo gancho
-`turno/pedidos_preco.py`). Os valores saem de `calcular_pagamento` (mesma conta da proposta, sem
-desconto nem troca): o LLM so repete o que a ferramenta devolveu. O preco nunca sai sozinho:
-o texto pronto segue o metodo de vendas (atributos + a vista + parcelamento maximo + pergunta).
+A regra de quando o preco sai e do dominio (`decidir_preco`, spec 023): o preco trava em modelo +
+capacidade + data da compra (nunca libera por insistencia); condicao nao dita gera os dois precos
+(novo primeiro); a cor so segura o valor quando as cores tem precos diferentes (pede, insiste uma
+vez e depois sai a mais cara, citando a cor). Nao ha mais faixa "a partir de". Os valores saem de
+`calcular_pagamento` (mesma conta da proposta, sem desconto nem troca): o LLM so repete o que a
+ferramenta devolveu. O preco nunca sai sozinho: o texto pronto segue o metodo de vendas (atributos
++ a vista + parcelamento maximo + pergunta).
+
+Saidas (`status`): `bloqueado` (falta capacidade ou data, com `proxima_pergunta`, sem valores),
+`dois_precos` (novo e seminovo, novo primeiro), `pedir_cor` (lista de cores, sem valores) e `preco`.
 
 Perguntas laterais de pagamento (#253): a saida traz `cartao` (parcela e total, `sem_juros`),
 `debito` (valor pela regra da loja) e, com `forma="misto"`, `misto` (entrada no Pix sem desconto e
@@ -14,7 +19,7 @@ o resto parcelado) ou `misto_recusado`. Tudo vem de `calcular_pagamento`/`parcel
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -24,6 +29,8 @@ from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
 from app.application.agente.proposta import garantia_do_item
 from app.application.config.modelos import ConfigPreco
 from app.application.llm import DefinicaoFerramenta
+from app.domain.catalogo import chave_cor
+from app.domain.cores import cor_ao_cliente, formatar_lista_cores, lista_de_cores
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
 from app.domain.ficha import Pendencia, pendencias
 from app.domain.pagamento import (
@@ -42,8 +49,16 @@ from app.domain.pagamento import (
     parcela_ate,
 )
 from app.domain.pergunta_pendente import pergunta_da_pendencia
-from app.domain.preco_aparelho import liberar_preco_aparelho
+from app.domain.preco_aparelho import (
+    DoisPrecos,
+    FaltaDado,
+    PedirCor,
+    PrecoExato,
+    decidir_preco,
+)
+from app.domain.preferencia import CampoPreferencia, sem_preferencia_em
 from app.domain.registro import Registro
+from app.domain.repeticao import AssuntoPergunta
 from app.domain.troca import AvaliacaoNaLoja, CondicaoParcial, avaliacao_fechada, estimar_troca
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
@@ -64,19 +79,8 @@ from ._comum import (
 
 _FALTA_CAPACIDADE = "capacidade"
 _FALTA_CONDICAO = "condição"
-_FALTA_COR = "cor"
 
-_PERGUNTAS = {
-    _FALTA_CAPACIDADE: "Qual capacidade de armazenamento você prefere?",
-    _FALTA_CONDICAO: "Você prefere novo ou seminovo?",
-    _FALTA_COR: "Qual cor você prefere?",
-}
-
-_DEPENDE = {
-    _FALTA_CAPACIDADE: "da capacidade",
-    _FALTA_CONDICAO: "de ser novo ou seminovo",
-    _FALTA_COR: "da cor",
-}
+_PERGUNTA_CAPACIDADE = "Qual capacidade de armazenamento você prefere?"
 
 _ENVIAR = (
     "Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, "
@@ -89,14 +93,35 @@ _USAR_COM_TROCA = (
 _USAR_SEM_JUROS = (
     " Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`."
 )
-_BLOQUEADO = (
-    "Ainda não posso passar o valor: falta definir o aparelho. Faça a proxima_pergunta, sem citar "
-    "valores; se o cliente pedir o preço de novo, ele sai."
+_BLOQUEADO_CAPACIDADE = (
+    "Ainda não posso passar o valor: falta a capacidade. Faça a proxima_pergunta, sem citar "
+    "valores nem faixas de preço; se o cliente pedir o preço de novo, explique em uma frase que "
+    "precisa da capacidade para passar o valor certo."
+)
+_BLOQUEADO_DATA = (
+    "Ainda não posso passar o valor: falta saber para quando é a compra. Faça a proxima_pergunta, "
+    "sem citar valores; mesmo que o cliente peça o preço de novo, o valor só sai depois da data. "
+    "Explique em uma frase que precisa disso para passar o valor certo. 'Ainda não sei' vale "
+    "como resposta."
+)
+_ENVIAR_TEXTO_PRONTO = (
+    "Envie o texto_pronto exatamente como está (a lista inclusive), sem acrescentar nem tirar "
+    "valores, cores ou a pergunta do final. Não faça contas."
+)
+_ENVIAR_DOIS_PRECOS = (
+    f"{_ENVIAR_TEXTO_PRONTO} Os dois valores saem juntos, o novo primeiro; nunca cite só um deles."
+)
+_ENVIAR_PEDIR_COR = (
+    f"{_ENVIAR_TEXTO_PRONTO} A cor define o valor: não cite nenhum valor nem faixa de preço, e "
+    "nunca escolha a cor pelo cliente."
 )
 
 
 def _faltas(itens: list[ItemEstoque]) -> list[str]:
-    """O que falta para o produto estar definido: capacidade e condicao (a cor nao conta)."""
+    """O que falta para o produto estar definido: capacidade e condicao (a cor nao conta).
+
+    Usada so por `registrar_usado` (diferenca da troca); o preco do aparelho decide por
+    `decidir_preco`."""
     faltas: list[str] = []
     if len({i.capacidade for i in itens}) > 1:
         faltas.append(_FALTA_CAPACIDADE)
@@ -117,9 +142,9 @@ def _descricao(modelo: ModeloAparelho, itens: list[ItemEstoque]) -> str:
     return " ".join(partes)
 
 
-def _atributos(modelo: ModeloAparelho, item: ItemEstoque) -> str:
+def _atributos(modelo: ModeloAparelho, item: ItemEstoque, citar_cor: bool = True) -> str:
     texto = f"O {_descricao(modelo, [item])}"
-    if item.cor:
+    if item.cor and citar_cor:
         texto += f", na cor {item.cor}"
     if item.condicao is Condicao.SEMINOVO and item.bateria_pct is not None:
         texto += f", com bateria em {item.bateria_pct}%"
@@ -175,18 +200,27 @@ _AVALIACAO_DO_USADO = (
 def _pergunta_final(estado: EstadoAtendimento) -> str:
     """Compromisso na mesma mensagem do preco (o preco nao e segurado). Com a avaliacao do usado
     pela metade (spec 016, caso de 2026-12-07), a proxima pergunta da avaliacao (a frase pronta
-    do dominio). Senao, sem data prevista na ficha, pergunta quando ele pensa em comprar; com
-    data, a vista ou simulacao."""
+    do dominio). Senao, a vista ou simulacao: o preco so sai com a data ja respondida (spec 023)."""
     faltando = next((p for p in pendencias(estado.ficha) if p in _AVALIACAO_DO_USADO), None)
     if faltando is not None and (frase := pergunta_da_pendencia(faltando)) is not None:
         return frase
-    if estado.ficha.data_prevista_compra is None:
-        return (
-            "Pra quando você pensa em comprar?"
-            if _leve(estado)
-            else "Para quando você pensa em comprar?"
-        )
     return "Você prefere pagar à vista ou quer que eu faça uma simulação?"
+
+
+def _pergunta_data(estado: EstadoAtendimento) -> str:
+    return (
+        "Pra quando você pensa em comprar?"
+        if _leve(estado)
+        else "Para quando você pensa em comprar?"
+    )
+
+
+def _data_dita(estado: EstadoAtendimento) -> bool:
+    """A data esta na ficha ou o cliente disse que ainda nao sabe (conta como resposta)."""
+    return (
+        estado.ficha.data_prevista_compra is not None
+        or CampoPreferencia.DATA_COMPRA in estado.ficha.interesse.sem_preferencia
+    )
 
 
 def _produto_confirmado(
@@ -248,6 +282,57 @@ def _pedido(entrada: dict[str, Any]) -> _Pedido:
     return _Pedido(forma, pct, valor)
 
 
+def _data_respondida(estado: EstadoAtendimento, ctx: ContextoFerramentas) -> tuple[bool, bool]:
+    """(respondida, dita agora): a data na ficha, "ainda nao sei" ja registrado, ou "ainda nao
+    sei" dito nesta fala (solto, se a IA acabou de perguntar a data; senao, citando a data)."""
+    if _data_dita(estado):
+        return True, False
+    fala = ctx.fala_do_cliente
+    if fala:
+        perguntou = AssuntoPergunta.DATA.value in estado.perguntas_anteriores
+        if sem_preferencia_em(fala, CampoPreferencia.DATA_COMPRA, citando=not perguntou):
+            return True, True
+    return False, False
+
+
+def _com_data_sem_saber(estado: EstadoAtendimento) -> EstadoAtendimento:
+    interesse = estado.ficha.interesse
+    ficha = estado.ficha.com_interesse(
+        sem_preferencia=interesse.sem_preferencia | {CampoPreferencia.DATA_COMPRA}
+    )
+    return replace(estado, ficha=ficha)
+
+
+def _chave_da_cor(item: ItemEstoque) -> str:
+    return chave_cor(item.cor, item.modelo) or (item.cor or "").strip().lower()
+
+
+def _cor_inexistente(cor: str | None, itens: list[ItemEstoque]) -> bool:
+    """O cliente pediu uma cor e nenhum item dessa lista a tem."""
+    if not cor:
+        return False
+    alvo = chave_cor(cor) or cor.strip().lower()
+    return not any(_chave_da_cor(i) == alvo for i in itens)
+
+
+def _citar_cor(
+    item: ItemEstoque,
+    itens: list[ItemEstoque],
+    cor: str | None,
+    *,
+    assumida: bool,
+    confirmado: bool,
+) -> bool:
+    """O texto cita a cor quando ela foi escolhida (ou assumida pela mais cara) ou e a unica; com
+    cores no mesmo preco e sem escolha, citar uma so sugeriria que as outras custam diferente."""
+    if confirmado or assumida:
+        return True
+    if cor and (chave_cor(cor) or cor.strip().lower()) == _chave_da_cor(item):
+        return True
+    do_mesmo = [i for i in itens if i.capacidade == item.capacidade and i.condicao == item.condicao]
+    return len(lista_de_cores(do_mesmo)) <= 1
+
+
 async def _consultar_preco(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -259,9 +344,13 @@ async def _consultar_preco(
     if parcelas is not None and parcelas < 1:
         raise ErroFerramenta("O número de parcelas deve ser pelo menos 1.")
     atual = estado.ficha.interesse
+    cor: str | None = None
+    cor_sem_preferencia = False
     if atual.modelo == modelo:
         capacidade = capacidade or atual.capacidade
         condicao = condicao or atual.condicao
+        cor = atual.cor
+        cor_sem_preferencia = CampoPreferencia.COR in atual.sem_preferencia
 
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
     itens = [i for i in filtrar(todos, modelo, capacidade) if condicao in (None, i.condicao)]
@@ -291,29 +380,209 @@ async def _consultar_preco(
                 estado,
             )
 
+    data_respondida, data_dita_agora = _data_respondida(estado, ctx)
+    if data_dita_agora:
+        estado = _com_data_sem_saber(estado)
+
+    # item confirmado: o aparelho esta inteiro definido (capacidade, condicao e cor)
     confirmado = _produto_confirmado(estado, modelo, itens)
-    faltas = [] if confirmado is not None else _faltas(itens)
-    definido = not faltas
-
-    # cliente que ignorou a pergunta da capacidade: a faixa "a partir de" sai ja no 1o pedido
-    if not liberar_preco_aparelho(definido or estado.capacidade_ignorada, estado.pedidos_de_preco):
-        return _Saida(
-            {
-                "status": "bloqueado",
-                "bloqueado": True,
-                "mensagem": _BLOQUEADO,
-                "faltam": faltas,
-                "proxima_pergunta": _PERGUNTAS[faltas[0]],
-            },
-            estado,
-        )
-
+    candidatos = itens if confirmado is None else [confirmado]
     if confirmado is not None:
-        return _Saida(await _preco_exato(ctx, estado, modelo, confirmado, parcelas, pedido), estado)
-    if definido and len({i.preco_pix for i in itens}) == 1:
-        return _Saida(await _preco_exato(ctx, estado, modelo, itens[0], parcelas, pedido), estado)
-    # liberado, mas ainda ha mais de um preco possivel: faixa + o que falta (a cor, se so ela)
-    return _Saida(await _faixa(ctx, estado, modelo, itens, faltas or [_FALTA_COR]), estado)
+        capacidade, condicao, cor = confirmado.capacidade, confirmado.condicao, confirmado.cor
+
+    chave = _chave_da_consulta(modelo, capacidade, condicao)
+    vezes = _vezes_da_cor(estado, chave)
+    decisao = decidir_preco(
+        candidatos,
+        capacidade=capacidade,
+        condicao=condicao,
+        cor=cor,
+        data_respondida=data_respondida,
+        cor_sem_preferencia=cor_sem_preferencia,
+        vezes_cor_pedida=vezes,
+    )
+    if isinstance(decisao, FaltaDado):
+        return _Saida(_bloqueado(estado, decisao), estado)
+    estado = replace(estado, vezes_cor_pedida=vezes, cor_pedida_para=chave)
+    if isinstance(decisao, DoisPrecos):
+        return _Saida(await _dois_precos(ctx, estado, modelo, itens, decisao, parcelas), estado)
+    if isinstance(decisao, PedirCor):
+        estado = replace(estado, vezes_cor_pedida=vezes + 1)
+        saida = _pedir_cor(modelo, decisao, cor if _cor_inexistente(cor, candidatos) else None)
+        return _Saida(saida, estado)
+    return await _preco_decidido(
+        ctx, estado, modelo, decisao, candidatos, cor, confirmado is not None, parcelas, pedido
+    )
+
+
+def _chave_da_consulta(
+    modelo: ModeloAparelho, capacidade: Capacidade | None, condicao: Condicao | None
+) -> str:
+    return f"{_nome_exibicao(modelo)}|{capacidade or ''}|{condicao.value if condicao else ''}"
+
+
+def _vezes_da_cor(estado: EstadoAtendimento, chave: str) -> int:
+    """Quantas vezes a cor ja foi pedida para ESTA consulta (muda modelo, capacidade ou condicao:
+    recomeca do zero)."""
+    return estado.vezes_cor_pedida if estado.cor_pedida_para == chave else 0
+
+
+def _bloqueado(estado: EstadoAtendimento, falta: FaltaDado) -> dict[str, Any]:
+    if falta.dado == "capacidade":
+        faltam, pergunta, mensagem = (
+            [_FALTA_CAPACIDADE],
+            _PERGUNTA_CAPACIDADE,
+            _BLOQUEADO_CAPACIDADE,
+        )
+    else:
+        faltam, pergunta, mensagem = ["data"], _pergunta_data(estado), _BLOQUEADO_DATA
+    return {
+        "status": "bloqueado",
+        "bloqueado": True,
+        "mensagem": mensagem,
+        "faltam": faltam,
+        "proxima_pergunta": pergunta,
+    }
+
+
+async def _preco_decidido(
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    modelo: ModeloAparelho,
+    decisao: PrecoExato,
+    itens: list[ItemEstoque],
+    cor: str | None,
+    confirmado: bool,
+    parcelas: int | None,
+    pedido: _Pedido,
+) -> _Saida:
+    item = decisao.item
+    citar = _citar_cor(item, itens, cor, assumida=decisao.cor_assumida, confirmado=confirmado)
+    saida = await _preco_exato(ctx, estado, modelo, item, parcelas, pedido, citar)
+    mostrado = {"sku": item.sku, "preco_pix": str(item.preco_pix.valor)}
+    return _Saida(saida, replace(estado, preco_mostrado=mostrado))
+
+
+def _pedir_cor(
+    modelo: ModeloAparelho, decisao: PedirCor, cor_inexistente: str | None
+) -> dict[str, Any]:
+    """Cores com precos diferentes e a cor nao escolhida: a lista inteira, sem nenhum valor."""
+    lista = formatar_lista_cores(decisao.cores)
+    if cor_inexistente is not None:
+        nome = cor_ao_cliente(cor_inexistente)
+        texto = (
+            f"Não temos {nome} nessa versão, mas temos:\n{lista}\n"
+            "O valor muda conforme a cor, então preciso que você escolha uma para te passar o "
+            "valor exato. Qual prefere?"
+        )
+    elif decisao.insistencia:
+        texto = (
+            "Entendo que você quer o valor, mas cada cor tem um preço diferente e só consigo te "
+            f"passar o valor exato com a cor escolhida. São essas:\n{lista}\nQual delas você "
+            "prefere?"
+        )
+    else:
+        texto = (
+            "O valor muda conforme a cor, então preciso saber qual você prefere para te passar "
+            f"o valor exato. Temos:\n{lista}\nQual cor você prefere?"
+        )
+    return {
+        "status": "pedir_cor",
+        "cores": list(decisao.cores),
+        "insistencia": decisao.insistencia,
+        "texto_pronto": texto,
+        "mensagem": _ENVIAR_PEDIR_COR,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class _Opcao:
+    """Uma das duas condicoes: o que o cliente paga (com a troca, se avaliada) e o cartao."""
+
+    item: ItemEstoque
+    a_vista: Dinheiro
+    parcelamento: ParcelaAte | None
+    com_troca: _ComTroca | None
+
+
+async def _opcao(
+    ctx: ContextoFerramentas, estado: EstadoAtendimento, item: ItemEstoque, parcelas: int | None
+) -> _Opcao:
+    com_troca = await _com_troca(ctx, estado, item.preco_pix, parcelas)
+    if com_troca is not None:
+        return _Opcao(item, com_troca.pix, com_troca.parcelamento, com_troca)
+    return _Opcao(
+        item,
+        await _a_vista(ctx, item.preco_pix),
+        await _maior_parcelamento(ctx, item.preco_pix, parcelas),
+        None,
+    )
+
+
+def _linha_da_opcao(
+    rotulo: str, opcao: _Opcao, regras: RegrasPreco, parcelas: int | None, leve: bool
+) -> str:
+    item = opcao.item
+    if item.condicao is Condicao.SEMINOVO and item.bateria_pct is not None:
+        rotulo += f" (bateria em {item.bateria_pct}%)"
+    if opcao.com_troca is not None and opcao.com_troca.cobre:
+        return f"- {rotulo}: a troca cobre o valor do aparelho"
+    linha = f"- {rotulo}: {opcao.a_vista} à vista no Pix"
+    if opcao.parcelamento is not None:
+        sem_juros = _sem_juros_em(regras, opcao.parcelamento.parcelas)
+        linha += " ou " + _frase_parcelas(opcao.parcelamento, parcelas, leve, sem_juros)
+    return linha
+
+
+def _dados_da_opcao(opcao: _Opcao) -> dict[str, Any]:
+    parcelamento = opcao.parcelamento
+    return {
+        "sku": opcao.item.sku,
+        "preco_pix": str(opcao.a_vista),
+        "parcelamento": (
+            None
+            if parcelamento is None
+            else {
+                "parcelas": parcelamento.parcelas,
+                "valor_parcela": str(parcelamento.valor_parcela),
+                "limitada_ao_maximo": parcelamento.limitada_ao_maximo,
+            }
+        ),
+    }
+
+
+async def _dois_precos(
+    ctx: ContextoFerramentas,
+    estado: EstadoAtendimento,
+    modelo: ModeloAparelho,
+    itens: list[ItemEstoque],
+    decisao: DoisPrecos,
+    parcelas: int | None,
+) -> dict[str, Any]:
+    """Condicao nao dita: os dois valores juntos, o novo primeiro, cada um com o parcelamento,
+    e a pergunta de qual o cliente prefere. Sem destaque: um negrito so por mensagem."""
+    novo = await _opcao(ctx, estado, decisao.novo, parcelas)
+    seminovo = await _opcao(ctx, estado, decisao.seminovo, parcelas)
+    regras = (await _config_preco(ctx)).regras
+    leve = _leve(estado)
+    capacidades = {decisao.novo.capacidade, decisao.seminovo.capacidade}
+    descricao = _descricao(modelo, [i for i in itens if i.capacidade in capacidades])
+    linhas = [
+        _linha_da_opcao("Novo", novo, regras, parcelas, leve),
+        _linha_da_opcao("Seminovo", seminovo, regras, parcelas, leve),
+    ]
+    texto = f"O {descricao} tem duas opções:\n" + "\n".join(linhas)
+    com_troca = novo.com_troca or seminovo.com_troca
+    if com_troca is not None and not com_troca.cobre:
+        texto += f"\nA troca de {com_troca.troca} já está descontada nos dois valores."
+    texto += "\nQual você prefere, novo ou seminovo?"
+    return {
+        "status": "dois_precos",
+        "novo": _dados_da_opcao(novo),
+        "seminovo": _dados_da_opcao(seminovo),
+        "texto_pronto": texto,
+        "mensagem": _ENVIAR_DOIS_PRECOS,
+    }
 
 
 def _frase_parcelas(
@@ -486,6 +755,7 @@ async def _preco_exato(
     item: ItemEstoque,
     parcelas: int | None = None,
     pedido: _Pedido = _Pedido(),
+    citar_cor: bool = True,
 ) -> dict[str, Any]:
     com_troca = await _com_troca(ctx, estado, item.preco_pix, parcelas)
     # o que o cliente paga de fato: com a troca avaliada, o preco ja sai sem ela
@@ -512,11 +782,11 @@ async def _preco_exato(
     vista = str(a_vista) if da_forma is not None else destacar(str(a_vista))
     if com_troca is not None and com_troca.cobre:
         texto = (
-            f"{_atributos(modelo, item)}. A troca de {com_troca.troca} cobre o valor do aparelho, "
-            "então não sobra diferença a pagar; a loja confirma o fechamento"
+            f"{_atributos(modelo, item, citar_cor)}. A troca de {com_troca.troca} cobre o valor do "
+            "aparelho, então não sobra diferença a pagar; a loja confirma o fechamento"
         )
     elif _leve(estado):
-        texto = "Esse" + _atributos(modelo, item).removeprefix("O")
+        texto = "Esse" + _atributos(modelo, item, citar_cor).removeprefix("O")
         if garantia is not None:
             texto += f", com garantia ({garantia})"
         texto += ", com a troca, fica" if com_troca is not None else ", fica"
@@ -528,7 +798,7 @@ async def _preco_exato(
         elif parcelamento is not None:
             texto += " ou " + _frase_parcelas(parcelamento, parcelas, True, sem_juros)
     else:
-        texto = _atributos(modelo, item)
+        texto = _atributos(modelo, item, citar_cor)
         if garantia is not None:
             texto += f", com garantia da loja ({garantia})"
         texto += ", com a troca, sai por" if com_troca is not None else ", sai por"
@@ -617,58 +887,23 @@ async def _preco_exato(
     return saida
 
 
-def _pergunta_da_faixa(estado: EstadoAtendimento, faltas: list[str]) -> str:
-    """Pergunta que fecha a faixa: a capacidade ou a condicao que falta (a capacidade que o
-    cliente ignorou nao se repete); a cor nunca (so entra no fechamento). Sem o que perguntar,
-    a pergunta de compromisso, como no preco exato."""
-    for falta in faltas:
-        if falta == _FALTA_COR or (falta == _FALTA_CAPACIDADE and estado.capacidade_ignorada):
-            continue
-        return _PERGUNTAS[falta]
-    return _pergunta_final(estado)
-
-
-async def _faixa(
-    ctx: ContextoFerramentas,
-    estado: EstadoAtendimento,
-    modelo: ModeloAparelho,
-    itens: list[ItemEstoque],
-    faltas: list[str],
-) -> dict[str, Any]:
-    menor = await _a_vista(ctx, min(i.preco_pix for i in itens))
-    depende = " e ".join(_DEPENDE[f] for f in faltas)
-    texto = (
-        f"O {_descricao(modelo, itens)} sai a partir de {destacar(str(menor))} à vista no Pix, "
-        f"dependendo {depende}"
-    )
-    texto += f". {_pergunta_da_faixa(estado, faltas)}"
-    return {
-        "status": "faixa",
-        "a_partir_de": str(menor),
-        "faltam": faltas,
-        "texto_pronto": texto,
-        "mensagem": (
-            f"{_ENVIAR} É uma faixa, não o valor exato: o valor exato sai quando o cliente "
-            "responder o que falta."
-        ),
-    }
-
-
 _DEF_CONSULTAR_PRECO = DefinicaoFerramenta(
     nome="consultar_preco",
     descricao=(
         "Preço do APARELHO (não da troca) com texto pronto. Chame quando o cliente pedir preço, "
-        "com o que ele já disse (modelo, capacidade, condição). O sistema decide: produto "
-        "definido, ou cliente que já pediu preço duas vezes, libera o valor; sem produto "
-        "definido ele devolve uma faixa 'a partir de' (se já pode) ou a próxima pergunta, sem "
-        "valores (no primeiro pedido). Com a troca já avaliada (todas as perguntas do aparelho "
+        "com o que ele já disse (modelo, capacidade, condição). O sistema decide e devolve um "
+        "`status`: `bloqueado` (falta a capacidade ou a data da compra: faça a "
+        "`proxima_pergunta`, sem valores; o valor só sai depois, por mais que ele peça), "
+        "`dois_precos` (condição não dita: novo e seminovo juntos, o novo primeiro), `pedir_cor` "
+        "(as cores têm preços diferentes: envie a lista, sem valores) ou `preco`. Envie o "
+        "`texto_pronto` como veio. Com a troca já avaliada (todas as perguntas do aparelho "
         "respondidas) devolve também `com_troca` (troca, pix e parcelas já com a troca "
         "descontada): são os únicos valores a dizer. Também responde juros e débito: `cartao` "
         "(parcelas, valor_parcela, total, sem_juros, sem_juros_ate, frase_sem_juros: a resposta "
         "de \"até quanto sem juros?\") e `debito.valor`; com `forma='misto'` devolve `misto` "
-        "(entrada_pix, parcelas, valor_parcela) ou `misto_recusado`. Devolve o texto_pronto (frase "
-        "com os pontos do aparelho, valor à vista, parcelamento máximo e a pergunta final): "
-        "envie-o adaptando só o tom e o tratamento. Se o cliente pediu um número de parcelas, "
+        "(entrada_pix, parcelas, valor_parcela) ou `misto_recusado`. Com `preco`, o texto_pronto "
+        "traz os pontos do aparelho, o valor à vista, o parcelamento máximo e a pergunta final. "
+        "Se o cliente pediu um número de parcelas, "
         "passe em `parcelas`: o valor sai "
         'pela maior taxa ("Nx de até R$ X"), sem perguntar a bandeira. Valores só desta '
         "ferramenta e de calcular_proposta; nunca faça contas. O valor da troca avaliada sai em "

@@ -47,29 +47,23 @@ async def test_cada_mensagem_com_pedido_de_preco_soma_um() -> None:
     assert r.estado.pedidos_de_preco == 2
 
 
-async def test_primeiro_pedido_sem_produto_avisa_para_chamar_a_ferramenta_sem_liberar() -> None:
-    r = await processar(_ctx("quanto tá o iPhone?"), EstadoAtendimento())
-    assert r.estado.pedidos_de_preco == 1
-    (nota,) = r.notas
+async def test_qualquer_pedido_avisa_para_chamar_a_ferramenta_sem_liberar() -> None:
+    """Spec 023: o 2o pedido nao libera mais o preco; a nota e a mesma em todos os pedidos."""
+    primeiro = await processar(_ctx("quanto tá o iPhone?"), EstadoAtendimento())
+    segundo = await processar(_ctx("e o preço?"), EstadoAtendimento(pedidos_de_preco=1))
+    assert segundo.estado.pedidos_de_preco == 2
+    (nota,) = primeiro.notas
+    assert segundo.notas == (nota,)
     assert "consultar_preco" in nota
-    assert "não está definido" in nota
+    assert "liberado" not in nota and "2 vezes" not in nota and "faixa" not in nota.lower()
 
 
-async def test_segundo_pedido_avisa_que_o_preco_esta_liberado() -> None:
-    estado = EstadoAtendimento(pedidos_de_preco=1)
-    r = await processar(_ctx("e o preço?"), estado)
-    assert r.estado.pedidos_de_preco == 2
-    (nota,) = r.notas
-    assert "já pediu preço 2 vezes" in nota
-    assert "consultar_preco" in nota
-
-
-async def test_produto_confirmado_libera_no_primeiro_pedido() -> None:
+async def test_produto_confirmado_tambem_manda_chamar_a_ferramenta() -> None:
     ficha = EstadoAtendimento().ficha.com_interesse(sku_estoque_confirmado="IP16-128-PRETO")
     r = await processar(_ctx("quanto custa?"), replace(EstadoAtendimento(), ficha=ficha))
     assert r.estado.pedidos_de_preco == 1
     (nota,) = r.notas
-    assert "já está definido" in nota
+    assert "consultar_preco" in nota
 
 
 def _blocos(m: MensagemLLM) -> str:
@@ -80,7 +74,7 @@ async def test_orquestrador_conta_pelo_codigo_e_persiste_sem_o_llm_tocar() -> No
     c = await criar_cenario(
         [
             texto("Qual capacidade você prefere?"),
-            texto("A partir de..."),
+            texto("Qual a data?"),
             texto("Certo."),
         ],
         ganchos=ganchos_padrao(),
@@ -92,7 +86,8 @@ async def test_orquestrador_conta_pelo_codigo_e_persiste_sem_o_llm_tocar() -> No
     await c.turno("blz, obrigado")  # mensagem sem pedido: nao soma
     assert (await c.atendimento.obter(c.loja_id, c.lead_id)).pedidos_de_preco == 2
     estado_2 = [m for m in c.llm.chamadas[1].mensagens if m.papel == "system"][-1]
-    assert "já pediu preço 2 vezes" in _blocos(estado_2)
+    assert "consultar_preco" in _blocos(estado_2)
+    assert "já pediu preço 2 vezes" not in _blocos(estado_2)
 
 
 async def test_o_llm_nao_consegue_mexer_no_contador() -> None:

@@ -5,7 +5,8 @@ Eval real de 2026-12-04 (roteiro `formal`): o cliente abriu pedindo o valor a vi
 na 3a resposta, contra a regra de 2026-11-30 (preco em ate 2 mensagens).
 
 Age quando algum texto do cliente no turno pede preco (`pede_preco`) e a ultima `consultar_preco`
-sem erro do turno devolveu `preco` ou `faixa` com `texto_pronto`, e o texto da IA nao traz o valor.
+sem erro do turno devolveu `preco` ou `dois_precos` com `texto_pronto`, e o texto da IA nao traz o
+valor.
 O texto novo e: a abertura da IA (cumprimento e apresentacao), as frases dela que nao sao pergunta,
 nem citam o aparelho (o `texto_pronto` ja o descreve) nem trazem outro valor, e o `texto_pronto`.
 Estimativa da troca (spec 010; spec 015): tambem age quando o turno teve `registrar_usado` com
@@ -38,7 +39,7 @@ from app.domain.preco_aparelho import pede_preco
 
 _VALOR = re.compile(r"R\$\s*[\d.,]+")
 _FRASE = re.compile(r"(?<=[.!?])\s+")
-_STATUS_COM_VALOR = ("preco", "faixa")
+_STATUS_COM_VALOR = ("preco", "dois_precos")
 EVENTO_CORRIGIDA = "saida_corrigida"
 
 
@@ -49,7 +50,7 @@ def _normalizar(texto: str) -> str:
 
 
 def _ultimo_preco(resultados: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
-    """O ultimo `consultar_preco` do turno, sem erro, com `status` preco/faixa e `texto_pronto`."""
+    """O ultimo `consultar_preco` do turno, sem erro, `preco`/`dois_precos` com `texto_pronto`."""
     achado: dict[str, Any] | None = None
     for r in resultados:
         saida = r.get("saida")

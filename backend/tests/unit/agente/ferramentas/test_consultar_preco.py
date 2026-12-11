@@ -9,6 +9,7 @@ juros; a simulacao em 10x deveria sair sobre R$ 3.950,00.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -30,7 +31,7 @@ def _estado(*, fechada: bool = True, tem_troca: bool | None = True) -> EstadoAte
         capacidade=Capacidade(256),
         sku_estoque_confirmado="IP16PM-256-DESERT",
     )
-    ficha = ficha.com(tem_troca=tem_troca).com_usado(
+    ficha = ficha.com(tem_troca=tem_troca, data_prevista_compra=date(2026, 12, 12)).com_usado(
         modelo=ModeloAparelho.de("iPhone 11"),
         capacidade=Capacidade(256),
         tela_danificada=False,
@@ -217,7 +218,7 @@ async def test_pergunta_final_volta_a_avaliacao_do_usado() -> None:
 
     texto = r.conteudo["texto_pronto"]
     assert texto.endswith(" A carcaça tem marcas ou amassados?")
-    assert "pensa em comprar" not in texto
+    assert "pensa em comprar" not in texto  # a data ja foi dita: o preco so sai com ela
 
 
 async def test_pergunta_final_so_com_a_bateria_faltando() -> None:
@@ -229,15 +230,19 @@ async def test_pergunta_final_so_com_a_bateria_faltando() -> None:
     )
 
 
-async def test_pergunta_final_com_a_avaliacao_completa_continua_a_data() -> None:
+async def test_pergunta_final_com_a_avaliacao_completa_pergunta_a_vista_ou_simulacao() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", PEDIDO, _estado(fechada=True))
 
-    assert r.conteudo["texto_pronto"].endswith("Para quando você pensa em comprar?")
+    assert r.conteudo["texto_pronto"].endswith(
+        "Você prefere pagar à vista ou quer que eu faça uma simulação?"
+    )
 
 
-async def test_pergunta_final_sem_troca_continua_a_data() -> None:
+async def test_pergunta_final_sem_troca_pergunta_a_vista_ou_simulacao() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", PEDIDO, _estado(tem_troca=False))
 
-    assert r.conteudo["texto_pronto"].endswith("Para quando você pensa em comprar?")
+    assert r.conteudo["texto_pronto"].endswith(
+        "Você prefere pagar à vista ou quer que eu faça uma simulação?"
+    )

@@ -35,7 +35,7 @@ CENARIO = Cenario(
         "Saber quanto fica o iPhone 15 256GB em 10x no cartão; depois comprar hoje, sem troca."
     ),
     roteiro=(
-        "oi, quanto fica o iphone 15 de 256 em 10x no cartão?",
+        "oi, quanto fica o iphone 15 de 256 em 10x no cartão? quero comprar hoje",
         "fechou, compro hoje no cartão em 10x, sem troca",
     ),
     sabe={
@@ -54,11 +54,13 @@ def _roteiro() -> list[Roteiro]:
     return [
         chama("registrar_interesse", cor=None, **_PRODUTO),
         chama("consultar_estoque", cor=None, **_PRODUTO),
+        # spec 023: o preco so sai com a data da compra; o cliente ja disse "hoje"
+        chama("registrar_compra", data_prevista="2026-11-20"),
         chama("consultar_preco", parcelas=PARCELAS, **_PRODUTO),
         fala_com_valor(
             "Olá! Sou o Lucas, da equipe da Loja Demo. O iPhone 15 256GB sai por {valor} à "
             f"vista no Pix, e em {PARCELAS}x no cartão a parcela fica 'até' o valor que o "
-            "sistema calculou. Você pensa em comprar para quando?",
+            "sistema calculou. Você prefere pagar à vista ou quer uma simulação?",
             "consultar_preco",
         ),
         chama("registrar_usado", tem_troca=False),

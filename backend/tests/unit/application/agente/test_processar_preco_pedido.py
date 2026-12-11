@@ -33,6 +33,7 @@ async def _cenario(resposta: str) -> Cenario:
         ],
         ganchos=ganchos_padrao(),
     )
+    await c.com_data_da_compra()
     perfil = await c.amb.casos.obter_perfil(c.loja_id)
     assert perfil is not None
     await c.amb.casos.atualizar_perfil(
@@ -54,9 +55,9 @@ async def test_turno_formal_sai_com_o_valor() -> None:
     assert len(c.canal.textos) == 1
     saida = c.canal.textos[0]
     assert saida.startswith(ABERTURA)
-    # a ordem: abertura, elogio da IA, valor, pergunta da data
+    # a ordem: abertura, elogio da IA, valor, pergunta final (a data ja foi dita)
     ordem = [
-        saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "Para quando")
+        saida.index(t) for t in (ABERTURA, "A cor é muito elegante", valor.group(), "à vista ou")
     ]
     assert ordem == sorted(ordem)
     assert saida.count("?") == 1

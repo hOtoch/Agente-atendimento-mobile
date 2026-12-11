@@ -180,8 +180,9 @@ def ignoradas(
 
 _PADRAO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: (
-        "não pergunte a capacidade; chame consultar_preco sem capacidade e envie a faixa "
-        "'a partir de' da menor com estoque, citando as outras capacidades"
+        "não repita a pergunta da capacidade com as mesmas palavras; chame consultar_preco (sem "
+        "a capacidade ela não passa valor, nem faixa) e explique em uma frase que o valor "
+        "depende da capacidade, citando as que a loja tem"
     ),
     AssuntoPergunta.COR: (
         "não pergunte a cor; responda o que o cliente perguntou e siga. A cor só entra na hora do "
@@ -192,8 +193,9 @@ _PADRAO: dict[AssuntoPergunta, str] = {
         "iPhones de entrada, com preço"
     ),
     AssuntoPergunta.DATA: (
-        "não pergunte a data; siga sem ela com o que falta (a estimativa não depende dela). "
-        "Só volte a perguntar se for preciso para fechar"
+        "não repita a pergunta da data com as mesmas palavras; sem a data o valor do aparelho "
+        "não sai: explique em uma frase que precisa dela para passar o valor certo e que "
+        "'ainda não sei' vale como resposta"
     ),
     AssuntoPergunta.PAGAMENTO: (
         "não pergunte a forma de pagamento; mostre o valor no Pix e o máximo de parcelas no cartão"

@@ -103,8 +103,8 @@ class EstadoAtendimento:
     """`AssuntoPergunta.value` das perguntas da ULTIMA resposta enviada (substituido a cada
     resposta); o turno seguinte confere se o cliente respondeu."""
     capacidade_ignorada: bool = False
-    """O cliente ignorou a pergunta da capacidade: libera a faixa "a partir de". Volta a False
-    quando a capacidade entra na ficha."""
+    """O cliente ignorou a pergunta da capacidade. Desde a spec 023 nao libera mais nada (a faixa
+    "a partir de" acabou), so e gravado. Volta a False quando a capacidade entra na ficha."""
     # --- troca sem repeticao (spec 015): todos com padrao, estado antigo le igual ---
     estimativa_troca_dita: bool = False
     """O valor estimado da troca (fim da avaliacao) ja saiu numa resposta: nao se cola de novo."""
@@ -122,6 +122,9 @@ class EstadoAtendimento:
     vezes_cor_pedida: int = 0
     """Vezes que `consultar_preco` pediu a cor (a 2a e a insistencia; depois sai a mais cara).
     Zera quando muda modelo, capacidade ou condicao."""
+    cor_pedida_para: str | None = None
+    """Chave `modelo|capacidade|condicao` da consulta que somou `vezes_cor_pedida`: quando a chave
+    muda, o contador volta a zero."""
     preco_mostrado: dict[str, Any] | None = None
     """O preco exato que saiu para o cliente: `{"sku": ..., "preco_pix": "4800.00"}`."""
     oferta_cor_barata_feita: tuple[str, ...] = ()
@@ -177,6 +180,7 @@ class EstadoAtendimento:
             "cores_recusadas": list(self.cores_recusadas),
             "bateria_avisada": list(self.bateria_avisada),
             "vezes_cor_pedida": self.vezes_cor_pedida,
+            "cor_pedida_para": self.cor_pedida_para,
             "preco_mostrado": self.preco_mostrado,
             "oferta_cor_barata_feita": list(self.oferta_cor_barata_feita),
         }
@@ -236,6 +240,7 @@ class EstadoAtendimento:
             cores_recusadas=tuple(dados.get("cores_recusadas") or ()),
             bateria_avisada=tuple(dados.get("bateria_avisada") or ()),
             vezes_cor_pedida=int(dados.get("vezes_cor_pedida") or 0),
+            cor_pedida_para=dados.get("cor_pedida_para"),
             preco_mostrado=dados.get("preco_mostrado"),
             oferta_cor_barata_feita=tuple(dados.get("oferta_cor_barata_feita") or ()),
         )

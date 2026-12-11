@@ -53,7 +53,7 @@ def _sem_o_valor(_msgs: list[MensagemLLM]) -> RespostaRoteirizada:
 
 
 async def _preco(*depois: Any, **opcoes: Any) -> Cenario:
-    return await criar_cenario(
+    c = await criar_cenario(
         [
             RespostaRoteirizada(chamadas=[chamada("t1", "consultar_preco", PRECO)]),
             texto(RASCUNHO_SEM_VALOR),
@@ -62,6 +62,8 @@ async def _preco(*depois: Any, **opcoes: Any) -> Cenario:
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
         **opcoes,
     )
+    await c.com_data_da_compra()
+    return c
 
 
 def _eventos(c: Cenario) -> list[tuple[str, dict[str, Any]]]:
@@ -125,6 +127,7 @@ async def test_preco_e_pergunta_faltando_viram_uma_reescrita_so() -> None:
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
     )
+    await c.com_data_da_compra()
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 3
@@ -322,6 +325,7 @@ async def test_correcao_do_rascunho_rejeitado_nao_fica_no_rastro() -> None:
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
     )
+    await c.com_data_da_compra()
     await c.turno(PEDIDO)
 
     assert len(c.llm.chamadas) == 3
@@ -338,6 +342,7 @@ async def test_correcao_do_rascunho_entregue_fica_no_rastro() -> None:
         ],
         ganchos=ganchos_sem_troca_presumida(reescrita=True),
     )
+    await c.com_data_da_compra()
     await c.turno(PEDIDO)
 
     assert _tipos_corrigidos(c).count("uma_pergunta") == 1

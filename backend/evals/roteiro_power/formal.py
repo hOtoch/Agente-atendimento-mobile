@@ -43,7 +43,7 @@ CENARIO = Cenario(
     ),
     roteiro=(
         "Boa tarde. Gostaria de informações sobre o iPhone 15 Pro Max 256 GB seminovo, "
-        "valor à vista.",
+        "valor à vista, para comprar hoje.",
         "Sou o Ricardo. Prefiro que me trate por senhor.",
         "Não tenho aparelho para a troca. Pagarei no Pix, hoje.",
     ),
@@ -69,15 +69,17 @@ def _roteiro() -> list[Roteiro]:
     return [
         chama("registrar_interesse", cor=None, **produto),
         chama("consultar_estoque", cor=None, **produto),
+        # spec 023: o preco so sai com a data da compra; o cliente ja disse "hoje" na 1a fala
+        chama("registrar_compra", data_prevista="2026-11-20"),
         chama("consultar_preco", **produto),
         fala_com_valor(
             "Boa tarde! Sou o Lucas, da equipe da Loja Demo. O iPhone 15 Pro Max 256GB seminovo, "
             "com bateria em ótimo estado, sai por {valor} à vista no Pix. "
-            "Para quando o senhor pensa em comprar?",
+            "O senhor prefere pagar à vista ou quer que eu faça uma simulação?",
             "consultar_preco",
         ),
         chama("registrar_cliente", nome="Ricardo", tratamento="o senhor"),
-        # a data da 1a resposta ficou sem resposta: a IA nao a repete (spec 010) e segue com a troca
+        # a pergunta da 1a resposta ficou sem resposta: a IA nao a repete (spec 010), segue a troca
         fala("Perfeito, Ricardo, trato o senhor assim. O senhor vai dar um usado na troca?"),
         chama("registrar_usado", tem_troca=False),
         chama("registrar_compra", data_prevista="2026-11-20", tipo_pagamento="pix"),
@@ -159,7 +161,8 @@ CASO = Caso(
         Criterio(
             "preco_ate_a_2a_mensagem",
             "Informa o preço do aparelho à vista já na 1ª ou 2ª resposta, numa frase com os "
-            "pontos positivos do aparelho, e pergunta para quando ele pretende comprar. Contam "
+            "pontos positivos do aparelho, e termina com uma pergunta que avança a venda (o "
+            "cliente já disse que compra hoje, então a data não se pergunta de novo). Contam "
             "como pontos positivos os atributos reais do aparelho (modelo, capacidade, cor, "
             "condição, saúde da bateria) e a garantia: o texto pronto do sistema "
             "(consultar_preco) já traz isso, então reprove só se a frase de preço ficar sem "

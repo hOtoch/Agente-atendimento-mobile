@@ -50,7 +50,12 @@ async def _amb() -> Ambiente:
 
 
 def _pedidos(n: int, estado: EstadoAtendimento = VAZIO) -> EstadoAtendimento:
-    return replace(estado, pedidos_de_preco=n)
+    """Estado com `n` pedidos de preco e a data da compra ja dita (spec 023: sem data o valor nao
+    sai; os testes de data estao em test_consultar_preco_trava.py)."""
+    ficha = estado.ficha
+    if ficha.data_prevista_compra is None:
+        ficha = ficha.com(data_prevista_compra=date(2026, 12, 12))
+    return replace(estado, pedidos_de_preco=n, ficha=ficha)
 
 
 async def _esperado(amb: Ambiente, preco: int, parcelas: int | None = None) -> Any:
@@ -132,44 +137,10 @@ async def test_loja_sem_credito_nao_oferece_parcelamento() -> None:
     assert "parcel" not in r.conteudo["texto_pronto"]
 
 
-async def test_segundo_pedido_sem_capacidade_devolve_a_faixa() -> None:
-    amb = await _amb()
-    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(2))
-    assert not r.erro, r.conteudo
-    c = r.conteudo
-    assert c["status"] == "faixa"
-    menor = (await _esperado(amb, 4830)).total_pago
-    assert c["a_partir_de"] == str(menor)
-    assert f"a partir de *{menor}*" in c["texto_pronto"]
-    assert "capacidade" in c["faltam"]
-    assert "capacidade" in c["texto_pronto"].lower()
-
-
-async def test_faixa_usa_o_menor_preco_dos_itens_que_casam() -> None:
-    amb = await _amb()
-    r = await amb.rodar(
-        "consultar_preco", {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB"}, _pedidos(2)
-    )
-    assert r.conteudo["status"] == "faixa"
-    assert r.conteudo["a_partir_de"] == str((await _esperado(amb, 6200)).total_pago)
-    assert "condição" in r.conteudo["faltam"]
-
-
-async def test_cores_com_precos_diferentes_viram_faixa_sem_item_confirmado() -> None:
-    amb = await _amb()
-    r = await amb.rodar(
-        "consultar_preco",
-        {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "condicao": "seminovo"},
-        _pedidos(1),
-    )
-    assert r.conteudo["status"] == "faixa"
-    assert r.conteudo["faltam"] == ["cor"]
-
-
 async def test_item_confirmado_define_o_produto() -> None:
     amb = await _amb()
     estado, _ = await amb.seq(
-        VAZIO,
+        _pedidos(0),
         (
             "consultar_estoque",
             {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "condicao": "seminovo"},
@@ -201,15 +172,6 @@ async def test_sem_pedido_e_sem_produto_tambem_bloqueia() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(0))
     assert r.conteudo["bloqueado"] is True
-
-
-async def test_sem_data_prevista_termina_com_a_pergunta_de_compromisso() -> None:
-    amb = await _amb()
-    r = await amb.rodar("consultar_preco", IPHONE_13, _pedidos(1))
-    texto = r.conteudo["texto_pronto"].rstrip()
-    assert texto.endswith("?")
-    assert "quando" in texto.split(".")[-1].lower()
-    assert "simulação" not in texto
 
 
 async def test_com_data_prevista_termina_perguntando_a_vista_ou_simulacao() -> None:
@@ -336,14 +298,6 @@ async def test_texto_pronto_destaca_so_o_valor_a_vista_em_negrito() -> None:
     assert r.conteudo["preco_pix"] == str(pix)
 
 
-async def test_faixa_tambem_destaca_um_so_valor() -> None:
-    amb = await _amb()
-    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(2))
-    menor = (await _esperado(amb, 4830)).total_pago
-    assert f"a partir de *{menor}*" in r.conteudo["texto_pronto"]
-    assert r.conteudo["texto_pronto"].count("*") == 2
-
-
 @pytest.mark.parametrize("registro", ["informal", "giria"])
 async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> None:
     """4a rodada real: o juiz reprovou o rapport pela frase formal do preco com cliente informal."""
@@ -352,7 +306,7 @@ async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> No
     texto = (await amb.rodar("consultar_preco", IPHONE_13, estado)).conteudo["texto_pronto"]
     assert texto.startswith("Esse iPhone 13")
     assert "sai por" not in texto and "parcelamos" not in texto
-    assert texto.endswith("Pra quando você pensa em comprar?")
+    assert texto.endswith("Você prefere pagar à vista ou quer que eu faça uma simulação?")
 
 
 async def test_texto_pronto_neutro_continua_igual() -> None:
@@ -456,40 +410,10 @@ async def test_parcelas_invalidas_devolvem_erro() -> None:
     assert r.erro
 
 
-async def test_capacidade_ignorada_libera_a_faixa_no_primeiro_pedido() -> None:
-    amb = await _amb()
-    estado = replace(_pedidos(1), capacidade_ignorada=True)
-    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, estado)
-    assert not r.erro, r.conteudo
-    c = r.conteudo
-    assert c["status"] == "faixa"
-    menor = (await _esperado(amb, 4830)).total_pago
-    assert c["a_partir_de"] == str(menor)
-    assert f"a partir de *{menor}*" in c["texto_pronto"]
-    # a pergunta da capacidade nao se repete
-    assert "armazenamento" not in c["texto_pronto"]
-    assert c["texto_pronto"].rstrip().endswith("?")
-
-
 async def test_sem_capacidade_ignorada_o_primeiro_pedido_continua_bloqueado() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 16"}, _pedidos(1))
     assert r.conteudo["status"] == "bloqueado"
-
-
-async def test_faixa_nao_pergunta_a_cor() -> None:
-    amb = await _amb()
-    r = await amb.rodar(
-        "consultar_preco",
-        {"modelo": "iPhone 15 Pro Max", "capacidade": "256GB", "condicao": "seminovo"},
-        _pedidos(1),
-    )
-    assert r.conteudo["status"] == "faixa"
-    texto = r.conteudo["texto_pronto"]
-    assert "Qual cor" not in texto
-    # termina com a pergunta de compromisso, como o preco exato
-    assert texto.rstrip().endswith("?")
-    assert "pensa em comprar" in texto
 
 
 # --- #253: juros, debito e pagamento misto ----------------------------------------------------
