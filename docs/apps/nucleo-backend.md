@@ -1,6 +1,6 @@
 # Núcleo do backend (API, composição, fila, worker, banco)
 
-> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/db/` (repositórios e sessão; `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/cripto/` (cofre Fernet, ver [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/outbound/db/` (repositórios e sessão; `credencial_erp.py` pertence a [estoque-erp.md](estoque-erp.md); `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -49,7 +49,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `backend/app/infra/perfil_atendimento.py` | Fila, job e varredura do perfil de atendimento: `FilaTesteArq`, `FilaTesteAposCommit`, `ConsultaPerfilSql`, `criar_executor_de_teste`, `criar_executor_de_varredura` (ver [perfil-atendimento.md](perfil-atendimento.md)). |
 | `backend/app/infra/teste_perfil.py` | `TestadorPerfilRoteiro`: a porta `TestadorPerfil` sobre o `testar_perfil` do roteiro da Power. **Importa `evals` de forma tardia** (só o worker carrega o roteiro; a API não). |
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
-| `backend/app/infra/mercadophone.py` | `get_cliente_mercadophone()` (`lru_cache`); sem chave levanta `MercadoPhoneNaoConfigurado`. |
+| `backend/app/infra/mercadophone.py` | `ClientesMercadoPhonePorLoja` (um cliente do ERP por loja: lê a chave cifrada da loja a cada uso, cache por loja + hash), `FontesErpMercadoPhone`, `clientes_por_loja(fabrica_sessao)`. Sem chave (ou sem chave mestra) o cliente é `None`. Ver [estoque-erp.md](estoque-erp.md). |
 | `backend/app/infra/relogio.py` | `RelogioSistema` (monotônico, `RelogioPort`) e `RelogioParedeSistema` (UTC, `RelogioParedePort`). |
 | `backend/app/infra/seed.py` | CLI `python -m app.infra.seed`; `LOJA_DEMO_ID`, `EMAIL_DEMO`, `semear()`. A loja demo é sempre `situacao_agente = liberado` (cria e corrige a cada execução). |
 | `backend/app/infra/situacao_lojas.py`, `backend/app/infra/simulador.py` | `SituacaoLojasPorFabrica` (situação da loja com sessão curta por consulta) e `PREFIXO_SIMULADOR` (prefixo das sessões do simulador no Redis). Documentados em [onboarding.md](onboarding.md). |
@@ -60,7 +60,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, e `credencial_erp` na 0020; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -71,6 +71,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | `followup.py` | `RepositorioConfigFollowupSql`, `RepositorioFollowupSql`, `RegistroTentativasSql` | Config por loja, candidatos a follow-up (subqueries correlacionadas sobre a última mensagem) e registro de tentativa como evento `followup`. |
 | `distribuicao.py` | `AtribuicoesLeadSql` | Distribuição de leads: `travar_loja` (`pg_advisory_xact_lock` por loja), `contar_por_vendedor`, `atribuir`. |
 | `conexao_erp.py` | `RepositorioConexaoErpSql` | Uma linha por loja em `conexao_erp`: `obter`, `salvar` (upsert), `registrar_sincronizacao`, `listar_ativas`. |
+| `credencial_erp.py` | `RepositorioCredencialErpSql` | Uma linha por loja em `credencial_erp` (chave do Mercado Phone cifrada): `obter` (decifra), `estado` (sem decifrar), `salvar` (upsert), `remover`; só `flush`. Detalhes em [estoque-erp.md](estoque-erp.md). |
 | `vinculo_erp.py` | `VinculosErpLeadSql` | `leads.erp_cliente_id` / `erp_orcamento_id`: `obter` e `gravar`. |
 | `onboarding.py` | `RepositorioOnboardingSql`, `SituacaoLojasSql` | Respostas do onboarding e abas adiadas (upsert em `onboarding_lojas`), situação do agente e data de envio em `lojas`; listagem e busca por e-mail do dono para o comando `liberar_loja`. Ver [onboarding.md](onboarding.md). |
 | `metricas.py` | `LeitorMetricasSql` | SQL puro (`text`) agregando `eventos`/`leads`/`mensagens`; recorte por dia no fuso `America/Sao_Paulo`; p95 com `percentile_cont`. |
@@ -81,7 +82,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0019_*.py` | Dezenove revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0020_*.py` | Vinte revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas). |
@@ -143,9 +144,10 @@ O **Instagram não é montado** (só existe `adapters/inbound/instagram/normaliz
 | `ContadorDescartes` | `application/agente/descartes.py` | `DescartesRedis` | `composicao.criar_processador` |
 | `RelogioPort` / `RelogioParedePort` | `application/relogio.py` | `RelogioSistema` / `RelogioParedeSistema` (`RelogioFalso`/`RelogioParedeFalso` nos testes) | `montar_processar_conversa` |
 | `EstoquePort` | `application/estoque.py` | `PlanilhaAdapter(FonteEstoqueLocalSql)` → `EstoqueResiliente` → `EstoqueConferidoAoVivo` | `montar_estoque_do_agente` |
-| `FonteEstoqueErp` | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` | `criar_sincronizador_erp`, `dependencias.get_fonte_estoque_erp` |
-| `PedidoPort` | `application/pedido_erp.py` | `PedidoMercadoPhone`; `_PedidoErpDesligado` sem chave | `criar_pedido_erp` |
-| `LeitorVendedoresErp` | `application/config/vendedores_erp.py` | `LeitorVendedoresMercadoPhone`; `...NaoConfigurado` sem chave | `dependencias.get_leitor_vendedores_erp` |
+| `FonteEstoqueErp` / `FontesErpPorLoja` | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` / `FontesErpMercadoPhone` (chave da loja) | `criar_sincronizador_erp`, `dependencias.get_fontes_erp` |
+| `CofreSegredos` / `RepositorioCredencialErp` | `application/config/credencial_erp.py` | `CofreFernet` / `RepositorioCredencialErpSql` | `dependencias.get_cofre_segredos`, `get_gerenciar_credencial_erp`, `infra/mercadophone.py` |
+| `PedidoPort` | `application/pedido_erp.py` | `PedidoMercadoPhone` (cliente da loja; loja sem chave falha tipada) | `criar_pedido_erp` |
+| `LeitorVendedoresErp` | `application/config/vendedores_erp.py` | `LeitorVendedoresMercadoPhone`; `...NaoConfigurado` quando a loja não tem chave | `dependencias.get_leitor_vendedores_erp` (por `loja_id`) |
 | `STTPort` / TTS | `application/audio_entrada.py`, `audio_saida.py` | `STTOpenAI`, `TTSOpenAI` | `criar_transcritor`; `criar_resposta_em_audio` (`None` sem `OPENAI_API_KEY`) |
 | `ArmazenamentoMidia` | `application/midia.py` | `ArmazenamentoMidiaDisco(MIDIA_DIR)` | `composicao` e `dependencias` |
 | `GeradorModelo` / leitor xlsx | `application/importacao/portas.py` | `GeradorModeloXlsx`, `LeitorXlsx` | `dependencias` |
@@ -280,7 +282,7 @@ graph TD
     B4 --> C5["cron analisar_qualidade: 07h UTC (04h Brasilia)"]
     B4 --> J2["job testar_perfil_atendimento(versao_id): 1 por vez no processo"]
     C1 --> F["criar_followups na 1a rodada, 1 sessao por rodada"]
-    C2 --> E["criar_sincronizador_erp: sem MERCADOPHONE_API_KEY nao faz nada"]
+    C2 --> E["criar_sincronizador_erp: cada loja com a chave dela; loja sem chave e pulada"]
     C4 --> R["ganchos.retorno_ia.criar_cron na 1a rodada: 1 sessao por conversa"]
     C5 --> Q["ganchos.qualidade.criar_rotina_diaria na 1a rodada: analisa ontem e limpa os 90 dias"]
     J --> Z["on_shutdown: encerrar() -> engine.dispose()"]
@@ -326,9 +328,9 @@ Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` 
 
 **Trava da liberação** (`montar_guarda`): o `ProcessarConversa` e o `EnviarFollowups` recebem uma `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis) montada sobre a sessão do job; o gancho dos comandos do cliente (`infra/ganchos/comandos.py`) monta a sua com `SituacaoLojasPorFabrica`, e o vigia (`infra/ganchos/vigia.py`) com `montar_guarda`. Loja que não está `liberado` fica sem resposta automática (exceto o simulador). Ver [onboarding.md](onboarding.md).
 
-**Gancho de handoff** (`criar_gancho_handoff`): `GanchosHandoff([aviso ao vendedor, exportação ao ERP])`, nessa ordem — a exportação roda **depois** da atribuição do vendedor. O aviso (`montar_aviso_handoff`) usa **sessão própria** com commit ao fim (solta a trava de distribuição da loja antes do envio HTTP); a exportação (`montar_exportar_handoff_erp`) usa sessões curtas e a chamada ao ERP não segura transação. Só age com `conexao_erp.exportar_handoff` ligado (desligado por padrão); sem `MERCADOPHONE_API_KEY` o `PedidoPort` falha com `FalhaPedidoErp` tipada, sem rede.
+**Gancho de handoff** (`criar_gancho_handoff`): `GanchosHandoff([aviso ao vendedor, exportação ao ERP])`, nessa ordem — a exportação roda **depois** da atribuição do vendedor. O aviso (`montar_aviso_handoff`) usa **sessão própria** com commit ao fim (solta a trava de distribuição da loja antes do envio HTTP); a exportação (`montar_exportar_handoff_erp`) usa sessões curtas e a chamada ao ERP não segura transação. Só age com `conexao_erp.exportar_handoff` ligado (desligado por padrão); loja sem chave do Mercado Phone (ou com chave só de leitura) faz o `PedidoPort` falhar com `FalhaPedidoErp` tipada.
 
-**Estoque do agente** (`montar_estoque_do_agente`): `EstoqueConferidoAoVivo` por fora do `EstoqueResiliente` (cache de ~60 s) para o cache não esconder a conferência do SKU no ERP antes da proposta. Só age com conexão ERP ativa **e** chave no servidor; senão o comportamento é o de sempre (banco → planilha → resiliente).
+**Estoque do agente** (`montar_estoque_do_agente`): `EstoqueConferidoAoVivo` por fora do `EstoqueResiliente` (cache de ~60 s) para o cache não esconder a conferência do SKU no ERP antes da proposta. Só age com conexão ERP ativa **e** chave da loja (`ProvedorCliente` injetado por `criar_processador`); senão o comportamento é o de sempre (banco → planilha → resiliente).
 
 ### Seed da Loja Demo
 
@@ -367,6 +369,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0017` | admin geral (M26): `usuarios.admin`, `usuarios.loja_id` nulo e o CHECK `ck_usuarios_admin_sem_loja` (aditiva; `usuarios.equipe` fica sem uso) |
 | `0018` | parcelas sem juros até N (M27): `regras_preco.sem_juros_ate` (padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (aditiva; o código antigo ignora a coluna) |
 | `0019` | teto de desconto em % (M35): `regras_preco.desconto_teto_pct` (numeric(5,2) nulo, sem CHECK; aditiva, o código antigo ignora a coluna) |
+| `0020` | chave do Mercado Phone por loja (M36): tabela `credencial_erp` (`loja_id` PK/FK CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`; aditiva, o código antigo a ignora; não copia nada do `.env`, a transição é o comando `migrar_chave_erp.py`) |
 
 Como funciona:
 
@@ -437,7 +440,7 @@ Fonte: `backend/app/infra/settings.py`. Lê variáveis de ambiente e os arquivos
 | `WHATSAPP_ECO_GRACA_S` | `0.5` | Espera antes de tratar um `fromMe` desconhecido como do vendedor. |
 | `PAINEL_URL` | `http://localhost:3000` | Base do link `/conversas?lead=<id>` enviado ao vendedor no handoff. |
 | `MERCADOPHONE_MCP_URL` | `https://platform.mercadophone.tech/mcp/platform/` | Servidor MCP do ERP (não é segredo). |
-| `MERCADOPHONE_API_KEY` | vazio | Sem chave: integração com o ERP **desligada** (cron não faz nada, exportação falha tipada). Ver [../mercadophone.md](../mercadophone.md). |
+| `CHAVE_MESTRA_SEGREDOS` | vazio | Chave Fernet que cifra as chaves do Mercado Phone por loja (`credencial_erp`). Sem ela (ou inválida) o cofre fica indisponível: salvar chave dá 409 e o ERP de todas as lojas fica desligado (a API sobe normalmente). Perdê-la = todos colarem a chave de novo. A `MERCADOPHONE_API_KEY` única saiu das settings (M36). Ver [../mercadophone.md](../mercadophone.md). |
 | `SESSAO_TTL_HORAS` | `168` | Validade da sessão de login (renovada a cada uso) e do cookie. |
 | `COOKIE_SECURE` | `false` | `Secure` no cookie; ligar em produção (HTTPS). |
 | `LOGIN_MAX_FALHAS_EMAIL` / `LOGIN_MAX_FALHAS_IP` / `LOGIN_JANELA_MIN` | `5` / `20` / `15` | Limite de tentativas de login. |
@@ -530,3 +533,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — migration 0018 (`regras_preco.sem_juros_ate`), settings `MENSAGEM_PARTE_LIMITE` e `MENSAGEM_PAUSA_S` e a ligação em `criar_processador`/`montar_processar_conversa` (M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
 - [022-mais-conversas-simultaneas](../specs/022-mais-conversas-simultaneas/prd.md) — `Settings.worker_max_jobs` (`WORKER_MAX_JOBS`), `WorkerSettings.max_jobs`, janela do debounce de 6 s e `janela_s` repassado por `criar_processador`/`montar_processar_conversa` (#382) ([tech-spec](../specs/022-mais-conversas-simultaneas/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — migration 0019 (`regras_preco.desconto_teto_pct`) (M35) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
+- [025-chave-erp-por-loja](../specs/025-chave-erp-por-loja/prd.md) — migration 0020 (`credencial_erp`), `infra/mercadophone.py` (fábrica por loja), `CHAVE_MESTRA_SEGREDOS` nas settings, `get_cofre_segredos` e novos providers em `dependencias.py` (M36) ([tech-spec](../specs/025-chave-erp-por-loja/tech-spec.md)).

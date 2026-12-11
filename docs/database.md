@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0019), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0020), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-22 tabelas de negócio descritas aqui (as 3 últimas, `qualidade_*`, vieram na migration 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+23 tabelas de negócio descritas aqui (`credencial_erp` veio na migration 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -41,6 +41,7 @@ erDiagram
     lojas ||--o| pagamento_loja : "configura"
     lojas ||--o| config_followup : "configura"
     lojas ||--o| conexao_erp : "configura"
+    lojas ||--o| credencial_erp : "chave do ERP (cifrada)"
     lojas ||--o{ taxas : "configura"
     lojas ||--o{ tabela_troca : "configura"
     lojas ||--o{ estoque_local : "guarda"
@@ -200,6 +201,13 @@ erDiagram
         bigint system_unit_id
         jsonb ultimo_relatorio
     }
+    credencial_erp {
+        uuid loja_id PK
+        string provedor
+        string tipo
+        bytea valor_cifrado
+        timestamptz atualizada_em
+    }
     usuarios {
         uuid id PK
         uuid loja_id FK "nulo no admin"
@@ -247,7 +255,7 @@ Agrupamento lógico:
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `config_followup` |
-| Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp` |
+| Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
 
 Convenção dos modelos (`backend/app/adapters/outbound/db/models.py`): PK `uuid` gerada no Python (`uuid.uuid4`) nas tabelas com várias linhas por loja; nas tabelas de configuração "uma linha por loja" a PK **é** o `loja_id`. Datas sempre `timestamptz`. Dinheiro sempre `Numeric` (nunca float). Os nomes de constraints seguem o `NAMING_CONVENTION` (`models.py:28`): `pk_<tabela>`, `fk_<tabela>_<coluna>_<tabela_ref>`, `ck_<tabela>_<nome>`, `ix_<coluna>`. Atenção: as UNIQUE declaradas com `name=` explícito mantêm o nome curto literal (ex.: `contato`, `loja_sku`); veja a seção 8.
 
@@ -637,7 +645,7 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 ### 3.16 `conexao_erp`
 
-**Para que serve:** como a loja se conecta ao ERP (hoje só o Mercado Phone). **A chave de acesso fica no `.env` do servidor, nunca aqui.** Uma linha por loja.
+**Para que serve:** como a loja se conecta ao ERP (hoje só o Mercado Phone): qual unidade, o filtro, o intervalo e o resultado da última sincronização. **A chave de acesso não fica aqui**: desde a migration 0020 ela fica cifrada na tabela `credencial_erp` (seção 3.21), separada de propósito. Uma linha por loja.
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
@@ -649,7 +657,7 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `intervalo_min` | integer | não | `15` | 5 a 1440 minutos entre sincronizações. |
 | `exportar_handoff` | boolean | não | `false` | Exporta cliente/orçamento ao ERP no handoff. |
 | `ultima_sincronizacao_em` | timestamptz | sim | | Última rodada. |
-| `ultimo_status` | varchar(32) | sim | | Resultado da última rodada. |
+| `ultimo_status` | varchar(32) | sim | | Resultado da última rodada: `ok`, `erro` ou `chave_recusada` (o ERP recusou a chave da loja; estoque mantido). Varchar livre, sem CHECK; o valor novo não precisou de migration. |
 | `ultimo_relatorio` | jsonb | sim | | Relatório da última sincronização (objeto livre; `RelatorioSincronizacao` serializado). |
 
 - **Constraints:** `ck_conexao_erp_provedor_valido`, `ck_conexao_erp_unidade_ok`, `ck_conexao_erp_intervalo_ok`.
@@ -766,6 +774,23 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - **Lê:** `LeituraQualidadeSql` (resumo, série, lista paginada, detalhe) e `GravacaoQualidadeSql.mediana_custo`. Uma conversa **passa** numa métrica quando não tem violação válida (sem `nao_e_erro_em`) dela; duas violações da mesma métrica contam uma reprovação só.
 - **O passado não se reescreve sozinho:** mudar um limite (`QUALIDADE_*`) ou uma checagem não altera dias já gravados; para refazer um dia use `scripts/qualidade.py --analisar --dia AAAA-MM-DD`.
 
+### 3.21 `credencial_erp`
+
+**Para que serve:** guarda a **chave do Mercado Phone de cada loja**, cifrada. É o "cofre" da integração com o ERP: o dono cola a chave em Ajustes e ela entra aqui; nenhuma rota a devolve. Uma linha por loja. Fica separada de `conexao_erp` porque a chave chega **antes** da unidade (o dono cola, testa a conexão e só então escolhe a unidade, e `conexao_erp` exige `system_unit_id`) e para a chave nunca viajar dentro da entidade `ConexaoErp`.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `provedor` | varchar(32) | não | `'mercadophone'` | Único valor aceito hoje (CHECK `ck_credencial_erp_provedor_valido`, igual ao de `conexao_erp`). |
+| `tipo` | varchar(16) | não | | `token_link` (token `mpl_`, vai na query `key`) ou `chave` (`mpk_`, vai no header `X-API-Key`). CHECK `ck_credencial_erp_tipo_valido`. |
+| `valor_cifrado` | bytea | não | | Token **Fernet** (AES-128-CBC + HMAC) do texto da chave. Sem a `CHAVE_MESTRA_SEGREDOS` do `.env` não abre. |
+| `atualizada_em` | timestamptz | não | `now()` | Última vez que a chave foi gravada (o upsert regrava). |
+
+- **Chaves/índices:** `pk_credencial_erp` (`loja_id`) e `fk_credencial_erp_loja_id_lojas` (CASCADE). Sem outros índices (acesso sempre pela PK).
+- **Escreve:** `RepositorioCredencialErpSql.salvar` (upsert `ON CONFLICT DO UPDATE`; cifra **antes** de tocar no banco, então sem chave mestra nada é gravado) e `remover` (idempotente); só `flush`, quem comita é a rota. Também o comando `scripts/migrar_chave_erp.py` (transição). **Lê:** `obter` (decifra; `CofreIndisponivel` sem chave mestra, `CredencialIlegivel` se a chave mestra mudou) e `estado` (só `tipo` e `atualizada_em`, **sem decifrar**).
+- **A chave mestra nunca entra no banco** (nem em consultas SQL ou logs do Postgres), motivo de usar Fernet em Python e não `pgcrypto`.
+- Veja [apps/estoque-erp.md](apps/estoque-erp.md) (seção 10) e [mercadophone.md](mercadophone.md).
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -783,7 +808,7 @@ graph TD
 Regras do schema:
 
 1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
-2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
+2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
 3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`, `perfis_atendimento (loja_id, numero)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
 5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
@@ -816,6 +841,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0017 | `0017_admin_geral.py` | Admin geral (M26, spec 014), só aditiva: `usuarios.admin` (boolean, padrão `false`), `usuarios.loja_id` passa a aceitar nulo e o CHECK `ck_usuarios_admin_sem_loja` liga admin a "sem loja". Os usuários de loja não mudam; a coluna `usuarios.equipe` (0016) continua no banco, sem uso. `downgrade` remove o CHECK, apaga os usuários admin, devolve `loja_id` a NOT NULL e remove `admin`. |
 | 0018 | `0018_sem_juros_ate.py` | Parcelas sem juros até N (M27, spec 015), só aditiva: `regras_preco.sem_juros_ate` (integer NOT NULL, padrão 1) e o CHECK `ck_regras_preco_sem_juros_ate_valido` (`>= 1`). O padrão 1 mantém as lojas existentes como antes; o código antigo ignora a coluna (rollback do CD). O `downgrade` remove o CHECK e a coluna |
 | 0019 | `0019_desconto_teto_pct.py` | Teto de desconto em % (M35, spec 024), só aditiva: `regras_preco.desconto_teto_pct` (numeric(5,2) NULL, sem CHECK). Loja existente fica com NULL e o teto em reais segue valendo; o código antigo ignora a coluna (rollback do CD). O `downgrade` apaga a coluna |
+| 0020 | `0020_credencial_erp.py` | Chave do Mercado Phone por loja (M36, spec 025), só aditiva: cria `credencial_erp` (PK/FK `loja_id` CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`, dois CHECKs). **Não copia nada do `.env`**: a chave das lojas existentes entra pelo comando `scripts/migrar_chave_erp.py`. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -908,7 +934,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Configuração com "sem linha = padrão do código"** (`pagamento_loja`, `config_followup`, e `obter_*` devolvendo `None` em perfil/preço). Evita backfill ao adicionar recursos.
 - **Valores "especiais" codificados em colunas:** `SEM` da tabela de troca = coluna NULL + flag `_sem` (com CHECK de coerência); "igual" em `taxas` = `taxa_pct` NULL.
 - **Dinheiro em `Numeric(12,2)`** (e `Numeric(12,4)` para o valor do desconto Pix, que pode ser percentual); no JSON, sempre string decimal. Nunca float (CLAUDE.md §6).
-- **Segredos fora do banco:** a chave do ERP fica no `.env`; senhas só em hash; tokens de sessão só em hash (Redis).
+- **Segredos fora do banco, ou só cifrados:** senhas só em hash; tokens de sessão só em hash (Redis); a chave do ERP de cada loja fica em `credencial_erp` **cifrada com Fernet**, e a chave mestra (`CHAVE_MESTRA_SEGREDOS`) fica só no `.env` do servidor. Perder a chave mestra torna todas as chaves ilegíveis (cada dono cola de novo); não há rotação.
 - **Exclusão lógica em vendedores:** vendedores ausentes da lista salva viram `ativo=false` em vez de apagados, porque leads, conversas e eventos os referenciam.
 - **Transação por método nos repositórios do worker** (`commit` em cada operação: `conversas`, `processamento`, `atendimento`, `followup`, `painel`), porque API e worker são processos separados e precisam enxergar o que o outro gravou. Os repositórios de **configuração** (`config.py`), `conexao_erp`, `vinculo_erp`, `distribuicao` e `usuarios` só fazem `flush`: quem abre a unidade de trabalho (`session.unidade_de_trabalho`, commit ao sair sem erro, rollback em exceção) fecha a transação.
 - **Trava consultiva por loja** (`pg_advisory_xact_lock`) em duas operações: troca do estoque (`estoque_local:<loja>`) e distribuição de leads (`distribuicao-leads:<loja>`), liberadas no commit/rollback.
@@ -948,3 +974,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`usuarios.loja_id` nulo exige cuidado em todo join**: o repositório de usuários usa `outerjoin` com `lojas`; um `JOIN` interno novo esconderia o admin. O `downgrade` da 0017 **apaga** os admins (as FKs que apontam para `usuarios.id`, como a marca "não é erro", são SET NULL).
 - **`regras_preco.sem_juros_ate` tem padrão 1, e 1 significa "sem parcelamento sem juros" (M27).** Não é "sem juros no 1x": com `repassa_taxa` e valor 1, o 1x continua com a taxa de 1x, como antes da coluna. Só `>= 2` zera a taxa até N parcelas. Sem `repassa_taxa` o campo é ignorado (tudo já é sem juros) e a tela o desabilita enviando 1. O banco não tem o CHECK `sem_juros_ate <= max_parcelas`: a API valida os dois campos juntos no mesmo PUT, mas um valor gravado por fora dela (SQL direto) com `sem_juros_ate > max_parcelas` faz `RegrasPreco` levantar `SemJurosAcimaDoMaximo` ao ler a config.
 - **`regras_preco.desconto_teto_pct` nulo é "sem teto em %", não "sem desconto" (M35, spec 024).** Nulo mantém o `desconto_teto` em reais; preenchido, o teto é `preço * pct / 100` e o teto em reais vira reserva (a API ainda o exige). Não há CHECK de `0 < pct <= 100`: quem garante é `PoliticaDesconto.__post_init__` (levanta `ValueError` ao ler a config) e a validação da API (422); um valor gravado por SQL direto fora da faixa derruba a leitura da config da loja. A checagem de qualidade da IA (`qualidade_fonte.py`) lê só `desconto_teto`.
+- **`credencial_erp` só é segura enquanto a chave mestra estiver fora do banco e do backup do banco.** Quem tiver o dump do Postgres **e** a `CHAVE_MESTRA_SEGREDOS` lê todas as chaves; guarde a chave mestra no mesmo cofre das outras chaves do `.env`, não junto do dump. O `tipo` revela o formato (`token_link` ou `chave`), nunca o valor. Trocar a chave mestra sem recolar as chaves faz a leitura levantar `CredencialIlegivel` (a loja aparece como "chave recusada"). `conexao_erp.ultimo_status = 'chave_recusada'` não é zerado ao salvar chave nova: só a próxima sincronização o troca.

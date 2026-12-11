@@ -260,7 +260,7 @@ O que garante o prazo:
 
 O estoque e os preços da loja podem vir do ERP Mercado Phone, lido por um servidor MCP. Quem fala com o ERP é o backend, por um adaptador atrás de `EstoquePort`; a IA nunca recebe as ferramentas do MCP nem a chave (uma allowlist de 8 ferramentas, sem nenhuma de exclusão).
 
-- **Conectar**: `MERCADOPHONE_API_KEY` no `.env`; no painel, Ajustes (`/configuracoes`) > **Conexão com o ERP** (unidade, filtro da loja, intervalo, **Testar conexão**, **Sincronizar agora**).
+- **Conectar**: cada loja cola a própria chave (link MCP gerado em platform.mercadophone.tech/account) no painel, em Ajustes (`/configuracoes`) > **Conexão com o ERP**; **Testar conexão** lista as lojas da chave e a unidade é escolhida numa lista (depois: filtro da loja, intervalo, **Sincronizar agora**). A chave fica cifrada no banco com `CHAVE_MESTRA_SEGREDOS`.
 - **Sincronização**: cron do worker a cada 5 min respeitando o intervalo da loja. O estoque só é substituído quando a leitura vem completa; leitura vazia ou sem nada importável é erro e o estoque anterior fica.
 - **Só celulares ofertáveis**: regras de descarte no domínio (sem preço, indisponível, sem capacidade, outra loja...), com relatório por motivo.
 - **Confirmação ao vivo**: antes da proposta, o agente confere o SKU no ERP (timeout de 2 s); ERP fora = dado local marcado como desatualizado.
@@ -286,7 +286,7 @@ No `.env`:
 - `ANTHROPIC_API_KEY`: **obrigatória para a IA real com `LLM_PROVIDER=anthropic`** (e para o eval real). Sem a chave do provedor escolhido, o atendimento responde com a mensagem de espera e chama o vendedor.
 - `OPENAI_API_KEY`: áudio (STT e TTS) e, com `LLM_PROVIDER=openai`, também a conversa (use `LLM_MODEL=gpt-4.1-mini` e `LLM_FALLBACK_MODEL=gpt-4o-mini`). Sem ela o agente pede ao cliente que digite e responde só em texto.
 - `LLM_MODEL`: modelo principal (padrão `claude-sonnet-5-5`; troque por `claude-haiku-5-5` para o custo da seção [2](#2-custo-por-conversa-e-estimativa-para-1-mil-e-10-mil-leadsmês)).
-- `MERCADOPHONE_API_KEY`: **opcional**, só para sincronizar estoque e vendedores com o ERP Mercado Phone ([docs/mercadophone.md](docs/mercadophone.md)). Sem ela a integração fica desligada.
+- `CHAVE_MESTRA_SEGREDOS`: chave mestra que cifra a chave do Mercado Phone de cada loja no banco ([docs/mercadophone.md](docs/mercadophone.md)). Sem ela nenhuma loja consegue salvar a chave e o ERP fica desligado. `MERCADOPHONE_API_KEY` é legado: só serve para `scripts/migrar_chave_erp.py`, uma vez.
 
 ```bash
 # 1. Infra: Postgres dev (5432) e de teste (5433), Redis, Evolution API (8080), ERP simulado (8090)

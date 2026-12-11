@@ -21,42 +21,61 @@ decisões de negócio, não de conversa.
   de 8 ferramentas passa (`list_my_stores`, `list_inventory`, `list_brands`, `list_salespeople`,
   `list_payment_methods`, `list_customers`, `create_customer`, `create_estimate`); qualquer outra,
   `delete_*` inclusive, é recusada antes de tocar a rede.
-- A chave vai na query `key` da URL. O cliente a **mascara** em `repr`, logs (inclusive os do `httpx`)
-  e mensagens de erro. O painel nunca pede nem mostra a chave.
+- A chave vai na query `key` da URL (token `mpl_` do link MCP) ou, se for uma chave `mpk_`, no header
+  `X-API-Key`. O cliente a **mascara** nos dois casos em `repr`, logs (inclusive os do `httpx`) e
+  mensagens de erro. O painel só **recebe** a chave (campo de escrita) e nunca a mostra de volta.
 - `429 rate_limited` é tratado com espera e repetição; falha persistente vira erro tipado e o
   estoque anterior é mantido.
 
 ## Como conectar, passo a passo
 
-1. **Chave no `.env`** (raiz do repositório, nunca commitado):
+Desde a spec 025 (M36) **cada loja tem a sua chave**, guardada cifrada no banco (tabela `credencial_erp`,
+ver [database.md](database.md)). Nada de chave do ERP no `.env` do servidor: o `.env` só leva a chave
+mestra (`CHAVE_MESTRA_SEGREDOS`) que cifra as chaves das lojas. Trocar a chave vale na chamada seguinte,
+sem reiniciar API nem worker.
 
-   ```
-   MERCADOPHONE_MCP_URL=https://platform.mercadophone.tech/mcp/platform/
-   MERCADOPHONE_API_KEY=<a chave da loja>
-   ```
-
-   Sem `MERCADOPHONE_API_KEY` a integração fica desligada (o painel mostra "Integração com o ERP não
-   configurada no servidor"). Reinicie a API e o worker depois de mudar o `.env`.
-2. **Confira a chave pelo terminal** (só leitura, ver [Comandos](#comandos)):
-   `cd backend && uv run python scripts/mercadophone_smoke.py`. Ele lista as unidades da chave.
-3. **Unidade**: no painel, `/configuracoes`, seção **Conexão com o ERP**, campo **Unidade do ERP**
-   (o `system_unit_id`). Uma chave pode cobrir várias unidades.
+1. **Gerar a chave no Mercado Phone** (o dono da loja): em `platform.mercadophone.tech/account`,
+   **Nova chave**; marcar a loja certa e escolher **Somente leitura**; copiar o **link MCP** (ou a chave).
+2. **Colar em Ajustes**: no painel, `/configuracoes`, seção **Conexão com o ERP**, campo **Chave do
+   Mercado Phone** (só de escrita, `type="password"`), botão **Salvar chave**. Aceita o link MCP
+   (`https://platform.mercadophone.tech/...?key=mpl_...`), o token `mpl_...` ou a chave `mpk_...`; texto
+   qualquer é recusado sem gravar. Depois de salva a tela mostra **Chave configurada** com **Trocar
+   chave** e **Remover chave** (a chave nunca volta para a tela).
+3. **Testar conexão**: lista as unidades (lojas) que a chave enxerga. O dono **escolhe a unidade pelo
+   nome** numa lista (com uma só, ela já vem escolhida) e salva a conexão. O teste não exige a conexão
+   salva, só a chave. Não grava nada.
 4. **Filtro da loja** (opcional): quando duas lojas nossas dividem a mesma unidade do ERP, o filtro
    separa o estoque pelo campo `obs` do item, usando o texto **antes de ` | `**. Exemplo: com o filtro
    `Loja A`, entram `Loja A` e `Loja A | vitrine`; `Loja B` fica de fora. Itens de outra loja não
    contam como descarte, aparecem à parte no relatório ("outra loja").
-5. **Testar conexão**: confere se a unidade existe na chave. Não grava nada.
-6. **Sincronizar agora**: lê o inventário inteiro e substitui o estoque da loja (ver
+5. **Sincronizar agora**: lê o inventário inteiro e substitui o estoque da loja (ver
    [Sincronização](#sincronização)). O relatório mostra itens lidos, importados, de outra loja e
    descartados por motivo, e a duração.
-7. **Ativar a sincronização automática**: com a conexão **ativa**, o worker sincroniza sozinho a cada
+6. **Ativar a sincronização automática**: com a conexão **ativa**, o worker sincroniza sozinho a cada
    `intervalo_min` minutos (padrão 15, de 5 a 1440).
-8. **Importar vendedores** (opcional): botão **Importar do ERP** no passo de vendedores do onboarding.
-9. **Exportar handoff para o ERP** (opcional, **desligado por padrão**): ver
-   [O que é escrito no ERP](#o-que-é-escrito-no-erp-e-quando).
+7. **Importar vendedores** (opcional): botão **Importar do ERP** no passo de vendedores do onboarding.
+8. **Exportar handoff para o ERP** (opcional, **desligado por padrão**): ver
+   [O que é escrito no ERP](#o-que-é-escrito-no-erp-e-quando). Com a chave **somente leitura** (a
+   recomendada) o ERP recusa a escrita (403): vira `FalhaPedidoErp` "chave só de leitura" e o handoff
+   segue sem desfazer nada. Para exportar de verdade a chave precisa permitir escrita.
+9. **Conferir pelo terminal** (equipe, só leitura, ver [Comandos](#comandos)):
+   `cd backend && uv run python scripts/mercadophone_smoke.py --email dono@loja.com`.
 
-Rotas da API usadas pelo painel: `GET/PUT /lojas/{id}/config/erp`, `POST .../config/erp/testar`,
-`POST .../config/erp/sincronizar` e `POST /lojas/{id}/vendedores/importar-erp` (botão **Importar do ERP**; exige a conexão da loja salva,
+**Loja sem chave** = ERP desligado só para ela: o cron a pula, a IA usa o estoque salvo (conferência ao
+vivo devolve "não conferido"), o handoff não exporta e as rotas de testar/sincronizar/importar vendedores
+respondem 409 `sem_chave` ("Cole a chave do Mercado Phone em Ajustes").
+
+**Chave recusada** (revogada ou errada): a sincronização grava `ultimo_status = "chave_recusada"`, **mantém
+o estoque** e o painel mostra o selo **Chave recusada** e "Gere uma nova chave e cole aqui". O cron tenta
+de novo a cada rodada, então colar uma chave nova resolve na próxima sincronização.
+
+**Códigos do Testar** (campo `codigo`; `null` = ok): `chave_recusada`, `erp_indisponivel`,
+`sem_unidades` (a chave não tem loja liberada), `unidade_ausente` (a unidade salva não está na chave; a
+lista vem junto) e, como HTTP 409, `sem_chave`. O `PUT .../chave` ainda devolve 422
+`credencial_invalida` e 409 `cofre_indisponivel` (servidor sem chave mestra).
+
+Rotas da API usadas pelo painel: `GET/PUT /lojas/{id}/config/erp`, `PUT/DELETE .../config/erp/chave`,
+`POST .../config/erp/testar`, `POST .../config/erp/sincronizar` e `POST /lojas/{id}/vendedores/importar-erp` (botão **Importar do ERP**; exige a conexão da loja salva,
 porque usa a unidade dela):
 
 - vendedor ativo no ERP é identificado pelo código do ERP (o id dele): se não existe, é criado; se já
@@ -88,20 +107,39 @@ O código do ERP do vendedor é o que o handoff usa para criar o orçamento em n
   proporcionalmente mais (as páginas são de 300).
 - Só celulares entram. Acessórios, áudio, TV e peças do ERP são descartados (`nao_e_celular`).
 - O filtro da loja depende de o ERP preencher o campo `obs` com o nome da loja antes de ` | `.
-- Uma chave por servidor (`MERCADOPHONE_API_KEY`); todas as lojas usam a mesma chave e diferem pela
-  unidade.
+- **O formato `mpk_` (header `X-API-Key`, URL sem a barra final) é suposição da documentação do Mercado
+  Phone e não foi validado no servidor real.** O caminho validado é o **link MCP** (token `mpl_` na query
+  `key`); por isso a tela pede o link. Se o servidor recusar uma `mpk_`, aparece "chave recusada" e o dono
+  cola o link.
+- Perder a `CHAVE_MESTRA_SEGREDOS` torna ilegíveis todas as chaves guardadas: cada dono precisa colar a
+  sua de novo (a loja afetada passa a "chave recusada"). Guarde a chave mestra no mesmo backup das outras
+  chaves do `.env`. Não há rotação automática.
+- Duas lojas na mesma unidade passam a ler o ERP **uma vez cada** (clientes separados, cada um com a sua
+  sessão MCP), em vez de uma leitura só por unidade.
 
 ## Comandos
 
-Tudo em `backend/` (o `.env` da raiz é lido automaticamente).
+Tudo em `backend/` (o `.env` da raiz é lido automaticamente). O smoke e a migração leem o banco das
+settings (`DATABASE_URL`) ou `--database-url`; rodam na VPS como os demais comandos da equipe.
 
 | O quê | Comando |
 |---|---|
-| Smoke (só leitura): unidades, leitura e resumo de descartes | `uv run python scripts/mercadophone_smoke.py` |
-| Smoke com unidade e filtros | `uv run python scripts/mercadophone_smoke.py --unidade <id> --filtro-loja "Loja A" --filtro-loja "Loja B"` |
-| Smoke conferindo 3 itens ao vivo | `uv run python scripts/mercadophone_smoke.py --filtro-loja "Loja A" --conferir 3` |
+| Smoke (só leitura) de uma loja: unidades, leitura e resumo de descartes | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com` |
+| Smoke com unidade e filtros | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com --unidade <id> --filtro-loja "Loja A" --filtro-loja "Loja B"` |
+| Smoke conferindo 3 itens ao vivo | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com --filtro-loja "Loja A" --conferir 3` |
+| Copiar a chave do `.env` para as lojas que já têm ERP (transição, uma vez) | `uv run python scripts/migrar_chave_erp.py [--simular] [--database-url URL]` |
 | Testes da integração (sem rede, com servidor falso) | `uv run pytest -k mercadophone` |
 
-O smoke **nunca escreve no ERP**: usa só ferramentas `list_*` (um teste garante isso) e não grava nada no
-banco. Sem a chave, avisa e sai com código 2; ele não imprime a chave. Com falha do ERP, sai com 1.
+O smoke **nunca escreve no ERP**: usa só ferramentas `list_*` (um teste garante) e não grava nada no
+banco. `--email` é obrigatório: ele acha a loja do dono, abre a chave que ela guardou (com a
+`CHAVE_MESTRA_SEGREDOS`) e usa a unidade da conexão salva (sem conexão, a primeira de `list_my_stores`).
+Não imprime a chave. Saída 0 ok; 1 falha do ERP (unidade inexistente, ERP fora, chave recusada); 2 uso ou
+configuração (e-mail sem loja, loja sem chave, sem chave mestra ou chave que não abre).
 Os testes usam um servidor MCP falso em memória com dados sintéticos e nunca a rede.
+
+`migrar_chave_erp.py` lê `MERCADOPHONE_API_KEY` do ambiente ou do `.env` (as settings deixaram de ter o
+campo), cifra com a `CHAVE_MESTRA_SEGREDOS` e grava a chave em **toda loja que tem `conexao_erp` e ainda
+não tem chave própria**; quem já tem não é tocado (rodar de novo é seguro). `--simular` só conta. Imprime
+"N novas, M já tinham a chave própria" com a chave mascarada. Saída 2 se faltar `MERCADOPHONE_API_KEY`,
+se ela não for link/`mpl_`/`mpk_` ou se a chave mestra faltar ou for inválida (nada é gravado). Passo a
+passo no deploy em [deploy-vps.md](deploy-vps.md#chave-do-mercado-phone-por-loja-m36-spec-025).
