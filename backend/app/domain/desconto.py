@@ -213,6 +213,14 @@ def oportunidade_unica(
     return None
 
 
+def negociado_no_teto(
+    politica: PoliticaDesconto, estado: EstadoDesconto, preco: Dinheiro | None
+) -> Dinheiro:
+    """O desconto liberado na conversa, limitado ao teto do aparelho `preco`. Revisao do PR #410:
+    os degraus liberados num aparelho caro nao valem inteiros num aparelho mais barato."""
+    return min(estado.liberado, politica.teto_para(preco))
+
+
 def desconto_total(
     politica: PoliticaDesconto,
     estado: EstadoDesconto,
@@ -220,10 +228,10 @@ def desconto_total(
     regra: RegraOportunidadeUnica,
     preco: Dinheiro | None = None,
 ) -> Dinheiro:
-    """Desconto liberado + oportunidade; com `conta_no_teto` a soma e limitada ao teto (o teto
-    em % do `preco`, se a loja usa %; spec 024)."""
+    """Desconto negociado (limitado ao teto do aparelho, `negociado_no_teto`) + oportunidade;
+    com `conta_no_teto` a soma e limitada ao teto (o teto em % do `preco`, se a loja usa %)."""
     extra = oportunidade if oportunidade is not None else Dinheiro.zero()
-    soma = estado.liberado + extra
+    soma = negociado_no_teto(politica, estado, preco) + extra
     if regra.conta_no_teto:
         return min(soma, politica.teto_para(preco))
     return soma

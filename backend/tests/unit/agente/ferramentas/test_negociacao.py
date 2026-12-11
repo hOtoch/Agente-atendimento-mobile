@@ -294,3 +294,27 @@ async def test_proposta_com_teto_percentual_ainda_pode_negociar_acima_do_teto_em
     r = await na_rodada(amb, "r9").rodar("calcular_proposta", {}, estado)
     assert not r.erro
     assert r.conteudo["pode_negociar_mais"] is True
+
+
+async def test_desconto_do_aparelho_caro_nao_passa_do_teto_do_aparelho_barato() -> None:
+    """Revisao do PR #410 (2026-12-11): R$ 150 liberados com o iPhone de R$ 5.000 mostrado (teto
+    3%) e o cliente fecha um iPhone 12 de R$ 1.999: a proposta aplicava os R$ 150 (7,5%) e dizia
+    "limitado ao teto da loja". O negociado fica no teto do aparelho da proposta (R$ 59,97)."""
+    amb = await criar_ambiente([*ITENS_PADRAO, ITEM_5000])
+    _teto_pct(amb, "3")
+    estado = replace(VAZIO, preco_mostrado=MOSTRADO_5000)
+    for n in range(3):
+        estado = (
+            await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
+        ).estado
+    assert estado.desconto.liberado == Dinheiro.de(150)
+    interesse = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": None}
+    estado, rs = await amb.seq(
+        estado,
+        ("registrar_interesse", interesse),
+        ("consultar_estoque", interesse),
+        ("registrar_usado", USADO_EXEMPLO),
+        ("registrar_compra", COMPRA_HOJE_12X),
+        ("calcular_proposta", {}),
+    )
+    assert rs[-1].conteudo["desconto"]["negociado"] == str(Dinheiro.de("59.97"))

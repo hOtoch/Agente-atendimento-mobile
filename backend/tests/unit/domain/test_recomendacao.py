@@ -14,6 +14,7 @@ from app.domain.recomendacao import (
     Uso,
     candidato_de_upgrade,
     formatar_orcamento,
+    marca_desejada,
     parse_orcamento,
     pede_barato,
     recomendar,
@@ -568,3 +569,21 @@ def test_entrada_respeita_a_condicao_e_marca_sem_estoque_vazia() -> None:
     novos = sugestoes_de_entrada(_MIX, Condicao.NOVO, marca="Apple", pediu_barato=True)
     assert [i.sku for i in novos] == ["IP15-128"]
     assert sugestoes_de_entrada(_MIX, None, marca="Xiaomi", pediu_barato=True) == []
+
+
+@pytest.mark.parametrize(
+    ("fala", "marca"),
+    [
+        ("quero um iPhone bom", "Apple"),
+        ("tem Samsung?", "Samsung"),
+        ("quero um moto g84", "Motorola"),
+        ("tenho um Samsung A10 velho e quero um celular novo", None),
+        ("trabalho de moto, quero um celular", None),
+        ("quero gastar um poco menos", None),
+        ("meu iphone 11 quebrou, quero um samsung", "Samsung"),
+    ],
+)
+def test_marca_desejada(fala: str, marca: str | None) -> None:
+    """Revisao do PR #410: so a marca que o cliente quer comprar, nunca a do usado nem palavra
+    solta."""
+    assert marca_desejada(fala) == marca

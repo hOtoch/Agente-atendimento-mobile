@@ -22,6 +22,7 @@ from app.domain.desconto import (
     decidir_pedido_desconto,
     desconto_total,
     liberar_proximo,
+    negociado_no_teto,
     oportunidade_unica,
 )
 from app.domain.valores import Dinheiro
@@ -407,3 +408,14 @@ def test_oportunidade_conta_no_teto_percentual_do_preco() -> None:
     estado = EstadoDesconto(liberado=din(100))
     assert desconto_total(politica, estado, din(100), r, preco=din(5000)) == din(150)
     assert desconto_total(politica, estado, din(100), r) == din(100)
+
+
+def test_desconto_negociado_nunca_passa_do_teto_do_aparelho_da_proposta() -> None:
+    """Revisao do PR #410 (2026-12-11): R$ 150 liberados num aparelho de R$ 5.000 (teto 3%) e o
+    cliente troca para um de R$ 1.999: a proposta aplicava os R$ 150 (7,5%). O negociado fica
+    limitado ao teto do aparelho da proposta (3% de 1.999 = 59,97)."""
+    politica = PoliticaDesconto(teto=din(100), degrau=din(50), teto_pct=Decimal("3"))
+    estado = EstadoDesconto(liberado=din(150))
+    assert desconto_total(politica, estado, None, regra(), preco=din(1999)) == Dinheiro.de("59.97")
+    assert negociado_no_teto(politica, estado, din(1999)) == Dinheiro.de("59.97")
+    assert negociado_no_teto(politica, estado, din(5000)) == din(150)
