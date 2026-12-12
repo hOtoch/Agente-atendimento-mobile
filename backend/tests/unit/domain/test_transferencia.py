@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from app.domain.transferencia import MotivoTransferencia, fala_de_pos_venda, motivo_valido
+from app.domain.transferencia import (
+    MOTIVOS_DA_IA,
+    MotivoTransferencia,
+    fala_de_pos_venda,
+    motivo_valido,
+)
 
 
 def test_valores_estaveis() -> None:
@@ -13,10 +18,19 @@ def test_valores_estaveis() -> None:
         "pos_venda",
         "avaliacao_na_loja",
         "acordo_fechado",
+        "consulta_falhou",
     }
 
 
-@pytest.mark.parametrize("motivo", list(MotivoTransferencia))
+def test_motivo_consulta_falhou() -> None:
+    """E do codigo (a consulta falhou duas vezes): a IA nao pode chamar o vendedor com ele."""
+    assert MotivoTransferencia.CONSULTA_FALHOU.value == "consulta_falhou"
+    assert MotivoTransferencia.CONSULTA_FALHOU not in MOTIVOS_DA_IA
+    assert motivo_valido("consulta_falhou") is None
+    assert set(MOTIVOS_DA_IA) == set(MotivoTransferencia) - {MotivoTransferencia.CONSULTA_FALHOU}
+
+
+@pytest.mark.parametrize("motivo", MOTIVOS_DA_IA)
 def test_motivo_valido_aceita_os_da_lista(motivo: MotivoTransferencia) -> None:
     assert motivo_valido(motivo.value) is motivo
 

@@ -80,6 +80,7 @@ def test_ordem_fixa_dos_ganchos() -> None:
         "ameaca",
     ]
     assert [_nome(x) for x in g.depois] == [
+        "falha_consulta",
         "preco_pedido",
         "ameaca",
         "cor_mais_barata",

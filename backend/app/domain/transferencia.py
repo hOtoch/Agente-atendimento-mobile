@@ -15,6 +15,14 @@ class MotivoTransferencia(StrEnum):
     POS_VENDA = "pos_venda"
     AVALIACAO_NA_LOJA = "avaliacao_na_loja"
     ACORDO_FECHADO = "acordo_fechado"
+    CONSULTA_FALHOU = "consulta_falhou"
+    """So do codigo: a consulta da ferramenta falhou duas vezes (spec 029). A IA nao a usa."""
+
+
+MOTIVOS_DA_IA: tuple[MotivoTransferencia, ...] = tuple(
+    m for m in MotivoTransferencia if m is not MotivoTransferencia.CONSULTA_FALHOU
+)
+"""Os motivos que a IA pode dar a `chamar_vendedor` (o enum da ferramenta e `motivo_valido`)."""
 
 
 PADROES_POS_VENDA: tuple[str, ...] = (
@@ -44,9 +52,9 @@ def fala_de_pos_venda(texto: str) -> bool:
 
 
 def motivo_valido(texto: str) -> MotivoTransferencia | None:
-    """O motivo dado a `chamar_vendedor` e um dos quatro permitidos? (None = recusar)."""
+    """O motivo dado a `chamar_vendedor` e um dos quatro permitidos a IA? (None = recusar)."""
     chave = _normalizar(texto).replace(" ", "_")
-    for motivo in MotivoTransferencia:
+    for motivo in MOTIVOS_DA_IA:
         if chave == motivo.value:
             return motivo
     return None

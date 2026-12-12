@@ -21,7 +21,12 @@ from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
 from app.domain.pedido_atendente import pede_atendente
-from app.domain.transferencia import MotivoTransferencia, fala_de_pos_venda, motivo_valido
+from app.domain.transferencia import (
+    MOTIVOS_DA_IA,
+    MotivoTransferencia,
+    fala_de_pos_venda,
+    motivo_valido,
+)
 
 from ._comum import _TEXTOS_PENDENCIA, Ferramenta, _objeto, _Saida, _texto_obrigatorio
 from .compra import _exigir_forma_aceita
@@ -183,7 +188,7 @@ _VENDEDOR_JA_AVISADO: dict[str, Any] = {
         "cliente em uma frase e siga ajudando com o que ele perguntar."
     ),
 }
-_MOTIVOS_TEXTO = ", ".join(m.value for m in MotivoTransferencia)
+_MOTIVOS_TEXTO = ", ".join(m.value for m in MOTIVOS_DA_IA)
 
 
 def _recusar(mensagem: str) -> RecusaDeNegocio:
@@ -302,7 +307,7 @@ _DEF_CHAMAR_VENDEDOR = DefinicaoFerramenta(
         {
             "motivo": {
                 "type": "string",
-                "enum": [m.value for m in MotivoTransferencia],
+                "enum": [m.value for m in MOTIVOS_DA_IA],
                 "description": "Motivo do acionamento (um dos valores permitidos).",
             }
         }
