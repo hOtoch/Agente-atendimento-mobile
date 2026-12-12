@@ -365,6 +365,43 @@ async def test_0014_retorno_ia_sobe_com_5_nas_lojas_existentes_e_desce(db_url: s
     assert "retorno_ia_minutos" not in await _colunas(db_url, "config_followup")
 
 
+async def test_0023_opcoes_do_retorno_ligadas_nas_lojas_existentes_e_desce(db_url: str) -> None:
+    """Spec 032: lojas que ja tem config ganham A e B ligadas e 15 min; o downgrade remove."""
+    await aplicar_migrations(db_url, "0022")
+    loja = uuid.uuid4()
+    await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, 'L')", id=loja)
+    await _executar(db_url, "INSERT INTO config_followup (loja_id) VALUES (:id)", id=loja)
+    novas = {"retorno_apos_fala_vendedor", "retorno_cliente_calado", "retorno_calado_minutos"}
+    assert not novas & await _colunas(db_url, "config_followup")
+
+    await aplicar_migrations(db_url, "0023")
+
+    assert novas <= await _colunas(db_url, "config_followup")
+    (linha,) = await _executar(
+        db_url,
+        "SELECT retorno_apos_fala_vendedor, retorno_cliente_calado, retorno_calado_minutos "
+        "FROM config_followup WHERE loja_id = :id",
+        id=loja,
+    )
+    assert linha == {
+        "retorno_apos_fala_vendedor": True,
+        "retorno_cliente_calado": True,
+        "retorno_calado_minutos": 15,
+    }
+    for minutos in (4, 121):  # o CHECK recusa fora de 5 a 120
+        with pytest.raises(IntegrityError):
+            await _executar(
+                db_url,
+                "UPDATE config_followup SET retorno_calado_minutos = :m WHERE loja_id = :id",
+                id=loja,
+                m=minutos,
+            )
+
+    await _descer_para(db_url, "0022")
+
+    assert not novas & await _colunas(db_url, "config_followup")
+
+
 async def test_0015_catalogo_cadastro_sobe_com_padroes_nas_lojas_existentes_e_desce(
     db_url: str,
 ) -> None:

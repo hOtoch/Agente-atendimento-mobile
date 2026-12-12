@@ -464,6 +464,9 @@ class ConfigFollowupRow(Base):
             "retorno_ia_minutos IS NULL OR (retorno_ia_minutos BETWEEN 2 AND 60)",
             name="retorno_ia_ok",
         ),
+        CheckConstraint(
+            "retorno_calado_minutos BETWEEN 5 AND 120", name="retorno_calado_minutos_ok"
+        ),
     )
 
     loja_id: Mapped[uuid.UUID] = mapped_column(
@@ -485,6 +488,18 @@ class ConfigFollowupRow(Base):
     )
     retorno_ia_minutos: Mapped[int | None] = mapped_column(Integer, server_default=text("5"))
     """Minutos de silencio do vendedor ate a IA voltar (2 a 60); nulo = a IA nunca volta."""
+    retorno_apos_fala_vendedor: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    """Opcao A: a IA volta mesmo quando o vendedor falou antes, se o cliente escreveu depois."""
+    retorno_cliente_calado: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    """Opcao B: a IA retoma o cliente que ficou calado depois da transferencia."""
+    retorno_calado_minutos: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("15")
+    )
+    """Minutos desde a transferencia ate a IA retomar o cliente calado (5 a 120)."""
 
 
 class ConexaoErpRow(Base):

@@ -4,7 +4,7 @@ O cron `retorno_ia_cron` (worker, a cada minuto) pede as `candidatas` (conversas
 que o cliente espera alem do prazo da loja) e roda `RetornarIA` para cada uma. O caso de uso roda
 sob a trava da conversa, como o `Vigia`, e:
 
-1. relê a situacao e aplica `domain.retorno_ia.deve_retornar` (o vendedor pode ter falado, ou
+1. relê a situacao e aplica `domain.retorno_ia.decidir_retorno` (o vendedor pode ter falado, ou
    assumido, no meio do caminho);
 2. respeita a `GuardaLiberacao` (loja fora do simulador: nada e enviado);
 3. devolve a conversa a IA em modo automatico, com a frase de retorno montada pelo dominio;
@@ -35,7 +35,7 @@ from app.application.config.modelos import PerfilLoja
 from app.application.handoff import MOTIVO_IA_RETORNOU, ConflitoDono
 from app.application.onboarding.guarda import GuardaLiberacao
 from app.domain.retirada import HorarioFuncionamento
-from app.domain.retorno_ia import SituacaoEspera, deve_retornar, frase_retorno
+from app.domain.retorno_ia import SituacaoEspera, decidir_retorno, frase_retorno
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +138,10 @@ class RetornarIA:
             return
         agora_local = _local(agora)
         espera_em = situacao.primeira_espera_em
-        if not deve_retornar(replace(situacao, primeira_espera_em=_local(espera_em)), agora_local):
+        # SCRUM-187 liga as opcoes A e B; por ora a leitura as entrega desligadas e o horario
+        # (so usado pela B) nao importa.
+        local = replace(situacao, primeira_espera_em=_local(espera_em))
+        if decidir_retorno(local, agora_local, HorarioFuncionamento.de_mapa({})) is None:
             return
         if self._guarda is not None and not await self._guarda.ia_atende(
             conversa.loja_id, conversa.canal, conversa.contato

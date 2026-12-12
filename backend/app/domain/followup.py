@@ -37,6 +37,11 @@ RETORNO_IA_MAX_MINUTOS = 60
 RETORNO_IA_PADRAO_MINUTOS = 5
 """Espera, apos o vendedor assumir e ficar calado, antes de a IA voltar a atender."""
 
+RETORNO_CALADO_MIN_MINUTOS = 5
+RETORNO_CALADO_MAX_MINUTOS = 120
+RETORNO_CALADO_PADRAO_MINUTOS = 15
+"""Espera, com ninguem falando depois da transferencia, antes de a IA retomar (opcao B)."""
+
 ETAPA_REABORDAGEM, ETAPA_PREOCUPACAO, ETAPA_ENCERRAMENTO = ETAPAS_DE_TEXTO
 
 COMPRA_PROXIMA_DIAS = 7
@@ -130,7 +135,11 @@ class ConfigFollowup:
     `textos_etapas`: texto base de cada etapa da sequencia (`ETAPAS_DE_TEXTO`); `None` = a IA
     redige sozinha. `recontato_antecedencia_dias`: com quantos dias de antecedencia avisar do
     recontato combinado com o cliente. `retorno_ia_minutos`: minutos de silencio do vendedor
-    ate a IA voltar a atender (2 a 60); `None` = a IA nunca volta sozinha.
+    ate a IA voltar a atender (2 a 60); `None` = a IA nunca volta sozinha (desliga as opcoes
+    abaixo). `retorno_apos_fala_vendedor` (opcao A): a IA tambem volta quando o vendedor falou e o
+    cliente escreveu depois sem resposta. `retorno_cliente_calado` (opcao B): a IA retoma o
+    cliente que nao escreveu depois da transferencia, `retorno_calado_minutos` (5 a 120) depois
+    dela, com a loja aberta.
     """
 
     ligado: bool = False
@@ -143,6 +152,9 @@ class ConfigFollowup:
     textos_etapas: Mapping[str, str] | None = None
     recontato_antecedencia_dias: int = 2
     retorno_ia_minutos: int | None = RETORNO_IA_PADRAO_MINUTOS
+    retorno_apos_fala_vendedor: bool = True
+    retorno_cliente_calado: bool = True
+    retorno_calado_minutos: int = RETORNO_CALADO_PADRAO_MINUTOS
 
     def __post_init__(self) -> None:
         for etapa, horas in self.horas_por_etapa.items():
@@ -175,6 +187,13 @@ class ConfigFollowup:
             raise ConfigFollowupInvalida(
                 "retorno_ia_minutos",
                 f"deve estar entre {RETORNO_IA_MIN_MINUTOS} e {RETORNO_IA_MAX_MINUTOS}",
+            )
+        if not (
+            RETORNO_CALADO_MIN_MINUTOS <= self.retorno_calado_minutos <= RETORNO_CALADO_MAX_MINUTOS
+        ):
+            raise ConfigFollowupInvalida(
+                "retorno_calado_minutos",
+                f"deve estar entre {RETORNO_CALADO_MIN_MINUTOS} e {RETORNO_CALADO_MAX_MINUTOS}",
             )
         if self.textos_etapas is not None:
             _validar_textos(self.textos_etapas)

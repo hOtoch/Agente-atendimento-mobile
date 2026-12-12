@@ -35,6 +35,9 @@ def _out(c: ConfigFollowup) -> FollowupSchema:
         textos_etapas=None if c.textos_etapas is None else dict(c.textos_etapas),
         recontato_antecedencia_dias=c.recontato_antecedencia_dias,
         retorno_ia_minutos=c.retorno_ia_minutos,
+        retorno_apos_fala_vendedor=c.retorno_apos_fala_vendedor,
+        retorno_cliente_calado=c.retorno_cliente_calado,
+        retorno_calado_minutos=c.retorno_calado_minutos,
     )
 
 
@@ -50,6 +53,9 @@ def _entrada(c: FollowupSchema) -> EntradaFollowup:
         textos_etapas=c.textos_etapas,
         recontato_antecedencia_dias=c.recontato_antecedencia_dias,
         retorno_ia_minutos=c.retorno_ia_minutos,
+        retorno_apos_fala_vendedor=c.retorno_apos_fala_vendedor,
+        retorno_cliente_calado=c.retorno_cliente_calado,
+        retorno_calado_minutos=c.retorno_calado_minutos,
     )
 
 
