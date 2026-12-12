@@ -162,6 +162,52 @@ def test_cores_mesmo_preco_libera() -> None:
     assert decisao.item.preco_pix.valor == Decimal(4800)
 
 
+def test_perguntar_cor_com_preco_igual() -> None:
+    """M39 (2026-12-11): com o mesmo preco entre as cores o valor sai, mas a cor nunca era
+    perguntada. Agora a decisao leva as cores a perguntar (a pergunta da mensagem e a cor)."""
+    itens = [
+        _item("a", cor="Preto", preco=4800),
+        _item("b", cor="Azul", preco=4800),
+        _item("c", cor="Branco", preco=4800),
+    ]
+    decisao = _decidir(itens)
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.cor_assumida is False
+    assert sorted(decisao.perguntar_cor) == ["Azul", "Branco", "Preto"]
+
+
+def test_cor_dita_nao_pergunta() -> None:
+    itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4800)]
+    decisao = _decidir(itens, cor="preto")
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.perguntar_cor == ()
+
+
+def test_tanto_faz_nao_pergunta_a_cor() -> None:
+    itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4800)]
+    decisao = _decidir(itens, cor_sem_preferencia=True)
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.perguntar_cor == ()
+
+
+def test_cor_unica_ou_sem_cor_do_erp_nao_pergunta() -> None:
+    unica = _decidir([_item("a", cor="Preto", preco=4800)])
+    sem_cor = _decidir([_item("a", cor=None, preco=4800), _item("b", cor="Preto", preco=4800)])
+    for decisao in (unica, sem_cor):
+        assert isinstance(decisao, PrecoExato)
+        assert decisao.perguntar_cor == ()
+
+
+def test_precos_diferentes_continuam_pedindo_a_cor_antes_do_valor() -> None:
+    itens = [_item("a", cor="Preto", preco=4000), _item("b", cor="Azul", preco=4200)]
+    assert isinstance(_decidir(itens), PedirCor)
+    terceira = _decidir(itens, vezes_cor_pedida=2)
+    assert isinstance(terceira, PrecoExato)
+    assert terceira.item.preco_pix.valor == Decimal(4200)
+    assert terceira.cor_assumida is True
+    assert terceira.perguntar_cor == ()
+
+
 def test_cor_unica_libera() -> None:
     decisao = _decidir([_item("a", cor="Preto")])
     assert decisao == PrecoExato(_item("a", cor="Preto"), cor_assumida=False)
