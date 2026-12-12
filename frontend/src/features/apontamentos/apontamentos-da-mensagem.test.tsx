@@ -134,7 +134,6 @@ describe("selo e decisão da equipe", () => {
     expect(screen.getByText(/Não temos o 15 em estoque, só o 14/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Editar apontamento" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Retirar apontamento" })).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Apontar erro" })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -184,7 +183,17 @@ describe("editar e retirar (só pendente)", () => {
     })
   })
 
-  it("Retirar apaga o apontamento e devolve o botão Apontar erro", async () => {
+  // Revisão do PR #468 (2026-12-12): com um apontamento pendente de outro vendedor, o botão
+  // sumia e o segundo vendedor não conseguia apontar. O PRD 033 aceita dois apontamentos da
+  // mesma mensagem.
+  it("com um apontamento pendente na mensagem, ainda dá para apontar de novo", async () => {
+    const api = apiFalsa([apontamento()])
+    render(<Harness api={api} />)
+    expect(await screen.findByText("Apontado · em análise")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Apontar erro" })).toBeInTheDocument()
+  })
+
+  it("Retirar apaga o apontamento e mantém o botão Apontar erro", async () => {
     const api = apiFalsa([apontamento()])
     const user = userEvent.setup()
     render(<Harness api={api} />)
