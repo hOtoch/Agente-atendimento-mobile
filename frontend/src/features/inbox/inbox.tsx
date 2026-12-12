@@ -98,6 +98,8 @@ export function Inbox({ lojaId, leadId, onSelecionar, cliente = api, assinar }: 
             onVoltar={() => onSelecionar(null)}
             onVerFicha={() => setFichaAberta(true)}
             onRecarregar={inbox.recarregar}
+            lojaId={lojaId}
+            cliente={cliente}
             className="flex"
           />
         ) : (

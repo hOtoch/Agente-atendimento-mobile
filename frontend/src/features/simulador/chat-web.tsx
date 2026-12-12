@@ -1,7 +1,7 @@
 "use client"
 
 import { Image as IconeImagem, Mic, Send, Square, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,11 @@ import { Input } from "@/components/ui/input"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
+import type { Cliente as ClienteApontamentos } from "@/features/apontamentos/api"
+import { ApontamentosDaMensagem } from "@/features/apontamentos/apontamentos-da-mensagem"
+import { casarMensagensDaIa } from "@/features/apontamentos/casar-mensagens"
+import { useApontamentos } from "@/features/apontamentos/use-apontamentos"
+import type { MensagemLead } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 import { servicoSimulador, type MensagemWebchat, type ServicoChat, type TipoMidia } from "./api"
@@ -39,13 +44,28 @@ type Props = {
   onSessao?: (sessao: string | null) => void
   /** Chega uma resposta (IA ou vendedor) pelo SSE: a barra de depuração busca o rastro de novo. */
   onResposta?: () => void
+  /**
+   * Mensagens gravadas da conversa (vêm da depuração). Com elas, cada resposta da IA ganha "Apontar erro";
+   * sem elas (a 1ª resposta ainda não foi gravada) o botão não aparece.
+   */
+  mensagensDaConversa?: MensagemLead[]
+  /** Troca o acesso à API dos apontamentos (testes). */
+  clienteApontamentos?: ClienteApontamentos
   className?: string
 }
 
 const TITULO = "Cliente (simulador)"
 
 /** Chat do Simulador do painel: o dono conversa como cliente. Respostas da IA/vendedor chegam por SSE. */
-export function ChatWeb({ lojaId, servico = servicoSimulador, onSessao, onResposta, className }: Props) {
+export function ChatWeb({
+  lojaId,
+  servico = servicoSimulador,
+  onSessao,
+  onResposta,
+  mensagensDaConversa,
+  clienteApontamentos,
+  className,
+}: Props) {
   const toast = useToast()
   const gravador = useGravadorAudio()
   const chaveArmazem = `painel:${lojaId}`
@@ -66,6 +86,8 @@ export function ChatWeb({ lojaId, servico = servicoSimulador, onSessao, onRespos
     onRespostaRef.current = onResposta
   })
   const lista = useRef<HTMLDivElement>(null)
+  const apontamentos = useApontamentos(lojaId, mensagensDaConversa?.[0]?.conversa_id, clienteApontamentos)
+  const respostasDaIa = useMemo(() => casarMensagensDaIa(itens, mensagensDaConversa), [itens, mensagensDaConversa])
   const seletorImagem = useRef<HTMLInputElement>(null)
 
   const definirItens = useCallback(
@@ -274,18 +296,30 @@ export function ChatWeb({ lojaId, servico = servicoSimulador, onSessao, onRespos
         ) : itens.length === 0 ? (
           <EmptyState title="Envie uma mensagem para começar" description="A loja responde aqui, em tempo real." />
         ) : (
-          itens.map((i) => (
-            <MessageBubble
-              key={i.id}
-              lado={i.lado}
-              tipo={i.tipo}
-              texto={i.texto}
-              midiaUrl={i.midiaUrl}
-              horario={i.horario}
-              erro={i.erro}
-              perspectiva="cliente"
-            />
-          ))
+          itens.map((i) => {
+            const gravada = respostasDaIa.get(i.id)
+            return (
+              <div key={i.id} className="flex min-w-0 flex-col gap-1">
+                <MessageBubble
+                  lado={i.lado}
+                  tipo={i.tipo}
+                  texto={i.texto}
+                  midiaUrl={i.midiaUrl}
+                  horario={i.horario}
+                  erro={i.erro}
+                  perspectiva="cliente"
+                />
+                {gravada ? (
+                  <ApontamentosDaMensagem
+                    controle={apontamentos}
+                    mensagemId={gravada.id}
+                    texto={gravada.texto}
+                    alinhar="esquerda"
+                  />
+                ) : null}
+              </div>
+            )
+          })
         )}
       </div>
 
