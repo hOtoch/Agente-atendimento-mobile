@@ -25,11 +25,19 @@ from app.application.canal import (
 )
 from app.application.midia import MidiaGrandeDemais, ReceberMidia, TipoMidiaNaoSuportado
 from app.application.painel.eventos import EventoMensagemNova
+from app.application.painel.portas import (
+    AUTOR_CLIENTE,
+    DONO_IA,
+    LeadRegistro,
+    MensagemRegistro,
+)
 from app.application.painel.publicador import (
     PublicadorPainel,
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+from app.domain.metricas import MOTIVO_MIDIA_NAO_SUPORTADA
+from app.domain.midia import AcaoMidia, TipoNaoSuportado, acao_para_midia, marcador
 
 log = logging.getLogger(__name__)
 
@@ -173,6 +181,36 @@ class EventoMensagemWhatsApp:
     recebida_em: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class NaoSuportada:
+    """Mensagem do cliente que a IA nao abre (video, localizacao, contato, figurinha, reacao).
+
+    O normalizador a devolve em vez de descartar (spec 031): quem decide o que fazer e o dominio.
+    """
+
+    loja_id: UUID
+    id_whatsapp: str
+    contato: str
+    """Telefone do cliente (so digitos)."""
+    nome: str | None
+    tipo: TipoNaoSuportado
+    recebida_em: datetime
+
+
+class LeituraDaConversa(Protocol):
+    """O que a decisao da midia precisa saber do lead (o `RepositorioPainel` ja serve)."""
+
+    async def obter_lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro | None: ...
+
+    async def listar_mensagens(self, loja_id: UUID, lead_id: UUID) -> list[MensagemRegistro]: ...
+
+
+class AvisarVendedor(Protocol):
+    """Aviso ao vendedor sem mudar o dono da conversa (o `CasosHandoff` ja serve)."""
+
+    async def avisar_sem_transferir(self, loja_id: UUID, lead_id: UUID, motivo: str) -> object: ...
+
+
 class ResultadoWebhook(StrEnum):
     PROCESSADA = "processada"
     DUPLICADA = "duplicada"
@@ -195,6 +233,8 @@ class ProcessarMensagemWhatsApp:
         repo_conversas: RepositorioConversas,
         painel: PublicadorPainel | None = None,
         graca_eco_s: float = 0.5,
+        leitura: LeituraDaConversa | None = None,
+        avisar: AvisarVendedor | None = None,
     ) -> None:
         self._receber = receber
         self._celular = mensagens_do_celular
@@ -207,8 +247,12 @@ class ProcessarMensagemWhatsApp:
         self._conversas = repo_conversas
         self._painel = painel or PublicadorPainelNulo()
         self._graca_eco_s = graca_eco_s
+        self._leitura = leitura
+        self._avisar = avisar
 
-    async def __call__(self, evento: EventoMensagemWhatsApp) -> ResultadoWebhook:
+    async def __call__(self, evento: EventoMensagemWhatsApp | NaoSuportada) -> ResultadoWebhook:
+        if isinstance(evento, NaoSuportada):
+            return await self._nao_suportada(evento)
         if evento.de_mim:
             return await self._do_celular(evento)
         return await self._do_cliente(evento)
@@ -232,6 +276,86 @@ class ProcessarMensagemWhatsApp:
                 evento.loja_id, Canal.WHATSAPP, evento.contato, evento.nome
             )
         return ResultadoWebhook.PROCESSADA if nova else ResultadoWebhook.DUPLICADA
+
+    async def _nao_suportada(self, evento: NaoSuportada) -> ResultadoWebhook:
+        """Video, localizacao e contato vao ao vendedor; figurinha e reacao so abrem a conversa.
+
+        A entrada vira texto-marcador (`domain/midia`). Com a IA atendendo, o turno normal roda e o
+        gancho `midia_nao_suportada` transfere sem LLM; com o vendedor atendendo, so o avisa (sem
+        agendar turno); figurinha/reacao fora da 1a mensagem nao sao gravadas nem agendadas.
+        """
+        if (
+            self._leitura is None
+            and acao_para_midia(evento.tipo, primeira_mensagem=False, dono_ia=True)
+            is AcaoMidia.IGNORAR
+        ):
+            return ResultadoWebhook.IGNORADA  # sem leitura nao ha como saber da 1a mensagem
+        lead_id, conversa_id = await self._conversas.obter_ou_criar(
+            evento.loja_id, Canal.WHATSAPP, evento.contato
+        )
+        dono_ia, primeira = await self._situacao(evento.loja_id, lead_id)
+        acao = acao_para_midia(evento.tipo, primeira_mensagem=primeira, dono_ia=dono_ia)
+        if acao is AcaoMidia.IGNORAR:
+            return ResultadoWebhook.IGNORADA
+        msg = MensagemEntrada(
+            loja_id=evento.loja_id,
+            canal=Canal.WHATSAPP,
+            id_externo=id_externo_whatsapp(evento.loja_id, evento.id_whatsapp),
+            remetente=evento.contato,
+            tipo=TipoMensagem.TEXTO,
+            texto=marcador(evento.tipo),
+            midia_url=None,
+            recebida_em=evento.recebida_em,
+        )
+        if acao is AcaoMidia.AVISAR:
+            nova = await self._registrar_e_avisar(evento, lead_id, conversa_id, msg)
+        else:
+            _, nova = await self._receber(msg)
+        if evento.nome:
+            await self._nomes.definir_nome_se_vazio(
+                evento.loja_id, Canal.WHATSAPP, evento.contato, evento.nome
+            )
+        return ResultadoWebhook.PROCESSADA if nova else ResultadoWebhook.DUPLICADA
+
+    async def _situacao(self, loja_id: UUID, lead_id: UUID) -> tuple[bool, bool]:
+        """`(dono_ia, primeira_mensagem)`. Sem leitura montada: a IA atende e nao e a 1a."""
+        if self._leitura is None:
+            return True, False
+        lead = await self._leitura.obter_lead(loja_id, lead_id)
+        dono_ia = lead is None or lead.dono == DONO_IA
+        mensagens = await self._leitura.listar_mensagens(loja_id, lead_id)
+        primeira = not any(m.autor == AUTOR_CLIENTE for m in mensagens)
+        return dono_ia, primeira
+
+    async def _registrar_e_avisar(
+        self, evento: NaoSuportada, lead_id: UUID, conversa_id: UUID, msg: MensagemEntrada
+    ) -> bool:
+        """Conversa com o vendedor: grava, mostra no painel e o avisa, sem agendar turno."""
+        nova = await self._conversas.registrar_entrada(conversa_id, msg)
+        if not nova:
+            return False
+        await publicar_sem_falhar(
+            self._painel,
+            evento.loja_id,
+            EventoMensagemNova(
+                lead_id=lead_id,
+                conversa_id=conversa_id,
+                autor="cliente",
+                direcao="entrada",
+                tipo=msg.tipo.value,
+                texto=msg.texto,
+                midia_url=None,
+                em=msg.recebida_em,
+            ),
+        )
+        if self._avisar is not None:
+            try:
+                await self._avisar.avisar_sem_transferir(
+                    evento.loja_id, lead_id, MOTIVO_MIDIA_NAO_SUPORTADA
+                )
+            except Exception:
+                log.exception("falha ao avisar o vendedor da midia do lead %s", lead_id)
+        return True
 
     async def _do_celular(self, evento: EventoMensagemWhatsApp) -> ResultadoWebhook:
         if await self._e_eco(evento):

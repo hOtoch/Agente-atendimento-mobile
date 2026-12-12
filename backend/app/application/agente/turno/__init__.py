@@ -2,14 +2,15 @@
 
 | Gancho | Ordem | Modulo (dono) |
 |---|---|---|
-| antes do LLM | 1 | `guarda` (#99) |
-| | 2 | `pedido_atendente` (#98) |
-| | 3 | `registro` (#100) |
-| | 4 | `pedidos_preco` (#105) |
-| | 5 | `perguntas.antes` (#107) |
-| | 6 | `desconto_pedido` (spec 028) |
-| | 7 | `repeticao.antes` (spec 010) |
-| | 8 | `ameaca` (spec 024) |
+| antes do LLM | 1 | `midia_nao_suportada` (spec 031) |
+| | 2 | `guarda` (#99) |
+| | 3 | `pedido_atendente` (#98) |
+| | 4 | `registro` (#100) |
+| | 5 | `pedidos_preco` (#105) |
+| | 6 | `perguntas.antes` (#107) |
+| | 7 | `desconto_pedido` (spec 028) |
+| | 8 | `repeticao.antes` (spec 010) |
+| | 9 | `ameaca` (spec 024) |
 | depois do texto | 1 | `falha_consulta` (spec 029) |
 | | 2 | `preco_pedido` (PRD 008) |
 | | 3 | `ameaca` (spec 024) |
@@ -71,6 +72,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         falha_consulta,
         guarda,
         invariante,
+        midia_nao_suportada,
         pedido_atendente,
         pedidos_preco,
         pergunta_final,
@@ -86,6 +88,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
 
     return GanchosTurno(
         antes=(
+            midia_nao_suportada.processar,
             guarda.processar,
             pedido_atendente.processar,
             registro.processar,

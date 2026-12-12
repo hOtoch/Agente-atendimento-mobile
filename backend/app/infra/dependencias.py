@@ -66,6 +66,7 @@ from app.application.config.vendedores_erp import (
 )
 from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
 from app.application.followup import ConfigurarFollowup
+from app.application.handoff import AoSolicitarHandoff
 from app.application.importacao.importar import ImportarPlanilha
 from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
@@ -93,8 +94,10 @@ from app.infra.composicao import (
     criar_ganchos_entrada,
     criar_gateway_whatsapp,
     montar_casos_config,
+    montar_casos_handoff,
     montar_casos_onboarding,
     montar_casos_painel,
+    montar_gancho_handoff,
     montar_sincronizar_estoque_erp,
 )
 from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
@@ -317,6 +320,23 @@ def get_pausar_ia(
     return PausarIAProvisorio(RepositorioPainelSql(session), PublicadorPainelBarramento(barramento))
 
 
+def get_aviso_handoff(
+    gateway: Annotated[WhatsAppGateway, Depends(get_whatsapp_gateway)],
+    registro: Annotated[RegistroEnviadas, Depends(get_registro_enviadas)],
+    barramento: Annotated[BarramentoMensagens, Depends(get_barramento)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AoSolicitarHandoff:
+    """Gancho do handoff (aviso ao vendedor no WhatsApp e ERP): midia que a IA nao abre com o
+    vendedor atendendo so o avisa, sem transferir (spec 031)."""
+    return montar_gancho_handoff(
+        _factory(),
+        gateway=gateway,
+        registro=registro,
+        publicador=PublicadorPainelBarramento(barramento),
+        settings=settings,
+    )
+
+
 def get_processar_whatsapp(
     session: Annotated[AsyncSession, Depends(get_session)],
     agendar: Annotated[Callable[[UUID], Awaitable[None]], Depends(get_agendar)],
@@ -325,6 +345,7 @@ def get_processar_whatsapp(
     registro: Annotated[RegistroEnviadas, Depends(get_registro_enviadas)],
     armazenamento: Annotated[ArmazenamentoMidia, Depends(get_armazenamento_midia)],
     pausar: Annotated[PausarIA, Depends(get_pausar_ia)],
+    aviso: Annotated[AoSolicitarHandoff, Depends(get_aviso_handoff)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProcessarMensagemWhatsApp:
     painel = PublicadorPainelBarramento(barramento)
@@ -349,6 +370,8 @@ def get_processar_whatsapp(
         repo_conversas=conversas,
         painel=painel,
         graca_eco_s=settings.whatsapp_eco_graca_s,
+        leitura=RepositorioPainelSql(session),
+        avisar=montar_casos_handoff(session, publicador=painel, aviso=aviso),
     )
 
 

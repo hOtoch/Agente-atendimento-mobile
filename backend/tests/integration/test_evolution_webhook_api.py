@@ -11,7 +11,7 @@ from uuid import UUID
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.adapters.outbound.barramento.memoria import BarramentoEmMemoria
@@ -19,6 +19,7 @@ from app.adapters.outbound.barramento.painel import topico_painel
 from app.adapters.outbound.canal.enviadas import RegistroEnviadasMemoria
 from app.adapters.outbound.db.models import Evento, Lead, Mensagem
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
+from app.application.handoff import ResumoHandoff
 from app.application.whatsapp import (
     ErroGateway,
     EstadoConexao,
@@ -29,6 +30,7 @@ from app.application.whatsapp import (
 from app.infra.dependencias import (
     get_agendar,
     get_armazenamento_midia,
+    get_aviso_handoff,
     get_barramento,
     get_registro_enviadas,
     get_session,
@@ -76,6 +78,16 @@ class GatewayFalso:
         return self.estado
 
 
+class AvisoGravador:
+    """Gancho do handoff falso (o real abriria sessoes no banco de dev e usaria a Evolution)."""
+
+    def __init__(self) -> None:
+        self.resumos: list[ResumoHandoff] = []
+
+    async def handoff_solicitado(self, loja_id: UUID, lead_id: UUID, resumo: ResumoHandoff) -> None:
+        self.resumos.append(resumo)
+
+
 class Ambiente:
     def __init__(
         self,
@@ -93,6 +105,7 @@ class Ambiente:
         self.barramento = barramento
         self.midia_dir = midia_dir
         self.agendadas: list[UUID] = []
+        self.aviso = AvisoGravador()
 
     async def loja(self) -> UUID:
         return UUID(await criar_loja_no_banco("Loja Zap"))
@@ -148,6 +161,7 @@ async def amb(db_url: str, tmp_path: Path) -> AsyncIterator[Ambiente]:
         app.dependency_overrides[get_session] = _sessao
         app.dependency_overrides[get_barramento] = lambda: barramento
         app.dependency_overrides[get_agendar] = lambda: agendar
+        app.dependency_overrides[get_aviso_handoff] = lambda: a.aviso
         app.dependency_overrides[get_whatsapp_gateway] = lambda: gateway
         app.dependency_overrides[get_registro_enviadas] = lambda: registro
         app.dependency_overrides[get_armazenamento_midia] = lambda: ArmazenamentoMidiaDisco(
@@ -264,7 +278,7 @@ async def test_documento_entra_como_texto(amb: Ambiente) -> None:
     assert "comprovante.pdf" in (msg.conteudo or "")
 
 
-@pytest.mark.parametrize("fixture", ["grupo", "status", "figurinha", "evento_conexao"])
+@pytest.mark.parametrize("fixture", ["grupo", "status", "evento_conexao"])
 async def test_ignorados_respondem_200_sem_gravar(amb: Ambiente, fixture: str) -> None:
     loja = await amb.loja()
     r = await amb.webhook(amb.payload(fixture, loja))
@@ -272,6 +286,96 @@ async def test_ignorados_respondem_200_sem_gravar(amb: Ambiente, fixture: str) -
     assert r.json() == {"resultado": "ignorada"}
     assert await amb.contar(Mensagem) == 0
     assert await amb.contar(Lead) == 0
+
+
+async def test_video_transfere(amb: Ambiente) -> None:
+    """Video com a IA atendendo: a entrada vira o marcador de texto e o turno e agendado (o gancho
+    `midia_nao_suportada` transfere ao vendedor sem LLM); antes era descartado em silencio."""
+    loja = await amb.loja()
+    r = await amb.webhook(amb.payload("video", loja))
+    assert r.json() == {"resultado": "processada"}
+    async with amb.factory() as s:
+        lead = (await s.execute(select(Lead))).scalar_one()
+        msg = (await s.execute(select(Mensagem))).scalar_one()
+    assert (lead.dono, lead.nome) == ("ia", "Maria Silva")
+    assert (msg.direcao, msg.autor, msg.tipo) == ("entrada", "cliente", "texto")
+    assert msg.conteudo == "[cliente enviou um vídeo]"
+    assert msg.midia_url is None
+    assert len(amb.agendadas) == 1
+
+
+@pytest.mark.parametrize(
+    ("fixture", "marcador"),
+    [
+        ("localizacao", "[cliente enviou uma localização]"),
+        ("contato", "[cliente enviou um contato]"),
+    ],
+)
+async def test_localizacao_e_contato_tambem_entram_como_marcador(
+    amb: Ambiente, fixture: str, marcador: str
+) -> None:
+    loja = await amb.loja()
+    await amb.webhook(amb.payload(fixture, loja))
+    async with amb.factory() as s:
+        msg = (await s.execute(select(Mensagem))).scalar_one()
+    assert msg.conteudo == marcador
+    assert len(amb.agendadas) == 1
+
+
+async def test_video_com_o_vendedor_atendendo_avisa_sem_transferir_nem_agendar(
+    amb: Ambiente,
+) -> None:
+    loja = await amb.loja()
+    await amb.webhook(amb.payload("texto_conversation", loja))
+    async with amb.factory() as s:
+        await s.execute(update(Lead).values(dono="vendedor"))
+        await s.commit()
+    assert len(amb.agendadas) == 1
+
+    r = await amb.webhook(amb.payload("video", loja))
+
+    assert r.json() == {"resultado": "processada"}
+    assert len(amb.agendadas) == 1  # nenhum turno novo
+    async with amb.factory() as s:
+        textos = (await s.execute(select(Mensagem.conteudo).order_by(Mensagem.criado_em))).scalars()
+        lead = (await s.execute(select(Lead))).scalar_one()
+        donos = (await s.execute(select(Evento).where(Evento.tipo == "dono_mudou"))).scalars().all()
+        resumos = (
+            (await s.execute(select(Evento).where(Evento.tipo == "handoff_resumo"))).scalars().all()
+        )
+        assert list(textos) == ["Oi, vocês têm iPhone 16?", "[cliente enviou um vídeo]"]
+    assert lead.dono == "vendedor" and donos == []  # sem transferencia nova
+    assert len(resumos) == 1
+    (resumo,) = amb.aviso.resumos
+    assert resumo.motivo.startswith("O cliente mandou algo que a IA não consegue abrir (vídeo).")
+
+
+async def test_figurinha_como_primeira_mensagem_agenda_o_turno(amb: Ambiente) -> None:
+    loja = await amb.loja()
+    r = await amb.webhook(amb.payload("figurinha", loja))
+    assert r.json() == {"resultado": "processada"}
+    async with amb.factory() as s:
+        msg = (await s.execute(select(Mensagem))).scalar_one()
+    assert msg.conteudo == "[cliente enviou uma figurinha]"
+    assert len(amb.agendadas) == 1
+
+
+async def test_figurinha_no_meio_da_conversa_e_ignorada(amb: Ambiente) -> None:
+    loja = await amb.loja()
+    await amb.webhook(amb.payload("texto_conversation", loja))
+    r = await amb.webhook(amb.payload("figurinha", loja))
+    assert r.json() == {"resultado": "ignorada"}
+    assert await amb.contar(Mensagem) == 1
+    assert len(amb.agendadas) == 1
+
+
+async def test_video_repetido_pelo_whatsapp_nao_duplica(amb: Ambiente) -> None:
+    loja = await amb.loja()
+    payload = amb.payload("video", loja)
+    r1, r2 = await amb.webhook(payload), await amb.webhook(payload)
+    assert (r1.json(), r2.json()) == ({"resultado": "processada"}, {"resultado": "duplicada"})
+    assert await amb.contar(Mensagem) == 1
+    assert len(amb.agendadas) == 1
 
 
 async def test_instancia_desconhecida_ou_loja_inexistente_e_ignorada(amb: Ambiente) -> None:

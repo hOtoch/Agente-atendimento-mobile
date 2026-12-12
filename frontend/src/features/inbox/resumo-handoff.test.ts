@@ -51,6 +51,19 @@ describe("montarResumoHandoff", () => {
     expect(r.motivo).not.toMatch(/estoque/i)
   })
 
+  it("motivo midia_nao_suportada vira texto legível", () => {
+    const r = montarResumoHandoff(detalhe({ card: CARD_MARIA, handoff_solicitado: true, motivo_handoff: "midia_nao_suportada" }))
+    expect(r.motivo).toBe(
+      "O cliente mandou algo que a IA não consegue abrir (vídeo, localização ou contato): veja a conversa e responda",
+    )
+    expect(r.motivo).not.toContain("midia_nao_suportada")
+  })
+
+  it("motivo turno_falhou vira texto legível", () => {
+    const r = montarResumoHandoff(detalhe({ card: CARD_MARIA, handoff_solicitado: true, motivo_handoff: "turno_falhou" }))
+    expect(r.motivo).toBe("A IA não conseguiu responder à última mensagem do cliente: responda você pelo painel")
+  })
+
   describe("com o resumo vindo da API", () => {
     const comResumo = { ...DETALHE_MARIA, handoff_solicitado: true, resumo_handoff: RESUMO_API }
 
