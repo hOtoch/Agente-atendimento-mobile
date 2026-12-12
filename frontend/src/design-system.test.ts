@@ -54,3 +54,38 @@ describe("design system: sem valores de cor hardcoded", () => {
     }
   })
 })
+
+// Fonte, entrelinha e espaçamento com valor à mão (text-[2rem], py-[5.5rem], -top-[2.4rem]).
+// Largura e posição de layout (max-w-[70rem], basis-[25rem], w-[160%], grid-cols-[...]) ficam de fora.
+const MEDIDA_A_MAO =
+  /(?<![\w-])-?(text|leading|p[xytblrse]?|m[xytblrse]?|gap(-[xy])?|space-[xy]|top|bottom|left|right|inset(-[xy])?)-\[[\d.]+(rem|px|em)?\]/
+
+describe("design system: telas sem fonte nem espaçamento à mão", () => {
+  // Caso da revisão do PR #464 (2026-12-12): a landing saiu com text-[0.9375rem], text-[2rem],
+  // lg:text-[3.25rem], py-[5.5rem], pb-[13.75rem] e -top-[2.4rem], fora da escala do design system
+  // (CLAUDE.md §1.4). O design system (components/ui) define a escala; as telas só a usam.
+  const telas = ["features", "app", "components/layout"].flatMap((pasta) => walk(join(SRC, pasta)))
+
+  it("encontra telas para varrer", () => {
+    expect(telas.length).toBeGreaterThan(0)
+  })
+
+  it("nenhuma tela usa tamanho de fonte, entrelinha ou espaçamento arbitrário", () => {
+    const violations: string[] = []
+    for (const file of telas) {
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (MEDIDA_A_MAO.test(line)) violations.push(`${relative(SRC, file)}:${i + 1}: ${line.trim()}`)
+        })
+    }
+    expect(violations).toEqual([])
+  })
+
+  it("o detector pega os casos da landing e deixa o layout passar (sanidade)", () => {
+    const ruins = ["text-[0.9375rem]", "lg:text-[3.25rem]", "py-[5.5rem]", "pb-[13.75rem]", "-top-[2.4rem]", "leading-[1.1]"]
+    for (const amostra of ruins) expect(MEDIDA_A_MAO.test(amostra), amostra).toBe(true)
+    const bons = ["max-w-[70rem]", "basis-[25rem]", "w-[160%]", "translate-y-[62%]", "grid-cols-[1fr_20rem]", "text-3xl", "py-22"]
+    for (const amostra of bons) expect(MEDIDA_A_MAO.test(amostra), amostra).toBe(false)
+  })
+})

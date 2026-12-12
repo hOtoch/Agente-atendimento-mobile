@@ -334,7 +334,7 @@ Para criar um token novo: declare em `tokens.css` nos **dois** temas (e redeclar
 
 ### 8.2 Regras de uso
 
-1. **Nunca valores hardcoded.** Sem `#hex`, `rgb()/hsl()`, classes arbitrárias de cor (`bg-[#...]`) nem paleta crua do Tailwind (`bg-blue-500`, `text-white`). Use as classes semânticas da tabela acima. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra o build se isso ocorrer. A única exceção é o favicon (`src/app/icon.svg`, §2), que não é `.ts`/`.tsx` e vive fora da página.
+1. **Nunca valores hardcoded.** Sem `#hex`, `rgb()/hsl()`, classes arbitrárias de cor (`bg-[#...]`) nem paleta crua do Tailwind (`bg-blue-500`, `text-white`). Use as classes semânticas da tabela acima. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra o build se isso ocorrer. A única exceção é o favicon (`src/app/icon.svg`, §2), que não é `.ts`/`.tsx` e vive fora da página. O mesmo teste barra, nas telas (`features/`, `app/` e `components/layout`), tamanho de fonte, entrelinha e espaçamento com valor à mão (`text-[2rem]`, `py-[5.5rem]`, `-top-[2.4rem]`): use a escala (`text-3xl`, `py-22`, `-top-10`). Largura e posição de layout (`w-[160%]`, `grid-cols-[...]`) ficam de fora.
 2. **Componentes reutilizáveis em `frontend/src/components/ui`** (base shadcn/ui; adicione com `npx shadcn@latest add <componente>`). Se dois lugares precisam do mesmo elemento visual, ele vai para `ui`, não para a feature.
 3. **Features em `frontend/src/features/*`** (ex.: `features/kanban`, `features/inbox`). Features compõem componentes de `ui` e não definem estilos próprios de cor, raio ou fonte.
 4. **Layout estrutural** (shell, sidebar) fica em `frontend/src/components/layout`.

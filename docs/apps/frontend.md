@@ -381,7 +381,7 @@ Só `placeholder-page.tsx` ("Em construção"). **Não é usado por nenhuma pág
 
 Base **shadcn/ui** (estilo `base-nova`, primitivos `@base-ui/react`), com tokens CSS. As regras (leia [../../DESIGN.md](../../DESIGN.md), sobretudo §8.1 Tokens, §8.2 Regras de uso e §8.3 Componentes base; marca em §1–§2, cor em §3, assinatura da IA em §6 e layout em §7):
 
-1. **Nunca** valor hardcoded: nada de `#hex`, `rgb()/hsl()`, `bg-[#...]`, paleta crua (`bg-blue-500`) nem `text-white/black`. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra se achar.
+1. **Nunca** valor hardcoded: nada de `#hex`, `rgb()/hsl()`, `bg-[#...]`, paleta crua (`bg-blue-500`) nem `text-white/black`. O teste `src/design-system.test.ts` varre `src/**/*.{ts,tsx}` e quebra se achar. Nas telas (`features/`, `app/`, `components/layout`) ele também barra fonte, entrelinha e espaçamento com valor à mão (`text-[2rem]`, `py-[5.5rem]`); largura e posição de layout ficam de fora.
 2. Componente reutilizável novo vai para `components/ui`, não para a feature. Adicionar do shadcn: `cd frontend && npx shadcn@latest add <componente>`.
 3. Cor comunica estado: `stage-*` (etapas), `success`, `warning`, `danger`. Cor de marca (`brand`, `ia`) nunca indica estado.
 4. Tema escuro é a classe `dark` no `<html>` (bloco `.dark` em `tokens.css`); nenhum componente ramifica por tema. Quem alterna é `useTema` (ver "Marca e tema").
