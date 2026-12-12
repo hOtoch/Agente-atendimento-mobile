@@ -110,3 +110,4 @@ Conversa de exemplo (valores ilustrativos, sem nome de loja nem de cliente):
 | 2026-12-12 | Rascunho inicial, a partir da prévia e da entrevista |
 | 2026-12-12 | Aprovado pelo dono |
 | 2026-12-12 | Implementada na M40 (SCRUM-162 a SCRUM-165) |
+| 2026-12-12 | Depois de ver a M40 em produção, o dono pediu para voltar o login à versão anterior ("pode voltar o login para a versao passada"). O item 8 de "Como deve funcionar", o item 9 no que fala do login, e os critérios de aceite do login em duas colunas e do logo que volta para a landing ficam revogados: o login é a tela de uma coluna de antes da M40. Landing e desvio de quem já entrou não mudam (SCRUM-176) |
