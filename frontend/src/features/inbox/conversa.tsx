@@ -9,6 +9,9 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
+import type { Cliente as ClienteApontamentos } from "@/features/apontamentos/api"
+import { ApontamentosDaMensagem } from "@/features/apontamentos/apontamentos-da-mensagem"
+import { useApontamentos } from "@/features/apontamentos/use-apontamentos"
 import type { DetalheLead, MensagemLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
 import { usePodeAgir } from "@/lib/sessao"
@@ -29,6 +32,10 @@ type Props = {
   onVoltar: () => void
   onVerFicha: () => void
   onRecarregar: () => void
+  /** Loja da conversa: liga o "Apontar erro" nas mensagens da IA (sem ela, o botão não aparece). */
+  lojaId?: string
+  /** Troca o acesso à API dos apontamentos (testes). */
+  cliente?: ClienteApontamentos
   className?: string
 }
 
@@ -58,6 +65,8 @@ export function Conversa({
   onVoltar,
   onVerFicha,
   onRecarregar,
+  lojaId,
+  cliente,
   className,
 }: Props) {
   const podeAgir = usePodeAgir()
@@ -65,6 +74,7 @@ export function Conversa({
   const [enviando, setEnviando] = useState(false)
   const lista = useRef<HTMLDivElement>(null)
   const mensagens = detalhe?.mensagens
+  const apontamentos = useApontamentos(lojaId, mensagens?.[0]?.conversa_id, cliente)
 
   useEffect(() => {
     const el = lista.current
@@ -158,18 +168,22 @@ export function Conversa({
           <EmptyState title="Sem mensagens" description="Quando o cliente escrever, a conversa aparece aqui." />
         ) : (
           detalhe.mensagens.map((m) => (
-            <MessageBubble
-              key={m.id}
-              lado={m.autor === "cliente" ? "cliente" : "atendente"}
-              tipo={m.tipo}
-              texto={m.texto}
-              midiaUrl={m.midia_url}
-              transcricao={m.transcricao}
-              horario={m.criada_em}
-              autor={autorDoBalao(m)}
-              origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
-              erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
-            />
+            <div key={m.id} className="flex min-w-0 flex-col gap-1">
+              <MessageBubble
+                lado={m.autor === "cliente" ? "cliente" : "atendente"}
+                tipo={m.tipo}
+                texto={m.texto}
+                midiaUrl={m.midia_url}
+                transcricao={m.transcricao}
+                horario={m.criada_em}
+                autor={autorDoBalao(m)}
+                origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
+                erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
+              />
+              {m.autor === "ia" && lojaId ? (
+                <ApontamentosDaMensagem controle={apontamentos} mensagemId={m.id} texto={m.texto} alinhar="direita" />
+              ) : null}
+            </div>
           ))
         )}
       </div>

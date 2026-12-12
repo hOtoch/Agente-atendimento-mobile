@@ -36,6 +36,7 @@ export default function Page() {
           servico={servicoSimulador}
           onSessao={setSessao}
           onResposta={depuracao.sinalizarResposta}
+          mensagensDaConversa={depuracao.dados?.detalhe?.mensagens}
           className="mx-0 h-[calc(100dvh-12rem)] min-h-96 rounded-lg border border-border"
         />
         <aside

@@ -12,6 +12,7 @@ const ROTAS: [string, string, () => Promise<{ metadata: { title?: unknown } }>][
   ["desempenho", "Desempenho", () => import("./desempenho/layout")],
   ["lojas", "Lojas", () => import("./lojas/layout")],
   ["qualidade", "Qualidade da IA", () => import("./qualidade/layout")],
+  ["erros-apontados", "Erros apontados", () => import("./erros-apontados/layout")],
   ["configuracoes", "Ajustes", () => import("./configuracoes/layout")],
   ["conta", "Trocar senha", () => import("./conta/layout")],
   ["login", "Entrar", () => import("./login/layout")],
