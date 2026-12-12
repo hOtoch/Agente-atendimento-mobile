@@ -12,7 +12,9 @@ describe("raiz pública", () => {
 
   it("tem link para entrar no painel", () => {
     render(<Home />)
-    expect(screen.getByRole("link", { name: "Entrar no painel" })).toHaveAttribute("href", "/login")
+    for (const link of screen.getAllByRole("link", { name: "Entrar no painel" })) {
+      expect(link).toHaveAttribute("href", "/login")
+    }
   })
 
   it("tem descrição para buscadores", () => {
