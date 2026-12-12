@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { ehRotaDeLoja, ehRotaPublica, sanitizarVolta, urlLogin } from "./volta"
+import { ehRotaDeLoja, ehRotaPublica, ROTA_ENTRADA, sanitizarVolta, urlLogin } from "./volta"
 
 describe("sanitizarVolta", () => {
   it("aceita caminhos internos, com query", () => {
@@ -48,8 +48,13 @@ describe("urlLogin", () => {
 })
 
 describe("ehRotaPublica", () => {
-  it("só o login é público", () => {
+  it("a raiz (landing) e o login são públicos", () => {
+    expect(ehRotaPublica("/")).toBe(true)
     expect(ehRotaPublica("/login")).toBe(true)
+  })
+
+  it("/inicio (a entrada do painel) não é pública", () => {
+    expect(ehRotaPublica("/inicio")).toBe(false)
   })
 
   it("o chat deixou de ser público (a rota /chat não existe mais)", () => {
@@ -70,5 +75,11 @@ describe("ehRotaDeLoja", () => {
     expect(ehRotaDeLoja("/hoje")).toBe(true)
     expect(ehRotaDeLoja("/conversas")).toBe(true)
     expect(ehRotaDeLoja("/lojas")).toBe(false)
+  })
+})
+
+describe("ROTA_ENTRADA", () => {
+  it("é a antiga raiz do painel", () => {
+    expect(ROTA_ENTRADA).toBe("/inicio")
   })
 })

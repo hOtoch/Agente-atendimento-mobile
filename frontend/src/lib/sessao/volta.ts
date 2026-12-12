@@ -1,8 +1,11 @@
 const PADRAO = "/hoje"
 
-/** Rotas que não exigem sessão: só a tela de login. */
+/** Entrada do painel: decide para onde cada perfil vai (admin, onboarding pendente, Hoje). A raiz `/` é a landing pública. */
+export const ROTA_ENTRADA = "/inicio"
+
+/** Rotas que não exigem sessão: a landing (`/`) e a tela de login. */
 export function ehRotaPublica(pathname: string): boolean {
-  return pathname === "/login"
+  return pathname === "/" || pathname === "/login"
 }
 
 /**

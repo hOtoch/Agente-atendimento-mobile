@@ -1,42 +1,21 @@
-import { render } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
 
-import Home from "./page"
+import Home, { metadata } from "./page"
 
-const mocks = vi.hoisted(() => ({ replace: vi.fn(), situacao: "liberado" as string, admin: false }))
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mocks.replace }),
-}))
-
-vi.mock("@/lib/sessao", () => ({
-  useSessao: () => ({ situacaoAgente: mocks.situacao, admin: mocks.admin }),
-}))
-
-beforeEach(() => {
-  mocks.replace.mockReset()
-  mocks.situacao = "liberado"
-  mocks.admin = false
-})
-
-describe("raiz", () => {
-  it.each(["liberado", "aguardando_onboarding"])("admin vai para /lojas (situação %s)", (situacao) => {
-    mocks.admin = true
-    mocks.situacao = situacao
-    render(<Home />)
-    expect(mocks.replace).toHaveBeenCalledWith("/lojas")
-    expect(mocks.replace).toHaveBeenCalledTimes(1)
+describe("raiz pública", () => {
+  it("renderiza a landing: h1 dentro de um main escuro", () => {
+    const { container } = render(<Home />)
+    expect(screen.getByRole("heading", { level: 1, name: "A IA atende. Seu vendedor fecha." })).toBeInTheDocument()
+    expect(container.querySelector("main.dark")).not.toBeNull()
   })
 
-  it("leva para /onboarding enquanto o onboarding não foi enviado", () => {
-    mocks.situacao = "aguardando_onboarding"
+  it("tem link para entrar no painel", () => {
     render(<Home />)
-    expect(mocks.replace).toHaveBeenCalledWith("/onboarding")
+    expect(screen.getByRole("link", { name: "Entrar no painel" })).toHaveAttribute("href", "/login")
   })
 
-  it.each(["aguardando_liberacao", "liberado", "suspenso"])("leva para /hoje com a situação %s", (situacao) => {
-    mocks.situacao = situacao
-    render(<Home />)
-    expect(mocks.replace).toHaveBeenCalledWith("/hoje")
+  it("tem descrição para buscadores", () => {
+    expect(typeof metadata.description).toBe("string")
   })
 })
