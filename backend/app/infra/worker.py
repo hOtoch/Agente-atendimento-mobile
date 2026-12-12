@@ -94,6 +94,7 @@ async def iniciar(ctx: dict[str, Any]) -> None:
         processar=ctx["processar"],
         janela_s=settings.fila_janela_s,
         trava_ttl_s=settings.fila_trava_ttl_s,
+        renovacao_trava_s=settings.fila_trava_renovacao_s,
     )
 
 
@@ -228,7 +229,7 @@ async def processar_conversa(ctx: dict[str, Any], conversa_id: str) -> None:
 
 class WorkerSettings:
     functions = [
-        func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0),
+        func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0, timeout=300),
         func(vigia_job, name="vigia", keep_result=0),
         func(
             testar_perfil_atendimento,
@@ -299,3 +300,4 @@ class WorkerSettings:
     on_shutdown = encerrar
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = get_settings().worker_max_jobs  # lido no import, como o redis_settings
+    job_timeout = 300  # explicito: o turno da conversa pode durar ate 5 min (a trava cobre isso)

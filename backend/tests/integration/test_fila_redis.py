@@ -143,3 +143,38 @@ async def test_descartes_redis_conta_zera_e_e_compartilhado(
     await b.zerar(conversa)
     assert await a.atual(conversa) == 0
     assert await a.atual(outra) == 1
+
+
+async def test_renovar(redis_pool: ArqRedis, prefixo_redis: str) -> None:
+    a = TravaRedis(redis_pool, prefixo=prefixo_redis)
+    b = TravaRedis(redis_pool, prefixo=prefixo_redis)
+    conversa = uuid4()
+    assert await a.adquirir(conversa, 0.3)
+    await asyncio.sleep(0.2)
+    assert await a.renovar(conversa, 10.0)  # dono estende o prazo
+    await asyncio.sleep(0.2)
+    assert not await b.adquirir(conversa, 10.0)  # passou do ttl original, segue ocupada
+    ttl_ms = await redis_pool.pttl(f"{prefixo_redis}trava:{conversa}")
+    assert 5_000 < ttl_ms <= 10_000
+
+
+async def test_renovar_com_token_que_nao_e_dono_nao_mexe(
+    redis_pool: ArqRedis, prefixo_redis: str
+) -> None:
+    a = TravaRedis(redis_pool, prefixo=prefixo_redis)
+    b = TravaRedis(redis_pool, prefixo=prefixo_redis)
+    conversa = uuid4()
+    chave = f"{prefixo_redis}trava:{conversa}"
+    assert await a.adquirir(conversa, 10.0)
+    antes = await redis_pool.pttl(chave)
+    assert not await b.renovar(conversa, 100.0)  # nunca adquiriu
+    assert await redis_pool.pttl(chave) <= antes
+    # token velho: a trava expirou e b e o novo dono; a nao pode renovar a de b
+    await redis_pool.delete(chave)
+    assert await b.adquirir(conversa, 10.0)
+    assert not await a.renovar(conversa, 100.0)
+    assert await redis_pool.pttl(chave) <= 10_000
+    # e sem trava nenhuma, renovar nao a cria
+    await redis_pool.delete(chave)
+    assert not await b.renovar(conversa, 10.0)
+    assert await redis_pool.exists(chave) == 0

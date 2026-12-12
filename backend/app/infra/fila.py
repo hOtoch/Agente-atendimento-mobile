@@ -36,6 +36,13 @@ end
 return 0
 """
 
+_LUA_RENOVAR = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('pexpire', KEYS[1], ARGV[2])
+end
+return 0
+"""
+
 
 class RelogioParede:
     """Relogio de parede (epoch): comparavel entre processos, ao contrario do monotonico."""
@@ -124,6 +131,16 @@ class TravaRedis:
         if token is None:
             return
         await self._redis.eval(_LUA_LIBERAR, 1, self._chave(conversa_id), token)  # type: ignore[misc]
+
+    async def renovar(self, conversa_id: UUID, ttl_s: float) -> bool:
+        """Estende o prazo so se o token for o nosso (compare-and-pexpire atomico, Lua)."""
+        token = self._tokens.get(conversa_id)
+        if token is None:
+            return False
+        feito = await self._redis.eval(  # type: ignore[misc]
+            _LUA_RENOVAR, 1, self._chave(conversa_id), token, str(_ms(ttl_s))
+        )
+        return bool(feito)
 
 
 class DescartesRedis:

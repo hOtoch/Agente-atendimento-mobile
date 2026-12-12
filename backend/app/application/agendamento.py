@@ -17,12 +17,17 @@ processos diferentes):
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import heapq
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 from uuid import UUID
 
 from app.application.relogio import RelogioPort
+
+log = logging.getLogger(__name__)
 
 
 class AgendadorConversas(Protocol):
@@ -42,6 +47,14 @@ class TravaConversa(Protocol):
 
     async def liberar(self, conversa_id: UUID) -> None: ...
 
+    async def renovar(self, conversa_id: UUID, ttl_s: float) -> bool:
+        """Estende o prazo da trava para `ttl_s` a partir de agora, so se quem chama for o dono.
+
+        Quem nao e dono (nunca adquiriu, ou a trava venceu e outro adquiriu) recebe False e nao
+        mexe em nada.
+        """
+        ...
+
 
 class ProcessarQuandoQuieto:
     """Corpo do job: so processa se a janela passou desde a ultima mensagem e se ha trava."""
@@ -54,8 +67,9 @@ class ProcessarQuandoQuieto:
         relogio: RelogioPort,
         processar: Callable[[UUID], Awaitable[None]],
         janela_s: float = 10.0,
-        trava_ttl_s: float = 120.0,
+        trava_ttl_s: float = 300.0,
         espera_trava_s: float = 1.0,
+        renovacao_trava_s: float = 60.0,
     ) -> None:
         self._agendador = agendador
         self._trava = trava
@@ -64,6 +78,21 @@ class ProcessarQuandoQuieto:
         self._janela_s = janela_s
         self._trava_ttl_s = trava_ttl_s
         self._espera_trava_s = espera_trava_s
+        self._renovacao_trava_s = renovacao_trava_s
+
+    async def _renovar_enquanto_roda(self, conversa_id: UUID) -> None:
+        """Mantem a trava viva enquanto o turno roda (cancelada no fim do turno).
+
+        Usa o tempo real do asyncio: a trava vence em tempo real no Redis.
+        """
+        while True:
+            await asyncio.sleep(self._renovacao_trava_s)
+            try:
+                if not await self._trava.renovar(conversa_id, self._trava_ttl_s):
+                    log.warning("trava da conversa %s perdida durante o turno", conversa_id)
+                    return
+            except Exception:
+                log.exception("falha ao renovar a trava da conversa %s", conversa_id)
 
     async def __call__(self, conversa_id: UUID) -> None:
         ultima = await self._agendador.pendente(conversa_id)
@@ -77,9 +106,13 @@ class ProcessarQuandoQuieto:
         if not await self._trava.adquirir(conversa_id, self._trava_ttl_s):
             await self._agendador.reagendar(conversa_id, self._espera_trava_s, nova_tentativa=True)
             return
+        renovacao = asyncio.create_task(self._renovar_enquanto_roda(conversa_id))
         try:
             await self._processar(conversa_id)
         finally:
+            renovacao.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await renovacao
             await self._trava.liberar(conversa_id)
         await self._agendador.concluir(conversa_id, ultima)
 
@@ -100,6 +133,13 @@ class TravaEmMemoria:
 
     async def liberar(self, conversa_id: UUID) -> None:
         self._expira_em.pop(conversa_id, None)
+
+    async def renovar(self, conversa_id: UUID, ttl_s: float) -> bool:
+        agora = self._relogio.agora()
+        if self._expira_em.get(conversa_id, float("-inf")) <= agora:
+            return False
+        self._expira_em[conversa_id] = agora + ttl_s
+        return True
 
 
 class AgendadorEmMemoria:
