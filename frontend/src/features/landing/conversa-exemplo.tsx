@@ -20,7 +20,7 @@ export function ConversaExemplo({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex w-full max-w-[28.75rem] flex-col gap-4 rounded-2xl border border-border bg-card p-5",
+        "flex w-full max-w-115 flex-col gap-4 rounded-2xl border border-border bg-card p-5",
         className,
       )}
     >
