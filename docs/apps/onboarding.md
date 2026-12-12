@@ -68,7 +68,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | Aba | De onde vem "completa" | Adiável? |
 |---|---|---|
 | `negocio` | As 9 perguntas obrigatórias respondidas (`desafio` é opcional) e `validar_respostas` sem erro | Não |
-| `loja` | Item `perfil` do checklist da configuração | Não |
+| `loja` | Item `perfil` do checklist da configuração **e** a garantia cadastrada (spec 029): enquanto `FatosOnboarding.garantia_cadastrada` for falso a aba ganha a pendência `"Garantia"` (`PENDENCIA_GARANTIA`), que o envio mostra como "Loja: Garantia" | Não |
 | `vendedores` | Item `vendedores` | Não |
 | `preco` | Item `regras_preco` | Não |
 | `pagamento` | Item `pagamento` | Não |
@@ -118,7 +118,7 @@ O contrato dos erros segue o padrão `{"erros": [{"campo", "mensagem"}]}` (handl
 | `SituacaoLojas` | `SituacaoLojasSql` (dentro de uma sessão da requisição) e `SituacaoLojasPorFabrica` (sessão curta por consulta) | `definir(..., enviado_em=None)` **não** apaga a data já gravada |
 | `SessoesSimulador` | `SessoesSimuladorRedis` | API registra, worker consulta; mesmo prefixo |
 | `ConexaoWhatsapp` | `ConexaoWhatsappGateway` | `ErroGateway` (Evolution fora) vira `None`; loja sem instância vira `False` |
-| `ChecklistLoja` | `CasosDeUsoConfig` | já existia |
+| `ChecklistLoja` | `CasosDeUsoConfig` | já existia; na spec 029 a porta ganhou `obter_perfil(loja_id)` (o onboarding lê dele a garantia; o `ChecklistFalso` de `memoria.py` devolve um perfil com `garantia="90 dias"` por padrão) |
 | `ConsultaPerfilAtendimento` | `ConsultaPerfilSql` (`infra/perfil_atendimento.py`) | injetada por `montar_casos_onboarding`; sem ela (`perfis=None`, testes antigos) a aba conta como não enviada |
 
 ### Comando da equipe (`scripts/liberar_loja.py`)
@@ -279,7 +279,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 
 | Arquivo | Cobre |
 |---|---|
-| `backend/tests/unit/domain/test_onboarding.py` | Estados das abas (inclusive a opcional `atendimento`), pendências, adiamento, transições, `ia_pode_responder`, `negocio_editavel` |
+| `backend/tests/unit/domain/test_onboarding.py` | Estados das abas (inclusive a opcional `atendimento`), pendências, adiamento, transições, `ia_pode_responder`, `negocio_editavel`; spec 029: perfil sem garantia fica pendente |
 | `backend/tests/unit/application/test_onboarding.py`, `test_onboarding_atendimento.py` | `CasosOnboarding` e `CasosLiberacao` em memória; aba opcional do perfil e contagem do total |
 | `backend/tests/unit/application/test_guarda_liberacao.py`, `agente/test_processar_conversa_guarda.py`, `test_vigia.py`, `test_followup.py`, `entrada/test_comandos_entrada.py` | A trava no turno, vigia, follow-up e comandos |
 | `backend/tests/unit/application/test_conexao_whatsapp.py` | `ConexaoWhatsappGateway` |
@@ -309,6 +309,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **Aba opcional não altera o `total` nem o `pode_enviar`.** `concluidas`/`total` contam só as abas fora de `ABAS_OPCIONAIS`; a aba `atendimento` aparece em `abas` com `completa = true` assim que existe qualquer versão do perfil (mesmo recusada ou substituída). O texto do README da raiz ainda fala em "10 abas".
 - **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
 - **Os capítulos do painel são só apresentação (spec 019).** Mudar o agrupamento ou a ordem de navegação é mexer em `capitulos.ts` (e no teste dele), não em `Aba`/`avaliar_abas`. Uma aba nova no servidor precisa entrar em `CAPITULOS`, senão `capituloDaAba` a joga no primeiro capítulo e `vizinhas` não a alcança.
+- **A garantia só trava o envio, não a loja já liberada (spec 029).** A pendência `"Garantia"` entra na aba `loja` para qualquer situação: quem ainda está em `aguardando_onboarding` não consegue enviar sem ela; a loja `liberado` continua atendendo, e o painel mostra a faixa "Cadastre a garantia da loja" (`aviso-situacao.tsx`, lê `GET /lojas/{id}/onboarding` e procura o texto `"Garantia"` nas pendências da aba `loja`: renomear a constante no backend quebra a faixa sem erro). A garantia vale com o texto geral **ou** com novo e seminovo juntos; sem cadastro, uma frase da IA com prazo de garantia vira "O vendedor confirma a garantia certinho pra você" (ver [agente.md](agente.md)). `liberar --forcar` e o admin ignoram a pendência como ignoram as demais.
 
 ## Specs relacionadas
 
@@ -319,3 +320,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — a aba Loja passa a se chamar "Dados da loja" e não pergunta mais o tom (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — rotas `/admin/lojas/...` e `CasosLiberacao` por `loja_id`: a liberação, a criação de loja, a redefinição de senha e a decisão do perfil passam a ter tela (milestone M26, issues #287 e #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — o painel agrupa as 11 abas em 3 capítulos, Negócio vira uma pergunta por vez (e resumo só leitura depois da liberação) e os textos longos vão para o "?"; o servidor não mudou (milestone M31, issues #348 a #354) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
+- [029-conversa-certa](../specs/029-conversa-certa/prd.md) — a garantia da loja vira pendência da aba `loja` (`domain/garantia.py`, `ChecklistLoja.obter_perfil`) e a faixa "Cadastre a garantia da loja" avisa a loja já liberada (milestone M39, SCRUM-151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
