@@ -30,7 +30,7 @@ from app.application.painel.eventos import EventoMensagemNova
 from app.application.relogio import RelogioFalso
 from app.application.retorno_ia import RetornarIA
 from app.domain.onboarding import SituacaoAgente
-from app.domain.retorno_ia import SituacaoEspera
+from app.domain.retorno_ia import MotivoRetorno, SituacaoEspera
 
 LOJA = uuid4()
 LEAD = uuid4()
@@ -60,12 +60,20 @@ class HandoffFalso:
 
     async def devolver(
         self, loja_id: UUID, lead_id: UUID, *, automatico: bool = False,
-        frase_retorno: str | None = None,
+        frase_retorno: str | None = None, motivo_retorno: MotivoRetorno | None = None,
     ) -> object:  # fmt: skip
         if self.conflito:
             raise ConflitoDono("ja e da IA")
         self.chamadas.append(
-            ("devolver", {"lead": lead_id, "automatico": automatico, "frase": frase_retorno})
+            (
+                "devolver",
+                {
+                    "lead": lead_id,
+                    "automatico": automatico,
+                    "frase": frase_retorno,
+                    "motivo": motivo_retorno,
+                },
+            )
         )
         return object()
 
@@ -222,6 +230,7 @@ async def test_devolve_agenda_e_avisa() -> None:
     devolucao = a.handoff.chamadas[0][1]
     assert devolucao["automatico"] is True
     assert devolucao["frase"] == "O vendedor está ocupado agora; enquanto isso eu sigo com você."
+    assert devolucao["motivo"] is MotivoRetorno.ESPERA  # a instrucao da IA depende do motivo
     assert a.handoff.chamadas[1][1] == {"lead": LEAD, "motivo": MOTIVO_IA_RETORNOU}
     (evento,) = a.eventos.registrados
     assert evento.tipo == "ia_retornou"
@@ -426,6 +435,7 @@ async def test_calado_devolve_envia_frase_e_retomada() -> None:
     devolucao = a.handoff.chamadas[0][1]
     assert devolucao["automatico"] is True
     assert devolucao["frase"] is None  # a frase vai na mensagem, nao no estado
+    assert devolucao["motivo"] is MotivoRetorno.CALADO
     assert a.handoff.chamadas[1][1] == {"lead": LEAD, "motivo": MOTIVO_IA_RETORNOU}
     (saida,) = a.canal.enviadas
     assert saida.tipo is TipoMensagem.TEXTO

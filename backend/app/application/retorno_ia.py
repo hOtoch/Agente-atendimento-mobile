@@ -90,6 +90,7 @@ class DevolucaoAutomatica(Protocol):
         *,
         automatico: bool = False,
         frase_retorno: str | None = None,
+        motivo_retorno: MotivoRetorno | None = None,
     ) -> object: ...
 
     async def avisar_sem_transferir(self, loja_id: UUID, lead_id: UUID, motivo: str) -> object: ...
@@ -199,7 +200,11 @@ class RetornarIA:
             frase = None
         try:
             await self._handoff.devolver(
-                conversa.loja_id, conversa.lead_id, automatico=True, frase_retorno=frase
+                conversa.loja_id,
+                conversa.lead_id,
+                automatico=True,
+                frase_retorno=frase,
+                motivo_retorno=motivo,
             )
         except ConflitoDono:
             await self._restaurar_cursor(conversa_id, anterior)
