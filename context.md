@@ -265,6 +265,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M39 | Conversa certa | `milestone/m39-conversa-certa` | 2026-12-12 | ✅ implementado (spec `docs/specs/029-conversa-certa/`, épico SCRUM-149; sprint P1) |
 | M40 | Landing page e novo login | `milestone/m40-landing-login` | 2026-12-12 | ✅ implementado (spec `docs/specs/030-landing-login/`, épico SCRUM-161) |
 | M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | ✅ implementado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
+| M42 | Retorno da IA com opções da loja | `milestone/m42-retorno-ia-opcoes` | 2026-12-12 | 🟡 planejado (spec `docs/specs/032-retorno-ia-opcoes/`, épico SCRUM-185; SCRUM-138; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -311,6 +312,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M39 | SCRUM-135 pergunta da cor, SCRUM-150 teto duplo da troca e `valor_negociado`, SCRUM-139 troca × desejado, SCRUM-140 hora e loja aberta, SCRUM-151 garantia | SCRUM-136 desconto e troca nas ferramentas, SCRUM-141 nova tentativa e transferência | | |
 | M40 | SCRUM-162 arte do eixo e guia visual, SCRUM-163 raiz pública com desvio | SCRUM-164 landing completa, SCRUM-165 login em duas colunas | | |
 | M41 | SCRUM-168 conversa única por lead, SCRUM-169 mídia não suportada ao vendedor, SCRUM-170 trava renovada, SCRUM-171 cenário k6 | SCRUM-172 nova tentativa e vendedor após falha | SCRUM-173 varredura sem resposta | |
+| M42 | SCRUM-186 opções do retorno (domínio, config, migration 0023, API) | SCRUM-187 retorno com A, B e 12 h (SQL e caso de uso), SCRUM-188 tela do Retorno da IA | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
