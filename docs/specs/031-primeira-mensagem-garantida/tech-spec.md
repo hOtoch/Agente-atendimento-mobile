@@ -1,6 +1,6 @@
 # Tech-spec 031 — Primeira mensagem garantida
 
-- **Status:** aprovado em 2026-12-12
+- **Status:** implementado em 2026-12-12 (M41)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M41 — Primeira mensagem garantida` (épico SCRUM-167 no Jira; SCRUM-137 é filha do épico e fecha no merge)
 - **Branch:** `milestone/m41-primeira-mensagem-garantida`
@@ -124,3 +124,4 @@ class TravaConversa(Protocol):
 | 2026-12-12 | Rascunho inicial |
 | 2026-12-12 | Aprovada; renumerada de 030/M40 para 031/M41 (030 e M40 já eram da landing page); tarefas publicadas no Jira |
 | 2026-12-12 | T3: `renovar(conversa_id, ttl_s)` em vez de `(chave, token, ttl_s)`: a porta já é indexada pela conversa e o token é interno da trava. T2: a ligação do aviso ao vendedor e da leitura do painel no webhook entrou em `infra/dependencias.py` (`get_aviso_handoff`) |
+| 2026-12-12 | T5: a mensagem repetida pendente é lida na sessão da requisição (`EntradaPendenteSql`). T6: a varredura ignora mensagens com mais de 2 h (`IDADE_MAXIMA`), para não responder conversas antigas ao liberar uma loja, e só volta à mesma mensagem 5 min depois do último `turno_falhou`. Implementada |
