@@ -251,6 +251,39 @@ async def test_cores_no_mesmo_preco_sai_o_valor_sem_cor_escolhida() -> None:
     assert "na cor" not in c["texto_pronto"]  # o cliente nao escolheu: nao cita uma cor
 
 
+async def test_pergunta_final_e_a_cor() -> None:
+    """M39 (2026-12-11): com as cores no mesmo preco, a pergunta da mensagem e a cor, no lugar de
+    "a vista ou simulacao" (uma pergunta por mensagem)."""
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado())
+    texto = r.conteudo["texto_pronto"]
+    assert texto.rstrip().endswith("Qual cor você prefere: preto ou azul?")
+    assert "à vista ou" not in texto
+    assert texto.count("?") == 1
+    assert "**Preto" not in texto
+
+
+async def test_cor_dita_sem_pergunta() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado("iPhone 15", cor="Preto"))
+    texto = r.conteudo["texto_pronto"]
+    assert "Qual cor" not in texto
+    assert "à vista ou" in texto
+
+
+async def test_tanto_faz_na_cor_sem_pergunta() -> None:
+    amb = await _amb()
+    estado = _estado("iPhone 15", sem_preferencia=frozenset({CampoPreferencia.COR}))
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
+    assert "Qual cor" not in r.conteudo["texto_pronto"]
+
+
+async def test_cor_unica_nao_pergunta_a_cor() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IP15_128 | {"condicao": "seminovo"}, _estado())
+    assert "Qual cor" not in r.conteudo["texto_pronto"]
+
+
 async def test_pedir_cor_sem_valor() -> None:
     """Rodada 4 (2026-12-09): Dominante, 4 mensagens sem preco pedindo a cor. Com cores de preco
     diferente a lista sai inteira e o aviso diz por que a cor e necessaria; nenhum valor."""

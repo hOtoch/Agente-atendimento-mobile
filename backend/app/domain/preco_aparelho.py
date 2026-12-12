@@ -3,7 +3,8 @@
 `decidir_preco` e a regra: o preco trava em modelo + capacidade + data da compra (trava total,
 sem liberar no 2o pedido); condicao nao dita -> os dois precos (novo primeiro); a cor so segura o
 preco quando as cores tem precos diferentes (pede uma vez, insiste uma vez, depois sai a mais
-cara). O valor da troca e a proposta completa continuam exigindo a ficha completa
+cara); com o mesmo preco o valor sai e a cor vira a pergunta da mensagem (spec 029).
+O valor da troca e a proposta completa continuam exigindo a ficha completa
 (`ficha.pode_passar_preco`).
 """
 
@@ -122,6 +123,9 @@ class PrecoExato:
     """O item cujo `preco_pix` vale (cor escolhida, unica, mesmo preco ou a mais cara)."""
     cor_assumida: bool
     """True quando o cliente nao escolheu a cor e saiu a mais cara."""
+    perguntar_cor: tuple[str, ...] = ()
+    """Cores (rotulos prontos) a perguntar nesta mensagem: preco igual entre as cores e nenhuma
+    escolhida nem "tanto faz" (spec 029). Vazio = nao pergunta (cor escolhida, assumida, unica)."""
 
 
 DecisaoPreco = FaltaDado | DoisPrecos | PedirCor | PrecoExato
@@ -151,7 +155,9 @@ def decidir_preco(
     `itens` sao os do modelo (em estoque, ja filtrados por orcamento), nao vazio. Ordem:
     capacidade (se ha mais de uma e nao foi dita) -> data -> condicao -> cor. Na cor: precos
     iguais entre as cores do aparelho+condicao (ou uma cor so) saem direto; precos diferentes sem
-    cor escolhida pedem a cor uma vez, insistem uma vez e depois saem pela mais cara.
+    cor escolhida pedem a cor uma vez, insistem uma vez e depois saem pela mais cara. Precos iguais
+    com duas ou mais cores, sem cor escolhida nem "tanto faz": o valor sai e `perguntar_cor` leva
+    as cores (spec 029).
     """
     if not itens:
         raise ValueError("decidir_preco exige ao menos um item")
@@ -190,8 +196,12 @@ def decidir_preco(
             precos_por_cor[chave] = i
     precos = {i.preco_pix.valor for i in precos_por_cor.values()}
     mais_caro = _mais_caro(candidatos)
-    if len(precos_por_cor) < 2 or len(precos) < 2:
+    if len(precos_por_cor) < 2:
         return PrecoExato(mais_caro, cor_assumida=False)
+    if len(precos) < 2:
+        # mesmo preco entre as cores: o valor sai e a pergunta da mensagem passa a ser a cor
+        perguntar = () if cor or cor_sem_preferencia else lista_de_cores(candidatos)
+        return PrecoExato(mais_caro, cor_assumida=False, perguntar_cor=perguntar)
 
     if vezes_cor_pedida == 0:
         return PedirCor(lista_de_cores(candidatos), insistencia=False)

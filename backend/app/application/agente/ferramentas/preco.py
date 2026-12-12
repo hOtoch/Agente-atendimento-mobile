@@ -33,6 +33,7 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import chave_cor
 from app.domain.cores import (
     cor_ao_cliente,
+    familia_da_cor,
     formatar_lista_cores,
     lista_de_cores,
     sem_cores_recusadas,
@@ -214,13 +215,25 @@ _AVALIACAO_DO_USADO = (
 )
 
 
-def _pergunta_final(estado: EstadoAtendimento) -> str:
+def _pergunta_da_cor(cores: tuple[str, ...]) -> str:
+    """'Qual cor você prefere: preto, azul ou branco?' (cor comum em minuscula; nome proprio, como
+    'Desert Titanium', fica igual)."""
+    nomes = [c.lower() if familia_da_cor(c) == c.lower() else c for c in cores]
+    lista = nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + f" ou {nomes[-1]}"
+    return f"Qual cor você prefere: {lista}?"
+
+
+def _pergunta_final(estado: EstadoAtendimento, perguntar_cor: tuple[str, ...] = ()) -> str:
     """Compromisso na mesma mensagem do preco (o preco nao e segurado). Com a avaliacao do usado
     pela metade (spec 016, caso de 2026-12-07), a proxima pergunta da avaliacao (a frase pronta
-    do dominio). Senao, a vista ou simulacao: o preco so sai com a data ja respondida (spec 023)."""
+    do dominio). Depois, a cor, quando ela nao muda o preco e ainda nao foi escolhida (spec 029: uma
+    pergunta por mensagem). Senao, a vista ou simulacao: o preco so sai com a data ja respondida
+    (spec 023)."""
     faltando = next((p for p in pendencias(estado.ficha) if p in _AVALIACAO_DO_USADO), None)
     if faltando is not None and (frase := pergunta_da_pendencia(faltando)) is not None:
         return frase
+    if perguntar_cor:
+        return _pergunta_da_cor(perguntar_cor)
     return "Você prefere pagar à vista ou quer que eu faça uma simulação?"
 
 
@@ -476,7 +489,9 @@ async def _preco_decidido(
 ) -> _Saida:
     item = decisao.item
     citar = _citar_cor(item, itens, cor, assumida=decisao.cor_assumida, confirmado=confirmado)
-    saida = await _preco_exato(ctx, estado, modelo, item, parcelas, pedido, citar)
+    saida = await _preco_exato(
+        ctx, estado, modelo, item, parcelas, pedido, citar, decisao.perguntar_cor
+    )
     mostrado = {"sku": item.sku, "preco_pix": str(item.preco_pix.valor)}
     return _Saida(saida, replace(estado, preco_mostrado=mostrado))
 
@@ -808,6 +823,7 @@ async def _preco_exato(
     parcelas: int | None = None,
     pedido: _Pedido = _Pedido(),
     citar_cor: bool = True,
+    perguntar_cor: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     com_troca = await _com_troca(ctx, estado, item.preco_pix, parcelas)
     # o que o cliente paga de fato: com a troca avaliada, o preco ja sai sem ela
@@ -865,7 +881,7 @@ async def _preco_exato(
             )
     if com_troca is not None and not com_troca.cobre:
         texto += f". {_capitalizar(com_troca.descricao)} já está descontada"
-    texto += f". {_pergunta_final(estado)}"
+    texto += f". {_pergunta_final(estado, perguntar_cor)}"
     mensagem = _ENVIAR
     saida: dict[str, Any] = {
         "status": "preco",
