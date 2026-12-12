@@ -66,7 +66,7 @@ MSG_TURNO_FALHOU = "Vou pedir pro vendedor te responder, ele já te chama."
 class TravaConversa(Protocol):
     async def adquirir(...) -> str | None: ...
     async def liberar(...) -> None: ...
-    async def renovar(self, chave: str, token: str, ttl_s: float) -> bool: ...  # novo
+    async def renovar(self, conversa_id: UUID, ttl_s: float) -> bool: ...  # novo; o token fica dentro da trava (só o dono renova)
 ```
 - **Falhas por mensagem:** evento `turno_falhou` na tabela `eventos`, com `payload = {"mensagem_id": <última entrada do cliente>, "causa": "erro" | "tempo" | "sem_resposta"}`. A contagem é o número desses eventos para a mesma `mensagem_id`. Isso não precisa de migration e serve de auditoria. O cancelamento por deploy não grava evento, porque não é falha.
 - **Rebobinar o cursor:** volta `consumido_ate` para antes da 1ª entrada não respondida, como o `retorno_ia` já faz em `_rebobinar_cursor`. Assim o turno seguinte vê a mensagem como nova.
@@ -123,3 +123,4 @@ class TravaConversa(Protocol):
 |---|---|
 | 2026-12-12 | Rascunho inicial |
 | 2026-12-12 | Aprovada; renumerada de 030/M40 para 031/M41 (030 e M40 já eram da landing page); tarefas publicadas no Jira |
+| 2026-12-12 | T3: `renovar(conversa_id, ttl_s)` em vez de `(chave, token, ttl_s)`: a porta já é indexada pela conversa e o token é interno da trava. T2: a ligação do aviso ao vendedor e da leitura do painel no webhook entrou em `infra/dependencias.py` (`get_aviso_handoff`) |
