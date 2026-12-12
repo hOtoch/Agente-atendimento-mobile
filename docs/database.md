@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0021), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0022), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -54,7 +54,7 @@ erDiagram
     qualidade_conversas ||--o{ qualidade_violacoes : "violacoes achadas (CASCADE)"
     usuarios |o--o{ qualidade_violacoes : "marcou nao e erro (SET NULL)"
     vendedores |o--o{ leads : "atende (SET NULL)"
-    leads ||--o{ conversas : "tem"
+    leads ||--o| conversas : "tem uma (indice unico)"
     conversas ||--o{ mensagens : "contem"
     leads ||--o{ fichas : "versoes da ficha"
     leads |o--o{ eventos : "historico (SET NULL)"
@@ -343,7 +343,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 
 ### 3.4 `conversas`
 
-**Para que serve:** o "fio" de mensagens de um lead num canal. Na prática há **uma conversa por lead** (`obter_ou_criar` cria só se não existir nenhuma; se existir mais de uma, pega a mais recente).
+**Para que serve:** o "fio" de mensagens de um lead num canal. Há **uma conversa por lead**, garantida pelo banco desde a migration 0022 (spec 031): `obter_ou_criar` faz `INSERT ... ON CONFLICT DO NOTHING` e lê a conversa do lead, então duas primeiras mensagens simultâneas do mesmo cliente novo acabam na mesma conversa.
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
@@ -353,7 +353,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `canal` | varchar(32) | não | | Canal (repetido do lead). |
 | `criado_em` | timestamptz | não | `now()` | Criação. |
 
-- **Índices:** `pk_conversas`; `ix_conversas_lead_id (lead_id)`.
+- **Índices:** `pk_conversas`; `ix_conversas_lead_id (lead_id)` **único** (era não único até a migration 0022).
 - **FKs:** `loja_id` -> `lojas` **CASCADE**; `lead_id` -> `leads` **CASCADE**.
 - **Quem escreve:** `RepositorioConversasSql.obter_ou_criar`.
 - **Quem lê:** `RepositorioProcessamentoSql.obter_conversa`, `RepositorioPainelSql` (última conversa do lead via `DISTINCT ON`), `RepositorioFollowupSql`, `RepositorioTranscricaoSql._dono`.
@@ -467,7 +467,8 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `ferramenta_erro` | `CatalogoFerramentas._rodar` (executor; spec 029) e, como rede de segurança, `ProcessarConversa._executar` | `{"nome", "entrada", "traceback"}` (cauda do traceback, até 1500 caracteres). Só na falha inesperada depois da nova tentativa; estoque fora não grava. |
 | `etapa_mudou` | IA (`_recalcular_etapa`) e painel (`mover_etapa`) | `{"de", "para", "ator" (ia\|vendedor\|sistema), "motivo"}`. |
 | `dono_mudou` | `CasosHandoff` (assumir/devolver/chamar_vendedor) | `{"dono": "ia"\|"vendedor"\|"vendedor:<uuid>", "vendedor_id"?, "motivo"?, "origem"?}`. `origem` vale `distribuicao`, `celular_da_loja` ou, desde o M21, `retorno_automatico` (a IA voltou sozinha). O cron do retorno usa estes eventos para achar a última ida ao vendedor (consulta sem índice próprio: ver pegadinhas). O campo `motivo` só existe quando a IA chamou o vendedor; as métricas de handoff usam `payload->>'motivo'`. |
-| `handoff` | `ProcessarConversa._falha_llm` e o gancho `turno/falha_consulta.py` (spec 029) | `{"motivo": "falha_llm", "erro": <nome da exceção>}` ou `{"motivo": "consulta_falhou"}` (a consulta da ferramenta falhou duas vezes). |
+| `handoff` | `ProcessarConversa._falha_llm`, o gancho `turno/falha_consulta.py` (spec 029) e, na spec 031, o gancho `turno/midia_nao_suportada.py` e `_Turno.transferir_por_falha` | `{"motivo": "falha_llm", "erro": <nome da exceção>}`, `{"motivo": "consulta_falhou"}` (a consulta da ferramenta falhou duas vezes), `{"motivo": "midia_nao_suportada"}` (vídeo, localização ou contato) ou `{"motivo": "turno_falhou"}` (2ª falha ou estouro do turno da mesma mensagem). |
+| `turno_falhou` | `RecuperacaoTurnoSql.registrar_falha` (`db/recuperacao_turno.py`; spec 031) | `{"mensagem_id": <uuid da última entrada do cliente>, "causa": "erro" \| "tempo" \| "sem_resposta"}`. A contagem de falhas de uma mensagem é o número desses eventos do lead com a mesma `mensagem_id` (a regra `decidir_apos_falha` usa isso); a varredura também o lê para não repetir a mesma mensagem a cada minuto. O cancelamento por deploy **não** grava (não é falha). Sem migration. |
 | `handoff_resumo` | `CasosHandoff.chamar_vendedor` | `ResumoHandoff.para_dict()` (`app/application/handoff.py:~165`): `motivo`, `aparelho_desejado`, `troca`, `valor_troca`, `proposta`, `valor_proposta`, `forma_pagamento`, `data_prevista`, `pendencias`, `observacoes`, `gerado_em`, `cor`, `sku`, `troca_condicao`, `troca_status`, `valor_aparelho`, `desconto`, `parcelas`, `valor_parcela`, `ultimas_mensagens_cliente`, `acordo` (objeto ou null), `conversa_com_ia` (bool: o aviso não transferiu a conversa) e `brindes_pedidos` (lista). Também gravado por `avisar_sem_transferir` (acordo fechado, retorno da IA e reaviso). Valores monetários como string. |
 | `erp_handoff` | `ExportarHandoffParaErp._gravar` | `{"ok", "cliente_id", "orcamento_id", "orcamento_editado", "avisos" (lista), "erro"}`. |
 | `ia_retornou` | `RetornarIA` (`application/retorno_ia.py`, via `RegistroEventosSql`) | `{"minutos_espera", "dentro_do_horario"}`: a IA voltou a atender porque o vendedor não respondeu no prazo (M21). |
@@ -867,6 +868,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0019 | `0019_desconto_teto_pct.py` | Teto de desconto em % (M35, spec 024), só aditiva: `regras_preco.desconto_teto_pct` (numeric(5,2) NULL, sem CHECK). Loja existente fica com NULL e o teto em reais segue valendo; o código antigo ignora a coluna (rollback do CD). O `downgrade` apaga a coluna |
 | 0020 | `0020_credencial_erp.py` | Chave do Mercado Phone por loja (M36, spec 025), só aditiva: cria `credencial_erp` (PK/FK `loja_id` CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`, dois CHECKs). **Não copia nada do `.env`**: a chave das lojas existentes entra pelo comando `scripts/migrar_chave_erp.py`. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 | 0021 | `0021_troca_loja.py` | Opção da troca por loja (M38, spec 028), só aditiva: cria `troca_loja` (PK/FK `loja_id` CASCADE e `mostrar_valor_troca` boolean NOT NULL, padrão `false` no servidor). **Sem backfill**: sem linha vale desmarcada, então as lojas existentes não mostram o valor do usado até o dono marcar. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
+| 0022 | `0022_conversa_unica_por_lead.py` | Uma conversa por lead (M41, spec 031): para cada lead com mais de uma conversa, mantém a **mais recente** (`criado_em`, empate pelo maior `id`), move para ela as linhas filhas das outras (as FKs para `conversas` são lidas do `pg_constraint`, hoje `mensagens` e `rastro_turno`), **apaga** as duplicadas e troca `ix_conversas_lead_id` por índice **único**. `qualidade_conversas.conversa_id` não tem FK e não é movido. O `downgrade` volta o índice a não único; as conversas apagadas **não voltam**. O código antigo funciona com o índice único (rollback do CD) |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -900,7 +902,7 @@ Um único Redis (`REDIS_URL`, padrão `redis://localhost:6379/0`) atende vários
 | Limite de login | `[prefixo]login_falhas:<chave>` onde chave é `email:<email>` ou `ip:<ip>` | inteiro (contador via `INCR`) | `LOGIN_JANELA_MIN` x 60 (padrão 15 min), definido na primeira falha da janela | `LimiteTentativasRedis` (`limite.py`); bloqueia ao atingir `max_falhas` e devolve os segundos restantes (maior TTL entre as chaves); `limpar` apaga após login válido |
 | Fila de debounce (arq) | `[prefixo]ultima_mensagem:<conversa_id>` | string com epoch em ms da última mensagem não processada | 24 h | `AgendadorArq` (`infra/fila.py`); compartilhado entre API e workers |
 | Jobs do arq | chaves internas do arq (`arq:queue`, `arq:job:*`, `arq:in-progress:*`, resultados) com `job_id = [prefixo]conversa:<id>:<ts_ms>` (e sufixo `:t<hex>` em nova tentativa) | estruturas do arq | adiados por `FILA_JANELA_S` (padrão 10 s); `keep_result=0` | worker (`app/infra/worker.py`, função `processar_conversa`); `scripts/amostrar_fila.py` olha `arq:in-progress:*` |
-| Trava de conversa | `[prefixo]trava:<conversa_id>` | string com token da posse (`SET NX PX`) | `FILA_TRAVA_TTL_S` (padrão 120 s); liberada por compare-and-delete em Lua | `TravaRedis`: garante um processamento por conversa por vez |
+| Trava de conversa | `[prefixo]trava:<conversa_id>` | string com token da posse (`SET NX PX`) | `FILA_TRAVA_TTL_S` (padrão 300 s desde a spec 031); **renovada** a cada `FILA_TRAVA_RENOVACAO_S` (60 s) enquanto o turno roda (compare-and-pexpire em Lua, só o dono); liberada por compare-and-delete em Lua | `TravaRedis`: garante um processamento por conversa por vez |
 | Descartes seguidos | `[prefixo]descartes:<conversa_id>` | inteiro (`INCR`) | 1 h | `DescartesRedis`: conta respostas descartadas porque o cliente escreveu de novo (limite `FILA_MAX_DESCARTES`, padrão 2) |
 | Eco de mensagem enviada | `whatsapp:enviada:<loja_id>:<id_whatsapp>` | string `"1"` | 1 h (`TTL_PADRAO_S`) | `RegistroEnviadasRedis` (`adapters/outbound/canal/enviadas.py`): marca ids que a própria API enviou para ignorar o eco `fromMe` do webhook; também usado ao avisar vendedor |
 | Barramento (pub/sub) | canal `painel:<loja_id>` | JSON do `EventoPainel.para_dict()` (`EtapaMudou`, `MensagemNova`, `DonoMudou`, `LeadRemovido`; discriminador no campo `evento`) | não persiste (pub/sub puro; quem não está assinando perde) | `BarramentoRedis` (`barramento/redis.py`) + `PublicadorPainelBarramento`; consumido pelo SSE do painel |
@@ -912,7 +914,7 @@ Notas:
 - O `prefixo` das chaves de fila (`PREFIXO_FILA` em `app/infra/composicao.py:87`) é `""` em produção; **só os testes usam prefixos** (`teste:<hex>:`, fixture `prefixo_redis`) para não colidirem entre si nem com o Redis de desenvolvimento. `TravaRedis` e `RegistroEnviadasRedis` instanciados na composição usam seus prefixos padrão (a trava, vazio).
 - Segurança das sessões: **só o hash SHA-256 do token** é guardado no Redis; o token em claro só existe no cookie do navegador.
 - Existe também `BarramentoEmMemoria` (`barramento/memoria.py`), usado apenas em testes e em execução de processo único; não cruza processos.
-- O worker (arq) tem dois crons de 5 em 5 minutos (`followup_automatico` e `sincronizar_estoque_erp`), ambos `unique=True`, e o `retorno_ia` **a cada minuto** (também `unique=True`); o estado do cron também vive no Redis do arq.
+- O worker (arq) tem dois crons de 5 em 5 minutos (`followup_automatico` e `sincronizar_estoque_erp`), ambos `unique=True`, e o `retorno_ia` e a `varredura_sem_resposta` (spec 031) **a cada minuto** (também `unique=True`); o estado do cron também vive no Redis do arq.
 
 ---
 
@@ -1001,3 +1003,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`regras_preco.desconto_teto_pct` nulo é "sem teto em %", não "sem desconto" (M35, spec 024).** Nulo mantém o `desconto_teto` em reais; preenchido, o teto é `preço * pct / 100` e o teto em reais vira reserva (a API ainda o exige). Não há CHECK de `0 < pct <= 100`: quem garante é `PoliticaDesconto.__post_init__` (levanta `ValueError` ao ler a config) e a validação da API (422); um valor gravado por SQL direto fora da faixa derruba a leitura da config da loja. A checagem de qualidade da IA (`qualidade_fonte.py`) lê só `desconto_teto`.
 - **`credencial_erp` só é segura enquanto a chave mestra estiver fora do banco e do backup do banco.** Quem tiver o dump do Postgres **e** a `CHAVE_MESTRA_SEGREDOS` lê todas as chaves; guarde a chave mestra no mesmo cofre das outras chaves do `.env`, não junto do dump. O `tipo` revela o formato (`token_link` ou `chave`), nunca o valor. Trocar a chave mestra sem recolar as chaves faz a leitura levantar `CredencialIlegivel` (a loja aparece como "chave recusada"). `conexao_erp.ultimo_status = 'chave_recusada'` não é zerado ao salvar chave nova: só a próxima sincronização o troca.
 - **`troca_loja` sem linha é "desmarcada", e o `PUT` da troca sem a caixa mantém o valor gravado (spec 028).** `salvar_tabela_troca` apaga e reinsere as linhas de `tabela_troca`, mas a opção sobrevive (é outra tabela). A grade do painel só manda `mostrar_valor_troca` quando o dono mexeu na caixa (`TrocaSchema.mostrar_valor_troca` é `bool | None`: `null` mantém), e a planilha de troca **não lê nem zera** a opção. Um `PUT` que mande `false` desmarca de propósito. O GET devolve sempre `true`/`false`.
+- **A varredura e a recuperação leem `eventos` por `lead_id`, `tipo` e `payload->>'mensagem_id'` sem índice próprio (spec 031).** `eventos` só tem `ix_eventos_loja_id_criado_em` e o parcial do follow-up; o `NOT EXISTS` da consulta da varredura (todo minuto) e a contagem de `registrar_falha` filtram por `lead_id`/`tipo`/JSON e podem varrer muitas linhas conforme a tabela cresce. Dívida a acompanhar: um índice parcial `(lead_id) WHERE tipo = 'turno_falhou'`, como o do follow-up.
+- **A migration 0022 apaga conversas (spec 031).** A junção é irreversível e o `downgrade` não as recria; conferir antes do deploy com `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1`.

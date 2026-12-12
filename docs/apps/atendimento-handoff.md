@@ -1,6 +1,6 @@
 # Atendimento: handoff, distribuição, follow-up e agendamento
 
-> Código: `backend/app/application/{handoff,distribuir_lead,distribuicao_memoria,notificar_vendedor,retorno_ia,followup,followup_memoria,agendamento,relogio}.py`, `backend/app/adapters/inbound/http/{followup,schemas_followup}.py`, `backend/app/adapters/outbound/db/retorno_ia.py`, `backend/app/infra/ganchos/retorno_ia.py`
+> Código: `backend/app/application/{handoff,distribuir_lead,distribuicao_memoria,notificar_vendedor,retorno_ia,followup,followup_memoria,agendamento,varredura_sem_resposta,relogio}.py`, `backend/app/adapters/inbound/http/{followup,schemas_followup}.py`, `backend/app/adapters/outbound/db/{retorno_ia,recuperacao_turno,varredura}.py`, `backend/app/infra/ganchos/retorno_ia.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -12,7 +12,8 @@ Este módulo cuida do "vai e vem" entre a IA e as pessoas da loja, e do ritmo da
 4. **Aviso ao vendedor no WhatsApp.** Assim que o lead é atribuído, o vendedor recebe uma mensagem no WhatsApp pessoal com o resumo e um link que abre a conversa no painel.
 5. **Follow-up automático.** Se o cliente some no meio da conversa, a IA manda **uma** mensagem curta para retomar (poucas vezes, só em horário comercial, só enquanto o lead é da IA). Quem decide *quem* e *quando* é o código; o LLM só redige o texto.
 6. **Espera entre mensagens (debounce).** Cliente costuma mandar várias mensagens seguidas ("oi", "queria um iphone", "o 15"). O sistema espera alguns segundos de silêncio e só então responde, uma vez, a tudo.
-7. **Relógio injetado.** O tempo nunca é lido direto da máquina nas regras de negócio: passa-se um relógio que, nos testes, é falso e avança sozinho. Assim, testar "o cliente sumiu por 26 horas" leva milissegundos.
+7. **Primeira mensagem garantida (M41).** Nenhuma mensagem do cliente pode ficar sem resposta. Se a IA falha ou demora demais, ela tenta de novo uma vez; na segunda falha, o vendedor assume com uma frase fixa ao cliente. Se o cliente manda vídeo, localização ou contato, o vendedor assume na hora. Uma varredura a cada minuto pega o que escapou (fila que caiu, worker reiniciado).
+8. **Relógio injetado.** O tempo nunca é lido direto da máquina nas regras de negócio: passa-se um relógio que, nos testes, é falso e avança sozinho. Assim, testar "o cliente sumiu por 26 horas" leva milissegundos.
 
 Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entregando uma ficha resumida (se o consultor não aparece em alguns minutos, a recepcionista volta ao balcão e avisa o cliente); a distribuição é o sorteio justo de qual consultor atende; o follow-up é o lembrete gentil "ainda está por aí?"; o debounce é esperar o cliente terminar de falar antes de responder.
 
@@ -28,7 +29,9 @@ Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entr
 | Atribuir o dono, avisar o vendedor no WhatsApp com o resumo | `application/notificar_vendedor.py` |
 | Follow-up: achar leads parados, decidir (domínio), redigir (LLM), enviar, registrar | `application/followup.py`; regra em `backend/app/domain/followup.py` |
 | Configuração do follow-up (rotas REST) | `adapters/inbound/http/{followup,schemas_followup}.py` |
-| Debounce por conversa e trava de processamento | `application/agendamento.py` |
+| Debounce por conversa e trava de processamento (a trava é renovada enquanto o turno roda) | `application/agendamento.py` |
+| Turno que falha, estoura o tempo ou é cancelado: rebobinar o cursor, contar a falha, nova tentativa e depois o vendedor | `application/agendamento.py` (`RecuperarTurno`, `ProcessarQuandoQuieto`), `adapters/outbound/db/recuperacao_turno.py`; regra em `domain/resiliencia.py` |
+| Varredura de mensagens sem resposta há 5 min (rede de segurança da fila) | `application/varredura_sem_resposta.py`, `adapters/outbound/db/varredura.py`; cron em `infra/worker.py` |
 | Portas de relógio e relógios falsos de teste | `application/relogio.py` |
 
 ## Arquivos (arquivo → papel)
@@ -44,7 +47,10 @@ Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entr
 | `backend/app/infra/ganchos/retorno_ia.py` | `criar_cron`: monta o executor do `retorno_ia_cron` (sessão nova por conversa, Redis, canais, trava e handoff reais) |
 | `backend/app/application/followup.py` | `EnviarFollowups`, `ConfigurarFollowup`, `RedatorFollowupLLM`, `CandidatoFollowup`, portas `RepositorioConfigFollowup`/`RepositorioFollowup`/`RegistroTentativas`/`RegistroSaida`/`RedatorFollowup` |
 | `backend/app/application/followup_memoria.py` | `ConfigFollowupEmMemoria`, `FollowupEmMemoria` (testes) |
-| `backend/app/application/agendamento.py` | Portas `AgendadorConversas`/`TravaConversa`; `ProcessarQuandoQuieto`; `AgendadorEmMemoria`, `TravaEmMemoria` |
+| `backend/app/application/agendamento.py` | Portas `AgendadorConversas`/`TravaConversa` (esta com `renovar`); `ProcessarQuandoQuieto` (renova a trava, recupera o turno que falha); `RecuperarTurno`, `SemResposta`, porta `DadosDoTurno`; `AgendadorEmMemoria`, `TravaEmMemoria` |
+| `backend/app/application/varredura_sem_resposta.py` | `VarrerSemResposta` (uma rodada da varredura), `CandidataSemResposta`, portas `LeituraSemResposta`, `GuardaIA`, `RegraDeRecuperacao`; constantes `IDADE_MAXIMA` (2 h), `LIMITE_POR_RODADA` (20), `CAUSA_SEM_RESPOSTA` |
+| `backend/app/adapters/outbound/db/recuperacao_turno.py` | `RecuperacaoTurnoSql` (`DadosDoTurno` + `EntradaPendente`: `sem_resposta`, `rebobinar`, `registrar_falha`, `entrada_pendente`, sessão curta por chamada) e `EntradaPendenteSql` (a mesma consulta na sessão da requisição) |
+| `backend/app/adapters/outbound/db/varredura.py` | `LeituraSemRespostaSql`: uma consulta (CTE) com as conversas da IA cuja última entrada do cliente está sem saída há mais de 5 min |
 | `backend/app/application/relogio.py` | Portas `RelogioPort` (monotônico) e `RelogioParedePort` (UTC); `RelogioFalso`, `RelogioParedeFalso` |
 | `backend/app/adapters/inbound/http/followup.py` | `GET`/`PUT /lojas/{loja_id}/config/followup` |
 | `backend/app/adapters/inbound/http/schemas_followup.py` | `FollowupSchema` (entrada e saída) |
@@ -102,7 +108,10 @@ As rotas que **disparam** o handoff manual ficam no painel ([painel-api.md](pain
 | `DevolucaoAutomatica` (`devolver`, `avisar_sem_transferir`), `LeitorPerfil` | `retorno_ia.py` | `CasosHandoff`; `CasosDeUsoConfig` (`obter_perfil`, para os horários) |
 | `RepositorioConfigFollowup`, `RepositorioFollowup`, `RegistroTentativas`, `RegistroSaida` | `followup.py` | `RepositorioConfigFollowupSql`, `RepositorioFollowupSql`, `RegistroTentativasSql`, `RepositorioProcessamentoSql`; `ConfigFollowupEmMemoria`/`FollowupEmMemoria` |
 | `RedatorFollowup` | `followup.py` | `RedatorFollowupLLM` |
-| `AgendadorConversas`, `TravaConversa` | `agendamento.py` | `AgendadorArq`, `TravaRedis` (`infra/fila.py`); `AgendadorEmMemoria`, `TravaEmMemoria` |
+| `AgendadorConversas`, `TravaConversa` (com `renovar(conversa_id, ttl_s)`: só o dono renova) | `agendamento.py` | `AgendadorArq`, `TravaRedis` (`infra/fila.py`, renovação por Lua compare-and-pexpire); `AgendadorEmMemoria`, `TravaEmMemoria` |
+| `DadosDoTurno` (`sem_resposta`, `rebobinar`, `registrar_falha`) | `agendamento.py` | `RecuperacaoTurnoSql` |
+| `EntradaPendente` (`entrada_pendente`) | `canal.py` | `RecuperacaoTurnoSql`, `EntradaPendenteSql` |
+| `LeituraSemResposta`, `GuardaIA`, `RegraDeRecuperacao` | `varredura_sem_resposta.py` | `LeituraSemRespostaSql`; a `GuardaLiberacao` do turno (`montar_guarda`); `RecuperarTurno` |
 | `RelogioPort`, `RelogioParedePort` | `relogio.py` | `RelogioSistema`, `RelogioParedeSistema` (`infra/relogio.py`), `RelogioParede` (epoch, `infra/fila.py`); `RelogioFalso`, `RelogioParedeFalso` |
 
 ## Fluxos principais
@@ -174,6 +183,8 @@ Detalhes que importam:
 | `negociacao` | Ferramenta de desconto quando o cliente pede mais do que o teto (brinde **não** gera mais este motivo: só é anotado) | "Negociação: o cliente pediu mais desconto ... Desconto já liberado pela IA: ... (teto da IA: ...). Proposta atual: ... A IA parou aqui: siga com o cliente." |
 | `falha_llm` | `ProcessarConversa._falha_llm` quando o LLM está indisponível | "A IA teve uma falha técnica e passou o atendimento para você. O cliente estava em <etapa>; falta: ..." (até 3 pendências + "e mais N") |
 | `consulta_falhou` | O código, quando uma consulta de ferramenta falha duas vezes (spec 029; gancho `turno/falha_consulta.py`; **nunca** dada pela IA) | "A IA não conseguiu concluir uma consulta e prometeu que você confirma. Confirme com o cliente." (`_TEXTO_MOTIVO_FECHADO` de `handoff.py`; o painel mostra "A IA não conseguiu concluir uma consulta: confirme com o cliente", `resumo-handoff.ts`) |
+| `midia_nao_suportada` | O código (gancho `turno/midia_nao_suportada.py`, ou `ProcessarMensagemWhatsApp` com o vendedor atendendo, que só avisa) quando o cliente manda vídeo, localização ou contato (spec 031; **nunca** dada pela IA) | "O cliente mandou algo que a IA não consegue abrir (vídeo). Veja a conversa e responda." (o tipo vem do marcador da última mensagem do cliente: `(vídeo)`, `(localização)`, `(contato)`; sem marcador, sem o parêntese). O painel mostra "O cliente mandou algo que a IA não consegue abrir (vídeo, localização ou contato): veja a conversa e responda" |
+| `turno_falhou` | O código, na 2ª falha ou estouro de tempo do turno da mesma mensagem (`ProcessarConversa.transferir_por_falha`, spec 031) | "A IA não conseguiu responder à última mensagem do cliente depois de duas tentativas. Responda o cliente pelo painel." O painel mostra "A IA não conseguiu responder à última mensagem do cliente: responda você pelo painel" |
 | qualquer outro texto | IA (texto livre) | Passa direto |
 
 - **Resumo (`ResumoHandoff`) é determinístico**: `montar_resumo_estruturado` só lê o estado (ficha, `ultima_proposta`, `acordo`) e as mensagens; **nenhum valor é calculado aqui** (vêm do domínio via `ultima_proposta`) e nada monetário é decidido pelo LLM. O único trecho de LLM é `observacoes` (até 600 caracteres, `max_tokens=300`, sem ferramentas; se o LLM falha, devolve vazio ou pede ferramenta, vira `None`). Conteúdo: motivo, aparelho desejado (com aviso "bateria não cadastrada" em seminovo sem dado), cor, SKU, troca e condição do usado, `troca_status` (`avaliada`/`avaliacao_na_loja`/`sem_troca`), valores (aparelho, troca, desconto, proposta, parcelas), forma de pagamento, data prevista, pendências da ficha, últimas 3 falas do cliente (140 caracteres cada) o `AcordoFechado` (forma, total, data, endereço, horários, chave Pix), `conversa_com_ia` (o aviso não transferiu a conversa) e `brindes_pedidos` (o que o cliente quis levar de brinde: a IA só anota, o vendedor decide). Serialização com `para_dict`/`de_dict`, tolerante a resumos antigos sem os campos novos.
@@ -374,6 +385,79 @@ Por que assim (`backend/app/infra/fila.py`, docstring): o arq ignora job duplica
 
 Também ligado a essa espera: se o cliente escrever **durante** a geração da resposta, o agente pode descartar a resposta e reprocessar; o limite (`FILA_MAX_DESCARTES`, `DescartesRedis`) é do módulo do agente ([agente.md](agente.md)).
 
+### Turno que falha, estoura o tempo ou é cancelado (M41, spec 031)
+
+**Visão leiga:** antes, se o turno da IA quebrava (erro do LLM, ferramenta, banco) ou passava de 5 minutos, a mensagem do cliente podia ficar "lida" (o cursor já tinha avançado) e sem resposta nenhuma. Agora o sistema devolve a mensagem para a fila e conta a falha: na 1ª vez a IA tenta de novo; na 2ª, o cliente recebe "Vou pedir pro vendedor te responder, ele já te chama." e a conversa vai ao vendedor (motivo `turno_falhou`, com o aviso de sempre). Deploy no meio do turno não conta como falha: o job é rodado de novo pelo arq.
+
+```mermaid
+sequenceDiagram
+  participant PQ as ProcessarQuandoQuieto
+  participant P as ProcessarConversa
+  participant RT as RecuperarTurno
+  participant DB as RecuperacaoTurnoSql
+  participant Ag as AgendadorArq
+  PQ->>PQ: adquire a trava (ttl 300 s) e inicia a renovação (a cada 60 s)
+  PQ->>P: processar(conversa) com tempo-limite de 240 s
+  alt turno termina
+    PQ->>Ag: concluir(ate)
+  else erro ou TurnoEstourou (causa erro ou tempo)
+    PQ->>PQ: renovação cancelada, trava liberada
+    PQ->>RT: apos_falha(conversa, causa)
+    RT->>DB: sem_resposta(conversa)
+    alt já houve saída depois da última entrada
+      RT-->>PQ: None (respondida): conclui
+    else sem resposta
+      RT->>DB: registrar_falha (evento turno_falhou) e rebobinar (cursor para antes da 1a entrada sem resposta)
+      alt 1ª falha da mensagem
+        RT-->>PQ: NOVA_TENTATIVA
+        PQ->>Ag: reagendar(janela, nova_tentativa=True)
+      else 2ª falha
+        RT->>P: transferir_por_falha (frase fixa ao cliente, handoff turno_falhou)
+        RT-->>PQ: VENDEDOR
+        PQ->>Ag: concluir(ate)
+      end
+    end
+  else CancelledError (deploy)
+    PQ->>RT: apos_cancelamento (shield): só rebobina, sem evento
+    PQ-->>PQ: repropaga o cancelamento (o arq roda o job de novo)
+  end
+```
+
+| Peça | Detalhe |
+|---|---|
+| Tempo-limite interno | `ProcessarConversa.__call__` roda `_processar` dentro de `asyncio.timeout(TURNO_TIMEOUT_S)` (240 s); estourou, levanta `TurnoEstourou` (subclasse de `TimeoutError`). Timeout de outra origem (rede, ferramenta) segue como erro comum. O `job_timeout` do arq é 300 s: a nossa camada recebe um erro comum e ainda tem tempo de recuperar |
+| Causa | `ProcessarQuandoQuieto._recuperar`: `TimeoutError` = `tempo`, qualquer outra exceção = `erro` (constantes `CAUSA_TEMPO`/`CAUSA_ERRO`) |
+| Contagem de falhas | Número de eventos `turno_falhou` da mesma `mensagem_id` (a última entrada do cliente) para o lead; `payload = {"mensagem_id", "causa": "erro" \| "tempo" \| "sem_resposta"}`. Sem migration |
+| Rebobinar | `RecuperacaoTurnoSql.rebobinar` grava um cursor novo (`llm_cursor`) 1 microssegundo antes da 1ª entrada sem resposta, só se o cursor atual estiver depois dele (como o retorno da IA) |
+| "Sem resposta" | A conversa tem entrada do cliente e **nenhuma saída** (IA ou vendedor) com `criado_em` maior que o da última entrada. Se houve saída, a conversa está respondida e nada é rebobinado (evita reenviar o que já saiu) |
+| Sem `recuperacao` | `ProcessarQuandoQuieto` sem `recuperacao` (testes) deixa o erro subir como antes |
+| Falha ao recuperar | Se a própria recuperação levanta, loga e relança o erro original (o arq decide, como antes) |
+| Trava | `fila_trava_ttl_s` 300 s; `_renovar_enquanto_roda` renova a cada `fila_trava_renovacao_s` (60 s) com `TravaConversa.renovar`; se a trava foi perdida, loga e para de renovar (o turno segue) |
+
+### Varredura de mensagens sem resposta (M41, spec 031)
+
+**Visão leiga:** é a rede de segurança. Se a fila (Redis) cair entre gravar a mensagem e agendar o turno, ou o worker reiniciar, a mensagem pode ficar esquecida. A cada minuto o worker procura conversas da IA em que o cliente falou, ninguém respondeu e já passaram 5 minutos, e aplica a mesma regra de falha: a 1ª vez a IA é chamada de novo; se a mensagem já teve uma nova tentativa, o vendedor assume.
+
+```mermaid
+flowchart TD
+  C["cron varredura_sem_resposta (a cada minuto, unique, timeout 240 s)"] --> V["VarrerSemResposta"]
+  V --> L["LeituraSemRespostaSql.candidatas: dono = ia, ultima entrada entre 2 h e 5 min atras, sem saida depois, sem turno_falhou recente da mesma mensagem (maximo 20, a mais antiga primeiro)"]
+  L --> G{"ia_atende? (GuardaLiberacao: loja liberada e IA ligada)"}
+  G -- "nao" --> X["ignora"]
+  G -- "sim" --> T{"trava da conversa (ttl 120 s)"}
+  T -- "ocupada" --> Y["proximo minuto (o turno responde ou falha)"]
+  T -- "livre" --> R["RecuperarTurno.apos_falha(causa sem_resposta)"]
+  R -- "None" --> Z["foi respondida no meio do caminho"]
+  R -- "NOVA_TENTATIVA" --> A["agendar(conversa): a IA responde"]
+  R -- "VENDEDOR" --> W["conversa passada ao vendedor (frase fixa + aviso)"]
+```
+
+- **Não reprocessa a mesma mensagem a cada minuto**: o `turno_falhou` que a regra grava segura a conversa por mais 5 minutos (a consulta ignora a mensagem cujo último `turno_falhou` é mais novo que o limite). Se o turno agendado não responder, a varredura seguinte conta a falha 2 e o vendedor assume.
+- **Só mensagens com menos de 2 h** (`IDADE_MAXIMA`): histórico de quando a IA estava desligada (mensagem consumida sem resposta) não vira atendimento horas depois, ao liberar a loja.
+- **Conversa com o vendedor** não entra (a consulta exige `dono = 'ia'`); o vendedor calado é do retorno da IA.
+- Cada conversa tem `try/except` próprio: uma que falha não derruba o lote. O cron devolve quantas tratou.
+- **Mensagem repetida pelo canal**: separado da varredura, `ReceberMensagem` (com `pendencia`) reagenda a entrada duplicada que ainda não foi atendida (está depois do cursor); a já atendida só é ignorada. Ver [canais.md](canais.md).
+
 ### Relógio injetado
 
 Três "relógios" diferentes convivem, cada um para um fim:
@@ -393,6 +477,11 @@ graph TD
   AG["agente: ferramenta chamar_vendedor, _passar_ao_vendedor, _falha_llm"] --> HO["CasosHandoff"]
   PA["painel-api: assumir, devolver"] --> HO
   CRONR["worker: retorno_ia_cron"] --> RIA["RetornarIA"]
+  CRONV["worker: varredura_sem_resposta_cron"] --> VSR["VarrerSemResposta"]
+  VSR --> REC["RecuperarTurno"]
+  VSR --> FILA3["AgendadorArq e TravaRedis"]
+  PQ2["ProcessarQuandoQuieto: turno falhou ou estourou"] --> REC
+  REC --> AG
   RIA --> HO
   RIA --> LRS["LeituraRetornoSql"]
   RIA --> DRI["domain/retorno_ia: deve_retornar, frase_retorno"]
@@ -415,6 +504,7 @@ graph TD
   FILA["canais -> AgendadorArq"] --> PQ["ProcessarQuandoQuieto"] --> AG
 ```
 
+- O `varredura_sem_resposta_cron` e o job `processar_conversa` compartilham a **mesma** `RecuperarTurno` (montada por `composicao.criar_recuperacao_turno` em `iniciar`, `ctx["recuperacao"]`); a passagem ao vendedor usa `montar_processar_conversa(...).transferir_por_falha` com o gancho de aviso real.
 - O `retorno_ia_cron` monta o `CasosHandoff` **com** o gancho de aviso real (`composicao.criar_gancho_handoff`), ao contrário do painel: é assim que o vendedor é avisado do retorno.
 - O agente usa `CasosHandoff` através da porta que o `ProcessarConversa` recebe (`c._handoff`); a composição está em `infra/composicao.py` (`montar_casos_handoff`, `montar_aviso_handoff`, `montar_gancho_handoff`, `criar_gancho_handoff`) e o worker injeta `criar_gancho_handoff` em `criar_processador`.
 - Em produção, `get_casos_painel` usa `montar_casos_painel`, que cria `CasosHandoff` **sem** gancho de aviso (`aviso=None` -> `AoSolicitarHandoffNulo`): assumir/devolver pelo painel não avisam ninguém, o que é esperado, pois o aviso só vale no `chamar_vendedor`.
@@ -426,10 +516,13 @@ graph TD
 |---|---|---|
 | `PAINEL_URL` (`Settings.painel_url`) | `.env` | Base do link `/conversas?lead=<id>` do aviso ao vendedor (padrão `http://localhost:3000`) |
 | `FILA_JANELA_S` | `.env` | Debounce, padrão 6 s (era 10 s até a spec 022) |
-| `FILA_TRAVA_TTL_S` | `.env` | TTL da trava de conversa, padrão 120 s |
+| `FILA_TRAVA_TTL_S` | `.env` | TTL da trava de conversa, padrão 300 s (cobre o turno inteiro; era 120 s até a spec 031) |
+| `FILA_TRAVA_RENOVACAO_S` | `.env` | De quanto em quanto tempo o turno renova a trava, padrão 60 s |
 | `FILA_MAX_DESCARTES` | `.env` | Respostas descartadas por mensagem nova durante a geração (módulo do agente) |
 | Cron `followup_automatico` | `infra/worker.py` | Minutos múltiplos de 5, `unique=True`, `timeout=300`, sem `run_at_startup` |
 | Cron `retorno_ia` (`retorno_ia_cron`) | `infra/worker.py` | **A cada minuto** (sem `minute=` o arq roda todo minuto), `unique=True`, `timeout=120`, `keep_result=0`, sem `run_at_startup`; hook `ctx["retorno_ia"]`. Devolve quantas conversas tratou. O prazo de 5 min vira, na prática, de 5 a 6 min |
+| Cron `varredura_sem_resposta` (`varredura_sem_resposta_cron`) | `infra/worker.py` | **A cada minuto**, `unique=True`, `timeout=240`, `keep_result=0`, sem `run_at_startup`; hook `ctx["varredura_sem_resposta"]`. Devolve quantas conversas tratou |
+| `job_timeout` do worker e `timeout` do job `processar_conversa` | `infra/worker.py` | 300 s explícitos (o turno tem o tempo-limite interno de 240 s, `TURNO_TIMEOUT_S`, constante em `processar_conversa.py`, sem env) |
 | Pesos dos vendedores | painel -> `config/vendedores` | `peso_percentual`, `ativo`, `telefone`; lidos a cada lead |
 | Config do follow-up | painel -> `config/followup` | `ligado` (padrão **desligado**), `horas_por_etapa`, `max_tentativas` (padrão 2, máx. 5), `intervalo_horas` (padrão 24), `hora_inicio`/`hora_fim` (09:00 a 18:00), `max_dias_parado` (padrão 7), `retorno_ia_minutos` (padrão 5; 2 a 60; vazio = a IA nunca volta sozinha), editável na tela de follow-up de Configurações |
 | `EVOLUTION_*`, `API_PUBLICA_URL` | `.env` | Necessárias para o aviso ao vendedor (instância WhatsApp da loja conectada); ver [canais.md](canais.md) |
@@ -447,13 +540,16 @@ graph TD
 | `backend/tests/unit/application/test_distribuir_lead.py`, `backend/tests/unit/domain/test_distribuicao.py` | Orquestração com `MemoriaAtribuicoes`; algoritmo de déficit, empates, inelegíveis |
 | `backend/tests/unit/application/test_followup.py`, `backend/tests/unit/domain/test_followup.py` | Rodada completa com relógio falso, redator, trava; regras de decisão e horário comercial |
 | `backend/tests/unit/agente/test_emoji_todas_as_saidas.py` | Regressão #180: follow-up (LLM e modelo fixo) e vigia sem emoji com o perfil "emojis: nenhum" |
-| `backend/tests/unit/application/test_agendamento.py` | Debounce, reagendamento, trava ocupada, `AgendadorEmMemoria` |
+| `backend/tests/unit/application/test_agendamento.py` | Debounce, reagendamento, trava ocupada, `AgendadorEmMemoria`; M41: renovação da trava, estouro de tempo (rebobina e reagenda), 2ª falha vai ao vendedor, conversa já respondida, cancelamento só rebobina e repropaga, falha da recuperação |
+| `backend/tests/unit/application/test_varredura_sem_resposta.py`, `backend/tests/unit/infra/test_worker_varredura.py` | M41: `VarrerSemResposta` (nova tentativa, vendedor na 2ª, loja desligada, trava ocupada, respondida no meio, falha isolada, limite do lote) e o cron a cada minuto |
+| `backend/tests/unit/application/agente/test_processar_turno_falhou.py` | M41: tempo-limite do turno (`TurnoEstourou`, cancelamento de fora não vira estouro), `transferir_por_falha` |
 | `backend/tests/unit/infra/test_worker_followup.py` | Cron a cada 5 minutos, hook do `ctx` |
 | `backend/tests/integration/test_distribuicao_sql.py` | Contagem, atribuição (inclusive `atribuir_sem_dono`) e trava por loja no Postgres |
 | `backend/tests/integration/test_retorno_ia_sql.py`, `test_retorno_ia_cron.py`, `test_config_followup.py` | Candidatas no Postgres (assumir sem falar, vendedor que falou, prazo por loja), cron de ponta a ponta e a coluna `retorno_ia_minutos` |
 | `backend/tests/integration/test_notificar_vendedor_sql.py` | Gancho real com SQL e gateway falso |
 | `backend/tests/integration/test_followup_sql.py`, `test_followup_api.py` | Candidatos/tentativas no Postgres e rotas de configuração |
-| `backend/tests/integration/test_fila_redis.py` | `AgendadorArq`/`TravaRedis` reais (Redis) |
+| `backend/tests/integration/test_fila_redis.py` | `AgendadorArq`/`TravaRedis` reais (Redis), inclusive `renovar` (só o dono) |
+| `backend/tests/integration/test_recuperacao_turno_sql.py`, `test_varredura_sql.py`, `test_processar_conversa_sql.py` | M41: `sem_resposta`, `rebobinar`, `registrar_falha`, `entrada_pendente` e a consulta da varredura no Postgres; falha do LLM rebobina o cursor |
 
 ## Pegadinhas e dívidas técnicas
 
@@ -478,6 +574,11 @@ graph TD
 - **A tech-spec 009 previu `mensagens.enviada`, que não existe.** O código usa só `autor='vendedor'` e `direcao='saida'` (ver Retorno automático). Atualizar a spec ou criar a coluna é decisão do orquestrador.
 - **O prazo conta da 1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`), como diz a dica do campo (`followup-config.tsx`); o vendedor que fala impede o retorno de vez, não reinicia o prazo.
 - **`consulta_falhou` transfere de verdade e conta como falha técnica nas métricas (spec 029, SCRUM-155).** O gancho de saída `falha_consulta` marca `handoff_solicitado` com esse motivo, então a conversa vira "aguardando vendedor" e o vendedor é avisado como em qualquer handoff. Quem gera o texto do cliente é o código ("Vou pedir pro vendedor confirmar isso pra você, ele já te chama."). `domain/metricas.py::classificar_motivo_handoff` conhece `acordo_fechado`, `falha_llm`, `consulta_falhou` (ambos em Falha técnica), `negociacao` e pedido do cliente; `pos_venda` e `avaliacao_na_loja` contam em "Outros" na tela de Desempenho. O texto do resumo é neutro ("concluir uma consulta"), porque o motivo vale para a falha de qualquer ferramenta. O aviso fixo ao cliente (`aviso_de_handoff`) usa a categoria, então, se a rodada fechar sem texto, sai o aviso de problema técnico.
+- **A varredura e a recuperação contam falhas por `mensagem_id` da última entrada (spec 031).** Se o cliente escreve outra mensagem depois da falha, a nova entrada é outra `mensagem_id` e a contagem recomeça (uma conversa pode ter muitas falhas no total sem nunca chegar ao vendedor). Intencional: cada mensagem tem direito a uma nova tentativa.
+- **Rebobinar pode reenviar o que já saiu, só se não houver saída depois da última entrada (spec 031).** A regra "sem resposta" é "nenhuma saída depois da última entrada do cliente"; um turno que caiu depois de enviar parte da resposta conta como respondido e não é refeito.
+- **A varredura só vê as últimas 2 h (spec 031).** Mensagem sem resposta há mais tempo que isso (ex.: loja com a IA desligada, liberada horas depois) não é retomada; é do vendedor ou do follow-up.
+- **`TURNO_TIMEOUT_S` (240 s) não é configurável por env (spec 031).** Fica em `processar_conversa.py` e precisa continuar menor que o `job_timeout` (300 s) e que `fila_trava_ttl_s`; o teste `test_tempo_limite_do_turno_e_menor_que_o_do_job_do_arq` guarda o primeiro.
+- **A trava perdida durante o turno só gera log (spec 031).** Se a renovação percebe que a trava venceu (outro worker adquiriu), loga e para; o turno continua e pode haver duas respostas. O TTL de 300 s e a renovação de 60 s tornam isso raro.
 
 ## Specs relacionadas
 
@@ -485,3 +586,4 @@ graph TD
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md): o "nunca emoji" do perfil vale também no follow-up e no vigia (`perfis`, #180) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): retorno automático da IA (`RetornarIA`, cron `retorno_ia`), `avisar_sem_transferir`, motivos fechados de `chamar_vendedor` e prazo `retorno_ia_minutos` (#218 a #224) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): motivo `consulta_falhou` (nova tentativa da consulta e passagem ao vendedor quando falha duas vezes) em `handoff.py` e `domain/transferencia.py` (SCRUM-141) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
+- [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): trava renovada, `RecuperarTurno` (nova tentativa e depois o vendedor), varredura de mensagens sem resposta, motivos `midia_nao_suportada` e `turno_falhou` em `handoff.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).

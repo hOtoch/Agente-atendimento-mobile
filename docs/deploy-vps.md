@@ -125,6 +125,8 @@ Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois
 O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada release tem links para eles).
 Migrations só aditivas: o rollback volta o código, não desfaz migration.
 
+**Exceção: a migration `0022` (spec 031) junta e apaga conversas duplicadas** (deixa uma conversa por lead e cria o índice único em `conversas.lead_id`); o rollback do código funciona com o índice único, mas as conversas apagadas não voltam. Antes do merge, confira na VPS quantas existem: `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1;`. Se houver, avise o dono: a migration move as mensagens para a conversa mais recente, então nada se perde, mas o histórico vira uma conversa só.
+
 ### Botão manual (refazer, voltar de versão, forçar ou pular o roteiro)
 
 GitHub > **Actions** > **CD** > **Run workflow**. Dois campos:

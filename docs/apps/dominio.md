@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (51 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (54 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (53 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (56 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -28,6 +28,8 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Como a loja gosta de falar com o cliente? Esta frase pode entrar no perfil? Qual tom e emoji vale nesta resposta?" | `perfil_atendimento.py`, `palavroes.py`, `estilo.py` |
 | "A loja está aberta agora? Bom dia, boa tarde ou boa noite? Já é hora de cumprimentar de novo?" | `relogio_turno.py` (`situacao_loja`, `saudacao`, `precisa_saudar`) |
 | "A loja tem garantia cadastrada? Esta frase da IA cita um prazo diferente do cadastro?" | `garantia.py` (`garantia_cadastrada`, `garantia_divergente`) |
+| "A mensagem do cliente ficou sem resposta: tento de novo ou chamo o vendedor?" | `resiliencia.py` (`decidir_apos_falha`) |
+| "O cliente mandou vídeo, localização, contato, figurinha ou reação: o que faço?" | `midia.py` (`acao_para_midia`, `marcador`) |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -69,7 +71,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial; `ConfigFollowup.retorno_ia_minutos` (prazo do retorno da IA, M21) |
 | `backend/app/domain/retorno_ia.py` | Retorno da IA depois do transbordo (M21): `SituacaoEspera`, `deve_retornar`, `frase_retorno`, constantes do prazo; ver a seção 20 |
 | `backend/app/domain/transferencia.py` | Quando a IA pode transferir (M21): `MotivoTransferencia`, `motivo_valido`, `fala_de_pos_venda`, `PADROES_POS_VENDA`; na spec 029, o motivo `consulta_falhou` (só do código) e `MOTIVOS_DA_IA`; ver as seções 21 e 32 |
-| `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff |
+| `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff; na spec 031, os motivos `midia_nao_suportada` e `turno_falhou` contam como falha técnica |
+| `backend/app/domain/resiliencia.py` | Mensagem sem resposta (spec 031): `decidir_apos_falha`, `AposFalha`, `MAX_TENTATIVAS_POR_MENSAGEM`, `SEM_RESPOSTA_APOS`, `MSG_TURNO_FALHOU`; ver a seção 33 |
+| `backend/app/domain/midia.py` | Mídia que a IA não abre (spec 031): `TipoNaoSuportado`, `AcaoMidia`, `marcador`, `ler_marcador`, `nome_do_tipo`, `acao_para_midia`; ver a seção 33 |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
@@ -417,7 +421,7 @@ Funções puras usadas pelo painel de desempenho (ver [painel-api.md](painel-api
 | `razao(num, den)` | `None` quando `den == 0` (nunca inventa zero) |
 | `variacao_pct(atual, anterior)` | 1 casa, `ROUND_HALF_UP`. 150 contra 100 = `50.0`; 1 contra 3 = `-66.7`; zero contra zero = `0.0`; `anterior == 0` e `atual != 0` = `None`; falta um lado = `None` |
 | `taxa_cache(entrada, cache_leitura, cache_escrita)` | `lido / (entrada + lido + escrito)`. 500/9000/500 = `0.9`; tudo zero = `None` |
-| `MotivoHandoff` + `classificar_motivo_handoff(texto)` | classifica o motivo gravado no handoff. Motivos do sistema são exatos (`acordo_fechado`, `falha_llm`, `consulta_falhou` (ambos em `FALHA_TECNICA`), `negociacao`); o resto é texto livre da IA reconhecido por trechos (`pediu`, `falar com`, `atendente`, `humano`, `pessoa`...) -> `PEDIDO_CLIENTE`; senão `OUTROS` |
+| `MotivoHandoff` + `classificar_motivo_handoff(texto)` | classifica o motivo gravado no handoff. Motivos do sistema são exatos (`acordo_fechado`, `falha_llm`, `consulta_falhou`, `midia_nao_suportada` e `turno_falhou` (todos em `FALHA_TECNICA`), `negociacao`); o resto é texto livre da IA reconhecido por trechos (`pediu`, `falar com`, `atendente`, `humano`, `pessoa`...) -> `PEDIDO_CLIENTE`; senão `OUTROS` |
 
 ### 10. Preços por modelo de LLM (`precos.py`)
 
@@ -802,6 +806,22 @@ Dependências: `relogio_turno.py` importa só `retirada.py`; `garantia.py` impor
 
 Quem usa: `application/agente/processar_conversa.py` e `prompt.py` (relógio), `turno/validacao_saida.py` (`garantia_divergente`, `frase_da_garantia`), `application/onboarding/casos_de_uso.py` (`garantia_cadastrada`), `ferramentas/{negociacao,concorrente,preco,usado,recomendacao,interesse}.py` e `turno/falha_consulta.py`. Fluxos em [agente.md](agente.md).
 
+### 33. Mensagem sem resposta e mídia que a IA não abre (`resiliencia.py`, `midia.py`, M41)
+
+**Visão leiga:** o dono não aceita que a primeira mensagem de um cliente fique sem resposta. Duas regras novas, simples e sem IA, decidem o que fazer quando algo dá errado: (1) se a IA falhou ou demorou demais numa mensagem, ela tenta **mais uma vez**; se falhar de novo, a conversa vai para o vendedor com uma frase fixa ao cliente; (2) se o cliente manda um vídeo, uma localização ou um contato (coisas que a IA não consegue ler), o código manda o vendedor assumir na hora, sem gastar uma chamada ao LLM. Figurinha e reação só merecem resposta quando são a primeira coisa que o cliente manda (a IA cumprimenta).
+
+| Item | Onde | O que faz |
+|---|---|---|
+| `decidir_apos_falha(falhas_na_mensagem) -> AposFalha` | `resiliencia.py` | `falhas_na_mensagem` conta a falha que acabou de acontecer (1 = a primeira). Menos de `MAX_TENTATIVAS_POR_MENSAGEM` (2): `NOVA_TENTATIVA`; 2 ou mais: `VENDEDOR`. Zero também dá nova tentativa |
+| `SEM_RESPOSTA_APOS` | `resiliencia.py` | `timedelta(minutes=5)`: quanto tempo a mensagem pode ficar sem resposta antes de a varredura agir |
+| `MSG_TURNO_FALHOU` | `resiliencia.py` | Frase fixa ao cliente na 2ª falha: "Vou pedir pro vendedor te responder, ele já te chama." |
+| `TipoNaoSuportado` | `midia.py` | `VIDEO`, `LOCALIZACAO`, `CONTATO`, `FIGURINHA`, `REACAO` |
+| `marcador(tipo)` / `ler_marcador(texto)` | `midia.py` | O texto gravado no lugar da mídia (`[cliente enviou um vídeo]`, `[cliente enviou uma localização]`, `[cliente enviou um contato]`, `[cliente enviou uma figurinha]`, `[cliente reagiu a uma mensagem]`) e o inverso (aceita espaço nas pontas; texto comum devolve `None`) |
+| `nome_do_tipo(tipo)` | `midia.py` | "vídeo", "localização", "contato"... para a frase ao vendedor |
+| `acao_para_midia(tipo, *, primeira_mensagem, dono_ia) -> AcaoMidia` | `midia.py` | Vídeo, localização, contato: `TRANSFERIR` (IA atende) ou `AVISAR` (vendedor atende; aviso sem nova transferência). Figurinha e reação: `ATENDER` se for a 1ª mensagem do cliente, senão `IGNORAR` (independe do dono) |
+
+Puras, sem IO (`resiliencia.py` e `midia.py` não importam nada do projeto). Quem usa: `application/agendamento.py` e `application/varredura_sem_resposta.py` (a regra de falha), `application/whatsapp.py` e `application/agente/turno/midia_nao_suportada.py` (a mídia), `application/handoff.py` (`ler_marcador`/`nome_do_tipo` para o texto ao vendedor). A frase `MSG_MIDIA_NAO_SUPORTADA` ("Vou chamar alguém da equipe pra ver isso com você.") mora no gancho, não no domínio. Fluxo completo em [atendimento-handoff.md](atendimento-handoff.md) e [canais.md](canais.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -966,6 +986,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_preco_aparelho.py`, `test_desinteresse.py` | M34: `decidir_preco` (sem data nunca libera, sem capacidade pede capacidade, dois preços com o novo primeiro, cores no mesmo preço saem direto, cores com preços diferentes pedem a cor, insistência e "tanto faz" → cor mais cara) e `mostra_desinteresse` (negação, "caro amigo", pedido de desconto). `test_preco_aparelho.py` mantém os casos de `pede_preco` |
 | `test_preferencia.py` | `sem_preferencia_em` e, no M34, "ainda não sei" para `DATA_COMPRA` |
 | `test_cores.py` | M34: `lista_de_cores` (sem repetir, maiúscula, ordem por unidades), `formatar_lista_cores`, `cor_mais_barata`; M29: `cores_da_fala` (caso de 2026-12-08: "nada de preto" e "tem rosa ou azul?"; "tem azul não?" não recusa; "preto nem branco"; verbo depois da cor recusada fecha a recusa, `test_verbo_depois_da_cor_recusada_fecha_a_recusa`), `familia_da_cor`, `cor_ao_cliente` (Pink/Black/Blue em português, Desert Titanium igual) |
+| `test_resiliencia.py`, `test_midia.py` | M41: `decidir_apos_falha` (1ª nova tentativa, 2ª e além vendedor), as constantes da spec; marcadores de ida e volta, `acao_para_midia` por tipo e dono, `nome_do_tipo` e os motivos novos como falha técnica |
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
@@ -1028,6 +1049,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **`situacao_loja` não conhece feriado, intervalo de almoço nem fuso (spec 029).** Cada dia tem uma faixa só (`HorarioFuncionamento`); o domínio recebe hora de parede já convertida. Horário cadastrado ilegível conta como "sem cadastro" (`None`) e a IA não afirma nada. A busca do próximo dia vai até 7 dias à frente.
 - **`marca_desejada` devolve um tipo a mais e o aparelho do cliente é lista de padrões (spec 029).** Quem chamar e esperar texto ou `None` precisa tratar `MarcaAmbigua` (hoje só `ferramentas/recomendacao.py` chama). O que é "do cliente" só é reconhecido depois de um verbo de posse (`tenho`, `uso`, `meu`...) ou perto de "na troca": "Samsung é o que eu uso, quero um iPhone" (marca antes do verbo) devolve `MarcaAmbigua` (Samsung, Apple) em vez de só Apple. Conferido rodando a função.
 - **`limitar_troca` tem dois formatos de chamada (spec 029).** O 2º argumento aceita `Dinheiro`, lista ou `None` para não quebrar o chamador da spec 024; o código novo passa o menor preço de venda (`Dinheiro`) e o `preco_desejado`.
+- **O marcador de mídia é texto comum no banco (spec 031).** `[cliente enviou um vídeo]` é gravado como `tipo="texto"` em `mensagens.texto`; o painel e o vendedor o veem como uma mensagem normal e o LLM o lê como fala do cliente (a figurinha como 1ª mensagem chega ao LLM assim). `ler_marcador` só reconhece o texto exato (com `strip`): um cliente que digite a frase igual aciona a transferência.
+- **"Primeira mensagem" da figurinha é "ainda não há mensagem do cliente" (spec 031).** Quem decide é `ProcessarMensagemWhatsApp._situacao`, olhando as mensagens do lead; o domínio só recebe o booleano. Sem a leitura montada (testes), assume "não é a primeira" e ignora.
+- **`decidir_apos_falha` não conhece a causa (spec 031).** Erro do turno, estouro de tempo e varredura contam igual; o evento `turno_falhou` guarda a `causa`, mas a regra só usa a contagem por `mensagem_id`.
 
 ## Specs relacionadas
 
@@ -1051,3 +1075,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md): `teto_pct`, `teto_para` e `decidir_concorrente` em `domain/desconto.py`, `domain/negociacao_fala.py`, `domain/negacao_estoque.py`, `limitar_troca` em `domain/troca.py`, equivalente de lançamento mais próximo em `domain/catalogo.py` e marca e `pede_barato` em `domain/recomendacao.py`; seção 30 (#403, #404, #405) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
 - [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md): `domain/nome_cliente.py`, `pede_desconto`, `valor_citado`, `faz_contraproposta`, `pergunta_valor_troca` e `TabelaTroca.mostrar_valor_troca` (seção 31) (#442 a #446) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): `domain/relogio_turno.py`, `domain/garantia.py`, `valor_negociado`, teto do preço desejado em `limitar_troca`, `MarcaAmbigua` e `aparelhos_do_cliente`, `PrecoExato.perguntar_cor`, motivo `consulta_falhou` e a garantia como pendência do onboarding (seção 32) (SCRUM-135, 136, 139, 140, 141, 150, 151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
+- [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): `domain/resiliencia.py` (regra única de falha), `domain/midia.py` (mídia que a IA não abre), motivos `midia_nao_suportada` e `turno_falhou` em `domain/metricas.py` (seção 33) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
