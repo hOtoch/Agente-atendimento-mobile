@@ -179,9 +179,10 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
         else:
             avaliacao = avaliar_troca(tabela, u.modelo, u.capacidade, u.condicao)
         if isinstance(avaliacao, ValorTroca):
-            # nunca acima do menor preco de venda do mesmo modelo e capacidade (spec 024)
+            # nunca acima do menor preco de venda do mesmo modelo e capacidade (spec 024) nem do
+            # preco do aparelho comprado (spec 029)
             troca, limitada = await limitar_ao_preco_de_venda(
-                ctx, u.modelo, u.capacidade, avaliacao.valor
+                ctx, u.modelo, u.capacidade, avaliacao.valor, item.preco_pix
             )
             troca_info = {
                 "status": "avaliada",

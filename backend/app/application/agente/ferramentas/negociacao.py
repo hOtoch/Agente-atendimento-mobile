@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.application.agente.acordo import (
@@ -27,12 +27,18 @@ from app.domain.desconto import (
 from app.domain.ficha import pendencias
 from app.domain.guarda_entrada import classificar_entrada
 from app.domain.metricas import MOTIVO_NEGOCIACAO
-from app.domain.pagamento import PixDinheiro, calcular_pagamento
+from app.domain.pagamento import (
+    PixDinheiro,
+    TaxaNaoCadastrada,
+    ValorNegociado,
+    calcular_pagamento,
+    valor_negociado,
+)
 from app.domain.recomendacao import formatar_orcamento
 from app.domain.valores import Dinheiro
 
 from ._comum import Ferramenta, _bloqueio, _objeto, _Saida, _texto_obrigatorio, _txt
-from .preco import _config_preco
+from .preco import TrocaAvaliada, _config_preco, troca_avaliada
 
 _AGUARDAR_CONFIRMACAO = (
     "Aguarde o cliente confirmar a ficha: o sistema envia a mensagem_ao_cliente como a resposta "
@@ -172,6 +178,73 @@ async def a_vista_com_desconto(
     return calcular_pagamento(
         preco, desconto, Dinheiro.zero(), pix, config.regras, taxas
     ).total_pago
+
+
+@dataclass(frozen=True, slots=True)
+class ValorComTroca:
+    """O que o cliente paga com o desconto e a troca ja avaliada (spec 029): a vista e parcela do
+    dominio (`valor_negociado`). `parcela` e None se a loja nao parcela."""
+
+    a_vista: Dinheiro
+    parcelas: int | None
+    valor_parcela: Dinheiro | None
+    troca: TrocaAvaliada | None
+    cobre: bool
+    """A troca (limitada) cobre o aparelho com o desconto: nada a pagar."""
+
+    @property
+    def tem_troca(self) -> bool:
+        return self.troca is not None
+
+    def frase(self) -> str:
+        """O valor em frase, sem o desconto: "sai por *R$ 2.300* à vista ou até 12x de R$ 230 no
+        cartão, com a troca de R$ 1.500 já descontada" (ou "a troca cobre o valor do aparelho")."""
+        if self.troca is not None and self.cobre:
+            return (
+                f"{self.troca.descricao} cobre o valor do aparelho, então não sobra diferença a "
+                "pagar; a loja confirma o fechamento"
+            )
+        return f"sai por {self.valores()}{self.complemento_da_troca()}"
+
+    def valores(self) -> str:
+        """ "*R$ 2.300* à vista ou até 12x de R$ 230 no cartão" (so o destaque do a vista)."""
+        texto = f"{destacar(str(self.a_vista))} à vista"
+        if self.parcelas is not None and self.valor_parcela is not None:
+            texto += f" ou até {self.parcelas}x de {self.valor_parcela} no cartão"
+        return texto
+
+    def complemento_da_troca(self) -> str:
+        return "" if self.troca is None else f", com {self.troca.descricao} já descontada"
+
+
+async def valor_com_troca(
+    ctx: ContextoFerramentas, estado: EstadoAtendimento, preco: Dinheiro, desconto: Dinheiro
+) -> ValorComTroca:
+    """A vista e parcela do aparelho de `preco` com o `desconto` e a troca avaliada do cliente
+    (limitada ao menor preco de venda do modelo dele e ao preco do aparelho; spec 029)."""
+    config = await _config_preco(ctx)
+    taxas = await ctx.config.obter_taxas(ctx.loja_id)
+    troca = await troca_avaliada(ctx, estado, preco)
+    valor_da_troca = Dinheiro.zero() if troca is None else troca.valor
+    credito = (await ctx.config.obter_pagamento(ctx.loja_id)).formas.credito
+    try:
+        v = valor_negociado(
+            preco, desconto, valor_da_troca, config.regras, taxas, config.regras.max_parcelas
+        )
+    except TaxaNaoCadastrada:  # sem a taxa do credito so o a vista
+        pix = calcular_pagamento(
+            preco, desconto, valor_da_troca, PixDinheiro(), config.regras, taxas
+        )
+        v = ValorNegociado(pix.total_pago, 1, Dinheiro.zero(), pix.base == Dinheiro.zero())
+        credito = False
+    parcela = credito and not v.troca_cobre and config.regras.max_parcelas > 1
+    return ValorComTroca(
+        a_vista=v.a_vista,
+        parcelas=v.parcelas if parcela else None,
+        valor_parcela=v.valor_parcela if parcela else None,
+        troca=troca,
+        cobre=troca is not None and v.troca_cobre,
+    )
 
 
 async def _calcular_proposta(
@@ -370,9 +443,9 @@ async def _degrau_sem_ficha(
         return _passar_negociacao(estado, decisao, pedido, motivo, politica.teto_para(preco))
     if isinstance(decisao, AnotarBrinde):  # pragma: no cover - o pedido e sempre mais desconto
         return _anotar_brinde(estado, motivo)
-    final = await a_vista_com_desconto(ctx, preco, decisao.total)
+    valor = await valor_com_troca(ctx, estado, preco, decisao.total)
     ganho = decisao.total - estado.desconto.liberado
-    texto = f"Consigo {decisao.total} de desconto: sai por {destacar(str(final))} à vista."
+    texto = f"Consigo {decisao.total} de desconto: {valor.frase()}."
     conteudo = {
         "status": "ok",
         "desconto_liberado_agora": str(ganho),
