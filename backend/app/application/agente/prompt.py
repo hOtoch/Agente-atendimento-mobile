@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from datetime import date
+from datetime import date, datetime
 from functools import cache
 from importlib import resources
 from typing import Final
@@ -25,6 +25,7 @@ from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
 from app.domain.intencoes import garantias_da_loja
 from app.domain.perfil_atendimento import Diferencial, PerfilAtendimento, Ritmo
+from app.domain.relogio_turno import LojaAberta, LojaFechada, SituacaoLoja
 
 _DIAS_SEMANA: Final = (
     "segunda-feira",
@@ -314,6 +315,46 @@ def _linhas_pagamento(formas: FormasAceitas, config: ConfigPreco | None) -> list
     return linhas
 
 
+def _curto(dia: date) -> str:
+    return _DIAS_SEMANA[dia.weekday()].split("-")[0]
+
+
+def _situacao_texto(situacao: SituacaoLoja, agora: datetime) -> str | None:
+    if isinstance(situacao, LojaAberta):
+        return f"Loja aberta até {situacao.fecha_as:%H:%M}."
+    if not isinstance(situacao, LojaFechada):
+        return None  # sem horario cadastrado: nao afirma se esta aberta
+    abre = situacao.abre_em
+    if abre is None:
+        return "Loja fechada, sem próximo horário cadastrado."
+    dias = (abre.date() - agora.date()).days
+    if dias == 0:
+        quando = "hoje"
+    elif dias == 1:
+        quando = f"amanhã ({_curto(abre.date())})"
+    elif dias < 7:
+        quando = _curto(abre.date())
+    else:
+        quando = f"{_curto(abre.date())} (daqui a {dias} dias)"
+    return f"Loja fechada, abre {quando} às {abre:%H:%M}."
+
+
+def _linhas_relogio(
+    agora: datetime | None, situacao: SituacaoLoja, saudacao: str | None
+) -> list[str]:
+    """Hora, situacao da loja e saudacao; sem `agora` (sem relogio) nada disso entra."""
+    if agora is None:
+        return []
+    linha = f"Agora são {agora:%H:%M} ({_curto(agora.date())})."
+    texto = _situacao_texto(situacao, agora)
+    if texto:
+        linha = f"{linha} {texto}"
+    linhas = [linha]
+    if saudacao:
+        linhas.append(f"Se cumprimentar, use: {saudacao}.")
+    return linhas
+
+
 def mensagem_estado(
     ficha: Ficha,
     *,
@@ -329,6 +370,9 @@ def mensagem_estado(
     desconto_pedido_antes: bool = False,
     elogio_ja_feito: bool = False,
     notas: Sequence[str] = (),
+    agora: datetime | None = None,
+    situacao: SituacaoLoja = None,
+    saudacao: str | None = None,
 ) -> str:
     """Mensagem de sistema do turno: data, ficha, pendencias, proxima pergunta e lembretes.
 
@@ -338,11 +382,15 @@ def mensagem_estado(
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
     `elogio_ja_feito`: a IA ja elogiou a escolha do aparelho confirmado (spec 026).
     `notas`: linhas extras que os ganchos do turno juntam (so nesta mensagem; o prefixo nao muda).
+    `agora` (hora local da loja), `situacao` (aberta, fechada ou None = sem horario cadastrado) e
+    `saudacao` (so na 1a resposta ou depois de mais de 6 h; None = nao cumprimente) vem do codigo
+    (`domain/relogio_turno`); a hora so entra aqui, nunca no system (o cache nao muda).
     """
     faltas = pendencias(ficha)
     linhas = [
         "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)",
         f"Hoje é {hoje.isoformat()} ({_DIAS_SEMANA[hoje.weekday()]}).",
+        *_linhas_relogio(agora, situacao, saudacao),
         "",
         "O que já sabemos:",
         *(f"- {item}" for item in _conhecido(ficha)),
