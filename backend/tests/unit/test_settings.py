@@ -158,3 +158,20 @@ def test_worker_max_jobs_invalido_recusa(monkeypatch: pytest.MonkeyPatch, valor:
 def test_janela_padrao_e_6_segundos(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("FILA_JANELA_S", raising=False)
     assert Settings(_env_file=None).fila_janela_s == 6.0
+
+
+def test_trava_da_conversa_cobre_o_turno_inteiro(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A trava (300 s) cobre o turno mais longo (ate 5 min); a renovacao a cada 60 s (SCRUM-170)."""
+    monkeypatch.delenv("FILA_TRAVA_TTL_S", raising=False)
+    monkeypatch.delenv("FILA_TRAVA_RENOVACAO_S", raising=False)
+    s = Settings(_env_file=None)
+    assert s.fila_trava_ttl_s == 300.0
+    assert s.fila_trava_renovacao_s == 60.0
+
+
+def test_job_timeout_do_worker_e_explicito_de_300_segundos() -> None:
+    from app.infra.worker import FUNCAO_PROCESSAR, WorkerSettings
+
+    funcoes = {f.name: f for f in WorkerSettings.functions}
+    assert funcoes[FUNCAO_PROCESSAR].timeout_s == 300
+    assert WorkerSettings.job_timeout == 300

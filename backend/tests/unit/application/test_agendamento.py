@@ -11,6 +11,7 @@ from app.application.agendamento import (
     TravaEmMemoria,
 )
 from app.application.relogio import RelogioFalso
+from app.infra.fila import RelogioParede
 
 JANELA = 4.0
 
@@ -236,3 +237,89 @@ def test_janela_padrao_do_debounce() -> None:
     assert Settings(_env_file=None).fila_max_descartes == 2
     assert ProcessarQuandoQuieto.__init__.__kwdefaults__["janela_s"] == 10.0  # type: ignore[index]
     assert AgendadorEmMemoria.__init__.__kwdefaults__["janela_s"] == 10.0  # type: ignore[index]
+
+
+class _TravaEspia(TravaEmMemoria):
+    def __init__(self, relogio: RelogioFalso) -> None:
+        super().__init__(relogio)
+        self.renovacoes: list[tuple[UUID, float]] = []
+
+    async def renovar(self, conversa_id: UUID, ttl_s: float) -> bool:
+        self.renovacoes.append((conversa_id, ttl_s))
+        return await super().renovar(conversa_id, ttl_s)
+
+
+async def test_trava_renovada_durante_o_turno() -> None:
+    """Turno mais longo que o ttl da trava: a renovacao impede que outro turno entre (SCRUM-170).
+
+    Tempo real em escala pequena (ttl 0,1 s, renovacao a cada 0,03 s, turno de 0,3 s).
+    """
+    relogio = RelogioParede()
+    trava = TravaEmMemoria(relogio)
+    conversa = uuid4()
+    agendador = AgendadorEmMemoria(relogio, janela_s=0.0)
+    entrou_outro: list[bool] = []
+
+    async def turno_longo(_: UUID) -> None:
+        await asyncio.sleep(0.2)
+        # passou do ttl original (0,1 s): sem renovacao, a trava ja teria vencido
+        entrou_outro.append(await trava.adquirir(conversa, 1.0))
+        await asyncio.sleep(0.1)
+
+    caso = ProcessarQuandoQuieto(
+        agendador=agendador,
+        trava=trava,
+        relogio=relogio,
+        processar=turno_longo,
+        janela_s=0.0,
+        trava_ttl_s=0.1,
+        renovacao_trava_s=0.03,
+    )
+    await agendador.agendar(conversa)
+    await caso(conversa)
+
+    assert entrou_outro == [False]
+    assert await trava.adquirir(conversa, 1.0)  # liberada ao fim do turno
+
+
+async def test_renovacao_para_ao_fim_do_turno_e_em_erro() -> None:
+    relogio = RelogioFalso(inicio=1000.0)
+    trava = _TravaEspia(relogio)
+    conversa = uuid4()
+    agendador = AgendadorEmMemoria(relogio, janela_s=0.0)
+
+    async def falha(_: UUID) -> None:
+        await asyncio.sleep(0.1)
+        raise RuntimeError("boom")
+
+    caso = ProcessarQuandoQuieto(
+        agendador=agendador,
+        trava=trava,
+        relogio=relogio,
+        processar=falha,
+        janela_s=0.0,
+        trava_ttl_s=60.0,
+        renovacao_trava_s=0.02,
+    )
+    await agendador.agendar(conversa)
+    with pytest.raises(RuntimeError):
+        await caso(conversa)
+    feitas = len(trava.renovacoes)
+    assert feitas >= 2
+    assert all(ttl == 60.0 for _, ttl in trava.renovacoes)
+    await asyncio.sleep(0.1)
+    assert len(trava.renovacoes) == feitas  # tarefa de renovacao cancelada
+
+
+async def test_renovar_trava_em_memoria_so_se_ocupada() -> None:
+    relogio = RelogioFalso(inicio=1000.0)
+    trava = TravaEmMemoria(relogio)
+    conversa = uuid4()
+    assert not await trava.renovar(conversa, 10.0)  # ninguem e dono
+    assert await trava.adquirir(conversa, 10.0)
+    relogio.avancar(8.0)
+    assert await trava.renovar(conversa, 10.0)
+    relogio.avancar(8.0)
+    assert not await trava.adquirir(conversa, 10.0)  # renovada: segue ocupada
+    relogio.avancar(3.0)
+    assert not await trava.renovar(conversa, 10.0)  # venceu: nao ressuscita
