@@ -1,19 +1,13 @@
-"use client"
+import type { Metadata } from "next"
 
-import { useRouter } from "next/navigation"
-import { useEffect } from "react"
+import { Landing } from "@/features/landing/landing"
 
-import { useSessao } from "@/lib/sessao"
+// texto-longo-ok: descrição para buscadores, não aparece na página
+export const metadata: Metadata = {
+  description:
+    "EquAItor atende o WhatsApp da sua loja de celulares: responde, qualifica e avalia a troca. O vendedor assume e fecha a venda.",
+}
 
-/** Raiz: o admin abre a lista de lojas; o cliente que ainda não enviou o onboarding abre nele; os demais vão para o Hoje. */
 export default function Home() {
-  const router = useRouter()
-  const { situacaoAgente, admin } = useSessao()
-
-  useEffect(() => {
-    if (admin) router.replace("/lojas")
-    else router.replace(situacaoAgente === "aguardando_onboarding" ? "/onboarding" : "/hoje")
-  }, [router, situacaoAgente, admin])
-
-  return null
+  return <Landing />
 }
