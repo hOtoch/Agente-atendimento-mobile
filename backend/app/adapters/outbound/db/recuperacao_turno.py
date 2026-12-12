@@ -105,19 +105,35 @@ class RecuperacaoTurnoSql:
 
     async def entrada_pendente(self, conversa_id: UUID, canal: Canal, id_externo: str) -> bool:
         async with self._factory() as session:
-            mensagem = (
-                await session.execute(
-                    select(Mensagem.id, Mensagem.criado_em).where(
-                        Mensagem.conversa_id == conversa_id,
-                        Mensagem.canal == canal.value,
-                        Mensagem.id_externo == id_externo,
-                        Mensagem.direcao == "entrada",
-                    )
-                )
-            ).one_or_none()
-            if mensagem is None:
-                return False
-            cursor = await RepositorioTranscricaoSql(session).consumido_ate(conversa_id)
-            if cursor is None:
-                return True
-            return (mensagem.criado_em, mensagem.id) > (cursor.criado_em, cursor.id)
+            return await _entrada_pendente(session, conversa_id, canal, id_externo)
+
+
+class EntradaPendenteSql:
+    """`EntradaPendente` na sessao da requisicao (API): le no banco em que a entrada foi gravada."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def entrada_pendente(self, conversa_id: UUID, canal: Canal, id_externo: str) -> bool:
+        return await _entrada_pendente(self._session, conversa_id, canal, id_externo)
+
+
+async def _entrada_pendente(
+    session: AsyncSession, conversa_id: UUID, canal: Canal, id_externo: str
+) -> bool:
+    mensagem = (
+        await session.execute(
+            select(Mensagem.id, Mensagem.criado_em).where(
+                Mensagem.conversa_id == conversa_id,
+                Mensagem.canal == canal.value,
+                Mensagem.id_externo == id_externo,
+                Mensagem.direcao == "entrada",
+            )
+        )
+    ).one_or_none()
+    if mensagem is None:
+        return False
+    cursor = await RepositorioTranscricaoSql(session).consumido_ate(conversa_id)
+    if cursor is None:
+        return True
+    return (mensagem.criado_em, mensagem.id) > (cursor.criado_em, cursor.id)

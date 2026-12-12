@@ -232,7 +232,9 @@ async def test_evento_duplicado_nao_duplica_a_mensagem(amb: Ambiente) -> None:
     assert r2.json() == {"resultado": "duplicada"}
     assert await amb.contar(Mensagem) == 1
     assert await amb.contar(Lead) == 1
-    assert len(amb.agendadas) == 1
+    # Spec 031: a repetida que ainda nao foi atendida (nenhum turno rodou) e agendada de novo;
+    # o cursor e a trava impedem resposta dupla.
+    assert len(amb.agendadas) == 2
 
 
 async def test_envios_simultaneos_do_mesmo_evento_gravam_uma_vez(amb: Ambiente) -> None:
@@ -375,7 +377,8 @@ async def test_video_repetido_pelo_whatsapp_nao_duplica(amb: Ambiente) -> None:
     r1, r2 = await amb.webhook(payload), await amb.webhook(payload)
     assert (r1.json(), r2.json()) == ({"resultado": "processada"}, {"resultado": "duplicada"})
     assert await amb.contar(Mensagem) == 1
-    assert len(amb.agendadas) == 1
+    # Spec 031: o video repetido ainda nao atendido e reagendado; o gancho transfere uma vez.
+    assert len(amb.agendadas) == 2
 
 
 async def test_instancia_desconhecida_ou_loja_inexistente_e_ignorada(amb: Ambiente) -> None:

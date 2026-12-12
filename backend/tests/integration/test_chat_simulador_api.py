@@ -179,7 +179,7 @@ async def test_post_persiste_agenda_e_responde_202(amb: Ambiente) -> None:
     assert total == 1
 
 
-async def test_mesmo_id_cliente_nao_duplica_nem_reagenda(amb: Ambiente) -> None:
+async def test_mesmo_id_cliente_nao_duplica_e_reagenda_se_pendente(amb: Ambiente) -> None:
     loja = await _loja(amb.client)
     sessao = await _sessao_web(amb.client, loja)
     url = f"/lojas/{loja}/simulador/sessoes/{sessao}/mensagens"
@@ -187,7 +187,8 @@ async def test_mesmo_id_cliente_nao_duplica_nem_reagenda(amb: Ambiente) -> None:
     r2 = await amb.client.post(url, json=_corpo())
     assert r2.status_code == 202
     assert r2.json() == {"conversa_id": r1.json()["conversa_id"], "nova": False}
-    assert len(amb.agendadas) == 1
+    # Spec 031: a repetida ainda nao atendida e agendada de novo (o cursor impede resposta dupla).
+    assert len(amb.agendadas) == 2
 
 
 async def test_texto_obrigatorio_para_tipo_texto(amb: Ambiente) -> None:
