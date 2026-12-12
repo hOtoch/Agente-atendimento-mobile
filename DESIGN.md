@@ -43,7 +43,7 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 
 | Variação | Componente | Quando usar |
 |---|---|---|
-| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`lg`), topo e rodapé da landing |
+| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`md`), topo (`md`) e rodapé (`sm`) da landing |
 | Compacto | `<Logotipo compacto />` | Barra recolhida e qualquer espaço estreito; só o símbolo, com o nome acessível "EquAItor" |
 | Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`) |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
@@ -291,7 +291,7 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
   - **390 px** (celular): sem rolagem horizontal da página; o login cabe sem rolagem vertical; botões e itens de menu com área de toque confortável.
   - **1280 px** (computador): barra aberta de 240 px e conteúdo de ~1000 px; kanban e inbox usam a largura toda.
 - **Login**: tela sem shell, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Duas colunas a partir de `lg`:
-  - **Esquerda (marca)**: `<Logotipo tamanho="lg" />` no alto, com link para `/` (a landing); no centro, a `<ArteEixo />`; embaixo, a assinatura "Inteligência no seu eixo." e a frase "A IA atende. Seu vendedor fecha.".
+  - **Esquerda (marca)**: `<Logotipo tamanho="md" />` no alto, com link para `/` (a landing); no centro, a `<ArteEixo />`; embaixo, a assinatura "Inteligência no seu eixo." e a frase "A IA atende. Seu vendedor fecha.".
   - **Direita (formulário)**: fundo `bg-card`, com o formulário de sempre, sem mudança de comportamento.
   - **Abaixo de `lg`**: a coluna da marca some; ficam só o `<Logotipo />` (com link para `/`) e o formulário, cabendo no celular sem rolagem vertical. O `<Horizonte />` não aparece mais no login: virou o fecho da landing.
 - **Landing**: rota `/`, pública (sem shell), inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas); quem já tem sessão é desviado para o painel antes de vê-la. Estática, com um único `h1` ("A IA atende. Seu vendedor fecha."). Seções, de cima para baixo:
