@@ -15,8 +15,9 @@ from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.config.entradas import EntradaPreco
+from app.domain.desconto import EstadoDesconto
 from app.domain.ficha import Ficha
-from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento
+from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento, valor_negociado
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from app.infra.seed_data.preco import PRECO
 from tests.unit.application.agente.apoio_ferramentas import (
@@ -302,3 +303,73 @@ async def test_pergunta_final_sem_troca_pergunta_a_vista_ou_simulacao() -> None:
     assert r.conteudo["texto_pronto"].endswith(
         "Você prefere pagar à vista ou quer que eu faça uma simulação?"
     )
+
+
+# --- desconto ja liberado (spec 029, T6, SCRUM-136) -------------------------------------------
+
+
+async def _negociado(amb: Ambiente, desconto: int, troca: int) -> Any:
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    taxas = await amb.casos.obter_taxas(amb.loja_id)
+    assert cfg is not None
+    return valor_negociado(
+        Dinheiro(Decimal(5000)),
+        Dinheiro(Decimal(desconto)),
+        Dinheiro(Decimal(troca)),
+        cfg.regras,
+        taxas,
+        cfg.regras.max_parcelas,
+    )
+
+
+def _com_desconto(estado: EstadoAtendimento, reais: int) -> EstadoAtendimento:
+    return replace(estado, desconto=EstadoDesconto(liberado=Dinheiro(Decimal(reais))))
+
+
+async def test_preco_com_desconto_liberado() -> None:
+    """PRD 029: o cliente pede o preco de novo depois do desconto e o valor nao pode voltar ao
+    cheio: a vista e parcela saem com o desconto ja dado."""
+    amb = await _amb()
+    estado = _com_desconto(_estado(tem_troca=False), 100)
+    r = await amb.rodar("consultar_preco", PEDIDO, estado)
+    assert not r.erro, r.conteudo
+    esperado = await _negociado(amb, 100, 0)
+    c = r.conteudo
+    assert esperado.a_vista == Dinheiro(Decimal(4900))
+    assert c["preco_pix"] == str(esperado.a_vista)
+    assert c["parcelamento"]["parcelas"] == esperado.parcelas
+    assert c["parcelamento"]["valor_parcela"] == str(esperado.valor_parcela)
+    assert c["desconto_aplicado"] == str(Dinheiro(Decimal(100)))
+    assert str(esperado.valor_parcela) in c["texto_pronto"]
+    assert f"*{esperado.a_vista}*" in c["texto_pronto"]
+    assert f"já com o desconto de {Dinheiro(Decimal(100))}" in c["texto_pronto"]
+    assert "R$ 5.000,00" not in c["texto_pronto"]
+    # o preco de tabela (base do teto de desconto) segue o mesmo
+    assert r.estado.preco_mostrado is not None
+    assert r.estado.preco_mostrado["preco_pix"] == "5000.00"
+
+
+async def test_preco_com_desconto_e_troca() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _com_desconto(_estado(), 100))
+    esperado = await _negociado(amb, 100, 1050)
+    c = r.conteudo
+    assert c["com_troca"]["pix"] == str(esperado.a_vista)
+    assert c["com_troca"]["parcelas"]["valor_parcela"] == str(esperado.valor_parcela)
+    assert c["sem_troca"]["pix"] == str(Dinheiro(Decimal(4900)))
+    assert f"já com o desconto de {Dinheiro(Decimal(100))}" in c["texto_pronto"]
+
+
+async def test_desconto_acima_do_teto_do_aparelho_e_limitado() -> None:
+    """O liberado num aparelho mais caro so vale ate o teto deste (revisao do PR #410)."""
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _com_desconto(_estado(tem_troca=False), 900))
+    esperado = await _negociado(amb, 100, 0)  # teto da loja demo: R$ 100
+    assert r.conteudo["preco_pix"] == str(esperado.a_vista)
+
+
+async def test_sem_desconto_liberado_nada_muda() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", PEDIDO, _estado(tem_troca=False))
+    assert "desconto_aplicado" not in r.conteudo
+    assert "desconto de" not in r.conteudo["texto_pronto"]

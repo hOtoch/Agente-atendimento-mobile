@@ -234,3 +234,83 @@ async def test_proposta_usa_a_troca_limitada() -> None:
     assert troca["valor"] == str(_r(3500))
     assert troca["limitada_ao_preco_de_venda"] is True
     assert r.conteudo["base_parcelamento"] == str(_r(700))
+
+
+# --- teto do aparelho desejado (spec 029, T6, SCRUM-136) ---------------------------------------
+# PRD 029: usado avaliado em R$ 3.000 (dentro do limite do modelo dele) e aparelho desejado de
+# R$ 2.500: a troca usada na conta e R$ 2.500, em todo lugar, e ela cobre o aparelho.
+
+DESEJADO = [item("IP14-128-PRETO", "iPhone 14", 128, "Preto", 2500)]
+PEDIDO_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "condicao": "novo"}
+INTERESSE_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "cor": None}
+
+
+def _estado_14(*, fechada: bool = True) -> EstadoAtendimento:
+    ficha = Ficha().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 14"),
+        capacidade=Capacidade(128),
+        sku_estoque_confirmado="IP14-128-PRETO",
+    )
+    ficha = ficha.com(tem_troca=True, data_prevista_compra=date(2026, 12, 12)).com_usado(
+        modelo=ModeloAparelho.de("iPhone 13"),
+        capacidade=Capacidade(128),
+        tela_danificada=False,
+        traseira_danificada=False,
+        carcaca_marcada=False,
+        bateria_pct=90 if fechada else None,
+    )
+    return EstadoAtendimento(ficha=ficha, pedidos_de_preco=1)
+
+
+async def test_teto_do_desejado_em_preco_proposta_usado() -> None:
+    amb = await _amb(valor_tabela=3000, itens=DESEJADO)
+
+    # preco: a troca limitada ao desejado e a troca cobre o aparelho
+    preco = await amb.rodar("consultar_preco", PEDIDO_14, _estado_14())
+    com = preco.conteudo["com_troca"]
+    assert com["troca"] == str(_r(2500))
+    assert com["troca_cobre_o_aparelho"] is True
+    assert com["limitada_ao_preco_de_venda"] is True
+    assert "cobre o valor do aparelho" in preco.conteudo["texto_pronto"]
+    assert str(_r(3000)) not in preco.conteudo["texto_pronto"]
+
+    # avaliacao: a estimativa do usado
+    usado = await amb.rodar("registrar_usado", COMPLETO, _estado_14())
+    est = usado.conteudo["estimativa_troca"]
+    assert est["valor"] == str(_r(2500))
+    assert est["limitada_ao_preco_de_venda"] is True
+    assert est["diferenca"]["troca_cobre_o_aparelho"] is True
+    assert "A troca cobre o valor do iPhone 14" in est["texto_pronto"]
+    assert "R$ 3.000,00" not in est["texto_pronto"]
+
+    # proposta: a ficha completa usa R$ 2.500
+    estado, _ = await amb.seq(
+        EstadoAtendimento(),
+        ("registrar_interesse", INTERESSE_14),
+        ("consultar_estoque", INTERESSE_14),
+        ("registrar_usado", COMPLETO),
+        ("registrar_compra", COMPRA_HOJE_12X),
+    )
+    r = await amb.rodar("calcular_proposta", {}, estado)
+    assert not r.erro, r.conteudo
+    troca = r.conteudo["troca"]
+    assert troca["valor"] == str(_r(2500))
+    assert troca["limitada_ao_preco_de_venda"] is True
+    assert r.conteudo["base_parcelamento"] == str(_r(0))
+    assert r.conteudo["aviso"] is not None
+
+
+async def test_maximo_sem_avarias_tambem_respeita_o_desejado() -> None:
+    amb = await _amb(valor_tabela=3000, itens=DESEJADO)
+    estado = _estado_14(fechada=False)
+    r = await amb.rodar("registrar_usado", USADO_13, estado)
+    est = r.conteudo["estimativa_troca"]
+    assert est["maximo_sem_avarias"] == str(_r(2500))
+
+
+async def test_desejado_mais_caro_que_a_troca_nao_limita() -> None:
+    amb = await _amb(valor_tabela=3000, itens=[item("IP14-128-PRETO", "iPhone 14", 128, "P", 6000)])
+    preco = await amb.rodar("consultar_preco", PEDIDO_14, _estado_14())
+    com = preco.conteudo["com_troca"]
+    assert com["troca"] == str(_r(3000))
+    assert not com.get("limitada_ao_preco_de_venda")

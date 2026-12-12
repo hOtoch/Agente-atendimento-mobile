@@ -7,17 +7,22 @@ percebeu que o nosso aparelho ja saia por R$ 3.600. Agora a ferramenta compara e
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento
-from app.domain.valores import Dinheiro
+from app.application.config.entradas import EntradaLinhaTroca
+from app.domain.ficha import Ficha
+from app.domain.pagamento import valor_negociado
+from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
     COMPRA_HOJE_12X,
     ITENS_PADRAO,
     Ambiente,
     criar_ambiente,
     item,
+    mostrar_valor_da_troca,
     na_rodada,
 )
 
@@ -340,3 +345,83 @@ async def test_contraproposta_com_a_ficha_no_ar_nao_refaz_a_ficha() -> None:
         f"Consegui {Dinheiro.de(50)} de desconto: fica *{Dinheiro.de(3420)}* no Pix. "
         "Fechamos assim?"
     )
+
+
+# --- concorrente coberto com a troca avaliada (spec 029, T6, SCRUM-136) -------------------------
+
+
+def _estado_com_troca() -> EstadoAtendimento:
+    ficha = Ficha().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 17"),
+        capacidade=Capacidade(256),
+        sku_estoque_confirmado="IP17-256-AZUL",
+    )
+    ficha = ficha.com(tem_troca=True, data_prevista_compra=date(2026, 12, 12)).com_usado(
+        modelo=ModeloAparelho.de("iPhone 11"),
+        capacidade=Capacidade(64),
+        tela_danificada=False,
+        traseira_danificada=False,
+        carcaca_marcada=False,
+        bateria_pct=90,
+    )
+    return _estado(MOSTRADO_5000, ficha=ficha)
+
+
+async def _amb_5000_com_troca(valor_troca: int = 1000) -> Ambiente:
+    amb = await _amb_5000()
+    linha = EntradaLinhaTroca(
+        marca="Apple",
+        modelo="iPhone 11",
+        capacidade_gb=64,
+        valor_sem_detalhes=Decimal(valor_troca),
+        desconto_tela=Decimal(380),
+        desconto_tela_sem=False,
+        desconto_traseira=Decimal(200),
+        desconto_traseira_sem=False,
+        desconto_carcaca=Decimal(150),
+        desconto_carcaca_sem=False,
+        desconto_bateria=Decimal(100),
+        desconto_bateria_sem=False,
+        limite_bateria_pct=80,
+    )
+    await amb.casos.atualizar_troca(amb.loja_id, (linha,))
+    await mostrar_valor_da_troca(amb)
+    return amb
+
+
+async def test_cobre_com_troca_e_parcela() -> None:
+    """O desconto cobre o concorrente (R$ 4.900) e o cliente ja tem a troca avaliada: a vista e a
+    parcela saem com o desconto e com a troca (nao so "sai por R$ 4.900")."""
+    amb = await _amb_5000_com_troca(1000)
+    r = await _comparar(amb, _estado_com_troca(), "4900")
+    assert not r.erro, r.conteudo
+    assert r.conteudo["status"] == "desconto"
+    assert r.estado.desconto.liberado == Dinheiro.de(100)
+    cfg = await amb.casos.obter_preco(amb.loja_id)
+    taxas = await amb.casos.obter_taxas(amb.loja_id)
+    assert cfg is not None
+    esperado = valor_negociado(
+        Dinheiro.de(5000), Dinheiro.de(100), Dinheiro.de(1000), cfg.regras, taxas,
+        cfg.regras.max_parcelas,
+    )  # fmt: skip
+    assert esperado.a_vista == Dinheiro.de(3900)
+    texto = r.conteudo["texto_pronto"]
+    assert f"com {Dinheiro.de(100)} de desconto" in texto
+    assert f"*{esperado.a_vista}* à vista" in texto
+    assert f"{esperado.parcelas}x de {esperado.valor_parcela}" in texto
+    assert f"a troca de {Dinheiro.de(1000)} já descontada" in texto
+    assert str(Dinheiro.de(4900)) not in texto
+
+
+async def test_concorrente_coberto_pela_troca_diz_que_a_troca_cobre() -> None:
+    amb = await _amb_5000_com_troca(4950)
+    r = await _comparar(amb, _estado_com_troca(), "4900")
+    assert r.conteudo["status"] == "desconto"
+    assert "cobre o valor do aparelho" in r.conteudo["texto_pronto"]
+    assert "à vista" not in r.conteudo["texto_pronto"]
+
+
+async def test_concorrente_sem_troca_mantem_o_texto() -> None:
+    amb = await _amb_5000()
+    r = await _comparar(amb, _estado(MOSTRADO_5000), "4900")
+    assert r.conteudo["texto_pronto"].endswith(f"sai por *{Dinheiro.de(4900)}* à vista.")

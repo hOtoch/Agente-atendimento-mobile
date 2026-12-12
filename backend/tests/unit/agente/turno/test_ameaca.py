@@ -117,8 +117,8 @@ async def test_falta_nao_age_sem_ameaca_nem_preco() -> None:
 async def test_ameaca_sem_ferramenta_vira_a_contraproposta_do_proximo_degrau() -> None:
     amb = await _amb()
     saida = await ameaca.processar(_ctx(amb), _estado(), PERGUNTA_DE_CADASTRO, [])
-    assert saida.texto == (
-        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista."
+    assert saida.texto.startswith(
+        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista ou até "
     )
     assert PERGUNTA_DE_CADASTRO not in saida.texto
     assert saida.estado is not None and saida.estado.desconto.liberado == Dinheiro.de(50)

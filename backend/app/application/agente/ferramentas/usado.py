@@ -225,11 +225,13 @@ async def _aparelho_de_preco_conhecido(
 
 
 async def _diferenca(
-    estado: EstadoAtendimento, troca: Dinheiro, ctx: ContextoFerramentas
+    estado: EstadoAtendimento,
+    troca: Dinheiro,
+    ctx: ContextoFerramentas,
+    achado: tuple[ItemEstoque, str] | None,
 ) -> dict[str, Any] | None:
     """Diferenca a pagar no Pix (regra da loja) e no cartao (maior taxa): a mesma conta da
     proposta, sobre (preco - troca) sem ficar negativo."""
-    achado = await _aparelho_de_preco_conhecido(estado, ctx)
     config = await ctx.config.obter_preco(ctx.loja_id)
     if achado is None or config is None:
         return None
@@ -336,21 +338,29 @@ async def _estimativa_troca(
     )
     if isinstance(res, AvaliacaoNaLoja):
         return None
+    # o aparelho desejado, quando o preco ja e conhecido: a troca nunca passa dele (spec 029)
+    achado = await _aparelho_de_preco_conhecido(estado, ctx)
+    desejado = None if achado is None else achado[0].preco_pix
     if not avaliacao_fechada(u):
         maximo = maximo_sem_avarias(tabela, u.modelo, u.capacidade)
         if maximo is None:
             return None
-        maximo, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, maximo)
+        maximo, limitada = await limitar_ao_preco_de_venda(
+            ctx, u.modelo, u.capacidade, maximo, desejado
+        )
         saida: dict[str, Any] = {"maximo_sem_avarias": str(maximo), "instrucao": _INSTRUCAO_MAXIMO}
         if limitada:
             saida["limitada_ao_preco_de_venda"] = True
         return saida
-    # a troca nunca passa do menor preco de venda do mesmo modelo e capacidade na loja
-    valor_troca, limitada = await limitar_ao_preco_de_venda(ctx, u.modelo, u.capacidade, res.valor)
+    # a troca nunca passa do menor preco de venda do mesmo modelo e capacidade na loja, nem do
+    # preco do aparelho desejado
+    valor_troca, limitada = await limitar_ao_preco_de_venda(
+        ctx, u.modelo, u.capacidade, res.valor, desejado
+    )
     sinal: dict[str, Any] = {"limitada_ao_preco_de_venda": True} if limitada else {}
     # o preco com a troca so sai com a data da compra (caso real de 2026-12-11: saiu antes dela e a
     # IA pediu a data logo depois); o preco do aparelho ja segue essa trava (spec 023)
-    diferenca = await _diferenca(estado, valor_troca, ctx) if _data_dita(estado) else None
+    diferenca = await _diferenca(estado, valor_troca, ctx, achado) if _data_dita(estado) else None
     dizer_o_valor = pode_dizer_o_valor_do_usado(tabela, ctx)
     valor = {"valor": str(valor_troca)} if dizer_o_valor else {}
     if estado.estimativa_troca_dita:

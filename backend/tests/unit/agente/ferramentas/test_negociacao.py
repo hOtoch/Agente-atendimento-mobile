@@ -205,9 +205,11 @@ async def test_desconto_antes_da_ficha_com_preco_mostrado() -> None:
     assert not r.estado.desconto_pedido_antes
     assert r.estado.desconto.liberado == Dinheiro.de(50)
     assert r.conteudo["desconto_liberado_agora"] == str(Dinheiro.de(50))
-    assert r.conteudo["texto_pronto"] == (
-        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista."
+    # spec 029: a vista e a parcela (sem troca avaliada, sobre o preco cheio)
+    assert r.conteudo["texto_pronto"].startswith(
+        f"Consigo {Dinheiro.de(50)} de desconto: sai por *{Dinheiro.de(4780)}* à vista ou até "
     )
+    assert "no cartão" in r.conteudo["texto_pronto"]
     assert "mensagem_ao_cliente" not in r.conteudo
     assert not r.estado.handoff_solicitado
 
@@ -218,8 +220,8 @@ async def test_segundo_pedido_antes_da_ficha_soma_o_degrau() -> None:
     um = await na_rodada(amb, "r2").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
     dois = await na_rodada(amb, "r3").rodar("liberar_desconto", PEDIR_DESCONTO, um.estado)
     assert dois.estado.desconto.liberado == Dinheiro.de(100)
-    assert dois.conteudo["texto_pronto"] == (
-        f"Consigo {Dinheiro.de(100)} de desconto: sai por *{Dinheiro.de(4730)}* à vista."
+    assert dois.conteudo["texto_pronto"].startswith(
+        f"Consigo {Dinheiro.de(100)} de desconto: sai por *{Dinheiro.de(4730)}* à vista ou até "
     )
 
 

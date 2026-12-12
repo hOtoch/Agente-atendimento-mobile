@@ -48,6 +48,7 @@ from .negociacao import (
     ficha_no_ar,
     passar_negociacao,
     preco_para_o_teto,
+    valor_com_troca,
 )
 
 _FORMAS = frozenset({"pix", "cartao"})
@@ -192,17 +193,21 @@ async def _comparar_concorrente(
     novo = (
         estado if decisao.total == desconto.liberado else replace(estado, desconto=decisao.estado)
     )
-    final = await a_vista_com_desconto(ctx, preco, decisao.total)
+    # a vista e parcela com o desconto e a troca avaliada (spec 029); sem troca o texto segue o de
+    # sempre (so o a vista)
+    valor = await valor_com_troca(ctx, estado, preco, decisao.total)
     if not decisao.cobre:
+        chegar = (
+            f"Consigo chegar a {valor.valores()}{valor.complemento_da_troca()}"
+            if valor.tem_troca and not valor.cobre
+            else f"Consigo chegar a {destacar(str(valor.a_vista))} à vista"
+        )
+        if valor.cobre:
+            chegar = f"Com {decisao.total} de desconto, {valor.frase()}"
         if contraproposta:
-            texto = (
-                f"Consigo chegar a {destacar(str(final))} à vista; {deles} o vendedor vê com você."
-            )
+            texto = f"{chegar}; {deles} o vendedor vê com você."
         else:
-            texto = (
-                f"Consigo chegar a {destacar(str(final))} à vista; para menos que isso o "
-                "vendedor da loja vai ver com você."
-            )
+            texto = f"{chegar}; para menos que isso o vendedor da loja vai ver com você."
         return _passou_ao_vendedor(
             novo,
             origem=origem,
@@ -221,16 +226,13 @@ async def _comparar_concorrente(
             _APOS_DESCONTO_COM_FICHA,
         )
         return _Saida({**base, **saida.conteudo, "status": "desconto"}, saida.estado)
+    sai_por = (
+        valor.frase() if valor.tem_troca else f"sai por {destacar(str(valor.a_vista))} à vista"
+    )
     if contraproposta:
-        texto = (
-            f"Consigo fechar: com {decisao.total} de desconto, sai por {destacar(str(final))} "
-            "à vista. Fechamos assim?"
-        )
+        texto = f"Consigo fechar: com {decisao.total} de desconto, {sai_por}. Fechamos assim?"
     else:
-        texto = (
-            f"Consigo cobrir: com {decisao.total} de desconto, sai por "
-            f"{destacar(str(final))} à vista."
-        )
+        texto = f"Consigo cobrir: com {decisao.total} de desconto, {sai_por}."
     return _Saida(
         {
             "status": "desconto",

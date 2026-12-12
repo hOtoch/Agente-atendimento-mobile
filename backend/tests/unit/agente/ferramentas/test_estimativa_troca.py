@@ -245,7 +245,9 @@ async def test_troca_maior_que_o_aparelho_diferenca_zero() -> None:
     )
     r = await amb.rodar("registrar_usado", COMPLETO, estado)
     est = r.conteudo["estimativa_troca"]
-    assert est["valor"] == "R$ 2.000,00"  # maior que o aparelho de R$ 1.000
+    # a tabela diz R$ 2.000, mas a troca nunca passa do aparelho de R$ 1.000 (spec 029)
+    assert est["valor"] == "R$ 1.000,00"
+    assert est["limitada_ao_preco_de_venda"] is True
     dif = est["diferenca"]
     assert dif["pix"] == str(Dinheiro.zero())
     assert dif["parcelas"] is None and dif["valor_parcela"] is None
