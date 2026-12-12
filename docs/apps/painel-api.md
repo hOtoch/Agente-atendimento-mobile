@@ -291,6 +291,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `LojaSemChaveErp`, `ConexaoErpNaoConfigurada`, `CofreIndisponivel`, `CredencialInvalida` (422) e erros de integração do ERP | 409 / 422 / 502 / 503 | `erp`, `conexao`, `chave` |
 | `SessaoSimuladorNaoEncontrada` (depuração do Simulador, [simulador.md](simulador.md)) | 404 | `sessao` |
 | `ViolacaoNaoEncontrada` (API da qualidade da IA, [qualidade-ia.md](qualidade-ia.md)) | 404 | `violacao_id` |
+| `ApontamentoInvalido` (422, `caminho` = o campo), `MensagemNaoApontavel` (422), `ApontamentoTravado` (409 com `codigo: "apontamento_travado"`), `LimiteDeRegras` (409 com `codigo: "limite_regras"`), `ApontamentoNaoEncontrado`, `MensagemNaoEncontrada` e `RegraNaoEncontrada` (404) ([apontamentos.md](apontamentos.md)) | 422 / 409 / 404 | `correcao`, `motivo`, `regra`, `nota`, `situacao`, `mensagem_id`, `apontamento_id`, `regra_id` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
 | `ErroGateway` (Evolution/WhatsApp) | 502 | `whatsapp` |
@@ -374,6 +375,7 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - **Fuso fixo UTC-3** (`FUSO` não usa `zoneinfo`, por causa do Windows sem `tzdata`): se o Brasil voltar a ter horário de verão, o cálculo de início/fim do dia no Python fica 1 h errado (o SQL usa o fuso nomeado e acertaria).
 - **`mover_etapa` aceita retroceder.** O domínio só bloqueia "mesma etapa" e sair de "venda fechada"; o agente automático nunca regride a etapa (`calcular_etapa`), mas o vendedor pode, e nada impede mover para `com_o_vendedor` sem handoff.
 - **`popular_metricas_demo.py` escreve no banco** de verdade; a proteção contra banco de teste é por porta (5433) e nome (`teste*`), não por ambiente: rodar com `DATABASE_URL` de produção apontado por engano funciona (e o `--remover` só apaga o que ele criou).
+- **O corpo extra `codigo` dos 409 de apontamentos não está no `ErrosSchema` (spec 033).** O `_corpo(..., codigo=...)` do handler acrescenta o campo, mas o schema do OpenAPI (`ErrosSchema`) só declara `erros`; o cliente TS gerado não o conhece. Quem precisa distinguir `apontamento_travado` de `limite_regras` lê o JSON cru ou decide pela rota.
 
 ## Specs relacionadas
 
@@ -382,3 +384,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — handlers 403 de `EquipeNaoAutorizada` e 404 de `ViolacaoNaoEncontrada` em `erros.py` (#274, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — `loja_autorizada` passa a aceitar o admin geral só para leitura nas rotas do painel; handlers 409/404 com `codigo` para `/admin/lojas` e `AdminNaoAutorizado` no lugar de `EquipeNaoAutorizada` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — os motivos `midia_nao_suportada` e `turno_falhou` entram em `falha_tecnica` em `domain/metricas.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
+- [033-erros-apontados](../specs/033-erros-apontados/prd.md) — handlers 422, 409 (com `codigo`) e 404 dos apontamentos e das regras da equipe em `erros.py` ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).

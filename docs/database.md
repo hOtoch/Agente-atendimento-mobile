@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0023), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0024), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-24 tabelas de negócio descritas aqui (`troca_loja` veio na migration 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+26 tabelas de negócio descritas aqui (`apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -53,6 +53,12 @@ erDiagram
     lojas ||--o{ qualidade_conversas : "resultado da analise diaria da IA"
     qualidade_conversas ||--o{ qualidade_violacoes : "violacoes achadas (CASCADE)"
     usuarios |o--o{ qualidade_violacoes : "marcou nao e erro (SET NULL)"
+    lojas ||--o{ apontamentos : "erros que a loja aponta na IA"
+    lojas ||--o{ regras_equipe : "regras da equipe para a loja"
+    conversas |o--o{ apontamentos : "(SET NULL)"
+    mensagens |o--o{ apontamentos : "(SET NULL)"
+    usuarios |o--o{ apontamentos : "apontou / decidiu (SET NULL)"
+    apontamentos |o--o{ regras_equipe : "originou (SET NULL)"
     vendedores |o--o{ leads : "atende (SET NULL)"
     leads ||--o| conversas : "tem uma (indice unico)"
     conversas ||--o{ mensagens : "contem"
@@ -216,6 +222,28 @@ erDiagram
         uuid loja_id PK
         boolean mostrar_valor_troca
     }
+    apontamentos {
+        uuid id PK
+        uuid loja_id FK
+        uuid conversa_id FK "SET NULL"
+        uuid mensagem_id FK "SET NULL"
+        uuid usuario_id FK "SET NULL"
+        string origem
+        text texto_original "copia"
+        text correcao
+        text motivo
+        string situacao
+        text nota_equipe
+        uuid decidido_por FK "SET NULL"
+        timestamptz decidido_em
+    }
+    regras_equipe {
+        uuid id PK
+        uuid loja_id FK
+        text texto
+        uuid apontamento_id FK "SET NULL"
+        uuid criado_por FK "SET NULL"
+    }
     usuarios {
         uuid id PK
         uuid loja_id FK "nulo no admin"
@@ -261,6 +289,7 @@ Agrupamento lógico:
 | Equipe | `vendedores`, `usuarios` |
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
+| Erros apontados e regras da equipe | `apontamentos` (o que a loja aponta na IA e a decisão da equipe), `regras_equipe` (regras por loja que entram no prompt) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup` |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
@@ -822,6 +851,47 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - **Escreve:** `RepositorioConfigLojaSql.salvar_tabela_troca` (cria a linha na primeira gravação e atualiza depois; só `flush`, quem comita é a rota). **Lê:** `obter_tabela_troca` (`get` com `populate_existing`, para não devolver cópia velha da sessão; sem linha vira `False`) e, por ele, `TabelaTroca.mostrar_valor_troca` em todo turno do agente.
 - Veja [apps/config-loja.md](apps/config-loja.md) e [apps/agente.md](apps/agente.md) (seção "Nome do WhatsApp, valor da troca e negociação sem repetir a ficha").
 
+### 3.23 `apontamentos` e `regras_equipe`
+
+**Para que servem:** `apontamentos` guarda os **erros que a loja aponta** numa mensagem da IA (com a resposta certa) e a **decisão da equipe** EquAItor; `regras_equipe` guarda as **regras por loja** que a equipe escreve e que a IA daquela loja passa a seguir (ver [apps/apontamentos.md](apps/apontamentos.md)). Analogia: a caixa de correções (apontamentos) e a cartilha da loja (regras). Migration 0024 (M43, spec 033).
+
+`apontamentos`:
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | `uuid4` (Python) | PK. |
+| `loja_id` | uuid | não | | FK `lojas` (CASCADE): só apagar a loja apaga o apontamento. |
+| `conversa_id` | uuid | sim | | FK `conversas` (**SET NULL**). |
+| `mensagem_id` | uuid | sim | | FK `mensagens` (**SET NULL**). |
+| `usuario_id` | uuid | sim | | FK `usuarios` (SET NULL): quem apontou. |
+| `origem` | varchar(16) | não | | `conversa` ou `simulador` (CHECK `ck_apontamentos_origem_valida`); deduzida da conversa (canal `webchat` ou telefone `demo:`). |
+| `texto_original` | text | não | | **Cópia** do que a IA disse: sobrevive à conversa e à mensagem. Vazio (`""`) se a mensagem não tinha texto. |
+| `correcao` | text | não | | A resposta certa (até 2000, conferido no domínio). |
+| `motivo` | text | sim | | Por que a resposta está errada (até 1000). |
+| `situacao` | varchar(16) | não | `'pendente'` | `pendente`, `virou_regra`, `nao_e_erro`, `resolvido` (CHECK `ck_apontamentos_situacao_valida`). |
+| `nota_equipe` | text | sim | | Nota da decisão, que a loja lê (até 1000). |
+| `decidido_por` | uuid | sim | | FK `usuarios` (SET NULL): o admin que decidiu. |
+| `decidido_em` | timestamptz | sim | | Quando decidiu. |
+| `criado_em`, `atualizado_em` | timestamptz | não | `now()` | |
+
+- **Índices:** `ix_apontamentos_loja_id_situacao_criado_em` (`loja_id, situacao, criado_em`: a lista da loja e o filtro por situação) e `ix_apontamentos_situacao_criado_em` (`situacao, criado_em`: a fila geral e o contador de pendentes). Não há índice por `conversa_id` (a lista de uma conversa filtra pela loja).
+- **Escreve:** `RepositorioApontamentosSql` (só `flush`/`execute`; quem comita é a rota). Editar, retirar e decidir são `UPDATE`/`DELETE` **condicionais a `situacao = 'pendente'`** (duas decisões juntas: só uma vale). **Lê:** `listar_da_loja` (do mais recente ao mais antigo), `listar_fila` (do mais antigo ao mais novo, com `JOIN` em `lojas` e `OUTER JOIN` em `conversas` e `leads` para o nome do cliente, usado na anonimização) e `contar_pendentes`.
+
+`regras_equipe`:
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | `uuid4` (Python) | PK. |
+| `loja_id` | uuid | não | | FK `lojas` (CASCADE). |
+| `texto` | text | não | | A regra (1 a 300 caracteres; CHECK `ck_regras_equipe_texto_tamanho`). |
+| `apontamento_id` | uuid | sim | | FK `apontamentos` (SET NULL): o apontamento que originou a regra, se houve. |
+| `criado_por` | uuid | sim | | FK `usuarios` (SET NULL). |
+| `criado_em`, `atualizado_em` | timestamptz | não | `now()` | Na criação e na edição o código grava `clock_timestamp()`. |
+
+- **Índice:** `ix_regras_equipe_loja_id` (`loja_id`). O **limite de 30 regras por loja não é do banco**: `criar_regra_conferida` trava a loja (`SELECT ... FOR UPDATE` em `lojas`), conta e só então grava, então duas criações juntas não passam do limite; um `INSERT` direto pula a regra.
+- **Escreve:** `RepositorioRegrasEquipeSql` (`criar`, `editar` com `UPDATE ... RETURNING`, `apagar`). **Lê:** `listar` (da mais antiga à mais nova: é a ordem em que entram no prompt) e `contar`; no turno do agente, `LeitorRegrasEquipePorFabrica.textos` (sessão curta própria, lida a cada turno).
+- A FK `apontamentos.conversa_id` entrou na lista `FKS_PARA_CONVERSAS` de `tests/integration/test_migration_conversa_unica.py` (a junção de conversas da 0022 não tem nada a mover: `SET NULL`).
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -876,6 +946,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0021 | `0021_troca_loja.py` | Opção da troca por loja (M38, spec 028), só aditiva: cria `troca_loja` (PK/FK `loja_id` CASCADE e `mostrar_valor_troca` boolean NOT NULL, padrão `false` no servidor). **Sem backfill**: sem linha vale desmarcada, então as lojas existentes não mostram o valor do usado até o dono marcar. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 | 0022 | `0022_conversa_unica_por_lead.py` | Uma conversa por lead (M41, spec 031): para cada lead com mais de uma conversa, mantém a **mais recente** (`criado_em`, empate pelo maior `id`), move para ela as linhas filhas das outras (as FKs para `conversas` são lidas do `pg_constraint`, hoje `mensagens` e `rastro_turno`), **apaga** as duplicadas e troca `ix_conversas_lead_id` por índice **único**. `qualidade_conversas.conversa_id` não tem FK e não é movido. O `downgrade` volta o índice a não único; as conversas apagadas **não voltam**. O código antigo funciona com o índice único (rollback do CD) |
 | 0023 | `0023_retorno_ia_opcoes.py` | Opções do retorno da IA (M42, spec 032), só aditiva: `config_followup` ganha `retorno_apos_fala_vendedor` (boolean NOT NULL, padrão `true`), `retorno_cliente_calado` (boolean NOT NULL, padrão `true`), `retorno_calado_minutos` (integer NOT NULL, padrão 15) e o CHECK `ck_config_followup_retorno_calado_minutos_ok` (5 a 120). **Backfill pelo padrão do servidor:** as lojas que já tinham linha ficam com A e B **ligadas** (decisão do dono, 2026-12-12), então o comportamento do retorno muda no deploy; o código antigo ignora as colunas (rollback seguro). `downgrade` remove o CHECK e as três colunas. |
+| 0024 | `0024_apontamentos_regras_equipe.py` | Erros apontados e regras da equipe (M43, spec 033), só aditiva: cria `apontamentos` (FK `loja_id` CASCADE; `conversa_id`, `mensagem_id`, `usuario_id` e `decidido_por` `SET NULL`; CHECKs de `origem` e `situacao`; índices `(loja_id, situacao, criado_em)` e `(situacao, criado_em)`) e `regras_equipe` (FK `loja_id` CASCADE; `apontamento_id` e `criado_por` `SET NULL`; CHECK de 1 a 300 caracteres; índice `loja_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1014,3 +1085,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **A migration 0022 apaga conversas (spec 031).** A junção é irreversível e o `downgrade` não as recria; conferir antes do deploy com `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1`.
 - **As opções do retorno da IA nasceram ligadas nas lojas que já existiam (migration 0023, M42).** O `DEFAULT true` do servidor vale para a linha antiga de `config_followup`: depois do deploy, a IA volta mesmo quando o vendedor já falou (A) e retoma o cliente calado (B) em toda loja com linha. Loja sem linha usa os mesmos padrões no domínio. O dono decidiu assim em 2026-12-12; quem quiser o comportamento antigo desliga as duas caixas em Ajustes.
 - **A consulta do retorno ficou maior (M42).** A CTE de `LeituraRetornoSql` agora calcula também `ultima_fala_vendedor_em`, `cliente_escreveu_desde_transferencia` e as opções da loja; segue filtrada por `leads.dono = 'vendedor'` primeiro e continua sem índice próprio em `eventos` (mesma ressalva do M21).
+- **`apontamentos.texto_original` é cópia e pode ter dado do cliente (spec 033).** A loja o lê como está e o admin lê anonimizado só na API (`domain/anonimizar.py` com o nome do lead); no banco o texto fica cru, então um dump ou consulta direta mostra telefone ou nome citados pela IA. Conversa e mensagem apagadas viram `NULL` (`SET NULL`) e o apontamento continua, mas sem o nome do lead a anonimização do admin perde esse mascaramento. A mesma mensagem pode ter vários apontamentos (sem UNIQUE).
+- **O limite de 30 regras e o de 300 caracteres de `regras_equipe` só valem pela aplicação (e o de 300 também por CHECK) (spec 033).** O `FOR UPDATE` em `lojas` evita a corrida entre duas criações, mas `regras_equipe` não tem constraint de contagem; script que insira direto passa do limite e todas as regras entram no prompt da loja.

@@ -44,7 +44,7 @@ Em telas largas (a partir do breakpoint `lg`) o chat ocupa ~60% e a barra ~40%, 
 |---|---|
 | `frontend/src/app/simulador/page.tsx` | Página: `ChatWeb` + coluna da barra (`lg`) + `Sheet` com a barra (abaixo de `lg`); liga `onSessao` e `onResposta` ao `useDepuracao` |
 | `frontend/src/features/simulador/api.ts` | `criarServicoSimulador`/`servicoSimulador` (chat autenticado), `assinarSessao` (SSE com `withCredentials`), `obterDepuracao`, tipo `Depuracao` |
-| `frontend/src/features/simulador/chat-web.tsx` | `ChatWeb`: só no modo simulador; props `onSessao` e `onResposta` |
+| `frontend/src/features/simulador/chat-web.tsx` | `ChatWeb`: só no modo simulador; props `onSessao` e `onResposta` e, desde a spec 033, `mensagensDaConversa` (vem de `depuracao.dados.detalhe.mensagens`): cada resposta da IA casada com uma mensagem gravada ganha "Apontar erro" (`features/apontamentos/casar-mensagens.ts`; ver [apontamentos.md](apontamentos.md)) |
 | `frontend/src/features/simulador/use-depuracao.ts` | Hook: busca a depuração, agenda as buscas depois de cada resposta, descarta respostas fora de ordem |
 | `frontend/src/features/simulador/barra-depuracao.tsx` | `BarraDepuracao` (só apresentação): estados vazio/carregando/erro/pronto, resumo e abas Rastro / Ficha / Estado (JSON) |
 | `frontend/src/features/simulador/resumo-depuracao.ts` | Formatadores do resumo (`formatarCustoResumo`, `formatarTokensResumo`, `formatarRodadas`) |
@@ -178,7 +178,9 @@ Nenhuma variável nova. `RASTRO_DIAS` (padrão 30) define até quando o rastro e
 - **O lead é achado por `telefone = sessão` no canal `webchat`.** Depende de `uuid4().hex` ter 32 caracteres (limite de `leads.telefone`). "Recomeçar do zero" apaga o lead e a barra volta a "vazio"; se o lead some no meio de uma consulta (entre `obter_lead` e `detalhe`/`rastro.listar`), o `LeadNaoEncontrado` é tratado como `Depuracao` vazia, sem 404.
 - **`SeloEquaitor` ficou sem uso em tela** (só na vitrine do design system) depois do fim do chat público.
 - **Leads antigos do chat público** continuam no banco (canal `webchat`) e aparecem em Kanban e Conversas; não são apagados.
+- **O "Apontar erro" do simulador depende da depuração (spec 033).** O SSE do chat não traz o `mensagem_id`; o botão só aparece nas respostas que `casarMensagensDaIa` liga às mensagens gravadas que a depuração devolveu (n-ésima resposta do chat = n-ésima mensagem que não é do cliente, conferindo tipo e texto). Barra fechada ou com falha, ou a 1ª resposta ainda não gravada: sem botão. O apontamento do simulador nasce com `origem = simulador` (canal `webchat` ou telefone `demo:`).
 
 ## Specs relacionadas
 
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — Simulador com barra de depuração e fim do chat público (milestone M17, issues #159 a #163) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
+- [033-erros-apontados](../specs/033-erros-apontados/prd.md) — `ChatWeb` recebe `mensagensDaConversa` e liga o "Apontar erro" nas respostas da IA ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).

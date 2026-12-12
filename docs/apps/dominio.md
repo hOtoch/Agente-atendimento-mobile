@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (53 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (56 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (54 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (57 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -30,6 +30,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "A loja tem garantia cadastrada? Esta frase da IA cita um prazo diferente do cadastro?" | `garantia.py` (`garantia_cadastrada`, `garantia_divergente`) |
 | "A mensagem do cliente ficou sem resposta: tento de novo ou chamo o vendedor?" | `resiliencia.py` (`decidir_apos_falha`) |
 | "O cliente mandou vídeo, localização, contato, figurinha ou reação: o que faço?" | `midia.py` (`acao_para_midia`, `marcador`) |
+| "A loja apontou um erro da IA: pode editar? a equipe pode decidir? cabe mais uma regra?" | `apontamentos.py` (`decidir`, `pode_editar`, `conferir_limite_regras`) |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -74,6 +75,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff; na spec 031, os motivos `midia_nao_suportada` e `turno_falhou` contam como falha técnica |
 | `backend/app/domain/resiliencia.py` | Mensagem sem resposta (spec 031): `decidir_apos_falha`, `AposFalha`, `MAX_TENTATIVAS_POR_MENSAGEM`, `SEM_RESPOSTA_APOS`, `MSG_TURNO_FALHOU`; ver a seção 33 |
 | `backend/app/domain/midia.py` | Mídia que a IA não abre (spec 031): `TipoNaoSuportado`, `AcaoMidia`, `marcador`, `ler_marcador`, `nome_do_tipo`, `acao_para_midia`; ver a seção 33 |
+| `backend/app/domain/apontamentos.py` | Erros apontados pela loja e regras da equipe (spec 033): `SituacaoApontamento`, `OrigemApontamento`, limites, validações, `decidir`, `conferir_pendente`, `conferir_limite_regras`; documentado em [apontamentos.md](apontamentos.md) |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
@@ -827,6 +829,20 @@ Quem usa: `application/agente/processar_conversa.py` e `prompt.py` (relógio), `
 
 Puras, sem IO (`resiliencia.py` e `midia.py` não importam nada do projeto). Quem usa: `application/agendamento.py` e `application/varredura_sem_resposta.py` (a regra de falha), `application/whatsapp.py` e `application/agente/turno/midia_nao_suportada.py` (a mídia), `application/handoff.py` (`ler_marcador`/`nome_do_tipo` para o texto ao vendedor). A frase `MSG_MIDIA_NAO_SUPORTADA` ("Vou chamar alguém da equipe pra ver isso com você.") mora no gancho, não no domínio. Fluxo completo em [atendimento-handoff.md](atendimento-handoff.md) e [canais.md](canais.md).
 
+### 34. Erros apontados e regras da equipe (`apontamentos.py`, M43)
+
+**Visão leiga:** quando a loja diz "essa resposta da IA está errada", o código precisa decidir três coisas sem LLM: o que a loja pode escrever (resposta certa obrigatória, tamanhos máximos), quando o apontamento ainda pode ser mexido (só enquanto a equipe não decidiu) e quantas regras uma loja pode ter (30, de até 300 caracteres). O módulo é puro e o fluxo completo está em [apontamentos.md](apontamentos.md).
+
+| Item | O que faz |
+|---|---|
+| `validar_apontamento(correcao, motivo)` | Corta espaços; correção vazia levanta `ApontamentoInvalido("correcao", ...)`; motivo em branco vira `None`; acima de 2000 (correção) ou 1000 (motivo) caracteres, 422 |
+| `validar_regra(texto)` | Vazio ou acima de 300 caracteres levanta `ApontamentoInvalido("regra", ...)` |
+| `conferir_limite_regras(quantidade_atual)` | `LimiteDeRegras` com 30 ou mais |
+| `decidir(atual, nova, nota)` | Só de `pendente` para `virou_regra`, `nao_e_erro` ou `resolvido` (`pendente` como destino é `ApontamentoInvalido("situacao")`); fora de pendente, `ApontamentoTravado`. Devolve a nota validada (até 1000) |
+| `pode_editar(situacao)` / `conferir_pendente(situacao)` | Editar e retirar só valem pendentes |
+
+Sem IO e sem imports do projeto (só `enum`). A anonimização da fila do admin não é daqui: usa `domain/anonimizar.py`.
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -1085,3 +1101,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): `domain/relogio_turno.py`, `domain/garantia.py`, `valor_negociado`, teto do preço desejado em `limitar_troca`, `MarcaAmbigua` e `aparelhos_do_cliente`, `PrecoExato.perguntar_cor`, motivo `consulta_falhou` e a garantia como pendência do onboarding (seção 32) (SCRUM-135, 136, 139, 140, 141, 150, 151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): `domain/resiliencia.py` (regra única de falha), `domain/midia.py` (mídia que a IA não abre), motivos `midia_nao_suportada` e `turno_falhou` em `domain/metricas.py` (seção 33) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): `domain/retorno_ia.py` (`decidir_retorno`, `MotivoRetorno`, `loja_aberta`, `ESPERA_MAXIMA`; `deve_retornar` removida) e as opções do retorno em `ConfigFollowup` (SCRUM-186) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
+- [033-erros-apontados](../specs/033-erros-apontados/prd.md): `domain/apontamentos.py` (situações, limites, validações e a transição de decisão; seção 34) ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
