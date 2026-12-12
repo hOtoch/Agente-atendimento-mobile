@@ -266,7 +266,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M40 | Landing page e novo login | `milestone/m40-landing-login` | 2026-12-12 | ✅ implementado (spec `docs/specs/030-landing-login/`, épico SCRUM-161) |
 | M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | ✅ implementado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
 | M42 | Retorno da IA com opções da loja | `milestone/m42-retorno-ia-opcoes` | 2026-12-12 | ✅ implementado (spec `docs/specs/032-retorno-ia-opcoes/`, épico SCRUM-185; SCRUM-138; sprint P1) |
-| M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | 🟡 planejado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
+| M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | ✅ implementado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -486,6 +486,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-12 | **Mensagem sem resposta tem uma nova tentativa e depois vai ao vendedor** (`decidir_apos_falha`, contagem de eventos `turno_falhou` por mensagem, sem migration): turno que falha ou estoura (`TURNO_TIMEOUT_S`=240, abaixo do `job_timeout`=300) rebobina o cursor e reagenda; na 2ª falha a conversa vai ao vendedor com "Vou pedir pro vendedor te responder, ele já te chama.". Cancelamento (deploy) só rebobina. Mensagem repetida ainda não atendida é reagendada. A varredura a cada minuto aplica a mesma regra a mensagens sem resposta há 5 min, ignorando as com mais de 2 h | Nenhuma mensagem pode se perder em silêncio, sem tentar para sempre. O teto de 2 h evita que liberar uma loja responda conversas antigas. Decisão do dono (spec 031) e técnica do orquestrador (2 h) |
 | 2026-12-12 | **Vídeo, localização e contato vão ao vendedor** (motivo `midia_nao_suportada`, frase "Vou chamar alguém da equipe pra ver isso com você.", sem LLM na resposta); com o vendedor atendendo, só aviso. Figurinha e reação só têm resposta como 1ª mensagem. **Uma conversa por lead** (índice único; a migration 0022 junta duplicadas, mantendo a mais recente) e trava da conversa de 300 s renovada a cada 60 s | Decisão do dono (2026-12-11, SCRUM-137) e spec 031 |
 | 2026-12-12 | **Retorno da IA com opções da loja** (`config_followup`): A "a IA volta mesmo que o vendedor já tenha falado" (prazo do retorno, contado da 1ª mensagem do cliente depois da última fala do vendedor) e B "a IA retoma se o cliente ficou esperando calado" (prazo próprio, 15 min de 5 a 120, uma vez por transferência, só no horário da loja, frase de retorno + retomada redigida sem ferramentas). As duas nascem **ligadas**, também nas lojas existentes. "A IA nunca volta" desliga tudo. A espera vale até 12 h (antes: prazo + 60 min) | O cliente ficava sem resposta quando o vendedor falava uma vez e sumia, ou quando ficava calado depois da transferência. Decisão do dono (spec 032, SCRUM-138) |
+| 2026-12-12 | **Erros apontados pela loja e regras da equipe**: qualquer login da loja aponta uma mensagem da IA com a resposta certa (o admin geral não aponta); a equipe decide ("virou regra", "não é erro", "já resolvido") com nota visível à loja; regras da equipe por loja (até 30 de 300 caracteres, só o admin edita, a loja lê) entram no bloco da loja do prompt na próxima mensagem, sem teste pago. A IA não aprende sozinha | Pedido de Achei, Laviola e grupo (SCRUM-142). Decisões do dono na entrevista da spec 033 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -956,3 +957,10 @@ _Atualizado ao final de cada milestone._
   - Painel: duas caixas e o prazo de B no cartão "Se o vendedor não responder", inativas com "nunca volta".
   - Ficou de fora: follow-up com dono vendedor; a instrução do retorno automático (`_INSTRUCAO_RETORNO_AUTOMATICO`) ainda diz que o vendedor não falou.
   - Riscos: o comportamento muda no deploy para as lojas existentes (A e B ligadas); a opção A tira a conversa de um vendedor que falou e sumiu; cada retomada `calado` chama o LLM; se o envio do `calado` falhar, a conversa fica com a IA sem nova tentativa.
+- **2026-12-12 — M43 Erros apontados e regras da equipe concluído** (SCRUM-194 a SCRUM-198; épico SCRUM-193; SCRUM-142; spec 033).
+  - Tabelas `apontamentos` e `regras_equipe` (migration 0024), domínio com situações e limites, repositórios.
+  - API de loja (apontar, editar ou retirar enquanto pendente, listar, ler regras) e de admin (fila anonimizada, contador, decisão com nota e regra opcional, CRUD das regras).
+  - Regras no fim do bloco da loja do prompt, lidas a cada turno (também no follow-up e na retomada do retorno da IA).
+  - Painel: "Apontar erro" e selo em Conversas e no simulador, página "Erros apontados", regras em Ajustes (só leitura); admin com fila, decisão, editor de regras e contador no menu.
+  - Ficou de fora: e-mail para a equipe; regras gerais para todas as lojas por tela.
+  - Riscos: no simulador o botão depende da depuração casar a resposta (o stream não traz o id da mensagem); a regra vale sem teste pago; a anonimização da fila usa só o nome do lead.

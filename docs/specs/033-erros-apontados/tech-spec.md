@@ -1,6 +1,6 @@
 # Tech-spec 033 — Erros apontados pela loja e regras da equipe
 
-- **Status:** aprovado em 2026-12-12
+- **Status:** implementado em 2026-12-12 (M43)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M43 — Erros apontados e regras da equipe` (épico SCRUM-193 no Jira; SCRUM-142 é filha do épico e fecha no merge)
 - **Branch:** `milestone/m43-erros-apontados`
@@ -96,3 +96,4 @@ Endpoints (JSON; erros 422 com `campo`, 409 para travado ou limite, 404 para ine
 |---|---|
 | 2026-12-12 | Rascunho inicial |
 | 2026-12-12 | Onda 2: rotas de admin das regras com `{id}` no caminho (`/admin/lojas/{id}/regras-equipe`) para a varredura de rotas de loja; `regra` com situação diferente de `virou_regra` → 422; `virou_regra` sem regra só decide; origem `simulador` = canal webchat ou telefone `demo:`; leitura das regras no turno por porta própria do agente (`LeitorRegrasEquipe`) e vale também no redator do follow-up e na retomada do retorno da IA; apontar só com login da loja |
+| 2026-12-12 | Onda 3: o admin não vê o item de menu da loja (só o dele, com contador); no simulador o botão aparece quando a depuração casa a resposta com a mensagem gravada. Nomes de arquivos de teste finais em `docs/apps/apontamentos.md`. Implementada |
