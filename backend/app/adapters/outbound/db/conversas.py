@@ -42,19 +42,16 @@ class RepositorioConversasSql:
                 )
             )
         ).scalar_one()
+        # Uma conversa por lead (indice unico): o ON CONFLICT cobre duas primeiras mensagens
+        # simultaneas de um lead ainda sem conversa; quem perde a corrida le a do vencedor.
+        await self._session.execute(
+            insert(Conversa)
+            .values(id=uuid.uuid4(), loja_id=loja_id, lead_id=lead_id, canal=canal.value)
+            .on_conflict_do_nothing(index_elements=["lead_id"])
+        )
         conversa_id = (
-            await self._session.execute(
-                select(Conversa.id)
-                .where(Conversa.lead_id == lead_id)
-                .order_by(Conversa.criado_em.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        if conversa_id is None:
-            conversa_id = uuid.uuid4()
-            self._session.add(
-                Conversa(id=conversa_id, loja_id=loja_id, lead_id=lead_id, canal=canal.value)
-            )
+            await self._session.execute(select(Conversa.id).where(Conversa.lead_id == lead_id))
+        ).scalar_one()
         await self._session.commit()
         return lead_id, conversa_id
 

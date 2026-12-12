@@ -128,8 +128,9 @@ class Conversa(Base):
 
     id: Mapped[uuid.UUID] = _pk()
     loja_id: Mapped[uuid.UUID] = _loja_fk()
+    # Uma conversa por lead (indice unico `ix_conversas_lead_id`, spec 031).
     lead_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False, index=True
+        Uuid, ForeignKey("leads.id", ondelete="CASCADE"), nullable=False, index=True, unique=True
     )
     canal: Mapped[str] = mapped_column(String(32), nullable=False)
     criado_em: Mapped[datetime] = _agora()

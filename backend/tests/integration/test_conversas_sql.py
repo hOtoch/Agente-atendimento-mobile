@@ -1,11 +1,13 @@
 """RepositorioConversasSql contra Postgres real."""
 
+import asyncio
+import uuid
 from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.db.config import RepositorioLojasSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
@@ -78,3 +80,54 @@ async def test_registrar_entrada_e_idempotente(session: AsyncSession) -> None:
     linhas = (await session.execute(select(Mensagem).order_by(Mensagem.id_externo))).scalars().all()
     assert [m.id_externo for m in linhas] == ["m1", "m2"]
     assert all(m.direcao == "entrada" and m.tipo == "texto" for m in linhas)
+
+
+async def test_obter_ou_criar_concorrente(session: AsyncSession) -> None:
+    """Duas primeiras mensagens do mesmo cliente novo no mesmo instante: uma conversa so."""
+    loja_id = await _loja(session)
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+
+    largada = asyncio.Barrier(8)
+
+    async def _uma() -> tuple[UUID, UUID]:
+        async with factory() as s:
+            await s.execute(select(1))  # conexao aberta antes da largada
+            await largada.wait()
+            return await RepositorioConversasSql(s).obter_ou_criar(loja_id, Canal.WEBCHAT, "s-1")
+
+    resultados = await asyncio.gather(*(_uma() for _ in range(8)))
+
+    assert len(set(resultados)) == 1
+    assert await _contar(session, Lead) == 1
+    assert await _contar(session, Conversa) == 1
+
+
+async def test_obter_ou_criar_concorrente_com_lead_ja_existente(session: AsyncSession) -> None:
+    """Lead ja gravado, sem conversa (ex.: criado por outro caminho): ainda uma conversa so."""
+    loja_id = await _loja(session)
+    lead_id = uuid.uuid4()
+    session.add(
+        Lead(
+            id=lead_id,
+            loja_id=loja_id,
+            canal="webchat",
+            telefone="s-1",
+            etapa="novo_contato",
+            dono="ia",
+        )
+    )
+    await session.commit()
+    factory = async_sessionmaker(session.bind, expire_on_commit=False)
+
+    largada = asyncio.Barrier(8)
+
+    async def _uma() -> tuple[UUID, UUID]:
+        async with factory() as s:
+            await s.execute(select(1))  # conexao aberta antes da largada
+            await largada.wait()
+            return await RepositorioConversasSql(s).obter_ou_criar(loja_id, Canal.WEBCHAT, "s-1")
+
+    resultados = await asyncio.gather(*(_uma() for _ in range(8)))
+
+    assert len(set(resultados)) == 1
+    assert await _contar(session, Conversa) == 1
