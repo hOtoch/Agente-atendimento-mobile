@@ -82,7 +82,7 @@ A página é sempre escura, qualquer que seja o tema do painel. **Quem já entro
 
 ## Tela: Login (`/login`)
 
-**O que tem:** duas colunas num computador. À esquerda, a **coluna da marca**: o logo (que leva de volta à página inicial), uma arte com o símbolo e as órbitas da marca, a frase "Inteligência no seu eixo." e "A IA atende. Seu vendedor fecha.". À direita, o formulário com **E-mail** e **Senha** e o botão **Entrar**. No celular só aparecem o logo e o formulário. A tela é escura ("Deep Space") mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
+**O que tem:** uma coluna só, centralizada, igual no computador e no celular: o logo grande, a assinatura "Inteligência no seu eixo." e, logo abaixo, o formulário com **E-mail** e **Senha** e o botão **Entrar**. Ao fundo, na parte de baixo da tela, aparece o arco de horizonte da marca (só enfeite, não atrapalha o clique). O logo aqui **não é um link**: para voltar à página de apresentação, é só abrir o endereço raiz do painel. A tela é escura ("Deep Space") mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
 
 **Mensagens que você pode ver:**
 
@@ -96,7 +96,7 @@ A página é sempre escura, qualquer que seja o tema do painel. **Quem já entro
 
 **Esqueci a senha:** não há recuperação por e-mail. Peça ao time técnico para gerar uma nova senha provisória (ele usa o script `redefinir_senha.py`, que também derruba as sessões abertas).
 
-**Bloco técnico:** `frontend/src/features/auth/login-form.tsx` (duas colunas, `ArteEixo` em `components/ui/marca.tsx`); chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos); o quadradinho é o `VerificacaoHumana` (Turnstile), que só aparece se o painel foi construído com `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, e o token segue em `turnstile_token` no `POST /auth/login`. Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
+**Bloco técnico:** `frontend/src/features/auth/login-form.tsx` (uma coluna, `Logotipo` grande e `Horizonte` ao fundo, ambos de `components/ui/marca.tsx`); chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos); o quadradinho é o `VerificacaoHumana` (Turnstile), que só aparece se o painel foi construído com `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, e o token segue em `turnstile_token` no `POST /auth/login`. Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
 
 ---
 
@@ -610,7 +610,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (a da tela de login), paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (ainda sem uso em tela), paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
