@@ -22,6 +22,11 @@ anterior (checagens por codigo, sem LLM) e apaga o resultado com mais de `QUALID
 `retorno_ia_cron` (M21, #222, a cada minuto) devolve a conversa a IA quando o vendedor nao
 respondeu no prazo da loja, via `ctx["retorno_ia"]` (por padrao `ganchos.retorno_ia.criar_cron`).
 
+`varredura_sem_resposta_cron` (spec 031, a cada minuto) acha a conversa da IA com a mensagem do
+cliente sem resposta ha mais de 5 min e aplica a regra unica de recuperacao (nova tentativa e,
+na 2a, o vendedor), via `ctx["varredura_sem_resposta"]` (por padrao
+`composicao.criar_varredura_sem_resposta`, com `ctx["recuperacao"]` se o processar real existir).
+
 `testar_perfil_atendimento(versao_id)` (M19, #197) roda o roteiro da Power com o perfil de uma
 versao `em_teste` e aplica a decisao (aprova, recusa, repete ou manda para a equipe), via
 `ctx["testar_perfil"]` (por padrao `composicao.criar_teste_de_perfil`, LLM real). Um teste por
@@ -57,6 +62,7 @@ from app.infra.composicao import (
     criar_sincronizador_erp,
     criar_teste_de_perfil,
     criar_varredura_de_testes,
+    criar_varredura_sem_resposta,
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
 from app.infra.ganchos import qualidade as ganchos_qualidade
@@ -178,6 +184,24 @@ async def retorno_ia_cron(ctx: dict[str, Any]) -> int:
     return tratadas
 
 
+async def varredura_sem_resposta_cron(ctx: dict[str, Any]) -> int:
+    """Rodada da varredura de mensagens sem resposta (a cada minuto). Devolve quantas conversas
+    tratou."""
+    if "varredura_sem_resposta" not in ctx:
+        _garantir_factory(ctx)
+        # `ctx["recuperacao"]` so existe quando o `processar` real foi montado em `iniciar`
+        ctx["varredura_sem_resposta"] = criar_varredura_sem_resposta(
+            ctx["factory"],
+            redis=ctx["redis"],
+            settings=get_settings(),
+            recuperacao=ctx.get("recuperacao"),
+        )
+    tratadas: int = await ctx["varredura_sem_resposta"]()
+    if tratadas:
+        log.info("varredura sem resposta: %s conversa(s) tratada(s)", tratadas)
+    return tratadas
+
+
 async def analisar_qualidade_cron(ctx: dict[str, Any]) -> int:
     """Analise diaria da qualidade da IA (04h de Brasilia): ontem + limpeza. Devolve quantas
     conversas analisou."""
@@ -285,6 +309,14 @@ class WorkerSettings:
             unique=True,
             keep_result=0,
             timeout=120,
+        ),
+        cron(
+            varredura_sem_resposta_cron,
+            name="varredura_sem_resposta",
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=240,
         ),
         cron(
             limpar_rastros_cron,
