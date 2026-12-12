@@ -19,6 +19,8 @@ WORKERS="${WORKERS:-1}"
 RATE_POR_MIN="${RATE_POR_MIN:-400}"
 DURACAO_S="${DURACAO_S:-300}"
 LEADS="${LEADS:-250}"
+SIMULTANEAS_CONTATOS="${SIMULTANEAS_CONTATOS:-20}"   # cenario primeiras_simultaneas (0 desliga)
+SIMULTANEAS_MENSAGENS="${SIMULTANEAS_MENSAGENS:-3}"
 REENTREGA_A_CADA="${REENTREGA_A_CADA:-20}"
 LLM_FAKE_LATENCIA_MS="${LLM_FAKE_LATENCIA_MS:-2750}"   # 1,5 a 4 s (media 2,75 s)
 LLM_FAKE_JITTER_MS="${LLM_FAKE_JITTER_MS:-1250}"
@@ -102,7 +104,8 @@ docker run --rm --network host --user "$(id -u):$(id -g)" \
   -v "$AQUI:/scripts:ro" -v "$SAIDA:/saida" \
   -e BASE_URL="http://localhost:${API_PORTA}" -e LOJA_ID="$LOJA_ID" -e WEBHOOK_TOKEN="$TOKEN" \
   -e RATE_POR_MIN="$RATE_POR_MIN" -e DURACAO_S="$DURACAO_S" -e LEADS="$LEADS" \
-  -e REENTREGA_A_CADA="$REENTREGA_A_CADA" -e PREFIXO="carga-" -e RUN_ID="$RUN_ID" \
+  -e REENTREGA_A_CADA="$REENTREGA_A_CADA" -e PREFIXO="carga-" \
+  -e SIMULTANEAS_CONTATOS="$SIMULTANEAS_CONTATOS" -e SIMULTANEAS_MENSAGENS="$SIMULTANEAS_MENSAGENS" -e RUN_ID="$RUN_ID" \
   grafana/k6 run --out json=/saida/eventos.json --summary-export=/saida/resumo.json \
   /scripts/carga-webhook.js | tee "$SAIDA/k6.log" || true
 FIM_CARGA="$(date +%s.%N)"

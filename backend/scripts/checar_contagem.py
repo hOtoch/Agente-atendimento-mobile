@@ -12,7 +12,13 @@ com `mensagens.id_externo` (`<loja>:<id>`) das mensagens de entrada. Falha (codi
 - inesperada: ha no banco um id com o prefixo do teste que o k6 nunca enviou.
 
 Requisicao sem 2xx (5xx, timeout) nao e perda: a Evolution reenviaria; fica em `rejeitadas`.
-Tambem informa quantas conversas terminaram sem resposta (ultima mensagem e do cliente).
+Tambem confere, por lead (so os do teste), que:
+
+- toda mensagem do cliente tem resposta: uma saida ou um handoff (evento `handoff`) gravado
+  na mesma hora ou depois dela. A rajada de mensagens simultaneas (cenario k6
+  `primeiras_simultaneas`) pode ser respondida por uma saida so, depois do debounce;
+- existe uma conversa so por lead (primeiras mensagens simultaneas do mesmo contato nao
+  criam conversas duplicadas).
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import sys
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 METRICA = "msg_enviada"
@@ -54,6 +61,94 @@ class Relatorio:
     @property
     def ok(self) -> bool:
         return not (self.perdidas or self.duplicadas or self.inesperadas)
+
+
+@dataclass(frozen=True, slots=True)
+class MensagemDoLead:
+    """Mensagem gravada no banco (`direcao` e `entrada` ou `saida`)."""
+
+    lead_id: str
+    conversa_id: str
+    direcao: str
+    criado_em: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class HandoffDoLead:
+    """Evento `handoff`: a conversa passou para a equipe."""
+
+    lead_id: str
+    criado_em: datetime
+
+
+@dataclass(slots=True)
+class RelatorioRespostas:
+    leads: int = 0
+    mensagens_cliente: int = 0
+    sem_resposta: dict[str, int] = field(default_factory=dict)
+    """lead -> quantas mensagens do cliente ficaram sem saida nem handoff depois delas."""
+    leads_com_varias_conversas: dict[str, int] = field(default_factory=dict)
+    """lead -> quantas conversas ele tem (deveria ser 1)."""
+
+    @property
+    def ok(self) -> bool:
+        return not (self.sem_resposta or self.leads_com_varias_conversas)
+
+
+def checar_respostas(
+    mensagens: Iterable[MensagemDoLead], handoffs: Iterable[HandoffDoLead]
+) -> RelatorioRespostas:
+    """Toda mensagem do cliente tem resposta e cada lead tem uma conversa so.
+
+    Funcao pura. "Resposta" = uma saida ou um handoff do mesmo lead com `criado_em` igual ou
+    posterior ao da mensagem (igual: o handoff de midia nao suportada nasce na mesma transacao).
+    """
+    entradas: dict[str, list[datetime]] = {}
+    respostas: dict[str, list[datetime]] = {}
+    conversas: dict[str, set[str]] = {}
+    for m in mensagens:
+        conversas.setdefault(m.lead_id, set()).add(m.conversa_id)
+        if m.direcao == "entrada":
+            entradas.setdefault(m.lead_id, []).append(m.criado_em)
+        elif m.direcao == "saida":
+            respostas.setdefault(m.lead_id, []).append(m.criado_em)
+    for h in handoffs:
+        respostas.setdefault(h.lead_id, []).append(h.criado_em)
+
+    r = RelatorioRespostas(
+        leads=len(conversas), mensagens_cliente=sum(len(v) for v in entradas.values())
+    )
+    for lead, instantes in sorted(entradas.items()):
+        ultima_resposta = max(respostas.get(lead, []), default=None)
+        faltam = sum(1 for t in instantes if ultima_resposta is None or ultima_resposta < t)
+        if faltam:
+            r.sem_resposta[lead] = faltam
+    r.leads_com_varias_conversas = {
+        lead: len(ids) for lead, ids in sorted(conversas.items()) if len(ids) > 1
+    }
+    return r
+
+
+def formatar_respostas(r: RelatorioRespostas) -> str:
+    linhas = [
+        f"leads do teste ............. {r.leads}",
+        f"mensagens do cliente ....... {r.mensagens_cliente}",
+        f"sem resposta ............... {sum(r.sem_resposta.values())}",
+        f"leads com varias conversas . {len(r.leads_com_varias_conversas)}",
+    ]
+    for nome, dados in (
+        ("leads com mensagem sem resposta", r.sem_resposta),
+        ("leads com varias conversas", r.leads_com_varias_conversas),
+    ):
+        if dados:
+            itens = [f"{lead} ({n})" for lead, n in list(dados.items())[:20]]
+            linhas.append(f"{nome}: {', '.join(itens)}{' ...' if len(dados) > 20 else ''}")
+    linhas.append(
+        "RESPOSTAS: OK (toda mensagem respondida, uma conversa por lead)"
+        if r.ok
+        else "RESPOSTAS: FALHOU"
+    )
+    return "\n".join(linhas)
 
 
 def _aceita(envio: Envio) -> bool:
@@ -135,18 +230,27 @@ def formatar(r: Relatorio) -> str:
 
 
 def executar(
-    arquivo_k6: Path, ids_no_banco: Sequence[str], conversas_sem_resposta: int | None = None
+    arquivo_k6: Path,
+    ids_no_banco: Sequence[str],
+    conversas_sem_resposta: int | None = None,
+    respostas: RelatorioRespostas | None = None,
 ) -> int:
     with arquivo_k6.open(encoding="utf-8") as f:
         envios = ler_eventos_k6(f)
     relatorio = comparar(envios, ids_no_banco)
     relatorio.conversas_sem_resposta = conversas_sem_resposta
     print(formatar(relatorio))
-    return 0 if relatorio.ok else 1
+    ok = relatorio.ok
+    if respostas is not None:
+        print(formatar_respostas(respostas))
+        ok = ok and respostas.ok
+    return 0 if ok else 1
 
 
-async def ler_do_banco(database_url: str, loja_id: str, prefixo: str) -> tuple[list[str], int]:
-    """`(ids de WhatsApp das mensagens de entrada, conversas cuja ultima mensagem e do cliente)`."""
+async def ler_do_banco(
+    database_url: str, loja_id: str, prefixo: str
+) -> tuple[list[str], int, RelatorioRespostas]:
+    """`(ids de WhatsApp de entrada, conversas sem resposta, relatorio de respostas por lead)`."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -172,7 +276,33 @@ async def ler_do_banco(database_url: str, loja_id: str, prefixo: str) -> tuple[l
                 ),
                 {"p": padrao},
             )
-            return ids, int(sem_resposta.scalar_one())
+            # Leads do teste: os que tem alguma entrada com o prefixo. Depois, todas as
+            # mensagens deles (as saidas nao carregam o prefixo) e os handoffs.
+            msgs = await conn.execute(
+                text(
+                    "SELECT c.lead_id, m.conversa_id, m.direcao, m.criado_em "
+                    "FROM mensagens m JOIN conversas c ON c.id = m.conversa_id "
+                    "WHERE c.lead_id IN ("
+                    "  SELECT c2.lead_id FROM conversas c2 JOIN mensagens m2 "
+                    "  ON m2.conversa_id = c2.id WHERE m2.id_externo LIKE :p)"
+                ),
+                {"p": padrao},
+            )
+            mensagens = [
+                MensagemDoLead(str(lead), str(conversa), str(direcao), criado_em)
+                for lead, conversa, direcao, criado_em in msgs
+            ]
+            ev = await conn.execute(
+                text(
+                    "SELECT e.lead_id, e.criado_em FROM eventos e WHERE e.tipo = 'handoff' "
+                    "AND e.lead_id IN ("
+                    "  SELECT c2.lead_id FROM conversas c2 JOIN mensagens m2 "
+                    "  ON m2.conversa_id = c2.id WHERE m2.id_externo LIKE :p)"
+                ),
+                {"p": padrao},
+            )
+            handoffs = [HandoffDoLead(str(lead), criado_em) for lead, criado_em in ev]
+            return ids, int(sem_resposta.scalar_one()), checar_respostas(mensagens, handoffs)
     finally:
         await engine.dispose()
 
@@ -184,8 +314,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--loja-id", required=True)
     p.add_argument("--prefixo", required=True, help="prefixo dos ids de WhatsApp do teste")
     a = p.parse_args(argv)
-    ids, sem_resposta = asyncio.run(ler_do_banco(a.database_url, a.loja_id, a.prefixo))
-    return executar(a.k6_json, ids, sem_resposta)
+    ids, sem_resposta, respostas = asyncio.run(ler_do_banco(a.database_url, a.loja_id, a.prefixo))
+    return executar(a.k6_json, ids, sem_resposta, respostas)
 
 
 if __name__ == "__main__":
