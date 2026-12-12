@@ -1,6 +1,7 @@
 """Debounce, reagendamento e trava por conversa, com relogio falso (sem Redis)."""
 
 import asyncio
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,8 +9,11 @@ import pytest
 from app.application.agendamento import (
     AgendadorEmMemoria,
     ProcessarQuandoQuieto,
+    RecuperarTurno,
+    SemResposta,
     TravaEmMemoria,
 )
+from app.application.agente.transcricao import CursorEntrada
 from app.application.relogio import RelogioFalso
 from app.infra.fila import RelogioParede
 
@@ -323,3 +327,164 @@ async def test_renovar_trava_em_memoria_so_se_ocupada() -> None:
     assert not await trava.adquirir(conversa, 10.0)  # renovada: segue ocupada
     relogio.avancar(3.0)
     assert not await trava.renovar(conversa, 10.0)  # venceu: nao ressuscita
+
+
+# --- turno que falha, estoura ou e cancelado (spec 031, SCRUM-172) ----------------------------
+
+
+class _DadosFalsos:
+    """`DadosDoTurno` em memoria: o teste diz se a conversa ja tem resposta."""
+
+    def __init__(self, conversa: UUID) -> None:
+        self.conversa = conversa
+        self.primeira = CursorEntrada(datetime(2026, 12, 12, 10, 0, tzinfo=UTC), uuid4())
+        self.ultima_entrada = uuid4()
+        self.respondida = False
+        self.rebobinados: list[CursorEntrada] = []
+        self.falhas: list[tuple[UUID, str]] = []
+        self.quebrar_ao_registrar = False
+
+    async def sem_resposta(self, conversa_id: UUID) -> SemResposta | None:
+        if self.respondida:
+            return None
+        return SemResposta(mensagem_id=self.ultima_entrada, primeira=self.primeira)
+
+    async def rebobinar(self, conversa_id: UUID, primeira: CursorEntrada) -> None:
+        self.rebobinados.append(primeira)
+
+    async def registrar_falha(self, conversa_id: UUID, mensagem_id: UUID, causa: str) -> int:
+        if self.quebrar_ao_registrar:
+            raise ConnectionError("banco fora")
+        self.falhas.append((mensagem_id, causa))
+        return sum(1 for m, _ in self.falhas if m == mensagem_id)
+
+
+class _Falha:
+    """Cenario com recuperacao: `processar` falha as primeiras `falhar_vezes` chamadas."""
+
+    def __init__(self, erro: BaseException, *, falhar_vezes: int = 99) -> None:
+        self.relogio = RelogioFalso(inicio=1000.0)
+        self.agendador = AgendadorEmMemoria(self.relogio, janela_s=JANELA)
+        self.trava = _TravaEspia(self.relogio)
+        self.conversa = uuid4()
+        self.dados = _DadosFalsos(self.conversa)
+        self.vendedor: list[UUID] = []
+        self.chamadas = 0
+        self._erro = erro
+        self._falhar_vezes = falhar_vezes
+        self.caso = ProcessarQuandoQuieto(
+            agendador=self.agendador,
+            trava=self.trava,
+            relogio=self.relogio,
+            processar=self._processar,
+            janela_s=JANELA,
+            trava_ttl_s=60.0,
+            renovacao_trava_s=0.02,
+            recuperacao=RecuperarTurno(dados=self.dados, passar_ao_vendedor=self._vendedor),
+        )
+
+    async def _processar(self, conversa_id: UUID) -> None:
+        self.chamadas += 1
+        if self.chamadas <= self._falhar_vezes:
+            await asyncio.sleep(0.05)  # a renovacao da trava roda durante o turno
+            raise self._erro
+
+    async def _vendedor(self, conversa_id: UUID) -> None:
+        self.vendedor.append(conversa_id)
+
+    async def rodar(self) -> None:
+        await self.agendador.agendar(self.conversa)
+        await self.agendador.rodar_ate_ocioso(self.caso)
+
+    async def trava_livre_e_sem_renovacao(self) -> bool:
+        feitas = len(self.trava.renovacoes)
+        await asyncio.sleep(0.1)
+        return len(self.trava.renovacoes) == feitas and await self.trava.adquirir(
+            self.conversa, 1.0
+        )
+
+
+async def test_turno_estourado_rebobina_e_reagenda() -> None:
+    c = _Falha(TimeoutError("turno estourou"), falhar_vezes=1)
+    await c.rodar()
+    assert c.chamadas == 2  # nova tentativa: o job reagendado roda e responde
+    assert c.dados.falhas == [(c.dados.ultima_entrada, "tempo")]
+    assert c.dados.rebobinados == [c.dados.primeira]
+    assert c.vendedor == []
+    assert await c.agendador.pendente(c.conversa) is None  # a 2a rodada concluiu
+    assert await c.trava_livre_e_sem_renovacao()
+
+
+async def test_erro_do_turno_conta_como_causa_erro() -> None:
+    c = _Falha(RuntimeError("boom"), falhar_vezes=1)
+    await c.rodar()
+    assert c.dados.falhas == [(c.dados.ultima_entrada, "erro")]
+    assert c.chamadas == 2
+
+
+async def test_segunda_falha_passa_ao_vendedor() -> None:
+    c = _Falha(TimeoutError("turno estourou"))
+    await c.rodar()
+    assert c.chamadas == 2  # 1a falha: nova tentativa; 2a: vendedor, sem 3a tentativa
+    assert [causa for _, causa in c.dados.falhas] == ["tempo", "tempo"]
+    assert c.vendedor == [c.conversa]
+    assert await c.agendador.pendente(c.conversa) is None  # nada mais a reprocessar
+    assert await c.trava_livre_e_sem_renovacao()
+
+
+async def test_nao_rebobina_nem_reagenda_quando_ja_houve_saida() -> None:
+    c = _Falha(RuntimeError("falhou depois de responder"))
+    c.dados.respondida = True
+    await c.rodar()  # nao levanta: a conversa esta respondida
+    assert c.chamadas == 1
+    assert c.dados.rebobinados == []
+    assert c.dados.falhas == []
+    assert c.vendedor == []
+    assert await c.agendador.pendente(c.conversa) is None
+
+
+async def test_cancelado_rebobina_e_repropaga() -> None:
+    c = _Falha(asyncio.CancelledError())
+    await c.agendador.agendar(c.conversa)
+    c.relogio.avancar(JANELA)
+    with pytest.raises(asyncio.CancelledError):
+        await c.caso(c.conversa)
+    assert c.dados.rebobinados == [c.dados.primeira]
+    assert c.dados.falhas == []  # deploy nao e falha: sem evento
+    assert c.vendedor == []
+    assert await c.agendador.pendente(c.conversa) is not None  # o arq roda o job de novo
+    assert await c.trava_livre_e_sem_renovacao()
+
+
+async def test_cancelado_com_conversa_respondida_nao_rebobina() -> None:
+    c = _Falha(asyncio.CancelledError())
+    c.dados.respondida = True
+    await c.agendador.agendar(c.conversa)
+    c.relogio.avancar(JANELA)
+    with pytest.raises(asyncio.CancelledError):
+        await c.caso(c.conversa)
+    assert c.dados.rebobinados == []
+
+
+async def test_falha_ao_recuperar_levanta_o_erro_original() -> None:
+    c = _Falha(RuntimeError("erro do turno"))
+    c.dados.quebrar_ao_registrar = True
+    await c.agendador.agendar(c.conversa)
+    c.relogio.avancar(JANELA)
+    with pytest.raises(RuntimeError, match="erro do turno"):
+        await c.caso(c.conversa)
+    assert await c.trava_livre_e_sem_renovacao()
+
+
+async def test_sem_recuperacao_o_erro_sobe_como_antes() -> None:
+    c = Cenario()
+
+    async def falha(_: UUID) -> None:
+        raise RuntimeError("boom")
+
+    caso = c.novo_caso(falha)
+    conversa = uuid4()
+    await c.agendador.agendar(conversa)
+    c.relogio.avancar(JANELA)
+    with pytest.raises(RuntimeError):
+        await caso(conversa)

@@ -32,6 +32,7 @@ from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
 from app.adapters.outbound.db.qualidade_consulta import LeituraQualidadeSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
+from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
 from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
@@ -275,6 +276,7 @@ def get_receber_mensagem(
         painel=PublicadorPainelBarramento(barramento),
         preprocessadores=preprocessadores,
         apos_registrar=apos_registrar,
+        pendencia=RecuperacaoTurnoSql(_factory()),
     )
 
 
@@ -359,6 +361,7 @@ def get_processar_whatsapp(
             painel=painel,
             preprocessadores=preprocessadores,
             apos_registrar=apos_registrar,
+            pendencia=RecuperacaoTurnoSql(_factory()),
         ),
         mensagens_do_celular=conversas,
         nomes=conversas,

@@ -268,3 +268,101 @@ async def test_audio_do_cliente_e_transcrito_e_salvo_na_mensagem(
     assert (
         await session.execute(select(Mensagem.transcricao).where(Mensagem.tipo == "audio"))
     ).scalar_one() == "tem iphone 16?"
+
+
+async def test_falha_no_llm_rebobina_cursor(db_url: str, session: AsyncSession) -> None:
+    """O LLM cai no meio do turno (erro que nao e `ErroLLM`): a mensagem do cliente, ja dada como
+    lida pelo cursor, volta a ser nova e a nova tentativa responde, uma vez (spec 031, risco 2)."""
+    from app.adapters.outbound.db.processamento import RepositorioProcessamentoSql
+    from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
+    from app.adapters.outbound.db.session import criar_engine, criar_session_factory
+    from app.application.agendamento import (
+        AgendadorEmMemoria,
+        ProcessarQuandoQuieto,
+        RecuperarTurno,
+        TravaEmMemoria,
+    )
+    from app.application.agente.turno import GanchosTurno
+    from app.application.relogio import RelogioFalso
+
+    await semear(db_url)
+    lead_id, conversa = await _conversa(session, LOJA_DEMO_ID)
+    await _entrada(session, LOJA_DEMO_ID, conversa, "oi")
+    llm = FakeLLM(
+        [
+            RespostaRoteirizada(erro=RuntimeError("conexao caiu")),  # type: ignore[arg-type]
+            RespostaRoteirizada(texto="Oi! Como posso ajudar?"),
+        ]
+    )
+    barramento = BarramentoEmMemoria()
+    publicadas = barramento.assinar(topico_webchat(LOJA_DEMO_ID, "s1"))
+
+    async def processar(conversa_id: UUID) -> None:
+        try:
+            # sem a garantia de saida: o erro chega ao agendamento
+            await montar_processar_conversa(
+                session,
+                llm=llm,
+                canais={Canal.WEBCHAT: WebChatAdapter(barramento)},
+                hoje=lambda: HOJE,
+                ganchos=GanchosTurno(),
+            )(conversa_id)
+        except BaseException:
+            await session.rollback()
+            raise
+
+    async def vendedor(conversa_id: UUID) -> None:
+        raise AssertionError("a 1a falha nao chama o vendedor")
+
+    engine = criar_engine(db_url)
+    try:
+        relogio = RelogioFalso(inicio=1000.0)
+        agendador = AgendadorEmMemoria(relogio, janela_s=4.0)
+        caso = ProcessarQuandoQuieto(
+            agendador=agendador,
+            trava=TravaEmMemoria(relogio),
+            relogio=relogio,
+            processar=processar,
+            janela_s=4.0,
+            recuperacao=RecuperarTurno(
+                dados=RecuperacaoTurnoSql(criar_session_factory(engine)),
+                passar_ao_vendedor=vendedor,
+            ),
+        )
+        repo = RepositorioProcessamentoSql(session)
+        transcricao = RepositorioTranscricaoSql(session)
+        await agendador.agendar(conversa)
+        relogio.avancar(4.0)
+
+        await caso(conversa)  # 1a rodada: o LLM cai
+
+        # a mensagem nao esta dada como lida: segue depois do cursor
+        assert (
+            len(await repo.entradas_novas(conversa, await transcricao.consumido_ate(conversa))) == 1
+        )
+        falhas = (
+            await session.execute(
+                select(Evento.payload).where(
+                    Evento.lead_id == lead_id, Evento.tipo == "turno_falhou"
+                )
+            )
+        ).scalars().all()  # fmt: skip
+        assert [f["causa"] for f in falhas] == ["erro"]
+        assert await agendador.pendente(conversa) is not None  # reagendada
+
+        relogio.avancar(4.0)
+        await caso(conversa)  # nova tentativa
+
+        assert (await anext(publicadas))["texto"] == "Oi! Como posso ajudar?"
+        assert await agendador.pendente(conversa) is None
+        assert await repo.entradas_novas(conversa, await transcricao.consumido_ate(conversa)) == []
+        saidas = (
+            await session.execute(
+                select(Mensagem.id).where(
+                    Mensagem.conversa_id == conversa, Mensagem.direcao == "saida"
+                )
+            )
+        ).all()
+        assert len(saidas) == 1  # respondeu uma vez
+    finally:
+        await engine.dispose()

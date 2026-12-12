@@ -7,6 +7,7 @@ A transcricao do LLM e gravada por acrescimo (ver `transcricao.py`).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import traceback
@@ -83,10 +84,11 @@ from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.mensagem_partes import quebrar_mensagem
-from app.domain.metricas import EVENTO_SEM_RESPOSTA
+from app.domain.metricas import EVENTO_SEM_RESPOSTA, MOTIVO_TURNO_FALHOU
 from app.domain.perfil_atendimento import PerfilAtendimento
 from app.domain.relogio_turno import SituacaoLoja, precisa_saudar, saudacao, situacao_loja
 from app.domain.repeticao import assuntos_da_resposta
+from app.domain.resiliencia import MSG_TURNO_FALHOU
 from app.domain.retirada import HorarioFuncionamento
 from app.domain.valores import Dinheiro
 
@@ -95,6 +97,9 @@ log = logging.getLogger(__name__)
 # Voltas de ferramenta por turno antes da resposta segura. Com as ferramentas do M13 (comparar dois
 # modelos, foto, registro do cliente) 6 ficou curto; vale para o caso de uso e para a composicao.
 MAX_ITERACOES_PADRAO = 10
+# Tempo-limite do turno inteiro (spec 031): menor que o `job_timeout` do arq (300 s), para a nossa
+# camada receber um erro comum (`TurnoEstourou`) e ainda ter tempo de rebobinar e reagendar.
+TURNO_TIMEOUT_S = 240.0
 MENSAGEM_ESPERA = "Só um instante, vou chamar um especialista para te ajudar 🙂"
 MENSAGEM_LIMITE = "Desculpe, não consegui concluir isso agora. Pode me mandar de novo, por favor?"
 MENSAGEM_PEDIR_TEXTO = (
@@ -129,6 +134,10 @@ def _payload_erro_llm(exc: ErroLLM) -> dict[str, Any]:
     if exc.modelo is not None:
         payload["modelo"] = exc.modelo
     return payload
+
+
+class TurnoEstourou(TimeoutError):
+    """O turno passou de `TURNO_TIMEOUT_S`: o agendamento rebobina o cursor e tenta de novo."""
 
 
 class CanalNaoConfigurado(Exception):
@@ -195,8 +204,10 @@ class ProcessarConversa:
         mensagem_parte_limite: int | None = None,
         mensagem_pausa_s: float = 0.0,
         janela_s: float | None = None,
+        turno_timeout_s: float = TURNO_TIMEOUT_S,
     ) -> None:
-        """`mensagem_parte_limite` None = a resposta sai sempre inteira; com valor, resposta maior
+        """`turno_timeout_s`: tempo-limite do turno; estourou, levanta `TurnoEstourou`.
+        `mensagem_parte_limite` None = a resposta sai sempre inteira; com valor, resposta maior
         sai em ate 3 mensagens, com a pausa `mensagem_pausa_s` (no `relogio`) entre elas.
         `janela_s` e a janela do debounce; com ela (e o relogio de parede) o `llm_uso` grava
         `tempo_fila_ms`, a espera por uma vaga do worker depois de a janela vencer."""
@@ -228,8 +239,29 @@ class ProcessarConversa:
         self._parte_limite = mensagem_parte_limite
         self._pausa_s = mensagem_pausa_s
         self._janela_s = janela_s
+        self._turno_timeout_s = turno_timeout_s
 
     async def __call__(self, conversa_id: UUID) -> None:
+        limite = asyncio.timeout(self._turno_timeout_s)
+        try:
+            async with limite:
+                await self._processar(conversa_id)
+        except TimeoutError as exc:
+            if not limite.expired():
+                raise  # timeout de outra origem (rede, ferramenta): segue como erro comum
+            raise TurnoEstourou(
+                f"turno da conversa {conversa_id} passou de {self._turno_timeout_s:g} s"
+            ) from exc
+
+    async def transferir_por_falha(self, conversa_id: UUID) -> None:
+        """A IA nao conseguiu responder depois das tentativas (spec 031): o cliente recebe a
+        frase fixa e a conversa vai ao vendedor (motivo `turno_falhou`), com o aviso a equipe."""
+        conversa = await self._conversas.obter_conversa(conversa_id)
+        if conversa is None or conversa.dono == DONO_VENDEDOR:
+            return
+        await _Turno(self, conversa).transferir_por_falha()
+
+    async def _processar(self, conversa_id: UUID) -> None:
         conversa = await self._conversas.obter_conversa(conversa_id)
         if conversa is None:
             log.warning("conversa %s nao encontrada", conversa_id)
@@ -298,6 +330,19 @@ class _Turno:
         await self._c._eventos.registrar(
             self._conversa.loja_id, self._conversa.lead_id, tipo, payload
         )
+
+    async def transferir_por_falha(self) -> None:
+        conversa = self._conversa
+        self._estado = replace(
+            await self._c._atendimento.obter(conversa.loja_id, conversa.lead_id),
+            handoff_solicitado=True,
+            motivo_handoff=MOTIVO_TURNO_FALHOU,
+        )
+        await self._c._atendimento.salvar(conversa.loja_id, conversa.lead_id, self._estado)
+        await self._evento("handoff", {"motivo": MOTIVO_TURNO_FALHOU})
+        await self._recalcular_etapa()
+        await self._enviar_garantia(MSG_TURNO_FALHOU)  # falha no envio vira log; o vendedor segue
+        await self._passar_ao_vendedor()
 
     async def rodar(self, entradas: list[EntradaConversa], ate: CursorEntrada) -> None:
         self._ultima_foi_audio = entradas[-1].tipo is TipoMensagem.AUDIO
@@ -1186,8 +1231,10 @@ __all__ = [
     "MENSAGEM_LIMITE",
     "MENSAGEM_PEDIR_TEXTO",
     "PREFIXO_AUDIO_TRANSCRITO",
+    "TURNO_TIMEOUT_S",
     "CanalNaoConfigurado",
     "ProcessarConversa",
+    "TurnoEstourou",
 ]
 
 

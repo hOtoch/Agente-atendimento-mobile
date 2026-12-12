@@ -224,6 +224,7 @@ async def criar_cenario(
     parte_limite: int | None = None,
     pausa_s: float = 0.0,
     nome_contato: str | None = None,
+    turno_timeout_s: float | None = None,
 ) -> Cenario:
     """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
     roteirizadas de todo teste do orquestrador; ela tem os seus testes) e sem os verificadores da
@@ -293,6 +294,7 @@ async def criar_cenario(
         fotos=fotos,
         mensagem_parte_limite=parte_limite,
         mensagem_pausa_s=pausa_s,
+        **({} if turno_timeout_s is None else {"turno_timeout_s": turno_timeout_s}),
     )
     return Cenario(
         amb, llm, canal, conversas, transcricao, atendimento, eventos, caso, conversa_id, painel,

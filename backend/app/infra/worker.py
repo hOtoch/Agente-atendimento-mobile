@@ -53,6 +53,7 @@ from app.infra.composicao import (
     criar_followups,
     criar_gancho_handoff,
     criar_processador,
+    criar_recuperacao_turno,
     criar_sincronizador_erp,
     criar_teste_de_perfil,
     criar_varredura_de_testes,
@@ -78,14 +79,23 @@ async def iniciar(ctx: dict[str, Any]) -> None:
         factory = criar_session_factory(engine)
         ctx["factory"] = factory
         barramento = BarramentoRedis(redis)
+        aviso_handoff = criar_gancho_handoff(
+            factory, redis=redis, barramento=barramento, settings=settings
+        )
         ctx["processar"] = criar_processador(
             factory,
             redis=redis,
             settings=settings,
             barramento=barramento,
-            aviso_handoff=criar_gancho_handoff(
-                factory, redis=redis, barramento=barramento, settings=settings
-            ),
+            aviso_handoff=aviso_handoff,
+        )
+        # turno que falha ou estoura: nova tentativa e, na 2a falha, o vendedor (spec 031)
+        ctx["recuperacao"] = criar_recuperacao_turno(
+            factory,
+            redis=redis,
+            settings=settings,
+            barramento=barramento,
+            aviso_handoff=aviso_handoff,
         )
     ctx["caso"] = ProcessarQuandoQuieto(
         agendador=criar_agendador(redis, settings),
@@ -95,6 +105,7 @@ async def iniciar(ctx: dict[str, Any]) -> None:
         janela_s=settings.fila_janela_s,
         trava_ttl_s=settings.fila_trava_ttl_s,
         renovacao_trava_s=settings.fila_trava_renovacao_s,
+        recuperacao=ctx.get("recuperacao"),
     )
 
 
