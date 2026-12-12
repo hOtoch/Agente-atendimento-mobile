@@ -40,6 +40,13 @@ vi.mock("@/lib/sessao", async (importOriginal) => ({
   }),
 }))
 
+const api = vi.hoisted(() => ({ GET: vi.fn() }))
+
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  api: { GET: api.GET },
+}))
+
 vi.mock("next/navigation", () => ({
   usePathname: () => rota.atual,
   useRouter: () => ({ push: vi.fn() }),
@@ -53,6 +60,8 @@ beforeEach(() => {
   rota.admin = false
   rota.lojas = []
   rota.sair.mockReset()
+  api.GET.mockReset()
+  api.GET.mockResolvedValue({ data: { total: 0 } })
   localStorage.clear()
 })
 
@@ -120,9 +129,10 @@ describe("AppShell", () => {
       "Hoje",
       "Conversas",
       "Desempenho",
+      "Erros apontados",
       "Ajustes",
     ])
-    expect(NAV_ITEMS).toHaveLength(4)
+    expect(NAV_ITEMS).toHaveLength(5)
     expect(screen.getByText("conteúdo")).toBeInTheDocument()
   })
 
@@ -135,6 +145,7 @@ describe("AppShell", () => {
       "Hoje",
       "Conversas",
       "Desempenho",
+      "Erros apontados",
       "Ajustes",
     ])
     expect(within(nav).getByRole("link", { name: "Minha loja" })).toHaveAttribute("href", "/onboarding")
@@ -144,6 +155,13 @@ describe("AppShell", () => {
     rota.atual = "/conversas"
     render(<AppShell>x</AppShell>)
     expect(screen.getByRole("link", { name: "Conversas" })).toHaveAttribute("aria-current", "page")
+  })
+
+  it("lojista: não consulta os pendentes da equipe e o menu não leva contador", () => {
+    render(<AppShell>x</AppShell>)
+    expect(api.GET).not.toHaveBeenCalledWith("/admin/apontamentos/pendentes")
+    const nav = screen.getByRole("navigation", { name: /principal/i })
+    expect(within(nav).getByRole("link", { name: "Erros apontados" })).toHaveAttribute("href", "/erros-apontados")
   })
 
   it("lojista: sem seletor de loja, sem faixa e sem Lojas/Qualidade", () => {
@@ -161,13 +179,13 @@ describe("AppShell", () => {
       rota.lojas = LOJAS
     })
 
-    it("sem loja escolhida: menu só com Lojas e Qualidade da IA, seletor e sem faixa", () => {
+    it("sem loja escolhida: menu só com Lojas, Qualidade da IA e Erros apontados, seletor e sem faixa", () => {
       rota.lojaId = ""
       rota.loja = ""
       rota.atual = "/lojas"
       render(<AppShell>x</AppShell>)
       const nav = screen.getByRole("navigation", { name: /principal/i })
-      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Lojas", "Qualidade da IA"])
+      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Lojas", "Qualidade da IA", "Erros apontados"])
       expect(within(nav).getByRole("link", { name: "Lojas" })).toHaveAttribute("href", "/lojas")
       expect(within(nav).getByRole("link", { name: "Qualidade da IA" })).toHaveAttribute("href", "/qualidade")
       expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Escolher loja")
@@ -181,6 +199,7 @@ describe("AppShell", () => {
       expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
         "Lojas",
         "Qualidade da IA",
+        "Erros apontados",
         "Hoje",
         "Conversas",
         "Desempenho",
@@ -188,6 +207,32 @@ describe("AppShell", () => {
       ])
       expect(screen.getByRole("status")).toHaveTextContent("Vendo como admin: Loja Demo")
       expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Loja Demo")
+    })
+
+    it("contador de pendentes ao lado de Erros apontados (SCRUM-198)", async () => {
+      api.GET.mockResolvedValue({ data: { total: 3 } })
+      render(<AppShell>x</AppShell>)
+      const nav = screen.getByRole("navigation", { name: /principal/i })
+      const link = within(nav).getByRole("link", { name: /Erros apontados/ })
+      expect(link).toHaveAttribute("href", "/apontamentos")
+      await waitFor(() => expect(link).toHaveTextContent(/3/))
+      expect(link).toHaveAccessibleName(/Erros apontados.*3 pendentes/)
+      expect(api.GET).toHaveBeenCalledWith("/admin/apontamentos/pendentes")
+    })
+
+    it("sem pendentes não mostra contador", async () => {
+      render(<AppShell>x</AppShell>)
+      await waitFor(() => expect(api.GET).toHaveBeenCalled())
+      const nav = screen.getByRole("navigation", { name: /principal/i })
+      expect(within(nav).getByRole("link", { name: "Erros apontados" })).toHaveTextContent(/^Erros apontados$/)
+    })
+
+    it("com a barra recolhida o contador continua no nome acessível", async () => {
+      localStorage.setItem(CHAVE_BARRA, "1")
+      api.GET.mockResolvedValue({ data: { total: 5 } })
+      render(<AppShell>x</AppShell>)
+      const barra = screen.getByRole("complementary")
+      expect(await within(barra).findByRole("link", { name: "Erros apontados, 5 pendentes" })).toHaveAttribute("title", "Erros apontados, 5 pendentes")
     })
 
     it("não mostra o aviso de situação da IA, mesmo com a loja suspensa", () => {

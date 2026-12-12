@@ -8,13 +8,14 @@ const rotulos = (admin: boolean, temLoja: boolean, aguardandoOnboarding = false)
   menu(admin, temLoja, aguardandoOnboarding).map((i) => i.label)
 
 describe("itensDoMenu", () => {
-  it("lojista liberado: Hoje, Conversas, Desempenho e Ajustes, nessa ordem", () => {
+  it("lojista liberado: Hoje, Conversas, Desempenho, Erros apontados e Ajustes, nessa ordem", () => {
     expect(menu(false, true)).toEqual(NAV_ITEMS)
     expect(menu(false, false)).toEqual(NAV_ITEMS)
     expect(menu(false, true).map((i) => [i.label, i.href])).toEqual([
       ["Hoje", "/hoje"],
       ["Conversas", "/conversas"],
       ["Desempenho", "/desempenho"],
+      ["Erros apontados", "/erros-apontados"],
       ["Ajustes", "/configuracoes"],
     ])
   })
@@ -25,20 +26,29 @@ describe("itensDoMenu", () => {
       ["Hoje", "/hoje"],
       ["Conversas", "/conversas"],
       ["Desempenho", "/desempenho"],
+      ["Erros apontados", "/erros-apontados"],
       ["Ajustes", "/configuracoes"],
     ])
   })
 
-  it("admin sem loja: só Lojas e Qualidade da IA", () => {
+  it("admin sem loja: Lojas, Qualidade da IA e a fila de Erros apontados", () => {
     expect(menu(true, false).map((i) => [i.label, i.href])).toEqual([
       ["Lojas", "/lojas"],
       ["Qualidade da IA", "/qualidade"],
+      ["Erros apontados", "/apontamentos"],
     ])
   })
 
-  it("admin com loja: Lojas, Qualidade, Hoje, Conversas, Desempenho e Ajustes, sem Minha loja", () => {
-    const esperado = ["Lojas", "Qualidade da IA", "Hoje", "Conversas", "Desempenho", "Ajustes"]
+  it("admin com loja: Lojas, Qualidade, a fila, Hoje, Conversas, Desempenho e Ajustes, sem Minha loja", () => {
+    const esperado = ["Lojas", "Qualidade da IA", "Erros apontados", "Hoje", "Conversas", "Desempenho", "Ajustes"]
     expect(rotulos(true, true)).toEqual(esperado)
     expect(rotulos(true, true, true)).toEqual(esperado)
+  })
+
+  it("o admin não vê o item da loja: só a fila dele, e só ela leva o contador de pendentes", () => {
+    const itens = menu(true, true)
+    expect(itens.filter((i) => i.label === "Erros apontados").map((i) => i.href)).toEqual(["/apontamentos"])
+    expect(itens.filter((i) => i.contador).map((i) => i.href)).toEqual(["/apontamentos"])
+    expect(menu(false, true).some((i) => i.contador)).toBe(false)
   })
 })

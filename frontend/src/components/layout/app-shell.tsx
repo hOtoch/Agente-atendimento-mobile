@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from "lucide-react"
 import { Fragment, Suspense, useState, type ReactNode } from "react"
 
+import { usePendentes } from "@/features/apontamentos-admin/use-pendentes"
 import { Button } from "@/components/ui/button"
 import { Logotipo } from "@/components/ui/marca"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
@@ -112,6 +113,7 @@ function ConteudoBarra({
   const pathname = usePathname()
   const { admin, lojaId, situacaoAgente } = useSessao()
   const aguardandoOnboarding = !admin && situacaoAgente === "aguardando_onboarding"
+  const pendentes = usePendentes(admin, pathname)
   return (
     <>
       <div className={cn("flex flex-col gap-1 py-4", recolhida ? "items-center px-1" : "px-4")}>
@@ -119,7 +121,7 @@ function ConteudoBarra({
         {recolhida ? null : admin ? <SeletorLoja /> : <LojaDaSessao />}
       </div>
       <nav aria-label="Principal" className="flex flex-col gap-1 px-2">
-        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding }).map(({ label, href, icon: Icon }) => {
+        {itensDoMenu({ admin, temLoja: lojaId !== "", aguardandoOnboarding }).map(({ label, href, icon: Icon, contador }) => {
           const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <ItemDeMenu
@@ -129,6 +131,7 @@ function ConteudoBarra({
               icon={<Icon aria-hidden className="size-4 shrink-0" />}
               recolhida={recolhida}
               active={active}
+              pendentes={contador ? pendentes : null}
               onClick={aoNavegar}
             />
           )
@@ -148,6 +151,7 @@ function ItemDeMenu({
   icon,
   recolhida,
   active,
+  pendentes,
   onClick,
 }: {
   href: string
@@ -155,23 +159,39 @@ function ItemDeMenu({
   icon: ReactNode
   recolhida: boolean
   active?: boolean
+  /** Total do contador (só o item da fila do admin); sem número ou zero, não mostra nada. */
+  pendentes?: number | null
   onClick?: () => void
 }) {
+  const aviso = pendentes ? `${pendentes} pendentes` : null
+  const nomeRecolhido = aviso ? `${label}, ${aviso}` : label
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      aria-label={recolhida ? label : undefined}
-      title={recolhida ? label : undefined}
+      aria-label={recolhida ? nomeRecolhido : undefined}
+      title={recolhida ? nomeRecolhido : undefined}
       onClick={onClick}
       className={cn(
         CLASSE_ITEM,
-        recolhida && "justify-center px-0",
+        recolhida && "relative justify-center px-0",
         active && "bg-sidebar-accent text-sidebar-accent-foreground",
       )}
     >
       {icon}
       {recolhida ? null : label}
+      {pendentes ? (
+        <span
+          aria-hidden
+          className={cn(
+            "rounded-full bg-sidebar-primary px-1.5 text-xs font-semibold text-sidebar-primary-foreground",
+            recolhida ? "absolute top-0.5 right-0.5 px-1" : "ml-auto",
+          )}
+        >
+          {pendentes}
+        </span>
+      ) : null}
+      {pendentes && !recolhida ? <span className="sr-only">{aviso}</span> : null}
     </Link>
   )
 }
