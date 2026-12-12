@@ -70,6 +70,7 @@ def _nome(gancho: Any) -> str:
 def test_ordem_fixa_dos_ganchos() -> None:
     g = ganchos_padrao()
     assert [_nome(x) for x in g.antes] == [
+        "midia_nao_suportada",
         "guarda",
         "pedido_atendente",
         "registro",

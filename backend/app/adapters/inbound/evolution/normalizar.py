@@ -1,8 +1,9 @@
 """Normaliza o payload do webhook da Evolution API v2 (`messages.upsert`).
 
-Funcao pura: nunca estoura. O que nao interessa (grupo, status, figurinha, reacao, eventos de
-conexao, instancia de outra loja) volta como `Ignorado` com o motivo, e o webhook responde 200
-para a Evolution nao reenviar.
+Funcao pura: nunca estoura. O que nao interessa (grupo, status, eventos de conexao, instancia de
+outra loja) volta como `Ignorado` com o motivo, e o webhook responde 200 para a Evolution nao
+reenviar. Video, localizacao, contato, figurinha e reacao do cliente voltam como `NaoSuportada`
+(spec 031): quem decide o que fazer e o dominio (`domain/midia`), nada e descartado em silencio.
 """
 
 from __future__ import annotations
@@ -13,7 +14,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.application.canal import TipoMensagem
-from app.application.whatsapp import EventoMensagemWhatsApp, loja_da_instancia
+from app.application.whatsapp import EventoMensagemWhatsApp, NaoSuportada, loja_da_instancia
+from app.domain.midia import TipoNaoSuportado
 
 _EVENTO_MENSAGEM = "messages.upsert"
 _EMBRULHOS = (
@@ -24,6 +26,16 @@ _EMBRULHOS = (
     "documentWithCaptionMessage",
 )
 _JID_DE_CONTATO = ("@s.whatsapp.net", "@lid")
+_NAO_SUPORTADAS: dict[str, TipoNaoSuportado] = {
+    "videoMessage": TipoNaoSuportado.VIDEO,
+    "ptvMessage": TipoNaoSuportado.VIDEO,
+    "locationMessage": TipoNaoSuportado.LOCALIZACAO,
+    "liveLocationMessage": TipoNaoSuportado.LOCALIZACAO,
+    "contactMessage": TipoNaoSuportado.CONTATO,
+    "contactsArrayMessage": TipoNaoSuportado.CONTATO,
+    "stickerMessage": TipoNaoSuportado.FIGURINHA,
+    "reactionMessage": TipoNaoSuportado.REACAO,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +43,7 @@ class Ignorado:
     motivo: str
 
 
-def normalizar(payload: object) -> EventoMensagemWhatsApp | Ignorado:
+def normalizar(payload: object) -> EventoMensagemWhatsApp | NaoSuportada | Ignorado:
     if not isinstance(payload, Mapping):
         return Ignorado("payload nao e um objeto")
     evento = str(payload.get("event", "")).lower().replace("_", ".")
@@ -50,13 +62,24 @@ def normalizar(payload: object) -> EventoMensagemWhatsApp | Ignorado:
     contato = _contato(chave)
     if isinstance(contato, Ignorado):
         return contato
-    conteudo = _conteudo(_desembrulhar(dados.get("message")))
-    if isinstance(conteudo, Ignorado):
-        return conteudo
-    tipo, texto, tipo_mime, baixar = conteudo
-
+    mensagem = _desembrulhar(dados.get("message"))
+    conteudo = _conteudo(mensagem)
     de_mim = bool(chave.get("fromMe"))
     nome = dados.get("pushName")
+    if isinstance(conteudo, Ignorado):
+        nao_suportado = _tipo_nao_suportado(mensagem)
+        if nao_suportado is None or de_mim:
+            return conteudo
+        return NaoSuportada(
+            loja_id=loja_id,
+            id_whatsapp=str(chave["id"]),
+            contato=contato,
+            nome=nome.strip() if isinstance(nome, str) and nome.strip() else None,
+            tipo=nao_suportado,
+            recebida_em=_instante(dados.get("messageTimestamp")),
+        )
+    tipo, texto, tipo_mime, baixar = conteudo
+
     return EventoMensagemWhatsApp(
         loja_id=loja_id,
         id_whatsapp=str(chave["id"]),
@@ -104,6 +127,13 @@ def _desembrulhar(mensagem: object) -> Mapping[str, Any]:
         else:
             return atual
     return atual
+
+
+def _tipo_nao_suportado(m: Mapping[str, Any]) -> TipoNaoSuportado | None:
+    for chave, tipo in _NAO_SUPORTADAS.items():
+        if isinstance(m.get(chave), Mapping):
+            return tipo
+    return None
 
 
 def _texto(valor: object) -> str | None:

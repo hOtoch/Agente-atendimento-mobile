@@ -104,6 +104,10 @@ MOTIVO_ACORDO_FECHADO = "acordo_fechado"
 MOTIVO_FALHA_LLM = "falha_llm"
 MOTIVO_CONSULTA_FALHOU = "consulta_falhou"
 """Gravado pelo gancho `falha_consulta` (spec 029) quando uma ferramenta falha duas vezes."""
+MOTIVO_MIDIA_NAO_SUPORTADA = "midia_nao_suportada"
+"""Video, localizacao ou contato do cliente: a IA nao abre e vai ao vendedor (spec 031)."""
+MOTIVO_TURNO_FALHOU = "turno_falhou"
+"""O turno falhou ou estourou o tempo duas vezes na mesma mensagem (spec 031)."""
 MOTIVO_NEGOCIACAO = "negociacao"
 MOTIVO_PEDIDO_DO_CLIENTE = "pedido_do_cliente"
 """Motivo que o CODIGO usa quando detecta o cliente pedindo para falar com uma pessoa."""
@@ -144,7 +148,12 @@ def classificar_motivo_handoff(motivo: str) -> MotivoHandoff:
     texto = _normalizar(motivo)
     if texto == MOTIVO_ACORDO_FECHADO:
         return MotivoHandoff.ACORDO_FECHADO
-    if texto in (MOTIVO_FALHA_LLM, MOTIVO_CONSULTA_FALHOU):
+    if texto in (
+        MOTIVO_FALHA_LLM,
+        MOTIVO_CONSULTA_FALHOU,
+        MOTIVO_MIDIA_NAO_SUPORTADA,
+        MOTIVO_TURNO_FALHOU,
+    ):
         return MotivoHandoff.FALHA_TECNICA
     if texto == MOTIVO_NEGOCIACAO:
         return MotivoHandoff.NEGOCIACAO

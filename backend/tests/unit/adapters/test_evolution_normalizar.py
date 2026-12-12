@@ -10,9 +10,10 @@ from uuid import UUID
 
 import pytest
 
-from app.adapters.inbound.evolution.normalizar import Ignorado, normalizar
+from app.adapters.inbound.evolution.normalizar import Ignorado, NaoSuportada, normalizar
 from app.application.canal import TipoMensagem
 from app.application.whatsapp import EventoMensagemWhatsApp
+from app.domain.midia import TipoNaoSuportado
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "evolution"
 LOJA = UUID("00000000-0000-4000-8000-00000000de30")
@@ -100,8 +101,6 @@ def test_lid_usa_o_numero_alternativo() -> None:
     [
         ("grupo", "grupo"),
         ("status", "status"),
-        ("figurinha", "suportado"),
-        ("reacao", "suportado"),
         ("evento_conexao", "evento"),
         ("instancia_desconhecida", "instancia"),
     ],
@@ -110,6 +109,49 @@ def test_ignorados(fixture: str, trecho: str) -> None:
     resultado = normalizar(_carregar(fixture))
     assert isinstance(resultado, Ignorado)
     assert trecho in resultado.motivo
+
+
+@pytest.mark.parametrize(
+    ("fixture", "tipo"),
+    [
+        ("video", TipoNaoSuportado.VIDEO),
+        ("localizacao", TipoNaoSuportado.LOCALIZACAO),
+        ("contato", TipoNaoSuportado.CONTATO),
+        ("figurinha", TipoNaoSuportado.FIGURINHA),
+        ("reacao", TipoNaoSuportado.REACAO),
+    ],
+)
+def test_midia_nao_suportada_volta_com_o_tipo_em_vez_de_ser_descartada(
+    fixture: str, tipo: TipoNaoSuportado
+) -> None:
+    r = normalizar(_carregar(fixture))
+    assert isinstance(r, NaoSuportada), r
+    assert r.tipo is tipo
+    assert r.loja_id == LOJA
+    assert r.contato == "5511987654321"
+    assert r.nome == "Maria Silva"
+    assert r.id_whatsapp.startswith("3EB0A1B2C3D4E5F600")
+    assert r.recebida_em == datetime.fromtimestamp(1763644500, UTC)
+
+
+def test_video_embrulhado_em_visualizacao_unica_tambem_e_reconhecido() -> None:
+    payload = _carregar("video")
+    payload["data"]["message"] = {"viewOnceMessageV2": {"message": payload["data"]["message"]}}
+    r = normalizar(payload)
+    assert isinstance(r, NaoSuportada) and r.tipo is TipoNaoSuportado.VIDEO
+
+
+def test_midia_nao_suportada_mandada_do_celular_da_loja_e_ignorada() -> None:
+    payload = _carregar("video")
+    payload["data"]["key"]["fromMe"] = True
+    assert isinstance(normalizar(payload), Ignorado)
+
+
+def test_tipo_desconhecido_continua_ignorado() -> None:
+    payload = _carregar("video")
+    payload["data"]["message"] = {"pollCreationMessage": {"name": "?"}}
+    r = normalizar(payload)
+    assert isinstance(r, Ignorado) and "suportado" in r.motivo
 
 
 @pytest.mark.parametrize("payload", [[], "texto", 3, {}, {"event": "messages.upsert"}])

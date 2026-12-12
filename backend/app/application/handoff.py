@@ -55,7 +55,12 @@ from app.application.painel.portas import (
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
 from app.domain.ficha import pendencias
 from app.domain.kanban import Etapa, calcular_etapa
-from app.domain.metricas import MOTIVO_NEGOCIACAO
+from app.domain.metricas import (
+    MOTIVO_MIDIA_NAO_SUPORTADA,
+    MOTIVO_NEGOCIACAO,
+    MOTIVO_TURNO_FALHOU,
+)
+from app.domain.midia import ler_marcador, nome_do_tipo
 from app.domain.recomendacao import formatar_orcamento
 from app.domain.transferencia import MotivoTransferencia
 from app.domain.valores import Dinheiro
@@ -80,6 +85,14 @@ _TEXTO_MOTIVO_FECHADO: dict[str, str] = {
         "Confirme com o cliente."
     ),
 }
+
+_TEXTO_MIDIA_NAO_SUPORTADA = (
+    "O cliente mandou algo que a IA não consegue abrir{tipo}. Veja a conversa e responda."
+)
+_TEXTO_TURNO_FALHOU = (
+    "A IA não conseguiu responder à última mensagem do cliente depois de duas tentativas. "
+    "Responda o cliente pelo painel."
+)
 
 _TEXTO_IA_RETORNOU = (
     "O cliente esperou sem resposta e a IA voltou a atender. Assuma pelo painel quando puder."
@@ -459,17 +472,31 @@ def _motivo_negociacao(estado: EstadoAtendimento) -> str:
     )
 
 
+def _motivo_midia_nao_suportada(mensagens: Sequence[MensagemRegistro]) -> str:
+    """O tipo (vídeo, localização, contato) vem do marcador da última mensagem do cliente."""
+    for m in reversed(mensagens):
+        tipo = ler_marcador(m.texto or "") if m.autor == AUTOR_CLIENTE else None
+        if tipo is not None:
+            return _TEXTO_MIDIA_NAO_SUPORTADA.format(tipo=f" ({nome_do_tipo(tipo)})")
+    return _TEXTO_MIDIA_NAO_SUPORTADA.format(tipo="")
+
+
 def _motivo_legivel(
     motivo: str,
     estado: EstadoAtendimento,
     faltas: list[str],
     acordo: AcordoFechado | None,
     conversa_com_ia: bool = False,
+    mensagens: Sequence[MensagemRegistro] = (),
 ) -> str:
     """Traduz motivos do sistema em texto acionavel; motivo da IA (texto livre) passa direto."""
     if motivo == MOTIVO_ACORDO_FECHADO and acordo is not None:
         texto = _motivo_acordo_fechado(acordo)
         return f"{texto} {_TEXTO_IA_SEGUE}" if conversa_com_ia else texto
+    if motivo == MOTIVO_MIDIA_NAO_SUPORTADA:
+        return _motivo_midia_nao_suportada(mensagens)
+    if motivo == MOTIVO_TURNO_FALHOU:
+        return _TEXTO_TURNO_FALHOU
     if motivo == MOTIVO_IA_RETORNOU:
         return _TEXTO_IA_RETORNOU
     if motivo == MOTIVO_CLIENTE_PEDIU_DE_NOVO:
@@ -526,7 +553,9 @@ def montar_resumo_estruturado(
     faltas = [ROTULOS_PENDENCIA[p] for p in pendencias(ficha)]
     acordo = _acordo_do_estado(estado)
     return ResumoHandoff(
-        motivo=_motivo_legivel(motivo, estado, faltas, acordo, conversa_com_ia),
+        motivo=_motivo_legivel(
+            motivo, estado, faltas, acordo, conversa_com_ia, mensagens=mensagens
+        ),
         aparelho_desejado=_aparelho_com_aviso_de_bateria(aparelho_desejado(estado), aparelho),
         troca=descrever_troca(estado),
         valor_troca=valor_troca,

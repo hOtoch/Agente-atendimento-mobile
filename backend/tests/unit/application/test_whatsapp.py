@@ -7,18 +7,24 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.application.agente.estado import EstadoAtendimento
 from app.application.canal import Canal, MensagemEntrada, ReceberMensagem, TipoMensagem
 from app.application.midia import ConteudoMidia, ReceberMidia
+from app.application.painel.memoria import PublicadorEmMemoria
+from app.application.painel.portas import LeadRegistro, MensagemRegistro
 from app.application.whatsapp import (
     ErroGateway,
     EventoMensagemWhatsApp,
     MidiaBaixada,
+    NaoSuportada,
     ProcessarMensagemWhatsApp,
     ResultadoWebhook,
     id_externo_whatsapp,
     loja_da_instancia,
     nome_instancia,
 )
+from app.domain.kanban import Etapa
+from app.domain.midia import TipoNaoSuportado
 
 LOJA = UUID("00000000-0000-4000-8000-00000000de30")
 EM = datetime(2026, 11, 20, 13, 0, tzinfo=UTC)
@@ -132,9 +138,64 @@ class ArmazenamentoFalso:
         return None
 
 
+class LeituraFalsa:
+    """`LeituraDaConversa`: o dono e as mensagens vem do `RepoMemoria` (e do teste)."""
+
+    def __init__(self, repo: RepoMemoria) -> None:
+        self.repo = repo
+        self.dono = "ia"
+
+    async def obter_lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro | None:
+        return LeadRegistro(
+            id=lead_id,
+            loja_id=loja_id,
+            conversa_id=None,
+            nome=None,
+            telefone="5511987654321",
+            canal=Canal.WHATSAPP,
+            etapa=Etapa.NOVO_CONTATO,
+            etapa_desde=EM,
+            dono=self.dono,
+            vendedor_id=None,
+            vendedor_nome=None,
+            criado_em=EM,
+            estado=EstadoAtendimento(),
+        )
+
+    async def listar_mensagens(self, loja_id: UUID, lead_id: UUID) -> list[MensagemRegistro]:
+        return [
+            MensagemRegistro(
+                id=uuid4(),
+                conversa_id=uuid4(),
+                direcao="entrada",
+                autor="cliente",
+                tipo=TipoMensagem.TEXTO,
+                texto=m.texto,
+                midia_url=None,
+                criada_em=EM,
+            )
+            for m in self.repo.entradas.values()
+        ]
+
+
+class AvisoFalso:
+    def __init__(self, falhar: bool = False) -> None:
+        self.chamadas: list[tuple[UUID, UUID, str]] = []
+        self.falhar = falhar
+
+    async def avisar_sem_transferir(self, loja_id: UUID, lead_id: UUID, motivo: str) -> object:
+        if self.falhar:
+            raise ConnectionError("whatsapp fora do ar")
+        self.chamadas.append((loja_id, lead_id, motivo))
+        return None
+
+
 class Cenario:
     def __init__(self, gateway: GatewayFalso | None = None, graca_s: float = 0.0) -> None:
         self.repo = RepoMemoria()
+        self.leitura = LeituraFalsa(self.repo)
+        self.aviso = AvisoFalso()
+        self.painel = PublicadorEmMemoria()
         self.registro = RegistroMemoria()
         self.pausar = PausarFalso()
         self.agendadas: list[UUID] = []
@@ -155,6 +216,9 @@ class Cenario:
             registro=self.registro,
             pausar=self.pausar,
             graca_eco_s=graca_s,
+            painel=self.painel,
+            leitura=self.leitura,
+            avisar=self.aviso,
         )
 
 
@@ -314,3 +378,114 @@ async def test_midia_acima_do_limite_nao_derruba_o_webhook() -> None:
     assert await c.caso(evento) is ResultadoWebhook.PROCESSADA
     (entrada,) = c.repo.entradas.values()
     assert entrada.midia_url is None
+
+
+def _nao_suportada(
+    tipo: TipoNaoSuportado, id_whatsapp: str = "M1", nome: str | None = "Maria"
+) -> NaoSuportada:
+    return NaoSuportada(
+        loja_id=LOJA,
+        id_whatsapp=id_whatsapp,
+        contato="5511987654321",
+        nome=nome,
+        tipo=tipo,
+        recebida_em=EM,
+    )
+
+
+async def test_figurinha_primeira_agenda() -> None:
+    c = Cenario()
+    resultado = await c.caso(_nao_suportada(TipoNaoSuportado.FIGURINHA))
+    assert resultado is ResultadoWebhook.PROCESSADA
+    (entrada,) = c.repo.entradas.values()
+    assert entrada.tipo is TipoMensagem.TEXTO
+    assert entrada.texto == "[cliente enviou uma figurinha]"
+    assert entrada.id_externo == f"{LOJA}:M1"
+    assert len(c.agendadas) == 1  # o turno normal roda: a IA cumprimenta
+    assert c.aviso.chamadas == []
+    assert c.repo.nomes == {"5511987654321": "Maria"}
+
+
+async def test_reacao_primeira_tambem_agenda() -> None:
+    c = Cenario()
+    await c.caso(_nao_suportada(TipoNaoSuportado.REACAO))
+    assert [e.texto for e in c.repo.entradas.values()] == ["[cliente reagiu a uma mensagem]"]
+    assert len(c.agendadas) == 1
+
+
+@pytest.mark.parametrize("tipo", [TipoNaoSuportado.FIGURINHA, TipoNaoSuportado.REACAO])
+async def test_figurinha_no_meio_da_conversa_nao_grava_nem_agenda(tipo: TipoNaoSuportado) -> None:
+    c = Cenario()
+    await c.caso(_evento("A1"))
+    resultado = await c.caso(_nao_suportada(tipo, "M2"))
+    assert resultado is ResultadoWebhook.IGNORADA
+    assert [e.texto for e in c.repo.entradas.values()] == ["oi"]
+    assert len(c.agendadas) == 1  # so a do "oi"
+    assert c.aviso.chamadas == []
+
+
+@pytest.mark.parametrize(
+    ("tipo", "marcador"),
+    [
+        (TipoNaoSuportado.VIDEO, "[cliente enviou um vídeo]"),
+        (TipoNaoSuportado.LOCALIZACAO, "[cliente enviou uma localização]"),
+        (TipoNaoSuportado.CONTATO, "[cliente enviou um contato]"),
+    ],
+)
+async def test_video_localizacao_ou_contato_com_a_ia_grava_o_marcador_e_agenda_o_turno(
+    tipo: TipoNaoSuportado, marcador: str
+) -> None:
+    c = Cenario()
+    await c.caso(_evento("A1"))  # no meio da conversa tambem vale
+    resultado = await c.caso(_nao_suportada(tipo, "M2"))
+    assert resultado is ResultadoWebhook.PROCESSADA
+    assert [e.texto for e in c.repo.entradas.values()] == ["oi", marcador]
+    assert len(c.agendadas) == 2  # o gancho do turno transfere
+    assert c.aviso.chamadas == []  # com a IA, quem avisa o vendedor e o turno
+
+
+async def test_video_primeira_mensagem_com_a_ia_agenda_o_turno() -> None:
+    c = Cenario()
+    await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO))
+    assert len(c.agendadas) == 1
+
+
+async def test_video_com_o_vendedor_avisa_sem_agendar_turno() -> None:
+    c = Cenario()
+    c.leitura.dono = "vendedor"
+    resultado = await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO))
+    assert resultado is ResultadoWebhook.PROCESSADA
+    assert [e.texto for e in c.repo.entradas.values()] == ["[cliente enviou um vídeo]"]
+    assert c.agendadas == []
+    (lead_id, _conversa) = next(iter(c.repo.leads.values()))
+    assert c.aviso.chamadas == [(LOJA, lead_id, "midia_nao_suportada")]
+    (_, evento) = c.painel.publicados[0]
+    assert getattr(evento, "texto", None) == "[cliente enviou um vídeo]"  # aparece no painel
+
+
+async def test_video_com_o_vendedor_duplicado_nao_avisa_de_novo() -> None:
+    c = Cenario()
+    c.leitura.dono = "vendedor"
+    await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO))
+    resultado = await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO))
+    assert resultado is ResultadoWebhook.DUPLICADA
+    assert len(c.aviso.chamadas) == 1
+
+
+async def test_dois_videos_com_o_vendedor_avisam_duas_vezes_sem_transferencia_nova() -> None:
+    c = Cenario()
+    c.leitura.dono = "vendedor"
+    await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO, "M1"))
+    await c.caso(_nao_suportada(TipoNaoSuportado.LOCALIZACAO, "M2"))
+    assert [m for _, _, m in c.aviso.chamadas] == ["midia_nao_suportada"] * 2
+    assert c.agendadas == []
+    assert c.pausar.chamadas == []
+
+
+async def test_falha_no_aviso_nao_derruba_o_webhook_nem_perde_a_mensagem() -> None:
+    c = Cenario()
+    c.leitura.dono = "vendedor"
+    c.aviso.falhar = True
+    resultado = await c.caso(_nao_suportada(TipoNaoSuportado.VIDEO))
+    assert resultado is ResultadoWebhook.PROCESSADA
+    assert len(c.repo.entradas) == 1

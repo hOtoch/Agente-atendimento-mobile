@@ -639,6 +639,37 @@ def test_motivo_falha_llm_e_legivel_e_acionavel() -> None:
     assert "data prevista da compra" in r.motivo
 
 
+@pytest.mark.parametrize(
+    ("marcador", "tipo"),
+    [
+        ("[cliente enviou um vídeo]", "vídeo"),
+        ("[cliente enviou uma localização]", "localização"),
+        ("[cliente enviou um contato]", "contato"),
+    ],
+)
+def test_motivo_midia_nao_suportada_diz_o_tipo(marcador: str, tipo: str) -> None:
+    mensagens = [_msg("cliente", "oi"), _msg("ia", "oi!"), _msg("cliente", marcador)]
+    r = montar_resumo_estruturado(
+        EstadoAtendimento(), motivo="midia_nao_suportada", agora=AGORA, mensagens=mensagens
+    )
+    assert r.motivo.startswith(f"O cliente mandou algo que a IA não consegue abrir ({tipo}).")
+    assert "midia_nao_suportada" not in r.motivo
+
+
+def test_motivo_midia_nao_suportada_sem_a_mensagem_nao_inventa_o_tipo() -> None:
+    r = montar_resumo_estruturado(
+        EstadoAtendimento(), motivo="midia_nao_suportada", agora=AGORA, mensagens=[]
+    )
+    assert r.motivo.startswith("O cliente mandou algo que a IA não consegue abrir.")
+
+
+def test_motivo_turno_falhou_e_legivel() -> None:
+    r = montar_resumo_estruturado(EstadoAtendimento(), motivo="turno_falhou", agora=AGORA)
+    assert "turno_falhou" not in r.motivo
+    assert "não conseguiu responder" in r.motivo
+    assert "Responda o cliente" in r.motivo
+
+
 def test_motivo_falha_llm_com_muitas_pendencias_resume() -> None:
     r = montar_resumo_estruturado(EstadoAtendimento(), motivo="falha_llm", agora=AGORA)
     assert "Novo contato" in r.motivo
