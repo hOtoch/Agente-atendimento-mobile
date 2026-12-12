@@ -264,6 +264,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M38 | Nome do WhatsApp, valor da troca e negociação | `milestone/m38-negociacao-troca-nome` | 2026-12-11 | ✅ implementado (spec `docs/specs/028-negociacao-troca-nome/`; iniciado antes do merge da M37, por decisão do dono, e rebaseado sobre ela) |
 | M39 | Conversa certa | `milestone/m39-conversa-certa` | 2026-12-12 | ✅ implementado (spec `docs/specs/029-conversa-certa/`, épico SCRUM-149; sprint P1) |
 | M40 | Landing page e novo login | `milestone/m40-landing-login` | 2026-12-12 | ✅ implementado (spec `docs/specs/030-landing-login/`, épico SCRUM-161) |
+| M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | 🟡 planejado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -309,6 +310,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M38 | #442 opção `mostrar_valor_troca` (tabela `troca_loja`), #443 nome do WhatsApp, #444 guardas da negociação | #445 troca com a data e valor do usado conforme a opção, #446 desconto sem repetir a ficha e contraproposta | #447 caixa no painel, #448 `confirmar_pedido` com a ficha desatualizada | |
 | M39 | SCRUM-135 pergunta da cor, SCRUM-150 teto duplo da troca e `valor_negociado`, SCRUM-139 troca × desejado, SCRUM-140 hora e loja aberta, SCRUM-151 garantia | SCRUM-136 desconto e troca nas ferramentas, SCRUM-141 nova tentativa e transferência | | |
 | M40 | SCRUM-162 arte do eixo e guia visual, SCRUM-163 raiz pública com desvio | SCRUM-164 landing completa, SCRUM-165 login em duas colunas | | |
+| M41 | SCRUM-168 conversa única por lead, SCRUM-169 mídia não suportada ao vendedor, SCRUM-170 trava renovada, SCRUM-171 cenário k6 | SCRUM-172 nova tentativa e vendedor após falha | SCRUM-173 varredura sem resposta | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
