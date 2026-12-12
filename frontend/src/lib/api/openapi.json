@@ -2254,6 +2254,21 @@
             "title": "Recontato Antecedencia Dias",
             "type": "integer"
           },
+          "retorno_apos_fala_vendedor": {
+            "default": true,
+            "title": "Retorno Apos Fala Vendedor",
+            "type": "boolean"
+          },
+          "retorno_calado_minutos": {
+            "default": 15,
+            "title": "Retorno Calado Minutos",
+            "type": "integer"
+          },
+          "retorno_cliente_calado": {
+            "default": true,
+            "title": "Retorno Cliente Calado",
+            "type": "boolean"
+          },
           "retorno_ia_minutos": {
             "anyOf": [
               {
@@ -2329,6 +2344,21 @@
             "default": 2,
             "title": "Recontato Antecedencia Dias",
             "type": "integer"
+          },
+          "retorno_apos_fala_vendedor": {
+            "default": true,
+            "title": "Retorno Apos Fala Vendedor",
+            "type": "boolean"
+          },
+          "retorno_calado_minutos": {
+            "default": 15,
+            "title": "Retorno Calado Minutos",
+            "type": "integer"
+          },
+          "retorno_cliente_calado": {
+            "default": true,
+            "title": "Retorno Cliente Calado",
+            "type": "boolean"
           },
           "retorno_ia_minutos": {
             "anyOf": [

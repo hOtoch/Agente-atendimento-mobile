@@ -29,6 +29,9 @@ CORPO: dict[str, Any] = {
     },
     "recontato_antecedencia_dias": 3,
     "retorno_ia_minutos": 10,
+    "retorno_apos_fala_vendedor": False,
+    "retorno_cliente_calado": False,
+    "retorno_calado_minutos": 30,
 }
 
 
@@ -166,3 +169,47 @@ async def test_prazo_fora_de_2_a_60_da_422_no_campo(
     )
     assert r.status_code == 422
     assert r.json()["erros"][0]["caminho"] == "retorno_ia_minutos"
+
+
+# --- opcoes do retorno da IA (spec 032) ----------------------------------------------------------
+
+
+async def test_opcoes_do_retorno(client: httpx.AsyncClient) -> None:
+    """Padrao ligado e 15 min; grava e le de volta; corpo antigo (sem os campos) assume o padrao."""
+    loja = await _loja(client)
+    padrao = (await client.get(f"/lojas/{loja}/config/followup")).json()
+    assert padrao["retorno_apos_fala_vendedor"] is True
+    assert padrao["retorno_cliente_calado"] is True
+    assert padrao["retorno_calado_minutos"] == 15
+
+    r = await client.put(f"/lojas/{loja}/config/followup", json=CORPO)
+    assert r.status_code == 200, r.text
+    assert r.json()["retorno_apos_fala_vendedor"] is False
+    assert r.json()["retorno_cliente_calado"] is False
+    assert r.json()["retorno_calado_minutos"] == 30
+    lido = (await client.get(f"/lojas/{loja}/config/followup")).json()
+    assert (lido["retorno_apos_fala_vendedor"], lido["retorno_calado_minutos"]) == (False, 30)
+
+    antigo = {
+        k: v
+        for k, v in CORPO.items()
+        if k
+        not in ("retorno_apos_fala_vendedor", "retorno_cliente_calado", "retorno_calado_minutos")
+    }
+    r = await client.put(f"/lojas/{loja}/config/followup", json=antigo)
+    assert r.status_code == 200, r.text
+    assert r.json()["retorno_apos_fala_vendedor"] is True
+    assert r.json()["retorno_cliente_calado"] is True
+    assert r.json()["retorno_calado_minutos"] == 15
+
+
+@pytest.mark.parametrize("minutos", [0, 4, 121])
+async def test_retorno_calado_fora_de_5_a_120_da_422_no_campo(
+    client: httpx.AsyncClient, minutos: int
+) -> None:
+    loja = await _loja(client)
+    r = await client.put(
+        f"/lojas/{loja}/config/followup", json={**CORPO, "retorno_calado_minutos": minutos}
+    )
+    assert r.status_code == 422
+    assert r.json()["erros"][0]["caminho"] == "retorno_calado_minutos"

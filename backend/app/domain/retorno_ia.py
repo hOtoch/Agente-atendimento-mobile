@@ -1,6 +1,6 @@
 """Retorno da IA depois do transbordo: quando ela volta sozinha e o que diz ao cliente.
 
-O codigo decide (`deve_retornar`) e redige a frase (`frase_retorno`); o LLM so entrega o texto.
+O codigo decide (`decidir_retorno`) e redige a frase (`frase_retorno`); o LLM so entrega o texto.
 Tudo em hora local da loja (datetimes sem fuso), como em `domain/retirada.py`.
 """
 
@@ -8,14 +8,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from enum import StrEnum
 
 from app.domain.retirada import HorarioFuncionamento
 
 PRAZO_PADRAO_MIN = 5
 PRAZO_MIN = 2
 PRAZO_MAX = 60
-JANELA_MARGEM_MIN = 60
-"""Espera mais velha que prazo + margem nao e retomada (deploy, cron parado, conversa antiga)."""
+ESPERA_MAXIMA = timedelta(hours=12)
+"""Espera mais velha que isso nao e retomada (deploy, cron parado, conversa antiga)."""
 
 _FRASE_FIM = "enquanto isso eu sigo com você."
 _DIAS_COM_ARTIGO = (
@@ -29,36 +30,76 @@ _DIAS_COM_ARTIGO = (
 )  # indice = date.weekday()
 
 
+class MotivoRetorno(StrEnum):
+    """Por que a IA volta a atender (evento `ia_retornou`)."""
+
+    ESPERA = "espera"
+    """O cliente escreveu e ficou sem resposta (retorno normal ou opcao A)."""
+    CALADO = "calado"
+    """Opcao B: ninguem falou depois da transferencia; a IA retoma o cliente."""
+
+
 @dataclass(frozen=True, slots=True)
 class SituacaoEspera:
-    """O que o banco sabe de uma conversa que esta com o vendedor."""
+    """O que o banco sabe de uma conversa que esta com o vendedor (hora local da loja)."""
 
     dono_vendedor: bool
-    vendedor_falou_desde_transferencia: bool
-    """Mensagem de autor vendedor desde a ultima devolucao a IA (inclui a fala pelo celular da
-    loja que provocou a pausa, gravada antes do `dono_mudou`)."""
+    transferido_em: datetime | None
+    """Ida mais recente ao lado do vendedor; None = sem evento (desde sempre)."""
+    ultima_fala_vendedor_em: datetime | None
+    """Ultima mensagem de autor vendedor desde a ultima devolucao a IA (inclui a fala pelo celular
+    da loja que provocou a pausa, gravada antes do `dono_mudou`)."""
     primeira_espera_em: datetime | None
-    """1a mensagem do cliente sem saida depois dela (desde a transferencia)."""
+    """1a mensagem do cliente depois de max(transferencia, ultima fala do vendedor) sem saida."""
+    cliente_escreveu_desde_transferencia: bool
     prazo_min: int | None
-    """None = a IA nunca volta sozinha."""
+    """None = a IA nunca volta sozinha (desliga tambem as opcoes A e B)."""
+    apos_fala_vendedor: bool
+    """Opcao A da loja."""
+    cliente_calado: bool
+    """Opcao B da loja."""
+    prazo_calado_min: int
+    """Espera da opcao B, em minutos desde a transferencia."""
 
 
-def deve_retornar(s: SituacaoEspera, agora: datetime) -> bool:
-    """A IA reassume? So com dono vendedor, vendedor calado, cliente esperando e prazo vencido.
+def loja_aberta(horarios: HorarioFuncionamento, agora: datetime) -> bool:
+    """A loja esta aberta agora? Sem horario cadastrado nao ha como dizer que fechou: aberta."""
+    if not horarios.cadastrado:
+        return True
+    faixa = horarios.faixa_do_dia(agora.date())
+    return faixa is not None and faixa.abre <= agora.time() < faixa.fecha
 
-    Espera mais velha que prazo + `JANELA_MARGEM_MIN` nao volta: depois de um deploy ou de o cron
-    ficar parado, a IA nao responde mensagens de horas ou dias atras.
+
+def decidir_retorno(
+    s: SituacaoEspera, agora: datetime, horarios: HorarioFuncionamento
+) -> MotivoRetorno | None:
+    """A IA reassume? E por que (None = nao).
+
+    - `ESPERA`: o cliente escreveu e esta sem resposta ha `prazo_min` ou mais (e no maximo
+      `ESPERA_MAXIMA`), e o vendedor nao falou ou a loja ligou a opcao A;
+    - `CALADO` (opcao B): ninguem escreveu desde a transferencia, ela tem `prazo_calado_min` ou
+      mais (ate `ESPERA_MAXIMA`) e a loja esta aberta agora.
+
+    Depois de `ESPERA_MAXIMA` nada volta: a IA nao responde mensagens de horas ou dias atras.
     """
-    if not s.dono_vendedor or s.vendedor_falou_desde_transferencia:
-        return False
-    if s.primeira_espera_em is None or s.prazo_min is None:
-        return False
-    espera = agora - s.primeira_espera_em
-    return (
-        timedelta(minutes=s.prazo_min)
-        <= espera
-        <= timedelta(minutes=s.prazo_min + JANELA_MARGEM_MIN)
-    )
+    if not s.dono_vendedor or s.prazo_min is None:
+        return None
+    if s.primeira_espera_em is not None and (
+        s.ultima_fala_vendedor_em is None or s.apos_fala_vendedor
+    ):
+        espera = agora - s.primeira_espera_em
+        if timedelta(minutes=s.prazo_min) <= espera <= ESPERA_MAXIMA:
+            return MotivoRetorno.ESPERA
+    if (
+        s.cliente_calado
+        and s.ultima_fala_vendedor_em is None
+        and not s.cliente_escreveu_desde_transferencia
+        and s.transferido_em is not None
+        and timedelta(minutes=s.prazo_calado_min) <= agora - s.transferido_em <= ESPERA_MAXIMA
+        and loja_aberta(horarios, agora)
+    ):
+        return MotivoRetorno.CALADO
+    return None
 
 
 def _hora(h: time) -> str:

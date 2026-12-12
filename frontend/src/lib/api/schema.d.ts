@@ -1991,6 +1991,21 @@ export interface components {
              */
             recontato_antecedencia_dias: number;
             /**
+             * Retorno Apos Fala Vendedor
+             * @default true
+             */
+            retorno_apos_fala_vendedor: boolean;
+            /**
+             * Retorno Calado Minutos
+             * @default 15
+             */
+            retorno_calado_minutos: number;
+            /**
+             * Retorno Cliente Calado
+             * @default true
+             */
+            retorno_cliente_calado: boolean;
+            /**
              * Retorno Ia Minutos
              * @default 5
              */
@@ -2023,6 +2038,21 @@ export interface components {
              * @default 2
              */
             recontato_antecedencia_dias: number;
+            /**
+             * Retorno Apos Fala Vendedor
+             * @default true
+             */
+            retorno_apos_fala_vendedor: boolean;
+            /**
+             * Retorno Calado Minutos
+             * @default 15
+             */
+            retorno_calado_minutos: number;
+            /**
+             * Retorno Cliente Calado
+             * @default true
+             */
+            retorno_cliente_calado: boolean;
             /**
              * Retorno Ia Minutos
              * @default 5

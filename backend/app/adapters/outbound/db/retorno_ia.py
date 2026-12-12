@@ -13,7 +13,7 @@ conversa com o vendedor:
   `mensagens` nao guarda se o canal entregou a mensagem (nao existe `enviada`): toda mensagem do
   vendedor que o painel gravou conta como fala;
 - `primeira_espera_em`: a 1a mensagem do cliente depois de `transferido_em` e dentro da janela
-  (`agora` - prazo - `JANELA_MARGEM_MIN`). Saidas da IA nesse periodo (o aviso do vigia, "um
+  (`agora` - prazo - `_MARGEM_MIN`). Saidas da IA nesse periodo (o aviso do vigia, "um
   vendedor ja vai te responder") nao contam como resposta;
 - `prazo_min`: `config_followup.retorno_ia_minutos`; loja sem linha usa o padrao do dominio e
   `NULL` significa "a IA nunca volta sozinha".
@@ -31,7 +31,11 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.retorno_ia import JANELA_MARGEM_MIN, PRAZO_PADRAO_MIN, SituacaoEspera
+from app.domain.followup import RETORNO_CALADO_PADRAO_MINUTOS
+from app.domain.retorno_ia import PRAZO_PADRAO_MIN, SituacaoEspera
+
+_MARGEM_MIN = 60
+"""Janela de hoje (prazo + margem); SCRUM-187 a troca pela espera de ate 12 h."""
 
 _CTE = """
 WITH alvo AS (
@@ -98,7 +102,7 @@ ORDER BY primeira_espera_em
         linhas = (
             await self._session.execute(
                 text(consulta),
-                {"prazo_padrao": PRAZO_PADRAO_MIN, "agora": agora, "margem": JANELA_MARGEM_MIN},
+                {"prazo_padrao": PRAZO_PADRAO_MIN, "agora": agora, "margem": _MARGEM_MIN},
             )
         ).all()
         await self._session.commit()  # fecha a transacao de leitura
@@ -116,7 +120,7 @@ ORDER BY primeira_espera_em
                     "prazo_padrao": PRAZO_PADRAO_MIN,
                     "conversa_id": conversa_id,
                     "agora": agora,
-                    "margem": JANELA_MARGEM_MIN,
+                    "margem": _MARGEM_MIN,
                 },
             )
         ).first()
@@ -132,15 +136,27 @@ ORDER BY primeira_espera_em
                 return None
             return SituacaoEspera(
                 dono_vendedor=False,
-                vendedor_falou_desde_transferencia=False,
+                transferido_em=None,
+                ultima_fala_vendedor_em=None,
                 primeira_espera_em=None,
+                cliente_escreveu_desde_transferencia=False,
                 prazo_min=None,
+                apos_fala_vendedor=False,
+                cliente_calado=False,
+                prazo_calado_min=RETORNO_CALADO_PADRAO_MINUTOS,
             )
         await self._session.commit()
         vendedor_falou, primeira_espera_em, prazo_min = linha
+        # opcoes A e B desligadas (comportamento de antes do M42) ate o SCRUM-187; o instante
+        # exato da fala do vendedor ainda nao e lido, so se houve.
         return SituacaoEspera(
             dono_vendedor=True,
-            vendedor_falou_desde_transferencia=bool(vendedor_falou),
+            transferido_em=None,
+            ultima_fala_vendedor_em=agora if vendedor_falou else None,
             primeira_espera_em=primeira_espera_em,
+            cliente_escreveu_desde_transferencia=primeira_espera_em is not None,
             prazo_min=prazo_min,
+            apos_fala_vendedor=False,
+            cliente_calado=False,
+            prazo_calado_min=RETORNO_CALADO_PADRAO_MINUTOS,
         )

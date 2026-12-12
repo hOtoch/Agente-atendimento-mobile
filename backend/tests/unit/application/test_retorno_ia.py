@@ -90,12 +90,20 @@ class PerfisFalsos:
 
 
 def _situacao(**kw: Any) -> SituacaoEspera:
+    """Opcoes A e B desligadas (o `RetornarIA` so as usa a partir do SCRUM-187)."""
     base: dict[str, Any] = {
         "dono_vendedor": True,
-        "vendedor_falou_desde_transferencia": False,
+        "transferido_em": None,
+        "ultima_fala_vendedor_em": None,
         "primeira_espera_em": AGORA - timedelta(minutes=5),
+        "cliente_escreveu_desde_transferencia": True,
         "prazo_min": 5,
+        "apos_fala_vendedor": False,
+        "cliente_calado": False,
+        "prazo_calado_min": 15,
     }
+    if kw.pop("vendedor_falou_desde_transferencia", False):
+        base["ultima_fala_vendedor_em"] = AGORA
     base.update(kw)
     return SituacaoEspera(**base)
 

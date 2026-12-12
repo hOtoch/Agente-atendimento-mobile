@@ -203,3 +203,25 @@ def test_retorno_ia_fora_de_2_a_60_e_recusado_no_campo(minutos: int) -> None:
     with pytest.raises(ConfigFollowupInvalida) as exc:
         ConfigFollowup(retorno_ia_minutos=minutos)
     assert exc.value.campo == "retorno_ia_minutos"
+
+
+# --- opcoes do retorno da IA (spec 032) ----------------------------------------------------------
+
+
+def test_opcoes_do_retorno_tem_padrao_ligado_e_15_minutos() -> None:
+    for c in (ConfigFollowup(), ConfigFollowup.padrao()):
+        assert c.retorno_apos_fala_vendedor is True
+        assert c.retorno_cliente_calado is True
+        assert c.retorno_calado_minutos == 15
+
+
+@pytest.mark.parametrize("minutos", [5, 15, 120])
+def test_retorno_calado_minutos_valido(minutos: int) -> None:
+    assert ConfigFollowup(retorno_calado_minutos=minutos).retorno_calado_minutos == minutos
+
+
+@pytest.mark.parametrize("minutos", [-1, 0, 4, 121, 1000])
+def test_retorno_calado_minutos_fora_da_faixa(minutos: int) -> None:
+    with pytest.raises(ConfigFollowupInvalida) as exc:
+        ConfigFollowup(retorno_calado_minutos=minutos)
+    assert exc.value.campo == "retorno_calado_minutos"

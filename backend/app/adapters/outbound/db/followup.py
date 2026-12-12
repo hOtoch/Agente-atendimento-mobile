@@ -54,6 +54,9 @@ class RepositorioConfigFollowupSql:
             "textos_etapas": None if config.textos_etapas is None else dict(config.textos_etapas),
             "recontato_antecedencia_dias": config.recontato_antecedencia_dias,
             "retorno_ia_minutos": config.retorno_ia_minutos,
+            "retorno_apos_fala_vendedor": config.retorno_apos_fala_vendedor,
+            "retorno_cliente_calado": config.retorno_cliente_calado,
+            "retorno_calado_minutos": config.retorno_calado_minutos,
         }
         stmt = insert(ConfigFollowupRow).values(loja_id=loja_id, **valores)
         await self._s.execute(
@@ -83,6 +86,9 @@ def _para_dominio(row: ConfigFollowupRow) -> ConfigFollowup:
         ),
         recontato_antecedencia_dias=row.recontato_antecedencia_dias,
         retorno_ia_minutos=row.retorno_ia_minutos,
+        retorno_apos_fala_vendedor=row.retorno_apos_fala_vendedor,
+        retorno_cliente_calado=row.retorno_cliente_calado,
+        retorno_calado_minutos=row.retorno_calado_minutos,
     )
 
 
