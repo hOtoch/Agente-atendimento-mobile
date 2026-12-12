@@ -40,6 +40,8 @@ TABELAS = {
     "fotos_estoque",
     "onboarding_lojas",
     "perfis_atendimento",
+    "apontamentos",
+    "regras_equipe",
 }
 
 
@@ -400,6 +402,24 @@ async def test_0023_opcoes_do_retorno_ligadas_nas_lojas_existentes_e_desce(db_ur
     await _descer_para(db_url, "0022")
 
     assert not novas & await _colunas(db_url, "config_followup")
+
+
+async def test_0024_apontamentos_e_regras_sobem_e_descem(db_url: str) -> None:
+    """Spec 033: as duas tabelas novas sobem na 0024 e o downgrade as apaga."""
+    await aplicar_migrations(db_url, "0023")
+    assert not {"apontamentos", "regras_equipe"} & await _tabelas(db_url)
+
+    await aplicar_migrations(db_url, "0024")
+
+    assert {"apontamentos", "regras_equipe"} <= await _tabelas(db_url)
+    assert {"nota_equipe", "decidido_por", "texto_original"} <= await _colunas(
+        db_url, "apontamentos"
+    )
+    assert {"texto", "apontamento_id", "criado_por"} <= await _colunas(db_url, "regras_equipe")
+
+    await _descer_para(db_url, "0023")
+
+    assert not {"apontamentos", "regras_equipe"} & await _tabelas(db_url)
 
 
 async def test_0015_catalogo_cadastro_sobe_com_padroes_nas_lojas_existentes_e_desce(
