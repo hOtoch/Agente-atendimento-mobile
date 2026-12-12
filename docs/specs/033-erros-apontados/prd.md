@@ -69,7 +69,7 @@ A loja aponta o erro na própria mensagem, com a resposta certa. A equipe EquAIt
 
 ## Questões em aberto
 - **Onde a regra entra no prompt:** suposição: num bloco próprio "Regras da equipe para esta loja", depois das informações da loja, sem passar pelo teste automático do perfil de atendimento (decisão do dono: sem teste pago por correção).
-- **Quem pode apontar no simulador:** suposição: os mesmos logins que já usam o simulador (dono e o admin quando abre a loja).
+- **Quem pode apontar no simulador:** decidido na execução: só os logins da loja (o admin geral recebe 403 ao apontar). A equipe não precisa apontar para si mesma: ela cria a regra direto.
 
 ## Histórico de revisões
 | Data | Mudança |
