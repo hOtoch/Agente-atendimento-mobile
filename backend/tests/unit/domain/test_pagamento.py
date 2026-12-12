@@ -24,10 +24,12 @@ from app.domain.pagamento import (
     SemJurosAcimaDoMaximo,
     TabelaTaxas,
     TaxaNaoCadastrada,
+    ValorNegociado,
     calcular_pagamento,
     entrada_do_misto,
     parcela_ate,
     simular_opcoes,
+    valor_negociado,
 )
 from app.domain.valores import Bandeira, Dinheiro
 
@@ -592,3 +594,58 @@ def test_entrada_do_misto_recusa_os_dois_criterios() -> None:
 
 def test_erro_da_entrada_do_misto_e_de_dominio() -> None:
     assert issubclass(EntradaDoMistoInvalida, PagamentoError)
+
+
+def test_valor_negociado_com_desconto_e_troca() -> None:
+    """Spec 029: preco R$ 4.000, desconto R$ 200 e troca R$ 1.500."""
+    r, t = regras(), tabela()
+    v = valor_negociado(d(4000), d(200), d(1500), r, t, 12)
+    pix = calcular_pagamento(d(4000), d(200), d(1500), PixDinheiro(), r, t)
+    assert isinstance(v, ValorNegociado)
+    assert v.a_vista == pix.total_pago == d(2300)
+    assert v.parcelas == 12
+    # parcela da simulacao com a maior taxa (sem bandeira)
+    cred = calcular_pagamento(d(4000), d(200), d(1500), Credito(12), r, t)
+    assert v.valor_parcela == cred.valor_parcela
+    assert v.troca_cobre is False
+
+
+def test_valor_negociado_a_vista_inclui_desconto_do_pix() -> None:
+    r = regras(desconto_pix=DescontoPixPercentual(Decimal(5)))
+    v = valor_negociado(d(4000), d(200), d(1500), r, tabela(), 12)
+    assert v.a_vista == d("2185.00")  # 2300 - 5%
+
+
+def test_valor_negociado_respeita_parcelas_max() -> None:
+    r, t = regras(max_parcelas=10), tabela()
+    v = valor_negociado(d(4000), Z, Z, r, t, 18)
+    assert v.parcelas == 10  # limitado ao maximo da loja
+    v6 = valor_negociado(d(4000), Z, Z, r, t, 6)
+    assert v6.parcelas == 6
+    assert v6.valor_parcela == calcular_pagamento(d(4000), Z, Z, Credito(6), r, t).valor_parcela
+
+
+def test_valor_negociado_loja_que_nao_parcela() -> None:
+    v = valor_negociado(d(4000), Z, Z, regras(max_parcelas=1), tabela(), 12)
+    assert v.parcelas == 1
+    assert (
+        v.valor_parcela
+        == calcular_pagamento(
+            d(4000), Z, Z, Credito(1), regras(max_parcelas=1), tabela()
+        ).valor_parcela
+    )
+
+
+@pytest.mark.parametrize("troca", ["3800", "4500"])
+def test_valor_negociado_troca_cobre(troca: str) -> None:
+    """Troca >= preco - desconto: nada a pagar."""
+    v = valor_negociado(d(4000), d(200), d(troca), regras(), tabela(), 12)
+    assert v.troca_cobre is True
+    assert v.a_vista == Z
+    assert v.valor_parcela == Z
+
+
+def test_valor_negociado_troca_por_pouco_nao_cobre() -> None:
+    v = valor_negociado(d(4000), d(200), d("3799.99"), regras(), tabela(), 12)
+    assert v.troca_cobre is False
+    assert v.a_vista == d("0.01")

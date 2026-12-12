@@ -388,6 +388,43 @@ def parcela_ate(
 
 
 @dataclass(frozen=True, slots=True)
+class ValorNegociado:
+    """O que o cliente paga com desconto e troca: a vista e o parcelamento maximo."""
+
+    a_vista: Dinheiro
+    """Pix/dinheiro (com o desconto do Pix da loja)."""
+    parcelas: int
+    valor_parcela: Dinheiro
+    """Credito em `parcelas`, pela maior taxa (sem bandeira)."""
+    troca_cobre: bool
+    """A troca e maior ou igual a preco menos desconto: nada a pagar."""
+
+
+def valor_negociado(
+    preco: Dinheiro,
+    desconto: Dinheiro,
+    troca: Dinheiro,
+    regras: RegrasPreco,
+    taxas: TabelaTaxas,
+    parcelas_max: int,
+) -> ValorNegociado:
+    """A vista e parcelamento maximo com desconto e troca (a mesma conta de `calcular_pagamento`).
+
+    O parcelamento vai ate `parcelas_max`, limitado ao maximo da loja (minimo 1).
+    `TaxaNaoCadastrada` se faltar a taxa do credito.
+    """
+    parcelas = max(min(parcelas_max, regras.max_parcelas), PARCELAS_MIN)
+    pix = calcular_pagamento(preco, desconto, troca, PixDinheiro(), regras, taxas)
+    credito = calcular_pagamento(preco, desconto, troca, Credito(parcelas), regras, taxas)
+    return ValorNegociado(
+        a_vista=pix.total_pago,
+        parcelas=parcelas,
+        valor_parcela=credito.valor_parcela,
+        troca_cobre=pix.base == Dinheiro.zero(),
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class ExemploPreco:
     """ "Como o cliente vai ver": o preco de exemplo nas formas de pagamento da loja."""
 
