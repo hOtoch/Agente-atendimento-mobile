@@ -109,3 +109,4 @@ Conversa de exemplo (valores ilustrativos, sem nome de loja nem de cliente):
 |---|---|
 | 2026-12-12 | Rascunho inicial, a partir da prévia e da entrevista |
 | 2026-12-12 | Aprovado pelo dono |
+| 2026-12-12 | Implementada na M40 (SCRUM-162 a SCRUM-165) |

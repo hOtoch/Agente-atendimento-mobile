@@ -108,3 +108,4 @@ Nenhuma.
 | 2026-12-12 | Rascunho inicial |
 | 2026-12-12 | Aprovada pelo dono |
 | 2026-12-12 | Publicada no Jira: épico SCRUM-161, tarefas SCRUM-162 a SCRUM-165 |
+| 2026-12-12 | Implementada na M40. Decisões da implementação: o `Horizonte` ganhou a prop `traco` (padrão 5) e o fecho da landing usa `traco={2}`, porque com 160% de largura o traço padrão saía com ~14 px; a frase "A IA atende. Seu vendedor fecha." do login leva `texto-longo-ok` (frase da marca em duas orações); a conversa de exemplo usa balões próprios, sem o `MessageBubble` (ele não tem o fundo `ia-muted` nem lado fixo); o esmaecimento da `ArteEixo` usa `stop-opacity`, não `transparent`; logo `md` (32 px) no topo da landing e no login, título "Entrar" em `text-3xl` e assinatura em `text-4xl`, os tamanhos da escala mais próximos da prévia |
