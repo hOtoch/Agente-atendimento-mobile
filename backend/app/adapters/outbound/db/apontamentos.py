@@ -83,6 +83,14 @@ class RepositorioApontamentosSql:
         )
         return None if row is None else _apontamento(row)
 
+    async def obter_por_id(self, apontamento_id: UUID) -> Apontamento | None:
+        row = await self._s.scalar(
+            select(ApontamentoRow)
+            .where(ApontamentoRow.id == apontamento_id)
+            .execution_options(populate_existing=True)
+        )
+        return None if row is None else _apontamento(row)
+
     async def atualizar_se_pendente(
         self, loja_id: UUID, apontamento_id: UUID, correcao: str, motivo: str | None
     ) -> bool:

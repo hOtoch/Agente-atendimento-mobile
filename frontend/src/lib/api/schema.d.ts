@@ -4,6 +4,69 @@
  */
 
 export interface paths {
+    "/admin/apontamentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fila
+         * @description Fila da equipe, do mais antigo ao mais novo. Texto, correção e motivo anonimizados.
+         */
+        get: operations["fila_admin_apontamentos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/apontamentos/pendentes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pendentes
+         * @description Quantos apontamentos esperam decisão (o contador do menu).
+         */
+        get: operations["pendentes_admin_apontamentos_pendentes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/apontamentos/{apontamento_id}/decisao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decidir
+         * @description Decide um apontamento pendente (depois, trava: 409).
+         *
+         *     Com `virou_regra` e `regra`, cria a regra da loja junto (limite de 30: 409; mais de 300
+         *     caracteres: 422).
+         */
+        post: operations["decidir_admin_apontamentos__apontamento_id__decisao_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/lojas": {
         parameters: {
             query?: never;
@@ -105,6 +168,45 @@ export interface paths {
         /** Nova senha provisoria do dono e encerra as sessoes dele */
         post: operations["redefinir_senha_admin_lojas__id__redefinir_senha_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/regras-equipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Regras */
+        get: operations["listar_regras_admin_lojas__id__regras_equipe_get"];
+        put?: never;
+        /**
+         * Criar Regra
+         * @description Cria uma regra da loja (até 300 caracteres; no máximo 30 por loja: 409).
+         */
+        post: operations["criar_regra_admin_lojas__id__regras_equipe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lojas/{id}/regras-equipe/{regra_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Editar Regra */
+        put: operations["editar_regra_admin_lojas__id__regras_equipe__regra_id__put"];
+        post?: never;
+        /** Apagar Regra */
+        delete: operations["apagar_regra_admin_lojas__id__regras_equipe__regra_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -314,6 +416,57 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/apontamentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Apontamentos
+         * @description Os apontamentos da loja, do mais recente ao mais antigo, com a decisão e a nota.
+         */
+        get: operations["listar_apontamentos_lojas__loja_id__apontamentos_get"];
+        put?: never;
+        /**
+         * Apontar
+         * @description A loja aponta erro numa mensagem da IA, com a resposta certa. Nasce pendente.
+         *
+         *     A mensagem precisa ser da loja e da IA (outra: 404 ou 422). A origem (conversa real ou
+         *     simulador) sai da conversa. O autor é o usuário da sessão.
+         */
+        post: operations["apontar_lojas__loja_id__apontamentos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/apontamentos/{apontamento_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retirar Apontamento
+         * @description Retira o apontamento. Só enquanto pendente (decidido: 409).
+         */
+        delete: operations["retirar_apontamento_lojas__loja_id__apontamentos__apontamento_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Editar Apontamento
+         * @description Troca a correção e o motivo. Só enquanto pendente (decidido: 409).
+         */
+        patch: operations["editar_apontamento_lojas__loja_id__apontamentos__apontamento_id__patch"];
         trace?: never;
     };
     "/lojas/{loja_id}/config/erp": {
@@ -963,6 +1116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/regras-equipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ler Regras Equipe
+         * @description As regras da equipe para esta loja, só para leitura (quem edita é o admin).
+         */
+        get: operations["ler_regras_equipe_lojas__loja_id__regras_equipe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/simulador/midias": {
         parameters: {
             query?: never;
@@ -1187,6 +1360,105 @@ export interface components {
         AdiadasIn: {
             /** Abas */
             abas: components["schemas"]["Aba"][];
+        };
+        /**
+         * ApontamentoDaFilaSchema
+         * @description Linha da fila da equipe: texto, correção e motivo anonimizados.
+         */
+        ApontamentoDaFilaSchema: {
+            /** Conversa Id */
+            conversa_id: string | null;
+            /** Correcao */
+            correcao: string;
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /** Decidido Em */
+            decidido_em: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Loja Id
+             * Format: uuid
+             */
+            loja_id: string;
+            /** Loja Nome */
+            loja_nome: string;
+            /** Mensagem Id */
+            mensagem_id: string | null;
+            /** Motivo */
+            motivo: string | null;
+            /** Nota Equipe */
+            nota_equipe: string | null;
+            origem: components["schemas"]["OrigemApontamento"];
+            situacao: components["schemas"]["SituacaoApontamento"];
+            /** Texto Original */
+            texto_original: string;
+        };
+        /**
+         * ApontamentoSchema
+         * @description Apontamento como a loja vê: o texto original sem anonimizar e a nota da equipe.
+         */
+        ApontamentoSchema: {
+            /**
+             * Atualizado Em
+             * Format: date-time
+             */
+            atualizado_em: string;
+            /** Conversa Id */
+            conversa_id: string | null;
+            /** Correcao */
+            correcao: string;
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /** Decidido Em */
+            decidido_em: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mensagem Id */
+            mensagem_id: string | null;
+            /** Motivo */
+            motivo: string | null;
+            /** Nota Equipe */
+            nota_equipe: string | null;
+            origem: components["schemas"]["OrigemApontamento"];
+            situacao: components["schemas"]["SituacaoApontamento"];
+            /** Texto Original */
+            texto_original: string;
+            /** Usuario Id */
+            usuario_id: string | null;
+        };
+        /**
+         * ApontarIn
+         * @description O limite de tamanho e a correcao obrigatoria vem do dominio (422 com o `caminho`).
+         */
+        ApontarIn: {
+            /**
+             * Correcao
+             * @description A resposta certa (obrigatória).
+             */
+            correcao: string;
+            /**
+             * Mensagem Id
+             * Format: uuid
+             */
+            mensagem_id: string;
+            /**
+             * Motivo
+             * @description Por que a resposta está errada.
+             */
+            motivo?: string | null;
         };
         /** AssumirIn */
         AssumirIn: {
@@ -1413,11 +1685,43 @@ export interface components {
             /** Total Usd */
             total_usd: string;
         };
+        /** DecisaoIn */
+        DecisaoIn: {
+            /**
+             * Nota
+             * @description Aparece para a loja (até 1000).
+             */
+            nota?: string | null;
+            /**
+             * Regra
+             * @description Só com `virou_regra`: cria a regra da loja (até 300; limite de 30).
+             */
+            regra?: string | null;
+            /** @description `virou_regra`, `nao_e_erro` ou `resolvido`. */
+            situacao: components["schemas"]["SituacaoApontamento"];
+        };
         /** DecisaoPerfilSchema */
         DecisaoPerfilSchema: {
             situacao: components["schemas"]["SituacaoPerfil"];
             /** Versao */
             versao: number;
+        };
+        /** DecisaoSchema */
+        DecisaoSchema: {
+            /**
+             * Apontamento Id
+             * Format: uuid
+             */
+            apontamento_id: string;
+            /**
+             * Decidido Em
+             * Format: date-time
+             */
+            decidido_em: string;
+            /** Nota Equipe */
+            nota_equipe: string | null;
+            regra: components["schemas"]["RegraEquipeSchema"] | null;
+            situacao: components["schemas"]["SituacaoApontamento"];
         };
         /** DepuracaoSchema */
         DepuracaoSchema: {
@@ -1553,6 +1857,13 @@ export interface components {
          * @enum {string}
          */
         Diferencial: "garantia_propria" | "assistencia_propria" | "entrega_mesmo_dia" | "aparelhos_revisados";
+        /** EditarApontamentoIn */
+        EditarApontamentoIn: {
+            /** Correcao */
+            correcao: string;
+            /** Motivo */
+            motivo?: string | null;
+        };
         /** EnvioMensagemSchema */
         EnvioMensagemSchema: {
             /**
@@ -2599,6 +2910,11 @@ export interface components {
          * @enum {string}
          */
         Objetivo: "responder_rapido" | "fora_do_horario" | "qualificar" | "vender_troca";
+        /**
+         * OrigemApontamento
+         * @enum {string}
+         */
+        OrigemApontamento: "conversa" | "simulador";
         /** PagamentoIn */
         PagamentoIn: {
             /**
@@ -2656,6 +2972,28 @@ export interface components {
             /** Moedas */
             moedas?: string[];
         };
+        /** PaginaApontamentosSchema */
+        PaginaApontamentosSchema: {
+            /** Itens */
+            itens: components["schemas"]["ApontamentoSchema"][];
+            /** Pagina */
+            pagina: number;
+            /** Por Pagina */
+            por_pagina: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginaFilaSchema */
+        PaginaFilaSchema: {
+            /** Itens */
+            itens: components["schemas"]["ApontamentoDaFilaSchema"][];
+            /** Pagina */
+            pagina: number;
+            /** Por Pagina */
+            por_pagina: number;
+            /** Total */
+            total: number;
+        };
         /** PaginaViolacoesSchema */
         PaginaViolacoesSchema: {
             /** Itens */
@@ -2673,6 +3011,11 @@ export interface components {
             parcelas: number;
             /** Valor Parcela */
             valor_parcela: string;
+        };
+        /** PendentesSchema */
+        PendentesSchema: {
+            /** Total */
+            total: number;
         };
         /**
          * PercentuaisSchema
@@ -2948,6 +3291,36 @@ export interface components {
             /** Motivo */
             motivo: string;
         };
+        /**
+         * RegraEquipeIn
+         * @description Até 300 caracteres e no máximo 30 por loja (o domínio confere: 422 e 409).
+         */
+        RegraEquipeIn: {
+            /** Texto */
+            texto: string;
+        };
+        /** RegraEquipeSchema */
+        RegraEquipeSchema: {
+            /** Apontamento Id */
+            apontamento_id: string | null;
+            /**
+             * Atualizado Em
+             * Format: date-time
+             */
+            atualizado_em: string;
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Texto */
+            texto: string;
+        };
         /** RelatorioSchema */
         RelatorioSchema: {
             /** Erros */
@@ -3184,6 +3557,11 @@ export interface components {
          * @enum {string}
          */
         SituacaoAgente: "aguardando_onboarding" | "aguardando_liberacao" | "liberado" | "suspenso";
+        /**
+         * SituacaoApontamento
+         * @enum {string}
+         */
+        SituacaoApontamento: "pendente" | "virou_regra" | "nao_e_erro" | "resolvido";
         /**
          * SituacaoPerfil
          * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
@@ -3437,6 +3815,128 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    fila_admin_apontamentos_get: {
+        parameters: {
+            query?: {
+                /** @description Só esta loja. Padrão: todas. */
+                loja_id?: string | null;
+                situacao?: components["schemas"]["SituacaoApontamento"] | null;
+                pagina?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaFilaSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pendentes_admin_apontamentos_pendentes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendentesSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decidir_admin_apontamentos__apontamento_id__decisao_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                apontamento_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisaoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisaoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
     listar_lojas_admin_lojas_get: {
         parameters: {
             query?: never;
@@ -3731,6 +4231,191 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_regras_admin_lojas__id__regras_equipe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegraEquipeSchema"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    criar_regra_admin_lojas__id__regras_equipe_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegraEquipeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegraEquipeSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
+    editar_regra_admin_lojas__id__regras_equipe__regra_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                regra_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegraEquipeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegraEquipeSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
+    apagar_regra_admin_lojas__id__regras_equipe__regra_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                regra_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -4186,6 +4871,195 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    listar_apontamentos_lojas__loja_id__apontamentos_get: {
+        parameters: {
+            query?: {
+                situacao?: components["schemas"]["SituacaoApontamento"] | null;
+                conversa_id?: string | null;
+                pagina?: number;
+            };
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaApontamentosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apontar_lojas__loja_id__apontamentos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApontarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApontamentoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
+    retirar_apontamento_lojas__loja_id__apontamentos__apontamento_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                apontamento_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editar_apontamento_lojas__loja_id__apontamentos__apontamento_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                apontamento_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditarApontamentoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApontamentoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
                 };
             };
         };
@@ -6042,6 +6916,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ler_regras_equipe_lojas__loja_id__regras_equipe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegraEquipeSchema"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
