@@ -13,6 +13,9 @@ const CORPO = {
   textos_etapas: null,
   recontato_antecedencia_dias: 2,
   retorno_ia_minutos: 5,
+  retorno_apos_fala_vendedor: true,
+  retorno_cliente_calado: true,
+  retorno_calado_minutos: 15,
 }
 
 describe("follow-up: conversão API <-> formulário", () => {
@@ -67,6 +70,30 @@ describe("follow-up: conversão API <-> formulário", () => {
     })
   })
 
+  it("converte as opções do retorno (A, B e o prazo de B) nos dois sentidos", () => {
+    const f = corpoParaForm({
+      ...CORPO,
+      retorno_apos_fala_vendedor: false,
+      retorno_cliente_calado: false,
+      retorno_calado_minutos: 30,
+    })
+    expect([f.retorno_apos_fala_vendedor, f.retorno_cliente_calado, f.retorno_calado_minutos]).toEqual([
+      false,
+      false,
+      "30",
+    ])
+    expect(formParaCorpo(f)).toMatchObject({
+      retorno_apos_fala_vendedor: false,
+      retorno_cliente_calado: false,
+      retorno_calado_minutos: 30,
+    })
+  })
+
+  it("com a opção B desligada e o prazo ilegível, o corpo leva o padrão de 15 minutos", () => {
+    const corpo = formParaCorpo(form({ retorno_cliente_calado: false, retorno_calado_minutos: "abc" }))
+    expect(corpo.retorno_calado_minutos).toBe(15)
+  })
+
   it("normaliza horário com segundos vindo da API", () => {
     const f = corpoParaForm({ ...CORPO, hora_inicio: "09:00:00", hora_fim: "18:30:00" })
     expect([f.hora_inicio, f.hora_fim]).toEqual(["09:00", "18:30"])
@@ -119,6 +146,23 @@ describe("follow-up: validação no cliente", () => {
   it("com 'a IA nunca volta sozinha' marcada, o prazo digitado não é validado", () => {
     expect(
       validarForm(form({ ia_nunca_volta: true, retorno_ia_minutos: "999" })).retorno_ia_minutos,
+    ).toBeUndefined()
+  })
+
+  it.each(["4", "121", "2.5", "", "abc"])("recusa prazo da opção B %j", (valor) => {
+    expect(validarForm(form({ retorno_calado_minutos: valor })).retorno_calado_minutos).toBeTruthy()
+  })
+
+  it.each(["5", "15", "120"])("aceita prazo da opção B %j", (valor) => {
+    expect(validarForm(form({ retorno_calado_minutos: valor })).retorno_calado_minutos).toBeUndefined()
+  })
+
+  it("não valida o prazo da opção B com a opção desligada ou com 'a IA nunca volta'", () => {
+    expect(
+      validarForm(form({ retorno_cliente_calado: false, retorno_calado_minutos: "999" })).retorno_calado_minutos,
+    ).toBeUndefined()
+    expect(
+      validarForm(form({ ia_nunca_volta: true, retorno_calado_minutos: "999" })).retorno_calado_minutos,
     ).toBeUndefined()
   })
 
