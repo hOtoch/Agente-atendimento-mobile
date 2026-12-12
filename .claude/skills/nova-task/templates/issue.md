@@ -1,5 +1,5 @@
-**Spec:** `docs/specs/<NNN>-<slug>/` (na branch `<branch>` até o merge; depois em `main`) · **Milestone:** <M<NN> — título | —> · **Onda:** <N | —>
-**Depende de:** <#N, #M | nenhuma>
+**Spec:** `docs/specs/<NNN>-<slug>/` (na branch `<branch>` até o merge; depois em `main`) · **Épico:** <SCRUM-<k> M<NN> — título | —> · **Onda:** <N | —>
+**Depende de:** <SCRUM-<k>, SCRUM-<j> | nenhuma>
 
 ## Contexto
 <Por que esta tarefa existe; o trecho do PRD que ela atende. Exemplo real, se houver.>
@@ -28,7 +28,7 @@ Arquivos compartilhados sob responsabilidade desta issue: <pyproject/uv.lock, mi
 ## Definição de pronto
 - [ ] Testes escritos antes e vistos falhando; depois verdes
 - [ ] Lint, formatação, mypy e import-linter verdes (e lint/typecheck/testes/build do frontend, se mexer nele)
-- [ ] Exatamente 1 commit: `<tipo>(<escopo>): <título> (#N)` com `Closes #N`
+- [ ] Exatamente 1 commit: `<tipo>(<escopo>): <título> (SCRUM-<k>)` com `Jira: SCRUM-<k>`
 - [ ] Nenhuma chamada a API paga nos testes; eval fake verde (se mexer no agente)
 - [ ] Spec atualizada se algo mudou no caminho (avisar o orquestrador)
 

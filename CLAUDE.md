@@ -4,7 +4,7 @@
 
 Leia **`context.md`** antes de qualquer trabalho: é a fonte da verdade do plano, das regras de negócio, das decisões e do status.
 Para entender uma área do código, comece pelo documento dela em `docs/` (mais barato que ler o código inteiro).
-Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Backlog = GitHub Issues + Milestones.
+Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado): código, PR e CI/CD. Backlog = Jira, projeto **SCRUM** (EquAItor) em https://otochpower.atlassian.net (ver §2, "Jira").
 
 ---
 
@@ -24,7 +24,7 @@ Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado). Bac
 ## 2. Fluxo de desenvolvimento (SDD + TDD, multiagente)
 
 Papéis:
-- **Orquestrador** = a sessão principal, com **Opus 5.5, effort high** (escolha o modelo e o esforço na sessão). Entrevista, escreve a spec, publica as issues, distribui, integra, testa, abre o PR e conduz a revisão. Não implementa issue.
+- **Orquestrador** = a sessão principal, com **Opus 5.5, effort high** (escolha o modelo e o esforço na sessão). Entrevista, escreve a spec, publica as tarefas no Jira, distribui, integra, testa, abre o PR e conduz a revisão. Não implementa issue.
 - **Operário** = `.claude/agents/operario.md` (Sonnet 5.5, effort high). Um por issue, numa worktree própria, TDD e 1 commit.
 - **Revisor** = `.claude/agents/revisor.md` (Opus 5.5, effort high, só leitura + testes). Contexto novo a cada rodada, sem o raciocínio de quem implementou.
 - **Doc-sync** = `.claude/agents/doc-sync-onboarding.md` (Sonnet 5.5, effort high, só `.md`, memória de projeto em `.claude/agent-memory/doc-sync-onboarding/`). Atualiza `docs/` a partir do diff.
@@ -32,7 +32,7 @@ Papéis:
 | Etapa | Skill | Saída | Portão |
 |---|---|---|---|
 | 1. Entrevista → PRD → tech-spec | `/nova-task <pedido>` | `docs/specs/NNN-slug/{prd,tech-spec}.md` | o usuário aprova o PRD e depois a tech-spec (loop até aprovar) |
-| 2. Publicar | `/nova-task` (fase 4) | issue única ou milestone com ondas, branch e commit `docs(spec)` | — |
+| 2. Publicar | `/nova-task` (fase 4) | no Jira: tarefa única ou épico (milestone) com tarefas por onda; branch e commit `docs(spec)` | — |
 | 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
 | 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
 | 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | só BLOQUEANTE reprova; até 3 rodadas, depois escala para o usuário |
@@ -40,7 +40,7 @@ Papéis:
 
 Regras do fluxo:
 - **SDD**: a spec em `docs/specs/` é a fonte da verdade da task. Mudou algo no caminho? Atualiza a spec no mesmo PR.
-- **Issue única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira milestones pequenas: no máximo 3 ondas; passou disso, divida em duas milestones.
+- **Tarefa única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira milestones pequenas: no máximo 3 ondas; passou disso, divida em duas milestones.
 - **Nunca empilhar milestones**: toda branch de trabalho parte da `origin/main` atualizada. Milestone nova só começa depois que o PR da anterior entrou na `main` (aprovou → merge na hora). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
 - **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
 - **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
@@ -48,7 +48,15 @@ Regras do fluxo:
 - O CI (`.github/workflows/ci.yml`) roda só em `push` (sem `pull_request`: um push com PR aberto roda uma vez) e é o único lugar onde a bateria roda inteira (pytest com integração, build). Um job `mudancas` (`backend/scripts/mudancas.py`) filtra por pasta: só roda o job das pastas que mudaram (`backend/`, `frontend/`, `services/erp-mock/`, `infra/`); job **pulado conta como verde** (nas branches a base é o merge-base com a `main`). Operário roda só os testes do que mexeu; a integração roda a bateria rápida (`pytest -m "not integration" -n auto`, sem build); o revisor confere o CI do PR e só roda localmente o que a conferência pedir.
 - **CD** (`.github/workflows/cd.yml`, ambiente `producao` do GitHub, restrito à `main`): quando o CI termina verde na `main`, publica sozinho na VPS, se algo implantável mudou (só docs, `.claude/`, `.github/` e `.md` fora de `backend/app/` não publicam). Roda o roteiro real só se a conversa da IA mudou (§1.6). O merge na `main` **é** o deploy; botão manual em Actions > CD para refazer, voltar de versão ou forçar/pular o roteiro. Detalhes e passo único do dono na VPS em `docs/deploy-vps.md`.
 - O GitHub não deixa aprovar o próprio PR (mesma conta): o revisor publica o veredito com `gh pr review <n> --comment`; o merge depende do veredito da rodada mais recente.
-- **Revisão enxuta**: só BLOQUEANTE reprova e gera nova rodada. IMPORTANTE e SUGESTÃO viram issue com o label `pos-revisao` (citada no PR) e não seguram o merge.
+- **Revisão enxuta**: só BLOQUEANTE reprova e gera nova rodada. IMPORTANTE e SUGESTÃO viram tarefa no Jira com o label `pos-revisao` (citada no PR) e não seguram o merge.
+
+### Jira (backlog, desde 2026-12-11)
+Decisão do dono (2026-12-11): issues e milestones saíram do GitHub para o Jira; o GitHub fica só com código, PR e CI/CD.
+- **Onde**: site `otochpower.atlassian.net` (cloudId `4cb3732b-b76c-46d3-be49-3f67e89f2442`), projeto `SCRUM`, quadro "SCRUM board". Acesso pelo conector Atlassian (ferramentas `createJiraIssue`, `editJiraIssue`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `addOrEditJiraIssueComment`; o resto, como `createJiraIssueLink`, por `discover` + `executeRead`/`executeWrite`). Carregue com `ToolSearch` antes de usar.
+- **Mapeamento**: milestone = **Épico** com o título `M<NN> — <título>`; issue = **Tarefa** (Task) filha do épico (campo `parent`), chave `SCRUM-<k>`; issue única = Tarefa sem épico. Onda = label `onda-N`; módulo = label (`backend`, `frontend`, `dominio`, `agente`, `integracao`, `infra`, `docs`); dívida de revisão = label `pos-revisao`. Dependência = linha `Depende de: SCRUM-<k>` na descrição e vínculo "Blocks" entre as tarefas.
+- **Status** (o orquestrador move; operário e revisor não mexem no Jira): `Backlog` (publicada) → `Em desenvolvimento` (operário lançado; o épico entra junto com a 1ª onda) → `Em análise` (PR aberto, revisão rodando) → `PR reprovado` (veredito REPROVADO; volta a `Em análise` na rodada seguinte) → `Concluído` (merge na `main`; o épico também).
+- **No texto**: nos commits, PRs e specs a tarefa é citada pela chave (`SCRUM-12`), com link `https://otochpower.atlassian.net/browse/SCRUM-12` no PR. Não há `Closes`: quem fecha é o orquestrador, no merge.
+- **Transição**: as issues abertas do GitHub foram migradas (label `github-<N>` no Jira). A M38 (#442–#448), publicada antes da troca, termina no fluxo antigo do GitHub.
 - **Doc-sync uma vez por PR**: roda na `/executar` antes de abrir o PR. Correção de revisão que muda algo documentado leva a linha do doc no próprio commit `fix(...)`, sem rodar o agente de novo.
 - **Documentação sem conflito**: seções que só crescem (pegadinhas, dívidas, decisões) usam lista com marcadores, nunca numerada; item novo entra no fim da lista.
 
@@ -63,7 +71,7 @@ integrações, variáveis de ambiente, telas do painel, scripts, Docker/CI/deplo
   O agente só edita docs (e a tabela §5 e o link do topo do `CLAUDE.md`); specs e `context.md` são do orquestrador.
 
 ## 3. Brief do operário
-Está em `.claude/agents/operario.md` (regras, TDD, formato do commit e do relatório). O prompt de cada operário leva só a issue, a worktree, o SHA base e a pasta da spec (ver `/executar`).
+Está em `.claude/agents/operario.md` (regras, TDD, formato do commit e do relatório). O prompt de cada operário leva só a tarefa do Jira, a worktree, o SHA base e a pasta da spec (ver `/executar`).
 
 ## 4. Brief do revisor
 Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classificação BLOQUEANTE/IMPORTANTE/SUGESTÃO e formato do veredito). O prompt de cada rodada leva só fatos verificáveis (ver `/revisar`).
@@ -125,8 +133,8 @@ Conflitos esperados ao integrar issues paralelas: `pyproject.toml`/`uv.lock` qua
 ## 6. Convenções
 
 - **Idioma**: docs, issues, PRs e mensagens de commit em português. Termos do domínio em português no código, sem acentos (`ficha`, `avaliar_troca`, `parcela`); termos técnicos/framework em inglês quando idiomático (`router`, `repository`, `settings`).
-- **Commits**: Conventional Commits — `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `ci`. Escopo = módulo (`dominio`, `estoque`, `agente`, `painel`, `canal`, `infra`). Terminar com `Closes #N` (quando for issue) e `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (ou a atribuição do modelo que fez o commit).
-- **Branches**: `milestone/<mN-slug>` ou `task/<NNN>-<slug>` (issue única; NNN da spec) do orquestrador, e `issue/<N>-<slug>` (operários, locais, descartáveis).
+- **Commits**: Conventional Commits — `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `ci`. Escopo = módulo (`dominio`, `estoque`, `agente`, `painel`, `canal`, `infra`). Título com a chave da tarefa no fim (`feat(agente): ... (SCRUM-12)`); terminar com `Jira: SCRUM-12` (quando houver tarefa) e `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (ou a atribuição do modelo que fez o commit).
+- **Branches**: `milestone/<mN-slug>` ou `task/<NNN>-<slug>` (issue única; NNN da spec) do orquestrador, e `issue/scrum-<k>-<slug>` (operários, locais, descartáveis, worktree `.worktrees/scrum-<k>`).
 - **Specs**: `docs/specs/NNN-slug/prd.md` (o quê/por quê, aprovado pelo usuário) e `tech-spec.md` (como, tarefas, ondas, arquivos por issue). Modelos em `.claude/skills/nova-task/templates/`.
 - **Dinheiro**: sempre `Decimal` em centavos/2 casas, arredondamento `ROUND_HALF_UP`; nunca `float`.
 - **Erros de domínio**: exceções/resultados tipados (ex.: `AvaliacaoNaLoja(motivo)`), nunca strings mágicas.
