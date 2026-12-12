@@ -508,29 +508,66 @@ _MARCAS_DESEJADAS: tuple[tuple[str, str], ...] = (
     ("Nokia", r"nokia"),
 )
 _QUALQUER_MARCA = "|".join(p for _, p in _MARCAS_DESEJADAS)
-# O aparelho que o cliente ja tem ou da na troca: "tenho um Samsung", "meu iPhone 11",
-# "trocar meu Samsung por...". So a marca logo depois do possessivo sai; "pro meu filho" nao.
-_MARCA_E_MODELO = rf"(?:{_QUALQUER_MARCA})\b(?:\s+(?:{_QUALQUER_MARCA})\b)*"
+# O aparelho que o cliente ja tem ou da na troca: "tenho um Samsung", "meu iPhone 11", "uso iPhone",
+# "meu celular atual e um iPhone", "na troca de um iPhone", "trocar meu Samsung por...". So a marca
+# (e o modelo, "11", "s23 ultra") logo depois da posse sai; "pro meu filho" nao.
+_MODELO_COLADO = r"(?:\s+(?:\w*\d\w*|pro|max|plus|ultra|mini|se|xr|xs|fe|lite)\b)*"
+_MARCA_E_MODELO = rf"(?:{_QUALQUER_MARCA})\b(?:\s+(?:{_QUALQUER_MARCA})\b)*{_MODELO_COLADO}"
+_ARTIGO = r"(?:(?:o|a|um|uma|meu|minha)\s+)?"
 _DO_CLIENTE = re.compile(
-    # "tenho um Samsung", "meu iPhone 11", "troco meu X", "dou um iPhone 11", "na troca vai um X"
-    rf"\b(?:tenho|meu|minha|troco|dou|na troca(?:\s+(?:vai|entra|fica|dou))?)\s+"
-    rf"(?:(?:o|a|um|uma|meu|minha)\s+)?{_MARCA_E_MODELO}"
+    # "tenho um Samsung", "uso iPhone", "meu iPhone 11", "troco meu X", "dou um iPhone 11",
+    # "na troca vai um X"
+    rf"\b(?:tenho|tinha|uso|usava|meu|minha|troco|dou|na troca(?:\s+(?:vai|entra|fica|dou))?)\s+"
+    rf"{_ARTIGO}{_MARCA_E_MODELO}"
+    # "meu celular (atual) e um iPhone 11", "meu aparelho atual eh iphone"
+    rf"|\b(?:meu|minha)\s+(?:celular|cel|aparelho|telefone|smartphone)(?:\s+atual)?\s+"
+    rf"(?:e|eh|era|foi)\s+{_ARTIGO}{_MARCA_E_MODELO}"
+    # "quero um Samsung na troca de um iPhone": com "de um", o iPhone e o aparelho dele
+    rf"|\bna troca\s+(?:de|do|da)\s+(?:um|uma)\s+{_MARCA_E_MODELO}"
     # "o iPhone 12 fica/vai/entra na troca (do Samsung)": com o verbo, a marca e a dada
     rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:vai|fica|entra)\s+(?:na|pra|para)\s+troca\b"
     # "aceita iPhone na troca?"; mas em "quero um Samsung na troca do meu iPhone" o X e o pedido
     rf"|{_MARCA_E_MODELO}(?:\s+[\w.]+){{0,3}}?\s+(?:na|pra|para)\s+troca\b"
-    rf"(?!\s+(?:do|da|de|dos|das|com|pelo|pela)\b)"
+    rf"(?!\s+(?:do|da|de|dos|das|dele|dela|com|pelo|pela)\b)"
 )
 
 
-def marca_desejada(texto: str) -> str | None:
+@dataclass(frozen=True, slots=True)
+class MarcaAmbigua:
+    """O cliente citou duas marcas ou mais como pedido, sem nada que as separe ("iPhone ou
+    Samsung, qual vale mais?"): o codigo nao escolhe, a IA pergunta qual ele quer."""
+
+    marcas: tuple[str, ...]
+    """Na ordem em que o cliente as disse."""
+
+
+def marca_desejada(texto: str) -> str | MarcaAmbigua | None:
     """A marca que o cliente quer comprar, dita pelo nome ("um iPhone bom", "tem Samsung?").
 
     Revisao do PR #410: a marca do aparelho que ele ja tem ou da na troca ("tenho um Samsung
     A10 velho", "trocar meu Samsung por um iPhone") e palavras soltas ("de moto", "um poco
-    menos") nao contam; "iPhone usado", "tem um iPhone?" e "pro meu filho" continuam valendo."""
+    menos") nao contam; "iPhone usado", "tem um iPhone?" e "pro meu filho" continuam valendo.
+    SCRUM-139: "uso iPhone", "meu celular e um iPhone 11" e "na troca de um iPhone" tambem sao o
+    aparelho dele; sobrando duas marcas diferentes, devolve `MarcaAmbigua` (na ordem dita)."""
     limpo = _DO_CLIENTE.sub(" ", _sem_acento(texto))
-    for marca, padrao in _MARCAS_DESEJADAS:
-        if re.search(rf"\b(?:{padrao})\b", limpo):
-            return marca
-    return None
+    achadas = sorted(
+        (m.start(), marca)
+        for marca, padrao in _MARCAS_DESEJADAS
+        for m in re.finditer(rf"\b(?:{padrao})\b", limpo)
+    )
+    marcas = tuple(dict.fromkeys(marca for _, marca in achadas))
+    if not marcas:
+        return None
+    return marcas[0] if len(marcas) == 1 else MarcaAmbigua(marcas)
+
+
+def aparelhos_do_cliente(texto: str) -> tuple[str, ...]:
+    """Os aparelhos que o cliente disse ter ou dar na troca, como ele escreveu (sem acento, em
+    minuscula): "iphone 11", "galaxy s23 ultra". So a marca ("tenho um iPhone") vem sem modelo."""
+    normal = _sem_acento(texto)
+    achados = []
+    for trecho in _DO_CLIENTE.finditer(normal):
+        aparelho = re.search(_MARCA_E_MODELO, trecho.group())
+        if aparelho is not None:
+            achados.append(" ".join(aparelho.group().split()))
+    return tuple(achados)

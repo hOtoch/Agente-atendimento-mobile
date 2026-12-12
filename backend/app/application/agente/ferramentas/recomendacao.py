@@ -6,7 +6,9 @@ abaixo); o codigo monta a lista em topicos e a IA so a envia, com uma pergunta s
 pergunta o orcamento; se o cliente ja ignorou essa pergunta (spec 010) devolve 3 opcoes, com
 preco, em vez de repetir: as mais em conta so se ele falou de preco baixo (spec 024).
 Marca pedida (na fala ou na ficha): so itens dela; sem estoque da marca, o codigo pergunta se
-aceita outra (`sem_marca`), sem listar outra marca.
+aceita outra (`sem_marca`), sem listar outra marca. A marca do aparelho que ele ja tem ou da na
+troca nao conta; duas marcas pedidas sem nada que as separe (`MarcaAmbigua`) viram a pergunta
+pronta "Voce quer ver um iPhone ou um Samsung?" (`pedir_marca`), sem listar aparelho (SCRUM-139).
 `sugerir_upgrade`: depois da primeira ficha, uma vez por conversa, calcula a proposta do degrau
 acima na MESMA forma de pagamento (sem gravar) e devolve a diferenca.
 """
@@ -25,6 +27,7 @@ from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import Ficha, pendencias
 from app.domain.recomendacao import (
     Alternativa,
+    MarcaAmbigua,
     Recomendacao,
     Upsell,
     candidato_de_upgrade,
@@ -84,6 +87,11 @@ _INSTRUCAO_SEM_MARCA = (
     "Envie o texto_pronto como está: a loja não tem a marca que o cliente pediu. Não ofereça "
     "nem cite aparelho de outra marca até ele dizer se aceita. Se aceitar, chame esta ferramenta "
     "de novo (ou consultar_estoque) com a marca que ele escolher."
+)
+_INSTRUCAO_PEDIR_MARCA = (
+    "Envie o texto_pronto como está: o cliente citou mais de uma marca e o sistema não escolhe "
+    "por ele. Não liste nem recomende aparelho antes da resposta. Quando ele disser a marca, "
+    "chame esta ferramenta de novo."
 )
 _MOTIVO_ENTRADA = "uma opção de entrada"
 _AVISO_ACIMA = (
@@ -228,8 +236,10 @@ def _sugestao_de_entrada(
     }
 
 
-def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | None:
-    """A marca que o cliente pediu: a da fala do turno ("um iPhone bom") ou a do modelo da ficha."""
+def _marca_pedida(ficha: Ficha, ctx: ContextoFerramentas) -> str | MarcaAmbigua | None:
+    """A marca que o cliente pediu: a da fala do turno ("um iPhone bom") ou a do modelo da ficha.
+
+    `MarcaAmbigua`: ele citou duas marcas ("iPhone ou Samsung?") e o codigo nao escolhe."""
     if ctx.fala_do_cliente:
         achada = marca_desejada(ctx.fala_do_cliente)
         if achada is not None:
@@ -244,12 +254,26 @@ def _pediu_barato(ficha: Ficha, ctx: ContextoFerramentas) -> bool:
 
 
 def _sem_a_marca(marca: str) -> dict[str, Any]:
-    nome = "iPhone" if marca == "Apple" else marca
+    nome = _nome_da_marca(marca)
     return {
         "status": "sem_marca",
         "marca": marca,
         "texto_pronto": f"Não temos {nome} agora. Quer ver de outra marca?",
         "instrucao": _INSTRUCAO_SEM_MARCA,
+    }
+
+
+def _nome_da_marca(marca: str) -> str:
+    return "iPhone" if marca == "Apple" else marca
+
+
+def _pedir_marca(ambigua: MarcaAmbigua) -> dict[str, Any]:
+    opcoes = " ou ".join(f"um {_nome_da_marca(m)}" for m in ambigua.marcas)
+    return {
+        "status": "pedir_marca",
+        "marcas": list(ambigua.marcas),
+        "texto_pronto": f"Você quer ver {opcoes}?",
+        "instrucao": _INSTRUCAO_PEDIR_MARCA,
     }
 
 
@@ -262,6 +286,8 @@ async def _recomendar_aparelho(
     orcamento = ficha.orcamento_max
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
     marca = _marca_pedida(ficha, ctx)
+    if isinstance(marca, MarcaAmbigua):
+        return _Saida(_pedir_marca(marca), novo)  # pergunta qual; nao escolhe a primeira
     pediu_barato = _pediu_barato(ficha, ctx)
     if marca is not None and not da_marca([i for i in itens if i.disponivel], marca):
         return _Saida(_sem_a_marca(marca), novo)  # nao lista outra marca sem ele aceitar

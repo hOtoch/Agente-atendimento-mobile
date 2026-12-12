@@ -680,3 +680,29 @@ async def test_marca_pedida_na_troca_do_meu_continua_valendo() -> None:
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert r.conteudo["status"] == "sem_marca"
     assert "Samsung" in r.conteudo["texto_pronto"]
+
+
+async def test_ambigua_pede_escolha() -> None:
+    """SCRUM-139: "iphone ou samsung, qual vale mais a pena?" (duas marcas, nada que as separe):
+    o código não escolhe a primeira da lista, devolve a pergunta pronta e nenhum aparelho."""
+    amb = await _com_fala("iphone ou samsung, qual vale mais a pena?", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+
+    assert not r.erro and r.conteudo["status"] == "pedir_marca"
+    assert r.conteudo["marcas"] == ["Apple", "Samsung"]
+    assert r.conteudo["texto_pronto"] == "Você quer ver um iPhone ou um Samsung?"
+    assert "R$" not in str(r.conteudo)  # nenhum aparelho listado
+    assert r.estado.ficha.orcamento_max == din(2500)  # o orçamento dito não se perde
+
+
+async def test_ambigua_pede_escolha_tambem_sem_orcamento() -> None:
+    amb = await _com_fala("iphone ou samsung?", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {}, IGNOROU_O_ORCAMENTO)
+    assert r.conteudo["status"] == "pedir_marca"
+
+
+async def test_marca_do_usado_na_fala_nao_vira_sem_marca() -> None:
+    """SCRUM-139 (#418): "uso iphone e quero um samsung" tratava Apple como a pedida."""
+    amb = await _com_fala("eu uso iphone e quero um samsung", ITENS_MIX)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
+    assert r.conteudo["status"] == "sem_marca" and r.conteudo["marca"] == "Samsung"

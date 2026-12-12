@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import replace
 from typing import Any
 
@@ -16,7 +17,7 @@ from app.domain.estoque import (
 )
 from app.domain.ficha import Ficha, InteresseInformado
 from app.domain.preferencia import CampoPreferencia, campos_de, sem_preferencia_em
-from app.domain.recomendacao import parse_orcamento, sem_limite
+from app.domain.recomendacao import aparelhos_do_cliente, parse_orcamento, sem_limite
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
@@ -26,6 +27,7 @@ from ._comum import (
     _condicao_opcional,
     _modelo_da_loja,
     _modelos_em_estoque,
+    _nome_exibicao,
     _objeto,
     _Saida,
     _situacao,
@@ -257,6 +259,23 @@ async def _nao_tem_o_modelo(
     return _Saida(conteudo, estado)
 
 
+_MARCAS_NO_NOME = frozenset({"apple", "samsung", "xiaomi", "motorola", "realme", "oppo", "google"})
+
+
+def _termos(nome: str) -> list[str]:
+    """Os termos do nome do modelo, sem acento e sem o nome da marca ("samsung galaxy s23")."""
+    sem_acento = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
+    return [t for t in sem_acento.split() if t not in _MARCAS_NO_NOME]
+
+
+def _e_o_aparelho_dele(modelo: ModeloAparelho, estado: EstadoAtendimento, fala: str | None) -> bool:
+    """O modelo e o do usado ja registrado ou o que o cliente disse ter na fala do turno?"""
+    if estado.ficha.usado.modelo == modelo:
+        return True
+    termos = _termos(modelo.nome)
+    return bool(fala) and any(_termos(a) == termos for a in aparelhos_do_cliente(fala or ""))
+
+
 async def _registrar_interesse(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -265,6 +284,12 @@ async def _registrar_interesse(
     if isinstance(resolucao, ModeloForaDoEstoque):
         return await _nao_tem_o_modelo(texto_modelo, estado, ctx)
     modelo = await _modelo_da_loja(texto_modelo, ctx)  # ambiguo: levanta o erro com as opcoes
+    if _e_o_aparelho_dele(modelo, estado, ctx.fala_do_cliente):
+        raise ErroFerramenta(
+            f"O {_nome_exibicao(modelo)} é o aparelho que o cliente já tem (o da troca), não o "
+            "que ele quer comprar: esse é o aparelho dele; registre como usado "
+            "(registrar_usado). Se você não sabe qual aparelho ele quer, pergunte."
+        )
     capacidade = _capacidade_opcional(entrada)
     cor = _texto_opcional(entrada, "cor")
     condicao = _condicao_opcional(entrada)

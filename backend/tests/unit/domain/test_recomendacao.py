@@ -11,7 +11,9 @@ from hypothesis import strategies as st
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.recomendacao import (
     ACIMA_DO_ORCAMENTO_MAX_PCT,
+    MarcaAmbigua,
     Uso,
+    aparelhos_do_cliente,
     candidato_de_upgrade,
     formatar_orcamento,
     marca_desejada,
@@ -610,3 +612,63 @@ def test_marca_desejada(fala: str, marca: str | None) -> None:
     """Revisao do PR #410: so a marca que o cliente quer comprar, nunca a do usado nem palavra
     solta."""
     assert marca_desejada(fala) == marca
+
+
+@pytest.mark.parametrize(
+    ("fala", "marca"),
+    [
+        ("quero um samsung na troca de um iphone", "Samsung"),
+        ("meu celular é um iphone 11, quero um samsung", "Samsung"),
+        ("eu uso iphone e quero um samsung", "Samsung"),
+        ("quero samsung, meu aparelho atual é iphone", "Samsung"),
+        ("tenho um iphone, quero um samsung na troca dele", "Samsung"),
+        ("tenho um samsung, quero iphone", "Apple"),
+        ("quero um iphone 15, dou meu samsung", "Apple"),
+        ("tenho iPhone, quero ver Samsung também", "Samsung"),
+    ],
+)
+def test_marca_desejada_casos_reais(fala: str, marca: str) -> None:
+    """SCRUM-139 (antigas #418 e #424): a marca do aparelho que o cliente tem ou dá na troca
+    ("uso iphone", "meu celular é um iphone 11", "na troca de um iphone") não é a pedida; antes
+    o código pegava a primeira marca da lista fixa (Apple)."""
+    assert marca_desejada(fala) == marca
+
+
+@pytest.mark.parametrize(
+    ("fala", "marcas"),
+    [
+        ("iphone ou samsung, qual vale mais a pena?", ("Apple", "Samsung")),
+        ("samsung ou iphone, qual é melhor?", ("Samsung", "Apple")),
+        ("quero um xiaomi, um samsung ou um iphone", ("Xiaomi", "Samsung", "Apple")),
+    ],
+)
+def test_marca_ambigua(fala: str, marcas: tuple[str, ...]) -> None:
+    """Duas marcas e nada que as separe: o código não escolhe, a IA pergunta qual o cliente quer
+    (marcas na ordem em que ele as disse)."""
+    achada = marca_desejada(fala)
+    assert achada == MarcaAmbigua(marcas)
+
+
+def test_marca_repetida_nao_e_ambigua() -> None:
+    assert marca_desejada("quero um samsung, tipo um galaxy s23") == "Samsung"
+
+
+@pytest.mark.parametrize(
+    ("fala", "modelo"),
+    [
+        ("meu celular é um iphone 11, quero um samsung", "iphone 11"),
+        ("eu uso iphone 11 pro max e quero um samsung", "iphone 11 pro max"),
+        ("tenho um galaxy s23 ultra, quero iphone", "galaxy s23 ultra"),
+        ("quero um samsung na troca de um iphone 12", "iphone 12"),
+    ],
+)
+def test_aparelho_do_cliente_acha_o_modelo_que_ele_disse_ter(fala: str, modelo: str) -> None:
+    assert modelo in aparelhos_do_cliente(fala)
+
+
+@pytest.mark.parametrize(
+    "fala",
+    ["tenho um iphone, quero um iphone 15", "quero um iphone 15", "uso iphone e quero samsung"],
+)
+def test_aparelho_do_cliente_so_marca_nao_e_modelo(fala: str) -> None:
+    assert not any(any(c.isdigit() for c in a) for a in aparelhos_do_cliente(fala))
