@@ -42,7 +42,7 @@ PERGUNTA_14 = "A tela dele está trincada ou com algum dano?"
 TRES_PARAGRAFOS = (
     "O iPhone 16 Pro Max 256GB novo é um dos mais pedidos, com câmera excelente e bateria "
     "que dura o dia todo, ótimo para quem usa muito o celular no trabalho e nas redes sociais.\n\n"
-    "Ele chega com a garantia de um ano da loja e nota fiscal, e a gente confere o aparelho "
+    "Ele chega com a bateria nova e a nota fiscal da loja, e a gente confere o aparelho "
     "com você na hora da retirada, sem pressa e sem cobrança de nada a mais por isso.\n\n"
     "Você pretende dar um aparelho usado na troca?"
 )

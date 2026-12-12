@@ -18,6 +18,7 @@ from app.application.onboarding.portas import (
 )
 from app.application.relogio import RelogioParedePort
 from app.domain import onboarding as dominio
+from app.domain.garantia import CadastroGarantia, garantia_cadastrada
 from app.domain.onboarding import (
     ABAS_ADIAVEIS,
     ABAS_OPCIONAIS,
@@ -63,6 +64,7 @@ class CasosOnboarding:
         situacao, enviado_em = await self._situacao(loja_id)
         negocio, adiadas = await self.repositorio.obter(loja_id)
         itens = await self.checklist_loja.checklist(loja_id)
+        perfil = await self.checklist_loja.obter_perfil(loja_id)
         fatos = FatosOnboarding(
             checklist={i.chave: i.completo for i in itens},
             detalhes={i.chave: i.detalhe for i in itens},
@@ -72,6 +74,13 @@ class CasosOnboarding:
             situacao=situacao,
             perfil_atendimento_enviado=(
                 await self.perfis.tem_versao(loja_id) if self.perfis is not None else False
+            ),
+            garantia_cadastrada=garantia_cadastrada(
+                CadastroGarantia(
+                    geral=perfil.garantia if perfil else None,
+                    novo=perfil.garantia_novo if perfil else None,
+                    seminovo=perfil.garantia_seminovo if perfil else None,
+                )
             ),
         )
         abas = dominio.avaliar_abas(fatos)

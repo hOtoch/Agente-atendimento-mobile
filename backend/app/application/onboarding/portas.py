@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.application.config.modelos import ItemChecklist
+from app.application.config.modelos import ItemChecklist, PerfilLoja
 from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
 
 
@@ -62,6 +62,10 @@ class ChecklistLoja(Protocol):
     """`CasosDeUsoConfig` satisfaz esta porta."""
 
     async def checklist(self, loja_id: UUID) -> list[ItemChecklist]: ...
+
+    async def obter_perfil(self, loja_id: UUID) -> PerfilLoja | None:
+        """O perfil da loja; o onboarding le dele a garantia (obrigatoria, spec 029)."""
+        ...
 
 
 class ConsultaPerfilAtendimento(Protocol):
