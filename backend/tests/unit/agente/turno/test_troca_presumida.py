@@ -60,6 +60,7 @@ async def _rodar(
 def test_ordem_dos_ganchos_de_saida() -> None:
     nomes = [g.__module__.rsplit(".", 1)[-1] for g in ganchos_padrao().depois]
     assert nomes == [
+        "falha_consulta",
         "preco_pedido",
         "ameaca",
         "cor_mais_barata",

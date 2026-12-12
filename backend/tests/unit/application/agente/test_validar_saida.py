@@ -13,6 +13,7 @@ from app.application.agente.texto_resposta import (
     FRASE_FALHA,
     FRASE_NEUTRA,
     FRASE_PIX_NEUTRA,
+    PROMESSA,
     SEM_PONTO_E_VIRGULA,
     TERMO_PROIBIDO,
     ContextoSaida,
@@ -271,7 +272,7 @@ def test_falha_tecnica_vira_frase_nossa(texto: str, esperado: str) -> None:
 
 
 def test_frase_de_falha_nao_e_a_neutra() -> None:
-    assert FRASE_FALHA == "Não consegui ver isso agora, já te confirmo."
+    assert FRASE_FALHA == "O vendedor confirma isso pra você."
     assert FRASE_FALHA != FRASE_NEUTRA
 
 
@@ -301,3 +302,44 @@ def test_erro_interno_continua_na_frase_neutra() -> None:
     r = validar_saida("Ocorreu um erro interno. A consulta ao estoque apresentou um erro.")
     assert r.texto == FRASE_NEUTRA  # tudo apagado: so entao a frase fixa
     assert set(r.correcoes) == {TERMO_PROIBIDO, FALHA_TECNICA}
+
+
+# --- promessa sem dono (spec 029, T7): a IA nao promete retorno que ninguem cumpre -------------
+
+
+@pytest.mark.parametrize(
+    "promessa",
+    [
+        "Já te confirmo.",
+        "Vou verificar e te retorno.",
+        "Vou confirmar e te aviso.",
+        "Te retorno em instantes.",
+        "Vou verificar isso com o estoque e já te retorno.",
+        "Só um instante que já te confirmo isso.",
+    ],
+)
+def test_promessa_sai_do_texto(promessa: str) -> None:
+    r = validar_saida(f"Temos o iPhone 16 sim. {promessa} Quer ver as cores?")
+    assert r.texto == "Temos o iPhone 16 sim. Quer ver as cores?"
+    assert r.correcoes == (PROMESSA,)
+
+
+def test_promessa_sozinha_vira_a_frase_do_vendedor() -> None:
+    r = validar_saida("Vou verificar e te retorno.")
+    assert r.texto == FRASE_FALHA == "O vendedor confirma isso pra você."
+    assert r.correcoes == (PROMESSA,)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "O vendedor confirma isso pra você.",
+        "Vou pedir pro vendedor confirmar isso pra você, ele já te chama.",
+        "Pode confirmar a cor pra mim?",
+        "Vou confirmar a ficha: iPhone 16 128GB.",
+        "Te respondo aqui mesmo, é só falar.",
+    ],
+)
+def test_promessa_nao_pega_frase_normal(texto: str) -> None:
+    r = validar_saida(texto)
+    assert r.texto == texto and r.correcoes == ()

@@ -45,6 +45,11 @@ describe("montarResumoHandoff", () => {
     expect(r.motivo).toBe("Cliente quer negociar além do desconto liberado")
   })
 
+  it("motivo consulta_falhou vira texto legível", () => {
+    const r = montarResumoHandoff(detalhe({ card: CARD_MARIA, handoff_solicitado: true, motivo_handoff: "consulta_falhou" }))
+    expect(r.motivo).toBe("A IA não conseguiu consultar o estoque: confirme com o cliente")
+  })
+
   describe("com o resumo vindo da API", () => {
     const comResumo = { ...DETALHE_MARIA, handoff_solicitado: true, resumo_handoff: RESUMO_API }
 

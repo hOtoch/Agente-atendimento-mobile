@@ -143,9 +143,10 @@ CHAVE_PIX = "chave_pix"
 SEM_PONTO_E_VIRGULA = "sem_ponto_e_virgula"
 SEM_EMOJI = "sem_emoji"
 FALHA_TECNICA = "falha_tecnica"
+PROMESSA = "promessa"
 
 FRASE_NEUTRA = "O vendedor confirma esse detalhe na loja."
-FRASE_FALHA = "Não consegui ver isso agora, já te confirmo."
+FRASE_FALHA = "O vendedor confirma isso pra você."
 FRASE_PIX_NEUTRA = "O vendedor passa os dados do Pix na loja."
 
 _FIM_DE_FRASE = re.compile(r"(?<=[.!?])\s+")
@@ -219,6 +220,28 @@ def tem_falha_tecnica(frase: str) -> bool:
     return False
 
 
+# promessa de retorno que ninguem cumpre ("ja te confirmo", "vou verificar e te retorno", "vou
+# confirmar e te aviso", "te retorno em instantes"): a IA nao volta sozinha depois da rodada. Quem
+# confirma e o vendedor (frase do codigo) ou a propria resposta. "Ja te respondo" (vigia) fica.
+_VERBO_DE_CONSULTA = r"(?:verificar|confirmar|checar|conferir|consultar|ver|olhar|pesquisar|buscar)"
+_VERBO_DE_RETORNO = r"(?:retorno|aviso|confirmo|volto|falo|digo|mando)"
+_PROMESSA = re.compile(
+    rf"\bj[aá]\s+te\s+{_VERBO_DE_RETORNO}\b"
+    r"|\bj[aá]\s+(?:confirmo|volto|retorno)\b"
+    rf"|\bvou\s+(?:\w+\s+){{0,2}}?{_VERBO_DE_CONSULTA}\b(?:\s+\w+){{0,5}}?\s+e\s+"
+    rf"(?:j[aá]\s+)?(?:te\s+)?{_VERBO_DE_RETORNO}\b"
+    rf"|\bte\s+{_VERBO_DE_RETORNO}\s+(?:aqui\s+)?(?:em\s+(?:instantes|breve|alguns\s+minutos)"
+    r"|logo|j[aá]|daqui\s+a\s+pouco)\b"
+    rf"|\bem\s+(?:instantes|breve)\s+(?:eu\s+)?(?:te\s+)?{_VERBO_DE_RETORNO}\b",
+    re.IGNORECASE,
+)
+
+
+def tem_promessa(frase: str) -> bool:
+    """A frase promete um retorno ("ja te confirmo", "vou verificar e te retorno")."""
+    return _PROMESSA.search(frase) is not None
+
+
 def tem_campo_vazio_no_texto(frase: str) -> bool:
     """A frase repassa a falta de um dado ("sem percentual cadastrado", "None")."""
     return _CAMPO_VAZIO.search(frase) is not None
@@ -251,7 +274,7 @@ class ContextoSaida:
 class SaidaValidada:
     texto: str
     correcoes: tuple[str, ...] = ()
-    """Tipos das correcoes, na ordem (`falha_tecnica`, `termo_proibido`, `chave_pix`,
+    """Tipos das correcoes, na ordem (`falha_tecnica`, `promessa`, `termo_proibido`, `chave_pix`,
     `sem_ponto_e_virgula`, `sem_emoji`)."""
 
 
@@ -381,6 +404,8 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
 
     0. falha tecnica contada ao cliente ("a consulta ao estoque apresentou um erro", "o sistema
        caiu"): a frase inteira e apagada (correcao `falha_tecnica`);
+    0b. promessa de retorno ("ja te confirmo", "vou verificar e te retorno"): a frase e apagada
+       (correcao `promessa`; o texto vazio vira `FRASE_FALHA`: o vendedor confirma);
     1. termos proibidos (campo vazio, erro interno, JSON, nome de ferramenta): a frase inteira
        e apagada;
     2. chave Pix: so sai na mensagem pronta do `fechar_acordo`; em qualquer outra saida a frase
@@ -398,6 +423,10 @@ def validar_saida(texto: str, contexto: ContextoSaida | None = None) -> SaidaVal
     texto, mudou = _apagar_frases(texto, tem_falha_tecnica, FRASE_FALHA)
     if mudou:
         correcoes.append(FALHA_TECNICA)
+
+    texto, mudou = _apagar_frases(texto, tem_promessa, FRASE_FALHA)
+    if mudou:
+        correcoes.append(PROMESSA)
 
     texto, mudou = _apagar_frases(texto, _termo_proibido_sem_falha, FRASE_NEUTRA)
     if mudou:

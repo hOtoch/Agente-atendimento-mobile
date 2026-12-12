@@ -9,6 +9,8 @@ orquestrador.
 from __future__ import annotations
 
 import json
+import logging
+import traceback
 from typing import Any
 
 from app.application.agente.aceite import parece_aceite
@@ -18,6 +20,7 @@ from app.application.agente.proposta import FRASE_OBRIGATORIA
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.estoque import EstoqueIndisponivel
 from app.application.llm import DefinicaoFerramenta
+from app.domain.transferencia import MotivoTransferencia
 
 from . import (
     cliente,
@@ -39,6 +42,7 @@ from ._comum import (
     ResultadoFerramenta,
     _com_formas_na_pergunta,
     _Handler,
+    _Saida,
     _sem_acordo_velho,
     _sem_confirmacao_velha,
 )
@@ -55,6 +59,8 @@ __all__ = [
     "parece_aceite",
 ]
 
+log = logging.getLogger(__name__)
+
 _RESUMO_MAX = 400
 
 # Erros das ferramentas: o LLM recebe a frase pronta para o cliente (sem termo tecnico) e a ordem de
@@ -63,8 +69,25 @@ INSTRUCAO_SEM_TERMO_TECNICO = (
     "Nunca fale de erro ou sistema ao cliente: use a mensagem_ao_cliente (ou algo parecido, "
     "curto e natural), sem citar valores, e siga a conversa."
 )
-MSG_CLIENTE_ESTOQUE = "Não consegui ver isso agora, já te confirmo."
-MSG_CLIENTE_GENERICA = "Só um instante, já te confirmo isso."
+# Sem promessa sem dono (spec 029): a consulta que falha e repetida uma vez; falhando de novo, o
+# gancho `turno/falha_consulta` passa a conversa ao vendedor e o cliente recebe esta frase.
+MSG_CLIENTE_ESTOQUE = "Vou pedir pro vendedor confirmar isso pra você, ele já te chama."
+MSG_CLIENTE_GENERICA = "Me conta mais um detalhe pra eu te ajudar certinho?"
+_TENTATIVAS = 2  # a primeira e uma nova tentativa
+_TRACEBACK_MAX = 1500
+
+# Consultas so de leitura (estoque, preco, recomendacao): a falha inesperada delas e repetida uma
+# vez. Ferramenta que envia foto, registra ou chama o vendedor nunca repete (duplicaria o efeito);
+# `EstoqueIndisponivel` repete em qualquer uma. Na duvida, a ferramenta fica fora do conjunto.
+CONSULTAS_SEM_EFEITO = frozenset(
+    {
+        "consultar_estoque",
+        "confirmar_item",
+        "consultar_preco",
+        "recomendar_aparelho",
+        "sugerir_upgrade",
+    }
+)
 
 # Ordem fixa das definicoes oferecidas ao LLM (cache do prefixo: nunca reordenar). Primeiro as
 # ferramentas que ja existiam, na ordem de sempre; depois as dos modulos reservados.
@@ -116,6 +139,32 @@ def _erro_ao_cliente(
     return conteudo
 
 
+class _ConsultaFalhou(Exception):
+    """A ferramenta falhou nas duas tentativas (estoque fora ou falha inesperada)."""
+
+    def __init__(self, estoque: bool, rastro: str | None = None) -> None:
+        super().__init__("consulta falhou")
+        self.estoque = estoque
+        self.rastro = rastro
+        """O traceback da falha inesperada (None quando foi o estoque fora)."""
+
+
+def _consulta_falhou(estoque: bool) -> dict[str, Any]:
+    """O resultado das duas falhas: o sinal `transferir` e a frase do vendedor para o cliente."""
+    return _erro_ao_cliente(
+        {
+            "erro": "resposta pendente",
+            "status": "estoque_indisponivel" if estoque else "consulta_falhou",
+            "transferir": MotivoTransferencia.CONSULTA_FALHOU.value,
+            "mensagem": (
+                "Não consegui confirmar isso agora e o vendedor já foi acionado. Diga ao cliente "
+                "só a mensagem_ao_cliente, sem citar valores e sem prometer retorno seu."
+            ),
+        },
+        MSG_CLIENTE_ESTOQUE,
+    )
+
+
 def _resumir(conteudo: dict[str, Any]) -> str:
     texto = json.dumps(conteudo, ensure_ascii=False)
     return texto if len(texto) <= _RESUMO_MAX else texto[: _RESUMO_MAX - 1] + "…"
@@ -137,7 +186,7 @@ class CatalogoFerramentas:
         estado: EstadoAtendimento,
         ctx: ContextoFerramentas,
     ) -> ResultadoFerramenta:
-        conteudo, novo, erro = await self._rodar(nome, entrada, estado, ctx)
+        conteudo, novo, erro, antes = await self._rodar(nome, entrada, estado, ctx)
         evento = {
             "tipo": "ferramenta",
             "nome": nome,
@@ -145,7 +194,42 @@ class CatalogoFerramentas:
             "resultado_resumido": _resumir(conteudo),
             "erro": erro,
         }
-        return ResultadoFerramenta(conteudo, novo, [evento], erro)
+        return ResultadoFerramenta(conteudo, novo, [*antes, evento], erro)
+
+    @staticmethod
+    async def _com_nova_tentativa(
+        nome: str,
+        handler: _Handler,
+        entrada: dict[str, Any],
+        estado: EstadoAtendimento,
+        ctx: ContextoFerramentas,
+    ) -> tuple[_Saida, dict[str, Any]]:
+        """Roda a ferramenta; estoque fora repete uma vez, na hora, em qualquer ferramenta.
+
+        A falha inesperada so repete nas consultas de `CONSULTAS_SEM_EFEITO`; nas demais (foto,
+        registro, vendedor) a primeira falha ja e a final. Erro de regra (`ErroFerramenta`) e loja
+        inexistente sobem sem repetir. Na falha final, levanta `_ConsultaFalhou` (o executor
+        devolve o sinal de transferencia).
+        """
+        for tentativa in range(1, _TENTATIVAS + 1):
+            try:
+                saida = await handler(entrada, estado, ctx)
+                return saida, await _com_formas_na_pergunta(saida, ctx)
+            except (ErroFerramenta, LojaNaoEncontrada):
+                raise
+            except Exception as exc:
+                estoque = isinstance(exc, EstoqueIndisponivel)
+                if estoque:
+                    log.warning(
+                        "ferramenta %s: estoque indisponivel (tentativa %d)", nome, tentativa
+                    )
+                else:
+                    log.exception("ferramenta %s falhou (tentativa %d)", nome, tentativa)
+                repete = estoque or nome in CONSULTAS_SEM_EFEITO
+                if tentativa == _TENTATIVAS or not repete:
+                    rastro = None if estoque else traceback.format_exc()[-_TRACEBACK_MAX:]
+                    raise _ConsultaFalhou(estoque, rastro) from exc
+        raise AssertionError("inalcancavel")  # pragma: no cover
 
     async def _rodar(
         self,
@@ -153,37 +237,32 @@ class CatalogoFerramentas:
         entrada: dict[str, Any],
         estado: EstadoAtendimento,
         ctx: ContextoFerramentas,
-    ) -> tuple[dict[str, Any], EstadoAtendimento, bool]:
+    ) -> tuple[dict[str, Any], EstadoAtendimento, bool, list[dict[str, Any]]]:
         handler = self._handlers.get(nome)
         if handler is None:
-            return _erro_ao_cliente({"erro": f"Ferramenta desconhecida: {nome}."}), estado, True
+            return _erro_ao_cliente({"erro": f"Ferramenta desconhecida: {nome}."}), estado, True, []
         if not isinstance(entrada, dict):
             erro = {"erro": "A entrada da ferramenta deve ser um objeto JSON."}
-            return _erro_ao_cliente(erro), estado, True
+            return _erro_ao_cliente(erro), estado, True, []
         try:
-            saida = await handler(entrada, estado, ctx)
-            conteudo = await _com_formas_na_pergunta(saida, ctx)
+            saida, conteudo = await self._com_nova_tentativa(nome, handler, entrada, estado, ctx)
         except ErroFerramenta as exc:
-            return _erro_ao_cliente({"erro": str(exc), **exc.extras}), estado, True
-        except EstoqueIndisponivel:
-            return (
-                _erro_ao_cliente(
+            return _erro_ao_cliente({"erro": str(exc), **exc.extras}), estado, True, []
+        except _ConsultaFalhou as falha:
+            eventos: list[dict[str, Any]] = []
+            if falha.rastro is not None:
+                # o diagnostico que o painel e a qualidade da IA leem (antes gravado pelo turno)
+                eventos.append(
                     {
-                        "erro": "resposta pendente",
-                        "status": "estoque_indisponivel",
-                        "mensagem": (
-                            "Não consegui confirmar isso agora. Diga ao cliente que você já "
-                            "confirma, sem citar valores, e tente de novo em instantes ou chame "
-                            "o vendedor."
-                        ),
-                    },
-                    MSG_CLIENTE_ESTOQUE,
-                ),
-                estado,
-                True,
-            )
+                        "tipo": "ferramenta_erro",
+                        "nome": nome,
+                        "entrada": entrada,
+                        "traceback": falha.rastro,
+                    }
+                )
+            return _consulta_falhou(falha.estoque), estado, True, eventos
         except LojaNaoEncontrada:
             erro = {"erro": "Loja não encontrada. Chame o vendedor."}
-            return _erro_ao_cliente(erro), estado, True
+            return _erro_ao_cliente(erro), estado, True, []
         novo = _sem_confirmacao_velha(estado, saida.estado)
-        return conteudo, _sem_acordo_velho(estado, novo), False
+        return conteudo, _sem_acordo_velho(estado, novo), False, []

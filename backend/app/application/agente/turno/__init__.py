@@ -10,14 +10,15 @@
 | | 6 | `desconto_pedido` (spec 028) |
 | | 7 | `repeticao.antes` (spec 010) |
 | | 8 | `ameaca` (spec 024) |
-| depois do texto | 1 | `preco_pedido` (PRD 008) |
-| | 2 | `ameaca` (spec 024) |
-| | 3 | `cor_mais_barata` (spec 023) |
-| | 4 | `troca_presumida` (caso real 2026-12-02) |
-| | 5 | `repeticao.depois` (spec 010) |
-| | 6 | `retorno` (#222) |
-| | 7 | `pergunta_final` (spec 016) |
-| | 8 | `validacao_saida` (#102) |
+| depois do texto | 1 | `falha_consulta` (spec 029) |
+| | 2 | `preco_pedido` (PRD 008) |
+| | 3 | `ameaca` (spec 024) |
+| | 4 | `cor_mais_barata` (spec 023) |
+| | 5 | `troca_presumida` (caso real 2026-12-02) |
+| | 6 | `repeticao.depois` (spec 010) |
+| | 7 | `retorno` (#222) |
+| | 8 | `pergunta_final` (spec 016) |
+| | 9 | `validacao_saida` (#102) |
 | fim da rodada (garantia) | - | `invariante` (#98) |
 | fim da rodada (observador) | - | `rastro` (#108) |
 
@@ -67,6 +68,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         ameaca,
         cor_mais_barata,
         desconto_pedido,
+        falha_consulta,
         guarda,
         invariante,
         pedido_atendente,
@@ -94,6 +96,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             ameaca.antes,
         ),
         depois=(
+            falha_consulta.processar,
             preco_pedido.processar,
             ameaca.processar,
             cor_mais_barata.processar,

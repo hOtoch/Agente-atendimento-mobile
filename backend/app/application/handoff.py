@@ -75,6 +75,10 @@ _TEXTO_MOTIVO_FECHADO: dict[str, str] = {
     MotivoTransferencia.AVALIACAO_NA_LOJA.value: (
         "O usado precisa de avaliação na loja e o cliente quer seguir."
     ),
+    MotivoTransferencia.CONSULTA_FALHOU.value: (
+        "A IA não conseguiu consultar o estoque e prometeu que você confirma. "
+        "Confirme com o cliente."
+    ),
 }
 
 _TEXTO_IA_RETORNOU = (
