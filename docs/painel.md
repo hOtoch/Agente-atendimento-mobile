@@ -635,7 +635,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | A IA não responde clientes reais | A situação da loja não é Liberado (veja o aviso no topo). | Enviar o onboarding e aguardar a liberação da equipe; se estava liberada, ver se foi suspensa. No Simulador a IA responde mesmo assim. |
 | A IA não responde nem no Simulador | A sessão do Simulador não está registrada (ex.: o Redis foi limpo) ou a loja não tem LLM configurado. | Clique em **Nova conversa** e tente de novo. |
 | Planilha rejeitada | Erro de formato ou valor (aba, linha e coluna indicadas). | Corrija o arquivo e importe de novo; nada foi gravado. |
-| Conversa passou para o vendedor com "A IA não conseguiu consultar o estoque: confirme com o cliente" | A consulta da IA falhou duas vezes (estoque fora do ar ou erro) e o cliente recebeu "Vou pedir pro vendedor confirmar isso pra você, ele já te chama." | **Assumir conversa** e confirmar com o cliente; se repetir, avise o time técnico (estoque ou ERP). |
+| Conversa passou para o vendedor com "A IA não conseguiu concluir uma consulta: confirme com o cliente" | Uma consulta da IA (estoque ou outra ferramenta) falhou duas vezes (serviço fora do ar ou erro; no Desempenho conta como falha técnica) e o cliente recebeu "Vou pedir pro vendedor confirmar isso pra você, ele já te chama." | **Assumir conversa** e confirmar com o cliente; se repetir, avise o time técnico (estoque ou ERP). |
 
 ## Notas para quem mantém o painel
 
