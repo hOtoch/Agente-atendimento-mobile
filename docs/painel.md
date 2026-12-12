@@ -10,8 +10,8 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 ## Como entrar e se movimentar
 
-1. Abra o endereço do painel e informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
-2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a raiz `/` também leva para lá); as demais lojas vão para o **Hoje**.
+1. Abra o endereço do painel: quem ainda não entrou vê a **página de apresentação** da EquAItor (veja "Tela: Página inicial" abaixo) e clica em **Entrar** para chegar ao login; quem já está logado cai direto no painel. Informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
+2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a entrada `/inicio` também leva para lá); as demais lojas vão para o **Hoje**.
 3. A **barra lateral** à esquerda tem **quatro itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo):
 
 | Item do menu | Para que serve |
@@ -62,9 +62,27 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 
 ---
 
+## Tela: Página inicial (`/`)
+
+**Para que serve:** é a **vitrine pública** da EquAItor, a primeira coisa que um visitante vê. Não pede login e não mostra dados de nenhuma loja. É pensada para o dono de loja que ainda não conhece o produto (e para você mandar o link a um sócio ou a um cliente em potencial).
+
+**O que tem, de cima para baixo:**
+
+- **Topo:** o logo, os atalhos "Como funciona" e "O painel" (rolam a página até a seção) e o botão **Entrar**.
+- **Abertura:** "A IA atende. Seu vendedor fecha.", uma frase de apoio, os botões **Entrar no painel** e **Ver como funciona** e, ao lado, uma **conversa de exemplo** no WhatsApp (o cliente pergunta do iPhone 15, a IA passa o preço e o valor com a troca e o cartão "Passamos este cliente para você" mostra a hora de o vendedor assumir). Os valores são de exemplo e a conversa nunca mostra quanto vale o aparelho usado, só o total com a troca.
+- **Como funciona:** três passos (a IA atende na hora, entende e calcula, o seu time fecha a venda).
+- **Tudo num painel só:** seis cartões (Conversas, Funil de vendas, Preço certo, Follow-up, Desempenho, Do seu jeito).
+- **Fecho e rodapé:** "Inteligência no seu eixo." com um botão de entrada e o arco de horizonte ao fundo; rodapé com o logo e "© 2026 EquAItor".
+
+A página é sempre escura, qualquer que seja o tema do painel. **Quem já entrou nunca a vê:** abrir o endereço raiz com a sessão ativa leva direto ao painel (Hoje, Minha loja ou Lojas, conforme o perfil). Para rever a página, saia do painel (**Sair**).
+
+**Bloco técnico:** `frontend/src/app/page.tsx` e `frontend/src/features/landing/` (Server Component estático); o desvio de quem já entrou é o `frontend/src/proxy.ts` (cookie `sessao` presente leva a `/inicio`, que redireciona por perfil). Ver [apps/frontend.md](apps/frontend.md#featureslanding-landing-pública) e [../DESIGN.md](../DESIGN.md) (§7, "Landing").
+
+---
+
 ## Tela: Login (`/login`)
 
-**O que tem:** o logo EquAItor com a frase "Inteligência no seu eixo.", os campos E-mail e Senha e o botão Entrar, sobre um fundo escuro ("Deep Space") com um arco de horizonte em gradiente abaixo do formulário. A tela é escura mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
+**O que tem:** duas colunas num computador. À esquerda, a **coluna da marca**: o logo (que leva de volta à página inicial), uma arte com o símbolo e as órbitas da marca, a frase "Inteligência no seu eixo." e "A IA atende. Seu vendedor fecha.". À direita, o formulário com **E-mail** e **Senha** e o botão **Entrar**. No celular só aparecem o logo e o formulário. A tela é escura ("Deep Space") mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
 
 **Mensagens que você pode ver:**
 
@@ -78,13 +96,13 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 
 **Esqueci a senha:** não há recuperação por e-mail. Peça ao time técnico para gerar uma nova senha provisória (ele usa o script `redefinir_senha.py`, que também derruba as sessões abertas).
 
-**Bloco técnico:** `frontend/src/features/auth/login-form.tsx`; chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos); o quadradinho é o `VerificacaoHumana` (Turnstile), que só aparece se o painel foi construído com `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, e o token segue em `turnstile_token` no `POST /auth/login`. Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
+**Bloco técnico:** `frontend/src/features/auth/login-form.tsx` (duas colunas, `ArteEixo` em `components/ui/marca.tsx`); chama `POST /auth/login`; destino pós-login validado por `sanitizarVolta` (só caminhos internos); o quadradinho é o `VerificacaoHumana` (Turnstile), que só aparece se o painel foi construído com `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, e o token segue em `turnstile_token` no `POST /auth/login`. Ver [apps/frontend.md](apps/frontend.md#featuresauth-login-e-troca-de-senha) e [apps/auth.md](apps/auth.md).
 
 ---
 
 ## Tela: Hoje (`/hoje`)
 
-**Para que serve:** é a **primeira tela** de quem entra: em poucos segundos mostra como está o dia e quem precisa de você agora. Depois do login, da troca de senha e da raiz `/`, o lojista que já enviou o onboarding cai aqui; quem ainda não enviou abre em **Minha loja**, e o admin abre em **Lojas** (e cai no Hoje ao abrir uma loja). A tela se atualiza em tempo real, como o Quadro.
+**Para que serve:** é a **primeira tela** de quem entra: em poucos segundos mostra como está o dia e quem precisa de você agora. Depois do login, da troca de senha e da entrada `/inicio`, o lojista que já enviou o onboarding cai aqui; quem ainda não enviou abre em **Minha loja**, e o admin abre em **Lojas** (e cai no Hoje ao abrir uma loja). A tela se atualiza em tempo real, como o Quadro.
 
 | Bloco | O que mostra |
 |---|---|
@@ -592,7 +610,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo e horizonte, paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (a da tela de login), paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
