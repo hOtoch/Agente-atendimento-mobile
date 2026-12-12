@@ -1,13 +1,13 @@
 ---
 name: nova-task
-description: Transforma um pedido escrito em linguagem do dia a dia em spec aprovada (PRD + tech-spec em docs/specs/) e publica no GitHub como issue única ou milestone com ondas. Use quando o usuário trouxer uma task, funcionalidade, mudança ou bug novo para planejar ("nova task", "quero que o agente...", "preciso de uma tela que...").
+description: Transforma um pedido escrito em linguagem do dia a dia em spec aprovada (PRD + tech-spec em docs/specs/) e publica no Jira (projeto SCRUM) como tarefa única ou épico (milestone) com tarefas por onda. Use quando o usuário trouxer uma task, funcionalidade, mudança ou bug novo para planejar ("nova task", "quero que o agente...", "preciso de uma tela que...").
 argument-hint: <descrição da task em linguagem do dia a dia>
 ---
 
 # /nova-task — da ideia à spec aprovada (SDD)
 
 Você é o **orquestrador** (Opus 5.5, effort high). Nesta skill você **não implementa nada**: entrevista, escreve a spec,
-consegue a aprovação do usuário e publica as issues. A implementação é na skill `/executar`.
+consegue a aprovação do usuário e publica as tarefas no Jira (CLAUDE.md §2, "Jira"). A implementação é na skill `/executar`.
 
 Pedido do usuário: `$ARGUMENTS` (se vier vazio, peça a descrição antes de seguir).
 
@@ -43,11 +43,11 @@ Faça no máximo 3 rodadas. Se algo continuar em aberto, registre em "Questões 
    - **O código decide, o LLM conversa** (CLAUDE.md §1): todo cálculo/decisão vira função de domínio com teste.
    - Camadas: domain (puro) → application (portas `Protocol`) → adapters/infra. Frontend só com o design system.
    - Cada critério de aceite do PRD aparece no mapa **critério → teste**.
-3. **Issue única ou milestone?** Vira milestone se qualquer um valer:
+3. **Tarefa única ou milestone?** Vira milestone se qualquer um valer:
    - o trabalho tem partes que podem ser feitas em paralelo por pessoas diferentes;
    - uma tarefa sozinha passaria de ~400 linhas alteradas (fora testes gerados) ou de 2 módulos;
    - há fases com dependência (ex.: schema/API antes da tela).
-   Caso contrário, **issue única**.
+   Caso contrário, **tarefa única** (uma Tarefa do Jira sem épico).
 4. **Quebra em tarefas** (milestone):
    - cada tarefa = 1 commit revisável (≤ ~400 linhas), com critérios de aceite próprios;
    - **contratos primeiro**: se duas tarefas paralelas dependem de uma interface (porta, schema, endpoint, tipo, migration),
@@ -56,28 +56,31 @@ Faça no máximo 3 rodadas. Se algo continuar em aberto, registre em "Questões 
    - arquivos compartilhados (`pyproject.toml`/`uv.lock`, migrations do Alembic, `openapi.json`, cliente TS gerado) têm **um dono por onda**;
    - onda = conjunto de tarefas sem dependência pendente entre si; numere a partir de 1 (labels `onda-1` … `onda-3`);
    - **no máximo 3 ondas**: passou disso, divida em duas milestones (a segunda só começa depois do merge da primeira).
-5. Mostre ao usuário: link + resumo (solução, formato issue/milestone, tabela de tarefas e ondas, riscos).
+5. Mostre ao usuário: link + resumo (solução, formato tarefa única/milestone, tabela de tarefas e ondas, riscos).
    Aprovação com `AskUserQuestion` ("Aprovar tech-spec", "Ajustar"). **Repita até aprovar.** Mudou algo do PRD? Atualize e avise.
 
 ## Fase 4 — Publicar
 Só depois das duas aprovações.
 1. **Branch**: `git fetch origin` e crie a branch a partir de `origin/main` (sem trocar a do usuário se a árvore estiver suja — nesse caso, pergunte).
    Nunca a partir de outra branch de trabalho: se o PR de outra milestone estiver aberto, avise o usuário que esta só começa depois do merge dele (CLAUDE.md §2, sem empilhar):
-   - milestone: `milestone/m<NN>-<slug>` (NN = próximo número depois do último milestone do GitHub: `gh api repos/{owner}/{repo}/milestones?state=all --jq '.[].title'`);
-   - issue única: `task/<NNN>-<slug>` (NNN da spec).
-2. **GitHub**:
-   - milestone: `gh api repos/{owner}/{repo}/milestones -f title="M<NN> — <título>" -f description="Spec: docs/specs/NNN-slug"`;
-   - uma issue por tarefa, corpo a partir de `.claude/skills/nova-task/templates/issue.md`, com labels de módulo (`backend`, `frontend`, `dominio`, `agente`, `integracao`, `infra`, `docs`) e `onda-N` (só em milestone):
-     `gh issue create --title "<título>" --body-file <arquivo temporário> --label "<labels>" [--milestone "M<NN> — <título>"]`.
-     Crie na ordem das ondas para que `Depende de: #N` aponte para números reais.
-3. Preencha a coluna **Issue** da tabela de tarefas na tech-spec e acrescente a linha da spec no índice `docs/specs/README.md`
+   - milestone: `milestone/m<NN>-<slug>` (NN = próximo número depois do maior `M<NN>` entre os épicos do Jira
+     — `searchJiraIssuesUsingJql` com `project = SCRUM AND issuetype = Epic ORDER BY created DESC` — e a tabela de milestones do `context.md` §9);
+   - tarefa única: `task/<NNN>-<slug>` (NNN da spec).
+2. **Jira** (conector Atlassian, cloudId e projeto em CLAUDE.md §2; carregue as ferramentas com `ToolSearch`):
+   - milestone: `createJiraIssue` tipo **Épico** (Epic), resumo `M<NN> — <título>`, descrição `Spec: docs/specs/NNN-slug (branch milestone/m<NN>-<slug>)`;
+   - uma **Tarefa** (Task) por tarefa da tech-spec, descrição (markdown) a partir de `.claude/skills/nova-task/templates/issue.md`,
+     `parent` = o épico (só em milestone), labels de módulo (`backend`, `frontend`, `dominio`, `agente`, `integracao`, `infra`, `docs`) e `onda-N` (só em milestone).
+     Crie na ordem das ondas para que `Depende de: SCRUM-<k>` aponte para chaves reais; para cada dependência, crie também o vínculo
+     `createJiraIssueLink` com `linkType: "Blocks"` (a tarefa da qual se depende bloqueia a outra).
+   - Tudo nasce em `Backlog`. Confira o resultado com `searchJiraIssuesUsingJql` (`parent = <épico>` ou a chave da tarefa única).
+3. Preencha a coluna **Jira** da tabela de tarefas na tech-spec e acrescente a linha da spec no índice `docs/specs/README.md`
    (status `planejada`).
 4. Milestone: acrescente a linha em `context.md` §9 (tabela de milestones, status `🟡 planejado`, e a linha de ondas).
 5. Commit na branch nova: `docs(spec): <NNN> <título>` com a spec (e o `context.md`, se mudou) e `git push -u origin <branch>`.
-6. Responda ao usuário com: links da spec, da milestone/issues, ondas, e pergunte com `AskUserQuestion` se pode executar agora
-   (sim → siga a skill `/executar` com a milestone ou a issue).
+6. Responda ao usuário com: links da spec, do épico e das tarefas no Jira (`https://otochpower.atlassian.net/browse/SCRUM-<k>`), ondas, e pergunte com `AskUserQuestion` se pode executar agora
+   (sim → siga a skill `/executar` com o épico ou a tarefa).
 
 ## Não faça
 - Não escreva código de produção nem testes aqui.
-- Não coloque material confidencial (benchmark, formulários, metodologia recebidos) na spec ou nas issues.
-- Não publique issue sem as duas aprovações.
+- Não coloque material confidencial (benchmark, formulários, metodologia recebidos) na spec ou nas tarefas do Jira.
+- Não publique tarefa no Jira sem as duas aprovações.

@@ -2,7 +2,7 @@
 
 - **Status:** rascunho | aprovado em AAAA-MM-DD
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
-- **Milestone / issue:** <preenchido na publicação>
+- **Jira:** <épico ou tarefa, preenchido na publicação>
 
 ## Pedido original
 > <texto do usuário, como ele escreveu>

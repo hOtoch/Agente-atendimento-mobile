@@ -21,6 +21,8 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      `git worktree remove --force .worktrees/review-<pr> 2>/dev/null; git worktree add --detach .worktrees/review-<pr> origin/<branch-do-PR>`
      Anote `git -C .worktrees/review-<pr> rev-parse HEAD`: é o "HEAD revisado na rodada anterior" do prompt da próxima rodada.
    - CI do HEAD do PR terminado (`gh pr checks <n> --watch`): o revisor confere o resultado em vez de rodar a suíte inteira.
+   - Tarefas do Jira para o revisor (ele não acessa o Jira): exporte o resumo e a descrição completa de cada tarefa do PR
+     (`getJiraIssue`) para `.worktrees/review-<pr>-tarefas.md` (fora da worktree), uma seção `## SCRUM-<k> — <título>` por tarefa, sem editar o texto.
    - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `bash infra/dev.sh up`.
 2. Lance o revisor:
    - `subagent_type: "revisor"`, `description: "Revisão PR #<n> — rodada <k>"`;
@@ -29,7 +31,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      PR #<n> — rodada <k> de 3
      Worktree de revisão: <raiz do repo>/.worktrees/review-<pr> (HEAD do PR, caminho absoluto)
      Spec: docs/specs/<NNN>-<slug>/
-     Issues: #A, #B, ...
+     Tarefas: SCRUM-A, SCRUM-B, ... (texto completo em <raiz do repo>/.worktrees/review-<pr>-tarefas.md)
      <rodada ≥ 2:>
      HEAD revisado na rodada anterior: <sha> (o revisor olha só `git diff <sha>..HEAD`)
      Bloqueantes da rodada anterior (texto do revisor anterior):
@@ -38,26 +40,26 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      <lista ou "nenhuma">
      ```
 3. Confira que o veredito foi publicado: `gh pr view <n> --json reviews --jq '.reviews[-1].body' | head -1`.
-4. **APROVADO** → abra as issues `pos-revisao` dos IMPORTANTES e SUGESTÕES (passo 5), remova a worktree de revisão e volte
+4. **APROVADO** → crie as tarefas `pos-revisao` dos IMPORTANTES e SUGESTÕES (passo 5), remova a worktree de revisão e o arquivo de tarefas e volte
    para quem chamou (na `/executar`: merge automático).
-5. **REPROVADO** → triagem de cada BLOQUEANTE:
+5. **REPROVADO** → mova as tarefas do PR para `PR reprovado` no Jira (`transitionJiraIssue`; voltam a `Em análise` ao lançar a rodada seguinte) e faça a triagem de cada BLOQUEANTE:
    - Concorda → corrija com TDD: primeiro um teste que reproduz o problema (vermelho), depois a correção (verde).
      Correção pequena: você mesmo, na branch do PR. Correção grande ou várias independentes: operários em worktrees a partir do HEAD
      da branch (mesmo processo da `/executar`, um commit por correção).
-     Commit: `fix(<escopo>): <o quê> (#N)` apontando a issue afetada.
+     Commit: `fix(<escopo>): <o quê> (SCRUM-<k>)` apontando a tarefa afetada.
    - Discorda (falso positivo, fora do escopo aprovado) → não corrija em silêncio: responda no PR
      (`gh pr comment <n> --body-file <arquivo>`) com o argumento e leve a contestação para a próxima rodada.
    - Ponto que muda o que o usuário aprovou na spec → pergunte ao usuário antes.
-   **IMPORTANTES e SUGESTÕES não geram rodada nem correção neste PR**: cada um vira uma issue
-   (`gh issue create --label pos-revisao --label <módulo> --title "..." --body "<ponto do revisor, arquivo:linha> (PR #<n>)"`),
-   listada num comentário do PR.
+   **IMPORTANTES e SUGESTÕES não geram rodada nem correção neste PR**: cada um vira uma Tarefa no Jira (`createJiraIssue`, projeto
+   `SCRUM`, sem épico, labels `pos-revisao` e o módulo, descrição `<ponto do revisor, arquivo:linha> (PR #<n>: <link do PR>)`),
+   listada com as chaves num comentário do PR.
 6. Rode a bateria rápida (`/executar`, etapa 2.6). **Não rode o `doc-sync-onboarding` de novo** (ele roda uma vez por PR): se a
    correção mudou algo documentado (rota, coluna, variável, comportamento descrito), ajuste a linha do doc no mesmo commit `fix(...)`.
    `git push`, espere o CI verde (job "skipped" conta como verde) e vá para a rodada seguinte.
 
 ## Depois da 3ª rodada reprovada
 Pare. Não faça merge. Mostre ao usuário os bloqueantes que restaram, o que você tentou e o que você recomenda
-(corrigir mais uma vez, aceitar com issue de dívida, ou rever a spec) e pergunte com `AskUserQuestion`.
+(corrigir mais uma vez, aceitar com tarefa de dívida no Jira, ou rever a spec) e pergunte com `AskUserQuestion`.
 
 ## Observação
 O GitHub não deixa aprovar o próprio PR (mesma conta), então o veredito é um comentário de review cuja primeira linha é
