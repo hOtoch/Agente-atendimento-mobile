@@ -11,8 +11,8 @@ import json
 import logging
 import traceback
 from collections.abc import Callable, Mapping
-from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -85,7 +85,9 @@ from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.mensagem_partes import quebrar_mensagem
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.perfil_atendimento import PerfilAtendimento
+from app.domain.relogio_turno import SituacaoLoja, precisa_saudar, saudacao, situacao_loja
 from app.domain.repeticao import assuntos_da_resposta
+from app.domain.retirada import HorarioFuncionamento
 from app.domain.valores import Dinheiro
 
 log = logging.getLogger(__name__)
@@ -143,6 +145,23 @@ def _texto_da_entrada(entrada: EntradaConversa) -> str:
     if provisorio is None:
         return entrada.texto or ""
     return f"{provisorio} {entrada.texto}" if entrada.texto else provisorio
+
+
+_FUSO_LOJA = timezone(timedelta(hours=-3))  # Brasilia, sem horario de verao desde 2019
+
+
+@dataclass(frozen=True, slots=True)
+class _HoraDoTurno:
+    agora: datetime
+    situacao: SituacaoLoja
+    saudacao: str | None
+
+
+def _hora_local(momento: datetime) -> datetime:
+    """Hora de parede da loja, sem fuso; datetime sem fuso (eval, teste) ja e local."""
+    if momento.tzinfo is None:
+        return momento
+    return momento.astimezone(_FUSO_LOJA).replace(tzinfo=None)
 
 
 class ProcessarConversa:
@@ -305,6 +324,21 @@ class _Turno:
         )
 
     # --- ganchos do turno --------------------------------------------------------------------
+
+    async def _hora_do_turno(self, entradas: list[EntradaConversa]) -> _HoraDoTurno:
+        """Hora local, situacao da loja e saudacao (so na 1a resposta ou depois de mais de 6 h
+        sem mensagem do cliente); o codigo decide, a LLM so usa o texto."""
+        c = self._c
+        agora = _hora_local(self._agora_parede() or datetime.now(UTC))
+        situacao = situacao_loja(HorarioFuncionamento.de_mapa(self._perfil.horarios), agora)
+        primeira = entradas[0]
+        todas = await c._conversas.entradas_novas(self._conversa.conversa_id, None)
+        anteriores = [
+            e.criado_em for e in todas if (e.criado_em, e.id) < (primeira.criado_em, primeira.id)
+        ]
+        ultima = max(anteriores) if anteriores else None
+        saudar = precisa_saudar(ultima, primeira.criado_em)
+        return _HoraDoTurno(agora, situacao, saudacao(agora) if saudar else None)
 
     def _contexto_turno(self) -> ContextoTurno:
         conversa = self._conversa
@@ -534,6 +568,7 @@ class _Turno:
         if resposta_direta is not None:
             await self._resposta_direta(usuario, resposta_direta, ate)
             return
+        hora = await self._hora_do_turno(entradas)
         liberado = self._estado.desconto.liberado
         estado_msg = MensagemLLM(
             "system",
@@ -553,6 +588,9 @@ class _Turno:
                         desconto_pedido_antes=self._estado.desconto_pedido_antes,
                         elogio_ja_feito=elogio_ja_feito(self._estado),
                         notas=notas,
+                        agora=hora.agora,
+                        situacao=hora.situacao,
+                        saudacao=hora.saudacao,
                     )
                 )
             ],

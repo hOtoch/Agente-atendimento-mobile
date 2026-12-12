@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,8 @@ from app.domain.perfil_atendimento import (
     TomPartida,
     UsoEmoji,
 )
+from app.domain.relogio_turno import saudacao, situacao_loja
+from app.domain.retirada import HorarioFuncionamento
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -987,3 +989,65 @@ def test_prefixo_orienta_juros_debito_e_pagamento_dividido() -> None:
     prefixo = carregar_prefixo()
     for trecho in ("forma", "debito", "misto", "misto_recusado", "sem_juros"):
         assert trecho in prefixo, trecho
+
+
+# --- hora, loja aberta e saudacao (spec 029, T4) -------------------------------------------
+
+
+def _estado_com_hora(
+    agora: datetime,
+    horarios: dict[str, str],
+    *,
+    saudar: bool = True,
+) -> str:
+    situacao = situacao_loja(HorarioFuncionamento.de_mapa(horarios), agora)
+    return mensagem_estado(
+        ficha_intermediaria(),
+        hoje=agora.date(),
+        estoque_consultado=True,
+        proposta_apresentada=False,
+        desconto_liberado=None,
+        handoff_solicitado=False,
+        agora=agora,
+        situacao=situacao,
+        saudacao=saudacao(agora) if saudar else None,
+    )
+
+
+TODO_DIA = {d: "09:00-18:00" for d in ("seg", "ter", "qua", "qui", "sex", "sab", "dom")}
+
+
+def test_estado_com_hora_e_loja() -> None:
+    quinta_noite = datetime(2026, 12, 10, 20, 15)
+    msg = _estado_com_hora(quinta_noite, TODO_DIA)
+    assert "Agora são 20:15 (quinta). Loja fechada, abre amanhã (sexta) às 09:00." in msg
+    assert "Se cumprimentar, use: boa noite." in msg
+
+    manha = _estado_com_hora(datetime(2026, 12, 10, 10, 0), TODO_DIA)
+    assert "Agora são 10:00 (quinta). Loja aberta até 18:00." in manha
+    assert "Se cumprimentar, use: bom dia." in manha
+
+
+def test_estado_loja_fechada_abre_hoje_e_na_segunda() -> None:
+    cedo = _estado_com_hora(datetime(2026, 12, 10, 7, 30), TODO_DIA)
+    assert "Loja fechada, abre hoje às 09:00." in cedo
+    horarios = {"seg": "09:00-18:00", "sab": "09:00-14:00"}
+    sabado = _estado_com_hora(datetime(2026, 12, 12, 19, 0), horarios)
+    assert "Agora são 19:00 (sábado). Loja fechada, abre segunda às 09:00." in sabado
+
+
+def test_estado_loja_sem_horario_so_traz_a_hora() -> None:
+    msg = _estado_com_hora(datetime(2026, 12, 10, 10, 0), {})
+    assert "Agora são 10:00 (quinta)." in msg
+    assert "aberta" not in msg.lower().replace("em aberto", "")
+    assert "Loja fechada" not in msg
+
+
+def test_saudacao_so_na_abertura() -> None:
+    msg = _estado_com_hora(datetime(2026, 12, 10, 10, 0), TODO_DIA, saudar=False)
+    assert "Agora são 10:00 (quinta)." in msg
+    assert "cumprimentar" not in msg
+
+
+def test_estado_sem_relogio_nao_muda() -> None:
+    assert "Agora são" not in estado(ficha_intermediaria())
