@@ -25,6 +25,8 @@ describe("DESIGN.md descreve a identidade Equatorial Axis (spec 018)", () => {
     "--eixo-ate",
     "LinhaEixo",
     "Horizonte",
+    "ArteEixo",
+    "**Landing**",
     "descritor",
     "tema padrão",
   ])("cita %s", (termo) => {

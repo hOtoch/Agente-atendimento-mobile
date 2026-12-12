@@ -121,6 +121,15 @@ describe("/design (vitrine)", () => {
       expect(marca.getByText("tom atual")).toBeInTheDocument()
     })
 
+    it("mostra a arte do eixo, decorativa, sobre fundo escuro", () => {
+      const marca = secaoMarca()
+      expect(marca.getByRole("heading", { name: "Arte do eixo" })).toBeInTheDocument()
+      const arte = document.querySelector("[data-slot='arte-eixo']")
+      expect(arte).not.toBeNull()
+      expect(arte).toHaveAttribute("aria-hidden", "true")
+      expect(arte!.closest(".dark")).not.toBeNull()
+    })
+
     it("mostra a paleta oficial: Deep Space, Purple, Axis Cyan, Graphite e Ice, com a proporção", () => {
       const marca = secaoMarca()
       expect(marca.getByRole("heading", { name: "Paleta oficial" })).toBeInTheDocument()

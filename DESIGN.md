@@ -1,7 +1,7 @@
 # DESIGN.md — EquAItor: guia da marca e do design system
 
 Fonte da verdade visual do painel (`frontend/`). Em conflito com qualquer outro arquivo, este vence.
-Vitrine viva em **`/design`**: a seção "Marca" mostra o que está aqui (logo, símbolo, linha do eixo, horizonte, paleta e assinatura da IA), nos dois temas.
+Vitrine viva em **`/design`**: a seção "Marca" mostra o que está aqui (logo, símbolo, linha do eixo, horizonte, arte do eixo, paleta e assinatura da IA), nos dois temas.
 
 Identidade **Equatorial Axis** (spec 018), a marca oficial no painel. Ela substituiu a identidade provisória da spec 002.
 
@@ -15,7 +15,7 @@ Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatur
 
 **Posicionamento.** EquAItor é a **marca-mãe**: uma casa de produtos de inteligência aplicada a empresas. Este painel é o primeiro produto da casa, o **Atendimento**: a IA que atende, qualifica e entrega a venda pronta para o time. Por isso o topo da barra lateral mostra "EquAItor" e, abaixo, o descritor "Atendimento" (§2).
 
-**Assinatura.** "Inteligência no seu eixo." Aparece sob o logo na tela de login (§7).
+**Assinatura.** "Inteligência no seu eixo." Aparece na coluna da marca do login e no fecho da landing (§7).
 
 **Personalidade.** Precisa, confiável, contemporânea e ousada. Fala direto e de forma humana (§5): mostra o que a IA fez e deixa a decisão com a pessoa.
 
@@ -27,7 +27,7 @@ Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatur
 - **Denso**: texto base 14 px, espaçamento em múltiplos de 4 px, listas e cards compactos.
 - **Legível**: contraste alto, hierarquia por peso e tamanho (não por cor), ícones sempre com rótulo na navegação (ou `aria-label` + `title` quando a barra está recolhida).
 - **Escuro por padrão**: o tema padrão é o escuro (sem escolha salva, o painel abre escuro); quem escolheu o claro continua nele (§7). Os dois temas usam os mesmos nomes de token.
-- **Escopo escuro local**: a barra lateral e o login são sempre Deep Space, qualquer que seja o tema da página (§7).
+- **Escopo escuro local**: a barra lateral, o login e a landing são sempre Deep Space, qualquer que seja o tema da página (§7).
 - Idioma da interface e das datas: pt-BR; moeda em R$.
 
 **O que a marca é.** Um colega competente e atual: direto, confiável, que mostra o que a IA fez e deixa a decisão com a pessoa.
@@ -43,12 +43,13 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 
 | Variação | Componente | Quando usar |
 |---|---|---|
-| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`lg`) |
+| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`lg`), topo e rodapé da landing |
 | Compacto | `<Logotipo compacto />` | Barra recolhida e qualquer espaço estreito; só o símbolo, com o nome acessível "EquAItor" |
 | Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`) |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
 | Linha do eixo | `<LinhaEixo />` | Fio em gradiente que estica na largura do contêiner; separador da marca, decorativo (`aria-hidden`) |
-| Horizonte | `<Horizonte />` | Arco em gradiente ao fundo do login, sempre em escopo escuro; decorativo (`aria-hidden`) |
+| Horizonte | `<Horizonte />` | Arco em gradiente ao fundo do fecho da landing, sempre em escopo escuro; decorativo (`aria-hidden`) |
+| Arte do eixo | `<ArteEixo />` | Coluna da marca no login: símbolo grande, três órbitas e a linha do eixo cruzando o painel, que some nas bordas; sempre em escopo escuro; decorativa (`aria-hidden`), estica na largura do contêiner (`h-auto w-full`) |
 
 - **Desenho.** Os caminhos vêm dos vetores oficiais da marca (reconstrução da referência aprovada). O nome é desenho em curvas, não fonte: "Equ" e "tor" em `text-foreground`, "AI" e o símbolo com o gradiente do eixo. Se a marca for redesenhada, só `marca.tsx` e `icon.svg` mudam.
 - **Gradiente com id único.** Cada instância gera o próprio `id` de gradiente com `useId()`: vários símbolos na mesma tela (lista de conversas) mantêm o gradiente, e um não apaga o do outro.
@@ -59,7 +60,7 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 - **Tamanhos do logotipo completo** (altura): `sm` 24 px, `md` 32 px, `lg` 44 px.
 - **Respiro mínimo**: uma vez a altura do símbolo em volta do logo, livre de texto, bordas e outros elementos.
 - **Tamanho mínimo**: 16 px de largura (o símbolo `xs`). Abaixo disso, não use o logo.
-- **Fundos permitidos**: Deep Space (a barra lateral e o login, nos dois temas), `background`, `card`, `muted` e `sidebar`. Não coloque o logo sobre `primary`/`brand` (o gradiente some), sobre `ia`, sobre cores de estado ou sobre fotos. Se o símbolo precisa ficar sobre um fundo `primary`/`brand`, ele vai dentro de um chip `bg-card` (é o que o balão da IA faz).
+- **Fundos permitidos**: Deep Space (a barra lateral, o login e a landing, nos dois temas), `background`, `card`, `muted` e `sidebar`. Não coloque o logo sobre `primary`/`brand` (o gradiente some), sobre `ia`, sobre cores de estado ou sobre fotos. Se o símbolo precisa ficar sobre um fundo `primary`/`brand`, ele vai dentro de um chip `bg-card` (é o que o balão da IA faz).
 - **Favicon**: `frontend/src/app/icon.svg` (convenção do App Router): quadrado Deep Space de cantos arredondados com o símbolo em gradiente. É o **único lugar com cor fixa permitida** (hex literais): o ícone da aba vive fora da página e não enxerga as variáveis CSS. Não varia com o tema. Se o gradiente ou o Deep Space mudarem, atualize o arquivo junto.
 
 **Não faça:**
@@ -95,7 +96,8 @@ Duas paletas que nunca se misturam:
 
 ### Regra do gradiente
 
-- **Gradiente só na marca e na IA**: o logo, o símbolo (inclusive o da assinatura da IA), a linha do eixo e o horizonte. Vai do Purple ao Axis Cyan (`--eixo-de` → `--eixo-ate`): `bg-linear-to-r from-eixo-de to-eixo-ate` em classes, ou `var(--eixo-de)` e `var(--eixo-ate)` nos `<stop>` de um SVG.
+- **Gradiente só na marca e na IA**: o logo, o símbolo (inclusive o da assinatura da IA), a linha do eixo, a arte do eixo e o horizonte. Vai do Purple ao Axis Cyan (`--eixo-de` → `--eixo-ate`): `bg-linear-to-r from-eixo-de to-eixo-ate` em classes, ou `var(--eixo-de)` e `var(--eixo-ate)` nos `<stop>` de um SVG.
+- **Esmaecer a ponta é permitido só na `ArteEixo`**: os dois trechos da linha do eixo vão da cor do eixo até transparente (a mesma cor com `stop-opacity` 0, nunca outro matiz) nas bordas do painel. Nenhum outro uso do gradiente esmaece, e nenhuma cor nova entra.
 - **Nunca** em botão, estado, etapa do kanban, série de gráfico ou fundo de bloco.
 - No tema claro o **ciano nunca é cor de texto nem de botão** (não tem contraste sobre claro): só aparece dentro do gradiente. No tema escuro, o roxo da marca não serve de texto: o texto de destaque usa o roxo clareado (`--ia`).
 
@@ -277,8 +279,8 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 | Celular | < `lg` | Sem barra lateral. Barra superior (`h-14`, em Deep Space) com `<Logotipo descritor="Atendimento" />` e o botão "Abrir menu", que abre a mesma navegação num `Sheet` à esquerda (também em Deep Space); o `Sheet` fecha ao escolher um item |
 
 - **Tema padrão escuro.** Sem escolha salva (ou com valor inválido), o painel abre no tema **escuro**, sem consultar o sistema; quem já escolheu o claro continua nele. O botão na barra (rótulo "Tema escuro" / "Tema claro") usa o hook `useTema` (`@/lib/tema`), que alterna a classe `dark` no `<html>` e grava `localStorage["equaitor:tema"]` (só a escolha explícita). A regra mora em `temaInicial` (`@/lib/tema-base`, parte pura, usada pelo layout de servidor) e o `SCRIPT_TEMA` do `<head>` a repete antes da pintura, para não piscar o tema errado. O storage bloqueado não quebra: abre escuro e o tema vale até recarregar.
-- **Escopo escuro local.** A barra lateral, a barra superior do celular, o `SheetContent` do menu e a tela de login recebem a classe `dark` **no próprio contêiner**, então resolvem todos os tokens para o tema escuro (Deep Space) mesmo com a página no tema claro, sem tokens duplicados. Regras:
-  - **Só o shell e o login usam.** Conteúdo de página nunca: ele segue o tema escolhido.
+- **Escopo escuro local.** A barra lateral, a barra superior do celular, o `SheetContent` do menu, a tela de login e a landing recebem a classe `dark` **no próprio contêiner**, então resolvem todos os tokens para o tema escuro (Deep Space) mesmo com a página no tema claro, sem tokens duplicados. Regras:
+  - **Só o shell, o login e a landing usam.** Conteúdo de página nunca: ele segue o tema escolhido.
   - O `SheetContent` é um portal e abre fora da barra: a classe `dark` vai nele. Outros portais (tooltip, select) abertos de dentro do escopo escuro não herdam a classe; se o shell ganhar um, ele leva `dark` também.
   - O variant `dark:` do Tailwind (`@custom-variant dark (&:is(.dark *))`) só vale para **descendentes** de um `.dark`, nunca para o próprio contêiner.
   - Um `var(--x)` declarado em `:root` já chega **resolvido** dentro do escopo: se `--primary: var(--brand)` fosse herdado do `:root`, o botão do escopo escuro sairia roxo. Por isso `.dark` em `tokens.css` redeclara todo token que em `:root` é `var(...)`, e os `--sidebar*` de `:root` são literais iguais aos do escuro. O teste `tokens.test.ts` cobre as duas regras.
@@ -288,7 +290,18 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 - **Larguras de referência**:
   - **390 px** (celular): sem rolagem horizontal da página; o login cabe sem rolagem vertical; botões e itens de menu com área de toque confortável.
   - **1280 px** (computador): barra aberta de 240 px e conteúdo de ~1000 px; kanban e inbox usam a largura toda.
-- **Login**: única tela sem shell, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Mostra `<Logotipo tamanho="lg" />`, a assinatura "Inteligência no seu eixo." e, ao fundo, o `<Horizonte />`: um arco bem mais largo que a tela e deslocado para baixo, para só o topo aparecer, abaixo do formulário, sem cruzar os campos em telas largas.
+- **Login**: tela sem shell, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Duas colunas a partir de `lg`:
+  - **Esquerda (marca)**: `<Logotipo tamanho="lg" />` no alto, com link para `/` (a landing); no centro, a `<ArteEixo />`; embaixo, a assinatura "Inteligência no seu eixo." e a frase "A IA atende. Seu vendedor fecha.".
+  - **Direita (formulário)**: fundo `bg-card`, com o formulário de sempre, sem mudança de comportamento.
+  - **Abaixo de `lg`**: a coluna da marca some; ficam só o `<Logotipo />` (com link para `/`) e o formulário, cabendo no celular sem rolagem vertical. O `<Horizonte />` não aparece mais no login: virou o fecho da landing.
+- **Landing**: rota `/`, pública (sem shell), inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas); quem já tem sessão é desviado para o painel antes de vê-la. Estática, com um único `h1` ("A IA atende. Seu vendedor fecha."). Seções, de cima para baixo:
+  - **Topo**: `<Logotipo />` à esquerda; à direita as âncoras "Como funciona" e "O painel" e o botão "Entrar" (login).
+  - **Abertura**: linha pequena "Atendimento no WhatsApp", o título, uma frase de apoio, os botões "Entrar no painel" e "Ver como funciona" e, ao lado, a conversa de exemplo.
+  - **Como funciona** (`id="como-funciona"`): três passos sobre a `<LinhaEixo />`; os dois primeiros levam a marca da IA e o terceiro, "Seu time".
+  - **O painel** (`id="painel"`): seis cartões, cada um com ícone, título e uma frase.
+  - **Fecho**: o `<SimboloEquador />`, a assinatura "Inteligência no seu eixo.", o botão "Entrar no painel" e, ao fundo, o `<Horizonte />`.
+  - **Rodapé**: `<Logotipo />` e "© 2026 EquAItor".
+  - **Textos**: os de apoio seguem a regra de 60 caracteres (§5). A conversa de exemplo fica fora da regra, marcada com `// texto-longo-ok: conversa de exemplo da landing`; ela nunca mostra quanto vale o aparelho usado, só o valor final com a troca.
 
 ---
 
@@ -326,17 +339,17 @@ Para criar um token novo: declare em `tokens.css` nos **dois** temas (e redeclar
 3. **Features em `frontend/src/features/*`** (ex.: `features/kanban`, `features/inbox`). Features compõem componentes de `ui` e não definem estilos próprios de cor, raio ou fonte.
 4. **Layout estrutural** (shell, sidebar) fica em `frontend/src/components/layout`.
 5. **Cor comunica estado ou assinatura, nunca decoração**: etapa do kanban usa `stage-*`; sucesso, atenção e erro usam `success`, `warning`, `danger`; marca e IA usam `brand`, `ia` e o gradiente (§3 e §6). **Gradiente só na marca e na IA.**
-6. **Tema escuro** é a classe `dark` no `<html>`, controlada por `useTema` (padrão escuro, §7); nenhum componente ramifica por tema (`dark:` só em casos que os tokens não resolvem, e nunca com cor crua). A classe `dark` num contêiner local (escopo escuro) é permitida **só no shell e no login** (§7).
+6. **Tema escuro** é a classe `dark` no `<html>`, controlada por `useTema` (padrão escuro, §7); nenhum componente ramifica por tema (`dark:` só em casos que os tokens não resolvem, e nunca com cor crua). A classe `dark` num contêiner local (escopo escuro) é permitida **só no shell, no login e na landing** (§7).
 7. **Acessibilidade**: foco visível (`ring`), `aria-current="page"` na rota ativa, `aria-label` em landmarks, texto em pt-BR; símbolos e fios decorativos `aria-hidden`.
 8. **Texto da interface** em pt-BR, com acentos, na voz da §5; identificadores de código seguem as convenções do `CLAUDE.md`.
 
 ### 8.3 Componentes base (`frontend/src/components/ui`)
 
-Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linha do eixo, horizonte, paleta oficial e assinatura da IA; depois todos os componentes e estados; o botão no topo alterna tema claro/escuro usando `useTema`, e a página abre no escuro). Features importam só de `@/components/ui/...`.
+Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linha do eixo, horizonte, arte do eixo, paleta oficial e assinatura da IA; depois todos os componentes e estados; o botão no topo alterna tema claro/escuro usando `useTema`, e a página abre no escuro). Features importam só de `@/components/ui/...`.
 
 | Componente | Arquivo | Notas |
 |---|---|---|
-| SimboloEquador, Logotipo, LinhaEixo, Horizonte, SeloEquaitor | `marca.tsx` | A marca (§2). `Logotipo` = um único `role="img"` "EquAItor"; `compacto` mostra só o símbolo; `descritor` ("Atendimento") põe o nome do produto sob o nome. `SimboloEquador` tem os tons `marca` (gradiente) e `atual`. `LinhaEixo` e `Horizonte` são decorativos |
+| SimboloEquador, Logotipo, LinhaEixo, Horizonte, ArteEixo, SeloEquaitor | `marca.tsx` | A marca (§2). `Logotipo` = um único `role="img"` "EquAItor"; `compacto` mostra só o símbolo; `descritor` ("Atendimento") põe o nome do produto sob o nome. `SimboloEquador` tem os tons `marca` (gradiente) e `atual`. `LinhaEixo`, `Horizonte` e `ArteEixo` são decorativos |
 | Button | `button.tsx` | variantes `default` (cor `primary` = marca), `secondary`, `outline`, `ghost`, `destructive`, `link`; tamanhos `xs` a `lg` e `icon*` |
 | Input, Textarea | `input.tsx`, `textarea.tsx` | erro via `aria-invalid` (borda `danger`); sempre associar `<label htmlFor>` |
 | Select | `select.tsx` | base-ui; `SelectTrigger` precisa de `aria-labelledby` ou `aria-label` |
