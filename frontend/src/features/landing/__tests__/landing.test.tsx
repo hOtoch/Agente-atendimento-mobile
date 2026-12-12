@@ -86,6 +86,11 @@ describe("Landing", () => {
     expect(screen.getByText("© 2026 EquAItor")).toBeInTheDocument()
   })
 
+  it("o arco do fecho usa o traço fino, como na prévia aprovada", () => {
+    const { container } = render(<Landing />)
+    expect(container.querySelector('[data-slot="horizonte"] path')).toHaveAttribute("stroke-width", "2")
+  })
+
   it("deixa os enfeites fora da leitura de tela", () => {
     const { container } = render(<Landing />)
     const enfeites = container.querySelectorAll(

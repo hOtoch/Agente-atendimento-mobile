@@ -48,7 +48,7 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 | Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`) |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
 | Linha do eixo | `<LinhaEixo />` | Fio em gradiente que estica na largura do contêiner; separador da marca, decorativo (`aria-hidden`) |
-| Horizonte | `<Horizonte />` | Arco em gradiente ao fundo do fecho da landing, sempre em escopo escuro; decorativo (`aria-hidden`) |
+| Horizonte | `<Horizonte />` (`traco`, padrão 5) | Arco em gradiente ao fundo do fecho da landing (lá com `traco={2}`, porque o arco fica mais largo que a tela), sempre em escopo escuro; decorativo (`aria-hidden`) |
 | Arte do eixo | `<ArteEixo />` | Coluna da marca no login: símbolo grande, três órbitas e a linha do eixo cruzando o painel, que some nas bordas; sempre em escopo escuro; decorativa (`aria-hidden`), estica na largura do contêiner (`h-auto w-full`) |
 
 - **Desenho.** Os caminhos vêm dos vetores oficiais da marca (reconstrução da referência aprovada). O nome é desenho em curvas, não fonte: "Equ" e "tor" em `text-foreground`, "AI" e o símbolo com o gradiente do eixo. Se a marca for redesenhada, só `marca.tsx` e `icon.svg` mudam.
