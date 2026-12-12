@@ -316,6 +316,10 @@ def test_erro_interno_continua_na_frase_neutra() -> None:
         "Te retorno em instantes.",
         "Vou verificar isso com o estoque e já te retorno.",
         "Só um instante que já te confirmo isso.",
+        "Já te retorno.",
+        "Em breve te aviso.",
+        "Vou ver isso e já te falo.",
+        "Vou olhar no estoque e te mando já.",
     ],
 )
 def test_promessa_sai_do_texto(promessa: str) -> None:
@@ -341,5 +345,24 @@ def test_promessa_sozinha_vira_a_frase_do_vendedor() -> None:
     ],
 )
 def test_promessa_nao_pega_frase_normal(texto: str) -> None:
+    r = validar_saida(texto)
+    assert r.texto == texto and r.correcoes == ()
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Claro! Já te mando o endereço: Rua A, 1, Centro.",
+        "Já te falo: sai por R$ 4.000 à vista.",
+        "Já te mando as fotos!",
+        "Já te digo o valor: R$ 3.500.",
+        "Te mando o link já.",
+    ],
+)
+def test_entrega_com_mando_falo_digo_nao_e_promessa(texto: str) -> None:
+    """Caso de 2026-12-12 (revisao do PR #461, SCRUM-153): "Já te falo: sai por R$ 4.000 à
+    vista." virava "O vendedor confirma isso pra você." (o preço sumia) e "Claro! Já te mando o
+    endereço: Rua A, 1, Centro." virava "Claro!". "Mando/falo/digo" entregam o conteúdo na
+    mesma frase; só "retorno/aviso/confirmo/volto" prometem voltar depois."""
     r = validar_saida(texto)
     assert r.texto == texto and r.correcoes == ()

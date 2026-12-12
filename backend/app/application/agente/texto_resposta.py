@@ -223,13 +223,16 @@ def tem_falha_tecnica(frase: str) -> bool:
 # promessa de retorno que ninguem cumpre ("ja te confirmo", "vou verificar e te retorno", "vou
 # confirmar e te aviso", "te retorno em instantes"): a IA nao volta sozinha depois da rodada. Quem
 # confirma e o vendedor (frase do codigo) ou a propria resposta. "Ja te respondo" (vigia) fica.
+# "Ja te mando/falo/digo ..." entrega o conteudo na propria frase ("Ja te falo: sai por R$ 4.000",
+# SCRUM-153): so conta como promessa depois de "vou verificar e ...", sem nada para entregar.
 _VERBO_DE_CONSULTA = r"(?:verificar|confirmar|checar|conferir|consultar|ver|olhar|pesquisar|buscar)"
-_VERBO_DE_RETORNO = r"(?:retorno|aviso|confirmo|volto|falo|digo|mando)"
+_VERBO_DE_RETORNO = r"(?:retorno|aviso|confirmo|volto)"
+_VERBO_DE_RETORNO_APOS_CONSULTA = r"(?:retorno|aviso|confirmo|volto|falo|digo|mando)"
 _PROMESSA = re.compile(
     rf"\bj[aá]\s+te\s+{_VERBO_DE_RETORNO}\b"
     r"|\bj[aá]\s+(?:confirmo|volto|retorno)\b"
     rf"|\bvou\s+(?:\w+\s+){{0,2}}?{_VERBO_DE_CONSULTA}\b(?:\s+\w+){{0,5}}?\s+e\s+"
-    rf"(?:j[aá]\s+)?(?:te\s+)?{_VERBO_DE_RETORNO}\b"
+    rf"(?:j[aá]\s+)?(?:te\s+)?{_VERBO_DE_RETORNO_APOS_CONSULTA}\b"
     rf"|\bte\s+{_VERBO_DE_RETORNO}\s+(?:aqui\s+)?(?:em\s+(?:instantes|breve|alguns\s+minutos)"
     r"|logo|j[aá]|daqui\s+a\s+pouco)\b"
     rf"|\bem\s+(?:instantes|breve)\s+(?:eu\s+)?(?:te\s+)?{_VERBO_DE_RETORNO}\b",
