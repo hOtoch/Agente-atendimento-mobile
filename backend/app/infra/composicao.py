@@ -46,6 +46,7 @@ from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabr
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
 from app.adapters.outbound.db.qualidade_fonte import FonteConversasSql
 from app.adapters.outbound.db.qualidade_gravacao import GravacaoQualidadeSql
+from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
@@ -55,7 +56,7 @@ from app.adapters.outbound.mercadophone.conferencia import ConferenciaItemMercad
 from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
-from app.application.agendamento import TravaConversa
+from app.application.agendamento import RecuperarTurno, TravaConversa
 from app.application.agente.descartes import ContadorDescartes
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import (
@@ -548,6 +549,36 @@ def criar_processador(
                 raise
 
     return processar
+
+
+def criar_recuperacao_turno(
+    factory: async_sessionmaker[AsyncSession],
+    *,
+    redis: Redis,
+    settings: Settings | None = None,
+    llm: LLMPort | None = None,
+    barramento: BarramentoMensagens | None = None,
+    aviso_handoff: AoSolicitarHandoff | None = None,
+) -> RecuperarTurno:
+    """Recuperacao do turno que falhou (spec 031): dados no Postgres e, na 2a falha da mesma
+    mensagem, a transferencia ao vendedor com a frase fixa ao cliente."""
+    settings = settings or get_settings()
+    llm = llm or criar_llm(settings)
+    barramento = barramento or BarramentoRedis(redis)
+    canais = _criar_canais(redis, barramento, settings)
+    painel = PublicadorPainelBarramento(barramento)
+
+    async def passar_ao_vendedor(conversa_id: UUID) -> None:
+        async with factory() as session:
+            try:
+                await montar_processar_conversa(
+                    session, llm=llm, canais=canais, painel=painel, aviso_handoff=aviso_handoff
+                ).transferir_por_falha(conversa_id)
+            except BaseException:
+                await session.rollback()
+                raise
+
+    return RecuperarTurno(dados=RecuperacaoTurnoSql(factory), passar_ao_vendedor=passar_ao_vendedor)
 
 
 def agora_utc() -> datetime:

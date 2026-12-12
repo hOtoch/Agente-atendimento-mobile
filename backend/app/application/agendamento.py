@@ -13,6 +13,11 @@ processos diferentes):
   mesma ultima mensagem (nao duplica o job ja agendado por `agendar`); com `nova_tentativa=True`
   cria um job novo (usado quando a trava estava ocupada).
 - `concluir`: marca como processado ate `ate`, a menos que tenha chegado mensagem mais nova.
+
+Turno que falha (spec 031): com `recuperacao` (`RecuperarTurno`), o erro ou o tempo-limite do turno
+nao se perde: o cursor volta para antes da mensagem sem resposta, a falha e registrada e a regra
+`decidir_apos_falha` manda tentar de novo ou chamar o vendedor. Cancelamento (deploy) so rebobina e
+repropaga: o arq roda o job de novo.
 """
 
 from __future__ import annotations
@@ -22,10 +27,13 @@ import contextlib
 import heapq
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from app.application.agente.transcricao import CursorEntrada
 from app.application.relogio import RelogioPort
+from app.domain.resiliencia import AposFalha, decidir_apos_falha
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +64,71 @@ class TravaConversa(Protocol):
         ...
 
 
+CAUSA_ERRO = "erro"
+CAUSA_TEMPO = "tempo"
+
+
+@dataclass(frozen=True, slots=True)
+class SemResposta:
+    """Mensagens do cliente sem nenhuma saida depois delas."""
+
+    mensagem_id: UUID
+    """A ultima entrada do cliente: a chave da contagem de falhas."""
+    primeira: CursorEntrada
+    """A primeira entrada sem resposta: o cursor volta para antes dela."""
+
+
+class DadosDoTurno(Protocol):
+    """O que a recuperacao precisa saber e gravar sobre a conversa (SQL em producao)."""
+
+    async def sem_resposta(self, conversa_id: UUID) -> SemResposta | None:
+        """None se a conversa nao tem entrada do cliente ou ja houve saida depois da ultima."""
+        ...
+
+    async def rebobinar(self, conversa_id: UUID, primeira: CursorEntrada) -> None:
+        """Volta o cursor `consumido_ate` para antes de `primeira` (so se ele estiver depois)."""
+        ...
+
+    async def registrar_falha(self, conversa_id: UUID, mensagem_id: UUID, causa: str) -> int:
+        """Grava o evento `turno_falhou`; devolve quantos ha da mesma mensagem (este incluso)."""
+        ...
+
+
+class RecuperarTurno:
+    """Regra de recuperacao da mensagem sem resposta: rebobina, conta a falha e decide.
+
+    Usada pelo job (erro ou estouro do turno) e pela varredura de mensagens sem resposta.
+    """
+
+    def __init__(
+        self,
+        *,
+        dados: DadosDoTurno,
+        passar_ao_vendedor: Callable[[UUID], Awaitable[None]],
+    ) -> None:
+        self._dados = dados
+        self._passar_ao_vendedor = passar_ao_vendedor
+
+    async def apos_falha(self, conversa_id: UUID, causa: str) -> AposFalha | None:
+        """None: a conversa ja esta respondida (nada a fazer). `NOVA_TENTATIVA`: quem chama
+        reagenda. `VENDEDOR`: a conversa ja foi transferida (frase ao cliente e aviso da equipe)."""
+        pendente = await self._dados.sem_resposta(conversa_id)
+        if pendente is None:
+            return None
+        falhas = await self._dados.registrar_falha(conversa_id, pendente.mensagem_id, causa)
+        await self._dados.rebobinar(conversa_id, pendente.primeira)
+        decisao = decidir_apos_falha(falhas)
+        if decisao is AposFalha.VENDEDOR:
+            await self._passar_ao_vendedor(conversa_id)
+        return decisao
+
+    async def apos_cancelamento(self, conversa_id: UUID) -> None:
+        """Deploy/reinicio: so rebobina, sem evento (nao e falha)."""
+        pendente = await self._dados.sem_resposta(conversa_id)
+        if pendente is not None:
+            await self._dados.rebobinar(conversa_id, pendente.primeira)
+
+
 class ProcessarQuandoQuieto:
     """Corpo do job: so processa se a janela passou desde a ultima mensagem e se ha trava."""
 
@@ -70,6 +143,7 @@ class ProcessarQuandoQuieto:
         trava_ttl_s: float = 300.0,
         espera_trava_s: float = 1.0,
         renovacao_trava_s: float = 60.0,
+        recuperacao: RecuperarTurno | None = None,
     ) -> None:
         self._agendador = agendador
         self._trava = trava
@@ -79,6 +153,7 @@ class ProcessarQuandoQuieto:
         self._trava_ttl_s = trava_ttl_s
         self._espera_trava_s = espera_trava_s
         self._renovacao_trava_s = renovacao_trava_s
+        self._recuperacao = recuperacao
 
     async def _renovar_enquanto_roda(self, conversa_id: UUID) -> None:
         """Mantem a trava viva enquanto o turno roda (cancelada no fim do turno).
@@ -107,13 +182,58 @@ class ProcessarQuandoQuieto:
             await self._agendador.reagendar(conversa_id, self._espera_trava_s, nova_tentativa=True)
             return
         renovacao = asyncio.create_task(self._renovar_enquanto_roda(conversa_id))
+        erro: Exception | None = None
         try:
             await self._processar(conversa_id)
+        except asyncio.CancelledError:
+            await self._apos_cancelamento(conversa_id)
+            raise
+        except Exception as exc:
+            if self._recuperacao is None:
+                raise
+            erro = exc
         finally:
             renovacao.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await renovacao
             await self._trava.liberar(conversa_id)
+        if erro is not None:
+            await self._recuperar(conversa_id, erro, ultima)
+            return
+        await self._agendador.concluir(conversa_id, ultima)
+
+    async def _apos_cancelamento(self, conversa_id: UUID) -> None:
+        """Cancelamento (deploy): devolve a mensagem ao cursor mesmo que cancelem de novo."""
+        if self._recuperacao is None:
+            return
+        tarefa = asyncio.ensure_future(self._recuperacao.apos_cancelamento(conversa_id))
+        try:
+            await asyncio.shield(tarefa)
+        except asyncio.CancelledError:
+            log.warning("cancelamento repetido ao rebobinar a conversa %s", conversa_id)
+        except Exception:
+            log.exception("falha ao rebobinar a conversa %s apos o cancelamento", conversa_id)
+
+    async def _recuperar(self, conversa_id: UUID, erro: Exception, ultima: float) -> None:
+        """Turno que falhou ou estourou: rebobina, conta e decide (nova tentativa ou vendedor)."""
+        assert self._recuperacao is not None
+        causa = CAUSA_TEMPO if isinstance(erro, TimeoutError) else CAUSA_ERRO
+        try:
+            decisao = await self._recuperacao.apos_falha(conversa_id, causa)
+        except Exception:
+            log.exception("falha ao recuperar o turno da conversa %s", conversa_id)
+            raise erro from None
+        if decisao is AposFalha.NOVA_TENTATIVA:
+            log.warning("turno da conversa %s falhou (%s); nova tentativa", conversa_id, causa)
+            await self._agendador.reagendar(conversa_id, self._janela_s, nova_tentativa=True)
+            return
+        log.error(
+            "turno da conversa %s falhou (%s)%s",
+            conversa_id,
+            causa,
+            ": ja respondida" if decisao is None else "; conversa passada ao vendedor",
+            exc_info=erro,
+        )
         await self._agendador.concluir(conversa_id, ultima)
 
 

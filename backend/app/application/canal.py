@@ -91,6 +91,13 @@ class RepositorioConversas(Protocol):
         ...
 
 
+class EntradaPendente(Protocol):
+    """Pergunta se uma entrada ja gravada ainda nao foi atendida pela IA (esta depois do cursor
+    `consumido_ate` da conversa). Usada para a mensagem repetida pelo canal (spec 031)."""
+
+    async def entrada_pendente(self, conversa_id: UUID, canal: Canal, id_externo: str) -> bool: ...
+
+
 class ReceberMensagem:
     """Registra a mensagem do cliente e agenda o agente.
 
@@ -98,6 +105,10 @@ class ReceberMensagem:
     `Interceptada` encerra tudo: nao registra, nao agenda, nao publica; a `resposta`, se houver, sai
     por `responder_interceptada`); os `apos_registrar` rodam em ordem DEPOIS de registrar uma
     mensagem nova. Falha num gancho vira log: nunca se perde a mensagem do cliente.
+
+    Mensagem repetida (o canal reenvia a mesma): se a fila caiu entre gravar e agendar, a primeira
+    vez nunca foi agendada. Com `pendencia`, a repetida que ainda nao foi atendida (depois do
+    cursor) e agendada de novo; a ja atendida so e ignorada.
     """
 
     def __init__(
@@ -109,6 +120,7 @@ class ReceberMensagem:
         preprocessadores: Sequence[PreprocessadorEntrada] = (),
         apos_registrar: Sequence[AposRegistrar] = (),
         responder_interceptada: Callable[[MensagemEntrada, str], Awaitable[None]] | None = None,
+        pendencia: EntradaPendente | None = None,
     ) -> None:
         self._repo = repo
         self._agendar = agendar
@@ -116,6 +128,7 @@ class ReceberMensagem:
         self._preprocessadores = tuple(preprocessadores)
         self._apos_registrar = tuple(apos_registrar)
         self._responder_interceptada = responder_interceptada
+        self._pendencia = pendencia
 
     async def __call__(self, msg: MensagemEntrada) -> tuple[UUID, bool]:
         lead_id, conversa_id = await self._repo.obter_ou_criar(
@@ -148,7 +161,20 @@ class ReceberMensagem:
                     await gancho(conversa_id, msg)
                 except Exception:
                     log.exception("gancho apos registrar falhou (conversa %s)", conversa_id)
+        elif await self._repetida_pendente(conversa_id, msg):
+            await self._agendar(conversa_id)
         return conversa_id, nova
+
+    async def _repetida_pendente(self, conversa_id: UUID, msg: MensagemEntrada) -> bool:
+        """A mensagem repetida ainda nao foi atendida? Sem como saber, agenda (o cursor impede que
+        uma conversa ja atendida responda de novo)."""
+        if self._pendencia is None:
+            return False
+        try:
+            return await self._pendencia.entrada_pendente(conversa_id, msg.canal, msg.id_externo)
+        except Exception:
+            log.exception("falha ao conferir a mensagem repetida (conversa %s)", conversa_id)
+            return True
 
     async def _preprocessar(self, msg: MensagemEntrada) -> MensagemEntrada | Interceptada:
         for gancho in self._preprocessadores:
