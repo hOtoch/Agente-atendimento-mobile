@@ -33,6 +33,7 @@ from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.imagem import anexar_imagens
 from app.application.agente.pergunta_pagamento import rotulos_ao_cliente
 from app.application.agente.prompt import marcas_do_estoque, mensagem_estado, montar_sistema
+from app.application.agente.regras_equipe import LeitorRegrasEquipe, ler_regras
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.agente.texto_resposta import e_mensagem_pronta, sem_repeticao, uma_pergunta
 from app.application.agente.transcricao import CursorEntrada, RepositorioTranscricao
@@ -201,6 +202,7 @@ class ProcessarConversa:
         fotos: RepositorioFotos | None = None,
         guarda: GuardaLiberacao | None = None,
         perfis: LeitorPerfilAtivo | None = None,
+        regras: LeitorRegrasEquipe | None = None,
         mensagem_parte_limite: int | None = None,
         mensagem_pausa_s: float = 0.0,
         janela_s: float | None = None,
@@ -236,6 +238,7 @@ class ProcessarConversa:
         self._fotos = fotos
         self._guarda = guarda
         self._perfis = perfis
+        self._regras = regras
         self._parte_limite = mensagem_parte_limite
         self._pausa_s = mensagem_pausa_s
         self._janela_s = janela_s
@@ -600,7 +603,10 @@ class _Turno:
         self._moedas = pagamento.moedas
         self._formas_aceitas = tuple(rotulos_ao_cliente(formas))
         self._voz = await self._ler_voz(loja_id)
-        sistema = montar_sistema(perfil, config_preco, marcas, formas, voz=self._voz)
+        regras = await ler_regras(c._regras, loja_id)  # a cada turno, como a config da loja
+        sistema = montar_sistema(
+            perfil, config_preco, marcas, formas, voz=self._voz, regras_equipe=regras
+        )
 
         textos, so_falhas_de_audio = await self._textos_das_entradas(entradas)
         self._textos = tuple(textos)

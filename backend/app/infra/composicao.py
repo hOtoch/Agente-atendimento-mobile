@@ -40,6 +40,7 @@ from app.adapters.outbound.db.followup import (
     RepositorioConfigFollowupSql,
     RepositorioFollowupSql,
 )
+from app.adapters.outbound.db.leitor_regras_equipe import LeitorRegrasEquipePorFabrica
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabrica
@@ -64,6 +65,7 @@ from app.application.agente.processar_conversa import (
     MAX_ITERACOES_PADRAO,
     ProcessarConversa,
 )
+from app.application.agente.regras_equipe import LeitorRegrasEquipe
 from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.audio_entrada import STTPort, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio
@@ -457,6 +459,7 @@ def montar_processar_conversa(
     fotos: RepositorioFotos | None = None,
     guarda: GuardaLiberacao | None = None,
     perfis: LeitorPerfilAtivo | None = None,
+    regras: LeitorRegrasEquipe | None = None,
     mensagem_parte_limite: int | None = None,
     mensagem_pausa_s: float = 0.0,
     janela_s: float | None = None,
@@ -494,6 +497,7 @@ def montar_processar_conversa(
         fotos=fotos,
         guarda=guarda,
         perfis=perfis,
+        regras=regras,
         mensagem_parte_limite=mensagem_parte_limite,
         mensagem_pausa_s=mensagem_pausa_s,
         janela_s=janela_s,
@@ -524,6 +528,7 @@ def criar_processador(
     ganchos = ganchos_padrao(observador=ganchos_rastro.criar(factory, settings))
     fotos = ganchos_fotos.criar(factory, settings)
     perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta: falha aqui nao suja o turno
+    regras = LeitorRegrasEquipePorFabrica(factory)  # idem; lida a cada turno
     cliente_erp = criar_provedor_cliente_erp(factory, settings)
 
     async def processar(conversa_id: UUID) -> None:
@@ -544,6 +549,7 @@ def criar_processador(
                     fotos=fotos,
                     guarda=montar_guarda(session, redis, prefixo_simulador),
                     perfis=perfis,
+                    regras=regras,
                     mensagem_parte_limite=settings.mensagem_parte_limite,
                     mensagem_pausa_s=settings.mensagem_pausa_s,
                     janela_s=settings.fila_janela_s,
@@ -669,6 +675,7 @@ def montar_redator_followup(
     llm: LLMPort,
     agora: Callable[[], datetime] = agora_utc,
     perfis: LeitorPerfilAtivo | None = None,
+    regras: LeitorRegrasEquipe | None = None,
 ) -> RedatorFollowupLLM:
     """O redator de mensagens ao cliente parado (follow-up, recontato e retomada do retorno da IA):
     LLM sem ferramentas, ficha e ultimas mensagens da conversa, voz da loja."""
@@ -679,6 +686,7 @@ def montar_redator_followup(
         transcricao=RepositorioTranscricaoSql(session),
         agora=agora,
         perfis=perfis,
+        regras=regras,
     )
 
 
@@ -692,13 +700,16 @@ def montar_enviar_followups(
     agora: Callable[[], datetime] = agora_utc,
     guarda: GuardaLiberacao | None = None,
     perfis: LeitorPerfilAtivo | None = None,
+    regras: LeitorRegrasEquipe | None = None,
 ) -> EnviarFollowups:
     """Rodada de follow-up automatico sobre uma sessao (SQL + LLM so para redigir o texto)."""
     followups = RepositorioFollowupSql(session)
     return EnviarFollowups(
         configs=RepositorioConfigFollowupSql(session),
         leads=followups,
-        redator=montar_redator_followup(session, llm=llm, agora=agora, perfis=perfis),
+        redator=montar_redator_followup(
+            session, llm=llm, agora=agora, perfis=perfis, regras=regras
+        ),
         tentativas=RegistroTentativasSql(session),
         saidas=RepositorioProcessamentoSql(session),
         transcricao=RepositorioTranscricaoSql(session),
@@ -747,6 +758,7 @@ def criar_followups(
     canais = _criar_canais(redis, barramento, settings)
     painel = PublicadorPainelBarramento(barramento)
     perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta, como a do turno
+    regras = LeitorRegrasEquipePorFabrica(factory)
 
     async def followups() -> int:
         async with factory() as session:
@@ -760,6 +772,7 @@ def criar_followups(
                     agora=agora,
                     guarda=montar_guarda(session, redis, prefixo_simulador),
                     perfis=perfis,
+                    regras=regras,
                 )()
             except BaseException:
                 await session.rollback()

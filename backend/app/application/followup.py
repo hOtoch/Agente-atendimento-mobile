@@ -24,6 +24,7 @@ from app.application.agente.emoji_saida import (
     sem_emoji_se_proibido,
 )
 from app.application.agente.prompt import montar_sistema, resumo_do_que_sabemos
+from app.application.agente.regras_equipe import LeitorRegrasEquipe, ler_regras
 from app.application.agente.repositorio import RepositorioAtendimento
 from app.application.agente.transcricao import RepositorioTranscricao
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
@@ -339,8 +340,10 @@ class RedatorFollowupLLM:
         transcricao: RepositorioTranscricao,
         agora: Callable[[], datetime],
         perfis: LeitorPerfilAtivo | None = None,
+        regras: LeitorRegrasEquipe | None = None,
     ) -> None:
-        """`perfis`: a voz da loja (perfil de atendimento) vale tambem na reabordagem; com
+        """`regras`: as regras da equipe da loja (spec 033) tambem valem na reabordagem.
+        `perfis`: a voz da loja (perfil de atendimento) vale tambem na reabordagem; com
         "emojis: nenhum" a instrucao nao sugere emoji e o texto final sai sem eles."""
         self._llm = llm
         self._config = config
@@ -348,6 +351,7 @@ class RedatorFollowupLLM:
         self._transcricao = transcricao
         self._agora = agora
         self._perfis = perfis
+        self._regras = regras
 
     async def redigir(
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
@@ -373,6 +377,7 @@ class RedatorFollowupLLM:
         self, candidato: CandidatoFollowup, instrucao: Callable[[bool], str]
     ) -> str | None:
         voz = await ler_voz(self._perfis, candidato.loja_id)
+        regras = await ler_regras(self._regras, candidato.loja_id)
         sem_emoji = perfil_proibe_emoji(voz)
         perfil = await self._config.obter_perfil(candidato.loja_id) or _PERFIL_PADRAO
         preco = await self._config.obter_preco(candidato.loja_id)
@@ -389,7 +394,7 @@ class RedatorFollowupLLM:
         ]
         try:
             resposta = await self._llm.responder(
-                montar_sistema(perfil, preco, voz=voz),
+                montar_sistema(perfil, preco, voz=voz, regras_equipe=regras),
                 [MensagemLLM("user", [BlocoTexto("\n".join(partes))])],
                 [],
                 max_tokens=300,

@@ -1051,3 +1051,45 @@ def test_saudacao_so_na_abertura() -> None:
 
 def test_estado_sem_relogio_nao_muda() -> None:
     assert "Agora são" not in estado(ficha_intermediaria())
+
+
+# --- regras da equipe (spec 033, SCRUM-196) ------------------------------------------------
+
+
+def test_regras_da_equipe_no_bloco_da_loja() -> None:
+    regras = ["Pergunte o uso do aparelho antes de mostrar as opções.", "Não prometa brinde."]
+    sem = montar_sistema(perfil_demo(), config_demo())
+    com = montar_sistema(perfil_demo(), config_demo(), regras_equipe=regras)
+
+    assert com[0] == sem[0]  # o prefixo cacheado nao muda
+    bloco = com[1]
+    assert bloco.startswith(sem[1])
+    assert bloco.endswith("- " + "\n- ".join(regras))
+    assert "# Regras da equipe para esta loja" in bloco
+    explicacao = bloco.split("# Regras da equipe para esta loja")[1].split("- ")[0]
+    assert "preço" in explicacao and "ferramentas" in explicacao
+
+
+def test_regras_ficam_depois_da_voz_e_das_outras_informacoes() -> None:
+    perfil = replace(perfil_demo(), outras_informacoes="Aceitamos encomenda.")
+    bloco = montar_sistema(perfil, config_demo(), voz=_perfil_voz(), regras_equipe=["Seja breve."])[
+        1
+    ]
+    assert bloco.index("# Outras informações da loja") < bloco.index("Voz da loja")
+    assert bloco.index("Voz da loja") < bloco.index("# Regras da equipe para esta loja")
+    assert bloco.endswith("- Seja breve.")
+
+
+def test_sem_regras_igual_a_hoje() -> None:
+    assert montar_sistema(perfil_demo(), config_demo(), regras_equipe=()) == montar_sistema(
+        perfil_demo(), config_demo()
+    )
+    assert "Regras da equipe" not in montar_sistema(perfil_demo(), config_demo())[1]
+
+
+def test_regra_multilinha_vira_uma_linha_so() -> None:
+    bloco = montar_sistema(
+        perfil_demo(), config_demo(), regras_equipe=["Primeira\nlinha  com   espaços", "  "]
+    )[1]
+    assert bloco.endswith("- Primeira linha com espaços")
+    assert "-  " not in bloco

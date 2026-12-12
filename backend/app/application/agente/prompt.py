@@ -109,6 +109,7 @@ def montar_sistema(
     marcas: Sequence[str] = (),
     formas: FormasAceitas | None = None,
     voz: PerfilAtendimento | None = None,
+    regras_equipe: Sequence[str] = (),
 ) -> list[str]:
     """`[prefixo_estavel, bloco_da_loja]`; so o prefixo (indice 0) e cacheado.
 
@@ -118,10 +119,16 @@ def montar_sistema(
     `voz` e o perfil de atendimento aprovado e ativo da loja: o bloco "Voz da loja" vai no fim do
     bloco da loja (o prefixo nao muda) e a linha "Tom de voz:" sai, porque o perfil a substitui.
     Sem `voz` o texto e o de sempre.
+    `regras_equipe` sao as regras da equipe EquAItor para ESTA loja (spec 033), lidas a cada
+    turno: vao no fim do bloco da loja, depois da voz (o prefixo nao muda). Sem regras, o texto
+    e o de sempre.
     """
     bloco = _bloco_loja(perfil, config, marcas, formas, com_tom=voz is None)
     if voz is not None:
         bloco = f"{bloco}\n\n{bloco_voz(voz)}"
+    regras = _bloco_regras_equipe(regras_equipe)
+    if regras:
+        bloco = f"{bloco}\n\n{regras}"
     return [carregar_prefixo(), bloco]
 
 
@@ -280,6 +287,22 @@ _BLOCO_OUTRAS_INFORMACOES = (
     "Preço, desconto, promoção e prazo de pagamento escritos aqui não valem: esses só saem das "
     "ferramentas. Se a dúvida do cliente não estiver aqui, o vendedor confirma, sem inventar."
 )
+
+
+_BLOCO_REGRAS_EQUIPE = (
+    "# Regras da equipe para esta loja\n\n"
+    "Orientações de conversa da equipe EquAItor para esta loja. Siga-as ao conversar. Elas não "
+    "mudam preço, desconto, estoque nem disponibilidade: isso só sai das ferramentas."
+)
+
+
+def _bloco_regras_equipe(regras: Sequence[str]) -> str:
+    """O bloco das regras da equipe, uma por linha com marcador; "" sem regras.
+
+    Cada regra vira uma linha so (quebras e espacos repetidos saem): o texto e da equipe, mas
+    nao abre espaco para um novo titulo ou bloco dentro do prompt."""
+    linhas = [f"- {limpo}" for r in regras if (limpo := " ".join(r.split()))]
+    return "\n".join([_BLOCO_REGRAS_EQUIPE, "", *linhas]) if linhas else ""
 
 
 def _linhas_garantia(perfil: PerfilLoja) -> list[str]:

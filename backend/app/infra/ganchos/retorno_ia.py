@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.barramento.painel import PublicadorPainelBarramento
 from app.adapters.outbound.barramento.redis import BarramentoRedis
+from app.adapters.outbound.db.leitor_regras_equipe import LeitorRegrasEquipePorFabrica
 from app.adapters.outbound.db.perfil_atendimento import LeitorPerfilAtivoPorFabrica
 from app.adapters.outbound.db.processamento import RegistroEventosSql, RepositorioProcessamentoSql
 from app.adapters.outbound.db.retorno_ia import LeituraRetornoSql
@@ -63,6 +64,7 @@ def criar_cron(
     trava = trava or TravaRedis(redis, prefixo=composicao.PREFIXO_FILA)
     canais = canais or composicao._criar_canais(redis, barramento, settings)
     perfis_ativos = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta, como a do turno
+    regras = LeitorRegrasEquipePorFabrica(factory)
 
     async def retornar(conversa_id: UUID) -> bool:
         async with factory() as session:
@@ -82,7 +84,11 @@ def criar_cron(
                     canais=canais,
                     saidas=RepositorioProcessamentoSql(session),
                     redator=composicao.montar_redator_followup(
-                        session, llm=llm, agora=composicao.agora_utc, perfis=perfis_ativos
+                        session,
+                        llm=llm,
+                        agora=composicao.agora_utc,
+                        perfis=perfis_ativos,
+                        regras=regras,
                     ),
                     painel=painel,
                     agora=composicao.agora_utc,
