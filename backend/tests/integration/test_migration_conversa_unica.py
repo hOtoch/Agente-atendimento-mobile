@@ -13,7 +13,11 @@ pytestmark = pytest.mark.integration
 
 # Toda FK para `conversas` que a migration precisa mover. Uma FK nova no futuro quebra este
 # teste: some-se aqui e confirme que a migration (que le as FKs do catalogo) a cobre.
-FKS_PARA_CONVERSAS = {("mensagens", "conversa_id"), ("rastro_turno", "conversa_id")}
+FKS_PARA_CONVERSAS = {
+    ("mensagens", "conversa_id"),
+    ("rastro_turno", "conversa_id"),
+    ("apontamentos", "conversa_id"),  # spec 033 (0024): SET NULL, nada a mover
+}
 
 
 async def _novo_lead(url: str, loja: uuid.UUID, telefone: str) -> uuid.UUID:

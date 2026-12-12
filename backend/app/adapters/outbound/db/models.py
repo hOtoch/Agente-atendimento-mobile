@@ -741,3 +741,76 @@ class QualidadeViolacaoRow(Base):
         Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
     )
     nao_e_erro_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+SITUACOES_APONTAMENTO = ("pendente", "virou_regra", "nao_e_erro", "resolvido")
+ORIGENS_APONTAMENTO = ("conversa", "simulador")
+
+
+class ApontamentoRow(Base):
+    """Erro da IA apontado pela loja (spec 033). `texto_original` e copia: sobrevive a conversa.
+
+    Conversa, mensagem e usuarios sao `SET NULL`; so apagar a loja apaga o apontamento.
+    """
+
+    __tablename__ = "apontamentos"
+    __table_args__ = (
+        CheckConstraint(
+            "origem IN (" + ", ".join(f"'{o}'" for o in ORIGENS_APONTAMENTO) + ")",
+            name="origem_valida",
+        ),
+        CheckConstraint(
+            "situacao IN (" + ", ".join(f"'{s}'" for s in SITUACOES_APONTAMENTO) + ")",
+            name="situacao_valida",
+        ),
+        Index("ix_apontamentos_loja_id_situacao_criado_em", "loja_id", "situacao", "criado_em"),
+        Index("ix_apontamentos_situacao_criado_em", "situacao", "criado_em"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    conversa_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("conversas.id", ondelete="SET NULL")
+    )
+    mensagem_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("mensagens.id", ondelete="SET NULL")
+    )
+    usuario_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    origem: Mapped[str] = mapped_column(String(16), nullable=False)
+    texto_original: Mapped[str] = mapped_column(Text, nullable=False)
+    correcao: Mapped[str] = mapped_column(Text, nullable=False)
+    motivo: Mapped[str | None] = mapped_column(Text)
+    situacao: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'pendente'")
+    )
+    nota_equipe: Mapped[str | None] = mapped_column(Text)
+    decidido_por: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_em: Mapped[datetime] = _agora()
+    atualizado_em: Mapped[datetime] = _agora()
+
+
+class RegraEquipeRow(Base):
+    """Regra que a equipe escreveu para a IA de uma loja (spec 033; o limite de 30 e do dominio)."""
+
+    __tablename__ = "regras_equipe"
+    __table_args__ = (
+        CheckConstraint("char_length(texto) BETWEEN 1 AND 300", name="texto_tamanho"),
+        Index("ix_regras_equipe_loja_id", "loja_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    texto: Mapped[str] = mapped_column(Text, nullable=False)
+    apontamento_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("apontamentos.id", ondelete="SET NULL")
+    )
+    criado_por: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    criado_em: Mapped[datetime] = _agora()
+    atualizado_em: Mapped[datetime] = _agora()
