@@ -264,7 +264,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M38 | Nome do WhatsApp, valor da troca e negociação | `milestone/m38-negociacao-troca-nome` | 2026-12-11 | ✅ implementado (spec `docs/specs/028-negociacao-troca-nome/`; iniciado antes do merge da M37, por decisão do dono, e rebaseado sobre ela) |
 | M39 | Conversa certa | `milestone/m39-conversa-certa` | 2026-12-12 | ✅ implementado (spec `docs/specs/029-conversa-certa/`, épico SCRUM-149; sprint P1) |
 | M40 | Landing page e novo login | `milestone/m40-landing-login` | 2026-12-12 | ✅ implementado (spec `docs/specs/030-landing-login/`, épico SCRUM-161) |
-| M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | 🟡 planejado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
+| M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | ✅ implementado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -479,6 +479,8 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-12 | Nova tentativa só em consulta sem efeito (`CONSULTAS_SEM_EFEITO`: consultar_estoque, confirmar_item, consultar_preco, recomendar_aparelho, sugerir_upgrade) e em `EstoqueIndisponivel`; falha inesperada em ferramenta com efeito não repete e já passa ao vendedor (`consulta_falhou`), e o evento `ferramenta_erro` com traceback continua gravado | Repetir ferramenta que envia foto ou grava estado pode duplicar o efeito. Decisão técnica do orquestrador na M39 (spec 029) |
 | 2026-12-12 | **Landing pública no endereço principal** (`/`): visitante sem sessão vê a landing; quem tem o cookie da sessão é desviado por `proxy.ts` para `/inicio`, que guarda o redirecionamento antigo da raiz (admin → Lojas, onboarding pendente → Minha loja, demais → Hoje). O desvio só olha se o cookie existe; a validade continua com a guarda do painel. **Login em duas colunas** (arte do eixo à esquerda, formulário à direita, sem mudar o comportamento). Landing e login sempre em Deep Space. Sem contato para quem não é cliente e sem "esqueci a senha" por enquanto | Pedido do dono a partir da prévia aprovada (opção A do login). Spec 030 |
 | 2026-12-12 | **Login volta à tela de uma coluna** (a de antes da M40: logo grande, assinatura, formulário e o arco ao fundo, sem link para a landing). A landing em `/` e o desvio de quem já entrou ficam. A `ArteEixo` continua no design system, sem uso em tela | O dono viu o login em duas colunas em produção e pediu a versão anterior. SCRUM-176; revoga o item 8 do PRD 030 |
+| 2026-12-12 | **Mensagem sem resposta tem uma nova tentativa e depois vai ao vendedor** (`decidir_apos_falha`, contagem de eventos `turno_falhou` por mensagem, sem migration): turno que falha ou estoura (`TURNO_TIMEOUT_S`=240, abaixo do `job_timeout`=300) rebobina o cursor e reagenda; na 2ª falha a conversa vai ao vendedor com "Vou pedir pro vendedor te responder, ele já te chama.". Cancelamento (deploy) só rebobina. Mensagem repetida ainda não atendida é reagendada. A varredura a cada minuto aplica a mesma regra a mensagens sem resposta há 5 min, ignorando as com mais de 2 h | Nenhuma mensagem pode se perder em silêncio, sem tentar para sempre. O teto de 2 h evita que liberar uma loja responda conversas antigas. Decisão do dono (spec 031) e técnica do orquestrador (2 h) |
+| 2026-12-12 | **Vídeo, localização e contato vão ao vendedor** (motivo `midia_nao_suportada`, frase "Vou chamar alguém da equipe pra ver isso com você.", sem LLM na resposta); com o vendedor atendendo, só aviso. Figurinha e reação só têm resposta como 1ª mensagem. **Uma conversa por lead** (índice único; a migration 0022 junta duplicadas, mantendo a mais recente) e trava da conversa de 300 s renovada a cada 60 s | Decisão do dono (2026-12-11, SCRUM-137) e spec 031 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -934,3 +936,12 @@ _Atualizado ao final de cada milestone._
 - **2026-12-12 — Login de volta à versão de uma coluna** (SCRUM-176, tarefa única; revoga o item 8 do PRD 030).
   - `login-form.tsx` e o teste ficaram idênticos ao que eram antes da M40. Landing, `proxy.ts` e `/inicio` não mudaram.
   - A `ArteEixo` segue no design system e na vitrine, sem uso em tela. O login não tem mais caminho de volta para a landing.
+- **2026-12-12 — M41 Primeira mensagem garantida concluído** (SCRUM-168 a SCRUM-173; épico SCRUM-167; SCRUM-137; spec 031).
+  - Uma conversa por lead: índice único em `conversas.lead_id`, `obter_ou_criar` com ON CONFLICT e migration 0022 que junta as duplicadas (mantém a mais recente; irreversível).
+  - Vídeo, localização e contato: marcador de texto no lugar da mídia, gancho `midia_nao_suportada` (transfere sem LLM) e aviso quando o vendedor já atende; figurinha e reação só como 1ª mensagem.
+  - Trava da conversa de 300 s renovada a cada 60 s; `job_timeout` explícito de 300 s.
+  - Turno que falha ou estoura (240 s): evento `turno_falhou`, cursor rebobinado, 1 nova tentativa e depois vendedor; repetida pendente reagenda; cancelamento só rebobina.
+  - Varredura `varredura_sem_resposta_cron` a cada minuto (5 min sem resposta, até 2 h, 20 por rodada).
+  - k6: cenário `primeiras_simultaneas` e checagem de "toda mensagem respondida" e "uma conversa por lead".
+  - Ficou de fora: `@lid` sem número; índice em `eventos` para `turno_falhou` (a varredura consulta todo minuto); `FILA_TRAVA_*` fora do `.env.example`.
+  - Riscos: antes do deploy, contar na VPS as conversas duplicadas (`SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1`); um cliente que digite exatamente o marcador de mídia aciona a transferência; a nova tentativa paga o LLM de novo; o teste `onboarding/passo-preco.test.tsx` falhou uma vez no CI e passou ao repetir (instável).
