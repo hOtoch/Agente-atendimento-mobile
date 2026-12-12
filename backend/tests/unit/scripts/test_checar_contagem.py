@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 
@@ -150,3 +151,106 @@ def test_main_devolve_codigo_de_saida_pelo_veredito(tmp_path: Path) -> None:
     assert cc.executar(arquivo, ["a"]) == 1
     with pytest.raises(FileNotFoundError):
         cc.executar(tmp_path / "nao-existe.json", [])
+
+
+# --- toda mensagem do cliente tem resposta (saida) ou handoff; uma conversa por lead ---
+
+T0 = datetime(2026, 12, 12, 10, 0, 0, tzinfo=UTC)
+
+
+def em(segundos: int) -> datetime:
+    return T0 + timedelta(seconds=segundos)
+
+
+def msg(lead: str, direcao: str, segundos: int, conversa: str | None = None) -> object:
+    return cc.MensagemDoLead(
+        lead_id=lead, conversa_id=conversa or f"c-{lead}", direcao=direcao, criado_em=em(segundos)
+    )
+
+
+def handoff(lead: str, segundos: int) -> object:
+    return cc.HandoffDoLead(lead_id=lead, criado_em=em(segundos))
+
+
+def test_primeiras_simultaneas_respondidas_por_uma_saida_so() -> None:
+    """Duas mensagens no mesmo segundo, uma resposta depois das duas (debounce): tudo respondido."""
+    mensagens = [msg("a", "entrada", 0), msg("a", "entrada", 0), msg("a", "saida", 8)]
+    r = cc.checar_respostas(mensagens, [])
+    assert r.ok
+    assert (r.leads, r.mensagens_cliente, r.sem_resposta) == (1, 2, {})
+    assert r.leads_com_varias_conversas == {}
+
+
+def test_mensagem_sem_nenhuma_saida_nem_handoff_fica_sem_resposta() -> None:
+    mensagens = [msg("a", "entrada", 0), msg("b", "entrada", 0), msg("b", "saida", 5)]
+    r = cc.checar_respostas(mensagens, [])
+    assert not r.ok
+    assert r.sem_resposta == {"a": 1}
+
+
+def test_mensagem_que_chegou_depois_da_ultima_saida_fica_sem_resposta() -> None:
+    mensagens = [msg("a", "entrada", 0), msg("a", "saida", 5), msg("a", "entrada", 6)]
+    r = cc.checar_respostas(mensagens, [])
+    assert not r.ok
+    assert r.sem_resposta == {"a": 1}
+
+
+def test_handoff_depois_da_mensagem_conta_como_resposta() -> None:
+    mensagens = [msg("a", "entrada", 0), msg("a", "entrada", 1)]
+    assert cc.checar_respostas(mensagens, [handoff("a", 2)]).ok
+
+
+def test_handoff_de_outro_lead_nao_responde() -> None:
+    r = cc.checar_respostas([msg("a", "entrada", 0)], [handoff("b", 2)])
+    assert r.sem_resposta == {"a": 1}
+
+
+def test_handoff_antes_da_mensagem_nao_responde() -> None:
+    r = cc.checar_respostas([msg("a", "entrada", 5)], [handoff("a", 1)])
+    assert r.sem_resposta == {"a": 1}
+
+
+def test_handoff_na_mesma_transacao_da_entrada_conta() -> None:
+    """Midia nao suportada: handoff e entrada gravados juntos tem o mesmo `now()`."""
+    assert cc.checar_respostas([msg("a", "entrada", 3)], [handoff("a", 3)]).ok
+
+
+def test_mais_de_uma_conversa_por_lead_reprova() -> None:
+    mensagens = [
+        msg("a", "entrada", 0, conversa="c1"),
+        msg("a", "entrada", 0, conversa="c2"),
+        msg("a", "saida", 8, conversa="c1"),
+        msg("a", "saida", 8, conversa="c2"),
+    ]
+    r = cc.checar_respostas(mensagens, [])
+    assert not r.ok
+    assert r.leads_com_varias_conversas == {"a": 2}
+    assert r.sem_resposta == {}
+
+
+def test_sem_mensagens_e_ok_mas_vazio() -> None:
+    r = cc.checar_respostas([], [])
+    assert r.ok
+    assert (r.leads, r.mensagens_cliente) == (0, 0)
+
+
+def test_formatar_respostas_traz_totais_e_o_motivo_da_falha() -> None:
+    bom = cc.formatar_respostas(
+        cc.checar_respostas([msg("a", "entrada", 0), msg("a", "saida", 1)], [])
+    )
+    assert "OK" in bom
+    ruim = cc.formatar_respostas(
+        cc.checar_respostas([msg("a", "entrada", 0), msg("a", "entrada", 0, conversa="outra")], [])
+    )
+    assert "FALHOU" in ruim
+    assert "sem resposta" in ruim
+    assert "conversa" in ruim
+
+
+def test_executar_reprova_quando_ha_mensagem_sem_resposta(tmp_path: Path) -> None:
+    arquivo = tmp_path / "k6.json"
+    arquivo.write_text("\n".join([ponto("a"), ponto("b")]))
+    sem = cc.checar_respostas([msg("a", "entrada", 0)], [])
+    com = cc.checar_respostas([msg("a", "entrada", 0), msg("a", "saida", 2)], [])
+    assert cc.executar(arquivo, ["a", "b"], respostas=com) == 0
+    assert cc.executar(arquivo, ["a", "b"], respostas=sem) == 1
