@@ -187,6 +187,18 @@ describe("LinhaEixo e Horizonte", () => {
     expect(arco).toHaveAttribute("fill", "none")
   })
 
+  it("Horizonte tem traço 5 por padrão e aceita um traço mais fino (fecho da landing, spec 030)", () => {
+    const { container } = render(
+      <>
+        <Horizonte />
+        <Horizonte traco={2} />
+      </>,
+    )
+    const [padrao, fino] = Array.from(container.querySelectorAll("path"))
+    expect(padrao).toHaveAttribute("stroke-width", "5")
+    expect(fino).toHaveAttribute("stroke-width", "2")
+  })
+
   it("cada instância tem o seu id de gradiente e nenhum hex", () => {
     const { container } = render(
       <>

@@ -216,8 +216,8 @@ export function LinhaEixo({ className }: { className?: string }) {
   )
 }
 
-/** Arco de horizonte em gradiente (decorativo). */
-export function Horizonte({ className }: { className?: string }) {
+/** Arco de horizonte em gradiente (decorativo). `traco` = espessura na escala do desenho (800 de largura). */
+export function Horizonte({ className, traco = 5 }: { className?: string; traco?: number }) {
   const id = useIdGradiente()
   return (
     <svg
@@ -229,7 +229,7 @@ export function Horizonte({ className }: { className?: string }) {
       className={cn("h-auto w-full", className)}
     >
       <GradienteEixo id={id} />
-      <path d="M-20 390 Q400 -180 820 390" fill="none" stroke={`url(#${id})`} strokeWidth={5} />
+      <path d="M-20 390 Q400 -180 820 390" fill="none" stroke={`url(#${id})`} strokeWidth={traco} />
     </svg>
   )
 }

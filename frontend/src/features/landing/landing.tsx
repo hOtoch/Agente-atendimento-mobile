@@ -70,7 +70,7 @@ export function Landing() {
             Entrar no painel
           </Link>
         </div>
-        <Horizonte className="pointer-events-none absolute bottom-0 left-1/2 w-[160%] max-w-none -translate-x-1/2 translate-y-[62%]" />
+        <Horizonte traco={2} className="pointer-events-none absolute bottom-0 left-1/2 w-[160%] max-w-none -translate-x-1/2 translate-y-[62%]" />
       </section>
 
       <footer className="border-t border-border">
