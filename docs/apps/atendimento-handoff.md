@@ -620,6 +620,7 @@ graph TD
 - **A retomada do `CALADO` gasta LLM real (M42).** Uma chamada do `RedatorFollowupLLM` (mesmo modelo do follow-up, sem ferramentas) por conversa retomada, sem teto próprio; testes usam redator falso. A mensagem passa só pelo `texto_tem_valor` (valor em reais) e pela regra de emoji do perfil, não pelos ganchos de saída do turno.
 - **`PUT /config/followup` sem os campos novos volta aos padrões (M42).** Como `retorno_ia_minutos`, os três campos têm padrão no schema (`true`, `true`, 15): um cliente da API antigo que os omite religa A e B. A tela do painel sempre envia os três.
 - **`ganchos/retorno_ia.py` chama `composicao._criar_canais` (função privada) (M42).** Precisa dos canais reais para enviar o `CALADO`; o acoplamento com o nome privado é o mesmo do worker e quebra se ele for renomeado.
+- **O redator do follow-up e da retomada do retorno da IA também lê as regras da equipe (spec 033).** `RedatorFollowupLLM(regras=)` chama `ler_regras` a cada texto e passa o resultado a `montar_sistema(..., regras_equipe=)` (follow-up, recontato e a retomada do `CALADO`, montados por `composicao.montar_redator_followup`, `criar_followups` e `ganchos/retorno_ia.criar_cron`). Uma regra mal escrita pela equipe vale então também para esses textos, sem teste pago. Ver [apontamentos.md](apontamentos.md).
 
 ## Specs relacionadas
 
@@ -629,3 +630,4 @@ graph TD
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): motivo `consulta_falhou` (nova tentativa da consulta e passagem ao vendedor quando falha duas vezes) em `handoff.py` e `domain/transferencia.py` (SCRUM-141) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): trava renovada, `RecuperarTurno` (nova tentativa e depois o vendedor), varredura de mensagens sem resposta, motivos `midia_nao_suportada` e `turno_falhou` em `handoff.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): opções A e B do retorno da IA (`retorno_apos_fala_vendedor`, `retorno_cliente_calado`, `retorno_calado_minutos`), janela de 12 h, `decidir_retorno` e o retorno `CALADO` com a retomada do `RedatorFollowupLLM` (SCRUM-186, SCRUM-187, SCRUM-188) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
+- [033-erros-apontados](../specs/033-erros-apontados/prd.md): `RedatorFollowupLLM` lê as regras da equipe da loja e as põe no prompt do follow-up e da retomada do retorno da IA.

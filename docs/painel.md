@@ -12,7 +12,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 1. Abra o endereço do painel: quem ainda não entrou vê a **página de apresentação** da EquAItor (veja "Tela: Página inicial" abaixo) e clica em **Entrar** para chegar ao login; quem já está logado cai direto no painel. Informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
 2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a entrada `/inicio` também leva para lá); as demais lojas vão para o **Hoje**.
-3. A **barra lateral** à esquerda tem **quatro itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo):
+3. A **barra lateral** à esquerda tem **cinco itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo):
 
 | Item do menu | Para que serve |
 |---|---|
@@ -20,8 +20,10 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Hoje | A tela de abertura: números do dia, quem está esperando por você, quem atende (IA ou equipe) e o funil. |
 | Conversas | Os mesmos clientes em duas visões: **Quadro** (o funil por etapa, o antigo Kanban) e **Lista** (a caixa de entrada para ler, assumir e responder). Tem o botão **Testar a IA**. |
 | Desempenho | Números e gráficos do atendimento da IA. |
+| Erros apontados | Os erros da IA que a sua loja apontou e o que a equipe EquAItor decidiu (ver [Tela: Erros apontados](#tela-erros-apontados-erros-apontados)). |
 | Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
+| Erros apontados (admin) | **Só aparece para o admin da plataforma**, com o número de apontamentos **pendentes** ao lado: a fila dos erros que as lojas apontaram, para decidir e escrever regras (ver [Tela: Erros apontados da equipe](#tela-erros-apontados-da-equipe-apontamentos-só-admin)). |
 | Ajustes | Atalhos para **Minha loja** (onboarding) e **Testar a IA** (Simulador), o atalho para "Como sua IA atende" (a voz da loja), o follow-up automático, os comandos do cliente e a conexão com o ERP. |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; **sem escolha, o painel abre no tema escuro** (não depende mais do tema do seu computador ou celular). A barra lateral e a tela de login ficam sempre no escuro, mesmo no tema claro. |
@@ -30,8 +32,8 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 **Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
 
-- Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas** e **Qualidade da IA** enquanto nenhuma loja estiver escolhida.
-- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho e Ajustes (sem Minha loja, que é do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
+- Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas**, **Qualidade da IA** e **Erros apontados** (a fila, com o contador de pendentes) enquanto nenhuma loja estiver escolhida.
+- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho e Ajustes (sem Minha loja e sem a lista Erros apontados da loja, que são do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
 - **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Quadro os cards não arrastam e, no Hoje, some o link **Assumir**; no WhatsApp some o botão de conectar (o QR é da loja).
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
 - O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
@@ -178,6 +180,17 @@ A visão escolhida fica no endereço da página, então dá para guardar ou comp
 2. Clique em **Devolver para a IA**. A IA volta a responder o cliente.
 
 Se der erro ("Não foi possível devolver para a IA"), o aviso mostra o motivo e a tela se recarrega para refletir o estado real.
+
+### Tarefa: apontar um erro da IA
+
+Embaixo de **cada mensagem da IA** (nas conversas da Lista) há o botão **Apontar erro**. Use quando a IA disse algo errado.
+
+1. Clique em **Apontar erro**. Abre uma janela com o que a IA disse.
+2. Escreva a **resposta certa** (obrigatória, até 2000 caracteres). Se quiser, explique **por que** a resposta estava errada (até 1000).
+3. Clique em **Enviar**. A mensagem passa a mostrar o selo **Apontado · em análise** com a sua resposta certa.
+4. Enquanto estiver em análise, dá para **Editar** ou **Retirar** o apontamento. Depois que a equipe decidir, o selo muda (**Virou regra**, **Não é erro** ou **Já resolvido**), a nota da equipe aparece ("Equipe: ...") e o apontamento **não pode mais ser alterado**.
+
+Só o login da loja aponta (o admin vendo como loja só lê). Uma mesma mensagem pode ser apontada mais de uma vez, por pessoas diferentes. Mensagens do cliente e do vendedor não têm o botão.
 
 ### Tarefa: resetar uma conversa (apagar e recomeçar)
 
@@ -346,6 +359,7 @@ As abas **Taxas**, **Troca** e **Estoque** aceitam planilha `.xlsx`.
 **O que tem** (duas colunas; no celular a barra de depuração abre numa gaveta pelo botão **Depuração**):
 
 - **Chat "Cliente (simulador)"**: escreva e envie; também dá para **anexar imagem** (JPEG, PNG ou WebP, com prévia antes de enviar) e **gravar áudio** (botão de microfone; clique de novo para parar e enviar). Se um envio falhar, a mensagem fica marcada "Não enviada".
+- **Apontar erro**: as respostas da IA no chat ganham o mesmo botão **Apontar erro** de Conversas (o apontamento fica marcado como "Simulador" para a equipe). O botão só aparece depois que a barra de depuração carrega a conversa; antes disso (a 1ª resposta, ou com a barra com erro) a resposta fica sem botão.
 - **Nova conversa**: começa uma sessão do zero (novo cliente); a barra de depuração esvazia e passa a acompanhar a sessão nova.
 - **Barra de depuração** (só leitura, ao lado do chat), com o botão **Atualizar**:
   - **Resumo**: custo em dólar da conversa, tokens de entrada e saída, número de rodadas e a etapa do funil. Se algum modelo não tem preço cadastrado, aparece "custo parcial".
@@ -442,9 +456,49 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 ---
 
+## Tela: Erros apontados (`/erros-apontados`)
+
+**Para que serve:** acompanhar os erros da IA que **a sua loja apontou** (em Conversas ou no Simulador) e saber o que a equipe EquAItor decidiu. É a caixa de correções da loja.
+
+**O que tem:** o filtro **Situação** (todas, em análise, virou regra, não é erro, já resolvido) e a lista, do mais recente ao mais antigo (20 por página). Cada item mostra o selo da situação, se veio de **Conversa** ou **Simulador**, a data, **A IA disse**, a **Resposta certa**, o motivo (se escreveu) e, depois da decisão, a **Nota da equipe**. Enquanto está em análise, o item tem **Editar** e **Retirar**; depois de decidido, não.
+
+**O que cada situação significa:**
+
+| Selo | Significa |
+|---|---|
+| Apontado · em análise | A equipe ainda não decidiu. Dá para editar ou retirar. |
+| Virou regra | A equipe escreveu uma regra para a sua loja a partir do seu apontamento. A IA a segue desde a próxima mensagem. A regra aparece em **Ajustes > Regras da equipe**. |
+| Não é erro | A equipe entendeu que a resposta da IA estava certa. A nota explica. |
+| Já resolvido | O problema já tinha sido corrigido. |
+
+Sem nenhum apontamento aparece "Nenhum erro apontado" (use **Apontar erro** numa mensagem da IA em Conversas). O admin que está "vendo como loja" também pode abrir esta tela por endereço, mas só lê (a fila dele é a outra tela, abaixo).
+
+**Bloco técnico:** `frontend/src/features/apontamentos/` e `frontend/src/app/erros-apontados/`; API `GET /lojas/{id}/apontamentos` (filtros `situacao`, `conversa_id`, `pagina`), `PATCH`/`DELETE .../apontamentos/{id}` (só pendente; decidido responde 409). Detalhes em [apps/apontamentos.md](apps/apontamentos.md).
+
+---
+
+## Tela: Erros apontados da equipe (`/apontamentos`, só admin)
+
+**Para quem é:** o admin da plataforma (equipe EquAItor). O item **Erros apontados** do menu do admin mostra ao lado o **número de pendentes**; quem abrir o endereço sem ser admin vê "Acesso só para o admin".
+
+**Para que serve:** ler o que as lojas apontaram, decidir e, quando o erro vale para sempre naquela loja, escrever a **regra** que a IA dela vai seguir.
+
+**Como usar:**
+1. A tela abre nos **Pendentes**, os mais antigos primeiro (quem espera há mais tempo). Filtre por **Loja** e por **Situação**.
+2. A tabela mostra data, loja, situação e o que a IA disse. Clique em **Abrir** na linha para abrir a gaveta **Erro apontado**: data e loja, **O que a IA disse**, **Como a loja corrige** (a resposta certa), **Motivo** e, se já foi decidido, a **Decisão da equipe**. **Os textos vêm anonimizados** (telefone, e-mail, CPF, cartão e o nome do cliente viram `[telefone]`, `[email]`, `[cpf]`, `[cartao]`, `[cliente]`); a loja vê o texto dela sem máscara.
+3. Escreva a **Nota para a loja** (opcional, até 1000 caracteres; a loja a lê) e, se for o caso, a **Regra da loja** (opcional, até 300 caracteres, com contador).
+4. Escolha a decisão: **Vira regra** (se há texto de regra, ela é criada na lista da loja na mesma hora), **Não é erro** ou **Já resolvido**. Depois de gravada a decisão **trava**: se outra pessoa decidiu antes de você, a gaveta avisa e a fila recarrega. O contador do menu atualiza ao decidir.
+5. **Regras da loja:** com uma **Loja** escolhida no filtro, o botão **Regras da loja** abre o editor: lista as regras (na ordem em que a IA as recebe) e permite criar (**Nova regra**), **Editar** e **Apagar** (com confirmação "Apagar esta regra?"), com o contador "n de 30". Com 30 regras o aviso é "A loja já tem 30 regras. Apague uma antes." (consolide antes de criar outra). Apagar uma regra faz a IA deixar de segui-la na próxima mensagem; o apontamento que a originou continua "Virou regra".
+
+**Cuidado:** a regra **vale na hora e não passa por teste**. Escreva só orientação de conversa: o texto que a IA recebe diz que a regra não muda preço, desconto, estoque nem disponibilidade (isso só sai das ferramentas e do código), mas quem garante isso é quem escreve a regra.
+
+**Bloco técnico:** `frontend/src/features/apontamentos-admin/` e `frontend/src/app/apontamentos/`; API `GET /admin/apontamentos` (filtros `loja_id`, `situacao`, `pagina`), `GET /admin/apontamentos/pendentes` (o contador, buscado ao trocar de rota e ao decidir; não atualiza sozinho), `POST /admin/apontamentos/{id}/decisao` e `GET/POST/PUT/DELETE /admin/lojas/{id}/regras-equipe`. Detalhes em [apps/apontamentos.md](apps/apontamentos.md).
+
+---
+
 ## Tela: Ajustes (`/configuracoes`)
 
-Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente** e **Conexão com o ERP**.
+Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente**, **Regras da equipe** e **Conexão com o ERP**.
 
 **Como cada cartão salva.** O interruptor do follow-up e a caixa de **Comandos do cliente** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por cartão: salvar um não leva o que você digitou no outro). Seguindo a regra da spec 021, cada cartão tem **no máximo uma linha de apoio** (até 60 caracteres, uma frase); o resto da explicação fica atrás do **"?"** ao lado do título e o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ajustar conexão", "Ver detalhes").
 
@@ -537,6 +591,10 @@ O cartão tem o próprio botão **Salvar retorno** e leva só esses campos. Em q
 
 **O que o vendedor precisa saber:** a conversa em que o vendedor **assumiu e não escreveu nada** também volta para a IA no prazo (assumir sozinho não conta como resposta). Com a opção "volta mesmo que o vendedor já tenha falado" ligada, **responder uma vez não basta**: se o cliente escrever de novo e o vendedor não responder dentro do prazo, a IA volta. Ao voltar, o vendedor é avisado no WhatsApp ("o cliente esperou sem resposta e a IA voltou a atender"), e o card dele mostra a IA como dona, com o nome do vendedor no card. Para a IA parar de atender, o vendedor **assume** de novo pelo painel e responde. Quem fecha o acordo com a IA também recebe um aviso, mas a conversa **continua com a IA** (o card vai para "Com o vendedor", sem a IA ficar em silêncio).
 
+### Regras da equipe (só leitura)
+
+O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escreveu para a **sua** IA seguir (em geral, a partir de um erro que você apontou e que "Virou regra"). Não tem botão de salvar: **só a equipe edita**. Sem regras aparece "A equipe ainda não escreveu regras."; se a lista não carregar, "Não foi possível carregar as regras.". O "?" ao lado do título explica que a regra vale na próxima mensagem. Código: `frontend/src/features/configuracoes/regras-equipe.tsx`, API `GET /lojas/{id}/regras-equipe`.
+
 ### Conexão com o ERP (Mercado Phone)
 
 **O que é:** liga a loja ao ERP de onde vêm **estoque e preços**. Cada loja cola a **própria chave** do Mercado Phone; o sistema a guarda cifrada e **nunca a mostra de volta** (o **"?"** do título diz isso: "A chave fica guardada com segurança e nunca é mostrada de novo."). O dono e o admin geral podem trocar; a chave só entra, nunca sai.
@@ -628,8 +686,11 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Conversas ou Ajustes > **Testar a IA** (Simulador) | Conversar; **Nova conversa** para recomeçar. |
 | Ver o que a IA fez numa resposta | Simulador (barra de depuração) | Abrir a rodada em **Rastro**; **Copiar** o estado em JSON. |
+| Dizer que uma resposta da IA está errada | Conversas ou Simulador | **Apontar erro** na mensagem, escrever a **resposta certa** e **Enviar**; acompanhe em Erros apontados. |
+| Ver o que a equipe decidiu sobre meus apontamentos | Erros apontados | Filtrar por situação; ler a nota da equipe. |
 | Ver como a IA está atendendo | Desempenho | Escolher o período; custo, erros e tempos ficam em **Detalhes técnicos**. |
 | Conferir como a IA se saiu nas conversas reais (admin) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
+| Decidir os erros que as lojas apontaram e escrever regras (admin) | Erros apontados (menu do admin) | Abrir a linha, escrever a nota e a regra, escolher **Vira regra**, **Não é erro** ou **Já resolvido**. |
 | Liberar a IA de uma loja, criar loja ou redefinir a senha do dono (admin) | Lojas | **Liberar IA**, **Nova loja** ou **Redefinir senha** no cartão da loja. |
 | Olhar uma loja como admin | Lojas ou seletor de loja | **Abrir** (ou escolha no seletor do topo); **Sair da loja** na faixa volta à lista. |
 | Trocar minha senha | Trocar senha | Seguir os 3 passos acima. |

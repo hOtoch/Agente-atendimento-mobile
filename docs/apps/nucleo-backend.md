@@ -1,6 +1,6 @@
 # Núcleo do backend (API, composição, fila, worker, banco)
 
-> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/cripto/` (cofre Fernet, ver [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/outbound/db/` (repositórios e sessão; `credencial_erp.py` pertence a [estoque-erp.md](estoque-erp.md); `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/cripto/` (cofre Fernet, ver [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/outbound/db/` (repositórios e sessão; `credencial_erp.py` pertence a [estoque-erp.md](estoque-erp.md); `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md); `apontamentos.py`, `regras_equipe.py`, `leitor_regras_equipe.py` e `mensagens_apontaveis.py` a [apontamentos.md](apontamentos.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -39,7 +39,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 21 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 23 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`; na M43, `apontamentos_admin_router` e `apontamentos_router`, logo depois do `qualidade_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). `montar_redator_followup` (M42) monta o `RedatorFollowupLLM` e é usado pelo follow-up e pela retomada do retorno da IA. |
@@ -60,7 +60,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, `credencial_erp` na 0020 e `troca_loja` na 0021; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, `credencial_erp` na 0020, `troca_loja` na 0021 e `apontamentos` e `regras_equipe` na 0024; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -82,7 +82,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0023_*.py` | Vinte e três revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0024_*.py` | Vinte e quatro revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas) e, desde a spec 031, `checar_respostas` (função pura): toda mensagem do cliente tem uma saída ou um evento `handoff` gravado na mesma hora ou depois, e cada lead tem uma conversa só. Testado em `backend/tests/unit/scripts/test_checar_contagem.py`. |
@@ -108,6 +108,8 @@ Este módulo não define regras de negócio; ele **persiste** as entidades do do
 | `admin_router` | `http/admin.py` | `GET /admin/lojas`, só admin geral ([auth.md](auth.md)) |
 | `admin_operacao_router` | `http/admin_operacao.py` | `/admin/lojas/...` (criar loja, liberar, suspender, redefinir senha, perfil em análise), só admin ([onboarding.md](onboarding.md)) |
 | `qualidade_router` | `http/qualidade.py` | `/admin/qualidade/*`, só admin ([qualidade-ia.md](qualidade-ia.md)) |
+| `apontamentos_admin_router` | `http/apontamentos_admin.py` | `/admin/apontamentos*` e `/admin/lojas/{id}/regras-equipe*`, só admin ([apontamentos.md](apontamentos.md)) |
+| `apontamentos_router` | `http/apontamentos.py` | `/lojas/{id}/apontamentos*` e `/lojas/{id}/regras-equipe`, só o login da loja escreve ([apontamentos.md](apontamentos.md)) |
 | `config_router` | `http/config.py` | configuração da loja ([config-loja.md](config-loja.md)) |
 | `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
 | `fotos_router` | `http/fotos.py` | fotos do estoque (M13; ainda sem documento próprio) |
@@ -214,7 +216,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 21 routers
+    M->>M: CORS, handlers, OpenAPI, 23 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -377,6 +379,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0021` | opção da troca por loja (M38, spec 028): tabela `troca_loja` (`loja_id` PK/FK CASCADE, `mostrar_valor_troca` boolean NOT NULL, padrão `false`; aditiva, sem backfill: sem linha vale desmarcada; o código antigo a ignora) |
 | `0022` | uma conversa por lead (M41, spec 031): junta as conversas duplicadas (mantém a mais recente, move as filhas, apaga as outras) e troca `ix_conversas_lead_id` por índice **único**; o `downgrade` só volta o índice a não único (as conversas apagadas não voltam) |
 | `0023` | opções do retorno da IA (M42, spec 032): `config_followup.retorno_apos_fala_vendedor` e `retorno_cliente_calado` (boolean NOT NULL, padrão `true`: as lojas existentes ficam com as opções **ligadas**) e `retorno_calado_minutos` (integer NOT NULL, padrão 15, CHECK de 5 a 120); aditiva, o `downgrade` remove o CHECK e as colunas |
+| `0024` | erros apontados e regras da equipe (M43, spec 033): tabelas `apontamentos` e `regras_equipe` (FKs de conversa, mensagem e usuários em `SET NULL`; CHECKs de situação, origem e tamanho da regra); só tabelas novas, o código antigo as ignora; o `downgrade` apaga as duas com os dados |
 
 Como funciona:
 
@@ -512,6 +515,7 @@ Rodar: `cd backend && uv run pytest -m "not integration" -n auto` (rápido, sem 
 - **40 vagas dividem 15 conexões do banco (spec 022).** `criar_engine` não define `pool_size`/`max_overflow` (padrão do SQLAlchemy: 5 + 10). Funciona porque o turno não segura conexão enquanto o LLM responde (teste `tests/integration/test_turno_sem_conexao_presa.py` lê `engine.pool.checkedout()` dentro de `responder` e exige 0); código novo que abra transação em volta da chamada ao LLM trava o pool no pico. O `max_jobs` é lido na importação de `worker.py`: mudar `WORKER_MAX_JOBS` exige reiniciar o worker. Cada vaga ocupa uma chamada ao LLM: confira o limite de requisições da conta antes de subir o valor.
 - **Dois lugares montam a recuperação do turno (spec 031).** O worker cria `ctx["recuperacao"]` em `iniciar` (junto do `processar` real) e o cron `varredura_sem_resposta` a reaproveita; sem ela (testes ou `iniciar` não rodado) `criar_varredura_sem_resposta` monta uma própria, com um segundo gancho de handoff. Em teste que injeta `ctx["processar"]`, `ctx["recuperacao"]` não existe e o `ProcessarQuandoQuieto` roda sem recuperação (o erro sobe como antes).
 - **`TURNO_TIMEOUT_S` (240 s) mora em `processar_conversa.py`, não em `Settings` (spec 031).** Precisa continuar menor que o `job_timeout` (300 s) e que `fila_trava_ttl_s`; mudar um sem o outro quebra a garantia de que a nossa camada recebe o erro antes de o arq matar o job.
+- **Três pontos montam o leitor de regras da equipe (spec 033).** `criar_processador`, `criar_followups` e `ganchos/retorno_ia.criar_cron` instanciam cada um o seu `LeitorRegrasEquipePorFabrica`; quem criar um quarto caminho que chame `montar_sistema` precisa passar `regras=` (sem o parâmetro, o texto sai sem as regras e nada avisa). A API ganhou também `get_casos_apontamentos_loja`, `get_casos_apontamentos_admin` e `get_casos_regras_equipe` em `dependencias.py`.
 
 ## Como adicionar uma porta/adaptador novo
 
@@ -549,3 +553,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md) — migration 0021 (`troca_loja`), `TrocaLojaRow` em `models.py`, `RepositorioConfigLojaSql.obter/salvar_tabela_troca` com a opção e `Lead.nome` na consulta de `RepositorioProcessamentoSql.conversa` (M38) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — migration 0022 (conversa única por lead), `TravaRedis.renovar`, `fila_trava_ttl_s`/`fila_trava_renovacao_s`, `job_timeout` e o cron `varredura_sem_resposta` no worker, `criar_recuperacao_turno`/`criar_varredura_sem_resposta` na composição ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md) — migration 0023 (opções do retorno da IA em `config_followup`), `composicao.montar_redator_followup` e o redator, os canais e o painel passados ao `RetornarIA` em `infra/ganchos/retorno_ia.py` ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
+- [033-erros-apontados](../specs/033-erros-apontados/prd.md) — migration 0024 (`apontamentos`, `regras_equipe`), `ApontamentoRow`/`RegraEquipeRow` em `models.py`, os dois routers novos em `main.py`, os `get_casos_*` em `dependencias.py` e o `LeitorRegrasEquipePorFabrica` passado nas três composições ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
