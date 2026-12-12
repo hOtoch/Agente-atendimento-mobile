@@ -663,6 +663,25 @@ def criar_analise_de_qualidade(
     )
 
 
+def montar_redator_followup(
+    session: AsyncSession,
+    *,
+    llm: LLMPort,
+    agora: Callable[[], datetime] = agora_utc,
+    perfis: LeitorPerfilAtivo | None = None,
+) -> RedatorFollowupLLM:
+    """O redator de mensagens ao cliente parado (follow-up, recontato e retomada do retorno da IA):
+    LLM sem ferramentas, ficha e ultimas mensagens da conversa, voz da loja."""
+    return RedatorFollowupLLM(
+        llm=llm,
+        config=montar_casos_config(session),
+        atendimento=RepositorioAtendimentoSql(session),
+        transcricao=RepositorioTranscricaoSql(session),
+        agora=agora,
+        perfis=perfis,
+    )
+
+
 def montar_enviar_followups(
     session: AsyncSession,
     *,
@@ -679,14 +698,7 @@ def montar_enviar_followups(
     return EnviarFollowups(
         configs=RepositorioConfigFollowupSql(session),
         leads=followups,
-        redator=RedatorFollowupLLM(
-            llm=llm,
-            config=montar_casos_config(session),
-            atendimento=RepositorioAtendimentoSql(session),
-            transcricao=RepositorioTranscricaoSql(session),
-            agora=agora,
-            perfis=perfis,
-        ),
+        redator=montar_redator_followup(session, llm=llm, agora=agora, perfis=perfis),
         tentativas=RegistroTentativasSql(session),
         saidas=RepositorioProcessamentoSql(session),
         transcricao=RepositorioTranscricaoSql(session),

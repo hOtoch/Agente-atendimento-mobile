@@ -15,7 +15,6 @@ from app.domain.followup import ConfigFollowup
 
 pytestmark = pytest.mark.integration
 
-_MARGEM_MIN = 60  # janela de hoje (prazo + margem); o SCRUM-187 a troca por 12 h
 AGORA = datetime(2026, 12, 3, 15, 0, tzinfo=UTC)
 T0 = AGORA - timedelta(minutes=30)  # o lead foi para o vendedor
 
@@ -68,6 +67,26 @@ async def _cenario(
 async def _prazo(session: AsyncSession, loja_id: UUID, minutos: int | None) -> None:
     await RepositorioConfigFollowupSql(session).salvar(
         loja_id, ConfigFollowup(retorno_ia_minutos=minutos)
+    )
+
+
+async def _opcoes(
+    session: AsyncSession,
+    loja_id: UUID,
+    *,
+    a: bool = True,
+    b: bool = True,
+    calado_min: int = 15,
+    prazo: int | None = 5,
+) -> None:
+    await RepositorioConfigFollowupSql(session).salvar(
+        loja_id,
+        ConfigFollowup(
+            retorno_ia_minutos=prazo,
+            retorno_apos_fala_vendedor=a,
+            retorno_cliente_calado=b,
+            retorno_calado_minutos=calado_min,
+        ),
     )
 
 
@@ -148,6 +167,7 @@ async def test_assumiu_sem_falar_e_candidata(session: AsyncSession) -> None:
 
 async def test_mensagem_anterior_a_transferencia_nao_e_espera(session: AsyncSession) -> None:
     c = await _cenario(session)
+    await _opcoes(session, c.loja_id, b=False)  # com a B ligada, o silencio seria CALADO
     await c.mensagem(T0 - timedelta(minutes=1), "cliente")  # a que levou a IA a transferir
     s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
     assert s is not None and s.primeira_espera_em is None
@@ -205,6 +225,7 @@ async def test_fala_do_vendedor_que_pausou_pelo_celular_conta(session: AsyncSess
     """Revisao do PR #225 (rodada 1): pelo celular da loja (fromMe), a mensagem do vendedor e
     gravada ANTES do `dono_mudou` da pausa; ela conta como fala e a IA nao toma a conversa."""
     c = await _cenario(session, dono="vendedor", transferido_em=None)
+    await _opcoes(session, c.loja_id, a=False)
     await c.mensagem(T0 - timedelta(seconds=1), "vendedor")  # "Oi, aqui e o Joao da loja"
     await c.evento(T0, "vendedor")  # pausa pelo celular (origem celular_da_loja)
     await c.mensagem(_minutos(20), "cliente")  # "pode"
@@ -215,22 +236,25 @@ async def test_fala_do_vendedor_que_pausou_pelo_celular_conta(session: AsyncSess
 
 async def test_espera_antiga_nao_e_candidata(session: AsyncSession) -> None:
     """Revisao do PR #225 (rodada 1): no 1o minuto depois do deploy o cron nao pode devolver a
-    IA conversas paradas ha dias; so entra espera ate prazo + _MARGEM_MIN."""
+    IA conversas paradas ha dias; so entra espera de ate 12 h."""
     c = await _cenario(session, transferido_em=AGORA - timedelta(days=30))
     await c.mensagem(AGORA - timedelta(days=29), "cliente")
     assert await _candidatas(session) == []
 
 
-async def test_espera_alem_da_margem_nao_e_candidata(session: AsyncSession) -> None:
-    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
-    await c.mensagem(_minutos(5 + _MARGEM_MIN + 1), "cliente")
-    assert await _candidatas(session) == []
-
-
-async def test_espera_dentro_da_margem_e_candidata(session: AsyncSession) -> None:
-    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
-    await c.mensagem(_minutos(5 + _MARGEM_MIN - 1), "cliente")
+async def test_espera_de_3h_e_candidata(session: AsyncSession) -> None:
+    """Sistema parado por 3 h: a espera ainda e respondida (ate 12 h)."""
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=5))
+    await c.mensagem(AGORA - timedelta(hours=3), "cliente")
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+
+
+async def test_espera_de_13h_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=14))
+    await c.mensagem(AGORA - timedelta(hours=13), "cliente")
+    assert await _candidatas(session) == []
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None and s.primeira_espera_em is None
 
 
 async def test_mensagem_nova_depois_de_espera_antiga_abre_espera_nova(
@@ -247,19 +271,119 @@ async def test_mensagem_nova_depois_de_espera_antiga_abre_espera_nova(
     assert s is not None and s.primeira_espera_em == _minutos(10)
 
 
-async def test_mensagem_nova_depois_de_espera_alem_da_margem_e_candidata(
+async def test_mensagem_nova_depois_de_espera_de_13h_abre_espera_nova(
     session: AsyncSession,
 ) -> None:
-    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
-    await c.mensagem(AGORA - timedelta(hours=2), "cliente")
+    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=15))
+    await c.mensagem(AGORA - timedelta(hours=13), "cliente")
     await c.mensagem(_minutos(10), "cliente")
     assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None and s.primeira_espera_em == _minutos(10)
 
 
-async def test_mensagem_recente_ainda_antes_do_prazo_nao_e_candidata(
-    session: AsyncSession,
-) -> None:
-    c = await _cenario(session, transferido_em=AGORA - timedelta(hours=3))
-    await c.mensagem(AGORA - timedelta(hours=2), "cliente")
+# --- opcoes da loja (M42): A (apos fala do vendedor), B (cliente calado) -----------------------
+
+
+async def test_opcao_a_vendedor_falou_e_cliente_escreveu(session: AsyncSession) -> None:
+    c = await _cenario(session)
+    await _opcoes(session, c.loja_id, a=True)
+    await c.mensagem(_minutos(25), "cliente")
+    await c.mensagem(_minutos(20), "vendedor")  # "ja te respondo"
+    await c.mensagem(_minutos(8), "cliente")  # sem resposta depois
     await c.mensagem(_minutos(3), "cliente")
+
+    assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None
+    assert s.apos_fala_vendedor is True
+    assert s.ultima_fala_vendedor_em == _minutos(20)
+    assert s.primeira_espera_em == _minutos(8)  # conta da 1a mensagem depois da fala
+    assert s.transferido_em == T0
+    assert s.cliente_escreveu_desde_transferencia is True
+
+
+async def test_opcao_a_desligada_vendedor_falou_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session)
+    await _opcoes(session, c.loja_id, a=False)
+    await c.mensagem(_minutos(20), "vendedor")
+    await c.mensagem(_minutos(8), "cliente")
     assert await _candidatas(session) == []
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None and s.apos_fala_vendedor is False
+
+
+async def test_opcao_a_cliente_escreveu_antes_da_fala_nao_e_espera(session: AsyncSession) -> None:
+    c = await _cenario(session)
+    await _opcoes(session, c.loja_id, a=True)
+    await c.mensagem(_minutos(20), "cliente")
+    await c.mensagem(_minutos(15), "vendedor")  # respondeu
+    assert await _candidatas(session) == []
+
+
+async def test_opcao_b_cliente_calado(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=_minutos(20))
+    await _opcoes(session, c.loja_id, b=True, calado_min=15)
+
+    assert await _candidatas(session) == [(c.loja_id, c.conversa_id)]
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None
+    assert s.cliente_calado is True
+    assert s.prazo_calado_min == 15
+    assert s.transferido_em == _minutos(20)
+    assert s.cliente_escreveu_desde_transferencia is False
+    assert s.primeira_espera_em is None
+    assert s.ultima_fala_vendedor_em is None
+
+
+async def test_opcao_b_antes_do_prazo_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=_minutos(10))
+    await _opcoes(session, c.loja_id, b=True, calado_min=15)
+    assert await _candidatas(session) == []
+
+
+async def test_opcao_b_desligada_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=_minutos(20))
+    await _opcoes(session, c.loja_id, b=False)
+    assert await _candidatas(session) == []
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None and s.cliente_calado is False
+
+
+async def test_opcao_b_vendedor_falou_nao_e_candidata(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=_minutos(20))
+    await _opcoes(session, c.loja_id, b=True)
+    await c.mensagem(_minutos(18), "vendedor")
+    assert await _candidatas(session) == []
+
+
+async def test_opcao_b_passou_de_12h_nao_e_candidata(session: AsyncSession) -> None:
+    await _cenario(session, transferido_em=AGORA - timedelta(hours=13))
+    assert await _candidatas(session) == []
+
+
+async def test_opcao_b_nunca_desliga(session: AsyncSession) -> None:
+    c = await _cenario(session, transferido_em=_minutos(20))
+    await _opcoes(session, c.loja_id, prazo=None, b=True)
+    assert await _candidatas(session) == []
+
+
+async def test_opcoes_desligadas_igual_a_hoje(session: AsyncSession) -> None:
+    """A e B desligadas: so a espera do cliente sem fala do vendedor e candidata."""
+    espera = await _cenario(session)
+    calado = await _cenario(session, transferido_em=_minutos(20))
+    falou = await _cenario(session)
+    for c in (espera, calado, falou):
+        await _opcoes(session, c.loja_id, a=False, b=False)
+    await espera.mensagem(_minutos(6), "cliente")
+    await falou.mensagem(_minutos(20), "vendedor")
+    await falou.mensagem(_minutos(8), "cliente")
+
+    assert await _candidatas(session) == [(espera.loja_id, espera.conversa_id)]
+
+
+async def test_sem_linha_de_config_usa_os_padroes_das_opcoes(session: AsyncSession) -> None:
+    c = await _cenario(session)
+    s = await LeituraRetornoSql(session).situacao(c.conversa_id, AGORA)
+    assert s is not None
+    assert (s.apos_fala_vendedor, s.cliente_calado, s.prazo_calado_min) == (True, True, 15)

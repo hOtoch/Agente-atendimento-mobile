@@ -156,6 +156,11 @@ class RedatorFollowup(Protocol):
         """Texto do recontato combinado (sem valores), ou None se nao for possivel agora."""
         ...
 
+    async def redigir_retomada(self, candidato: CandidatoFollowup) -> str | None:
+        """Texto que retoma o assunto com o cliente calado depois do aviso do vendedor ocupado
+        (retorno da IA, opcao B), ou None se nao for possivel agora."""
+        ...
+
 
 class GerarAudio(Protocol):
     async def __call__(self, texto: str) -> str | None:
@@ -294,6 +299,18 @@ def _instrucao_recontato(*, sem_emoji: bool = False) -> str:
     )
 
 
+def _instrucao_retomada(*, sem_emoji: bool = False) -> str:
+    return (
+        "O cliente falou com a IA, foi passado ao vendedor e não escreveu mais; a IA voltou a "
+        "atender e já avisou que o vendedor está ocupado. Escreva UMA mensagem curta (no máximo "
+        "2 frases), no tom da loja, retomando de onde a conversa parou, com uma pergunta simples "
+        "que ajude a seguir. Não invente pedido novo, não repita o aviso do vendedor ocupado e "
+        f"não se apresente de novo. {_SEM_VALORES} "
+        f"{'Não use emoji. ' if sem_emoji else ''}"
+        "Responda SOMENTE com o texto da mensagem para o cliente."
+    )
+
+
 def _texto_das_mensagens(historico: list[MensagemLLM]) -> list[str]:
     linhas: list[str] = []
     for m in historico:
@@ -345,6 +362,11 @@ class RedatorFollowupLLM:
     async def redigir_recontato(self, candidato: CandidatoFollowup) -> str | None:
         return await self._redigir(
             candidato, lambda sem_emoji: _instrucao_recontato(sem_emoji=sem_emoji)
+        )
+
+    async def redigir_retomada(self, candidato: CandidatoFollowup) -> str | None:
+        return await self._redigir(
+            candidato, lambda sem_emoji: _instrucao_retomada(sem_emoji=sem_emoji)
         )
 
     async def _redigir(
