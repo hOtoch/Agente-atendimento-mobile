@@ -48,6 +48,7 @@ from app.adapters.outbound.db.qualidade_fonte import FonteConversasSql
 from app.adapters.outbound.db.qualidade_gravacao import GravacaoQualidadeSql
 from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
+from app.adapters.outbound.db.varredura import LeituraSemRespostaSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
@@ -90,6 +91,10 @@ from app.application.painel.publicador import PublicadorPainel, PublicadorPainel
 from app.application.pedido_erp import PedidoPort
 from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.qualidade.analisar import AnalisarDia
+from app.application.varredura_sem_resposta import (
+    CandidataSemResposta,
+    VarrerSemResposta,
+)
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
 from app.domain.qualidade.modelos import Limites
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
@@ -579,6 +584,57 @@ def criar_recuperacao_turno(
                 raise
 
     return RecuperarTurno(dados=RecuperacaoTurnoSql(factory), passar_ao_vendedor=passar_ao_vendedor)
+
+
+def criar_varredura_sem_resposta(
+    factory: async_sessionmaker[AsyncSession],
+    *,
+    redis: ArqRedis,
+    settings: Settings | None = None,
+    recuperacao: RecuperarTurno | None = None,
+    aviso_handoff: AoSolicitarHandoff | None = None,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
+) -> Callable[[], Awaitable[int]]:
+    """`executar()` do `varredura_sem_resposta_cron` (spec 031, SCRUM-173): a rede de seguranca
+    da fila. Usa a mesma regra de recuperacao do job (`recuperacao`; sem ela, monta a real), a
+    guarda de liberacao do turno, a fila e a trava da conversa. Cada leitura abre sessao curta."""
+    settings = settings or get_settings()
+    if recuperacao is None:
+        barramento = BarramentoRedis(redis)
+        if aviso_handoff is None:
+            aviso_handoff = criar_gancho_handoff(
+                factory, redis=redis, barramento=barramento, settings=settings
+            )
+        recuperacao = criar_recuperacao_turno(
+            factory,
+            redis=redis,
+            settings=settings,
+            barramento=barramento,
+            aviso_handoff=aviso_handoff,
+        )
+
+    class _Leitura:
+        async def candidatas(
+            self, *, antes_de: datetime, depois_de: datetime, limite: int
+        ) -> list[CandidataSemResposta]:
+            async with factory() as session:
+                return await LeituraSemRespostaSql(session).candidatas(
+                    antes_de=antes_de, depois_de=depois_de, limite=limite
+                )
+
+    class _Guarda:
+        async def ia_atende(self, loja_id: UUID, canal: Canal, contato: str) -> bool:
+            async with factory() as session:
+                guarda = montar_guarda(session, redis, prefixo_simulador)
+                return await guarda.ia_atende(loja_id, canal, contato)
+
+    return VarrerSemResposta(
+        leitura=_Leitura(),
+        guarda=_Guarda(),
+        recuperacao=recuperacao,
+        agendador=criar_agendador(redis, settings),
+        trava=TravaRedis(redis, prefixo=PREFIXO_FILA),
+    )
 
 
 def agora_utc() -> datetime:
