@@ -1,6 +1,6 @@
 # Tech-spec 032 — Cliente não fica sem resposta depois do vendedor (opções da loja)
 
-- **Status:** aprovado em 2026-12-12
+- **Status:** implementado em 2026-12-12 (M42)
 - **PRD:** [prd.md](prd.md)
 - **Formato:** milestone `M42 — Retorno da IA com opções da loja` (épico SCRUM-185 no Jira; SCRUM-138 é filha do épico e fecha no merge)
 - **Branch:** `milestone/m42-retorno-ia-opcoes`
@@ -94,3 +94,4 @@ Regras de `decidir_retorno` (hora local da loja):
 | Data | Mudança |
 |---|---|
 | 2026-12-12 | Rascunho inicial |
+| 2026-12-12 | A montagem do `RetornarIA` com o redator ficou em `infra/ganchos/retorno_ia.py` (com `composicao.montar_redator_followup`), onde ele já era montado. A retomada também cai na frase fixa se o texto citar valor. Implementada |
