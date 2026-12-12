@@ -53,8 +53,18 @@ async def test_texto_comum_nao_faz_nada() -> None:
     assert r.forcar_handoff is None and r.resposta_direta is None and r.estado == estado
 
 
-async def test_marcador_que_nao_e_o_ultimo_nao_transfere() -> None:
-    ctx = replace(_CTX, textos=(marcador(TipoNaoSuportado.VIDEO), "então, quero um iPhone"))
+async def test_video_seguido_de_texto_na_mesma_janela_transfere() -> None:
+    """Revisão do PR #466 (2026-12-12): o vídeo do aparelho seguido de "quanto vocês pagam nesse?"
+    na mesma janela de 6 s não ia ao vendedor (o gancho só lia a última entrada). O PRD 031 pede
+    a transferência em qualquer momento."""
+    ctx = replace(_CTX, textos=(marcador(TipoNaoSuportado.VIDEO), "quanto vocês pagam nesse?"))
+    r = await processar(ctx, EstadoAtendimento())
+    assert r.forcar_handoff == "midia_nao_suportada"
+    assert r.resposta_direta == MSG_MIDIA_NAO_SUPORTADA
+
+
+async def test_figurinha_seguida_de_texto_nao_transfere() -> None:
+    ctx = replace(_CTX, textos=(marcador(TipoNaoSuportado.FIGURINHA), "quero um iPhone"))
     r = await processar(ctx, EstadoAtendimento())
     assert r.forcar_handoff is None and r.resposta_direta is None
 
