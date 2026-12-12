@@ -21,11 +21,13 @@ from app.adapters.outbound.canal.enviadas import RegistroEnviadasRedis
 from app.adapters.outbound.canal.evolution import EvolutionAdapter
 from app.adapters.outbound.canal.evolution_api import EvolutionGateway
 from app.adapters.outbound.cripto.fernet import CofreFernet
+from app.adapters.outbound.db.apontamentos import RepositorioApontamentosSql
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVendedoresSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
+from app.adapters.outbound.db.mensagens_apontaveis import LeitorMensagensApontaveisSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
@@ -33,6 +35,7 @@ from app.adapters.outbound.db.perfil_atendimento import RepositorioPerfisSql
 from app.adapters.outbound.db.qualidade_consulta import LeituraQualidadeSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
 from app.adapters.outbound.db.recuperacao_turno import EntradaPendenteSql
+from app.adapters.outbound.db.regras_equipe import RepositorioRegrasEquipeSql
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.adapters.outbound.db.simulador import LocalizadorLeadSimuladorSql
 from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
@@ -41,6 +44,7 @@ from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.adapters.outbound.planilhas.modelos_xlsx import GeradorModeloXlsx
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
+from app.application.apontamentos import CasosApontamentosAdmin, CasosApontamentosLoja
 from app.application.auth.admin import ConferirAdmin
 from app.application.auth.modelos import (
     AdminNaoAutorizado,
@@ -80,6 +84,7 @@ from app.application.painel.portas import LeadRegistro
 from app.application.painel.rastro import ConsultarRastro
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono, CasosPerfilEquipe
 from app.application.qualidade.consultar import ConsultarQualidade, MarcarNaoEErro
+from app.application.regras_equipe import CasosRegrasEquipe
 from app.application.simulador.depuracao import ConsultarDepuracao
 from app.application.whatsapp import (
     PausarIA,
@@ -137,6 +142,30 @@ def get_metricas_agente(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MetricasAgente:
     return MetricasAgente(RepositorioLojasSql(session), LeitorMetricasSql(session))
+
+
+def get_casos_apontamentos_loja(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CasosApontamentosLoja:
+    return CasosApontamentosLoja(
+        RepositorioApontamentosSql(session), LeitorMensagensApontaveisSql(session)
+    )
+
+
+def get_casos_apontamentos_admin(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CasosApontamentosAdmin:
+    return CasosApontamentosAdmin(
+        RepositorioApontamentosSql(session),
+        RepositorioRegrasEquipeSql(session),
+        RelogioParedeSistema(),
+    )
+
+
+def get_casos_regras_equipe(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CasosRegrasEquipe:
+    return CasosRegrasEquipe(RepositorioRegrasEquipeSql(session), RepositorioLojasSql(session))
 
 
 def get_consultar_qualidade(

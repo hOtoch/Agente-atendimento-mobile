@@ -138,6 +138,273 @@
         "title": "AdiadasIn",
         "type": "object"
       },
+      "ApontamentoDaFilaSchema": {
+        "description": "Linha da fila da equipe: texto, correção e motivo anonimizados.",
+        "properties": {
+          "conversa_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversa Id"
+          },
+          "correcao": {
+            "title": "Correcao",
+            "type": "string"
+          },
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "decidido_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidido Em"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "loja_id": {
+            "format": "uuid",
+            "title": "Loja Id",
+            "type": "string"
+          },
+          "loja_nome": {
+            "title": "Loja Nome",
+            "type": "string"
+          },
+          "mensagem_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem Id"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "nota_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota Equipe"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemApontamento"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoApontamento"
+          },
+          "texto_original": {
+            "title": "Texto Original",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "loja_id",
+          "loja_nome",
+          "conversa_id",
+          "mensagem_id",
+          "origem",
+          "texto_original",
+          "correcao",
+          "motivo",
+          "situacao",
+          "nota_equipe",
+          "decidido_em",
+          "criado_em"
+        ],
+        "title": "ApontamentoDaFilaSchema",
+        "type": "object"
+      },
+      "ApontamentoSchema": {
+        "description": "Apontamento como a loja vê: o texto original sem anonimizar e a nota da equipe.",
+        "properties": {
+          "atualizado_em": {
+            "format": "date-time",
+            "title": "Atualizado Em",
+            "type": "string"
+          },
+          "conversa_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversa Id"
+          },
+          "correcao": {
+            "title": "Correcao",
+            "type": "string"
+          },
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "decidido_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidido Em"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mensagem_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem Id"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "nota_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota Equipe"
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemApontamento"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoApontamento"
+          },
+          "texto_original": {
+            "title": "Texto Original",
+            "type": "string"
+          },
+          "usuario_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usuario Id"
+          }
+        },
+        "required": [
+          "id",
+          "conversa_id",
+          "mensagem_id",
+          "usuario_id",
+          "origem",
+          "texto_original",
+          "correcao",
+          "motivo",
+          "situacao",
+          "nota_equipe",
+          "decidido_em",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "ApontamentoSchema",
+        "type": "object"
+      },
+      "ApontarIn": {
+        "description": "O limite de tamanho e a correcao obrigatoria vem do dominio (422 com o `caminho`).",
+        "properties": {
+          "correcao": {
+            "description": "A resposta certa (obrigatória).",
+            "title": "Correcao",
+            "type": "string"
+          },
+          "mensagem_id": {
+            "format": "uuid",
+            "title": "Mensagem Id",
+            "type": "string"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Por que a resposta está errada.",
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "mensagem_id",
+          "correcao"
+        ],
+        "title": "ApontarIn",
+        "type": "object"
+      },
       "AssumirIn": {
         "properties": {
           "vendedor_id": {
@@ -805,6 +1072,43 @@
         "title": "CustoSchema",
         "type": "object"
       },
+      "DecisaoIn": {
+        "properties": {
+          "nota": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Aparece para a loja (até 1000).",
+            "title": "Nota"
+          },
+          "regra": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só com `virou_regra`: cria a regra da loja (até 300; limite de 30).",
+            "title": "Regra"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoApontamento",
+            "description": "`virou_regra`, `nao_e_erro` ou `resolvido`."
+          }
+        },
+        "required": [
+          "situacao"
+        ],
+        "title": "DecisaoIn",
+        "type": "object"
+      },
       "DecisaoPerfilSchema": {
         "properties": {
           "situacao": {
@@ -820,6 +1124,53 @@
           "situacao"
         ],
         "title": "DecisaoPerfilSchema",
+        "type": "object"
+      },
+      "DecisaoSchema": {
+        "properties": {
+          "apontamento_id": {
+            "format": "uuid",
+            "title": "Apontamento Id",
+            "type": "string"
+          },
+          "decidido_em": {
+            "format": "date-time",
+            "title": "Decidido Em",
+            "type": "string"
+          },
+          "nota_equipe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nota Equipe"
+          },
+          "regra": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegraEquipeSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoApontamento"
+          }
+        },
+        "required": [
+          "apontamento_id",
+          "situacao",
+          "nota_equipe",
+          "decidido_em",
+          "regra"
+        ],
+        "title": "DecisaoSchema",
         "type": "object"
       },
       "DepuracaoSchema": {
@@ -1191,6 +1542,30 @@
         ],
         "title": "Diferencial",
         "type": "string"
+      },
+      "EditarApontamentoIn": {
+        "properties": {
+          "correcao": {
+            "title": "Correcao",
+            "type": "string"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          }
+        },
+        "required": [
+          "correcao"
+        ],
+        "title": "EditarApontamentoIn",
+        "type": "object"
       },
       "EnvioMensagemSchema": {
         "properties": {
@@ -3853,6 +4228,14 @@
         "title": "Objetivo",
         "type": "string"
       },
+      "OrigemApontamento": {
+        "enum": [
+          "conversa",
+          "simulador"
+        ],
+        "title": "OrigemApontamento",
+        "type": "string"
+      },
       "PagamentoIn": {
         "properties": {
           "aceita_credito": {
@@ -3980,6 +4363,68 @@
         "title": "PagamentoSchema",
         "type": "object"
       },
+      "PaginaApontamentosSchema": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ApontamentoSchema"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "pagina": {
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "por_pagina": {
+            "title": "Por Pagina",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "por_pagina"
+        ],
+        "title": "PaginaApontamentosSchema",
+        "type": "object"
+      },
+      "PaginaFilaSchema": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ApontamentoDaFilaSchema"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "pagina": {
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "por_pagina": {
+            "title": "Por Pagina",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itens",
+          "total",
+          "pagina",
+          "por_pagina"
+        ],
+        "title": "PaginaFilaSchema",
+        "type": "object"
+      },
       "PaginaViolacoesSchema": {
         "properties": {
           "itens": {
@@ -4027,6 +4472,19 @@
           "valor_parcela"
         ],
         "title": "ParcelaExemploSchema",
+        "type": "object"
+      },
+      "PendentesSchema": {
+        "properties": {
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total"
+        ],
+        "title": "PendentesSchema",
         "type": "object"
       },
       "PercentuaisSchema": {
@@ -4750,6 +5208,64 @@
         "title": "RecusarIn",
         "type": "object"
       },
+      "RegraEquipeIn": {
+        "description": "Até 300 caracteres e no máximo 30 por loja (o domínio confere: 422 e 409).",
+        "properties": {
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto"
+        ],
+        "title": "RegraEquipeIn",
+        "type": "object"
+      },
+      "RegraEquipeSchema": {
+        "properties": {
+          "apontamento_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apontamento Id"
+          },
+          "atualizado_em": {
+            "format": "date-time",
+            "title": "Atualizado Em",
+            "type": "string"
+          },
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "texto",
+          "apontamento_id",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "RegraEquipeSchema",
+        "type": "object"
+      },
       "RelatorioSchema": {
         "properties": {
           "erros": {
@@ -5430,6 +5946,16 @@
           "suspenso"
         ],
         "title": "SituacaoAgente",
+        "type": "string"
+      },
+      "SituacaoApontamento": {
+        "enum": [
+          "pendente",
+          "virou_regra",
+          "nao_e_erro",
+          "resolvido"
+        ],
+        "title": "SituacaoApontamento",
         "type": "string"
       },
       "SituacaoPerfil": {
@@ -6166,6 +6692,242 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/apontamentos": {
+      "get": {
+        "description": "Fila da equipe, do mais antigo ao mais novo. Texto, correção e motivo anonimizados.",
+        "operationId": "fila_admin_apontamentos_get",
+        "parameters": [
+          {
+            "description": "Só esta loja. Padrão: todas.",
+            "in": "query",
+            "name": "loja_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta loja. Padrão: todas.",
+              "title": "Loja Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "situacao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SituacaoApontamento"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaFilaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Fila",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      }
+    },
+    "/admin/apontamentos/pendentes": {
+      "get": {
+        "description": "Quantos apontamentos esperam decisão (o contador do menu).",
+        "operationId": "pendentes_admin_apontamentos_pendentes_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendentesSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pendentes",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      }
+    },
+    "/admin/apontamentos/{apontamento_id}/decisao": {
+      "post": {
+        "description": "Decide um apontamento pendente (depois, trava: 409).\n\nCom `virou_regra` e `regra`, cria a regra da loja junto (limite de 30: 409; mais de 300\ncaracteres: 422).",
+        "operationId": "decidir_admin_apontamentos__apontamento_id__decisao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "apontamento_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Apontamento Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisaoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisaoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Decidir",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      }
+    },
     "/admin/lojas": {
       "get": {
         "description": "Todas as lojas por nome, com a situação do agente e se há perfil em análise.",
@@ -6640,6 +7402,326 @@
         "summary": "Nova senha provisoria do dono e encerra as sessoes dele",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/admin/lojas/{id}/regras-equipe": {
+      "get": {
+        "operationId": "listar_regras_admin_lojas__id__regras_equipe_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RegraEquipeSchema"
+                  },
+                  "title": "Response Listar Regras Admin Lojas  Id  Regras Equipe Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Regras",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      },
+      "post": {
+        "description": "Cria uma regra da loja (até 300 caracteres; no máximo 30 por loja: 409).",
+        "operationId": "criar_regra_admin_lojas__id__regras_equipe_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegraEquipeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegraEquipeSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Criar Regra",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      }
+    },
+    "/admin/lojas/{id}/regras-equipe/{regra_id}": {
+      "delete": {
+        "operationId": "apagar_regra_admin_lojas__id__regras_equipe__regra_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "regra_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Regra Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Apagar Regra",
+        "tags": [
+          "apontamentos-admin"
+        ]
+      },
+      "put": {
+        "operationId": "editar_regra_admin_lojas__id__regras_equipe__regra_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "regra_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Regra Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegraEquipeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegraEquipeSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Editar Regra",
+        "tags": [
+          "apontamentos-admin"
         ]
       }
     },
@@ -7464,6 +8546,389 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/lojas/{loja_id}/apontamentos": {
+      "get": {
+        "description": "Os apontamentos da loja, do mais recente ao mais antigo, com a decisão e a nota.",
+        "operationId": "listar_apontamentos_lojas__loja_id__apontamentos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "situacao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SituacaoApontamento"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "in": "query",
+            "name": "conversa_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversa Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaApontamentosSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Listar Apontamentos",
+        "tags": [
+          "apontamentos"
+        ]
+      },
+      "post": {
+        "description": "A loja aponta erro numa mensagem da IA, com a resposta certa. Nasce pendente.\n\nA mensagem precisa ser da loja e da IA (outra: 404 ou 422). A origem (conversa real ou\nsimulador) sai da conversa. O autor é o usuário da sessão.",
+        "operationId": "apontar_lojas__loja_id__apontamentos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApontarIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApontamentoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Apontar",
+        "tags": [
+          "apontamentos"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/apontamentos/{apontamento_id}": {
+      "delete": {
+        "description": "Retira o apontamento. Só enquanto pendente (decidido: 409).",
+        "operationId": "retirar_apontamento_lojas__loja_id__apontamentos__apontamento_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "apontamento_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Apontamento Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Retirar Apontamento",
+        "tags": [
+          "apontamentos"
+        ]
+      },
+      "patch": {
+        "description": "Troca a correção e o motivo. Só enquanto pendente (decidido: 409).",
+        "operationId": "editar_apontamento_lojas__loja_id__apontamentos__apontamento_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "apontamento_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Apontamento Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditarApontamentoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApontamentoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Editar Apontamento",
+        "tags": [
+          "apontamentos"
+        ]
       }
     },
     "/lojas/{loja_id}/config/erp": {
@@ -11004,6 +12469,75 @@
         "summary": "Envia o formulario do perfil: nasce em teste e o teste automatico comeca sozinho",
         "tags": [
           "perfil-atendimento"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/regras-equipe": {
+      "get": {
+        "description": "As regras da equipe para esta loja, só para leitura (quem edita é o admin).",
+        "operationId": "ler_regras_equipe_lojas__loja_id__regras_equipe_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RegraEquipeSchema"
+                  },
+                  "title": "Response Ler Regras Equipe Lojas  Loja Id  Regras Equipe Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Ler Regras Equipe",
+        "tags": [
+          "apontamentos"
         ]
       }
     },

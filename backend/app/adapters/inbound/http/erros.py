@@ -10,6 +10,11 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.application.apontamentos import (
+    ApontamentoNaoEncontrado,
+    MensagemNaoApontavel,
+    MensagemNaoEncontrada,
+)
 from app.application.auth.contas import EmailJaCadastrado, UsuarioNaoEncontrado
 from app.application.auth.modelos import (
     AdminNaoAutorizado,
@@ -38,8 +43,10 @@ from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMid
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
 from app.application.perfil_atendimento.casos_de_uso import AprovacaoBloqueada, VersaoNaoEncontrada
 from app.application.qualidade.consultar import ViolacaoNaoEncontrada
+from app.application.regras_equipe import RegraNaoEncontrada
 from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
 from app.application.whatsapp import ErroGateway
+from app.domain.apontamentos import ApontamentoInvalido, ApontamentoTravado, LimiteDeRegras
 from app.domain.credencial_erp import CredencialInvalida
 from app.domain.onboarding import LiberacaoSemEnvio, OnboardingIncompleto, TransicaoInvalida
 from app.domain.perfil_atendimento import TransicaoPerfilInvalida
@@ -126,6 +133,42 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(ViolacaoNaoEncontrada)
     async def _violacao(_: Request, exc: ViolacaoNaoEncontrada) -> JSONResponse:
         erro = ErroCampo("violacao_id", "Violação não encontrada.")
+        return JSONResponse(_corpo([erro]), status_code=404)
+
+    # --- erros apontados e regras da equipe (spec 033): `caminho` = o campo do 422 ---
+    @app.exception_handler(ApontamentoInvalido)
+    async def _apontamento_invalido(_: Request, exc: ApontamentoInvalido) -> JSONResponse:
+        return JSONResponse(_corpo([ErroCampo(exc.campo, exc.mensagem)]), status_code=422)
+
+    @app.exception_handler(MensagemNaoApontavel)
+    async def _mensagem_nao_apontavel(_: Request, exc: MensagemNaoApontavel) -> JSONResponse:
+        return JSONResponse(_corpo([ErroCampo("mensagem_id", str(exc))]), status_code=422)
+
+    @app.exception_handler(ApontamentoTravado)
+    async def _apontamento_travado(_: Request, exc: ApontamentoTravado) -> JSONResponse:
+        corpo = _corpo([ErroCampo("apontamento_id", str(exc))], codigo="apontamento_travado")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(LimiteDeRegras)
+    async def _limite_de_regras(_: Request, exc: LimiteDeRegras) -> JSONResponse:
+        corpo = _corpo([ErroCampo("regra", str(exc))], codigo="limite_regras")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(ApontamentoNaoEncontrado)
+    async def _apontamento_nao_encontrado(
+        _: Request, exc: ApontamentoNaoEncontrado
+    ) -> JSONResponse:
+        erro = ErroCampo("apontamento_id", "Apontamento não encontrado.")
+        return JSONResponse(_corpo([erro]), status_code=404)
+
+    @app.exception_handler(MensagemNaoEncontrada)
+    async def _mensagem_nao_encontrada(_: Request, exc: MensagemNaoEncontrada) -> JSONResponse:
+        erro = ErroCampo("mensagem_id", "Mensagem não encontrada.")
+        return JSONResponse(_corpo([erro]), status_code=404)
+
+    @app.exception_handler(RegraNaoEncontrada)
+    async def _regra_nao_encontrada(_: Request, exc: RegraNaoEncontrada) -> JSONResponse:
+        erro = ErroCampo("regra_id", "Regra não encontrada.")
         return JSONResponse(_corpo([erro]), status_code=404)
 
     @app.exception_handler(OnboardingIncompleto)

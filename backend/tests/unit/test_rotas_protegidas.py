@@ -64,9 +64,13 @@ ESCRITAS_DO_ADMIN = frozenset(
         ("POST", "/lojas/{loja_id}/vendedores/importar-erp"),
     }
 )
-# Conversas e kanban (cliente na outra ponta) e o WhatsApp da loja: o admin so le.
+# Conversas e kanban (cliente na outra ponta), o WhatsApp da loja e os erros que a loja aponta
+# (spec 033: quem decide e a equipe, pelo `/admin`): o admin so le.
 ESCRITAS_SO_DA_LOJA = frozenset(
     {
+        ("DELETE", "/lojas/{loja_id}/apontamentos/{apontamento_id}"),
+        ("PATCH", "/lojas/{loja_id}/apontamentos/{apontamento_id}"),
+        ("POST", "/lojas/{loja_id}/apontamentos"),
         ("DELETE", "/lojas/{loja_id}/leads/{lead_id}"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/assumir"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/devolver"),
