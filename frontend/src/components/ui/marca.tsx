@@ -243,7 +243,7 @@ const PONTOS_ARTE: [number, number, number][] = [
 ]
 
 /**
- * Arte do eixo (coluna da marca no login): o símbolo ampliado, três órbitas e a linha do eixo
+ * Arte do eixo (ainda sem uso em tela; aparece na vitrine): o símbolo ampliado, três órbitas e a linha do eixo
  * cruzando o painel, que some nas bordas. Decorativa (`aria-hidden`). Só tokens: contorno em
  * `--border`, pontos em `--muted-foreground`, gradiente em `--eixo-de` / `--eixo-ate`.
  */
