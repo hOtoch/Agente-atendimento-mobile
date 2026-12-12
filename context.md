@@ -262,6 +262,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M36 | Chave do Mercado Phone por loja | `milestone/m36-chave-erp-por-loja` | 2026-12-11 | ✅ concluído (PR do M36; spec `docs/specs/025-chave-erp-por-loja/`) |
 | M37 | Cloudflare: backup, Turnstile e proxy | `milestone/m37-cloudflare-protecao-backup` | 2026-12-11 | ✅ concluído (PR do M37; spec `docs/specs/027-cloudflare-protecao-backup/`) |
 | M38 | Nome do WhatsApp, valor da troca e negociação | `milestone/m38-negociacao-troca-nome` | 2026-12-11 | ✅ implementado (spec `docs/specs/028-negociacao-troca-nome/`; iniciado antes do merge da M37, por decisão do dono, e rebaseado sobre ela) |
+| M39 | Conversa certa | `milestone/m39-conversa-certa` | — | 🟡 planejado (spec `docs/specs/029-conversa-certa/`, épico SCRUM-149; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -305,6 +306,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M36 | #419 guarda criptografada da chave (cofre, tabela `credencial_erp`), #420 cliente MCP com credencial tipada e adaptadores por loja | #421 chave por loja no servidor (fábrica, rotas, testar com unidades), #422 comandos (migrar a chave do .env, smoke por loja) | #423 tela da chave em Ajustes | |
 | M37 | #437 Turnstile e IP real no backend, #438 backup diário no R2 e restauração, #439 Caddy atrás da Cloudflare e firewall só para ela | #440 widget do Turnstile no login, #441 passo a passo da Cloudflare, do R2 e do Healthchecks | | |
 | M38 | #442 opção `mostrar_valor_troca` (tabela `troca_loja`), #443 nome do WhatsApp, #444 guardas da negociação | #445 troca com a data e valor do usado conforme a opção, #446 desconto sem repetir a ficha e contraproposta | #447 caixa no painel, #448 `confirmar_pedido` com a ficha desatualizada | |
+| M39 | SCRUM-135 pergunta da cor, SCRUM-150 teto duplo da troca e `valor_negociado`, SCRUM-139 troca × desejado, SCRUM-140 hora e loja aberta, SCRUM-151 garantia | SCRUM-136 desconto e troca nas ferramentas, SCRUM-141 nova tentativa e transferência | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
