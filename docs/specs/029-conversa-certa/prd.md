@@ -117,3 +117,4 @@ A conversa passa preço, parcela, troca, horário e garantia sempre certos, e n�
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Rascunho inicial |
+| 2026-12-12 | Implementado na M39 |

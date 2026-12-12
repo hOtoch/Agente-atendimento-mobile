@@ -165,3 +165,4 @@ T7 depende de T4 só por posse de arquivo: as duas mexem em `processar_conversa.
 | Data | Mudança |
 |---|---|
 | 2026-12-11 | Rascunho inicial |
+| 2026-12-12 | Implementada. Desvios: `proposta.py` fica em `agente/` (não em `ferramentas/`); o gancho `falha_consulta` é registrado em `turno/__init__.py` (`ganchos_padrao`), não em `processar_conversa.py`; a nova tentativa vale só para `CONSULTAS_SEM_EFEITO` e `EstoqueIndisponivel` (ferramenta com efeito transfere na 1ª falha inesperada); o motivo `consulta_falhou` fica fora de `MOTIVOS_DA_IA` (a IA não o vê); o concorrente sem troca avaliada mantém o texto só com o à vista (specs 024 e 028 intactas) |
