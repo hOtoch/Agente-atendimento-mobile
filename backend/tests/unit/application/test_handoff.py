@@ -31,6 +31,7 @@ from app.application.painel.memoria import PublicadorEmMemoria, RepositorioPaine
 from app.application.painel.portas import MensagemRegistro
 from app.domain.aparelho import Capacidade, ModeloAparelho
 from app.domain.ficha import Ficha, TipoPagamento
+from app.domain.retorno_ia import MotivoRetorno
 from app.domain.valores import Bandeira
 
 AGORA = datetime(2026, 11, 20, 15, 0, tzinfo=UTC)
@@ -261,6 +262,77 @@ async def test_devolucao_automatica_diz_na_transcricao_que_o_vendedor_nao_respon
     assert "continue" in texto.lower()
     assert "O vendedor da loja atendeu o cliente" not in texto
     assert "alguém aí?" not in texto  # vira a mensagem `user` do proximo turno
+
+
+async def test_devolucao_automatica_repassa_a_fala_do_vendedor() -> None:
+    """Revisao do PR #467 (2026-12-12): com a opcao A o vendedor FALOU e depois parou. A devolucao
+    automatica gravava so "o vendedor nao respondeu" e a IA ignorava o que ele ofereceu (o cliente
+    pergunta "posso pagar em 10x?" sem a IA saber de qual aparelho se trata)."""
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    conversa = c.repo.leads[lead].conversa_id
+    assert conversa is not None
+    c.repo.adicionar_mensagem(
+        lead, autor="vendedor", texto="Temos o iPhone 13 por R$ 3.200, reservo?"
+    )
+    c.repo.adicionar_mensagem(lead, autor="cliente", texto="Quero, posso pagar em 10x?")
+
+    await c.casos.devolver(
+        c.loja, lead, automatico=True, frase_retorno="frase", motivo_retorno=MotivoRetorno.ESPERA
+    )
+
+    (msg,) = await c.transcricao.listar(conversa)
+    texto = "".join(b.texto for b in msg.blocos if isinstance(b, BlocoTexto))
+    assert "Vendedor: Temos o iPhone 13 por R$ 3.200, reservo?" in texto
+    assert "não respondeu" not in texto
+    assert "atendeu" in texto and "parou de responder" in texto
+    assert "Quero, posso pagar em 10x?" not in texto  # sem resposta: vira o `user` do proximo turno
+
+
+async def test_devolucao_automatica_com_fala_do_vendedor_repassa_o_cliente_ja_consumido() -> None:
+    """Revisao do PR #467: no retorno o cursor e rebobinado antes do `devolver`; o que o cliente
+    escreveu e o vendedor respondeu fica antes do cursor e entra no contexto."""
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    conversa = c.repo.leads[lead].conversa_id
+    assert conversa is not None
+    c.repo.adicionar_mensagem(lead, autor="ia", texto="Já chamo um especialista")
+    c.repo.adicionar_mensagem(lead, autor="cliente", texto="Tem o iPhone 13?")
+    consumida = c.repo._mensagens[lead][-1]
+    await c.transcricao.marcar_consumidas(
+        conversa, CursorEntrada(consumida.criada_em, consumida.id)
+    )
+    c.repo.adicionar_mensagem(lead, autor="vendedor", texto="Temos por R$ 3.200, reservo?")
+    c.repo.adicionar_mensagem(lead, autor="cliente", texto="Quero, em 10x?")  # sem resposta
+
+    await c.casos.devolver(
+        c.loja, lead, automatico=True, frase_retorno="frase", motivo_retorno=MotivoRetorno.ESPERA
+    )
+
+    (msg,) = await c.transcricao.listar(conversa)
+    texto = "".join(b.texto for b in msg.blocos if isinstance(b, BlocoTexto))
+    assert "Cliente: Tem o iPhone 13?" in texto
+    assert "Vendedor: Temos por R$ 3.200, reservo?" in texto
+    assert "Quero, em 10x?" not in texto
+    assert "Já chamo um especialista" not in texto
+
+
+async def test_devolucao_automatica_com_cliente_calado_nao_manda_responder() -> None:
+    """Revisao do PR #467: na opcao B o cliente nao escreveu desde a transferencia e o sistema ja
+    mandou uma mensagem retomando o assunto; a instrucao nao pode mandar responder a "o que o
+    cliente escreveu e ficou sem resposta"."""
+    c = Cenario()
+    lead = c.lead(dono="vendedor", vendedor_id=c.vendedor)
+    conversa = c.repo.leads[lead].conversa_id
+    assert conversa is not None
+
+    await c.casos.devolver(c.loja, lead, automatico=True, motivo_retorno=MotivoRetorno.CALADO)
+
+    (msg,) = await c.transcricao.listar(conversa)
+    texto = "".join(b.texto for b in msg.blocos if isinstance(b, BlocoTexto))
+    assert "ficou sem resposta" not in texto
+    assert "não escreveu" in texto and "retomando o assunto" in texto
+    assert "não fale do vendedor" in texto.lower()
 
 
 async def test_devolucao_automatica_de_conversa_da_ia_e_conflito() -> None:

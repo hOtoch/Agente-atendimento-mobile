@@ -4,7 +4,8 @@
 - `devolver`: a IA volta a atender. O contexto dela ganha, por acrescimo, o que foi dito
   durante o atendimento humano e a instrucao de continuar dali sem repetir perguntas. Em modo
   `automatico` (o vendedor nao respondeu no prazo: `application/retorno_ia.py`), o estado guarda
-  `ia_retornou` e a frase de retorno, e o contexto diz que o vendedor nao respondeu.
+  `ia_retornou` e a frase de retorno; o contexto repassa o que o vendedor falou (se falou) e a
+  instrucao depende do motivo (espera, com ou sem fala do vendedor, ou cliente calado).
 - `chamar_vendedor`: a IA (ferramenta `chamar_vendedor` ou falha do LLM) passa a conversa
   para "aguardando vendedor" (`dono = vendedor`, sem vendedor atribuido), gera o resumo e
   avisa o gancho `AoSolicitarHandoff` (distribuicao/notificacao ficam por conta de quem o
@@ -62,6 +63,7 @@ from app.domain.metricas import (
 )
 from app.domain.midia import ler_marcador, nome_do_tipo
 from app.domain.recomendacao import formatar_orcamento
+from app.domain.retorno_ia import MotivoRetorno
 from app.domain.transferencia import MotivoTransferencia
 from app.domain.valores import Dinheiro
 
@@ -121,6 +123,20 @@ _INSTRUCAO_RETORNO_AUTOMATICO = (
     "Continue dali: responda agora ao que o cliente escreveu e ficou sem resposta, sem repetir "
     "perguntas que ele já respondeu. O sistema já avisa o cliente que o vendedor está ocupado "
     "e que você segue com ele: não fale do vendedor nem do tempo de espera."
+)
+
+_INSTRUCAO_RETORNO_APOS_VENDEDOR = (
+    "O vendedor da loja atendeu o cliente, parou de responder e você voltou a atender. "
+    "Leia a conversa abaixo e responda ao que o cliente escreveu depois, sem contradizer o que "
+    "o vendedor ofereceu e sem repetir perguntas que o cliente já respondeu. O sistema já avisa "
+    "o cliente que o vendedor está ocupado e que você segue com ele: não fale do vendedor nem "
+    "do tempo de espera."
+)
+
+_INSTRUCAO_RETORNO_CLIENTE_CALADO = (
+    "O cliente não escreveu desde que a conversa foi para o vendedor, e o sistema já mandou uma "
+    "mensagem retomando o assunto com ele. Quando ele responder, siga dali, sem repetir "
+    "perguntas que ele já respondeu. Não fale do vendedor nem do tempo de espera."
 )
 
 ORIGEM_RETORNO_AUTOMATICO = "retorno_automatico"
@@ -665,15 +681,19 @@ class CasosHandoff:
         *,
         automatico: bool = False,
         frase_retorno: str | None = None,
+        motivo_retorno: MotivoRetorno | None = None,
     ) -> LeadRegistro:
         """A IA volta a atender. `automatico`: o vendedor nao respondeu no prazo; o estado guarda
         `ia_retornou` e a `frase_retorno` (o gancho de saida a poe na 1a resposta) e o evento
-        `dono_mudou` leva `origem: retorno_automatico`. Manual: `ia_retornou = False`."""
+        `dono_mudou` leva `origem: retorno_automatico`. Manual: `ia_retornou = False`.
+        `motivo_retorno` (so no automatico) escolhe a instrucao da IA: sem ele vale a espera."""
         lead = await self._lead(loja_id, lead_id)
         if lead.dono != DONO_VENDEDOR:
             raise ConflitoDono("A conversa ja esta com a IA.")
         # contexto da IA primeiro (por acrescimo); so depois o dono muda
-        await self._acrescentar_contexto_da_devolucao(lead, automatico=automatico)
+        await self._acrescentar_contexto_da_devolucao(
+            lead, automatico=automatico, motivo_retorno=motivo_retorno
+        )
         estado = await self._atendimento.obter(loja_id, lead_id)
         await self._atendimento.salvar(
             loja_id,
@@ -695,15 +715,19 @@ class CasosHandoff:
         return await self._lead(loja_id, lead_id)
 
     async def _acrescentar_contexto_da_devolucao(
-        self, lead: LeadRegistro, *, automatico: bool = False
+        self,
+        lead: LeadRegistro,
+        *,
+        automatico: bool = False,
+        motivo_retorno: MotivoRetorno | None = None,
     ) -> None:
         if lead.conversa_id is None:
             return
-        if automatico:
-            # o vendedor nao falou: nada a repassar, so avisar a IA de que ela segue
+        if automatico and motivo_retorno is MotivoRetorno.CALADO:
+            # ninguem falou depois da transferencia: nada a repassar
             await self._transcricao.acrescentar(
                 lead.conversa_id,
-                [MensagemLLM("system", [BlocoTexto(_INSTRUCAO_RETORNO_AUTOMATICO)])],
+                [MensagemLLM("system", [BlocoTexto(_INSTRUCAO_RETORNO_CLIENTE_CALADO)])],
             )
             return
         mensagens = await self._repo.listar_mensagens(lead.loja_id, lead.id)
@@ -722,7 +746,16 @@ class CasosHandoff:
                 and (m.criada_em, m.id) <= (cursor.criado_em, cursor.id)
             )
         ]
-        partes = [_INSTRUCAO_DEVOLUCAO, ""]
+        vendedor_falou = any(m.autor == AUTOR_VENDEDOR for m in humano)
+        if automatico and not vendedor_falou:
+            # o vendedor nao falou: nada a repassar, so avisar a IA de que ela segue
+            await self._transcricao.acrescentar(
+                lead.conversa_id,
+                [MensagemLLM("system", [BlocoTexto(_INSTRUCAO_RETORNO_AUTOMATICO)])],
+            )
+            return
+        instrucao = _INSTRUCAO_RETORNO_APOS_VENDEDOR if automatico else _INSTRUCAO_DEVOLUCAO
+        partes = [instrucao, ""]
         if humano:
             partes.append("Conversa durante o atendimento do vendedor:")
             partes.extend(_linhas(humano))
