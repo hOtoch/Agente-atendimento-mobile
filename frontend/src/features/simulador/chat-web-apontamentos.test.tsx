@@ -103,8 +103,8 @@ describe("ChatWeb: apontar erro da IA", () => {
     await montar(MENSAGENS, api)
     expect(await screen.findByText("Apontado · em análise")).toBeInTheDocument()
     expect(api.ultima("GET /apontamentos")?.busca.get("conversa_id")).toBe(CONVERSA)
-    // a mensagem já apontada (pendente) troca o botão pelo selo; a outra continua apontável
-    expect(screen.getAllByRole("button", { name: "Apontar erro" })).toHaveLength(1)
+    // as duas respostas da IA continuam apontáveis (o PRD aceita dois apontamentos da mesma mensagem)
+    expect(screen.getAllByRole("button", { name: "Apontar erro" })).toHaveLength(2)
   })
 
   it("se o texto gravado não bate com o do chat, não arrisca apontar a mensagem errada", async () => {

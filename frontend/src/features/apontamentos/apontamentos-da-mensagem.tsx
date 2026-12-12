@@ -31,7 +31,6 @@ export function ApontamentosDaMensagem({ controle, mensagemId, texto, alinhar = 
   const podeAgir = usePodeAgir()
   const [aberto, setAberto] = useState(false)
   const apontamentos = controle.porMensagem.get(mensagemId) ?? []
-  const temPendente = apontamentos.some(estaPendente)
 
   if (apontamentos.length === 0 && !podeAgir) return null
 
@@ -59,7 +58,7 @@ export function ApontamentosDaMensagem({ controle, mensagemId, texto, alinhar = 
           ) : null}
         </div>
       ))}
-      {podeAgir && !temPendente ? (
+      {podeAgir ? (
         <Button size="xs" variant="ghost" onClick={() => setAberto(true)}>
           <Flag aria-hidden data-icon="inline-start" />
           Apontar erro
