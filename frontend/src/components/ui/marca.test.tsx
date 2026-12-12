@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "./marca"
+import { ArteEixo, Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "./marca"
 
 function idDoGradiente(svg: Element): string {
   const gradiente = svg.querySelector("linearGradient")
@@ -231,5 +231,108 @@ describe("app/icon.svg (favicon)", () => {
   it("não depende do tema do navegador nem usa o âmbar antigo", () => {
     expect(icone).not.toContain("prefers-color-scheme")
     expect(icone).not.toContain("oklch")
+  })
+})
+
+describe("ArteEixo", () => {
+  it("é decorativa: aria-hidden, sem foco, com data-slot e viewBox próprio", () => {
+    const { container } = render(<ArteEixo />)
+    const svg = container.querySelector("svg")!
+    expect(svg).toHaveAttribute("data-slot", "arte-eixo")
+    expect(svg).toHaveAttribute("aria-hidden", "true")
+    expect(svg).toHaveAttribute("focusable", "false")
+    expect(svg).toHaveAttribute("viewBox", "0 0 720 460")
+    expect(svg).not.toHaveAttribute("role")
+    expect(screen.queryByRole("img")).toBeNull()
+  })
+
+  it("desenha três órbitas centradas em (360, 230), só com contorno em token", () => {
+    const { container } = render(<ArteEixo />)
+    const orbitas = Array.from(container.querySelectorAll("circle")).filter((c) => c.getAttribute("fill") === "none")
+    expect(orbitas.map((c) => c.getAttribute("r"))).toEqual(["128", "176", "224"])
+    orbitas.forEach((c) => {
+      expect(c).toHaveAttribute("cx", "360")
+      expect(c).toHaveAttribute("cy", "230")
+      expect(c.getAttribute("style")).toContain("var(--border)")
+    })
+  })
+
+  it("põe três pontos pequenos nas órbitas, na cor do texto discreto", () => {
+    const { container } = render(<ArteEixo />)
+    const pontos = Array.from(container.querySelectorAll("circle")).filter((c) => c.getAttribute("fill") !== "none")
+    expect(pontos).toHaveLength(3)
+    expect(pontos.map((c) => [c.getAttribute("cx"), c.getAttribute("cy"), c.getAttribute("r")])).toEqual([
+      ["504", "129", "3.5"],
+      ["150", "307", "3.5"],
+      ["296", "119", "2.5"],
+    ])
+    pontos.forEach((c) => expect(c.getAttribute("style")).toContain("var(--muted-foreground)"))
+  })
+
+  it("o símbolo ampliado usa o contorno oficial e o gradiente do eixo", () => {
+    const { container } = render(<ArteEixo />)
+    const svg = container.querySelector("svg")!
+    const simbolo = svg.querySelector('[data-slot="simbolo"]')!
+    expect(simbolo.getAttribute("transform")).toBe("translate(211.8 100) scale(2.6)")
+    const d = simbolo.getAttribute("d")!
+    expect(d.match(/A32 32/g)).toHaveLength(2)
+    expect(d).toContain("Q57 39 114 50 Q57 61 0 50")
+    const gradientes = Array.from(svg.querySelectorAll("linearGradient"))
+    const fill = simbolo.getAttribute("fill")!
+    const grad = gradientes.find((g) => fill === `url(#${g.getAttribute("id")})`)
+    expect(grad).toBeDefined()
+    const paradas = grad!.querySelectorAll("stop")
+    expect(paradas[0].getAttribute("style")).toContain("var(--eixo-de)")
+    expect(paradas[1].getAttribute("style")).toContain("var(--eixo-ate)")
+  })
+
+  it("a linha do eixo tem dois trechos de 2 px que somem nas bordas", () => {
+    const { container } = render(<ArteEixo />)
+    const svg = container.querySelector("svg")!
+    const trechos = Array.from(svg.querySelectorAll('rect[data-slot="trecho-eixo"]'))
+    expect(trechos).toHaveLength(2)
+    const [esq, dir] = trechos
+    for (const t of trechos) {
+      expect(t.getAttribute("y")).toBe("229")
+      expect(t.getAttribute("height")).toBe("2")
+    }
+    expect([esq.getAttribute("x"), esq.getAttribute("width")]).toEqual(["0", "212"])
+    expect([dir.getAttribute("x"), dir.getAttribute("width")]).toEqual(["508", "212"])
+    const estilo = (r: Element) => {
+      const id = r.getAttribute("fill")!.match(/url\(#(.+)\)/)![1]
+      const g = Array.from(svg.querySelectorAll("linearGradient")).find((x) => x.getAttribute("id") === id)!
+      return Array.from(g.querySelectorAll("stop")).map((s) => s.getAttribute("style")!)
+    }
+    const [e0, e1] = estilo(esq)
+    expect(e0).toContain("var(--eixo-de)")
+    expect(e0).toMatch(/stop-opacity:\s*0/)
+    expect(e1).toContain("var(--eixo-de)")
+    expect(e1).not.toMatch(/stop-opacity:\s*0/)
+    const [d0, d1] = estilo(dir)
+    expect(d0).toContain("var(--eixo-ate)")
+    expect(d0).not.toMatch(/stop-opacity:\s*0/)
+    expect(d1).toContain("var(--eixo-ate)")
+    expect(d1).toMatch(/stop-opacity:\s*0/)
+  })
+
+  it("não usa cor fixa e repassa className (padrão h-auto w-full)", () => {
+    const { container, rerender } = render(<ArteEixo />)
+    expect(container.innerHTML).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
+    expect(container.querySelector("svg")).toHaveClass("h-auto", "w-full")
+    rerender(<ArteEixo className="max-w-xl" />)
+    expect(container.querySelector("svg")).toHaveClass("max-w-xl")
+  })
+
+  it("duas na mesma tela não repetem nenhum id de gradiente", () => {
+    const { container } = render(
+      <>
+        <ArteEixo />
+        <ArteEixo />
+      </>,
+    )
+    const ids = Array.from(container.querySelectorAll("linearGradient")).map((g) => g.getAttribute("id"))
+    expect(ids).toHaveLength(6)
+    expect(new Set(ids).size).toBe(6)
+    ids.forEach((id) => expect(id).toMatch(/^[A-Za-z][\w-]*$/))
   })
 })

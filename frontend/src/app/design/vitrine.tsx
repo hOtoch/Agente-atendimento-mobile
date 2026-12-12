@@ -37,7 +37,7 @@ import { Expansivel } from "@/components/ui/expansivel"
 import { SequenciaPassos } from "@/components/ui/sequencia-passos"
 import { Selo } from "@/components/ui/selo"
 import { ListaTextos } from "@/components/ui/lista-textos"
-import { Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
+import { ArteEixo, Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "@/components/ui/marca"
 import { MapaCalor } from "@/components/ui/mapa-calor"
 import { Medidor } from "@/components/ui/medidor"
 import { MessageBubble } from "@/components/ui/message-bubble"
@@ -584,7 +584,16 @@ function MarcaDemo() {
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Decorativos: a linha separa blocos da marca; o horizonte fica ao fundo do login, sempre sobre o fundo escuro da marca.
+          Decorativos: a linha separa blocos da marca; o horizonte fecha a landing, sempre sobre o fundo escuro da marca.
+        </p>
+      </Subsecao>
+
+      <Subsecao titulo="Arte do eixo">
+        <div className="dark rounded-lg border border-sidebar-border bg-background p-4 sm:p-6">
+          <ArteEixo className="mx-auto max-w-xl" />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Decorativa: a coluna da marca no login, em fundo escuro.
         </p>
       </Subsecao>
 
@@ -661,8 +670,8 @@ function MarcaDemo() {
 
       <Subsecao titulo="Regras da marca">
         <ul className="flex max-w-prose list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
-          <li>Gradiente só na marca e na IA: logo, símbolo, linha do eixo e horizonte. Nunca em botão, estado ou etapa.</li>
-          <li>O escopo escuro local vale só para a barra lateral e o login; o conteúdo das páginas segue o tema escolhido.</li>
+          <li>Gradiente só na marca e na IA: logo, símbolo, linha do eixo, arte do eixo e horizonte. Nunca em botão, estado ou etapa.</li>
+          <li>O escopo escuro local vale só para a barra lateral, o login e a landing; o conteúdo das páginas segue o tema escolhido.</li>
           <li>Sem tema salvo, o painel abre no escuro; quem escolheu o claro continua nele.</li>
         </ul>
       </Subsecao>

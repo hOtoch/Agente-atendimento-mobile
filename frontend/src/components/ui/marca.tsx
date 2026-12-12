@@ -234,6 +234,71 @@ export function Horizonte({ className }: { className?: string }) {
   )
 }
 
+// Órbitas (raio) e pontos (cx, cy, r) da arte, no centro (360, 230) do viewBox 720 x 460.
+const ORBITAS_ARTE = [128, 176, 224]
+const PONTOS_ARTE: [number, number, number][] = [
+  [504, 129, 3.5],
+  [150, 307, 3.5],
+  [296, 119, 2.5],
+]
+
+/**
+ * Arte do eixo (coluna da marca no login): o símbolo ampliado, três órbitas e a linha do eixo
+ * cruzando o painel, que some nas bordas. Decorativa (`aria-hidden`). Só tokens: contorno em
+ * `--border`, pontos em `--muted-foreground`, gradiente em `--eixo-de` / `--eixo-ate`.
+ */
+export function ArteEixo({ className }: { className?: string }) {
+  const base = useIdGradiente()
+  const idSimbolo = `${base}-simbolo`
+  const idEsquerda = `${base}-esq`
+  const idDireita = `${base}-dir`
+  return (
+    <svg
+      data-slot="arte-eixo"
+      aria-hidden="true"
+      focusable={false}
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 720 460"
+      className={cn("h-auto w-full", className)}
+    >
+      <GradienteEixo id={idSimbolo} />
+      <defs>
+        {/* Pontas que esmaecem: a mesma cor do eixo, com opacidade 0 na borda do painel. */}
+        <linearGradient id={idEsquerda}>
+          <stop offset="0" style={{ stopColor: "var(--eixo-de)", stopOpacity: 0 }} />
+          <stop offset="1" style={{ stopColor: "var(--eixo-de)" }} />
+        </linearGradient>
+        <linearGradient id={idDireita}>
+          <stop offset="0" style={{ stopColor: "var(--eixo-ate)" }} />
+          <stop offset="1" style={{ stopColor: "var(--eixo-ate)", stopOpacity: 0 }} />
+        </linearGradient>
+      </defs>
+      {ORBITAS_ARTE.map((raio) => (
+        <circle
+          key={raio}
+          cx={360}
+          cy={230}
+          r={raio}
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+          style={{ stroke: "var(--border)", strokeWidth: 1 }}
+        />
+      ))}
+      {PONTOS_ARTE.map(([cx, cy, r]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} style={{ fill: "var(--muted-foreground)" }} />
+      ))}
+      <rect data-slot="trecho-eixo" x={0} y={229} width={212} height={2} fill={`url(#${idEsquerda})`} />
+      <rect data-slot="trecho-eixo" x={508} y={229} width={212} height={2} fill={`url(#${idDireita})`} />
+      <path
+        data-slot="simbolo"
+        d={CAMINHO_SIMBOLO}
+        transform="translate(211.8 100) scale(2.6)"
+        fill={`url(#${idSimbolo})`}
+      />
+    </svg>
+  )
+}
+
 /** Selo "feito com EquAItor" (hoje só aparece na vitrine do design system). */
 export function SeloEquaitor({ className }: { className?: string }) {
   return (
