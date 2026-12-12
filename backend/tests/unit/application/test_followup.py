@@ -61,6 +61,9 @@ class RedatorFixo:
         self.recontatos.append(candidato)
         return self.texto
 
+    async def redigir_retomada(self, candidato: CandidatoFollowup) -> str | None:
+        return self.texto
+
     async def redigir(
         self, candidato: CandidatoFollowup, *, tentativa: int, max_tentativas: int
     ) -> str | None:
@@ -395,6 +398,29 @@ async def test_redator_devolve_none_se_o_llm_falha_ou_responde_vazio() -> None:
     assert await redator.redigir(cand, tentativa=1, max_tentativas=2) is None
     redator2, cand2 = await _redator(FakeLLM([RespostaRoteirizada(texto="   ")]))
     assert await redator2.redigir(cand2, tentativa=1, max_tentativas=2) is None
+
+
+async def test_redator_retomada_usa_o_historico_e_pede_para_nao_inventar() -> None:
+    llm = FakeLLM([RespostaRoteirizada(texto="  Conseguiu pensar na cor do iPhone?  ")])
+    redator, cand = await _redator(llm)
+
+    texto = await redator.redigir_retomada(cand)
+
+    assert texto == "Conseguiu pensar na cor do iPhone?"
+    chamada = llm.chamadas[0]
+    assert chamada.ferramentas == []
+    prompt = " ".join(b.texto for b in chamada.mensagens[0].blocos if isinstance(b, BlocoTexto))
+    assert "Cliente: quero um iPhone 16 128GB" in prompt
+    assert "retomando de onde a conversa parou" in prompt
+    assert "Não invente pedido novo" in prompt
+    assert "vendedor está ocupado" in prompt  # nao repetir o aviso
+
+
+async def test_redator_retomada_devolve_none_se_o_llm_falha_ou_vem_vazio() -> None:
+    redator, cand = await _redator(FakeLLM([RespostaRoteirizada(erro=ErroLLM("fora"))]))
+    assert await redator.redigir_retomada(cand) is None
+    redator2, cand2 = await _redator(FakeLLM([RespostaRoteirizada(texto="  ")]))
+    assert await redator2.redigir_retomada(cand2) is None
 
 
 # --- configuracao ----------------------------------------------------------------------------
