@@ -24,7 +24,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Quando a loja atende para retirada? Que pergunta faço para combinar o dia e o horário?" | `retirada.py` (`validar_retirada`, `pergunta_da_retirada`) |
 | "Onde acaba o cumprimento e a apresentação e começa o conteúdo da resposta?" | `abertura.py` (`separar_abertura`) |
 | "A IA pode transferir a conversa por esse motivo? A fala do cliente é de pós-venda?" | `transferencia.py` (`motivo_valido`, `fala_de_pos_venda`) |
-| "O vendedor não respondeu: a IA já deve voltar? Que frase ela diz?" | `retorno_ia.py` (`deve_retornar`, `frase_retorno`) |
+| "O vendedor não respondeu, ou o cliente ficou calado: a IA já deve voltar? Por quê? Que frase ela diz?" | `retorno_ia.py` (`decidir_retorno`, `MotivoRetorno`, `loja_aberta`, `frase_retorno`) |
 | "Como a loja gosta de falar com o cliente? Esta frase pode entrar no perfil? Qual tom e emoji vale nesta resposta?" | `perfil_atendimento.py`, `palavroes.py`, `estilo.py` |
 | "A loja está aberta agora? Bom dia, boa tarde ou boa noite? Já é hora de cumprimentar de novo?" | `relogio_turno.py` (`situacao_loja`, `saudacao`, `precisa_saudar`) |
 | "A loja tem garantia cadastrada? Esta frase da IA cita um prazo diferente do cadastro?" | `garantia.py` (`garantia_cadastrada`, `garantia_divergente`) |
@@ -68,8 +68,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente |
 | `backend/app/domain/parser_sku.py` | Parser heurístico da descrição de produto do ERP ("IPH 15 PRO 256 TIT NAT") |
 | `backend/app/domain/distribuicao.py` | Distribuição de leads por porcentagem (algoritmo de déficit) |
-| `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial; `ConfigFollowup.retorno_ia_minutos` (prazo do retorno da IA, M21) |
-| `backend/app/domain/retorno_ia.py` | Retorno da IA depois do transbordo (M21): `SituacaoEspera`, `deve_retornar`, `frase_retorno`, constantes do prazo; ver a seção 20 |
+| `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial; `ConfigFollowup.retorno_ia_minutos` (prazo do retorno da IA, M21) e, no M42, as opções `retorno_apos_fala_vendedor`, `retorno_cliente_calado` e `retorno_calado_minutos` |
+| `backend/app/domain/retorno_ia.py` | Retorno da IA depois do transbordo (M21; opções A e B no M42): `SituacaoEspera`, `MotivoRetorno`, `decidir_retorno`, `loja_aberta`, `frase_retorno`, `ESPERA_MAXIMA` e as constantes do prazo; ver a seção 20 |
 | `backend/app/domain/transferencia.py` | Quando a IA pode transferir (M21): `MotivoTransferencia`, `motivo_valido`, `fala_de_pos_venda`, `PADROES_POS_VENDA`; na spec 029, o motivo `consulta_falhou` (só do código) e `MOTIVOS_DA_IA`; ver as seções 21 e 32 |
 | `backend/app/domain/metricas.py` | `Periodo` (fuso de São Paulo), `razao`, `variacao_pct`, `taxa_cache`, classificação do motivo de handoff; na spec 031, os motivos `midia_nao_suportada` e `turno_falhou` contam como falha técnica |
 | `backend/app/domain/resiliencia.py` | Mensagem sem resposta (spec 031): `decidir_apos_falha`, `AposFalha`, `MAX_TENTATIVAS_POR_MENSAGEM`, `SEM_RESPOSTA_APOS`, `MSG_TURNO_FALHOU`; ver a seção 33 |
@@ -579,16 +579,21 @@ Funções puras, sem IO, em hora local da loja (datetimes sem fuso):
 
 Quem usa: `ferramentas/fechamento.py` e `ferramentas/retirada.py` (a pergunta, via `proxima_pergunta`) e o gancho `turno/preco_pedido.py` (`separar_abertura`; o `turno/aprovacao.py`, que também a usava, saiu no M29). Fluxo completo em [agente.md](agente.md#uma-pergunta-por-mensagem-e-a-pergunta-pronta-da-retirada-m20-206).
 
-### 20. Retorno da IA depois do transbordo (`retorno_ia.py`, M21)
+### 20. Retorno da IA depois do transbordo (`retorno_ia.py`, M21; opções A e B no M42)
 
-**Visão leiga:** o cliente pediu uma pessoa, mas o vendedor não apareceu. Este módulo responde a duas perguntas do plano B: "já passou tempo demais?" e "o que a IA diz ao voltar?". É o código que decide e que escreve a frase; o modelo só a entrega.
+**Visão leiga:** o cliente pediu uma pessoa, mas o vendedor não apareceu. Este módulo responde às perguntas do plano B: "a IA já deve voltar, e por quê?" e "o que a IA diz ao voltar?". É o código que decide e que escreve a frase; o modelo só a entrega. Desde o M42 a loja escolhe se a IA também volta quando o vendedor já tinha falado (opção A) e se ela retoma o cliente que ficou calado depois da transferência (opção B).
 
 | Item | O que faz |
 |---|---|
-| `SituacaoEspera(dono_vendedor, vendedor_falou_desde_transferencia, primeira_espera_em, prazo_min)` | O que o banco sabe da conversa (montado por `LeituraRetornoSql`). `primeira_espera_em` = 1ª mensagem do cliente sem resposta desde a última ida ao vendedor; `prazo_min = None` = a IA nunca volta sozinha |
-| `deve_retornar(situacao, agora)` | `True` só se o dono é o vendedor, o vendedor **não falou**, há cliente esperando, há prazo e `agora - primeira_espera_em >= prazo` (**inclusive**: exatamente no prazo volta, pela comparação `>=` no código) |
+| `SituacaoEspera(dono_vendedor, transferido_em, ultima_fala_vendedor_em, primeira_espera_em, cliente_escreveu_desde_transferencia, prazo_min, apos_fala_vendedor, cliente_calado, prazo_calado_min)` | O que o banco sabe da conversa (montado por `LeituraRetornoSql`). `transferido_em` = ida mais recente ao vendedor (NULL = sem evento); `ultima_fala_vendedor_em` = última fala do vendedor desde a última devolução à IA; `primeira_espera_em` = 1ª mensagem do cliente sem resposta depois do maior entre a transferência e a fala do vendedor; `prazo_min = None` = a IA nunca volta sozinha (desliga A e B). Substitui o `vendedor_falou_desde_transferencia` do M21 |
+| `MotivoRetorno` (`ESPERA = "espera"`, `CALADO = "calado"`) | Por que a IA volta; vai no evento `ia_retornou` (`motivo`) |
+| `decidir_retorno(situacao, agora, horarios)` | Devolve o motivo ou `None`. `ESPERA`: dono vendedor, prazo não nulo, há `primeira_espera_em`, `prazo <= agora - primeira_espera_em <= ESPERA_MAXIMA` (**inclusive** nos dois lados: exatamente no prazo volta) e (o vendedor não falou **ou** `apos_fala_vendedor`). `CALADO`: opção B ligada, nenhuma fala do vendedor, cliente não escreveu desde a transferência, `transferido_em` conhecido, `prazo_calado_min <= agora - transferido_em <= ESPERA_MAXIMA` e `loja_aberta`. Substitui `deve_retornar` (removida) |
+| `loja_aberta(horarios, agora)` | A loja atende agora (`faixa.abre <= hora < faixa.fecha`)? Sem horário cadastrado conta como aberta; dia sem faixa, fechada |
+| `ESPERA_MAXIMA` (12 h) | Espera/transferência mais velha que isso não volta (cron parado, deploy, loja liberada de novo). Substitui `JANELA_MARGEM_MIN` (prazo + 60 min) |
 | `frase_retorno(horarios, agora)` | Dentro do horário: "O vendedor está ocupado agora; enquanto isso eu sigo com você." Fora, usa a **próxima abertura** (hoje, amanhã ou "na segunda"/"no sábado"...): "O vendedor te responde quando a loja abrir, amanhã às 9h; enquanto isso eu sigo com você." Sem horário cadastrado (ou sem dia aberto nos próximos 7 dias): "O vendedor te responde assim que puder; ..." Minutos só aparecem se diferentes de zero ("9h30") |
 | `PRAZO_PADRAO_MIN` 5, `PRAZO_MIN` 2, `PRAZO_MAX` 60 | Os mesmos limites de `ConfigFollowup.retorno_ia_minutos` (definidos nos dois arquivos) |
+
+As opções moram em `ConfigFollowup` (`domain/followup.py`): `retorno_apos_fala_vendedor` e `retorno_cliente_calado` (padrão `True`) e `retorno_calado_minutos` (padrão 15; `RETORNO_CALADO_MIN_MINUTOS` 5 a `RETORNO_CALADO_MAX_MINUTOS` 120, `ConfigFollowupInvalida("retorno_calado_minutos", ...)` fora da faixa).
 
 Tudo em **hora local da loja** (datetime sem fuso, como `retirada.py`); quem converte do UTC é `application/retorno_ia.py`. Usa `HorarioFuncionamento` de `retirada.py`. Fluxo completo em [atendimento-handoff.md](atendimento-handoff.md).
 
@@ -979,8 +984,8 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_oferta.py` | cada motivo de descarte, precedência, R$ 0,01 |
 | `test_parser_sku.py` | os 39 SKUs do seed do `erp-mock` + acessórios + confiança baixa |
 | `test_distribuicao.py` | 1.000 leads 50/30/20, desempate, inativos, pesos, mudança de peso |
-| `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida, prazo do retorno (`retorno_ia_minutos`: 2 a 60, `None`) |
-| `test_retorno_ia.py`, `test_transferencia.py` | `deve_retornar` (volta após o prazo, não volta antes, vendedor que falou, prazo `None`, dono IA), frases dentro e fora do horário, "amanhã às 9h", sem horário; motivos válidos, `fala_de_pos_venda` parametrizada (e o que **não** é pós-venda) |
+| `test_followup.py` | todas as esperas, limites exatos, fuso, horário, config inválida, prazo do retorno (`retorno_ia_minutos`: 2 a 60, `None`) e as opções do M42 (padrões, `retorno_calado_minutos` de 5 a 120) |
+| `test_retorno_ia.py`, `test_transferencia.py` | `decidir_retorno` (volta após o prazo, não volta antes, prazo `None`, dono IA; M42: opções A e B, janela de 12 h, `CALADO` fora do horário e sem horário cadastrado, opções desligadas iguais ao M21), frases dentro e fora do horário, "amanhã às 9h", sem horário; motivos válidos, `fala_de_pos_venda` parametrizada (e o que **não** é pós-venda) |
 | `test_metricas.py`, `test_precos.py` | período em UTC-3, variação %, taxa de cache, classificação de motivo, custo em `Decimal` |
 | `test_evidencia.py` | `fala_cita` por assunto, `assuntos_perguntados` (só frases com `?`), `afirma_troca` (negativa, "tenho um iPhone", "sim" depois da pergunta) |
 | `test_preco_aparelho.py`, `test_desinteresse.py` | M34: `decidir_preco` (sem data nunca libera, sem capacidade pede capacidade, dois preços com o novo primeiro, cores no mesmo preço saem direto, cores com preços diferentes pedem a cor, insistência e "tanto faz" → cor mais cara) e `mostra_desinteresse` (negação, "caro amigo", pedido de desconto). `test_preco_aparelho.py` mantém os casos de `pede_preco` |
@@ -1018,7 +1023,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **O domínio de onboarding conhece os nomes do checklist** (`perfil`, `vendedores`, `regras_preco`, `pagamento`, `taxas`, `tabela_troca`, `estoque`, `mapeamento_sku`) como strings (`_POR_CHECKLIST`). Renomear uma chave em `application/config` sem mexer aqui faz a aba parecer sempre pendente (`checklist.get(chave, False)`).
 - **`fala_de_pos_venda` é regex sobre texto normalizado**: falso negativo (pós-venda escrito de outro jeito) só faz a IA responder em vez de transferir, e o cliente ainda pode pedir uma pessoa; falso positivo ("comprei aí e adorei") transfere sem necessidade. Ajuste `PADROES_POS_VENDA`, não a regra.
 - **O prazo do retorno tem limites duplicados**: 2, 60 e 5 existem em `domain/retorno_ia.py` (`PRAZO_MIN`/`MAX`/`PADRAO`), em `domain/followup.py` (`RETORNO_IA_*`), na CHECK da migration 0014 e no front (`frontend/src/features/configuracoes/followup.ts`). Mudou um? Mude todos.
-- **O domínio do retorno não conhece fuso**: `deve_retornar` e `frase_retorno` recebem datetimes **sem fuso** em hora local da loja; quem converte do UTC é `application/retorno_ia.py` (`_FUSO_LOJA`, UTC-3 fixo, sem fuso por loja). Passar um datetime com fuso misturado com um sem fuso levanta `TypeError` na subtração.
+- **O domínio do retorno não conhece fuso**: `decidir_retorno`, `loja_aberta` e `frase_retorno` recebem datetimes **sem fuso** em hora local da loja; quem converte do UTC é `application/retorno_ia.py` (`_FUSO_LOJA`, UTC-3 fixo, sem fuso por loja). Passar um datetime com fuso misturado com um sem fuso levanta `TypeError` na subtração.
 - **Sem bandeira, o valor é o teto, não o preço exato (M22).** `calcular_pagamento` com `bandeira=None` usa `maior_taxa`; o cliente que paga numa bandeira de taxa menor paga menos. Por isso todo texto do cartão sem bandeira diz "até". `simular_opcoes` deixou de assumir Mastercard como padrão: quem chamava sem bandeira e esperava a taxa da Mastercard agora recebe a maior.
 - **`estimar_troca` aceita condição que `avaliar_troca` recusaria.** A condição parcial pode estar quase vazia (tudo `None`): o valor é o "sem detalhes" da tabela. Só `completa` (tela, traseira, carcaça e bateria) diferencia estimativa de valor da tabela; `camera_ok`, `outros_defeitos` e `peca_trocada` não entram em `completa`.
 - **`repeticao.py` é heurística de regex, como `evidencia.py`.** Falso positivo de `respondeu` (um número solto vira capacidade; "não" no começo vale para qualquer assunto) faz a IA seguir sem a informação; falso negativo faz a IA assumir o padrão e avançar. Os dois são seguros (a IA nunca fica presa), mas o padrão pode contrariar o que o cliente quis dizer. Vocabulário novo exige teste em `test_repeticao.py`.
@@ -1052,6 +1057,9 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - **O marcador de mídia é texto comum no banco (spec 031).** `[cliente enviou um vídeo]` é gravado como `tipo="texto"` em `mensagens.texto`; o painel e o vendedor o veem como uma mensagem normal e o LLM o lê como fala do cliente (a figurinha como 1ª mensagem chega ao LLM assim). `ler_marcador` só reconhece o texto exato (com `strip`): um cliente que digite a frase igual aciona a transferência.
 - **"Primeira mensagem" da figurinha é "ainda não há mensagem do cliente" (spec 031).** Quem decide é `ProcessarMensagemWhatsApp._situacao`, olhando as mensagens do lead; o domínio só recebe o booleano. Sem a leitura montada (testes), assume "não é a primeira" e ignora.
 - **`decidir_apos_falha` não conhece a causa (spec 031).** Erro do turno, estouro de tempo e varredura contam igual; o evento `turno_falhou` guarda a `causa`, mas a regra só usa a contagem por `mensagem_id`.
+- **O prazo da opção B tem limites duplicados (M42).** 5, 120 e 15 existem em `domain/followup.py` (`RETORNO_CALADO_*`), na CHECK `ck_config_followup_retorno_calado_minutos_ok` (migration 0023 e `models.py`) e no front (`followup.ts`). Mudou um? Mude todos.
+- **O recorte de 12 h é feito no SQL e no domínio (M42).** `LeituraRetornoSql` usa `ESPERA_MAXIMA` (como `espera_maxima_s`) para só entregar espera e transferência com menos de 12 h, e `decidir_retorno` confere de novo. Mexer só no domínio não muda quem vira candidata.
+- **Assumir sem escrever não conta como fala do vendedor (M42).** `ultima_fala_vendedor_em` só vem de mensagem do vendedor; com o cliente calado, o vendedor que apenas assumiu continua sujeito ao `CALADO`.
 
 ## Specs relacionadas
 
@@ -1076,3 +1084,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md): `domain/nome_cliente.py`, `pede_desconto`, `valor_citado`, `faz_contraproposta`, `pergunta_valor_troca` e `TabelaTroca.mostrar_valor_troca` (seção 31) (#442 a #446) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): `domain/relogio_turno.py`, `domain/garantia.py`, `valor_negociado`, teto do preço desejado em `limitar_troca`, `MarcaAmbigua` e `aparelhos_do_cliente`, `PrecoExato.perguntar_cor`, motivo `consulta_falhou` e a garantia como pendência do onboarding (seção 32) (SCRUM-135, 136, 139, 140, 141, 150, 151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): `domain/resiliencia.py` (regra única de falha), `domain/midia.py` (mídia que a IA não abre), motivos `midia_nao_suportada` e `turno_falhou` em `domain/metricas.py` (seção 33) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
+- [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): `domain/retorno_ia.py` (`decidir_retorno`, `MotivoRetorno`, `loja_aberta`, `ESPERA_MAXIMA`; `deve_retornar` removida) e as opções do retorno em `ConfigFollowup` (SCRUM-186) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).

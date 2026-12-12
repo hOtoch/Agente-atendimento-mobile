@@ -483,7 +483,7 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 
 ### Follow-up automático
 
-**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Esta área tem três cartões: **Follow-up automático**, **Se o vendedor não responder** e **Programa de indicação**. O prazo do segundo (quando a IA volta a atender um cliente que ficou esperando o vendedor) vale mesmo com o follow-up **desligado**.
+**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Esta área tem três cartões: **Follow-up automático**, **Se o vendedor não responder** e **Programa de indicação**. O prazo e as opções do segundo (quando a IA volta a atender um cliente que ficou esperando o vendedor, ou que ficou calado depois de passar ao vendedor) valem mesmo com o follow-up **desligado**.
 
 #### Cartão "Follow-up automático"
 
@@ -513,18 +513,13 @@ Dentro de **Ajustar detalhes** ficam os 12 ajustes finos, com o botão **Salvar 
 
 | Campo | O que significa |
 |---|---|
-| A IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem, a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. A dica à vista diz "De 2 a 60 minutos."; o **"?"** explica que a contagem parte da primeira mensagem do cliente que ficou sem resposta do vendedor. |
-| A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado. |
+| A IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem (com a primeira caixa abaixo ligada, mesmo que ele já tenha falado antes), a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. A dica à vista diz "De 2 a 60 minutos."; o **"?"** explica que a contagem parte da primeira mensagem do cliente que ficou sem resposta do vendedor. |
+| A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado, e as duas opções abaixo também (o cartão avisa: "Com “nunca volta” marcada, as opções ficam inativas."). |
+| A IA volta mesmo que o vendedor já tenha falado (caixa, **ligada por padrão**) | O vendedor respondeu, o cliente escreveu depois e ficou sem resposta pelo prazo acima: a IA volta. Cada mensagem do cliente sem resposta reabre o prazo. Desmarcada, vendedor que já falou impede a IA de voltar (comportamento antigo). A dica à vista diz "Cada mensagem sem resposta reabre o prazo." |
+| A IA retoma se o cliente ficou esperando calado (caixa, **ligada por padrão**) | Passou ao vendedor e ninguém mais escreveu (nem o cliente, nem o vendedor) depois do tempo abaixo: a IA volta, avisa o cliente ("O vendedor está ocupado agora; enquanto isso eu sigo com você.") e retoma o assunto com uma pergunta curta. Só retoma **no horário da loja** (fora dele, espera abrir) e **uma vez por transferência**. Dica à vista: "Passado o prazo, a IA avisa e segue o atendimento." |
+| A IA retoma depois de (minutos) | De **5 a 120** (padrão 15), contados da **transferência**. Fica inativo se a caixa acima estiver desmarcada ou "nunca volta" marcada. Fora da faixa, o erro aparece no campo ("Informe os minutos (número inteiro entre 5 e 120)."). |
 
-O cartão tem o próprio botão **Salvar retorno** e só leva esses dois campos.
-
-#### Cartão "Programa de indicação"
-
-Um texto que a IA oferece a quem não vai comprar agora ("Indique um amigo e ganhe uma capinha."). **Vazio = programa desligado**: o cartão mostra a etiqueta **Desligado** ao lado do título. Botão **Salvar indicação**; o limite é de 500 caracteres. O **"?"** explica que as indicações ficam no cliente para o vendedor contatar e que nada é enviado automaticamente ao indicado.
-
-#### Cartão "Comandos do cliente"
-
-Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pelo cliente** salva ao marcar. Desligada, o texto digitado segue como mensagem comum. Sem os dados da loja preenchidos no onboarding, a caixa fica desabilitada ("Preencha os dados da loja no onboarding primeiro."). O **"?"** avisa que, em produção, convém desligar para não perder o histórico.
+O cartão tem o próprio botão **Salvar retorno** e leva só esses campos. Em qualquer dos casos a IA só volta a atender espera de **até 12 horas**: mensagem mais antiga que isso não é respondida. As duas caixas já nasceram **ligadas** para as lojas que existiam antes da atualização (o comportamento mudou sozinho; para o antigo, desmarque as duas).
 
 #### Tarefa: ligar o follow-up
 
@@ -537,9 +532,10 @@ Leva a etiqueta **Só para testes**. A caixa **Aceitar /reset e /ia digitados pe
 
 1. Em **Ajustes**, cartão **Se o vendedor não responder**, ache **A IA volta a atender depois de (minutos)**.
 2. Digite um número de 2 a 60 (ou marque **A IA nunca volta sozinha**).
-3. Clique em **Salvar retorno** ("Retorno da IA: salvo."). O novo prazo vale na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
+3. Se quiser, ajuste as duas caixas e o prazo de **A IA retoma depois de (minutos)**.
+4. Clique em **Salvar retorno** ("Retorno da IA: salvo."). O novo prazo e as opções valem na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
 
-**O que o vendedor precisa saber:** a conversa em que o vendedor **assumiu e não escreveu nada** também volta para a IA no prazo (assumir sozinho não conta como resposta). Ao voltar, o vendedor é avisado no WhatsApp ("o cliente esperou sem resposta e a IA voltou a atender"), e o card dele mostra a IA como dona, com o nome do vendedor no card. Para a IA parar de atender, o vendedor **assume** de novo pelo painel e responde. Quem fecha o acordo com a IA também recebe um aviso, mas a conversa **continua com a IA** (o card vai para "Com o vendedor", sem a IA ficar em silêncio).
+**O que o vendedor precisa saber:** a conversa em que o vendedor **assumiu e não escreveu nada** também volta para a IA no prazo (assumir sozinho não conta como resposta). Com a opção "volta mesmo que o vendedor já tenha falado" ligada, **responder uma vez não basta**: se o cliente escrever de novo e o vendedor não responder dentro do prazo, a IA volta. Ao voltar, o vendedor é avisado no WhatsApp ("o cliente esperou sem resposta e a IA voltou a atender"), e o card dele mostra a IA como dona, com o nome do vendedor no card. Para a IA parar de atender, o vendedor **assume** de novo pelo painel e responde. Quem fecha o acordo com a IA também recebe um aviso, mas a conversa **continua com a IA** (o card vai para "Com o vendedor", sem a IA ficar em silêncio).
 
 ### Conexão com o ERP (Mercado Phone)
 

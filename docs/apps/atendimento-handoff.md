@@ -22,7 +22,7 @@ Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entr
 | Responsabilidade | Onde |
 |---|---|
 | Quem é o dono da conversa (`ia` ou `vendedor`): assumir, devolver (manual ou automático), chamar o vendedor, avisar o vendedor sem transferir | `application/handoff.py` (`CasosHandoff`) |
-| Retorno automático da IA quando o vendedor não responde no prazo | `application/retorno_ia.py` (`RetornarIA`); decisão e frase em `backend/app/domain/retorno_ia.py`; leitura SQL em `adapters/outbound/db/retorno_ia.py`; cron em `infra/worker.py` e `infra/ganchos/retorno_ia.py` |
+| Retorno automático da IA quando o vendedor não responde no prazo e, desde o M42, quando o cliente fica esperando calado (opções A e B da loja) | `application/retorno_ia.py` (`RetornarIA`); decisão e frase em `backend/app/domain/retorno_ia.py`; leitura SQL em `adapters/outbound/db/retorno_ia.py`; cron em `infra/worker.py` e `infra/ganchos/retorno_ia.py` |
 | Montar o resumo do handoff (parte estruturada determinística + observações opcionais do LLM) | `application/handoff.py` (`montar_resumo_estruturado`, `ResumoHandoff`) |
 | Encadear ações depois do handoff (avisar o vendedor, depois exportar ao ERP) sem que uma falha derrube as outras | `application/handoff.py` (`GanchosHandoff`) |
 | Escolher o vendedor por porcentagem (cálculo no domínio; orquestração aqui) | `application/distribuir_lead.py`; regra em `backend/app/domain/distribuicao.py` |
@@ -42,10 +42,10 @@ Analogia: a IA é a recepcionista; o handoff é ela chamando um consultor e entr
 | `backend/app/application/distribuir_lead.py` | `DistribuirLead.executar`; portas `ListaVendedores` e `AtribuicoesLead` (`travar_loja`, `vendedor_atribuido`, `contar_por_vendedor`, `atribuir`, `atribuir_sem_dono`); `executar` grava só `vendedor_id` (`atribuir_sem_dono`) |
 | `backend/app/application/distribuicao_memoria.py` | `MemoriaAtribuicoes`: implementação em memória (testes); também tem `atribuir_sem_dono` |
 | `backend/app/application/notificar_vendedor.py` | `NotificarVendedorNoHandoff` (gancho real; com `resumo.conversa_com_ia` só atribui o vendedor e avisa, sem mudar o dono), `montar_mensagem_vendedor`, `formatar_brl`, `numero_whatsapp` |
-| `backend/app/application/retorno_ia.py` | `RetornarIA` (corpo do retorno de UMA conversa, sob a trava), portas `LeituraRetorno` (`candidatas`, `situacao`), `DevolucaoAutomatica` e `LeitorPerfil`; evento `EVENTO_IA_RETORNOU` |
-| `backend/app/adapters/outbound/db/retorno_ia.py` | `LeituraRetornoSql`: uma consulta (CTE) com os candidatos ao retorno e a situação de uma conversa |
-| `backend/app/infra/ganchos/retorno_ia.py` | `criar_cron`: monta o executor do `retorno_ia_cron` (sessão nova por conversa, Redis, canais, trava e handoff reais) |
-| `backend/app/application/followup.py` | `EnviarFollowups`, `ConfigurarFollowup`, `RedatorFollowupLLM`, `CandidatoFollowup`, portas `RepositorioConfigFollowup`/`RepositorioFollowup`/`RegistroTentativas`/`RegistroSaida`/`RedatorFollowup` |
+| `backend/app/application/retorno_ia.py` | `RetornarIA` (corpo do retorno de UMA conversa, sob a trava), portas `LeituraRetorno` (`candidatas`, `situacao`), `DevolucaoAutomatica`, `LeitorPerfil` e `RedatorRetomada` (o que ele usa do `RedatorFollowup`); evento `EVENTO_IA_RETORNOU`; `_retomar` e `_redigir_retomada` (retorno `CALADO`, M42) |
+| `backend/app/adapters/outbound/db/retorno_ia.py` | `LeituraRetornoSql`: uma consulta (CTE) com os candidatos ao retorno e a situação de uma conversa (espera, última fala do vendedor, transferência e as opções da loja) |
+| `backend/app/infra/ganchos/retorno_ia.py` | `criar_cron`: monta o executor do `retorno_ia_cron` (sessão nova por conversa, Redis, canais, trava, handoff e, desde o M42, o redator da retomada reais; `composicao.montar_redator_followup`) |
+| `backend/app/application/followup.py` | `EnviarFollowups`, `ConfigurarFollowup`, `RedatorFollowupLLM` (com `redigir_retomada`, M42), `CandidatoFollowup`, portas `RepositorioConfigFollowup`/`RepositorioFollowup`/`RegistroTentativas`/`RegistroSaida`/`RedatorFollowup` |
 | `backend/app/application/followup_memoria.py` | `ConfigFollowupEmMemoria`, `FollowupEmMemoria` (testes) |
 | `backend/app/application/agendamento.py` | Portas `AgendadorConversas`/`TravaConversa` (esta com `renovar`); `ProcessarQuandoQuieto` (renova a trava, recupera o turno que falha); `RecuperarTurno`, `SemResposta`, porta `DadosDoTurno`; `AgendadorEmMemoria`, `TravaEmMemoria` |
 | `backend/app/application/varredura_sem_resposta.py` | `VarrerSemResposta` (uma rodada da varredura), `CandidataSemResposta`, portas `LeituraSemResposta`, `GuardaIA`, `RegraDeRecuperacao`; constantes `IDADE_MAXIMA` (2 h), `LIMITE_POR_RODADA` (20), `CAUSA_SEM_RESPOSTA` |
@@ -65,10 +65,10 @@ Arquivos de apoio fora do escopo, mas essenciais para entender: `backend/app/dom
 | `leads.vendedor_id` | `leads` | Vendedor atribuído; é o que a distribuição conta |
 | `vendedores` | tabela | `peso_percentual` (0 a 100), `ativo`, `telefone` (para o aviso). Pesos não precisam somar 100 |
 | `eventos` tipo `dono_mudou` | `eventos` | Auditoria de cada troca de dono (`origem`: `distribuicao`, `celular_da_loja`, `retorno_automatico`; ou vazio quando vem do painel). O retorno automático lê estes eventos para achar a última ida ao vendedor |
-| `eventos` tipo `ia_retornou` | `eventos` | Uma linha quando a IA volta sozinha: `{minutos_espera, dentro_do_horario}` (`RetornarIA`) |
+| `eventos` tipo `ia_retornou` | `eventos` | Uma linha quando a IA volta sozinha: `{minutos_espera, dentro_do_horario, motivo}` (`RetornarIA`); `motivo` = `espera` ou `calado` (M42; os eventos antigos não têm a chave e valem `espera`) |
 | `eventos` tipo `handoff_resumo` | `eventos` | Payload = `ResumoHandoff.para_dict()`; o último é lido por `resumo_do_lead` |
 | `eventos` tipo `followup` | `eventos` | Uma linha por tentativa (`tentativa`, `etapa`), com `criado_em` explícito; é o histórico de tentativas |
-| `config_followup` | tabela (`ConfigFollowupRow`) | Uma linha por loja (`ligado`, `horas_por_etapa` JSON, `max_tentativas`, `intervalo_horas`, `hora_inicio`, `hora_fim`, `max_dias_parado`, textos por etapa, antecedência do recontato e, desde a migration 0014, `retorno_ia_minutos`: 2 a 60, padrão 5, `NULL` = a IA nunca volta sozinha). Loja sem linha usa o padrão do domínio (5) também no retorno da IA |
+| `config_followup` | tabela (`ConfigFollowupRow`) | Uma linha por loja (`ligado`, `horas_por_etapa` JSON, `max_tentativas`, `intervalo_horas`, `hora_inicio`, `hora_fim`, `max_dias_parado`, textos por etapa, antecedência do recontato e, desde a migration 0014, `retorno_ia_minutos`: 2 a 60, padrão 5, `NULL` = a IA nunca volta sozinha; e, desde a migration 0023, `retorno_apos_fala_vendedor`, `retorno_cliente_calado` e `retorno_calado_minutos`, as opções A e B). Loja sem linha usa os padrões do domínio (5, `true`, `true`, 15) também no retorno da IA |
 | `estado.handoff_solicitado`, `estado.motivo_handoff` | estado do atendimento (JSON versionado) | Marcados pela ferramenta `chamar_vendedor` (motivo fechado, em `.value`) ou pela falha do LLM; lidos por `ProcessarConversa._passar_ao_vendedor` |
 | `estado.devolvida_a_ia` | estado do atendimento (JSON versionado) | `CasosHandoff.devolver` grava `True`; `chamar_vendedor` que transfere de verdade grava `False`. **Hoje ninguém lê o campo** (a trava `nao_transferido` saiu no M21: ver Pegadinhas) |
 | `estado.ia_retornou`, `estado.frase_retorno` | estado do atendimento | `devolver(automatico=True)` grava `ia_retornou=True` e a frase de retorno; a devolução manual grava `ia_retornou=False` e `frase_retorno=None`. O gancho de saída `retorno` consome a frase (uma vez) |
@@ -88,7 +88,7 @@ Esquema completo em [../database.md](../database.md).
 | `GET /lojas/{loja_id}/config/followup` | `obter_followup` | Lê a configuração; sem gravação anterior devolve o padrão (desligado; qualificado 2 h, interesse identificado 24 h) |
 | `PUT /lojas/{loja_id}/config/followup` | `atualizar_followup` | Valida (`ConfigurarFollowup.atualizar`) e grava; erros de validação voltam por campo (`ErrosDeValidacao`) |
 
-O router declara `dependencies=[Depends(loja_autorizada)]` (regra do `CLAUDE.md` §6). Campos de `FollowupSchema`: `ligado`, `horas_por_etapa` (etapa do kanban -> horas), `max_tentativas` (1 a 5), `intervalo_horas`, `hora_inicio`/`hora_fim` (`HH:MM`, fuso de Brasília), `max_dias_parado`, `textos_etapas`, `recontato_antecedencia_dias` e `retorno_ia_minutos` (inteiro de 2 a 60, ou `null` = "a IA nunca volta sozinha"; fora disso, 422 no campo `retorno_ia_minutos`; padrão 5).
+O router declara `dependencies=[Depends(loja_autorizada)]` (regra do `CLAUDE.md` §6). Campos de `FollowupSchema`: `ligado`, `horas_por_etapa` (etapa do kanban -> horas), `max_tentativas` (1 a 5), `intervalo_horas`, `hora_inicio`/`hora_fim` (`HH:MM`, fuso de Brasília), `max_dias_parado`, `textos_etapas`, `recontato_antecedencia_dias` e `retorno_ia_minutos` (inteiro de 2 a 60, ou `null` = "a IA nunca volta sozinha"; fora disso, 422 no campo `retorno_ia_minutos`; padrão 5) e, desde o M42, `retorno_apos_fala_vendedor` (bool, padrão `true`: opção A), `retorno_cliente_calado` (bool, padrão `true`: opção B) e `retorno_calado_minutos` (inteiro de 5 a 120, padrão 15; fora disso, 422 no campo).
 
 As rotas que **disparam** o handoff manual ficam no painel ([painel-api.md](painel-api.md)): `POST /lojas/{loja_id}/leads/{lead_id}/assumir` (corpo `vendedor_id`) e `POST .../leads/{lead_id}/devolver`, que chamam `CasosHandoff.assumir`/`devolver` via `CasosPainel`. A distribuição de porcentagens é configurada em `GET/PUT /lojas/{loja_id}/config/vendedores` ([config-loja.md](config-loja.md)).
 
@@ -206,7 +206,7 @@ sequenceDiagram
   H->>H: definir_dono(ia); publica DonoMudou
 ```
 
-**Devolução automática** (`devolver(automatico=True, frase_retorno=...)`, usada só pelo `RetornarIA`): em vez do contexto do que o vendedor disse (ele não falou), acrescenta à transcrição uma mensagem `system` dizendo que o vendedor não respondeu no prazo, que a IA deve responder o que ficou sem resposta e que **não** fale do vendedor nem do tempo de espera (o sistema já avisa). O estado ganha `ia_retornou=True` e a `frase_retorno`; o evento `dono_mudou` leva `origem: retorno_automatico`.
+**Devolução automática** (`devolver(automatico=True, frase_retorno=...)`, usada só pelo `RetornarIA`): em vez do contexto do que o vendedor disse (ele não falou), acrescenta à transcrição uma mensagem `system` dizendo que o vendedor não respondeu no prazo, que a IA deve responder o que ficou sem resposta e que **não** fale do vendedor nem do tempo de espera (o sistema já avisa). O estado ganha `ia_retornou=True` e a `frase_retorno`; o evento `dono_mudou` leva `origem: retorno_automatico`. No retorno `CALADO` (M42) a `frase_retorno` vai `None` (o `RetornarIA` a envia direto ao cliente) e a mensagem `system` é a mesma `_INSTRUCAO_RETORNO_AUTOMATICO` (ver a pegadinha sobre a imprecisão dela).
 
 A mensagem de contexto (devolução manual) inclui as falas do **vendedor** e as do cliente já consumidas desde a última fala da IA; entradas do cliente ainda não consumidas ficam de fora (viram a mensagem `user` do próximo turno, sem duplicar). A instrução manda registrar com a ferramenta certa qualquer dado novo passado ao vendedor antes de perguntar de novo. Se o vendedor não trocou mensagens, o texto diz isso.
 
@@ -222,9 +222,9 @@ A mensagem de contexto (devolução manual) inclui as falas do **vendedor** e as
 
 Falha ao avisar vira log e a flag **não** é baixada (o próximo turno tenta de novo). Se o `handoff_solicitado` está ligado na mesma rodada, vale a transferência normal e o aviso do acordo é marcado como já enviado (o resumo da transferência já leva o acordo). Enquanto o acordo não foi avisado, a IA **não descarta** a resposta por mensagem nova do cliente (precisa entregar a mensagem de fechamento).
 
-### Retorno automático da IA (M21)
+### Retorno automático da IA (M21; opções A e B no M42)
 
-Problema que resolve: o cliente pediu uma pessoa, a conversa foi ao vendedor, a IA ficou em silêncio e o vendedor não apareceu. O lead esfriava.
+**Visão leiga:** o cliente pediu uma pessoa, a conversa foi ao vendedor, a IA ficou em silêncio e o vendedor não apareceu. O lead esfriava. A cada minuto o sistema confere e a IA volta a atender sozinha em dois casos: o cliente **escreveu e está sem resposta** há mais que o prazo da loja (motivo `ESPERA`) ou o cliente **ficou calado e ninguém falou** depois da transferência (motivo `CALADO`, a opção B). O dono da loja escolhe em Ajustes o que vale (tabela abaixo; tela em [../painel.md](../painel.md)).
 
 ```mermaid
 sequenceDiagram
@@ -232,29 +232,61 @@ sequenceDiagram
   participant L as LeituraRetornoSql
   participant R as RetornarIA
   participant T as TravaRedis (conversa)
-  participant D as deve_retornar / frase_retorno (dominio)
+  participant D as decidir_retorno / frase_retorno (dominio)
   participant H as CasosHandoff
   participant Q as Fila (AgendadorArq)
+  participant X as RedatorFollowupLLM e canal
   C->>L: candidatas(agora)
   loop cada conversa candidata
     C->>R: retornar(conversa_id) (sessao nova)
     R->>T: adquirir (ocupada = tenta no proximo minuto)
     R->>L: situacao(conversa_id) (relida sob a trava)
-    R->>D: deve_retornar(situacao, agora local)?
+    R->>D: decidir_retorno(situacao, agora local, horarios) = ESPERA, CALADO ou nada
     R->>R: GuardaLiberacao.ia_atende? (loja fora do simulador: nada)
-    R->>R: rebobina o cursor da transcricao
-    R->>H: devolver(automatico=True, frase_retorno=...)
+    R->>R: so ESPERA: rebobina o cursor da transcricao
+    R->>H: devolver(automatico=True, frase_retorno) (CALADO: sem frase)
     R->>H: avisar_sem_transferir(motivo ia_retornou)
-    R->>R: evento ia_retornou
-    R->>Q: agendar(conversa) (a IA responde o que ficou pendente)
+    R->>R: evento ia_retornou (com o motivo)
+    alt ESPERA
+      R->>Q: agendar(conversa) (a IA responde o que ficou pendente)
+    else CALADO
+      R->>X: frase de retorno mais a retomada redigida, enviada ao cliente (sem turno)
+    end
     R->>T: liberar
   end
 ```
 
+**Opções da loja (M42, spec 032)** — guardadas em `config_followup` (migration 0023); lojas que já existiam nasceram com A e B **ligadas** (decisão do dono, 2026-12-12):
+
+| Opção | Campo | Padrão | O que faz |
+|---|---|---|---|
+| Prazo | `retorno_ia_minutos` | 5 (2 a 60) | Minutos de espera do cliente sem resposta. `NULL` = "nunca volta": **desliga também A e B** |
+| A: volta mesmo que o vendedor já tenha falado | `retorno_apos_fala_vendedor` | `true` | O vendedor falou, o cliente escreveu depois e está sem resposta há o prazo: a IA volta. Cada mensagem sem resposta depois da última fala do vendedor reabre o prazo. Desligada, vendedor que falou impede o retorno de vez (como no M21) |
+| B: retoma o cliente calado | `retorno_cliente_calado` | `true` | Ninguém escreveu depois da transferência (nem cliente nem vendedor), passou `retorno_calado_minutos` e a loja está aberta: a IA avisa e retoma o assunto |
+| Prazo de B | `retorno_calado_minutos` | 15 (5 a 120) | Minutos contados da **transferência** (não da última mensagem) |
+
+```mermaid
+flowchart TD
+  I["conversa com dono vendedor"] --> N{"prazo = NULL (nunca volta)?"}
+  N -- sim --> X["nada"]
+  N -- nao --> E{"ha mensagem do cliente sem resposta (primeira_espera_em)?"}
+  E -- sim --> F{"vendedor nao falou, ou opcao A ligada?"}
+  F -- sim --> P{"espera entre o prazo e 12 h?"}
+  P -- sim --> ESP["ESPERA: a IA volta e responde o pendente"]
+  P -- nao --> B
+  F -- nao --> B
+  E -- nao --> B{"opcao B, vendedor calado, cliente calado, transferencia entre o prazo de B e 12 h, loja aberta agora?"}
+  B -- sim --> CAL["CALADO: a IA volta, avisa e retoma o assunto"]
+  B -- nao --> X
+```
+
 Regras (todas no código, conferidas):
 
-- **Quem é candidata** (`LeituraRetornoSql`, uma CTE): `leads.dono = 'vendedor'`, (a) **nenhuma mensagem de autor `vendedor`** (direção `saida`) desde a **última devolução à IA** (último `dono_mudou` para `ia`; sem evento, "desde sempre"), para contar a fala pelo celular da loja que provoca a pausa e é gravada antes do `dono_mudou`, e (b) a 1ª mensagem do cliente depois da **última ida ao vendedor** (`transferido_em` = 1º `dono_mudou` para `vendedor*` depois do último para `ia`) **e dentro da janela** (`agora` − prazo − `JANELA_MARGEM_MIN`, 60 min) é a `primeira_espera_em` e já passou do prazo da loja (`config_followup.retorno_ia_minutos`; sem linha = 5; `NULL` = nunca). Mensagem mais antiga que a janela não é retomada nem respondida (histórico no 1º minuto depois do deploy, cron parado, loja liberada de novo), mas não prende a conversa: mensagem nova do cliente abre uma espera nova, contada dela. `situacao(conversa, agora)` usa a mesma janela, para o `RetornarIA` não recusar o que o cron aceitou. Ordena pela espera mais antiga.
-- **Decisão** (`domain/retorno_ia.py`, `deve_retornar`): só com dono vendedor, vendedor calado, cliente esperando e prazo vencido e espera dentro da janela (`prazo <= agora - primeira_espera_em <= prazo + JANELA_MARGEM_MIN`). O domínio trabalha em hora local da loja (UTC-3 fixo, `_local` em `application/retorno_ia.py`).
+- **Quem é candidata** (`LeituraRetornoSql`, uma CTE; filtro grosso): `leads.dono = 'vendedor'` e prazo não nulo. Para cada conversa a consulta calcula: `transferido_em` (1º `dono_mudou` para `vendedor*` depois do último para `ia`; sem evento, NULL = "desde sempre"), `ultima_fala_vendedor_em` (última mensagem de autor `vendedor`, direção `saida`, depois da **última devolução à IA**, para contar a fala pelo celular da loja que provoca a pausa e é gravada antes do `dono_mudou`), `primeira_espera_em` (1ª mensagem do cliente depois do maior entre `transferido_em`, `ultima_fala_vendedor_em` e `agora - 12 h`) e `cliente_escreveu_desde_transferencia`. Entra se (`ESPERA`) há `primeira_espera_em`, o vendedor não falou **ou** a opção A está ligada, e a espera já passou do prazo; ou (`CALADO`) a opção B está ligada, o vendedor não falou, o cliente não escreveu desde a transferência (que existe), o prazo de B venceu e a transferência tem no máximo 12 h. Sem linha em `config_followup` valem os padrões do domínio. Ordena por `COALESCE(primeira_espera_em, transferido_em)`.
+- **A janela é de 12 h (`ESPERA_MAXIMA`), não mais "prazo + 60 min".** Espera mais velha que 12 h não é retomada nem respondida (histórico no 1º minuto depois do deploy, cron parado, loja liberada de novo), mas não prende a conversa: mensagem nova do cliente abre uma espera nova, contada dela. `situacao(conversa, agora)` usa a mesma janela, para o `RetornarIA` não recusar o que o cron aceitou.
+- **Decisão** (`domain/retorno_ia.py`, `decidir_retorno(situacao, agora, horarios)` devolve `MotivoRetorno.ESPERA`, `CALADO` ou `None`): só com dono vendedor e prazo não nulo. `ESPERA` quando `prazo <= agora - primeira_espera_em <= 12 h` e (o vendedor não falou ou `apos_fala_vendedor`); senão `CALADO` quando valem as condições da opção B e `loja_aberta(horarios, agora)` (sem horário cadastrado conta como aberta). Os dois são excludentes na prática (`CALADO` exige que o cliente não tenha escrito desde a transferência). O domínio trabalha em hora local da loja (UTC-3 fixo, `_local` em `application/retorno_ia.py`).
+- **Só a opção B espera a loja abrir.** O `ESPERA` volta mesmo fora do horário, com a frase "O vendedor te responde quando a loja abrir, ..."; o `CALADO` fora do horário fica pendente e sai quando a loja abre, se a transferência ainda tem menos de 12 h.
+- **Retorno `CALADO`** (`RetornarIA._retomar`, `_redigir_retomada`): devolve a conversa **sem** frase no estado, avisa o vendedor (`avisar_sem_transferir`, motivo `ia_retornou`), grava `ia_retornou` com `motivo: calado` e **envia ao cliente** `frase_retorno` + a retomada redigida pelo `RedatorFollowupLLM.redigir_retomada` (LLM sem ferramentas, ficha e últimas mensagens, voz da loja; no máximo 2 frases, uma pergunta simples, sem valores). A mensagem é gravada como saída da IA (`RegistroSaida`), entra na transcrição do LLM e vai ao painel (`EventoMensagemNova`). **Não agenda turno** (o agente precisa de entrada nova do cliente) e **não rebobina o cursor** (não há mensagem pendente). Se o redator falha, devolve vazio ou cita valor (`texto_tem_valor`), vai só a frase; se falha o envio ou o canal não existe, só log (a conversa já é da IA).
 - **O "Assumir" sem escrever não zera a espera**: assumir uma conversa que já estava "aguardando vendedor" não é uma ida nova, e o vendedor só conta como "falou" se **mandou mensagem**. Vendedor que assume e fica calado perde a conversa para a IA no prazo.
 - **A espera não é zerada pela IA.** O aviso do vigia ("Recebi sua mensagem, já te respondo") e o follow-up são saídas da IA e não contam como resposta: `primeira_espera_em` olha só mensagens do **cliente**.
 - **`mensagens` não guarda se a mensagem do vendedor foi realmente enviada** (não há coluna `enviada`; a tech-spec 009 supunha uma). **Toda** fala do vendedor gravada pelo painel conta como "o vendedor falou", mesmo que o canal tenha falhado: o retorno não acontece nesse caso.
@@ -263,10 +295,10 @@ Regras (todas no código, conferidas):
 - **Concorrência.** `RetornarIA` roda sob a `TravaRedis` da conversa (TTL de 60 s, mesmo prefixo `PREFIXO_FILA` do processamento); trava ocupada = `False` e o minuto seguinte tenta. Relê a situação sob a trava e `devolver` exige `dono = vendedor`, então um vendedor que fala no mesmo segundo vence.
 - **Guarda da liberação.** Loja que não está `liberado` (e conversa que não é do simulador) não recebe retorno automático ([onboarding.md](onboarding.md)).
 - **Falhas isoladas.** Falha ao avisar o vendedor é só log (a IA já voltou); falha numa conversa não impede as outras.
-- **No máximo um retorno por espera**: depois do retorno a conversa vira `dono=ia`; só volta a ser candidata se for transferida de novo.
+- **No máximo um retorno por espera**: depois do retorno a conversa vira `dono=ia`; só volta a ser candidata se for transferida de novo (no `CALADO`, uma vez por transferência).
 - **Pedido de pessoa depois do retorno não transfere** (`estado.ia_retornou`): `pedido_atendente.processar` (e a ferramenta) liga `reavisar_vendedor`, a IA diz em uma frase que o vendedor já foi avisado e `_passar_ao_vendedor` o avisa com `cliente_pediu_de_novo`.
 
-Em testes: `tests/unit/domain/test_retorno_ia.py`, `tests/unit/application/test_retorno_ia.py` (relógio e portas falsas) e `tests/integration/test_retorno_ia_sql.py` / `test_retorno_ia_cron.py` (SQL e cron reais).
+Em testes: `tests/unit/domain/test_retorno_ia.py` (inclui `test_opcao_a_*`, `test_opcao_b_*`, `test_espera_ate_12h`, `test_nunca_desliga_tudo`), `tests/unit/application/test_retorno_ia.py` (relógio e portas falsas; `test_calado_*`) e `tests/integration/test_retorno_ia_sql.py` / `test_retorno_ia_cron.py` (SQL e cron reais; `test_cron_cliente_calado_envia_frase_e_retomada_e_nao_agenda`).
 
 ### Distribuição de leads por porcentagem
 
@@ -484,7 +516,9 @@ graph TD
   REC --> AG
   RIA --> HO
   RIA --> LRS["LeituraRetornoSql"]
-  RIA --> DRI["domain/retorno_ia: deve_retornar, frase_retorno"]
+  RIA --> DRI["domain/retorno_ia: decidir_retorno, frase_retorno"]
+  RIA -->|"so CALADO"| RED["RedatorFollowupLLM.redigir_retomada"]
+  RIA -->|"so CALADO"| CP2["CanalPort (envia a retomada)"]
   RIA --> FILA2["AgendadorArq (a IA responde o pendente)"]
   CAN["canais: fromMe -> PausarIAProvisorio"] -.-> HO
   HO --> RES["ResumoHandoff (evento handoff_resumo)"]
@@ -524,7 +558,7 @@ graph TD
 | Cron `varredura_sem_resposta` (`varredura_sem_resposta_cron`) | `infra/worker.py` | **A cada minuto**, `unique=True`, `timeout=240`, `keep_result=0`, sem `run_at_startup`; hook `ctx["varredura_sem_resposta"]`. Devolve quantas conversas tratou |
 | `job_timeout` do worker e `timeout` do job `processar_conversa` | `infra/worker.py` | 300 s explícitos (o turno tem o tempo-limite interno de 240 s, `TURNO_TIMEOUT_S`, constante em `processar_conversa.py`, sem env) |
 | Pesos dos vendedores | painel -> `config/vendedores` | `peso_percentual`, `ativo`, `telefone`; lidos a cada lead |
-| Config do follow-up | painel -> `config/followup` | `ligado` (padrão **desligado**), `horas_por_etapa`, `max_tentativas` (padrão 2, máx. 5), `intervalo_horas` (padrão 24), `hora_inicio`/`hora_fim` (09:00 a 18:00), `max_dias_parado` (padrão 7), `retorno_ia_minutos` (padrão 5; 2 a 60; vazio = a IA nunca volta sozinha), editável na tela de follow-up de Configurações |
+| Config do follow-up | painel -> `config/followup` | `ligado` (padrão **desligado**), `horas_por_etapa`, `max_tentativas` (padrão 2, máx. 5), `intervalo_horas` (padrão 24), `hora_inicio`/`hora_fim` (09:00 a 18:00), `max_dias_parado` (padrão 7), `retorno_ia_minutos` (padrão 5; 2 a 60; vazio = a IA nunca volta sozinha), `retorno_apos_fala_vendedor` (padrão ligado), `retorno_cliente_calado` (padrão ligado) e `retorno_calado_minutos` (padrão 15; 5 a 120), editável na tela de follow-up de Configurações |
 | `EVOLUTION_*`, `API_PUBLICA_URL` | `.env` | Necessárias para o aviso ao vendedor (instância WhatsApp da loja conectada); ver [canais.md](canais.md) |
 | `LLM_*`, `ANTHROPIC_API_KEY` | `.env` | Redação do follow-up e das observações do resumo |
 
@@ -533,7 +567,7 @@ graph TD
 | Arquivo | Cobre |
 |---|---|
 | `backend/tests/unit/application/test_handoff.py` | Assumir/devolver (dono, conflitos, evento `DonoMudou`, devolução automática), `avisar_sem_transferir` (mantém o dono), contexto da devolução sem duplicar, `chamar_vendedor`, resumo estruturado completo/sem LLM, motivos legíveis, acordo, seminovo sem bateria, serialização ida e volta e compatibilidade com resumos antigos |
-| `backend/tests/unit/application/test_retorno_ia.py`, `backend/tests/unit/domain/test_retorno_ia.py`, `backend/tests/unit/domain/test_transferencia.py` | `RetornarIA` (devolve, agenda, avisa, trava ocupada, cursor rebobinado e restaurado, guarda); `deve_retornar` e as frases; motivos válidos e `fala_de_pos_venda` |
+| `backend/tests/unit/application/test_retorno_ia.py`, `backend/tests/unit/domain/test_retorno_ia.py`, `backend/tests/unit/domain/test_transferencia.py` | `RetornarIA` (devolve, agenda, avisa, trava ocupada, cursor rebobinado e restaurado, guarda; M42: retorno `calado` com envio, sem LLM, valor no texto, fora do horário, opção desligada, conflito de dono, falha no envio); `decidir_retorno` e as frases; motivos válidos e `fala_de_pos_venda` |
 | `backend/tests/unit/infra/test_worker_retorno.py` | Cron `retorno_ia` a cada minuto, hook do `ctx` |
 | `backend/tests/unit/application/test_ganchos_handoff.py` | Ordem dos ganchos e isolamento de falhas |
 | `backend/tests/unit/application/test_notificar_vendedor.py` | Texto do aviso, normalização do telefone, falhas não fatais |
@@ -568,17 +602,24 @@ graph TD
 - **`devolvida_a_ia` virou campo morto (M21).** Antes, depois de `devolver` a IA recusava `chamar_vendedor` (`status: nao_transferido`) até o cliente pedir uma pessoa. A trava saiu: hoje quem barra transferência indevida é a **evidência do motivo** conferida pelo código (`_exigir_evidencia`). `CasosHandoff.devolver` ainda grava `True` e a transferência grava `False`, mas nada mais lê o campo. Pode ser removido numa limpeza futura (o estado antigo continua legível).
 - **`MemoriaAtribuicoes`/`FollowupEmMemoria` vivem em `application/`**, apesar de serem fakes de teste (conveniência de arquitetura: o `import-linter` permite, pois não importam adapters). Não os use em produção.
 - **`ia_retornou` só volta a `false` na devolução manual.** Depois do retorno automático, qualquer novo `pedido_do_cliente` só **reavisa** o vendedor (`reavisar_vendedor`), nunca transfere, até alguém devolver manualmente pelo painel. Cada novo pedido manda outro aviso `cliente_pediu_de_novo` (não há limite nem intervalo). Reclamação de compra feita (`pos_venda`) e avaliação na loja continuam transferindo.
-- **Fala do vendedor pelo celular da loja (`fromMe`) também impede o retorno.** `ProcessarMensagemWhatsApp._do_celular` grava `registrar_saida_vendedor` (`autor='vendedor'`, `direcao='saida'`) e pausa a IA; para o cron, essa mensagem é uma fala do vendedor. Ecos de mensagens que a própria IA enviou não entram (`_e_eco`). Ver [canais.md](canais.md).
+- **Fala do vendedor pelo celular da loja (`fromMe`) também impede o retorno.** `ProcessarMensagemWhatsApp._do_celular` grava `registrar_saida_vendedor` (`autor='vendedor'`, `direcao='saida'`) e pausa a IA; para o cron, essa mensagem é uma fala do vendedor. Ecos de mensagens que a própria IA enviou não entram (`_e_eco`). Ver [canais.md](canais.md). **Desde o M42 isso vale só com a opção A desligada;** com ela ligada (padrão), a fala não impede o retorno, apenas fixa o ponto de onde o prazo é contado.
 - **PUT de follow-up sem `retorno_ia_minutos` reativa o padrão 5.** O campo tem padrão no schema: um cliente da API antigo (ou script) que omite o campo transforma "a IA nunca volta" em 5 minutos. A tela do painel sempre envia o campo.
 - **Lead `dono=ia` com `vendedor_id` preenchido é estado normal** (acordo fechado e retorno). Quem assumia "dono ia sem vendedor" nas consultas (ex.: a distribuição conta por `vendedor_id`) precisa lembrar disso; o kanban usa `fatos_do_lead` (`handoff_realizado = handoff_solicitado or acordo is not None`), então o lead com acordo vai a "Com o vendedor" mesmo com a IA respondendo.
 - **A tech-spec 009 previu `mensagens.enviada`, que não existe.** O código usa só `autor='vendedor'` e `direcao='saida'` (ver Retorno automático). Atualizar a spec ou criar a coluna é decisão do orquestrador.
-- **O prazo conta da 1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`), como diz a dica do campo (`followup-config.tsx`); o vendedor que fala impede o retorno de vez, não reinicia o prazo.
+- **O prazo conta da 1ª mensagem do cliente sem resposta** desde a última ida ao vendedor (`primeira_espera_em`), como diz a dica do campo (`followup-config.tsx`); o vendedor que fala impede o retorno de vez, não reinicia o prazo. **Superado em parte pelo M42:** com a opção A ligada (padrão) o vendedor que fala não impede mais o retorno: o prazo recomeça na 1ª mensagem do cliente depois da última fala dele.
 - **`consulta_falhou` transfere de verdade e conta como falha técnica nas métricas (spec 029, SCRUM-155).** O gancho de saída `falha_consulta` marca `handoff_solicitado` com esse motivo, então a conversa vira "aguardando vendedor" e o vendedor é avisado como em qualquer handoff. Quem gera o texto do cliente é o código ("Vou pedir pro vendedor confirmar isso pra você, ele já te chama."). `domain/metricas.py::classificar_motivo_handoff` conhece `acordo_fechado`, `falha_llm`, `consulta_falhou` (ambos em Falha técnica), `negociacao` e pedido do cliente; `pos_venda` e `avaliacao_na_loja` contam em "Outros" na tela de Desempenho. O texto do resumo é neutro ("concluir uma consulta"), porque o motivo vale para a falha de qualquer ferramenta. O aviso fixo ao cliente (`aviso_de_handoff`) usa a categoria, então, se a rodada fechar sem texto, sai o aviso de problema técnico.
 - **A varredura e a recuperação contam falhas por `mensagem_id` da última entrada (spec 031).** Se o cliente escreve outra mensagem depois da falha, a nova entrada é outra `mensagem_id` e a contagem recomeça (uma conversa pode ter muitas falhas no total sem nunca chegar ao vendedor). Intencional: cada mensagem tem direito a uma nova tentativa.
 - **Rebobinar pode reenviar o que já saiu, só se não houver saída depois da última entrada (spec 031).** A regra "sem resposta" é "nenhuma saída depois da última entrada do cliente"; um turno que caiu depois de enviar parte da resposta conta como respondido e não é refeito.
 - **A varredura só vê as últimas 2 h (spec 031).** Mensagem sem resposta há mais tempo que isso (ex.: loja com a IA desligada, liberada horas depois) não é retomada; é do vendedor ou do follow-up.
 - **`TURNO_TIMEOUT_S` (240 s) não é configurável por env (spec 031).** Fica em `processar_conversa.py` e precisa continuar menor que o `job_timeout` (300 s) e que `fila_trava_ttl_s`; o teste `test_tempo_limite_do_turno_e_menor_que_o_do_job_do_arq` guarda o primeiro.
 - **A trava perdida durante o turno só gera log (spec 031).** Se a renovação percebe que a trava venceu (outro worker adquiriu), loga e para; o turno continua e pode haver duas respostas. O TTL de 300 s e a renovação de 60 s tornam isso raro.
+- **`_INSTRUCAO_RETORNO_AUTOMATICO` ficou imprecisa com as opções do M42.** `CasosHandoff._INSTRUCAO_RETORNO_AUTOMATICO` (`handoff.py:119`) ainda diz que "o vendedor da loja não respondeu ao cliente dentro do prazo" e manda responder "ao que o cliente escreveu e ficou sem resposta": com a opção A o vendedor **falou** antes, e no `CALADO` o cliente **não escreveu nada**. O texto é só instrução para o LLM (o cliente não o lê) e a conversa segue, mas o modelo recebe uma premissa errada; também a frase fixa "O vendedor está ocupado agora" sai mesmo quando o vendedor já tinha falado. Dívida: instrução por motivo.
+- **A opção A passa por cima de um vendedor que já estava atendendo (M42).** Com A ligada, o vendedor que respondeu e depois ficou calado perde a conversa para a IA `prazo` minutos depois da próxima mensagem do cliente. Para a IA parar, o vendedor **assume** de novo pelo painel. As lojas que já existiam ganharam A e B ligadas na migration 0023 (decisão do dono): o comportamento mudou no deploy sem a loja pedir.
+- **`candidatas` não olha o horário da loja (M42).** O filtro SQL deixa passar o `CALADO` fora do horário; quem recusa é o `decidir_retorno`, sob a trava e depois de `obter_perfil`. Uma conversa nessa situação é relida **a cada minuto** até a loja abrir ou a transferência passar de 12 h (custo pequeno, mas repetido).
+- **O `CALADO` só tem uma chance (M42).** `devolver` vem antes do envio: se o canal falha, o redator falha ou não há canal, só há log e a conversa já é `dono=ia`; ela não volta a ser candidata e a IA só age se o cliente escrever.
+- **A retomada do `CALADO` gasta LLM real (M42).** Uma chamada do `RedatorFollowupLLM` (mesmo modelo do follow-up, sem ferramentas) por conversa retomada, sem teto próprio; testes usam redator falso. A mensagem passa só pelo `texto_tem_valor` (valor em reais) e pela regra de emoji do perfil, não pelos ganchos de saída do turno.
+- **`PUT /config/followup` sem os campos novos volta aos padrões (M42).** Como `retorno_ia_minutos`, os três campos têm padrão no schema (`true`, `true`, 15): um cliente da API antigo que os omite religa A e B. A tela do painel sempre envia os três.
+- **`ganchos/retorno_ia.py` chama `composicao._criar_canais` (função privada) (M42).** Precisa dos canais reais para enviar o `CALADO`; o acoplamento com o nome privado é o mesmo do worker e quebra se ele for renomeado.
 
 ## Specs relacionadas
 
@@ -587,3 +628,4 @@ graph TD
 - [009-nao-perder-lead](../specs/009-nao-perder-lead/prd.md): retorno automático da IA (`RetornarIA`, cron `retorno_ia`), `avisar_sem_transferir`, motivos fechados de `chamar_vendedor` e prazo `retorno_ia_minutos` (#218 a #224) ([tech-spec](../specs/009-nao-perder-lead/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md): motivo `consulta_falhou` (nova tentativa da consulta e passagem ao vendedor quando falha duas vezes) em `handoff.py` e `domain/transferencia.py` (SCRUM-141) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): trava renovada, `RecuperarTurno` (nova tentativa e depois o vendedor), varredura de mensagens sem resposta, motivos `midia_nao_suportada` e `turno_falhou` em `handoff.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
+- [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): opções A e B do retorno da IA (`retorno_apos_fala_vendedor`, `retorno_cliente_calado`, `retorno_calado_minutos`), janela de 12 h, `decidir_retorno` e o retorno `CALADO` com a retomada do `RedatorFollowupLLM` (SCRUM-186, SCRUM-187, SCRUM-188) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
