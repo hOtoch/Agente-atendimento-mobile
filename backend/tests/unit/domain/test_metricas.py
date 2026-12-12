@@ -88,6 +88,7 @@ def test_taxa_de_cache_e_a_fatia_lida_do_cache_no_prompt() -> None:
     [
         ("acordo_fechado", MotivoHandoff.ACORDO_FECHADO),
         ("falha_llm", MotivoHandoff.FALHA_TECNICA),
+        ("consulta_falhou", MotivoHandoff.FALHA_TECNICA),
         ("negociacao", MotivoHandoff.NEGOCIACAO),
         ("pedido_do_cliente", MotivoHandoff.PEDIDO_CLIENTE),
         ("Negociacao", MotivoHandoff.NEGOCIACAO),

@@ -35,7 +35,7 @@ const MOTIVOS_DO_SISTEMA: Record<string, string> = {
   falha_llm: "A IA teve uma falha técnica e passou o atendimento para você",
   acordo_fechado: "Acordo fechado pela IA: cliente vai à loja para concluir",
   negociacao: "Cliente quer negociar além do desconto liberado",
-  consulta_falhou: "A IA não conseguiu consultar o estoque: confirme com o cliente",
+  consulta_falhou: "A IA não conseguiu concluir uma consulta: confirme com o cliente",
 }
 
 function textoDaMensagem(m: MensagemLead): string {
