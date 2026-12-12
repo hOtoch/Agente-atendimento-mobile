@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0022), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0023), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -195,6 +195,9 @@ erDiagram
         bool ligado
         jsonb horas_por_etapa
         int retorno_ia_minutos
+        bool retorno_apos_fala_vendedor
+        bool retorno_cliente_calado
+        int retorno_calado_minutos
     }
     conexao_erp {
         uuid loja_id PK
@@ -471,7 +474,7 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `turno_falhou` | `RecuperacaoTurnoSql.registrar_falha` (`db/recuperacao_turno.py`; spec 031) | `{"mensagem_id": <uuid da última entrada do cliente>, "causa": "erro" \| "tempo" \| "sem_resposta"}`. A contagem de falhas de uma mensagem é o número desses eventos do lead com a mesma `mensagem_id` (a regra `decidir_apos_falha` usa isso); a varredura também o lê para não repetir a mesma mensagem a cada minuto. O cancelamento por deploy **não** grava (não é falha). Sem migration. |
 | `handoff_resumo` | `CasosHandoff.chamar_vendedor` | `ResumoHandoff.para_dict()` (`app/application/handoff.py:~165`): `motivo`, `aparelho_desejado`, `troca`, `valor_troca`, `proposta`, `valor_proposta`, `forma_pagamento`, `data_prevista`, `pendencias`, `observacoes`, `gerado_em`, `cor`, `sku`, `troca_condicao`, `troca_status`, `valor_aparelho`, `desconto`, `parcelas`, `valor_parcela`, `ultimas_mensagens_cliente`, `acordo` (objeto ou null), `conversa_com_ia` (bool: o aviso não transferiu a conversa) e `brindes_pedidos` (lista). Também gravado por `avisar_sem_transferir` (acordo fechado, retorno da IA e reaviso). Valores monetários como string. |
 | `erp_handoff` | `ExportarHandoffParaErp._gravar` | `{"ok", "cliente_id", "orcamento_id", "orcamento_editado", "avisos" (lista), "erro"}`. |
-| `ia_retornou` | `RetornarIA` (`application/retorno_ia.py`, via `RegistroEventosSql`) | `{"minutos_espera", "dentro_do_horario"}`: a IA voltou a atender porque o vendedor não respondeu no prazo (M21). |
+| `ia_retornou` | `RetornarIA` (`application/retorno_ia.py`, via `RegistroEventosSql`) | `{"minutos_espera", "dentro_do_horario", "motivo"}`: a IA voltou a atender (M21). `motivo` (M42) vale `espera` (o cliente escreveu e ficou sem resposta no prazo, com ou sem fala anterior do vendedor) ou `calado` (opção B: ninguém escreveu depois da transferência); evento antigo não tem a chave e conta como `espera`. `minutos_espera` conta da 1ª mensagem sem resposta (`espera`) ou da transferência (`calado`). |
 | `followup` | `RegistroTentativasSql.registrar` | `{"tentativa": n, "etapa": "<etapa>"}`. Cada linha é uma tentativa enviada. |
 | `erro_llm` | `ProcessarConversa._falha_llm` | `{"tipo": <nome da exceção>, "status"?, "modelo"?}`. |
 | `limite_iteracoes` | orquestrador | `{"max_iteracoes"}`. |
@@ -650,9 +653,12 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `hora_fim` | time | não | `'18:00'` | Fim da janela. |
 | `max_dias_parado` | integer | não | `7` | `>= 1`; passou disso, o lead deixa de ser candidato. |
 | `retorno_ia_minutos` | integer | **sim** | `5` | Minutos de espera do cliente, sem fala do vendedor, até a IA voltar a atender (migration 0014). De 2 a 60; **`NULL` = a IA nunca volta sozinha**. Vale mesmo com `ligado = false`. Linha existente ficou com 5. |
+| `retorno_apos_fala_vendedor` | boolean | não | `true` | Opção A (migration 0023, M42): a IA também volta quando o vendedor já falou e o cliente escreveu depois e está sem resposta há o prazo. Linha existente ficou **ligada** (decisão do dono). Sem efeito com `retorno_ia_minutos = NULL`. |
+| `retorno_cliente_calado` | boolean | não | `true` | Opção B (0023): a IA retoma o cliente que não escreveu depois da transferência (e o vendedor também não), com a loja aberta. Linha existente ficou **ligada**. Sem efeito com `retorno_ia_minutos = NULL`. |
+| `retorno_calado_minutos` | integer | não | `15` | Minutos desde a transferência até a IA retomar o cliente calado (opção B). De 5 a 120 (0023). |
 
-- **Constraints:** `ck_config_followup_max_tentativas_ok`, `..._intervalo_ok`, `..._horario_ok` (`hora_inicio < hora_fim`), `..._max_dias_ok`, `ck_config_followup_retorno_ia_ok` (`retorno_ia_minutos IS NULL OR BETWEEN 2 AND 60`, 0014).
-- **Escreve:** `RepositorioConfigFollowupSql.salvar` (upsert nativo `ON CONFLICT DO UPDATE`). **Lê:** `obter`, `lojas_com_followup_ligado` (usado pelo cron do worker a cada 5 min) e, para o retorno da IA, `LeituraRetornoSql` (SQL cru, `LEFT JOIN config_followup`; loja sem linha usa 5, a cada minuto). Veja [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
+- **Constraints:** `ck_config_followup_max_tentativas_ok`, `..._intervalo_ok`, `..._horario_ok` (`hora_inicio < hora_fim`), `..._max_dias_ok`, `ck_config_followup_retorno_ia_ok` (`retorno_ia_minutos IS NULL OR BETWEEN 2 AND 60`, 0014), `ck_config_followup_retorno_calado_minutos_ok` (`retorno_calado_minutos BETWEEN 5 AND 120`, 0023).
+- **Escreve:** `RepositorioConfigFollowupSql.salvar` (upsert nativo `ON CONFLICT DO UPDATE`). **Lê:** `obter`, `lojas_com_followup_ligado` (usado pelo cron do worker a cada 5 min) e, para o retorno da IA, `LeituraRetornoSql` (SQL cru, `LEFT JOIN config_followup`; loja sem linha usa os padrões 5, `true`, `true` e 15, a cada minuto). Veja [apps/atendimento-handoff.md](apps/atendimento-handoff.md).
 
 ### 3.16 `conexao_erp`
 
@@ -869,6 +875,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0020 | `0020_credencial_erp.py` | Chave do Mercado Phone por loja (M36, spec 025), só aditiva: cria `credencial_erp` (PK/FK `loja_id` CASCADE, `provedor`, `tipo`, `valor_cifrado` bytea, `atualizada_em`, dois CHECKs). **Não copia nada do `.env`**: a chave das lojas existentes entra pelo comando `scripts/migrar_chave_erp.py`. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 | 0021 | `0021_troca_loja.py` | Opção da troca por loja (M38, spec 028), só aditiva: cria `troca_loja` (PK/FK `loja_id` CASCADE e `mostrar_valor_troca` boolean NOT NULL, padrão `false` no servidor). **Sem backfill**: sem linha vale desmarcada, então as lojas existentes não mostram o valor do usado até o dono marcar. O código antigo ignora a tabela (rollback do CD). O `downgrade` derruba a tabela |
 | 0022 | `0022_conversa_unica_por_lead.py` | Uma conversa por lead (M41, spec 031): para cada lead com mais de uma conversa, mantém a **mais recente** (`criado_em`, empate pelo maior `id`), move para ela as linhas filhas das outras (as FKs para `conversas` são lidas do `pg_constraint`, hoje `mensagens` e `rastro_turno`), **apaga** as duplicadas e troca `ix_conversas_lead_id` por índice **único**. `qualidade_conversas.conversa_id` não tem FK e não é movido. O `downgrade` volta o índice a não único; as conversas apagadas **não voltam**. O código antigo funciona com o índice único (rollback do CD) |
+| 0023 | `0023_retorno_ia_opcoes.py` | Opções do retorno da IA (M42, spec 032), só aditiva: `config_followup` ganha `retorno_apos_fala_vendedor` (boolean NOT NULL, padrão `true`), `retorno_cliente_calado` (boolean NOT NULL, padrão `true`), `retorno_calado_minutos` (integer NOT NULL, padrão 15) e o CHECK `ck_config_followup_retorno_calado_minutos_ok` (5 a 120). **Backfill pelo padrão do servidor:** as lojas que já tinham linha ficam com A e B **ligadas** (decisão do dono, 2026-12-12), então o comportamento do retorno muda no deploy; o código antigo ignora as colunas (rollback seguro). `downgrade` remove o CHECK e as três colunas. |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1005,3 +1012,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`troca_loja` sem linha é "desmarcada", e o `PUT` da troca sem a caixa mantém o valor gravado (spec 028).** `salvar_tabela_troca` apaga e reinsere as linhas de `tabela_troca`, mas a opção sobrevive (é outra tabela). A grade do painel só manda `mostrar_valor_troca` quando o dono mexeu na caixa (`TrocaSchema.mostrar_valor_troca` é `bool | None`: `null` mantém), e a planilha de troca **não lê nem zera** a opção. Um `PUT` que mande `false` desmarca de propósito. O GET devolve sempre `true`/`false`.
 - **A varredura e a recuperação leem `eventos` por `lead_id`, `tipo` e `payload->>'mensagem_id'` sem índice próprio (spec 031).** `eventos` só tem `ix_eventos_loja_id_criado_em` e o parcial do follow-up; o `NOT EXISTS` da consulta da varredura (todo minuto) e a contagem de `registrar_falha` filtram por `lead_id`/`tipo`/JSON e podem varrer muitas linhas conforme a tabela cresce. Dívida a acompanhar: um índice parcial `(lead_id) WHERE tipo = 'turno_falhou'`, como o do follow-up.
 - **A migration 0022 apaga conversas (spec 031).** A junção é irreversível e o `downgrade` não as recria; conferir antes do deploy com `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1`.
+- **As opções do retorno da IA nasceram ligadas nas lojas que já existiam (migration 0023, M42).** O `DEFAULT true` do servidor vale para a linha antiga de `config_followup`: depois do deploy, a IA volta mesmo quando o vendedor já falou (A) e retoma o cliente calado (B) em toda loja com linha. Loja sem linha usa os mesmos padrões no domínio. O dono decidiu assim em 2026-12-12; quem quiser o comportamento antigo desliga as duas caixas em Ajustes.
+- **A consulta do retorno ficou maior (M42).** A CTE de `LeituraRetornoSql` agora calcula também `ultima_fala_vendedor_em`, `cliente_escreveu_desde_transferencia` e as opções da loja; segue filtrada por `leads.dono = 'vendedor'` primeiro e continua sem índice próprio em `eventos` (mesma ressalva do M21).
