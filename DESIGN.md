@@ -15,7 +15,7 @@ Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatur
 
 **Posicionamento.** EquAItor é a **marca-mãe**: uma casa de produtos de inteligência aplicada a empresas. Este painel é o primeiro produto da casa, o **Atendimento**: a IA que atende, qualifica e entrega a venda pronta para o time. Por isso o topo da barra lateral mostra "EquAItor" e, abaixo, o descritor "Atendimento" (§2).
 
-**Assinatura.** "Inteligência no seu eixo." Aparece na coluna da marca do login e no fecho da landing (§7).
+**Assinatura.** "Inteligência no seu eixo." Aparece sob o logo na tela de login e no fecho da landing (§7).
 
 **Personalidade.** Precisa, confiável, contemporânea e ousada. Fala direto e de forma humana (§5): mostra o que a IA fez e deixa a decisão com a pessoa.
 
@@ -43,13 +43,13 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 
 | Variação | Componente | Quando usar |
 |---|---|---|
-| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`md`), topo (`md`) e rodapé (`sm`) da landing |
+| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`lg`), topo (`md`) e rodapé (`sm`) da landing |
 | Compacto | `<Logotipo compacto />` | Barra recolhida e qualquer espaço estreito; só o símbolo, com o nome acessível "EquAItor" |
 | Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`) |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
 | Linha do eixo | `<LinhaEixo />` | Fio em gradiente que estica na largura do contêiner; separador da marca, decorativo (`aria-hidden`) |
-| Horizonte | `<Horizonte />` (`traco`, padrão 5) | Arco em gradiente ao fundo do fecho da landing (lá com `traco={2}`, porque o arco fica mais largo que a tela), sempre em escopo escuro; decorativo (`aria-hidden`) |
-| Arte do eixo | `<ArteEixo />` | Coluna da marca no login: símbolo grande, três órbitas e a linha do eixo cruzando o painel, que some nas bordas; sempre em escopo escuro; decorativa (`aria-hidden`), estica na largura do contêiner (`h-auto w-full`) |
+| Horizonte | `<Horizonte />` (`traco`, padrão 5) | Arco em gradiente ao fundo do login (traço padrão) e do fecho da landing (lá com `traco={2}`, porque o arco fica mais largo que a tela), sempre em escopo escuro; decorativo (`aria-hidden`) |
+| Arte do eixo | `<ArteEixo />` | Sem uso em tela por enquanto (fica no design system e na vitrine): símbolo grande, três órbitas e a linha do eixo cruzando o painel, que some nas bordas; sempre em escopo escuro; decorativa (`aria-hidden`), estica na largura do contêiner (`h-auto w-full`) |
 
 - **Desenho.** Os caminhos vêm dos vetores oficiais da marca (reconstrução da referência aprovada). O nome é desenho em curvas, não fonte: "Equ" e "tor" em `text-foreground`, "AI" e o símbolo com o gradiente do eixo. Se a marca for redesenhada, só `marca.tsx` e `icon.svg` mudam.
 - **Gradiente com id único.** Cada instância gera o próprio `id` de gradiente com `useId()`: vários símbolos na mesma tela (lista de conversas) mantêm o gradiente, e um não apaga o do outro.
@@ -290,10 +290,7 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 - **Larguras de referência**:
   - **390 px** (celular): sem rolagem horizontal da página; o login cabe sem rolagem vertical; botões e itens de menu com área de toque confortável.
   - **1280 px** (computador): barra aberta de 240 px e conteúdo de ~1000 px; kanban e inbox usam a largura toda.
-- **Login**: tela sem shell, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Duas colunas a partir de `lg`:
-  - **Esquerda (marca)**: `<Logotipo tamanho="md" />` no alto, com link para `/` (a landing); no centro, a `<ArteEixo />`; embaixo, a assinatura "Inteligência no seu eixo." e a frase "A IA atende. Seu vendedor fecha.".
-  - **Direita (formulário)**: fundo `bg-card`, com o formulário de sempre, sem mudança de comportamento.
-  - **Abaixo de `lg`**: a coluna da marca some; ficam só o `<Logotipo />` (com link para `/`) e o formulário, cabendo no celular sem rolagem vertical. O `<Horizonte />` não aparece mais no login: virou o fecho da landing.
+- **Login**: única tela sem shell além da landing, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Mostra `<Logotipo tamanho="lg" />`, a assinatura "Inteligência no seu eixo." e, ao fundo, o `<Horizonte />`: um arco bem mais largo que a tela e deslocado para baixo, para só o topo aparecer, abaixo do formulário, sem cruzar os campos em telas largas. Uma coluna só, sem coluna da marca e sem link do logo para a landing.
 - **Landing**: rota `/`, pública (sem shell), inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas); quem já tem sessão é desviado para o painel antes de vê-la. Estática, com um único `h1` ("A IA atende. Seu vendedor fecha."). Seções, de cima para baixo:
   - **Topo**: `<Logotipo />` à esquerda; à direita as âncoras "Como funciona" e "O painel" e o botão "Entrar" (login).
   - **Abertura**: linha pequena "Atendimento no WhatsApp", o título, uma frase de apoio, os botões "Entrar no painel" e "Ver como funciona" e, ao lado, a conversa de exemplo.

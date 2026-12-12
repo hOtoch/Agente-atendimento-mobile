@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -67,60 +67,28 @@ describe("LoginForm", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toHaveClass("font-heading")
   })
 
-  it("mostra o formulário com um único h1 'Entrar' e o apoio da tela", () => {
+  it("mostra o logotipo EquAItor e a assinatura da marca acima do formulário", () => {
     render(<LoginForm cliente={cliente as never} />)
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument()
-    expect(screen.getByText("Acesse o painel de atendimento da loja.")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+    expect(screen.getByText("Inteligência no seu eixo.")).toBeInTheDocument()
+    expect(
+      screen.queryByText("A IA que atende, qualifica e entrega a venda pronta para o seu time."),
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument()
   })
 
-  it("o contêiner da tela vive em escopo escuro (Deep Space nos dois temas) e ocupa a altura da tela", () => {
+  it("o contêiner da tela vive em escopo escuro (Deep Space nos dois temas)", () => {
     const { container } = render(<LoginForm cliente={cliente as never} />)
     const raiz = container.firstElementChild as HTMLElement
-    expect(raiz.tagName).toBe("MAIN")
-    expect(raiz).toHaveClass("dark", "bg-background", "text-foreground", "min-h-screen")
+    expect(raiz).toHaveClass("dark", "bg-background", "text-foreground", "overflow-hidden")
   })
 
-  it("a arte do eixo fica na coluna da marca, escondida abaixo de lg", () => {
+  it("o horizonte é decorativo, fica atrás do formulário e não captura clique", () => {
     const { container } = render(<LoginForm cliente={cliente as never} />)
-    const arte = container.querySelector('[data-slot="arte-eixo"]')
-    expect(arte).not.toBeNull()
-    const coluna = arte?.closest("[data-slot='coluna-marca']")
-    expect(coluna).not.toBeNull()
-    expect(coluna).toHaveClass("hidden", "lg:flex")
-  })
-
-  it("a assinatura e a frase de apoio moram na coluna da marca (e não são título)", () => {
-    const { container } = render(<LoginForm cliente={cliente as never} />)
-    const coluna = container.querySelector("[data-slot='coluna-marca']") as HTMLElement
-    const assinatura = within(coluna).getByText("Inteligência no seu eixo.")
-    expect(assinatura.tagName).toBe("P")
-    expect(assinatura).toHaveClass("font-heading")
-    expect(within(coluna).getByText("A IA atende. Seu vendedor fecha.")).toHaveClass("text-muted-foreground")
-    // a assinatura só existe uma vez na tela: abaixo de lg ela some junto com a coluna
-    expect(screen.getAllByText("Inteligência no seu eixo.")).toHaveLength(1)
-  })
-
-  it("o logotipo aparece nas duas posições (coluna da marca e acima do formulário), cada uma com link para a landing", () => {
-    render(<LoginForm cliente={cliente as never} />)
-    const links = screen.getAllByRole("link", { name: "EquAItor" })
-    expect(links).toHaveLength(2)
-    for (const link of links) expect(link).toHaveAttribute("href", "/")
-  })
-
-  it("o logotipo do celular só aparece abaixo de lg e o formulário fica na coluna de cartão", () => {
-    const { container } = render(<LoginForm cliente={cliente as never} />)
-    const coluna = container.querySelector("[data-slot='coluna-formulario']") as HTMLElement
-    expect(coluna).toHaveClass("bg-card", "lg:border-l", "lg:w-110")
-    const linkCelular = within(coluna).getByRole("link", { name: "EquAItor" })
-    expect(linkCelular).toHaveClass("lg:hidden")
-    expect(within(coluna).getByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument()
-  })
-
-  it("o horizonte não aparece mais no login", () => {
-    const { container } = render(<LoginForm cliente={cliente as never} />)
-    expect(container.querySelector('[data-slot="horizonte"]')).toBeNull()
+    const horizonte = container.querySelector('[data-slot="horizonte"]')
+    expect(horizonte).not.toBeNull()
+    expect(horizonte).toHaveAttribute("aria-hidden", "true")
+    expect(horizonte?.parentElement).toHaveClass("pointer-events-none")
   })
 
   it("login ok envia e-mail e senha, guarda a identidade e vai para o Hoje", async () => {

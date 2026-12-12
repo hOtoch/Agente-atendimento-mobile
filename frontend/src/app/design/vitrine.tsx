@@ -584,7 +584,7 @@ function MarcaDemo() {
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Decorativos: a linha separa blocos da marca; o horizonte fecha a landing, sempre sobre o fundo escuro da marca.
+          Decorativos: a linha separa blocos da marca; o horizonte fica ao fundo do login e fecha a landing, sempre sobre o fundo escuro da marca.
         </p>
       </Subsecao>
 
@@ -593,7 +593,7 @@ function MarcaDemo() {
           <ArteEixo className="mx-auto max-w-xl" />
         </div>
         <p className="text-xs text-muted-foreground">
-          Decorativa: a coluna da marca no login, em fundo escuro.
+          Decorativa: ainda sem uso em tela, sempre em fundo escuro.
         </p>
       </Subsecao>
 

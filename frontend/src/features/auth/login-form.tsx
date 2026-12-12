@@ -1,6 +1,5 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useRef, useState, type FormEvent } from "react"
 
@@ -8,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { CampoSenha } from "@/components/ui/campo-senha"
 import { Input } from "@/components/ui/input"
-import { ArteEixo, Logotipo } from "@/components/ui/marca"
+import { Horizonte, Logotipo } from "@/components/ui/marca"
 import { VerificacaoHumana, type VerificacaoHumanaRef } from "@/components/ui/verificacao-humana"
 import { api } from "@/lib/api"
 import { sanitizarVolta, useSessao } from "@/lib/sessao"
@@ -89,58 +88,47 @@ export function LoginForm({
   }
 
   return (
-    // Escopo escuro local: a tela é Deep Space nos dois temas (spec 018). Duas colunas a partir de `lg` (spec 030).
-    <main className="dark flex min-h-screen overflow-hidden bg-background text-foreground">
+    // Escopo escuro local: a tela é Deep Space nos dois temas (spec 018).
+    <main className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
+      {/* Arco mais largo que a tela e deslocado para baixo: só o topo aparece, abaixo do formulário. */}
       <div
-        data-slot="coluna-marca"
-        className="hidden flex-1 flex-col justify-between px-12 pb-12 pt-10 lg:flex"
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-1/2 w-[160%] -translate-x-1/2 translate-y-[60%]"
       >
-        <Link href="/" className="w-fit">
-          <Logotipo tamanho="md" />
-        </Link>
-        <ArteEixo className="mx-auto max-w-180" />
-        <div className="flex flex-col gap-3">
-          <p className="font-heading text-4xl font-semibold leading-tight">Inteligência no seu eixo.</p>
-          {/* texto-longo-ok: frase da marca em duas orações, aprovada na spec 030 */}
-          <p className="text-base text-muted-foreground">A IA atende. Seu vendedor fecha.</p>
-        </div>
+        <Horizonte />
       </div>
-      <div
-        data-slot="coluna-formulario"
-        className="flex w-full flex-col items-center justify-center bg-card px-8 py-12 lg:w-110 lg:shrink-0 lg:border-l lg:border-border"
-      >
-        <div className="flex w-full max-w-90 flex-col gap-7">
-          <Link href="/" className="w-fit lg:hidden">
-            <Logotipo tamanho="md" />
-          </Link>
-          <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
-            <div>
-              <h1 className="font-heading text-3xl font-semibold">Entrar</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Acesse o painel de atendimento da loja.</p>
-            </div>
-            <Campo label="E-mail">
-              {(c) => (
-                <Input
-                  {...c}
-                  type="email"
-                  autoComplete="username"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              )}
-            </Campo>
-            <CampoSenha label="Senha" value={senha} onChange={setSenha} />
-            {erro ? (
-              <p role="alert" className="text-sm text-danger">
-                {erro}
-              </p>
-            ) : null}
-            <VerificacaoHumana ref={verificacao} siteKey={siteKey} onToken={setToken} tema="dark" />
-            <Button type="submit" disabled={enviando || (!!siteKey && !token)}>
-              Entrar
-            </Button>
-          </form>
+      <div className="relative flex w-full max-w-sm flex-col gap-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Logotipo tamanho="lg" />
+          <p className="text-balance text-sm text-muted-foreground">Inteligência no seu eixo.</p>
         </div>
+        <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
+          <div>
+            <h1 className="font-heading text-xl font-semibold">Entrar</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Acesse o painel de atendimento da loja.</p>
+          </div>
+          <Campo label="E-mail">
+            {(c) => (
+              <Input
+                {...c}
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </Campo>
+          <CampoSenha label="Senha" value={senha} onChange={setSenha} />
+          {erro ? (
+            <p role="alert" className="text-sm text-danger">
+              {erro}
+            </p>
+          ) : null}
+          <VerificacaoHumana ref={verificacao} siteKey={siteKey} onToken={setToken} tema="dark" />
+          <Button type="submit" disabled={enviando || (!!siteKey && !token)}>
+            Entrar
+          </Button>
+        </form>
       </div>
     </main>
   )
