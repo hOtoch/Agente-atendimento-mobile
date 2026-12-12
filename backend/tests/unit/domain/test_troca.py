@@ -536,3 +536,26 @@ def test_limitar_troca_mantem_o_valor_quando_ja_e_menor() -> None:
 def test_limitar_troca_sem_preco_de_venda_fica_com_o_valor_da_tabela() -> None:
     assert limitar_troca(R("4100"), []) == R("4100")
     assert limitar_troca(R("4100"), iter(())) == R("4100")
+
+
+def test_teto_do_preco_desejado() -> None:
+    """Spec 029: tabela R$ 3.000, menor preco do modelo do usado R$ 3.200, desejado R$ 2.500."""
+    assert limitar_troca(R("3000"), R("3200"), R("2500")) == R("2500")
+
+
+def test_teto_do_preco_desejado_acima_dos_outros_nao_muda() -> None:
+    assert limitar_troca(R("3000"), R("3200"), R("9000")) == R("3000")
+
+
+def test_tetos_do_usado_e_do_desejado_juntos() -> None:
+    assert limitar_troca(R("4100"), R("3500"), R("3800")) == R("3500")
+    assert limitar_troca(R("4100"), R("3500"), R("3300")) == R("3300")
+
+
+def test_teto_sem_desejado_igual_ao_de_hoje() -> None:
+    """Desejado None (e omitido) = sem aquele teto."""
+    assert limitar_troca(R("4100"), R("3500"), None) == R("3500")
+    assert limitar_troca(R("4100"), R("3500")) == R("3500")
+    assert limitar_troca(R("4100"), None, None) == R("4100")
+    assert limitar_troca(R("4100"), None) == R("4100")
+    assert limitar_troca(R("4100"), None, R("3900")) == R("3900")

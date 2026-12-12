@@ -278,9 +278,22 @@ def maximo_sem_avarias(
     return None if isinstance(res, AvaliacaoNaLoja) else res.valor
 
 
-def limitar_troca(valor: Dinheiro, precos_venda_do_modelo: Iterable[Dinheiro]) -> Dinheiro:
-    """A troca nunca passa do menor preco de venda do mesmo modelo na loja.
+def limitar_troca(
+    valor: Dinheiro,
+    menor_preco_do_usado: Dinheiro | Iterable[Dinheiro] | None,
+    preco_desejado: Dinheiro | None = None,
+) -> Dinheiro:
+    """A troca nunca passa do menor entre os tetos: valor da tabela, menor preco de venda do
+    modelo do usado e preco do aparelho desejado (None = sem aquele teto).
 
-    Sem preco de venda do modelo, vale o valor da tabela.
+    `menor_preco_do_usado` tambem aceita os precos de venda do modelo (o chamador antigo,
+    spec 024): vale o menor deles; vazio = sem teto.
     """
-    return min((valor, *precos_venda_do_modelo))
+    tetos: list[Dinheiro] = [valor]
+    if isinstance(menor_preco_do_usado, Dinheiro):
+        tetos.append(menor_preco_do_usado)
+    elif menor_preco_do_usado is not None:
+        tetos.extend(menor_preco_do_usado)
+    if preco_desejado is not None:
+        tetos.append(preco_desejado)
+    return min(tetos)
