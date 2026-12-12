@@ -193,6 +193,9 @@ class FatosOnboarding:
     situacao: SituacaoAgente
     perfil_atendimento_enviado: bool = False
     """A loja ja mandou alguma versao do perfil de atendimento (aba opcional)."""
+    garantia_cadastrada: bool = False
+    """A garantia da loja esta cadastrada (`domain/garantia.garantia_cadastrada`): o perfil so
+    completa com ela (spec 029)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +229,7 @@ _PENDENCIA_PADRAO: Mapping[str, str] = {
     "mapeamento_sku": "mapeie os produtos do estoque",
 }
 
+PENDENCIA_GARANTIA = "Garantia"
 PENDENCIA_WHATSAPP_DESCONECTADO = "conecte ou marque 'vou ver isso na reunião'"
 PENDENCIA_WHATSAPP_SEM_CONSULTA = (
     "não foi possível conferir o WhatsApp agora; tente de novo ou marque 'vou ver isso na reunião'"
@@ -260,7 +264,10 @@ def _pendencias_da_aba(aba: Aba, f: FatosOnboarding) -> tuple[str, ...]:
         return _pendencias_whatsapp(f)
     if aba in (Aba.REVISAO, Aba.ATENDIMENTO):
         return ()  # a aba do perfil e opcional: nunca vira pendencia de envio
-    return _pendencias_checklist(f, _POR_CHECKLIST[aba])
+    pendencias = _pendencias_checklist(f, _POR_CHECKLIST[aba])
+    if aba is Aba.LOJA and not f.garantia_cadastrada:
+        pendencias = (*pendencias, PENDENCIA_GARANTIA)
+    return pendencias
 
 
 def avaliar_abas(f: FatosOnboarding) -> list[EstadoAba]:

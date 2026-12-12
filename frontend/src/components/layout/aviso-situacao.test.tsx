@@ -105,7 +105,39 @@ describe("AvisoSituacao", () => {
     expect(screen.getByText("O atendimento da IA está pausado. Fale com a equipe EquAItor")).toBeInTheDocument()
   })
 
-  it("liberado: nenhum aviso", () => {
+  it("liberado com a garantia cadastrada: nenhum aviso", async () => {
+    mocks.GET.mockResolvedValue({
+      data: { concluidas: 8, total: 8, abas: [{ aba: "loja", pendencias: [] }] },
+      response: new Response(null, { status: 200 }),
+    })
+    const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+    await waitFor(() => expect(mocks.GET).toHaveBeenCalled())
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it("liberado sem garantia: faixa com o atalho para o perfil da loja", async () => {
+    mocks.GET.mockResolvedValue({
+      data: { concluidas: 7, total: 8, abas: [{ aba: "loja", pendencias: ["Garantia"] }] },
+      response: new Response(null, { status: 200 }),
+    })
+    render(<AvisoSituacao cliente={cliente as never} />)
+
+    expect(await screen.findByText("Cadastre a garantia da loja")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Cadastrar" })).toHaveAttribute("href", "/onboarding?passo=loja")
+    expect(mocks.GET).toHaveBeenCalledWith("/lojas/{loja_id}/onboarding", {
+      params: { path: { loja_id: "loja-1" } },
+    })
+  })
+
+  it("liberado: falha ao consultar o onboarding não mostra aviso", async () => {
+    mocks.GET.mockRejectedValue(new Error("rede"))
+    const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+    await waitFor(() => expect(mocks.GET).toHaveBeenCalled())
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it("admin com a loja liberada sem garantia: nenhum aviso", () => {
+    mocks.admin = true
     const { container } = render(<AvisoSituacao cliente={cliente as never} />)
     expect(container).toBeEmptyDOMElement()
     expect(mocks.GET).not.toHaveBeenCalled()

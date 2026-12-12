@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from app.application.config.modelos import ItemChecklist
+from app.application.config.modelos import ItemChecklist, PerfilLoja
 from app.application.onboarding.portas import ResumoLoja
 from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
 
@@ -86,10 +86,25 @@ class ConexaoWhatsappFalsa:
 
 
 class ChecklistFalso:
-    """Checklist fixo: `itens` mapeia chave -> completo."""
+    """Checklist fixo: `itens` mapeia chave -> completo. A loja ja nasce com a garantia geral."""
 
-    def __init__(self, itens: dict[str, bool]) -> None:
+    def __init__(self, itens: dict[str, bool], *, garantia: str | None = "90 dias") -> None:
         self.itens = itens
+        self.garantia = garantia
+        self.garantia_novo: str | None = None
+        self.garantia_seminovo: str | None = None
+
+    async def obter_perfil(self, loja_id: UUID) -> PerfilLoja | None:
+        return PerfilLoja(
+            nome_exibicao="Loja",
+            tom_de_voz="",
+            endereco="Rua A, 1",
+            horarios={},
+            whatsapp_contato="5511999990000",
+            garantia=self.garantia,
+            garantia_novo=self.garantia_novo,
+            garantia_seminovo=self.garantia_seminovo,
+        )
 
     async def checklist(self, loja_id: UUID) -> list[ItemChecklist]:
         return [

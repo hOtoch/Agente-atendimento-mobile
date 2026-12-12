@@ -242,3 +242,24 @@ async def test_suspender_antes_de_liberar_e_invalido() -> None:
     c = Cenario()
     with pytest.raises(TransicaoInvalida):
         await c.liberacao.suspender("dono@x.com")
+
+
+async def test_sem_garantia_nao_envia_e_lista_a_pendencia() -> None:
+    """Spec 029: loja sem garantia cadastrada nao envia o onboarding."""
+    c = Cenario()
+    c.checklist.garantia = None
+    await _completo(c)
+    e = await c.casos.estado(c.loja)
+    assert not e.pode_enviar
+    assert e.pendencias_envio == ["Loja: Garantia"]
+    with pytest.raises(OnboardingIncompleto):
+        await c.casos.enviar(c.loja)
+
+
+async def test_garantia_por_tipo_completa_o_perfil() -> None:
+    c = Cenario()
+    c.checklist.garantia = None
+    c.checklist.garantia_novo = "1 ano"
+    c.checklist.garantia_seminovo = "90 dias"
+    await _completo(c)
+    assert (await c.casos.estado(c.loja)).pode_enviar

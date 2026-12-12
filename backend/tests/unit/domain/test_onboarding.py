@@ -74,6 +74,7 @@ def _fatos(
     whatsapp: bool | None = True,
     situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
     perfil_enviado: bool = False,
+    garantia: bool = True,
 ) -> FatosOnboarding:
     completo = {c: True for c in CHAVES}
     completo.update(checklist or {})
@@ -85,6 +86,7 @@ def _fatos(
         whatsapp_conectado=whatsapp,
         situacao=situacao,
         perfil_atendimento_enviado=perfil_enviado,
+        garantia_cadastrada=garantia,
     )
 
 
@@ -310,3 +312,18 @@ def test_aba_atendimento_nao_e_adiavel() -> None:
     assert Aba.ATENDIMENTO not in ABAS_ADIAVEIS
     abas = avaliar_abas(_fatos(adiadas=frozenset({Aba.ATENDIMENTO})))
     assert not _aba(abas, Aba.ATENDIMENTO).adiada
+
+
+def test_perfil_sem_garantia_pendente() -> None:
+    """Spec 029: o perfil so completa com a garantia; a pendencia se chama "Garantia"."""
+    abas = avaliar_abas(_fatos(garantia=False))
+    loja = _aba(abas, Aba.LOJA)
+    assert not loja.completa
+    assert loja.pendencias == ("Garantia",)
+    assert pendencias_envio(abas) == ["Loja: Garantia"]
+    assert _aba(avaliar_abas(_fatos(garantia=True)), Aba.LOJA).completa
+
+
+def test_perfil_sem_garantia_e_sem_dados_lista_as_duas_pendencias() -> None:
+    abas = avaliar_abas(_fatos(checklist={"perfil": False}, garantia=False))
+    assert _aba(abas, Aba.LOJA).pendencias == ("preencha o perfil da loja", "Garantia")
