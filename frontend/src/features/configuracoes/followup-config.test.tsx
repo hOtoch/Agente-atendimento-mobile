@@ -39,6 +39,9 @@ const CORPO = {
   textos_etapas: null,
   recontato_antecedencia_dias: 2,
   retorno_ia_minutos: 5,
+  retorno_apos_fala_vendedor: true,
+  retorno_cliente_calado: true,
+  retorno_calado_minutos: 15,
 }
 
 type Resposta = { status?: number; corpo: unknown }
@@ -381,6 +384,105 @@ describe("Se o vendedor não responder", () => {
     await screen.findByLabelText(PRAZO)
     await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
     expect(await screen.findByText("deve estar entre 2 e 60")).toBeInTheDocument()
+  })
+})
+
+const OPCAO_A = "A IA volta mesmo que o vendedor já tenha falado"
+const OPCAO_B = "A IA retoma se o cliente ficou esperando calado"
+const PRAZO_B = "A IA retoma depois de (minutos)"
+
+describe("Opções do retorno da IA", () => {
+  it("vêm ligadas por padrão, com o prazo de B em 15 minutos e a regra de B explicada", async () => {
+    const { cliente } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByLabelText(OPCAO_A)).toBeChecked()
+    expect(screen.getByLabelText(OPCAO_B)).toBeChecked()
+    expect(screen.getByLabelText(PRAZO_B)).toHaveValue(15)
+    expect(screen.getByText(/Só retoma no horário da loja, uma vez por transferência/)).toBeInTheDocument()
+  })
+
+  it("mostram o que a loja salvou", async () => {
+    const { cliente } = apiFalsa({
+      corpo: { ...CORPO, retorno_apos_fala_vendedor: false, retorno_cliente_calado: false, retorno_calado_minutos: 40 },
+    })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    expect(await screen.findByLabelText(OPCAO_A)).not.toBeChecked()
+    expect(screen.getByLabelText(OPCAO_B)).not.toBeChecked()
+    expect(screen.getByLabelText(PRAZO_B)).toHaveValue(40)
+    expect(screen.getByLabelText(PRAZO_B)).toBeDisabled()
+  })
+
+  it("salvar envia os três campos novos", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await user.click(await screen.findByLabelText(OPCAO_A))
+    const prazo = screen.getByLabelText(PRAZO_B)
+    await user.clear(prazo)
+    await user.type(prazo, "30")
+    await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toEqual({
+      ...CORPO,
+      retorno_apos_fala_vendedor: false,
+      retorno_cliente_calado: true,
+      retorno_calado_minutos: 30,
+    })
+  })
+
+  it("desligar B desabilita o prazo de B", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await user.click(await screen.findByLabelText(OPCAO_B))
+    expect(screen.getByLabelText(PRAZO_B)).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toMatchObject({ retorno_cliente_calado: false, retorno_calado_minutos: 15 })
+  })
+
+  it.each(["4", "121"])("prazo de B em %s mostra o erro e não salva", async (valor) => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    const prazo = await screen.findByLabelText(PRAZO_B)
+    await user.clear(prazo)
+    await user.type(prazo, valor)
+    await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
+    expect(await screen.findByText(/entre 5 e 120/)).toBeInTheDocument()
+    expect(puts).toHaveLength(0)
+  })
+
+  it("com 'a IA nunca volta sozinha', as opções ficam inativas, com a explicação", async () => {
+    const user = userEvent.setup()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await user.click(await screen.findByLabelText("A IA nunca volta sozinha"))
+    expect(screen.getByLabelText(OPCAO_A)).toBeDisabled()
+    expect(screen.getByLabelText(OPCAO_B)).toBeDisabled()
+    expect(screen.getByLabelText(PRAZO_B)).toBeDisabled()
+    expect(screen.getByText(/Com “nunca volta” marcada, as opções ficam inativas/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
+    await waitFor(() => expect(puts).toHaveLength(1))
+    expect(puts[0]).toMatchObject({
+      retorno_ia_minutos: null,
+      retorno_apos_fala_vendedor: true,
+      retorno_cliente_calado: true,
+    })
+    await user.click(screen.getByLabelText("A IA nunca volta sozinha"))
+    expect(screen.getByLabelText(OPCAO_A)).toBeEnabled()
+    expect(screen.getByLabelText(OPCAO_B)).toBeEnabled()
+  })
+
+  it("mostra o erro por campo do prazo de B devolvido pela API", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: CORPO }, () => ({
+      status: 422,
+      corpo: { erros: [{ caminho: "retorno_calado_minutos", mensagem: "deve estar entre 5 e 120" }] },
+    }))
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await user.click(await screen.findByRole("button", { name: "Salvar retorno" }))
+    expect(await screen.findByText("deve estar entre 5 e 120")).toBeInTheDocument()
   })
 })
 

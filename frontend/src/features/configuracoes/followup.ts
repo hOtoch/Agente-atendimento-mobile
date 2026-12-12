@@ -25,7 +25,10 @@ export const TEXTO_ETAPA_MAX = 500
 export const ANTECEDENCIA_MAX_DIAS = 30
 export const RETORNO_IA_MIN_MINUTOS = 2
 export const RETORNO_IA_MAX_MINUTOS = 60
+export const RETORNO_CALADO_MIN_MINUTOS = 5
+export const RETORNO_CALADO_MAX_MINUTOS = 120
 const RETORNO_IA_PADRAO = "5"
+const RETORNO_CALADO_PADRAO = 15
 
 export type FormFollowup = {
   ligado: "sim" | "nao"
@@ -42,6 +45,12 @@ export type FormFollowup = {
   retorno_ia_minutos: string
   /** Marcada = `null` na API: a IA nunca volta sozinha (o prazo digitado é ignorado). */
   ia_nunca_volta: boolean
+  /** Opção A: a IA volta mesmo que o vendedor já tenha falado. */
+  retorno_apos_fala_vendedor: boolean
+  /** Opção B: a IA retoma se o cliente ficou esperando calado. */
+  retorno_cliente_calado: boolean
+  /** Minutos de espera da opção B (5 a 120). */
+  retorno_calado_minutos: string
 }
 
 export type ErrosFollowup = Partial<
@@ -54,6 +63,7 @@ export type ErrosFollowup = Partial<
     | "max_dias_parado"
     | "recontato_antecedencia_dias"
     | "retorno_ia_minutos"
+    | "retorno_calado_minutos"
     | `textos_etapas.${ChaveTexto}`,
     string
   >
@@ -87,7 +97,17 @@ export function corpoParaForm(c: CorpoFollowup): FormFollowup {
     recontato_antecedencia_dias: String(c.recontato_antecedencia_dias),
     retorno_ia_minutos: String(c.retorno_ia_minutos ?? RETORNO_IA_PADRAO),
     ia_nunca_volta: c.retorno_ia_minutos === null,
+    retorno_apos_fala_vendedor: c.retorno_apos_fala_vendedor,
+    retorno_cliente_calado: c.retorno_cliente_calado,
+    retorno_calado_minutos: String(c.retorno_calado_minutos),
   }
+}
+
+/** Inteiro de `min` a `max` ou `null`. */
+function inteiroEntre(texto: string, min: number, max: number): number | null {
+  if (!/^\d+$/.test(texto.trim())) return null
+  const n = Number(texto)
+  return n >= min && n <= max ? n : null
 }
 
 /** Inteiro positivo ou `null` (vazio, fracionado, negativo, zero ou lixo). */
@@ -125,6 +145,12 @@ export function formParaCorpo(f: FormFollowup): CorpoFollowup {
     textos_etapas: Object.keys(textos).length > 0 ? textos : null,
     recontato_antecedencia_dias: Number(f.recontato_antecedencia_dias),
     retorno_ia_minutos: f.ia_nunca_volta ? null : Number(f.retorno_ia_minutos),
+    retorno_apos_fala_vendedor: f.retorno_apos_fala_vendedor,
+    retorno_cliente_calado: f.retorno_cliente_calado,
+    // Opção desligada ou "nunca": o campo fica travado e pode ter lixo; a API exige 5..120.
+    retorno_calado_minutos:
+      inteiroEntre(f.retorno_calado_minutos, RETORNO_CALADO_MIN_MINUTOS, RETORNO_CALADO_MAX_MINUTOS) ??
+      RETORNO_CALADO_PADRAO,
   }
 }
 
@@ -144,6 +170,11 @@ export function validarForm(f: FormFollowup): ErrosFollowup {
     const minutos = /^\d+$/.test(m) ? Number(m) : null
     if (minutos === null || minutos < RETORNO_IA_MIN_MINUTOS || minutos > RETORNO_IA_MAX_MINUTOS) {
       erros.retorno_ia_minutos = `Informe os minutos (número inteiro entre ${RETORNO_IA_MIN_MINUTOS} e ${RETORNO_IA_MAX_MINUTOS}).`
+    }
+  }
+  if (!f.ia_nunca_volta && f.retorno_cliente_calado) {
+    if (inteiroEntre(f.retorno_calado_minutos, RETORNO_CALADO_MIN_MINUTOS, RETORNO_CALADO_MAX_MINUTOS) === null) {
+      erros.retorno_calado_minutos = `Informe os minutos (número inteiro entre ${RETORNO_CALADO_MIN_MINUTOS} e ${RETORNO_CALADO_MAX_MINUTOS}).`
     }
   }
   for (const { chave } of ETAPAS_TEXTO) {
@@ -166,7 +197,15 @@ export function validarForm(f: FormFollowup): ErrosFollowup {
 }
 
 /** Campos do bloco "Ajustar detalhes": tudo menos o interruptor e o retorno da IA, que salvam à parte. */
-export type DetalhesFollowup = Omit<FormFollowup, "ligado" | "retorno_ia_minutos" | "ia_nunca_volta">
+export type DetalhesFollowup = Omit<
+  FormFollowup,
+  | "ligado"
+  | "retorno_ia_minutos"
+  | "ia_nunca_volta"
+  | "retorno_apos_fala_vendedor"
+  | "retorno_cliente_calado"
+  | "retorno_calado_minutos"
+>
 
 export function detalhesDe(f: FormFollowup): DetalhesFollowup {
   return {
@@ -183,5 +222,5 @@ export function detalhesDe(f: FormFollowup): DetalhesFollowup {
 
 /** O erro é de um campo que fica dentro de "Ajustar detalhes"? */
 export function erroDeDetalhes(chave: string): boolean {
-  return chave !== "retorno_ia_minutos"
+  return chave !== "retorno_ia_minutos" && chave !== "retorno_calado_minutos"
 }
