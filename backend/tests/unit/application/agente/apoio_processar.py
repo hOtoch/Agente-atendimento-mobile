@@ -20,6 +20,7 @@ from app.application.agente.processar_conversa import (
     MAX_ITERACOES_PADRAO,
     ProcessarConversa,
 )
+from app.application.agente.regras_equipe import LeitorRegrasEquipe
 from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
 from app.application.agente.turno import (
@@ -225,6 +226,7 @@ async def criar_cenario(
     pausa_s: float = 0.0,
     nome_contato: str | None = None,
     turno_timeout_s: float | None = None,
+    regras: LeitorRegrasEquipe | None = None,
 ) -> Cenario:
     """`ganchos` None: a cadeia padrao SEM a `troca_presumida` (mudaria o texto das respostas
     roteirizadas de todo teste do orquestrador; ela tem os seus testes) e sem os verificadores da
@@ -294,6 +296,7 @@ async def criar_cenario(
         fotos=fotos,
         mensagem_parte_limite=parte_limite,
         mensagem_pausa_s=pausa_s,
+        regras=regras,
         **({} if turno_timeout_s is None else {"turno_timeout_s": turno_timeout_s}),
     )
     return Cenario(

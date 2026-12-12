@@ -793,3 +793,29 @@ async def test_loja_liberada_segue_enviando_com_a_guarda() -> None:
     await c.configurar()
     c.lead()
     assert await c.caso() == 1
+
+
+async def test_redator_leva_as_regras_da_equipe_da_loja_no_bloco_da_loja() -> None:
+    """Spec 033 (SCRUM-196): a reabordagem tambem segue as regras da equipe, so as da loja."""
+    from collections.abc import Sequence
+
+    class Leitor:
+        def __init__(self) -> None:
+            self.lidas: list[UUID] = []
+
+        async def textos(self, loja_id: UUID) -> Sequence[str]:
+            self.lidas.append(loja_id)
+            return ["Convide sempre para ver o aparelho na loja."]
+
+    llm = FakeLLM([RespostaRoteirizada(texto="Oi!")])
+    redator, cand = await _redator(llm)
+    leitor = Leitor()
+    redator._regras = leitor
+
+    await redator.redigir(cand, tentativa=1, max_tentativas=2)
+
+    assert leitor.lidas == [cand.loja_id]
+    sistema = llm.chamadas[0].sistema
+    assert "# Regras da equipe para esta loja" in sistema[1]
+    assert "- Convide sempre para ver o aparelho na loja." in sistema[1]
+    assert "Regras da equipe" not in sistema[0]
