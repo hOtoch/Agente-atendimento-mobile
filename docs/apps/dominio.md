@@ -417,7 +417,7 @@ Funções puras usadas pelo painel de desempenho (ver [painel-api.md](painel-api
 | `razao(num, den)` | `None` quando `den == 0` (nunca inventa zero) |
 | `variacao_pct(atual, anterior)` | 1 casa, `ROUND_HALF_UP`. 150 contra 100 = `50.0`; 1 contra 3 = `-66.7`; zero contra zero = `0.0`; `anterior == 0` e `atual != 0` = `None`; falta um lado = `None` |
 | `taxa_cache(entrada, cache_leitura, cache_escrita)` | `lido / (entrada + lido + escrito)`. 500/9000/500 = `0.9`; tudo zero = `None` |
-| `MotivoHandoff` + `classificar_motivo_handoff(texto)` | classifica o motivo gravado no handoff. Motivos do sistema são exatos (`acordo_fechado`, `falha_llm`, `negociacao`); o resto é texto livre da IA reconhecido por trechos (`pediu`, `falar com`, `atendente`, `humano`, `pessoa`...) -> `PEDIDO_CLIENTE`; senão `OUTROS` |
+| `MotivoHandoff` + `classificar_motivo_handoff(texto)` | classifica o motivo gravado no handoff. Motivos do sistema são exatos (`acordo_fechado`, `falha_llm`, `consulta_falhou` (ambos em `FALHA_TECNICA`), `negociacao`); o resto é texto livre da IA reconhecido por trechos (`pediu`, `falar com`, `atendente`, `humano`, `pessoa`...) -> `PEDIDO_CLIENTE`; senão `OUTROS` |
 
 ### 10. Preços por modelo de LLM (`precos.py`)
 

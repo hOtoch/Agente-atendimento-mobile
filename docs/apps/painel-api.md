@@ -243,7 +243,7 @@ Demais blocos da resposta:
 |---|---|
 | `periodo` | `de`, `ate`, `dias`, fuso e o período anterior |
 | `funil` | Para cada etapa do kanban, **leads criados no período** que estão hoje naquela etapa (`leads`) e o mesmo do período anterior |
-| `handoffs` | `total` e `por_motivo` em 5 categorias: `pedido_cliente`, `acordo_fechado`, `falha_tecnica` (motivo `falha_llm`), `negociacao` (motivo `negociacao`), `outros`. Os motivos do sistema são exatos; o texto livre da IA cai em `pedido_cliente` se contiver trechos como "pediu", "falar com", "atendente", "humano" (sem acento, minúsculas) |
+| `handoffs` | `total` e `por_motivo` em 5 categorias: `pedido_cliente`, `acordo_fechado`, `falha_tecnica` (motivos `falha_llm` e `consulta_falhou`), `negociacao` (motivo `negociacao`), `outros`. Os motivos do sistema são exatos; o texto livre da IA cai em `pedido_cliente` se contiver trechos como "pediu", "falar com", "atendente", "humano" (sem acento, minúsculas) |
 | `tokens` | Entrada, saída, cache lido, cache escrito, total, chamadas |
 | `custo` | `total_usd`, `completo`, `modelos_sem_preco`, `por_modelo` |
 | `erros` | Total, LLM, ferramentas, limite de iterações, respostas descartadas, LLM por tipo |

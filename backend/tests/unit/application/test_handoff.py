@@ -914,9 +914,20 @@ def test_retirada_do_acordo_vai_e_volta_do_json() -> None:
             "avaliacao_na_loja",
             "O usado precisa de avaliação na loja e o cliente quer seguir.",
         ),
+        (
+            "consulta_falhou",
+            "A IA não conseguiu concluir uma consulta e prometeu que você confirma. "
+            "Confirme com o cliente.",
+        ),
     ],
 )
 def test_motivos_fechados_da_transferencia_sao_legiveis(motivo: str, texto: str) -> None:
     """Spec 009: os motivos aceitos por chamar_vendedor chegam ao vendedor em texto, nao cru."""
     r = montar_resumo_estruturado(_estado_rico(), motivo=motivo, agora=AGORA)
     assert r.motivo == texto
+
+
+def test_motivo_consulta_falhou_nao_cita_estoque() -> None:
+    """SCRUM-155: o motivo vale para a falha de qualquer ferramenta, nao so do estoque."""
+    r = montar_resumo_estruturado(_estado_rico(), motivo="consulta_falhou", agora=AGORA)
+    assert "estoque" not in r.motivo.lower()
