@@ -243,7 +243,7 @@ Demais blocos da resposta:
 |---|---|
 | `periodo` | `de`, `ate`, `dias`, fuso e o período anterior |
 | `funil` | Para cada etapa do kanban, **leads criados no período** que estão hoje naquela etapa (`leads`) e o mesmo do período anterior |
-| `handoffs` | `total` e `por_motivo` em 5 categorias: `pedido_cliente`, `acordo_fechado`, `falha_tecnica` (motivos `falha_llm` e `consulta_falhou`), `negociacao` (motivo `negociacao`), `outros`. Os motivos do sistema são exatos; o texto livre da IA cai em `pedido_cliente` se contiver trechos como "pediu", "falar com", "atendente", "humano" (sem acento, minúsculas) |
+| `handoffs` | `total` e `por_motivo` em 5 categorias: `pedido_cliente`, `acordo_fechado`, `falha_tecnica` (motivos `falha_llm`, `consulta_falhou`, `midia_nao_suportada` e `turno_falhou`), `negociacao` (motivo `negociacao`), `outros`. Os motivos do sistema são exatos; o texto livre da IA cai em `pedido_cliente` se contiver trechos como "pediu", "falar com", "atendente", "humano" (sem acento, minúsculas) |
 | `tokens` | Entrada, saída, cache lido, cache escrito, total, chamadas |
 | `custo` | `total_usd`, `completo`, `modelos_sem_preco`, `por_modelo` |
 | `erros` | Total, LLM, ferramentas, limite de iterações, respostas descartadas, LLM por tipo |
@@ -381,3 +381,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — handler 404 de `SessaoSimuladorNaoEncontrada` em `erros.py`; a rota de depuração reaproveita `CasosPainel.detalhe` e `ConsultarRastro` (#161) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — handlers 403 de `EquipeNaoAutorizada` e 404 de `ViolacaoNaoEncontrada` em `erros.py` (#274, #276) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — `loja_autorizada` passa a aceitar o admin geral só para leitura nas rotas do painel; handlers 409/404 com `codigo` para `/admin/lojas` e `AdminNaoAutorizado` no lugar de `EquipeNaoAutorizada` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
+- [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — os motivos `midia_nao_suportada` e `turno_falhou` entram em `falha_tecnica` em `domain/metricas.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).

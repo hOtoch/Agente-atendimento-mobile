@@ -53,7 +53,7 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | `infra/smoke.sh` | Smoke da infra local: healthchecks, portas TCP, Evolution e ERP simulado. |
 | `infra/README.md` | Resumo curto da infra local e do uso no WSL (repositório em `~/projetos/ps-power`). |
 | `infra/k6/rodar_carga.sh` | Orquestra a pilha isolada do teste de carga e a limpeza. |
-| `infra/k6/carga-webhook.js` | Cenário k6 (taxa constante de chegada de webhooks da Evolution). |
+| `infra/k6/carga-webhook.js` | Cenários k6: `webhooks` (taxa constante de chegada de webhooks da Evolution) e `primeiras_simultaneas` (spec 031: contatos novos com 2 ou mais mensagens no mesmo instante). |
 | `infra/k6/stub_evolution.py` | Evolution falsa (só biblioteca padrão) que registra os envios. |
 | `infra/k6/README.md`, `infra/k6/.gitignore` | Instruções; `saida/` fica fora do git. |
 | `infra/prod/docker-compose.prod.yml` | Override de produção do compose. |
@@ -135,6 +135,7 @@ Pré-requisitos: infra local no ar (Postgres de teste 5433, Redis 6379), Docker 
 | `DURACAO_S` | 300 | Duração da carga. |
 | `LEADS` | 250 | Quantidade de leads simulados. |
 | `REENTREGA_A_CADA` | 20 | A cada N mensagens, reenvia o mesmo id em paralelo (testa idempotência). |
+| `SIMULTANEAS_CONTATOS` / `SIMULTANEAS_MENSAGENS` | 20 / 3 | Cenário `primeiras_simultaneas` (spec 031): quantos contatos novos (faixa `5511977…`) e quantas mensagens distintas cada um manda no mesmo instante (`http.batch`); `SIMULTANEAS_CONTATOS=0` desliga o cenário. |
 | `LLM_FAKE_LATENCIA_MS` / `LLM_FAKE_JITTER_MS` | 2750 / 1250 | LLM simulado: 1,5 a 4 s por chamada. |
 | `API_PORTA` / `STUB_PORTA` | 8100 / 8199 | Portas da API isolada e da Evolution falsa. |
 | `REDIS_DB` | 5 | DB do Redis usado e **apagado (`flushdb`)** no fim. |
@@ -151,13 +152,13 @@ Sequência do script:
 6. Sobe o stub da Evolution, a API (`uvicorn`, direto do `.venv` para o PID ser do processo real), N workers (`arq app.infra.worker.WorkerSettings`) e o amostrador de fila (`backend/scripts/amostrar_fila.py`, CSV a cada 1 s); espera `/health` (até 60 s).
 7. Roda o k6 via Docker (`--network host`) com `carga-webhook.js` (saída JSON + resumo).
 8. Espera a fila esvaziar (zcard=0 e nada em execução por 10 amostras seguidas, ou timeout).
-9. Roda `backend/scripts/analisar_carga.py` (latência de ingestão, fila, throughput, latência até a resposta) e `backend/scripts/checar_contagem.py` (ids que o k6 enviou x `mensagens.id_externo` no banco: perdidas, duplicadas, inesperadas). O código de saída do script é o da checagem: **diferente de 0 se perdeu ou duplicou mensagem**. Relatório em `saida/<run>/relatorio.txt`.
+9. Roda `backend/scripts/analisar_carga.py` (latência de ingestão, fila, throughput, latência até a resposta) e `backend/scripts/checar_contagem.py` (ids que o k6 enviou x `mensagens.id_externo` no banco: perdidas, duplicadas, inesperadas; e, desde a spec 031, `checar_respostas`: toda mensagem do cliente tem uma saída ou um evento `handoff` gravado na mesma hora ou depois, e cada lead tem **uma conversa só**). O código de saída do script é o da checagem: **diferente de 0 se perdeu ou duplicou mensagem**. Relatório em `saida/<run>/relatorio.txt`.
 
 `stub_evolution.py` é um `ThreadingHTTPServer` (só stdlib) em `127.0.0.1`: todo `POST` vira uma linha JSONL
 `{t, rota, numero}` e responde `{"key": {"id": "STUB<hex>"}}` como a Evolution; `GET` responde `{"status": 200, "stub": true}`.
 Serve para medir quando a resposta ao cliente "saiu". `carga-webhook.js` usa o executor `constant-arrival-rate` (até 400 VUs),
 leads em rajadas de 1 a 4 mensagens, reentrega simultânea do mesmo id e emite a métrica `msg_enviada` com tags
-`id_wa/status/resultado/numero`. O LLM simulado (`LLM_FAKE_LATENCIA_MS`, em `backend/app/infra/settings.py`) nunca liga por padrão.
+`id_wa/status/resultado/numero/cenario`. O cenário `primeiras_simultaneas` roda junto, com os ids `carga-<run>-S<contato>-M<n>`, e reproduz a primeira mensagem de muita gente ao mesmo tempo com o mesmo contato falando em paralelo (o caso que cria lead e conversa sob concorrência). O LLM simulado (`LLM_FAKE_LATENCIA_MS`, em `backend/app/infra/settings.py`) nunca liga por padrão.
 
 ### Produção (`infra/prod/`)
 
@@ -522,7 +523,7 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 | O quê | Onde | Cobre |
 |---|---|---|
 | Smoke da infra | `infra/smoke.sh` (manual) | Healthchecks, portas, Evolution e ERP simulado. |
-| Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/infra`. |
+| Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/scripts` (movidos de `tests/unit/infra` na spec 031). |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
 | Decisor do CI/CD | `backend/tests/unit/test_mudancas.py` (CI) | Funções puras e CLI do `mudancas.py`: jobs por pasta, `.md` fora de `backend/app/`, base desconhecida, lista da conversa da IA, botão manual, modos do roteiro. |
 | Workflows | `backend/tests/unit/test_workflow_ci.py` e `test_workflow_cd.py` (CI) | Leem o YAML (com `pyyaml`, dependência de dev): só `push` no CI e `needs`/`if` de cada job; no CD, os dois gatilhos, fila sem cancelar, ambiente `producao`, roteiro que não bloqueia, chave da LLM só no passo do roteiro, SSH estrito, só os dois pedidos do receptor, resumo `always()`, nenhum segredo em `run:` e que `deploy.ps1` não existe mais. Não disparam nada. |
@@ -570,3 +571,4 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge, receptor SSH e aposentadoria do `deploy.ps1`.
 - [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)): backup diário no R2 (`backup.sh`, `restaurar.sh`, `backup_retencao.py`), Caddy atrás da Cloudflare, `cloudflare-ips.sh`, timers instalados pelo `deploy-remoto.sh` e `infra/prod/` ligando o job `backend` do CI (#437 a #441).
+- [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)): cenário k6 `primeiras_simultaneas` e a checagem de respostas e de conversa única em `checar_contagem.py`.

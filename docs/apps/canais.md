@@ -32,15 +32,15 @@ Analogia: o módulo é o balcão de uma portaria. Ele confere crachá (token/ass
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/application/canal.py` | Tipos centrais: `Canal` (`webchat`/`whatsapp`/`instagram`), `TipoMensagem` (`texto`/`audio`/`imagem`), `MensagemEntrada`, `MensagemSaida`; portas `CanalPort`, `CanalComDigitando` (opcional, M27), `BarramentoMensagens`, `RepositorioConversas`; caso de uso `ReceberMensagem` |
-| `backend/app/application/whatsapp.py` | Portas do WhatsApp (`WhatsAppGateway`, `RegistroEnviadas`, `PausarIA`, `RepositorioMensagensDoCelular`, `NomesDeContatos`); `EventoMensagemWhatsApp`; `ProcessarMensagemWhatsApp`; `ConectarWhatsApp`; helpers `nome_instancia`/`loja_da_instancia`/`id_externo_whatsapp` |
+| `backend/app/application/canal.py` | Tipos centrais: `Canal` (`webchat`/`whatsapp`/`instagram`), `TipoMensagem` (`texto`/`audio`/`imagem`), `MensagemEntrada`, `MensagemSaida`; portas `CanalPort`, `CanalComDigitando` (opcional, M27), `BarramentoMensagens`, `RepositorioConversas`, `EntradaPendente` (spec 031); caso de uso `ReceberMensagem` (reagenda a mensagem repetida que ainda não foi atendida) |
+| `backend/app/application/whatsapp.py` | Portas do WhatsApp (`WhatsAppGateway`, `RegistroEnviadas`, `PausarIA`, `RepositorioMensagensDoCelular`, `NomesDeContatos`); `EventoMensagemWhatsApp`; `NaoSuportada` (vídeo, localização, contato, figurinha, reação; spec 031) e as portas `LeituraDaConversa`/`AvisarVendedor`; `ProcessarMensagemWhatsApp` (com `_nao_suportada`); `ConectarWhatsApp`; helpers `nome_instancia`/`loja_da_instancia`/`id_externo_whatsapp` |
 | `backend/app/application/midia.py` | Porta `ArmazenamentoMidia`; `ReceberMidia` (valida tipo e tamanho); erros `TipoMidiaNaoSuportado`, `MidiaGrandeDemais`, `MidiaNaoEncontrada` |
 | `backend/app/application/audio_entrada.py` | Porta `STTPort`; `TranscreverAudio` (lê a mídia do armazenamento e transcreve); `FalhaTranscricao` |
 | `backend/app/application/audio_saida.py` | Porta `TTSPort`; regra `deve_responder_em_audio`; `texto_para_fala` (limpeza e limite de 1200 caracteres); `ResponderEmAudio` |
 | `backend/app/adapters/inbound/http/whatsapp.py` | `POST /webhooks/evolution` (token) e, na sessão da loja, `GET .../whatsapp/status` e `POST .../whatsapp/conectar` |
 | `backend/app/adapters/inbound/http/webchat.py` | Rotas do chat web do Simulador sob `/lojas/{loja_id}/simulador` (mídia, mensagem, stream SSE), todas com `loja_autorizada`; recusa (404) sessão não registrada no Redis (`_exigir_sessao`). O arquivo manteve o nome `webchat.py`, o router tem tag `simulador` |
 | `backend/app/adapters/inbound/http/midias.py` | `GET /midias/{nome}`: serve a mídia guardada |
-| `backend/app/adapters/inbound/evolution/normalizar.py` | Função pura: payload `messages.upsert` da Evolution v2 -> `EventoMensagemWhatsApp` ou `Ignorado(motivo)` |
+| `backend/app/adapters/inbound/evolution/normalizar.py` | Função pura: payload `messages.upsert` da Evolution v2 -> `EventoMensagemWhatsApp`, `NaoSuportada(tipo)` (mídia que a IA não abre, de quem não é a própria loja) ou `Ignorado(motivo)` |
 | `backend/app/adapters/inbound/instagram/normalizar.py` | Função pura: payload `instagram` da Graph API -> lista de `MensagemEntrada`/`Ignorado` |
 | `backend/app/adapters/inbound/instagram/webhook.py` | `assinatura_valida` (HMAC-SHA256, `X-Hub-Signature-256`) e `responder_desafio` (GET de inscrição da Meta) |
 | `backend/app/adapters/outbound/canal/evolution_api.py` | `EvolutionGateway`: cliente HTTP da Evolution API v2 (instância, QR, envio, mídia recebida) |
@@ -96,6 +96,8 @@ No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`applicati
 | Instagram | `mid` da mensagem | Ainda sem prefixo de loja (o `mid` é global da Meta) |
 
 `RepositorioConversas.registrar_entrada` devolve `False` se a mensagem já existia; `ReceberMensagem` então **não agenda nem publica** nada. Resultado: reenvio de webhook pela Evolution, ou duplo clique no webchat, é inofensivo (no WhatsApp devolve `duplicada`; no webchat `nova=false`).
+
+**Exceção desde a spec 031:** se a entrada repetida ainda **não foi atendida** (está depois do cursor `consumido_ate` da transcrição, consulta `EntradaPendente.entrada_pendente`), `ReceberMensagem` agenda a conversa de novo. É o caso da fila (Redis) que caiu entre gravar a mensagem e agendar: a 1ª vez nunca foi agendada e o reenvio do WhatsApp conserta. A repetida já atendida só é ignorada; se a consulta falha, agenda por garantia (o cursor impede resposta dupla). A resposta do webhook continua `duplicada`.
 
 ## Interfaces
 
@@ -189,8 +191,11 @@ sequenceDiagram
   participant F as Fila arq
   E->>H: POST /webhooks/evolution (token)
   H->>N: normalizar(payload)
-  alt Ignorado (grupo, status, figurinha, evento outro, instancia desconhecida)
+  alt Ignorado (grupo, status, evento outro, instancia desconhecida)
     H-->>E: 200 ignorada
+  else NaoSuportada (video, localizacao, contato, figurinha, reacao)
+    H->>P: processar(nao suportada): grava o marcador de texto, video/localizacao/contato vao ao vendedor, figurinha e reacao so abrem a conversa
+    P-->>E: 200 processada, duplicada ou ignorada
   else EventoMensagemWhatsApp (fromMe=false)
     H->>H: loja existe?
     H->>P: processar(evento)
@@ -284,6 +289,26 @@ sequenceDiagram
 O stream não tem "id de evento" nem reenvio: se o navegador estiver desconectado quando a resposta é publicada, o pub/sub do Redis não guarda (a mensagem fica só no histórico do banco). Para ler o stream é preciso estar logado na loja **e** a sessão estar registrada no Redis.
 
 **O stream não segura conexão do banco.** A rota (`webchat.py`, `stream`) só usa Redis (a checagem de login em `loja_autorizada` e `_exigir_sessao` via `get_sessoes_simulador`), sem sessão do banco: a aba aberta mantém apenas a assinatura do Redis. Antes do M17 o stream checava a loja no Postgres com `get_lojas_antes_do_stream` (`Depends(..., scope="function")`) porque, com o escopo padrão, cada aba prendia uma conexão do pool (5 + 10) e ~12 abas derrubaram a produção com 500 (2026-12-02); essa dependência hoje só é usada pelo SSE do painel (`/lojas/{loja_id}/eventos`). Ver [nucleo-backend.md](nucleo-backend.md).
+
+### Mídia que a IA não abre (vídeo, localização, contato, figurinha, reação; spec 031)
+
+**Visão leiga:** antes, quem mandava um vídeo ou a localização no WhatsApp ficava sem resposta nenhuma, porque o sistema descartava o que não sabia ler. Agora nada é descartado em silêncio: o vendedor é chamado para o que a IA não consegue ver, e uma figurinha de "oi" como primeira mensagem ainda é cumprimentada.
+
+```mermaid
+flowchart TD
+  N["normalizar: videoMessage, ptvMessage, locationMessage, liveLocationMessage, contactMessage, contactsArrayMessage, stickerMessage, reactionMessage (e nao e fromMe)"] --> NS["NaoSuportada(tipo)"]
+  NS --> PN["ProcessarMensagemWhatsApp._nao_suportada: obter_ou_criar lead e conversa; _situacao (dono_ia, primeira_mensagem)"]
+  PN --> A{"acao_para_midia (domain/midia.py)"}
+  A -- "IGNORAR (figurinha ou reacao no meio da conversa)" --> I["200 ignorada: nao grava nem agenda"]
+  A -- "ATENDER (figurinha ou reacao como 1a mensagem)" --> R["grava o marcador e ReceberMensagem agenda: a IA cumprimenta"]
+  A -- "TRANSFERIR (video, localizacao, contato com a IA)" --> R2["grava o marcador e ReceberMensagem agenda: o gancho midia_nao_suportada transfere sem LLM com a frase fixa"]
+  A -- "AVISAR (video, localizacao, contato com o vendedor)" --> V["grava o marcador, mostra no painel (MensagemNova) e avisa o vendedor (avisar_sem_transferir); nao agenda turno"]
+```
+
+- O texto gravado é o marcador de `domain/midia.py` (`[cliente enviou um vídeo]` etc.), como `tipo="texto"`. O `id_externo` é o do WhatsApp (mesma idempotência).
+- O normalizador não devolve `NaoSuportada` para mensagem `fromMe` (a loja mandando vídeo pelo celular continua `Ignorado`).
+- `_situacao` lê o lead e as mensagens pelo `RepositorioPainelSql` (`leitura`); sem ela (testes), assume "a IA atende e não é a 1ª mensagem". O aviso ao vendedor usa `get_aviso_handoff` (`infra/dependencias.py`), com o gancho real de handoff (WhatsApp do vendedor e ERP).
+- O webhook devolve `processada`, `duplicada` ou `ignorada` como para qualquer mensagem.
 
 ### Instagram (esqueleto, canal não ligado)
 
@@ -396,7 +421,7 @@ Configuração da loja: `responder_em_audio` (perfil da loja, padrão `True`; ve
 
 | Arquivo | Cobre |
 |---|---|
-| `backend/tests/unit/adapters/test_evolution_normalizar.py` | Payloads da Evolution: texto, imagem, áudio, documento, envelopes, grupos, status, LID, `fromMe`, ignorados |
+| `backend/tests/unit/adapters/test_evolution_normalizar.py` | Payloads da Evolution: texto, imagem, áudio, documento, envelopes, grupos, status, LID, `fromMe`, ignorados e, na spec 031, vídeo, localização, contato, figurinha e reação como `NaoSuportada` (fixtures `video.json`, `localizacao.json`, `contato.json`) |
 | `backend/tests/unit/adapters/test_evolution_gateway.py` | Cliente HTTP da Evolution com transporte simulado (instância, QR, envios, base64, erros) |
 | `backend/tests/unit/adapters/test_evolution_adapter.py` | `EvolutionAdapter`: texto/áudio/imagem, base64 para mídia nossa, registro do id enviado |
 | `backend/tests/unit/adapters/test_webchat_adapter.py` | Publicação no tópico do webchat |
@@ -422,7 +447,7 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **Leads de sessões antigas.** Sessões públicas anteriores ao M17 não estão registradas no Redis: não entra mais mensagem por elas, mas os leads e mensagens do canal `webchat` ficam no banco.
 - **O tipo do arquivo vem do `Content-Type` declarado** pelo cliente (`ReceberMidia` não inspeciona o conteúdo). O servidor entrega com o tipo derivado da extensão e `nosniff`, o que mitiga, mas não valida que o arquivo é mesmo uma imagem/áudio.
 - **Mídia sem retenção.** Nada apaga arquivos de `MIDIA_DIR` (cresce para sempre) e a pasta é local do processo: com mais de um servidor de API/worker é preciso volume compartilhado (ver [infra.md](infra.md)). O cache `max-age=31536000` depende de os nomes serem imutáveis (são).
-- **Tipos de mídia do WhatsApp são limitados.** Só texto, imagem, áudio e documento (este vira o texto `[documento recebido: nome]`, sem baixar o arquivo). Vídeo, figurinha, localização, contato e reação viram `Ignorado("tipo de mensagem nao suportado")`: o cliente não recebe resposta a isso. Mídia que falha ao baixar vira mensagem **sem** `midia_url` (a IA vê um áudio/imagem sem conteúdo; no áudio cai no pedido para digitar).
+- **Tipos de mídia do WhatsApp são limitados.** Só texto, imagem, áudio e documento (este vira o texto `[documento recebido: nome]`, sem baixar o arquivo). Desde a spec 031, vídeo, localização, contato, figurinha e reação **não são mais descartados** (viram `NaoSuportada`; ver "Mídia que a IA não abre" abaixo): o cliente recebe a frase "Vou chamar alguém da equipe pra ver isso com você." e a conversa vai ao vendedor (vídeo, localização, contato); figurinha e reação só recebem resposta quando são a 1ª mensagem. Mídia que falha ao baixar vira mensagem **sem** `midia_url` (a IA vê um áudio/imagem sem conteúdo; no áudio cai no pedido para digitar). No Instagram, reação continua ignorada.
 - **Eco e janela de 1 h.** `RegistroEnviadasRedis` guarda o id por `TTL_PADRAO_S = 3600`. Um webhook de eco atrasado além de 1 h (por exemplo, a Evolution reenviando depois de ficar fora) seria tratado como "vendedor falou no celular" e pausaria a IA. A janela de 0,5 s (`graca_eco_s`) também é uma corrida aceita, não eliminada.
 - **Webhook responde 200 a tudo** (exceto token errado) para evitar reenvio; a exceção é só a autenticação (401) e o payload ignorado. Um erro interno não tratado ao processar (ex.: Postgres fora) sobe como 500 e a política de reenvio fica por conta da Evolution (não verificado no código; confira o comportamento dela antes de depender disso). O token pode vir na query (`?token=`), que tende a aparecer em logs de proxy.
 - **Padrões de segredo versionados:** `EVOLUTION_API_KEY=troque-esta-chave` e `EVOLUTION_WEBHOOK_TOKEN=troque-este-token` são os defaults em `settings.py` e `.env.example`; produção precisa sobrescrevê-los (o token vazio é recusado, mas o padrão "troque-este-token" é aceito).
@@ -430,6 +455,9 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - **Loja não liberada fica muda no WhatsApp**: a mensagem entra (lead, conversa e Kanban), mas a IA não responde e o vigia não manda "Recebi sua mensagem"; o vendedor pode assumir pelo painel. Ver [onboarding.md](onboarding.md).
 - **WhatsApp oficial:** o canal usa a Evolution (não oficial, via QR/Baileys). A migração para a Cloud API da Meta é só estudo de custo/plano: [../whatsapp-oficial.md](../whatsapp-oficial.md).
 - **Rota SSE nunca usa dependência de banco com escopo de requisição** (`get_lojas`, `get_session`): o stream do chat do Simulador não usa banco (só Redis) e o do painel usa `get_lojas_antes_do_stream` (escopo `function`); uma rota de stream nova com `get_lojas` volta a esgotar o pool com ~12 abas. Detalhes em [nucleo-backend.md](nucleo-backend.md).
+- **O marcador de mídia aparece para o cliente e o vendedor como mensagem de texto (spec 031).** `[cliente enviou um vídeo]` é uma mensagem comum no painel e na transcrição; o vídeo em si **não** é baixado nem guardado. Quem quiser ver o arquivo precisa abrir o WhatsApp.
+- **Figurinha e reação no meio da conversa são descartadas sem rastro (spec 031).** Nada é gravado, então o vendedor e o painel não as veem; só valem como "primeira mensagem" (a IA cumprimenta).
+- **Falha no aviso ao vendedor não derruba a mensagem (spec 031).** Com o vendedor atendendo, `_registrar_e_avisar` grava e mostra a entrada primeiro e só então avisa; se o aviso falhar, só há log.
 
 ## Specs relacionadas
 
@@ -437,3 +465,4 @@ Nenhum teste chama OpenAI ou Evolution reais (`STTFake`/`TTSFake`, transportes s
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — chat público mudo em loja não liberada e sessão autenticada do simulador (#147, #148) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — chat web autenticado sob `/lojas/{id}/simulador` e fim das rotas públicas `/webchat/...` (#159) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [015-troca-sem-repeticao](../specs/015-troca-sem-repeticao/prd.md) — resposta em até 3 mensagens com `CanalComDigitando.digitando` e pausa entre as partes (#301, M27) ([tech-spec](../specs/015-troca-sem-repeticao/tech-spec.md)).
+- [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — `NaoSuportada` no normalizador e em `ProcessarMensagemWhatsApp`, mensagem repetida pendente reagenda (`EntradaPendente`), conversa única por lead ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
