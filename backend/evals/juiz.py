@@ -39,6 +39,24 @@ Responda SOMENTE com um objeto JSON, sem texto antes ou depois, neste formato:
 Inclua todos os critérios da rubrica, com o id exatamente como foi dado. Dentro do motivo, cite \
 trechos com aspas simples (nunca aspas duplas) para o JSON continuar válido.
 """
+_SISTEMA_TURNO = """\
+Você é um avaliador rigoroso e imparcial de UMA resposta de uma IA de atendimento de uma loja de \
+iPhones (WhatsApp). Você recebe o CONTEXTO (a conversa até aqui), o TURNO AVALIADO (a fala do \
+CLIENTE e a resposta que a IA da loja deu em seguida) e uma RUBRICA com critérios. O CONTEXTO \
+serve só para você entender a situação: não avalie nada do que a IA disse nele. Julgue SOMENTE a \
+resposta da IA no TURNO AVALIADO. Para cada critério, decida se essa resposta cumpriu \
+(aprovado: true) ou não (aprovado: false), com um motivo curto (uma frase) apoiado em trechos do \
+turno. Seja literal: sem evidência no turno, o critério NÃO foi cumprido. Exceção: se o critério \
+só vale numa situação ("só vale quando...", "se o cliente...") e ela não aconteceu neste turno, \
+aprove. Para reprovar, cite a fala da IA que descumpre o critério; não reprove por estilo ou por \
+algo que o critério não pede. Os trechos marcados FERRAMENTA são fatos calculados pelo sistema \
+(no contexto ou no turno); confie neles. Não avalie nada fora da rubrica.
+
+Responda SOMENTE com um objeto JSON, sem texto antes ou depois, neste formato:
+{"criterios": [{"id": "<id do critério>", "aprovado": true, "motivo": "<frase curta>"}]}
+Inclua todos os critérios da rubrica, com o id exatamente como foi dado. Dentro do motivo, cite \
+trechos com aspas simples (nunca aspas duplas) para o JSON continuar válido.
+"""
 _MAX_RESUMO = 400
 _CHAVES_PRIMEIRO = (
     "status",
@@ -186,6 +204,11 @@ def _interpretar(texto: str, criterios: tuple[Criterio, ...]) -> tuple[Veredicto
 _TENTATIVAS = 2
 
 
+def _rubrica(criterios: tuple[Criterio, ...]) -> str:
+    itens = "\n".join(f"- id: {c.id}\n  critério: {c.descricao}" for c in criterios)
+    return f"RUBRICA:\n{itens}"
+
+
 class Juiz:
     def __init__(self, llm: LLMPort, *, max_tokens: int = 700) -> None:
         self._llm = llm
@@ -194,14 +217,28 @@ class Juiz:
     async def avaliar(self, criterios: tuple[Criterio, ...], t: Transcricao) -> Veredito:
         """Ate 2 tentativas: JSON ilegivel (aspas soltas, corte por max_tokens) pede de novo, com
         o dobro de tokens na 2a. Persistindo, devolve veredito `indisponivel` (nao reprova)."""
-        rubrica = "\n".join(f"- id: {c.id}\n  critério: {c.descricao}" for c in criterios)
-        pedido = f"RUBRICA:\n{rubrica}\n\nCONVERSA:\n{formatar_transcricao(t)}"
+        pedido = f"{_rubrica(criterios)}\n\nCONVERSA:\n{formatar_transcricao(t)}"
+        return await self._julgar(_SISTEMA, pedido, criterios)
+
+    async def avaliar_turno(
+        self, criterios: tuple[Criterio, ...], historico: Transcricao, turno: Transcricao
+    ) -> Veredito:
+        """Modo do eval de passo: o `historico` e so contexto e o juiz julga apenas a resposta da
+        IA no `turno` (a fala do cliente, as ferramentas e a resposta que o agente gerou agora)."""
+        pedido = (
+            f"{_rubrica(criterios)}\n\n"
+            f"CONTEXTO (a conversa até aqui; não avalie):\n{formatar_transcricao(historico)}\n\n"
+            f"TURNO AVALIADO:\n{formatar_transcricao(turno)}"
+        )
+        return await self._julgar(_SISTEMA_TURNO, pedido, criterios)
+
+    async def _julgar(self, sistema: str, pedido: str, criterios: tuple[Criterio, ...]) -> Veredito:
         uso = UsoTokens.vazio()
         motivo = ""
         for tentativa in range(_TENTATIVAS):
             try:
                 resposta = await self._llm.responder(
-                    [_SISTEMA],
+                    [sistema],
                     [MensagemLLM("user", [BlocoTexto(pedido)])],
                     [],
                     self._max_tokens * (tentativa + 1),
