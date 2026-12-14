@@ -269,7 +269,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | ✅ implementado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
 | M44 | Horário de atendimento da IA | `milestone/m44-horario-da-ia` | 2026-12-14 | ✅ implementado (spec `docs/specs/034-horario-da-ia/`, épico SCRUM-201; SCRUM-143; sprint P1) |
 | M45 | Eval de próximo turno | `milestone/m45-eval-proximo-turno` | 2026-12-14 | ✅ implementado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-228, subtarefas EQ-217 a EQ-222; PR #471 em revisão) |
-| M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, épico EQ-223; começa depois do merge da M45) |
+| M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-229, subtarefas EQ-224 a EQ-227; começa depois do merge da M45) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 

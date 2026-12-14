@@ -2,7 +2,7 @@
 
 - **Status:** aprovado em 2026-12-14
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
-- **Jira:** épicos [EQ-216](https://otochpower.atlassian.net/browse/EQ-216) (M45) e [EQ-223](https://otochpower.atlassian.net/browse/EQ-223) (M46)
+- **Jira:** tarefas [EQ-228](https://otochpower.atlassian.net/browse/EQ-228) (M45) e [EQ-229](https://otochpower.atlassian.net/browse/EQ-229) (M46), com as partes como subtarefas
 
 ## Pedido original
 > esse processo de eval ainda esta muito confuso, acho que a ideia é ter um eval offline e um online, sem diferenciaçao de "metodo power". Quero manter o CI como esta, rodando os testes apenas no que foi alterado. Porem, para toda alteraçao em conversaçao da IA, temos que rodar um eval unificando os casos que ja temos junto com essas regras que serao gerais para todas as lojas. Esses testes tem que ser naquele formato de : historico da conversa fixa e avaliaçao apenas da proxima mensagem que a IA ira enviar.
