@@ -2,7 +2,7 @@
 
 - **Status:** aprovado em 2026-12-14
 - **Tech-spec:** [tech-spec.md](tech-spec.md)
-- **Jira:** épicos [SCRUM-216](https://otochpower.atlassian.net/browse/SCRUM-216) (M45) e [SCRUM-223](https://otochpower.atlassian.net/browse/SCRUM-223) (M46)
+- **Jira:** épicos [EQ-216](https://otochpower.atlassian.net/browse/EQ-216) (M45) e [EQ-223](https://otochpower.atlassian.net/browse/EQ-223) (M46)
 
 ## Pedido original
 > esse processo de eval ainda esta muito confuso, acho que a ideia é ter um eval offline e um online, sem diferenciaçao de "metodo power". Quero manter o CI como esta, rodando os testes apenas no que foi alterado. Porem, para toda alteraçao em conversaçao da IA, temos que rodar um eval unificando os casos que ja temos junto com essas regras que serao gerais para todas as lojas. Esses testes tem que ser naquele formato de : historico da conversa fixa e avaliaçao apenas da proxima mensagem que a IA ira enviar.
@@ -74,7 +74,7 @@ Uma régua só para a conversa da IA: um conjunto de **casos de próximo turno**
 - **Caso que depende de algo ainda não corrigido** → pode entrar marcado como "falha esperada", como os `xfail` de hoje; se passar, avisa para tirar a marca.
 
 ## Fora do escopo
-- Testar com a IA real as **regras de uma loja** quando a equipe as muda (a regra continua valendo na hora, sem teste pago; decisão da SCRUM-142).
+- Testar com a IA real as **regras de uma loja** quando a equipe as muda (a regra continua valendo na hora, sem teste pago; decisão da EQ-142).
 - Mudar o limite de 30 regras por loja.
 - Juiz calibrado com o dono e a métrica de tom no raio-x (roadmap do eval, depois desta).
 - Gerar casos a partir das violações do raio-x da produção (só a partir de apontamentos, por enquanto).
