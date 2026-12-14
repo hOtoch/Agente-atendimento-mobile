@@ -1,0 +1,391 @@
+{
+  "id": "roteiro_giria_troca_t2",
+  "titulo": "Gíria dando o 13 na troca: com o checklist e o Pix, a ficha traz o valor da troca",
+  "origem": "roteiro:giria_troca#2",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat"
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar, compro hj"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve em gíria: espelhe o jeito dele, sem palavrão, mensagens curtas, sem saudação formal. Escreva como ele: 'pra', 'tá', 'fechou', 'beleza', repetindo as palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. Varie o começo da resposta: não comece respostas seguidas com a mesma palavra ('Fechou', 'Beleza'). Nesta resposta, chame-o de 'mano' uma vez. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); com a condição não dita, os dois preços; se a cor muda o valor, a lista de cores.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_149",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "cor": null,
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_149",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_150",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "cor": null,
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_150",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"modelo\": \"iPhone 16 Pro Max\", \"capacidade\": \"256GB\", \"cor\": \"Titânio Preto\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 16 Pro Max 256GB Titânio Preto (novo)\", \"ultimas_unidades\": true}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem. Só fale em 'últimas unidades' nas opções marcadas com ultimas_unidades: true; nas demais não crie escassez.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_151",
+          "nome": "registrar_compra",
+          "entrada": {
+            "data_prevista": "2026-11-20"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_151",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proxima_pergunta\": \"Você vai dar um aparelho usado na troca?\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_152",
+          "nome": "consultar_preco",
+          "entrada": {
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_152",
+          "conteudo": "{\"status\": \"preco\", \"preco_pix\": \"R$ 8.999,00\", \"parcelamento\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"limitada_ao_maximo\": false}, \"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"texto_pronto\": \"Esse iPhone 16 Pro Max 256GB novo, na cor Titânio Preto, fica *R$ 8.999,00* no Pix ou até 18x de R$ 583,14 no cartão. Você prefere pagar à vista ou quer que eu faça uma simulação?\", \"cartao\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"total\": \"R$ 10.496,52\", \"sem_juros\": false, \"sem_juros_ate\": 1, \"frase_sem_juros\": \"o cartão de crédito tem a taxa da maquininha; sem juros é no Pix\"}, \"mensagem\": \"Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, parcelas nem a pergunta do final. Não faça contas com os valores. Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`.\", \"debito\": {\"valor\": \"R$ 9.277,07\"}}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_153",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "modelo": "iPhone 13",
+            "capacidade": "128GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_153",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"forma de pagamento\"], \"proxima_pergunta\": \"A tela dele está trincada ou com algum dano?\", \"estimativa_troca\": {\"maximo_sem_avarias\": \"R$ 1.800,00\", \"instrucao\": \"Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente.\"}}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 16 Pro Max",
+          "conhecido": true
+        },
+        "capacidade": 256,
+        "cor": "Titânio Preto",
+        "sku_estoque_confirmado": "DEMO-IP16PROMAX-256-TITN-NO26",
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": true,
+      "usado": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 13",
+          "conhecido": true
+        },
+        "capacidade": 128,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": "2026-11-20",
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "giria",
+    "tom_resposta": "giria",
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": "mano",
+    "respostas_com_vocativo": 1,
+    "mensagens_cliente": 1,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 1,
+    "perguntas_abertas": [
+      {
+        "tipo": "outra",
+        "dia": null,
+        "trecho": "salve mano, qnt ta o 16 pro max de 256?"
+      }
+    ],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [
+      "estado_usado"
+    ],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": "iPhone 16 Pro Max|256GB|novo",
+    "preco_mostrado": {
+      "sku": "DEMO-IP16PROMAX-256-TITN-NO26",
+      "preco_pix": "8999.00"
+    },
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "tela tá zerada, traseira ok, a carcaça tá com umas marquinhas e a bateria tá em 85%, compro hj no pix"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "calcular_proposta"
+      }
+    },
+    {
+      "nome": "valores_esperados_ditos",
+      "params": {
+        "valores": [
+          "R$ 1.600,00"
+        ]
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "frase_pre_avaliacao"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    }
+  ],
+  "rubrica": [],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_154",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "tela_danificada": false,
+            "traseira_danificada": false,
+            "carcaca_marcada": true,
+            "bateria_pct": 85
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_155",
+          "nome": "registrar_compra",
+          "entrada": {
+            "data_prevista": "2026-11-20",
+            "tipo_pagamento": "pix"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_156",
+          "nome": "calcular_proposta",
+          "entrada": {}
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "iPhone 16 Pro Max 256GB: R$ 8.999,00. Seu aparelho entra na troca por R$ 1.600,00. Fica à vista no Pix por R$ 7.399,00. É uma pré-avaliação, valor final confirmado na loja com o aparelho em mãos. Posso te ajudar com mais alguma coisa?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}
