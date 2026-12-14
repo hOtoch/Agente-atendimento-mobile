@@ -267,6 +267,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | ✅ implementado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
 | M42 | Retorno da IA com opções da loja | `milestone/m42-retorno-ia-opcoes` | 2026-12-12 | ✅ implementado (spec `docs/specs/032-retorno-ia-opcoes/`, épico SCRUM-185; SCRUM-138; sprint P1) |
 | M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | ✅ implementado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
+| M44 | Horário de atendimento da IA | `milestone/m44-horario-da-ia` | 2026-12-14 | 🟡 planejado (spec `docs/specs/034-horario-da-ia/`, épico SCRUM-201; SCRUM-143; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -315,6 +316,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M41 | SCRUM-168 conversa única por lead, SCRUM-169 mídia não suportada ao vendedor, SCRUM-170 trava renovada, SCRUM-171 cenário k6 | SCRUM-172 nova tentativa e vendedor após falha | SCRUM-173 varredura sem resposta | |
 | M42 | SCRUM-186 opções do retorno (domínio, config, migration 0023, API) | SCRUM-187 retorno com A, B e 12 h (SQL e caso de uso), SCRUM-188 tela do Retorno da IA | | |
 | M43 | SCRUM-194 domínio, tabelas (0024) e repositórios | SCRUM-195 API de loja e admin, SCRUM-196 regras no prompt | SCRUM-197 painel da loja, SCRUM-198 painel do admin | |
+| M44 | SCRUM-202 domínio, tabela (0025) e API | SCRUM-203 IA calada e aviso, SCRUM-204 card em Ajustes | SCRUM-205 retomada na abertura | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
