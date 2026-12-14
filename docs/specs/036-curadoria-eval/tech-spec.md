@@ -126,6 +126,17 @@ Todos os casos da última rodada concluída entram no arquivo. Os casos sem deci
   - grava o `curadoria.json`. O hash é o do caso **depois** da edição quando a situação é `aprovado` e não houve edição. Caso editado fica `ajustar`, com o hash novo, e volta a ser `pendente_mudou` na tela quando o banco tiver outra decisão;
   - imprime o resumo.
 
+### Acertos da onda 1 (EQ-239 e EQ-240)
+- `ExecutorEval.executar(teto_usd, ao_concluir_item, ao_planejar=None)`: o executor chama `ao_planejar(total_itens)` assim que sabe quantos itens vai rodar, para a tela mostrar o andamento. Isso é necessário porque a API cria a rodada sem conhecer os casos.
+- `ItemEval.custo_usd` é a soma do `custo_total_usd` das tentativas. O `ExecutarRodada` acumula esse valor na rodada durante a execução, e assim uma rodada interrompida mostra o que gastou.
+- `ResumoExecucao` tem os campos `custo_usd`, `modelos`, `avisos`, `falha` e `parcial`:
+  - `falha` preenchida leva a rodada a `FALHOU`;
+  - `parcial` preenchida leva a `PARCIAL`;
+  - nenhuma das duas leva a `CONCLUIDA`.
+- O `item_para_dict` fica em `evals/passo/relatorio.py`. A tentativa traz o número na chave `tentativa`, e `tentativas_do_item` é o único lugar do `app` que lê esse formato. O contrato está em `tests/contract/test_item_eval_contrato.py`.
+- O mínimo de 90% vale sobre a razão exata, não sobre a taxa arredondada: 89,5% não passa.
+- O `aplicar` mantém as situações que já estavam no `curadoria.json` e não vêm no export. Se o hash do export diferir do hash do caso no repositório, ele só avisa.
+
 ## Dados e migrations
 A migration `0026_eval_curadoria` cria quatro tabelas, sem tocar nos dados existentes. O downgrade apaga as quatro.
 - **`eval_rodadas`**:
@@ -200,3 +211,4 @@ Volume: uma rodada grava cerca de 50 itens com 3 tentativas, uns 2 MB de JSON. T
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | Acertos da onda 1 (contrato do executor, custo por item, chave `tentativa`, limiar exato) |

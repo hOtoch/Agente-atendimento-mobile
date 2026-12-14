@@ -316,14 +316,15 @@ class RepositorioEval(Protocol):
 
 def tentativas_do_item(item: ItemEval) -> tuple[TentativaEval, ...]:
     """Le dos dicts de `item.tentativas` (formato do `_linha` do relatorio do eval de passo):
-    `numero`, `erro`, `nao_executado`, `checagens[].nome/aplicavel` e `juiz.criterios[].id`."""
+    `tentativa` (o numero), `erro`, `nao_executado`, `checagens[].nome/aplicavel` e
+    `juiz.criterios[].id`. O contrato com o `evals` e conferido em `tests/contract`."""
     saida = []
     for t in item.tentativas:
         checagens = t.get("checagens") or []
         juiz = t.get("juiz") or {}
         saida.append(
             TentativaEval(
-                numero=int(t["numero"]),
+                numero=int(t["tentativa"]),
                 valida=not t.get("erro") and not t.get("nao_executado"),
                 criterios=tuple(str(k["id"]) for k in juiz.get("criterios") or []),
                 checagens=tuple(str(c["nome"]) for c in checagens),

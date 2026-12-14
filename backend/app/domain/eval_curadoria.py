@@ -237,9 +237,11 @@ def golden_pronto(
         faltas.append(Falta("caso_pendente", casos=tuple(pendentes)))
     if sem_revisao:
         faltas.append(Falta("caso_sem_revisao", casos=tuple(sem_revisao)))
-    taxa = concordancia(marcadas).taxa
-    if taxa is None or taxa < CONCORDANCIA_MINIMA:
-        faltas.append(Falta("concordancia_baixa", taxa=taxa))
+    c = concordancia(marcadas)
+    # o minimo vale sobre a razao exata: a taxa de 2 casas e so para mostrar (89,5% nao e 90%)
+    total = c.concordo + c.discordo
+    if total == 0 or Decimal(c.concordo) / Decimal(total) < CONCORDANCIA_MINIMA:
+        faltas.append(Falta("concordancia_baixa", taxa=c.taxa))
     return Prontidao(not faltas, tuple(faltas))
 
 
