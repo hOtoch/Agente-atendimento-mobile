@@ -19,7 +19,7 @@ Alvo: `$ARGUMENTS` (uma tarefa, com ou sem subtarefas; mapeamento e status em CL
    `git rebase origin/main` antes da 1ª onda. Se houver PR de outra tarefa aberto, termine-o (revisão e merge) antes de começar esta.
 3. Tarefas abertas no Jira (conector Atlassian; carregue com `ToolSearch`): `getJiraIssue <EQ-k>` e as subtarefas com `searchJiraIssuesUsingJql`
    `project = EQ AND parent = <EQ-k> AND statusCategory != Done ORDER BY key` (campos `summary`, `labels`, `description`, `status`).
-   Sem subtarefas = tarefa simples. (M45/M46, no formato antigo: as tarefas são filhas do épico, mesma busca com a chave do épico.)
+   Sem subtarefas = tarefa simples.
    **Sprint**: confira se as tarefas estão na sprint ativa (`sprint in openSprints()`). As que não estiverem entram nela
    (`manageJiraSprint` `addIssues`, via `discover`) e você avisa o usuário em uma linha. Sem sprint ativa: siga e avise.
 4. Monte as **ondas** pelo label `onda-N` e pela linha `Depende de:` da descrição. Antes de lançar, confira que nenhuma tarefa da mesma onda
