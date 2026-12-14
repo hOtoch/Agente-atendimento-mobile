@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Numeric,
+    SmallInteger,
     String,
     Text,
     Time,
@@ -829,3 +830,129 @@ class RegraEquipeRow(Base):
     )
     criado_em: Mapped[datetime] = _agora()
     atualizado_em: Mapped[datetime] = _agora()
+
+
+SITUACOES_RODADA_EVAL = ("na_fila", "rodando", "concluida", "parcial", "falhou")
+SITUACOES_CASO_EVAL = ("aprovado", "ajustar", "arquivado")
+GRAVIDADES_EVAL = ("critico", "desejavel")
+TIPOS_ITEM_EVAL = ("caso", "fumaca")
+ALVOS_EVAL = ("criterio", "checagem")
+
+
+def _lista_sql(valores: tuple[str, ...]) -> str:
+    return ", ".join(f"'{v}'" for v in valores)
+
+
+class EvalRodadaRow(Base):
+    """Rodada do eval de passo disparada pelo admin (spec 036). Sem loja: e da plataforma.
+
+    O indice unico parcial sobre uma constante impede duas rodadas `na_fila`/`rodando` juntas.
+    """
+
+    __tablename__ = "eval_rodadas"
+    __table_args__ = (
+        CheckConstraint(
+            f"situacao IN ({_lista_sql(SITUACOES_RODADA_EVAL)})", name="situacao_valida"
+        ),
+        Index("ix_eval_rodadas_criada_em", "criada_em"),
+        Index(
+            "uq_eval_rodadas_em_andamento",
+            text("(1)"),
+            unique=True,
+            postgresql_where=text("situacao IN ('na_fila', 'rodando')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    situacao: Mapped[str] = mapped_column(String(10), nullable=False)
+    motivo: Mapped[str | None] = mapped_column(Text)
+    disparada_por: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    modelos: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
+    total_itens: Mapped[int | None] = mapped_column(Integer)
+    itens_concluidos: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    aprovados: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    custo_usd: Mapped[Decimal] = mapped_column(
+        Numeric(10, 6), nullable=False, server_default=text("0")
+    )
+    conta_no_limite: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    avisos: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    criada_em: Mapped[datetime] = _agora()
+    iniciada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    concluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EvalItemRow(Base):
+    """Um caso (ou conversa da fumaca) executado numa rodada: caso congelado e tentativas."""
+
+    __tablename__ = "eval_itens"
+    __table_args__ = (
+        CheckConstraint(f"tipo IN ({_lista_sql(TIPOS_ITEM_EVAL)})", name="tipo_valido"),
+        UniqueConstraint("rodada_id", "item_id", name="rodada_item"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    rodada_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("eval_rodadas.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(6), nullable=False)
+    titulo: Mapped[str] = mapped_column(Text, nullable=False)
+    caso_hash: Mapped[str] = mapped_column(String(80), nullable=False)
+    gravidade: Mapped[str] = mapped_column(String(10), nullable=False)
+    situacao: Mapped[str] = mapped_column(String(16), nullable=False)
+    taxa: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    aprovado: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    caso: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    tentativas: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+
+
+class EvalMarcacaoRow(Base):
+    """Concordo/Discordo do admin num criterio do juiz ou checagem de uma tentativa."""
+
+    __tablename__ = "eval_marcacoes"
+    __table_args__ = (
+        CheckConstraint(f"alvo IN ({_lista_sql(ALVOS_EVAL)})", name="alvo_valido"),
+        UniqueConstraint(
+            "rodada_id", "item_id", "tentativa", "alvo", "alvo_id", name="rodada_item_alvo"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    rodada_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("eval_rodadas.id", ondelete="CASCADE"), nullable=False
+    )
+    item_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    tentativa: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    alvo: Mapped[str] = mapped_column(String(9), nullable=False)
+    alvo_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    concorda: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    comentario: Mapped[str | None] = mapped_column(Text)
+    admin_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("usuarios.id"), nullable=False)
+    marcada_em: Mapped[datetime] = _agora()
+
+
+class EvalDecisaoCasoRow(Base):
+    """Decisao do admin sobre um caso do eval (vale enquanto o hash do caso for o mesmo)."""
+
+    __tablename__ = "eval_decisoes_caso"
+    __table_args__ = (
+        CheckConstraint(f"situacao IN ({_lista_sql(SITUACOES_CASO_EVAL)})", name="situacao_valida"),
+        CheckConstraint(f"gravidade IN ({_lista_sql(GRAVIDADES_EVAL)})", name="gravidade_valida"),
+    )
+
+    caso_id: Mapped[str] = mapped_column(String(120), primary_key=True)
+    caso_hash: Mapped[str] = mapped_column(String(80), nullable=False)
+    situacao: Mapped[str] = mapped_column(String(9), nullable=False)
+    gravidade: Mapped[str] = mapped_column(String(10), nullable=False)
+    rubrica: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+    comentario: Mapped[str | None] = mapped_column(Text)
+    admin_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("usuarios.id"), nullable=False)
+    atualizada_em: Mapped[datetime] = _agora()
