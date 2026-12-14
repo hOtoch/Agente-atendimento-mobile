@@ -138,6 +138,14 @@
         "title": "AdiadasIn",
         "type": "object"
       },
+      "AlvoMarcacao": {
+        "enum": [
+          "criterio",
+          "checagem"
+        ],
+        "title": "AlvoMarcacao",
+        "type": "string"
+      },
       "ApontamentoDaFilaSchema": {
         "description": "Linha da fila da equipe: texto, correção e motivo anonimizados.",
         "properties": {
@@ -802,6 +810,37 @@
         "title": "ColunaKanbanSchema",
         "type": "object"
       },
+      "ConcordanciaSchema": {
+        "properties": {
+          "concordo": {
+            "title": "Concordo",
+            "type": "integer"
+          },
+          "discordo": {
+            "title": "Discordo",
+            "type": "integer"
+          },
+          "taxa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Concordo / total, 2 casas; `null` sem marcação.",
+            "title": "Taxa"
+          }
+        },
+        "required": [
+          "concordo",
+          "discordo",
+          "taxa"
+        ],
+        "title": "ConcordanciaSchema",
+        "type": "object"
+      },
       "Condicao": {
         "enum": [
           "novos",
@@ -988,6 +1027,24 @@
         "title": "ConexaoWhatsAppSchema",
         "type": "object"
       },
+      "CriterioRubricaSchema": {
+        "properties": {
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "descricao"
+        ],
+        "title": "CriterioRubricaSchema",
+        "type": "object"
+      },
       "CustoModeloSchema": {
         "properties": {
           "cache_escrita": {
@@ -1070,6 +1127,110 @@
           "por_modelo"
         ],
         "title": "CustoSchema",
+        "type": "object"
+      },
+      "DecisaoCasoIn": {
+        "properties": {
+          "caso_hash": {
+            "description": "Hash do caso que o admin viu.",
+            "maxLength": 80,
+            "title": "Caso Hash",
+            "type": "string"
+          },
+          "comentario": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comentario"
+          },
+          "gravidade": {
+            "$ref": "#/components/schemas/Gravidade"
+          },
+          "rubrica": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CriterioRubricaSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rubrica nova (não vazia, ids únicos); omitida mantém a do caso.",
+            "title": "Rubrica"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoCaso"
+          }
+        },
+        "required": [
+          "caso_hash",
+          "situacao",
+          "gravidade"
+        ],
+        "title": "DecisaoCasoIn",
+        "type": "object"
+      },
+      "DecisaoCasoSchema": {
+        "properties": {
+          "caso_hash": {
+            "title": "Caso Hash",
+            "type": "string"
+          },
+          "caso_id": {
+            "title": "Caso Id",
+            "type": "string"
+          },
+          "comentario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comentario"
+          },
+          "gravidade": {
+            "$ref": "#/components/schemas/Gravidade"
+          },
+          "rubrica": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CriterioRubricaSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rubrica reescrita pelo admin; `null` mantém a do caso.",
+            "title": "Rubrica"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoCaso"
+          }
+        },
+        "required": [
+          "caso_id",
+          "caso_hash",
+          "situacao",
+          "gravidade",
+          "rubrica",
+          "comentario"
+        ],
+        "title": "DecisaoCasoSchema",
         "type": "object"
       },
       "DecisaoIn": {
@@ -1228,6 +1389,73 @@
           "resumo"
         ],
         "title": "DepuracaoSchema",
+        "type": "object"
+      },
+      "DetalheErroEval": {
+        "properties": {
+          "mensagem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "DetalheErroEval",
+        "type": "object"
+      },
+      "DetalheItemSchema": {
+        "properties": {
+          "decisao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisaoCasoSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemEvalSchema"
+          },
+          "marcacoes": {
+            "items": {
+              "$ref": "#/components/schemas/MarcacaoSchema"
+            },
+            "title": "Marcacoes",
+            "type": "array"
+          },
+          "situacao_curadoria": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SituacaoCuradoria"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` na fumaça (só leitura, sem decisão)."
+          }
+        },
+        "required": [
+          "item",
+          "marcacoes",
+          "decisao",
+          "situacao_curadoria"
+        ],
+        "title": "DetalheItemSchema",
         "type": "object"
       },
       "DetalheLeadSchema": {
@@ -1452,6 +1680,50 @@
           "resumo_handoff"
         ],
         "title": "DetalheLeadSchema",
+        "type": "object"
+      },
+      "DetalheRodadaSchema": {
+        "properties": {
+          "casos": {
+            "items": {
+              "$ref": "#/components/schemas/LinhaCasoSchema"
+            },
+            "title": "Casos",
+            "type": "array"
+          },
+          "concordancia": {
+            "$ref": "#/components/schemas/ConcordanciaSchema"
+          },
+          "fumaca": {
+            "items": {
+              "$ref": "#/components/schemas/LinhaFumacaSchema"
+            },
+            "title": "Fumaca",
+            "type": "array"
+          },
+          "prontidao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProntidaoSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Só na última rodada concluída ou parcial."
+          },
+          "rodada": {
+            "$ref": "#/components/schemas/RodadaResumoSchema"
+          }
+        },
+        "required": [
+          "rodada",
+          "concordancia",
+          "prontidao",
+          "casos",
+          "fumaca"
+        ],
+        "title": "DetalheRodadaSchema",
         "type": "object"
       },
       "DetalheViolacaoSchema": {
@@ -1718,6 +1990,19 @@
           "mensagem"
         ],
         "title": "ErroCampoSchema",
+        "type": "object"
+      },
+      "ErroEvalSchema": {
+        "description": "Corpo de 404, 409 e 422 desta API: `detail.motivo` e um codigo estavel para a tela.",
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/DetalheErroEval"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErroEvalSchema",
         "type": "object"
       },
       "ErroPorTipoSchema": {
@@ -2534,6 +2819,45 @@
         "title": "FaixaVendedores",
         "type": "string"
       },
+      "FaltaSchema": {
+        "properties": {
+          "casos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Casos",
+            "type": "array"
+          },
+          "taxa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxa"
+          },
+          "tipo": {
+            "enum": [
+              "caso_pendente",
+              "caso_sem_revisao",
+              "concordancia_baixa",
+              "sem_rodada"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tipo",
+          "casos",
+          "taxa"
+        ],
+        "title": "FaltaSchema",
+        "type": "object"
+      },
       "FerramentaRastroSchema": {
         "properties": {
           "entrada": {
@@ -2914,6 +3238,14 @@
         "title": "FotosSchema",
         "type": "object"
       },
+      "Gravidade": {
+        "enum": [
+          "critico",
+          "desejavel"
+        ],
+        "title": "Gravidade",
+        "type": "string"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3214,6 +3546,82 @@
         "title": "ItemChecklistSchema",
         "type": "object"
       },
+      "ItemEvalSchema": {
+        "properties": {
+          "aprovado": {
+            "title": "Aprovado",
+            "type": "boolean"
+          },
+          "caso": {
+            "additionalProperties": true,
+            "description": "O caso congelado, como o eval o gravou.",
+            "title": "Caso",
+            "type": "object"
+          },
+          "caso_hash": {
+            "title": "Caso Hash",
+            "type": "string"
+          },
+          "gravidade": {
+            "title": "Gravidade",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "situacao": {
+            "title": "Situacao",
+            "type": "string"
+          },
+          "taxa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxa"
+          },
+          "tentativas": {
+            "description": "Tentativas com transcrição, checagens e critérios do juiz.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tentativas",
+            "type": "array"
+          },
+          "tipo": {
+            "enum": [
+              "caso",
+              "fumaca"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "tipo",
+          "titulo",
+          "caso_hash",
+          "gravidade",
+          "situacao",
+          "taxa",
+          "aprovado",
+          "caso",
+          "tentativas"
+        ],
+        "title": "ItemEvalSchema",
+        "type": "object"
+      },
       "ItemViolacaoSchema": {
         "properties": {
           "checagem": {
@@ -3385,6 +3793,59 @@
         "title": "LiberarIn",
         "type": "object"
       },
+      "LinhaCasoSchema": {
+        "properties": {
+          "concordancia": {
+            "$ref": "#/components/schemas/ConcordanciaSchema"
+          },
+          "gravidade": {
+            "title": "Gravidade",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "revisado": {
+            "title": "Revisado",
+            "type": "boolean"
+          },
+          "situacao_curadoria": {
+            "$ref": "#/components/schemas/SituacaoCuradoria"
+          },
+          "situacao_eval": {
+            "title": "Situacao Eval",
+            "type": "string"
+          },
+          "taxa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taxa"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "titulo",
+          "gravidade",
+          "situacao_eval",
+          "taxa",
+          "situacao_curadoria",
+          "revisado",
+          "concordancia"
+        ],
+        "title": "LinhaCasoSchema",
+        "type": "object"
+      },
       "LinhaEstoqueSchema-Input": {
         "properties": {
           "bateria_pct": {
@@ -3508,6 +3969,29 @@
           "quantidade"
         ],
         "title": "LinhaEstoqueSchema",
+        "type": "object"
+      },
+      "LinhaFumacaSchema": {
+        "properties": {
+          "aprovado": {
+            "title": "Aprovado",
+            "type": "boolean"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "titulo": {
+            "title": "Titulo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "titulo",
+          "aprovado"
+        ],
+        "title": "LinhaFumacaSchema",
         "type": "object"
       },
       "LinhaMapeamentoSchema": {
@@ -3761,6 +4245,49 @@
         "title": "LinhaTrocaSchema",
         "type": "object"
       },
+      "ListaRodadasSchema": {
+        "properties": {
+          "motivo": {
+            "anyOf": [
+              {
+                "enum": [
+                  "em_andamento",
+                  "limite_diario"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "pode_rodar": {
+            "title": "Pode Rodar",
+            "type": "boolean"
+          },
+          "rodadas": {
+            "items": {
+              "$ref": "#/components/schemas/RodadaResumoSchema"
+            },
+            "title": "Rodadas",
+            "type": "array"
+          },
+          "rodadas_hoje": {
+            "description": "Rodadas que contam no limite do dia (Brasília).",
+            "title": "Rodadas Hoje",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rodadas",
+          "pode_rodar",
+          "motivo",
+          "rodadas_hoje"
+        ],
+        "title": "ListaRodadasSchema",
+        "type": "object"
+      },
       "LoginEntrada": {
         "properties": {
           "email": {
@@ -3921,6 +4448,134 @@
           "em"
         ],
         "title": "MarcaNaoEErroSchema",
+        "type": "object"
+      },
+      "MarcacaoIn": {
+        "properties": {
+          "alvo": {
+            "$ref": "#/components/schemas/AlvoMarcacao"
+          },
+          "alvo_id": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Alvo Id",
+            "type": "string"
+          },
+          "comentario": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comentario"
+          },
+          "concorda": {
+            "title": "Concorda",
+            "type": "boolean"
+          },
+          "tentativa": {
+            "minimum": 1.0,
+            "title": "Tentativa",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tentativa",
+          "alvo",
+          "alvo_id",
+          "concorda"
+        ],
+        "title": "MarcacaoIn",
+        "type": "object"
+      },
+      "MarcacaoSchema": {
+        "properties": {
+          "admin_id": {
+            "format": "uuid",
+            "title": "Admin Id",
+            "type": "string"
+          },
+          "admin_nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Nome"
+          },
+          "alvo": {
+            "$ref": "#/components/schemas/AlvoMarcacao"
+          },
+          "alvo_id": {
+            "title": "Alvo Id",
+            "type": "string"
+          },
+          "comentario": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comentario"
+          },
+          "concorda": {
+            "title": "Concorda",
+            "type": "boolean"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "marcada_em": {
+            "format": "date-time",
+            "title": "Marcada Em",
+            "type": "string"
+          },
+          "tentativa": {
+            "title": "Tentativa",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "tentativa",
+          "alvo",
+          "alvo_id",
+          "concorda",
+          "comentario",
+          "admin_id",
+          "admin_nome",
+          "marcada_em"
+        ],
+        "title": "MarcacaoSchema",
+        "type": "object"
+      },
+      "MarcacoesIn": {
+        "properties": {
+          "marcacoes": {
+            "items": {
+              "$ref": "#/components/schemas/MarcacaoIn"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Marcacoes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "marcacoes"
+        ],
+        "title": "MarcacoesIn",
         "type": "object"
       },
       "MensagemIn": {
@@ -5277,6 +5932,27 @@
         "title": "PrecoSchema",
         "type": "object"
       },
+      "ProntidaoSchema": {
+        "properties": {
+          "faltas": {
+            "items": {
+              "$ref": "#/components/schemas/FaltaSchema"
+            },
+            "title": "Faltas",
+            "type": "array"
+          },
+          "pronto": {
+            "title": "Pronto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pronto",
+          "faltas"
+        ],
+        "title": "ProntidaoSchema",
+        "type": "object"
+      },
       "RastroLeadSchema": {
         "properties": {
           "turnos": {
@@ -5590,6 +6266,22 @@
           }
         },
         "title": "RespostasNegocioSchema",
+        "type": "object"
+      },
+      "ResultadoMarcacaoSchema": {
+        "properties": {
+          "caso": {
+            "$ref": "#/components/schemas/ConcordanciaSchema"
+          },
+          "rodada": {
+            "$ref": "#/components/schemas/ConcordanciaSchema"
+          }
+        },
+        "required": [
+          "caso",
+          "rodada"
+        ],
+        "title": "ResultadoMarcacaoSchema",
         "type": "object"
       },
       "ResumoHandoffSchema": {
@@ -6044,6 +6736,142 @@
         "title": "Ritmo",
         "type": "string"
       },
+      "RodadaResumoSchema": {
+        "properties": {
+          "aprovados": {
+            "title": "Aprovados",
+            "type": "integer"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "concluida_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluida Em"
+          },
+          "conta_no_limite": {
+            "title": "Conta No Limite",
+            "type": "boolean"
+          },
+          "criada_em": {
+            "format": "date-time",
+            "title": "Criada Em",
+            "type": "string"
+          },
+          "custo_usd": {
+            "title": "Custo Usd",
+            "type": "string"
+          },
+          "disparada_por": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disparada Por"
+          },
+          "disparada_por_nome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disparada Por Nome"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "iniciada_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iniciada Em"
+          },
+          "itens_concluidos": {
+            "title": "Itens Concluidos",
+            "type": "integer"
+          },
+          "modelos": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Modelos",
+            "type": "object"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoRodada"
+          },
+          "total_itens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` até o executor planejar a rodada.",
+            "title": "Total Itens"
+          }
+        },
+        "required": [
+          "id",
+          "situacao",
+          "motivo",
+          "disparada_por",
+          "disparada_por_nome",
+          "modelos",
+          "total_itens",
+          "itens_concluidos",
+          "aprovados",
+          "custo_usd",
+          "conta_no_limite",
+          "avisos",
+          "criada_em",
+          "iniciada_em",
+          "concluida_em"
+        ],
+        "title": "RodadaResumoSchema",
+        "type": "object"
+      },
       "SessaoSimuladorSchema": {
         "properties": {
           "sessao": {
@@ -6078,6 +6906,28 @@
         "title": "SituacaoApontamento",
         "type": "string"
       },
+      "SituacaoCaso": {
+        "description": "A decisao do admin sobre um caso.",
+        "enum": [
+          "aprovado",
+          "ajustar",
+          "arquivado"
+        ],
+        "title": "SituacaoCaso",
+        "type": "string"
+      },
+      "SituacaoCuradoria": {
+        "description": "O que a tela mostra: a decisao, ou o motivo de nao haver decisao valida.",
+        "enum": [
+          "aprovado",
+          "ajustar",
+          "arquivado",
+          "pendente",
+          "pendente_mudou"
+        ],
+        "title": "SituacaoCuradoria",
+        "type": "string"
+      },
       "SituacaoPerfil": {
         "description": "Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,\nrecusada (com motivo) ou substituida por uma mais nova.",
         "enum": [
@@ -6088,6 +6938,17 @@
           "substituido"
         ],
         "title": "SituacaoPerfil",
+        "type": "string"
+      },
+      "SituacaoRodada": {
+        "enum": [
+          "na_fila",
+          "rodando",
+          "concluida",
+          "parcial",
+          "falhou"
+        ],
+        "title": "SituacaoRodada",
         "type": "string"
       },
       "SituacaoSchema": {
@@ -7045,6 +7906,463 @@
         "summary": "Decidir",
         "tags": [
           "apontamentos-admin"
+        ]
+      }
+    },
+    "/admin/eval/casos/{caso_id}/decisao": {
+      "put": {
+        "description": "Decide o caso (aprovado, ajustar ou arquivado) para o hash que o admin viu.",
+        "operationId": "decidir_admin_eval_casos__caso_id__decisao_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caso_id",
+            "required": true,
+            "schema": {
+              "title": "Caso Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisaoCasoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisaoCasoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Decidir",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/admin/eval/curadoria/exportar": {
+      "get": {
+        "description": "Baixa o JSON da curadoria (versão 1): é o que o `evals.passo.curadoria aplicar` lê.",
+        "operationId": "exportar_admin_eval_curadoria_exportar_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exportar",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/admin/eval/rodadas": {
+      "get": {
+        "description": "As rodadas mais recentes, se o admin pode pedir outra e quantas já contaram hoje.",
+        "operationId": "listar_rodadas_admin_eval_rodadas_get",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaRodadasSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar Rodadas",
+        "tags": [
+          "eval"
+        ]
+      },
+      "post": {
+        "description": "Enfileira uma rodada do eval (uma por vez, no máximo 3 por dia). 409 com o `motivo`.",
+        "operationId": "pedir_rodada_admin_eval_rodadas_post",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RodadaResumoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pedir Rodada",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/admin/eval/rodadas/{rodada_id}": {
+      "get": {
+        "operationId": "detalhe_rodada_admin_eval_rodadas__rodada_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rodada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rodada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalheRodadaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detalhe Rodada",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/admin/eval/rodadas/{rodada_id}/itens/{item_id}": {
+      "get": {
+        "description": "O caso congelado, as tentativas, as marcações e a decisão (a fumaça não tem decisão).",
+        "operationId": "detalhe_item_admin_eval_rodadas__rodada_id__itens__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rodada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rodada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetalheItemSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detalhe Item",
+        "tags": [
+          "eval"
+        ]
+      }
+    },
+    "/admin/eval/rodadas/{rodada_id}/itens/{item_id}/marcacoes": {
+      "put": {
+        "description": "Grava Concordo/Discordo (upsert: vale a última) e devolve a concordância nova.\n\nRecusa com 422 a fumaça e a tentativa ou o alvo que não existem.",
+        "operationId": "marcar_admin_eval_rodadas__rodada_id__itens__item_id__marcacoes_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rodada_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rodada Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarcacoesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoMarcacaoSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroEvalSchema"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Marcar",
+        "tags": [
+          "eval"
         ]
       }
     },

@@ -11,6 +11,7 @@ from app.adapters.inbound.http.auth import router as auth_router
 from app.adapters.inbound.http.conexao_erp import router as conexao_erp_router
 from app.adapters.inbound.http.config import router as config_router
 from app.adapters.inbound.http.erros import registrar_handlers
+from app.adapters.inbound.http.eval_admin import router as eval_admin_router
 from app.adapters.inbound.http.followup import router as followup_router
 from app.adapters.inbound.http.fotos import router as fotos_router
 from app.adapters.inbound.http.horario_ia import router as horario_ia_router
@@ -46,6 +47,7 @@ app.include_router(admin_router)
 app.include_router(admin_operacao_router)
 app.include_router(qualidade_router)
 app.include_router(apontamentos_admin_router)
+app.include_router(eval_admin_router)
 app.include_router(apontamentos_router)
 app.include_router(config_router)
 app.include_router(onboarding_router)

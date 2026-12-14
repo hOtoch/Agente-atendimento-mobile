@@ -26,6 +26,7 @@ from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVendedoresSql
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
+from app.adapters.outbound.db.eval_curadoria import RepositorioEvalSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
 from app.adapters.outbound.db.horario_ia import RepositorioHorarioIaSql
 from app.adapters.outbound.db.mensagens_apontaveis import LeitorMensagensApontaveisSql
@@ -71,6 +72,13 @@ from app.application.config.vendedores_erp import (
     LeitorVendedoresErpNaoConfigurado,
 )
 from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
+from app.application.eval_curadoria import (
+    ConsultarEval,
+    DecidirCaso,
+    ExportarCuradoria,
+    MarcarConcordancia,
+    PedirRodada,
+)
 from app.application.followup import ConfigurarFollowup
 from app.application.handoff import AoSolicitarHandoff
 from app.application.horario_ia import ConfigurarHorarioIa
@@ -108,6 +116,7 @@ from app.infra.composicao import (
     montar_gancho_handoff,
     montar_sincronizar_estoque_erp,
 )
+from app.infra.fila_eval import FilaEvalAposCommit, FilaEvalArq
 from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
 from app.infra.perfil_atendimento import FilaTesteAposCommit, FilaTesteArq
 from app.infra.relogio import RelogioParedeSistema
@@ -613,3 +622,35 @@ def get_verificador_humano(
     if not settings.turnstile_secret:
         return None
     return TurnstileCloudflare(settings.turnstile_secret)
+
+
+def get_fila_eval() -> FilaEvalAposCommit:
+    """Fila do job da rodada do eval: so enfileira depois que a rota comitar (`liberar`)."""
+    return FilaEvalAposCommit(FilaEvalArq(_redis_arq, prefixo=PREFIXO_FILA))
+
+
+def get_pedir_rodada(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    fila: Annotated[FilaEvalAposCommit, Depends(get_fila_eval)],
+) -> PedirRodada:
+    return PedirRodada(RepositorioEvalSql(session), fila, RelogioParedeSistema())
+
+
+def get_consultar_eval(session: Annotated[AsyncSession, Depends(get_session)]) -> ConsultarEval:
+    return ConsultarEval(RepositorioEvalSql(session), RelogioParedeSistema())
+
+
+def get_marcar_concordancia(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> MarcarConcordancia:
+    return MarcarConcordancia(RepositorioEvalSql(session))
+
+
+def get_decidir_caso_eval(session: Annotated[AsyncSession, Depends(get_session)]) -> DecidirCaso:
+    return DecidirCaso(RepositorioEvalSql(session))
+
+
+def get_exportar_curadoria(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ExportarCuradoria:
+    return ExportarCuradoria(RepositorioEvalSql(session), RelogioParedeSistema())

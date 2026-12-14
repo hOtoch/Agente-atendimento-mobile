@@ -67,6 +67,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/eval/casos/{caso_id}/decisao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decidir
+         * @description Decide o caso (aprovado, ajustar ou arquivado) para o hash que o admin viu.
+         */
+        put: operations["decidir_admin_eval_casos__caso_id__decisao_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/eval/curadoria/exportar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exportar
+         * @description Baixa o JSON da curadoria (versão 1): é o que o `evals.passo.curadoria aplicar` lê.
+         */
+        get: operations["exportar_admin_eval_curadoria_exportar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/eval/rodadas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar Rodadas
+         * @description As rodadas mais recentes, se o admin pode pedir outra e quantas já contaram hoje.
+         */
+        get: operations["listar_rodadas_admin_eval_rodadas_get"];
+        put?: never;
+        /**
+         * Pedir Rodada
+         * @description Enfileira uma rodada do eval (uma por vez, no máximo 3 por dia). 409 com o `motivo`.
+         */
+        post: operations["pedir_rodada_admin_eval_rodadas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/eval/rodadas/{rodada_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalhe Rodada */
+        get: operations["detalhe_rodada_admin_eval_rodadas__rodada_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/eval/rodadas/{rodada_id}/itens/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalhe Item
+         * @description O caso congelado, as tentativas, as marcações e a decisão (a fumaça não tem decisão).
+         */
+        get: operations["detalhe_item_admin_eval_rodadas__rodada_id__itens__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/eval/rodadas/{rodada_id}/itens/{item_id}/marcacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Marcar
+         * @description Grava Concordo/Discordo (upsert: vale a última) e devolve a concordância nova.
+         *
+         *     Recusa com 422 a fumaça e a tentativa ou o alvo que não existem.
+         */
+        put: operations["marcar_admin_eval_rodadas__rodada_id__itens__item_id__marcacoes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/lojas": {
         parameters: {
             query?: never;
@@ -1380,6 +1503,11 @@ export interface components {
             abas: components["schemas"]["Aba"][];
         };
         /**
+         * AlvoMarcacao
+         * @enum {string}
+         */
+        AlvoMarcacao: "criterio" | "checagem";
+        /**
          * ApontamentoDaFilaSchema
          * @description Linha da fila da equipe: texto, correção e motivo anonimizados.
          */
@@ -1613,6 +1741,18 @@ export interface components {
             /** Nome */
             nome: string;
         };
+        /** ConcordanciaSchema */
+        ConcordanciaSchema: {
+            /** Concordo */
+            concordo: number;
+            /** Discordo */
+            discordo: number;
+            /**
+             * Taxa
+             * @description Concordo / total, 2 casas; `null` sem marcação.
+             */
+            taxa: string | null;
+        };
         /**
          * Condicao
          * @enum {string}
@@ -1675,6 +1815,13 @@ export interface components {
             qr_base64: string | null;
             status: components["schemas"]["EstadoConexao"];
         };
+        /** CriterioRubricaSchema */
+        CriterioRubricaSchema: {
+            /** Descricao */
+            descricao: string;
+            /** Id */
+            id: string;
+        };
         /** CustoModeloSchema */
         CustoModeloSchema: {
             /** Cache Escrita */
@@ -1702,6 +1849,39 @@ export interface components {
             por_modelo: components["schemas"]["CustoModeloSchema"][];
             /** Total Usd */
             total_usd: string;
+        };
+        /** DecisaoCasoIn */
+        DecisaoCasoIn: {
+            /**
+             * Caso Hash
+             * @description Hash do caso que o admin viu.
+             */
+            caso_hash: string;
+            /** Comentario */
+            comentario?: string | null;
+            gravidade: components["schemas"]["Gravidade"];
+            /**
+             * Rubrica
+             * @description Rubrica nova (não vazia, ids únicos); omitida mantém a do caso.
+             */
+            rubrica?: components["schemas"]["CriterioRubricaSchema"][] | null;
+            situacao: components["schemas"]["SituacaoCaso"];
+        };
+        /** DecisaoCasoSchema */
+        DecisaoCasoSchema: {
+            /** Caso Hash */
+            caso_hash: string;
+            /** Caso Id */
+            caso_id: string;
+            /** Comentario */
+            comentario: string | null;
+            gravidade: components["schemas"]["Gravidade"];
+            /**
+             * Rubrica
+             * @description Rubrica reescrita pelo admin; `null` mantém a do caso.
+             */
+            rubrica: components["schemas"]["CriterioRubricaSchema"][] | null;
+            situacao: components["schemas"]["SituacaoCaso"];
         };
         /** DecisaoIn */
         DecisaoIn: {
@@ -1762,6 +1942,22 @@ export interface components {
              * @description Do mais recente ao mais antigo.
              */
             turnos: components["schemas"]["TurnoRastroSchema"][];
+        };
+        /** DetalheErroEval */
+        DetalheErroEval: {
+            /** Mensagem */
+            mensagem?: string | null;
+            /** Motivo */
+            motivo: string;
+        };
+        /** DetalheItemSchema */
+        DetalheItemSchema: {
+            decisao: components["schemas"]["DecisaoCasoSchema"] | null;
+            item: components["schemas"]["ItemEvalSchema"];
+            /** Marcacoes */
+            marcacoes: components["schemas"]["MarcacaoSchema"][];
+            /** @description `null` na fumaça (só leitura, sem decisão). */
+            situacao_curadoria: components["schemas"]["SituacaoCuradoria"] | null;
         };
         /** DetalheLeadSchema */
         DetalheLeadSchema: {
@@ -1840,6 +2036,17 @@ export interface components {
              * @description Para que o cliente vai usar o aparelho.
              */
             uso?: string | null;
+        };
+        /** DetalheRodadaSchema */
+        DetalheRodadaSchema: {
+            /** Casos */
+            casos: components["schemas"]["LinhaCasoSchema"][];
+            concordancia: components["schemas"]["ConcordanciaSchema"];
+            /** Fumaca */
+            fumaca: components["schemas"]["LinhaFumacaSchema"][];
+            /** @description Só na última rodada concluída ou parcial. */
+            prontidao: components["schemas"]["ProntidaoSchema"] | null;
+            rodada: components["schemas"]["RodadaResumoSchema"];
         };
         /** DetalheViolacaoSchema */
         DetalheViolacaoSchema: {
@@ -1930,6 +2137,13 @@ export interface components {
             caminho: string;
             /** Mensagem */
             mensagem: string;
+        };
+        /**
+         * ErroEvalSchema
+         * @description Corpo de 404, 409 e 422 desta API: `detail.motivo` e um codigo estavel para a tela.
+         */
+        ErroEvalSchema: {
+            detail: components["schemas"]["DetalheErroEval"];
         };
         /** ErroPorTipoSchema */
         ErroPorTipoSchema: {
@@ -2258,6 +2472,18 @@ export interface components {
          * @enum {string}
          */
         FaixaVendedores: "um" | "de_2_a_5" | "de_6_a_10" | "mais_de_10";
+        /** FaltaSchema */
+        FaltaSchema: {
+            /** Casos */
+            casos: string[];
+            /** Taxa */
+            taxa: string | null;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "caso_pendente" | "caso_sem_revisao" | "concordancia_baixa" | "sem_rodada";
+        };
         /** FerramentaRastroSchema */
         FerramentaRastroSchema: {
             /** Entrada */
@@ -2433,6 +2659,11 @@ export interface components {
             /** Fotos */
             fotos: components["schemas"]["FotoSchema"][];
         };
+        /**
+         * Gravidade
+         * @enum {string}
+         */
+        Gravidade: "critico" | "desejavel";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2534,6 +2765,42 @@ export interface components {
             /** Rotulo Ptbr */
             rotulo_ptbr: string;
         };
+        /** ItemEvalSchema */
+        ItemEvalSchema: {
+            /** Aprovado */
+            aprovado: boolean;
+            /**
+             * Caso
+             * @description O caso congelado, como o eval o gravou.
+             */
+            caso: {
+                [key: string]: unknown;
+            };
+            /** Caso Hash */
+            caso_hash: string;
+            /** Gravidade */
+            gravidade: string;
+            /** Item Id */
+            item_id: string;
+            /** Situacao */
+            situacao: string;
+            /** Taxa */
+            taxa: string | null;
+            /**
+             * Tentativas
+             * @description Tentativas com transcrição, checagens e critérios do juiz.
+             */
+            tentativas: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "caso" | "fumaca";
+            /** Titulo */
+            titulo: string;
+        };
         /** ItemViolacaoSchema */
         ItemViolacaoSchema: {
             /** Checagem */
@@ -2596,6 +2863,23 @@ export interface components {
              */
             forcar: boolean;
         };
+        /** LinhaCasoSchema */
+        LinhaCasoSchema: {
+            concordancia: components["schemas"]["ConcordanciaSchema"];
+            /** Gravidade */
+            gravidade: string;
+            /** Item Id */
+            item_id: string;
+            /** Revisado */
+            revisado: boolean;
+            situacao_curadoria: components["schemas"]["SituacaoCuradoria"];
+            /** Situacao Eval */
+            situacao_eval: string;
+            /** Taxa */
+            taxa: string | null;
+            /** Titulo */
+            titulo: string;
+        };
         /** LinhaEstoqueSchema */
         "LinhaEstoqueSchema-Input": {
             /** Bateria Pct */
@@ -2643,6 +2927,15 @@ export interface components {
             quantidade: number;
             /** Sku */
             sku: string;
+        };
+        /** LinhaFumacaSchema */
+        LinhaFumacaSchema: {
+            /** Aprovado */
+            aprovado: boolean;
+            /** Item Id */
+            item_id: string;
+            /** Titulo */
+            titulo: string;
         };
         /** LinhaMapeamentoSchema */
         LinhaMapeamentoSchema: {
@@ -2750,6 +3043,20 @@ export interface components {
             /** Valor Sem Detalhes */
             valor_sem_detalhes: string;
         };
+        /** ListaRodadasSchema */
+        ListaRodadasSchema: {
+            /** Motivo */
+            motivo: ("em_andamento" | "limite_diario") | null;
+            /** Pode Rodar */
+            pode_rodar: boolean;
+            /** Rodadas */
+            rodadas: components["schemas"]["RodadaResumoSchema"][];
+            /**
+             * Rodadas Hoje
+             * @description Rodadas que contam no limite do dia (Brasília).
+             */
+            rodadas_hoje: number;
+        };
         /** LoginEntrada */
         LoginEntrada: {
             /** Email */
@@ -2807,6 +3114,49 @@ export interface components {
             em: string;
             /** Por Email */
             por_email: string | null;
+        };
+        /** MarcacaoIn */
+        MarcacaoIn: {
+            alvo: components["schemas"]["AlvoMarcacao"];
+            /** Alvo Id */
+            alvo_id: string;
+            /** Comentario */
+            comentario?: string | null;
+            /** Concorda */
+            concorda: boolean;
+            /** Tentativa */
+            tentativa: number;
+        };
+        /** MarcacaoSchema */
+        MarcacaoSchema: {
+            /**
+             * Admin Id
+             * Format: uuid
+             */
+            admin_id: string;
+            /** Admin Nome */
+            admin_nome: string | null;
+            alvo: components["schemas"]["AlvoMarcacao"];
+            /** Alvo Id */
+            alvo_id: string;
+            /** Comentario */
+            comentario: string | null;
+            /** Concorda */
+            concorda: boolean;
+            /** Item Id */
+            item_id: string;
+            /**
+             * Marcada Em
+             * Format: date-time
+             */
+            marcada_em: string;
+            /** Tentativa */
+            tentativa: number;
+        };
+        /** MarcacoesIn */
+        MarcacoesIn: {
+            /** Marcacoes */
+            marcacoes: components["schemas"]["MarcacaoIn"][];
         };
         /** MensagemIn */
         MensagemIn: {
@@ -3324,6 +3674,13 @@ export interface components {
              */
             sem_juros_ate: number;
         };
+        /** ProntidaoSchema */
+        ProntidaoSchema: {
+            /** Faltas */
+            faltas: components["schemas"]["FaltaSchema"][];
+            /** Pronto */
+            pronto: boolean;
+        };
         /** RastroLeadSchema */
         RastroLeadSchema: {
             /**
@@ -3436,6 +3793,11 @@ export interface components {
             objetivos?: components["schemas"]["Objetivo"][];
             ticket_medio?: components["schemas"]["FaixaTicket"] | null;
             vendedores?: components["schemas"]["FaixaVendedores"] | null;
+        };
+        /** ResultadoMarcacaoSchema */
+        ResultadoMarcacaoSchema: {
+            caso: components["schemas"]["ConcordanciaSchema"];
+            rodada: components["schemas"]["ConcordanciaSchema"];
         };
         /**
          * ResumoHandoffSchema
@@ -3602,6 +3964,49 @@ export interface components {
          * @enum {string}
          */
         Ritmo: "direto" | "consultivo";
+        /** RodadaResumoSchema */
+        RodadaResumoSchema: {
+            /** Aprovados */
+            aprovados: number;
+            /** Avisos */
+            avisos: string[];
+            /** Concluida Em */
+            concluida_em: string | null;
+            /** Conta No Limite */
+            conta_no_limite: boolean;
+            /**
+             * Criada Em
+             * Format: date-time
+             */
+            criada_em: string;
+            /** Custo Usd */
+            custo_usd: string;
+            /** Disparada Por */
+            disparada_por: string | null;
+            /** Disparada Por Nome */
+            disparada_por_nome: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Iniciada Em */
+            iniciada_em: string | null;
+            /** Itens Concluidos */
+            itens_concluidos: number;
+            /** Modelos */
+            modelos: {
+                [key: string]: string;
+            };
+            /** Motivo */
+            motivo: string | null;
+            situacao: components["schemas"]["SituacaoRodada"];
+            /**
+             * Total Itens
+             * @description `null` até o executor planejar a rodada.
+             */
+            total_itens: number | null;
+        };
         /** SessaoSimuladorSchema */
         SessaoSimuladorSchema: {
             /** Sessao */
@@ -3619,12 +4024,29 @@ export interface components {
          */
         SituacaoApontamento: "pendente" | "virou_regra" | "nao_e_erro" | "resolvido";
         /**
+         * SituacaoCaso
+         * @description A decisao do admin sobre um caso.
+         * @enum {string}
+         */
+        SituacaoCaso: "aprovado" | "ajustar" | "arquivado";
+        /**
+         * SituacaoCuradoria
+         * @description O que a tela mostra: a decisao, ou o motivo de nao haver decisao valida.
+         * @enum {string}
+         */
+        SituacaoCuradoria: "aprovado" | "ajustar" | "arquivado" | "pendente" | "pendente_mudou";
+        /**
          * SituacaoPerfil
          * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
          *     recusada (com motivo) ou substituida por uma mais nova.
          * @enum {string}
          */
         SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        /**
+         * SituacaoRodada
+         * @enum {string}
+         */
+        SituacaoRodada: "na_fila" | "rodando" | "concluida" | "parcial" | "falhou";
         /** SituacaoSchema */
         SituacaoSchema: {
             situacao: components["schemas"]["SituacaoAgente"];
@@ -3989,6 +4411,275 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
+    decidir_admin_eval_casos__caso_id__decisao_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caso_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisaoCasoIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisaoCasoSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
+                };
+            };
+        };
+    };
+    exportar_admin_eval_curadoria_exportar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_rodadas_admin_eval_rodadas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaRodadasSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pedir_rodada_admin_eval_rodadas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RodadaResumoSchema"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detalhe_rodada_admin_eval_rodadas__rodada_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rodada_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetalheRodadaSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detalhe_item_admin_eval_rodadas__rodada_id__itens__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rodada_id: string;
+                item_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetalheItemSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_admin_eval_rodadas__rodada_id__itens__item_id__marcacoes_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rodada_id: string;
+                item_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarcacoesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoMarcacaoSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroEvalSchema"];
                 };
             };
         };
