@@ -271,6 +271,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M45 | Eval de próximo turno | `milestone/m45-eval-proximo-turno` | 2026-12-14 | ✅ implementado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-228, subtarefas EQ-217 a EQ-222; PR #471 em revisão) |
 | EQ-238 | Curadoria do eval e calibração do juiz | `task/036-curadoria-eval` | — | ✅ PR aberto (spec `docs/specs/036-curadoria-eval/`, subtarefas EQ-239 a EQ-244; antes da M46) |
 | M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-229, subtarefas EQ-224 a EQ-227; começa depois do merge da EQ-238; migration vira 0027) |
+| EQ-245 | Conversa direta: uma etapa por mensagem, cor única e troca depois do preço | `task/037-conversa-direta` | — | 🟡 planejado (spec `docs/specs/037-conversa-direta/`, subtarefas EQ-246 a EQ-251; começa depois do merge da spec 036) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -323,6 +324,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M45 | EQ-217 formato, executor e gravador | EQ-218 runner e decisão, EQ-219 migração 1–11, EQ-220 migração 12–22 e cenários | EQ-221 teste do perfil, EQ-222 aposentar o antigo, CI e CD | |
 | EQ-238 | EQ-239 domínio e aplicação, EQ-240 lado do eval | EQ-241 banco e API (0026), EQ-242 executor | EQ-243 tela, EQ-244 job do worker | |
 | M46 | EQ-224 eval.yml e /executar, EQ-225 "Corrigir no agente" (0027) | EQ-226 rascunho do caso | EQ-227 painel | |
+| EQ-245 | EQ-246 domínio (ordem das etapas, mais cara, data antes da troca), EQ-247 verificador de uma pergunta | EQ-248 estoque, EQ-249 preço, EQ-250 prompt, ignoradas e cor | EQ-251 regressão de 2026-12-14 e eval de passo | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
