@@ -9,6 +9,7 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
+from typing import Any
 from uuid import UUID
 
 from arq.connections import ArqRedis
@@ -50,6 +51,7 @@ from app.adapters.outbound.db.processamento import RegistroEventosSql, Repositor
 from app.adapters.outbound.db.qualidade_fonte import FonteConversasSql
 from app.adapters.outbound.db.qualidade_gravacao import GravacaoQualidadeSql
 from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
+from app.adapters.outbound.db.retomada_horario import LeituraRetomadaSql
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.varredura import LeituraSemRespostaSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
@@ -61,6 +63,7 @@ from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
 from app.application.agendamento import RecuperarTurno, TravaConversa
+from app.application.agente.conversa_portas import ConversaLead
 from app.application.agente.descartes import ContadorDescartes
 from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.agente.processar_conversa import (
@@ -85,7 +88,7 @@ from app.application.exportar_handoff_erp import ExportarHandoffParaErp, Servico
 from app.application.followup import EnviarFollowups, RedatorFollowupLLM
 from app.application.fotos import RepositorioFotos
 from app.application.handoff import AoSolicitarHandoff, CasosHandoff, GanchosHandoff
-from app.application.llm import LLMPort
+from app.application.llm import LLMPort, MensagemLLM
 from app.application.midia import ArmazenamentoMidia
 from app.application.notificar_vendedor import NotificarVendedorNoHandoff, ServicosDaDistribuicao
 from app.application.onboarding import CasosOnboarding, GuardaLiberacao
@@ -95,11 +98,13 @@ from app.application.painel.publicador import PublicadorPainel, PublicadorPainel
 from app.application.pedido_erp import PedidoPort
 from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.qualidade.analisar import AnalisarDia
+from app.application.retomada_horario import CandidataRetomada, RetomarAposHorario
 from app.application.varredura_sem_resposta import (
     CandidataSemResposta,
     VarrerSemResposta,
 )
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
+from app.domain.horario_ia import SituacaoIa
 from app.domain.qualidade.modelos import Limites
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
 from app.infra.ganchos import comandos as ganchos_comandos
@@ -648,6 +653,59 @@ def criar_varredura_sem_resposta(
         agendador=criar_agendador(redis, settings),
         trava=TravaRedis(redis, prefixo=PREFIXO_FILA),
     )
+
+
+def criar_retomada_horario(
+    factory: async_sessionmaker[AsyncSession],
+    *,
+    redis: ArqRedis,
+    settings: Settings | None = None,
+    prefixo_simulador: str = PREFIXO_SIMULADOR,
+) -> Callable[[], Awaitable[int]]:
+    """`executar()` do `retomada_horario_cron` (spec 034, SCRUM-205): na abertura do horario da IA,
+    responde as conversas que calaram fora dele. Usa a guarda do turno, o rebobinar do cursor da
+    recuperacao (sem contar falha), a fila e a trava da conversa. Cada acesso abre sessao curta."""
+    settings = settings or get_settings()
+
+    class _Leitura:
+        async def candidatas(self, *, agora: datetime, limite: int) -> list[CandidataRetomada]:
+            async with factory() as session:
+                return await LeituraRetomadaSql(session).candidatas(agora=agora, limite=limite)
+
+    class _Guarda:
+        async def situacao_ia(self, loja_id: UUID, canal: Canal, contato: str) -> SituacaoIa:
+            async with factory() as session:
+                guarda = montar_guarda(session, redis, prefixo_simulador)
+                return await guarda.situacao_ia(loja_id, canal, contato)
+
+    class _Conversas:
+        async def obter_conversa(self, conversa_id: UUID) -> ConversaLead | None:
+            async with factory() as session:
+                return await RepositorioProcessamentoSql(session).obter_conversa(conversa_id)
+
+    class _Transcricao:
+        async def acrescentar(self, conversa_id: UUID, mensagens: list[MensagemLLM]) -> None:
+            async with factory() as session:
+                await RepositorioTranscricaoSql(session).acrescentar(conversa_id, mensagens)
+
+    class _Eventos:
+        async def registrar(
+            self, loja_id: UUID, lead_id: UUID, tipo: str, payload: dict[str, Any]
+        ) -> None:
+            async with factory() as session:
+                await RegistroEventosSql(session).registrar(loja_id, lead_id, tipo, payload)
+
+    caso = RetomarAposHorario(
+        leitura=_Leitura(),
+        guarda=_Guarda(),
+        dados=RecuperacaoTurnoSql(factory),
+        conversas=_Conversas(),
+        transcricao=_Transcricao(),
+        eventos=_Eventos(),
+        agendador=criar_agendador(redis, settings),
+        trava=TravaRedis(redis, prefixo=PREFIXO_FILA),
+    )
+    return caso.executar
 
 
 def agora_utc() -> datetime:

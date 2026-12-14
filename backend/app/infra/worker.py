@@ -22,6 +22,10 @@ anterior (checagens por codigo, sem LLM) e apaga o resultado com mais de `QUALID
 `retorno_ia_cron` (M21, #222, a cada minuto) devolve a conversa a IA quando o vendedor nao
 respondeu no prazo da loja, via `ctx["retorno_ia"]` (por padrao `ganchos.retorno_ia.criar_cron`).
 
+`retomada_horario_cron` (spec 034, a cada minuto) responde, na abertura do horario da IA, as
+conversas que calaram fora dele (ate 72 h), via `ctx["retomada_horario"]` (por padrao
+`composicao.criar_retomada_horario`).
+
 `varredura_sem_resposta_cron` (spec 031, a cada minuto) acha a conversa da IA com a mensagem do
 cliente sem resposta ha mais de 5 min e aplica a regra unica de recuperacao (nova tentativa e,
 na 2a, o vendedor), via `ctx["varredura_sem_resposta"]` (por padrao
@@ -59,6 +63,7 @@ from app.infra.composicao import (
     criar_gancho_handoff,
     criar_processador,
     criar_recuperacao_turno,
+    criar_retomada_horario,
     criar_sincronizador_erp,
     criar_teste_de_perfil,
     criar_varredura_de_testes,
@@ -202,6 +207,20 @@ async def varredura_sem_resposta_cron(ctx: dict[str, Any]) -> int:
     return tratadas
 
 
+async def retomada_horario_cron(ctx: dict[str, Any]) -> int:
+    """Retomada na abertura do horario da IA (a cada minuto, spec 034). Devolve quantas conversas
+    retomou."""
+    if "retomada_horario" not in ctx:
+        _garantir_factory(ctx)
+        ctx["retomada_horario"] = criar_retomada_horario(
+            ctx["factory"], redis=ctx["redis"], settings=get_settings()
+        )
+    retomadas: int = await ctx["retomada_horario"]()
+    if retomadas:
+        log.info("retomada do horario: %s conversa(s) retomada(s)", retomadas)
+    return retomadas
+
+
 async def analisar_qualidade_cron(ctx: dict[str, Any]) -> int:
     """Analise diaria da qualidade da IA (04h de Brasilia): ontem + limpeza. Devolve quantas
     conversas analisou."""
@@ -313,6 +332,14 @@ class WorkerSettings:
         cron(
             varredura_sem_resposta_cron,
             name="varredura_sem_resposta",
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=240,
+        ),
+        cron(
+            retomada_horario_cron,
+            name="retomada_horario",
             run_at_startup=False,
             unique=True,
             keep_result=0,

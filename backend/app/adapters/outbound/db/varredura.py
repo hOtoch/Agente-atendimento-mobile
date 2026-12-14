@@ -7,7 +7,10 @@ das de `direcao = 'entrada'`, vistas apenas dentro da janela `depois_de`) e mais
 - nao tem saida (IA ou vendedor) depois dela;
 - nao tem evento `turno_falhou` dessa mesma mensagem mais novo que `antes_de`: a varredura (ou um
   turno que falhou) ja agiu ha pouco e o turno agendado ainda pode estar a caminho. Passada a janela
-  sem resposta, a conversa volta a ser candidata e a regra unica conta a falha seguinte.
+  sem resposta, a conversa volta a ser candidata e a regra unica conta a falha seguinte;
+- nao tem mensagem calada pelo horario da IA pendente de retomada (`ia_fora_do_horario` depois da
+  ultima saida, sem `ia_retomou_horario` depois dele, spec 034): a retomada da abertura cuida dela
+  e a varredura nao pode transforma-la em `turno_falhou`.
 
 Ordem: a mais antiga primeiro, no maximo `limite`. A "situacao da loja" (IA liberada e ligada) nao
 entra aqui: quem decide e a `GuardaLiberacao`, a mesma do turno.
@@ -20,6 +23,10 @@ from datetime import datetime
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.outbound.db.retomada_horario import (
+    CONDICAO_PENDENTE_NA_VARREDURA,
+    PARAMETROS_EVENTOS,
+)
 from app.application.canal import Canal
 from app.application.varredura_sem_resposta import CandidataSemResposta
 
@@ -45,6 +52,9 @@ WHERE l.dono = 'ia'
        WHERE e.lead_id = l.id AND e.tipo = 'turno_falhou'
          AND e.payload->>'mensagem_id' = CAST(u.id AS text)
          AND e.criado_em > CAST(:antes_de AS timestamptz))
+  AND NOT """
+    + CONDICAO_PENDENTE_NA_VARREDURA
+    + """
 ORDER BY u.criado_em, u.id
 LIMIT :limite
 """
@@ -60,7 +70,13 @@ class LeituraSemRespostaSql:
     ) -> list[CandidataSemResposta]:
         linhas = (
             await self._session.execute(
-                _CONSULTA, {"antes_de": antes_de, "depois_de": depois_de, "limite": limite}
+                _CONSULTA,
+                {
+                    "antes_de": antes_de,
+                    "depois_de": depois_de,
+                    "limite": limite,
+                    **PARAMETROS_EVENTOS,
+                },
             )
         ).all()
         await self._session.commit()  # fecha a transacao de leitura

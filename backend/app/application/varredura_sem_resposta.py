@@ -19,6 +19,9 @@ Duas travas de seguranca:
 - so olha mensagens com menos de `IDADE_MAXIMA`: historico de quando a IA estava desligada (a
   mensagem foi consumida sem resposta) nao vira atendimento horas depois, ao liberar a loja.
 
+Mensagem calada pelo horario da IA (evento `ia_fora_do_horario` sem `ia_retomou_horario` depois,
+spec 034) tambem fica de fora (na consulta): a retomada da abertura responde a ela, sem falha.
+
 Conversa com o vendedor e loja com a IA desligada ou suspensa ficam de fora (o retorno da IA tem
 regra propria para o vendedor calado).
 """
