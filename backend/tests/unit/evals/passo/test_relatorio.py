@@ -185,3 +185,53 @@ def test_estimativa_no_json_quando_informada() -> None:
     assert dados["estimativa"]["fumaca_reduzida"] is True
     assert dados["repeticoes_fumaca"] == 1
     assert json.loads(para_json(dados))["custo"]["teto_usd"] == "1.00"
+
+
+# --- situacao de curadoria (EQ-240) ---------------------------------------------------------------
+
+
+def _dados_com_curadoria(rodada: Rodada, situacoes: dict[str, str]) -> dict:  # type: ignore[type-arg]
+    return montar_dados(
+        rodada,
+        data="2026-12-14",
+        modo="fake",
+        modelo="fake",
+        modelo_juiz=None,
+        modelo_cliente=None,
+        repeticoes=3,
+        repeticoes_fumaca=3,
+        teto_usd=None,
+        estimativa=None,
+        quedas=[],
+        curadoria=situacoes,
+    )
+
+
+def test_relatorio_mostra_a_situacao_de_curadoria_de_cada_caso() -> None:
+    rodada = _rodada(_item("a", [True] * 3), _item("b", [True] * 3), _item("c", [True] * 3))
+    situacoes = {"a": "aprovado", "b": "pendente_mudou", "c": "pendente"}
+    dados = _dados_com_curadoria(rodada, situacoes)
+    assert {c["id"]: c["curadoria"] for c in dados["casos"]} == situacoes
+    assert dados["curadoria"] == {"aprovados": 1, "total": 3}
+    md = montar_markdown(dados, rodada)
+    assert "Curadoria:** 1/3" in md
+    linha_b = next(linha for linha in md.splitlines() if linha.startswith("| `b`"))
+    assert "pendente_mudou" in linha_b
+
+
+def test_curadoria_nao_conta_a_fumaca_e_nao_muda_o_codigo_de_saida() -> None:
+    from evals.passo.runner import codigo_de_saida
+
+    rodada = _rodada(_item("a", [True] * 3), _item("fumaca:x", [True] * 3, tipo="fumaca"))
+    dados = _dados_com_curadoria(rodada, {"a": "pendente"})
+    assert dados["curadoria"] == {"aprovados": 0, "total": 1}
+    fumaca = next(c for c in dados["casos"] if c["id"] == "fumaca:x")
+    assert fumaca["curadoria"] is None
+    assert codigo_de_saida(rodada) == 0  # curadoria pendente nao bloqueia
+
+
+def test_sem_curadoria_informada_o_relatorio_continua_como_antes() -> None:
+    rodada = _rodada(_item("a", [True] * 3))
+    dados = _dados(rodada)
+    assert dados["curadoria"] is None
+    assert "Curadoria" not in montar_markdown(dados, rodada)

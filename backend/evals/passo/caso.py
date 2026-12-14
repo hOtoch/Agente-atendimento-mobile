@@ -7,6 +7,7 @@ Cada caso e um arquivo JSON em `casos/`. O historico usa o mesmo JSON que a prod
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
@@ -437,8 +438,18 @@ def carregar_caso(dados: Mapping[str, Any]) -> CasoPasso:
     )
 
 
-def carregar_casos(pasta: Path = PASTA_CASOS) -> tuple[CasoPasso, ...]:
-    """Todos os `*.json` da pasta, em ordem de arquivo. O primeiro erro para tudo, com o arquivo."""
+def carregar_casos(
+    pasta: Path = PASTA_CASOS, *, incluir_arquivados: bool = False
+) -> tuple[CasoPasso, ...]:
+    """Todos os `*.json` da pasta, em ordem de arquivo. O primeiro erro para tudo, com o arquivo.
+
+    Os casos `arquivado` no `curadoria.json` (na pasta-mae de `pasta`) ficam de fora, por id,
+    mesmo que o caso tenha mudado desde que foi arquivado; sem o arquivo, carrega tudo.
+    `incluir_arquivados=True` traz todos (o comando `aplicar` precisa enxergar os arquivados)."""
+    # importado aqui: `curadoria` importa este modulo (o hash e o carregamento do caso)
+    from evals.passo.curadoria import ids_arquivados
+
+    arquivados = frozenset() if incluir_arquivados else ids_arquivados(pasta.parent)
     casos: list[CasoPasso] = []
     vistos: dict[str, str] = {}
     for arquivo in sorted(pasta.glob("*.json")):
@@ -453,7 +464,8 @@ def carregar_casos(pasta: Path = PASTA_CASOS) -> tuple[CasoPasso, ...]:
         except ErroCaso as erro:
             raise ErroCaso(erro.campo, erro.problema, arquivo.name) from erro
         vistos[caso.id] = arquivo.name
-        casos.append(caso)
+        if caso.id not in arquivados:
+            casos.append(caso)
     return tuple(casos)
 
 
@@ -572,3 +584,10 @@ def caso_para_dict(caso: CasoPasso) -> dict[str, Any]:
     if caso.xfail is not None:
         dados["xfail"] = caso.xfail
     return dados
+
+
+def hash_do_caso(caso: CasoPasso) -> str:
+    """Identifica a versao do caso: `sha256:` + o hash do `caso_para_dict` canonico (chaves
+    ordenadas, separadores compactos). Mudar o conteudo muda o hash; reformatar o JSON, nao."""
+    canonico = json.dumps(caso_para_dict(caso), sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(canonico.encode("utf-8")).hexdigest()

@@ -11,7 +11,7 @@ vereditos dele nao valem.
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
@@ -301,10 +301,13 @@ async def rodar_rodada(
     llm_juiz: LLMPort | None = None,
     teto_usd: Decimal | None = None,
     perfil: PerfilAtendimento | None = None,
+    ao_concluir_item: Callable[[ResultadoItem], Awaitable[None]] | None = None,
 ) -> Rodada:
     """Roda em ordem (controle negativo, casos, fumaca). Sem `llm_agente`, o modo falso (o
     `roteiro_fake` de cada caso e a fumaca roteirizada, sem custo e sem juiz). No modo real, para
-    de executar quando o gasto medido chega ao teto: o resto fica `None` (nao executado)."""
+    de executar quando o gasto medido chega ao teto: o resto fica `None` (nao executado).
+    `ao_concluir_item` e chamado assim que cada caso e cada conversa da fumaca terminam (com
+    todas as tentativas, inclusive as cortadas pelo teto), antes de comecar o proximo."""
     rodada = Rodada(itens=[])
     juiz = None
     if llm_juiz is not None and any(rubrica_do_caso(c, perfil) for c in casos):
@@ -328,6 +331,8 @@ async def rodar_rodada(
             gasto += t.custo
             item.tentativas.append(t)
         rodada.itens.append(item)
+        if ao_concluir_item is not None:
+            await ao_concluir_item(item)
     por_fumaca = repeticoes if repeticoes_fumaca is None else repeticoes_fumaca
     for cenario in cenarios_fumaca:
         item = ResultadoItem(
@@ -343,6 +348,8 @@ async def rodar_rodada(
             gasto += t.custo
             item.tentativas.append(t)
         rodada.itens.append(item)
+        if ao_concluir_item is not None:
+            await ao_concluir_item(item)
     if rodada.teto_atingido and teto_usd is not None:
         rodada.avisos.append(
             f"teto de custo atingido (US$ {teto_usd}): tentativas sem rodar; ver `nao_executados`"

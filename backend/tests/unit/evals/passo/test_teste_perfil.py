@@ -491,3 +491,33 @@ async def test_controle_de_voz_reprovado_pelo_juiz_prova_que_ele_serve() -> None
 async def test_controle_de_voz_aprovado_pelo_juiz_mostra_juiz_frouxo() -> None:
     r = await verificar_controle_voz(Juiz(JuizFalso(frouxo=True)), PERFIL_FORMAL)
     assert not r.reprovou
+
+
+# --- curadoria: caso arquivado fica fora (EQ-240) -------------------------------------------
+
+
+async def test_arquivado_fora_do_teste_do_perfil(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Sem `casos`, o teste do perfil carrega os casos como o eval: o `arquivado` do
+    `curadoria.json` nao roda (nem gasta)."""
+    from dataclasses import replace
+
+    from evals.passo.caso import caso_para_dict
+
+    pasta = tmp_path / "casos"
+    pasta.mkdir()
+    for id_ in ("abertura", "troca"):
+        c = replace(caso(id_), roteiro_fake=({"texto": "oi"},))
+        (pasta / f"{id_}.json").write_text(json.dumps(caso_para_dict(c)), encoding="utf-8")
+    (tmp_path / "curadoria.json").write_text(
+        json.dumps(
+            {"versao": 1, "casos": {"troca": {"situacao": "arquivado", "hash": "sha256:a"}}}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(modulo_teste, "carregar_casos", lambda: carregar_casos(pasta))
+
+    agente = AgenteFalso()
+    r = await rodar_teste_do_perfil(PERFIL_FORMAL, Fabrica(agente), TETO, modelos=MODELOS)
+
+    assert [c.id for c in r.casos] == ["abertura"]
+    assert agente.rodadas_de("troca", com_perfil=True) == 0
