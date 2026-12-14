@@ -105,6 +105,7 @@ jobs:
         working-directory: backend
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ROTEIRO_ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.ROTEIRO_OPENAI_API_KEY }}
           LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_FALLBACK_MODEL: ${{ vars.LLM_FALLBACK_MODEL }}
@@ -115,7 +116,7 @@ jobs:
           case "$codigo" in
             0) motivo="" ;;
             1) motivo="o eval de passo reprovou (caso crítico ou conversa da fumaça fora do esperado)" ;;
-            2) motivo="uso invalido ou sem chave da LLM (ROTEIRO_ANTHROPIC_API_KEY)" ;;
+            2) motivo="uso invalido ou sem chave da LLM (ROTEIRO_ANTHROPIC_API_KEY ou ROTEIRO_OPENAI_API_KEY, conforme LLM_PROVIDER)" ;;
             3) motivo="faltou confirmar o custo" ;;
             4) motivo="estimativa ou gasto acima do teto (US\$ 1,00)" ;;
             *) motivo="falha inesperada (codigo $codigo)" ;;

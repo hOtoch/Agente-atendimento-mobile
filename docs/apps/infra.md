@@ -227,7 +227,7 @@ Passos do job, em ordem:
 2. **Consultar a versão publicada**: `ssh <host> versao` (o receptor devolve o SHA do `REVISION`, vazio se for release legado).
 3. **Decidir**: o `mudancas.py` **do commit do workflow** (`git show "$GITHUB_SHA:backend/scripts/mudancas.py"`, porque o alvo do botão pode ser anterior à M24) roda `cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
 4. **Eval de passo com a LLM real** (só se `roteiro == true`; até o M44 era o roteiro da Power): `uv sync --frozen` e `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval`,
-   com `continue-on-error`. A chave (`ROTEIRO_ANTHROPIC_API_KEY`, separada da de produção) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
+   com `continue-on-error`. As chaves (`ROTEIRO_ANTHROPIC_API_KEY` e `ROTEIRO_OPENAI_API_KEY`, separadas das de produção; o eval usa a do `LLM_PROVIDER`) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
    Código diferente de 0 vira `::warning::` e um bloco AVISO no resumo; **o deploy segue**:
 
    | Código do eval | Significado |
@@ -244,7 +244,7 @@ Passos do job, em ordem:
 7. **Conferir pelo domínio**: `curl` em `https://<dominio>/api/health` e `/login` (3 tentativas).
 8. **Resumo da execução** (`if: always()`, em `$GITHUB_STEP_SUMMARY`): commit novo, publicado antes, gatilho, decisão, resultado (publicado, nada implantável ou FALHOU), se o eval rodou e com que código, aviso e, havendo relatório (`*-passo-*.json` em `$RUNNER_TEMP/eval`; o `linha_de_base.json` fica de fora), itens aprovados e custo do eval.
 
-Segredos do ambiente `producao`: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST` (`root@<ip>`), `DEPLOY_DOMINIO`, `ROTEIRO_ANTHROPIC_API_KEY`. O passo a passo do preparo único e o que fazer quando o CD falha estão em [../deploy-vps.md](../deploy-vps.md).
+Segredos do ambiente `producao`: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST` (`root@<ip>`), `DEPLOY_DOMINIO`, `ROTEIRO_ANTHROPIC_API_KEY`, `ROTEIRO_OPENAI_API_KEY`. O passo a passo do preparo único e o que fazer quando o CD falha estão em [../deploy-vps.md](../deploy-vps.md).
 
 **`receber-deploy.sh`** (na VPS, como root, em `/usr/local/sbin/receber-deploy`): é o "comando forçado" da chave SSH do CD no `authorized_keys`
 (`command="/usr/local/sbin/receber-deploy",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding`). A chave não abre shell: lê o pedido de
@@ -516,7 +516,7 @@ Só para os testes: `BACKUP_BASE` (padrão `/opt/atendimento`), `BACKUP_ENV` (pa
 
 Variável de build do painel: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (variável, não segredo, do ambiente `producao`) é repassada pelo passo "Build do painel" do `cd.yml`; está no [frontend.md](frontend.md).
 
-Em produção, o destino do deploy **não está no repositório**: vem dos segredos do ambiente `producao` do GitHub (`DEPLOY_HOST`, `DEPLOY_DOMINIO`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `ROTEIRO_ANTHROPIC_API_KEY`) e das variáveis `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` (tabela completa em [../deploy-vps.md](../deploy-vps.md)). Trocar de VPS é trocar esses segredos e refazer o preparo do receptor. A Evolution roda com `SERVER_URL: http://localhost:8080` fixo no compose.
+Em produção, o destino do deploy **não está no repositório**: vem dos segredos do ambiente `producao` do GitHub (`DEPLOY_HOST`, `DEPLOY_DOMINIO`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `ROTEIRO_ANTHROPIC_API_KEY`, `ROTEIRO_OPENAI_API_KEY`) e das variáveis `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` (tabela completa em [../deploy-vps.md](../deploy-vps.md)). Trocar de VPS é trocar esses segredos e refazer o preparo do receptor. A Evolution roda com `SERVER_URL: http://localhost:8080` fixo no compose.
 
 ## Testes
 
