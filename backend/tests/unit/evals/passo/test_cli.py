@@ -13,7 +13,7 @@ import pytest
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.llm import ErroLLM, LLMPort, UsoTokens
 from evals.juiz import CONTROLE_NEGATIVO, Criterio
-from evals.passo.__main__ import main
+from evals.passo.__main__ import arquivos_do_relatorio, main
 from evals.passo.caso import CasoPasso, ChecagemTurno, Gravidade, carregar_casos, perfil_de_dict
 from evals.passo.estimativa import estimar_rodada
 from evals.passo.fumaca import cenarios_da_fumaca
@@ -440,3 +440,11 @@ async def test_fumaca_com_o_provedor_fora_do_ar_e_falha_nossa() -> None:
     (item,) = rodada.itens
     assert item.resultados == [None] and item.situacao.value == "nao_executado"
     assert codigo_de_saida(rodada) == 0 and rodada.avisos
+
+
+def test_nome_do_relatorio_mantem_o_modelo_com_ponto(tmp_path: Path) -> None:
+    """Revisao da EQ-222 (2026-12-14): `with_suffix` tratava o ".1-mini" de `gpt-4.1-mini` como
+    extensao e gravava `...-passo-real-gpt-4.md`/`.json`, cortando o nome do modelo."""
+    md, js = arquivos_do_relatorio(tmp_path, "2026-12-14", "real", "gpt-4.1-mini")
+    assert md == tmp_path / "2026-12-14-passo-real-gpt-4.1-mini.md"
+    assert js == tmp_path / "2026-12-14-passo-real-gpt-4.1-mini.json"

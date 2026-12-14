@@ -162,9 +162,9 @@ def _escrever(
         quedas=quedas,
     )
     args.saida.mkdir(parents=True, exist_ok=True)
-    arquivo: Path = args.saida / f"{data}-passo-{args.modo}-{modelo}"
-    arquivo.with_suffix(".md").write_text(montar_markdown(dados, rodada), encoding="utf-8")
-    arquivo.with_suffix(".json").write_text(para_json(dados), encoding="utf-8")
+    md, js = arquivos_do_relatorio(args.saida, data, args.modo, modelo)
+    md.write_text(montar_markdown(dados, rodada), encoding="utf-8")
+    js.write_text(para_json(dados), encoding="utf-8")
     (args.saida / "linha_de_base.json").write_text(
         json.dumps(linha_de_base(rodada), ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -175,7 +175,7 @@ def _escrever(
             f"{q.base * 100:.0f}% -> {q.atual * 100:.0f}%",
             file=sys.stderr,
         )
-    return arquivo
+    return md
 
 
 def _resumo(rodada: Rodada, arquivo: Path) -> None:
@@ -183,7 +183,7 @@ def _resumo(rodada: Rodada, arquivo: Path) -> None:
     aprovados = sum(i.situacao is Situacao.APROVADO for i in executados)
     print(
         f"{aprovados}/{len(executados)} casos aprovados "
-        f"(US$ {rodada.gasto:.4f} gastos); relatorio: {arquivo}.md"
+        f"(US$ {rodada.gasto:.4f} gastos); relatorio: {arquivo}"
     )
     for item in rodada.itens:
         if bloqueia(item.situacao):
@@ -191,6 +191,13 @@ def _resumo(rodada: Rodada, arquivo: Path) -> None:
             print(f"{rotulo}: {item.id} {item.resultados}", file=sys.stderr)
     for aviso in rodada.avisos:
         print(f"aviso: {aviso}", file=sys.stderr)
+
+
+def arquivos_do_relatorio(saida: Path, data: str, modo: str, modelo: str) -> tuple[Path, Path]:
+    """O markdown e o JSON da rodada. Sem `with_suffix`: o nome do modelo pode ter ponto
+    (`gpt-4.1-mini`) e ele seria tratado como extensao."""
+    base = f"{data}-passo-{modo}-{modelo}"
+    return saida / f"{base}.md", saida / f"{base}.json"
 
 
 def main(
