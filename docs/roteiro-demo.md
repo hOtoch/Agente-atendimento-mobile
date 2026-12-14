@@ -25,9 +25,9 @@ com o exemplo oficial: iPhone 17 256GB com troca de iPhone 16 128GB (tela trinca
 
 | Medição (2026-11-21, esta máquina, 4 vCPU) | Resultado |
 |---|---|
-| `rodar_cenario_fake("exemplo_oficial")`, 4 mensagens do cliente, 7 chamadas de ferramenta, 3 execuções | 0,007 a 0,012 s cada |
-| `uv run python -m evals.rodar --modo fake` (6 cenários + 1 controle), parede inclusive `uv` e imports | 7,5 s |
-| `uv run python -m evals.rodar --modo fake --cenarios exemplo_oficial`, 3 execuções | 7,5 a 7,9 s (quase tudo é partida do Python) |
+| `rodar_cenario_fake("exemplo_oficial")` (função removida no M45), 4 mensagens do cliente, 7 chamadas de ferramenta, 3 execuções | 0,007 a 0,012 s cada |
+| `uv run python -m evals.rodar --modo fake` (6 cenários + 1 controle; **comando aposentado no M45**, hoje é `evals.passo`), parede inclusive `uv` e imports | 7,5 s |
+| `uv run python -m evals.rodar --modo fake --cenarios exemplo_oficial` (aposentado no M45), 3 execuções | 7,5 a 7,9 s (quase tudo é partida do Python) |
 
 O que o ensaio mostra:
 
@@ -303,8 +303,8 @@ Faça com pelo menos 1 hora de folga. Marque cada item.
       celular e ver a IA parar.
 
 ### Validação rápida
-- [ ] Eval fake verde: `cd backend && uv run python -m evals.rodar --modo fake --saida /tmp/eval-fake`
-      (grátis, ~8 s; a saída `6/6 cenarios aprovados`). Não use a pasta padrão se não quiser mexer em
+- [ ] Eval de passo fake verde: `cd backend && uv run python -m evals.passo --modo fake --saida /tmp/eval-fake`
+      (grátis; termina com `N/N casos aprovados` e código 0; no M45 o `evals.rodar` foi aposentado). Não use a pasta padrão se não quiser mexer em
       `backend/evals/relatorios/`.
 - [ ] Uma conversa de teste real curta (3 ou 4 mensagens, centavos de custo) no chat web: o card aparece
       no kanban e a IA responde em poucos segundos.

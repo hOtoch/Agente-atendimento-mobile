@@ -566,7 +566,7 @@ Quem usa: `application/onboarding/`, adaptadores `db/onboarding.py` e `inbound/h
 | `linha_de_estilo(estilo, loja=, tratamento=, vocativo=)` | A frase que o turno recebe. Fonte cliente: **idêntica** a `linha_de_registro` (prompt igual ao de antes sem perfil); fonte loja: "Estilo desta resposta (o da loja): <tom>. <emoji>" mais o tratamento pedido ou o apelido do turno. Exige `loja` na fonte loja (`ValueError`) |
 | `FRASE_TOM`, `FRASE_EMOJI`, `TOM_DA_LOJA` | Frases fixas por valor (usadas por `bloco_voz`) e a tradução do tom da loja para `Registro` (`descontraido` = informal) |
 
-Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `FRASE_TOM`, `FRASE_EMOJI`), `application/agente/turno/registro.py` (`estilo_do_turno`, `linha_de_estilo`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `evals/roteiro_power/`. `perfil_atendimento.py` importa só `domain/{onboarding,metricas,palavroes}.py`; `estilo.py` importa `perfil_atendimento` e `registro`. Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
+Quem usa: `application/perfil_atendimento/`, `application/agente/prompt.py` (`bloco_voz`, `FRASE_TOM`, `FRASE_EMOJI`), `application/agente/turno/registro.py` (`estilo_do_turno`, `linha_de_estilo`), `turno/validacao_saida.py` (`UsoEmoji.NENHUM`), adaptadores `db/perfil_atendimento.py` e `evals/passo/` (`perfis`, `voz`, `teste_perfil`). `perfil_atendimento.py` importa só `domain/{onboarding,metricas,palavroes}.py`; `estilo.py` importa `perfil_atendimento` e `registro`. Fluxos, rotas e pegadinhas em [perfil-atendimento.md](perfil-atendimento.md).
 
 ### 19. Retirada na loja e abertura da resposta (`retirada.py`, `abertura.py`)
 
@@ -955,7 +955,7 @@ graph LR
 | `abertura` | `application/agente/turno/preco_pedido.py` |
 | `retirada` | `application/agente/ferramentas/retirada.py` (`validar_*`, `pergunta_da_retirada`), `ferramentas/fechamento.py` (via `pergunta_da_retirada_na_loja`) |
 | `evidencia` | `application/agente/ferramentas/usado.py`, `ferramentas/compra.py`, `processar_conversa.py` |
-| `repeticao` | `application/agente/turno/repeticao.py`, `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`), `evals/roteiro_power/_comum.py` |
+| `repeticao` | `application/agente/turno/repeticao.py`, `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`) |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
 | `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |

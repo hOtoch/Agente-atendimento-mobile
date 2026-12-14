@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-Até aqui só dava para saber se a IA estava boa **testando** (o roteiro da Power, os evals) ou **lendo conversas uma a uma**. O raio-x da produção responde, todo dia, "**como a IA se saiu de verdade com clientes de verdade?**", sem ninguém precisar ler conversa.
+Até aqui só dava para saber se a IA estava boa **testando** (o eval de passo, que substituiu o roteiro da Power no M45) ou **lendo conversas uma a uma**. O raio-x da produção responde, todo dia, "**como a IA se saiu de verdade com clientes de verdade?**", sem ninguém precisar ler conversa.
 
 Analogia: é o **boletim da IA**. Toda madrugada (04h de Brasília) um fiscal confere, com uma lista de regras escritas em código (não é outra IA, não custa nada), todas as conversas reais do dia anterior. Cada conversa recebe "passou" ou "reprovou" em **4 matérias**:
 

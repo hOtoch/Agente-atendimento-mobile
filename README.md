@@ -337,9 +337,9 @@ uv run python scripts/conversar.py           # LLM real: pago, usa o LLM_PROVIDE
 cd backend
 uv run pytest -m "not integration" -n auto              # rápidos, sem banco, em paralelo
 uv run pytest                                           # todos; precisa do Postgres de teste (5433)
-uv run ruff check . && uv run ruff format --check . && uv run mypy app evals && uv run lint-imports
+uv run python -m evals.passo --modo fake                # eval de passo sem custo (usado no CI)
 uv run python -m evals.rodar --modo fake                # eval sem custo (usado no CI)
-# Eval com LLM real é PAGO: mostra a estimativa; só roda com --confirmo-custo
+uv run python -m evals.passo --modo real --teto-us 1.00
 uv run python -m evals.rodar --modo real --modelo claude-haiku-5-5
 
 cd ../frontend
