@@ -37,8 +37,8 @@ Fluxo típico: o dev liga a infra local, programa e testa; o CI valida no GitHub
 | Backup diário do banco e das mídias no R2 (criptografado, com aviso se falhar) e retenção | `infra/prod/backup.sh`, `atendimento-backup.{service,timer}`, `backend/scripts/backup_retencao.py` (a regra pura e a CLI no mesmo arquivo) |
 | Restaurar um backup (banco de conferência ou por cima da produção) | `infra/prod/restaurar.sh` |
 | Cloudflare na frente: IPs confiáveis no Caddy e firewall só para ela | `infra/prod/cloudflare-ips.sh`, `atendimento-cloudflare-ips.{service,timer}`, `infra/prod/Caddyfile` |
-| Decidir quais jobs do CI rodam e se o CD publica / roda o roteiro real | `backend/scripts/mudancas.py` |
-| Publicar uma versão automaticamente (build do painel, envio por SSH, roteiro real) | `.github/workflows/cd.yml` |
+| Decidir quais jobs do CI rodam e se o CD publica / roda o eval de passo real | `backend/scripts/mudancas.py` |
+| Publicar uma versão automaticamente (build do painel, envio por SSH, eval de passo real) | `.github/workflows/cd.yml` |
 | Receber o pedido do CD na VPS (comando forçado da chave SSH) | `infra/prod/receber-deploy.sh` |
 | Aplicar a versão na VPS (release, dependências, migrations, troca, rollback) | `infra/prod/deploy-remoto.sh` |
 | Teste de carga ponta a ponta sem custo | `infra/k6/` |
@@ -217,7 +217,7 @@ Dois gatilhos: `workflow_run` do CI (só `conclusion == success` e só na `main`
 | Entrada do botão manual | Valores | Efeito |
 |---|---|---|
 | `ref` | commit, branch ou tag (padrão `main`) | O que publicar (para voltar de versão, o SHA de um commit antigo bom). |
-| `roteiro` | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda o roteiro só se a conversa da IA mudou; `forcar`: sempre; `pular`: nunca (o resumo registra). |
+| `roteiro` (o nome ficou; é o eval de passo) | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda o eval de passo só se a conversa da IA mudou; `forcar`: sempre; `pular`: nunca (o resumo registra). |
 
 O botão **sempre publica** (`--manual`), mesmo se só docs mudaram. O checkout é do SHA exato (`workflow_run.head_sha` ou o `ref`) com histórico completo.
 
@@ -226,23 +226,23 @@ Passos do job, em ordem:
 1. **Configurar a chave SSH** (`DEPLOY_SSH_KEY` e `DEPLOY_KNOWN_HOSTS`, `umask 077`); o SSH usa `StrictHostKeyChecking=yes` e `BatchMode`.
 2. **Consultar a versão publicada**: `ssh <host> versao` (o receptor devolve o SHA do `REVISION`, vazio se for release legado).
 3. **Decidir**: o `mudancas.py` **do commit do workflow** (`git show "$GITHUB_SHA:backend/scripts/mudancas.py"`, porque o alvo do botão pode ser anterior à M24) roda `cd --publicado <sha> --novo <sha> --roteiro <modo> [--manual]` e lê `implantar`, `roteiro` e `motivo`.
-4. **Roteiro da Power com a LLM real** (só se `roteiro == true`): `uv sync --frozen` e `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo --saida $RUNNER_TEMP/roteiro`,
+4. **Eval de passo com a LLM real** (só se `roteiro == true`; até o M44 era o roteiro da Power): `uv sync --frozen` e `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval`,
    com `continue-on-error`. A chave (`ROTEIRO_ANTHROPIC_API_KEY`, separada da de produção) e `LLM_PROVIDER`/`LLM_MODEL`/`LLM_FALLBACK_MODEL` (variáveis do ambiente) só existem **neste passo**.
    Código diferente de 0 vira `::warning::` e um bloco AVISO no resumo; **o deploy segue**:
 
-   | Código do roteiro | Significado |
+   | Código do eval | Significado |
    |---|---|
    | 0 | ok |
-   | 1 | o roteiro reprovou (algum caso fora do esperado) |
+   | 1 | o eval reprovou (caso crítico, conversa da fumaça ou controle negativo fora do esperado) |
    | 2 | uso inválido ou sem chave da LLM |
    | 3 | faltou confirmar o custo |
-   | 4 | estimativa ou gasto acima do teto (US$ 0,70) |
+   | 4 | estimativa ou gasto acima do teto (US$ 1,00) |
    | outro | falha inesperada |
 
 5. **Build do painel** (só se `implantar`): Node 24, `npm ci` e `NEXT_PUBLIC_API_URL=/api npm run build` no runner Linux (sem o problema do Git Bash do Windows); **conferência do bundle**: falha se achar `localhost:8000` em `frontend/.next/static`.
 6. **Pacotes e envio**: `git archive` do SHA (`app.tar.gz`) e `.next` sem `cache`/`dev` (`next.tar.gz`) vão num `tar` pelo stdin do `ssh <host> "implantar <sha> <dominio>"`. O receptor extrai em `releases/<yyyyMMdd-HHmmss>-<sha7>`, grava `REVISION` e chama o `deploy-remoto.sh`; o código de saída dele volta para o CD.
 7. **Conferir pelo domínio**: `curl` em `https://<dominio>/api/health` e `/login` (3 tentativas).
-8. **Resumo da execução** (`if: always()`, em `$GITHUB_STEP_SUMMARY`): commit novo, publicado antes, gatilho, decisão, resultado (publicado, nada implantável ou FALHOU), se o roteiro rodou e com que código, aviso e, havendo relatório, casos aprovados e custo do roteiro.
+8. **Resumo da execução** (`if: always()`, em `$GITHUB_STEP_SUMMARY`): commit novo, publicado antes, gatilho, decisão, resultado (publicado, nada implantável ou FALHOU), se o eval rodou e com que código, aviso e, havendo relatório (`*-passo-*.json` em `$RUNNER_TEMP/eval`; o `linha_de_base.json` fica de fora), itens aprovados e custo do eval.
 
 Segredos do ambiente `producao`: `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST` (`root@<ip>`), `DEPLOY_DOMINIO`, `ROTEIRO_ANTHROPIC_API_KEY`. O passo a passo do preparo único e o que fazer quando o CD falha estão em [../deploy-vps.md](../deploy-vps.md).
 
@@ -335,7 +335,7 @@ Base da comparação: na `main`, o `github.event.before` do push (zeros ou commi
 | Job | Roda quando muda | Timeout | Passos |
 |---|---|---|---|
 | `mudancas` | sempre | 5 min | Decide as quatro saídas (acima). |
-| `backend` | `backend/`, `infra/prod/`, `.github/workflows/cd.yml`, `frontend/src/lib/api/openapi.json`, `services/erp-mock/app/dados/` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular); eval fake; roteiro da Power fake. |
+| `backend` | `backend/`, `infra/prod/`, `.github/workflows/cd.yml`, `frontend/src/lib/api/openapi.json`, `services/erp-mock/app/dados/` | 15 min | Services `postgres:16` (porta 5433, `teste/teste`) e `redis:7`; `uv sync --frozen`; `ruff check`; `ruff format --check`; `mypy app evals`; `lint-imports` (Import Linter, regras de camada); `pytest` **com integração** (`EXIGIR_INTEGRACAO=1`: banco fora quebra em vez de pular); eval de passo fake (`python -m evals.passo --modo fake`, que desde o M45 substitui o eval fake e o roteiro da Power fake). |
 | `frontend` | `frontend/` | 15 min | Node 24; `npm ci`; `npm run lint`; `npm run typecheck`; `npm test -- --run`; `npm run build`. |
 | `erp-mock` | `services/erp-mock/` | 10 min | `uv sync --frozen`; ruff check e format; `mypy app tests`; `pytest`. |
 | `infra` | `infra/`, `.env.example`, `.github/workflows/` | 5 min | Copia `.env.example` para `.env`; `docker compose config -q` (dev e dev+prod); verifica que **nenhuma porta dos serviços de produção sai de `127.0.0.1`**; `shellcheck infra/prod/*.sh`. |
@@ -446,7 +446,7 @@ sequenceDiagram
         CD-->>Dev: resumo "nada publicado"
     else implantar
         opt conversa da IA mudou (ou forcar)
-            CD->>CD: evals.roteiro --modo real (LLM real, teto US$ 0,70, so avisa)
+            CD->>CD: evals.passo --modo real (LLM real, teto US$ 1,00, so avisa)
         end
         CD->>CD: npm run build com /api e confere o bundle
         CD->>REC: ssh implantar sha dominio (tar no stdin)
@@ -479,14 +479,14 @@ graph LR
     CI -->|"testa"| ERP
     MUD["scripts/mudancas.py"] -->|"quais jobs rodam"| CI
     MUD -->|"publica? roteiro real?"| CD["cd.yml"]
-    CD -->|"evals.roteiro (LLM real)"| AGE["agente"]
+    CD -->|"evals.passo (LLM real)"| AGE["agente"]
     CD -->|"ssh implantar"| DEPLOY["infra/prod (receptor + deploy-remoto)"]
     DEPLOY -->|"alembic, systemd, build"| NUC
     DEPLOY --> FE
 ```
 
 Documentos relacionados: [nucleo-backend.md](nucleo-backend.md) (settings, worker, migrations, scripts de carga), [canais.md](canais.md) (webhook da Evolution),
-[estoque-erp.md](estoque-erp.md), [erp-mock.md](erp-mock.md), [frontend.md](frontend.md), [agente.md](agente.md) (roteiro da Power), [../architecture.md](../architecture.md), [../deploy-vps.md](../deploy-vps.md),
+[estoque-erp.md](estoque-erp.md), [erp-mock.md](erp-mock.md), [frontend.md](frontend.md), [agente.md](agente.md) (eval de passo), [../architecture.md](../architecture.md), [../deploy-vps.md](../deploy-vps.md),
 [../black-friday.md](../black-friday.md).
 
 ## Configuração
@@ -526,7 +526,7 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 | Carga | `infra/k6/rodar_carga.sh` (manual, sem custo) | Perda/duplicação de mensagens, fila, latência. A lógica de `checar_contagem.py` tem testes em `backend/tests/unit/scripts` (movidos de `tests/unit/infra` na spec 031). |
 | Validação de compose, portas de produção e shellcheck | job `infra` do CI | Compose válido e nenhuma porta de produção fora de `127.0.0.1`. |
 | Decisor do CI/CD | `backend/tests/unit/test_mudancas.py` (CI) | Funções puras e CLI do `mudancas.py`: jobs por pasta, `.md` fora de `backend/app/`, base desconhecida, lista da conversa da IA, botão manual, modos do roteiro. |
-| Workflows | `backend/tests/unit/test_workflow_ci.py` e `test_workflow_cd.py` (CI) | Leem o YAML (com `pyyaml`, dependência de dev): só `push` no CI e `needs`/`if` de cada job; no CD, os dois gatilhos, fila sem cancelar, ambiente `producao`, roteiro que não bloqueia, chave da LLM só no passo do roteiro, SSH estrito, só os dois pedidos do receptor, resumo `always()`, nenhum segredo em `run:` e que `deploy.ps1` não existe mais. Não disparam nada. |
+| Workflows | `backend/tests/unit/test_workflow_ci.py` e `test_workflow_cd.py` (CI) | Leem o YAML (com `pyyaml`, dependência de dev): só `push` no CI e `needs`/`if` de cada job; no CD, os dois gatilhos, fila sem cancelar, ambiente `producao`, eval que não bloqueia, chave da LLM só no passo do eval, comando `evals.passo --teto-us 1.00`, SSH estrito, só os dois pedidos do receptor, resumo `always()`, nenhum segredo em `run:` e que `deploy.ps1` não existe mais. Não disparam nada. |
 | Backup e restauração | `backend/tests/unit/test_backup_sh.py`, `test_restaurar_sh.py` (CI) | Rodam os `.sh` com `docker`, `rclone`, `curl` e `systemctl` **falsos** (`backend/tests/unit/_falsos_infra.py`, o "R2" é uma pasta temporária): ordem dump, mídias, ping; retenção deixa 17 em 200 dias; mídias removidas com mais de 6 meses; falha do `pg_dump`/envio/promoção/sync manda `/fail` e **não roda a retenção**; `.env` e chave mestra fora do backup; restauração padrão, nome inválido, cópia inexistente, `--sobre-producao` com e sem confirmação e com falha (serviços ficam parados). |
 | Retenção (script) | `backend/tests/unit/scripts/test_backup_retencao.py`, `backend/tests/unit/scripts/test_retencao_backup.py` (CI) | A regra pura e a CLI (200 dias apagam 183, `.parcial` e lixo ignorados, `--hoje` inválido sai com 2). |
 | IPs da Cloudflare | `backend/tests/unit/test_cloudflare_ips_sh.py` (CI) | `cloudflare-ips.sh` com `curl`, `ufw` e `systemctl` falsos: trecho do Caddy, regras por faixa, SSH intocado, reload só se mudou, rollback do arquivo, lista inválida sem efeito, os modos `--so-caddy`, completo (marca), `--timer` (com e sem marca) e `--abrir` (tira a marca), e o service/timer (oneshot, `--timer`, condição da pasta, semanal). |
@@ -546,13 +546,13 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - **Teste de carga só local**: roda em Linux/WSL (usa `docker exec`, `ip route` etc.) e não está no CI.
 - **API fora do host do Docker volta a quebrar o webhook**: com a API no Windows (fluxo antigo) e sem `API_HOST_IP`, a Evolution leva `ECONNREFUSED 172.17.0.1:8000`, porque `host-gateway` aponta para a VM do WSL e não para o Windows.
 
-- **O merge na `main` é o deploy.** Não há mais portão humano entre o PR aprovado e a produção; o único freio é o CI verde e, para a conversa da IA, o roteiro real, que **só avisa** (reprovou, sem chave ou acima do teto: `::warning::` e bloco AVISO no resumo, e o deploy segue). Quem não ler o resumo do run publica mesmo assim. Cada rodada paga LLM real (cerca de US$ 0,56, teto US$ 0,70).
-- **Teto do roteiro em vários lugares.** US$ 0,70 vive em `backend/evals/roteiro.py` (`TETO_PADRAO_US`), em `domain/perfil_atendimento.py` (`TETO_TESTE_US`) e **duas vezes** em `cd.yml` (`--teto-us 0.70` e o texto do aviso do código 4). Mudar um sem os outros desalinha o CD.
+- **O merge na `main` é o deploy.** Não há mais portão humano entre o PR aprovado e a produção; o único freio é o CI verde e, para a conversa da IA, o eval de passo real, que **só avisa** (reprovou, sem chave ou acima do teto: `::warning::` e bloco AVISO no resumo, e o deploy segue). Quem não ler o resumo do run publica mesmo assim. Cada rodada paga LLM real (estimativa de cerca de US$ 0,75 com o modelo do CD, anotada no CLAUDE.md §1.6; teto US$ 1,00 desde 2026-12-14).
+- **Teto do eval em vários lugares (atualizado no M45).** US$ 1,00 vive em `backend/evals/passo/__main__.py` (`TETO_PADRAO_US`) e **duas vezes** em `cd.yml` (`--teto-us 1.00` e o texto do aviso do código 4); o US$ 0,70 do teste automático do perfil (`domain/perfil_atendimento.py::TETO_TESTE_US` e `evals/passo/teste_perfil.py`) é outro teto, independente. Mudar um sem os outros desalinha o CD.
 - **Primeiro deploy pelo CD exige o passo manual do dono** (chave dedicada, receptor instalado em `/usr/local/sbin/receber-deploy`, linha com comando forçado no `authorized_keys`, ambiente `producao` com segredos). O `workflow_run` só dispara com o `cd.yml` já na `main`, então o CD não pode ser testado antes do merge que o traz; esse primeiro deploy leva junto tudo que ficou sem publicar.
 - **A chave do CD publica código como root.** O comando forçado impede shell, mas o pacote enviado roda o `deploy-remoto.sh` como root na VPS. Por isso a chave só vive no ambiente `producao` (restrito à `main`); `DEPLOY_KNOWN_HOSTS` precisa ser conferido pela impressão digital do servidor.
 - **O receptor se atualiza um deploy atrasado.** O `deploy-remoto.sh` reinstala o `receber-deploy.sh` depois do health check; o receptor em execução (que chamou o script) segue a versão antiga até o deploy seguinte. Mudança no protocolo do receptor pede dois deploys.
 - **`concurrency` do CI não cancela na `main`.** Nas branches o push novo cancela o anterior; na `main` não, porque um CI cancelado sai `cancelled` no `workflow_run` (aquele merge ficaria sem CD) e os jobs filtrados do push dele não rodariam. O CD ainda compara com o commit **realmente publicado** (`REVISION`).
-- **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o roteiro por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
+- **Release legado sem `REVISION` = base desconhecida.** `versao` volta vazio, o decisor trata como "tudo mudou" e roda o eval por segurança (`commit publicado desconhecido`). Vale para o primeiro deploy pelo CD.
 - **`.github/` não é implantável, mas `cd.yml` liga o CI.** Mudar só o `cd.yml` não publica nada (CD pula), mas liga os jobs `infra` e `backend` (o `test_workflow_cd.py` está no backend); só `ci.yml` e o `mudancas.py` ligam **todos** os jobs. Arquivos de fora do `backend/` que só os testes do backend conferem (receptor, `deploy-remoto.sh`, `cd.yml`, `openapi.json` do painel, dados do ERP simulado) também ligam o Backend: teste novo do backend que leia arquivo de fora precisa entrar em `CAMINHOS_JOB["backend"]`.
 - **`.md` do prompt do agente é código.** `backend/app/application/agente/templates/sistema_base.md` está dentro de `backend/app/`, então conta como implantável e como conversa da IA; qualquer outro `.md` fora de `backend/app/` é documentação.
 - **`pyyaml` entrou como dependência de dev** (`backend/pyproject.toml`) só para os testes lerem os workflows.
@@ -572,3 +572,4 @@ Em produção, o destino do deploy **não está no repositório**: vem dos segre
 - [012-ci-enxuto-cd](../specs/012-ci-enxuto-cd/prd.md) ([tech-spec](../specs/012-ci-enxuto-cd/tech-spec.md)): CI só em push com filtro por pasta, CD automático no merge, receptor SSH e aposentadoria do `deploy.ps1`.
 - [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)): backup diário no R2 (`backup.sh`, `restaurar.sh`, `backup_retencao.py`), Caddy atrás da Cloudflare, `cloudflare-ips.sh`, timers instalados pelo `deploy-remoto.sh` e `infra/prod/` ligando o job `backend` do CI (#437 a #441).
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)): cenário k6 `primeiras_simultaneas` e a checagem de respostas e de conversa única em `checar_contagem.py`.
+- [035-eval-proximo-turno](../specs/035-eval-proximo-turno/prd.md) ([tech-spec](../specs/035-eval-proximo-turno/tech-spec.md)): o CI roda `python -m evals.passo --modo fake` no lugar do eval fake e do roteiro da Power; o CD roda `evals.passo --modo real` com teto de US$ 1,00 e lê `*-passo-*.json` no resumo (M45, EQ-222).

@@ -111,7 +111,7 @@ O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/muda
 2. **só docs, `.claude/`, `.github/` ou `.md` fora de `backend/app/` mudaram** → não publica nada (o resumo do run diz isso). O prompt
    do agente é `.md` dentro de `backend/app/`, então conta como código;
 3. se a **conversa da IA mudou** (agente, perfil de atendimento, adaptadores da LLM, `domain/`, `evals/`, `pyproject.toml`/`uv.lock`),
-   roda o roteiro da Power com a **LLM real** (veja "Roteiro real no CD", abaixo). Reprovou, sem chave ou acima do teto: só **avisa**, o deploy segue;
+   roda o **eval de passo** com a **LLM real** (veja "Eval real no CD", abaixo; era o roteiro da Power até o M44). Reprovou, sem chave ou acima do teto: só **avisa**, o deploy segue;
 4. faz o build do painel no runner (`NEXT_PUBLIC_API_URL=/api`) e recusa o bundle se tiver `localhost:8000`;
 5. envia `git archive` do commit + `.next` por SSH para o receptor da VPS (`ssh … "implantar <sha> <dominio>"`). O receptor extrai o
    release em `/opt/atendimento/releases/<data>-<sha7>`, grava `REVISION` e roda o [`deploy-remoto.sh`](../infra/prod/deploy-remoto.sh), que
@@ -119,7 +119,7 @@ O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/muda
    release e reinicia API, worker e painel;
 6. **se a API ou o painel não responderem em 2 min, a VPS volta sozinha para o release anterior** (o run fica vermelho);
 7. guarda os 3 releases mais recentes, confere `https://<dominio>/api/health` e `/login` e escreve o resumo do run (commit novo,
-   publicado antes, se o roteiro rodou e por quê, resultado e custo do roteiro).
+   publicado antes, se o eval rodou e por quê, resultado e custo do eval).
 
 Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois merges seguidos publicam um depois do outro.
 O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada release tem links para eles).
@@ -127,27 +127,26 @@ Migrations só aditivas: o rollback volta o código, não desfaz migration.
 
 **Exceção: a migration `0022` (spec 031) junta e apaga conversas duplicadas** (deixa uma conversa por lead e cria o índice único em `conversas.lead_id`); o rollback do código funciona com o índice único, mas as conversas apagadas não voltam. Antes do merge, confira na VPS quantas existem: `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1;`. Se houver, avise o dono: a migration move as mensagens para a conversa mais recente, então nada se perde, mas o histórico vira uma conversa só.
 
-### Botão manual (refazer, voltar de versão, forçar ou pular o roteiro)
+### Botão manual (refazer, voltar de versão, forçar ou pular o eval)
 
 GitHub > **Actions** > **CD** > **Run workflow**. Dois campos:
 
 | Campo | Valores | Para que serve |
 |---|---|---|
 | `ref` | commit, branch ou tag (padrão `main`) | O que publicar. Para **voltar de versão**, informe o SHA de um commit antigo bom. |
-| `roteiro` | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda só se a conversa mudou em relação ao que está no ar. `forcar`: roda sempre. `pular`: nunca roda (emergência; o resumo registra o pulo). |
+| `roteiro` (o nome ficou; é o eval de passo) | `automatico` (padrão), `forcar`, `pular` | `automatico`: roda só se a conversa mudou em relação ao que está no ar. `forcar`: roda sempre. `pular`: nunca roda (emergência; o resumo registra o pulo). |
 
 O botão **sempre publica**, mesmo quando só docs mudaram (serve para refazer um deploy que falhou ou reaplicar o mesmo commit).
 Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`); o commit a publicar é o campo `ref`.
 
-### Roteiro real no CD (LLM paga)
+### Eval real no CD (LLM paga)
 
-O CD roda `uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo` no runner. Isso **gasta dinheiro de verdade**
-(cerca de US$ 0,61 por rodada com os 22 casos do M27), por isso há um teto: se a estimativa passar de US$ 0,70, o roteiro nem começa. Exceção de
-custo autorizada pelo dono em 2026-12-06 (spec 012; o teto subiu de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, porque o
-roteiro tinha 21 casos; tem 22 desde o M27). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
-`producao` e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
+O CD roda `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval` no runner: os 45 casos de próximo turno, 3 tentativas cada, mais a fumaça de 5 conversas simuladas. Isso **gasta dinheiro de verdade**
+(estimativa de cerca de US$ 0,75 por rodada com o modelo do CD, anotada no `CLAUDE.md` §1.6), por isso há um teto: se a estimativa passar de US$ 1,00, a fumaça cai para 1 tentativa e, se ainda passar, o eval nem começa. Exceção de
+custo autorizada pelo dono em 2026-12-06 (spec 012; o teto foi de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, e de US$ 0,70 para **US$ 1,00 em 2026-12-14**, spec 035, porque o eval de passo tem mais casos que o roteiro antigo de 22). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
+`producao` (o nome do segredo, do input `roteiro` e do step ficou) e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
 
-Códigos do roteiro: 0 ok, 1 reprovou, 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
+Códigos do eval: 0 ok, 1 reprovou (caso crítico em 2 de 3, `XPASS` ou controle negativo aprovado), 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
 acima do teto. Código diferente de 0 vira `::warning::` e um bloco **AVISO** no resumo do run: **o deploy já seguiu**, então
 leia o resumo depois de cada deploy que mexeu na conversa e corrija a regressão num commit novo.
 
@@ -189,7 +188,7 @@ Faça uma vez; nada disso é refeito a cada deploy. O primeiro deploy pelo CD s�
    | Segredo | `DEPLOY_KNOWN_HOSTS` | saída do `ssh-keyscan -H` conferida |
    | Segredo | `DEPLOY_HOST` | `root@<ip>` |
    | Segredo | `DEPLOY_DOMINIO` | o domínio sem `https://` (ex.: `dominio.com`) |
-   | Segredo | `ROTEIRO_ANTHROPIC_API_KEY` | chave da LLM só do roteiro, com limite de gasto no provedor |
+   | Segredo | `ROTEIRO_ANTHROPIC_API_KEY` | chave da LLM só do eval, com limite de gasto no provedor |
    | Variável | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` | os mesmos do `.env` de produção (o modelo precisa ter preço em `app/domain/precos.py`) |
 
 6. **Teste**: Actions > CD > Run workflow com `roteiro = pular`. O resumo do run mostra o commit novo e o publicado antes.
@@ -206,7 +205,7 @@ O `cd.yml` só dispara da `main`, então não dá para testar o CD antes do prim
 - **Vermelho só na conferência pelo domínio** (`/api/health` ou `/login`): o release está no ar mas algo na frente (Caddy, DNS, certificado) falhou. Veja `journalctl -u caddy`.
 - **Deploy publicou uma versão ruim**: botão manual com `ref` = o SHA do commit anterior bom (e `roteiro = pular` se for urgente). Migrations não voltam: elas são só aditivas.
 - **Rollback direto na VPS**, se o GitHub estiver fora: `ln -sfn /opt/atendimento/releases/<anterior> /opt/atendimento/app && systemctl restart atendimento-api atendimento-worker atendimento-painel`.
-- **Roteiro com AVISO**: o deploy seguiu; veja o bloco no resumo. Código 2 = sem chave ou chave inválida; 4 = acima do teto. Se for preciso publicar sem esperar, use `roteiro = pular` no botão.
+- **Eval com AVISO**: o deploy seguiu; veja o bloco no resumo. Código 2 = sem chave ou chave inválida; 4 = acima do teto. Se for preciso publicar sem esperar, use `roteiro = pular` no botão.
 - Emergência com o CD quebrado: as seções 4 e 5 abaixo descrevem o passo a passo à mão. O script antigo (`deploy.ps1`) ficou só no histórico do git (`git log --diff-filter=D -- infra/prod/deploy.ps1`) e **não** deve ser usado.
 
 As seções abaixo descrevem o que o CD faz por baixo, passo a passo (útil para entender ou fazer à mão).
@@ -287,12 +286,12 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 as lojas; só o admin deixa de entrar até a versão nova voltar. Detalhes em [apps/auth.md](apps/auth.md).
 
 Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
-onboarding), o **worker o testa e aprova ou recusa sozinho** (roteiro da Power com o LLM real do `.env`, até US$ 0,70 por
+onboarding), o **worker o testa e aprova ou recusa sozinho** (os casos de passo do eval com o LLM real do `.env`, até US$ 0,70 por
 teste, 3 envios por loja por dia; a equipe não precisa fazer nada). Sobra para a equipe a versão **em análise** (o teste
 falhou duas vezes por culpa nossa: sem chave, erro do LLM, modelo sem preço ou teste incompleto) e qualquer correção
 manual, pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um `git archive` do repositório,
-então `scripts/` e `evals/` já vão junto; o worker **também** precisa do `evals/` no release, porque importa o roteiro
-para testar):
+então `scripts/` e `evals/` já vão junto; o worker **também** precisa do `evals/` no release, porque importa os casos de passo
+(`evals/passo/`, inclusive os JSONs de `casos/`) para testar):
 
 ```bash
 cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
@@ -301,7 +300,7 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 
 O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
 (respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 22 casos do roteiro com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
+--confirmo-custo` (**pago**: roda os 45 casos de passo com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
 `--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
 (aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
 passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).

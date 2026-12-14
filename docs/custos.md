@@ -71,4 +71,4 @@ uv run python scripts/custos.py \
   --saida ../docs/custos.md
 ```
 
-Para números novos, rode o eval real (pago, só com autorização) e aponte o script para o relatório gerado; ou use `--banco` para somar os eventos `llm_uso` das conversas reais (a seção "Conversas reais" entra no documento).
+Para números novos, rode o eval de passo real (`python -m evals.passo --modo real`, pago, só com autorização) e aponte o script para o relatório gerado; ou use `--banco` para somar os eventos `llm_uso` das conversas reais (a seção "Conversas reais" entra no documento).

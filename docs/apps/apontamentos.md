@@ -26,7 +26,7 @@ Quem pode o quê:
 Pontos de atenção em linguagem simples:
 
 - A regra é **só conversa**. O texto do prompt avisa que ela não muda preço, desconto, estoque nem disponibilidade: isso continua saindo das ferramentas e do código.
-- **Não passa por teste pago** (decisão do dono, SCRUM-142): a regra vale na hora, sem rodar o roteiro da Power. Uma regra mal escrita pode piorar a conversa daquela loja até alguém apagá-la.
+- **Não passa por teste pago** (decisão do dono, SCRUM-142): a regra vale na hora, sem rodar o eval de passo. Uma regra mal escrita pode piorar a conversa daquela loja até alguém apagá-la.
 - O texto original da IA fica **copiado** no apontamento: ele sobrevive mesmo que a conversa ou a mensagem sejam apagadas.
 
 ## Responsabilidades
@@ -187,7 +187,7 @@ Orientações de conversa da equipe EquAItor para esta loja. Siga-as ao conversa
 
 Cada regra vira **uma linha só** (quebras de linha e espaços repetidos são colapsados), para o texto da equipe não abrir título ou bloco novo dentro do prompt. As regras saem na ordem de criação (`criado_em`, com `clock_timestamp()` para duas regras da mesma transação manterem a ordem). Sem regras, o texto do prompt é idêntico ao de antes.
 
-Onde as regras são lidas: o turno do agente (`ProcessarConversa`), o `RedatorFollowupLLM` (follow-up, recontato e **retomada do retorno da IA**, via `infra/ganchos/retorno_ia.py`). O eval e o roteiro da Power não passam regras (o parâmetro é opcional).
+Onde as regras são lidas: o turno do agente (`ProcessarConversa`), o `RedatorFollowupLLM` (follow-up, recontato e **retomada do retorno da IA**, via `infra/ganchos/retorno_ia.py`). O eval de passo não passa regras (o parâmetro é opcional).
 
 ### Decidir com regra: tudo ou nada
 
