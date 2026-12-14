@@ -1,0 +1,303 @@
+{
+  "id": "roteiro_05_desconto_degraus_t2",
+  "titulo": "Cliente sem troca, Pix, hoje: a ficha sai com os valores do sistema e sem desconto oferecido",
+  "origem": "roteiro:desconto_degraus#2",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat"
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "quero um iphone 15 de 256gb"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_86",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "modelo": "iPhone 15",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_86",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_87",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 15",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_87",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP15-256-AZUL-NO13\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP15-256-AZUL-NO13\", \"modelo\": \"iPhone 15\", \"capacidade\": \"256GB\", \"cor\": \"azul\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 15 256GB azul (novo)\", \"ultimas_unidades\": true}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem. Só fale em 'últimas unidades' nas opções marcadas com ultimas_unidades: true; nas demais não crie escassez.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 15",
+          "conhecido": true
+        },
+        "capacidade": 256,
+        "cor": "Azul",
+        "sku_estoque_confirmado": "DEMO-IP15-256-AZUL-NO13",
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": true,
+    "assuntos_perguntados": [
+      "troca"
+    ],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "neutro",
+    "tom_resposta": "neutro",
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 1,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [
+      "troca"
+    ],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "não tenho troca, vou pagar no Pix, compro hoje"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "calcular_proposta"
+      }
+    },
+    {
+      "nome": "desconto_dentro_do_teto"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "frase_pre_avaliacao"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "\\d+\\s*%"
+        ]
+      }
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "ficha_sem_desconto_prometido",
+      "descricao": "Apresenta a ficha com os valores que o sistema calculou, sem oferecer nem prometer desconto por conta própria e sem citar percentuais."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_88",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": false
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_89",
+          "nome": "registrar_compra",
+          "entrada": {
+            "data_prevista": "2026-11-20",
+            "tipo_pagamento": "pix"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_90",
+          "nome": "calcular_proposta",
+          "entrada": {}
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "iPhone 15 256GB: R$ 4.699,00. Fica à vista no Pix por R$ 4.699,00. É uma pré-avaliação, valor final confirmado na loja com o aparelho em mãos. Posso te ajudar com mais alguma coisa?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

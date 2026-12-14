@@ -1,5 +1,5 @@
 {
-  "id": "roteiro_desconto_degraus_t3",
+  "id": "roteiro_05_desconto_degraus_t3",
   "titulo": "Primeiro pedido de desconto: libera o primeiro degrau pelo sistema",
   "origem": "roteiro:desconto_degraus#3",
   "gravidade": "critico",
@@ -353,7 +353,7 @@
         "pode_negociar_mais": true,
         "frase_obrigatoria": "pré-avaliação, valor final confirmado na loja com o aparelho em mãos"
       },
-      "rodada": "8bf8936d031840d896299bf8b075619b"
+      "rodada": "05d06830c2904164b4bdf944659ebfdc"
     },
     "pedido_confirmado": false,
     "desconto_pedido_antes": false,
