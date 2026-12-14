@@ -267,7 +267,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M41 | Primeira mensagem garantida | `milestone/m41-primeira-mensagem-garantida` | 2026-12-12 | ✅ implementado (spec `docs/specs/031-primeira-mensagem-garantida/`, épico SCRUM-167; SCRUM-137; sprint P1) |
 | M42 | Retorno da IA com opções da loja | `milestone/m42-retorno-ia-opcoes` | 2026-12-12 | ✅ implementado (spec `docs/specs/032-retorno-ia-opcoes/`, épico SCRUM-185; SCRUM-138; sprint P1) |
 | M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | ✅ implementado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
-| M44 | Horário de atendimento da IA | `milestone/m44-horario-da-ia` | 2026-12-14 | 🟡 planejado (spec `docs/specs/034-horario-da-ia/`, épico SCRUM-201; SCRUM-143; sprint P1) |
+| M44 | Horário de atendimento da IA | `milestone/m44-horario-da-ia` | 2026-12-14 | ✅ implementado (spec `docs/specs/034-horario-da-ia/`, épico SCRUM-201; SCRUM-143; sprint P1) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -489,6 +489,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-12 | **Vídeo, localização e contato vão ao vendedor** (motivo `midia_nao_suportada`, frase "Vou chamar alguém da equipe pra ver isso com você.", sem LLM na resposta); com o vendedor atendendo, só aviso. Figurinha e reação só têm resposta como 1ª mensagem. **Uma conversa por lead** (índice único; a migration 0022 junta duplicadas, mantendo a mais recente) e trava da conversa de 300 s renovada a cada 60 s | Decisão do dono (2026-12-11, SCRUM-137) e spec 031 |
 | 2026-12-12 | **Retorno da IA com opções da loja** (`config_followup`): A "a IA volta mesmo que o vendedor já tenha falado" (prazo do retorno, contado da 1ª mensagem do cliente depois da última fala do vendedor) e B "a IA retoma se o cliente ficou esperando calado" (prazo próprio, 15 min de 5 a 120, uma vez por transferência, só no horário da loja, frase de retorno + retomada redigida sem ferramentas). As duas nascem **ligadas**, também nas lojas existentes. "A IA nunca volta" desliga tudo. A espera vale até 12 h (antes: prazo + 60 min) | O cliente ficava sem resposta quando o vendedor falava uma vez e sumia, ou quando ficava calado depois da transferência. Decisão do dono (spec 032, SCRUM-138) |
 | 2026-12-12 | **Erros apontados pela loja e regras da equipe**: qualquer login da loja aponta uma mensagem da IA com a resposta certa (o admin geral não aponta); a equipe decide ("virou regra", "não é erro", "já resolvido") com nota visível à loja; regras da equipe por loja (até 30 de 300 caracteres, só o admin edita, a loja lê) entram no bloco da loja do prompt na próxima mensagem, sem teste pago. A IA não aprende sozinha | Pedido de Achei, Laviola e grupo (SCRUM-142). Decisões do dono na entrevista da spec 033 |
+| 2026-12-14 | **Horário de atendimento da IA** (tabela `horario_ia`; sem linha = 24h, o padrão): por dia da semana, fechado ou início–fim no mesmo dia (não passa da meia-noite), separado do horário da loja, sem feriados. Fora da janela a IA fica calada (turno, vigia, varredura, retorno da IA e follow-up, pela `GuardaLiberacao`; o simulador ignora), a conversa não muda de dono e o vendedor recebe um aviso no WhatsApp por período fechado, sem LLM. Na abertura, um cron a cada minuto retoma o que foi calado e não teve resposta da equipe, até 72 h, com desculpa pela demora | Pedido da Achei (SCRUM-143). Decisões do dono no Jira (2026-12-11) e na entrevista da spec 034 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -966,3 +967,11 @@ _Atualizado ao final de cada milestone._
   - Painel: "Apontar erro" e selo em Conversas e no simulador, página "Erros apontados", regras em Ajustes (só leitura); admin com fila, decisão, editor de regras e contador no menu.
   - Ficou de fora: e-mail para a equipe; regras gerais para todas as lojas por tela.
   - Riscos: no simulador o botão depende da depuração casar a resposta (o stream não traz o id da mensagem); a regra vale sem teste pago; a anonimização da fila usa só o nome do lead.
+- **2026-12-14 — M44 Horário de atendimento da IA concluído** (SCRUM-202 a SCRUM-205; épico SCRUM-201; SCRUM-143; spec 034).
+  - Tabela `horario_ia` (migration 0025), domínio `HorarioIa` (24h ou por dia, sem passar da meia-noite) e rota `GET/PUT /lojas/{id}/config/horario-ia`.
+  - `GuardaLiberacao.situacao_ia`: fora do horário calam turno, vigia, varredura, retorno da IA e follow-up; o simulador ignora; os comandos do cliente seguem só a liberação (`ia_liberada`).
+  - Turno fora do horário grava `ia_fora_do_horario` e avisa o vendedor no WhatsApp uma vez por período fechado, sem LLM.
+  - Cron `retomada_horario` (a cada minuto, 20 por rodada, até 72 h): instrução de desculpa, cursor rebobinado, `ia_retomou_horario`; a varredura ignora o que espera retomada.
+  - Painel: card "Horário da IA" em Ajustes.
+  - Ficou de fora: feriados, várias faixas por dia, janela pela meia-noite, mensagem automática ao cliente fora do horário.
+  - Riscos: a desculpa depende da LLM e não está no roteiro da Power; aviso que falha só é tentado de novo na próxima mensagem do cliente; fuso fixo UTC−3.
