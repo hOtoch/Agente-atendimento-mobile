@@ -145,7 +145,7 @@ async def gravar(caso_antigo: Caso | Cenario, ate_turno: int, *, saida: Path) ->
 
 ## Dados e migrations
 - **M45**: nenhuma.
-- **M46**: a migration `0026_apontamento_corrigir_no_agente` troca o `CHECK ck_apontamentos_situacao_valida` para incluir `corrigir_no_agente` (a coluna é `String(16)`, e o valor tem 18 caracteres, então ela também vira `String(20)`). O downgrade volta o CHECK e o tamanho e **recusa** se existir linha com o valor novo. Nada muda nos dados existentes.
+- **M46**: a migration `0027_apontamento_corrigir_no_agente` troca o `CHECK ck_apontamentos_situacao_valida` para incluir `corrigir_no_agente` (a coluna é `String(16)`, e o valor tem 18 caracteres, então ela também vira `String(20)`). O downgrade volta o CHECK e o tamanho e **recusa** se existir linha com o valor novo. Nada muda nos dados existentes.
 
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
@@ -188,7 +188,7 @@ Notas da M45:
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
 |---|---|---|---|---|---|
 | T7 | Workflow `eval.yml`, `/executar` roda o eval antes do merge, CD sem eval | 1 | — | `.github/workflows/{eval,cd}.yml`, `backend/scripts/mudancas.py` (subcomando `pr --base --head` → `conversa`), `backend/tests/unit/{test_workflow_eval,test_workflow_cd,test_mudancas}.py`, `.claude/skills/executar/SKILL.md`, `CLAUDE.md` (§1.6, §2, §5), `docs/deploy-vps.md` (o segredo do eval) | EQ-224 |
-| T8 | Situação "Corrigir no agente": domínio, migration e decisão na API | 1 | — | `backend/app/domain/apontamentos.py`, `backend/migrations/versions/0026_apontamento_corrigir_no_agente.py`, `backend/app/adapters/inbound/http/schemas_apontamentos.py`, `backend/tests/unit/domain/test_apontamentos.py`, `backend/tests/integration/test_apontamentos_admin_api.py`, `frontend/src/lib/api/{openapi.json,schema.d.ts}` | EQ-225 |
+| T8 | Situação "Corrigir no agente": domínio, migration e decisão na API | 1 | — | `backend/app/domain/apontamentos.py`, `backend/migrations/versions/0027_apontamento_corrigir_no_agente.py`, `backend/app/adapters/inbound/http/schemas_apontamentos.py`, `backend/tests/unit/domain/test_apontamentos.py`, `backend/tests/integration/test_apontamentos_admin_api.py`, `frontend/src/lib/api/{openapi.json,schema.d.ts}` | EQ-225 |
 | T9 | Rascunho do caso a partir do apontamento (caso de uso, SQL, rota) | 2 | T8 | `backend/app/application/rascunho_caso.py`, `backend/app/adapters/outbound/db/rascunho_caso.py`, `backend/app/adapters/inbound/http/apontamentos_admin.py`, `backend/app/infra/dependencias.py`, `backend/tests/unit/application/test_rascunho_caso.py`, `backend/tests/integration/test_rascunho_caso_sql.py`, `backend/tests/contract/test_rascunho_carrega_no_eval.py`, `frontend/src/lib/api/{openapi.json,schema.d.ts}` | EQ-226 |
 | T10 | Painel: "Corrigir no agente" e "Gerar caso" | 3 | T8, T9 | `frontend/src/features/apontamentos-admin/{detalhe-apontamento,use-apontamentos-admin,formatar}.ts(x)` e testes, `frontend/src/features/apontamentos/{tipos.ts,selo-apontamento.tsx}` e testes | EQ-227 |
 
@@ -234,3 +234,4 @@ Notas da M46:
 |---|---|
 | 2026-12-14 | Rascunho inicial |
 | 2026-12-14 | M45 implementada (EQ-217 a EQ-222); M46 planejada |
+| 2026-12-14 | A spec 036 (curadoria do eval, EQ-238) entra antes da M46: a migration da M46 vira `0027`, e o portão (EQ-224) passa a bloquear só nos casos `aprovado` com o hash atual no `backend/evals/passo/curadoria.json` e a exigir a concordância com o juiz ≥ 0,90 gravada nele (ajustar T7 na execução) |
