@@ -219,6 +219,7 @@ A mensagem de contexto (devolução manual) inclui as falas do **vendedor** e as
 | Acordo fechado (`fechar_acordo` aceito) e `acordo_avisado` ainda falso | `acordo_fechado` | `_Turno._passar_ao_vendedor`, no fim da rodada; marca `acordo_avisado=True` se o aviso saiu |
 | Cliente pediu uma pessoa depois do retorno automático (`reavisar_vendedor`) | `cliente_pediu_de_novo` | idem; desliga `reavisar_vendedor` se o aviso saiu |
 | A IA voltou sozinha | `ia_retornou` | `RetornarIA` |
+| Cliente escreveu com a IA fora do horário (spec 034) | `ia_fora_do_horario` | `ProcessarConversa._avisar_fora_do_horario`, uma vez por período fechado; chama com `observacoes_llm=False` (só o resumo estruturado, **sem LLM**) |
 
 Falha ao avisar vira log e a flag **não** é baixada (o próximo turno tenta de novo). Se o `handoff_solicitado` está ligado na mesma rodada, vale a transferência normal e o aviso do acordo é marcado como já enviado (o resumo da transferência já leva o acordo). Enquanto o acordo não foi avisado, a IA **não descarta** a resposta por mensagem nova do cliente (precisa entregar a mensagem de fechamento).
 
@@ -621,6 +622,7 @@ graph TD
 - **`PUT /config/followup` sem os campos novos volta aos padrões (M42).** Como `retorno_ia_minutos`, os três campos têm padrão no schema (`true`, `true`, 15): um cliente da API antigo que os omite religa A e B. A tela do painel sempre envia os três.
 - **`ganchos/retorno_ia.py` chama `composicao._criar_canais` (função privada) (M42).** Precisa dos canais reais para enviar o `CALADO`; o acoplamento com o nome privado é o mesmo do worker e quebra se ele for renomeado.
 - **O redator do follow-up e da retomada do retorno da IA também lê as regras da equipe (spec 033).** `RedatorFollowupLLM(regras=)` chama `ler_regras` a cada texto e passa o resultado a `montar_sistema(..., regras_equipe=)` (follow-up, recontato e a retomada do `CALADO`, montados por `composicao.montar_redator_followup`, `criar_followups` e `ganchos/retorno_ia.criar_cron`). Uma regra mal escrita pela equipe vale então também para esses textos, sem teste pago. Ver [apontamentos.md](apontamentos.md).
+- **Fora do horário da IA tudo o que é automático cala (spec 034).** Vigia, varredura de mensagens sem resposta, retorno da IA (`RetornarIA`, `ia_atende`) e follow-up (`loja_liberada`) passam pela `GuardaLiberacao`, que devolve `fora_do_horario` fora da faixa da loja; o retorno do vendedor volta a valer na abertura pelas regras dele. A varredura também ignora a conversa com `ia_fora_do_horario` pendente de retomada (senão a mensagem calada viraria `turno_falhou`); a retomada da abertura (`RetomarAposHorario`) não passa pela `RecuperarTurno` e não conta falha. Ver [horario-ia.md](horario-ia.md).
 
 ## Specs relacionadas
 
@@ -631,3 +633,4 @@ graph TD
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): trava renovada, `RecuperarTurno` (nova tentativa e depois o vendedor), varredura de mensagens sem resposta, motivos `midia_nao_suportada` e `turno_falhou` em `handoff.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): opções A e B do retorno da IA (`retorno_apos_fala_vendedor`, `retorno_cliente_calado`, `retorno_calado_minutos`), janela de 12 h, `decidir_retorno` e o retorno `CALADO` com a retomada do `RedatorFollowupLLM` (SCRUM-186, SCRUM-187, SCRUM-188) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `RedatorFollowupLLM` lê as regras da equipe da loja e as põe no prompt do follow-up e da retomada do retorno da IA.
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): motivo `ia_fora_do_horario` e `observacoes_llm=False` em `avisar_sem_transferir`, varredura que ignora a mensagem calada pelo horário, retorno da IA, vigia e follow-up calados fora do horário ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).

@@ -1,6 +1,6 @@
 # Núcleo do backend (API, composição, fila, worker, banco)
 
-> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/cripto/` (cofre Fernet, ver [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/outbound/db/` (repositórios e sessão; `credencial_erp.py` pertence a [estoque-erp.md](estoque-erp.md); `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md); `apontamentos.py`, `regras_equipe.py`, `leitor_regras_equipe.py` e `mensagens_apontaveis.py` a [apontamentos.md](apontamentos.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
+> Código: `backend/app/main.py`, `backend/app/infra/` (`composicao.py`, `dependencias.py`, `fila.py`, `worker.py`, `settings.py`, `seed.py` + `seed_data/`, `relogio.py`, `llm.py`, `mercadophone.py`), `backend/app/adapters/outbound/cripto/` (cofre Fernet, ver [estoque-erp.md](estoque-erp.md)), `backend/app/adapters/outbound/db/` (repositórios e sessão; `credencial_erp.py` pertence a [estoque-erp.md](estoque-erp.md); `onboarding.py` e `simulador.py` pertencem a [onboarding.md](onboarding.md) e [simulador.md](simulador.md), e `perfil_atendimento.py` a [perfil-atendimento.md](perfil-atendimento.md); `qualidade_{fonte,gravacao,consulta}.py` e `infra/ganchos/qualidade.py` a [qualidade-ia.md](qualidade-ia.md); `apontamentos.py`, `regras_equipe.py`, `leitor_regras_equipe.py` e `mensagens_apontaveis.py` a [apontamentos.md](apontamentos.md); `horario_ia.py`, `horario_ia_eventos.py` e `retomada_horario.py` a [horario-ia.md](horario-ia.md)), `backend/app/adapters/inbound/health.py`, `backend/migrations/`, `backend/scripts/{amostrar_fila,analisar_carga,checar_contagem}.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -39,13 +39,13 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 23 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`; na M43, `apontamentos_admin_router` e `apontamentos_router`, logo depois do `qualidade_router`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 24 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`; na M43, `apontamentos_admin_router` e `apontamentos_router`, logo depois do `qualidade_router`; na M44, o `horario_ia_router`, logo depois do `followup_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). `montar_redator_followup` (M42) monta o `RedatorFollowupLLM` e é usado pelo follow-up e pela retomada do retorno da IA. |
 | `backend/app/infra/dependencias.py` (516 linhas) | Providers do FastAPI (`get_*`), sessão por requisição (`get_session`), `get_lojas_antes_do_stream` (sessão fechada antes de um stream SSE), autenticação (`sessao_atual`, `loja_autorizada`, `loja_autorizada_admin_altera`, `admin_autorizada`, `get_usuarios_da_autorizacao`), `get_consultar_depuracao` (monta o `ConsultarDepuracao` do Simulador; o adaptador `_PainelDepuracao` delega a `CasosPainel` e `RepositorioPainelSql`, ver [simulador.md](simulador.md)). |
 | `backend/app/infra/fila.py` | `AgendadorArq`, `TravaRedis`, `DescartesRedis`, `RelogioParede`, constante `FUNCAO_PROCESSAR`. Docstring de topo explica a decisão sobre `_job_id`/`_defer_by`. |
-| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `testar_perfil_atendimento` e `varrer_testes_perfil` (M19; substituem o `ler_perfil_atendimento` do M18), `followup_cron`, `retorno_ia_cron` (M21: devolve a conversa à IA quando o vendedor não responde; M42: também retoma o cliente calado; executor em `infra/ganchos/retorno_ia.py`), `varredura_sem_resposta_cron` (spec 031: mensagem do cliente sem resposta há 5 min; executor em `composicao.criar_varredura_sem_resposta`), `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13) e `analisar_qualidade_cron` (M25: análise diária da qualidade da IA; executor em `infra/ganchos/qualidade.py`, ver [qualidade-ia.md](qualidade-ia.md)). |
+| `backend/app/infra/worker.py` | `WorkerSettings` do arq, `iniciar`/`encerrar`, `processar_conversa`, `testar_perfil_atendimento` e `varrer_testes_perfil` (M19; substituem o `ler_perfil_atendimento` do M18), `followup_cron`, `retorno_ia_cron` (M21: devolve a conversa à IA quando o vendedor não responde; M42: também retoma o cliente calado; executor em `infra/ganchos/retorno_ia.py`), `varredura_sem_resposta_cron` (spec 031: mensagem do cliente sem resposta há 5 min; executor em `composicao.criar_varredura_sem_resposta`), `retomada_horario_cron` (spec 034: na abertura do horário da IA, responde as conversas caladas; executor em `composicao.criar_retomada_horario`, ver [horario-ia.md](horario-ia.md)), `sincronizar_erp_cron` (e `vigia_job`/`limpar_rastros_cron`, do M13) e `analisar_qualidade_cron` (M25: análise diária da qualidade da IA; executor em `infra/ganchos/qualidade.py`, ver [qualidade-ia.md](qualidade-ia.md)). |
 | `backend/app/infra/perfil_atendimento.py` | Fila, job e varredura do perfil de atendimento: `FilaTesteArq`, `FilaTesteAposCommit`, `ConsultaPerfilSql`, `criar_executor_de_teste`, `criar_executor_de_varredura` (ver [perfil-atendimento.md](perfil-atendimento.md)). |
 | `backend/app/infra/teste_perfil.py` | `TestadorPerfilRoteiro`: a porta `TestadorPerfil` sobre o `testar_perfil` do roteiro da Power. **Importa `evals` de forma tardia** (só o worker carrega o roteiro; a API não). |
 | `backend/app/infra/llm.py` | `criar_llm(settings)`: escolhe `LLMSimulado` / `OpenAIAdapter` / `AnthropicAdapter` / `_LLMSemChave`. |
@@ -60,7 +60,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 | Arquivo | Classes | O que faz |
 |---|---|---|
 | `session.py` | `criar_engine`, `criar_session_factory`, `unidade_de_trabalho` | Engine async (`pool_pre_ping=True`), `async_sessionmaker(expire_on_commit=False)`, context manager commit/rollback (hoje só usado em testes/scripts). |
-| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, `credencial_erp` na 0020, `troca_loja` na 0021 e `apontamentos` e `regras_equipe` na 0024; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
+| `models.py` | `Base` + 17 tabelas (mais `onboarding_lojas`, `rastro_turno`, `fotos_estoque` e `perfis_atendimento` nas migrations 0010 a 0013, e `qualidade_dias`, `qualidade_conversas` e `qualidade_violacoes` na 0016, `credencial_erp` na 0020, `troca_loja` na 0021, `apontamentos` e `regras_equipe` na 0024 e `horario_ia` na 0025; `usuarios` ganhou `equipe`) | Modelos SQLAlchemy 2.x, com `NAMING_CONVENTION` para índices/constraints. Schema detalhado em [../database.md](../database.md). |
 | `repositorios.py` | `MensagemRepositorio` | `inserir_se_nova(...)`: `INSERT ... ON CONFLICT DO NOTHING` em `(canal, id_externo)`; devolve `False` se a mensagem já existia (idempotência de webhook). `autor` padrão: `cliente` na entrada, `ia` na saída. |
 | `conversas.py` | `RepositorioConversasSql` | Porta de entrada: `obter_ou_criar(loja, canal, contato)` (lead + conversa, corrida resolvida com `ON CONFLICT`), `registrar_entrada`, `registrar_saida_vendedor` (mensagem digitada no celular da loja), `definir_nome_se_vazio`. Commita a cada método. |
 | `processamento.py` | `RepositorioProcessamentoSql`, `RegistroEventosSql` | O que o orquestrador do agente usa: `obter_conversa`, `entradas_novas` (cursor `(criado_em, id)`), `atualizar_etapa`, `salvar_transcricao` (áudio), `registrar_saida`; eventos de auditoria. Commita a cada método. |
@@ -82,7 +82,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 |---|---|
 | `backend/alembic.ini` | `script_location = %(here)s/migrations`; sem URL fixa. |
 | `backend/migrations/env.py` | Alembic async; `target_metadata = Base.metadata`, `compare_type=True`; URL vem de `sqlalchemy.url` ou de `get_settings().database_url`. |
-| `backend/migrations/versions/0001..0024_*.py` | Vinte e quatro revisões lineares (ver tabela em "Migrations"). |
+| `backend/migrations/versions/0001..0025_*.py` | Vinte e cinco revisões lineares (ver tabela em "Migrations"). |
 | `backend/scripts/amostrar_fila.py` | Amostra a fila arq no Redis e as mensagens no banco a cada segundo em CSV. |
 | `backend/scripts/analisar_carga.py` | Cruza saída do k6, log da Evolution falsa e CSV da fila e resume o teste de carga. |
 | `backend/scripts/checar_contagem.py` | Confere o que o k6 enviou contra o banco (perdidas, duplicadas, inesperadas) e, desde a spec 031, `checar_respostas` (função pura): toda mensagem do cliente tem uma saída ou um evento `handoff` gravado na mesma hora ou depois, e cada lead tem uma conversa só. Testado em `backend/tests/unit/scripts/test_checar_contagem.py`. |
@@ -216,7 +216,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 23 routers
+    M->>M: CORS, handlers, OpenAPI, 24 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -282,12 +282,14 @@ graph TD
     B4 --> C3["cron varrer_testes_perfil: minutos 0,10,...,50"]
     B4 --> C4["cron retorno_ia: a cada minuto"]
     B4 --> C6["cron varredura_sem_resposta: a cada minuto"]
+    B4 --> C7["cron retomada_horario: a cada minuto"]
     B4 --> C5["cron analisar_qualidade: 07h UTC (04h Brasilia)"]
     B4 --> J2["job testar_perfil_atendimento(versao_id): 1 por vez no processo"]
     C1 --> F["criar_followups na 1a rodada, 1 sessao por rodada"]
     C2 --> E["criar_sincronizador_erp: cada loja com a chave dela; loja sem chave e pulada"]
     C4 --> R["ganchos.retorno_ia.criar_cron na 1a rodada: 1 sessao por conversa"]
     C6 --> VR["composicao.criar_varredura_sem_resposta na 1a rodada (com ctx.recuperacao do worker)"]
+    C7 --> RH["composicao.criar_retomada_horario na 1a rodada: 1 sessao por acesso"]
     C5 --> Q["ganchos.qualidade.criar_rotina_diaria na 1a rodada: analisa ontem e limpa os 90 dias"]
     J --> Z["on_shutdown: encerrar() -> engine.dispose()"]
 ```
@@ -300,6 +302,7 @@ graph TD
 | cron `followup_automatico` | minutos `0,5,10,...,55`, `unique=True`, `timeout=300`, `run_at_startup=False` | `followup_cron` devolve quantas mensagens enviou. |
 | cron `retorno_ia` (`retorno_ia_cron`) | **a cada minuto** (sem `minute=`), `unique=True`, `keep_result=0`, `timeout=120`, `run_at_startup=False` | `RetornarIA` para cada conversa candidata (motivo `espera` ou `calado`, M42); devolve quantas tratou. Na 1ª rodada monta o redator da retomada (`composicao.montar_redator_followup`) e os canais. Hook `ctx["retorno_ia"]`. Ver [atendimento-handoff.md](atendimento-handoff.md). |
 | cron `varredura_sem_resposta` (`varredura_sem_resposta_cron`) | **a cada minuto**, `unique=True`, `keep_result=0`, `timeout=240`, `run_at_startup=False` | `VarrerSemResposta` (spec 031): conversas da IA com a mensagem do cliente sem resposta há mais de 5 min; devolve quantas tratou. Hook `ctx["varredura_sem_resposta"]`; usa `ctx["recuperacao"]` se o `iniciar` a montou. Ver [atendimento-handoff.md](atendimento-handoff.md). |
+| cron `retomada_horario` (`retomada_horario_cron`) | **a cada minuto**, `unique=True`, `keep_result=0`, `timeout=240`, `run_at_startup=False` | `RetomarAposHorario` (spec 034): conversas da IA caladas pelo horário, no máximo 20 por rodada; devolve quantas retomou. Ver [horario-ia.md](horario-ia.md) |
 | cron `analisar_qualidade` (`analisar_qualidade_cron`) | `hour=7, minute=0` (UTC = 04h de Brasília), `unique=True`, `keep_result=0`, `timeout=1800`, `run_at_startup=False` | Analisa as conversas reais do dia anterior (sem LLM) e apaga a análise com mais de `QUALIDADE_DIAS`; a limpeza roda mesmo se a análise falhar. Devolve quantas conversas analisou. Hook `ctx["analisar_qualidade"]`. Ver [qualidade-ia.md](qualidade-ia.md). |
 | cron `sincronizar_estoque_erp` | idem, `timeout=600` | Cada loja só roda quando o `intervalo_min` dela venceu. |
 | `on_startup` / `on_shutdown` | `iniciar` / `encerrar` | `encerrar` só faz `dispose` da engine criada pelo worker. |
@@ -308,7 +311,7 @@ graph TD
 | `job_timeout` | `300` | Explícito desde a spec 031 (mesmo valor do padrão do arq): o turno pode durar até 5 min; o tempo-limite interno do turno é 240 s (`TURNO_TIMEOUT_S`). |
 | `queue_name` | **não definido** | Vale o padrão do arq (fila `arq:queue`). |
 
-Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]`, `ctx["testar_perfil"]`, `ctx["varrer_testes"]`, `ctx["retorno_ia"]`, `ctx["varredura_sem_resposta"]`, `ctx["recuperacao"]` e `ctx["analisar_qualidade"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
+Os hooks `ctx["processar"]`, `ctx["followup"]`, `ctx["sincronizar_erp"]`, `ctx["testar_perfil"]`, `ctx["varrer_testes"]`, `ctx["retorno_ia"]`, `ctx["varredura_sem_resposta"]`, `ctx["retomada_horario"]`, `ctx["recuperacao"]` e `ctx["analisar_qualidade"]` permitem injetar fakes nos testes antes do startup (`tests/unit/infra/test_composicao.py`, `test_worker_*.py`).
 
 ### Composição de uma conversa (o que `criar_processador` monta)
 
@@ -332,7 +335,7 @@ graph TD
 
 Uma **sessão nova por job** (`async with factory()`); em exceção, `rollback` e re-raise. LLM, canais e barramento são compartilhados entre jobs do processo.
 
-**Trava da liberação** (`montar_guarda`): o `ProcessarConversa` e o `EnviarFollowups` recebem uma `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis) montada sobre a sessão do job; o gancho dos comandos do cliente (`infra/ganchos/comandos.py`) monta a sua com `SituacaoLojasPorFabrica`, e o vigia (`infra/ganchos/vigia.py`) com `montar_guarda`. Loja que não está `liberado` fica sem resposta automática (exceto o simulador). Ver [onboarding.md](onboarding.md).
+**Trava da liberação** (`montar_guarda`): o `ProcessarConversa` e o `EnviarFollowups` recebem uma `GuardaLiberacao` (situação da loja em SQL + sessões do simulador no Redis) montada sobre a sessão do job; o gancho dos comandos do cliente (`infra/ganchos/comandos.py`) monta a sua com `SituacaoLojasPorFabrica`, e o vigia (`infra/ganchos/vigia.py`) com `montar_guarda`. Loja que não está `liberado` fica sem resposta automática (exceto o simulador). Desde a spec 034 a `montar_guarda` também injeta o `RepositorioHorarioIaSql`, então fora do horário da IA o turno, a vigia, a varredura e o retorno ficam calados; o gancho dos comandos do cliente não injeta o horário (só usa `ia_liberada`). Ver [onboarding.md](onboarding.md) e [horario-ia.md](horario-ia.md).
 
 **Gancho de handoff** (`criar_gancho_handoff`): `GanchosHandoff([aviso ao vendedor, exportação ao ERP])`, nessa ordem — a exportação roda **depois** da atribuição do vendedor. O aviso (`montar_aviso_handoff`) usa **sessão própria** com commit ao fim (solta a trava de distribuição da loja antes do envio HTTP); a exportação (`montar_exportar_handoff_erp`) usa sessões curtas e a chamada ao ERP não segura transação. Só age com `conexao_erp.exportar_handoff` ligado (desligado por padrão); loja sem chave do Mercado Phone (ou com chave só de leitura) faz o `PedidoPort` falhar com `FalhaPedidoErp` tipada.
 
@@ -380,6 +383,7 @@ A loja demo é forçada a `situacao_agente = liberado` (na criação e em toda e
 | `0022` | uma conversa por lead (M41, spec 031): junta as conversas duplicadas (mantém a mais recente, move as filhas, apaga as outras) e troca `ix_conversas_lead_id` por índice **único**; o `downgrade` só volta o índice a não único (as conversas apagadas não voltam) |
 | `0023` | opções do retorno da IA (M42, spec 032): `config_followup.retorno_apos_fala_vendedor` e `retorno_cliente_calado` (boolean NOT NULL, padrão `true`: as lojas existentes ficam com as opções **ligadas**) e `retorno_calado_minutos` (integer NOT NULL, padrão 15, CHECK de 5 a 120); aditiva, o `downgrade` remove o CHECK e as colunas |
 | `0024` | erros apontados e regras da equipe (M43, spec 033): tabelas `apontamentos` e `regras_equipe` (FKs de conversa, mensagem e usuários em `SET NULL`; CHECKs de situação, origem e tamanho da regra); só tabelas novas, o código antigo as ignora; o `downgrade` apaga as duas com os dados |
+| `0025` | horário de atendimento da IA (M44, spec 034): tabela `horario_ia` (`loja_id` PK/FK CASCADE, `dias` jsonb, `atualizado_em`); sem linha = 24h; só tabela nova, o código antigo a ignora; o `downgrade` apaga a tabela |
 
 Como funciona:
 
@@ -554,3 +558,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md) — migration 0022 (conversa única por lead), `TravaRedis.renovar`, `fila_trava_ttl_s`/`fila_trava_renovacao_s`, `job_timeout` e o cron `varredura_sem_resposta` no worker, `criar_recuperacao_turno`/`criar_varredura_sem_resposta` na composição ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md) — migration 0023 (opções do retorno da IA em `config_followup`), `composicao.montar_redator_followup` e o redator, os canais e o painel passados ao `RetornarIA` em `infra/ganchos/retorno_ia.py` ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — migration 0024 (`apontamentos`, `regras_equipe`), `ApontamentoRow`/`RegraEquipeRow` em `models.py`, os dois routers novos em `main.py`, os `get_casos_*` em `dependencias.py` e o `LeitorRegrasEquipePorFabrica` passado nas três composições ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — migration 0025 (`horario_ia`), `HorarioIaRow` em `models.py`, o `horario_ia_router` em `main.py`, `get_configurar_horario_ia` em `dependencias.py`, o `RepositorioHorarioIaSql` na `montar_guarda`, `criar_retomada_horario` e o cron `retomada_horario` no worker ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).

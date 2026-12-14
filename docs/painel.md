@@ -498,7 +498,7 @@ Sem nenhum apontamento aparece "Nenhum erro apontado" (use **Apontar erro** numa
 
 ## Tela: Ajustes (`/configuracoes`)
 
-Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente**, **Regras da equipe** e **Conexão com o ERP**.
+Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Horário da IA**, **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente**, **Regras da equipe** e **Conexão com o ERP**.
 
 **Como cada cartão salva.** O interruptor do follow-up e a caixa de **Comandos do cliente** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por cartão: salvar um não leva o que você digitou no outro). Seguindo a regra da spec 021, cada cartão tem **no máximo uma linha de apoio** (até 60 caracteres, uma frase); o resto da explicação fica atrás do **"?"** ao lado do título e o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ajustar conexão", "Ver detalhes").
 
@@ -534,6 +534,26 @@ A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativa
 | Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Aceita a versão em análise ou a **aprovada em uso**; recusar a aprovada **devolve a anterior** (ou o padrão da Power). O dono vê o motivo na tela |
 
 Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloqueada ou teste com caso quebrado; 2 uso inválido, sem chave do LLM ou motivo ausente; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto. A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
+
+### Horário da IA
+
+**O que é:** escolhe **quando a IA atende** os clientes. O padrão é **IA atende 24h** (toda loja começa assim). Com **Horário próprio** você define, para cada dia da semana (segunda a domingo), se a IA atende e em que faixa, por exemplo 09:00 às 18:00. Pense no cartaz de "aberto das 9h às 18h" na porta: fora dele, a IA não responde o cliente.
+
+**O que acontece fora do horário:**
+- O cliente escreve e a mensagem fica guardada. **A IA não responde.**
+- O **vendedor recebe um aviso** no WhatsApp ("Cliente escreveu com a IA fora do horário...") **uma vez por período fechado** (o fim de semana inteiro conta como um período), sem a conversa ser transferida. Para atender antes da abertura, o vendedor assume a conversa pelo painel.
+- Quando o horário **abre**, a IA responde sozinha, no minuto seguinte, o que ficou sem resposta (se o cliente escreveu há no máximo **72 horas** e ninguém respondeu), **começando com um pedido de desculpa curto pela demora**. Se o vendedor respondeu no meio do tempo, a IA não entra.
+- O **Simulador** continua respondendo a qualquer hora; o **follow-up**, a vigia ("já te respondo") e o retorno da IA também ficam calados fora do horário.
+
+**Tarefa: definir o horário da IA**
+1. Em **Ajustes**, no cartão **Horário da IA**, escolha **Horário próprio**.
+2. A tela mostra os sete dias. Em cada um, use o interruptor **Aberto/Fechado** e preencha o início e o fim (o fim precisa ser depois do início, no mesmo dia). Deixe **ao menos um dia aberto**.
+3. Clique em **Salvar horário** ("Horário da IA: salvo."). Vale a partir da próxima mensagem. Erros aparecem ao lado do dia ou abaixo da lista ("Deixe ao menos um dia aberto.").
+4. Para voltar ao padrão, escolha **IA atende 24h** e salve. A grade que você montou é descartada (a próxima vez em "Horário próprio" recomeça de segunda a sexta 09:00–18:00).
+
+Quem entra como admin geral da plataforma vê o cartão só para leitura (a tela não mostra o botão; o servidor aceitaria a alteração). O horário vale sempre em **hora de Brasília**; não há feriados nem mais de uma faixa por dia.
+
+**Bloco técnico:** `frontend/src/features/configuracoes/horario-ia-cartao.tsx`, `horario-ia.ts` e `use-config-horario-ia.ts`; chamadas `GET` e `PUT /lojas/{id}/config/horario-ia`. Detalhes em [apps/horario-ia.md](apps/horario-ia.md).
 
 ### Follow-up automático
 
@@ -681,6 +701,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
 | Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
 | Ligar o follow-up | Ajustes > Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
+| Escolher em que horas a IA atende | Ajustes > Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
 | Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > Como sua IA atende | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |

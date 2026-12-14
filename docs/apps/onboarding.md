@@ -38,7 +38,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`, `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
 | `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`, `ConsultaPerfilAtendimento`; `ResumoLoja` |
 | `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`/`suspender` por e-mail do dono e `liberar_loja`/`suspender_loja`/`email_do_dono` por `loja_id`, usados pela tela Lojas), `EstadoOnboarding` |
-| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `ia_atende(loja, canal, contato)` e `loja_liberada(loja)` |
+| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `situacao_ia(loja, canal, contato)` (`atende`, `nao_liberada` ou `fora_do_horario`, spec 034), `ia_atende` (= `situacao_ia is atende`), `ia_liberada` (só a liberação, usada pelos comandos do cliente), `loja_liberada(loja)` (follow-up: liberada e no horário da IA) e `inicio_do_fechamento(loja)` |
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
 | `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas; `loja_autorizada_admin_altera`) |
@@ -243,12 +243,14 @@ graph TD
 
 | Quem consulta | Arquivo | Se a loja não está liberada (fora do simulador) |
 |---|---|---|
-| Turno da IA | `application/agente/processar_conversa.py` (`_ia_atende`) | Marca as entradas como consumidas e **não responde** (liberar depois vale só para as mensagens seguintes). O lead, a conversa e a mensagem do cliente continuam gravados e aparecem no painel |
+| Turno da IA | `application/agente/processar_conversa.py` (`_situacao_ia`) | Marca as entradas como consumidas e **não responde** (liberar depois vale só para as mensagens seguintes). O lead, a conversa e a mensagem do cliente continuam gravados e aparecem no painel |
 | Vigia do silêncio | `application/vigia.py` (`_vigiar`) | Não manda "Recebi sua mensagem, já te respondo" nem o aviso do vendedor |
 | Comandos do cliente (`/reset`, `/ia`) | `application/entrada/comandos.py`, montado em `infra/ganchos/comandos.py` | O texto segue como mensagem comum: o comando não roda nem é respondido |
 | Follow-up | `application/followup.py` (`EnviarFollowups`, `loja_liberada`) | Devolve 0: nenhum follow-up (aqui o simulador **não** conta) |
 
 `ia_atende` lê a situação a cada chamada (sem cache): liberar ou suspender vale na próxima mensagem. Loja inexistente conta como não liberada. Sem `guarda` injetada (testes antigos, `None`) tudo atende como antes.
+
+**Horário da IA (spec 034).** Com a loja `liberado`, a guarda ainda confere o horário de atendimento da IA (tabela `horario_ia`, hora local UTC−3; sem linha = 24h): fora dele, `situacao_ia` devolve `fora_do_horario` e `ia_atende` fica falso, então turno, vigia, varredura e retorno da IA calam sem código novo; o follow-up (`loja_liberada`) também. O **simulador ignora o horário** e os **comandos do cliente** usam `ia_liberada` (só a liberação). A ordem é: loja inexistente ou não liberada (fora do simulador) vem antes do horário. Ver [horario-ia.md](horario-ia.md).
 
 ### O simulador antes da liberação
 
@@ -321,3 +323,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — rotas `/admin/lojas/...` e `CasosLiberacao` por `loja_id`: a liberação, a criação de loja, a redefinição de senha e a decisão do perfil passam a ter tela (milestone M26, issues #287 e #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [019-onboarding-capitulos](../specs/019-onboarding-capitulos/prd.md) — o painel agrupa as 11 abas em 3 capítulos, Negócio vira uma pergunta por vez (e resumo só leitura depois da liberação) e os textos longos vão para o "?"; o servidor não mudou (milestone M31, issues #348 a #354) ([tech-spec](../specs/019-onboarding-capitulos/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md) — a garantia da loja vira pendência da aba `loja` (`domain/garantia.py`, `ChecklistLoja.obter_perfil`) e a faixa "Cadastre a garantia da loja" avisa a loja já liberada (milestone M39, SCRUM-151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — `GuardaLiberacao.situacao_ia`, `ia_liberada` e o horário da IA ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).

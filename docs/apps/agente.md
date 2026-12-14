@@ -203,7 +203,7 @@ Contrato de `LLMPort`: `sistema[0]` é o prefixo estável e cacheável; os demai
 
 ### Ciclo de uma rodada em `ProcessarConversa`
 
-**Trava da liberação (M16).** Logo depois de ler as entradas novas, o caso de uso consulta a `GuardaLiberacao` (`application/onboarding/guarda.py`, injetada pela composição; sem ela tudo atende como antes): se a situação da loja não é `liberado` e a conversa não é de uma sessão registrada do simulador, as entradas são marcadas como consumidas e **nenhuma resposta sai** (mesmo caminho do dono vendedor: `ProcessarConversa._ia_atende`). Liberar depois só vale para as mensagens seguintes. Detalhes em [onboarding.md](onboarding.md).
+**Trava da liberação (M16).** Logo depois de ler as entradas novas, o caso de uso consulta a `GuardaLiberacao` (`application/onboarding/guarda.py`, injetada pela composição; sem ela tudo atende como antes): se a situação da loja não é `liberado` e a conversa não é de uma sessão registrada do simulador, as entradas são marcadas como consumidas e **nenhuma resposta sai** (mesmo caminho do dono vendedor; a decisão é `ProcessarConversa._situacao_ia`). Liberar depois só vale para as mensagens seguintes. Desde a spec 034 a mesma guarda também confere o **horário de atendimento da IA**: fora dele o turno calado grava o evento `ia_fora_do_horario` e avisa o vendedor (ver [Fora do horário da IA (M44)](#fora-do-horário-da-ia-m44-spec-034)). Detalhes em [onboarding.md](onboarding.md) e [horario-ia.md](horario-ia.md).
 
 O worker (arq) só chama o caso de uso depois do **debounce** de 6 s sem mensagem nova (`fila_janela_s`; era 10 s até a spec 022) e com a trava da conversa (ver [atendimento-handoff.md](atendimento-handoff.md) e [nucleo-backend.md](nucleo-backend.md)). Cada execução é uma "rodada"; tudo o que o cliente mandou desde a última rodada vira **um turno**.
 
@@ -974,6 +974,18 @@ A hora entra só na **mensagem de estado** (o `system` e o cache do prefixo não
 
 Ordem dos ganchos de entrada desde a spec 031: `midia_nao_suportada`, `guarda`, `pedido_atendente`, `registro`, `pedidos_preco`, `perguntas.antes`, `desconto_pedido`, `repeticao.antes`, `ameaca` (9; a lista de saída não mudou). Está em `turno/__init__.py`.
 
+### Fora do horário da IA (M44, spec 034)
+
+**Visão leiga:** a loja pode definir em que horas a IA responde. Fora delas o agente **não roda**: a mensagem do cliente é guardada, o vendedor recebe um aviso e, quando o horário abre, a IA responde o que ficou pendente, começando com um pedido de desculpa curto pela demora. Tudo isso é decidido por código (a guarda e o cron), não pelo prompt.
+
+| Peça | Onde | O que faz |
+|---|---|---|
+| Decisão de calar | `ProcessarConversa._processar` | Dono vendedor: só consome. Senão pergunta `GuardaLiberacao.situacao_ia`; `nao_liberada` e `fora_do_horario` marcam as entradas como consumidas e não rodam o `_Turno`; só `fora_do_horario` chama `_calar_fora_do_horario` |
+| Evento e aviso | `_calar_fora_do_horario`, `_avisar_fora_do_horario` | Grava `ia_fora_do_horario` com `avisou`; o aviso é `CasosHandoff.avisar_sem_transferir(..., MOTIVO_IA_FORA_DO_HORARIO, observacoes_llm=False)`, **sem LLM**, uma vez por período fechado (`ja_avisou_desde(inicio_do_fechamento)`). Falha no aviso é log e `avisou=false` |
+| Retomada | `application/retomada_horario.py` (`RetomarAposHorario`, cron `retomada_horario`) | Acrescenta à transcrição a instrução de sistema `INSTRUCAO_RETOMADA` ("comece com uma desculpa curta pela demora, sem inventar motivo"), rebobina o cursor e agenda o turno normal; **não** altera o prompt nem as ferramentas |
+
+A instrução da retomada é só texto para o LLM: o agente a trata como qualquer mensagem `system` da transcrição. Detalhes, SQL das candidatas e diagramas em [horario-ia.md](horario-ia.md).
+
 ### Catálogo limpo e perguntas laterais (M23, spec 011)
 
 **Visão leiga:** três problemas reais da conversa foram resolvidos. (1) A IA listava a mesma cor duas vezes ("Desert" e "Desert Titanium"), citava cor "não informada" como opção e despejava uma lista longa de cores; agora cada cor aparece uma vez, a IA mostra 3 e diz "tenho mais N cores, quer que eu mande?", e só lista as outras se o cliente pedir. (2) Quando a loja não tem o modelo pedido, ela sugeria um aparelho de outro nível (um A21s no lugar de um S24); agora só sugere o do mesmo nível e, se não houver, pergunta o orçamento. (3) O cliente pergunta coisas que não são o fluxo da venda (nota fiscal, garantia do seminovo, "tem juros?", "no débito tem desconto?", "aceita dólar?", "posso pagar metade no Pix?") e a IA agora responde com o dado cadastrado pela loja ou com a conta do código, nunca de cabeça.
@@ -1620,6 +1632,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - **`tests/` e o roteiro da Power (spec 029).** `backend/evals/` não mudou neste milestone: o roteiro fake (22 casos) e o catálogo de eval não ganharam caso para a pergunta da cor, a hora, a garantia nem a falha de consulta (a tech-spec previa ajustar o roteiro fake para a pergunta final trocada). `application/agente/` e `domain/` estão em `CAMINHOS_CONVERSA`: o CD roda o roteiro real (teto US$ 0,70) e reprovação só avisa.
 - **A nova tentativa refaz o turno inteiro (spec 031).** Na falha ou estouro o cursor volta e o turno seguinte vê a mensagem como nova: o LLM é chamado de novo (custo dobrado nessa mensagem) e a resposta do turno interrompido não sai. Só não se rebobina se já houve saída depois da última entrada do cliente.
 - **Uma regra da equipe vale na hora e sem teste (spec 033).** O bloco entra no prompt da loja sem passar pelo roteiro da Power nem pelo teste do perfil de atendimento (decisão do dono); o aviso do bloco pede que a regra não mude preço, desconto, estoque nem disponibilidade, mas isso é só texto para o LLM, não uma trava de código. Se a leitura falha, o turno segue sem as regras (só o log avisa). Até 30 regras de 300 caracteres (cerca de 9 KB) entram no bloco da loja a cada turno, fora do prefixo cacheado.
+- **A desculpa da retomada não é garantida pelo código (spec 034).** O código só acrescenta a instrução; se o LLM a ignorar, a resposta sai sem desculpa. O caso não está no roteiro da Power (`backend/evals/` não mudou) e a instrução, gravada na transcrição, continua visível nos turnos seguintes da conversa. Os testes usam `FakeLLM`.
 
 ## Specs relacionadas
 
@@ -1647,3 +1660,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): gancho `turno/midia_nao_suportada.py`, `TURNO_TIMEOUT_S`/`TurnoEstourou` e `transferir_por_falha` em `processar_conversa.py` ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): retorno da IA com as opções A e B; o retorno `calado` envia a retomada sem rodar turno (`RetornarIA`, `RedatorFollowupLLM.redigir_retomada`) (SCRUM-187) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `LeitorRegrasEquipe`/`ler_regras`, `montar_sistema(regras_equipe=)` e o bloco "Regras da equipe para esta loja" no prompt da loja e no redator do follow-up ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): `ProcessarConversa._situacao_ia`/`_calar_fora_do_horario` (turno calado fora do horário, evento `ia_fora_do_horario` e aviso ao vendedor sem LLM) e a retomada na abertura, que acrescenta uma instrução de sistema à transcrição ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
