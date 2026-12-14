@@ -15,17 +15,17 @@ worker aprova ou recusa sozinho, e a equipe so cuida do que sobra.
 automatico falhou por culpa nossa duas vezes), com as tentativas e o motivo da falha; `--ver`
 imprime as respostas do formulario (com o rapport), a situacao, as tentativas, se conta no limite
 diario, o motivo da recusa, o texto exato que entra no prompt e o resumo do ultimo teste;
-`--testar` roda os 14 casos do roteiro com o perfil (PAGO: mostra a estimativa e so gasta com
-`--confirmo-custo`), grava o resultado na versao (nao decide) e resume por caso; `--aprovar` aceita
-a versao em analise ou a recusada (a mais recente, mais nova que a aprovada em uso) e so passa se
-ela foi testada, completa, com o controle do juiz ok e sem caso quebrado pelo perfil (`--forcar`
-passa por cima); `--recusar` exige `--motivo` e aceita a versao em analise ou a aprovada em uso (a
-aprovada anterior volta a valer). Roda na VPS, como o `liberar_loja.py` (mesmo `.env`; o `evals/`
-vai no release).
+`--testar` roda os casos de passo (`evals/passo/casos/`) com o perfil (PAGO: mostra a estimativa e
+so gasta com `--confirmo-custo`), grava o resultado na versao (nao decide) e resume por caso;
+`--aprovar` aceita a versao em analise ou a recusada (a mais recente, mais nova que a aprovada em
+uso) e so passa se ela foi testada, completa, com o controle do juiz ok e sem caso quebrado pelo
+perfil (`--forcar` passa por cima); `--recusar` exige `--motivo` e aceita a versao em analise ou a
+aprovada em uso (a aprovada anterior volta a valer). Roda na VPS, como o `liberar_loja.py` (mesmo
+`.env`; o `evals/` vai no release).
 
 Saida 0 ok; 1 bloqueado/reprovado (versao ou e-mail nao encontrado, aprovacao bloqueada, teste com
 caso quebrado ou controle do juiz falho); 2 uso invalido ou sem chave do LLM; 3 falta confirmar
-o custo; 4 estimativa ou gasto acima do teto (igual ao `evals.roteiro`). Usa o banco das settings
+o custo; 4 estimativa ou gasto acima do teto (igual ao `evals.passo`). Usa o banco das settings
 (`DATABASE_URL`) ou `--database-url`.
 """
 
@@ -64,15 +64,16 @@ from app.domain.perfil_atendimento import (  # noqa: E402
 from app.domain.precos import PRECOS  # noqa: E402
 from app.infra.relogio import RelogioParedeSistema  # noqa: E402
 from app.infra.settings import get_settings  # noqa: E402
-from evals.rodar import ChaveAusente, FabricaLLM, fabrica_real  # noqa: E402
-from evals.roteiro import TETO_PADRAO_US, resolver_modelos  # noqa: E402
-from evals.roteiro_power import CASOS  # noqa: E402
-from evals.roteiro_power.base import Caso  # noqa: E402
-from evals.roteiro_power.relatorio import estimar_controle, estimar_roteiro  # noqa: E402
-from evals.roteiro_power.teste_perfil import (  # noqa: E402
-    ResultadoTestePerfil,
+from evals.passo.caso import CasoPasso, carregar_casos  # noqa: E402
+from evals.passo.estimativa import estimar_caso, estimar_controle  # noqa: E402
+from evals.passo.runner import (  # noqa: E402
+    ChaveAusente,
+    FabricaLLM,
+    fabrica_real,
+    resolver_modelos,
 )
-from evals.roteiro_power.teste_perfil import (  # noqa: E402
+from evals.passo.teste_perfil import TETO_PADRAO_US, ResultadoTestePerfil  # noqa: E402
+from evals.passo.teste_perfil import (  # noqa: E402
     testar_perfil as rodar_teste_do_perfil,  # alias: o prefixo "test" confunde o pytest
 )
 
@@ -301,19 +302,20 @@ def _imprimir_ver(
 
 
 def _imprimir_estimativa(
-    modelos: tuple[str, str, str], casos: Sequence[Caso], teto: Decimal
+    modelos: tuple[str, str, str], casos: Sequence[CasoPasso], teto: Decimal
 ) -> Decimal:
-    modelo, cliente, juiz = modelos
-    est = estimar_roteiro(modelo, cliente, juiz, casos)
+    modelo, _cliente, juiz = modelos
+    estimativas = [estimar_caso(c, modelo, juiz) for c in casos]
+    agente = sum((e.agente for e in estimativas), Decimal(0))
+    avaliador = sum((e.juiz for e in estimativas), Decimal(0))
     controles = 2 * estimar_controle(juiz)
-    total = est.total + controles
+    total = agente + avaliador + controles
     print(
         "Estimativa de custo (teto, modo real; repetições e comparação com o padrão só se couberem)"
     )
-    print(f"  casos: {len(casos)} (conversas: {sum(len(c.canais) for c in casos)})")
-    print(f"  agente  ({modelo}): US$ {est.agente:.4f}")
-    print(f"  cliente simulado ({cliente}): US$ {est.cliente:.4f}")
-    print(f"  juiz ({juiz}): US$ {est.juiz:.4f} + 2 controles US$ {controles:.4f}")
+    print(f"  casos: {len(casos)} (uma tentativa de cada)")
+    print(f"  agente  ({modelo}): US$ {agente:.4f}")
+    print(f"  juiz ({juiz}): US$ {avaliador:.4f} + 2 controles US$ {controles:.4f}")
     print(f"  total estimado: US$ {total:.4f}  (teto: US$ {teto})")
     return total
 
@@ -350,21 +352,22 @@ async def _testar(
     loja_id: UUID,
     fabrica_llm: FabricaLLM | None,
     modelos: tuple[str, str, str] | None,
-    casos_roteiro: Sequence[Caso] | None,
+    casos_passo: Sequence[CasoPasso] | None,
 ) -> int:
     estado = await equipe.ver(loja_id)
     versao = estado.em_andamento
     if versao is None or versao.situacao is not SituacaoPerfil.EM_REVISAO:
         raise VersaoNaoEncontrada("A loja não tem versão em revisão")
     modelos = modelos or resolver_modelos(None, None, None)
-    sem_preco = [m for m in dict.fromkeys(modelos) if m not in PRECOS]
+    agente, _cliente, juiz = modelos  # o cliente simulado so existe na fumaca
+    sem_preco = [m for m in dict.fromkeys((agente, juiz)) if m not in PRECOS]
     if sem_preco:
         print(
             "modelo sem preço cadastrado em app/domain/precos.py: " + ", ".join(sem_preco),
             file=sys.stderr,
         )
         return 2
-    casos = list(casos_roteiro if casos_roteiro is not None else CASOS)
+    casos = list(casos_passo if casos_passo is not None else carregar_casos())
     estimado = _imprimir_estimativa(modelos, casos, args.teto_us)
     if estimado > args.teto_us:
         print(
@@ -408,12 +411,12 @@ async def rodar(
     *,
     fabrica_llm: FabricaLLM | None = None,
     modelos: tuple[str, str, str] | None = None,
-    casos_roteiro: Sequence[Caso] | None = None,
+    casos: Sequence[CasoPasso] | None = None,
 ) -> int:
     """Executa a acao pedida. Devolve o codigo de saida (ver o topo do arquivo).
 
     `situacoes` e a porta de lojas do onboarding (`listar`, `por_email`); `fabrica_llm`,
-    `modelos` e `casos_roteiro` existem para os testes trocarem o LLM e o roteiro por falsos.
+    `modelos` e `casos` existem para os testes trocarem o LLM e o roteiro por falsos.
     """
     lojas = {loja.loja_id: loja for loja in await situacoes.listar()}
     try:
@@ -432,7 +435,7 @@ async def rodar(
                 raise VersaoNaoEncontrada("A loja não tem nenhuma versão de perfil")
             _imprimir_ver(lojas.get(loja_id), estado.ativo, versao, estado.vigente)
         elif args.testar:
-            return await _testar(args, equipe, loja_id, fabrica_llm, modelos, casos_roteiro)
+            return await _testar(args, equipe, loja_id, fabrica_llm, modelos, casos)
         elif args.aprovar:
             aprovada = await equipe.aprovar(loja_id, forcar=args.forcar)
             print(f"Versão v{aprovada.numero} de {email} aprovada: o perfil passa a valer.")

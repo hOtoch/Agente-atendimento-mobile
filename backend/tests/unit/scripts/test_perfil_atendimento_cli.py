@@ -15,8 +15,8 @@ import pytest
 from app.application.onboarding.memoria import SituacaoLojasEmMemoria
 from app.domain.onboarding import SituacaoAgente
 from app.domain.perfil_atendimento import SituacaoPerfil, VersaoPerfil
-from evals.rodar import ChaveAusente
-from evals.roteiro_power.voz import ID_CRITERIO_VOZ
+from evals.passo.runner import ChaveAusente
+from evals.passo.voz import ID_CRITERIO_VOZ
 from tests.unit.application.perfil_atendimento.apoio import AGORA, Ambiente
 from tests.unit.application.perfil_atendimento.apoio import RESPOSTAS as RESPOSTAS_PERFIL
 from tests.unit.evals._perfil_falsos import MODELOS, AgenteFalso, Fabrica, caso, sempre
@@ -58,7 +58,7 @@ class Cenario:
         padrao: dict[str, object] = {
             "fabrica_llm": self.fabrica,
             "modelos": MODELOS,
-            "casos_roteiro": CASOS,
+            "casos": CASOS,
         }
         codigo: int = await script.rodar(
             args, self.amb.equipe, self.situacoes, **{**padrao, **kwargs}

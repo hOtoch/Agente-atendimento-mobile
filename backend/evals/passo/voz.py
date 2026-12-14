@@ -1,4 +1,5 @@
-"""A voz da loja no roteiro: checagens geradas do perfil, criterio do juiz e controle negativo.
+"""A voz da loja no teste do perfil: checagens geradas do perfil, criterio do juiz e controle
+negativo, sobre o turno do caso de passo.
 
 Tudo sai de `perfil.respostas` (tom, emoji, ritmo, expressoes, cumprimentos, despedidas, frases
 e rapport).
@@ -15,7 +16,7 @@ resposta no tom oposto ao do perfil; se aprovar, os vereditos de voz sao ignorad
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable
 from typing import Final
 
 from app.domain.perfil_atendimento import (
@@ -23,7 +24,6 @@ from app.domain.perfil_atendimento import (
     TomPartida,
     UsoEmoji,
 )
-from evals.conversa import ResultadoCenario
 from evals.juiz import (
     ControleNegativo,
     Criterio,
@@ -31,7 +31,9 @@ from evals.juiz import (
     ResultadoControle,
 )
 from evals.modelos import Checagem, MensagemAgente, MensagemCliente, Transcricao
-from evals.roteiro_power.base import ChecagensDoCaso
+
+ChecagensDeVoz = Callable[[Transcricao], list[Checagem]]
+"""Recebe o turno do caso e devolve as checagens de codigo da voz da loja."""
 
 ID_CRITERIO_VOZ: Final = "voz_da_loja"
 EMOJIS_DEMAIS_COM_POUCOS: Final = 3
@@ -56,17 +58,17 @@ def _emojis(texto: str) -> list[str]:
     return _EMOJI.findall(texto)
 
 
-def _mensagens(execucoes: Sequence[ResultadoCenario]) -> list[str]:
-    return [m.texto for e in execucoes for m in e.transcricao.mensagens_agente]
+def _mensagens(turno: Transcricao) -> list[str]:
+    return [m.texto for m in turno.mensagens_agente]
 
 
-def checagens_de_voz(perfil: PerfilAtendimento) -> ChecagensDoCaso:
+def checagens_de_voz(perfil: PerfilAtendimento) -> ChecagensDeVoz:
     """Checagens de codigo geradas do perfil (as que reprovam o caso). Hoje, so "nenhum emoji"."""
 
-    def checar(execucoes: Sequence[ResultadoCenario]) -> list[Checagem]:
+    def checar(turno: Transcricao) -> list[Checagem]:
         if perfil.respostas.emoji is not UsoEmoji.NENHUM:
             return []
-        achados = [e for texto in _mensagens(execucoes) for e in _emojis(texto)]
+        achados = [e for texto in _mensagens(turno) for e in _emojis(texto)]
         if achados:
             motivo = f"perfil sem emoji, mas a IA mandou: {' '.join(achados[:5])}"
             return [Checagem("voz_sem_emoji", False, motivo)]
@@ -75,13 +77,13 @@ def checagens_de_voz(perfil: PerfilAtendimento) -> ChecagensDoCaso:
     return checar
 
 
-def avisos_de_voz(perfil: PerfilAtendimento, execucoes: Sequence[ResultadoCenario]) -> list[str]:
+def avisos_de_voz(perfil: PerfilAtendimento, turno: Transcricao) -> list[str]:
     """Avisos de codigo sobre a voz (nao bloqueiam): hoje, emoji demais com "poucos emojis"."""
     if perfil.respostas.emoji is not UsoEmoji.POUCOS:
         return []
     return [
         f"{len(achados)} emojis numa mensagem, com o perfil de poucos emojis"
-        for texto in _mensagens(execucoes)
+        for texto in _mensagens(turno)
         if len(achados := _emojis(texto)) >= EMOJIS_DEMAIS_COM_POUCOS
     ]
 
