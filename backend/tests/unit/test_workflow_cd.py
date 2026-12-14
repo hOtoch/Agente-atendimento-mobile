@@ -110,29 +110,48 @@ def test_botao_resolve_o_ref_para_sha(wf: dict[str, Any]) -> None:
     assert "git rev-parse" in run
 
 
-def test_roteiro_nao_bloqueia_e_avisa(wf: dict[str, Any]) -> None:
-    passo = _passo(wf, "Roteiro")
+def test_eval_de_passo_nao_bloqueia_e_avisa(wf: dict[str, Any]) -> None:
+    passo = _passo(wf, "Eval de passo")
     assert passo["if"] == "steps.decisao.outputs.roteiro == 'true'"
     run = passo["run"]
+    assert "python -m evals.passo" in run
+    assert "evals.roteiro" not in run and "evals.rodar" not in run
     assert "--modo real" in run
-    assert "--teto-us 0.70" in run
+    assert "--teto-us 1.00" in run
     assert "--confirmo-custo" in run
-    assert "--saida" in run
+    assert '--saida "$RUNNER_TEMP/eval"' in run
     # nao derruba o deploy: o passo captura o codigo e termina em 0, ou usa continue-on-error
     nao_bloqueia = passo.get("continue-on-error") is True or "|| codigo=$?" in run
     assert nao_bloqueia
     assert "::warning" in run
     for codigo in ("reprovou", "chave", "confirmar", "teto"):
         assert codigo in run
+    assert "US\\$ 1,00" in run  # o aviso do teto fala o valor novo
     # chave da LLM so neste passo
     assert passo["env"]["ANTHROPIC_API_KEY"] == "${{ secrets.ROTEIRO_ANTHROPIC_API_KEY }}"
     for var in ("LLM_PROVIDER", "LLM_MODEL", "LLM_FALLBACK_MODEL"):
         assert passo["env"][var] == "${{ vars." + var + " }}"
 
 
-def test_chave_da_llm_so_no_passo_do_roteiro(wf: dict[str, Any]) -> None:
+def test_input_roteiro_fala_do_eval_de_passo(wf: dict[str, Any]) -> None:
+    """O nome do input fica (`roteiro`, quem usa o botao nao quebra); a descricao muda."""
+    descricao = _gatilhos(wf)["workflow_dispatch"]["inputs"]["roteiro"]["description"]
+    assert "eval de passo" in descricao.lower()
+    assert "Roteiro da Power" not in descricao
+
+
+def test_resumo_le_o_relatorio_do_eval_de_passo(wf: dict[str, Any]) -> None:
+    run = _passo(wf, "Resumo")["run"]
+    assert '"$RUNNER_TEMP/eval"' in run
+    assert "$RUNNER_TEMP/roteiro" not in run
+    for chave in ("aprovados", "total_cenarios", "total_rodada_usd"):
+        assert chave in run
+    assert "Eval de passo" in run and "Roteiro da Power" not in run
+
+
+def test_chave_da_llm_so_no_passo_do_eval(wf: dict[str, Any]) -> None:
     for passo in _job(wf)["steps"]:
-        if "Roteiro" in passo.get("name", ""):
+        if "Eval de passo" in passo.get("name", ""):
             continue
         assert "ROTEIRO_ANTHROPIC_API_KEY" not in str(passo)
 

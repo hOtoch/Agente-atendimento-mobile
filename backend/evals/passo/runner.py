@@ -23,11 +23,8 @@ from evals.passo.caso import CasoPasso, Gravidade
 from evals.passo.decisao import Situacao, bloqueia, decidir, taxa
 from evals.passo.executor import ResultadoTurno, executar_passo, llm_falso
 from evals.passo.fumaca import GRAVIDADE_FUMACA, rodar_fumaca
+from evals.passo.llm import ChaveAusente, FabricaLLM, fabrica_real
 from evals.precos import custo_usd
-
-# Os provedores reais e o tipo da fabrica ainda moram no executor antigo (`evals/rodar.py`), que a
-# aposentadoria do eval geral remove: este e o unico ponto de importacao dele.
-from evals.rodar import ChaveAusente, FabricaLLM, fabrica_real
 
 __all__ = [
     "ChaveAusente",

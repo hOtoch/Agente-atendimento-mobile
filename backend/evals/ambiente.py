@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -23,6 +23,7 @@ from app.application.agente.repositorio import RepositorioAtendimentoEmMemoria
 from app.application.agente.transcricao import RepositorioTranscricaoEmMemoria
 from app.application.agente.turno import GanchosTurno, ganchos_padrao
 from app.application.canal import Canal, CanalPort
+from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.memoria import criar_casos_em_memoria
 from app.application.llm import LLMPort
 from app.application.relogio import RelogioParedeFalso
@@ -74,6 +75,9 @@ class Ambiente:
     loja_id: UUID
     lead_id: UUID
     conversa_id: UUID
+    casos: CasosDeUsoConfig
+    """A configuracao da loja demo (preco, pagamento, troca, estoque, perfil): os casos do eval a
+    sobrepoem por aqui, sem abrir o `ProcessarConversa`."""
 
     async def cliente_fala(self, texto: str) -> None:
         """O cliente manda uma mensagem e o agente processa o turno."""
@@ -99,9 +103,11 @@ async def montar_ambiente(
     perfil_loja: Mapping[str, Any] | None = None,
     perfil_atendimento: PerfilAtendimento | None = None,
     reescrita: bool | None = None,
+    hora: time = HORA_DO_EVAL,
 ) -> Ambiente:
     """`perfil_atendimento` (ou o do `com_perfil_do_eval`) liga a voz da loja no turno. `reescrita`:
-    a IA reescreve antes da frase pronta (None = sim, menos com o FakeLLM roteirizado)."""
+    a IA reescreve antes da frase pronta (None = sim, menos com o FakeLLM roteirizado). `hora` e o
+    instante do relogio de parede quando `hoje` e fixo (as ferramentas comparam horarios)."""
     casos = criar_casos_em_memoria()
     loja_id = await casos.criar_loja(nome_loja)
     await aplicar_dados(casos, loja_id)
@@ -124,7 +130,7 @@ async def montar_ambiente(
     eventos = EventosEmMemoria()
     relogio: Callable[[], date] = (lambda: hoje) if hoje else hoje_brasil
     # com a data fixa, a hora tambem: as ferramentas comparam horarios com `agora`
-    parede = RelogioParedeFalso(datetime.combine(hoje, HORA_DO_EVAL)) if hoje else None
+    parede = RelogioParedeFalso(datetime.combine(hoje, hora)) if hoje else None
     voz = perfil_atendimento or PERFIL_DO_EVAL.get()
     caso = ProcessarConversa(
         conversas=conversas,
@@ -142,5 +148,5 @@ async def montar_ambiente(
         ganchos=_ganchos_do(llm, reescrita),
     )
     return Ambiente(
-        caso, conversas, transcricao, atendimento, eventos, loja_id, lead_id, conversa_id
+        caso, conversas, transcricao, atendimento, eventos, loja_id, lead_id, conversa_id, casos
     )

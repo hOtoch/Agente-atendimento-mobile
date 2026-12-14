@@ -16,7 +16,7 @@ from app.domain.repeticao import assuntos_da_resposta, respondeu
 from evals.checagens import _normalizar, valores_em_reais
 from evals.conversa import ResultadoCenario
 from evals.modelos import Checagem, ExecucaoFerramenta, MensagemAgente, MensagemCliente
-from evals.roteiros import apresenta_proposta, chama, fala
+from evals.passo.roteiro_fake import apresenta_proposta, chama, fala
 
 __all__ = [
     "APRESENTACAO",

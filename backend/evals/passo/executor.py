@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 
 from app.adapters.outbound.llm.fake import FakeLLM
 from app.application.agente.estado import EstadoAtendimento
@@ -17,16 +16,14 @@ from app.application.llm import (
     ResultadoFerramenta,
     UsoTokens,
 )
-from app.application.relogio import RelogioParedeFalso
 from app.domain.metricas import EVENTO_SEM_RESPOSTA
 from app.domain.perfil_atendimento import PerfilAtendimento
 from app.infra.seed_data.pagamento import PAGAMENTO
 from app.infra.seed_data.preco import PRECO
 from evals.ambiente import Ambiente, montar_ambiente
-from evals.conversa import CanalColetor, Sessao, _uso_do_agente, eventos_de_ferramenta
+from evals.conversa import CanalColetor, Sessao, eventos_de_ferramenta, uso_do_agente
 from evals.juiz import Veredito
 from evals.modelos import (
-    HORA_DO_EVAL,
     Checagem,
     Evento,
     MarcaTurno,
@@ -99,8 +96,9 @@ async def montar_ambiente_do_caso(
         canal_origem=a.canal,
         perfil_loja=a.perfil_loja,
         perfil_atendimento=voz,
+        hora=a.hora,
     )
-    casos = amb.caso._config
+    casos = amb.casos
     config = a.config or {}
     if "preco" in config:
         await casos.atualizar_preco(amb.loja_id, sobrepor(PRECO, config["preco"], "config.preco"))
@@ -114,8 +112,6 @@ async def montar_ambiente_do_caso(
     if a.estoque is not None:
         linhas = [entrada_estoque(m, f"estoque[{i}]") for i, m in enumerate(a.estoque)]
         await casos.atualizar_estoque(amb.loja_id, linhas)
-    if a.hora != HORA_DO_EVAL:
-        amb.caso._parede = RelogioParedeFalso(datetime.combine(a.hoje, a.hora))
     return amb
 
 
@@ -130,8 +126,9 @@ async def executar_passo(
     estado = EstadoAtendimento.de_dict(dict(caso.estado))
     await amb.transcricao.acrescentar(amb.conversa_id, historico)
     await amb.atendimento.salvar(amb.loja_id, amb.lead_id, estado)
-    sessao = Sessao(amb, coletor, estado)
-    sessao._vistas = len(historico)  # o historico semeado nao e do turno
+    sessao = Sessao(
+        amb, coletor, estado, vistas=len(historico)
+    )  # o historico semeado nao e do turno
     erro: str | None = None
     try:
         for fala in caso.entrada:
@@ -161,7 +158,7 @@ async def executar_passo(
         transcricao=completa,
         turno=turno,
         checagens=checagens,
-        uso_agente=_uso_do_agente(amb),
+        uso_agente=uso_do_agente(amb),
         erro=erro,
     )
 

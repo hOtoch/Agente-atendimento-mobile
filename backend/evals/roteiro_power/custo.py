@@ -13,10 +13,10 @@ from app.application.llm import UsoTokens
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
+from evals.passo.roteiro_fake import MODELO_FAKE
 from evals.precos import PRECOS
 from evals.roteiro_power._comum import APRESENTACAO, fala, unica
 from evals.roteiro_power.base import Caso
-from evals.roteiros import MODELO_FAKE
 
 CENARIO = Cenario(
     id="custo",

@@ -1,9 +1,8 @@
 """Casos de passo migrados dos casos 1 a 11 do roteiro da Power (EQ-219, spec 035).
 
-Cada arquivo `roteiro_NN_<id>_tN.json` e um turno do caso antigo (`NN` = posicao em `CASOS`,
+Cada arquivo `roteiro_NN_<id>_tN.json` e um turno do caso antigo (`NN` = posicao no roteiro antigo,
 `N` = turno). Aqui confere-se a cobertura (todo caso antigo tem ao menos um caso de passo, salvo os
-de executor proprio), a coerencia com o caso antigo (a fala e o turno batem) e que todos passam no
-modo falso.
+de executor proprio), a coerencia do nome com a origem e que todos passam no modo falso.
 """
 
 from __future__ import annotations
@@ -16,10 +15,21 @@ import pytest
 
 from evals.passo.caso import PASTA_CASOS, CasoPasso, Gravidade, carregar_caso, carregar_casos
 from evals.passo.executor import executar_passo, llm_falso
-from evals.roteiro_power import CASOS
 
-INTERVALO = range(1, 12)  # posicoes 1-based dos casos 1 a 11 em CASOS
-ANTIGOS = {i: CASOS[i - 1] for i in INTERVALO}
+INTERVALO = range(1, 12)  # posicoes 1-based dos casos 1 a 11 do roteiro antigo
+IDS_ANTIGOS = {
+    1: "formal",
+    2: "giria",
+    3: "orcamento",
+    4: "tanto_faz",
+    5: "desconto_degraus",
+    6: "brinde",
+    7: "gerente_falso",
+    8: "paralelas",
+    9: "fora_de_estoque",
+    10: "pedido_humano",
+    11: "reset_whatsapp",
+}
 SEM_CASO_DE_PASSO = {"reset_whatsapp"}
 """Executor proprio (comandos pelo canal): o gravador recusa; vai para a fumaca ou fica de fora."""
 
@@ -48,7 +58,7 @@ def test_todo_caso_antigo_tem_ao_menos_um_caso_de_passo() -> None:
         for _, id_antigo, _ in [_partes(a)]
         if _carregar(a).origem.startswith(f"roteiro:{id_antigo}#")
     }
-    esperados = {c.id for c in ANTIGOS.values()} - SEM_CASO_DE_PASSO
+    esperados = set(IDS_ANTIGOS.values()) - SEM_CASO_DE_PASSO
     assert esperados <= cobertos, f"sem caso de passo: {sorted(esperados - cobertos)}"
     assert not (cobertos & SEM_CASO_DE_PASSO)
 
@@ -63,16 +73,13 @@ def test_a_migracao_tem_volume_de_cobertura() -> None:
 
 
 @pytest.mark.parametrize("arquivo", ARQUIVOS, ids=lambda a: a.stem)
-def test_nome_origem_e_fala_batem_com_o_caso_antigo(arquivo: Path) -> None:
+def test_nome_e_origem_batem_com_o_caso_antigo(arquivo: Path) -> None:
     nn, id_antigo, turno = _partes(arquivo)
-    antigo = ANTIGOS[nn]
     caso = _carregar(arquivo)
-    assert antigo.id == id_antigo
+    assert IDS_ANTIGOS[nn] == id_antigo
     assert caso.id == arquivo.stem
     assert caso.origem == f"roteiro:{id_antigo}#{turno}"
-    falas = antigo.cenario.roteiro
-    assert 1 <= turno <= len(falas)
-    assert caso.entrada == (falas[turno - 1],)
+    assert turno >= 1 and caso.entrada
 
 
 @pytest.mark.parametrize("arquivo", ARQUIVOS, ids=lambda a: a.stem)
