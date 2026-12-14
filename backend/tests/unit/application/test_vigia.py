@@ -389,3 +389,27 @@ async def test_vigia_envia_com_a_loja_liberada() -> None:
     a.agora(chegou + timedelta(seconds=60))
     await a.vigia(a.conversa_id, mensagem_id)
     assert a.canal.textos == [MENSAGEM_VIGIA]
+
+
+async def test_vigia_cala_com_a_ia_fora_do_horario() -> None:
+    """Spec 034 (SCRUM-203): o turno calado pelo horario nao manda nem a mensagem da vigia."""
+    from .apoio_horario_ia import FORA, SEGUNDA_A_SEXTA_9_18, Relogio, guarda_com_horario
+
+    a = _ambiente(DONO_IA, guarda_com_horario(LOJA, SEGUNDA_A_SEXTA_9_18, Relogio(FORA)))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+
+    assert await a.vigia(a.conversa_id, mensagem_id) is True
+
+    assert a.canal.enviadas == []
+    assert a.tipos() == []
+
+
+async def test_vigia_envia_com_a_ia_dentro_do_horario() -> None:
+    from .apoio_horario_ia import DENTRO, SEGUNDA_A_SEXTA_9_18, Relogio, guarda_com_horario
+
+    a = _ambiente(DONO_IA, guarda_com_horario(LOJA, SEGUNDA_A_SEXTA_9_18, Relogio(DENTRO)))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+    await a.vigia(a.conversa_id, mensagem_id)
+    assert a.canal.textos == [MENSAGEM_VIGIA]

@@ -529,3 +529,23 @@ async def test_calado_falha_no_envio_nao_desfaz_a_devolucao() -> None:
     assert [e.tipo for e in a.eventos.registrados] == ["ia_retornou"]
     assert [c[0] for c in a.handoff.chamadas] == ["devolver", "avisar"]
     assert a.conversas.saidas == []  # nada foi entregue, nada registrado como saida
+
+
+async def test_ia_fora_do_horario_nao_volta_nem_avisa() -> None:
+    """Spec 034 (SCRUM-203): fora do horario da IA o retorno fica calado, pela guarda."""
+    from .apoio_horario_ia import FORA, SEGUNDA_A_SEXTA_9_18, Relogio, guarda_com_horario
+
+    a = _ambiente(guarda=guarda_com_horario(LOJA, SEGUNDA_A_SEXTA_9_18, Relogio(FORA)))
+
+    assert await a.caso(a.conversa_id) is True
+
+    assert a.handoff.chamadas == []
+    assert a.eventos.registrados == []
+
+
+async def test_ia_dentro_do_horario_volta() -> None:
+    from .apoio_horario_ia import DENTRO, SEGUNDA_A_SEXTA_9_18, Relogio, guarda_com_horario
+
+    a = _ambiente(guarda=guarda_com_horario(LOJA, SEGUNDA_A_SEXTA_9_18, Relogio(DENTRO)))
+    assert await a.caso(a.conversa_id) is True
+    assert [c[0] for c in a.handoff.chamadas] == ["devolver", "avisar"]

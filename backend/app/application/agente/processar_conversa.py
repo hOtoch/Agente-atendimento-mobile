@@ -47,6 +47,7 @@ from app.application.agente.turno.invariante import motivo_sem_resposta
 from app.application.agente.turno.preco_pedido import pendencia_no_descarte
 from app.application.audio_entrada import FalhaTranscricao, TranscreverAudio
 from app.application.audio_saida import ResponderEmAudio, deve_responder_em_audio
+from app.application.aviso_fora_do_horario import LeituraAvisoForaDoHorario
 from app.application.canal import (
     Canal,
     CanalComDigitando,
@@ -60,6 +61,7 @@ from app.application.estoque import EstoquePort
 from app.application.fotos import RepositorioFotos
 from app.application.handoff import (
     MOTIVO_CLIENTE_PEDIU_DE_NOVO,
+    MOTIVO_IA_FORA_DO_HORARIO,
     CasosHandoff,
 )
 from app.application.llm import (
@@ -83,6 +85,7 @@ from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.relogio import RelogioParedePort, RelogioPort
 from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
+from app.domain.horario_ia import EVENTO_FORA_DO_HORARIO, SituacaoIa
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.mensagem_partes import quebrar_mensagem
 from app.domain.metricas import EVENTO_SEM_RESPOSTA, MOTIVO_TURNO_FALHOU
@@ -201,6 +204,7 @@ class ProcessarConversa:
         ganchos: GanchosTurno | None = None,
         fotos: RepositorioFotos | None = None,
         guarda: GuardaLiberacao | None = None,
+        avisos_fora_do_horario: LeituraAvisoForaDoHorario | None = None,
         perfis: LeitorPerfilAtivo | None = None,
         regras: LeitorRegrasEquipe | None = None,
         mensagem_parte_limite: int | None = None,
@@ -211,6 +215,8 @@ class ProcessarConversa:
         """`turno_timeout_s`: tempo-limite do turno; estourou, levanta `TurnoEstourou`.
         `mensagem_parte_limite` None = a resposta sai sempre inteira; com valor, resposta maior
         sai em ate 3 mensagens, com a pausa `mensagem_pausa_s` (no `relogio`) entre elas.
+        `avisos_fora_do_horario`: leitura do "ja avisou neste periodo?" (spec 034); sem ela o
+        turno fora do horario grava o evento, mas nao avisa o vendedor.
         `janela_s` e a janela do debounce; com ela (e o relogio de parede) o `llm_uso` grava
         `tempo_fila_ms`, a espera por uma vaga do worker depois de a janela vencer."""
         self._conversas = conversas
@@ -237,6 +243,7 @@ class ProcessarConversa:
         self._ganchos = ganchos or ganchos_padrao()
         self._fotos = fotos
         self._guarda = guarda
+        self._avisos_fora_do_horario = avisos_fora_do_horario
         self._perfis = perfis
         self._regras = regras
         self._parte_limite = mensagem_parte_limite
@@ -276,15 +283,54 @@ class ProcessarConversa:
         ate = entradas[-1].cursor
         # dono vendedor ou loja ainda nao liberada (fora do simulador): a mensagem fica gravada e
         # consumida, sem resposta; liberar depois so vale para as mensagens seguintes
-        if conversa.dono == DONO_VENDEDOR or not await self._ia_atende(conversa):
+        if conversa.dono == DONO_VENDEDOR:
             await self._transcricao.marcar_consumidas(conversa_id, ate)
+            return
+        situacao = await self._situacao_ia(conversa)
+        if situacao is not SituacaoIa.ATENDE:
+            await self._transcricao.marcar_consumidas(conversa_id, ate)
+            if situacao is SituacaoIa.FORA_DO_HORARIO:
+                await self._calar_fora_do_horario(conversa)
             return
         await _Turno(self, conversa).rodar(entradas, ate)
 
-    async def _ia_atende(self, conversa: ConversaLead) -> bool:
+    async def _situacao_ia(self, conversa: ConversaLead) -> SituacaoIa:
         if self._guarda is None:
-            return True
-        return await self._guarda.ia_atende(conversa.loja_id, conversa.canal, conversa.contato)
+            return SituacaoIa.ATENDE
+        return await self._guarda.situacao_ia(conversa.loja_id, conversa.canal, conversa.contato)
+
+    async def _calar_fora_do_horario(self, conversa: ConversaLead) -> None:
+        """Fora do horario da IA (spec 034): grava o evento do lote e avisa o vendedor, sem
+        transferir e sem LLM, uma vez por periodo fechado. O aviso nunca derruba o turno; se
+        falhar, o evento sai com `avisou=false` e a proxima mensagem tenta de novo."""
+        avisou = False
+        try:
+            avisou = await self._avisar_fora_do_horario(conversa)
+        except Exception:
+            log.exception(
+                "falha ao avisar o vendedor da conversa %s (fora do horario)", conversa.conversa_id
+            )
+        await self._eventos.registrar(
+            conversa.loja_id, conversa.lead_id, EVENTO_FORA_DO_HORARIO, {"avisou": avisou}
+        )
+
+    async def _avisar_fora_do_horario(self, conversa: ConversaLead) -> bool:
+        if self._handoff is None or self._guarda is None or self._avisos_fora_do_horario is None:
+            return False
+        desde = await self._guarda.inicio_do_fechamento(conversa.loja_id)
+        if desde is None:
+            return False
+        if await self._avisos_fora_do_horario.ja_avisou_desde(
+            conversa.loja_id, conversa.lead_id, desde
+        ):
+            return False
+        await self._handoff.avisar_sem_transferir(
+            conversa.loja_id,
+            conversa.lead_id,
+            MOTIVO_IA_FORA_DO_HORARIO,
+            observacoes_llm=False,
+        )
+        return True
 
 
 class _Turno:
