@@ -87,7 +87,7 @@ def _tentativa(
     juiz: bool = True,
 ) -> dict[str, Any]:
     return {
-        "numero": numero,
+        "tentativa": numero,
         "aprovado": erro is None,
         "erro": erro,
         "checagens": [
@@ -461,7 +461,9 @@ def test_tentativas_do_item_le_alvos_do_dict() -> None:
 
 
 def test_tentativa_nao_executada_nao_e_valida() -> None:
-    item = _item(tentativas=[{"numero": 1, "erro": None, "nao_executado": "teto", "checagens": []}])
+    item = _item(
+        tentativas=[{"tentativa": 1, "erro": None, "nao_executado": "teto", "checagens": []}]
+    )
     assert tentativas_do_item(item)[0].valida is False
 
 

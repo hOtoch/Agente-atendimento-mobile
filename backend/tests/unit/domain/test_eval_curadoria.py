@@ -331,3 +331,11 @@ def test_inicio_do_dia_e_o_de_brasilia() -> None:
     # 04:00 UTC de 15/12 ja e 01:00 de 15/12 em Brasilia
     inicio = inicio_do_dia(datetime(2026, 12, 15, 4, 0, tzinfo=UTC))
     assert inicio == datetime(2026, 12, 15, 3, 0, tzinfo=UTC)
+
+
+def test_golden_pronto_89_e_meio_por_cento_nao_arredonda_para_90() -> None:
+    """O portao exige 90% de verdade: 179/200 (89,5%) mostra 0,90 com 2 casas, mas nao passa."""
+    itens, decisoes = _cenario(200)
+    p = golden_pronto(itens, decisoes, _marcas_de_todos(200, discordos=21))
+    assert not p.pronto
+    assert [f.tipo for f in p.faltas] == ["concordancia_baixa"]
