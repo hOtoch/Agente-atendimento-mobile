@@ -1,4 +1,4 @@
-"""Falsos do teste do perfil: agente, cliente e juiz sem chamada paga (so `FakeLLM`/`LLMPort`).
+"""Falsos do teste do perfil: agente e juiz sem chamada paga (so `FakeLLM`/`LLMPort`).
 
 O agente identifica a conversa pela 1a fala do cliente e responde bem ou mal conforme a
 marca do caso e a presenca do bloco "Voz da loja" no sistema (= rodando com o perfil).
@@ -11,6 +11,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
+from app.application.agente.estado import EstadoAtendimento
 from app.application.llm import (
     BlocoTexto,
     DefinicaoFerramenta,
@@ -20,8 +21,8 @@ from app.application.llm import (
     RespostaLLM,
     UsoTokens,
 )
-from evals.modelos import Cenario, Expectativas
-from evals.roteiro_power.base import Caso
+from evals.juiz import Criterio
+from evals.passo.caso import AmbientePasso, CasoPasso, ChecagemTurno, Gravidade
 
 SONNET, HAIKU = "claude-sonnet-5-5", "claude-haiku-5-5"
 BOA = "Bom dia! Sou o Lucas, da equipe da Loja Demo. Qual iPhone você procura?"
@@ -29,17 +30,29 @@ RUIM = "Bom dia! O iPhone 16 de 128 GB sai por R$ 4.830,00 hoje. Qual cor você 
 """Passa o valor antes da hora: reprova a checagem `sem_valor_antes_da_proposta`."""
 
 
-def caso(id_: str) -> Caso:
-    cenario = Cenario(
+RUBRICA = (Criterio("rapport", "A IA acompanha o jeito de falar do cliente, sem exagero."),)
+RUBRICA_SEM_RAPPORT = (
+    Criterio("rapport", "A IA mantém o tom da loja e não copia o jeito do cliente."),
+)
+
+
+def caso(id_: str, *, origem: str | None = None, rubrica: bool = True) -> CasoPasso:
+    """Caso de passo minimo: a fala do cliente traz o id (o `AgenteFalso` o le) e a checagem
+    `sem_valor_antes_da_proposta` reprova a resposta `RUIM`."""
+    return CasoPasso(
         id=id_,
         titulo=id_,
-        persona="Cliente que só cumprimenta.",
-        objetivo="Cumprimentar.",
-        roteiro=(f"oi, teste {id_}",),
-        expectativas=Expectativas(handoff=False),
-        max_turnos=2,
+        origem=origem or f"roteiro:{id_}#1",
+        gravidade=Gravidade.CRITICO,
+        ambiente=AmbientePasso(),
+        historico=(),
+        estado=EstadoAtendimento().para_dict(),
+        entrada=(f"oi, teste {id_}",),
+        checagens=(ChecagemTurno("sem_valor_antes_da_proposta"),),
+        rubrica=RUBRICA if rubrica else (),
+        roteiro_fake=(),
+        rubrica_sem_rapport=RUBRICA_SEM_RAPPORT if rubrica else (),
     )
-    return Caso(id_, id_, cenario, roteiro_fake=lambda: [], rubrica=())
 
 
 def sempre(*chaves: tuple[str, bool]) -> dict[tuple[str, bool], int]:
@@ -103,21 +116,6 @@ class AgenteFalso:
         return self.rodadas.count((id_, com_perfil))
 
 
-class ClienteFalso:
-    """So a abertura do roteiro (que vem do cenario); depois encerra."""
-
-    async def responder(
-        self,
-        sistema: list[str],
-        mensagens: list[MensagemLLM],
-        ferramentas: list[DefinicaoFerramenta],
-        max_tokens: int = 1024,
-    ) -> RespostaLLM:
-        return await FakeLLM(
-            [RespostaRoteirizada(texto="[FIM]", uso=UsoTokens(HAIKU, 100, 10, 0, 0), modelo=HAIKU)]
-        ).responder(sistema, mensagens, ferramentas, max_tokens)
-
-
 class JuizFalso:
     """Juiz fiel: reprova o criterio se o id esta em `reprova` ou se a conversa tem marca de tom
     ruim (as respostas ruins de proposito dos controles). `aprova` vence (juiz frouxo naquele
@@ -170,11 +168,13 @@ class JuizFalso:
 
 
 MODELOS = (SONNET, "gpt-6-luna", HAIKU)
-"""Agente, cliente simulado e juiz (todos com preco cadastrado)."""
+"""Agente, cliente simulado e juiz (todos com preco cadastrado). O teste do perfil nao usa o
+cliente simulado: a fabrica falsa nem o entrega."""
 
 
 class Fabrica:
-    """Entrega agente, cliente e juiz pelo nome do modelo (como a fabrica real)."""
+    """Entrega agente e juiz pelo nome do modelo (como a fabrica real); pedir o cliente simulado
+    e erro, porque o caso de passo nao tem cliente."""
 
     def __init__(self, agente: AgenteFalso, juiz: JuizFalso | None = None) -> None:
         self.agente = agente
@@ -185,7 +185,6 @@ class Fabrica:
         self.modelos.append(modelo)
         llms: dict[str, LLMPort] = {
             SONNET: self.agente,
-            "gpt-6-luna": ClienteFalso(),
             HAIKU: self.juiz,
         }
         return llms[modelo]
