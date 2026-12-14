@@ -1533,6 +1533,78 @@
         "title": "DetalheViolacaoSchema",
         "type": "object"
       },
+      "DiaHorarioIaSchema-Input": {
+        "properties": {
+          "aberto": {
+            "title": "Aberto",
+            "type": "boolean"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          }
+        },
+        "required": [
+          "aberto"
+        ],
+        "title": "DiaHorarioIaSchema",
+        "type": "object"
+      },
+      "DiaHorarioIaSchema-Output": {
+        "properties": {
+          "aberto": {
+            "title": "Aberto",
+            "type": "boolean"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          }
+        },
+        "required": [
+          "aberto"
+        ],
+        "title": "DiaHorarioIaSchema",
+        "type": "object"
+      },
       "Diferencial": {
         "enum": [
           "garantia_propria",
@@ -2896,6 +2968,54 @@
           "por_motivo"
         ],
         "title": "HandoffsSchema",
+        "type": "object"
+      },
+      "HorarioIaSchema-Input": {
+        "properties": {
+          "dias": {
+            "items": {
+              "$ref": "#/components/schemas/DiaHorarioIaSchema-Input"
+            },
+            "title": "Dias",
+            "type": "array"
+          },
+          "modo": {
+            "enum": [
+              "24h",
+              "proprio"
+            ],
+            "title": "Modo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modo"
+        ],
+        "title": "HorarioIaSchema",
+        "type": "object"
+      },
+      "HorarioIaSchema-Output": {
+        "properties": {
+          "dias": {
+            "items": {
+              "$ref": "#/components/schemas/DiaHorarioIaSchema-Output"
+            },
+            "title": "Dias",
+            "type": "array"
+          },
+          "modo": {
+            "enum": [
+              "24h",
+              "proprio"
+            ],
+            "title": "Modo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modo"
+        ],
+        "title": "HorarioIaSchema",
         "type": "object"
       },
       "IdentidadeSchema": {
@@ -9595,6 +9715,142 @@
           }
         ],
         "summary": "Atualizar Followup",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/config/horario-ia": {
+      "get": {
+        "operationId": "obter_horario_ia_lojas__loja_id__config_horario_ia_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioIaSchema-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Obter Horario Ia",
+        "tags": [
+          "config"
+        ]
+      },
+      "put": {
+        "operationId": "atualizar_horario_ia_lojas__loja_id__config_horario_ia_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HorarioIaSchema-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioIaSchema-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Atualizar Horario Ia",
         "tags": [
           "config"
         ]
