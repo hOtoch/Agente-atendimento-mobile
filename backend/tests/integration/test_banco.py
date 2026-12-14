@@ -43,6 +43,10 @@ TABELAS = {
     "perfis_atendimento",
     "apontamentos",
     "regras_equipe",
+    "eval_rodadas",
+    "eval_itens",
+    "eval_marcacoes",
+    "eval_decisoes_caso",
 }
 
 
