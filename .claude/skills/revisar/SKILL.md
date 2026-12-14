@@ -22,7 +22,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      Anote `git -C .worktrees/review-<pr> rev-parse HEAD`: é o "HEAD revisado na rodada anterior" do prompt da próxima rodada.
    - CI do HEAD do PR terminado (`gh pr checks <n> --watch`): o revisor confere o resultado em vez de rodar a suíte inteira.
    - Tarefas do Jira para o revisor (ele não acessa o Jira): exporte o resumo e a descrição completa de cada tarefa do PR
-     (`getJiraIssue`) para `.worktrees/review-<pr>-tarefas.md` (fora da worktree), uma seção `## SCRUM-<k> — <título>` por tarefa, sem editar o texto.
+     (`getJiraIssue`) para `.worktrees/review-<pr>-tarefas.md` (fora da worktree), uma seção `## EQ-<k> — <título>` por tarefa, sem editar o texto.
    - Postgres de teste no ar só se o revisor for rodar teste de integração para conferir algo: `bash infra/dev.sh up`.
 2. Lance o revisor:
    - `subagent_type: "revisor"`, `description: "Revisão PR #<n> — rodada <k>"`;
@@ -31,7 +31,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      PR #<n> — rodada <k> de 3
      Worktree de revisão: <raiz do repo>/.worktrees/review-<pr> (HEAD do PR, caminho absoluto)
      Spec: docs/specs/<NNN>-<slug>/
-     Tarefas: SCRUM-A, SCRUM-B, ... (texto completo em <raiz do repo>/.worktrees/review-<pr>-tarefas.md)
+     Tarefas: EQ-A, EQ-B, ... (texto completo em <raiz do repo>/.worktrees/review-<pr>-tarefas.md)
      <rodada ≥ 2:>
      HEAD revisado na rodada anterior: <sha> (o revisor olha só `git diff <sha>..HEAD`)
      Bloqueantes da rodada anterior (texto do revisor anterior):
@@ -46,12 +46,12 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
    - Concorda → corrija com TDD: primeiro um teste que reproduz o problema (vermelho), depois a correção (verde).
      Correção pequena: você mesmo, na branch do PR. Correção grande ou várias independentes: operários em worktrees a partir do HEAD
      da branch (mesmo processo da `/executar`, um commit por correção).
-     Commit: `fix(<escopo>): <o quê> (SCRUM-<k>)` apontando a tarefa afetada.
+     Commit: `fix(<escopo>): <o quê> (EQ-<k>)` apontando a tarefa afetada.
    - Discorda (falso positivo, fora do escopo aprovado) → não corrija em silêncio: responda no PR
      (`gh pr comment <n> --body-file <arquivo>`) com o argumento e leve a contestação para a próxima rodada.
    - Ponto que muda o que o usuário aprovou na spec → pergunte ao usuário antes.
    **IMPORTANTES e SUGESTÕES não geram rodada nem correção neste PR**: cada um vira uma Tarefa no Jira (`createJiraIssue`, projeto
-   `SCRUM`, sem épico, labels `pos-revisao` e o módulo, descrição `<ponto do revisor, arquivo:linha> (PR #<n>: <link do PR>)`),
+   `EQ`, sem épico, prioridade `Medium`, labels `pos-revisao` e o módulo, descrição `<ponto do revisor, arquivo:linha> (PR #<n>: <link do PR>)`),
    listada com as chaves num comentário do PR.
 6. Rode a bateria rápida (`/executar`, etapa 2.6). **Não rode o `doc-sync-onboarding` de novo** (ele roda uma vez por PR): se a
    correção mudou algo documentado (rota, coluna, variável, comportamento descrito), ajuste a linha do doc no mesmo commit `fix(...)`.

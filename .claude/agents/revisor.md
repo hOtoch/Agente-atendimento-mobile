@@ -16,7 +16,7 @@ e — a partir da 2ª rodada — os problemas bloqueantes da rodada anterior e a
 ## 1. Entender o que devia ser feito
 - Leia `CLAUDE.md` e as seções relevantes de `context.md` (na worktree de revisão).
 - Leia a spec: `prd.md` (o que o usuário aprovou) e `tech-spec.md` (como foi combinado fazer).
-- `gh pr view <n> --json title,body,commits,files` e o arquivo de tarefas que o orquestrador indicou (resumo e descrição de cada `SCRUM-<k>`).
+- `gh pr view <n> --json title,body,commits,files` e o arquivo de tarefas que o orquestrador indicou (resumo e descrição de cada `EQ-<k>`).
 
 ## 2. Conferir o CI (a bateria completa roda lá, não aqui)
 - O CI (`.github/workflows/ci.yml`) roda a bateria completa: backend (ruff, format, mypy, lint-imports, pytest com integração,
@@ -38,7 +38,7 @@ Leia o diff inteiro (`git -C "<worktree>" diff origin/main...HEAD`), não só o 
 7. **Documentação**: o diff de `docs/` reflete o que mudou no código (use a coluna **Código** de `docs/index.md` para achar o doc
    de cada módulo). Tabela, coluna, rota, variável de ambiente, ferramenta do agente ou módulo novo sem documentação = BLOQUEANTE;
    documentação imprecisa ou incompleta no resto = IMPORTANTE. Documentação que afirma algo que o código não faz = BLOQUEANTE.
-8. **Commits**: 1 commit por tarefa (`<tipo>(<escopo>): ... (SCRUM-<k>)` com `Jira: SCRUM-<k>`); commits `fix(...)` de correção de revisão e `docs(onboarding): ...` da sincronização são aceitos.
+8. **Commits**: 1 commit por tarefa (`<tipo>(<escopo>): ... (EQ-<k>)` com `Jira: EQ-<k>`); commits `fix(...)` de correção de revisão e `docs(onboarding): ...` da sincronização são aceitos.
 9. **Rodada ≥ 2 (enxuta)**: confira um a um os bloqueantes anteriores (resolvido / não resolvido) e avalie cada contestação do orquestrador com argumento, aceitando-a ou mantendo o ponto. Depois revise **só o que mudou desde a rodada anterior** (`git diff <HEAD da rodada anterior>..HEAD`); não reabra o código que já foi revisado, salvo bug real que a correção expôs.
 
 ## 4. Classificar
@@ -60,7 +60,7 @@ Rodada: <k>
 - <sha do HEAD>: backend <✅/❌> | frontend <✅/❌> | erp-mock <✅/❌> | infra <✅/❌> | conferências locais: <o que rodou, ou "nenhuma">
 
 ## Critérios de aceite
-- SCRUM-<k>: <critério> → <teste> ✅/❌
+- EQ-<k>: <critério> → <teste> ✅/❌
 
 ## Bloqueantes
 1. `arquivo:linha` — o que está errado — como reproduzir — o que se espera
