@@ -269,7 +269,8 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M43 | Erros apontados e regras da equipe | `milestone/m43-erros-apontados` | 2026-12-12 | ✅ implementado (spec `docs/specs/033-erros-apontados/`, épico SCRUM-193; SCRUM-142; sprint P1) |
 | M44 | Horário de atendimento da IA | `milestone/m44-horario-da-ia` | 2026-12-14 | ✅ implementado (spec `docs/specs/034-horario-da-ia/`, épico SCRUM-201; SCRUM-143; sprint P1) |
 | M45 | Eval de próximo turno | `milestone/m45-eval-proximo-turno` | 2026-12-14 | ✅ implementado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-228, subtarefas EQ-217 a EQ-222; PR #471 em revisão) |
-| M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-229, subtarefas EQ-224 a EQ-227; começa depois do merge da M45) |
+| EQ-238 | Curadoria do eval e calibração do juiz | `task/036-curadoria-eval` | — | 🟡 planejado (spec `docs/specs/036-curadoria-eval/`, subtarefas EQ-239 a EQ-244; antes da M46) |
+| M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-229, subtarefas EQ-224 a EQ-227; começa depois do merge da EQ-238; migration vira 0027) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -320,7 +321,8 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | M43 | SCRUM-194 domínio, tabelas (0024) e repositórios | SCRUM-195 API de loja e admin, SCRUM-196 regras no prompt | SCRUM-197 painel da loja, SCRUM-198 painel do admin | |
 | M44 | SCRUM-202 domínio, tabela (0025) e API | SCRUM-203 IA calada e aviso, SCRUM-204 card em Ajustes | SCRUM-205 retomada na abertura | |
 | M45 | EQ-217 formato, executor e gravador | EQ-218 runner e decisão, EQ-219 migração 1–11, EQ-220 migração 12–22 e cenários | EQ-221 teste do perfil, EQ-222 aposentar o antigo, CI e CD | |
-| M46 | EQ-224 eval.yml e /executar, EQ-225 "Corrigir no agente" (0026) | EQ-226 rascunho do caso | EQ-227 painel | |
+| EQ-238 | EQ-239 domínio e aplicação, EQ-240 lado do eval | EQ-241 banco e API (0026), EQ-242 executor | EQ-243 tela, EQ-244 job do worker | |
+| M46 | EQ-224 eval.yml e /executar, EQ-225 "Corrigir no agente" (0027) | EQ-226 rascunho do caso | EQ-227 painel | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
