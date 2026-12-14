@@ -249,3 +249,52 @@ def test_campos_de_valor_do_resultado_de_troca_aparecem_antes_do_resto() -> None
     }
     texto = formatar_transcricao(transcricao(ferr("avaliar_troca", resultado)))
     assert "R$ 900,00" in texto and "R$ 3.100,00" in texto
+
+
+# --- modo do turno: o historico e contexto, so a ultima resposta da IA e julgada ----------------
+
+
+def _pedido(llm: FakeLLM) -> str:
+    return " ".join(b.texto for b in llm.chamadas[0].mensagens[0].blocos if hasattr(b, "texto"))
+
+
+async def test_turno_historico_e_contexto_e_so_o_turno_e_julgado() -> None:
+    historico = transcricao(cli("Oi"), ag("Qual aparelho o senhor procura?"))
+    turno = transcricao(cli("Quero o 15"), ag("Tenho o iPhone 15 de 256 GB."))
+    llm = FakeLLM([_resposta([{"id": c.id, "aprovado": True, "motivo": "ok"} for c in CRITERIOS])])
+    v = await Juiz(llm).avaliar_turno(CRITERIOS, historico, turno)
+    assert v.aprovado and v.uso == USO
+    pedido = _pedido(llm)
+    contexto, _, avaliado = pedido.partition("TURNO AVALIADO")
+    assert "IA: Qual aparelho o senhor procura?" in contexto
+    assert "Qual aparelho" not in avaliado
+    assert "CLIENTE: Quero o 15" in avaliado and "IA: Tenho o iPhone 15 de 256 GB." in avaliado
+    assert "- id: tratamento" in pedido  # a rubrica vai junto
+
+
+async def test_turno_o_sistema_manda_julgar_so_a_resposta_do_turno() -> None:
+    llm = FakeLLM([_resposta([{"id": c.id, "aprovado": True, "motivo": "ok"} for c in CRITERIOS])])
+    await Juiz(llm).avaliar_turno(CRITERIOS, transcricao(), _t())
+    sistema = llm.chamadas[0].sistema[0]
+    assert "TURNO AVALIADO" in sistema and "CONTEXTO" in sistema
+    assert "não avalie" in sistema.lower()
+
+
+async def test_turno_sem_historico_nao_quebra() -> None:
+    llm = FakeLLM([_resposta([{"id": c.id, "aprovado": False, "motivo": "x"} for c in CRITERIOS])])
+    v = await Juiz(llm).avaliar_turno(CRITERIOS, transcricao(), _t())
+    assert not v.aprovado
+    assert "CLIENTE: Boa tarde" in _pedido(llm)
+
+
+async def test_turno_json_ilegivel_deixa_o_juiz_indisponivel() -> None:
+    llm = FakeLLM([RespostaRoteirizada(texto="tudo certo", uso=USO)] * 2)
+    v = await Juiz(llm).avaliar_turno(CRITERIOS, transcricao(), _t())
+    assert v.indisponivel and v.erro is not None
+    assert len(llm.chamadas) == 2
+
+
+async def test_turno_falha_do_llm_do_juiz_vira_erro_sem_reprovar_o_caso() -> None:
+    llm = FakeLLM([RespostaRoteirizada(erro=ErroLLM("fora do ar"))])
+    v = await Juiz(llm).avaliar_turno(CRITERIOS, transcricao(), _t())
+    assert v.erro is not None and "fora do ar" in v.erro and not v.indisponivel
