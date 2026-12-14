@@ -13,6 +13,7 @@ from app.adapters.inbound.http.config import router as config_router
 from app.adapters.inbound.http.erros import registrar_handlers
 from app.adapters.inbound.http.followup import router as followup_router
 from app.adapters.inbound.http.fotos import router as fotos_router
+from app.adapters.inbound.http.horario_ia import router as horario_ia_router
 from app.adapters.inbound.http.importacao import router as importacao_router
 from app.adapters.inbound.http.importacao import router_loja as importacao_loja_router
 from app.adapters.inbound.http.metricas import router as metricas_router
@@ -50,6 +51,7 @@ app.include_router(config_router)
 app.include_router(onboarding_router)
 app.include_router(simulador_router)
 app.include_router(followup_router)
+app.include_router(horario_ia_router)
 app.include_router(fotos_router)
 app.include_router(conexao_erp_router)
 app.include_router(vendedores_erp_router)

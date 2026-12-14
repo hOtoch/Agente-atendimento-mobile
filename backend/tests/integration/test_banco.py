@@ -15,6 +15,7 @@ pytestmark = pytest.mark.integration
 
 TABELAS = {
     "lojas",
+    "horario_ia",
     "vendedores",
     "leads",
     "conversas",
@@ -420,6 +421,21 @@ async def test_0024_apontamentos_e_regras_sobem_e_descem(db_url: str) -> None:
     await _descer_para(db_url, "0023")
 
     assert not {"apontamentos", "regras_equipe"} & await _tabelas(db_url)
+
+
+async def test_0025_horario_ia_sobe_e_desce(db_url: str) -> None:
+    """Spec 034: a tabela `horario_ia` sobe na 0025 e o downgrade a apaga."""
+    await aplicar_migrations(db_url, "0024")
+    assert "horario_ia" not in await _tabelas(db_url)
+
+    await aplicar_migrations(db_url, "0025")
+
+    assert "horario_ia" in await _tabelas(db_url)
+    assert {"loja_id", "dias", "atualizado_em"} <= await _colunas(db_url, "horario_ia")
+
+    await _descer_para(db_url, "0024")
+
+    assert "horario_ia" not in await _tabelas(db_url)
 
 
 async def test_0015_catalogo_cadastro_sobe_com_padroes_nas_lojas_existentes_e_desce(

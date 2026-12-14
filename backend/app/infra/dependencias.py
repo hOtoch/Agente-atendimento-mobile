@@ -27,6 +27,7 @@ from app.adapters.outbound.db.config import RepositorioLojasSql, RepositorioVend
 from app.adapters.outbound.db.conversas import RepositorioConversasSql
 from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
 from app.adapters.outbound.db.followup import RepositorioConfigFollowupSql
+from app.adapters.outbound.db.horario_ia import RepositorioHorarioIaSql
 from app.adapters.outbound.db.mensagens_apontaveis import LeitorMensagensApontaveisSql
 from app.adapters.outbound.db.metricas import LeitorMetricasSql
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
@@ -72,6 +73,7 @@ from app.application.config.vendedores_erp import (
 from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
 from app.application.followup import ConfigurarFollowup
 from app.application.handoff import AoSolicitarHandoff
+from app.application.horario_ia import ConfigurarHorarioIa
 from app.application.importacao.importar import ImportarPlanilha
 from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
@@ -136,6 +138,12 @@ def get_configurar_followup(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> ConfigurarFollowup:
     return ConfigurarFollowup(RepositorioLojasSql(session), RepositorioConfigFollowupSql(session))
+
+
+def get_configurar_horario_ia(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ConfigurarHorarioIa:
+    return ConfigurarHorarioIa(RepositorioLojasSql(session), RepositorioHorarioIaSql(session))
 
 
 def get_metricas_agente(

@@ -594,6 +594,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/config/horario-ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Obter Horario Ia */
+        get: operations["obter_horario_ia_lojas__loja_id__config_horario_ia_get"];
+        /** Atualizar Horario Ia */
+        put: operations["atualizar_horario_ia_lojas__loja_id__config_horario_ia_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/config/mapeamento-sku": {
         parameters: {
             query?: never;
@@ -1852,6 +1870,24 @@ export interface components {
             /** Turno Indice */
             turno_indice: number | null;
         };
+        /** DiaHorarioIaSchema */
+        "DiaHorarioIaSchema-Input": {
+            /** Aberto */
+            aberto: boolean;
+            /** Fim */
+            fim?: string | null;
+            /** Inicio */
+            inicio?: string | null;
+        };
+        /** DiaHorarioIaSchema */
+        "DiaHorarioIaSchema-Output": {
+            /** Aberto */
+            aberto: boolean;
+            /** Fim */
+            fim?: string | null;
+            /** Inicio */
+            inicio?: string | null;
+        };
         /**
          * Diferencial
          * @enum {string}
@@ -2418,6 +2454,26 @@ export interface components {
             por_motivo: components["schemas"]["MotivoHandoffSchema"][];
             /** Total */
             total: number;
+        };
+        /** HorarioIaSchema */
+        "HorarioIaSchema-Input": {
+            /** Dias */
+            dias?: components["schemas"]["DiaHorarioIaSchema-Input"][];
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "24h" | "proprio";
+        };
+        /** HorarioIaSchema */
+        "HorarioIaSchema-Output": {
+            /** Dias */
+            dias?: components["schemas"]["DiaHorarioIaSchema-Output"][];
+            /**
+             * Modo
+             * @enum {string}
+             */
+            modo: "24h" | "proprio";
         };
         /** IdentidadeSchema */
         IdentidadeSchema: {
@@ -5395,6 +5451,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FollowupSchema-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    obter_horario_ia_lojas__loja_id__config_horario_ia_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HorarioIaSchema-Output"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    atualizar_horario_ia_lojas__loja_id__config_horario_ia_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HorarioIaSchema-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HorarioIaSchema-Output"];
                 };
             };
             /** @description Validation Error */

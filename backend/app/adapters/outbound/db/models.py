@@ -502,6 +502,21 @@ class ConfigFollowupRow(Base):
     """Minutos desde a transferencia ate a IA retomar o cliente calado (5 a 120)."""
 
 
+class HorarioIaRow(Base):
+    """Horario de atendimento da IA por loja (spec 034). Sem linha = 24h (o PUT em 24h apaga).
+
+    `dias`: 7 itens (segunda a domingo), `{"inicio": "HH:MM", "fim": "HH:MM"}` ou `null` (fechado).
+    """
+
+    __tablename__ = "horario_ia"
+
+    loja_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), primary_key=True
+    )
+    dias: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+    atualizado_em: Mapped[datetime] = _agora()
+
+
 class ConexaoErpRow(Base):
     """Conexao da loja com o ERP. A chave de acesso fica no .env do servidor, nunca aqui."""
 
