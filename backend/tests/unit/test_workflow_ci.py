@@ -97,3 +97,16 @@ def test_comando_do_decisor_usa_base_e_head(ci: dict[str, Any]) -> None:
     assert "python3 backend/scripts/mudancas.py ci" in script
     assert '--base "$BASE"' in script
     assert '--head "${{ github.sha }}"' in script or '--head "$GITHUB_SHA"' in script
+
+
+def _passos_do_backend(ci: dict[str, Any]) -> list[dict[str, Any]]:
+    return ci["jobs"]["backend"]["steps"]
+
+
+def test_backend_roda_o_eval_de_passo_falso_e_nada_dos_evals_antigos(ci: dict[str, Any]) -> None:
+    """EQ-222 (spec 035): o roteiro da Power e o eval geral saem; o CI roda so o eval de passo."""
+    comandos = [str(p.get("run", "")) for p in _passos_do_backend(ci)]
+    assert "uv run python -m evals.passo --modo fake" in comandos
+    todos = "\n".join(comandos)
+    assert "evals.rodar" not in todos
+    assert "evals.roteiro" not in todos

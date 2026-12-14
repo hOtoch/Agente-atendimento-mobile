@@ -194,3 +194,52 @@ def test_main_escreve_o_arquivo_a_partir_dos_relatorios(tmp_path: Path) -> None:
 def test_main_sem_fonte_falha_com_mensagem(capsys: pytest.CaptureFixture[str]) -> None:
     assert custos.main([]) == 2
     assert "--relatorios" in capsys.readouterr().err
+
+
+# --- relatorio do eval de passo (spec 035) ---------------------------------------------------
+
+
+def _relatorio_de_passo(tmp: Path) -> Path:
+    """Um relatorio gerado pelo proprio `evals.passo.relatorio`, nao um JSON escrito a mao: se o
+    runner mudar as chaves que o `ler_relatorio_eval` le, este teste quebra."""
+    from evals.passo.caso import Gravidade
+    from evals.passo.relatorio import montar_dados, para_json
+    from evals.passo.runner import ResultadoItem, Rodada, Tentativa
+
+    uso = UsoTokens(SONNET, 1_000, 100, 5_000, 0)
+    item = ResultadoItem("caso_a", "Caso A", "passo", Gravidade.CRITICO, None)
+    item.tentativas = [Tentativa(n, True, uso_agente=uso) for n in (1, 2, 3)]
+    falha = ResultadoItem("caso_b", "Caso B", "passo", Gravidade.CRITICO, None)
+    falha.tentativas = [Tentativa(n, False, uso_agente=uso) for n in (1, 2, 3)]
+    dados = montar_dados(
+        Rodada(itens=[item, falha]),
+        data="2026-12-14",
+        modo="real",
+        modelo=SONNET,
+        modelo_juiz=None,
+        modelo_cliente=HAIKU,
+        repeticoes=3,
+        repeticoes_fumaca=3,
+        teto_usd=Decimal("1.00"),
+        estimativa=None,
+        quedas=[],
+    )
+    caminho = tmp / "2026-12-14-passo-real-claude-sonnet-5-5.json"
+    caminho.write_text(para_json(dados), encoding="utf-8")
+    return caminho
+
+
+def test_le_o_relatorio_do_eval_de_passo(tmp_path: Path) -> None:
+    fonte = custos.ler_relatorio_eval(_relatorio_de_passo(tmp_path))
+    assert fonte.modelo == SONNET and fonte.data == "2026-12-14"
+    assert (fonte.cenarios, fonte.aprovados) == (2, 1)
+    # uma linha por tentativa executada, cada uma e uma conversa do agente
+    assert fonte.conversas == [[UsoTokens(SONNET, 1_000, 100, 5_000, 0)]] * 6
+    assert custos.resumir(fonte.conversas).conversas == 6
+
+
+def test_main_gera_o_markdown_a_partir_do_relatorio_de_passo(tmp_path: Path) -> None:
+    rel = _relatorio_de_passo(tmp_path)
+    saida = tmp_path / "custos.md"
+    assert custos.main(["--relatorios", str(rel), "--saida", str(saida)]) == 0
+    assert saida.read_text(encoding="utf-8").strip()

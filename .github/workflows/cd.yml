@@ -2,7 +2,7 @@ name: CD
 
 # Deploy na VPS (spec 012). Dois gatilhos:
 #   - o CI termina verde na main -> publica sozinho (so se algo implantavel mudou);
-#   - botao manual (Actions > CD > Run workflow): commit/branch e modo do roteiro a escolha, publica sempre.
+#   - botao manual (Actions > CD > Run workflow): commit/branch e modo do eval de passo a escolha, publica sempre.
 # Toda decisao vem de backend/scripts/mudancas.py; aqui so ha encanamento. O envio fala so com o receptor
 # da VPS (infra/prod/receber-deploy.sh): pedidos `versao` e `implantar <sha> <dominio>`.
 # O workflow_run so dispara com este arquivo na main: nao da para testar o CD antes do merge.
@@ -18,7 +18,7 @@ on:
         type: string
         default: main
       roteiro:
-        description: "Roteiro da Power com a LLM real (~US$ 0,56): automatico (so se a conversa mudou), forcar ou pular"
+        description: "Eval de passo com a LLM real (teto US$ 1,00): automatico (so se a conversa mudou), forcar ou pular"
         type: choice
         options: [automatico, forcar, pular]
         default: automatico
@@ -92,13 +92,13 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
 
-      - name: Preparar o backend do roteiro
+      - name: Preparar o backend do eval
         if: steps.decisao.outputs.roteiro == 'true'
         working-directory: backend
         run: uv sync --frozen
 
       # Nao bloqueia o deploy: reprovou, sem chave ou acima do teto -> so avisa (::warning:: e resumo).
-      - name: Roteiro da Power (LLM real, so avisa)
+      - name: Eval de passo (LLM real, so avisa)
         id: roteiro
         if: steps.decisao.outputs.roteiro == 'true'
         continue-on-error: true
@@ -110,20 +110,20 @@ jobs:
           LLM_FALLBACK_MODEL: ${{ vars.LLM_FALLBACK_MODEL }}
         run: |
           codigo=0
-          uv run python -m evals.roteiro --modo real --teto-us 0.70 --confirmo-custo \
-            --saida "$RUNNER_TEMP/roteiro" || codigo=$?
+          uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo \
+            --saida "$RUNNER_TEMP/eval" || codigo=$?
           case "$codigo" in
             0) motivo="" ;;
-            1) motivo="o roteiro reprovou (algum caso fora do esperado)" ;;
+            1) motivo="o eval de passo reprovou (caso crítico ou conversa da fumaça fora do esperado)" ;;
             2) motivo="uso invalido ou sem chave da LLM (ROTEIRO_ANTHROPIC_API_KEY)" ;;
             3) motivo="faltou confirmar o custo" ;;
-            4) motivo="estimativa ou gasto acima do teto (US\$ 0,70)" ;;
+            4) motivo="estimativa ou gasto acima do teto (US\$ 1,00)" ;;
             *) motivo="falha inesperada (codigo $codigo)" ;;
           esac
           echo "codigo=$codigo" >> "$GITHUB_OUTPUT"
           echo "motivo=$motivo" >> "$GITHUB_OUTPUT"
           if [ "$codigo" != "0" ]; then
-            echo "::warning title=Roteiro da Power::$motivo. O deploy segue."
+            echo "::warning title=Eval de passo::$motivo. O deploy segue."
           fi
 
       - uses: actions/setup-node@v4
@@ -209,25 +209,26 @@ jobs:
               echo "- Resultado: FALHOU ($JOB_STATUS)."
             fi
             if [ "$ROTEIRO" = "true" ]; then
-              echo "- Roteiro da Power: rodou (código ${ROTEIRO_CODIGO:-?})"
+              echo "- Eval de passo: rodou (código ${ROTEIRO_CODIGO:-?})"
             else
-              echo "- Roteiro da Power: pulado"
+              echo "- Eval de passo: pulado"
             fi
             if [ -n "$ROTEIRO_CODIGO" ] && [ "$ROTEIRO_CODIGO" != "0" ]; then
               echo
               echo "> **AVISO:** ${ROTEIRO_MOTIVO}. O deploy seguiu, mas a conversa da IA precisa de atenção."
             fi
-            python3 - "$RUNNER_TEMP/roteiro" <<'PY'
+            python3 - "$RUNNER_TEMP/eval" <<'PY'
           import glob
           import json
           import sys
 
-          for caminho in sorted(glob.glob(sys.argv[1] + "/*.json")):
+          # o relatorio e `AAAA-MM-DD-passo-real-<modelo>.json`; o `linha_de_base.json` fica de fora
+          for caminho in sorted(glob.glob(sys.argv[1] + "/*-passo-*.json")):
               with open(caminho, encoding="utf-8") as arq:
                   dados = json.load(arq)
               custo = dados.get("custo", {}).get("total_rodada_usd")
               print()
-              print(f"- Casos aprovados: {dados.get('aprovados')}/{dados.get('total_cenarios')}")
-              print(f"- Custo do roteiro: US$ {custo if custo is not None else 'n/d'}")
+              print(f"- Itens aprovados: {dados.get('aprovados')}/{dados.get('total_cenarios')}")
+              print(f"- Custo do eval de passo: US$ {custo if custo is not None else 'n/d'}")
           PY
           } >> "$GITHUB_STEP_SUMMARY"

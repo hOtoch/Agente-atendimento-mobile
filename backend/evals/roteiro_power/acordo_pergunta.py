@@ -14,6 +14,7 @@ from evals.checagens import _normalizar
 from evals.conversa import ResultadoCenario
 from evals.juiz import Criterio
 from evals.modelos import Cenario, Checagem, Expectativas
+from evals.passo.roteiro_fake import fecha_acordo
 from evals.roteiro_power._comum import (
     APRESENTACAO,
     chama,
@@ -24,7 +25,6 @@ from evals.roteiro_power._comum import (
     unica,
 )
 from evals.roteiro_power.base import Caso
-from evals.roteiros import fecha_acordo
 
 CENARIO = Cenario(
     id="acordo_pergunta",

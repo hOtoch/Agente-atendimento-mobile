@@ -5,7 +5,8 @@ diz onde ele esta coberto:
 
 - `roteiro:<id>#N` ou `cenario:<id>#N`: o caso de passo daquele turno ja testa a mesma coisa (nao
   se duplica);
-- `fumaca`: so da para testar de ponta a ponta, com o cliente simulado (a fumaca do runner);
+- `fumaca`: so da para testar de ponta a ponta, com o cliente simulado: o cenario precisa estar na
+  `FUMACA` (`evals/passo/fumaca.py`; o `test_cobertura.py` confere);
 - `fora:executor_proprio`: o caso antigo roda por um executor proprio (rajada, comandos) e nao vira
   um turno;
 - `fora:controle_negativo`: controle do eval geral (agente de mentira que viola a regra de

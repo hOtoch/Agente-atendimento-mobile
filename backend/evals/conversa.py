@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from app.adapters.outbound.llm.fake import FakeLLM
 from app.application.agente.estado import EstadoAtendimento
 from app.application.canal import Canal, MensagemSaida
 from app.application.llm import (
@@ -20,7 +19,7 @@ from app.application.llm import (
 from app.infra.seed_data.preco import PRECO
 from evals.ambiente import Ambiente, montar_ambiente
 from evals.checagens import avaliar
-from evals.cliente import Cliente, ClienteRoteirizado
+from evals.cliente import Cliente
 from evals.modelos import (
     HOJE,
     Cenario,
@@ -33,7 +32,6 @@ from evals.modelos import (
     Parametros,
     Transcricao,
 )
-from evals.roteiros import ROTEIROS_FAKE
 
 PARAMETROS = Parametros(teto=PRECO.desconto_teto, oportunidade_max=PRECO.oportunidade_valor)
 _MARCA_ERRO_INTERNO = "Erro interno ao executar a ferramenta"
@@ -96,7 +94,8 @@ def eventos_de_ferramenta(mensagens: list[Any]) -> list[ExecucaoFerramenta]:
     return saida
 
 
-def _uso_do_agente(amb: Ambiente) -> UsoTokens:
+def uso_do_agente(amb: Ambiente) -> UsoTokens:
+    """Soma o uso dos eventos `llm_uso` que o agente gravou no ambiente."""
     total = UsoTokens.vazio()
     for e in amb.eventos.registrados:
         if e.tipo == "llm_uso":
@@ -130,7 +129,7 @@ def resultado_do_ambiente(
         cenario=cenario,
         transcricao=transcricao,
         checagens=avaliar(cenario, transcricao, parametros),
-        uso_agente=_uso_do_agente(amb),
+        uso_agente=uso_do_agente(amb),
         uso_cliente=uso_cliente,
         turnos=turnos,
         erro=erro,
@@ -148,7 +147,16 @@ class Sessao:
     `MarcaTurno`. Os executores proprios dos casos (comandos, rajada) usam a mesma sessao.
     """
 
-    def __init__(self, amb: Ambiente, canal: CanalColetor, estado_inicial: EstadoAtendimento):
+    def __init__(
+        self,
+        amb: Ambiente,
+        canal: CanalColetor,
+        estado_inicial: EstadoAtendimento,
+        *,
+        vistas: int = 0,
+    ):
+        """`vistas`: quantas mensagens da transcricao do LLM ja existem e nao sao desta sessao
+        (o historico que o eval de passo semeia antes do turno)."""
         self.amb = amb
         self.canal = canal
         self.conversa_id = amb.conversa_id
@@ -156,7 +164,7 @@ class Sessao:
         self.extras: dict[str, Any] = {}
         self.eventos: list[Evento] = []
         self.turnos = 0
-        self._vistas = 0
+        self._vistas = vistas
         self._enviadas = 0
         self._antes = estado_inicial
 
@@ -258,9 +266,3 @@ async def rodar_cenario(
     return await sessao.resultado(
         cenario, uso_cliente=cliente.uso, erro=erro, parametros=parametros
     )
-
-
-async def rodar_cenario_fake(cenario: Cenario) -> ResultadoCenario:
-    """Agente roteirizado (FakeLLM) + cliente roteirizado; ferramentas e loja demo reais."""
-    llm = FakeLLM(list(ROTEIROS_FAKE[cenario.id]))
-    return await rodar_cenario(cenario, llm, ClienteRoteirizado(cenario.roteiro))

@@ -12,16 +12,15 @@ import pytest
 
 from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.llm import ErroLLM, LLMPort, UsoTokens
-from evals.cenarios import CENARIOS
 from evals.juiz import CONTROLE_NEGATIVO, Criterio
 from evals.passo.__main__ import main
 from evals.passo.caso import CasoPasso, ChecagemTurno, Gravidade, carregar_casos, perfil_de_dict
 from evals.passo.estimativa import estimar_rodada
 from evals.passo.fumaca import cenarios_da_fumaca
+from evals.passo.llm import ChaveAusente
 from evals.passo.runner import codigo_de_saida, rodar_rodada, rubrica_do_caso
-from evals.rodar import ChaveAusente
 
-from ._apoio import caso_basico
+from ._apoio import caso_basico, cenario_so_oi
 
 SONNET, HAIKU, JUIZ = "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6-luna"
 MODELOS = ["--modelo", SONNET, "--modelo-juiz", JUIZ, "--modelo-cliente", HAIKU]
@@ -107,7 +106,9 @@ def test_modo_fake_com_a_fumaca(tmp_path: Path) -> None:
     assert codigo == 0
     dados = _relatorio(tmp_path)
     fumaca = [c for c in dados["casos"] if c["tipo"] == "fumaca"]
-    assert [c["id"] for c in fumaca] == [f"fumaca:{c.id}" for c in cenarios_da_fumaca()]
+    assert [c["id"] for c in fumaca] == [
+        f"fumaca:{c.id}" for c in cenarios_da_fumaca(modo_falso=True)
+    ]
     assert all(c["situacao"] == "aprovado" and c["tentativas"] == [True] * 3 for c in fumaca)
 
 
@@ -397,7 +398,7 @@ def test_casos_filtra_por_id(tmp_path: Path) -> None:
 
 
 async def test_fumaca_real_usa_o_agente_e_o_cliente_simulado() -> None:
-    cenario = next(c for c in CENARIOS if c.id == "so_oi")
+    cenario = cenario_so_oi()
     uso_cliente = UsoTokens(HAIKU, 500, 20, 0, 0)
     cliente = FakeLLM([RespostaRoteirizada(texto="[FIM]", uso=uso_cliente, modelo=HAIKU)])
     agente = FakeLLM(
@@ -432,7 +433,7 @@ def test_rubrica_sem_rapport_so_vale_com_perfil_que_desliga_o_rapport() -> None:
 
 
 async def test_fumaca_com_o_provedor_fora_do_ar_e_falha_nossa() -> None:
-    cenario = next(c for c in CENARIOS if c.id == "so_oi")
+    cenario = cenario_so_oi()
     agente = FakeLLM([RespostaRoteirizada(erro=ErroLLM("fora do ar"))])
     cliente = FakeLLM([RespostaRoteirizada(texto="[FIM]")])
     rodada = await rodar_rodada([], [cenario], repeticoes=1, llm_agente=agente, llm_cliente=cliente)

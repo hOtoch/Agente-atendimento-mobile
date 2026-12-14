@@ -4,10 +4,12 @@
     cd backend
     uv run python scripts/custos.py --relatorios evals/relatorios/2026-11-21-real-*.json \
         --saida ../docs/custos.md
+    uv run python scripts/custos.py --relatorios evals/relatorios/*passo-real*.json  # eval de passo
     uv run python scripts/custos.py --banco                  # usage real (eventos `llm_uso`)
     uv run python scripts/custos.py --banco postgresql+asyncpg://...   # outro banco
 
-Duas fontes de usage: os relatorios JSON do eval (`evals/relatorios`) e a tabela `eventos`
+Duas fontes de usage: os relatorios JSON do eval (`evals/relatorios`; o do eval de passo,
+`python -m evals.passo`, tem uma linha por tentativa executada em `cenarios[]`) e a tabela `eventos`
 (tipo `llm_uso`, somado por lead). Os precos por modelo vem de `evals/precos.py` (um lugar so, o
 mesmo do eval); audio e infra sao PREMISSAS declaradas em `Premissas` e impressas no documento.
 Nao chama nenhuma API paga: so le numeros ja registrados.
@@ -512,8 +514,8 @@ def gerar_markdown(
         "  --saida ../docs/custos.md",
         "```",
         "",
-        "Para números novos, rode o eval real (pago, só com autorização) e aponte o script para o "
-        "relatório gerado; ou use `--banco` para somar os eventos `llm_uso` das conversas reais "
+        "Para números novos, rode o eval de passo real (`python -m evals.passo --modo real`, pago, só "
+        "com autorização) e aponte o script para o relatório gerado; ou use `--banco` para somar os eventos `llm_uso` das conversas reais "
         '(a seção "Conversas reais" entra no documento).',
         "",
     ]

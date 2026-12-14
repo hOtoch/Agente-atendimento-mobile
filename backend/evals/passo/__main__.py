@@ -7,8 +7,9 @@
 
 Cada caso roda `--repeticoes` vezes (padrao 3). Critico que falha em 2 de 3 reprova; desejavel
 so e comparado com a linha de base (`--linha-de-base`, ou `evals/passo/linha_de_base.json` se
-existir). A fumaca (3 conversas simuladas de ponta a ponta) roda junto, a menos que
-`--sem-fumaca`. O modo falso usa o `roteiro_fake` de cada caso (FakeLLM) e nao chama API paga.
+existir). A fumaca (5 conversas simuladas de ponta a ponta; no modo falso, so as que tem roteiro
+falso) roda junto, a menos que `--sem-fumaca`. O modo falso usa o `roteiro_fake` de cada caso
+(FakeLLM) e nao chama API paga.
 
 Modo real (pago): o agente, o juiz do turno e o cliente simulado da fumaca usam o provedor
 configurado (`LLM_PROVIDER`). Antes de gastar, imprime a estimativa e para (codigo 4) se ela passar
@@ -219,7 +220,11 @@ def main(
     fumaca = (
         ()
         if args.sem_fumaca
-        else tuple(cenarios_fumaca if cenarios_fumaca is not None else cenarios_da_fumaca())
+        else tuple(
+            cenarios_fumaca
+            if cenarios_fumaca is not None
+            else cenarios_da_fumaca(modo_falso=args.modo == "fake")
+        )
     )
 
     if args.modo == "fake":

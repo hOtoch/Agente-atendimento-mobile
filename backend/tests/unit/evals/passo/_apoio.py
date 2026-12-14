@@ -8,6 +8,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.transcricao import serializar_mensagem
 from app.application.llm import BlocoTexto, ChamadaFerramenta, MensagemLLM, ResultadoFerramenta
+from evals.modelos import Cenario, Expectativas
 from evals.passo.caso import AmbientePasso, CasoPasso, Gravidade
 
 
@@ -49,3 +50,15 @@ def caso_basico(**mudancas: Any) -> CasoPasso:
         ),
     )
     return replace(caso, **mudancas)
+
+
+def cenario_so_oi() -> Cenario:
+    """Uma conversa minima de uma fala ("oi") para os testes do runner real da fumaca."""
+    return Cenario(
+        id="so_oi",
+        titulo="Só 'oi'",
+        persona="Cliente que só cumprimenta e espera.",
+        objetivo="Mandar só 'oi' e ver o que acontece.",
+        roteiro=("oi",),
+        expectativas=Expectativas(),
+    )

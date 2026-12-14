@@ -6,9 +6,12 @@ from datetime import date, time
 
 from app.adapters.outbound.llm.fake import FakeLLM
 from app.application.agente.estado import EstadoAtendimento
+from app.application.agente.transcricao import desserializar_mensagem
 from app.application.canal import Canal
 from app.application.llm import BlocoTexto, MensagemLLM
 from app.domain.valores import Dinheiro
+from evals.ambiente import montar_ambiente
+from evals.conversa import CanalColetor, Sessao, uso_do_agente
 from evals.modelos import (
     ExecucaoFerramenta,
     MarcaTurno,
@@ -164,7 +167,7 @@ async def test_ambiente_sobrepoe_estoque_config_hora_e_perfil() -> None:
         )
     )
     amb = await montar_ambiente_do_caso(caso, FakeLLM(roteiro_do_caso(caso)), _CanalNulo())
-    casos = amb.caso._config
+    casos = amb.casos
     preco = await casos.obter_preco(amb.loja_id)
     assert preco is not None and preco.politica.teto == Dinheiro.de("30")
     troca = await casos.obter_troca(amb.loja_id)
@@ -179,3 +182,28 @@ async def test_ambiente_sobrepoe_estoque_config_hora_e_perfil() -> None:
 class _CanalNulo:
     async def enviar(self, msg: object) -> None:
         return None
+
+
+# --- a API publica que o executor usa (sem ler atributo privado do ambiente e da sessao) --------
+
+
+async def test_montar_ambiente_aceita_a_hora_e_expoe_a_config_da_loja() -> None:
+    hora = time(9, 30, tzinfo=AmbientePasso().hora.tzinfo)
+    amb = await montar_ambiente(FakeLLM([]), _CanalNulo(), date(2026, 12, 1), hora=hora)
+    assert amb.caso._parede is not None and amb.caso._parede.agora().hour == 9
+    assert await amb.casos.obter_preco(amb.loja_id) is not None
+
+
+async def test_sessao_com_historico_semeado_so_conta_o_turno_novo() -> None:
+    caso = caso_basico()
+    llm = FakeLLM(roteiro_do_caso(caso))
+    coletor = CanalColetor()
+    amb = await montar_ambiente(llm, coletor, caso.ambiente.hoje)
+    historico = [desserializar_mensagem(dict(d)) for d in caso.historico]
+    await amb.transcricao.acrescentar(amb.conversa_id, historico)
+    estado = EstadoAtendimento.de_dict(dict(caso.estado))
+    sessao = Sessao(amb, coletor, estado, vistas=len(historico))
+    await sessao.falar("não tenho troca, pago no pix")
+    ferramentas = [e for e in sessao.eventos if isinstance(e, ExecucaoFerramenta)]
+    assert ferramentas == [], "o historico semeado nao e do turno"
+    assert uso_do_agente(amb).entrada > 0

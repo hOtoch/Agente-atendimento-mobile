@@ -1,3 +1,3 @@
-from evals.cenarios.catalogo import CENARIOS, CONTROLES
+from evals.cenarios.catalogo import CENARIOS
 
-__all__ = ["CENARIOS", "CONTROLES"]
+__all__ = ["CENARIOS"]
