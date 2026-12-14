@@ -2,7 +2,7 @@
 
 - **Status:** aprovado em 2026-12-14
 - **PRD:** [prd.md](prd.md)
-- **Jira:** épicos EQ-216 (M45) e EQ-223 (M46)
+- **Jira:** tarefas EQ-228 (M45, subtarefas EQ-217 a EQ-222) e EQ-229 (M46, subtarefas EQ-224 a EQ-227); eram os épicos EQ-216 e EQ-223 antes da reorganização do Jira de 2026-12-14
 - **Formato:** duas milestones (a segunda só começa depois do merge da primeira):
   - `M45 — Eval de próximo turno` (formato do caso, executor, runner, migração, teste de perfil, aposentadoria do roteiro e do eval geral)
   - `M46 — Eval antes do merge e caso a partir do apontamento` (portão no PR, decisão "Corrigir no agente", rascunho do caso)
