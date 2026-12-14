@@ -184,3 +184,4 @@ Nenhuma variável nova. `RASTRO_DIAS` (padrão 30) define até quando o rastro e
 
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — Simulador com barra de depuração e fim do chat público (milestone M17, issues #159 a #163) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — `ChatWeb` recebe `mensagensDaConversa` e liga o "Apontar erro" nas respostas da IA ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — a sessão do simulador **ignora o horário da IA**: a `GuardaLiberacao.situacao_ia` devolve `atende` mesmo fora do horário ([horario-ia.md](horario-ia.md)).

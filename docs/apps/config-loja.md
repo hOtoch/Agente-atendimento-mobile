@@ -110,7 +110,7 @@ Todas as rotas vivem em um único `APIRouter(tags=["config"], dependencies=[Depe
 | `PUT /lojas/{loja_id}/config/vendedores` | `atualizar_vendedores` | `atualizar_vendedores` | Substitui a lista: mantém ids, cria novos, desativa ausentes |
 | `GET /lojas/{loja_id}/onboarding/checklist` | `checklist` | `checklist` | Os 8 itens de onboarding |
 
-Rotas de configuração que **não** estão aqui (pertencem a outros módulos, mas usam a mesma tag/autorização): `/config/followup` ([atendimento-handoff.md](atendimento-handoff.md); desde o M21 também guarda `retorno_ia_minutos`, o prazo do retorno automático da IA, e, desde o M42, as opções `retorno_apos_fala_vendedor`, `retorno_cliente_calado` e `retorno_calado_minutos`), conexão com ERP e vendedores do ERP ([estoque-erp.md](estoque-erp.md)), importação de planilhas ([estoque-erp.md](estoque-erp.md)).
+Rotas de configuração que **não** estão aqui (pertencem a outros módulos, mas usam a mesma tag/autorização): `/config/followup` ([atendimento-handoff.md](atendimento-handoff.md); desde o M21 também guarda `retorno_ia_minutos`, o prazo do retorno automático da IA, e, desde o M42, as opções `retorno_apos_fala_vendedor`, `retorno_cliente_calado` e `retorno_calado_minutos`), `/config/horario-ia` ([horario-ia.md](horario-ia.md), spec 034: em que horas a IA atende), conexão com ERP e vendedores do ERP ([estoque-erp.md](estoque-erp.md)), importação de planilhas ([estoque-erp.md](estoque-erp.md)).
 
 ### Schemas (`schemas_config.py`)
 
@@ -318,3 +318,4 @@ Rodar: `cd backend && uv run pytest tests/unit/config` (rápido) ou `uv run pyte
 - [028-negociacao-troca-nome](../specs/028-negociacao-troca-nome/prd.md) — `troca_loja.mostrar_valor_troca` (migration 0021), `TabelaTroca.mostrar_valor_troca`, `TrocaSchema` e `atualizar_troca` com a opção, caixa no passo Troca do painel (#442, #447, M38) ([tech-spec](../specs/028-negociacao-troca-nome/tech-spec.md)).
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md) — a garantia do perfil (`garantia`, `garantia_novo`, `garantia_seminovo`) passa a ser lida pelo onboarding (pendência da aba `loja`) e pela checagem de saída da IA; nenhum campo novo (SCRUM-151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md) — as opções do retorno da IA ficam em `/config/followup` (não neste módulo; ver [atendimento-handoff.md](atendimento-handoff.md)); o `RetornarIA` segue lendo `obter_perfil` para os horários ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — a rota `/config/horario-ia` mora em [horario-ia.md](horario-ia.md) (não neste módulo), com a mesma tag e a autorização `loja_autorizada_admin_altera`.

@@ -90,7 +90,7 @@ Está em `.claude/agents/revisor.md` (conferência do CI, checklist, classifica�
 | Smoke da infra | `bash infra/smoke.sh` |
 | Migrations | `cd backend && uv run alembic upgrade head` (`downgrade base`, `revision --autogenerate -m "..."`) |
 | Subir API | `cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --reload --reload-dir app --timeout-graceful-shutdown 3` (0.0.0.0 para a Evolution, no Docker, alcançar o webhook; `--reload-dir app` ignora edições em testes/docs e o timeout evita que o reload trave esperando os streams SSE do painel/webchat) |
-| Subir worker (agente e crons: follow-up, retorno da IA e varredura de mensagens sem resposta a cada minuto, ERP) | `cd backend && uv run arq app.infra.worker.WorkerSettings` |
+| Subir worker (agente e crons: follow-up, retorno da IA, varredura de mensagens sem resposta e retomada na abertura do horário da IA a cada minuto, ERP) | `cd backend && uv run arq app.infra.worker.WorkerSettings` |
 | Conversar pelo terminal | `cd backend && uv run python scripts/conversar.py --fake` (grátis); sem `--fake` usa a LLM real (pago, exige `ANTHROPIC_API_KEY`) |
 | Eval (fake, CI) | `cd backend && uv run python -m evals.rodar --modo fake` |
 | Eval (real, pago) | `cd backend && uv run python -m evals.rodar --modo real --modelo claude-sonnet-5-5` mostra a estimativa; só roda com `--confirmo-custo` **e OK do usuário** |

@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (54 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (57 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (55 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (58 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -31,6 +31,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "A mensagem do cliente ficou sem resposta: tento de novo ou chamo o vendedor?" | `resiliencia.py` (`decidir_apos_falha`) |
 | "O cliente mandou vídeo, localização, contato, figurinha ou reação: o que faço?" | `midia.py` (`acao_para_midia`, `marcador`) |
 | "A loja apontou um erro da IA: pode editar? a equipe pode decidir? cabe mais uma regra?" | `apontamentos.py` (`decidir`, `pode_editar`, `conferir_limite_regras`) |
+| "A IA atende neste horário? Desde quando o horário está fechado? (spec 034)" | `horario_ia.py` (`ia_no_horario`, `inicio_do_fechamento`) |
 
 Fluxo resumido de uma venda, do ponto de vista do domínio:
 
@@ -76,6 +77,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/resiliencia.py` | Mensagem sem resposta (spec 031): `decidir_apos_falha`, `AposFalha`, `MAX_TENTATIVAS_POR_MENSAGEM`, `SEM_RESPOSTA_APOS`, `MSG_TURNO_FALHOU`; ver a seção 33 |
 | `backend/app/domain/midia.py` | Mídia que a IA não abre (spec 031): `TipoNaoSuportado`, `AcaoMidia`, `marcador`, `ler_marcador`, `nome_do_tipo`, `acao_para_midia`; ver a seção 33 |
 | `backend/app/domain/apontamentos.py` | Erros apontados pela loja e regras da equipe (spec 033): `SituacaoApontamento`, `OrigemApontamento`, limites, validações, `decidir`, `conferir_pendente`, `conferir_limite_regras`; documentado em [apontamentos.md](apontamentos.md) |
+| `backend/app/domain/horario_ia.py` | Horário de atendimento da IA (spec 034): `FaixaIa`, `HorarioIa`, `HorarioIaInvalido`, `SituacaoIa`, `ia_no_horario`, `inicio_do_fechamento`, `RETOMADA_MAXIMA`, `EVENTO_FORA_DO_HORARIO`, `EVENTO_RETOMOU_HORARIO` |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
@@ -843,6 +845,21 @@ Puras, sem IO (`resiliencia.py` e `midia.py` não importam nada do projeto). Que
 
 Sem IO e sem imports do projeto (só `enum`). A anonimização da fila do admin não é daqui: usa `domain/anonimizar.py`.
 
+### 35. Horário de atendimento da IA (`horario_ia.py`, M44)
+
+**Visão leiga:** a loja diz em que dias e horas a IA responde. O domínio só sabe responder duas perguntas, sem relógio próprio (a hora local vem de fora): "a IA atende agora?" e "desde quando o horário está fechado?" (para o aviso ao vendedor sair uma vez por período fechado, e não a cada mensagem).
+
+| Item | O que faz |
+|---|---|
+| `FaixaIa(inicio, fim)` | Uma janela no mesmo dia; o início é inclusivo e o fim exclusivo (às 18:00 em ponto já está fechado) |
+| `HorarioIa(dias)` | `None` = 24h; senão 7 posições (0 = segunda, como `date.weekday()`), cada uma com uma faixa ou `None` (fechado). Valida no `__post_init__`: 7 dias (`dias`), `inicio < fim` (`dias[i].fim`), ao menos um dia aberto (`dias`); erro é `HorarioIaInvalido(campo, mensagem)` |
+| `ia_no_horario(h, agora)` | `agora` é a hora local (naive); 24h sempre atende |
+| `inicio_do_fechamento(h, agora)` | Fim da última janela antes de `agora` (procura até 8 dias para trás); `None` em 24h ou se a IA está no horário |
+| `SituacaoIa` | `ATENDE`, `NAO_LIBERADA`, `FORA_DO_HORARIO` (o que a `GuardaLiberacao` devolve) |
+| `RETOMADA_MAXIMA`, `EVENTO_FORA_DO_HORARIO`, `EVENTO_RETOMOU_HORARIO` | 72 h e os dois eventos do lead |
+
+Sem IO e sem imports do projeto. Detalhes do fluxo em [horario-ia.md](horario-ia.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -1102,3 +1119,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [031-primeira-mensagem-garantida](../specs/031-primeira-mensagem-garantida/prd.md): `domain/resiliencia.py` (regra única de falha), `domain/midia.py` (mídia que a IA não abre), motivos `midia_nao_suportada` e `turno_falhou` em `domain/metricas.py` (seção 33) ([tech-spec](../specs/031-primeira-mensagem-garantida/tech-spec.md)).
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): `domain/retorno_ia.py` (`decidir_retorno`, `MotivoRetorno`, `loja_aberta`, `ESPERA_MAXIMA`; `deve_retornar` removida) e as opções do retorno em `ConfigFollowup` (SCRUM-186) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `domain/apontamentos.py` (situações, limites, validações e a transição de decisão; seção 34) ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): `domain/horario_ia.py` (`HorarioIa`, `ia_no_horario`, `inicio_do_fechamento`, `SituacaoIa`, eventos e `RETOMADA_MAXIMA`) ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).

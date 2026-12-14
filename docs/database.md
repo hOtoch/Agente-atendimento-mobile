@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0024), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0025), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-26 tabelas de negócio descritas aqui (`apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+27 tabelas de negócio descritas aqui (`horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -40,6 +40,7 @@ erDiagram
     lojas ||--o| regras_preco : "configura"
     lojas ||--o| pagamento_loja : "configura"
     lojas ||--o| config_followup : "configura"
+    lojas ||--o| horario_ia : "horario da IA (sem linha = 24h)"
     lojas ||--o| conexao_erp : "configura"
     lojas ||--o| credencial_erp : "chave do ERP (cifrada)"
     lojas ||--o{ taxas : "configura"
@@ -205,6 +206,11 @@ erDiagram
         bool retorno_cliente_calado
         int retorno_calado_minutos
     }
+    horario_ia {
+        uuid loja_id PK
+        jsonb dias "7 itens: faixa ou null"
+        timestamptz atualizado_em
+    }
     conexao_erp {
         uuid loja_id PK
         string provedor
@@ -291,7 +297,7 @@ Agrupamento lógico:
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Erros apontados e regras da equipe | `apontamentos` (o que a loja aponta na IA e a decisão da equipe), `regras_equipe` (regras por loja que entram no prompt) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
-| Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup` |
+| Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup`, `horario_ia` (em que dias e horas a IA atende; sem linha = 24h) |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
 
 Convenção dos modelos (`backend/app/adapters/outbound/db/models.py`): PK `uuid` gerada no Python (`uuid.uuid4`) nas tabelas com várias linhas por loja; nas tabelas de configuração "uma linha por loja" a PK **é** o `loja_id`. Datas sempre `timestamptz`. Dinheiro sempre `Numeric` (nunca float). Os nomes de constraints seguem o `NAMING_CONVENTION` (`models.py:28`): `pk_<tabela>`, `fk_<tabela>_<coluna>_<tabela_ref>`, `ck_<tabela>_<nome>`, `ix_<coluna>`. Atenção: as UNIQUE declaradas com `name=` explícito mantêm o nome curto literal (ex.: `contato`, `loja_sku`); veja a seção 8.
@@ -892,6 +898,23 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - **Escreve:** `RepositorioRegrasEquipeSql` (`criar`, `editar` com `UPDATE ... RETURNING`, `apagar`). **Lê:** `listar` (da mais antiga à mais nova: é a ordem em que entram no prompt) e `contar`; no turno do agente, `LeitorRegrasEquipePorFabrica.textos` (sessão curta própria, lida a cada turno).
 - A FK `apontamentos.conversa_id` entrou na lista `FKS_PARA_CONVERSAS` de `tests/integration/test_migration_conversa_unica.py` (a junção de conversas da 0022 não tem nada a mover: `SET NULL`).
 
+### 3.24 `horario_ia`
+
+**Para que serve:** guarda **em que dias e horas a IA da loja atende** (spec 034, M44). Sem linha a IA atende 24 horas, como toda loja sempre fez: as lojas que já existiam continuam assim, sem backfill. Quando o dono escolhe "Horário próprio" em Ajustes, a loja ganha uma linha com a grade da semana. Analogia: o cartaz "aberto das 9h às 18h" na porta, com uma folha por dia da semana.
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `dias` | jsonb | não | | 7 itens, **segunda a domingo** (posição 0 = segunda, como `date.weekday()`): `{"inicio": "HH:MM", "fim": "HH:MM"}` ou `null` (dia fechado). O fim é exclusivo e a faixa não passa da meia-noite. |
+| `atualizado_em` | timestamptz | não | `now()` (servidor) | Última gravação (o `ON CONFLICT DO UPDATE` também a renova). |
+
+- **Chaves/índices:** `pk_horario_ia` (`loja_id`) e `fk_horario_ia_loja_id_lojas` (CASCADE). Sem outros índices.
+- **24h = sem linha:** o `PUT` em modo `24h` **apaga** a linha (`RepositorioHorarioIaSql.salvar` faz `DELETE`); em modo `proprio` faz `INSERT ... ON CONFLICT (loja_id) DO UPDATE`. Quem comita é a rota.
+- **Validação no domínio, não no banco:** 7 dias, ao menos um aberto e `inicio < fim` (`HorarioIa.__post_init__`); não há CHECK nem validação do JSON no banco.
+- **Escreve:** `RepositorioHorarioIaSql.salvar`. **Lê:** `obter` (`get` com `populate_existing`, para não devolver cópia velha da sessão), usado pela rota e pela `GuardaLiberacao` (a cada turno).
+- Os eventos do M44 vão para `eventos` (sem coluna nova): `ia_fora_do_horario` (payload `{"avisou": bool}`) e `ia_retomou_horario` (payload `{}`). A retomada e a varredura os leem por SQL cru sobre `eventos.criado_em` (sem índice por `lead_id`, como o resto da tabela).
+- Veja [apps/horario-ia.md](apps/horario-ia.md).
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -947,6 +970,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0022 | `0022_conversa_unica_por_lead.py` | Uma conversa por lead (M41, spec 031): para cada lead com mais de uma conversa, mantém a **mais recente** (`criado_em`, empate pelo maior `id`), move para ela as linhas filhas das outras (as FKs para `conversas` são lidas do `pg_constraint`, hoje `mensagens` e `rastro_turno`), **apaga** as duplicadas e troca `ix_conversas_lead_id` por índice **único**. `qualidade_conversas.conversa_id` não tem FK e não é movido. O `downgrade` volta o índice a não único; as conversas apagadas **não voltam**. O código antigo funciona com o índice único (rollback do CD) |
 | 0023 | `0023_retorno_ia_opcoes.py` | Opções do retorno da IA (M42, spec 032), só aditiva: `config_followup` ganha `retorno_apos_fala_vendedor` (boolean NOT NULL, padrão `true`), `retorno_cliente_calado` (boolean NOT NULL, padrão `true`), `retorno_calado_minutos` (integer NOT NULL, padrão 15) e o CHECK `ck_config_followup_retorno_calado_minutos_ok` (5 a 120). **Backfill pelo padrão do servidor:** as lojas que já tinham linha ficam com A e B **ligadas** (decisão do dono, 2026-12-12), então o comportamento do retorno muda no deploy; o código antigo ignora as colunas (rollback seguro). `downgrade` remove o CHECK e as três colunas. |
 | 0024 | `0024_apontamentos_regras_equipe.py` | Erros apontados e regras da equipe (M43, spec 033), só aditiva: cria `apontamentos` (FK `loja_id` CASCADE; `conversa_id`, `mensagem_id`, `usuario_id` e `decidido_por` `SET NULL`; CHECKs de `origem` e `situacao`; índices `(loja_id, situacao, criado_em)` e `(situacao, criado_em)`) e `regras_equipe` (FK `loja_id` CASCADE; `apontamento_id` e `criado_por` `SET NULL`; CHECK de 1 a 300 caracteres; índice `loja_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** |
+| 0025 | `0025_horario_ia.py` | Horário de atendimento da IA (M44, spec 034), só aditiva: cria `horario_ia` (PK/FK `loja_id` CASCADE, `dias` jsonb, `atualizado_em`). Sem linha = 24h, então nenhuma loja muda de comportamento. Tabela nova, nada em tabela existente: o código antigo a ignora (rollback do CD seguro). O `downgrade` apaga a tabela **com os dados** (as lojas voltam a 24h) |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1087,3 +1111,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **A consulta do retorno ficou maior (M42).** A CTE de `LeituraRetornoSql` agora calcula também `ultima_fala_vendedor_em`, `cliente_escreveu_desde_transferencia` e as opções da loja; segue filtrada por `leads.dono = 'vendedor'` primeiro e continua sem índice próprio em `eventos` (mesma ressalva do M21).
 - **`apontamentos.texto_original` é cópia e pode ter dado do cliente (spec 033).** A loja o lê como está e o admin lê anonimizado só na API (`domain/anonimizar.py` com o nome do lead); no banco o texto fica cru, então um dump ou consulta direta mostra telefone ou nome citados pela IA. Conversa e mensagem apagadas viram `NULL` (`SET NULL`) e o apontamento continua, mas sem o nome do lead a anonimização do admin perde esse mascaramento. A mesma mensagem pode ter vários apontamentos (sem UNIQUE).
 - **O limite de 30 regras e o de 300 caracteres de `regras_equipe` só valem pela aplicação (e o de 300 também por CHECK) (spec 033).** O `FOR UPDATE` em `lojas` evita a corrida entre duas criações, mas `regras_equipe` não tem constraint de contagem; script que insira direto passa do limite e todas as regras entram no prompt da loja.
+- **`horario_ia.dias` é JSON sem validação no banco (spec 034).** O formato (7 itens, `HH:MM`, fim depois do início, um dia aberto) só é garantido por `HorarioIa`; uma linha escrita à mão com `dias` fora do formato quebra `RepositorioHorarioIaSql.obter` (`KeyError`/`ValueError`) e, como a `GuardaLiberacao` lê o horário a cada turno, derruba o turno daquela loja. Edite sempre pela API.
