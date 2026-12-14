@@ -4,7 +4,7 @@
 
 Leia **`context.md`** antes de qualquer trabalho: é a fonte da verdade do plano, das regras de negócio, das decisões e do status.
 Para entender uma área do código, comece pelo documento dela em `docs/` (mais barato que ler o código inteiro).
-Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado): código, PR e CI/CD. Backlog = Jira, projeto **SCRUM** (EquAItor) em https://otochpower.atlassian.net (ver §2, "Jira").
+Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado): código, PR e CI/CD. Backlog = Jira, projeto **EQ** (EquAItor) em https://otochpower.atlassian.net (ver §2, "Jira").
 
 ---
 
@@ -14,7 +14,7 @@ Repositório: https://github.com/hOtoch/Agente-atendimento-mobile (privado): có
 2. **TDD sempre**: teste falhando (red) → implementação mínima (green) → refatoração (refactor). Nenhum código de produção sem teste que o exija.
 3. **Clean Architecture / Ports & Adapters.** `domain` não importa nada do projeto nem faz IO; `application` importa só `domain` e define portas (`typing.Protocol`); `adapters` e `infra` implementam portas. O `import-linter` no CI quebra o build se a regra for violada.
 4. **Design system no frontend.** Nada de cor, espaçamento ou fonte hardcoded: só tokens (CSS variables) e componentes de `frontend/src/components/ui` (base shadcn/ui). `DESIGN.md` é a fonte da verdade visual. Componente novo reutilizável vai para o design system, não para a feature.
-5. **1 milestone (ou task) = 1 branch. 1 issue = 1 commit.** Toda task começa por uma spec aprovada (`/nova-task`).
+5. **1 spec = 1 branch = 1 PR. 1 tarefa = 1 commit.** Toda task começa por uma spec aprovada (`/nova-task`).
 6. **Testes nunca chamam APIs pagas** (LLM, STT, TTS). Usar fakes (`FakeLLM` etc.). Eval/execução com LLM real só com OK explícito do usuário, informando custo estimado antes. Exceção autorizada pelo dono (2026-12-06, spec 012): o CD (`.github/workflows/cd.yml`) roda o roteiro de regressão da Power com LLM real, com chave própria e limite de gasto no provedor, **só quando a conversa da IA mudou** (lista em `backend/scripts/mudancas.py`) ou quando o dono escolhe "forçar" no botão manual, com teto de US$ 0,70 por rodada (a CLI para antes de gastar se a estimativa passar do teto; o teto é US$ 0,70 desde 2026-12-05, spec 010, porque o roteiro tinha 21 casos; com 22 casos, desde a spec 015, a estimativa é ~US$ 0,61). Roteiro reprovado só avisa, não bloqueia o deploy. Operário e revisor nunca disparam o CD (botão manual) nem o roteiro real: os testes dos workflows só leem o YAML. Exceção autorizada pelo dono (2026-12-04, spec 007): em produção, cada perfil de atendimento enviado é testado automaticamente pelo worker com o roteiro real, com teto de US$ 0,70 por teste (desde 2026-12-05) e no máximo 3 testes por loja por dia (a falha nossa repete uma vez e não conta no limite). Os testes desse fluxo usam sempre um testador falso.
 7. **Confidencialidade**: o material do benchmark e os formulários recebidos não entram no repositório nem em prompts. O método de vendas da Power (PDF em `docs/`, excluído do git por `.git/info/exclude`) pode orientar o prompt e as mensagens prontas, sempre com as nossas palavras (decisão do dono, 2026-11-30): nunca commitado, nunca citado literalmente. Telas e prompts são nossos.
 8. **Todo caso de erro reportado pelo dono vira teste de regressão** (decisão do dono, 2026-12-02). Conversa, tela ou log específico que ele mandar com erro: antes de corrigir, escreva um teste que reproduz aquele caso com os dados reais (anonimizados: sem telefone ou nome de cliente) e que falha sem a correção; ele entra no mesmo PR da correção e cita o caso (data e o que aconteceu) na docstring. Erro de comportamento da LLM: o teste fixa a parte que o código controla (gancho do turno, prompt, ferramenta) com a resposta real da LLM como entrada; se só der para pegar com a LLM real, o caso entra no roteiro da Power.
@@ -32,16 +32,16 @@ Papéis:
 | Etapa | Skill | Saída | Portão |
 |---|---|---|---|
 | 1. Entrevista → PRD → tech-spec | `/nova-task <pedido>` | `docs/specs/NNN-slug/{prd,tech-spec}.md` | o usuário aprova o PRD e depois a tech-spec (loop até aprovar) |
-| 2. Publicar | `/nova-task` (fase 4) | no Jira: tarefa única ou épico (milestone) com tarefas por onda; branch e commit `docs(spec)` | — |
-| 3. Implementar | `/executar <milestone \| issue>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
+| 2. Publicar | `/nova-task` (fase 4) | no Jira: uma tarefa, com subtarefas por onda quando é grande; branch e commit `docs(spec)` | — |
+| 3. Implementar | `/executar <tarefa>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
 | 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
 | 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | só BLOQUEANTE reprova; até 3 rodadas, depois escala para o usuário |
 | 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | automático: veredito APROVADO + CI verde (decisão do dono, 2026-12-03) |
 
 Regras do fluxo:
 - **SDD**: a spec em `docs/specs/` é a fonte da verdade da task. Mudou algo no caminho? Atualiza a spec no mesmo PR.
-- **Tarefa única ou milestone**: milestone quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira milestones pequenas: no máximo 3 ondas; passou disso, divida em duas milestones.
-- **Nunca empilhar milestones**: toda branch de trabalho parte da `origin/main` atualizada. Milestone nova só começa depois que o PR da anterior entrou na `main` (aprovou → merge na hora). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
+- **Tarefa simples ou com subtarefas**: subtarefas em ondas quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira tarefas que caibam numa semana: no máximo 3 ondas; passou disso, divida em duas tarefas.
+- **Nunca empilhar specs**: toda branch de trabalho parte da `origin/main` atualizada. Spec nova só começa depois que o PR da anterior entrou na `main` (aprovou → merge na hora). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
 - **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
 - **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
 - **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: o orquestrador escolhe o SHA base e o nome da branch de cada operário). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga. Remova a worktree assim que a issue for integrada.
@@ -51,12 +51,19 @@ Regras do fluxo:
 - **Revisão enxuta**: só BLOQUEANTE reprova e gera nova rodada. IMPORTANTE e SUGESTÃO viram tarefa no Jira com o label `pos-revisao` (citada no PR) e não seguram o merge.
 
 ### Jira (backlog, desde 2026-12-11)
-Decisão do dono (2026-12-11): issues e milestones saíram do GitHub para o Jira; o GitHub fica só com código, PR e CI/CD.
-- **Onde**: site `otochpower.atlassian.net` (cloudId `4cb3732b-b76c-46d3-be49-3f67e89f2442`), projeto `SCRUM`, quadro "SCRUM board". Acesso pelo conector Atlassian (ferramentas `createJiraIssue`, `editJiraIssue`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `addOrEditJiraIssueComment`; o resto, como `createJiraIssueLink`, por `discover` + `executeRead`/`executeWrite`). Carregue com `ToolSearch` antes de usar.
-- **Mapeamento**: milestone = **Épico** com o título `M<NN> — <título>`; issue = **Tarefa** (Task) filha do épico (campo `parent`), chave `SCRUM-<k>`; issue única = Tarefa sem épico. Onda = label `onda-N`; módulo = label (`backend`, `frontend`, `dominio`, `agente`, `integracao`, `infra`, `docs`); dívida de revisão = label `pos-revisao`. Dependência = linha `Depende de: SCRUM-<k>` na descrição e vínculo "Blocks" entre as tarefas.
-- **Status** (o orquestrador move; operário e revisor não mexem no Jira): `Backlog` (publicada) → `Em desenvolvimento` (operário lançado; o épico entra junto com a 1ª onda) → `Em análise` (PR aberto, revisão rodando) → `PR reprovado` (veredito REPROVADO; volta a `Em análise` na rodada seguinte) → `Concluído` (merge na `main`; o épico também).
-- **No texto**: nos commits, PRs e specs a tarefa é citada pela chave (`SCRUM-12`), com link `https://otochpower.atlassian.net/browse/SCRUM-12` no PR. Não há `Closes`: quem fecha é o orquestrador, no merge.
-- **Transição**: as issues abertas do GitHub foram migradas (label `github-<N>` no Jira). A M38 (#442–#448), publicada antes da troca, termina no fluxo antigo do GitHub.
+Decisão do dono (2026-12-11): issues e milestones saíram do GitHub para o Jira; o GitHub fica só com código, PR e CI/CD. Reorganizado em 2026-12-14 (decisão do dono): backlog único, sem épicos, tarefas com subtarefas e sprints semanais.
+- **Onde**: site `otochpower.atlassian.net` (cloudId `4cb3732b-b76c-46d3-be49-3f67e89f2442`), projeto `EQ` (era `SCRUM` até 2026-12-14; as chaves antigas `SCRUM-<k>` continuam abrindo e redirecionam), quadro do projeto EquAItor (id 1). Acesso pelo conector Atlassian (ferramentas `createJiraIssue`, `editJiraIssue`, `getJiraIssue`, `searchJiraIssuesUsingJql`, `transitionJiraIssue`, `addOrEditJiraIssueComment`; o resto, como `createJiraIssueLink` e `manageJiraSprint`, por `discover` + `executeRead`/`executeWrite`/`executeDestructive`). Carregue com `ToolSearch` antes de usar.
+- **Estrutura** (sem épicos):
+  - **Backlog** = tudo que não está numa sprint. Qualquer ideia entra como **Tarefa** com o label `ideia` (sem spec, texto livre). Ao passar pela `/nova-task`, a tarefa perde o label `ideia` e ganha a spec.
+  - **Tarefa** = uma entrega com spec, 1 branch e 1 PR. Tarefa pequena é feita inteira por um operário (1 commit).
+  - **Subtarefa** (tipo Subtask, campo `parent` = a tarefa) = uma parte de uma tarefa grande, feita por um operário (1 commit). A ordem vem do label `onda-N`. A barra de progresso da tarefa mostra quanto já foi feito.
+  - **Sprint = 1 semana**, com nome `Semana DD/MM` e um objetivo de uma frase, montada pelo dono na revisão semanal. A subtarefa vai junto com a tarefa para a sprint; por isso a tarefa precisa caber numa semana.
+- **Labels**: módulo (`backend`, `frontend`, `dominio`, `agente`, `integracao`, `infra`, `docs`), `ideia`, `pos-revisao` (dívida de revisão), `cliente-<nome>` e `onda-N` (só em subtarefa). O agrupamento por assunto é pelos labels. Dependência entre subtarefas = linha `Depende de: EQ-<k>` na descrição e vínculo "Blocks".
+- **Prioridade** = campo Prioridade do Jira (`Highest`, `High`, `Medium`, `Low`), não label. Tarefa nova nasce `Medium`; a revisão semanal ajusta.
+- **Revisão semanal** (segunda de manhã, com o dono): 1) fechar a sprint anterior (o que não terminou volta ao backlog ou passa para a próxima); 2) triagem das tarefas com `ideia` e das `pos-revisao` novas: prioridade, ou descartar; 3) montar a sprint da semana com objetivo e começá-la. Filtros úteis: `project = EQ AND labels = ideia AND statusCategory != Done`; `project = EQ AND sprint is EMPTY AND issuetype != Subtask AND statusCategory != Done ORDER BY priority DESC, created DESC`.
+- **Status** (o orquestrador move; operário e revisor não mexem no Jira): `Backlog` (publicada) → `Em desenvolvimento` (operário lançado; a tarefa-mãe entra junto com a 1ª subtarefa) → `Em análise` (PR aberto, revisão rodando) → `PR reprovado` (veredito REPROVADO; volta a `Em análise` na rodada seguinte) → `Concluído` (merge na `main`; a tarefa-mãe também). Tarefa executada fora da sprint ativa entra nela ao começar (`manageJiraSprint` `addIssues`, parâmetro `issueIdsOrKeys`), com um aviso ao usuário.
+- **No texto**: nos commits, PRs e specs a tarefa é citada pela chave (`EQ-12`; o commit de um operário cita a subtarefa dele), com link `https://otochpower.atlassian.net/browse/EQ-12` no PR. Não há `Closes`: quem fecha é o orquestrador, no merge.
+- **Transição**: as issues abertas do GitHub foram migradas (label `github-<N>` no Jira). Commits e specs antigos citam `SCRUM-<k>` e `M<NN>`: não reescreva, os links redirecionam. As milestones M45 e M46 (spec 035, épicos EQ-216 e EQ-223, branch `milestone/m<NN>-<slug>`) já publicadas terminam no formato antigo de épico; dali em diante não se criam épicos nem números `M<NN>`.
 - **Doc-sync uma vez por PR**: roda na `/executar` antes de abrir o PR. Correção de revisão que muda algo documentado leva a linha do doc no próprio commit `fix(...)`, sem rodar o agente de novo.
 - **Documentação sem conflito**: seções que só crescem (pegadinhas, dívidas, decisões) usam lista com marcadores, nunca numerada; item novo entra no fim da lista.
 
@@ -133,8 +140,8 @@ Conflitos esperados ao integrar issues paralelas: `pyproject.toml`/`uv.lock` qua
 ## 6. Convenções
 
 - **Idioma**: docs, issues, PRs e mensagens de commit em português. Termos do domínio em português no código, sem acentos (`ficha`, `avaliar_troca`, `parcela`); termos técnicos/framework em inglês quando idiomático (`router`, `repository`, `settings`).
-- **Commits**: Conventional Commits — `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `ci`. Escopo = módulo (`dominio`, `estoque`, `agente`, `painel`, `canal`, `infra`). Título com a chave da tarefa no fim (`feat(agente): ... (SCRUM-12)`); terminar com `Jira: SCRUM-12` (quando houver tarefa) e `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (ou a atribuição do modelo que fez o commit).
-- **Branches**: `milestone/<mN-slug>` ou `task/<NNN>-<slug>` (issue única; NNN da spec) do orquestrador, e `issue/scrum-<k>-<slug>` (operários, locais, descartáveis, worktree `.worktrees/scrum-<k>`).
+- **Commits**: Conventional Commits — `feat`, `fix`, `test`, `refactor`, `docs`, `chore`, `ci`. Escopo = módulo (`dominio`, `estoque`, `agente`, `painel`, `canal`, `infra`). Título com a chave da tarefa no fim (`feat(agente): ... (EQ-12)`); terminar com `Jira: EQ-12` (quando houver tarefa) e `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (ou a atribuição do modelo que fez o commit).
+- **Branches**: `task/<NNN>-<slug>` (NNN da spec), do orquestrador; e `issue/eq-<k>-<slug>` (operários, locais, descartáveis, worktree `.worktrees/eq-<k>`). As antigas `milestone/m<NN>-<slug>` (até a M45) terminam como estão.
 - **Specs**: `docs/specs/NNN-slug/prd.md` (o quê/por quê, aprovado pelo usuário) e `tech-spec.md` (como, tarefas, ondas, arquivos por issue). Modelos em `.claude/skills/nova-task/templates/`.
 - **Dinheiro**: sempre `Decimal` em centavos/2 casas, arredondamento `ROUND_HALF_UP`; nunca `float`.
 - **Erros de domínio**: exceções/resultados tipados (ex.: `AvaliacaoNaLoja(motivo)`), nunca strings mágicas.
@@ -144,5 +151,5 @@ Conflitos esperados ao integrar issues paralelas: `pyproject.toml`/`uv.lock` qua
 - **LLM**: provedor por env (`LLM_PROVIDER=anthropic|openai`), modelo por env (`LLM_MODEL`, `LLM_FALLBACK_MODEL`). Anthropic pelo SDK oficial; OpenAI pela Chat Completions via `httpx` (sem SDK). Todo provedor novo é um adaptador do `LLMPort` com testes de HTTP simulado. Prompt caching no prefixo estável (tools + system). Sem prefill. Thinking/effort baixos para chat.
 - **Segredos** só em `.env` (nunca commitado); `.env.example` sempre atualizado.
 
-## 7. Ao final de cada milestone
+## 7. Ao final de cada tarefa com subtarefas
 Atualizar `context.md` (§9 status, §10 decisões, §11 questões, §12 Status — ver `/executar`, etapa 3). Se uma convenção nova surgir, registrar aqui no CLAUDE.md no mesmo commit.

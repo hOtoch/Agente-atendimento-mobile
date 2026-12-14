@@ -2,8 +2,8 @@
 
 - **Status:** rascunho | aprovado em AAAA-MM-DD
 - **PRD:** [prd.md](prd.md)
-- **Formato:** tarefa única | milestone `M<NN> — <título>` (épico no Jira)
-- **Branch:** `task/<NNN>-<slug>` | `milestone/m<NN>-<slug>`
+- **Formato:** tarefa simples | tarefa com subtarefas (EQ-<k>)
+- **Branch:** `task/<NNN>-<slug>`
 
 ## Resumo da solução
 <3–6 linhas: o que muda e onde.>
@@ -36,8 +36,8 @@ Interfaces que as tarefas compartilham. São criadas antes de quem as consome.
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
 |---|---|---|---|---|---|
-| T1 | <contrato / schema> | 1 | — | `...` | SCRUM-… |
-| T2 | <…> | 2 | T1 | `...` | SCRUM-… |
+| T1 | <contrato / schema> | 1 | — | `...` | EQ-… |
+| T2 | <…> | 2 | T1 | `...` | EQ-… |
 
 **Arquivos compartilhados e dono por onda:** `pyproject.toml`/`uv.lock`: T? · migrations: T? · `openapi.json` + cliente TS: T?
 
