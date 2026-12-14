@@ -129,6 +129,9 @@ def test_eval_de_passo_nao_bloqueia_e_avisa(wf: dict[str, Any]) -> None:
     assert "US\\$ 1,00" in run  # o aviso do teto fala o valor novo
     # chave da LLM so neste passo
     assert passo["env"]["ANTHROPIC_API_KEY"] == "${{ secrets.ROTEIRO_ANTHROPIC_API_KEY }}"
+    # com LLM_PROVIDER=openai o eval usa a chave propria da OpenAI (2026-12-14)
+    assert passo["env"]["OPENAI_API_KEY"] == "${{ secrets.ROTEIRO_OPENAI_API_KEY }}"
+    assert "ROTEIRO_OPENAI_API_KEY" in run  # o aviso de "sem chave" cita as duas
     for var in ("LLM_PROVIDER", "LLM_MODEL", "LLM_FALLBACK_MODEL"):
         assert passo["env"][var] == "${{ vars." + var + " }}"
 
@@ -154,6 +157,7 @@ def test_chave_da_llm_so_no_passo_do_eval(wf: dict[str, Any]) -> None:
         if "Eval de passo" in passo.get("name", ""):
             continue
         assert "ROTEIRO_ANTHROPIC_API_KEY" not in str(passo)
+        assert "ROTEIRO_OPENAI_API_KEY" not in str(passo)
 
 
 def test_so_implanta_quando_a_decisao_manda(wf: dict[str, Any]) -> None:

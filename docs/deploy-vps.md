@@ -143,7 +143,7 @@ Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`);
 
 O CD roda `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval` no runner: os 45 casos de próximo turno, 3 tentativas cada, mais a fumaça de 5 conversas simuladas. Isso **gasta dinheiro de verdade**
 (estimativa de cerca de US$ 0,75 por rodada com o modelo do CD, anotada no `CLAUDE.md` §1.6), por isso há um teto: se a estimativa passar de US$ 1,00, a fumaça cai para 1 tentativa e, se ainda passar, o eval nem começa. Exceção de
-custo autorizada pelo dono em 2026-12-06 (spec 012; o teto foi de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, e de US$ 0,70 para **US$ 1,00 em 2026-12-14**, spec 035, porque o eval de passo tem mais casos que o roteiro antigo de 22). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` do ambiente
+custo autorizada pelo dono em 2026-12-06 (spec 012; o teto foi de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, e de US$ 0,70 para **US$ 1,00 em 2026-12-14**, spec 035, porque o eval de passo tem mais casos que o roteiro antigo de 22). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` (ou `ROTEIRO_OPENAI_API_KEY`, quando `LLM_PROVIDER=openai`) do ambiente
 `producao` (o nome do segredo, do input `roteiro` e do step ficou) e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
 
 Códigos do eval: 0 ok, 1 reprovou (caso crítico em 2 de 3, `XPASS` ou controle negativo aprovado), 2 uso inválido ou sem chave da LLM, 3 faltou confirmar o custo, 4 estimativa ou gasto
@@ -189,6 +189,7 @@ Faça uma vez; nada disso é refeito a cada deploy. O primeiro deploy pelo CD s�
    | Segredo | `DEPLOY_HOST` | `root@<ip>` |
    | Segredo | `DEPLOY_DOMINIO` | o domínio sem `https://` (ex.: `dominio.com`) |
    | Segredo | `ROTEIRO_ANTHROPIC_API_KEY` | chave da LLM só do eval, com limite de gasto no provedor |
+   | Segredo | `ROTEIRO_OPENAI_API_KEY` | idem, usada quando `LLM_PROVIDER=openai` |
    | Variável | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_FALLBACK_MODEL` | os mesmos do `.env` de produção (o modelo precisa ter preço em `app/domain/precos.py`) |
 
 6. **Teste**: Actions > CD > Run workflow com `roteiro = pular`. O resumo do run mostra o commit novo e o publicado antes.
