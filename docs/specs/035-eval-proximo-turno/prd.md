@@ -103,3 +103,4 @@ Uma régua só para a conversa da IA: um conjunto de **casos de próximo turno**
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | M45 implementada (EQ-217 a EQ-222); M46 planejada |
