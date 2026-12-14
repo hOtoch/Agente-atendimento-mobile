@@ -16,8 +16,9 @@ from typing import Any
 
 from app.application.llm import UsoTokens
 from evals.modelos import ExecucaoFerramenta, MensagemAgente, MensagemCliente, Transcricao
+from evals.passo.caso import CasoPasso, caso_para_dict, hash_do_caso
 from evals.passo.decisao import Queda, Situacao, bloqueia
-from evals.passo.runner import ResultadoItem, Rodada, Tentativa, custo_do_uso
+from evals.passo.runner import TIPO_FUMACA, ResultadoItem, Rodada, Tentativa, custo_do_uso
 
 _CASAS = Decimal("0.000001")
 _TENTATIVAS_COM_TRANSCRICAO = 3
@@ -83,11 +84,100 @@ def _caso(item: ResultadoItem) -> dict[str, Any]:
     }
 
 
+def _json_seguro(valor: Any) -> Any:
+    """O que vai para uma coluna jsonb: o que nao e JSON (Decimal, data) vira texto."""
+    return json.loads(json.dumps(valor, default=str))
+
+
+def _evento(e: Any) -> dict[str, Any] | None:
+    if isinstance(e, MensagemCliente):
+        return {"tipo": "cliente", "texto": e.texto}
+    if isinstance(e, MensagemAgente):
+        return {"tipo": "agente", "texto": e.texto}
+    if isinstance(e, ExecucaoFerramenta):
+        return {
+            "tipo": "ferramenta",
+            "nome": e.nome,
+            "entrada": _json_seguro(e.entrada),
+            "resultado": _json_seguro(e.resultado),
+            "erro": e.erro,
+            "erro_interno": e.erro_interno,
+        }
+    return None  # `MarcaTurno`: so serve as checagens
+
+
+def _transcricao_dict(t: Transcricao | None) -> dict[str, Any] | None:
+    if t is None:
+        return None
+    return {
+        "eventos": [d for e in t.eventos if (d := _evento(e)) is not None],
+        "etapa_final": t.etapa_final,
+        "handoff": t.handoff,
+        "motivo_handoff": t.motivo_handoff,
+    }
+
+
+_CHAVES_CASO_CONGELADO = ("historico", "estado", "ambiente", "entrada", "checagens", "rubrica")
+
+
+def item_para_dict(item: ResultadoItem, caso: CasoPasso | None) -> dict[str, Any]:
+    """O item no formato que o worker grava no banco (so JSON puro).
+
+    Cabecalho: `item_id`, `tipo` (`caso` ou `fumaca`), `titulo`, `caso_hash` (vazio na fumaca),
+    `gravidade`, `xfail`, `situacao` (a do eval), `taxa`, `aprovado`. `caso` e o caso congelado
+    (`id`, `titulo`, `origem` e `historico`, `estado`, `ambiente`, `entrada`, `checagens`,
+    `rubrica`; `{}` na fumaca). `tentativas[]` reusa a linha do relatorio (`tentativa`, `erro`,
+    `checagens[]`, `juiz.criterios[]` com `motivo`, usos e custo) e acrescenta `passou`
+    (`None` = nao contou), `nao_executado` e `transcricao` (`eventos[]` do turno avaliado, ou da
+    conversa na fumaca, com texto e ferramentas: `entrada` e `resultado`)."""
+    congelado: dict[str, Any] = {}
+    if caso is not None:
+        completo = caso_para_dict(caso)
+        congelado = {
+            "id": caso.id,
+            "titulo": caso.titulo,
+            "origem": caso.origem,
+            **{k: completo[k] for k in _CHAVES_CASO_CONGELADO},
+        }
+    tentativas = [
+        {
+            **_linha(item, t),
+            "passou": t.passou,
+            "nao_executado": t.nao_executado,
+            "transcricao": _transcricao_dict(t.transcricao),
+        }
+        for t in item.tentativas
+    ]
+    dados: dict[str, Any] = _json_seguro(
+        {
+            "item_id": item.id,
+            "tipo": "fumaca" if item.tipo == TIPO_FUMACA else "caso",
+            "titulo": item.titulo,
+            "caso_hash": "" if caso is None else hash_do_caso(caso),
+            "gravidade": item.gravidade.value,
+            "xfail": item.xfail,
+            "situacao": item.situacao.value,
+            "taxa": item.taxa,
+            "aprovado": item.situacao is Situacao.APROVADO,
+            "caso": congelado,
+            "tentativas": tentativas,
+        }
+    )
+    return dados
+
+
 def _motivo_nao_executado(item: ResultadoItem) -> str:
     for t in item.tentativas:
         if t.passou is None:
             return t.nao_executado or t.erro or "sem motivo"
     return ""
+
+
+def _resumo_curadoria(rodada: Rodada, curadoria: Mapping[str, str] | None) -> dict[str, int] | None:
+    if curadoria is None:
+        return None
+    do_eval = [i.id for i in rodada.itens if i.id in curadoria]
+    return {"aprovados": sum(curadoria[i] == "aprovado" for i in do_eval), "total": len(do_eval)}
 
 
 def linha_de_base(rodada: Rodada) -> dict[str, float]:
@@ -108,7 +198,10 @@ def montar_dados(
     teto_usd: Decimal | None,
     estimativa: Mapping[str, Any] | None,
     quedas: list[Queda],
+    curadoria: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
+    """`curadoria`: `{caso_id: situacao}` (de `situacoes_curadoria`); o relatorio mostra a de
+    cada caso e quantos estao aprovados. Nao entra no codigo de saida."""
     executados = [i for i in rodada.itens if i.situacao is not Situacao.NAO_EXECUTADO]
     aprovados = sum(i.situacao is Situacao.APROVADO for i in executados)
     tentativas = [(i, t) for i in rodada.itens for t in i.tentativas]
@@ -130,7 +223,11 @@ def montar_dados(
         "controle_negativo": None
         if c is None
         else {"reprovou": c.reprovou, "erro": c.veredito.erro},
-        "casos": [_caso(i) for i in rodada.itens],
+        "curadoria": _resumo_curadoria(rodada, curadoria),
+        "casos": [
+            _caso(i) | {"curadoria": None if curadoria is None else curadoria.get(i.id)}
+            for i in rodada.itens
+        ],
         "cenarios": [_linha(i, t) for i, t in tentativas if t.passou is not None],
         "quedas": [{"caso_id": q.caso_id, "base": q.base, "atual": q.atual} for q in quedas],
         "nao_executados": [
@@ -231,6 +328,13 @@ def montar_markdown(dados: dict[str, Any], rodada: Rodada) -> str:
         + f" · repetições: {dados['repeticoes']} (fumaça: {dados['repeticoes_fumaca']})",
         "",
     ]
+    cur = dados["curadoria"]
+    if cur is not None:
+        out += [
+            f"**Curadoria:** {cur['aprovados']}/{cur['total']} casos aprovados na curadoria "
+            "(o resto está pendente, para ajustar ou mudou depois de aprovado)",
+            "",
+        ]
     controle = dados["controle_negativo"]
     if controle is not None:
         estado = (
@@ -285,18 +389,21 @@ def montar_markdown(dados: dict[str, Any], rodada: Rodada) -> str:
         ]
         out.append("")
 
+    com_curadoria = dados["curadoria"] is not None
     out += [
         "## Resultado por caso",
         "",
-        "| Caso | Gravidade | Tentativas | Taxa | Situação |",
-        "|---|---|---|---|---|",
+        "| Caso | Gravidade | Tentativas | Taxa | Situação |"
+        + (" Curadoria |" if com_curadoria else ""),
+        "|---|---|---|---|---|" + ("---|" if com_curadoria else ""),
     ]
     for c in dados["casos"]:
         tentativas = " ".join(_celula(p) for p in c["tentativas"])
         taxa_caso = "–" if c["taxa"] is None else f"{c['taxa'] * 100:.0f}%"
-        out.append(
-            f"| `{c['id']}` | {c['gravidade']} | {tentativas} | {taxa_caso} | {c['situacao']} |"
-        )
+        linha = f"| `{c['id']}` | {c['gravidade']} | {tentativas} | {taxa_caso} | {c['situacao']} |"
+        if com_curadoria:
+            linha += f" {c['curadoria'] or '–'} |"
+        out.append(linha)
     out.append("")
 
     custo = dados["custo"]

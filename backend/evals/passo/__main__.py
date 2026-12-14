@@ -36,6 +36,7 @@ from pathlib import Path
 from app.domain.precos import PRECOS
 from evals.modelos import Cenario
 from evals.passo.caso import PASTA_CASOS, CasoPasso, ErroCaso, carregar_casos
+from evals.passo.curadoria import situacoes_curadoria
 from evals.passo.decisao import Situacao, bloqueia, comparar_linha_de_base
 from evals.passo.estimativa import Plano, planejar
 from evals.passo.fumaca import cenarios_da_fumaca
@@ -143,6 +144,7 @@ def _escrever(
     repeticoes_fumaca: int,
     estimativa: dict[str, object] | None,
     base: dict[str, float] | None,
+    curadoria: dict[str, str] | None = None,
 ) -> Path:
     data = args.data or date.today().isoformat()
     quedas = comparar_linha_de_base(
@@ -160,6 +162,7 @@ def _escrever(
         teto_usd=args.teto_us if args.modo == "real" else None,
         estimativa=estimativa,
         quedas=quedas,
+        curadoria=curadoria,
     )
     args.saida.mkdir(parents=True, exist_ok=True)
     md, js = arquivos_do_relatorio(args.saida, data, args.modo, modelo)
@@ -178,13 +181,17 @@ def _escrever(
     return md
 
 
-def _resumo(rodada: Rodada, arquivo: Path) -> None:
+def _resumo(rodada: Rodada, arquivo: Path, curadoria: dict[str, str] | None = None) -> None:
     executados = [i for i in rodada.itens if i.situacao is not Situacao.NAO_EXECUTADO]
     aprovados = sum(i.situacao is Situacao.APROVADO for i in executados)
     print(
         f"{aprovados}/{len(executados)} casos aprovados "
         f"(US$ {rodada.gasto:.4f} gastos); relatorio: {arquivo}"
     )
+    if curadoria is not None:
+        do_eval = [i.id for i in rodada.itens if i.id in curadoria]
+        aprovados_na_curadoria = sum(curadoria[i] == "aprovado" for i in do_eval)
+        print(f"curadoria: {aprovados_na_curadoria}/{len(do_eval)} casos aprovados")
     for item in rodada.itens:
         if bloqueia(item.situacao):
             rotulo = "XPASS (remova o xfail)" if item.situacao is Situacao.XPASS else "reprovado"
@@ -224,6 +231,11 @@ def main(
     if isinstance(base, str):
         print(base, file=sys.stderr)
         return 2
+    try:
+        curadoria = situacoes_curadoria(escolha)
+    except ErroCaso as exc:
+        print(f"curadoria invalida: {exc}", file=sys.stderr)
+        return 2
     fumaca = (
         ()
         if args.sem_fumaca
@@ -249,8 +261,9 @@ def main(
             repeticoes_fumaca=args.repeticoes,
             estimativa=None,
             base=base,
+            curadoria=curadoria,
         )
-        _resumo(rodada, arquivo)
+        _resumo(rodada, arquivo, curadoria)
         return codigo_de_saida(rodada)
 
     modelos = resolver_modelos(args.modelo, args.modelo_cliente, args.modelo_juiz)
@@ -319,8 +332,9 @@ def main(
             "fumaca_reduzida": plano.fumaca_reduzida,
         },
         base=base,
+        curadoria=curadoria,
     )
-    _resumo(rodada, arquivo)
+    _resumo(rodada, arquivo, curadoria)
     return codigo_de_saida(rodada)
 
 
