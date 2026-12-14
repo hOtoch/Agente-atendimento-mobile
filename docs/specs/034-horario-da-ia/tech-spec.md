@@ -149,3 +149,4 @@ class RepositorioHorarioIa(Protocol):
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | Execução: o GET em 24h devolve uma grade padrão (seg–sex 9h–18h) para a tela editar; o fim da faixa é exclusivo; o componente do card ficou em `horario-ia-cartao.tsx` (o `.ts` homônimo sombreava o import) e o texto de ajuda foi para o "?" do card (regra do painel contra texto longo); os comandos do cliente usam `ia_liberada` em `application/entrada/comandos.py`; o aviso sem LLM é `avisar_sem_transferir(..., observacoes_llm=False)` com a porta `LeituraAvisoForaDoHorario`; a SQL da varredura está em `adapters/outbound/db/varredura.py`; `followup.py`, `notificar_vendedor.py` e `infra/ganchos/comandos.py` não precisaram mudar (o follow-up já usava `loja_liberada`). Spec implementada (M44) |
