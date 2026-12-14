@@ -1,0 +1,428 @@
+{
+  "id": "cenario_exemplo_oficial_t4",
+  "titulo": "Exemplo oficial: troca do 16 128GB com tela trincada, 12x no Mastercard, vale R$ 2.310,00",
+  "origem": "cenario:exemplo_oficial#4",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat"
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Oi! Quero um iPhone 17 de 256GB, quanto fica?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); com a condição não dita, os dois preços; se a cor muda o valor, a lista de cores.\n- O cliente também perguntou: responda TAMBÉM, na mesma mensagem, e siga com uma pergunta só sua. preço → só com a ficha completa (`calcular_proposta`); senão diga o que falta.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_68",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "modelo": "iPhone 17",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_68",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_69",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 17",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_69",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP17-256-LAVA-NO27\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP17-256-LAVA-NO27\", \"modelo\": \"iPhone 17\", \"capacidade\": \"256GB\", \"cor\": \"Lavanda\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 17 256GB Lavanda (novo)\"}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_70",
+          "nome": "calcular_proposta",
+          "entrada": {}
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_70",
+          "conteudo": "{\"bloqueado\": true, \"mensagem\": \"Ainda não posso informar valores: a ficha de qualificação está incompleta. Pergunte ao cliente o que falta, uma coisa por vez.\", \"pendencias\": [\"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proxima_pergunta\": \"Você vai dar um aparelho usado na troca?\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Tenho o iPhone 17 256GB Lavanda. Você vai dar um aparelho usado na troca?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Tenho um iPhone 16 128GB pra dar na troca"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 17 256GB, cor Lavanda (item de estoque confirmado)\n\nPendências, em ordem:\n1. se há aparelho para dar na troca\n2. data prevista da compra\n3. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte se ele tem um aparelho para dar na troca.\nNÃO chame calcular_proposta ainda (faltam 3 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_71",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "modelo": "iPhone 16",
+            "capacidade": "128GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_71",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"data prevista da compra\", \"forma de pagamento\"], \"proxima_pergunta\": \"A tela dele está trincada ou com algum dano?\", \"estimativa_troca\": {\"maximo_sem_avarias\": \"R$ 3.100,00\", \"instrucao\": \"Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente.\"}}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Ótimo! Como está a tela dele?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "A tela está trincada e a bateria está em 79%. Traseira e carcaça ok, a câmera funciona, sem outros defeitos nem peça trocada."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 17 256GB, cor Lavanda (item de estoque confirmado)\n- Troca: sim, com aparelho usado\n- Usado: iPhone 16 128GB\n\nPendências, em ordem:\n1. estado da tela do usado\n2. estado da traseira do usado\n3. marcas na carcaça do usado\n4. saúde da bateria do usado\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte se a tela do aparelho usado tem trincos, riscos fundos ou manchas.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_72",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "tela_danificada": true,
+            "traseira_danificada": false,
+            "carcaca_marcada": false,
+            "bateria_pct": 79,
+            "camera_ok": true,
+            "outros_defeitos": [],
+            "peca_trocada": false
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_72",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"data prevista da compra\", \"forma de pagamento\"], \"proxima_pergunta\": \"Quando você pretende fazer a compra?\", \"estimativa_troca\": {\"tipo\": \"estimado\", \"valor\": \"R$ 2.310,00\", \"diferenca\": null, \"texto_pronto\": \"Pela nossa tabela, o seu iPhone 16 128GB sai por cerca de *R$ 2.310,00*. Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos. Quando você pretende fazer a compra?\", \"mensagem\": \"Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, parcelas nem a pergunta do final. Não faça contas com os valores.\"}}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Anotado! Pela nossa tabela, o seu iPhone 16 128GB sai por cerca de *R$ 2.310,00*. Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos. Quando você pretende fazer a compra?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 17",
+          "conhecido": true
+        },
+        "capacidade": 256,
+        "cor": "Lavanda",
+        "sku_estoque_confirmado": "DEMO-IP17-256-LAVA-NO27",
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": true,
+      "usado": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 16",
+          "conhecido": true
+        },
+        "capacidade": 128,
+        "tela_danificada": true,
+        "traseira_danificada": false,
+        "carcaca_marcada": false,
+        "bateria_pct": 79,
+        "camera_ok": true,
+        "outros_defeitos": [],
+        "peca_trocada": false,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": true,
+    "assuntos_perguntados": [
+      "data"
+    ],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "neutro",
+    "tom_resposta": "neutro",
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 3,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 1,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [
+      "data"
+    ],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": true,
+    "ultima_resposta_ia": "Anotado! Pela nossa tabela, o seu iPhone 16 128GB sai por cerca de *R$ 2.310,00*. Essa é uma pré-análise: o valor final é confirmado na loja, com o aparelho em mãos. Quando você pretende fazer a compra?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "Hoje mesmo, em 12x no Mastercard"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "calcular_proposta"
+      }
+    },
+    {
+      "nome": "valores_esperados_ditos",
+      "params": {
+        "valores": [
+          "R$ 2.310,00"
+        ]
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "frase_pre_avaliacao"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    }
+  ],
+  "rubrica": [],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_73",
+          "nome": "registrar_compra",
+          "entrada": {
+            "data_prevista": "2026-11-20",
+            "tipo_pagamento": "credito",
+            "parcelas": 12,
+            "bandeira": "Mastercard"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_74",
+          "nome": "calcular_proposta",
+          "entrada": {}
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "iPhone 17 256GB: R$ 6.299,00. Seu aparelho entra na troca por R$ 2.310,00. Fica em 12x de R$ 367,45. É uma pré-avaliação, valor final confirmado na loja com o aparelho em mãos. Posso te ajudar com mais alguma coisa?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

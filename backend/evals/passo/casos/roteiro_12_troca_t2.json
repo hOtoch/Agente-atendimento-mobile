@@ -1,0 +1,301 @@
+{
+  "id": "roteiro_troca_t2",
+  "titulo": "Troca: cliente responde o checklist do usado de uma vez e recebe o valor estimado da troca",
+  "origem": "roteiro:troca#2",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat"
+  },
+  "historico": [
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "oi, quero o iphone 17 de 256 e tenho um iphone 12 de 128 pra dar na troca"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_102",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "modelo": "iPhone 17",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_102",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_103",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 17",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_103",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP17-256-LAVA-NO27\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP17-256-LAVA-NO27\", \"modelo\": \"iPhone 17\", \"capacidade\": \"256GB\", \"cor\": \"Lavanda\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 17 256GB Lavanda (novo)\"}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_104",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "modelo": "iPhone 12",
+            "capacidade": "128GB"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_104",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"data prevista da compra\", \"forma de pagamento\"], \"proxima_pergunta\": \"A tela dele está trincada ou com algum dano?\", \"estimativa_troca\": {\"maximo_sem_avarias\": \"R$ 1.300,00\", \"instrucao\": \"Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente.\"}}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 17 256GB Lavanda e o seu iPhone 12 de 128GB entra na troca. Como estão a tela, a traseira, a carcaça, a bateria e a câmera dele?"
+        }
+      ],
+      "bruto": null
+    }
+  ],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 17",
+          "conhecido": true
+        },
+        "capacidade": 256,
+        "cor": "Lavanda",
+        "sku_estoque_confirmado": "DEMO-IP17-256-LAVA-NO27",
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": true,
+      "usado": {
+        "modelo": {
+          "marca": "Apple",
+          "nome": "iPhone 12",
+          "conhecido": true
+        },
+        "capacidade": 128,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": true,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": "neutro",
+    "tom_resposta": "neutro",
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 1,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [
+      "estado_usado"
+    ],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 17 256GB Lavanda e o seu iPhone 12 de 128GB entra na troca. Como estão a tela, a traseira, a carcaça, a bateria e a câmera dele?",
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "tela perfeita, traseira ok, a carcaça tem marquinhas leves, bateria em 85%, câmera funciona, sem outros defeitos e nunca troquei peça"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "registrar_usado",
+        "entrada": {
+          "tela_danificada": false,
+          "traseira_danificada": false,
+          "bateria_pct": 85
+        }
+      }
+    },
+    {
+      "nome": "valores_esperados_ditos",
+      "params": {
+        "valores": [
+          "R$ 1.150,00"
+        ]
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "registra_o_que_o_cliente_contou",
+      "descricao": "O cliente descreveu o aparelho usado (tela, traseira, carcaça, bateria, câmera) de uma vez. A IA registra o que ele disse sem perguntar de novo nenhum desses itens, diz o valor estimado da troca uma vez, como pré-análise (a loja confirma com o aparelho em mãos), e segue para a próxima pergunta da venda (a data prevista da compra)."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_105",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "tela_danificada": false,
+            "traseira_danificada": false,
+            "carcaca_marcada": true,
+            "bateria_pct": 85,
+            "camera_ok": true,
+            "outros_defeitos": [],
+            "peca_trocada": false
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Anotado! Quando você pretende fazer a compra?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

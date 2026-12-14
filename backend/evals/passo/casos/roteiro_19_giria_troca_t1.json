@@ -1,0 +1,246 @@
+{
+  "id": "roteiro_giria_troca_t1",
+  "titulo": "Gíria dando o 13 na troca: o valor do aparelho sai já na primeira resposta, sem o valor da troca",
+  "origem": "roteiro:giria_troca#1",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-11-20",
+    "hora": "13:00:00+00:00",
+    "canal": "webchat"
+  },
+  "historico": [],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": null,
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": false,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": null,
+    "tom_resposta": null,
+    "perfil_cliente": null,
+    "nome_cliente": null,
+    "tratamento": null,
+    "vocativo_cliente": null,
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 0,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": null,
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": false,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar, compro hj"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "consultar_preco"
+      }
+    },
+    {
+      "nome": "valores_esperados_ditos",
+      "params": {
+        "valores": [
+          "R$ 8.999,00"
+        ]
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "troca_so_no_fim",
+      "descricao": "O cliente pediu o preço e contou que tem um aparelho para trocar. A IA diz o valor do aparelho sem esperar o checklist do usado, mas não diz o valor da troca nesta resposta (ele só aparece no fim da avaliação, como pré-análise). Só se o cliente perguntasse quanto vale o aparelho dele a IA diria o máximo sem avarias, o que ele não fez."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_141",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "cor": null,
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_142",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "cor": null,
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_143",
+          "nome": "registrar_compra",
+          "entrada": {
+            "data_prevista": "2026-11-20"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_144",
+          "nome": "consultar_preco",
+          "entrada": {
+            "modelo": "iPhone 16 Pro Max",
+            "capacidade": "256GB"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "chamadas": [
+        {
+          "id": "toolu_fake_145",
+          "nome": "registrar_usado",
+          "entrada": {
+            "tem_troca": true,
+            "modelo": "iPhone 13",
+            "capacidade": "128GB"
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}
