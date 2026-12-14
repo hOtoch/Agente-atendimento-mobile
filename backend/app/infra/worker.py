@@ -39,6 +39,14 @@ fila (`ESPERA_TESTE_OCUPADO_S`) e termina na hora, em vez de esperar numa vaga d
 conversas usam; assim o `timeout` de 30 min conta so o teste. Sem nova tentativa do arq
 (`max_tries=1`): a repeticao e da propria decisao. `varrer_testes_perfil`
 (a cada 10 min) trata o `em_teste` parado (worker que morreu no meio) via `ctx["varrer_testes"]`.
+
+`executar_rodada_eval(rodada_id)` (spec 036) roda a rodada do botao "Rodar eval" do admin (o
+`ExecutarRodada` com a LLM real, ~20 min), via `ctx["executar_rodada_eval"]` (por padrao
+`composicao.criar_executar_rodada_eval`; o repositorio abre uma sessao curta e comita a cada
+gravacao, para a tela ver o andamento). Uma rodada por vez por processo, devolvida a fila quando
+ocupado, como o teste de perfil; `timeout` de 1 h e sem nova tentativa do arq. Na subida
+(`iniciar`) a rodada que ficou `RODANDO` vira `FALHOU` ("interrompida") via
+`ctx["marcar_interrompidas"]`; falha ali vai para o log e nao derruba o worker.
 """
 
 from __future__ import annotations
@@ -59,8 +67,10 @@ from app.application.agendamento import ProcessarQuandoQuieto
 from app.infra.composicao import (
     PREFIXO_FILA,
     criar_agendador,
+    criar_executar_rodada_eval,
     criar_followups,
     criar_gancho_handoff,
+    criar_marcador_de_interrompidas,
     criar_processador,
     criar_recuperacao_turno,
     criar_retomada_horario,
@@ -70,6 +80,7 @@ from app.infra.composicao import (
     criar_varredura_sem_resposta,
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
+from app.infra.fila_eval import FUNCAO_EXECUTAR_RODADA_EVAL
 from app.infra.ganchos import qualidade as ganchos_qualidade
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import retorno_ia as ganchos_retorno_ia
@@ -118,6 +129,23 @@ async def iniciar(ctx: dict[str, Any]) -> None:
         renovacao_trava_s=settings.fila_trava_renovacao_s,
         recuperacao=ctx.get("recuperacao"),
     )
+    await _marcar_rodadas_interrompidas(ctx)
+
+
+async def _marcar_rodadas_interrompidas(ctx: dict[str, Any]) -> None:
+    """A rodada do eval que estava `RODANDO` quando o worker caiu vira `FALHOU` ("interrompida").
+    Sem hook e sem `factory` (testes que injetam o `processar`) nao ha banco para olhar."""
+    if "marcar_interrompidas" not in ctx:
+        if "factory" not in ctx:
+            return
+        ctx["marcar_interrompidas"] = criar_marcador_de_interrompidas(ctx["factory"])
+    try:
+        marcadas: int = await ctx["marcar_interrompidas"]()
+    except Exception:
+        log.exception("nao consegui marcar as rodadas do eval interrompidas")
+        return
+    if marcadas:
+        log.warning("rodada(s) do eval interrompida(s) pelo reinicio do worker: %s", marcadas)
 
 
 async def followup_cron(ctx: dict[str, Any]) -> int:
@@ -260,6 +288,32 @@ async def testar_perfil_atendimento(ctx: dict[str, Any], versao_id: str) -> None
         await ctx["testar_perfil"](UUID(versao_id))
 
 
+ESPERA_EVAL_OCUPADO_S = 60  # com outra rodada rodando, o job volta para a fila depois disso
+TIMEOUT_EXECUTAR_RODADA_EVAL_S = 3600
+
+
+async def executar_rodada_eval(ctx: dict[str, Any], rodada_id: str) -> None:
+    """Executa a rodada do eval (so se estiver `NA_FILA`; o `ExecutarRodada` ignora as outras).
+
+    Uma por vez neste processo: ocupado, o job se devolve a fila com id novo e termina na hora
+    (mesma razao do `testar_perfil_atendimento`: nao prender vaga do arq nem gastar o `timeout`).
+    """
+    if "executar_rodada_eval" not in ctx:
+        _garantir_factory(ctx)
+        ctx["executar_rodada_eval"] = criar_executar_rodada_eval(ctx["factory"])
+    semaforo: asyncio.Semaphore = ctx.setdefault("semaforo_rodada_eval", asyncio.Semaphore(1))
+    if semaforo.locked():
+        await ctx["redis"].enqueue_job(
+            FUNCAO_EXECUTAR_RODADA_EVAL,
+            rodada_id,
+            _job_id=f"{PREFIXO_FILA}eval-rodada:{rodada_id}:espera:{uuid4().hex}",
+            _defer_by=timedelta(seconds=ESPERA_EVAL_OCUPADO_S),
+        )
+        return
+    async with semaforo:
+        await ctx["executar_rodada_eval"](UUID(rodada_id))
+
+
 async def varrer_testes_perfil(ctx: dict[str, Any]) -> int:
     """Trata os testes de perfil parados (falha nossa). Devolve quantas versoes tratou."""
     if "varrer_testes" not in ctx:
@@ -290,6 +344,13 @@ class WorkerSettings:
             name=FUNCAO_TESTAR_PERFIL,
             keep_result=0,
             timeout=TIMEOUT_TESTAR_PERFIL_S,
+            max_tries=1,
+        ),
+        func(
+            executar_rodada_eval,
+            name=FUNCAO_EXECUTAR_RODADA_EVAL,
+            keep_result=0,
+            timeout=TIMEOUT_EXECUTAR_RODADA_EVAL_S,
             max_tries=1,
         ),
     ]

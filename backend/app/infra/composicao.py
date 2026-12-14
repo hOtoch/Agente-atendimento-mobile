@@ -6,7 +6,7 @@ API e worker compartilham `criar_agendador` (mesmo prefixo de chaves e mesma jan
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
@@ -36,6 +36,7 @@ from app.adapters.outbound.db.config import (
     RepositorioVendedoresSql,
 )
 from app.adapters.outbound.db.distribuicao import AtribuicoesLeadSql
+from app.adapters.outbound.db.eval_curadoria import RepositorioEvalSql
 from app.adapters.outbound.db.followup import (
     RegistroTentativasSql,
     RepositorioConfigFollowupSql,
@@ -52,6 +53,7 @@ from app.adapters.outbound.db.qualidade_fonte import FonteConversasSql
 from app.adapters.outbound.db.qualidade_gravacao import GravacaoQualidadeSql
 from app.adapters.outbound.db.recuperacao_turno import RecuperacaoTurnoSql
 from app.adapters.outbound.db.retomada_horario import LeituraRetomadaSql
+from app.adapters.outbound.db.session import unidade_de_trabalho
 from app.adapters.outbound.db.transcricao import RepositorioTranscricaoSql
 from app.adapters.outbound.db.varredura import LeituraSemRespostaSql
 from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
@@ -84,6 +86,14 @@ from app.application.estoque import EstoquePort
 from app.application.estoque_ao_vivo import EstoqueConferidoAoVivo
 from app.application.estoque_erp import FontesErpPorLoja, SincronizarEstoqueErp
 from app.application.estoque_resiliente import EstoqueResiliente
+from app.application.eval_curadoria import (
+    ExecutarRodada,
+    ExecutorEval,
+    ItemEval,
+    MarcacaoGravada,
+    MarcarInterrompidas,
+    RodadaEval,
+)
 from app.application.exportar_handoff_erp import ExportarHandoffParaErp, ServicosDaExportacao
 from app.application.followup import EnviarFollowups, RedatorFollowupLLM
 from app.application.fotos import RepositorioFotos
@@ -104,8 +114,10 @@ from app.application.varredura_sem_resposta import (
     VarrerSemResposta,
 )
 from app.application.whatsapp import RegistroEnviadas, WhatsAppGateway
+from app.domain.eval_curadoria import DecisaoCaso, Marcacao
 from app.domain.horario_ia import SituacaoIa
 from app.domain.qualidade.modelos import Limites
+from app.infra.eval_rodada import ExecutorEvalPasso
 from app.infra.fila import AgendadorArq, DescartesRedis, RelogioParede, TravaRedis
 from app.infra.ganchos import comandos as ganchos_comandos
 from app.infra.ganchos import fotos as ganchos_fotos
@@ -816,6 +828,98 @@ def criar_varredura_de_testes(
     return criar_executor_de_varredura(
         factory, TestadorPerfilRoteiro(), FilaTesteArq(lambda: redis, prefixo=PREFIXO_FILA)
     )
+
+
+class RepositorioEvalPorSessao:
+    """`RepositorioEval` do job do worker: cada chamada abre uma sessao curta, grava e comita.
+
+    O `RepositorioEvalSql` so faz flush; o job precisa que a tela veja o andamento (a rodada leva
+    ~20 min) e nao pode segurar transacao aberta durante a chamada a LLM. Por isso nenhuma sessao
+    sobrevive a uma chamada (mesma ideia do `LeitorPerfilAtivoPorFabrica`).
+    """
+
+    def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
+        self._factory = factory
+
+    async def criar_rodada(self, disparada_por: UUID, total_itens: int | None) -> RodadaEval:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).criar_rodada(disparada_por, total_itens)
+
+    async def rodadas(self, limite: int = 30) -> list[RodadaEval]:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).rodadas(limite)
+
+    async def rodadas_desde(self, inicio: datetime) -> list[RodadaEval]:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).rodadas_desde(inicio)
+
+    async def em_andamento(self) -> bool:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).em_andamento()
+
+    async def atualizar_rodada(self, rodada_id: UUID, **campos: Any) -> None:
+        async with unidade_de_trabalho(self._factory) as s:
+            await RepositorioEvalSql(s).atualizar_rodada(rodada_id, **campos)
+
+    async def gravar_item(self, rodada_id: UUID, item: ItemEval) -> None:
+        async with unidade_de_trabalho(self._factory) as s:
+            await RepositorioEvalSql(s).gravar_item(rodada_id, item)
+
+    async def rodada(self, rodada_id: UUID) -> RodadaEval | None:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).rodada(rodada_id)
+
+    async def itens(self, rodada_id: UUID) -> list[ItemEval]:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).itens(rodada_id)
+
+    async def item(self, rodada_id: UUID, item_id: str) -> ItemEval | None:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).item(rodada_id, item_id)
+
+    async def marcacoes(self, rodada_id: UUID) -> list[MarcacaoGravada]:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).marcacoes(rodada_id)
+
+    async def gravar_marcacoes(
+        self, rodada_id: UUID, marcacoes: Sequence[Marcacao], admin_id: UUID
+    ) -> None:
+        async with unidade_de_trabalho(self._factory) as s:
+            await RepositorioEvalSql(s).gravar_marcacoes(rodada_id, marcacoes, admin_id)
+
+    async def decisoes(self) -> dict[str, DecisaoCaso]:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).decisoes()
+
+    async def gravar_decisao(self, decisao: DecisaoCaso, admin_id: UUID) -> None:
+        async with unidade_de_trabalho(self._factory) as s:
+            await RepositorioEvalSql(s).gravar_decisao(decisao, admin_id)
+
+    async def ultima_rodada_concluida(self) -> RodadaEval | None:
+        async with unidade_de_trabalho(self._factory) as s:
+            return await RepositorioEvalSql(s).ultima_rodada_concluida()
+
+
+def criar_executar_rodada_eval(
+    factory: async_sessionmaker[AsyncSession],
+    *,
+    executor: ExecutorEval | None = None,
+) -> Callable[[UUID], Awaitable[None]]:
+    """`executar(rodada_id)` do job `executar_rodada_eval` (spec 036): o `ExecutarRodada` com o
+    repositorio de sessao curta, o executor real (LLM de producao, teto `TETO_RODADA_US`) e o
+    relogio. `executor` existe para os testes."""
+    caso = ExecutarRodada(
+        RepositorioEvalPorSessao(factory), executor or ExecutorEvalPasso(), RelogioParedeSistema()
+    )
+    return caso.executar
+
+
+def criar_marcador_de_interrompidas(
+    factory: async_sessionmaker[AsyncSession],
+) -> Callable[[], Awaitable[int]]:
+    """`marcar()` da subida do worker: a rodada que estava `RODANDO` (o deploy a matou) vira
+    `FALHOU` com o motivo "interrompida". Devolve quantas marcou."""
+    return MarcarInterrompidas(RepositorioEvalPorSessao(factory), RelogioParedeSistema()).executar
 
 
 def criar_followups(
