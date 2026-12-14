@@ -134,7 +134,7 @@ Candidata (consulta única em `retomada_horario.py`), tudo ao mesmo tempo:
 - existe `ia_fora_do_horario` depois da última saída e **sem** `ia_retomou_horario` depois dele;
 - a primeira entrada sem resposta tem no máximo 72 h.
 
-Ordem: a mais antiga primeiro, no máximo **20 por rodada** (segunda às 9h com 80 conversas calaram: 4 minutos). Para cada uma: pergunta à guarda se agora atende (ainda fechada: fica para o minuto seguinte), pega a **trava** da conversa (ocupada: fica para o seguinte), reconfere dono e pendência dentro da trava e só então escreve (transcrição, cursor, evento) e agenda. Falha em uma conversa só vira log. **Não usa** `RecuperarTurno.apos_falha` (retomar não é falha e não conta no limite).
+Ordem: a mais antiga primeiro, no máximo **20 por rodada** (segunda às 9h com 80 conversas calaram: 4 minutos). Para cada uma: pergunta à guarda se agora atende (ainda fechada ou não liberada: fica para o minuto seguinte e a loja sai das leituras seguintes da rodada), pega a **trava** da conversa (ocupada: fica para o seguinte), reconfere dono e pendência dentro da trava e só então escreve (transcrição, cursor, evento) e agenda. Falha em uma conversa só vira log. A rodada lê até 5 páginas (`PAGINAS_POR_RODADA`), tirando da leitura seguinte as lojas que não atendem e as conversas já vistas: uma loja fechada ou suspensa não ocupa o lote das outras. **Não usa** `RecuperarTurno.apos_falha` (retomar não é falha e não conta no limite).
 
 A candidata depende do **evento**, não do horário configurado: se a loja mudar a janela (ou voltar a 24h) no meio do período fechado, o que foi calado é retomado no minuto seguinte; a configuração atual só decide se a IA atende agora.
 
