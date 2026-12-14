@@ -50,9 +50,21 @@ class LeituraFalsa:
         self.candidatas_lidas = candidatas
         self.chamadas: list[tuple[datetime, int]] = []
 
-    async def candidatas(self, *, agora: datetime, limite: int) -> list[CandidataRetomada]:
+    async def candidatas(
+        self,
+        *,
+        agora: datetime,
+        limite: int,
+        excluir_lojas: frozenset[UUID] = frozenset(),
+        excluir_conversas: frozenset[UUID] = frozenset(),
+    ) -> list[CandidataRetomada]:
+        """Como o SQL: a mais antiga primeiro (ordem da lista), sem as excluidas, ate `limite`."""
         self.chamadas.append((agora, limite))
-        return self.candidatas_lidas
+        return [
+            c
+            for c in self.candidatas_lidas
+            if c.loja_id not in excluir_lojas and c.conversa_id not in excluir_conversas
+        ][:limite]
 
 
 class DadosFalsos:
@@ -85,6 +97,7 @@ class Cenario:
         self.horarios = HorariosFalsos(horario)
         situacoes = SituacaoLojasEmMemoria()
         situacoes.adicionar(LOJA, "Loja", "d@x.com", situacao)
+        self.situacoes = situacoes
         self.guarda = GuardaLiberacao(
             situacoes, SessoesSimuladorEmMemoria(), self.horarios, agora=self.agora
         )
@@ -103,17 +116,18 @@ class Cenario:
         espera_ha: timedelta = timedelta(hours=3),
         dono: str = "ia",
         respondida: bool = False,
+        loja: UUID = LOJA,
     ) -> CandidataRetomada:
         """Uma conversa calada pelo horario: o cliente escreveu `espera_ha` antes de `agora`."""
         lead_id = uuid4()
         conversa_id = self.conversas.criar_conversa(
-            loja_id=LOJA, lead_id=lead_id, canal=Canal.WHATSAPP, contato="5511999990000", dono=dono
+            loja_id=loja, lead_id=lead_id, canal=Canal.WHATSAPP, contato="5511999990000", dono=dono
         )
         primeira_em = self.agora() - espera_ha
         self.dados.esperas[conversa_id] = (
             None if respondida else SemResposta(uuid4(), CursorEntrada(primeira_em, uuid4()))
         )
-        candidata = CandidataRetomada(LOJA, lead_id, conversa_id, Canal.WHATSAPP, "5511999990000")
+        candidata = CandidataRetomada(loja, lead_id, conversa_id, Canal.WHATSAPP, "5511999990000")
         self.candidatas.append(candidata)
         return candidata
 
@@ -270,3 +284,29 @@ async def test_nao_conta_falha_nem_usa_a_recuperacao_do_turno() -> None:
 
 def test_a_data_do_relogio_falso_e_utc() -> None:
     assert DENTRO.tzinfo is UTC
+
+
+async def test_loja_que_nao_atende_nao_prende_o_lote_das_outras() -> None:
+    """Revisao do PR #469 (2026-12-14): o lote era cortado antes de saber se a IA atende. Com as
+    candidatas mais antigas de uma loja suspensa (ou ainda fechada) ocupando o lote inteiro, a
+    retomada das outras lojas nao andava em nenhuma rodada."""
+    c = Cenario()
+    suspensa = uuid4()
+    c.situacoes.adicionar(suspensa, "Suspensa", "s@x.com", SituacaoAgente.SUSPENSO)
+    c.conversa(loja=suspensa, espera_ha=timedelta(hours=10))
+    c.conversa(loja=suspensa, espera_ha=timedelta(hours=9))
+    aberta = c.conversa(espera_ha=timedelta(hours=3))
+
+    assert await c.caso(limite=2).executar() == 1
+    assert await c.agendador.pendente(aberta.conversa_id) is not None
+
+
+async def test_conversa_com_turno_rodando_nao_prende_o_lote() -> None:
+    c = Cenario()
+    ocupada = c.conversa(espera_ha=timedelta(hours=5))
+    livre = c.conversa(espera_ha=timedelta(hours=3))
+    assert await c.trava.adquirir(ocupada.conversa_id, 60)
+
+    assert await c.caso(limite=1).executar() == 1
+    assert await c.agendador.pendente(livre.conversa_id) is not None
+    assert await c.agendador.pendente(ocupada.conversa_id) is None

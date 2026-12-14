@@ -668,9 +668,21 @@ def criar_retomada_horario(
     settings = settings or get_settings()
 
     class _Leitura:
-        async def candidatas(self, *, agora: datetime, limite: int) -> list[CandidataRetomada]:
+        async def candidatas(
+            self,
+            *,
+            agora: datetime,
+            limite: int,
+            excluir_lojas: frozenset[UUID] = frozenset(),
+            excluir_conversas: frozenset[UUID] = frozenset(),
+        ) -> list[CandidataRetomada]:
             async with factory() as session:
-                return await LeituraRetomadaSql(session).candidatas(agora=agora, limite=limite)
+                return await LeituraRetomadaSql(session).candidatas(
+                    agora=agora,
+                    limite=limite,
+                    excluir_lojas=excluir_lojas,
+                    excluir_conversas=excluir_conversas,
+                )
 
     class _Guarda:
         async def situacao_ia(self, loja_id: UUID, canal: Canal, contato: str) -> SituacaoIa:

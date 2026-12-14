@@ -8,7 +8,8 @@ Uma consulta so. Candidata = conversa de lead com `dono = 'ia'` em que:
   `ia_retomou_horario` depois dele (a retomada acontece uma vez por evento);
 - a primeira entrada sem resposta (a 1a depois da ultima saida) tem no maximo `RETOMADA_MAXIMA`.
 
-Ordem: a primeira mensagem sem resposta mais antiga primeiro, no maximo `limite`. Se a IA atende
+Ordem: a primeira mensagem sem resposta mais antiga primeiro, no maximo `limite`, fora das lojas e
+conversas excluidas (a rodada tira da leitura seguinte a loja que nao atende agora). Se a IA atende
 agora ou nao e decisao da `GuardaLiberacao`, no caso de uso.
 """
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,6 +66,8 @@ espera AS (
 SELECT e.loja_id, e.lead_id, e.conversa_id, e.canal, e.telefone
 FROM espera e
 WHERE e.primeira_em >= CAST(:desde AS timestamptz)
+  AND NOT (e.loja_id = ANY(CAST(:excluir_lojas AS uuid[])))
+  AND NOT (e.conversa_id = ANY(CAST(:excluir_conversas AS uuid[])))
   AND """
     + _PENDENTE_DE_RETOMADA.format(lead="e.lead_id", ultima_saida="e.ultima_saida_em")
     + """
@@ -92,11 +96,24 @@ class LeituraRetomadaSql:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def candidatas(self, *, agora: datetime, limite: int) -> list[CandidataRetomada]:
+    async def candidatas(
+        self,
+        *,
+        agora: datetime,
+        limite: int,
+        excluir_lojas: frozenset[UUID] = frozenset(),
+        excluir_conversas: frozenset[UUID] = frozenset(),
+    ) -> list[CandidataRetomada]:
         linhas = (
             await self._session.execute(
                 _CONSULTA,
-                {**PARAMETROS_EVENTOS, "desde": agora - RETOMADA_MAXIMA, "limite": limite},
+                {
+                    **PARAMETROS_EVENTOS,
+                    "desde": agora - RETOMADA_MAXIMA,
+                    "limite": limite,
+                    "excluir_lojas": [str(i) for i in excluir_lojas],
+                    "excluir_conversas": [str(i) for i in excluir_conversas],
+                },
             )
         ).all()
         await self._session.commit()  # fecha a transacao de leitura

@@ -46,6 +46,10 @@ LIMITE_POR_RODADA: Final = 20
 
 TRAVA_TTL_S: Final = 120.0
 
+PAGINAS_POR_RODADA: Final = 5
+"""Leituras por rodada: candidata de loja que nao atende agora (ou com turno rodando) sai da
+leitura seguinte, para nao ocupar o lote das outras lojas."""
+
 INSTRUCAO_RETOMADA: Final = (
     "O cliente escreveu enquanto a loja estava fora do horario de atendimento e so agora a "
     "conversa foi retomada. Comece a resposta com uma desculpa curta pela demora, sem inventar "
@@ -64,10 +68,18 @@ class CandidataRetomada:
 
 
 class LeituraRetomada(Protocol):
-    async def candidatas(self, *, agora: datetime, limite: int) -> list[CandidataRetomada]:
+    async def candidatas(
+        self,
+        *,
+        agora: datetime,
+        limite: int,
+        excluir_lojas: frozenset[UUID] = frozenset(),
+        excluir_conversas: frozenset[UUID] = frozenset(),
+    ) -> list[CandidataRetomada]:
         """Conversas da IA com `ia_fora_do_horario` depois da ultima saida e sem
         `ia_retomou_horario` depois dele, ultima entrada do cliente sem saida depois e primeira
-        sem resposta de ate `RETOMADA_MAXIMA` antes de `agora`. Mais antiga primeiro."""
+        sem resposta de ate `RETOMADA_MAXIMA` antes de `agora`, fora das lojas e conversas
+        excluidas. Mais antiga primeiro."""
         ...
 
 
@@ -118,23 +130,44 @@ class RetomarAposHorario:
         self._trava_ttl_s = trava_ttl_s
 
     async def executar(self) -> int:
-        candidatas = await self._leitura.candidatas(agora=self._agora(), limite=self._limite)
+        """Retoma ate `limite` conversas. Loja que nao atende agora e conversa ja vista saem das
+        leituras seguintes da rodada: elas nao ocupam o lote das outras lojas."""
+        agora = self._agora()
+        lojas_fora: set[UUID] = set()
+        vistas: set[UUID] = set()
         retomadas = 0
-        for candidata in candidatas:
-            try:
-                if await self._tratar(candidata):
-                    retomadas += 1
-            except Exception:
-                # uma conversa com problema nao segura as outras; o proximo minuto tenta de novo
-                log.exception("retomada do horario falhou (conversa %s)", candidata.conversa_id)
+        for _ in range(PAGINAS_POR_RODADA):
+            candidatas = await self._leitura.candidatas(
+                agora=agora,
+                limite=self._limite - retomadas,
+                excluir_lojas=frozenset(lojas_fora),
+                excluir_conversas=frozenset(vistas),
+            )
+            if not candidatas:
+                break
+            for candidata in candidatas:
+                vistas.add(candidata.conversa_id)
+                if candidata.loja_id in lojas_fora:
+                    continue
+                try:
+                    if await self._tratar(candidata, lojas_fora):
+                        retomadas += 1
+                except Exception:
+                    # uma conversa com problema nao segura as outras; o proximo minuto tenta de novo
+                    log.exception("retomada do horario falhou (conversa %s)", candidata.conversa_id)
+            if retomadas >= self._limite:
+                break
         return retomadas
 
-    async def _tratar(self, candidata: CandidataRetomada) -> bool:
+    async def _tratar(self, candidata: CandidataRetomada, lojas_fora: set[UUID]) -> bool:
         situacao = await self._guarda.situacao_ia(
             candidata.loja_id, candidata.canal, candidata.contato
         )
         if situacao is not SituacaoIa.ATENDE:
-            return False  # ainda fechada (ou loja nao liberada): o proximo minuto olha de novo
+            # ainda fechada (ou loja nao liberada): o proximo minuto olha de novo; nesta rodada a
+            # loja sai da leitura
+            lojas_fora.add(candidata.loja_id)
+            return False
         conversa_id = candidata.conversa_id
         if not await self._trava.adquirir(conversa_id, self._trava_ttl_s):
             return False  # um turno esta rodando: o proximo minuto olha de novo

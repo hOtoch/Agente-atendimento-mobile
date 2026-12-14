@@ -96,6 +96,26 @@ async def test_acha_a_conversa_calada_pelo_horario(
     )  # fmt: skip
 
 
+async def test_lojas_e_conversas_excluidas_ficam_de_fora(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Revisao do PR #469: a rodada tira da leitura a loja que nao atende e a conversa ja vista."""
+    loja_fora, _, conversa_fora = await _conversa(factory, entradas_h=(5,))
+    _, _, vista = await _conversa(factory, entradas_h=(4,))
+    _, _, livre = await _conversa(factory, entradas_h=(3,))
+    async with factory() as s:
+        lidas = await LeituraRetomadaSql(s).candidatas(
+            agora=AGORA,
+            limite=50,
+            excluir_lojas=frozenset({loja_fora}),
+            excluir_conversas=frozenset({vista}),
+        )
+    ids = [c.conversa_id for c in lidas]
+    assert livre in ids
+    assert conversa_fora not in ids
+    assert vista not in ids
+
+
 async def test_conversa_com_o_vendedor_fica_de_fora(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -227,9 +247,9 @@ async def test_retomada_ponta_a_ponta_com_o_banco(
             return SituacaoIa.ATENDE
 
     class Leitura:
-        async def candidatas(self, *, agora: datetime, limite: int):  # type: ignore[no-untyped-def]
+        async def candidatas(self, **kwargs):  # type: ignore[no-untyped-def]
             async with factory() as s:
-                return await LeituraRetomadaSql(s).candidatas(agora=agora, limite=limite)
+                return await LeituraRetomadaSql(s).candidatas(**kwargs)
 
     class Conversas:
         async def obter_conversa(self, conversa_id: UUID):  # type: ignore[no-untyped-def]
