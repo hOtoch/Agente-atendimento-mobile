@@ -73,6 +73,7 @@ EVENTO_RESUMO = "handoff_resumo"
 MOTIVO_FALHA_LLM = "falha_llm"
 MOTIVO_IA_RETORNOU = "ia_retornou"
 MOTIVO_CLIENTE_PEDIU_DE_NOVO = "cliente_pediu_de_novo"
+MOTIVO_IA_FORA_DO_HORARIO = "ia_fora_do_horario"
 # motivos aceitos por chamar_vendedor (spec 009), em texto para o vendedor
 _TEXTO_MOTIVO_FECHADO: dict[str, str] = {
     MotivoTransferencia.PEDIDO_DO_CLIENTE.value: "O cliente pediu para falar com uma pessoa.",
@@ -101,6 +102,10 @@ _TEXTO_IA_RETORNOU = (
 )
 _TEXTO_CLIENTE_PEDIU_DE_NOVO = (
     "O cliente pediu de novo para falar com uma pessoa. A IA segue atendendo até você assumir."
+)
+_TEXTO_IA_FORA_DO_HORARIO = (
+    "Cliente escreveu com a IA fora do horário. A IA responde quando o horário abrir; "
+    "assuma pelo painel se quiser atender antes."
 )
 _TEXTO_IA_SEGUE = "A IA segue tirando as dúvidas do cliente."
 _PENDENCIAS_NO_MOTIVO = 3
@@ -517,6 +522,8 @@ def _motivo_legivel(
         return _TEXTO_IA_RETORNOU
     if motivo == MOTIVO_CLIENTE_PEDIU_DE_NOVO:
         return _TEXTO_CLIENTE_PEDIU_DE_NOVO
+    if motivo == MOTIVO_IA_FORA_DO_HORARIO:
+        return _TEXTO_IA_FORA_DO_HORARIO
     if motivo == MOTIVO_NEGOCIACAO and estado.negociacao:
         return _motivo_negociacao(estado)
     if motivo in _TEXTO_MOTIVO_FECHADO:
@@ -783,13 +790,16 @@ class CasosHandoff:
         return await self._resumir_e_avisar(loja_id, lead_id, estado, motivo, conversa_com_ia=False)
 
     async def avisar_sem_transferir(
-        self, loja_id: UUID, lead_id: UUID, motivo: str
+        self, loja_id: UUID, lead_id: UUID, motivo: str, *, observacoes_llm: bool = True
     ) -> ResumoHandoff:
         """Resumo + ganchos (distribui e atribui o vendedor, avisa no WhatsApp, ERP) SEM mudar o
-        dono nem publicar `DonoMudou`: a conversa segue com quem esta (a IA)."""
+        dono nem publicar `DonoMudou`: a conversa segue com quem esta (a IA).
+        `observacoes_llm=False`: so o resumo estruturado, sem chamada de LLM."""
         await self._lead(loja_id, lead_id)
         estado = await self._atendimento.obter(loja_id, lead_id)
-        return await self._resumir_e_avisar(loja_id, lead_id, estado, motivo, conversa_com_ia=True)
+        return await self._resumir_e_avisar(
+            loja_id, lead_id, estado, motivo, conversa_com_ia=True, observacoes_llm=observacoes_llm
+        )
 
     async def _resumir_e_avisar(
         self,
@@ -799,6 +809,7 @@ class CasosHandoff:
         motivo: str,
         *,
         conversa_com_ia: bool,
+        observacoes_llm: bool = True,
     ) -> ResumoHandoff:
         todas = await self._repo.listar_mensagens(loja_id, lead_id)
         estruturado = montar_resumo_estruturado(
@@ -808,7 +819,11 @@ class CasosHandoff:
             mensagens=todas,
             conversa_com_ia=conversa_com_ia,
         )
-        observacoes = await self._observacoes(estruturado, todas[-_MENSAGENS_PARA_RESUMO:])
+        observacoes = (
+            await self._observacoes(estruturado, todas[-_MENSAGENS_PARA_RESUMO:])
+            if observacoes_llm
+            else None
+        )
         resumo = replace(estruturado, observacoes=observacoes)
         await self._repo.registrar_evento(loja_id, lead_id, EVENTO_RESUMO, resumo.para_dict())
         try:

@@ -40,6 +40,8 @@ from app.adapters.outbound.db.followup import (
     RepositorioConfigFollowupSql,
     RepositorioFollowupSql,
 )
+from app.adapters.outbound.db.horario_ia import RepositorioHorarioIaSql
+from app.adapters.outbound.db.horario_ia_eventos import LeituraAvisoForaDoHorarioSql
 from app.adapters.outbound.db.leitor_regras_equipe import LeitorRegrasEquipePorFabrica
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
 from app.adapters.outbound.db.painel import RepositorioPainelSql
@@ -138,7 +140,11 @@ def montar_guarda(
     session: AsyncSession, redis: Redis, prefixo: str = PREFIXO_SIMULADOR
 ) -> GuardaLiberacao:
     """Trava da IA: so responde com a loja liberada (ou no simulador autenticado do painel)."""
-    return GuardaLiberacao(SituacaoLojasSql(session), SessoesSimuladorRedis(redis, prefixo=prefixo))
+    return GuardaLiberacao(
+        SituacaoLojasSql(session),
+        SessoesSimuladorRedis(redis, prefixo=prefixo),
+        RepositorioHorarioIaSql(session),
+    )
 
 
 def montar_casos_onboarding(session: AsyncSession, gateway: WhatsAppGateway) -> CasosOnboarding:
@@ -496,6 +502,7 @@ def montar_processar_conversa(
         ganchos=ganchos,
         fotos=fotos,
         guarda=guarda,
+        avisos_fora_do_horario=LeituraAvisoForaDoHorarioSql(session),
         perfis=perfis,
         regras=regras,
         mensagem_parte_limite=mensagem_parte_limite,

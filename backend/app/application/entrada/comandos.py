@@ -35,7 +35,9 @@ def criar_preprocessador(
         comando = comando_do_cliente(msg.texto)
         if comando is None or not await ativos(msg.loja_id):
             return msg
-        if guarda is not None and not await guarda.ia_atende(msg.loja_id, msg.canal, msg.remetente):
+        if guarda is not None and not await guarda.ia_liberada(
+            msg.loja_id, msg.canal, msg.remetente
+        ):
             return msg  # loja nao liberada: o comando nao roda nem e respondido, so e gravado
         try:
             resposta = await executar(msg, comando)

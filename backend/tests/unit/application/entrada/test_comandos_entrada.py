@@ -41,7 +41,7 @@ class _GuardaFalsa:
         self.atende = atende
         self.consultas: list[tuple[UUID, Canal, str]] = []
 
-    async def ia_atende(self, loja_id: UUID, canal: Canal, contato: str) -> bool:
+    async def ia_liberada(self, loja_id: UUID, canal: Canal, contato: str) -> bool:
         self.consultas.append((loja_id, canal, contato))
         return self.atende
 
@@ -163,6 +163,19 @@ async def test_loja_liberada_executa_o_comando_com_a_guarda() -> None:
     a = Ambiente()
     pre = criar_preprocessador(
         ativos=a._ativos, executar=a._executar, responder=a._responder, guarda=_GuardaFalsa(True)
+    )
+    assert isinstance(await pre(_msg("/reset")), Interceptada)
+    assert a.executados == [("/reset", ComandoCliente.RESET)]
+
+
+async def test_comando_roda_fora_do_horario_da_ia_com_a_guarda_real() -> None:
+    """Spec 034 (SCRUM-203): os comandos do cliente seguem so a liberacao, nao o horario."""
+    from ..apoio_horario_ia import FORA, SEGUNDA_A_SEXTA_9_18, Relogio, guarda_com_horario
+
+    a = Ambiente()
+    guarda = guarda_com_horario(UUID(int=1), SEGUNDA_A_SEXTA_9_18, Relogio(FORA))
+    pre = criar_preprocessador(
+        ativos=a._ativos, executar=a._executar, responder=a._responder, guarda=guarda
     )
     assert isinstance(await pre(_msg("/reset")), Interceptada)
     assert a.executados == [("/reset", ComandoCliente.RESET)]

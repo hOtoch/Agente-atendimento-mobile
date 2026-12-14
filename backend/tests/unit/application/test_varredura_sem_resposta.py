@@ -166,3 +166,30 @@ async def test_respeita_o_limite_do_lote() -> None:
     caso, _, _, leitura = _varredura([], limite=7)
     await caso()
     assert leitura.chamadas[0][2] == 7
+
+
+async def test_com_a_ia_fora_do_horario_a_varredura_nao_age() -> None:
+    """Spec 034 (SCRUM-203): a guarda real, fora do horario, cala a varredura."""
+    from .apoio_horario_ia import (
+        DENTRO,
+        FORA,
+        SEGUNDA_A_SEXTA_9_18,
+        Relogio,
+        guarda_com_horario,
+    )
+
+    c = _candidata()
+    for agora, esperado in ((FORA, 0), (DENTRO, 1)):
+        relogio = RelogioFalso()
+        agendador = AgendadorEmMemoria(relogio)
+        recuperacao = RecuperacaoFalsa(AposFalha.NOVA_TENTATIVA)
+        caso = VarrerSemResposta(
+            leitura=LeituraFalsa([c]),
+            guarda=guarda_com_horario(c.loja_id, SEGUNDA_A_SEXTA_9_18, Relogio(agora)),
+            recuperacao=recuperacao,
+            agendador=agendador,
+            trava=TravaEmMemoria(relogio),
+            agora=lambda: AGORA,
+        )
+        assert await caso() == esperado
+        assert len(recuperacao.chamadas) == esperado
