@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { ErpConfig } from "./erp-config";
 import { FollowupConfig } from "./followup-config";
+import { HorarioIa } from "./horario-ia-cartao";
 import { RegrasEquipe } from "./regras-equipe";
 
 type PerfilGravado = components["schemas"]["PerfilSchema"];
@@ -224,6 +225,7 @@ export function Configuracoes({
         />
       </div>
       <AtendimentoConfig />
+      <HorarioIa cliente={cliente} lojaId={lojaId} />
       <FollowupConfig cliente={cliente} lojaId={lojaId} />
       <ComandosClienteConfig cliente={cliente} lojaId={lojaId} />
       <RegrasEquipe cliente={cliente} lojaId={lojaId} />
