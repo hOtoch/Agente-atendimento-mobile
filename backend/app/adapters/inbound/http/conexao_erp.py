@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from collections.abc import Mapping
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
@@ -36,7 +37,9 @@ Sessao = Annotated[AsyncSession, Depends(get_session)]
 Sincronizador = Annotated[SincronizarEstoqueErp, Depends(get_sincronizar_estoque_erp)]
 
 
-def _out(c: ConexaoErp | None, chave: EstadoCredencial) -> ConexaoErpSaida:
+def _out(
+    c: ConexaoErp | None, chave: EstadoCredencial, *, taxas: Mapping[str, Any] | None = None
+) -> ConexaoErpSaida:
     if c is None:
         return ConexaoErpSaida(
             configurada=False,
@@ -46,6 +49,8 @@ def _out(c: ConexaoErp | None, chave: EstadoCredencial) -> ConexaoErpSaida:
             ativo=False,
             intervalo_min=INTERVALO_MIN_PADRAO,
             exportar_handoff=False,
+            usar_taxas_erp=True,
+            taxas_do_erp=False,
             chave_configurada=chave.configurada,
             chave_atualizada_em=chave.atualizada_em,
             ultima_sincronizacao_em=None,
@@ -60,12 +65,24 @@ def _out(c: ConexaoErp | None, chave: EstadoCredencial) -> ConexaoErpSaida:
         ativo=c.ativo,
         intervalo_min=c.intervalo_min,
         exportar_handoff=c.exportar_handoff,
+        usar_taxas_erp=c.usar_taxas_erp,
+        taxas_do_erp=c.taxas_do_erp,
         chave_configurada=chave.configurada,
         chave_atualizada_em=chave.atualizada_em,
         ultima_sincronizacao_em=c.ultima_sincronizacao_em,
         ultimo_status=c.ultimo_status,
-        ultimo_relatorio=None if c.ultimo_relatorio is None else dict(c.ultimo_relatorio),
+        ultimo_relatorio=_relatorio(c, taxas),
     )
+
+
+def _relatorio(c: ConexaoErp, taxas: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """O relatorio gravado; no "Sincronizar agora" leva junto o resultado das taxas (`taxas`)."""
+    if c.ultimo_relatorio is None and taxas is None:
+        return None
+    relatorio = dict(c.ultimo_relatorio or {})
+    if taxas is not None:
+        relatorio["taxas"] = dict(taxas)
+    return relatorio
 
 
 @router.get("/lojas/{loja_id}/config/erp", response_model=ConexaoErpSaida)
@@ -92,6 +109,7 @@ async def atualizar_conexao_erp(
             ativo=corpo.ativo,
             intervalo_min=corpo.intervalo_min,
             exportar_handoff=corpo.exportar_handoff,
+            usar_taxas_erp=corpo.usar_taxas_erp,
         ),
     )
     await sessao.commit()
@@ -153,7 +171,13 @@ async def sincronizar_estoque_erp(
     """Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.
 
     Falha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou
-    `chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`.
+    `chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`. Depois do estoque
+    sincroniza as taxas do cartao; o resultado volta em `ultimo_relatorio.taxas`
+    (`{status, avisos}`), e uma falha delas nunca derruba o estoque.
     """
-    await sincronizador.sincronizar(await _conexao_configurada(casos, loja_id))
-    return _out(await casos.obter(loja_id), await credenciais.estado(loja_id))
+    resultado = await sincronizador.sincronizar(await _conexao_configurada(casos, loja_id))
+    return _out(
+        await casos.obter(loja_id),
+        await credenciais.estado(loja_id),
+        taxas=resultado.relatorio.get("taxas"),
+    )

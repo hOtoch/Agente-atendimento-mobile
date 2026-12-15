@@ -25,6 +25,7 @@ from app.application.estoque_erp import (
     SincronizarEstoqueErp,
 )
 from app.application.relogio import RelogioFalso
+from app.application.taxas_erp import ResultadoTaxasErp, SincronizarTaxasErp
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
@@ -168,6 +169,7 @@ def montar(
     *,
     estoque: MemoriaEstoqueLocal | None = None,
     segundos_por_leitura: float = 0.0,
+    taxas: SincronizarTaxasErp | None = None,
 ) -> Cenario:
     relogio = RelogioFalso()
     fonte = FonteFalsa(relogio, unidades, segundos_por_leitura=segundos_por_leitura)
@@ -191,6 +193,7 @@ def montar(
         agora=lambda: relogio_parede[0],
         commit=commit,
         rollback=rollback,
+        taxas=taxas,
     )
     return Cenario(caso, fonte, fontes, conexoes, estoque, relogio, relogio_parede, transacoes)
 
@@ -662,3 +665,118 @@ async def test_estoque_ja_gravado_e_renormalizado_na_proxima_sincronizacao() -> 
     await c.estoque.substituir(conexao.loja_id, [_linha_cor("A", "Deserte Titanium")])
     await c.caso.sincronizar(conexao)
     assert [x.cor for x in await c.estoque.listar(conexao.loja_id)] == ["Desert Titanium"]
+
+
+# --- taxas do ERP (spec 038): depois do estoque, com falha isolada ----------------------------
+
+
+class TaxasEspia:
+    """Faz as vezes de `SincronizarTaxasErp`: guarda as chamadas e o estoque no momento delas."""
+
+    def __init__(self, estoque: MemoriaEstoqueLocal) -> None:
+        self.estoque = estoque
+        self.chamadas: list[tuple[UUID, int]] = []
+        self.status = "aplicado"
+        self.falha: Exception | None = None
+
+    async def sincronizar(self, conexao: ConexaoErp) -> ResultadoTaxasErp:
+        if self.falha is not None:
+            raise self.falha
+        self.chamadas.append((conexao.loja_id, len(await self.estoque.listar(conexao.loja_id))))
+        return ResultadoTaxasErp(conexao.loja_id, self.status, ("um aviso",))  # type: ignore[arg-type]
+
+
+def _com_taxas(
+    unidades: Mapping[int, UnidadeFalsa] | None = None,
+) -> tuple[Cenario, TaxasEspia]:
+    estoque = MemoriaEstoqueLocal()
+    espia = TaxasEspia(estoque)
+    c = montar(unidades, estoque=estoque, taxas=espia)  # type: ignore[arg-type]
+    return c, espia
+
+
+async def test_botao_sincroniza_as_taxas_depois_do_estoque_e_devolve_no_relatorio() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    conexao = await c.ligar()
+
+    resultado = await c.caso.sincronizar(conexao)
+
+    assert taxas.chamadas == [(conexao.loja_id, 2)]  # o estoque ja estava gravado
+    assert resultado.status == "ok"
+    assert resultado.relatorio["taxas"] == {"status": "aplicado", "avisos": ["um aviso"]}
+    assert resultado.relatorio["lidos"] == 2  # o relatorio do estoque continua la
+
+
+async def test_cron_sincroniza_as_taxas_de_cada_conexao_vencida() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4, 5: UnidadeFalsa({None: [linha("B-1", erp_id=21)]})})
+    a = await c.ligar(system_unit_id=4)
+    b = await c.ligar(system_unit_id=5)
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert {r.loja_id for r in resultados} == {a.loja_id, b.loja_id}
+    assert sorted(x[0] for x in taxas.chamadas) == sorted([a.loja_id, b.loja_id])
+    assert all("taxas" in r.relatorio for r in resultados)
+
+
+async def test_cron_nao_chama_taxas_de_conexao_que_nao_venceu() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    await c.ligar(ultima_sincronizacao_em=AGORA, intervalo_min=15)
+
+    assert await c.caso.sincronizar_vencidas() == []
+    assert taxas.chamadas == []
+
+
+async def test_taxas_rodam_mesmo_com_o_estoque_falhando() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    c.fonte.falhas[4] = ErroDeConexao("Mercado Phone respondeu HTTP 503")
+    conexao = await c.ligar()
+
+    resultado = await c.caso.sincronizar(conexao)
+
+    assert resultado.status == "erro"
+    assert [x[0] for x in taxas.chamadas] == [conexao.loja_id]
+    assert resultado.relatorio["taxas"]["status"] == "aplicado"
+    assert (await c.estado(conexao)).ultimo_status == "erro"
+
+
+async def test_falha_das_taxas_nao_derruba_estoque() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    taxas.falha = RuntimeError("taxas quebraram")  # nem o contrato de "nunca propaga" derruba
+    conexao = await c.ligar()
+
+    resultado = await c.caso.sincronizar(conexao)
+
+    assert resultado.status == "ok"
+    assert [x.sku for x in await c.estoque.listar(conexao.loja_id)] == ["A-1", "A-2"]
+    assert (await c.estado(conexao)).ultimo_status == "ok"
+    assert resultado.relatorio["taxas"]["status"] == "erro"
+
+
+async def test_falha_das_taxas_no_cron_nao_atrapalha_as_outras_lojas() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    taxas.falha = RuntimeError("taxas quebraram")
+    a = await c.ligar()
+    b = await c.ligar()
+
+    resultados = await c.caso.sincronizar_vencidas()
+
+    assert [r.status for r in resultados] == ["ok", "ok"]
+    assert len(await c.estoque.listar(a.loja_id)) == 2
+    assert len(await c.estoque.listar(b.loja_id)) == 2
+
+
+async def test_loja_sem_chave_no_botao_nao_chama_taxas() -> None:
+    c, taxas = _com_taxas({4: UNIDADE_4})
+    conexao = await c.ligar()
+    c.fontes.por_loja[conexao.loja_id] = None
+
+    with pytest.raises(LojaSemChaveErp):
+        await c.caso.sincronizar(conexao)
+    assert taxas.chamadas == []
+
+
+async def test_sem_caso_de_taxas_o_relatorio_nao_muda() -> None:
+    c = montar({4: UNIDADE_4})
+    resultado = await c.caso.sincronizar(await c.ligar())
+    assert "taxas" not in resultado.relatorio

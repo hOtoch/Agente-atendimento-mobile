@@ -109,6 +109,7 @@ from app.application.pedido_erp import PedidoPort
 from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.qualidade.analisar import AnalisarDia
 from app.application.retomada_horario import CandidataRetomada, RetomarAposHorario
+from app.application.taxas_erp import FontesTaxasPorLoja, SincronizarTaxasErp
 from app.application.varredura_sem_resposta import (
     CandidataSemResposta,
     VarrerSemResposta,
@@ -197,6 +198,7 @@ def montar_casos_config(session: AsyncSession) -> CasosDeUsoConfig:
         mapeamento=RepositorioMapeamentoSkuSql(session),
         vendedores=RepositorioVendedoresSql(session),
         integracao=SemIntegracaoEstoque(),
+        conexoes_erp=RepositorioConexaoErpSql(session),
     )
 
 
@@ -978,16 +980,35 @@ def montar_sincronizar_estoque_erp(
     fontes: FontesErpPorLoja,
     *,
     agora: Callable[[], datetime] = agora_utc,
+    fontes_taxas: FontesTaxasPorLoja | None = None,
 ) -> SincronizarEstoqueErp:
-    """Sincronizacao do estoque do ERP sobre uma sessao; o caso de uso commita por loja."""
+    """Sincronizacao do estoque do ERP sobre uma sessao; o caso de uso commita por loja.
+
+    Com `fontes_taxas` (spec 038), cada sincronizacao le tambem as taxas da maquininha do ERP,
+    depois do estoque. Sem elas (`None`), as taxas nao sao sincronizadas.
+    """
+    conexoes = RepositorioConexaoErpSql(session)
+    taxas = (
+        None
+        if fontes_taxas is None
+        else SincronizarTaxasErp(
+            conexoes,
+            RepositorioConfigLojaSql(session),
+            fontes_taxas,
+            agora=agora,
+            commit=session.commit,
+            rollback=session.rollback,
+        )
+    )
     return SincronizarEstoqueErp(
-        RepositorioConexaoErpSql(session),
+        conexoes,
         RepositorioEstoqueLocalSql(session),
         fontes,
         relogio=RelogioSistema(),
         agora=agora,
         commit=session.commit,
         rollback=session.rollback,
+        taxas=taxas,
     )
 
 
@@ -995,6 +1016,7 @@ def criar_sincronizador_erp(
     factory: async_sessionmaker[AsyncSession],
     *,
     fontes: FontesErpPorLoja | None = None,
+    fontes_taxas: FontesTaxasPorLoja | None = None,
     agora: Callable[[], datetime] = agora_utc,
 ) -> Callable[[], Awaitable[int]]:
     """`sincronizar()` do cron do worker: uma sessao nova por rodada; devolve quantas lojas rodou.
@@ -1007,7 +1029,7 @@ def criar_sincronizador_erp(
         async with factory() as session:
             try:
                 resultados = await montar_sincronizar_estoque_erp(
-                    session, origem, agora=agora
+                    session, origem, agora=agora, fontes_taxas=fontes_taxas
                 ).sincronizar_vencidas()
             except BaseException:
                 await session.rollback()

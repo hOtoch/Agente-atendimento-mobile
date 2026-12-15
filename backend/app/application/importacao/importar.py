@@ -17,6 +17,8 @@ from app.application.importacao.portas import LINHA, LeitorPlanilha
 type TipoImportacao = Literal["troca", "taxas", "estoque"]
 type ModoImportacao = Literal["validar", "aplicar"]
 
+AVISO_TAXAS_IGNORADAS = "Taxas ignoradas: vêm do ERP"
+
 _CAMINHO_LINHA = re.compile(r"^(?P<lista>\w+)\[(?P<i>\d+)\](?:\.(?P<campo>\w+))?$")
 
 
@@ -91,7 +93,7 @@ class ImportarPlanilha:
             case "troca":
                 erros, resumo, gravar = self._troca(loja_id, conteudo)
             case "taxas":
-                erros, resumo, gravar = self._taxas(loja_id, conteudo)
+                erros, resumo, gravar = await self._taxas(loja_id, conteudo)
             case "estoque":
                 erros, resumo, gravar = self._estoque(loja_id, conteudo)
         if erros:
@@ -158,15 +160,34 @@ class ImportarPlanilha:
 
         return erros, resumo, gravar
 
-    def _taxas(
+    async def _taxas(
         self, loja_id: UUID, conteudo: bytes
     ) -> tuple[list[ErroCampo], dict[str, Any], Acao]:
         taxas, regras = self._leitor.ler_taxas(conteudo)
+        preco = regras.entrada
+        if await self._casos.taxas_vem_do_erp(loja_id):
+            # spec 038: a tabela vem do ERP; a planilha so atualiza as regras de preco
+            erros = list(regras.erros)
+            if preco is not None:
+                erros += _mapear_campos(
+                    _erros_de(lambda: validacao.montar_config_preco(preco)), regras.origens
+                )
+            resumo_erp: dict[str, Any] = {
+                "taxas": 0,
+                "regras": preco is not None,
+                "avisos": [AVISO_TAXAS_IGNORADAS],
+            }
+
+            async def gravar_regras() -> None:
+                assert preco is not None
+                await self._casos.atualizar_preco(loja_id, preco)
+
+            return erros, resumo_erp, gravar_regras
+
         erros = [*regras.erros, *taxas.erros]
         if not taxas.entradas and not taxas.erros:
             erros.append(ErroCampo("taxas", "Nenhuma taxa preenchida."))
         entradas = taxas.entradas
-        preco = regras.entrada
         if preco is not None:
             erros += _mapear_campos(
                 _erros_de(lambda: validacao.montar_config_preco(preco)), regras.origens

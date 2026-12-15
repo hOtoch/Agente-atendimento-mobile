@@ -882,6 +882,17 @@
           "system_unit_id": {
             "title": "System Unit Id",
             "type": "integer"
+          },
+          "usar_taxas_erp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usar Taxas Erp"
           }
         },
         "required": [
@@ -950,6 +961,10 @@
             ],
             "title": "System Unit Id"
           },
+          "taxas_do_erp": {
+            "title": "Taxas Do Erp",
+            "type": "boolean"
+          },
           "ultima_sincronizacao_em": {
             "anyOf": [
               {
@@ -984,6 +999,10 @@
               }
             ],
             "title": "Ultimo Status"
+          },
+          "usar_taxas_erp": {
+            "title": "Usar Taxas Erp",
+            "type": "boolean"
           }
         },
         "required": [
@@ -994,6 +1013,8 @@
           "ativo",
           "intervalo_min",
           "exportar_handoff",
+          "usar_taxas_erp",
+          "taxas_do_erp",
           "chave_configurada",
           "chave_atualizada_em",
           "ultima_sincronizacao_em",
@@ -7052,6 +7073,34 @@
       },
       "TaxasSchema-Input": {
         "properties": {
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "origem": {
+            "default": "planilha",
+            "enum": [
+              "erp",
+              "planilha"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "sincronizadas_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sincronizadas Em"
+          },
           "taxas": {
             "items": {
               "$ref": "#/components/schemas/TaxaSchema-Input"
@@ -7068,6 +7117,34 @@
       },
       "TaxasSchema-Output": {
         "properties": {
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "origem": {
+            "default": "planilha",
+            "enum": [
+              "erp",
+              "planilha"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "sincronizadas_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sincronizadas Em"
+          },
           "taxas": {
             "items": {
               "$ref": "#/components/schemas/TaxaSchema-Output"
@@ -10638,7 +10715,7 @@
     },
     "/lojas/{loja_id}/config/erp/sincronizar": {
       "post": {
-        "description": "Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.\n\nFalha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou\n`chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`.",
+        "description": "Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.\n\nFalha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou\n`chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`. Depois do estoque\nsincroniza as taxas do cartao; o resultado volta em `ultimo_relatorio.taxas`\n(`{status, avisos}`), e uma falha delas nunca derruba o estoque.",
         "operationId": "sincronizar_estoque_erp_lojas__loja_id__config_erp_sincronizar_post",
         "parameters": [
           {

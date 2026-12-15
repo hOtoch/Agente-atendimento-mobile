@@ -67,6 +67,8 @@ async def test_loja_sem_conexao_responde_config_vazia_e_nao_404(client: httpx.As
         "ultima_sincronizacao_em": None,
         "ultimo_status": None,
         "ultimo_relatorio": None,
+        "usar_taxas_erp": True,
+        "taxas_do_erp": False,
     }
 
 

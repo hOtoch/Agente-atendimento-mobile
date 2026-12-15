@@ -84,7 +84,7 @@ async def test_o_sincronizador_usa_as_fontes_por_loja_e_devolve_quantas_rodou(
                 ResultadoSincronizacao(uuid4(), "erro", {"erro": "x"}),
             ]
 
-    def montar(session: Any, fontes: Any, *, agora: Any) -> Caso:
+    def montar(session: Any, fontes: Any, *, agora: Any, fontes_taxas: Any = None) -> Caso:
         recebidas.append((session, fontes))
         return Caso()
 

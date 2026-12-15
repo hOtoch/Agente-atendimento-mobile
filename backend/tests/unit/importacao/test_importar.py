@@ -1,14 +1,16 @@
 """Caso de uso ImportarPlanilha com repositorios em memoria."""
 
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
 
 from app.adapters.outbound.planilhas.leitor import LeitorXlsx
 from app.application.config.casos_de_uso import CasosDeUsoConfig
-from app.application.config.memoria import criar_casos_em_memoria
+from app.application.config.memoria import MemoriaConexaoErp, criar_casos_em_memoria
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.importacao.importar import ImportarPlanilha
+from app.domain.conexao_erp import ConexaoErp
 from tests.unit.importacao.planilhas import estoque_xlsx, regras_com, taxas_xlsx, troca_xlsx
 
 TROCA_OK = [
@@ -19,6 +21,8 @@ ESTOQUE_OK = [
     ["A1", "iPhone 15 Pro", 256, "Titânio", "novo", 7500, 2, None],
     ["A2", "iPhone 13", 128, "Preto", "seminovo", 3200, 1, 91],
 ]
+
+AGORA_TAXAS = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
 Ctx = tuple[CasosDeUsoConfig, ImportarPlanilha, UUID]
 
@@ -167,3 +171,52 @@ async def test_validar_estoque_nao_grava_mas_ja_mostra_o_relatorio_do_catalogo(c
     r = await imp.executar(loja, "estoque", planilha, "validar")
     assert r.ok and r.resumo["cores_desconhecidas"] == {"Xablau": 1}
     assert await casos.obter_estoque(loja) == []
+
+
+async def test_taxas_do_erp_grava_so_regras() -> None:
+    """Spec 038: com as taxas vindas do ERP a planilha so atualiza as regras de preco."""
+    conexoes = MemoriaConexaoErp()
+    casos = criar_casos_em_memoria(conexoes_erp=conexoes)
+    loja = await casos.criar_loja("Loja")
+    await conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=4))
+    await conexoes.registrar_taxas(loja, do_erp=True, em=AGORA_TAXAS, avisos=[])
+    imp = ImportarPlanilha(casos, LeitorXlsx())
+    planilha = taxas_xlsx([[1, 1.99, "igual", None, None, None]])
+
+    validado = await imp.executar(loja, "taxas", planilha, "validar")
+    r = await imp.executar(loja, "taxas", planilha, "aplicar")
+
+    assert validado.ok and validado.resumo["avisos"] == ["Taxas ignoradas: vêm do ERP"]
+    assert r.ok
+    assert r.resumo["avisos"] == ["Taxas ignoradas: vêm do ERP"]
+    assert r.resumo["taxas"] == 0 and r.resumo["regras"] is True
+    preco = await casos.obter_preco(loja)
+    assert preco is not None and preco.regras.max_parcelas == 18  # as regras entraram
+    assert (await casos.obter_taxas(loja)).taxas == {}  # a tabela nao foi tocada
+
+
+async def test_taxas_do_erp_aceita_planilha_so_com_regras() -> None:
+    conexoes = MemoriaConexaoErp()
+    casos = criar_casos_em_memoria(conexoes_erp=conexoes)
+    loja = await casos.criar_loja("Loja")
+    await conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=4))
+    await conexoes.registrar_taxas(loja, do_erp=True, em=AGORA_TAXAS, avisos=[])
+
+    r = await ImportarPlanilha(casos, LeitorXlsx()).executar(
+        loja, "taxas", taxas_xlsx([]), "aplicar"
+    )
+
+    assert r.ok
+    assert (await casos.obter_taxas(loja)).taxas == {}
+
+
+async def test_taxas_com_opcao_desligada_ou_da_planilha_gravam_normalmente() -> None:
+    conexoes = MemoriaConexaoErp()
+    casos = criar_casos_em_memoria(conexoes_erp=conexoes)
+    loja = await casos.criar_loja("Loja")
+    await conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=4, usar_taxas_erp=False))
+    r = await ImportarPlanilha(casos, LeitorXlsx()).executar(
+        loja, "taxas", taxas_xlsx([[1, 1.99, "igual", None, None, None]]), "aplicar"
+    )
+    assert r.ok and "avisos" not in r.resumo
+    assert len((await casos.obter_taxas(loja)).taxas) == 2

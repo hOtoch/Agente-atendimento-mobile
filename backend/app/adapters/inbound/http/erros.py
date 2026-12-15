@@ -25,6 +25,7 @@ from app.application.auth.modelos import (
     TrocaSenhaInvalida,
     VerificacaoHumanaFalhou,
 )
+from app.application.config.casos_de_uso import TaxasVemDoErp
 from app.application.config.credencial_erp import CofreIndisponivel
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
 from app.application.config.vendedores_erp import (
@@ -277,6 +278,12 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _cofre_indisponivel(_: Request, exc: CofreIndisponivel) -> JSONResponse:
         mensagem = "O servidor não está pronto para guardar chaves; fale com a equipe."
         corpo = _corpo([ErroCampo("chave", mensagem)], codigo="cofre_indisponivel")
+        return JSONResponse(corpo, status_code=409)
+
+    @app.exception_handler(TaxasVemDoErp)
+    async def _taxas_do_erp(_: Request, exc: TaxasVemDoErp) -> JSONResponse:
+        # `mensagem` no topo e o texto pronto para o painel (a tabela vem do ERP, so leitura)
+        corpo = _corpo([ErroCampo("taxas", str(exc))], codigo="taxas_do_erp", mensagem=str(exc))
         return JSONResponse(corpo, status_code=409)
 
     @app.exception_handler(ConexaoErpNaoConfigurada)

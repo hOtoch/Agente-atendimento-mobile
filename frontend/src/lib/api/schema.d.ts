@@ -651,7 +651,9 @@ export interface paths {
          * @description Sincroniza o estoque agora (mesmo com a conexao inativa) e devolve a conexao atualizada.
          *
          *     Falha do ERP nao e erro HTTP: o estoque anterior fica, e `ultimo_status` = `erro` (ou
-         *     `chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`.
+         *     `chave_recusada`) com o motivo. Sem chave da loja: 409 `sem_chave`. Depois do estoque
+         *     sincroniza as taxas do cartao; o resultado volta em `ultimo_relatorio.taxas`
+         *     (`{status, avisos}`), e uma falha delas nunca derruba o estoque.
          */
         post: operations["sincronizar_estoque_erp_lojas__loja_id__config_erp_sincronizar_post"];
         delete?: never;
@@ -1779,6 +1781,8 @@ export interface components {
             intervalo_min: number;
             /** System Unit Id */
             system_unit_id: number;
+            /** Usar Taxas Erp */
+            usar_taxas_erp?: boolean | null;
         };
         /** ConexaoErpSaida */
         ConexaoErpSaida: {
@@ -1800,6 +1804,8 @@ export interface components {
             provedor: string;
             /** System Unit Id */
             system_unit_id: number | null;
+            /** Taxas Do Erp */
+            taxas_do_erp: boolean;
             /** Ultima Sincronizacao Em */
             ultima_sincronizacao_em: string | null;
             /** Ultimo Relatorio */
@@ -1808,6 +1814,8 @@ export interface components {
             } | null;
             /** Ultimo Status */
             ultimo_status: string | null;
+            /** Usar Taxas Erp */
+            usar_taxas_erp: boolean;
         };
         /** ConexaoWhatsAppSchema */
         ConexaoWhatsAppSchema: {
@@ -4075,11 +4083,31 @@ export interface components {
         };
         /** TaxasSchema */
         "TaxasSchema-Input": {
+            /** Avisos */
+            avisos?: string[];
+            /**
+             * Origem
+             * @default planilha
+             * @enum {string}
+             */
+            origem: "erp" | "planilha";
+            /** Sincronizadas Em */
+            sincronizadas_em?: string | null;
             /** Taxas */
             taxas: components["schemas"]["TaxaSchema-Input"][];
         };
         /** TaxasSchema */
         "TaxasSchema-Output": {
+            /** Avisos */
+            avisos?: string[];
+            /**
+             * Origem
+             * @default planilha
+             * @enum {string}
+             */
+            origem: "erp" | "planilha";
+            /** Sincronizadas Em */
+            sincronizadas_em?: string | null;
             /** Taxas */
             taxas: components["schemas"]["TaxaSchema-Output"][];
         };

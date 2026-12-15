@@ -7,8 +7,9 @@ numero ou string). Os campos sao tipados de forma frouxa de proposito: as regras
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -115,6 +116,12 @@ class TaxaSchema(BaseModel):
 
 class TaxasSchema(BaseModel):
     taxas: list[TaxaSchema]
+    origem: Literal["erp", "planilha"] = "planilha"
+    """Somente leitura. `erp` = a tabela vem do ERP, a grade fica so leitura (o PUT da 409)."""
+    sincronizadas_em: datetime | None = None
+    """Somente leitura. Quando as taxas do ERP foram lidas pela ultima vez."""
+    avisos: list[str] = Field(default_factory=list)
+    """Somente leitura. Avisos da ultima leitura (ex.: "O ERP não tem taxa de débito")."""
 
 
 class LinhaTrocaSchema(BaseModel):

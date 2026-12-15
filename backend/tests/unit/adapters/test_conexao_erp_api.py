@@ -22,6 +22,7 @@ from app.application.config.credencial_erp import (
 )
 from app.application.config.memoria import (
     MemoriaConexaoErp,
+    MemoriaConfigLoja,
     MemoriaEstoqueLocal,
     MemoriaLojas,
     MemoriaVendedores,
@@ -37,8 +38,10 @@ from app.application.estoque_erp import (
     SincronizarEstoqueErp,
 )
 from app.application.relogio import RelogioFalso
+from app.application.taxas_erp import SincronizarTaxasErp
 from app.domain.conexao_erp import UnidadeErp
 from app.domain.credencial_erp import CredencialMercadoPhone
+from app.domain.taxas_erp import FormaPagamentoErp
 from app.infra.dependencias import (
     get_configurar_conexao_erp,
     get_gerenciar_credencial_erp,
@@ -122,6 +125,25 @@ class FontesFalsas:
         return self.fonte
 
 
+class FonteTaxas:
+    def __init__(self) -> None:
+        self.formas: list[FormaPagamentoErp] = []
+        self.falha: Exception | None = None
+
+    async def ler_formas_pagamento(self, system_unit_id: int) -> list[FormaPagamentoErp]:
+        if self.falha is not None:
+            raise self.falha
+        return self.formas
+
+
+class FontesTaxasFalsas:
+    def __init__(self, fonte: FonteTaxas) -> None:
+        self.fonte = fonte
+
+    async def para_loja(self, loja_id: UUID) -> FonteTaxas:
+        return self.fonte
+
+
 @dataclass
 class Ambiente:
     client: httpx.AsyncClient
@@ -130,6 +152,9 @@ class Ambiente:
     credenciais: RepoCredencial
     fontes: FontesFalsas
     fonte: FonteUnidades
+    conexoes: MemoriaConexaoErp
+    config: MemoriaConfigLoja
+    taxas: FonteTaxas
 
 
 @pytest.fixture
@@ -141,12 +166,16 @@ async def amb() -> AsyncIterator[Ambiente]:
     sessao = SessaoFalsa()
     fonte = FonteUnidades([UnidadeErp(1252, "Loja Centro"), UnidadeErp(1300, "Loja Shopping")])
     fontes = FontesFalsas(fonte)  # type: ignore[arg-type]
+    config = MemoriaConfigLoja()
+    taxas = FonteTaxas()
+    agora = lambda: datetime(2026, 12, 11, tzinfo=UTC)  # noqa: E731
     sincronizador = SincronizarEstoqueErp(
         conexoes,
         MemoriaEstoqueLocal(),
         fontes,
         relogio=RelogioFalso(),
-        agora=lambda: datetime(2026, 12, 11, tzinfo=UTC),
+        agora=agora,
+        taxas=SincronizarTaxasErp(conexoes, config, FontesTaxasFalsas(taxas), agora=agora),
     )
 
     async def _sessao() -> AsyncIterator[SessaoFalsa]:
@@ -161,7 +190,7 @@ async def amb() -> AsyncIterator[Ambiente]:
     )
     app.dependency_overrides[get_sincronizar_estoque_erp] = lambda: sincronizador
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
-        yield Ambiente(c, str(loja), sessao, credenciais, fontes, fonte)
+        yield Ambiente(c, str(loja), sessao, credenciais, fontes, fonte, conexoes, config, taxas)
     app.dependency_overrides.clear()
 
 
@@ -340,3 +369,70 @@ async def test_importar_vendedores_sem_chave_409(amb: Ambiente) -> None:
     assert r.status_code == 409, r.text
     assert r.json()["codigo"] == "sem_chave"
     assert r.json()["erros"][0]["mensagem"] == "Cole a chave do Mercado Phone em Ajustes."
+
+
+# --- taxas do ERP (spec 038) ------------------------------------------------------------------
+
+
+def _conexao(amb: Ambiente) -> str:
+    return f"/lojas/{amb.loja}/config/erp"
+
+
+async def test_conexao_nao_configurada_traz_os_padroes_das_taxas(amb: Ambiente) -> None:
+    corpo = (await amb.client.get(_conexao(amb))).json()
+    assert (corpo["usar_taxas_erp"], corpo["taxas_do_erp"]) == (True, False)
+
+
+async def test_put_sem_o_campo_nasce_ligado_e_o_get_devolve(amb: Ambiente) -> None:
+    r = await amb.client.put(_conexao(amb), json=CORPO_CONEXAO)
+    assert r.status_code == 200, r.text
+    assert (r.json()["usar_taxas_erp"], r.json()["taxas_do_erp"]) == (True, False)
+    g = (await amb.client.get(_conexao(amb))).json()
+    assert (g["usar_taxas_erp"], g["taxas_do_erp"]) == (True, False)
+
+
+async def test_taxas_do_erp_e_so_resposta_e_o_corpo_a_recusa(amb: Ambiente) -> None:
+    r = await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "taxas_do_erp": True})
+    assert r.status_code == 422
+
+
+async def test_desligar_libera_grade(amb: Ambiente) -> None:
+    await amb.client.put(_conexao(amb), json=CORPO_CONEXAO)
+    uuid_loja = UUID(amb.loja)
+    await amb.conexoes.registrar_taxas(
+        uuid_loja, do_erp=True, em=datetime(2026, 12, 15, tzinfo=UTC), avisos=[]
+    )
+    assert (await amb.client.get(_conexao(amb))).json()["taxas_do_erp"] is True
+
+    r = await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "usar_taxas_erp": False})
+
+    assert r.status_code == 200, r.text
+    assert (r.json()["usar_taxas_erp"], r.json()["taxas_do_erp"]) == (False, False)
+    # a grade volta a aceitar edicao: a conexao ja nao diz que a tabela e do ERP
+    atual = await amb.conexoes.obter(uuid_loja)
+    assert atual is not None and atual.taxas_do_erp is False
+
+
+async def test_put_sem_o_campo_mantem_a_opcao_desligada(amb: Ambiente) -> None:
+    await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "usar_taxas_erp": False})
+    r = await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "intervalo_min": 30})
+    assert r.json()["usar_taxas_erp"] is False  # nao religa sem querer
+
+
+async def test_religar_a_opcao(amb: Ambiente) -> None:
+    await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "usar_taxas_erp": False})
+    r = await amb.client.put(_conexao(amb), json={**CORPO_CONEXAO, "usar_taxas_erp": True})
+    assert r.json()["usar_taxas_erp"] is True
+
+
+async def test_sincronizar_devolve_o_resultado_das_taxas_no_relatorio(amb: Ambiente) -> None:
+    await amb.client.put(_conexao(amb), json=CORPO_CONEXAO)
+    amb.taxas.falha = RuntimeError("Mercado Phone respondeu HTTP 503")
+
+    r = await amb.client.post(f"{_conexao(amb)}/sincronizar")
+
+    assert r.status_code == 200, r.text
+    assert r.json()["ultimo_relatorio"]["taxas"] == {
+        "status": "erro",
+        "avisos": ["Não foi possível ler as taxas do ERP: Mercado Phone respondeu HTTP 503"],
+    }
