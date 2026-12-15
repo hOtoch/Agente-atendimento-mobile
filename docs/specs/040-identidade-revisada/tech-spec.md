@@ -6,7 +6,7 @@
 - **Branch:** `task/040-identidade-revisada`
 
 ## Resumo da solução
-Só frontend e docs. Quatro partes independentes na base: a paleta nova em `tokens.css` (revalidada com o mesmo teste da spec 018), a Axiforma local via `next/font/local` no lugar de Sora e Inter, e o símbolo/logotipo novos em `marca.tsx` e `icon.svg` (a partir dos SVGs do designer). Depois, uma subtarefa troca a frase da marca e o ® nas telas, atualiza a vitrine `/design` e reescreve o `DESIGN.md`. A estrutura dos componentes da marca, o escopo escuro local, as regras do gradiente e a assinatura da IA da spec 018 não mudam.
+Só frontend e docs. Quatro partes independentes na base: a paleta nova em `tokens.css` (revalidada com o mesmo teste da spec 018), a Axiforma local via `next/font/local` no lugar de Sora e Inter, e o símbolo/logotipo novos em `marca.tsx` e `icon.svg` (a partir da reconstrução em `vetores/`; os SVGs do designer entram depois). Depois, uma subtarefa troca a frase da marca e o ® nas telas, atualiza a vitrine `/design` e reescreve o `DESIGN.md`. A estrutura dos componentes da marca, o escopo escuro local, as regras do gradiente e a assinatura da IA da spec 018 não mudam.
 
 ## Arquitetura
 | Camada | O que entra | Arquivos |
@@ -45,8 +45,8 @@ Critérios de validação: os mesmos da spec 018 (DESIGN.md §3, "Validação"),
 - `globals.css`: `--font-sans: var(--font-axiforma)` e `--font-heading: var(--font-axiforma)`. A classe `font-heading` continua nos títulos (o nome do token não muda; só a família).
 
 ### Marca (`marca.tsx`)
-- **Pré-requisito**: SVGs do designer em `docs/specs/040-identidade-revisada/vetores/` (símbolo, logotipo, logotipo com ®). Sem eles, T3 não começa.
-- Mesma API pública (`Logotipo`, `SimboloEquador`, `LinhaEixo`, `Horizonte`, `ArteEixo`, `SeloEquaitor`), mesmos tamanhos e tons; os caminhos vêm dos SVGs. Gradiente continua lendo `--eixo-de`/`--eixo-ate` com `useId()`.
+- **Fonte dos desenhos**: `docs/specs/040-identidade-revisada/vetores/` (`simbolo.svg`, `logotipo.svg`, `logotipo-registro.svg`), reconstruídos dos PNGs por `gerar.py` (ver o README da pasta). São provisórios: quando o designer mandar os SVGs, só os caminhos mudam.
+- Mesma API pública (`Logotipo`, `SimboloEquador`, `LinhaEixo`, `Horizonte`, `ArteEixo`, `SeloEquaitor`), mesmos tamanhos e tons; os caminhos vêm de `vetores/` (no logotipo, as letras em `currentColor` e o "AI" em gradiente, como nos arquivos). Gradiente continua lendo `--eixo-de`/`--eixo-ate` com `useId()`.
 - Prop nova: `<Logotipo registro />` (padrão `false`) desenha o ® depois do nome; ignorada no `compacto` e no `tamanho="sm"`. O ® fica fora do nome acessível (continua "EquAItor").
 - `icon.svg`: símbolo novo, gradiente `#7C3AED` → `#00DAFF`, fundo `#0C0C0C` (único lugar com hex literal, como na spec 018).
 
@@ -78,14 +78,14 @@ Nenhum.
 |---|---|---|---|---|---|
 | T1 | Paleta revisada nos dois temas e revalidação | 1 | — | `frontend/src/styles/tokens.css`, `frontend/src/styles/tokens.test.ts`, `docs/specs/040-identidade-revisada/validacao-paleta.md` (novo) | EQ-277 |
 | T2 | Axiforma local em títulos e texto | 1 | — | `frontend/src/app/fonts/*` (novo), `frontend/src/app/layout.tsx`, `frontend/src/app/layout.test.ts`, `frontend/src/app/globals.css`, `frontend/src/components/ui/titulos-sora.test.tsx` → `titulos-fonte.test.tsx` | EQ-278 |
-| T3 | Símbolo e logotipo novos, ® e favicon (pré-requisito: SVGs do designer em `vetores/`) | 1 | — | `frontend/src/components/ui/marca.tsx`, `frontend/src/components/ui/marca.test.tsx`, `frontend/src/app/icon.svg` | EQ-279 |
+| T3 | Símbolo e logotipo novos, ® e favicon (a partir de `vetores/`) | 1 | — | `frontend/src/components/ui/marca.tsx`, `frontend/src/components/ui/marca.test.tsx`, `frontend/src/app/icon.svg` | EQ-279 |
 | T4 | Frase da marca e ® nas telas, vitrine e `DESIGN.md` | 2 | T1, T2, T3 | `frontend/src/features/auth/login-form.tsx`, `login-form.test.tsx`, `frontend/src/app/login/page.tsx` (comentário), `frontend/src/features/landing/landing.tsx`, `frontend/src/features/landing/__tests__/landing.test.tsx`, `frontend/src/components/layout/app-shell.tsx` e `app-shell.test.tsx` (comentários e asserção do ®), `frontend/src/app/design/vitrine.tsx`, `frontend/src/app/design/design-page.test.tsx`, `frontend/src/design-md.test.ts`, `DESIGN.md` | EQ-280 |
 
 **Arquivos compartilhados e dono por onda:** `package.json`/lock: ninguém (`next/font/local` já vem com o Next). Sem migrations nem OpenAPI.
 
 ## Riscos e decisões
 - **Licença Web da Axiforma** → o dono autorizou usar os arquivos do Drive e providencia a licença depois (2026-12-15). Os .woff2 ficam no repositório privado; quando a licença chegar, nada muda no código.
-- **SVGs do designer** → T3 só começa com os vetores em `vetores/`. T1 e T2 podem rodar antes; T4 espera T3.
+- **SVGs do designer** → decisão do dono (2026-12-15): não esperar. T3 usa a reconstrução de `vetores/` (diferenças de 1 px nas bordas, nas pontas do "E" e do "u" e na direção do gradiente). A troca pelos originais é a EQ-285, quando chegarem.
 - **Preto neutro tira o matiz frio das superfícies** → os pares com pouca folga na spec 018 (`ia` × `stage-com-vendedor` no escuro, `ia` × `stage-interesse-qualificado` no claro) podem reprovar. Decisão: ajustar primeiro a luminosidade da etapa/série, sem mudar o matiz; registrar em `validacao-paleta.md`.
 - **Axiforma no texto denso** (14 px) → é geométrica e mais larga que a Inter; linhas de tabela e cards podem quebrar. Mitigação: na integração, conferir no navegador inbox, kanban e DataGrid em 1280 e 390 px; ajuste de entrelinha/tamanho só por token (`--font-size-base`, `--line-height-base`), nunca por tela.
 - Pesos: só 400, 500, 600 e 700 (os que o painel usa); itálico não entra.
@@ -99,3 +99,4 @@ Nenhum.
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | T3 sem pré-requisito: usa o logo reconstruído em `vetores/` |

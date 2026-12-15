@@ -23,7 +23,7 @@ Dono da loja e vendedor (painel), visitante (landing e login), admin da platafor
 2. No tema claro o fundo é o claro novo (#EBEEF2), com cartões brancos.
 3. A ação principal continua roxa no claro e ciano no escuro, com o ciano novo (#00DAFF). O gradiente do roxo ao ciano continua só na marca e na IA.
 4. Títulos e texto da interface usam Axiforma; números, preços e códigos continuam na fonte monoespaçada.
-5. O logo e o símbolo são os desenhos novos do designer, em todo lugar onde aparecem (barra lateral, login, landing, selo e balão da IA, ícone da aba, vitrine `/design`).
+5. O logo e o símbolo são os desenhos novos do designer (por enquanto reconstruídos a partir dos PNGs; ver Questões em aberto), em todo lugar onde aparecem (barra lateral, login, landing, selo e balão da IA, ícone da aba, vitrine `/design`).
 6. O ® aparece só nos logos grandes (login e topo da landing); na barra lateral e nos tamanhos pequenos ele não aparece.
 7. A frase da marca passa a ser "Inteligência de negócio através de IA." no login, na landing e na vitrine.
 
@@ -64,10 +64,11 @@ Dono da loja e vendedor (painel), visitante (landing e login), admin da platafor
 
 ## Questões em aberto
 - **Licença Web da Axiforma**: o dono autorizou usar os arquivos da pasta do Drive e vai providenciar a licença Web depois (2026-12-15). Suposição: o repositório é privado e a licença sai antes ou logo depois do deploy; o risco de uso sem licença Web é do dono, que decidiu assim.
-- **SVGs do logo**: o designer mandou só PNG. Pré-requisito para executar a subtarefa do símbolo e do logotipo: os SVGs (símbolo, logotipo com e sem ®) em `docs/specs/040-identidade-revisada/vetores/`. Suposição: o dono pede ao designer; as outras subtarefas não dependem disso.
+- **SVGs do logo**: o designer mandou só PNG. Decisão do dono (2026-12-15): não esperar; usamos a reconstrução em `vetores/` (símbolo pela geometria medida, logotipo pela Axiforma Medium encaixada no PNG; 89 a 97% de coincidência). Quando o designer mandar os SVGs, eles substituem a reconstrução numa tarefa própria ([EQ-285](https://otochpower.atlassian.net/browse/EQ-285)).
 - **Nomes das cores**: a paleta nova não tem nomes. Suposição: mantemos "Purple" e "Axis Cyan" para as pontas do gradiente e chamamos os neutros de "Preto" (#0C0C0C) e "Claro" (#EBEEF2).
 
 ## Histórico de revisões
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Logo reconstruído a partir dos PNGs (`vetores/`) em vez de esperar os SVGs do designer |
