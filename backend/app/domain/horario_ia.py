@@ -20,6 +20,11 @@ EVENTO_FORA_DO_HORARIO = "ia_fora_do_horario"
 EVENTO_RETOMOU_HORARIO = "ia_retomou_horario"
 """Evento do lead: a IA retomou, na abertura, a conversa calada pelo horario."""
 
+EVENTO_IA_CALADA = "ia_calada"
+"""Evento do lead: o turno consumiu mensagens com a IA calada por `NAO_LIBERADA` (pausa do dono,
+suspensao, aguardando liberacao); payload `mensagem_id` da ultima entrada consumida. A varredura de
+mensagens sem resposta nao as responde ao religar."""
+
 _DIAS_DA_SEMANA = 7
 _DIAS_PARA_TRAS = 8
 

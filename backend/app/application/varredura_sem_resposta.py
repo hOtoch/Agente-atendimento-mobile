@@ -22,6 +22,9 @@ Duas travas de seguranca:
 Mensagem calada pelo horario da IA (evento `ia_fora_do_horario` sem `ia_retomou_horario` depois,
 spec 034) tambem fica de fora (na consulta): a retomada da abertura responde a ela, sem falha.
 
+Mensagem consumida com a IA calada por pausa, suspensao ou falta de liberacao (evento `ia_calada`
+da mesma mensagem, spec 044) tambem fica de fora: ao religar, so valem as mensagens seguintes.
+
 Conversa com o vendedor e loja com a IA desligada ou suspensa ficam de fora (o retorno da IA tem
 regra propria para o vendedor calado).
 """

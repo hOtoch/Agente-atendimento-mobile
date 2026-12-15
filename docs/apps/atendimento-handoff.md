@@ -488,6 +488,7 @@ flowchart TD
 - **Não reprocessa a mesma mensagem a cada minuto**: o `turno_falhou` que a regra grava segura a conversa por mais 5 minutos (a consulta ignora a mensagem cujo último `turno_falhou` é mais novo que o limite). Se o turno agendado não responder, a varredura seguinte conta a falha 2 e o vendedor assume.
 - **Só mensagens com menos de 2 h** (`IDADE_MAXIMA`): histórico de quando a IA estava desligada (mensagem consumida sem resposta) não vira atendimento horas depois, ao liberar a loja.
 - **Conversa com o vendedor** não entra (a consulta exige `dono = 'ia'`); o vendedor calado é do retorno da IA.
+- **Mensagem que chegou com a IA calada não é respondida ao religar (spec 044)**: quando a situação é `nao_liberada` (pausa do dono, suspensão ou aguardando liberação), o turno consome as entradas e grava o evento `ia_calada` (payload `{"mensagem_id"}` da última entrada consumida); a consulta ignora a conversa cuja última entrada tem `ia_calada` (comparando o `mensagem_id`). Sem isso, a guarda deixaria de pular ao religar e `RecuperarTurno.apos_falha` rebobinaria o cursor para a mensagem antiga. A mensagem seguinte é outra `mensagem_id` e volta a valer.
 - Cada conversa tem `try/except` próprio: uma que falha não derruba o lote. O cron devolve quantas tratou.
 - **Mensagem repetida pelo canal**: separado da varredura, `ReceberMensagem` (com `pendencia`) reagenda a entrada duplicada que ainda não foi atendida (está depois do cursor); a já atendida só é ignorada. Ver [canais.md](canais.md).
 
