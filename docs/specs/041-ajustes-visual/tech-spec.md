@@ -103,3 +103,4 @@ Para as três da onda 1 não dependerem umas das outras: a T1 declara a união `
 |---|---|
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | Desvios da execução registrados em Riscos e decisões |
+| 2026-12-15 | Implementada (EQ-289 a EQ-292) |

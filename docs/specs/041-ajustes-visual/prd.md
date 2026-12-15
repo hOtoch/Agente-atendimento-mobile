@@ -80,3 +80,4 @@ Dono da loja (principal) e admin da plataforma ao abrir uma loja. O vendedor nã
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-289 a EQ-292) |
