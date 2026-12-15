@@ -33,7 +33,7 @@ export function TrilhaEtapas(props: {
 
 // features/onboarding/capitulos.ts
 export function itensDaTrilha(estado: EstadoOnboarding, atual: IdPasso): GrupoTrilha[]
-//   agora = atual; feita = completa; adiada = adiada e não completa; senão falta. Grupos = CAPITULOS, na ordem deles.
+//   agora = atual; adiada = adiada (o servidor marca a adiada também como completa, então ela é checada antes); feita = completa; senão falta. Grupos = CAPITULOS, na ordem deles.
 export function proximaQueFalta(estado: EstadoOnboarding, atual: IdPasso): IdPasso
 //   Na ordem da trilha: a 1ª etapa obrigatória (não opcional, não "revisao") não resolvida DEPOIS de `atual`;
 //   se não houver, a 1ª não resolvida ANTES de `atual`; se não houver nenhuma, "revisao". `atual` nunca é a resposta
