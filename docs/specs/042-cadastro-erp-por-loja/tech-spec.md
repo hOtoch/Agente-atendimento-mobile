@@ -5,7 +5,7 @@
 - **Formato:** tarefa com subtarefas ([EQ-296](https://otochpower.atlassian.net/browse/EQ-296))
 - **Branch:** `task/042-cadastro-erp-por-loja`
 - **Divisão:** esta spec entrega o servidor (tradução por regras da loja, fila de pendentes, sugestão da IA, alertas
-  calculados) e o comando `scripts/cadastro_erp.py` para configurar regras e resolver pendentes na VPS. A **spec 043**
+  calculados) e o comando `scripts/cadastro_erp.py` para configurar regras e resolver pendentes na VPS. A **spec seguinte das telas do cadastro do ERP** (número dado ao abrir)
   entrega, com o mesmo PRD, as rotas HTTP, as telas (regras, fila, correção de importados) e os alertas no painel e na tela
   Lojas. Motivo: são 4 fases dependentes (contratos → domínio/banco → sincronização/casos de uso → telas), e o fluxo
   permite 3 ondas por tarefa.
@@ -20,7 +20,7 @@ sincronização grava a fila de pendentes e o que viu no ERP (tipos e disponibil
 à IA (modelo barato, teto diário por loja) uma sugestão para cada pendente, que o domínio valida campo a campo.
 Confirmar, corrigir ou classificar vira regra pelo domínio (`aplicar_decisao`). A regra padrão reproduz o comportamento
 de hoje, então a loja demo segue igual. Alertas (zero importados, queda de mais da metade, pendentes há mais de 1 dia) são
-calculados no domínio; a 043 os mostra.
+calculados no domínio; a spec das telas os mostra.
 
 ## Arquitetura
 | Camada | O que entra | Arquivos |
@@ -28,7 +28,7 @@ calculados no domínio; a 043 os mostra.
 | domain | Tipos do cadastro (`ItemCadastro`, `RegrasCadastroErp`, resultados, decisões, sugestão, alertas); `traduzir`, extratores (estado, capacidade, marca, chave do modelo), `aplicar_decisao`; `validar_sugestao`, `pode_sugerir`, `caiu_mais_da_metade`, `avaliar_alertas` | `backend/app/domain/cadastro_erp.py` (tipos), `cadastro_erp_traducao.py`, `cadastro_erp_validacao.py` |
 | application | Portas `RepositorioCadastroErp` e `SugeridorCadastro`; casos de uso `ResolverPendente`, `CorrigirItemImportado`, `ClassificarCadastro`, `ConsultarCadastro`, `SugerirPendentes`; sincronização carrega regras, grava fila e vistos, detecta queda | `backend/app/application/cadastro_erp_portas.py`, `cadastro_erp.py`, `sugerir_cadastro.py`, `cadastro_erp_memoria.py`, `estoque_erp.py` |
 | adapters / infra | Item cru → `ItemCadastro`; `para_loja(filtro, regras)`; conferência ao vivo com as regras da loja; repositório SQL; sugeridor por LLM; migration 0028; cron do worker; comando | `adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `adapters/outbound/db/{cadastro_erp,conexao_erp,models}.py`, `adapters/outbound/llm/sugeridor_cadastro.py`, `infra/{composicao,mercadophone,cadastro_erp,sugestao_cadastro,worker,settings,llm}.py`, `migrations/versions/0028_cadastro_erp.py`, `scripts/cadastro_erp.py` |
-| frontend | nada nesta spec (043) | — |
+| frontend | nada nesta spec (spec das telas) | — |
 | agente / prompt | nada muda: o agente continua lendo o `estoque_local`; pendente nunca chega a ele | — |
 
 ## Contratos
@@ -190,7 +190,7 @@ class SugeridorCadastro(Protocol):
   `pendentes: tuple[Pendente, ...] = ()` e `vistos: VistosErp | None = None`.
 - Relatório da sincronização (`conexao_erp.ultimo_relatorio`) ganha `pendentes: int`, `pendentes_por_motivo: {motivo: n}`
   e `queda_forte: bool`. Campos antigos iguais (o painel atual ignora os novos).
-- Nenhuma rota HTTP nova nesta spec (vêm na 043).
+- Nenhuma rota HTTP nova nesta spec (vêm na spec das telas).
 
 ## Regras da tradução (`traduzir`, T2)
 Ordem de decisão; o primeiro que casar vale.
@@ -321,7 +321,7 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | Teto diário atingido → sem sugestão até o dia seguinte; confirmar à mão segue | `test_sugerir_cadastro.py::test_teto_diario`, `test_cadastro_erp.py::test_confirmar_sem_sugestao` | unit |
 | Correção de importado aparece e sobrevive à sincronização; preço e quantidade fora | `test_cadastro_erp.py::test_corrigir_importado`, `test_cadastro_erp_traducao.py::test_correcao_sobrevive_e_cai_se_item_mudar` | unit |
 | Loja demo: o que entrava continua igual | `tests/unit/adapters/mercadophone/test_para_loja_regras.py::test_padrao_igual_ao_mapeamento_antigo` (fixture sintética atual do mapeamento, regras padrão) | unit |
-| Alertas: zero, queda ≥ 50 %, pendentes > 1 dia (cálculo; exibição na 043) | `test_cadastro_erp_validacao.py::test_alertas`, `tests/unit/application/test_estoque_erp.py::test_queda_forte_no_relatorio` | unit |
+| Alertas: zero, queda ≥ 50 %, pendentes > 1 dia (cálculo; exibição na spec das telas) | `test_cadastro_erp_validacao.py::test_alertas`, `tests/unit/application/test_estoque_erp.py::test_queda_forte_no_relatorio` | unit |
 | "Não é celular" não volta | `test_cadastro_erp_traducao.py::test_ignorado_nao_volta` | unit |
 | Leitura rejeitada (zero) mantém estoque e atualiza fila e vistos | `test_estoque_erp.py::test_rejeitada_grava_fila_e_vistos` | unit |
 | Conferência ao vivo não remove pendente | `tests/unit/adapters/mercadophone/test_conferencia.py::test_pendente_nao_e_vendido` | unit |
@@ -329,7 +329,7 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | Sugeridor lê a ferramenta, cai no JSON, remove IMEI do que envia | `tests/unit/adapters/llm/test_sugeridor_cadastro.py` | unit (FakeLLM) |
 | Comando: `--ver`, classificar, `--confirmar`, `--confirmar-sugestoes` | `tests/unit/scripts/test_cadastro_erp_cli.py` | unit |
 | Worker registra o cron da sugestão | `tests/unit/infra/test_worker_cadastro_erp.py` | unit |
-| Telas, rotas HTTP e alertas visíveis (painel e Lojas) | — (spec 043) | — |
+| Telas, rotas HTTP e alertas visíveis (painel e Lojas) | — (spec das telas) | — |
 
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
@@ -357,7 +357,7 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
   VPS depois do deploy (só leitura).
 - **Texto do ERP indo para a IA** (descrição pode ter texto estranho ou instruções). → a saída só vira sugestão, validada
   campo a campo pelo código e confirmada por uma pessoa; IMEI e números longos não são enviados.
-- **Fila crescendo sem dono** até a 043 existir. → o comando resolve na VPS; o alerta de pendentes antigos já é
+- **Fila crescendo sem dono** até a spec das telas existir. → o comando resolve na VPS; o alerta de pendentes antigos já é
   calculado.
 - **Correção por item presa a um cadastro velho**: a correção guarda a assinatura do item e deixa de valer se o item mudar
   no ERP (as regras gerais continuam).
@@ -365,11 +365,11 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
   campo; mudam junto.
 - Sugestão em **job separado** e não dentro da sincronização — motivo: a sincronização não pode ficar lenta nem falhar
   por causa da IA.
-- **Sem empilhar**: a branch parte da `origin/main` só depois do merge das PRs abertas (040 e 041). A 043 depende desta e
+- **Sem empilhar**: a branch parte da `origin/main` só depois do merge das PRs abertas (040 e 041). A spec das telas depende desta e
   da 041 (painel do ERP em passo a passo).
 
 ## Fora do escopo técnico
-- Rotas HTTP, telas, alertas no painel e badge na tela Lojas (spec 043).
+- Rotas HTTP, telas, alertas no painel e badge na tela Lojas (spec das telas).
 - Escrever no ERP; outros ERPs (o `ItemCadastro` é neutro e não impede).
 - Aprender regras sozinho sem confirmação (ex.: deduzir `estados[id]` da descrição em lote).
 
