@@ -66,6 +66,20 @@ describe("/design (vitrine)", () => {
     expect(within(cartao).getByRole("button", { name: "Ajuda: Parcelas sem juros" })).toHaveAttribute("aria-expanded", "false")
   })
 
+  it("mostra BlocoAjuste e PainelAjuste na vitrine", async () => {
+    const user = userEvent.setup()
+    render(<DesignPage />)
+    expect(screen.getByRole("heading", { name: "BlocoAjuste" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "PainelAjuste" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Horário da IA, 24h" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "ERP, Com erro" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Regras da equipe" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Follow-up automático, Ligado" }))
+    expect(screen.getByRole("dialog", { name: "Follow-up automático" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Voltar" }))
+    expect(screen.queryByRole("dialog", { name: "Follow-up automático" })).toBeNull()
+  })
+
   it("exibe as 5 etapas e os donos na vitrine de badges", () => {
     render(<DesignPage />)
     for (const rotulo of ["Novo contato", "Interesse identificado", "Interesse qualificado", "Com o vendedor", "Venda fechada"]) {

@@ -1,6 +1,6 @@
 "use client"
 
-import { Inbox, Moon, Sun } from "lucide-react"
+import { Clock, Inbox, Moon, Plug, Sun, Users } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -30,7 +30,9 @@ import { CartaoPergunta } from "@/components/ui/cartao-pergunta"
 import { Campo } from "@/components/ui/campo"
 import { Capitulos, type ItemCapitulo } from "@/components/ui/capitulos"
 import { GrupoOpcoes, type OpcaoGrupo } from "@/components/ui/grupo-opcoes"
+import { BlocoAjuste } from "@/components/ui/bloco-ajuste"
 import { BlocoLeitura } from "@/components/ui/bloco-leitura"
+import { PainelAjuste } from "@/components/ui/painel-ajuste"
 import { Input } from "@/components/ui/input"
 import { Interruptor } from "@/components/ui/interruptor"
 import { Expansivel } from "@/components/ui/expansivel"
@@ -433,6 +435,28 @@ function ListaTextosDemo() {
           desabilitado
         />
       </Subsecao>
+    </div>
+  )
+}
+
+function AjusteDemo() {
+  const [aberto, setAberto] = useState(false)
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <BlocoAjuste icone={Clock} nome="Horário da IA" estado="24h" onAbrir={() => {}} />
+        <BlocoAjuste icone={Clock} nome="Follow-up automático" estado="Ligado" tom="ok" onAbrir={() => setAberto(true)} />
+        <BlocoAjuste icone={Users} nome="Regras da equipe" estado={null} onAbrir={() => {}} />
+        <BlocoAjuste icone={Plug} nome="ERP" estado="Com erro" tom="erro" onAbrir={() => {}} />
+      </div>
+      <PainelAjuste
+        aberto={aberto}
+        aoFechar={() => setAberto(false)}
+        titulo="Follow-up automático"
+        ajuda="Explicação mais longa, que só aparece quando a pessoa abre o ?."
+      >
+        <p className="text-sm text-muted-foreground">O conteúdo do ajuste fica aqui, sem cartão em volta.</p>
+      </PainelAjuste>
     </div>
   )
 }
@@ -928,6 +952,19 @@ export function Vitrine() {
         <BlocoLeitura titulo="Prompt do atendimento">
           {"Você é o atendente da loja.\nFale de forma curta e simpática.\n\nNunca invente preço."}
         </BlocoLeitura>
+      </Secao>
+
+      <Secao titulo="BlocoAjuste">
+        <p className="text-sm text-muted-foreground">
+          O bloco da grade de Ajustes: ícone, nome e estado. Com tom, o estado leva bolinha e palavra; sem estado, o esqueleto.
+        </p>
+        <AjusteDemo />
+      </Secao>
+
+      <Secao titulo="PainelAjuste">
+        <p className="text-sm text-muted-foreground">
+          Abre pelo bloco &ldquo;Follow-up automático&rdquo; acima: à direita no computador, em tela cheia com Voltar no celular.
+        </p>
       </Secao>
 
       <Secao titulo="Toast">
