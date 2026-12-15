@@ -2,7 +2,7 @@
 
 O Mercado Phone é o ERP usado pelas lojas de celular. Esta integração faz quatro coisas:
 
-1. **Lê o estoque e os preços** do ERP e mantém o estoque da loja no agente igual ao do balcão.
+1. **Lê o estoque e os preços** do ERP e mantém o estoque da loja no agente igual ao do balcão. Cada loja cadastra do seu jeito, então cada item é traduzido pelas **regras da loja**; o que ficou em dúvida vai para uma **fila de pendentes** em vez de ser descartado (spec 042, ver [apps/cadastro-erp.md](apps/cadastro-erp.md)).
 2. **Lê os vendedores** do ERP para o cadastro da loja.
 3. **Lê as taxas da maquininha** (formas de pagamento) e monta a tabela de taxas da loja, junto com o estoque (spec 038).
 4. **Escreve no ERP só no handoff** (cliente e orçamento), e só se a loja ligar essa opção.
@@ -185,7 +185,8 @@ ainda não lê as formas de pagamento.
   Entre duas rodadas só a confirmação ao vivo protege contra venda de aparelho que já saiu.
 - A leitura completa leva de 16 a 21 s numa unidade de 2,6 mil itens; unidades muito maiores levam
   proporcionalmente mais (as páginas são de 300).
-- Só celulares entram. Acessórios, áudio, TV e peças do ERP são descartados (`nao_e_celular`).
+- Só celulares entram. Acessórios, áudio, TV e peças do ERP são descartados (`nao_e_celular`). O que é "celular" e o que é "à venda" é regra **da loja** (padrão: tipo `celular` e disponibilidade "Disponível para venda"); tipo ou disponibilidade fora do padrão, estado ou capacidade que não dá para ler com certeza viram **pendente** (não entram no estoque até a loja confirmar). Uma loja que acabou de conectar e tem tudo pendente tem a primeira sincronização **rejeitada** ("N aguardam a confirmação da loja") até a equipe classificar; a fila e os "vistos" ficam guardados mesmo assim.
+- **A conferência ao vivo só remove um SKU do estoque se o ERP disser indisponível ou sem quantidade**; item pendente ou sem preço fica como "não conferido" e o dado local vale.
 - O filtro da loja depende de o ERP preencher o campo `obs` com o nome da loja antes de ` | `.
 - **O formato `mpk_` (header `X-API-Key`, URL sem a barra final) é suposição da documentação do Mercado
   Phone e não foi validado no servidor real.** O caminho validado é o **link MCP** (token `mpl_` na query
@@ -211,11 +212,12 @@ settings (`DATABASE_URL`) ou `--database-url`; rodam na VPS como os demais coman
 | Smoke (só leitura) de uma loja: unidades, leitura e resumo de descartes | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com` |
 | Smoke com unidade e filtros | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com --unidade <id> --filtro-loja "Loja A" --filtro-loja "Loja B"` |
 | Smoke conferindo 3 itens ao vivo | `uv run python scripts/mercadophone_smoke.py --email dono@loja.com --filtro-loja "Loja A" --conferir 3` |
+| Regras e fila de pendentes do cadastro do ERP de uma loja (**não fala com o ERP**; lê o que a última sincronização guardou) | `uv run python scripts/cadastro_erp.py --email dono@loja.com --ver` (também `--pendentes`, `--tipo-celular`/`--tipo-fora`, `--disponivel`/`--indisponivel`, `--confirmar ERP_ID`, `--confirmar-sugestoes [--sim]`, `--nao-celular ERP_ID`) |
 | Copiar a chave do `.env` para as lojas que já têm ERP (transição, uma vez) | `uv run python scripts/migrar_chave_erp.py [--simular] [--database-url URL]` |
 | Testes da integração (sem rede, com servidor falso) | `uv run pytest -k mercadophone` |
 
 O smoke **nunca escreve no ERP**: usa só ferramentas `list_*` (um teste garante) e não grava nada no
-banco. `--email` é obrigatório: ele acha a loja do dono, abre a chave que ela guardou (com a
+banco. Desde a spec 042 ele imprime também `pendentes (esperam a loja)`, mas traduz com as **regras padrão**, não as que a loja já guardou (a conferência `--conferir` também usa as padrão). `--email` é obrigatório: ele acha a loja do dono, abre a chave que ela guardou (com a
 `CHAVE_MESTRA_SEGREDOS`) e usa a unidade da conexão salva (sem conexão, a primeira de `list_my_stores`).
 Não imprime a chave. Saída 0 ok; 1 falha do ERP (unidade inexistente, ERP fora, chave recusada); 2 uso ou
 configuração (e-mail sem loja, loja sem chave, sem chave mestra ou chave que não abre).
@@ -227,3 +229,5 @@ não tem chave própria**; quem já tem não é tocado (rodar de novo é seguro)
 "N novas, M já tinham a chave própria" com a chave mascarada. Saída 2 se faltar `MERCADOPHONE_API_KEY`,
 se ela não for link/`mpl_`/`mpk_` ou se a chave mestra faltar ou for inválida (nada é gravado). Passo a
 passo no deploy em [deploy-vps.md](deploy-vps.md#chave-do-mercado-phone-por-loja-m36-spec-025).
+
+`cadastro_erp.py` roda na VPS como os demais comandos da equipe (usa o banco das settings ou `--database-url`). `--ver` mostra as regras da loja, os tipos e as disponibilidades que o ERP usa (com contagem e exemplos, marcando o que ainda não foi classificado), os pendentes por motivo e os alertas; `--tipo-celular ANDROID`, `--disponivel "DISPONIVEL."` e afins ensinam a regra e resolvem de uma vez toda a fila que dependia dela; `--confirmar-sugestoes` lista as sugestões completas da IA e, com `--sim`, confirma todas. Saída 0 ok; 2 uso errado, e-mail sem loja, loja sem conexão com o ERP ou item que não dá para resolver. Detalhes em [apps/cadastro-erp.md](apps/cadastro-erp.md).

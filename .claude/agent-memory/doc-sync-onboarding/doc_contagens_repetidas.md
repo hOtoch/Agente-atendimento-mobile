@@ -22,3 +22,5 @@ e de testes do `frontend.md` ("N arquivos `*.test.ts(x)`") já estavam defasadas
 Âncoras entre docs: título da seção em minúsculas, sem pontuação, com hífens (ex.: `#11-taxas-da-maquininha-vindas-do-erp-spec-038`).
 
 Fluxo de merge: o texto "o merge na `main` é o deploy" aparece em `docs/apps/infra.md` (pegadinhas) com a frase sobre "portão humano"; desde 2026-12-15 o dono avalia a branch no local antes do merge (CLAUDE.md §2). Conferir essa frase se o fluxo mudar de novo.
+
+Módulo com doc próprio dentro de uma área existente (ex.: `docs/apps/cadastro-erp.md`, spec 042, saiu de `estoque-erp.md`): além da linha nova em `docs/index.md`, tirar os arquivos da coluna **Código** do doc-mãe quando forem exclusivos (`nucleo-backend` lista `infra/` e `db/` por exclusão: acrescentar `cadastro_erp.py`/`sugestao_cadastro.py` nas duas listas) e acrescentar a linha em `architecture.md` seção 5 (tabela e diagrama), 6.1/6.2, 9 (cron) e 11.1 (variáveis, mais a linha "comentadas" do 11.2). A tabela §5 do `CLAUDE.md` também cita os crons do worker na linha "Subir worker".
