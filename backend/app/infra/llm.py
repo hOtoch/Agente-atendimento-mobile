@@ -84,3 +84,8 @@ def criar_llm(settings: Settings) -> LLMPort:
     return AnthropicAdapter(
         cliente, settings.llm_model, _reserva(settings), effort=settings.llm_effort
     )
+
+
+def criar_llm_cadastro(settings: Settings) -> LLMPort:
+    """LLM do cadastro do ERP: mesmo provedor da conversa, com o modelo `CADASTRO_ERP_MODELO`."""
+    return criar_llm(settings.model_copy(update={"llm_model": settings.cadastro_erp_modelo}))

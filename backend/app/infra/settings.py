@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     latencia. `None` (padrao) = LLM real. Nunca ligar em producao."""
     llm_fake_jitter_ms: int = 0
     """Variacao (+/-) da latencia simulada, em ms."""
+    cadastro_erp_modelo: str = "claude-haiku-5-5"
+    """Modelo que sugere o cadastro dos pendentes do ERP (spec 042). Precisa ter preco em
+    `app/domain/precos.py`; usa o mesmo provedor de `LLM_PROVIDER`."""
+    cadastro_erp_teto_diario: int = 200
+    """Sugestoes (validas ou invalidas) por loja por dia; passou disso, espera o dia seguinte."""
     openai_api_key: str | None = None
     """Chave da OpenAI (STT e TTS). Vazia = sem audio: pede texto e responde so em texto."""
     stt_model: str = "gpt-4o-mini-transcribe"
