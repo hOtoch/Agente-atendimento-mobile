@@ -205,7 +205,7 @@ Ordem de decisão; o primeiro que casar vale.
    `DISPONIBILIDADE_NAO_CLASSIFICADA`.
 6. Correção do item (`correcoes[id]`) entra por cima, **só se** `correcao.assinatura` for nula ou igual à do item.
 7. Modelo e marca: correção → `modelos[chave_modelo(modelo_texto ou descricao)]` → ERP. O ERP é **certo** quando
-   `ModeloAparelho.de(texto).conhecido` (iPhone, marca Apple), ou quando há `marca` e o texto do modelo é **limpo**
+   `ModeloAparelho.de(texto).conhecido` (iPhone, marca Apple), ou quando há `marca` e o texto do modelo é **limpo** ou o cadastro é estruturado (estado e capacidade em campo próprio do ERP, o caso que o mapeamento antigo importava; revisão do PR #481)
    (sem IMEI/número de 8+ dígitos, sem capacidade `\d+ ?(GB|TB)`, sem palavra de estado, sem RAM/ROM). Senão
    `MODELO_INCERTO`; sem marca nenhuma (nem `marca_do_nome`) também `MARCA_INCERTA`.
 8. Capacidade: correção → `capacidade_texto` válido → `capacidades[capacidade_id]` → `capacidade_da_descricao` →
