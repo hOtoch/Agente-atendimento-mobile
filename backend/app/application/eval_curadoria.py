@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 from uuid import UUID
@@ -53,6 +53,10 @@ Relogio = RelogioParedePort
 
 VERSAO_EXPORTACAO = 1
 MOTIVO_INTERROMPIDA = "interrompida"
+MOTIVO_PERDIDA_NA_FILA = "perdida na fila"
+ESPERA_MAXIMA_NA_FILA = timedelta(minutes=10)
+"""O job comeca em segundos (so ha uma rodada por vez). Rodada `na_fila` mais velha que isso
+perdeu o job (Redis limpo, worker fora) e, sem esta saida, o indice unico travaria o botao."""
 _RODADAS_RECENTES = 100
 
 
@@ -357,6 +361,24 @@ def _texto(valor: str | None) -> str | None:
 # --- casos de uso -------------------------------------------------------------------------------
 
 
+async def _liberar_perdidas_na_fila(repo: RepositorioEval, agora: datetime) -> int:
+    liberadas = 0
+    for rodada in await repo.rodadas(_RODADAS_RECENTES):
+        if rodada.situacao is not SituacaoRodada.NA_FILA:
+            continue
+        if agora - rodada.criada_em <= ESPERA_MAXIMA_NA_FILA:
+            continue
+        await repo.atualizar_rodada(
+            rodada.id,
+            situacao=SituacaoRodada.FALHOU,
+            motivo=MOTIVO_PERDIDA_NA_FILA,
+            conta_no_limite=False,
+            concluida_em=agora,
+        )
+        liberadas += 1
+    return liberadas
+
+
 class PedirRodada:
     def __init__(self, repo: RepositorioEval, fila: FilaEval, relogio: Relogio) -> None:
         self._repo = repo
@@ -364,6 +386,7 @@ class PedirRodada:
         self._relogio = relogio
 
     async def executar(self, admin_id: UUID) -> RodadaEval:
+        await _liberar_perdidas_na_fila(self._repo, self._relogio.agora())
         inicio = inicio_do_dia(self._relogio.agora())
         do_dia = await self._repo.rodadas_desde(inicio)
         permissao = pode_rodar(_para_limite(do_dia), await self._repo.em_andamento())
@@ -448,7 +471,8 @@ class ExecutarRodada:
 
 
 class MarcarInterrompidas:
-    """Quando o worker sobe, toda rodada que estava rodando (o deploy a matou) vira falha."""
+    """Quando o worker sobe, toda rodada que estava rodando (o deploy a matou) vira falha, e a
+    que perdeu o job na fila tambem (`MOTIVO_PERDIDA_NA_FILA`)."""
 
     def __init__(self, repo: RepositorioEval, relogio: Relogio) -> None:
         self._repo = repo
@@ -467,7 +491,7 @@ class MarcarInterrompidas:
                 concluida_em=self._relogio.agora(),
             )
             marcadas += 1
-        return marcadas
+        return marcadas + await _liberar_perdidas_na_fila(self._repo, self._relogio.agora())
 
 
 class ConsultarEval:
