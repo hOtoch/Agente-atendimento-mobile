@@ -383,4 +383,4 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
-| 2026-12-15 | Onda 2: ajustes da tradução registrados (assinatura sem preço/quantidade, IMEI basta, vazios descartados); T6 ganha `application/config/memoria.py` |
+| 2026-12-15 | Implementada (EQ-297, EQ-299 a EQ-305). Onda 2: ajustes da tradução registrados (assinatura sem preço/quantidade, IMEI basta, vazios descartados); T6 ganha `application/config/memoria.py` |

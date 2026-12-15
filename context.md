@@ -278,7 +278,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-281 | Ajustes mais visual e didático (grade de blocos, painel por ajuste, ERP em passo a passo) | `task/041-ajustes-visual` | 2026-12-15 | ✅ implementado (spec `docs/specs/041-ajustes-visual/`, subtarefas EQ-289 a EQ-292; parte da branch da 040, exceção autorizada pelo dono em 2026-12-15; merge em 2026-12-15, PR #479) |
 | EQ-306 | Onboarding em trilha (etapas visíveis e progressivas) | `task/043-onboarding-trilha` | 2026-12-15 | ✅ implementado (spec `docs/specs/043-onboarding-trilha/`, subtarefas EQ-307 a EQ-309; merge em 2026-12-15, PR #480) |
 | EQ-311 | Ligar e desligar a IA da loja em Ajustes | `task/044-ia-liga-desliga` | 2026-12-15 | ✅ implementado (spec `docs/specs/044-ia-liga-desliga/`, subtarefas EQ-312 e EQ-313; PR em revisão, merge depois da avaliação local) |
-| EQ-296 | Cadastro do ERP do jeito de cada loja: regras, pendentes e sugestão por IA (servidor e comando) | `task/042-cadastro-erp-por-loja` | — | 🟡 planejado (spec `docs/specs/042-cadastro-erp-por-loja/`, subtarefas EQ-297, EQ-299 a EQ-305; executa depois do merge da 040 e da 041; telas e API na spec das telas, mesmo PRD) |
+| EQ-296 | Cadastro do ERP do jeito de cada loja: regras, pendentes e sugestão por IA (servidor e comando) | `task/042-cadastro-erp-por-loja` | 2026-12-15 | ✅ implementado (spec `docs/specs/042-cadastro-erp-por-loja/`, subtarefas EQ-297, EQ-299 a EQ-305; PR em revisão, merge depois da avaliação local; telas e API na spec das telas, mesmo PRD) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -522,6 +522,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 | 2026-12-15 | **Onboarding em trilha** (spec 043, EQ-306): as 11 etapas numa trilha vertical em 3 capítulos com o estado em ícone e palavra (Feita, Agora, Na reunião, Falta, opcional) e "N de 10 prontas"; um título por etapa com o "?"; ordem livre e Continuar para a próxima etapa obrigatória que falta (o Atendimento opcional é pulado; sem nada faltando, a Revisão); no celular, "Etapa N de 11" abre a lista | Pedido do dono (2026-12-15): etapas mais visíveis e progressivas, no mesmo padrão da tela de Ajustes |
 | 2026-12-15 | **Pausa da IA pelo dono** (spec 044, EQ-311): interruptor "IA atendendo" no topo de Ajustes para o dono e o admin; `lojas.ia_pausada` separada de `situacao_agente` (suspender e liberar não a apagam); pausada, a IA fica calada como na suspensão (turno, vigia, varredura, retorno, follow-up e comandos do cliente), o simulador continua; ao religar só responde mensagens novas; selo "IA desligada pela loja" na tela Lojas | Pedido do dono (2026-12-15): o lojista precisa pausar a IA sem depender da equipe |
 | 2026-12-15 | **Merge só depois da avaliação local do dono** (EQ-273): quando o revisor aprova e o CI fica verde, a `/executar` sobe o projeto no local com a branch do PR, confere no navegador e mostra ao dono; o merge (que é o deploy) só com o OK dele | O dono quer ver a mudança funcionando antes de ir para produção (a tela do eval da 036 entrou e ficou confusa) |
+| 2026-12-15 | **Cadastro do ERP do jeito de cada loja** (spec 042, EQ-296): a decisão sobre o item do Mercado Phone sai do adaptador para o domínio (`traduzir` com as regras da loja: tipos de celular, textos de disponibilidade, código de estado/capacidade, modelos confirmados, correções, ignorados); o que não fecha vira **pendente** (não vai à IA de atendimento) com sugestão da IA (Haiku, teto 200/dia/loja) validada pelo código; confirmar/classificar vira regra; alertas calculados (zero, queda ≥ 50 %, pendentes > 1 dia); comando `cadastro_erp.py` até as telas (spec seguinte, mesmo PRD); com as regras padrão, disponibilidade nova e estado/capacidade sem certeza viram pendente em vez de descarte | Laviola com 1013 itens descartados desde 11/12 (tipos ANDROID/IOS usados para fins fiscais); decisões do dono na entrevista de 2026-12-15 |
 
 ## 11. Questões em aberto (perguntar ao recrutador)
 1. "Data da compra" = quando pretende comprar (premissa atual) ou quando comprou o usado?
@@ -533,6 +534,7 @@ Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa
 7. As lojas A e B (mesma unidade, separadas pelo campo de observação) devem virar duas lojas no nosso painel?
 
 ---
+- O que "DISPONÍVEL." quer dizer no cadastro da Laviola? — suposição: à venda; quem decide é a loja (`cadastro_erp.py --disponivel`).
 
 ## 12. Status
 _Atualizado ao final de cada milestone._
@@ -1056,3 +1058,7 @@ _Atualizado ao final de cada milestone._
   - Migration 0028 (`lojas.ia_pausada`); `ia_pode_responder(..., pausada)`; `SituacaoLojas.obter` devolve `SituacaoAtual`; `GuardaLiberacao` cala tudo com a pausa; `GET/PUT /lojas/{id}/ia` (dono e admin); `ia_pausada` em `GET /admin/lojas`; interruptor com confirmação em Ajustes e selo na tela Lojas.
   - Ficou de fora: aviso ao vendedor e retomada das mensagens ao religar; registro de quem pausou.
   - Riscos: a migration 0028 disputa o número com a `0028_cadastro_erp` da spec 042 (quem entrar depois renumera para 0029); o `PUT` grava em qualquer situação e só a tela trava.
+- **2026-12-15 — EQ-296 Cadastro do ERP do jeito de cada loja** (EQ-297, EQ-299 a EQ-305; spec 042).
+  - Domínio `cadastro_erp*.py` (tipos, tradução, validação/alertas), tabelas `cadastro_erp_regras`/`cadastro_erp_pendentes` e `conexao_erp.ultimo_bom_*` (migration 0029), Mercado Phone com regras (fila e vistos gravados mesmo na leitura rejeitada, `queda_forte` no relatório, conferência ao vivo só remove indisponível/sem quantidade), casos de uso e comando `cadastro_erp.py`, sugestão da IA no worker (`sugerir_cadastro_erp`, 5 em 5 min); regressão da Laviola com amostra real anonimizada.
+  - Ficou de fora: rotas HTTP, telas e alertas no painel/tela Lojas (spec seguinte); desfazer confirmação pelo comando; `CorrigirItemImportado` sem consumidor fora dos testes.
+  - Riscos: esquema estrito da ferramenta da sugestão não testado contra a API real; job de sugestão não separa lojas (uma loja no teto pode atrasar outras); sem chave da IA o job marca `erro` a cada rodada (sem custo); migration 0029 pode colidir com a M46/EQ-229.
