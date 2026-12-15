@@ -1,7 +1,7 @@
 # PRD 042 — Cadastro do ERP do jeito de cada loja (regras, pendentes e sugestão por IA)
 
 - **Status:** aprovado em 2026-12-15
-- **Tech-spec:** [tech-spec.md](tech-spec.md) (servidor e comando; as telas e a API delas vêm na spec 043, com este mesmo PRD)
+- **Tech-spec:** [tech-spec.md](tech-spec.md) (servidor e comando; as telas e a API delas vêm na spec seguinte das telas do cadastro do ERP, com este mesmo PRD)
 - **Jira:** [EQ-296](https://otochpower.atlassian.net/browse/EQ-296) (subtarefas EQ-297, EQ-299 a EQ-305)
 
 ## Pedido original
@@ -139,4 +139,4 @@ vale para os próximos. E se a sincronização parar de trazer aparelhos, algué
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
-| 2026-12-15 | Aprovado. Na tech-spec o trabalho foi dividido (limite de 3 ondas): a 042 entrega o servidor e um comando na VPS para regras e pendentes; a 043 entrega a API das telas, as telas (regras, fila, correção) e os alertas no painel e na tela Lojas, com este PRD. O critério da loja demo foi reescrito: o que hoje é descartado por falta de dado pode entrar ou ir para a fila, porque esses itens são justamente os que a fila resolve |
+| 2026-12-15 | Aprovado. Na tech-spec o trabalho foi dividido (limite de 3 ondas): a 042 entrega o servidor e um comando na VPS para regras e pendentes; a spec das telas entrega a API das telas, as telas (regras, fila, correção) e os alertas no painel e na tela Lojas, com este PRD. O critério da loja demo foi reescrito: o que hoje é descartado por falta de dado pode entrar ou ir para a fila, porque esses itens são justamente os que a fila resolve |
