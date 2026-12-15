@@ -216,6 +216,12 @@ Ordem de decisão; o primeiro que casar vale.
 10. Cor: correção → `cor_texto` → cor da descrição (lista do `parser_sku`) → "não informada". Nunca gera pendência.
 11. Com motivo → `Pendente(item, motivos, parcial, assinatura)`; sem motivo → `AparelhoTraduzido`.
 
+Ajustes na implementação (EQ-299): `assinatura(item)` **não** inclui preço, quantidade nem bateria (a variação diária de
+preço não pode invalidar correções e pendentes); `tem_imei` basta para "parece celular" (a palavra de acessório só barra
+os sinais por nome); tipo vazio → `Descartado(nao_e_celular)` e disponibilidade vazia → `Descartado(indisponivel)`;
+estado e capacidade pela descrição olham `modelo_texto` e `descricao` juntos (valor repetido conta uma vez); a
+normalização é a mesma do mapeamento antigo, então "DISPONÍVEL." vira `disponivel.` (com o ponto).
+
 `chave_modelo(texto)`: normaliza e remove IMEI e números de 8+ dígitos, capacidades, RAM/ROM, palavras de estado, cores
 conhecidas, "IMEI", "ESTADO" e pontuação; mantém o resto na ordem ("MOTOROLA G6 PLUS 64GB SEMINOVO - IMEI 35…" →
 `motorola g6 plus`; "MOTO G6" ≠ "MOTO G6 PLUS"). `marca_do_nome(texto)`: lista fixa no domínio (`MARCAS_CELULAR`:
@@ -339,7 +345,7 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | T3 | Validação da sugestão, teto e alertas no domínio | 2 | T1 | `backend/app/domain/cadastro_erp_validacao.py`, `backend/tests/unit/domain/test_cadastro_erp_validacao.py` | [EQ-300](https://otochpower.atlassian.net/browse/EQ-300) |
 | T4 | Persistência: repositório SQL e em memória, `ultimo_bom` | 2 | T1 | `backend/app/adapters/outbound/db/cadastro_erp.py`, `backend/app/application/cadastro_erp_memoria.py`, `backend/app/adapters/outbound/db/conexao_erp.py`, `backend/tests/integration/test_cadastro_erp_sql.py` | [EQ-301](https://otochpower.atlassian.net/browse/EQ-301) |
 | T5 | Sugeridor por LLM e settings | 2 | T1 | `backend/app/adapters/outbound/llm/sugeridor_cadastro.py`, `backend/app/infra/settings.py`, `backend/app/infra/llm.py`, `.env.example`, `backend/tests/unit/adapters/llm/test_sugeridor_cadastro.py` | [EQ-302](https://otochpower.atlassian.net/browse/EQ-302) |
-| T6 | Mercado Phone com regras: item → `ItemCadastro`, sincronização com fila/vistos/queda, conferência ao vivo | 3 | T2, T3, T4 | `backend/app/adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `backend/app/application/estoque_erp.py`, `backend/app/infra/composicao.py`, `backend/app/infra/mercadophone.py`, testes de mapeamento/fonte/conferência/estoque_erp | [EQ-303](https://otochpower.atlassian.net/browse/EQ-303) |
+| T6 | Mercado Phone com regras: item → `ItemCadastro`, sincronização com fila/vistos/queda, conferência ao vivo | 3 | T2, T3, T4 | `backend/app/adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `backend/app/application/estoque_erp.py`, `backend/app/application/config/memoria.py` (a conexão em memória passa a gravar o último bom), `backend/app/infra/composicao.py`, `backend/app/infra/mercadophone.py`, testes de mapeamento/fonte/conferência/estoque_erp | [EQ-303](https://otochpower.atlassian.net/browse/EQ-303) |
 | T7 | Casos de uso (classificar, confirmar, corrigir, consultar) e comando `cadastro_erp.py` | 3 | T2, T3, T4 | `backend/app/application/cadastro_erp.py`, `backend/app/infra/cadastro_erp.py`, `backend/scripts/cadastro_erp.py`, `backend/tests/unit/application/test_cadastro_erp.py`, `backend/tests/unit/scripts/test_cadastro_erp_cli.py` | [EQ-304](https://otochpower.atlassian.net/browse/EQ-304) |
 | T8 | Sugestão dos pendentes no worker | 3 | T3, T4, T5 | `backend/app/application/sugerir_cadastro.py`, `backend/app/infra/sugestao_cadastro.py`, `backend/app/infra/worker.py`, `backend/tests/unit/application/test_sugerir_cadastro.py`, `backend/tests/unit/infra/test_worker_cadastro_erp.py` | [EQ-305](https://otochpower.atlassian.net/browse/EQ-305) |
 
@@ -377,3 +383,4 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Onda 2: ajustes da tradução registrados (assinatura sem preço/quantidade, IMEI basta, vazios descartados); T6 ganha `application/config/memoria.py` |
