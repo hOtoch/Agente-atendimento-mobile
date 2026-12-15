@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { AjudaCampo } from "@/components/ui/ajuda-campo"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -14,9 +15,10 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
+import { formatarData } from "@/features/configuracoes/erp"
 
 import { somaPercentuais } from "./conversores"
-import { type Cliente, type DefinicaoGrade } from "./grades"
+import { type Cliente, type DefinicaoGrade, type SomenteLeitura } from "./grades"
 import { ImportarPlanilha } from "./importar-planilha"
 import { useRegistrarSalvar, type RegistrarSalvar } from "./salvar-aba"
 
@@ -39,6 +41,34 @@ function SomaPercentuais({ linhas }: { linhas: DataGridRow[] }) {
         <span className="text-danger">passou {formatarPercentual(-resta)}%</span>
       ) : null}
     </p>
+  )
+}
+
+function OrigemDaGrade({ leitura, avisos }: { leitura: SomenteLeitura | null; avisos: string[] }) {
+  if (!leitura && avisos.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2">
+      {leitura ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{leitura.selo}</Badge>
+            {leitura.atualizadaEm ? (
+              <span className="text-sm text-muted-foreground">
+                Atualizadas em {formatarData(leitura.atualizadaEm)}
+              </span>
+            ) : null}
+          </div>
+          <p className="text-sm text-muted-foreground">{leitura.comoEditar}</p>
+        </>
+      ) : null}
+      {avisos.length > 0 ? (
+        <ul className="list-disc pl-5 text-sm text-muted-foreground">
+          {avisos.map((aviso) => (
+            <li key={aviso}>{aviso}</li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }
 
@@ -75,6 +105,9 @@ export function PassoGrade({
   // Caixa que acompanha a grade (se a definição tem); `caixaMexida` é o que decide mandar o valor no PUT.
   const [caixa, setCaixa] = useState(false)
   const [caixaMexida, setCaixaMexida] = useState(false)
+  // Grade cujos valores vêm de fora (ex.: taxas do ERP): só leitura, e os avisos da última leitura.
+  const [leitura, setLeitura] = useState<SomenteLeitura | null>(null)
+  const [avisos, setAvisos] = useState<string[]>([])
 
   useEffect(() => {
     let ativo = true
@@ -85,6 +118,8 @@ export function PassoGrade({
         setLinhas(dados.linhas)
         setCaixa(dados.caixa ?? false)
         setCaixaMexida(false)
+        setLeitura(dados.somenteLeitura ?? null)
+        setAvisos(dados.avisos ?? [])
         setFalhaAoCarregar(null)
         setErros({})
         setGerais([])
@@ -104,7 +139,8 @@ export function PassoGrade({
   }, [aoSalvar])
 
   async function salvar(): Promise<boolean> {
-    if (!linhas) return true
+    // Grade só leitura não tem o que salvar (o servidor recusaria).
+    if (!linhas || leitura) return true
     // Pelo rodapé, grade vazia e intocada não tem o que salvar (o servidor não precisa ouvir falar dela).
     if (registrarSalvar && !alterada && linhas.length === 0) return true
     const local = definicao.validarLocal?.(linhas) ?? null
@@ -147,7 +183,7 @@ export function PassoGrade({
         {definicao.ajuda ? <AjudaCampo rotulo={definicao.titulo}>{definicao.ajuda}</AjudaCampo> : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {definicao.importar ? (
+        {definicao.importar && !leitura ? (
           <ImportarPlanilha
             tipo={definicao.importar}
             lojaId={lojaId}
@@ -156,7 +192,9 @@ export function PassoGrade({
           />
         ) : null}
 
-        {acoes ? acoes(recarregar) : null}
+        {acoes && !leitura ? acoes(recarregar) : null}
+
+        <OrigemDaGrade leitura={leitura} avisos={avisos} />
 
         {falhaAoCarregar ? (
           <p role="alert" className="text-sm text-danger">
@@ -170,7 +208,7 @@ export function PassoGrade({
           </div>
         ) : (
           <>
-            {definicao.caixa ? (
+            {definicao.caixa && !leitura ? (
               <Checkbox
                 rotulo={definicao.caixa.rotulo}
                 descricao={definicao.caixa.descricao}
@@ -184,7 +222,7 @@ export function PassoGrade({
             ) : null}
             <DataGrid
               aria-label={definicao.rotuloGrade}
-              columns={definicao.colunas}
+              columns={leitura ? definicao.colunas.map((c) => ({ ...c, readOnly: true })) : definicao.colunas}
               rows={linhas}
               pageSize={definicao.porPagina}
               filterable={definicao.porPagina !== undefined}
@@ -199,17 +237,27 @@ export function PassoGrade({
                   return { ...atual, [rowIndex]: resto }
                 })
               }}
-              onAddRow={() => {
-                setLinhas((atual) => [...(atual ?? []), definicao.linhaVazia()])
-                setAlterada(true)
-              }}
-              onRemoveRow={(i) => {
-                setLinhas((atual) => atual?.filter((_, j) => j !== i) ?? atual)
-                setAlterada(true)
-                setErros({})
-              }}
+              onAddRow={
+                leitura
+                  ? undefined
+                  : () => {
+                      setLinhas((atual) => [...(atual ?? []), definicao.linhaVazia()])
+                      setAlterada(true)
+                    }
+              }
+              onRemoveRow={
+                leitura
+                  ? undefined
+                  : (i) => {
+                      setLinhas((atual) => atual?.filter((_, j) => j !== i) ?? atual)
+                      setAlterada(true)
+                      setErros({})
+                    }
+              }
               addRowLabel={definicao.rotuloAdicionar}
-              emptyMessage="Nenhuma linha ainda. Adicione ou importe uma planilha."
+              emptyMessage={
+                leitura ? "Nenhuma linha por aqui." : "Nenhuma linha ainda. Adicione ou importe uma planilha."
+              }
             />
             {mostrarSoma ? <SomaPercentuais linhas={linhas} /> : null}
             {gerais.length > 0 ? (
@@ -219,7 +267,7 @@ export function PassoGrade({
                 ))}
               </div>
             ) : null}
-            {registrarSalvar ? null : (
+            {registrarSalvar || leitura ? null : (
               <div>
                 <Button onClick={() => void salvar()} disabled={salvando}>
                   {salvando ? "Salvando…" : "Salvar"}
