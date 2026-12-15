@@ -46,7 +46,8 @@ Critérios de validação: os mesmos da spec 018 (DESIGN.md §3, "Validação"),
 
 ### Marca (`marca.tsx`)
 - **Fonte dos desenhos**: `docs/specs/040-identidade-revisada/vetores/` (`simbolo.svg`, `logotipo.svg`, `logotipo-registro.svg`), reconstruídos dos PNGs por `gerar.py` (ver o README da pasta). São provisórios: quando o designer mandar os SVGs, só os caminhos mudam.
-- Mesma API pública (`Logotipo`, `SimboloEquador`, `LinhaEixo`, `Horizonte`, `ArteEixo`, `SeloEquaitor`), mesmos tamanhos e tons; os caminhos vêm de `vetores/` (no logotipo, as letras em `currentColor` e o "AI" em gradiente, como nos arquivos). Gradiente continua lendo `--eixo-de`/`--eixo-ate` com `useId()`.
+- Mesma API pública (`Logotipo`, `SimboloEquador`, `LinhaEixo`, `Horizonte`, `ArteEixo`, `SeloEquaitor`), mesmos tons; os caminhos vêm de `vetores/` (no logotipo, as letras em `currentColor` e o "AI" em gradiente, como nos arquivos). Gradiente continua lendo `--eixo-de`/`--eixo-ate` com `useId()`.
+- Tamanhos do `Logotipo` (desvio na revisão do PR #478): o símbolo novo é ~2,1× mais largo que alto e, nas alturas antigas, o `md` media ~241 px e era cortado na barra aberta (208 px úteis). O símbolo passa a ser mais baixo que as letras: letras 24/28/40 px e símbolo 16/20/28 px (`sm`/`md`/`lg`); `larguraLogotipoPx` confere a largura no teste.
 - Prop nova: `<Logotipo registro />` (padrão `false`) desenha o ® depois do nome; ignorada no `compacto` e no `tamanho="sm"`. O ® fica fora do nome acessível (continua "EquAItor").
 - `icon.svg`: símbolo novo, gradiente `#7C3AED` → `#00DAFF`, fundo `#0C0C0C` (único lugar com hex literal, como na spec 018).
 
@@ -101,3 +102,4 @@ Nenhum.
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | T3 sem pré-requisito: usa o logo reconstruído em `vetores/` |
 | 2026-12-15 | Implementada (EQ-277 a EQ-280) |
+| 2026-12-15 | Revisão do PR #478: tamanhos do `Logotipo` (símbolo mais baixo que as letras) para caber na barra aberta |
