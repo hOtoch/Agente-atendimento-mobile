@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.adapters.outbound.mercadophone.cliente import ClienteMercadoPhone
 from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.application.relogio import RelogioFalso
-from app.infra.dependencias import get_fontes_erp, get_session
+from app.infra.dependencias import get_fontes_erp, get_fontes_taxas_erp, get_session
 from app.main import app
 from tests.integration.conftest import aplicar_migrations
 from tests.integration.lojas import criar_loja_no_banco
@@ -61,6 +61,7 @@ async def client(db_url: str, mcp: McpFalso) -> AsyncIterator[httpx.AsyncClient]
     app.dependency_overrides[get_session] = _sessao
     fontes = FontesFixas(FonteEstoqueMercadoPhone(cliente))
     app.dependency_overrides[get_fontes_erp] = lambda: fontes
+    app.dependency_overrides[get_fontes_taxas_erp] = lambda: fontes
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         yield c
     app.dependency_overrides.clear()
@@ -90,6 +91,10 @@ async def test_sincronizar_agora_grava_estoque_e_devolve_a_conexao_com_status(
     assert rel["duracao_s"] >= 0
     estoque = (await client.get(f"/lojas/{loja}/config/estoque")).json()
     assert len(estoque["estoque"]) == 5
+    # spec 038: as taxas do ERP vem junto; o resultado delas so vai na resposta do botao
+    assert rel.pop("taxas")["status"] == "aplicado"
+    taxas = (await client.get(f"/lojas/{loja}/config/taxas")).json()
+    assert taxas["origem"] == "erp"
     assert (await client.get(f"/lojas/{loja}/config/erp")).json() == corpo
 
 
@@ -174,6 +179,7 @@ async def test_sem_chave_da_loja_as_rotas_respondem_409_sem_chave(
     client: httpx.AsyncClient,
 ) -> None:
     app.dependency_overrides[get_fontes_erp] = lambda: FontesFixas(None)
+    app.dependency_overrides[get_fontes_taxas_erp] = lambda: FontesFixas(None)
     loja = await _loja(client)
     for rota in ("testar", "sincronizar"):
         r = await client.post(f"/lojas/{loja}/config/erp/{rota}")
