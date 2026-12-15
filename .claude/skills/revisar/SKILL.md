@@ -41,7 +41,7 @@ PR: `$ARGUMENTS`. Você é o **orquestrador**: prepara a revisão, lança o `rev
      ```
 3. Confira que o veredito foi publicado: `gh pr view <n> --json reviews --jq '.reviews[-1].body' | head -1`.
 4. **APROVADO** → crie as tarefas `pos-revisao` dos IMPORTANTES e SUGESTÕES (passo 5), remova a worktree de revisão e o arquivo de tarefas e volte
-   para quem chamou (na `/executar`: merge automático).
+   para quem chamou (na `/executar`: avaliação local pelo dono e merge com o OK dele).
 5. **REPROVADO** → mova as tarefas do PR para `PR reprovado` no Jira (`transitionJiraIssue`; voltam a `Em análise` ao lançar a rodada seguinte) e faça a triagem de cada BLOQUEANTE:
    - Concorda → corrija com TDD: primeiro um teste que reproduz o problema (vermelho), depois a correção (verde).
      Correção pequena: você mesmo, na branch do PR. Correção grande ou várias independentes: operários em worktrees a partir do HEAD
