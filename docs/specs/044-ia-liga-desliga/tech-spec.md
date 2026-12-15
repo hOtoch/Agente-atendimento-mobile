@@ -54,6 +54,7 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 **Arquivos compartilhados e dono por onda:** migration e `openapi.json` + cliente TS: T1.
 
 ## Riscos e decisões
+- **Ao religar, a varredura não responde o que chegou calado** (revisão do PR #482): o turno grava o evento `ia_calada` (`{"mensagem_id"}` da última entrada consumida) sempre que a situação é `nao_liberada`, e a consulta da varredura exclui essa entrada. Vale para as três situações (pausa, suspensão e aguardando liberação): uma mensagem que chegou com a loja suspensa também deixa de ser respondida depois de liberar (antes, se tivesse menos de 2 h, era). Janela conhecida: se o job do turno de uma mensagem da pausa só rodar depois de religar (fila atrasada), ela é respondida.
 - Desvios da execução (EQ-312, aceitos): a porta tem `obter` (não `atual`) e passa a devolver `SituacaoAtual(situacao, enviado_em, pausada)`; o router usa `loja_autorizada_admin_altera` (o admin também grava; `PUT /lojas/{id}/ia` entrou em `ESCRITAS_DO_ADMIN`); `GET /admin/lojas` mora em `admin.py`; o modelo é `models.py`; o OpenAPI fica em `frontend/src/lib/api/openapi.json`; `ResumoLoja` ganhou `ia_pausada`.
 - **Migration 0028 em paralelo com a spec 042** (outra sessão, `0028_cadastro_erp`, ainda sem PR). Quem entrar na `main` depois ajusta o `down_revision` e o número (ex.: `0029`) no rebase, como em CLAUDE.md §5 ("duas heads").
 - **`SituacaoLojas.atual` muda de forma** → todos os chamadores (guarda, comandos do cliente, simulador) são atualizados na T1; os testes de contrato do repositório cobrem a pausa.
@@ -69,3 +70,4 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | Desvios da EQ-312 registrados em Riscos e decisões |
 | 2026-12-15 | Implementada (EQ-312 e EQ-313); o interruptor do design system mostra "Ligado/Desligado" |
+| 2026-12-15 | Revisão do PR #482: evento `ia_calada` e a exclusão na varredura |
