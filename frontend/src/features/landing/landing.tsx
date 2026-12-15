@@ -11,12 +11,12 @@ import { PainelResumo } from "./painel-resumo"
 const CONTEINER = "mx-auto w-full max-w-280 px-6"
 const BOTAO = "h-12 px-6 text-base"
 
-/** Landing pública da raiz `/`: estática, sempre no tema escuro (Deep Space). */
+/** Landing pública da raiz `/`: estática, sempre no tema escuro (preto). */
 export function Landing() {
   return (
     <main className="dark min-h-screen overflow-x-hidden bg-background text-foreground">
       <header className={cn(CONTEINER, "flex flex-wrap items-center justify-between gap-4 py-5")}>
-        <Logotipo />
+        <Logotipo registro />
         <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-base">
           <a href="#como-funciona" className="text-muted-foreground hover:text-foreground">
             Como funciona
@@ -62,9 +62,9 @@ export function Landing() {
 
       <section className="relative overflow-hidden border-t border-border">
         <div className="relative z-10 mx-auto flex max-w-280 flex-col items-center gap-6 px-6 pt-24 pb-55 text-center">
-          <SimboloEquador className="w-18" />
+          <SimboloEquador className="w-28" />
           <h2 className="font-heading text-3xl font-semibold sm:text-4xl">
-            Inteligência no seu eixo.
+            Inteligência de negócio através de IA.
           </h2>
           <Link href="/login" className={cn(buttonVariants(), BOTAO)}>
             Entrar no painel
