@@ -76,6 +76,17 @@ def _estado(
     return EstadoAtendimento(ficha=ficha, **campos)
 
 
+def _uma_pergunta_com_justificativa(c: dict[str, Any]) -> None:
+    """Spec 037 (conversa de 2026-12-14): o bloqueio somava uma frase e uma pergunta a mais. Agora
+    e uma frase so (a justificativa vai junto) e a mensagem manda enviar so ela."""
+    pergunta = c["proxima_pergunta"]
+    # termina em "?": sem ele o gancho `pergunta_final` acrescentaria uma segunda pergunta
+    assert pergunta.count("?") == 1 and pergunta.endswith("?")
+    assert "valor certinho" in pergunta
+    assert "só essa frase" in c["mensagem"]
+    assert "outras perguntas" in c["mensagem"]
+
+
 async def _pix(amb: Ambiente, base: int) -> Dinheiro:
     return (await _conta(amb, base, PixDinheiro())).total_pago
 
@@ -105,15 +116,19 @@ async def test_sem_data_bloqueia_no_terceiro_pedido(pedidos: int) -> None:
     assert c["faltam"] == ["data"]
     assert "quando" in c["proxima_pergunta"].lower()
     sem_valores(c)
+    _uma_pergunta_com_justificativa(c)
 
 
-async def test_pergunta_da_data_e_a_mesma_do_preco_exato() -> None:
+async def test_pergunta_da_data_tem_a_justificativa_e_segue_o_tom() -> None:
+    """Spec 037: o bloqueio manda uma frase so, com a justificativa na mesma frase."""
     amb = await _amb()
     c = (await amb.rodar("consultar_preco", IP15_128_NOVO, _estado(data=False))).conteudo
-    assert c["proxima_pergunta"] == "Para quando você pensa em comprar?"
+    assert c["proxima_pergunta"] == (
+        "Para te passar o valor certinho, quando você pensa em comprar?"
+    )
     leve = _estado(data=False, registro_cliente="informal")
     c = (await amb.rodar("consultar_preco", IP15_128_NOVO, leve)).conteudo
-    assert c["proxima_pergunta"] == "Pra quando você pensa em comprar?"
+    assert c["proxima_pergunta"] == "Pra te passar o valor certinho, quando você pensa em comprar?"
 
 
 async def test_ainda_nao_sei_a_data_conta_como_respondida() -> None:
@@ -171,6 +186,7 @@ async def test_sem_faixa(ignorada: bool) -> None:
     assert "capacidade" in c["proxima_pergunta"].lower()
     assert "a partir de" not in json.dumps(c, ensure_ascii=False).lower()
     sem_valores(c)
+    _uma_pergunta_com_justificativa(c)
 
 
 async def test_capacidade_unica_nao_precisa_ser_dita() -> None:
@@ -193,8 +209,11 @@ async def test_condicao_nao_dita_bloqueia_com_a_pergunta_da_condicao() -> None:
         c = r.conteudo
         assert c["status"] == "bloqueado"
         assert c["faltam"] == ["condicao"]
-        assert c["proxima_pergunta"] == "Prefere o novo ou o seminovo?"
+        assert c["proxima_pergunta"] == (
+            "Para te passar o valor certinho, você prefere o novo ou o seminovo?"
+        )
         sem_valores(c)
+        _uma_pergunta_com_justificativa(c)
 
 
 async def test_condicao_bloqueada_nao_grava_preco_mostrado() -> None:
@@ -270,7 +289,7 @@ async def test_cor_dita_sem_pergunta() -> None:
     r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado("iPhone 15", cor="Preto"))
     texto = r.conteudo["texto_pronto"]
     assert "Qual cor" not in texto
-    assert "à vista ou" in texto
+    assert texto.endswith("Você tem algum aparelho para dar na troca?")
 
 
 async def test_tanto_faz_na_cor_sem_pergunta() -> None:
@@ -320,7 +339,7 @@ async def test_segunda_vez_insiste_e_a_terceira_sai_a_mais_cara_com_a_cor() -> N
     c = r3.conteudo
     assert c["status"] == "preco"
     assert c["preco_pix"] == str(await _pix(amb, 5499))
-    assert "na cor Preto" in c["texto_pronto"]
+    assert "na cor preto" in c["texto_pronto"]
 
 
 async def test_tanto_faz_depois_da_primeira_pergunta_sai_a_mais_cara() -> None:
@@ -333,7 +352,7 @@ async def test_tanto_faz_depois_da_primeira_pergunta_sai_a_mais_cara() -> None:
     )
     r2 = await amb.rodar("consultar_preco", IP14_128_NOVO, replace(estado, ficha=ficha))
     assert r2.conteudo["status"] == "preco"
-    assert "na cor Preto" in r2.conteudo["texto_pronto"]
+    assert "na cor preto" in r2.conteudo["texto_pronto"]
 
 
 async def test_cor_escolhida_vale_o_preco_daquela_cor() -> None:
@@ -342,7 +361,7 @@ async def test_cor_escolhida_vale_o_preco_daquela_cor() -> None:
     r = await amb.rodar("consultar_preco", IP14_128_NOVO, estado)
     assert r.conteudo["status"] == "preco"
     assert r.conteudo["preco_pix"] == str(await _pix(amb, 5299))
-    assert "na cor Rosa" in r.conteudo["texto_pronto"]
+    assert "na cor rosa" in r.conteudo["texto_pronto"]
 
 
 async def test_cor_inexistente_diz_que_nao_tem_e_lista_todas() -> None:
@@ -434,3 +453,111 @@ async def test_so_a_cor_recusada_em_estoque_segue_com_ela() -> None:
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 13", "capacidade": "128GB"}, estado)
 
     assert r.conteudo["status"] == "preco"
+
+
+# --- pergunta final: avaliacao -> cor -> troca -> pagamento (spec 037, EQ-249) ------------------
+
+TROCA_FORMAL = "Você tem algum aparelho para dar na troca?"
+TROCA_LEVE = "Você tem algum aparelho pra dar na troca?"
+A_VISTA_OU_SIMULACAO = "Você prefere pagar à vista ou quer que eu faça uma simulação?"
+
+
+def _com_troca(estado: EstadoAtendimento, tem_troca: bool | None) -> EstadoAtendimento:
+    return replace(estado, ficha=estado.ficha.com(tem_troca=tem_troca))
+
+
+async def test_caso_pink_diz_rosa_e_termina_na_troca() -> None:
+    """Conversa de 2026-12-14 (simulador): o cliente pediu o iPhone novo, a condicao e a data ja
+    estavam ditas, e o preco saiu "na cor Pink" (a lista dizia "rosa") terminando em "a vista ou
+    simulacao?", sem perguntar da troca."""
+    amb = await criar_ambiente([item("IP17-256-PINK", "iPhone 17", 256, "Pink", 8999)])
+    estado = _estado("iPhone 17", capacidade=256, condicao=Condicao.NOVO, cor="Pink")
+    pedido = {"modelo": "iPhone 17", "capacidade": "256GB", "condicao": "novo"}
+    r = await amb.rodar("consultar_preco", pedido, estado)
+    assert r.conteudo["status"] == "preco"
+    texto = r.conteudo["texto_pronto"]
+    assert "na cor rosa" in texto
+    assert "Pink" not in texto
+    assert texto.endswith(TROCA_FORMAL)
+    assert texto.count("?") == 1
+
+
+async def test_pergunta_da_troca_no_tom_leve() -> None:
+    amb = await _amb()
+    estado = _estado("iPhone 15", cor="Preto", registro_cliente="informal")
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
+    assert r.conteudo["texto_pronto"].endswith(TROCA_LEVE)
+
+
+async def test_sem_troca_pergunta_o_pagamento() -> None:
+    amb = await _amb()
+    estado = _com_troca(_estado("iPhone 15", cor="Preto"), False)
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
+    assert r.conteudo["texto_pronto"].endswith(A_VISTA_OU_SIMULACAO)
+    assert "troca?" not in r.conteudo["texto_pronto"]
+
+
+async def test_cores_no_mesmo_preco_a_cor_vem_antes_da_troca() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado())
+    texto = r.conteudo["texto_pronto"]
+    assert texto.endswith("Qual cor você prefere: preto ou azul?")
+    assert "troca" not in texto
+
+
+async def test_avaliacao_do_usado_pela_metade_vem_antes_da_cor_e_da_troca() -> None:
+    amb = await _amb()
+    estado = _com_troca(_estado(), True)
+    estado = replace(
+        estado,
+        ficha=estado.ficha.com_usado(
+            modelo=ModeloAparelho.de("iPhone 12"), capacidade=Capacidade(64), tela_danificada=False
+        ),
+    )
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
+    texto = r.conteudo["texto_pronto"]
+    assert texto.endswith("O vidro traseiro está trincado ou danificado?")
+    assert "Qual cor" not in texto
+
+
+# --- opcao assumida (spec 037): "tanto faz" ou pergunta ignorada --------------------------------
+
+
+async def test_condicao_sem_preferencia_assume_a_mais_cara_e_diz_qual() -> None:
+    amb = await _amb()
+    estado = _estado(
+        "iPhone 15",
+        capacidade=128,
+        cor="Preto",
+        sem_preferencia=frozenset({CampoPreferencia.CONDICAO}),
+    )
+    r = await amb.rodar("consultar_preco", IP15_128, estado)
+    c = r.conteudo
+    assert c["status"] == "preco"
+    assert c["preco_pix"] == str(await _pix(amb, 5499))
+    assert c["assumida"] == "te passo o valor do novo; se preferir o seminovo, me avisa"
+    assert "Te passo o valor do novo; se preferir o seminovo, me avisa." in c["texto_pronto"]
+    assert c["texto_pronto"].endswith(TROCA_FORMAL)
+    assert c["texto_pronto"].count("?") == 1
+    assert "assumida" in c["mensagem"].lower() or "opção" in c["mensagem"]
+
+
+async def test_assumida_no_texto_sem_assumir_nada_nao_traz_a_chave() -> None:
+    amb = await _amb()
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, _estado("iPhone 15", cor="Preto"))
+    assert "assumida" not in r.conteudo
+    assert "me avisa" not in r.conteudo["texto_pronto"]
+
+
+async def test_capacidade_e_condicao_sem_preferencia_dizem_as_duas() -> None:
+    amb = await _amb()
+    estado = _estado(
+        "iPhone 15",
+        cor="Preto",
+        sem_preferencia=frozenset({CampoPreferencia.CAPACIDADE, CampoPreferencia.CONDICAO}),
+    )
+    r = await amb.rodar("consultar_preco", {"modelo": "iPhone 15"}, estado)
+    c = r.conteudo
+    assert c["status"] == "preco"
+    assert c["preco_pix"] == str(await _pix(amb, 6499))
+    assert "256GB" in c["assumida"]  # so ha o novo nessa capacidade: a condicao nao foi escolhida
