@@ -1,83 +1,27 @@
 """Mapeamento puro (sem IO) do item cru de `list_inventory` do Mercado Phone.
 
-Traduz o item do ERP para `LinhaEstoqueLocal` + id do produto no ERP, ou para um `Descarte`
-tipado quando o item nao e ofertavel (a regra de oferta vive em `app.domain.oferta`).
-Itens de outra loja (`filtro_loja`) viram `ForaDaLoja` e nao contam como descarte de qualidade.
+O adaptador so traduz o item cru num `ItemCadastro` neutro (spec 042); quem decide se ele vira
+aparelho, pendente ou descarte e o dominio (`app.domain.cadastro_erp_traducao.traduzir`), com as
+regras de cada loja. Itens de outra loja (`filtro_loja`) nao contam como descarte de qualidade.
 
 Decisoes:
 - `valorVenda` e o preco base (`preco_pix`); `valorVenda2/3` e `valorCusto` sao ignorados.
-- LACRADO/NOVO -> novo; SEMINOVO/"SEMI NOVO" -> seminovo; qualquer outro valor -> descarte.
 - `saudeBateria` aceita fracao (0..1) ou percentual (>1, ate 100); so vale para seminovo.
-- Marca: pelo mapa `marcaId -> nome` (de `list_brands`); sem marca resolvida, nome que
-  comeca com IPHONE e inferido como Apple; senao o item e descartado.
+- Marca: pelo mapa `marcaId -> nome` (de `list_brands`); sem marca resolvida o dominio decide.
+- `imei`/`imei2` so entram como "tem IMEI" (o numero nunca sai do adaptador).
 """
 
 from __future__ import annotations
 
 import unicodedata
-from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Final
+from typing import Any
 
 from app.application.config.modelos import LinhaEstoqueLocal
-from app.domain.estoque import Condicao
-from app.domain.oferta import MotivoDescarte, motivo_nao_ofertavel
+from app.domain.cadastro_erp import AparelhoTraduzido, ItemCadastro
 from app.domain.taxas_erp import FormaPagamentoErp
-from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
-
-COR_NAO_INFORMADA: Final = "não informada"
-_DISPONIVEL: Final = "disponivel para venda"
-_CONDICAO_POR_ESTADO: Final[dict[str, Condicao]] = {
-    "lacrado": Condicao.NOVO,
-    "novo": Condicao.NOVO,
-    "seminovo": Condicao.SEMINOVO,
-}
-
-
-@dataclass(frozen=True, slots=True)
-class LinhaErp:
-    """Linha pronta para o estoque local, com o id do produto no ERP."""
-
-    linha: LinhaEstoqueLocal
-    erp_produto_id: int
-
-
-@dataclass(frozen=True, slots=True)
-class Descarte:
-    """Item do ERP que nao pode ser ofertado."""
-
-    sku: str
-    motivo: MotivoDescarte
-    erp_produto_id: int | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ForaDaLoja:
-    """Item de outra loja (pelo `filtro_loja`): ignorado, nao e descarte de qualidade."""
-
-    sku: str
-
-
-@dataclass(frozen=True, slots=True)
-class RelatorioMapeamento:
-    lidos: int
-    importados: int
-    outra_loja: int
-    por_motivo: Mapping[MotivoDescarte, int] = field(default_factory=dict)
-
-    @property
-    def descartados(self) -> int:
-        return sum(self.por_motivo.values())
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoMapeamento:
-    linhas: tuple[LinhaErp, ...]
-    descartes: tuple[Descarte, ...]
-    relatorio: RelatorioMapeamento
-
+from app.domain.valores import Dinheiro
 
 # --- helpers de leitura tolerante ---
 
@@ -131,21 +75,6 @@ def _quantidade(valor: Any) -> int:
     return 0 if numero is None else int(numero)
 
 
-def _condicao(item: Mapping[str, Any]) -> Condicao | None:
-    estado = _norm(item.get("estadoProdutoDescricao")).replace("-", "").replace(" ", "")
-    return _CONDICAO_POR_ESTADO.get(estado)
-
-
-def _capacidade(item: Mapping[str, Any]) -> Capacidade | None:
-    texto = _texto(item.get("gbDescricao"))
-    if texto is None:
-        return None
-    try:
-        return Capacidade(texto)
-    except ValueError:
-        return None
-
-
 def _bateria_pct(valor: Any) -> int | None:
     """Fracao 0..1 (0.86) ou percentual (86) -> % inteiro; vazio/zero/invalido -> None."""
     numero = _decimal(valor)
@@ -155,21 +84,6 @@ def _bateria_pct(valor: Any) -> int | None:
     if pct > 100:
         return None
     return int(pct.quantize(Decimal(1), rounding=ROUND_HALF_UP))
-
-
-def _e_celular(item: Mapping[str, Any]) -> bool:
-    if any(item.get(flag) in (1, True, "1") for flag in ("snAcessorio", "snPeca", "snServico")):
-        return False
-    return _norm(item.get("tipoProdutoDescricao")) == "celular"
-
-
-def _marca(item: Mapping[str, Any], marcas: Mapping[int, str], modelo: str | None) -> str | None:
-    marca_id = _inteiro(item.get("marcaId"))
-    if marca_id is not None and (nome := marcas.get(marca_id)):
-        return nome
-    if modelo is not None and _norm(modelo).startswith("iphone"):
-        return "Apple"
-    return None
 
 
 def _sku(item: Mapping[str, Any], erp_id: int | None) -> str:
@@ -207,83 +121,67 @@ def mapa_de_marcas(brands: Iterable[Mapping[str, Any]]) -> dict[int, str]:
     return mapa
 
 
-def mapear_item(
-    item: Mapping[str, Any],
-    marcas: Mapping[int, str],
-    filtro_loja: str | None = None,
-) -> LinhaErp | Descarte | ForaDaLoja:
-    """Traduz um item cru de `list_inventory`; nunca levanta por dado sujo."""
-    if not isinstance(item, Mapping):
-        return Descarte("<invalido>", MotivoDescarte.ITEM_MALFORMADO)
-    erp_id = _inteiro(item.get("id"))
-    sku = _sku(item, erp_id)
-    if filtro_loja is not None and filtro_loja.strip() and not _da_loja(item, filtro_loja):
-        return ForaDaLoja(sku)
+def _flag(item: Mapping[str, Any], chave: str) -> bool:
+    return item.get(chave) in (1, True, "1")
+
+
+def _preenchido(valor: Any) -> bool:
+    return (isinstance(valor, str) and bool(valor.strip())) or (
+        isinstance(valor, int) and not isinstance(valor, bool) and valor != 0
+    )
+
+
+def item_cadastro(bruto: Any, marcas: Mapping[int, str]) -> ItemCadastro | None:
+    """Item cru de `list_inventory` -> `ItemCadastro`; None se malformado (sem id ou nao objeto)."""
+    if not isinstance(bruto, Mapping):
+        return None
+    erp_id = _inteiro(bruto.get("id"))
     if erp_id is None:
-        return Descarte(sku, MotivoDescarte.ITEM_MALFORMADO)
-
-    modelo_txt = _texto(item.get("aparelhoDescricao"))
-    marca = _marca(item, marcas, modelo_txt)
-    capacidade = _capacidade(item)
-    condicao = _condicao(item)
-    preco = _dinheiro(item.get("valorVenda"))
-    motivo = motivo_nao_ofertavel(
-        e_celular=_e_celular(item),
-        disponivel=_norm(item.get("disponibilidade")) == _DISPONIVEL,
-        quantidade=_quantidade(item.get("quantidade")),
-        modelo=modelo_txt,
-        marca=marca,
-        capacidade=capacidade,
-        condicao=condicao,
-        preco=preco,
+        return None
+    marca_id = _inteiro(bruto.get("marcaId"))
+    return ItemCadastro(
+        erp_produto_id=erp_id,
+        sku=_sku(bruto, erp_id),
+        tipo=_texto(bruto.get("tipoProdutoDescricao")),
+        acessorio=_flag(bruto, "snAcessorio"),
+        peca=_flag(bruto, "snPeca"),
+        servico=_flag(bruto, "snServico"),
+        disponibilidade=_texto(bruto.get("disponibilidade")),
+        quantidade=_quantidade(bruto.get("quantidade")),
+        preco=_dinheiro(bruto.get("valorVenda")),
+        modelo_texto=_texto(bruto.get("aparelhoDescricao")),
+        descricao=_texto(bruto.get("descricao")),
+        marca=marcas.get(marca_id) if marca_id is not None else None,
+        estado_texto=_texto(bruto.get("estadoProdutoDescricao")),
+        estado_id=_inteiro(bruto.get("estadoProdutoId")),
+        capacidade_texto=_texto(bruto.get("gbDescricao")),
+        capacidade_id=_inteiro(bruto.get("gbId")),
+        cor_texto=_texto(bruto.get("corDescricao")),
+        bateria_pct=_bateria_pct(bruto.get("saudeBateria")),
+        tem_imei=_preenchido(bruto.get("imei")) or _preenchido(bruto.get("imei2")),
     )
-    if motivo is not None:
-        return Descarte(sku, motivo, erp_id)
-    # motivo None garante os campos presentes (o mypy nao sabe)
-    assert modelo_txt is not None and marca is not None
-    assert capacidade is not None and condicao is not None and preco is not None
-    cor = _texto(item.get("corDescricao"))
-    linha = LinhaEstoqueLocal(
-        sku=sku,
-        modelo=ModeloAparelho.de(modelo_txt, marca),
-        capacidade=capacidade,
-        cor=cor.title() if cor else COR_NAO_INFORMADA,
-        condicao=condicao,
-        preco_pix=preco,
-        quantidade=_quantidade(item.get("quantidade")),
-        bateria_pct=(
-            _bateria_pct(item.get("saudeBateria")) if condicao is Condicao.SEMINOVO else None
-        ),
-    )
-    return LinhaErp(linha, erp_id)
 
 
-def mapear_inventario(
-    itens: Iterable[Mapping[str, Any]],
-    marcas: Mapping[int, str],
-    filtro_loja: str | None = None,
-) -> ResultadoMapeamento:
-    """Mapeia o inventario inteiro e monta o relatorio (lidos, importados, descartes por motivo)."""
-    linhas: list[LinhaErp] = []
-    descartes: list[Descarte] = []
-    lidos = outra_loja = 0
-    for item in itens:
-        lidos += 1
-        resultado = mapear_item(item, marcas, filtro_loja)
-        if isinstance(resultado, LinhaErp):
-            linhas.append(resultado)
-        elif isinstance(resultado, Descarte):
-            descartes.append(resultado)
-        else:
-            outra_loja += 1
-    contagem = Counter(d.motivo for d in descartes)
-    relatorio = RelatorioMapeamento(
-        lidos=lidos,
-        importados=len(linhas),
-        outra_loja=outra_loja,
-        por_motivo=dict(contagem),
+def item_da_loja(bruto: Any, filtro_loja: str | None) -> bool:
+    """O item e da loja do filtro? Sem filtro (ou em branco), todas as lojas entram."""
+    if filtro_loja is None or not filtro_loja.strip():
+        return True
+    return isinstance(bruto, Mapping) and _da_loja(bruto, filtro_loja)
+
+
+def linha_de_estoque(aparelho: AparelhoTraduzido) -> LinhaEstoqueLocal:
+    """Aparelho ja traduzido pelas regras da loja -> linha do estoque local (com id do ERP)."""
+    return LinhaEstoqueLocal(
+        sku=aparelho.sku,
+        modelo=aparelho.modelo,
+        capacidade=aparelho.capacidade,
+        cor=aparelho.cor,
+        condicao=aparelho.condicao,
+        preco_pix=aparelho.preco,
+        quantidade=aparelho.quantidade,
+        bateria_pct=aparelho.bateria_pct,
+        erp_produto_id=aparelho.erp_produto_id,
     )
-    return ResultadoMapeamento(tuple(linhas), tuple(descartes), relatorio)
 
 
 def _percentual(valor: Any) -> Decimal | None:

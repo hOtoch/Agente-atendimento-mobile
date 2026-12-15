@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.config.memoria import MemoriaConexaoErp, MemoriaEstoqueLocal
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
@@ -26,6 +27,7 @@ from app.application.estoque_erp import (
 )
 from app.application.relogio import RelogioFalso
 from app.application.taxas_erp import ResultadoTaxasErp, SincronizarTaxasErp
+from app.domain.cadastro_erp import Pendente, RegrasCadastroErp, VistosErp
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
@@ -62,8 +64,12 @@ class UnidadeFalsa:
     por_loja: Mapping[str | None, Sequence[LinhaEstoqueLocal]]
     lidos: int | None = None
     descartes: Mapping[MotivoDescarte, int] = field(default_factory=dict)
+    pendentes: Sequence[Pendente] = ()
+    vistos: VistosErp | None = None
+    regras_recebidas: list[RegrasCadastroErp] = field(default_factory=list)
 
-    def para_loja(self, filtro_loja: str | None) -> LeituraErp:
+    def para_loja(self, filtro_loja: str | None, regras: RegrasCadastroErp) -> LeituraErp:
+        self.regras_recebidas.append(regras)
         linhas = tuple(self.por_loja.get(filtro_loja, ()))
         total = sum(len(v) for v in self.por_loja.values())
         lidos = self.lidos if self.lidos is not None else total + sum(self.descartes.values())
@@ -72,6 +78,8 @@ class UnidadeFalsa:
             lidos=lidos,
             outra_loja=total - len(linhas),
             descartes=dict(self.descartes),
+            pendentes=tuple(self.pendentes),
+            vistos=self.vistos,
         )
 
 
@@ -99,7 +107,8 @@ class FonteFalsa:
         return self.unidades[system_unit_id]
 
     async def ler(self, conexao: ConexaoErp) -> LeituraErp:
-        return (await self.ler_unidade(conexao.system_unit_id)).para_loja(conexao.filtro_loja)
+        unidade = await self.ler_unidade(conexao.system_unit_id)
+        return unidade.para_loja(conexao.filtro_loja, RegrasCadastroErp.padrao())
 
     async def unidade_existe(self, system_unit_id: int) -> bool:
         if system_unit_id in self.falhas:
@@ -145,6 +154,7 @@ class Cenario:
     fontes: FontesFalsas
     conexoes: MemoriaConexaoErp
     estoque: MemoriaEstoqueLocal
+    cadastro: RepositorioCadastroErpMemoria
     relogio: RelogioFalso
     relogio_parede: list[datetime]
     transacoes: list[str]
@@ -185,17 +195,21 @@ def montar(
         transacoes.append("rollback")
 
     fontes = FontesFalsas(fonte)
+    cadastro = RepositorioCadastroErpMemoria()
     caso = SincronizarEstoqueErp(
         conexoes,
         estoque,
         fontes,
+        cadastro,
         relogio=relogio,
         agora=lambda: relogio_parede[0],
         commit=commit,
         rollback=rollback,
         taxas=taxas,
     )
-    return Cenario(caso, fonte, fontes, conexoes, estoque, relogio, relogio_parede, transacoes)
+    return Cenario(
+        caso, fonte, fontes, conexoes, estoque, cadastro, relogio, relogio_parede, transacoes
+    )
 
 
 UNIDADE_4 = UnidadeFalsa({None: [linha("A-1", erp_id=11), linha("A-2", erp_id=12, gb=512)]})
@@ -230,6 +244,9 @@ async def test_sincroniza_substitui_o_estoque_e_grava_status_ok_com_relatorio() 
         "outra_loja": 0,
         "descartados": 2,
         "por_motivo": {"sem_preco": 2},
+        "pendentes": 0,
+        "pendentes_por_motivo": {},
+        "queda_forte": False,
         "duracao_s": 2.5,
     }
     assert resultado.relatorio == gravada.ultimo_relatorio

@@ -2,6 +2,9 @@
 
 Uma leitura = marcas (uma vez) + todas as paginas do inventario da unidade. Se qualquer pagina
 falhar, a excecao sobe e nada parcial e devolvido (o caso de uso mantem o estoque anterior).
+`InventarioMercadoPhone.para_loja(filtro, regras)` traduz o inventario pelas regras de cadastro da
+loja (spec 042): aparelhos viram linhas, duvidas viram pendentes, o resto e descarte; tambem conta
+o que o ERP usa de tipo e disponibilidade (os "vistos") para a loja classificar.
 O argumento que escolhe a unidade nas ferramentas do MCP e `system_unit_id` (o mesmo nome da
 conexao; conferido no `tools/list` do servidor real); `list_brands` e pedido sem ele e, se o
 servidor exigir a loja (`store_selection_required`), repetido com ele.
@@ -9,8 +12,10 @@ servidor exigir a loja (`store_selection_required`), repetido com ele.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Final
 
 from app.adapters.outbound.mercadophone.cliente import (
@@ -18,36 +23,116 @@ from app.adapters.outbound.mercadophone.cliente import (
     MercadoPhoneUsoIndevido,
 )
 from app.adapters.outbound.mercadophone.mapear import (
+    item_cadastro,
+    item_da_loja,
+    linha_de_estoque,
     mapa_de_marcas,
     mapear_forma_pagamento,
-    mapear_inventario,
 )
+from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.estoque_erp import LeituraErp, LeituraUnidade
+from app.domain.cadastro_erp import (
+    AparelhoTraduzido,
+    Descartado,
+    ItemCadastro,
+    Pendente,
+    RegrasCadastroErp,
+    TextoVisto,
+    VistosErp,
+)
+from app.domain.cadastro_erp_traducao import normalizar_texto, parece_celular, traduzir
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
+from app.domain.oferta import MotivoDescarte
 from app.domain.taxas_erp import FormaPagamentoErp
 
 ARG_UNIDADE: Final = "system_unit_id"
 _CHAVES_ID_DA_UNIDADE: Final = ("system_unit_id", "systemUnitId", "unit_id", "store_id", "id")
 _LOJA_OBRIGATORIA: Final = "store_selection_required"
+_NUMERO_LONGO: Final = re.compile(r"\d{8,}")
+_EXEMPLOS_POR_TEXTO: Final = 3
+
+
+class _Contagem:
+    """Quantos itens usam um texto (tipo ou disponibilidade) e como ele veio do ERP."""
+
+    __slots__ = ("exemplos", "parecem_celular", "quantidade", "texto")
+
+    def __init__(self, texto: str) -> None:
+        self.texto = texto
+        self.quantidade = 0
+        self.parecem_celular = 0
+        self.exemplos: list[str] = []
+
+    def somar(self, item: ItemCadastro) -> None:
+        self.quantidade += 1
+        if parece_celular(item):
+            self.parecem_celular += 1
+        exemplo = _exemplo(item)
+        if exemplo and exemplo not in self.exemplos and len(self.exemplos) < _EXEMPLOS_POR_TEXTO:
+            self.exemplos.append(exemplo)
+
+    def visto(self) -> TextoVisto:
+        return TextoVisto(self.texto, self.quantidade, self.parecem_celular, tuple(self.exemplos))
+
+
+def _exemplo(item: ItemCadastro) -> str:
+    """Descricao para a loja reconhecer o produto, sem numeros longos (IMEI, serie)."""
+    texto = item.descricao or item.modelo_texto or ""
+    return " ".join(_NUMERO_LONGO.sub(" ", texto).split())
+
+
+def _contar(contagens: dict[str, _Contagem], texto: str | None, item: ItemCadastro) -> None:
+    if texto is None:
+        return
+    chave = normalizar_texto(texto)
+    if not chave:
+        return
+    contagens.setdefault(chave, _Contagem(texto)).somar(item)
+
+
+def _ordenados(contagens: Mapping[str, _Contagem]) -> tuple[TextoVisto, ...]:
+    ordem = sorted(contagens.items(), key=lambda par: (-par[1].quantidade, par[0]))
+    return tuple(c.visto() for _, c in ordem)
 
 
 @dataclass(frozen=True, slots=True)
 class InventarioMercadoPhone:
-    """Itens crus de uma unidade + marcas; mapeia (puro, sem rede) para cada filtro de loja."""
+    """Itens crus de uma unidade + marcas; traduz (puro, sem rede) para cada loja e suas regras."""
 
     itens: tuple[Mapping[str, Any], ...]
     marcas: Mapping[int, str]
 
-    def para_loja(self, filtro_loja: str | None) -> LeituraErp:
-        resultado = mapear_inventario(self.itens, self.marcas, filtro_loja)
-        relatorio = resultado.relatorio
+    def para_loja(self, filtro_loja: str | None, regras: RegrasCadastroErp) -> LeituraErp:
+        linhas: list[LinhaEstoqueLocal] = []
+        pendentes: list[Pendente] = []
+        descartes: Counter[MotivoDescarte] = Counter()
+        tipos: dict[str, _Contagem] = {}
+        disponibilidades: dict[str, _Contagem] = {}
+        outra_loja = 0
+        for bruto in self.itens:
+            if isinstance(bruto, Mapping) and not item_da_loja(bruto, filtro_loja):
+                outra_loja += 1
+                continue
+            item = item_cadastro(bruto, self.marcas)
+            if item is None:
+                descartes[MotivoDescarte.ITEM_MALFORMADO] += 1
+                continue
+            _contar(tipos, item.tipo, item)
+            _contar(disponibilidades, item.disponibilidade, item)
+            traducao = traduzir(item, regras)
+            if isinstance(traducao, AparelhoTraduzido):
+                linhas.append(linha_de_estoque(traducao))
+            elif isinstance(traducao, Pendente):
+                pendentes.append(traducao)
+            elif isinstance(traducao, Descartado):
+                descartes[traducao.motivo] += 1
         return LeituraErp(
-            linhas=tuple(
-                replace(x.linha, erp_produto_id=x.erp_produto_id) for x in resultado.linhas
-            ),
-            lidos=relatorio.lidos,
-            outra_loja=relatorio.outra_loja,
-            descartes=dict(relatorio.por_motivo),
+            linhas=tuple(linhas),
+            lidos=len(self.itens),
+            outra_loja=outra_loja,
+            descartes=dict(descartes),
+            pendentes=tuple(pendentes),
+            vistos=VistosErp(_ordenados(tipos), _ordenados(disponibilidades)),
         )
 
 
@@ -60,9 +145,9 @@ class FonteEstoqueMercadoPhone:
         itens = await self._cliente.paginar("list_inventory", {ARG_UNIDADE: system_unit_id})
         return InventarioMercadoPhone(tuple(itens), marcas)
 
-    async def ler(self, conexao: ConexaoErp) -> LeituraErp:
+    async def ler(self, conexao: ConexaoErp, regras: RegrasCadastroErp | None = None) -> LeituraErp:
         unidade = await self.ler_unidade(conexao.system_unit_id)
-        return unidade.para_loja(conexao.filtro_loja)
+        return unidade.para_loja(conexao.filtro_loja, regras or RegrasCadastroErp.padrao())
 
     async def ler_formas_pagamento(self, system_unit_id: int) -> list[FormaPagamentoErp]:
         """Formas de pagamento da unidade com as taxas da maquininha (`list_payment_methods`).

@@ -27,6 +27,7 @@ from app.adapters.outbound.canal.evolution import EvolutionAdapter
 from app.adapters.outbound.canal.evolution_api import EvolutionGateway, criar_cliente_http
 from app.adapters.outbound.canal.webchat import WebChatAdapter
 from app.adapters.outbound.db.atendimento import RepositorioAtendimentoSql
+from app.adapters.outbound.db.cadastro_erp import RepositorioCadastroErpSql
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import (
     RepositorioConfigLojaSql,
@@ -60,7 +61,10 @@ from app.adapters.outbound.db.vinculo_erp import VinculosErpLeadSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
 from app.adapters.outbound.estoque.planilha import PlanilhaAdapter
 from app.adapters.outbound.mercadophone.cliente import ProvedorCliente
-from app.adapters.outbound.mercadophone.conferencia import ConferenciaItemMercadoPhone
+from app.adapters.outbound.mercadophone.conferencia import (
+    ConferenciaItemMercadoPhone,
+    RegrasDaLoja,
+)
 from app.adapters.outbound.mercadophone.pedido import PedidoMercadoPhone
 from app.adapters.outbound.midia.disco import ArmazenamentoMidiaDisco
 from app.adapters.outbound.simulador.sessoes_redis import SessoesSimuladorRedis
@@ -125,7 +129,11 @@ from app.infra.ganchos import fotos as ganchos_fotos
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.llm import criar_llm
-from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
+from app.infra.mercadophone import (
+    FontesErpMercadoPhone,
+    RegrasCadastroPorFabrica,
+    clientes_por_loja,
+)
 from app.infra.perfil_atendimento import (
     ConsultaPerfilSql,
     FilaTesteArq,
@@ -448,18 +456,25 @@ def montar_estoque_do_agente(
     session: AsyncSession,
     casos: CasosDeUsoConfig,
     cliente_erp: ProvedorCliente = _sem_cliente,
+    regras_cadastro: RegrasDaLoja | None = None,
 ) -> EstoquePort:
     """Estoque do agente: conferencia ao vivo (por fora) -> resiliente (cache) -> banco.
 
     A conferencia fica por fora da resiliencia para o cache de 60 s nao esconde-la; so age com
-    conexao do ERP ativa e chave da loja, senao o comportamento e o de sempre.
+    conexao do ERP ativa e chave da loja, senao o comportamento e o de sempre. As regras de
+    cadastro da loja vem de `regras_cadastro` (producao: sessao curta, `RegrasCadastroPorFabrica`);
+    sem ele, le pela sessao do turno.
     """
     resiliente = EstoqueResiliente(
         PlanilhaAdapter(FonteEstoqueLocalSql(casos.estoque)), RelogioParede()
     )
     return EstoqueConferidoAoVivo(
         resiliente,
-        ConferenciaItemMercadoPhone(RepositorioConexaoErpSql(session), cliente_erp),
+        ConferenciaItemMercadoPhone(
+            RepositorioConexaoErpSql(session),
+            cliente_erp,
+            regras_cadastro or RepositorioCadastroErpSql(session).obter_regras,
+        ),
         casos.estoque,
         commit=session.commit,
     )
@@ -478,6 +493,7 @@ def montar_processar_conversa(
     midia: ArmazenamentoMidia | None = None,
     audio_saida: ResponderEmAudio | None = None,
     cliente_erp: ProvedorCliente = _sem_cliente,
+    regras_cadastro: RegrasDaLoja | None = None,
     descartes: ContadorDescartes | None = None,
     max_descartes: int = 2,
     ganchos: GanchosTurno | None = None,
@@ -491,7 +507,7 @@ def montar_processar_conversa(
 ) -> ProcessarConversa:
     """Caso de uso real sobre uma sessao: estoque = banco -> planilha -> resiliente -> ao vivo."""
     casos = montar_casos_config(session)
-    estoque = montar_estoque_do_agente(session, casos, cliente_erp)
+    estoque = montar_estoque_do_agente(session, casos, cliente_erp, regras_cadastro)
     return ProcessarConversa(
         conversas=RepositorioProcessamentoSql(session),
         transcricao=RepositorioTranscricaoSql(session),
@@ -556,6 +572,7 @@ def criar_processador(
     perfis = LeitorPerfilAtivoPorFabrica(factory)  # sessao curta: falha aqui nao suja o turno
     regras = LeitorRegrasEquipePorFabrica(factory)  # idem; lida a cada turno
     cliente_erp = criar_provedor_cliente_erp(factory, settings)
+    regras_cadastro = RegrasCadastroPorFabrica(factory)  # sessao curta, como a credencial
 
     async def processar(conversa_id: UUID) -> None:
         async with factory() as session:
@@ -580,6 +597,7 @@ def criar_processador(
                     mensagem_pausa_s=settings.mensagem_pausa_s,
                     janela_s=settings.fila_janela_s,
                     cliente_erp=cliente_erp,
+                    regras_cadastro=regras_cadastro,
                 )(conversa_id)
             except BaseException:
                 await session.rollback()
@@ -1004,6 +1022,7 @@ def montar_sincronizar_estoque_erp(
         conexoes,
         RepositorioEstoqueLocalSql(session),
         fontes,
+        RepositorioCadastroErpSql(session),
         relogio=RelogioSistema(),
         agora=agora,
         commit=session.commit,

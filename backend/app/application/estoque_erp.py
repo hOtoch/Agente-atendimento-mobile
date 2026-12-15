@@ -6,9 +6,15 @@ substitui o estoque quando a leitura inteira deu certo; qualquer falha mantem o 
 bom e grava o motivo em `ultimo_status`/`ultimo_relatorio` da conexao (`erro`, ou
 `chave_recusada` quando o ERP recusou a chave da loja).
 
+Cadastro por loja (spec 042): a leitura e traduzida pelas regras da loja (`RepositorioCadastroErp`);
+o que ficou em duvida vira fila de pendentes e o que o ERP usa de tipo e disponibilidade vira os
+"vistos". Fila e vistos sao gravados tambem quando a leitura e rejeitada (zero importados), para a
+loja poder classificar; tudo no mesmo commit do estoque e do status.
+
 Formato do relatorio (JSON gravado na conexao):
-- ok: `lidos`, `importados`, `outra_loja`, `descartados`, `por_motivo`, `duracao_s` e, so quando
-  houver, `mesclados` (itens iguais somados) e `cores_desconhecidas` (cor -> linhas);
+- ok: `lidos`, `importados`, `outra_loja`, `descartados`, `por_motivo`, `pendentes`,
+  `pendentes_por_motivo`, `queda_forte` (importados abaixo de metade do ultimo bom), `duracao_s` e,
+  so quando houver, `mesclados` (itens iguais somados) e `cores_desconhecidas` (cor -> linhas);
 - erro: `erro` (mensagem), `duracao_s` e, conforme o caso, `retentavel`, `codigo` e os contadores.
 """
 
@@ -22,12 +28,15 @@ from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from app.application.cadastro_erp_portas import RepositorioCadastroErp
 from app.application.catalogo_estoque import normalizar_catalogo
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.config.portas import RepositorioConexaoErp, RepositorioEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
 from app.application.relogio import RelogioPort
 from app.application.taxas_erp import ResultadoTaxasErp, SincronizarTaxasErp
+from app.domain.cadastro_erp import MotivoPendencia, Pendente, RegrasCadastroErp, VistosErp
+from app.domain.cadastro_erp_validacao import caiu_mais_da_metade
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp, sincronizacao_vencida
 from app.domain.oferta import MotivoDescarte
 
@@ -78,12 +87,16 @@ class LeituraErp:
     """Itens que o ERP devolveu para a unidade (de todas as lojas)."""
     outra_loja: int = 0
     descartes: Mapping[MotivoDescarte, int] = field(default_factory=dict)
+    pendentes: tuple[Pendente, ...] = ()
+    """Itens em duvida que esperam a confirmacao da loja (nao entram no estoque)."""
+    vistos: VistosErp | None = None
+    """Tipos e disponibilidades que o ERP da loja usa (para ela classificar)."""
 
 
 class LeituraUnidade(Protocol):
-    """Inventario inteiro de uma unidade, lido uma vez; cada loja aplica o seu filtro."""
+    """Inventario inteiro de uma unidade, lido uma vez; cada loja aplica o filtro e as regras."""
 
-    def para_loja(self, filtro_loja: str | None) -> LeituraErp: ...
+    def para_loja(self, filtro_loja: str | None, regras: RegrasCadastroErp) -> LeituraErp: ...
 
 
 class FonteEstoqueErp(Protocol):
@@ -144,9 +157,10 @@ async def _nada() -> None:
 class _LeituraRejeitada(Exception):
     """Leitura que deu certo mas nao deve substituir o estoque (vazia, filtro errado)."""
 
-    def __init__(self, mensagem: str, relatorio: dict[str, Any]) -> None:
+    def __init__(self, mensagem: str, relatorio: dict[str, Any], leitura: LeituraErp) -> None:
         super().__init__(mensagem)
         self.relatorio = relatorio
+        self.leitura = leitura
 
 
 class SincronizarEstoqueErp:
@@ -166,6 +180,7 @@ class SincronizarEstoqueErp:
         conexoes: RepositorioConexaoErp,
         estoque: RepositorioEstoqueLocal,
         fontes: FontesErpPorLoja,
+        cadastro: RepositorioCadastroErp,
         *,
         relogio: RelogioPort,
         agora: Callable[[], datetime],
@@ -177,6 +192,7 @@ class SincronizarEstoqueErp:
         self._conexoes = conexoes
         self._estoque = estoque
         self._fontes = fontes
+        self._cadastro = cadastro
         self._relogio = relogio
         self._agora = agora
         self._commit = commit or _nada
@@ -289,7 +305,10 @@ class SincronizarEstoqueErp:
         self, conexao: ConexaoErp, unidade: LeituraUnidade, inicio: float, em: datetime
     ) -> ResultadoSincronizacao:
         try:
-            linhas, relatorio = self._preparar(unidade.para_loja(conexao.filtro_loja), inicio)
+            regras = await self._cadastro.obter_regras(conexao.loja_id)
+            leitura = unidade.para_loja(conexao.filtro_loja, regras)
+            linhas, relatorio = self._preparar(leitura, inicio, conexao.ultimo_bom_importados)
+            await self._registrar_leitura(conexao.loja_id, leitura, em)
             await self._estoque.substituir(conexao.loja_id, linhas)
             await self._conexoes.registrar_sincronizacao(
                 conexao.loja_id, em=em, status=STATUS_OK, relatorio=relatorio
@@ -299,8 +318,13 @@ class SincronizarEstoqueErp:
             return await self._falhar(conexao, exc, inicio, em)
         return ResultadoSincronizacao(conexao.loja_id, STATUS_OK, relatorio)
 
+    async def _registrar_leitura(self, loja_id: UUID, leitura: LeituraErp, em: datetime) -> None:
+        """Fila de pendentes e vistos da leitura (sem vistos, grava vazio; a fila vale igual)."""
+        vistos = leitura.vistos if leitura.vistos is not None else VistosErp((), ())
+        await self._cadastro.registrar_leitura(loja_id, leitura.pendentes, vistos, em=em)
+
     def _preparar(
-        self, leitura: LeituraErp, inicio: float
+        self, leitura: LeituraErp, inicio: float, ultimo_bom: int | None
     ) -> tuple[list[LinhaEstoqueLocal], dict[str, Any]]:
         linhas, duplicados = _sem_duplicados(leitura.linhas)
         catalogo = normalizar_catalogo(linhas)
@@ -314,6 +338,9 @@ class SincronizarEstoqueErp:
             "outra_loja": leitura.outra_loja,
             "descartados": sum(por_motivo.values()),
             "por_motivo": {motivo.value: n for motivo, n in por_motivo.items()},
+            "pendentes": len(leitura.pendentes),
+            "pendentes_por_motivo": _pendentes_por_motivo(leitura.pendentes),
+            "queda_forte": caiu_mais_da_metade(len(linhas), ultimo_bom),
             "duracao_s": self._duracao(inicio),
             **catalogo.para_relatorio(),
         }
@@ -321,13 +348,20 @@ class SincronizarEstoqueErp:
             raise _LeituraRejeitada(
                 "O ERP não devolveu nenhum item para a unidade; estoque anterior mantido.",
                 relatorio,
+                leitura,
             )
         if not linhas:
-            raise _LeituraRejeitada(
-                "Nenhum item da leitura é desta loja ou ofertável (confira o filtro da loja); "
-                "estoque anterior mantido.",
-                relatorio,
-            )
+            if leitura.pendentes:
+                mensagem = (
+                    f"Nenhum item entrou no estoque: {len(leitura.pendentes)} aguardam a "
+                    "confirmação da loja; estoque anterior mantido."
+                )
+            else:
+                mensagem = (
+                    "Nenhum item da leitura é desta loja ou ofertável (confira o filtro da "
+                    "loja); estoque anterior mantido."
+                )
+            raise _LeituraRejeitada(mensagem, relatorio, leitura)
         return linhas, relatorio
 
     async def _falhar(
@@ -335,8 +369,10 @@ class SincronizarEstoqueErp:
     ) -> ResultadoSincronizacao:
         relatorio: dict[str, Any]
         status = STATUS_ERRO
+        leitura_rejeitada: LeituraErp | None = None
         if isinstance(exc, _LeituraRejeitada):
             relatorio = {**exc.relatorio, "erro": str(exc)}
+            leitura_rejeitada = exc.leitura
         elif isinstance(exc, ErpChaveRecusada):
             # a chave da loja foi recusada (revogada, errada): o texto do ERP nao vai ao painel
             status = STATUS_CHAVE_RECUSADA
@@ -364,6 +400,9 @@ class SincronizarEstoqueErp:
         # desfaz o que a tentativa tenha feito (o estoque so troca no caminho feliz) e confirma
         # apenas o status de erro
         await self._rollback()
+        if leitura_rejeitada is not None:
+            # estoque fica como estava, mas a fila e os vistos atualizam (a loja precisa deles)
+            await self._registrar_leitura(conexao.loja_id, leitura_rejeitada, em)
         await self._conexoes.registrar_sincronizacao(
             conexao.loja_id, em=em, status=status, relatorio=relatorio
         )
@@ -372,6 +411,12 @@ class SincronizarEstoqueErp:
 
     def _duracao(self, inicio: float) -> float:
         return round(self._relogio.agora() - inicio, 3)
+
+
+def _pendentes_por_motivo(pendentes: Sequence[Pendente]) -> dict[str, int]:
+    """Quantos pendentes tem cada motivo (um item com dois motivos conta nos dois)."""
+    contagem: Counter[MotivoPendencia] = Counter(m for p in pendentes for m in p.motivos)
+    return {motivo.value: n for motivo, n in contagem.items()}
 
 
 def _sem_duplicados(

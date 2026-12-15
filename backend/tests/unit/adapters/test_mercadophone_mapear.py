@@ -1,28 +1,40 @@
 """Mapeamento puro do item cru de `list_inventory` (Mercado Phone) para o estoque local.
 
-Todos os dados sao sinteticos.
+`item_cadastro` traduz o item cru num `ItemCadastro` neutro; quem decide (aparelho, pendente ou
+descarte) e `traduzir`, com as regras da loja (spec 042). Aqui os dois juntos, com as regras
+padrao, reproduzem o que o mapeamento antigo fazia nos casos sem ambiguidade. Dados sinteticos.
 """
 
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
 from app.adapters.outbound.mercadophone.mapear import (
-    Descarte,
-    ForaDaLoja,
-    LinhaErp,
+    item_cadastro,
+    item_da_loja,
+    linha_de_estoque,
     mapa_de_marcas,
     mapear_forma_pagamento,
-    mapear_inventario,
-    mapear_item,
 )
+from app.application.config.modelos import LinhaEstoqueLocal
+from app.domain.cadastro_erp import (
+    AparelhoTraduzido,
+    Descartado,
+    ItemCadastro,
+    MotivoPendencia,
+    Pendente,
+    RegrasCadastroErp,
+)
+from app.domain.cadastro_erp_traducao import traduzir
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
 from app.domain.taxas_erp import FormaPagamentoErp
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 MARCAS = {501: "Apple", 502: "Samsung"}
+PADRAO = RegrasCadastroErp.padrao()
 
 
 def bruto(**mudancas: Any) -> dict[str, Any]:
@@ -30,7 +42,7 @@ def bruto(**mudancas: Any) -> dict[str, Any]:
         "id": 9001,
         "sku": "TESTE-0001",
         "aparelhoDescricao": "IPHONE 15 PRO",
-        "descricao": "9001 - IPHONE 15 PRO - PRETO - 256gb -  Estado: SEMINOVO -  SKU: TESTE-0001",
+        "descricao": None,
         "quantidade": 1.0,
         "disponibilidade": "Disponível para venda",
         "produtoDisponibilidadeId": 1,
@@ -58,29 +70,133 @@ def bruto(**mudancas: Any) -> dict[str, Any]:
     return base | mudancas
 
 
-def linha(**mudancas: Any) -> Any:
-    resultado = mapear_item(bruto(**mudancas), MARCAS)
-    assert isinstance(resultado, LinhaErp), resultado
+def cadastro(regras: RegrasCadastroErp = PADRAO, **mudancas: Any) -> Any:
+    item = item_cadastro(bruto(**mudancas), MARCAS)
+    assert item is not None
+    return traduzir(item, regras)
+
+
+def linha(**mudancas: Any) -> LinhaEstoqueLocal:
+    resultado = cadastro(**mudancas)
+    assert isinstance(resultado, AparelhoTraduzido), resultado
+    return linha_de_estoque(resultado)
+
+
+def descarte(regras: RegrasCadastroErp = PADRAO, **mudancas: Any) -> Descartado:
+    resultado = cadastro(regras, **mudancas)
+    assert isinstance(resultado, Descartado), resultado
     return resultado
 
 
-def descarte(**mudancas: Any) -> Descarte:
-    resultado = mapear_item(bruto(**mudancas), MARCAS)
-    assert isinstance(resultado, Descarte), resultado
+def pendente(regras: RegrasCadastroErp = PADRAO, **mudancas: Any) -> Pendente:
+    resultado = cadastro(regras, **mudancas)
+    assert isinstance(resultado, Pendente), resultado
     return resultado
+
+
+# --- item cru -> ItemCadastro ---
+
+
+def test_item_cadastro_copia_os_campos_do_erp() -> None:
+    item = item_cadastro(
+        bruto(
+            descricao="9001 - IPHONE 15 PRO - PRETO - 256gb",
+            saudeBateria=0.86,
+            imei="350000000000001",
+        ),
+        MARCAS,
+    )
+    assert item == ItemCadastro(
+        erp_produto_id=9001,
+        sku="TESTE-0001",
+        tipo="Celular",
+        acessorio=False,
+        peca=False,
+        servico=False,
+        disponibilidade="Disponível para venda",
+        quantidade=1,
+        preco=Dinheiro.de(Decimal("4200")),
+        modelo_texto="IPHONE 15 PRO",
+        descricao="9001 - IPHONE 15 PRO - PRETO - 256gb",
+        marca="Apple",
+        estado_texto="SEMINOVO",
+        estado_id=24037,
+        capacidade_texto="256gb",
+        capacidade_id=90,
+        cor_texto="PRETO",
+        bateria_pct=86,
+        tem_imei=True,
+    )
+
+
+@pytest.mark.parametrize("id_", [None, "abc", True])
+def test_item_sem_id_valido_e_malformado(id_: Any) -> None:
+    assert item_cadastro(bruto(id=id_), MARCAS) is None
+
+
+@pytest.mark.parametrize("lixo", ["lixo", None, 3, ["x"]])
+def test_item_que_nao_e_objeto_e_malformado(lixo: Any) -> None:
+    assert item_cadastro(lixo, MARCAS) is None
+
+
+def test_flags_de_acessorio_peca_e_servico() -> None:
+    item = item_cadastro(bruto(snAcessorio=1, snPeca="1", snServico=True), MARCAS)
+    assert item is not None
+    assert (item.acessorio, item.peca, item.servico) == (True, True, True)
+    assert descarte(snAcessorio=1).motivo is MotivoDescarte.NAO_E_CELULAR
+    assert descarte(snPeca=1).motivo is MotivoDescarte.NAO_E_CELULAR
+    assert descarte(snServico=1).motivo is MotivoDescarte.NAO_E_CELULAR
+
+
+@pytest.mark.parametrize(
+    ("imei", "imei2", "esperado"),
+    [
+        (None, None, False),
+        ("", "  ", False),
+        ("350000000000001", None, True),
+        (None, "350000000000002", True),
+        (0, None, False),
+    ],
+)
+def test_tem_imei_olha_imei_e_imei2_sem_guardar_o_numero(
+    imei: Any, imei2: Any, esperado: bool
+) -> None:
+    item = item_cadastro(bruto(imei=imei, imei2=imei2), MARCAS)
+    assert item is not None and item.tem_imei is esperado
+
+
+def test_marca_vem_do_mapa_do_erp_e_fica_none_sem_ela() -> None:
+    assert item_cadastro(bruto(marcaId=502), MARCAS).marca == "Samsung"  # type: ignore[union-attr]
+    assert item_cadastro(bruto(marcaId=999), MARCAS).marca is None  # type: ignore[union-attr]
+    assert item_cadastro(bruto(marcaId=None), MARCAS).marca is None  # type: ignore[union-attr]
+
+
+def test_sku_do_erp_e_preservado_e_sem_sku_usa_mp_id() -> None:
+    assert linha(sku="  ABC-1 ").sku == "ABC-1"
+    assert linha(sku=None, id=77).sku == "MP-77"
+    assert linha(sku="  ", id=78).sku == "MP-78"
+
+
+def test_descarte_carrega_sku_e_id_do_erp() -> None:
+    d = descarte(valorVenda=0.01)
+    assert (d.sku, d.erp_produto_id) == ("TESTE-0001", 9001)
+    assert descarte(sku=None, id=55, valorVenda=0).sku == "MP-55"
+
+
+# --- regras padrao: o que o mapeamento antigo importava continua igual ---
 
 
 def test_item_completo_vira_linha_de_estoque_local() -> None:
     r = linha()
     assert r.erp_produto_id == 9001
-    assert r.linha.sku == "TESTE-0001"
-    assert r.linha.modelo == ModeloAparelho.de("iPhone 15 Pro")
-    assert r.linha.capacidade == Capacidade(256)
-    assert r.linha.cor == "Preto"
-    assert r.linha.condicao is Condicao.SEMINOVO
-    assert r.linha.preco_pix == Dinheiro.de(Decimal("4200"))
-    assert r.linha.quantidade == 1
-    assert r.linha.bateria_pct is None
+    assert r.sku == "TESTE-0001"
+    assert r.modelo == ModeloAparelho.de("iPhone 15 Pro")
+    assert r.capacidade == Capacidade(256)
+    assert r.cor == "Preto"
+    assert r.condicao is Condicao.SEMINOVO
+    assert r.preco_pix == Dinheiro.de(Decimal("4200"))
+    assert r.quantidade == 1
+    assert r.bateria_pct is None
 
 
 @pytest.mark.parametrize(
@@ -96,20 +212,14 @@ def test_item_completo_vira_linha_de_estoque_local() -> None:
     ],
 )
 def test_estado_do_erp_vira_condicao(estado: str, esperado: Condicao) -> None:
-    assert linha(estadoProdutoDescricao=estado).linha.condicao is esperado
+    assert linha(estadoProdutoDescricao=estado).condicao is esperado
 
 
 @pytest.mark.parametrize("estado", [None, "", "  ", "NÃO INFORMADO", "DEFEITO"])
-def test_estado_ausente_ou_desconhecido_e_descartado(estado: str | None) -> None:
-    assert descarte(estadoProdutoDescricao=estado).motivo is MotivoDescarte.ESTADO_NAO_INFORMADO
-
-
-def test_estado_ausente_da_chave_e_descartado() -> None:
-    item = bruto()
-    del item["estadoProdutoDescricao"]
-    r = mapear_item(item, MARCAS)
-    assert isinstance(r, Descarte)
-    assert r.motivo is MotivoDescarte.ESTADO_NAO_INFORMADO
+def test_estado_ausente_ou_desconhecido_espera_a_loja(estado: str | None) -> None:
+    """Antes era descarte (`estado_nao_informado`); agora a loja confirma o estado."""
+    p = pendente(estadoProdutoDescricao=estado)
+    assert p.motivos == (MotivoPendencia.ESTADO_INCERTO,)
 
 
 @pytest.mark.parametrize(
@@ -118,19 +228,19 @@ def test_estado_ausente_da_chave_e_descartado() -> None:
 )
 def test_bateria_do_seminovo_vira_percentual_inteiro(saude: Any, esperado: int) -> None:
     r = linha(estadoProdutoDescricao="SEMINOVO", saudeBateria=saude)
-    assert r.linha.bateria_pct == esperado
+    assert r.bateria_pct == esperado
 
 
 @pytest.mark.parametrize("saude", [None, 0, 0.0, -1, 250, "abc", True])
 def test_bateria_vazia_ou_invalida_vira_none(saude: Any) -> None:
-    assert linha(saudeBateria=saude).linha.bateria_pct is None
+    assert linha(saudeBateria=saude).bateria_pct is None
 
 
 @pytest.mark.parametrize("estado", ["NOVO", "LACRADO"])
 def test_novo_nunca_leva_bateria(estado: str) -> None:
     r = linha(estadoProdutoDescricao=estado, saudeBateria=0.86)
-    assert r.linha.condicao is Condicao.NOVO
-    assert r.linha.bateria_pct is None
+    assert r.condicao is Condicao.NOVO
+    assert r.bateria_pct is None
 
 
 @pytest.mark.parametrize(
@@ -138,21 +248,22 @@ def test_novo_nunca_leva_bateria(estado: str) -> None:
     [("128gb", 128), ("64gb", 64), ("1TB", 1024), ("8GB", 8), (" 256GB ", 256)],
 )
 def test_capacidade_do_erp(gb: str, esperado: int) -> None:
-    assert linha(gbDescricao=gb).linha.capacidade == Capacidade(esperado)
+    assert linha(gbDescricao=gb).capacidade == Capacidade(esperado)
 
 
 @pytest.mark.parametrize("gb", [None, "", "  ", "grande", "0gb"])
-def test_capacidade_ausente_ou_invalida_e_descartada(gb: str | None) -> None:
-    assert descarte(gbDescricao=gb).motivo is MotivoDescarte.SEM_CAPACIDADE
+def test_capacidade_ausente_ou_invalida_espera_a_loja(gb: str | None) -> None:
+    p = pendente(gbDescricao=gb)
+    assert p.motivos == (MotivoPendencia.CAPACIDADE_INCERTA,)
 
 
 @pytest.mark.parametrize("cor", [None, "", "   "])
 def test_cor_vazia_vira_nao_informada(cor: str | None) -> None:
-    assert linha(corDescricao=cor).linha.cor == "não informada"
+    assert linha(corDescricao=cor).cor == "não informada"
 
 
 def test_cor_e_normalizada_em_title_case() -> None:
-    assert linha(corDescricao="TITÂNIO  NATURAL").linha.cor == "Titânio Natural"
+    assert linha(corDescricao="TITÂNIO  NATURAL").cor == "Titânio Natural"
 
 
 @pytest.mark.parametrize("valor", [None, 0, 0.0, 0.01, "0.01", -3])
@@ -162,11 +273,11 @@ def test_sem_preco(valor: Any) -> None:
 
 def test_preco_vem_de_valor_venda_e_ignora_as_outras_tabelas_e_o_custo() -> None:
     r = linha(valorVenda=4199.9, valorVenda2=3900, valorVenda3=3800, valorCusto=100)
-    assert r.linha.preco_pix == Dinheiro.de(Decimal("4199.90"))
+    assert r.preco_pix == Dinheiro.de(Decimal("4199.90"))
 
 
 def test_preco_nunca_usa_float_binario() -> None:
-    assert linha(valorVenda=0.1 + 0.2 + 1000).linha.preco_pix.valor == Decimal("1000.30")
+    assert linha(valorVenda=0.1 + 0.2 + 1000).preco_pix.valor == Decimal("1000.30")
 
 
 @pytest.mark.parametrize("quantidade", [0, 0.0, -1.0, None, 0.4])
@@ -175,87 +286,80 @@ def test_sem_quantidade(quantidade: Any) -> None:
 
 
 def test_quantidade_float_vira_inteiro() -> None:
-    assert linha(quantidade=3.0).linha.quantidade == 3
+    assert linha(quantidade=3.0).quantidade == 3
 
 
-@pytest.mark.parametrize("disponibilidade", ["Laboratório", "Reservado", None, ""])
-def test_indisponivel(disponibilidade: str | None) -> None:
+@pytest.mark.parametrize("disponibilidade", [None, ""])
+def test_sem_disponibilidade_e_indisponivel(disponibilidade: str | None) -> None:
     assert descarte(disponibilidade=disponibilidade).motivo is MotivoDescarte.INDISPONIVEL
 
 
+@pytest.mark.parametrize("disponibilidade", ["Laboratório", "Reservado"])
+def test_disponibilidade_nova_espera_a_loja_e_depois_da_regra_e_descartada(
+    disponibilidade: str,
+) -> None:
+    p = pendente(disponibilidade=disponibilidade)
+    assert p.motivos == (MotivoPendencia.DISPONIBILIDADE_NAO_CLASSIFICADA,)
+    regras = replace(PADRAO, indisponiveis=frozenset({"laboratorio", "reservado"}))
+    assert descarte(regras, disponibilidade=disponibilidade).motivo is MotivoDescarte.INDISPONIVEL
+
+
 def test_disponivel_para_venda_tolera_caixa_e_acento() -> None:
-    assert isinstance(mapear_item(bruto(disponibilidade="DISPONIVEL PARA VENDA"), MARCAS), LinhaErp)
+    assert isinstance(cadastro(disponibilidade="DISPONIVEL PARA VENDA"), AparelhoTraduzido)
 
 
 @pytest.mark.parametrize(
     "tipo",
     ["Tablet", "Áudio", "TV e vídeo", "Games", "Relógio", "Informática e internet", "Acessorios"],
 )
-def test_categoria_que_nao_e_celular(tipo: str) -> None:
-    assert descarte(tipoProdutoDescricao=tipo).motivo is MotivoDescarte.NAO_E_CELULAR
+def test_categoria_que_a_loja_marcou_como_fora(tipo: str) -> None:
+    regras = replace(PADRAO, tipos_fora=frozenset({tipo.lower()}))
+    d = descarte(regras, tipoProdutoDescricao=tipo, aparelhoDescricao="TABLET X", marcaId=None)
+    assert d.motivo is MotivoDescarte.NAO_E_CELULAR
 
 
-def test_flags_de_acessorio_peca_e_servico_nao_sao_celular() -> None:
-    assert descarte(snAcessorio=1).motivo is MotivoDescarte.NAO_E_CELULAR
-    assert descarte(snPeca=1).motivo is MotivoDescarte.NAO_E_CELULAR
-    assert descarte(snServico=1).motivo is MotivoDescarte.NAO_E_CELULAR
+def test_categoria_nova_que_parece_celular_espera_a_loja() -> None:
+    p = pendente(tipoProdutoDescricao="SMARTPHONE")
+    assert MotivoPendencia.TIPO_NAO_CLASSIFICADO in p.motivos
+
+
+def test_categoria_nova_que_nao_parece_celular_e_descartada() -> None:
+    d = descarte(tipoProdutoDescricao="Games", aparelhoDescricao="VIDEOGAME X", marcaId=None)
+    assert d.motivo is MotivoDescarte.NAO_E_CELULAR
 
 
 def test_tipo_celular_tolera_caixa() -> None:
-    assert isinstance(mapear_item(bruto(tipoProdutoDescricao="CELULAR"), MARCAS), LinhaErp)
+    assert isinstance(cadastro(tipoProdutoDescricao="CELULAR"), AparelhoTraduzido)
 
 
 @pytest.mark.parametrize("modelo", [None, "", "   "])
-def test_modelo_vazio(modelo: str | None) -> None:
-    assert descarte(aparelhoDescricao=modelo, marcaId=None).motivo is MotivoDescarte.SEM_MODELO
+def test_modelo_vazio_espera_a_loja(modelo: str | None) -> None:
+    p = pendente(aparelhoDescricao=modelo, marcaId=None)
+    assert MotivoPendencia.MODELO_INCERTO in p.motivos
 
 
 def test_modelo_com_erro_de_digitacao_passa_normalizado_sem_virar_canonico() -> None:
     r = linha(aparelhoDescricao="IPHONE 15 PRO MAXX")
-    assert r.linha.modelo.conhecido is False
-    assert r.linha.modelo.nome == "iPhone 15 Pro Maxx"
+    assert r.modelo.conhecido is False
+    assert r.modelo.nome == "iPhone 15 Pro Maxx"
 
 
 def test_marca_resolvida_pelo_mapa_do_erp() -> None:
     r = linha(aparelhoDescricao="GALAXY S24", marcaId=502)
-    assert r.linha.modelo.marca == "Samsung"
-    assert r.linha.modelo.nome == "Galaxy S24"
+    assert r.modelo.marca == "Samsung"
+    assert r.modelo.nome == "Galaxy S24"
 
 
 def test_sem_marca_e_nome_de_iphone_infere_apple() -> None:
     r = linha(marcaId=999)
-    assert r.linha.modelo == ModeloAparelho.de("iPhone 15 Pro", "Apple")
-    assert linha(marcaId=None).linha.modelo.marca == "Apple"
+    assert r.modelo == ModeloAparelho.de("iPhone 15 Pro", "Apple")
+    assert linha(marcaId=None).modelo.marca == "Apple"
 
 
-def test_sem_marca_e_nome_que_nao_e_iphone_e_descartado() -> None:
-    d = descarte(aparelhoDescricao="GALAXY S24", marcaId=999)
-    assert d.motivo is MotivoDescarte.MARCA_NAO_IDENTIFICADA
-
-
-def test_sku_do_erp_e_preservado_e_sem_sku_usa_mp_id() -> None:
-    assert linha(sku="  ABC-1 ").linha.sku == "ABC-1"
-    assert linha(sku=None, id=77).linha.sku == "MP-77"
-    assert linha(sku="  ", id=78).linha.sku == "MP-78"
-
-
-def test_descarte_carrega_sku_e_id_do_erp() -> None:
-    d = descarte(valorVenda=0.01)
-    assert (d.sku, d.erp_produto_id) == ("TESTE-0001", 9001)
-    assert descarte(sku=None, id=55, valorVenda=0).sku == "MP-55"
-
-
-@pytest.mark.parametrize("id_", [None, "abc", True])
-def test_item_sem_id_valido_e_descartado_como_malformado(id_: Any) -> None:
-    d = descarte(id=id_)
-    assert d.motivo is MotivoDescarte.ITEM_MALFORMADO
-    assert d.erp_produto_id is None
-
-
-def test_item_que_nao_e_objeto_e_malformado() -> None:
-    r = mapear_item("lixo", MARCAS)  # type: ignore[arg-type]
-    assert isinstance(r, Descarte)
-    assert r.motivo is MotivoDescarte.ITEM_MALFORMADO
+def test_sem_marca_e_nome_que_nao_e_iphone_espera_a_loja_com_a_marca_sugerida() -> None:
+    p = pendente(aparelhoDescricao="GALAXY S24", marcaId=999)
+    assert MotivoPendencia.MODELO_INCERTO in p.motivos
+    assert p.parcial.marca == "Samsung"
 
 
 # --- filtro da loja ---
@@ -278,58 +382,12 @@ def test_item_que_nao_e_objeto_e_malformado() -> None:
 def test_filtro_loja_casa_com_o_comeco_do_obs_antes_do_separador(
     obs: str | None, filtro: str, casa: bool
 ) -> None:
-    r = mapear_item(bruto(obs=obs), MARCAS, filtro_loja=filtro)
-    assert isinstance(r, LinhaErp) is casa
-    if not casa:
-        assert isinstance(r, ForaDaLoja)
+    assert item_da_loja(bruto(obs=obs), filtro) is casa
 
 
 def test_sem_filtro_todas_as_lojas_entram() -> None:
-    assert isinstance(mapear_item(bruto(obs="Loja B"), MARCAS), LinhaErp)
-    assert isinstance(mapear_item(bruto(obs="Loja B"), MARCAS, filtro_loja="  "), LinhaErp)
-
-
-def test_item_de_outra_loja_e_ignorado_antes_das_regras_de_qualidade() -> None:
-    r = mapear_item(bruto(obs="Loja B", valorVenda=0), MARCAS, filtro_loja="Loja A")
-    assert isinstance(r, ForaDaLoja)
-    assert r.sku == "TESTE-0001"
-
-
-# --- inventario e relatorio ---
-
-
-def test_relatorio_conta_lidos_importados_descartes_e_outra_loja() -> None:
-    itens = [
-        bruto(id=1, sku="A"),
-        bruto(id=2, sku="B", quantidade=5.0),
-        bruto(id=3, sku="C", valorVenda=0.01),
-        bruto(id=4, sku="D", valorVenda=None),
-        bruto(id=5, sku="E", disponibilidade="Laboratório"),
-        bruto(id=6, sku="F", tipoProdutoDescricao="Áudio"),
-        bruto(id=7, sku="G", obs="Loja B"),
-        bruto(id=8, sku="H", obs="Loja B | x", valorVenda=0),
-    ]
-    res = mapear_inventario(itens, MARCAS, filtro_loja="Loja A")
-    assert [x.linha.sku for x in res.linhas] == ["A", "B"]
-    assert [d.sku for d in res.descartes] == ["C", "D", "E", "F"]
-    rel = res.relatorio
-    assert rel.lidos == 8
-    assert rel.importados == 2
-    assert rel.outra_loja == 2
-    assert rel.descartados == 4
-    assert rel.por_motivo == {
-        MotivoDescarte.SEM_PRECO: 2,
-        MotivoDescarte.INDISPONIVEL: 1,
-        MotivoDescarte.NAO_E_CELULAR: 1,
-    }
-    assert rel.lidos == rel.importados + rel.descartados + rel.outra_loja
-
-
-def test_inventario_vazio() -> None:
-    res = mapear_inventario([], MARCAS)
-    assert res.linhas == ()
-    assert res.relatorio.lidos == 0
-    assert res.relatorio.por_motivo == {}
+    assert item_da_loja(bruto(obs="Loja B"), None) is True
+    assert item_da_loja(bruto(obs="Loja B"), "  ") is True
 
 
 def test_mapa_de_marcas_a_partir_do_list_brands() -> None:

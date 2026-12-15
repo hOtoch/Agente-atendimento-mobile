@@ -19,6 +19,7 @@ from app.adapters.outbound.mercadophone.fonte import FonteEstoqueMercadoPhone
 from app.application.estoque import EstoqueIndisponivel
 from app.application.estoque_erp import FonteEstoqueErp
 from app.application.relogio import RelogioFalso
+from app.domain.cadastro_erp import MotivoPendencia, RegrasCadastroErp
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.oferta import MotivoDescarte
 from tests.mercadophone_falso import CHAVE, URL, McpFalso, item
@@ -27,6 +28,9 @@ from tests.mercadophone_falso import CHAVE, URL, McpFalso, item
 def montar(mcp: McpFalso) -> FonteEstoqueMercadoPhone:
     cliente = ClienteMercadoPhone(mcp.cliente_http(), URL, CHAVE, relogio=RelogioFalso())
     return FonteEstoqueMercadoPhone(cliente)
+
+
+PADRAO = RegrasCadastroErp.padrao()
 
 
 def conexao(unidade: int = 4, filtro: str | None = None) -> ConexaoErp:
@@ -72,9 +76,9 @@ async def test_filtro_de_loja_separa_as_lojas_que_dividem_a_unidade() -> None:
     fonte = montar(McpFalso({4: itens}))
 
     unidade = await fonte.ler_unidade(4)
-    a = unidade.para_loja("Loja A")
-    b = unidade.para_loja("Loja B")
-    todas = unidade.para_loja(None)
+    a = unidade.para_loja("Loja A", PADRAO)
+    b = unidade.para_loja("Loja B", PADRAO)
+    todas = unidade.para_loja(None, PADRAO)
 
     assert (len(a.linhas), a.outra_loja, a.lidos) == (3, 2, 5)
     assert (len(b.linhas), b.outra_loja, b.lidos) == (2, 3, 5)
@@ -84,8 +88,8 @@ async def test_filtro_de_loja_separa_as_lojas_que_dividem_a_unidade() -> None:
 async def test_ler_unidade_nao_repete_a_leitura_ao_aplicar_varios_filtros() -> None:
     mcp = McpFalso({4: [*inventario(3, obs="Loja A"), *inventario(2, obs="Loja B", base=100)]})
     unidade = await montar(mcp).ler_unidade(4)
-    unidade.para_loja("Loja A")
-    unidade.para_loja("Loja B")
+    unidade.para_loja("Loja A", PADRAO)
+    unidade.para_loja("Loja B", PADRAO)
     assert mcp.leituras_do_inventario() == 1
 
 
@@ -94,7 +98,7 @@ async def test_relatorio_traz_os_descartes_por_motivo() -> None:
         item(1),
         item(2, preco=0.01),
         item(3, quantidade=0),
-        item(4, tipo="Acessório"),
+        item(4, tipo="Acessório", modelo="CAPINHA", marca_id=999),
         item(5, estado="DEFEITO"),
     ]
     leitura = await montar(McpFalso({4: itens})).ler(conexao())
@@ -103,8 +107,20 @@ async def test_relatorio_traz_os_descartes_por_motivo() -> None:
         MotivoDescarte.SEM_PRECO: 1,
         MotivoDescarte.SEM_QUANTIDADE: 1,
         MotivoDescarte.NAO_E_CELULAR: 1,
-        MotivoDescarte.ESTADO_NAO_INFORMADO: 1,
     }
+    # estado que a loja nao ensinou nao e mais descarte: espera a confirmacao
+    assert [p.motivos for p in leitura.pendentes] == [(MotivoPendencia.ESTADO_INCERTO,)]
+
+
+async def test_ler_traduz_pelas_regras_da_loja_e_traz_pendentes_e_vistos() -> None:
+    itens = [item(1, tipo="ANDROID"), item(2, tipo="ANDROID", disponibilidade="DISPONIVEL.")]
+    fonte = montar(McpFalso({4: itens}))
+    regras = RegrasCadastroErp.padrao()
+
+    leitura = (await fonte.ler_unidade(4)).para_loja(None, regras)
+    assert leitura.linhas == ()
+    assert len(leitura.pendentes) == 2
+    assert leitura.vistos is not None and leitura.vistos.tipos[0].texto == "ANDROID"
 
 
 async def test_falha_na_pagina_n_levanta_e_nao_devolve_leitura_parcial() -> None:

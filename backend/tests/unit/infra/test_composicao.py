@@ -156,6 +156,21 @@ def test_estoque_do_agente_confere_ao_vivo_por_fora_da_resiliencia() -> None:
     assert isinstance(estoque._base, EstoqueResiliente)
 
 
+def test_estoque_do_agente_confere_com_as_regras_da_loja_recebidas() -> None:
+    """A conferencia usa a leitura de regras injetada (sessao curta no worker)."""
+    from app.domain.cadastro_erp import RegrasCadastroErp
+
+    async def regras(loja_id: Any) -> RegrasCadastroErp:
+        return RegrasCadastroErp.padrao()
+
+    async def sem_cliente(loja_id: Any) -> None:
+        return None
+
+    estoque = composicao.montar_estoque_do_agente(MagicMock(), MagicMock(), sem_cliente, regras)
+
+    assert estoque._conferencia._regras is regras  # type: ignore[attr-defined]
+
+
 def test_processar_conversa_do_worker_recebe_a_janela_das_configuracoes() -> None:
     """O `tempo_fila_ms` do rastro desconta a janela de debounce configurada (spec 022)."""
     caso = composicao.montar_processar_conversa(

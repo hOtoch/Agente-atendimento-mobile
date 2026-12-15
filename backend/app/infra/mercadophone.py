@@ -20,6 +20,7 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.cripto.fernet import CofreFernet
+from app.adapters.outbound.db.cadastro_erp import RepositorioCadastroErpSql
 from app.adapters.outbound.db.credencial_erp import RepositorioCredencialErpSql
 from app.adapters.outbound.mercadophone.cliente import (
     ClienteMercadoPhone,
@@ -33,6 +34,7 @@ from app.application.config.credencial_erp import (
     CredencialIlegivel,
     RepositorioCredencialErp,
 )
+from app.domain.cadastro_erp import RegrasCadastroErp
 from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial
 from app.infra.settings import Settings, get_settings
 
@@ -153,6 +155,22 @@ class FontesErpMercadoPhone:
         if cliente is None:
             return None
         return FonteEstoqueMercadoPhone(cliente)
+
+
+class RegrasCadastroPorFabrica:
+    """Regras de cadastro da loja lidas numa sessao curta (spec 042).
+
+    Mesma ideia da credencial: a conferencia ao vivo roda no meio do turno do agente, entao a
+    leitura das regras nao usa (nem suja) a sessao do turno. Lida a cada uso: classificar ou
+    confirmar na tela vale na conferencia seguinte.
+    """
+
+    def __init__(self, fabrica_sessao: async_sessionmaker[AsyncSession]) -> None:
+        self._fabrica_sessao = fabrica_sessao
+
+    async def __call__(self, loja_id: UUID) -> RegrasCadastroErp:
+        async with self._fabrica_sessao() as sessao:
+            return await RepositorioCadastroErpSql(sessao).obter_regras(loja_id)
 
 
 _POR_FABRICA: weakref.WeakKeyDictionary[Any, ClientesMercadoPhonePorLoja] = (
