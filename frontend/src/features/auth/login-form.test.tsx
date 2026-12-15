@@ -67,17 +67,19 @@ describe("LoginForm", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Entrar" })).toHaveClass("font-heading")
   })
 
-  it("mostra o logotipo EquAItor e a assinatura da marca acima do formulário", () => {
-    render(<LoginForm cliente={cliente as never} />)
+  it("mostra o logotipo EquAItor com ® e a frase da marca acima do formulário", () => {
+    const { container } = render(<LoginForm cliente={cliente as never} />)
     expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
-    expect(screen.getByText("Inteligência no seu eixo.")).toBeInTheDocument()
+    expect(container.querySelector('[data-slot="registro"]')).not.toBeNull()
+    expect(screen.getByText("Inteligência de negócio através de IA.")).toBeInTheDocument()
+    expect(screen.queryByText("Inteligência no seu eixo.")).not.toBeInTheDocument()
     expect(
       screen.queryByText("A IA que atende, qualifica e entrega a venda pronta para o seu time."),
     ).not.toBeInTheDocument()
     expect(screen.getByLabelText("E-mail")).toBeInTheDocument()
   })
 
-  it("o contêiner da tela vive em escopo escuro (Deep Space nos dois temas)", () => {
+  it("o contêiner da tela vive em escopo escuro (preto nos dois temas)", () => {
     const { container } = render(<LoginForm cliente={cliente as never} />)
     const raiz = container.firstElementChild as HTMLElement
     expect(raiz).toHaveClass("dark", "bg-background", "text-foreground", "overflow-hidden")

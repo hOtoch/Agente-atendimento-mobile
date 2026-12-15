@@ -58,7 +58,7 @@ function Casca({ children }: { children: ReactNode }) {
 
 /**
  * Computador (≥ lg): presa à altura da tela, para o rodapé com Sair ficar visível em páginas longas.
- * Barra, topo do celular e sheet do menu vivem sempre em Deep Space: a classe `dark` no próprio
+ * Barra, topo do celular e sheet do menu vivem sempre no preto: a classe `dark` no próprio
  * contêiner resolve os tokens para o tema escuro, qualquer que seja o tema da página (spec 018).
  * Só o shell e o login usam esse escopo; conteúdo de página nunca.
  */

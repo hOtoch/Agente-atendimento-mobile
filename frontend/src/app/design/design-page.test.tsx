@@ -130,11 +130,14 @@ describe("/design (vitrine)", () => {
       expect(arte!.closest(".dark")).not.toBeNull()
     })
 
-    it("mostra a paleta oficial: Deep Space, Purple, Axis Cyan, Graphite e Ice, com a proporção", () => {
+    it("mostra a paleta oficial: Purple, Axis Cyan, Preto e Claro, com a proporção", () => {
       const marca = secaoMarca()
       expect(marca.getByRole("heading", { name: "Paleta oficial" })).toBeInTheDocument()
-      for (const nome of ["Deep Space", "Purple", "Axis Cyan", "Graphite", "Ice"]) {
+      for (const nome of ["Purple", "Axis Cyan", "Preto", "Claro"]) {
         expect(marca.getByText(nome)).toBeInTheDocument()
+      }
+      for (const antigo of ["Deep Space", "Graphite", "Ice"]) {
+        expect(marca.queryByText(antigo)).toBeNull()
       }
       expect(marca.getByText(/65% base/)).toBeInTheDocument()
       for (const token of ["--eixo-de", "--eixo-ate"]) {
@@ -157,12 +160,22 @@ describe("/design (vitrine)", () => {
       }
     })
 
-    it("mostra as três famílias tipográficas", () => {
+    it("mostra as duas famílias tipográficas: Axiforma e Geist Mono", () => {
       const marca = secaoMarca()
       expect(marca.getByRole("heading", { name: "Tipografia" })).toBeInTheDocument()
-      for (const familia of ["Sora", "Inter", "Geist Mono"]) {
+      for (const familia of ["Axiforma", "Geist Mono"]) {
         expect(marca.getByText(familia)).toBeInTheDocument()
       }
+      for (const antiga of ["Sora", "Inter"]) {
+        expect(marca.queryByText(antiga)).toBeNull()
+      }
+    })
+
+    it("mostra a frase da marca e o logo com ®, sem a frase antiga", () => {
+      const marca = secaoMarca()
+      expect(marca.getByText(/Inteligência de negócio através de IA\./)).toBeInTheDocument()
+      expect(marca.queryByText(/no seu eixo/)).toBeNull()
+      expect(document.querySelector("[data-slot='registro']")).not.toBeNull()
     })
 
     it("mostra a assinatura da IA: badge e balão com o símbolo, e o vendedor sem", () => {

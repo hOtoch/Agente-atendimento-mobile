@@ -88,7 +88,7 @@ export function LoginForm({
   }
 
   return (
-    // Escopo escuro local: a tela é Deep Space nos dois temas (spec 018).
+    // Escopo escuro local: a tela é preta nos dois temas (spec 018).
     <main className="dark relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-6 text-foreground">
       {/* Arco mais largo que a tela e deslocado para baixo: só o topo aparece, abaixo do formulário. */}
       <div
@@ -99,8 +99,8 @@ export function LoginForm({
       </div>
       <div className="relative flex w-full max-w-sm flex-col gap-8">
         <div className="flex flex-col items-center gap-3 text-center">
-          <Logotipo tamanho="lg" />
-          <p className="text-balance text-sm text-muted-foreground">Inteligência no seu eixo.</p>
+          <Logotipo tamanho="lg" registro />
+          <p className="text-balance text-sm text-muted-foreground">Inteligência de negócio através de IA.</p>
         </div>
         <form onSubmit={enviar} noValidate className="flex w-full flex-col gap-4">
           <div>

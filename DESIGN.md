@@ -3,7 +3,7 @@
 Fonte da verdade visual do painel (`frontend/`). Em conflito com qualquer outro arquivo, este vence.
 Vitrine viva em **`/design`**: a seção "Marca" mostra o que está aqui (logo, símbolo, linha do eixo, horizonte, arte do eixo, paleta e assinatura da IA), nos dois temas.
 
-Identidade **Equatorial Axis** (spec 018), a marca oficial no painel. Ela substituiu a identidade provisória da spec 002.
+Identidade **Equatorial Axis** (spec 018), revisada pelo designer (spec 040): preto neutro e claro novos, ciano `#00DAFF`, fonte Axiforma, símbolo e logotipo redesenhados (com ®) e a frase "Inteligência de negócio através de IA.". É a marca oficial no painel; as identidades anteriores estão só no histórico (fim deste documento).
 
 Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatura da IA · 7 Layout e navegação · 8 Design system (tokens, regras de uso, componentes, gráficos, etapas, DataGrid) · 9 Validação da paleta.
 
@@ -15,19 +15,19 @@ Partes: 1 Marca · 2 Logo · 3 Cor · 4 Tipografia · 5 Voz e tom · 6 Assinatur
 
 **Posicionamento.** EquAItor é a **marca-mãe**: uma casa de produtos de inteligência aplicada a empresas. Este painel é o primeiro produto da casa, o **Atendimento**: a IA que atende, qualifica e entrega a venda pronta para o time. Por isso o topo da barra lateral mostra "EquAItor" e, abaixo, o descritor "Atendimento" (§2).
 
-**Assinatura.** "Inteligência no seu eixo." Aparece sob o logo na tela de login e no fecho da landing (§7).
+**Frase da marca.** "Inteligência de negócio através de IA." Aparece sob o logo na tela de login, no fecho da landing e na vitrine `/design` (§7). O logo leva o ® no login e no topo da landing; na barra lateral e nos tamanhos pequenos, não.
 
 **Personalidade.** Precisa, confiável, contemporânea e ousada. Fala direto e de forma humana (§5): mostra o que a IA fez e deixa a decisão com a pessoa.
 
 **Conceito do símbolo.** Um anel cortado por uma lente horizontal: o eixo, a linha do equador. No produto, esse eixo separa e equilibra os dois lados do atendimento, a **IA** e o **vendedor**. A IA atende, qualifica e entrega a venda pronta; o vendedor decide e fecha. Componente `SimboloEquador` (§2).
 
-**Direção visual: Deep Space e o gradiente do eixo.** Fundo escuro profundo (Deep Space) como base, roxo (Purple) e ciano (Axis Cyan) como acentos e um gradiente do roxo ao ciano que aparece **só na marca e na IA** (§3). Painel **operacional**: denso, legível, em **pt-BR**, para vendedor e gerente em sessões longas.
+**Direção visual: preto e o gradiente do eixo.** Fundo preto neutro (`#0C0C0C`) como base, roxo (Purple) e ciano (Axis Cyan) como acentos e um gradiente do roxo ao ciano que aparece **só na marca e na IA** (§3). Painel **operacional**: denso, legível, em **pt-BR**, para vendedor e gerente em sessões longas.
 
-- **Preciso**: superfícies neutras e frias; cor é informação (etapa, estado) ou assinatura (marca, IA), nunca decoração.
+- **Preciso**: superfícies neutras (sem matiz); cor é informação (etapa, estado) ou assinatura (marca, IA), nunca decoração.
 - **Denso**: texto base 14 px, espaçamento em múltiplos de 4 px, listas e cards compactos.
 - **Legível**: contraste alto, hierarquia por peso e tamanho (não por cor), ícones sempre com rótulo na navegação (ou `aria-label` + `title` quando a barra está recolhida).
 - **Escuro por padrão**: o tema padrão é o escuro (sem escolha salva, o painel abre escuro); quem escolheu o claro continua nele (§7). Os dois temas usam os mesmos nomes de token.
-- **Escopo escuro local**: a barra lateral, o login e a landing são sempre Deep Space, qualquer que seja o tema da página (§7).
+- **Escopo escuro local**: a barra lateral, o login e a landing são sempre pretos, qualquer que seja o tema da página (§7).
 - Idioma da interface e das datas: pt-BR; moeda em R$.
 
 **O que a marca é.** Um colega competente e atual: direto, confiável, que mostra o que a IA fez e deixa a decisão com a pessoa.
@@ -43,7 +43,8 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 
 | Variação | Componente | Quando usar |
 |---|---|---|
-| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`), login (`lg`), topo (`md`) e rodapé (`sm`) da landing |
+| Completo | `<Logotipo />` (`tamanho` `sm` / `md` / `lg`) | Topo da barra lateral aberta e da barra do celular (com `descritor="Atendimento"`, sem ®), login (`lg`, com `registro`), topo (`md`, com `registro`) e rodapé (`sm`) da landing |
+| Completo com ® | `<Logotipo registro />` | Só no login e no topo da landing. O ® vem depois do nome; é ignorado no `compacto` e no `sm`, e fica fora do nome acessível ("EquAItor") |
 | Compacto | `<Logotipo compacto />` | Barra recolhida e qualquer espaço estreito; só o símbolo, com o nome acessível "EquAItor" |
 | Selo | `<SeloEquaitor />` | Só na vitrine `/design` ("feito com" + logotipo `sm`) |
 | Símbolo solto | `<SimboloEquador tamanho tom titulo />` | Assinatura da IA (§6), ícones de marca |
@@ -51,17 +52,17 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 | Horizonte | `<Horizonte />` (`traco`, padrão 5) | Arco em gradiente ao fundo do login (traço padrão) e do fecho da landing (lá com `traco={2}`, porque o arco fica mais largo que a tela), sempre em escopo escuro; decorativo (`aria-hidden`) |
 | Arte do eixo | `<ArteEixo />` | Sem uso em tela por enquanto (fica no design system e na vitrine): símbolo grande, três órbitas e a linha do eixo cruzando o painel, que some nas bordas; sempre em escopo escuro; decorativa (`aria-hidden`), estica na largura do contêiner (`h-auto w-full`) |
 
-- **Desenho.** Os caminhos vêm dos vetores oficiais da marca (reconstrução da referência aprovada). O nome é desenho em curvas, não fonte: "Equ" e "tor" em `text-foreground`, "AI" e o símbolo com o gradiente do eixo. Se a marca for redesenhada, só `marca.tsx` e `icon.svg` mudam.
+- **Desenho.** Os caminhos vêm dos vetores da marca revisada (reconstrução provisória em `docs/specs/040-identidade-revisada/vetores/`, até chegarem os SVGs do designer). O nome é desenho em curvas, não fonte: "Equ" e "tor" em `text-foreground`, "AI" e o símbolo com o gradiente do eixo. Se a marca for redesenhada, só `marca.tsx` e `icon.svg` mudam.
 - **Gradiente com id único.** Cada instância gera o próprio `id` de gradiente com `useId()`: vários símbolos na mesma tela (lista de conversas) mantêm o gradiente, e um não apaga o do outro.
 - **Descritor.** `descritor="Atendimento"` põe, sob o nome, um texto pequeno em caixa alta (`text-muted-foreground`, espaçamento largo entre letras). Fica fora do nome acessível do logo e some no `compacto`. Só o shell usa; é o nome do produto dentro da marca-mãe.
 - **Acessibilidade.** O logotipo é um único `role="img"` com nome "EquAItor"; o símbolo e as letras dentro dele são decorativos. `SimboloEquador` é `aria-hidden` por padrão; passe `titulo` para virar `role="img"`. Em telas com o logo no celular e na barra lateral, o nome aparece duas vezes no DOM (cada um em seu `header`/`aside`).
 - **Tons do símbolo** (`tom`): `marca` (gradiente do eixo, padrão) e `atual` (uma cor só, `currentColor`, para o caso de o gradiente não caber). Não existe mais um tom próprio da IA: a IA usa o símbolo no tom `marca` mais o texto "IA" (§6).
-- **Tamanhos do símbolo** (largura; a altura é cerca de 0,72 da largura): `xs` 16 px (mínimo absoluto), `sm` 20 px, `md` 28 px, `lg` 40 px. No `xs` o anel e a lente ganham um contorno extra do mesmo gradiente, para não virarem fios.
+- **Tamanhos do símbolo** (largura; o símbolo é cerca de 2,1 vezes mais largo que alto): `xs` 24 px (mínimo absoluto), `sm` 32 px, `md` 44 px, `lg` 64 px. No `xs` o anel e a lente ganham um contorno extra do mesmo gradiente, para não virarem fios.
 - **Tamanhos do logotipo completo** (altura): `sm` 24 px, `md` 32 px, `lg` 44 px.
 - **Respiro mínimo**: uma vez a altura do símbolo em volta do logo, livre de texto, bordas e outros elementos.
-- **Tamanho mínimo**: 16 px de largura (o símbolo `xs`). Abaixo disso, não use o logo.
-- **Fundos permitidos**: Deep Space (a barra lateral, o login e a landing, nos dois temas), `background`, `card`, `muted` e `sidebar`. Não coloque o logo sobre `primary`/`brand` (o gradiente some), sobre `ia`, sobre cores de estado ou sobre fotos. Se o símbolo precisa ficar sobre um fundo `primary`/`brand`, ele vai dentro de um chip `bg-card` (é o que o balão da IA faz).
-- **Favicon**: `frontend/src/app/icon.svg` (convenção do App Router): quadrado Deep Space de cantos arredondados com o símbolo em gradiente. É o **único lugar com cor fixa permitida** (hex literais): o ícone da aba vive fora da página e não enxerga as variáveis CSS. Não varia com o tema. Se o gradiente ou o Deep Space mudarem, atualize o arquivo junto.
+- **Tamanho mínimo**: 24 px de largura (o símbolo `xs`). Abaixo disso, não use o logo.
+- **Fundos permitidos**: o preto `#0C0C0C` (a barra lateral, o login e a landing, nos dois temas), `background`, `card`, `muted` e `sidebar`. Não coloque o logo sobre `primary`/`brand` (o gradiente some), sobre `ia`, sobre cores de estado ou sobre fotos. Se o símbolo precisa ficar sobre um fundo `primary`/`brand`, ele vai dentro de um chip `bg-card` (é o que o balão da IA faz).
+- **Favicon**: `frontend/src/app/icon.svg` (convenção do App Router): quadrado preto `#0C0C0C` de cantos arredondados com o símbolo em gradiente (`#7C3AED` → `#00DAFF`). É o **único lugar com cor fixa permitida** (hex literais): o ícone da aba vive fora da página e não enxerga as variáveis CSS. Não varia com o tema. Se o gradiente ou o preto mudarem, atualize o arquivo junto.
 
 **Não faça:**
 1. **Esticar ou achatar** o logo: mantenha a proporção; dimensione só por `tamanho`.
@@ -77,7 +78,7 @@ Componentes em `frontend/src/components/ui/marca.tsx`. São SVG inline: o gradie
 
 Duas paletas que nunca se misturam:
 
-- **Paleta da marca** (Deep Space, Purple, Axis Cyan, Graphite, Ice; tokens `brand`, `eixo-*`, `ia`): identidade e assinatura.
+- **Paleta da marca** (Purple, Axis Cyan, Preto e Claro; tokens `brand`, `eixo-*`, `ia`): identidade e assinatura.
 - **Paleta funcional** (`success`, `warning`, `danger`, `stage-*`, `chart-*`): informação.
 
 **Regra de ouro: cor de marca nunca indica estado, e cor de estado nunca enfeita.** O roxo da IA não é aviso e o amarelo (`warning`) não é a IA.
@@ -86,11 +87,12 @@ Duas paletas que nunca se misturam:
 
 | Cor | Hex | Papel |
 |---|---|---|
-| **Deep Space** | `#080D17` | Base escura: fundo do tema escuro, da barra lateral e do login |
+| **Preto** | `#0C0C0C` | Base escura: fundo do tema escuro, da barra lateral e do login; texto no tema claro |
 | **Purple** | `#7C3AED` | Início do gradiente; ação principal no tema claro |
-| **Axis Cyan** | `#00D4FF` | Fim do gradiente; ação principal no tema escuro |
-| **Graphite** | `#8A94A6` | Texto de apoio e neutros (escurecido no tema claro até dar 4,5:1) |
-| **Ice** | `#F6FAFC` | Fundo do tema claro; texto no tema escuro |
+| **Axis Cyan** | `#00DAFF` | Fim do gradiente; ação principal no tema escuro |
+| **Claro** | `#EBEEF2` | Fundo do tema claro; texto no tema escuro |
+
+Os neutros de apoio (texto secundário, bordas, superfícies) são cinzas derivados do Preto e do Claro, sem matiz azul forte.
 
 **Proporção: 65% base, 25% neutros, 10% acentos.** Roxo e ciano são acento: poucos e pequenos, nunca uma tela inteira.
 
@@ -106,9 +108,9 @@ Duas paletas que nunca se misturam:
 | Token | Classe Tailwind | Claro | Escuro | Papel |
 |---|---|---|---|---|
 | `--eixo-de` | `bg-eixo-de`, `from-eixo-de` | `oklch(0.541 0.247 293)` | igual | Purple: início do gradiente (igual nos dois temas) |
-| `--eixo-ate` | `bg-eixo-ate`, `to-eixo-ate` | `oklch(0.804 0.146 220)` | igual | Axis Cyan: fim do gradiente (igual nos dois temas) |
-| `--brand` | `bg-brand`, `text-brand` | `oklch(0.541 0.247 293)` (Purple) | `oklch(0.804 0.146 220)` (Axis Cyan) | A ação principal. `--primary`, `--sidebar-primary` e `--ring` seguem a marca |
-| `--brand-foreground` | `text-brand-foreground` | `oklch(1 0 0)` | `oklch(0.159 0.023 263)` (Deep Space) | Texto sobre `brand` / `primary` |
+| `--eixo-ate` | `bg-eixo-ate`, `to-eixo-ate` | `oklch(0.818 0.145 216)` | igual | Axis Cyan `#00DAFF`: fim do gradiente (igual nos dois temas) |
+| `--brand` | `bg-brand`, `text-brand` | `oklch(0.541 0.247 293)` (Purple) | `oklch(0.818 0.145 216)` (Axis Cyan) | A ação principal. `--primary`, `--sidebar-primary` e `--ring` seguem a marca |
+| `--brand-foreground` | `text-brand-foreground` | `oklch(1 0 0)` | `oklch(0.154 0 0)` (Preto) | Texto sobre `brand` / `primary` |
 | `--ia` | `text-ia`, `border-ia` | `oklch(0.491 0.241 293)` (roxo escurecido) | `oklch(0.709 0.159 294)` (roxo clareado) | Texto e borda do rótulo da IA |
 | `--ia-foreground` | `text-ia-foreground` | `oklch(0.3 0.12 293)` | `oklch(0.9 0.05 295)` | Texto sobre `ia-muted` |
 | `--ia-muted` | `bg-ia-muted` | `oklch(0.95 0.032 295)` | `oklch(0.28 0.08 293)` | Fundo suave do selo da IA (`DonoBadge ia`) |
@@ -129,26 +131,28 @@ Duas paletas que nunca se misturam:
 
 As etapas e as séries dos gráficos **não usam roxo nem ciano**: o funil e os gráficos foram revalidados para não se confundirem com a marca nem com a IA (§9). O azul profundo (matiz 250) se separa do ciano pela luminosidade; o laranja ficou livre porque a IA não o usa.
 
-### Superfícies (frias, matiz 230–265)
+### Superfícies (neutras)
+
+No escuro as superfícies não têm matiz (croma 0); no claro são derivadas do Claro `#EBEEF2` (matiz 255 a 258, croma baixo).
 
 | Token | Claro | Escuro |
 |---|---|---|
-| `--background` | `oklch(0.983 0.005 229)` (Ice) | `oklch(0.159 0.023 263)` (Deep Space) |
-| `--card`, `--popover` | `oklch(1 0 0)` | `oklch(0.201 0.03 264)` |
-| `--muted` | `oklch(0.955 0.009 245)` | `oklch(0.244 0.039 263)` |
-| `--sidebar` | `oklch(0.159 0.023 263)` (Deep Space) | `oklch(0.159 0.023 263)` (Deep Space) |
-| `--foreground` | `oklch(0.159 0.023 263)` (Deep Space) | `oklch(0.983 0.005 229)` (Ice) |
-| `--muted-foreground` | `oklch(0.486 0.032 260)` (Graphite escurecido) | `oklch(0.7 0.03 262)` (Graphite) |
-| `--border` | `oklch(0.905 0.013 248)` | `oklch(0.302 0.045 264)` |
+| `--background` | `oklch(0.948 0.006 255)` (Claro `#EBEEF2`) | `oklch(0.154 0 0)` (Preto `#0C0C0C`) |
+| `--card`, `--popover` | `oklch(1 0 0)` | `oklch(0.2 0 0)` |
+| `--muted` | `oklch(0.925 0.007 256)` | `oklch(0.235 0 0)` |
+| `--sidebar` | `oklch(0.154 0 0)` (Preto) | `oklch(0.154 0 0)` (Preto) |
+| `--foreground` | `oklch(0.154 0 0)` (Preto) | `oklch(0.948 0.006 255)` (Claro) |
+| `--muted-foreground` | `oklch(0.487 0.014 260)` (cinza neutro) | `oklch(0.705 0 0)` (cinza neutro) |
+| `--border` | `oklch(0.896 0.009 258)` | `oklch(0.293 0 0)` |
 
-No tema escuro a barra lateral tem o mesmo fundo do conteúdo (Deep Space): a separação é a borda `sidebar-border`. A lista completa de tokens (secundário, accent, bordas, sidebar) fica em `frontend/src/styles/tokens.css`, a única fonte de valores.
+No tema escuro a barra lateral tem o mesmo fundo do conteúdo (Preto): a separação é a borda `sidebar-border`. A lista completa de tokens (secundário, accent, bordas, sidebar) fica em `frontend/src/styles/tokens.css`, a única fonte de valores.
 
 ### Valores finais (hex aproximado do oklch de `tokens.css`)
 
 | Token | Claro | Escuro |
 |---|---|---|
 | `eixo-de` | `#7C3AED` | `#7C3AED` |
-| `eixo-ate` | `#04D4FF` | `#04D4FF` |
+| `eixo-ate` | `#03DAFF` | `#03DAFF` |
 | `ia` | `#6E28D9` | `#A88BFA` |
 | `warning` | `#EEC743` | `#F4E06A` |
 | `stage-novo-contato` | `#6F7C8C` | `#7A8798` |
@@ -164,14 +168,14 @@ No tema escuro a barra lateral tem o mesmo fundo do conteúdo (Deep Space): a se
 
 ### Validação
 
-A paleta foi validada com o método da spec 002 (`validate_palette` da skill `dataviz`), nos dois temas: contraste WCAG, e separação por ΔE em OKLab em visão normal e sob protanopia e deuteranopia. A tabela completa, par a par, está na §9 (e em `docs/specs/018-identidade-equatorial-axis/validacao-paleta.md`); o cálculo roda a cada CI em `frontend/src/styles/tokens.test.ts`. Critérios:
+A paleta foi validada com o método da spec 002 (`validate_palette` da skill `dataviz`), refeito na spec 040 (preto neutro, Claro e Axis Cyan novos), nos dois temas: contraste WCAG, e separação por ΔE em OKLab em visão normal e sob protanopia e deuteranopia. A tabela completa, par a par, está na §9 (e em `docs/specs/040-identidade-revisada/validacao-paleta.md`); o cálculo roda a cada CI em `frontend/src/styles/tokens.test.ts`. Critérios:
 
 - Contraste ≥ 4,5:1: `brand` × `brand-foreground`, `foreground` × `background` e `card`, `muted-foreground` × `card` e `muted`, `ia` × `card` e `ia-muted`.
 - Contraste ≥ 3:1: `ring` × `background`; cada `stage-*` e `chart-*` × `card`.
 - ΔE ≥ 15 (visão normal) e ≥ 8 (pior daltônico) entre cada um de `eixo-de`, `eixo-ate`, `ia` e cada `stage-*` e `chart-1..4`, e entre pares vizinhos de `stage-*` e de `chart-*`.
 - `warning` × `ia` e `warning` × `stage-*`: ΔE ≥ 15 em visão normal.
 
-Todos os pares passam nos dois temas; nenhum critério foi relaxado. Os pares com menos folga: no escuro, `ia` × `stage-com-vendedor` (ΔE 15,0) e `stage-com-vendedor` × `stage-venda-fechada` (8,1 sob daltonismo); no claro, `ia` × `stage-interesse-qualificado` (8,9 sob daltonismo). Mexeu nesses tokens? Rode `tokens.test.ts`.
+Todos os pares passam nos dois temas; nenhum critério foi relaxado, e as etapas, os gráficos e a IA não precisaram de ajuste com as superfícies neutras. Os pares com menos folga: no escuro, `ia` × `stage-com-vendedor` (ΔE 15,0) e `stage-com-vendedor` × `stage-venda-fechada` (8,1 sob daltonismo); no claro, `stage-interesse-qualificado` × `stage-com-vendedor` (8,1 sob daltonismo) e `ia` × `stage-interesse-qualificado` (8,9). Mexeu nesses tokens? Rode `tokens.test.ts`.
 
 Decisões que a validação forçou:
 - O azul e o violeta antigos das etapas colidiam com o ciano e o roxo da marca. Saíram; entraram o **laranja** (`stage-interesse-identificado`, `chart-2`) e um **azul mais fundo** (`stage-interesse-qualificado`, `chart-1`).
@@ -191,15 +195,14 @@ Decisões que a validação forçou:
 
 ## 4. Tipografia
 
-Três famílias, carregadas por `next/font/google` no layout raiz e ligadas em `globals.css`:
+Duas famílias: a **Axiforma** (fonte da marca, arquivos locais em `frontend/src/app/fonts/`, pesos 400, 500, 600 e 700, carregada por `next/font/local` no layout raiz) e a Geist Mono (`next/font/google`), ligadas em `globals.css`:
 
 | Família | Token / classe | Uso |
 |---|---|---|
-| **Sora** | `--font-heading` · `font-heading` | Os títulos (h1, h2, h3) do design system: `PageHeader`, `CardTitle`, `CartaoGrafico`, `EmptyState`, `DialogTitle`, `SheetTitle` |
-| **Inter** | `--font-sans` · `font-sans` (padrão do `<html>`) | Texto da interface: descrições, tabelas, listas, formulários, rótulos |
+| **Axiforma** | `--font-heading` · `font-heading` e `--font-sans` · `font-sans` (padrão do `<html>`) | Títulos (h1, h2, h3) do design system (`PageHeader`, `CardTitle`, `CartaoGrafico`, `EmptyState`, `DialogTitle`, `SheetTitle`) e o texto da interface: descrições, tabelas, listas, formulários, rótulos |
 | **Geist Mono** | `--font-mono` · `font-mono` | Preços, números de tabela, códigos, IDs |
 
-O nome EquAItor é desenho em curvas (§2), não texto em Sora; Sora segue nos títulos.
+Os dois tokens (`--font-heading` e `--font-sans`) apontam para a mesma família, a Axiforma; a hierarquia vem do peso e do tamanho. O nome EquAItor é desenho em curvas (§2), não texto. A Axiforma é mais larga que a fonte anterior: se uma tabela ou card quebrar, ajuste `--font-size-base` e `--line-height-base`, nunca uma tela só.
 
 Escala (painel denso):
 
@@ -207,9 +210,9 @@ Escala (painel denso):
 |---|---|
 | Texto base | `text-base` = 14 px (`--font-size-base`), entrelinha `--line-height-base` |
 | Texto de apoio, rótulos, dicas | `text-sm` / `text-xs`, `text-muted-foreground` |
-| Título de página (`PageHeader` h1) | Sora, `font-heading text-xl font-semibold` |
-| Título de seção (h2, h3, card, diálogo) | Sora, `font-heading text-base` (`font-semibold` ou `font-medium`) |
-| Descritor do logotipo | Inter `font-medium`, caixa alta, `tracking-[0.2em]`, `text-muted-foreground`; `sm` 0,5 rem, `md` 0,625 rem, `lg` `text-xs` |
+| Título de página (`PageHeader` h1) | Axiforma, `font-heading text-xl font-semibold` |
+| Título de seção (h2, h3, card, diálogo) | Axiforma, `font-heading text-base` (`font-semibold` ou `font-medium`) |
+| Descritor do logotipo | Axiforma `font-medium`, caixa alta, `tracking-[0.2em]`, `text-muted-foreground`; `sm` 0,5 rem, `md` 0,625 rem, `lg` `text-xs` |
 
 Todo título de componente do design system usa `font-heading`; título novo em feature também. Hierarquia por peso e tamanho, não por cor. Números que se comparam (preços, parcelas) em `font-mono`, alinhados à direita.
 
@@ -274,12 +277,12 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 
 | Modo | Quando | Como |
 |---|---|---|
-| Barra aberta | ≥ `lg` (1024 px), padrão | `<aside>` de `w-sidebar` (15 rem), presa à altura da tela, em Deep Space; topo com `<Logotipo descritor="Atendimento" />` e o nome da loja logada; itens com ícone + rótulo; rodapé com "Trocar senha", troca de tema e "Sair" |
+| Barra aberta | ≥ `lg` (1024 px), padrão | `<aside>` de `w-sidebar` (15 rem), presa à altura da tela, no preto; topo com `<Logotipo descritor="Atendimento" />` e o nome da loja logada; itens com ícone + rótulo; rodapé com "Trocar senha", troca de tema e "Sair" |
 | Barra recolhida | ≥ `lg`, por escolha | `w-sidebar-recolhida` (3,5 rem): `<Logotipo compacto />` e só ícones; cada item mantém `aria-label` e `title` (dica pelo atributo, sem componente Tooltip); botão "Recolher menu" / "Expandir menu". A escolha fica em `localStorage["equaitor:barra-recolhida"]` |
-| Celular | < `lg` | Sem barra lateral. Barra superior (`h-14`, em Deep Space) com `<Logotipo descritor="Atendimento" />` e o botão "Abrir menu", que abre a mesma navegação num `Sheet` à esquerda (também em Deep Space); o `Sheet` fecha ao escolher um item |
+| Celular | < `lg` | Sem barra lateral. Barra superior (`h-14`, no preto) com `<Logotipo descritor="Atendimento" />` e o botão "Abrir menu", que abre a mesma navegação num `Sheet` à esquerda (também no preto); o `Sheet` fecha ao escolher um item |
 
 - **Tema padrão escuro.** Sem escolha salva (ou com valor inválido), o painel abre no tema **escuro**, sem consultar o sistema; quem já escolheu o claro continua nele. O botão na barra (rótulo "Tema escuro" / "Tema claro") usa o hook `useTema` (`@/lib/tema`), que alterna a classe `dark` no `<html>` e grava `localStorage["equaitor:tema"]` (só a escolha explícita). A regra mora em `temaInicial` (`@/lib/tema-base`, parte pura, usada pelo layout de servidor) e o `SCRIPT_TEMA` do `<head>` a repete antes da pintura, para não piscar o tema errado. O storage bloqueado não quebra: abre escuro e o tema vale até recarregar.
-- **Escopo escuro local.** A barra lateral, a barra superior do celular, o `SheetContent` do menu, a tela de login e a landing recebem a classe `dark` **no próprio contêiner**, então resolvem todos os tokens para o tema escuro (Deep Space) mesmo com a página no tema claro, sem tokens duplicados. Regras:
+- **Escopo escuro local.** A barra lateral, a barra superior do celular, o `SheetContent` do menu, a tela de login e a landing recebem a classe `dark` **no próprio contêiner**, então resolvem todos os tokens para o tema escuro (preto) mesmo com a página no tema claro, sem tokens duplicados. Regras:
   - **Só o shell, o login e a landing usam.** Conteúdo de página nunca: ele segue o tema escolhido.
   - O `SheetContent` é um portal e abre fora da barra: a classe `dark` vai nele. Outros portais (tooltip, select) abertos de dentro do escopo escuro não herdam a classe; se o shell ganhar um, ele leva `dark` também.
   - O variant `dark:` do Tailwind (`@custom-variant dark (&:is(.dark *))`) só vale para **descendentes** de um `.dark`, nunca para o próprio contêiner.
@@ -290,13 +293,13 @@ O símbolo é decorativo (`aria-hidden`); o significado vem sempre do texto "IA"
 - **Larguras de referência**:
   - **390 px** (celular): sem rolagem horizontal da página; o login cabe sem rolagem vertical; botões e itens de menu com área de toque confortável.
   - **1280 px** (computador): barra aberta de 240 px e conteúdo de ~1000 px; kanban e inbox usam a largura toda.
-- **Login**: única tela sem shell além da landing, inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas). Mostra `<Logotipo tamanho="lg" />`, a assinatura "Inteligência no seu eixo." e, ao fundo, o `<Horizonte />`: um arco bem mais largo que a tela e deslocado para baixo, para só o topo aparecer, abaixo do formulário, sem cruzar os campos em telas largas. Uma coluna só, sem coluna da marca e sem link do logo para a landing.
-- **Landing**: rota `/`, pública (sem shell), inteira em escopo escuro (`<main class="dark ...">`, Deep Space nos dois temas); quem já tem sessão é desviado para o painel antes de vê-la. Estática, com um único `h1` ("A IA atende. Seu vendedor fecha."). Seções, de cima para baixo:
-  - **Topo**: `<Logotipo />` à esquerda; à direita as âncoras "Como funciona" e "O painel" e o botão "Entrar" (login).
+- **Login**: única tela sem shell além da landing, inteira em escopo escuro (`<main class="dark ...">`, preto nos dois temas). Mostra `<Logotipo tamanho="lg" registro />`, a frase da marca "Inteligência de negócio através de IA." e, ao fundo, o `<Horizonte />`: um arco bem mais largo que a tela e deslocado para baixo, para só o topo aparecer, abaixo do formulário, sem cruzar os campos em telas largas. Uma coluna só, sem coluna da marca e sem link do logo para a landing.
+- **Landing**: rota `/`, pública (sem shell), inteira em escopo escuro (`<main class="dark ...">`, preto nos dois temas); quem já tem sessão é desviado para o painel antes de vê-la. Estática, com um único `h1` ("A IA atende. Seu vendedor fecha."). Seções, de cima para baixo:
+  - **Topo**: `<Logotipo registro />` (com ®) à esquerda; à direita as âncoras "Como funciona" e "O painel" e o botão "Entrar" (login).
   - **Abertura**: linha pequena "Atendimento no WhatsApp", o título, uma frase de apoio, os botões "Entrar no painel" e "Ver como funciona" e, ao lado, a conversa de exemplo.
   - **Como funciona** (`id="como-funciona"`): três passos sobre a `<LinhaEixo />`; os dois primeiros levam a marca da IA e o terceiro, "Seu time".
   - **O painel** (`id="painel"`): seis cartões, cada um com ícone, título e uma frase.
-  - **Fecho**: o `<SimboloEquador />`, a assinatura "Inteligência no seu eixo.", o botão "Entrar no painel" e, ao fundo, o `<Horizonte />`.
+  - **Fecho**: o `<SimboloEquador />`, a frase da marca "Inteligência de negócio através de IA.", o botão "Entrar no painel" e, ao fundo, o `<Horizonte />`.
   - **Rodapé**: `<Logotipo />` e "© 2026 EquAItor".
   - **Textos**: os de apoio seguem a regra de 60 caracteres (§5). A conversa de exemplo fica fora da regra, marcada com `// texto-longo-ok: conversa de exemplo da landing`; ela nunca mostra quanto vale o aparelho usado, só o valor final com a troca.
 
@@ -318,11 +321,11 @@ Definidos **somente** em `frontend/src/styles/tokens.css` (`:root` = claro, `.da
 | Bordas e foco | `--border`, `--input`, `--ring` | `border-border`, `ring-ring` |
 | Estados | `--success`, `--warning`, `--danger` (+ `-foreground`); `--destructive` é alias de `--danger` | `bg-success`, `text-warning`, `border-danger`... |
 | Etapas do kanban | `--stage-novo-contato` (cinza), `--stage-interesse-identificado` (laranja), `--stage-interesse-qualificado` (azul profundo), `--stage-com-vendedor` (rosa), `--stage-venda-fechada` (verde) | `bg-stage-novo-contato`... |
-| Sidebar | `--sidebar`, `--sidebar-foreground`, `--sidebar-accent`, `--sidebar-border`, `--sidebar-primary`, `--sidebar-ring` (a barra é sempre Deep Space; ver §7) | `bg-sidebar`, `border-sidebar-border`... |
+| Sidebar | `--sidebar`, `--sidebar-foreground`, `--sidebar-accent`, `--sidebar-border`, `--sidebar-primary`, `--sidebar-ring` (a barra é sempre preta; ver §7) | `bg-sidebar`, `border-sidebar-border`... |
 | Gráficos | `--chart-1` a `--chart-5`: ordem categórica fixa azul profundo, laranja, rosa, verde, cinza (valores próprios, iguais aos das etapas no mesmo matiz) | `bg-chart-1`, `fill-chart-2`... |
 | Raio | `--radius` (0,5rem); escala `rounded-sm` a `rounded-4xl` derivada | `rounded-md`, `rounded-lg` |
 | Espaçamento | `--space-unit` (0,25rem) alimenta `--spacing` do Tailwind | `p-4`, `gap-2`, `mb-6` |
-| Tipografia | `--font-size-base` (0,875rem), `--line-height-base`; fontes `--font-heading` (Sora), `--font-sans` (Inter), `--font-mono` (Geist Mono) | `text-base`, `font-heading`, `font-sans`, `font-mono` |
+| Tipografia | `--font-size-base` (0,875rem), `--line-height-base`; fontes `--font-heading` e `--font-sans` (as duas Axiforma), `--font-mono` (Geist Mono) | `text-base`, `font-heading`, `font-sans`, `font-mono` |
 | Layout | `--sidebar-width` (15rem), `--sidebar-width-recolhida` (3,5rem) | `w-sidebar`, `w-sidebar-recolhida` |
 
 **Cores de gráfico.** Séries entram sempre na ordem `chart-1`, `chart-2`, `chart-3`, `chart-4` (a cor segue a entidade, nunca o ranking) e nunca se geram matizes novos: acima de 4 séries, agrupe em "Outros" ou separe em gráficos. Os valores foram validados (§9): contraste ≥ 3:1 contra o card, ΔE ≥ 8 sob protanopia/deuteranopia nos pares vizinhos e ≥ 15 em visão normal, e separação do roxo, do ciano e da IA. Funil usa os tokens `stage-*` (a etapa é a entidade). Série única = uma cor. Mapa de calor = `chart-1` em degraus de opacidade. Os gráficos não seguem a marca: têm tokens próprios, e a paleta da marca e o gradiente não entram neles.
@@ -350,7 +353,7 @@ Vitrine viva em **`/design`** (seção "Marca" no topo, com logo, símbolo, linh
 | Button | `button.tsx` | variantes `default` (cor `primary` = marca), `secondary`, `outline`, `ghost`, `destructive`, `link`; tamanhos `xs` a `lg` e `icon*` |
 | Input, Textarea | `input.tsx`, `textarea.tsx` | erro via `aria-invalid` (borda `danger`); sempre associar `<label htmlFor>` |
 | Select | `select.tsx` | base-ui; `SelectTrigger` precisa de `aria-labelledby` ou `aria-label` |
-| Card | `card.tsx` | `Card`, `CardHeader`, `CardTitle` (Sora), `CardDescription`, `CardContent`; `size="sm"` para listas densas |
+| Card | `card.tsx` | `Card`, `CardHeader`, `CardTitle` (Axiforma), `CardDescription`, `CardContent`; `size="sm"` para listas densas |
 | Badge | `badge.tsx` | variantes semânticas `success`, `warning`, `danger`, `ia`; `EtapaBadge etapa=...` (5 etapas, tokens `stage-*`); `DonoBadge dono="ia"` (símbolo em gradiente + "IA", `bg-ia-muted`) ou `dono="vendedor"` (neutro, sem símbolo) |
 | Avatar | `avatar.tsx` | `Avatar`, `AvatarFallback` (iniciais); tamanhos `sm`, `default`, `lg` |
 | Dialog | `dialog.tsx` | foco entra no diálogo e volta ao gatilho; Esc fecha; `DialogFooter showCloseButton` |
@@ -405,7 +408,7 @@ Regras do método `dataviz`, já embutidas nos componentes: marcas finas (linha 
 
 ## 9. Validação da paleta
 
-Spec 018, issue #336. Mesmo método da spec 002: `oklch` convertido para sRGB, contraste WCAG e ΔE em OKLab (×100), em visão normal e sob simulação de protanopia e deuteranopia (Machado, Oliveira e Fernandes 2009, severidade 1; o pior dos dois entra na coluna "pior daltônico"). O cálculo está em `frontend/src/styles/tokens.test.ts` (roda no CI); as tabelas abaixo são as de `docs/specs/018-identidade-equatorial-axis/validacao-paleta.md`, geradas a partir dos valores de `tokens.css`. A skill `dataviz` (`validate_palette`) foi rodada como conferência em `chart-1..4` nos dois temas: tudo passa.
+Spec 040 (identidade revisada), tarefa EQ-277. Mesmo método da spec 018 (e da 002): `oklch` convertido para sRGB, contraste WCAG e ΔE em OKLab (×100), em visão normal e sob simulação de protanopia e deuteranopia (Machado, Oliveira e Fernandes 2009, severidade 1; o pior dos dois entra na coluna "pior daltônico"). O cálculo está em `frontend/src/styles/tokens.test.ts` (roda no CI); as tabelas abaixo são as de `docs/specs/040-identidade-revisada/validacao-paleta.md`, geradas a partir dos valores de `tokens.css`.
 
 Critérios e decisões estão na §3 (Validação). Quem mexer em `stage-*`, `chart-*`, `ia`, `eixo-*`, `brand` ou `muted-foreground` refaz esta conferência e atualiza as tabelas.
 
@@ -416,14 +419,14 @@ Critérios e decisões estão na §3 (Validação). Quem mexer em `stage-*`, `ch
 | Par | Razão | Mínimo | |
 |---|---|---|---|
 | `brand` × `brand-foreground` | 5.71:1 | 4.5:1 | ok |
-| `foreground` × `background` | 18.54:1 | 4.5:1 | ok |
-| `foreground` × `card` | 19.45:1 | 4.5:1 | ok |
-| `muted-foreground` × `card` | 6.37:1 | 4.5:1 | ok |
-| `muted-foreground` × `muted` | 5.59:1 | 4.5:1 | ok |
+| `foreground` × `background` | 16.82:1 | 4.5:1 | ok |
+| `foreground` × `card` | 19.57:1 | 4.5:1 | ok |
+| `muted-foreground` × `card` | 6.34:1 | 4.5:1 | ok |
+| `muted-foreground` × `muted` | 5.08:1 | 4.5:1 | ok |
 | `ia` × `card` | 7.10:1 | 4.5:1 | ok |
 | `ia` × `ia-muted` | 6.08:1 | 4.5:1 | ok |
 | `ia-foreground` × `ia-muted` | 12.22:1 | 4.5:1 | ok |
-| `ring` × `background` | 5.44:1 | 3:1 | ok |
+| `ring` × `background` | 4.91:1 | 3:1 | ok |
 | `stage-novo-contato` × `card` | 4.28:1 | 3:1 | ok |
 | `stage-interesse-identificado` × `card` | 3.28:1 | 3:1 | ok |
 | `stage-interesse-qualificado` × `card` | 5.99:1 | 3:1 | ok |
@@ -450,15 +453,15 @@ Visão normal (mínimo 15) e pior caso entre protanopia e deuteranopia (mínimo 
 | `eixo-de` × `chart-2` | 38.1 | 34.2 | ok |
 | `eixo-de` × `chart-3` | 24.2 | 16.7 | ok |
 | `eixo-de` × `chart-4` | 35.9 | 27.4 | ok |
-| `eixo-ate` × `stage-novo-contato` | 25.5 | 22.8 | ok |
-| `eixo-ate` × `stage-interesse-identificado` | 34.2 | 26.9 | ok |
-| `eixo-ate` × `stage-interesse-qualificado` | 31.3 | 30.6 | ok |
-| `eixo-ate` × `stage-com-vendedor` | 32.1 | 15.5 | ok |
-| `eixo-ate` × `stage-venda-fechada` | 30.8 | 29.8 | ok |
-| `eixo-ate` × `chart-1` | 29.4 | 28.4 | ok |
-| `eixo-ate` × `chart-2` | 34.2 | 26.9 | ok |
-| `eixo-ate` × `chart-3` | 32.1 | 15.5 | ok |
-| `eixo-ate` × `chart-4` | 30.8 | 29.8 | ok |
+| `eixo-ate` × `stage-novo-contato` | 26.8 | 23.9 | ok |
+| `eixo-ate` × `stage-interesse-identificado` | 34.6 | 27.0 | ok |
+| `eixo-ate` × `stage-interesse-qualificado` | 32.8 | 32.2 | ok |
+| `eixo-ate` × `stage-com-vendedor` | 33.0 | 16.3 | ok |
+| `eixo-ate` × `stage-venda-fechada` | 31.6 | 30.7 | ok |
+| `eixo-ate` × `chart-1` | 30.9 | 29.9 | ok |
+| `eixo-ate` × `chart-2` | 34.6 | 27.0 | ok |
+| `eixo-ate` × `chart-3` | 33.0 | 16.3 | ok |
+| `eixo-ate` × `chart-4` | 31.6 | 30.7 | ok |
 | `ia` × `stage-novo-contato` | 23.6 | 19.8 | ok |
 | `ia` × `stage-interesse-identificado` | 39.4 | 34.1 | ok |
 | `ia` × `stage-interesse-qualificado` | 17.4 | 8.9 | ok |
@@ -490,24 +493,24 @@ Visão normal (mínimo 15) e pior caso entre protanopia e deuteranopia (mínimo 
 
 | Par | Razão | Mínimo | |
 |---|---|---|---|
-| `brand` × `brand-foreground` | 10.96:1 | 4.5:1 | ok |
-| `foreground` × `background` | 18.54:1 | 4.5:1 | ok |
-| `foreground` × `card` | 17.24:1 | 4.5:1 | ok |
-| `muted-foreground` × `card` | 6.77:1 | 4.5:1 | ok |
-| `muted-foreground` × `muted` | 6.10:1 | 4.5:1 | ok |
-| `ia` × `card` | 6.64:1 | 4.5:1 | ok |
+| `brand` × `brand-foreground` | 11.61:1 | 4.5:1 | ok |
+| `foreground` × `background` | 16.82:1 | 4.5:1 | ok |
+| `foreground` × `card` | 15.56:1 | 4.5:1 | ok |
+| `muted-foreground` × `card` | 6.90:1 | 4.5:1 | ok |
+| `muted-foreground` × `muted` | 6.36:1 | 4.5:1 | ok |
+| `ia` × `card` | 6.65:1 | 4.5:1 | ok |
 | `ia` × `ia-muted` | 5.49:1 | 4.5:1 | ok |
 | `ia-foreground` × `ia-muted` | 10.97:1 | 4.5:1 | ok |
-| `ring` × `background` | 10.96:1 | 3:1 | ok |
+| `ring` × `background` | 11.61:1 | 3:1 | ok |
 | `stage-novo-contato` × `card` | 4.98:1 | 3:1 | ok |
-| `stage-interesse-identificado` × `card` | 5.51:1 | 3:1 | ok |
-| `stage-interesse-qualificado` × `card` | 3.28:1 | 3:1 | ok |
-| `stage-com-vendedor` × `card` | 5.60:1 | 3:1 | ok |
-| `stage-venda-fechada` × `card` | 6.19:1 | 3:1 | ok |
-| `chart-1` × `card` | 3.28:1 | 3:1 | ok |
-| `chart-2` × `card` | 5.51:1 | 3:1 | ok |
-| `chart-3` × `card` | 5.60:1 | 3:1 | ok |
-| `chart-4` × `card` | 6.19:1 | 3:1 | ok |
+| `stage-interesse-identificado` × `card` | 5.52:1 | 3:1 | ok |
+| `stage-interesse-qualificado` × `card` | 3.29:1 | 3:1 | ok |
+| `stage-com-vendedor` × `card` | 5.61:1 | 3:1 | ok |
+| `stage-venda-fechada` × `card` | 6.20:1 | 3:1 | ok |
+| `chart-1` × `card` | 3.29:1 | 3:1 | ok |
+| `chart-2` × `card` | 5.52:1 | 3:1 | ok |
+| `chart-3` × `card` | 5.61:1 | 3:1 | ok |
+| `chart-4` × `card` | 6.20:1 | 3:1 | ok |
 | `chart-5` × `card` | 4.98:1 | 3:1 | ok |
 
 #### Separação (ΔE OKLab ×100)
@@ -525,15 +528,15 @@ Visão normal (mínimo 15) e pior caso entre protanopia e deuteranopia (mínimo 
 | `eixo-de` × `chart-2` | 38.1 | 34.2 | ok |
 | `eixo-de` × `chart-3` | 24.5 | 18.0 | ok |
 | `eixo-de` × `chart-4` | 39.6 | 30.8 | ok |
-| `eixo-ate` × `stage-novo-contato` | 22.1 | 19.0 | ok |
-| `eixo-ate` × `stage-interesse-identificado` | 34.2 | 26.9 | ok |
-| `eixo-ate` × `stage-interesse-qualificado` | 29.3 | 29.1 | ok |
-| `eixo-ate` × `stage-com-vendedor` | 30.0 | 14.8 | ok |
-| `eixo-ate` × `stage-venda-fechada` | 22.2 | 21.4 | ok |
-| `eixo-ate` × `chart-1` | 29.3 | 29.1 | ok |
-| `eixo-ate` × `chart-2` | 34.2 | 26.9 | ok |
-| `eixo-ate` × `chart-3` | 30.0 | 14.8 | ok |
-| `eixo-ate` × `chart-4` | 22.2 | 21.4 | ok |
+| `eixo-ate` × `stage-novo-contato` | 23.3 | 20.1 | ok |
+| `eixo-ate` × `stage-interesse-identificado` | 34.6 | 27.0 | ok |
+| `eixo-ate` × `stage-interesse-qualificado` | 30.9 | 30.7 | ok |
+| `eixo-ate` × `stage-com-vendedor` | 30.9 | 15.6 | ok |
+| `eixo-ate` × `stage-venda-fechada` | 22.5 | 21.8 | ok |
+| `eixo-ate` × `chart-1` | 30.9 | 30.7 | ok |
+| `eixo-ate` × `chart-2` | 34.6 | 27.0 | ok |
+| `eixo-ate` × `chart-3` | 30.9 | 15.6 | ok |
+| `eixo-ate` × `chart-4` | 22.5 | 21.8 | ok |
 | `ia` × `stage-novo-contato` | 16.3 | 14.0 | ok |
 | `ia` × `stage-interesse-identificado` | 28.5 | 28.3 | ok |
 | `ia` × `stage-interesse-qualificado` | 22.0 | 15.7 | ok |
@@ -558,3 +561,14 @@ Visão normal (mínimo 15) e pior caso entre protanopia e deuteranopia (mínimo 
 | `warning` × `stage-interesse-qualificado` | 46.6 | 42.7 | ok |
 | `warning` × `stage-com-vendedor` | 33.1 | 27.9 | ok |
 | `warning` × `stage-venda-fechada` | 27.0 | 20.0 | ok |
+
+
+---
+
+## Histórico
+
+Só registro; nada abaixo vale hoje.
+
+- **Spec 002**: identidade provisória, substituída pela 018.
+- **Spec 018 (Equatorial Axis)**: fundo "Deep Space" `#080D17` (azulado), claro "Ice" `#F6FAFC`, cinza "Graphite" `#8A94A6`, ciano `#00D4FF`; fontes Sora (títulos) e Inter (texto); frase "Inteligência no seu eixo.". A validação da época está em `docs/specs/018-identidade-equatorial-axis/validacao-paleta.md`.
+- **Spec 040**: o designer trocou a paleta (preto neutro, Claro, ciano `#00DAFF`, sem Graphite), a fonte (Axiforma), o símbolo e o logotipo (com ®) e a frase da marca (acima).

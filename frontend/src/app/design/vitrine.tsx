@@ -469,14 +469,13 @@ const PALETA_MARCA: Amostra[] = [
   { token: "--ia-muted", classe: "bg-ia-muted", uso: "Fundo suave sob o selo da IA." },
 ]
 
-// A paleta do manual. Deep Space, Graphite e Ice vêm dos tokens do tema escuro, lidos num escopo
-// escuro local (`dark`), para a amostra ser a mesma nos dois temas da página.
+// A paleta do manual. Preto e Claro vêm dos tokens do tema escuro, lidos num escopo escuro local
+// (`dark`), para a amostra ser a mesma nos dois temas da página.
 const PALETA_OFICIAL = [
-  { nome: "Deep Space", token: "--background", classe: "dark bg-background", papel: "Base escura: fundo do tema escuro, da barra lateral e do login." },
+  { nome: "Preto", token: "--background", classe: "dark bg-background", papel: "Base escura: fundo do tema escuro, da barra lateral e do login; texto no tema claro." },
   { nome: "Purple", token: "--eixo-de", classe: "bg-eixo-de", papel: "Início do gradiente e ação principal no tema claro." },
   { nome: "Axis Cyan", token: "--eixo-ate", classe: "bg-eixo-ate", papel: "Fim do gradiente e ação principal no tema escuro." },
-  { nome: "Graphite", token: "--muted-foreground", classe: "dark bg-muted-foreground", papel: "Texto de apoio e neutros." },
-  { nome: "Ice", token: "--foreground", classe: "dark bg-foreground", papel: "Texto no escuro e fundo do tema claro." },
+  { nome: "Claro", token: "--foreground", classe: "dark bg-foreground", papel: "Fundo do tema claro; texto no tema escuro." },
 ] as const
 
 const PALETA_FUNCIONAL: Amostra[] = [
@@ -496,15 +495,14 @@ const PALETA_FUNCIONAL: Amostra[] = [
 ]
 
 const TAMANHOS_SIMBOLO = [
-  { tamanho: "xs", px: 16 },
-  { tamanho: "sm", px: 20 },
-  { tamanho: "md", px: 28 },
-  { tamanho: "lg", px: 40 },
+  { tamanho: "xs", px: 24 },
+  { tamanho: "sm", px: 32 },
+  { tamanho: "md", px: 44 },
+  { tamanho: "lg", px: 64 },
 ] as const
 
 const FAMILIAS = [
-  { nome: "Sora", classe: "font-heading", papel: "Títulos e a marca", amostra: "Atendimento que fecha venda" },
-  { nome: "Inter", classe: "font-sans", papel: "Texto da interface", amostra: "Maria Souza quer um iPhone 15 de 128 GB." },
+  { nome: "Axiforma", classe: "font-heading", papel: "Títulos e texto da interface", amostra: "Atendimento que fecha venda" },
   { nome: "Geist Mono", classe: "font-mono", papel: "Preços, códigos e IDs", amostra: "R$ 4.599,00 · 12x de R$ 383,25" },
 ] as const
 
@@ -529,7 +527,7 @@ function MarcaDemo() {
     <div className="flex flex-col gap-6">
       <p className="max-w-prose text-sm text-muted-foreground">
         EquAItor é a marca-mãe: uma casa de produtos de inteligência aplicada a empresas. Este painel é o produto
-        Atendimento. A assinatura é &ldquo;Inteligência no seu eixo.&rdquo;
+        Atendimento. A frase da marca é &ldquo;Inteligência de negócio através de IA.&rdquo;
       </p>
 
       <Subsecao titulo="Logo">
@@ -545,6 +543,10 @@ function MarcaDemo() {
           </div>
         </div>
         <Linha>
+          <span className="text-sm text-muted-foreground">Com ® (login e topo da landing):</span>
+          <Logotipo tamanho="lg" registro />
+        </Linha>
+        <Linha>
           <span className="text-sm text-muted-foreground">Compacto:</span>
           <Logotipo compacto />
           <span className="ml-4 text-sm text-muted-foreground">Selo:</span>
@@ -554,7 +556,7 @@ function MarcaDemo() {
 
       <Subsecao titulo="Símbolo">
         <p className="max-w-prose text-xs text-muted-foreground">
-          Um anel cortado por uma lente horizontal: o eixo que separa e equilibra a IA e o vendedor.
+          Um anel fino cortado por uma lente horizontal longa: o eixo que separa e equilibra a IA e o vendedor.
         </p>
         <Linha>
           {TAMANHOS_SIMBOLO.map(({ tamanho, px }) => (
@@ -628,7 +630,7 @@ function MarcaDemo() {
       </Subsecao>
 
       <Subsecao titulo="Tipografia">
-        <ul className="grid gap-3 sm:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {FAMILIAS.map((f) => (
             <li key={f.nome} className="flex flex-col gap-1 rounded-lg border border-border bg-card p-3">
               <span className={`${f.classe} text-xl font-semibold`}>{f.nome}</span>

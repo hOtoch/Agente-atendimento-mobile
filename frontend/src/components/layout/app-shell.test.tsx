@@ -309,13 +309,15 @@ describe("AppShell", () => {
     expect(within(barra).queryByText("Atendimento Mobile")).toBeNull()
   })
 
-  it("mostra o descritor Atendimento sob o logo na barra aberta", () => {
+  it("mostra o descritor Atendimento sob o logo na barra aberta, sem ®", () => {
     render(<AppShell>x</AppShell>)
     const barra = screen.getByRole("complementary")
     expect(within(barra).getByText("Atendimento")).toBeInTheDocument()
+    expect(barra.querySelector('[data-slot="registro"]')).toBeNull()
+    expect(barra.textContent).not.toContain("®")
   })
 
-  describe("escopo escuro local (Deep Space nos dois temas)", () => {
+  describe("escopo escuro local (preto nos dois temas)", () => {
     it.each(["claro", "escuro"])("com o tema %s, aside e barra do celular têm a classe dark", (tema) => {
       localStorage.setItem(CHAVE_TEMA, tema)
       render(<AppShell>x</AppShell>)

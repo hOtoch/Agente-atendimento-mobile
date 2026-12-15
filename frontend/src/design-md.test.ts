@@ -6,19 +6,22 @@ import { describe, expect, it } from "vitest"
 const RAIZ = join(__dirname, "..", "..")
 const DESIGN = readFileSync(join(RAIZ, "DESIGN.md"), "utf8")
 const VALIDACAO = readFileSync(
-  join(RAIZ, "docs", "specs", "018-identidade-equatorial-axis", "validacao-paleta.md"),
+  join(RAIZ, "docs", "specs", "040-identidade-revisada", "validacao-paleta.md"),
   "utf8",
 )
 
-describe("DESIGN.md descreve a identidade Equatorial Axis (spec 018)", () => {
+describe("DESIGN.md descreve a identidade Equatorial Axis revisada (spec 040)", () => {
   it.each([
-    "Deep Space",
     "Axis Cyan",
     "Purple",
-    "Graphite",
-    "Ice",
+    "Preto",
+    "Claro",
+    "Axiforma",
+    "#0C0C0C",
+    "#EBEEF2",
+    "#00DAFF",
     "escopo escuro",
-    "Inteligência no seu eixo.",
+    "Inteligência de negócio através de IA.",
     "Equatorial Axis",
     "Atendimento",
     "--eixo-de",
@@ -31,6 +34,18 @@ describe("DESIGN.md descreve a identidade Equatorial Axis (spec 018)", () => {
     "tema padrão",
   ])("cita %s", (termo) => {
     expect(DESIGN).toContain(termo)
+  })
+
+  it("não cita a frase antiga, Sora, Inter nem a paleta anterior como vigentes (só no histórico)", () => {
+    const vigente = DESIGN.split("## Histórico")[0]
+    expect(DESIGN).toContain("## Histórico")
+    expect(vigente).not.toContain("Inteligência no seu eixo")
+    expect(vigente).not.toMatch(/\bSora\b/)
+    expect(vigente).not.toMatch(/\bInter\b/)
+    for (const antigo of ["Deep Space", "Graphite", "#F6FAFC", "#080D17", "#00D4FF"]) {
+      expect(vigente).not.toContain(antigo)
+    }
+    expect(vigente).not.toMatch(/\bIce\b/)
   })
 
   it.each(["âmbar", "azul-petróleo", "azul petróleo", "ambar"])("não contém %s", (termo) => {

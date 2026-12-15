@@ -80,10 +80,21 @@ describe("Landing", () => {
     }
   })
 
-  it("fecha com a assinatura e o rodapé", () => {
+  it("fecha com a frase da marca e o rodapé", () => {
     render(<Landing />)
-    expect(screen.getByRole("heading", { level: 2, name: "Inteligência no seu eixo." })).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Inteligência de negócio através de IA." }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Inteligência no seu eixo.")).not.toBeInTheDocument()
     expect(screen.getByText("© 2026 EquAItor")).toBeInTheDocument()
+  })
+
+  it("o logo do topo leva o ® e o do rodapé não", () => {
+    const { container } = render(<Landing />)
+    const registros = container.querySelectorAll('[data-slot="registro"]')
+    expect(registros).toHaveLength(1)
+    expect(container.querySelector("header")?.contains(registros[0])).toBe(true)
+    expect(container.querySelector("footer")?.querySelector('[data-slot="registro"]')).toBeNull()
   })
 
   it("o arco do fecho usa o traço fino, como na prévia aprovada", () => {
