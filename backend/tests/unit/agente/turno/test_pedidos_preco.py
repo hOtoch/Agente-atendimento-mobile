@@ -130,3 +130,13 @@ async def test_pendencia_apagada_nao_manda_nota() -> None:
     r = await processar(_ctx("Queria ainda essa semana se possível"), estado)
     assert r.notas == ()
     assert r.estado is estado
+
+
+async def test_nota_do_preco_nao_fala_mais_em_dois_precos() -> None:
+    # spec 037 (EQ-251, caso de 2026-12-14): a ferramenta bloqueia na condicao e devolve uma
+    # pergunta so; a nota antiga ("com a condicao nao dita, os dois precos") a contradizia
+    resultado = await processar(_ctx("quanto ta o iphone 15 de 256?"), EstadoAtendimento())
+    nota = resultado.notas[0]
+    assert "dois preços" not in nota
+    assert "condição" in nota
+    assert "próxima pergunta" in nota

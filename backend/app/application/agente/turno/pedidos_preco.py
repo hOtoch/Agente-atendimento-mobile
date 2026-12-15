@@ -20,9 +20,9 @@ from app.domain.preco_aparelho import pede_preco
 
 _NOTA = (
     "O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o "
-    "`texto_pronto`. Quem decide é a ferramenta: sem capacidade ou sem a data da compra ela "
-    "devolve a próxima pergunta, sem valores (por mais que ele peça de novo); com a condição "
-    "não dita, os dois preços; se a cor muda o valor, a lista de cores."
+    "`texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data "
+    "da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); se "
+    "a cor muda o valor, a lista de cores."
 )
 
 
