@@ -880,3 +880,48 @@ async def test_exportar_sem_rodada_concluida(repo: RepoFalso) -> None:
     assert arquivo["versao"] == 1
     assert arquivo["rodada"] is None
     assert arquivo["casos"] == []
+
+
+# --- rodada perdida na fila (job sumiu do Redis) ---------------------------------------------
+
+
+async def test_marcar_interrompidas_libera_rodada_perdida_na_fila(repo: RepoFalso) -> None:
+    """Sem job no Redis, a rodada `na_fila` nunca roda e o indice unico travaria o botao."""
+    perdida = repo.adicionar(
+        _rodada(SituacaoRodada.NA_FILA, custo="0", criada_em=AGORA - timedelta(minutes=11))
+    )
+    recente = repo.adicionar(
+        _rodada(SituacaoRodada.NA_FILA, custo="0", criada_em=AGORA - timedelta(minutes=5))
+    )
+
+    assert await MarcarInterrompidas(repo, _relogio()).executar() == 1
+
+    r = await repo.rodada(perdida.id)
+    assert r is not None
+    assert (r.situacao, r.motivo, r.conta_no_limite) == (
+        SituacaoRodada.FALHOU,
+        "perdida na fila",
+        False,
+    )
+    assert (await repo.rodada(recente.id)) == recente
+
+
+async def test_pedir_rodada_libera_rodada_perdida_na_fila(repo: RepoFalso) -> None:
+    perdida = repo.adicionar(
+        _rodada(SituacaoRodada.NA_FILA, custo="0", criada_em=AGORA - timedelta(minutes=11))
+    )
+    fila = FilaFalsa()
+
+    nova = await PedirRodada(repo, fila, _relogio()).executar(ADMIN)
+
+    velha = await repo.rodada(perdida.id)
+    assert velha is not None and velha.situacao is SituacaoRodada.FALHOU
+    assert fila.enfileiradas == [nova.id]
+
+
+async def test_pedir_rodada_com_rodada_recente_na_fila_recusa(repo: RepoFalso) -> None:
+    repo.adicionar(
+        _rodada(SituacaoRodada.NA_FILA, custo="0", criada_em=AGORA - timedelta(minutes=5))
+    )
+    with pytest.raises(RodadaRecusada):
+        await PedirRodada(repo, FilaFalsa(), _relogio()).executar(ADMIN)
