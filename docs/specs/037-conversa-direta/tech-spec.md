@@ -91,7 +91,7 @@ Nenhuma.
 ## Critério de aceite → teste
 | Critério (PRD) | Teste | Tipo |
 |---|---|---|
-| Caso real: só a condição, cor em português, sem últimas unidades, bateria ou data | `tests/unit/application/agente/test_conversa_2026_12_14.py::test_primeira_resposta` (FakeLLM com as chamadas reais das ferramentas) e caso de passo `real_2026_12_14_t1` | unit + eval fake |
+| Caso real: só a condição, cor em português, sem últimas unidades, bateria ou data | `tests/unit/application/agente/test_conversa_2026_12_14.py` (FakeLLM com as ferramentas reais, três turnos) e caso de passo `real_2026_12_14_t1` | unit + eval fake |
 | Condição respondida, uma cor: diz a cor e pergunta a data | `tests/unit/domain/test_preco_aparelho.py::test_condicao_antes_da_data`, `test_estoque_etapas.py::test_cor_unica_sem_pergunta`, caso `real_2026_12_14_t2` | unit + eval fake |
 | Preço com cor em português e pergunta da troca | `test_consultar_preco.py::test_pergunta_final_e_a_troca`, `::test_cor_em_portugues_no_preco` (caso Pink), caso `real_2026_12_14_t3` | unit + eval fake |
 | Sem troca: pergunta do pagamento | `test_consultar_preco.py::test_sem_troca_pergunta_pagamento` | unit |
@@ -135,4 +135,5 @@ Nenhuma.
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-246 a EQ-251). Os nomes de teste do mapa acima são indicativos; os testes reais estão nos arquivos citados. A nota do pedido de preço (`turno/pedidos_preco.py`) também perdeu os dois preços (achado da EQ-251) |
 | 2026-12-14 | Execução: `_limpar` devolve também o texto antes do corte e os verificadores o recebem; o corte `uma_pergunta` vira rede depois da reescrita (EQ-247). `PERGUNTA_CONDICAO` é constante do domínio, não `Pendencia` (EQ-246). A justificativa do bloqueio é uma pergunta (EQ-249). `registrar_interesse` expõe "condicao" em `sem_preferencia` (EQ-250) |
