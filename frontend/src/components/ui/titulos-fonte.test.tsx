@@ -8,8 +8,8 @@ import { EmptyState } from "./empty-state"
 import { PageHeader } from "./page-header"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./sheet"
 
-// Marca: Sora (`font-heading`) nos títulos do design system; o texto fica em Inter.
-describe("títulos do design system usam Sora (font-heading)", () => {
+// Marca: títulos do design system usam `font-heading`; a fonte (Axiforma) vem do token.
+describe("títulos do design system usam font-heading", () => {
   it("PageHeader: h1 em font-heading, descrição em texto normal", () => {
     render(<PageHeader title="Kanban" description="Funil de vendas" />)
     expect(screen.getByRole("heading", { level: 1, name: "Kanban" })).toHaveClass("font-heading")

@@ -8,8 +8,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-  --font-heading: var(--font-sora);
+  --font-sans: var(--font-axiforma);
+  --font-heading: var(--font-axiforma);
   --font-mono: var(--font-geist-mono);
   --spacing: var(--space-unit);
   --text-base: var(--font-size-base);
