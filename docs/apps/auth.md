@@ -283,7 +283,7 @@ Ambos usam o banco de `DATABASE_URL` (ou `--database-url`). O seed (`python -m a
 
 ### Operação: admin geral
 
-Não existe tela para criar admin: é comando, na VPS, como o `liberar_loja.py`. O acesso às telas Lojas e "Qualidade da IA" ([qualidade-ia.md](qualidade-ia.md)) e às rotas `/admin/*` depende só de `usuarios.admin`.
+Não existe tela para criar admin: é comando, na VPS, como o `liberar_loja.py`. O acesso às telas Lojas, "Qualidade da IA" ([qualidade-ia.md](qualidade-ia.md)) e "Eval da IA" ([curadoria-eval.md](curadoria-eval.md)) e às rotas `/admin/*` depende só de `usuarios.admin`.
 
 | Comando (a partir de `backend/`) | Efeito |
 |---|---|
@@ -300,7 +300,7 @@ Não existe tela para criar admin: é comando, na VPS, como o `liberar_loja.py`.
 graph LR
     FE["Frontend<br/>(login-form, sessao.tsx)"] -->|"/auth/*  (cookie, credentials: include)"| AuthR["http/auth.py"]
     FE -->|"/lojas/{id}/* + cookie"| Rotas["Routers de loja<br/>config, painel, metricas,<br/>followup, erp, importacao, whatsapp"]
-    FE -->|"/admin/* (só admin)"| AdminR["http/admin.py<br/>http/admin_operacao.py<br/>http/qualidade.py"]
+    FE -->|"/admin/* (só admin)"| AdminR["http/admin.py<br/>http/admin_operacao.py<br/>http/qualidade.py<br/>http/eval_admin.py"]
     Rotas -->|"Depends(loja_autorizada / _admin_altera)"| Dep["infra/dependencias.py<br/>sessao_atual"]
     AdminR -->|"admin_autorizada"| Dep
     Dep --> Acesso["domain/acesso.py<br/>decidir_acesso_loja"]
@@ -396,3 +396,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - [013-raio-x-producao](../specs/013-raio-x-producao/prd.md) — `usuarios.equipe`, `equipe_autorizada`, `GET /equipe/lojas`, `equipe` em `GET /auth/eu` e o comando `scripts/equipe.py` (#274) ([tech-spec](../specs/013-raio-x-producao/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — `usuarios.admin` e `loja_id` nulo (migration 0017), `admin_autorizada`, `loja_autorizada_admin_altera`, `domain/acesso.py`, rotas `/admin/*`, `scripts/admin.py` no lugar de `equipe.py`, `admin` em `GET /auth/eu` (#285, #286, #287) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
 - [027-cloudflare-protecao-backup](../specs/027-cloudflare-protecao-backup/prd.md) — Turnstile no login: porta `VerificadorHumano`, `TurnstileCloudflare`, `TURNSTILE_SECRET`, 400 `verificacao_humana`, `X-Real-IP` no `_ip_cliente` (#437) ([tech-spec](../specs/027-cloudflare-protecao-backup/tech-spec.md)).
+- [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): o router `/admin/eval` (`eval_admin.py`) também usa `admin_autorizada`; a tela `/eval` é só do admin ([curadoria-eval.md](curadoria-eval.md)).

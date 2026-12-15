@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (55 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (58 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (56 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (59 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -860,6 +860,21 @@ Sem IO e sem imports do projeto (só `enum`). A anonimização da fila do admin 
 
 Sem IO e sem imports do projeto. Detalhes do fluxo em [horario-ia.md](horario-ia.md).
 
+### 36. Curadoria do eval (`eval_curadoria.py`, spec 036)
+
+**Visão leiga:** o admin confere se o juiz do eval acerta e decide quais casos valem. As contas dessa conferência (a nota de concordância, "o dataset está pronto?", "pode rodar mais uma rodada hoje?") são funções puras, com teste, e não ficam na tela nem no banco. Visão do módulo inteiro em [curadoria-eval.md](curadoria-eval.md).
+
+| Item | O que faz |
+|---|---|
+| `concordancia(marcacoes)` | `concordo / (concordo + discordo)` com 2 casas e `ROUND_HALF_UP`; só marcações de `CRITERIO` entram (checagem de código é determinística); sem marcação, `taxa = None` |
+| `situacao_curadoria(decisao, hash_atual)` | `PENDENTE` sem decisão, `PENDENTE_MUDOU` se o hash da decisão não é o do caso de hoje, senão a situação decidida |
+| `tentativa_revisada`, `caso_revisado` | Todos os critérios do juiz e as checagens aplicáveis marcados; o caso conta se alguma tentativa **válida** está revisada |
+| `golden_pronto(itens, decisoes, marcacoes)` | `Prontidao(pronto, faltas)`: casos não arquivados todos `APROVADO` e revisados, concordância ≥ 0,90 sobre a razão exata (`CONCORDANCIA_MINIMA`) e uma rodada existente; as faltas são `caso_pendente`, `caso_sem_revisao`, `concordancia_baixa` e `sem_rodada` |
+| `pode_rodar`, `conta_no_limite`, `rodadas_no_limite`, `inicio_do_dia` | Uma rodada por vez e no máximo `LIMITE_RODADAS_DIA` (3) por dia de Brasília; `FALHOU` com custo 0 não conta |
+| Tipos | `SituacaoRodada`, `SituacaoCaso`, `SituacaoCuradoria`, `AlvoMarcacao`, `Gravidade`, `Marcacao`, `DecisaoCaso`, `CriterioRubrica`, `Concordancia`, `Falta`, `Prontidao`, `Permissao`; constante `TETO_RODADA_US` (1,00) |
+
+Sem IO; importa só `app.domain.metricas` (o `FUSO` de Brasília).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -1120,3 +1135,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): `domain/retorno_ia.py` (`decidir_retorno`, `MotivoRetorno`, `loja_aberta`, `ESPERA_MAXIMA`; `deve_retornar` removida) e as opções do retorno em `ConfigFollowup` (SCRUM-186) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `domain/apontamentos.py` (situações, limites, validações e a transição de decisão; seção 34) ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): `domain/horario_ia.py` (`HorarioIa`, `ia_no_horario`, `inicio_do_fechamento`, `SituacaoIa`, eventos e `RETOMADA_MAXIMA`) ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
+- [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): `domain/eval_curadoria.py` (concordância do juiz, situação por hash, `golden_pronto`, limite de rodadas; seção 36) ([tech-spec](../specs/036-curadoria-eval/tech-spec.md)).
