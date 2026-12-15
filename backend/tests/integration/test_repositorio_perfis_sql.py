@@ -3,7 +3,6 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import replace
 
 import pytest
 from alembic import command
@@ -12,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.adapters.outbound.db.config import RepositorioLojasSql
+from app.adapters.outbound.db.models import Conversa, Lead, Mensagem, UsuarioRow
 from app.adapters.outbound.db.perfil_atendimento import (
     LeitorPerfilAtivoPorFabrica,
     LeitorPerfilAtivoSql,
@@ -23,15 +23,13 @@ from app.application.relogio import RelogioParedeFalso
 from app.domain.perfil_atendimento import (
     PerfilAtendimento,
     SituacaoPerfil,
-    aprovar,
     substituir,
 )
 from tests.contract.contrato_repositorio_perfis import (
-    AGORA,
     RESPOSTAS,
     ContratoRepositorioPerfis,
-    nova_em_revisao,
-    nova_em_teste,
+    Mensagens,
+    nova,
 )
 from tests.integration.conftest import alembic_config, aplicar_migrations
 
@@ -53,6 +51,39 @@ class TestRepositorioPerfisSql(ContratoRepositorioPerfis):
     async def repo(self, session: AsyncSession) -> RepositorioPerfis:
         return RepositorioPerfisSql(session)
 
+    @pytest.fixture
+    async def usuario(self, session: AsyncSession, loja_a: uuid.UUID) -> uuid.UUID:
+        """O login de quem envia (a versao tem FK para `usuarios`)."""
+        login = UsuarioRow(loja_id=loja_a, email="dono@loja.com", senha_hash="x")
+        session.add(login)
+        await session.flush()
+        return login.id
+
+    @pytest.fixture
+    async def mensagem(self, session: AsyncSession, loja_a: uuid.UUID) -> Mensagens:
+        lead = Lead(loja_id=loja_a, telefone="5511999990000", canal="whatsapp", nome="Maria")
+        session.add(lead)
+        await session.flush()
+        conversa = Conversa(loja_id=loja_a, lead_id=lead.id, canal="whatsapp")
+        session.add(conversa)
+        await session.flush()
+
+        async def criar(versao_id: uuid.UUID | None) -> uuid.UUID:
+            m = Mensagem(
+                loja_id=loja_a,
+                conversa_id=conversa.id,
+                canal="whatsapp",
+                direcao="saida",
+                autor="ia",
+                conteudo="Oi!",
+                perfil_versao_id=versao_id,
+            )
+            session.add(m)
+            await session.flush()
+            return m.id
+
+        return criar
+
 
 # --- especificos do SQL ------------------------------------------------------------------------
 
@@ -60,7 +91,7 @@ class TestRepositorioPerfisSql(ContratoRepositorioPerfis):
 async def test_ida_e_volta_depois_do_commit(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    criada = await repo.criar_versao(loja, nova_em_teste())
+    criada = await repo.criar_versao(loja, nova())
     await session.commit()
     session.expire_all()
     lida = await repo.obter(criada.id)
@@ -71,7 +102,7 @@ async def test_ida_e_volta_depois_do_commit(session: AsyncSession) -> None:
 
 async def test_jsonb_guarda_enums_como_texto_e_conjunto_ordenado(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
-    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_teste())
+    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova())
     (resp,) = (
         await session.execute(
             text("SELECT respostas FROM perfis_atendimento WHERE id = :i"), {"i": criada.id}
@@ -93,8 +124,8 @@ async def test_tabela_nao_tem_mais_as_colunas_da_leitura(session: AsyncSession) 
             )
         )
     }
-    assert not {"voz", "conversas", "divergencias"} & colunas
-    assert {"tentativas_teste", "conta_no_limite", "aprovado_em"} <= colunas
+    assert not {"voz", "conversas", "divergencias", "tentativas_teste", "conta_no_limite"} & colunas
+    assert {"aprovado_em", "enviado_por", "aceite_em", "aceite_texto", "teste"} <= colunas
 
 
 async def test_versao_antiga_sem_os_campos_novos_le_com_padrao(session: AsyncSession) -> None:
@@ -103,7 +134,7 @@ async def test_versao_antiga_sem_os_campos_novos_le_com_padrao(session: AsyncSes
     await session.execute(
         text(
             "INSERT INTO perfis_atendimento (id, loja_id, numero, situacao, respostas) VALUES"
-            " (:id, :l, 1, 'em_revisao', CAST(:r AS jsonb))"
+            " (:id, :l, 1, 'aprovado', CAST(:r AS jsonb))"
         ),
         {
             "id": (id_ := uuid.uuid4()),
@@ -118,12 +149,12 @@ async def test_versao_antiga_sem_os_campos_novos_le_com_padrao(session: AsyncSes
 
 async def test_numero_repetido_na_loja_e_recusado(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
-    await RepositorioPerfisSql(session).criar_versao(loja, nova_em_revisao())
+    await RepositorioPerfisSql(session).criar_versao(loja, nova())
     with pytest.raises(IntegrityError):
         await session.execute(
             text(
                 "INSERT INTO perfis_atendimento (id, loja_id, numero, situacao, respostas) "
-                "VALUES (:id, :l, 1, 'em_revisao', '{}'::jsonb)"
+                "VALUES (:id, :l, 1, 'aprovado', '{}'::jsonb)"
             ),
             {"id": uuid.uuid4(), "l": loja},
         )
@@ -143,7 +174,7 @@ async def test_situacao_invalida_e_recusada(session: AsyncSession) -> None:
 
 async def test_apagar_a_loja_apaga_as_versoes(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
-    await RepositorioPerfisSql(session).criar_versao(loja, nova_em_revisao())
+    await RepositorioPerfisSql(session).criar_versao(loja, nova())
     await session.execute(text("DELETE FROM lojas WHERE id = :l"), {"l": loja})
     (n,) = (await session.execute(text("SELECT count(*) FROM perfis_atendimento"))).one()
     assert n == 0
@@ -155,86 +186,71 @@ async def test_definir_ativo_em_loja_inexistente_nao_cria_nada(session: AsyncSes
     assert await repo.ativo(uuid.uuid4()) is True
 
 
-async def test_salvar_se_situacao_ignora_a_linha_velha_do_identity_map(
-    session: AsyncSession, fabrica: async_sessionmaker[AsyncSession]
-) -> None:
-    """A sessao do job ja tem a v1 `em_teste` em cache quando outra sessao a substitui."""
-    loja = await RepositorioLojasSql(session).criar("Loja")
-    criada = await RepositorioPerfisSql(session).criar_versao(loja, nova_em_teste())
-    await session.commit()
-
-    job = RepositorioPerfisSql(session)
-    em_cache = await job.obter(criada.id)  # a linha fica no identity map desta sessao
-    assert em_cache is not None and em_cache.situacao is SituacaoPerfil.EM_TESTE
-
-    async with fabrica() as outra:  # o dono reenvia: a API substitui a v1 e comita
-        repo_api = RepositorioPerfisSql(outra)
-        await repo_api.salvar(substituir(criada))
-        await outra.commit()
-
-    gravou = await job.salvar_se_situacao(
-        replace(criada, situacao=SituacaoPerfil.APROVADO, aprovado_em=AGORA, decidido_em=AGORA),
-        SituacaoPerfil.EM_TESTE,
-    )
-    await session.commit()
-
-    assert gravou is False
-    async with fabrica() as conferencia:
-        (linha,) = (
-            await conferencia.execute(
-                text("SELECT situacao, aprovado_em FROM perfis_atendimento WHERE id = :i"),
-                {"i": criada.id},
-            )
-        ).all()
-    assert linha.situacao == "substituido"
-    assert linha.aprovado_em is None
-    visto = await job.obter(criada.id)
-    assert visto is not None and visto.situacao is SituacaoPerfil.SUBSTITUIDO
-
-
-async def test_salvar_se_situacao_atualiza_a_linha_em_cache(session: AsyncSession) -> None:
-    loja = await RepositorioLojasSql(session).criar("Loja")
-    repo = RepositorioPerfisSql(session)
-    criada = await repo.criar_versao(loja, nova_em_teste())
-    assert await repo.obter(criada.id) is not None
-    assert await repo.salvar_se_situacao(
-        replace(criada, situacao=SituacaoPerfil.EM_REVISAO, conta_no_limite=False),
-        SituacaoPerfil.EM_TESTE,
-    )
-    lida = await repo.obter(criada.id)
-    assert lida is not None
-    assert lida.situacao is SituacaoPerfil.EM_REVISAO
-    assert lida.conta_no_limite is False
-
-
-class _FilaFalsa:
-    async def enfileirar(
-        self, versao_id: uuid.UUID, *, atraso_s: int = 0, tentativa: int = 0
-    ) -> None:
-        return None
-
-
-async def test_dois_envios_simultaneos_deixam_so_uma_versao_viva(
+async def test_dois_envios_simultaneos_deixam_so_uma_versao_em_uso(
     session: AsyncSession, fabrica: async_sessionmaker[AsyncSession]
 ) -> None:
     """Revisao 1 do PR #189: duplo clique em "enviar". Cada envio roda na propria sessao e
     transacao; o segundo espera a trava da loja, ve a primeira e a substitui."""
     loja = await RepositorioLojasSql(session).criar("Loja")
+    login = UsuarioRow(loja_id=loja, email="dono@loja.com", senha_hash="x")
+    session.add(login)
+    await session.flush()
+    usuario = login.id
     await session.commit()
 
     async def enviar() -> None:
         async with fabrica() as s:
-            casos = CasosPerfilDono(RepositorioPerfisSql(s), _FilaFalsa(), RelogioParedeFalso())
-            await casos.enviar_versao(loja, RESPOSTAS)
+            casos = CasosPerfilDono(RepositorioPerfisSql(s), RelogioParedeFalso())
+            await casos.enviar_versao(loja, RESPOSTAS, aceite=True, enviado_por=usuario)
             await s.commit()
 
     await asyncio.gather(enviar(), enviar(), enviar())
 
     async with fabrica() as conferencia:
         versoes = await RepositorioPerfisSql(conferencia).versoes(loja)
-    vivas = [v for v in versoes if v.situacao is SituacaoPerfil.EM_TESTE]
+    em_uso = [v for v in versoes if v.situacao is SituacaoPerfil.APROVADO]
     assert sorted(v.numero for v in versoes) == [1, 2, 3]
-    assert len(vivas) == 1 and vivas[0].numero == 3
+    assert len(em_uso) == 1 and em_uso[0].numero == 3
+
+
+async def test_apagar_o_usuario_deixa_a_versao_sem_quem_enviou(session: AsyncSession) -> None:
+    """FK SET NULL: o login pode sair e a versao (a prova) continua, sem o `enviado_por`."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    login = UsuarioRow(loja_id=loja, email="dono@loja.com", senha_hash="x")
+    session.add(login)
+    await session.flush()
+    repo = RepositorioPerfisSql(session)
+    criada = await repo.criar_versao(loja, nova(enviado_por=login.id, aceite_em=None))
+    assert criada.enviado_por_email == "dono@loja.com"
+    await session.execute(text("DELETE FROM usuarios WHERE id = :i"), {"i": login.id})
+    lida = await repo.obter(criada.id)
+    assert lida is not None and lida.enviado_por is None and lida.enviado_por_email is None
+
+
+async def test_apagar_a_versao_deixa_a_mensagem_sem_perfil(session: AsyncSession) -> None:
+    """FK SET NULL em `mensagens.perfil_versao_id`: a mensagem fica, sem a referencia."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    repo = RepositorioPerfisSql(session)
+    versao = await repo.criar_versao(loja, nova())
+    lead = Lead(loja_id=loja, telefone="5511999990000", canal="whatsapp", nome="Maria")
+    session.add(lead)
+    await session.flush()
+    conversa = Conversa(loja_id=loja, lead_id=lead.id, canal="whatsapp")
+    session.add(conversa)
+    await session.flush()
+    m = Mensagem(
+        loja_id=loja,
+        conversa_id=conversa.id,
+        canal="whatsapp",
+        direcao="saida",
+        autor="ia",
+        conteudo="Oi",
+        perfil_versao_id=versao.id,
+    )
+    session.add(m)
+    await session.flush()
+    await session.execute(text("DELETE FROM perfis_atendimento WHERE id = :i"), {"i": versao.id})
+    assert await repo.da_mensagem(m.id) is None
 
 
 # --- leitor do perfil em vigor -----------------------------------------------------------------
@@ -245,27 +261,29 @@ async def test_leitor_sem_versao_devolve_none(session: AsyncSession) -> None:
     assert await LeitorPerfilAtivoSql(session).perfil_ativo(loja) is None
 
 
-async def test_leitor_ignora_versao_em_revisao(session: AsyncSession) -> None:
+async def test_leitor_ignora_versao_recusada(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
-    await RepositorioPerfisSql(session).criar_versao(loja, nova_em_revisao())
+    repo = RepositorioPerfisSql(session)
+    criada = await repo.criar_versao(loja, nova(situacao=SituacaoPerfil.RECUSADO))
+    assert criada.situacao is SituacaoPerfil.RECUSADO
     assert await LeitorPerfilAtivoSql(session).perfil_ativo(loja) is None
 
 
 async def test_leitor_devolve_a_aprovada_mais_recente(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    velha = await repo.criar_versao(loja, nova_em_revisao())
-    await repo.salvar(aprovar(velha, AGORA))
-    nova = await repo.criar_versao(loja, nova_em_revisao())
-    await repo.salvar(aprovar(nova, AGORA))
+    velha = await repo.criar_versao(loja, nova())
+    await repo.salvar(substituir(velha))
+    atual = await repo.criar_versao(loja, nova())
     perfil = await LeitorPerfilAtivoSql(session).perfil_ativo(loja)
-    assert perfil == PerfilAtendimento(respostas=RESPOSTAS)
+    # o perfil leva o id da versao que montou o prompt (a prova que a mensagem grava)
+    assert perfil == PerfilAtendimento(respostas=RESPOSTAS, versao_id=atual.id)
 
 
 async def test_leitor_volta_ao_padrao_quando_desativado(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    await repo.salvar(aprovar(await repo.criar_versao(loja, nova_em_revisao()), AGORA))
+    await repo.criar_versao(loja, nova())
     leitor = LeitorPerfilAtivoSql(session)
     assert await leitor.perfil_ativo(loja) is not None
     await repo.definir_ativo(loja, False)
@@ -278,7 +296,7 @@ async def test_leitor_nao_mistura_lojas(session: AsyncSession) -> None:
     a = await RepositorioLojasSql(session).criar("A")
     b = await RepositorioLojasSql(session).criar("B")
     repo = RepositorioPerfisSql(session)
-    await repo.salvar(aprovar(await repo.criar_versao(a, nova_em_revisao()), AGORA))
+    await repo.criar_versao(a, nova())
     assert await LeitorPerfilAtivoSql(session).perfil_ativo(b) is None
 
 
@@ -292,10 +310,10 @@ async def test_leitor_por_fabrica_abre_sessao_propria(
 ) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioPerfisSql(session)
-    await repo.salvar(aprovar(await repo.criar_versao(loja, nova_em_revisao()), AGORA))
+    criada = await repo.criar_versao(loja, nova())
     await session.commit()
     perfil = await LeitorPerfilAtivoPorFabrica(fabrica).perfil_ativo(loja)
-    assert perfil is not None and perfil.respostas == RESPOSTAS
+    assert perfil is not None and perfil.respostas == RESPOSTAS and perfil.versao_id == criada.id
 
 
 # --- migration 0012 ----------------------------------------------------------------------------

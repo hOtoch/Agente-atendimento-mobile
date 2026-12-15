@@ -35,20 +35,11 @@ cliente sem resposta ha mais de 5 min e aplica a regra unica de recuperacao (nov
 na 2a, o vendedor), via `ctx["varredura_sem_resposta"]` (por padrao
 `composicao.criar_varredura_sem_resposta`, com `ctx["recuperacao"]` se o processar real existir).
 
-`testar_perfil_atendimento(versao_id)` (M19, #197) roda o roteiro da Power com o perfil de uma
-versao `em_teste` e aplica a decisao (aprova, recusa, repete ou manda para a equipe), via
-`ctx["testar_perfil"]` (por padrao `composicao.criar_teste_de_perfil`, LLM real). Um teste por
-vez por processo (`ctx["semaforo_teste_perfil"]`): com outro teste rodando, o job volta para a
-fila (`ESPERA_TESTE_OCUPADO_S`) e termina na hora, em vez de esperar numa vaga do arq que as
-conversas usam; assim o `timeout` de 30 min conta so o teste. Sem nova tentativa do arq
-(`max_tries=1`): a repeticao e da propria decisao. `varrer_testes_perfil`
-(a cada 10 min) trata o `em_teste` parado (worker que morreu no meio) via `ctx["varrer_testes"]`.
-
 `executar_rodada_eval(rodada_id)` (spec 036) roda a rodada do botao "Rodar eval" do admin (o
 `ExecutarRodada` com a LLM real, ~20 min), via `ctx["executar_rodada_eval"]` (por padrao
 `composicao.criar_executar_rodada_eval`; o repositorio abre uma sessao curta e comita a cada
 gravacao, para a tela ver o andamento). Uma rodada por vez por processo, devolvida a fila quando
-ocupado, como o teste de perfil; `timeout` de 1 h e sem nova tentativa do arq. Na subida
+ocupado; `timeout` de 1 h e sem nova tentativa do arq. Na subida
 (`iniciar`) a rodada que ficou `RODANDO` vira `FALHOU` ("interrompida") via
 `ctx["marcar_interrompidas"]`; falha ali vai para o log e nao derruba o worker.
 """
@@ -80,8 +71,6 @@ from app.infra.composicao import (
     criar_recuperacao_turno,
     criar_retomada_horario,
     criar_sincronizador_erp,
-    criar_teste_de_perfil,
-    criar_varredura_de_testes,
     criar_varredura_sem_resposta,
 )
 from app.infra.fila import FUNCAO_PROCESSAR, RelogioParede, TravaRedis
@@ -90,7 +79,6 @@ from app.infra.ganchos import qualidade as ganchos_qualidade
 from app.infra.ganchos import rastro as ganchos_rastro
 from app.infra.ganchos import retorno_ia as ganchos_retorno_ia
 from app.infra.ganchos import vigia as ganchos_vigia
-from app.infra.perfil_atendimento import FUNCAO_TESTAR_PERFIL, TIMEOUT_TESTAR_PERFIL_S
 from app.infra.settings import get_settings
 from app.infra.sugestao_cadastro import criar_sugestao_cadastro_erp
 
@@ -283,33 +271,6 @@ async def analisar_qualidade_cron(ctx: dict[str, Any]) -> int:
     return analisadas
 
 
-ESPERA_TESTE_OCUPADO_S = 60  # com outro teste rodando, o job volta para a fila depois disso
-
-
-async def testar_perfil_atendimento(ctx: dict[str, Any], versao_id: str) -> None:
-    """Testa uma versao `em_teste` do perfil com a LLM real e aplica a decisao.
-
-    Um teste por vez neste processo. Com outro rodando, o job se devolve para a fila e termina
-    na hora: esperar no semaforo prenderia uma vaga do arq (as conversas ficariam sem vaga com
-    varios testes pendentes) e gastaria o `timeout` do job antes de o teste comecar.
-    """
-    if "testar_perfil" not in ctx:
-        _garantir_factory(ctx)
-        ctx["testar_perfil"] = criar_teste_de_perfil(ctx["factory"], redis=ctx["redis"])
-    semaforo: asyncio.Semaphore = ctx.setdefault("semaforo_teste_perfil", asyncio.Semaphore(1))
-    if semaforo.locked():
-        # id novo a cada devolucao: o arq ignora job com id que ainda existe (este, rodando)
-        await ctx["redis"].enqueue_job(
-            FUNCAO_TESTAR_PERFIL,
-            versao_id,
-            _job_id=f"{PREFIXO_FILA}perfil-teste:{versao_id}:espera:{uuid4().hex}",
-            _defer_by=timedelta(seconds=ESPERA_TESTE_OCUPADO_S),
-        )
-        return
-    async with semaforo:  # sem await entre a conferencia e a entrada: ninguem passa na frente
-        await ctx["testar_perfil"](UUID(versao_id))
-
-
 ESPERA_EVAL_OCUPADO_S = 60  # com outra rodada rodando, o job volta para a fila depois disso
 TIMEOUT_EXECUTAR_RODADA_EVAL_S = int(TIMEOUT_JOB_RODADA.total_seconds())
 
@@ -318,7 +279,7 @@ async def executar_rodada_eval(ctx: dict[str, Any], rodada_id: str) -> None:
     """Executa a rodada do eval (so se estiver `NA_FILA`; o `ExecutarRodada` ignora as outras).
 
     Uma por vez neste processo: ocupado, o job se devolve a fila com id novo e termina na hora
-    (mesma razao do `testar_perfil_atendimento`: nao prender vaga do arq nem gastar o `timeout`).
+    (nao prender vaga do arq nem gastar o `timeout` do job).
     """
     if "executar_rodada_eval" not in ctx:
         _garantir_factory(ctx)
@@ -336,17 +297,6 @@ async def executar_rodada_eval(ctx: dict[str, Any], rodada_id: str) -> None:
         await ctx["executar_rodada_eval"](UUID(rodada_id))
 
 
-async def varrer_testes_perfil(ctx: dict[str, Any]) -> int:
-    """Trata os testes de perfil parados (falha nossa). Devolve quantas versoes tratou."""
-    if "varrer_testes" not in ctx:
-        _garantir_factory(ctx)
-        ctx["varrer_testes"] = criar_varredura_de_testes(ctx["factory"], redis=ctx["redis"])
-    tratadas: int = await ctx["varrer_testes"]()
-    if tratadas:
-        log.info("varredura dos testes de perfil: %s versao(oes) tratada(s)", tratadas)
-    return tratadas
-
-
 async def encerrar(ctx: dict[str, Any]) -> None:
     engine = ctx.get("engine")
     if engine is not None:
@@ -361,13 +311,6 @@ class WorkerSettings:
     functions = [
         func(processar_conversa, name=FUNCAO_PROCESSAR, keep_result=0, timeout=300),
         func(vigia_job, name="vigia", keep_result=0),
-        func(
-            testar_perfil_atendimento,
-            name=FUNCAO_TESTAR_PERFIL,
-            keep_result=0,
-            timeout=TIMEOUT_TESTAR_PERFIL_S,
-            max_tries=1,
-        ),
         func(
             executar_rodada_eval,
             name=FUNCAO_EXECUTAR_RODADA_EVAL,
@@ -399,15 +342,6 @@ class WorkerSettings:
             sugerir_cadastro_erp_cron,
             name="sugerir_cadastro_erp",
             minute=set(range(0, 60, 5)),
-            run_at_startup=False,
-            unique=True,
-            keep_result=0,
-            timeout=300,
-        ),
-        cron(
-            varrer_testes_perfil,
-            name="varrer_testes_perfil",
-            minute=set(range(0, 60, 10)),
             run_at_startup=False,
             unique=True,
             keep_result=0,

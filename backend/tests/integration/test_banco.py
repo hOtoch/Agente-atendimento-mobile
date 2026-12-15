@@ -503,3 +503,122 @@ async def test_0015_catalogo_cadastro_sobe_com_padroes_nas_lojas_existentes_e_de
     assert "moedas" not in await _colunas(db_url, "pagamento_loja")
     assert "regra_debito" not in await _colunas(db_url, "regras_preco")
     await aplicar_migrations(db_url, "head")  # sobe de novo sem erro
+
+
+_RESPOSTAS_0030 = '{"tom": "neutro", "emoji": "poucos", "ritmo": "direto"}'
+
+
+async def test_0030_promove_pendentes_e_reverte(db_url: str) -> None:
+    """Spec 045: o perfil vale na hora. A migration promove a versao pendente de cada loja
+    (em teste, em revisao ou recusada pelo teste automatico) se for mais nova que a aprovada, e
+    nao promove o que a equipe derrubou. Quatro lojas, como na tech-spec."""
+    await aplicar_migrations(db_url, "0029")
+    lojas = {
+        nome: uuid.uuid4() for nome in ("so_em_teste", "recusada_pelo_teste", "derrubada", "sem")
+    }
+    for nome, id_ in lojas.items():
+        await _executar(db_url, "INSERT INTO lojas (id, nome) VALUES (:id, :n)", id=id_, n=nome)
+
+    async def versao(loja: str, numero: int, situacao: str, **extra: object) -> uuid.UUID:
+        id_ = uuid.uuid4()
+        await _executar(
+            db_url,
+            "INSERT INTO perfis_atendimento (id, loja_id, numero, situacao, respostas, teste,"
+            " aprovado_em, decidido_em, motivo_recusa) VALUES (:id, :loja, :n, :s,"
+            " CAST(:r AS jsonb), CAST(:t AS jsonb), :ap, :ap, :m)",
+            id=id_,
+            loja=lojas[loja],
+            n=numero,
+            s=situacao,
+            r=_RESPOSTAS_0030,
+            t=extra.get("teste"),
+            ap=extra.get("aprovado_em"),
+            m=extra.get("motivo_recusa"),
+        )
+        return id_
+
+    antes = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    # 1. so em_teste (primeiro perfil da loja)
+    em_teste = await versao("so_em_teste", 1, "em_teste")
+    # 2. aprovada v1 e v2 recusada pelo teste automatico (mais nova): a v2 sobe, a v1 sai
+    aprovada_antiga = await versao("recusada_pelo_teste", 1, "aprovado", aprovado_em=antes)
+    recusada_teste = await versao(
+        "recusada_pelo_teste",
+        2,
+        "recusado",
+        teste='{"quebrados": ["brinde"], "completo": true}',
+        motivo_recusa="Com este perfil, a IA prometeu um brinde.",
+    )
+    # 3. aprovada derrubada pela equipe (aprovado_em preenchido): nao volta
+    derrubada = await versao(
+        "derrubada",
+        1,
+        "recusado",
+        aprovado_em=antes,
+        motivo_recusa="tom errado",
+        teste='{"quebrados": ["x"]}',
+    )
+    em_revisao_antiga = await versao("derrubada", 2, "substituido")
+    # 4. loja sem pendente mais nova que a aprovada: nada sobe, e a em_revisao antiga sai de cena
+    em_revisao_velha = await versao("sem", 1, "em_revisao")
+    sem_pendente = await versao("sem", 2, "aprovado", aprovado_em=antes)
+
+    await aplicar_migrations(db_url, "0030")
+
+    colunas = await _colunas(db_url, "perfis_atendimento")
+    assert {"enviado_por", "aceite_em", "aceite_texto", "teste"} <= colunas
+    assert not {"tentativas_teste", "conta_no_limite"} & colunas
+    assert "perfil_versao_id" in await _colunas(db_url, "mensagens")
+    linhas = {
+        r["id"]: r
+        for r in await _executar(
+            db_url,
+            "SELECT id, situacao, aprovado_em, decidido_em, motivo_recusa, enviado_por, aceite_em"
+            " FROM perfis_atendimento",
+        )
+    }
+    assert linhas[em_teste]["situacao"] == "aprovado"  # promovida
+    assert linhas[em_teste]["aprovado_em"] is not None
+    assert linhas[em_teste]["aprovado_em"] == linhas[em_teste]["decidido_em"]
+    assert (linhas[em_teste]["enviado_por"], linhas[em_teste]["aceite_em"]) == (None, None)
+    assert linhas[recusada_teste]["situacao"] == "aprovado"  # recusada pelo teste: promovida
+    assert linhas[recusada_teste]["motivo_recusa"] is None
+    assert linhas[aprovada_antiga]["situacao"] == "substituido"  # a anterior sai de cena
+    assert linhas[derrubada]["situacao"] == "recusado"  # a equipe derrubou: nao volta
+    assert linhas[derrubada]["motivo_recusa"] == "tom errado"
+    assert linhas[em_revisao_antiga]["situacao"] == "substituido"
+    assert linhas[sem_pendente]["situacao"] == "aprovado"  # sem pendente mais nova: nao muda
+    assert linhas[em_revisao_velha]["situacao"] == "substituido"  # a CHECK nova nao a aceita
+    assert linhas[sem_pendente]["aprovado_em"] == antes
+    em_uso = [r for r in linhas.values() if r["situacao"] == "aprovado"]
+    assert len(em_uso) == 3  # uma por loja que tinha algo para valer
+
+    with pytest.raises(IntegrityError):  # a CHECK nova so aceita 3 situacoes
+        await _executar(
+            db_url,
+            "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id",
+            id=em_teste,
+        )
+
+    await _descer_para(db_url, "0029")
+
+    colunas = await _colunas(db_url, "perfis_atendimento")
+    assert {"tentativas_teste", "conta_no_limite"} <= colunas
+    assert not {"enviado_por", "aceite_em", "aceite_texto"} & colunas
+    assert "perfil_versao_id" not in await _colunas(db_url, "mensagens")
+    antigas = {
+        r["id"]: r
+        for r in await _executar(
+            db_url, "SELECT id, situacao, tentativas_teste, conta_no_limite FROM perfis_atendimento"
+        )
+    }
+    assert antigas[em_teste]["situacao"] == "aprovado"  # a promocao nao e desfeita
+    assert antigas[em_teste]["tentativas_teste"] == 0
+    assert antigas[em_teste]["conta_no_limite"] is True
+    await _executar(  # a CHECK antiga voltou: aceita em_teste de novo
+        db_url, "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id", id=em_teste
+    )
+
+    await aplicar_migrations(db_url, "head")  # sobe de novo sem erro
+    (n,) = await _executar(db_url, "SELECT count(*) AS n FROM perfis_atendimento")
+    assert n["n"] == 7  # nada some na ida e na volta

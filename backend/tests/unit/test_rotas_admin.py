@@ -79,7 +79,12 @@ async def ambiente() -> AsyncIterator[Ambiente]:
     loja_a = uuid4()
     situacoes.adicionar(loja_a, "Alfa", None, SituacaoAgente.AGUARDANDO_ONBOARDING, ia_pausada=True)
     perfis = RepositorioPerfisEmMemoria()
-    await perfis.criar_versao(loja_a, NovaVersao(SituacaoPerfil.EM_REVISAO, RESPOSTAS))
+    await perfis.criar_versao(
+        loja_a, NovaVersao(RESPOSTAS, situacao=SituacaoPerfil.SUBSTITUIDO, aprovado_em=ENVIADO)
+    )
+    await perfis.criar_versao(
+        loja_a, NovaVersao(RESPOSTAS, situacao=SituacaoPerfil.APROVADO, aprovado_em=ENVIADO)
+    )  # a v2 e a que esta em uso
     app.dependency_overrides[get_sessoes] = lambda: sessoes
     app.dependency_overrides[get_repositorio_usuarios] = lambda: usuarios
     app.dependency_overrides[get_situacao_lojas] = lambda: situacoes
@@ -153,7 +158,7 @@ async def test_admin_lista_as_lojas_por_nome_com_o_contrato(ambiente: Ambiente) 
     alfa, zeta = r.json()
     assert alfa["nome"] == "Alfa" and zeta["nome"] == "Zeta"
     assert alfa["email_dono"] is None and alfa["enviado_em"] is None
-    assert alfa["situacao"] == "aguardando_onboarding" and alfa["perfil_em_analise"] is True
+    assert alfa["situacao"] == "aguardando_onboarding" and alfa["perfil_em_uso"] == 2
     assert alfa["ia_pausada"] is True
     assert zeta == {
         "id": ID,
@@ -161,6 +166,6 @@ async def test_admin_lista_as_lojas_por_nome_com_o_contrato(ambiente: Ambiente) 
         "email_dono": "dono-z@x.com",
         "situacao": "liberado",
         "enviado_em": "2026-12-05T10:00:00Z",
-        "perfil_em_analise": False,
+        "perfil_em_uso": None,
         "ia_pausada": False,
     }

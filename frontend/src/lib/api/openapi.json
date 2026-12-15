@@ -1291,23 +1291,6 @@
         "title": "DecisaoIn",
         "type": "object"
       },
-      "DecisaoPerfilSchema": {
-        "properties": {
-          "situacao": {
-            "$ref": "#/components/schemas/SituacaoPerfil"
-          },
-          "versao": {
-            "title": "Versao",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "versao",
-          "situacao"
-        ],
-        "title": "DecisaoPerfilSchema",
-        "type": "object"
-      },
       "DecisaoSchema": {
         "properties": {
           "apontamento_id": {
@@ -1950,42 +1933,6 @@
         "title": "EnvioMensagemSchema",
         "type": "object"
       },
-      "EnvioPerfilSchema": {
-        "description": "Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`.",
-        "properties": {
-          "ativo": {
-            "title": "Ativo",
-            "type": "boolean"
-          },
-          "em_andamento": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VersaoPerfilSchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vigente": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VersaoPerfilSchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "ativo",
-          "vigente",
-          "em_andamento"
-        ],
-        "title": "EnvioPerfilSchema",
-        "type": "object"
-      },
       "Erp": {
         "enum": [
           "mercado_phone",
@@ -2236,7 +2183,7 @@
             "title": "Ativo",
             "type": "boolean"
           },
-          "em_andamento": {
+          "recusada": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/VersaoPerfilSchema"
@@ -2245,6 +2192,10 @@
                 "type": "null"
               }
             ]
+          },
+          "texto_aceite": {
+            "title": "Texto Aceite",
+            "type": "string"
           },
           "vigente": {
             "anyOf": [
@@ -2260,7 +2211,8 @@
         "required": [
           "ativo",
           "vigente",
-          "em_andamento"
+          "recusada",
+          "texto_aceite"
         ],
         "title": "EstadoPerfilSchema",
         "type": "object"
@@ -4401,9 +4353,16 @@
             "title": "Nome",
             "type": "string"
           },
-          "perfil_em_analise": {
-            "title": "Perfil Em Analise",
-            "type": "boolean"
+          "perfil_em_uso": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Perfil Em Uso"
           },
           "situacao": {
             "$ref": "#/components/schemas/SituacaoAgente"
@@ -4415,7 +4374,7 @@
           "email_dono",
           "situacao",
           "enviado_em",
-          "perfil_em_analise",
+          "perfil_em_uso",
           "ia_pausada"
         ],
         "title": "LojaAdminSchema",
@@ -5041,6 +5000,79 @@
         "title": "NovaSenhaSchema",
         "type": "object"
       },
+      "NovaVersaoPerfilSchema": {
+        "description": "O envio: o formulario mais o aceite do dono (sem ele, 422 no caminho `aceite`).",
+        "properties": {
+          "aceite": {
+            "default": false,
+            "title": "Aceite",
+            "type": "boolean"
+          },
+          "cumprimentos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cumprimentos",
+            "type": "array"
+          },
+          "despedidas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Despedidas",
+            "type": "array"
+          },
+          "diferenciais": {
+            "items": {
+              "$ref": "#/components/schemas/Diferencial"
+            },
+            "title": "Diferenciais",
+            "type": "array"
+          },
+          "diferenciais_extras": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Diferenciais Extras",
+            "type": "array"
+          },
+          "emoji": {
+            "$ref": "#/components/schemas/UsoEmoji"
+          },
+          "expressoes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Expressoes",
+            "type": "array"
+          },
+          "frases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Frases",
+            "type": "array"
+          },
+          "rapport": {
+            "default": true,
+            "title": "Rapport",
+            "type": "boolean"
+          },
+          "ritmo": {
+            "$ref": "#/components/schemas/Ritmo"
+          },
+          "tom": {
+            "$ref": "#/components/schemas/TomPartida"
+          }
+        },
+        "required": [
+          "tom",
+          "emoji",
+          "ritmo"
+        ],
+        "title": "NovaVersaoPerfilSchema",
+        "type": "object"
+      },
       "Objetivo": {
         "enum": [
           "responder_rapido",
@@ -5378,72 +5410,6 @@
           "eficiencia"
         ],
         "title": "PercentuaisSchema",
-        "type": "object"
-      },
-      "PerfilAdminSchema": {
-        "properties": {
-          "em_analise": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PerfilEmAnaliseSchema"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vigente_versao": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vigente Versao"
-          }
-        },
-        "required": [
-          "em_analise",
-          "vigente_versao"
-        ],
-        "title": "PerfilAdminSchema",
-        "type": "object"
-      },
-      "PerfilEmAnaliseSchema": {
-        "properties": {
-          "falha": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Falha"
-          },
-          "tentativas": {
-            "title": "Tentativas",
-            "type": "integer"
-          },
-          "testado": {
-            "title": "Testado",
-            "type": "boolean"
-          },
-          "versao": {
-            "title": "Versao",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "versao",
-          "tentativas",
-          "falha",
-          "testado"
-        ],
-        "title": "PerfilEmAnaliseSchema",
         "type": "object"
       },
       "PerfilSchema": {
@@ -6990,10 +6956,8 @@
         "type": "string"
       },
       "SituacaoPerfil": {
-        "description": "Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,\nrecusada (com motivo) ou substituida por uma mais nova.",
+        "description": "Situacao de uma versao do perfil: aprovada (em uso desde o envio), recusada (derrubada\npela equipe, com motivo) ou substituida por uma mais nova.",
         "enum": [
-          "em_teste",
-          "em_revisao",
           "aprovado",
           "recusado",
           "substituido"
@@ -7733,10 +7697,56 @@
       },
       "VersaoPerfilSchema": {
         "properties": {
+          "aceite_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aceite Em"
+          },
+          "aceite_texto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aceite Texto"
+          },
+          "aprovado_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aprovado Em"
+          },
           "criado_em": {
             "format": "date-time",
             "title": "Criado Em",
             "type": "string"
+          },
+          "enviado_por_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enviado Por Email"
           },
           "motivo_recusa": {
             "anyOf": [
@@ -7770,7 +7780,11 @@
           "respostas",
           "motivo_recusa",
           "texto_prompt",
-          "criado_em"
+          "criado_em",
+          "aprovado_em",
+          "enviado_por_email",
+          "aceite_em",
+          "aceite_texto"
         ],
         "title": "VersaoPerfilSchema",
         "type": "object"
@@ -8485,7 +8499,7 @@
     },
     "/admin/lojas": {
       "get": {
-        "description": "Todas as lojas por nome, com a situação do agente e se há perfil em análise.",
+        "description": "Todas as lojas por nome, com a situação do agente e a versão do perfil em uso.",
         "operationId": "listar_lojas_admin_lojas_get",
         "parameters": [
           {
@@ -8681,6 +8695,7 @@
     },
     "/admin/lojas/{id}/perfil": {
       "get": {
+        "description": "A versao em uso: respostas, texto do prompt, quem enviou e o aceite.",
         "operationId": "ver_perfil_admin_lojas__id__perfil_get",
         "parameters": [
           {
@@ -8715,14 +8730,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PerfilAdminSchema"
+                  "$ref": "#/components/schemas/VersaoPerfilSchema"
                 }
               }
             },
             "description": "Successful Response"
           },
           "404": {
-            "description": "Loja nao encontrada."
+            "description": "Loja nao encontrada ou sem perfil em uso (`sem_perfil_em_uso`)."
           },
           "422": {
             "content": {
@@ -8736,88 +8751,6 @@
           }
         },
         "summary": "Ver Perfil",
-        "tags": [
-          "admin"
-        ]
-      }
-    },
-    "/admin/lojas/{id}/perfil/aprovar": {
-      "post": {
-        "operationId": "aprovar_perfil_admin_lojas__id__perfil_aprovar_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "sessao",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sessao"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/LiberarIn"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Corpo"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DecisaoPerfilSchema"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Loja ou versao em analise nao encontrada."
-          },
-          "409": {
-            "description": "`aprovacao_bloqueada` ou `transicao_invalida`."
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Aprovar Perfil",
         "tags": [
           "admin"
         ]
@@ -8869,30 +8802,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DecisaoPerfilSchema"
+                  "$ref": "#/components/schemas/EstadoPerfilSchema"
                 }
               }
             },
             "description": "Successful Response"
           },
           "404": {
-            "description": "Loja ou versao em analise nao encontrada."
-          },
-          "409": {
-            "description": "`aprovacao_bloqueada` ou `transicao_invalida`."
+            "description": "Loja nao encontrada ou sem perfil em uso (`sem_perfil_em_uso`)."
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "Sem o motivo."
           }
         },
-        "summary": "Recusar Perfil",
+        "summary": "Derruba o perfil em uso: volta a versao anterior (ou o padrao da Power)",
         "tags": [
           "admin"
         ]
@@ -14270,7 +14193,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RespostasAtendimentoSchema"
+                "$ref": "#/components/schemas/NovaVersaoPerfilSchema"
               }
             }
           },
@@ -14281,17 +14204,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EnvioPerfilSchema"
+                  "$ref": "#/components/schemas/EstadoPerfilSchema"
                 }
               }
             },
             "description": "Successful Response"
           },
           "422": {
-            "description": "Formulario invalido (valor, numero, promocao ou palavrao)."
-          },
-          "429": {
-            "description": "A loja ja enviou 3 perfis hoje (dia de Brasilia)."
+            "description": "Formulario invalido (valor, numero, promocao ou palavrao) ou sem o aceite (caminho `aceite`)."
           }
         },
         "security": [
@@ -14299,7 +14219,7 @@
             "sessao": []
           }
         ],
-        "summary": "Envia o formulario do perfil: nasce em teste e o teste automatico comeca sozinho",
+        "summary": "Envia o formulario do perfil: com o aceite, vale na hora (sem teste)",
         "tags": [
           "perfil-atendimento"
         ]

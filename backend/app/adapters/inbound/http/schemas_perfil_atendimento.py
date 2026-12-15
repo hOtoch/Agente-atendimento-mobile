@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.application.agente.prompt import bloco_voz
 from app.application.perfil_atendimento.casos_de_uso import EstadoPerfil
 from app.domain.perfil_atendimento import (
+    TEXTO_ACEITE,
     Diferencial,
     PerfilAtendimento,
     RespostasAtendimento,
@@ -22,11 +23,9 @@ from app.domain.perfil_atendimento import SituacaoPerfil as SituacaoDominio
 
 
 class SituacaoPerfil(StrEnum):
-    """Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
-    recusada (com motivo) ou substituida por uma mais nova."""
+    """Situacao de uma versao do perfil: aprovada (em uso desde o envio), recusada (derrubada
+    pela equipe, com motivo) ou substituida por uma mais nova."""
 
-    EM_TESTE = "em_teste"
-    EM_REVISAO = "em_revisao"
     APROVADO = "aprovado"
     RECUSADO = "recusado"
     SUBSTITUIDO = "substituido"
@@ -81,6 +80,13 @@ class RespostasAtendimentoSchema(BaseModel):
         )
 
 
+class NovaVersaoPerfilSchema(RespostasAtendimentoSchema):
+    """O envio: o formulario mais o aceite do dono (sem ele, 422 no caminho `aceite`)."""
+
+    aceite: bool = False
+    """O dono marcou que o texto que escreveu e responsabilidade da loja (`texto_aceite`)."""
+
+
 class VersaoPerfilSchema(BaseModel):
     numero: int
     situacao: SituacaoPerfil
@@ -89,6 +95,13 @@ class VersaoPerfilSchema(BaseModel):
     texto_prompt: str
     """O bloco "Voz da loja" desta versao, exatamente como entra no prompt da IA."""
     criado_em: datetime
+    aprovado_em: datetime | None
+    """Quando a versao passou a valer."""
+    enviado_por_email: str | None
+    """Login de quem enviou (None nas versoes anteriores a regra do aceite)."""
+    aceite_em: datetime | None
+    aceite_texto: str | None
+    """O texto que o dono aceitou naquele envio (None nas versoes anteriores a regra)."""
 
     @classmethod
     def de_dominio(cls, v: VersaoPerfil) -> VersaoPerfilSchema:
@@ -100,6 +113,10 @@ class VersaoPerfilSchema(BaseModel):
             motivo_recusa=v.motivo_recusa,
             texto_prompt=bloco_voz(perfil),
             criado_em=v.criado_em,
+            aprovado_em=v.aprovado_em,
+            enviado_por_email=v.enviado_por_email,
+            aceite_em=v.aceite_em,
+            aceite_texto=v.aceite_texto,
         )
 
 
@@ -107,17 +124,16 @@ class EstadoPerfilSchema(BaseModel):
     ativo: bool
     vigente: VersaoPerfilSchema | None
     """A versao aprovada em uso (vale quando `ativo`); None = vale o padrao."""
-    em_andamento: VersaoPerfilSchema | None
-    """A versao mais recente ainda sem desfecho: em teste, em revisao pela equipe ou recusada."""
+    recusada: VersaoPerfilSchema | None
+    """A versao derrubada pela equipe, mais nova que a vigente, com o `motivo_recusa`."""
+    texto_aceite: str
+    """O texto do aceite que o formulario mostra (o dono precisa marcar para enviar)."""
 
     @classmethod
     def de_dominio(cls, e: EstadoPerfil) -> EstadoPerfilSchema:
         return cls(
             ativo=e.ativo,
             vigente=VersaoPerfilSchema.de_dominio(e.vigente) if e.vigente else None,
-            em_andamento=VersaoPerfilSchema.de_dominio(e.em_andamento) if e.em_andamento else None,
+            recusada=VersaoPerfilSchema.de_dominio(e.recusada) if e.recusada else None,
+            texto_aceite=TEXTO_ACEITE,
         )
-
-
-class EnvioPerfilSchema(EstadoPerfilSchema):
-    """Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`."""

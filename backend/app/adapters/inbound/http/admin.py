@@ -23,7 +23,8 @@ class LojaAdminSchema(BaseModel):
     email_dono: str | None
     situacao: SituacaoAgente
     enviado_em: datetime | None
-    perfil_em_analise: bool
+    perfil_em_uso: int | None
+    """Numero da versao do perfil de atendimento em uso (None = vale o padrao da Power)."""
     ia_pausada: bool
 
 
@@ -32,8 +33,8 @@ async def listar_lojas(
     lojas: Annotated[SituacaoLojas, Depends(get_situacao_lojas)],
     perfis: Annotated[CasosPerfilEquipe, Depends(get_casos_perfil_equipe)],
 ) -> list[LojaAdminSchema]:
-    """Todas as lojas por nome, com a situação do agente e se há perfil em análise."""
-    em_analise = {loja_id for loja_id, _ in await perfis.listar_em_revisao()}
+    """Todas as lojas por nome, com a situação do agente e a versão do perfil em uso."""
+    em_uso = {loja_id: versao.numero for loja_id, versao in await perfis.listar_em_uso()}
     return [
         LojaAdminSchema(
             id=r.loja_id,
@@ -41,7 +42,7 @@ async def listar_lojas(
             email_dono=r.email_dono,
             situacao=r.situacao,
             enviado_em=r.enviado_em,
-            perfil_em_analise=r.loja_id in em_analise,
+            perfil_em_uso=em_uso.get(r.loja_id),
             ia_pausada=r.ia_pausada,
         )
         for r in await lojas.listar()

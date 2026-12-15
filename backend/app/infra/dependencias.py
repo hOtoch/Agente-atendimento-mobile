@@ -120,7 +120,6 @@ from app.infra.composicao import (
 )
 from app.infra.fila_eval import FilaEvalAposCommit, FilaEvalArq
 from app.infra.mercadophone import FontesErpMercadoPhone, clientes_por_loja
-from app.infra.perfil_atendimento import FilaTesteAposCommit, FilaTesteArq
 from app.infra.relogio import RelogioParedeSistema
 from app.infra.settings import Settings, get_settings
 from app.infra.simulador import PREFIXO_SIMULADOR
@@ -300,16 +299,10 @@ def get_agendar() -> Callable[[UUID], Awaitable[None]]:
     return criar_agendador(_redis_arq()).agendar
 
 
-def get_fila_teste_perfil() -> FilaTesteAposCommit:
-    """Fila do job de teste do perfil: so enfileira depois que a rota comitar (`liberar`)."""
-    return FilaTesteAposCommit(FilaTesteArq(_redis_arq, prefixo=PREFIXO_FILA))
-
-
 def get_casos_perfil_dono(
     session: Annotated[AsyncSession, Depends(get_session)],
-    fila: Annotated[FilaTesteAposCommit, Depends(get_fila_teste_perfil)],
 ) -> CasosPerfilDono:
-    return CasosPerfilDono(RepositorioPerfisSql(session), fila, RelogioParedeSistema())
+    return CasosPerfilDono(RepositorioPerfisSql(session), RelogioParedeSistema())
 
 
 def get_receber_mensagem(
