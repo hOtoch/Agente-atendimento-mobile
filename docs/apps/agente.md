@@ -1313,17 +1313,18 @@ sequenceDiagram
 
 | Arquivo | Papel |
 |---|---|
-| `backend/evals/passo/caso.py` | `CasoPasso`, `AmbientePasso`, `ChecagemTurno`, `Gravidade`, `ErroCaso`; `carregar_casos`/`carregar_caso` (validam e dizem arquivo e campo do erro), `caso_para_dict` (o inverso), `roteiro_do_caso` (as respostas do `FakeLLM`) |
+| `backend/evals/passo/caso.py` | `CasoPasso`, `AmbientePasso`, `ChecagemTurno`, `Gravidade`, `ErroCaso`; `carregar_casos`/`carregar_caso` (validam e dizem arquivo e campo do erro; `carregar_casos` deixa de fora, por id, os casos `arquivado` no `curadoria.json`, a não ser com `incluir_arquivados=True`), `caso_para_dict` (o inverso), `hash_do_caso` (`sha256:` do `caso_para_dict` canônico: mudar o conteúdo muda o hash, reformatar o JSON não), `roteiro_do_caso` (as respostas do `FakeLLM`) |
 | `backend/evals/passo/casos/*.json` | Os 45 casos (um arquivo por caso; `roteiro_NN_<id>_tN.json` e `cenario_<id>_tN.json`, `tN` = turno do caso antigo) |
 | `backend/evals/passo/executor.py` | `executar_passo` (semeia o histórico e o estado, roda **um** `ProcessarConversa`), `montar_ambiente_do_caso` (sobrepõe config, estoque, hora e voz da loja demo), `eventos_do_historico`, `llm_falso` |
 | `backend/evals/passo/checagens_turno.py` | `REGISTRO`: as checagens de código que um caso pode pedir pelo nome, mais `PARAMETROS_ACEITOS` e `PARAMETROS_OBRIGATORIOS` (validados na carga do caso) |
-| `backend/evals/passo/runner.py` | `rodar_rodada`: repetições, juiz do turno, controle negativo, teto de custo; `Tentativa`, `ResultadoItem`, `Rodada`, `codigo_de_saida`, `resolver_modelos`, `rubrica_do_caso`; reexporta `ChaveAusente`, `FabricaLLM`, `fabrica_real` |
+| `backend/evals/passo/runner.py` | `rodar_rodada` (com o callback opcional `ao_concluir_item`, chamado quando cada caso e cada conversa da fumaça terminam, que a rodada da tela do admin usa para gravar item a item): repetições, juiz do turno, controle negativo, teto de custo; `Tentativa`, `ResultadoItem`, `Rodada`, `codigo_de_saida`, `resolver_modelos`, `rubrica_do_caso`; reexporta `ChaveAusente`, `FabricaLLM`, `fabrica_real` |
 | `backend/evals/passo/llm.py` | `FabricaLLM`, `ChaveAusente`, `chave_faltando`, `fabrica_real` (cria o LLM do modelo pedido, sem modelo reserva) |
 | `backend/evals/passo/decisao.py` | Funções puras: `Situacao`, `decidir`, `decidir_caso`, `taxa`, `bloqueia`, `comparar_linha_de_base`, `Queda` |
 | `backend/evals/passo/estimativa.py` | `estimar_caso`, `estimar_fumaca`, `estimar_controle`, `estimar_rodada`, `planejar` (estimativa antes de gastar; a fumaça cai para 1 tentativa se a conta passa do teto) |
 | `backend/evals/passo/fumaca.py` | `FUMACA` (5 cenários), `ROTEIROS_FUMACA` (o agente roteirizado do modo falso), `cenarios_da_fumaca`, `rodar_fumaca` |
 | `backend/evals/passo/roteiro_fake.py` | Peças de `FakeLLM` da fumaça falsa (`pix_hoje`, `fecha_acordo`) |
-| `backend/evals/passo/relatorio.py` | `montar_dados` (JSON), `montar_markdown`, `linha_de_base`, `para_json` |
+| `backend/evals/passo/relatorio.py` | `montar_dados` (JSON), `montar_markdown`, `linha_de_base`, `para_json`; `item_para_dict` (o item no formato que o worker grava no banco: caso congelado e tentativas com transcrição, checagens e critérios do juiz com o motivo); mostra a situação de curadoria de cada caso e quantos estão aprovados (não muda o código de saída) |
+| `backend/evals/passo/curadoria.py` | `curadoria.json` (`ler_curadoria`, `ids_arquivados`, `situacoes_curadoria`) e o comando `python -m evals.passo.curadoria aplicar <arquivo> [--simular]`; ver [curadoria-eval.md](curadoria-eval.md) |
 | `backend/evals/passo/cobertura.py` | `COBERTURA`: para cada caso antigo sem caso de passo próprio, onde ele ficou (outro caso, `fumaca` ou `fora:*`); o `test_cobertura.py` confere |
 | `backend/evals/passo/{teste_perfil,voz,perfis}.py` | Teste do perfil de atendimento sobre os casos (ver [perfil-atendimento.md](perfil-atendimento.md)); movidos de `roteiro_power/` |
 | `backend/evals/juiz.py` | `Juiz.avaliar` (conversa inteira, ainda existe) e **`Juiz.avaliar_turno`** (contexto + só o turno avaliado; prompt de sistema próprio `_SISTEMA_TURNO`), `verificar_controle_negativo` |
@@ -1388,6 +1389,15 @@ Cinco conversas simuladas de ponta a ponta (`FUMACA`): `fecha_acordo_pix`, `prec
 | Custo | Zero | Estimado antes; só roda com `--confirmo-custo` |
 
 Modelos do real (`resolver_modelos`): linha de comando, depois as variáveis `EVAL_MODELO_CLIENTE` e `EVAL_MODELO_JUIZ` (as antigas `ROTEIRO_MODELO_CLIENTE`/`ROTEIRO_MODELO_JUIZ` ainda valem como reserva), depois os padrões: cliente = `LLM_FALLBACK_MODEL` (senão `LLM_MODEL`); juiz = `gpt-6-luna` com `LLM_PROVIDER=openai`, senão `LLM_MODEL`. Todo modelo precisa de preço em `app/domain/precos.py` (senão saída 2).
+
+### Curadoria dos casos (spec 036)
+
+A qualidade dos 45 casos e a concordância do juiz com uma pessoa são conferidas na tela "Eval da IA" do admin (ver [curadoria-eval.md](curadoria-eval.md)). Do lado do `evals/passo/`, isso trouxe quatro coisas:
+
+- **`hash_do_caso`** identifica a versão do caso; a decisão do admin só vale para o hash que ele viu.
+- **`curadoria.json`** (ao lado de `casos/`; ainda não existe no repositório, nasce no primeiro `aplicar`) guarda a situação (`aprovado`, `ajustar`, `arquivado`) e o hash de cada caso decidido. `carregar_casos` ignora os arquivados, então eles saem do CLI, do CD, do teste do perfil e da rodada da tela. `situacoes_curadoria` calcula `pendente` e `pendente_mudou` (hash diferente) e o relatório as mostra.
+- **`item_para_dict`** e o callback `ao_concluir_item` de `rodar_rodada`: o worker (`app/infra/eval_rodada.py::ExecutorEvalPasso`) roda o mesmo eval do CLI com a LLM real e grava cada item no banco assim que ele termina.
+- **`python -m evals.passo.curadoria aplicar <arquivo> [--simular]`** aplica o JSON exportado pela tela: reescreve `gravidade` e `rubrica` nos casos ajustados e grava o `curadoria.json`. Id desconhecido termina com saída 2 sem escrever nada.
 
 ### Regra de custo (CLAUDE.md §1.6)
 
@@ -1710,3 +1720,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápido) e
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `LeitorRegrasEquipe`/`ler_regras`, `montar_sistema(regras_equipe=)` e o bloco "Regras da equipe para esta loja" no prompt da loja e no redator do follow-up ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): `ProcessarConversa._situacao_ia`/`_calar_fora_do_horario` (turno calado fora do horário, evento `ia_fora_do_horario` e aviso ao vendedor sem LLM) e a retomada na abertura, que acrescenta uma instrução de sistema à transcrição ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
 - [035-eval-proximo-turno](../specs/035-eval-proximo-turno/prd.md): o eval de passo (`backend/evals/passo/`, `python -m evals.passo`) substitui o roteiro da Power e o eval geral; caso de passo em JSON, juiz do turno (`Juiz.avaliar_turno`), regra de 2 de 3, linha de base, fumaça de 5 conversas, teto de US$ 1,00 no CD e o teste do perfil sobre os mesmos casos (M45, EQ-217 a EQ-222) ([tech-spec](../specs/035-eval-proximo-turno/tech-spec.md)).
+- [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): curadoria do eval e calibração do juiz: `hash_do_caso`, `curadoria.json`, arquivados fora do `carregar_casos`, `item_para_dict`, callback `ao_concluir_item` e o comando `aplicar` (EQ-240); o resto está em [curadoria-eval.md](curadoria-eval.md) ([tech-spec](../specs/036-curadoria-eval/tech-spec.md)).

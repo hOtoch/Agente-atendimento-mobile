@@ -23,6 +23,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Erros apontados | Os erros da IA que a sua loja apontou e o que a equipe EquAItor decidiu (ver [Tela: Erros apontados](#tela-erros-apontados-erros-apontados)). |
 | Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
+| Eval da IA | **Só aparece para o admin da plataforma**: rodar o eval da IA, conferir o juiz e decidir cada caso (ver [Tela: Eval da IA](#tela-eval-da-ia-eval-só-admin)). |
 | Erros apontados (admin) | **Só aparece para o admin da plataforma**, com o número de apontamentos **pendentes** ao lado: a fila dos erros que as lojas apontaram, para decidir e escrever regras (ver [Tela: Erros apontados da equipe](#tela-erros-apontados-da-equipe-apontamentos-só-admin)). |
 | Ajustes | Atalhos para **Minha loja** (onboarding) e **Testar a IA** (Simulador), o atalho para "Como sua IA atende" (a voz da loja), o follow-up automático, os comandos do cliente e a conexão com o ERP. |
 | (rodapé) Trocar senha | Mudar a sua senha. |
@@ -32,7 +33,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 **Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
 
-- Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas**, **Qualidade da IA** e **Erros apontados** (a fila, com o contador de pendentes) enquanto nenhuma loja estiver escolhida.
+- Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas**, **Qualidade da IA**, **Eval da IA** e **Erros apontados** (a fila, com o contador de pendentes) enquanto nenhuma loja estiver escolhida.
 - No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho e Ajustes (sem Minha loja e sem a lista Erros apontados da loja, que são do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
 - **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Quadro os cards não arrastam e, no Hoje, some o link **Assumir**; no WhatsApp some o botão de conectar (o QR é da loja).
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
@@ -456,6 +457,25 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 ---
 
+## Tela: Eval da IA (`/eval`, só admin)
+
+**Para quem é:** o admin da plataforma, não o dono da loja. O item **Eval da IA** só aparece no menu do admin; quem abrir o endereço sem ser admin vê "Acesso só para o admin".
+
+**Para que serve:** o eval é a prova que mede a IA (45 casos de "próximo turno" e uma fumaça de 5 conversas), e parte da nota vem de um **juiz** (outra IA). Esta tela é a correção da prova: você confere se o juiz acertou, decide se cada caso é bom e deixa pronto o conjunto de casos de referência (o "golden dataset").
+
+**Como usar:**
+1. Na lista de rodadas, aperte **Rodar eval**. A prova roda no servidor, com a IA de verdade, e **custa dinheiro** (até US$ 1,00 por rodada; leva uns 20 minutos). O botão fica desligado com o aviso "Já há uma rodada em andamento" ou "Limite de 3 rodadas por dia". A barra de andamento se atualiza sozinha. Rodada que falhou antes de gastar não conta no limite.
+2. Abra a rodada com **Abrir**. Ela mostra quantos casos passaram, o custo, a **concordância com o juiz** e quantos casos já foram revisados. O quadro **Golden dataset pronto?** diz **Sim** ou **Não** e lista o que falta: casos ainda não aprovados, casos sem revisão, concordância abaixo de 90% ou nenhuma rodada concluída. O quadro vale só para a última rodada com resultado. Dá para filtrar a lista por **reprovados** e **sem revisão**. A **fumaça** (as 5 conversas) é só para ler.
+3. Abra um caso. Você vê a conversa congelada, as respostas da IA em cada tentativa (são 3), as **checagens de código** e os **critérios do juiz** com a justificativa dele. Em cada critério e em cada checagem marque **Concordo** ou **Discordo** (o comentário do Discordo é opcional). **Concordo com tudo** marca a tentativa inteira de uma vez. Só os critérios do juiz entram na concordância; a discordância numa checagem de código não mexe nos 90%, mas vai para o arquivo exportado.
+4. No fim do caso, em **Decisão do caso**, escolha **Aprovado**, **Ajustar** ou **Arquivado**, a **gravidade** (crítico ou desejável) e, se quiser, reescreva a **rubrica** (os critérios do juiz, com id e descrição) e deixe um comentário. A decisão vale **enquanto o caso for o mesmo**: se alguém mudar o caso depois, ele volta a aparecer como "Pendente: o caso mudou".
+5. **Exportar curadoria** baixa um arquivo `curadoria-AAAA-MM-DD.json`. A tela **não altera os casos**: um desenvolvedor aplica o arquivo no repositório (`python -m evals.passo.curadoria aplicar <arquivo>`), que reescreve rubrica e gravidade dos casos ajustados e deixa de fora os arquivados, no eval e no teste automático do perfil.
+
+**Cuidado:** a rodada usa a chave da IA de produção. Se o servidor for reiniciado no meio, a rodada vira "Falhou" (motivo "interrompida"), e a que ficar mais de 10 minutos na fila vira "Falhou" ("perdida na fila"; isso é conferido quando você pede outra rodada e quando o servidor reinicia) e não conta nas 3 por dia; rode de novo.
+
+**Bloco técnico:** `frontend/src/features/eval/` e `frontend/src/app/eval/`; API `/admin/eval/*` (só `usuarios.admin` ativo, 403 para os demais). Detalhes, regras e pegadinhas em [apps/curadoria-eval.md](apps/curadoria-eval.md).
+
+---
+
 ## Tela: Erros apontados (`/erros-apontados`)
 
 **Para que serve:** acompanhar os erros da IA que **a sua loja apontou** (em Conversas ou no Simulador) e saber o que a equipe EquAItor decidiu. É a caixa de correções da loja.
@@ -711,6 +731,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Ver o que a equipe decidiu sobre meus apontamentos | Erros apontados | Filtrar por situação; ler a nota da equipe. |
 | Ver como a IA está atendendo | Desempenho | Escolher o período; custo, erros e tempos ficam em **Detalhes técnicos**. |
 | Conferir como a IA se saiu nas conversas reais (admin) | Qualidade da IA | Escolher loja e período; abrir uma violação; **Não é erro** se for o caso. |
+| Rodar o eval da IA, conferir o juiz e decidir os casos (admin) | Eval da IA | **Rodar eval**; abrir a rodada e o caso; **Concordo**/**Discordo** e **Decisão do caso**; **Exportar curadoria**. |
 | Decidir os erros que as lojas apontaram e escrever regras (admin) | Erros apontados (menu do admin) | Abrir a linha, escrever a nota e a regra, escolher **Vira regra**, **Não é erro** ou **Já resolvido**. |
 | Liberar a IA de uma loja, criar loja ou redefinir a senha do dono (admin) | Lojas | **Liberar IA**, **Nova loja** ou **Redefinir senha** no cartão da loja. |
 | Olhar uma loja como admin | Lojas ou seletor de loja | **Abrir** (ou escolha no seletor do topo); **Sair da loja** na faixa volta à lista. |
@@ -740,7 +761,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 - Estrutura de pastas, rotas, hooks e design system: [apps/frontend.md](apps/frontend.md).
 - O que o servidor devolve (kanban, eventos em tempo real, métricas): [apps/painel-api.md](apps/painel-api.md).
 - Criar uma loja e o primeiro login, e redefinir senha, são tarefas do time técnico: `scripts/criar_loja.py` e `scripts/redefinir_senha.py` (ver [apps/auth.md](apps/auth.md)). Não há cadastro público nem recuperação por e-mail. **Loja criada por `criar_loja.py` nasce com a IA desligada**; liberar, suspender e ler as respostas do onboarding é `scripts/liberar_loja.py` (ver [apps/onboarding.md](apps/onboarding.md)).
-- Criar, listar, desativar e reativar o login de admin (que vê Lojas e a Qualidade da IA) é `scripts/admin.py --criar --email ...` (ver [apps/auth.md](apps/auth.md)); criar loja, liberar/suspender e redefinir senha também têm tela em Lojas; refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)).
+- Criar, listar, desativar e reativar o login de admin (que vê Lojas e a Qualidade da IA) é `scripts/admin.py --criar --email ...` (ver [apps/auth.md](apps/auth.md)); criar loja, liberar/suspender e redefinir senha também têm tela em Lojas; refazer a análise de um dia perdido é `scripts/qualidade.py --analisar --dia AAAA-MM-DD` (ver [apps/qualidade-ia.md](apps/qualidade-ia.md)); aplicar a curadoria exportada da tela Eval da IA nos casos do repositório é `python -m evals.passo.curadoria aplicar <arquivo> [--simular]` (ver [apps/curadoria-eval.md](apps/curadoria-eval.md)).
 - Dados de demonstração para a tela de Desempenho: `scripts/popular_metricas_demo.py` (ver [desempenho.md](desempenho.md)).
 - Deploy do painel: [deploy-vps.md](deploy-vps.md).
 - **Texto curto no painel (spec 021).** O texto de apoio que fica à vista (dica, descrição de cartão, diálogo, página, `<p>`) tem no máximo **60 caracteres, uma frase, sem ";" e sem a palavra "lead"** (no painel é "cliente" ou "conversa"). Explicação, exemplo e consequência vão para o **"?"**; o que raramente se mexe vai para um bloco fechado. O teste `frontend/src/test/painel-sem-texto-longo.test.ts` varre o código de todas as telas e quebra o build se um texto novo passar do limite (regras e exceções em [apps/frontend.md](apps/frontend.md#varredor-de-textos-curtos-srctesttextos-curtosts)). Ao escrever tela nova ou mexer num texto, siga a regra; os nomes de tela e botões citados neste guia são os que o painel mostra hoje.

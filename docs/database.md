@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0025), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0026), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-27 tabelas de negócio descritas aqui (`horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+31 tabelas de negócio descritas aqui (as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -56,6 +56,11 @@ erDiagram
     usuarios |o--o{ qualidade_violacoes : "marcou nao e erro (SET NULL)"
     lojas ||--o{ apontamentos : "erros que a loja aponta na IA"
     lojas ||--o{ regras_equipe : "regras da equipe para a loja"
+    eval_rodadas ||--o{ eval_itens : "casos executados (CASCADE)"
+    eval_rodadas ||--o{ eval_marcacoes : "Concordo/Discordo (CASCADE)"
+    usuarios |o--o{ eval_rodadas : "disparou (SET NULL)"
+    usuarios ||--o{ eval_marcacoes : "marcou"
+    usuarios ||--o{ eval_decisoes_caso : "decidiu"
     conversas |o--o{ apontamentos : "(SET NULL)"
     mensagens |o--o{ apontamentos : "(SET NULL)"
     usuarios |o--o{ apontamentos : "apontou / decidiu (SET NULL)"
@@ -250,6 +255,58 @@ erDiagram
         uuid apontamento_id FK "SET NULL"
         uuid criado_por FK "SET NULL"
     }
+    eval_rodadas {
+        uuid id PK
+        string situacao
+        text motivo
+        uuid disparada_por FK "SET NULL"
+        jsonb modelos
+        int total_itens
+        int itens_concluidos
+        int aprovados
+        numeric custo_usd
+        bool conta_no_limite
+        jsonb avisos
+        timestamptz criada_em
+        timestamptz iniciada_em
+        timestamptz concluida_em
+    }
+    eval_itens {
+        uuid id PK
+        uuid rodada_id FK
+        string item_id
+        string tipo
+        text titulo
+        string caso_hash
+        string gravidade
+        string situacao
+        numeric taxa
+        bool aprovado
+        jsonb caso
+        jsonb tentativas
+    }
+    eval_marcacoes {
+        uuid id PK
+        uuid rodada_id FK
+        string item_id "sem FK"
+        smallint tentativa
+        string alvo
+        string alvo_id
+        bool concorda
+        text comentario
+        uuid admin_id FK
+        timestamptz marcada_em
+    }
+    eval_decisoes_caso {
+        string caso_id PK
+        string caso_hash
+        string situacao
+        string gravidade
+        jsonb rubrica
+        text comentario
+        uuid admin_id FK
+        timestamptz atualizada_em
+    }
     usuarios {
         uuid id PK
         uuid loja_id FK "nulo no admin"
@@ -296,6 +353,7 @@ Agrupamento lógico:
 | Onboarding guiado | `onboarding_lojas` (respostas de "Sobre o seu negócio" e abas deixadas para a reunião) |
 | Perfil de atendimento | `perfis_atendimento` (versões do perfil de voz da loja; o liga/desliga fica em `lojas`) |
 | Erros apontados e regras da equipe | `apontamentos` (o que a loja aponta na IA e a decisão da equipe), `regras_equipe` (regras por loja que entram no prompt) |
+| Curadoria do eval (só admin) | `eval_rodadas`, `eval_itens`, `eval_marcacoes`, `eval_decisoes_caso` (rodadas do eval de passo, o que o admin marcou no juiz e a decisão por caso; **sem `loja_id`**: é da plataforma) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup`, `horario_ia` (em que dias e horas a IA atende; sem linha = 24h) |
 | Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
@@ -915,6 +973,55 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - Os eventos do M44 vão para `eventos` (sem coluna nova): `ia_fora_do_horario` (payload `{"avisou": bool}`) e `ia_retomou_horario` (payload `{}`). A retomada e a varredura os leem por SQL cru sobre `eventos.criado_em` (sem índice por `lead_id`, como o resto da tabela).
 - Veja [apps/horario-ia.md](apps/horario-ia.md).
 
+### 3.25 `eval_rodadas`, `eval_itens`, `eval_marcacoes` e `eval_decisoes_caso`
+
+**Para que servem:** guardam a **curadoria do eval da IA** (spec 036): cada rodada do eval de passo que o admin disparou pela tela "Eval da IA", cada caso executado com as respostas da IA, o que o admin marcou (Concordo/Discordo) no juiz e nas checagens, e a decisão dele sobre cada caso (ver [apps/curadoria-eval.md](apps/curadoria-eval.md)). Analogia: a pasta da prova corrigida (a rodada e os itens), as anotações do professor nas margens (as marcações) e a nota final de cada questão (a decisão). **Nenhuma tem `loja_id`**: o eval é da plataforma, não de uma loja. Migration 0026.
+
+`eval_rodadas` (uma por clique em "Rodar eval"):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | | PK. |
+| `situacao` | varchar(10) | não | | `na_fila`, `rodando`, `concluida`, `parcial` ou `falhou` (CHECK `ck_eval_rodadas_situacao_valida`). |
+| `motivo` | text | sim | | Por que parou: aviso do teto (`parcial`), falha (`falhou`), `interrompida` (worker reiniciado) ou `perdida na fila`. |
+| `disparada_por` | uuid | sim | | FK `usuarios` (SET NULL). A tela mostra o e-mail. |
+| `modelos` | jsonb | não | `'{}'` | `{agente, cliente, juiz}`. |
+| `total_itens` | int | sim | | Nulo até o executor planejar a rodada. |
+| `itens_concluidos`, `aprovados` | int | não | 0 | Andamento. |
+| `custo_usd` | numeric(10,6) | não | 0 | Gasto medido (soma do custo das tentativas). |
+| `conta_no_limite` | bool | não | `true` | `false` quando falhou sem gastar nada (`conta_no_limite` do domínio) ou quando ficou perdida na fila (a limpeza grava `false` direto). |
+| `avisos` | jsonb | não | `'[]'` | Textos (ex.: fumaça com 1 tentativa). |
+| `criada_em`, `iniciada_em`, `concluida_em` | timestamptz | não, sim, sim | `now()` | Datas. |
+
+- **Índices:** `ix_eval_rodadas_criada_em` e o **índice único parcial** `uq_eval_rodadas_em_andamento` (`ON ((1)) WHERE situacao IN ('na_fila','rodando')`): garante **uma rodada por vez** mesmo com dois cliques simultâneos; o segundo `INSERT` vira `RodadaRecusada("em_andamento")` (409).
+- O limite de **3 por dia** não é do banco: `PedirRodada` conta as rodadas desde a meia-noite de Brasília (as com `conta_no_limite = false` não entram).
+
+`eval_itens` (um caso ou uma conversa da fumaça executados):
+
+| Campo | Tipo | Nulo? | Descrição |
+|---|---|---|---|
+| `id` | uuid | não | PK. |
+| `rodada_id` | uuid | não | FK `eval_rodadas` (CASCADE). |
+| `item_id` | varchar(120) | não | Id do caso (ou da conversa da fumaça). |
+| `tipo` | varchar(6) | não | `caso` ou `fumaca` (CHECK). |
+| `titulo` | text | não | |
+| `caso_hash` | varchar(80) | não | `sha256:...` do caso (vazio na fumaça). |
+| `gravidade`, `situacao` | varchar(10), varchar(16) | não | Gravidade do caso e situação do eval (aprovado, reprovado, falha esperada...). |
+| `taxa` | numeric(4,3) | sim | Parte das tentativas que passou. |
+| `aprovado` | bool | não | |
+| `caso` | jsonb | não | O caso congelado (histórico, estado, ambiente, entrada, checagens, rubrica). |
+| `tentativas` | jsonb | não | Cada tentativa com transcrição (texto e ferramentas), checagens e critérios do juiz com o motivo (formato do `item_para_dict`). |
+
+- **UNIQUE** `rodada_item` (`rodada_id, item_id`); a gravação é upsert.
+
+`eval_marcacoes` (Concordo/Discordo): `id`, `rodada_id` (FK CASCADE), `item_id` (texto solto, **sem FK**), `tentativa` (smallint), `alvo` (`criterio` ou `checagem`, CHECK), `alvo_id` (id do critério ou nome da checagem), `concorda`, `comentario`, `admin_id` (FK `usuarios`, sem `ondelete`) e `marcada_em`. **UNIQUE** `rodada_item_alvo` (`rodada_id, item_id, tentativa, alvo, alvo_id`): o upsert faz valer a última marcação.
+
+`eval_decisoes_caso` (a decisão por **caso**, não por rodada): `caso_id` varchar(120) PK, `caso_hash` (o hash que o admin viu), `situacao` (`aprovado`, `ajustar`, `arquivado`; CHECK), `gravidade` (`critico` ou `desejavel`; CHECK), `rubrica` jsonb nulo (`[{id, descricao}]`; nulo mantém a do caso), `comentario`, `admin_id` (FK `usuarios`) e `atualizada_em`. A decisão só vale enquanto o hash do caso for o mesmo.
+
+- **Escreve:** `RepositorioEvalSql` (só `flush`; quem comita é a rota ou, no worker, o `RepositorioEvalPorSessao`, que abre uma sessão curta por chamada). **Lê:** a API do admin e o `ExportarCuradoria`.
+- O `downgrade` apaga as quatro tabelas **com os dados**. Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro).
+- Veja [apps/curadoria-eval.md](apps/curadoria-eval.md).
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -971,6 +1078,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0023 | `0023_retorno_ia_opcoes.py` | Opções do retorno da IA (M42, spec 032), só aditiva: `config_followup` ganha `retorno_apos_fala_vendedor` (boolean NOT NULL, padrão `true`), `retorno_cliente_calado` (boolean NOT NULL, padrão `true`), `retorno_calado_minutos` (integer NOT NULL, padrão 15) e o CHECK `ck_config_followup_retorno_calado_minutos_ok` (5 a 120). **Backfill pelo padrão do servidor:** as lojas que já tinham linha ficam com A e B **ligadas** (decisão do dono, 2026-12-12), então o comportamento do retorno muda no deploy; o código antigo ignora as colunas (rollback seguro). `downgrade` remove o CHECK e as três colunas. |
 | 0024 | `0024_apontamentos_regras_equipe.py` | Erros apontados e regras da equipe (M43, spec 033), só aditiva: cria `apontamentos` (FK `loja_id` CASCADE; `conversa_id`, `mensagem_id`, `usuario_id` e `decidido_por` `SET NULL`; CHECKs de `origem` e `situacao`; índices `(loja_id, situacao, criado_em)` e `(situacao, criado_em)`) e `regras_equipe` (FK `loja_id` CASCADE; `apontamento_id` e `criado_por` `SET NULL`; CHECK de 1 a 300 caracteres; índice `loja_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** |
 | 0025 | `0025_horario_ia.py` | Horário de atendimento da IA (M44, spec 034), só aditiva: cria `horario_ia` (PK/FK `loja_id` CASCADE, `dias` jsonb, `atualizado_em`). Sem linha = 24h, então nenhuma loja muda de comportamento. Tabela nova, nada em tabela existente: o código antigo a ignora (rollback do CD seguro). O `downgrade` apaga a tabela **com os dados** (as lojas voltam a 24h) |
+| 0026 | `0026_eval_curadoria.py` | Curadoria do eval (spec 036), só aditiva: cria `eval_rodadas` (FK `disparada_por` SET NULL; CHECK de `situacao`; índice `criada_em` e índice único parcial `uq_eval_rodadas_em_andamento`), `eval_itens` (FK `rodada_id` CASCADE; CHECK de `tipo`; UNIQUE `rodada_item`), `eval_marcacoes` (FK `rodada_id` CASCADE e `admin_id`; CHECK de `alvo`; UNIQUE `rodada_item_alvo`) e `eval_decisoes_caso` (PK `caso_id`; CHECKs de `situacao` e `gravidade`; FK `admin_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as quatro tabelas **com os dados** |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1112,3 +1220,6 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`apontamentos.texto_original` é cópia e pode ter dado do cliente (spec 033).** A loja o lê como está e o admin lê anonimizado só na API (`domain/anonimizar.py` com o nome do lead); no banco o texto fica cru, então um dump ou consulta direta mostra telefone ou nome citados pela IA. Conversa e mensagem apagadas viram `NULL` (`SET NULL`) e o apontamento continua, mas sem o nome do lead a anonimização do admin perde esse mascaramento. A mesma mensagem pode ter vários apontamentos (sem UNIQUE).
 - **O limite de 30 regras e o de 300 caracteres de `regras_equipe` só valem pela aplicação (e o de 300 também por CHECK) (spec 033).** O `FOR UPDATE` em `lojas` evita a corrida entre duas criações, mas `regras_equipe` não tem constraint de contagem; script que insira direto passa do limite e todas as regras entram no prompt da loja.
 - **`horario_ia.dias` é JSON sem validação no banco (spec 034).** O formato (7 itens, `HH:MM`, fim depois do início, um dia aberto) só é garantido por `HorarioIa`; uma linha escrita à mão com `dias` fora do formato quebra `RepositorioHorarioIaSql.obter` (`KeyError`/`ValueError`) e, como a `GuardaLiberacao` lê o horário a cada turno, derruba o turno daquela loja. Edite sempre pela API.
+- **As tabelas `eval_*` não têm `loja_id` (spec 036).** São da plataforma, e só o admin geral as lê, pela rota `/admin/eval` (a regra 1 da seção 4 não vale para elas, como já acontece com `qualidade_dias`). `eval_marcacoes.item_id` é texto solto, sem FK para `eval_itens`: apagar uma rodada leva as marcações junto (CASCADE pela rodada), mas nada no banco impede uma marcação de um item inexistente; quem confere é o `MarcarConcordancia`.
+- **A decisão do caso (`eval_decisoes_caso`) não é versionada e não acompanha a rodada (spec 036).** A PK é o `caso_id`, então a decisão nova sobrescreve a anterior; ela só vale enquanto o `caso_hash` for o do caso atual. O `curadoria.json` do repositório, e não esta tabela, é o que o eval e o teste do perfil carregam.
+- **`eval_itens` guarda ~2 MB de JSON por rodada e nada é apagado (spec 036).** Três rodadas por dia dão uns 2 GB por ano; a limpeza de rodadas antigas sem marcação é dívida declarada na spec.
