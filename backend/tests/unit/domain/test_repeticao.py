@@ -196,6 +196,13 @@ def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
     assert "ainda não sei" in padrao(A.DATA)
 
 
+def test_padrao_da_data_nao_duplica_a_justificativa_da_proxima_pergunta() -> None:
+    # spec 037: a proxima_pergunta do consultar_preco ja traz o porque ("Para te passar o
+    # valor certinho, quando..."); mandar explicar de novo duplicaria a justificativa
+    assert "proxima_pergunta" in padrao(A.DATA)
+    assert "explique" not in padrao(A.DATA)
+
+
 @pytest.mark.parametrize(
     "fala", ["sim", "tem sim", "tá inteira", "intacta", "tá perfeita", "ta ok", "87", "está com 85"]
 )
