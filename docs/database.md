@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0027), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0028), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-31 tabelas de negócio descritas aqui (a migration 0027 não criou tabela: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+31 tabelas de negócio descritas aqui (a migration 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -77,6 +77,7 @@ erDiagram
         timestamptz criado_em
         string situacao_agente
         timestamptz onboarding_enviado_em
+        bool ia_pausada
         bool perfil_atendimento_ativo
     }
     perfis_atendimento {
@@ -380,14 +381,15 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `nome` | varchar(200) | não | | Nome interno da loja (diferente de `perfil_loja.nome_exibicao`). |
 | `criado_em` | timestamptz | não | `now()` | Criação. |
 | `situacao_agente` | varchar(30) | não | `'aguardando_onboarding'` | Se a IA atende clientes reais desta loja (migration 0011). Valores: `aguardando_onboarding`, `aguardando_liberacao`, `liberado`, `suspenso` (enum `SituacaoAgente` em `app/domain/onboarding.py`). Só `liberado` faz a IA responder (fora do simulador do painel). Veja [apps/onboarding.md](apps/onboarding.md). |
+| `ia_pausada` | boolean | não | `false` | O dono desligou a IA em Ajustes (migration 0028, spec 044). **Separada de `situacao_agente`**: a IA só atende cliente real com `situacao_agente = liberado` **e** `ia_pausada = false`; `SituacaoLojasSql.definir` (liberar e suspender) nunca a toca, então a escolha do dono sobrevive a suspender e liberar de novo. Lojas existentes nasceram `false`. Escrita por `SituacaoLojasSql.definir_pausa` (`PUT /lojas/{id}/ia`); lida por `obter` (a `GuardaLiberacao`) e por `listar` (`GET /admin/lojas`). Aceita ser gravada em qualquer situação: só vale com a loja liberada. Veja [apps/onboarding.md](apps/onboarding.md). |
 | `onboarding_enviado_em` | timestamptz | sim | | Quando o dono apertou "Enviar onboarding". Nunca é apagado ao liberar ou suspender (`SituacaoLojasSql.definir` com `enviado_em=None` preserva a data). |
 | `perfil_atendimento_ativo` | boolean | não | `true` | O perfil de atendimento da loja está ligado? (migration 0012). Lojas existentes ficam ligadas e sem versão = padrão da Power. Escrito por `RepositorioPerfisSql.definir_ativo` (`POST .../perfil-atendimento/ativar` e `/desativar`). Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md). |
 
 - **Chaves/índices:** `pk_lojas`.
 - **Constraints:** `ck_lojas_situacao_agente_valida` (`situacao_agente IN ('aguardando_onboarding', 'aguardando_liberacao', 'liberado', 'suspenso')`).
 - **FKs:** nenhuma (é a raiz).
-- **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo; o seed força `situacao_agente = liberado` a cada execução). Não existe `POST /lojas` (cadastro público não existe). `situacao_agente` e `onboarding_enviado_em` mudam por `SituacaoLojasSql.definir` (`db/onboarding.py`): o dono envia pelo painel (`POST /lojas/{id}/onboarding/enviar`) e a equipe libera/suspende por `scripts/liberar_loja.py`.
-- **Quem lê:** `RepositorioLojasSql.existe` (`db/config.py`; um `get` por PK); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação a cada turno).
+- **Quem escreve:** `RepositorioLojasSql.criar` (`db/config.py:57`), usado por `scripts/criar_loja.py` e `app/infra/seed.py` (loja demo com `LOJA_DEMO_ID` fixo; o seed força `situacao_agente = liberado` a cada execução). Não existe `POST /lojas` (cadastro público não existe). `situacao_agente` e `onboarding_enviado_em` mudam por `SituacaoLojasSql.definir` (`db/onboarding.py`): o dono envia pelo painel (`POST /lojas/{id}/onboarding/enviar`) e a equipe libera/suspende por `scripts/liberar_loja.py`. `ia_pausada` muda só por `SituacaoLojasSql.definir_pausa`, chamado por `PUT /lojas/{id}/ia` (o dono, ou o admin ao abrir a loja).
+- **Quem lê:** `RepositorioLojasSql.existe` (`db/config.py`; um `get` por PK); `RepositorioUsuariosSql` (join para trazer `Loja.nome` e `Loja.situacao_agente` junto do usuário, que alimenta `GET /auth/eu`); `SituacaoLojasSql.obter`/`listar`/`por_email` (`db/onboarding.py`; a trava `GuardaLiberacao` lê a situação **e `ia_pausada`** a cada turno; `obter` devolve `SituacaoAtual(situacao, enviado_em, pausada)`).
 
 ### 3.2 `vendedores`
 
@@ -1089,6 +1091,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0025 | `0025_horario_ia.py` | Horário de atendimento da IA (M44, spec 034), só aditiva: cria `horario_ia` (PK/FK `loja_id` CASCADE, `dias` jsonb, `atualizado_em`). Sem linha = 24h, então nenhuma loja muda de comportamento. Tabela nova, nada em tabela existente: o código antigo a ignora (rollback do CD seguro). O `downgrade` apaga a tabela **com os dados** (as lojas voltam a 24h) |
 | 0026 | `0026_eval_curadoria.py` | Curadoria do eval (spec 036), só aditiva: cria `eval_rodadas` (FK `disparada_por` SET NULL; CHECK de `situacao`; índice `criada_em` e índice único parcial `uq_eval_rodadas_em_andamento`), `eval_itens` (FK `rodada_id` CASCADE; CHECK de `tipo`; UNIQUE `rodada_item`), `eval_marcacoes` (FK `rodada_id` CASCADE e `admin_id`; CHECK de `alvo`; UNIQUE `rodada_item_alvo`) e `eval_decisoes_caso` (PK `caso_id`; CHECKs de `situacao` e `gravidade`; FK `admin_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as quatro tabelas **com os dados** |
 | 0027 | `0027_taxas_erp.py` | Estado das taxas do ERP (spec 038), só aditiva: `conexao_erp` ganha `usar_taxas_erp` (boolean NOT NULL, padrão `true`), `taxas_do_erp` (boolean NOT NULL, padrão `false`), `taxas_sincronizadas_em` (timestamptz nulo) e `taxas_avisos` (jsonb NOT NULL, padrão `'[]'`). Sem backfill: a próxima sincronização de cada loja preenche. O código antigo ignora as colunas (rollback do CD seguro). O `downgrade` remove as 4 colunas. A tabela `taxas` não muda |
+| 0028 | `0028_ia_pausada.py` | Pausa da IA pelo dono (spec 044), só aditiva: `lojas` ganha `ia_pausada` (boolean NOT NULL, padrão `false`), então nenhuma loja existente muda de comportamento. O código antigo ignora a coluna (rollback do CD seguro). O `downgrade` remove a coluna **com os dados** (as lojas voltam a atender, mesmo as que o dono tinha desligado). **Número em disputa:** a spec 042 também planejou `0028_cadastro_erp` (outra sessão, sem PR na época): quem entrar na `main` depois renumera (`0029`) e ajusta o `down_revision` no rebase |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1235,3 +1238,4 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`eval_itens` guarda ~2 MB de JSON por rodada e nada é apagado (spec 036).** Três rodadas por dia dão uns 2 GB por ano; a limpeza de rodadas antigas sem marcação é dívida declarada na spec.
 - **A origem das taxas é da loja inteira, não da linha (spec 038).** `taxas` não diz de onde veio cada valor; `conexao_erp.taxas_do_erp` vale para a tabela toda. Apagar a `conexao_erp` apaga a origem e a grade volta a ser editável com os últimos valores.
 - **`conexao_erp.ultimo_relatorio` não guarda o resultado das taxas (spec 038).** O `{status, avisos}` das taxas só vai na resposta do "Sincronizar agora"; o cron não o grava, e quem recarrega a tela depois vê só `taxas_avisos` (aviso da última tentativa) e `taxas_sincronizadas_em`.
+- **`lojas.ia_pausada` é independente de `situacao_agente` e nenhuma constraint as relaciona (spec 044).** O banco aceita `ia_pausada = true` com a loja em qualquer situação (a regra "só atende liberada e sem pausa" está em `ia_pode_responder`/`GuardaLiberacao`). Um `UPDATE` manual em `situacao_agente` não mexe na pausa: uma loja liberada que "não responde" pode estar só pausada pelo dono. O downgrade da 0028 apaga a coluna e religa todas as IAs pausadas.

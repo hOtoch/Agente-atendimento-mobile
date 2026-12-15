@@ -34,7 +34,7 @@ Quem pode mexer: qualquer login da loja lê e salva; o admin geral também alter
 | `backend/app/domain/horario_ia.py` | `FaixaIa`, `HorarioIa` (valida no `__post_init__`; `dias=None` = 24h; `vinte_e_quatro_horas()`), `HorarioIaInvalido(campo, mensagem)`, `SituacaoIa`, `ia_no_horario`, `inicio_do_fechamento`, `RETOMADA_MAXIMA` (72 h), `EVENTO_FORA_DO_HORARIO`, `EVENTO_RETOMOU_HORARIO` |
 | `backend/app/application/horario_ia.py` | Porta `RepositorioHorarioIa` (`obter`, `salvar`), `EntradaDia`/`EntradaHorarioIa`, `ConfigurarHorarioIa` (`obter`, `atualizar`; erro de domínio vira `ErrosDeValidacao`, ou seja, 422 por campo) |
 | `backend/app/application/aviso_fora_do_horario.py` | Porta `LeituraAvisoForaDoHorario.ja_avisou_desde(loja_id, lead_id, desde)` |
-| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao.situacao_ia`, `ia_atende` (= `situacao_ia is ATENDE`), `ia_liberada` (só a liberação, para os comandos), `loja_liberada` (follow-up: liberada e no horário), `inicio_do_fechamento` (em UTC) |
+| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao.situacao_ia`, `ia_atende` (= `situacao_ia is ATENDE`), `ia_liberada` (liberação e pausa do dono, sem o horário; para os comandos), `loja_liberada` (follow-up: liberada, sem pausa e no horário), `inicio_do_fechamento` (em UTC) |
 | `backend/app/application/agente/processar_conversa.py` | `_processar` usa `situacao_ia`; `_calar_fora_do_horario` grava o evento e `_avisar_fora_do_horario` avisa |
 | `backend/app/application/handoff.py` | `MOTIVO_IA_FORA_DO_HORARIO`, o texto do aviso e o parâmetro `observacoes_llm=False` de `avisar_sem_transferir` (só o resumo estruturado, sem LLM) |
 | `backend/app/application/retomada_horario.py` | `RetomarAposHorario` (uma rodada do cron), `CandidataRetomada`, portas `LeituraRetomada`, `GuardaHorario`, `LeitorConversa`, `GravadorTranscricao`, `INSTRUCAO_RETOMADA`, `LIMITE_POR_RODADA` (20) |
@@ -75,7 +75,7 @@ Uma tabela nova, `horario_ia` (uma linha por loja com horário próprio): detalh
 flowchart TD
     A["situacao_ia(loja, canal, contato)"] --> B{"loja existe?"}
     B -- nao --> NL["NAO_LIBERADA"]
-    B -- sim --> C{"situacao = LIBERADO?"}
+    B -- sim --> C{"situacao = LIBERADO<br/>e sem a pausa do dono?"}
     C -- nao --> D{"sessao do simulador?"}
     D -- sim --> AT["ATENDE"]
     D -- nao --> NL
