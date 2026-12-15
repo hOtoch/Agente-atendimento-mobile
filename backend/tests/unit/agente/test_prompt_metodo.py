@@ -63,6 +63,11 @@ EXTRA_M36_PALAVRAS = 40
 # mesma base, contraproposta com valor e a regra do nome do cliente.
 EXTRA_M38_NEGOCIACAO_CARACTERES = 500
 EXTRA_M38_NEGOCIACAO_PALAVRAS = 90
+# Spec 037: etapas do aparelho uma por mensagem (capacidade, condicao, cor, data), opcao mais cara
+# assumida em meia frase, troca depois do preco, bateria so depois da escolha, sem "ultimas
+# unidades" e uma pergunta so por mensagem.
+EXTRA_M37_CARACTERES = 850
+EXTRA_M37_PALAVRAS = 160
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -96,6 +101,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M35_CARACTERES
         + EXTRA_M36_CARACTERES
         + EXTRA_M38_NEGOCIACAO_CARACTERES
+        + EXTRA_M37_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -118,6 +124,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M35_PALAVRAS
         + EXTRA_M36_PALAVRAS
         + EXTRA_M38_NEGOCIACAO_PALAVRAS
+        + EXTRA_M37_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
@@ -149,7 +156,7 @@ def test_os_sete_passos_aparecem_em_ordem() -> None:
 def test_rapport_escuta_ativa_e_pergunta_no_fim() -> None:
     prefixo = carregar_prefixo()
     assert "Crie vínculo" in prefixo
-    assert "exatamente o que ele perguntou" in prefixo
+    assert "responda o que ele pediu e faça uma pergunta" in prefixo
     assert "termina com UMA pergunta" in prefixo
     assert "pergunte" in prefixo and "nome" in prefixo
     assert "`registrar_cliente(" in prefixo
@@ -171,19 +178,17 @@ def test_tom_da_loja_e_o_limite_e_o_registro_do_cliente_tem_prioridade() -> None
 def test_necessidade_foto_e_aprovacao_da_escolha() -> None:
     prefixo = carregar_prefixo()
     assert "como pode ajudar" in prefixo
-    assert "trocar o aparelho atual ou compra completa" in prefixo
     assert "`enviar_foto(sku)`" in prefixo
     assert "elogio curto e verdadeiro" in prefixo
     assert "`recomendar_aparelho(" in prefixo
     assert "`sem_preferencia`" in prefixo
 
 
-def test_estoque_ate_3_opcoes_outras_nao_tem_e_ultimas_unidades() -> None:
+def test_estoque_ate_3_opcoes_e_outras_nao_tem() -> None:
     prefixo = carregar_prefixo()
     assert "no máximo 3 opções" in prefixo
     assert "`outras`" in prefixo
     assert "`nao_tem`" in prefixo and "equivalente" in prefixo
-    assert "`ultimas_unidades: true`" in prefixo
     # a orientacao antiga de listar todas as capacidades nao existe mais
     assert "TODAS" not in prefixo
 
@@ -373,8 +378,8 @@ def test_estilo_fica_com_a_ia() -> None:
     assert "`rotulo`" in estilo and '"• "' in estilo
     assert "por fim a pergunta" in estilo
     # bateria sem dado so quando a ferramenta mandar avisar; cor como a ferramenta devolve
-    assert "só quando a ferramenta mandar avisar" in estilo
-    assert "do jeito que a ferramenta devolve" in estilo
+    assert "só se a ferramenta mandar avisar" in estilo
+    assert "do jeito que a ferramenta devolve" in estilo  # spec 037: e sempre o mesmo nome
     # o codigo nao cola mais: nao ha instrucao para "o sistema acrescenta" elogio ou apresentacao
     assert "o sistema acrescenta" not in prefixo
     # #326: o sistema ainda cola preco, pergunta e frase de retorno no fallback; o prompt nao
@@ -398,3 +403,49 @@ def test_nome_do_cliente_vem_do_estado_e_sem_nome_pergunta_uma_vez() -> None:
     prefixo = carregar_prefixo()
     assert "nome que a mensagem de estado trouxer" in prefixo
     assert "pergunte uma vez como pode chamá-lo" in prefixo
+
+
+def test_sem_ultimas_unidades() -> None:
+    """Spec 037: a IA nunca fala de "ultimas unidades" (passos 4 e 6) e `dois_precos` saiu."""
+    prefixo = carregar_prefixo().lower()
+    assert "últimas unidades" not in prefixo
+    assert "ultimas_unidades" not in prefixo
+    assert "dois_precos" not in prefixo
+
+
+def test_etapas_do_aparelho_uma_por_mensagem_na_ordem_nova() -> None:
+    prefixo = carregar_prefixo()
+    assert "modelo, capacidade e cor, nessa ordem" not in prefixo
+    assert "capacidade, condição, cor e data da compra, nessa ordem" in prefixo
+    assert "uma etapa por mensagem" in prefixo
+    assert "opção mais cara" in prefixo
+    assert "meia frase" in prefixo
+
+
+def test_troca_depois_do_preco() -> None:
+    prefixo = carregar_prefixo()
+    # o item confirmado pergunta a data, nao a troca (a antiga "trocar ou compra completa")
+    assert "trocar o aparelho atual ou compra completa" not in prefixo
+    confirmado = prefixo.split("Item confirmado:")[1].split("Troca: siga as pendências")[0]
+    assert "a data" in confirmado and "não a troca" in confirmado
+    passo5 = prefixo.split("5. Compromisso, preço e condições")[1].split("6. Fechamento")[0]
+    preco = passo5.split("Preço do aparelho:")[1].split("Juros, débito")[0]
+    assert "pergunta da troca" in preco
+
+
+def test_bateria_so_depois_da_escolha_do_seminovo() -> None:
+    prefixo = carregar_prefixo()
+    assert "`ver_bateria: true`" in prefixo
+    assert "com a bateria nos seminovos" not in prefixo
+
+
+def test_responda_o_que_ele_pediu_e_faca_uma_pergunta() -> None:
+    prefixo = carregar_prefixo()
+    assert "nada de avisos que ele não pediu" in prefixo
+
+
+def test_bloqueio_do_preco_envia_a_pergunta_como_veio() -> None:
+    """Spec 037: a `proxima_pergunta` do bloqueio ja traz a justificativa; a IA nao a repete."""
+    prefixo = carregar_prefixo()
+    assert "envie a `proxima_pergunta` como veio (ela já diz por que precisa)" in prefixo
+    assert "mantenha-a como está no `texto_pronto`" in prefixo

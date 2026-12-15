@@ -371,10 +371,10 @@ def test_com_capacidade_escolhida_manda_consultar_para_ver_as_cores() -> None:
     assert "consultar_estoque" in proxima and "cor" in proxima
 
 
-def test_metodologia_pede_capacidade_antes_de_cor_e_ate_3_opcoes() -> None:
+def test_metodologia_pede_capacidade_condicao_cor_e_data_e_ate_3_opcoes() -> None:
     sistema = montar_sistema(perfil_demo(), config_demo())[0]
-    assert "modelo, capacidade e cor, nessa ordem" in sistema
-    assert "lista as capacidades, depois as cores" in sistema
+    assert "capacidade, condição, cor e data da compra, nessa ordem" in sistema
+    assert "lista as capacidades, depois as condições, depois as cores" in sistema
     assert "no máximo 3 opções" in sistema  # #101: a lista de todas as opções acabou
 
 
@@ -686,14 +686,14 @@ def test_mensagem_de_estado_sem_elogio_feito_nao_traz_a_linha() -> None:
     assert "já elogiou" not in estado(ficha_intermediaria())
 
 
-def test_prompt_pede_reagir_ao_cliente_elogio_so_na_confirmacao_e_preco_antes_da_troca() -> None:
+def test_prompt_pede_reagir_ao_cliente_elogio_so_na_confirmacao_e_troca_depois_do_preco() -> None:
     prefixo = carregar_prefixo()
     # a primeira frase reage ao que o cliente acabou de dizer
     assert "A primeira frase" in prefixo and "acabou de dizer" in prefixo
     # o elogio so sai na resposta em que o item e confirmado
     assert "só na resposta em que o item é confirmado" in prefixo
-    # com preco pedido e ainda nao passado, o valor vem antes da pergunta da troca
-    assert "o valor vem antes da pergunta da troca" in prefixo
+    # spec 037: o item confirmado pergunta a data; a troca so depois do preco
+    assert "A troca só se pergunta depois do preço" in prefixo
 
 
 # --- bloco "Voz da loja" (M18, #180) -------------------------------------------------------
@@ -1096,3 +1096,28 @@ def test_regra_multilinha_vira_uma_linha_so() -> None:
     )[1]
     assert bloco.endswith("- Primeira linha com espaços")
     assert "-  " not in bloco
+
+
+def test_estado_cor_em_portugues() -> None:
+    """Spec 037 (caso de 2026-12-14): a cor do cadastro ("Pink") aparecia no estado do turno e a IA
+    a repetia; o estado diz a cor como o cliente le ("rosa"); nome proprio fica como esta."""
+    ficha = Ficha.vazia().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 15"), capacidade=Capacidade(256), cor="Pink"
+    )
+    msg = estado(ficha)
+    assert "cor rosa" in msg
+    assert "Pink" not in msg
+    proprio = Ficha.vazia().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 15 Pro"), cor="Desert Titanium"
+    )
+    assert "cor Desert Titanium" in estado(proprio)
+
+
+def test_pergunta_da_data_vem_antes_da_troca_no_estado() -> None:
+    ficha = Ficha.vazia().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 15"),
+        capacidade=Capacidade(256),
+        sku_estoque_confirmado="SKU-1",
+    )
+    proxima = _linha_proxima_pergunta(estado(ficha)).lower()
+    assert "quando" in proxima and "troca" not in proxima

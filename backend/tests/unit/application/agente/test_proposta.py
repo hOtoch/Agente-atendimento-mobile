@@ -238,3 +238,27 @@ async def test_proposta_com_bandeira_dita_continua_exata() -> None:
     r = await _ate_proposta(amb, USADO_EXEMPLO, COMPRA_HOJE_12X)
     assert r.conteudo["forma_escolhida"]["rotulo"] == "Cartão de crédito em 12x Mastercard"
     assert " até " not in r.conteudo["mensagem_ao_cliente"].split("Valor final")[1].split("\n")[0]
+
+
+async def test_cor_em_portugues() -> None:
+    """Spec 037 (caso de 2026-12-14): o cadastro dizia "Pink", a lista dizia "rosa" e o preco
+    "Pink". O aparelho da proposta (e da ficha de confirmacao) leva a cor como o cliente le."""
+    from .apoio_ferramentas import item
+
+    amb = await criar_ambiente([item("IP16-128-PINK", "iPhone 16", 128, "Pink", 4830)])
+    proposta = await _ate_proposta(amb, {"tem_troca": False}, COMPRA_HOJE_12X)
+
+    assert proposta.conteudo["aparelho"]["cor"] == "rosa"
+
+
+def test_proposta_guardada_com_a_cor_do_cadastro_nao_vira_ficha_mudou() -> None:
+    """Spec 037: conversa em andamento no deploy tem a ficha guardada com "Pink"; recalculada ela
+    diz "rosa". So o nome da cor mudou: nao e uma ficha diferente."""
+    from app.application.agente.proposta import mesma_proposta
+
+    guardada = {"aparelho": {"sku": "X", "cor": "Pink"}, "preco_aparelho": "R$ 1,00"}
+    atual = {"aparelho": {"sku": "X", "cor": "rosa"}, "preco_aparelho": "R$ 1,00"}
+    assert mesma_proposta(atual, guardada)
+    assert not mesma_proposta(atual, {**guardada, "preco_aparelho": "R$ 2,00"})
+    assert not mesma_proposta(atual, {"aparelho": {"sku": "X", "cor": "Preto"}})
+    assert not mesma_proposta(atual, None)

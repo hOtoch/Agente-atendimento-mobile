@@ -37,6 +37,7 @@ from app.application.agente.turno.tipos import ContextoTurno, ResultadoEntrada, 
 from app.domain.intencoes import TipoPergunta, extrair_perguntas
 from app.domain.preco_aparelho import pede_preco
 from app.domain.repeticao import (
+    CAMPO_DO_ASSUNTO,
     AssuntoPergunta,
     assuntos_da_resposta,
     frases_repetidas,
@@ -50,6 +51,7 @@ EVENTO = "saida_corrigida"
 
 _ROTULO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: "da capacidade",
+    AssuntoPergunta.CONDICAO: "de novo ou seminovo",
     AssuntoPergunta.COR: "da cor",
     AssuntoPergunta.ORCAMENTO: "do orçamento",
     AssuntoPergunta.DATA: "da data",
@@ -76,6 +78,27 @@ def _ignorados(ctx: ContextoTurno, estado: EstadoAtendimento) -> tuple[AssuntoPe
     return ignoradas(_anteriores(estado), ctx.textos)
 
 
+def _marcar_sem_preferencia(
+    estado: EstadoAtendimento, ignorados: tuple[AssuntoPergunta, ...]
+) -> EstadoAtendimento:
+    """Spec 037: capacidade, condicao ou cor ignoradas nao travam: entram em
+    `ficha.interesse.sem_preferencia` e `consultar_preco` usa a opcao mais cara (o codigo decide,
+    nao o prompt). So marca o que ainda falta na ficha; a data continua travando."""
+    interesse = estado.ficha.interesse
+    ja_na_ficha = {
+        AssuntoPergunta.CAPACIDADE: interesse.capacidade,
+        AssuntoPergunta.CONDICAO: interesse.condicao,
+        AssuntoPergunta.COR: interesse.cor,
+    }
+    novos = {
+        CAMPO_DO_ASSUNTO[a] for a in ignorados if a in CAMPO_DO_ASSUNTO and ja_na_ficha[a] is None
+    }
+    if not novos or novos <= interesse.sem_preferencia:
+        return estado
+    ficha = estado.ficha.com_interesse(sem_preferencia=interesse.sem_preferencia | novos)
+    return replace(estado, ficha=ficha)
+
+
 async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntrada:
     ignorados = _ignorados(ctx, estado)
     if estado.ficha.interesse.capacidade is not None:
@@ -84,6 +107,7 @@ async def antes(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoEntra
         marca = estado.capacidade_ignorada or AssuntoPergunta.CAPACIDADE in ignorados
     if marca != estado.capacidade_ignorada:
         estado = replace(estado, capacidade_ignorada=marca)
+    estado = _marcar_sem_preferencia(estado, ignorados)
     notas = tuple(
         f"O cliente não respondeu à sua pergunta {_ROTULO[a]}. Regra do turno: {padrao(a)}."
         for a in ignorados

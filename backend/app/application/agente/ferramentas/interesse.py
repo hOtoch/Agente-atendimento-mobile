@@ -54,12 +54,16 @@ def _aplicar_interesse(
     mesmo_modelo = atual.modelo == modelo
     antes = atual.sem_preferencia if mesmo_modelo else frozenset()
     prefs = antes if sem_preferencia is None else sem_preferencia
+    if condicao is not None:
+        prefs = prefs - {CampoPreferencia.CONDICAO}  # o que ele escolheu vence o "tanto faz"
     novas = prefs - antes
     nova_cap = capacidade or (
         atual.capacidade if mesmo_modelo and CampoPreferencia.CAPACIDADE not in novas else None
     )
     nova_cor = cor or (atual.cor if mesmo_modelo and CampoPreferencia.COR not in novas else None)
-    nova_cond = condicao or (atual.condicao if mesmo_modelo else None)
+    nova_cond = condicao or (
+        atual.condicao if mesmo_modelo and CampoPreferencia.CONDICAO not in novas else None
+    )
     mudou = (modelo, nova_cap, nova_cor, nova_cond, prefs) != (
         atual.modelo,
         atual.capacidade,
@@ -95,7 +99,7 @@ def _campos_da_entrada(entrada: dict[str, Any]) -> frozenset[CampoPreferencia]:
     except ValueError:
         raise ErroFerramenta(
             f"Campo inválido em sem_preferencia: {valor!r}. "
-            "Use 'cor', 'capacidade' (ou 'armazenamento') e 'bateria'."
+            "Use 'cor', 'capacidade' (ou 'armazenamento'), 'condicao' e 'bateria'."
         ) from None
 
 
@@ -117,17 +121,21 @@ def _campo_da_ultima_pergunta(
 
 
 def _campos_da_fala(
-    fala: str | None, atual: InteresseInformado, capacidade: Capacidade | None, cor: str | None
+    fala: str | None,
+    atual: InteresseInformado,
+    capacidade: Capacidade | None,
+    cor: str | None,
+    solto: bool = True,
 ) -> frozenset[CampoPreferencia]:
     """Reforco do codigo: o cliente disse "tanto faz" e o modelo nao registrou.
 
     Vale para o campo que a frase cita ("tanto faz a bateria") e para o da ultima pergunta
-    ("tanto faz" solto); "tanto faz o preco" nao conta para nenhum.
+    ("tanto faz" solto, se `solto`); "tanto faz o preco" nao conta para nenhum.
     """
     if not fala:
         return frozenset()
     achados = {c for c in CampoPreferencia if sem_preferencia_em(fala, c, citando=True)}
-    ultimo = _campo_da_ultima_pergunta(atual, capacidade, cor)
+    ultimo = _campo_da_ultima_pergunta(atual, capacidade, cor) if solto else None
     if ultimo is not None and sem_preferencia_em(fala, ultimo):
         achados.add(ultimo)
     return frozenset(achados)
@@ -148,11 +156,11 @@ def preferencias_do_turno(
     ou o modelo escolheu de fato vence o "tanto faz".
     """
     atual = ficha.interesse if ficha.interesse.modelo == modelo else InteresseInformado()
-    prefs = {
-        *atual.sem_preferencia,
-        *_campos_da_entrada(entrada),
-        *_campos_da_fala(ctx.fala_do_cliente, atual, capacidade, cor),
-    }
+    da_entrada = _campos_da_entrada(entrada)
+    # o "tanto faz" solto so e atribuido pelo codigo quando o modelo nao disse de que campo era
+    # (spec 037: com a condicao no meio, ele atribuiria a cor a um "tanto faz" da condicao)
+    da_fala = _campos_da_fala(ctx.fala_do_cliente, atual, capacidade, cor, solto=not da_entrada)
+    prefs = {*atual.sem_preferencia, *da_entrada, *da_fala}
     if capacidade is not None:
         prefs.discard(CampoPreferencia.CAPACIDADE)
     if cor is not None:
@@ -162,7 +170,7 @@ def preferencias_do_turno(
     return frozenset(prefs)
 
 
-_SO_DO_CODIGO = frozenset({CampoPreferencia.DATA_COMPRA, CampoPreferencia.CONDICAO})
+_SO_DO_CODIGO = frozenset({CampoPreferencia.DATA_COMPRA})
 
 
 def sem_preferencia_esquema() -> dict[str, Any]:
@@ -170,13 +178,14 @@ def sem_preferencia_esquema() -> dict[str, Any]:
         "type": ["array", "null"],
         "items": {
             "type": "string",
-            # a data da compra e detectada pelo codigo na fala (spec 023) e a condicao (spec 037)
-            # e gravada pelo gancho `repeticao`: nenhuma das duas vai ao modelo por enquanto
+            # a data da compra e detectada pelo codigo na fala (spec 023): nao vai ao modelo; a
+            # condicao (spec 037) vai, e o gancho `repeticao` grava a que o cliente ignorou
             "enum": [c.value for c in CampoPreferencia if c not in _SO_DO_CODIGO],
         },
         "description": (
             "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não "
-            "importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; "
+            "importa'): 'cor', 'capacidade' (armazenamento), 'condicao' (novo ou seminovo) e/ou "
+            "'bateria'. O sistema escolhe; "
             "não pergunte o campo de novo. null se ele não disse isso."
         ),
     }
@@ -316,8 +325,8 @@ _DEF_REGISTRAR_INTERESSE = DefinicaoFerramenta(
         "disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). "
         "Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não "
         "reconhecer ou houver mais de um modelo possível, devolve erro com as opções. "
-        "Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo "
-        "em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. "
+        "Se o cliente disser 'tanto faz' para a cor, a capacidade, a condição ou a bateria, "
+        "passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. "
         "Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, "
         "trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. "
         "Depois chame consultar_estoque."

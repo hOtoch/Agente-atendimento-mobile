@@ -1,7 +1,7 @@
 [
   {
     "nome": "registrar_interesse",
-    "descricao": "Registra na ficha o aparelho que o cliente quer comprar. Chame assim que o cliente disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não reconhecer ou houver mais de um modelo possível, devolve erro com as opções. Se o cliente disser 'tanto faz' para a cor, a capacidade ou a bateria, passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. Depois chame consultar_estoque.",
+    "descricao": "Registra na ficha o aparelho que o cliente quer comprar. Chame assim que o cliente disser o modelo (capacidade e cor quando souber; use null no que ainda não foi dito). Aceita iPhones e os modelos de outras marcas que a loja tem no estoque; se não reconhecer ou houver mais de um modelo possível, devolve erro com as opções. Se o cliente disser 'tanto faz' para a cor, a capacidade, a condição ou a bateria, passe o campo em sem_preferencia (ex.: ['cor']) em vez de perguntar de novo. Se ele disser quanto quer gastar (orcamento_max) ou para que vai usar (uso: fotos, trabalho, jogos, presente...), registre aqui; a busca passa a respeitar o orçamento. Depois chame consultar_estoque.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -48,10 +48,11 @@
             "enum": [
               "cor",
               "capacidade",
-              "bateria"
+              "bateria",
+              "condicao"
             ]
           },
-          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento), 'condicao' (novo ou seminovo) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
         },
         "orcamento_max": {
           "type": [
@@ -148,10 +149,11 @@
             "enum": [
               "cor",
               "capacidade",
-              "bateria"
+              "bateria",
+              "condicao"
             ]
           },
-          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
+          "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento), 'condicao' (novo ou seminovo) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
         },
         "bateria_minima": {
           "type": [

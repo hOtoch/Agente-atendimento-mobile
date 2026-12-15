@@ -20,6 +20,7 @@ from app.application.agente.pergunta_pagamento import (
     instrucao_pergunta_pagamento,
 )
 from app.application.config.modelos import ConfigPreco, LinhaEstoqueLocal, PerfilLoja
+from app.domain.cores import cor_ao_cliente
 from app.domain.estilo import FRASE_EMOJI, FRASE_TOM
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.formas_pagamento import FormasAceitas
@@ -64,9 +65,12 @@ _PERGUNTAS: Final[dict[Pendencia, str]] = {
         "depois a lista, por fim a pergunta de qual ele prefere)."
     ),
     _P.ESTOQUE_CONFIRMADO: (
-        "Mostre as cores ou opções devolvidas por consultar_estoque (primeiro a explicação, depois "
-        "a lista com o rotulo de cada uma, por fim a pergunta de qual ele quer)."
+        "Mostre a próxima etapa que consultar_estoque devolveu, uma por mensagem, na ordem "
+        "capacidade, condição (novo ou seminovo), cor: as condições, as cores ou as opções "
+        "(primeiro a explicação, depois a lista com o rotulo de cada uma, por fim a pergunta de "
+        "qual ele quer). Etapa com uma opção só: diga qual é e siga, sem perguntar."
     ),
+    _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",
     _P.TEM_TROCA: "Pergunte se ele tem um aparelho para dar na troca.",
     _P.USADO_MODELO: "Pergunte qual é o modelo do aparelho que ele daria na troca.",
     _P.USADO_CAPACIDADE: "Pergunte a capacidade de armazenamento do aparelho usado.",
@@ -78,7 +82,6 @@ _PERGUNTAS: Final[dict[Pendencia, str]] = {
         "conferir (Ajustes > Bateria > Saúde da Bateria) ou peça o print. "
         "Se ele mandar o print, use registrar_leitura_imagem."
     ),
-    _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",
     _P.PAGAMENTO_TIPO: instrucao_pergunta_pagamento(None),
     _P.PAGAMENTO_PARCELAS: "Pergunte em quantas parcelas ele quer pagar no crédito.",
     _P.PAGAMENTO_ENTRADA: "Pergunte qual valor ele quer dar de entrada.",
@@ -521,9 +524,9 @@ def _pergunta(pendencia: Pendencia, estoque_consultado: bool, formas: FormasAcei
         )
     if pendencia is Pendencia.ESTOQUE_CONFIRMADO and not estoque_consultado:
         return (
-            "Chame consultar_estoque com o modelo e a capacidade, apresente as cores "
-            "disponíveis (primeiro a explicação, depois a lista, por fim a pergunta de qual ele "
-            "quer)."
+            "Chame consultar_estoque com o modelo e a capacidade, apresente a próxima etapa "
+            "(as condições ou as cores disponíveis: primeiro a explicação, depois a lista, por "
+            "fim a pergunta de qual ele quer)."
         )
     if pendencia is Pendencia.PAGAMENTO_TIPO:
         return instrucao_pergunta_pagamento(formas)
@@ -535,7 +538,7 @@ def _conhecido(ficha: Ficha) -> list[str]:
     itens: list[str] = []
     if i.modelo is not None:
         cap = f" {i.capacidade}" if i.capacidade is not None else ""
-        cor = f", cor {i.cor}" if i.cor else ""
+        cor = f", cor {cor_ao_cliente(i.cor)}" if i.cor else ""
         conf = " (item de estoque confirmado)" if i.sku_estoque_confirmado else ""
         itens.append(f"Aparelho desejado: {i.modelo}{cap}{cor}{conf}")
     elif i.capacidade is not None:

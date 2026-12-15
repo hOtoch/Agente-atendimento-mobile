@@ -15,6 +15,7 @@ from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.turno import ContextoTurno, ganchos_padrao, repeticao
 from app.application.config.modelos import PerfilLoja
 from app.domain.ficha import Ficha
+from app.domain.preferencia import CampoPreferencia
 from app.domain.repeticao import AssuntoPergunta, padrao
 
 
@@ -96,6 +97,50 @@ async def test_capacidade_ainda_fora_da_ficha_mantem_a_marca() -> None:
     estado = replace(_estado(), capacidade_ignorada=True)
     r = await repeticao.antes(_ctx("quanto sai?"), estado)
     assert r.estado.capacidade_ignorada is True
+
+
+async def test_ignorada_vira_sem_preferencia() -> None:
+    """Spec 037 (caso de 2026-12-14): a capacidade, a condicao e a cor ignoradas nao travam;
+    o codigo as marca em `sem_preferencia` (vale a opcao mais cara). A data continua travando."""
+    estado = replace(
+        _estado(CAP, AssuntoPergunta.CONDICAO, COR),
+        ficha=Ficha().com_interesse(modelo="iPhone 15"),
+    )
+
+    r = await repeticao.antes(_ctx("e as parcelas?"), estado)
+
+    assert r.estado.ficha.interesse.sem_preferencia == frozenset(
+        {CampoPreferencia.CAPACIDADE, CampoPreferencia.CONDICAO, CampoPreferencia.COR}
+    )
+    assert "assuma a mais cara" in r.notas[1]  # a nota da condicao traz o padrao novo
+
+
+async def test_data_ignorada_nao_vira_sem_preferencia() -> None:
+    estado = replace(_estado(AssuntoPergunta.DATA), ficha=Ficha().com_interesse(modelo="iPhone 15"))
+
+    r = await repeticao.antes(_ctx("quanto custa o frete?"), estado)
+
+    assert r.estado.ficha.interesse.sem_preferencia == frozenset()
+    assert len(r.notas) == 1
+
+
+async def test_ignorada_com_o_campo_ja_na_ficha_nao_marca() -> None:
+    ficha = Ficha().com_interesse(modelo="iPhone 15", capacidade=256, cor="Pink")
+    estado = replace(_estado(CAP, COR), ficha=ficha)
+
+    r = await repeticao.antes(_ctx("e as parcelas?"), estado)
+
+    assert r.estado.ficha.interesse.sem_preferencia == frozenset()
+
+
+async def test_condicao_respondida_nao_marca() -> None:
+    estado = replace(
+        _estado(AssuntoPergunta.CONDICAO), ficha=Ficha().com_interesse(modelo="iPhone 15")
+    )
+
+    r = await repeticao.antes(_ctx("seminovo"), estado)
+
+    assert r.estado.ficha.interesse.sem_preferencia == frozenset()
 
 
 async def test_saida_tira_a_pergunta_repetida() -> None:

@@ -16,7 +16,7 @@ from app.application.agente.acordo import (
 )
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta, RecusaDeNegocio
 from app.application.agente.estado import EstadoAtendimento
-from app.application.agente.proposta import montar_proposta
+from app.application.agente.proposta import mesma_proposta, montar_proposta
 from app.application.config.modelos import PerfilLoja
 from app.application.llm import DefinicaoFerramenta
 from app.domain.ficha import pendencias
@@ -99,7 +99,7 @@ async def _confirmar_pedido(
             "O cliente ainda não confirmou: a ficha foi mostrada agora, nesta mesma rodada. "
             "Pergunte se a ficha está correta e aguarde a resposta dele."
         )
-    if await montar_proposta(ctx, estado) != conf.get("proposta"):
+    if not mesma_proposta(await montar_proposta(ctx, estado), conf.get("proposta")):
         raise ErroFerramenta(
             "A ficha mudou desde a que o cliente viu. Chame calcular_proposta, deixe o sistema "
             "enviar a ficha nova e pergunte se está tudo certo."
@@ -136,7 +136,7 @@ async def _fechar_acordo(
     tipo = estado.ficha.pagamento.tipo
     assert tipo is not None  # sem pendencias, a forma de pagamento esta na ficha
     await _exigir_forma_aceita(tipo, ctx)
-    if await montar_proposta(ctx, estado) != estado.ultima_proposta:
+    if not mesma_proposta(await montar_proposta(ctx, estado), estado.ultima_proposta):
         raise ErroFerramenta(
             "A proposta mudou desde a última que o cliente viu (a ficha ou o estoque mudou). "
             "Chame calcular_proposta, deixe o sistema enviar a ficha nova e só feche o acordo "
