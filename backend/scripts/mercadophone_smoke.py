@@ -57,6 +57,7 @@ from app.application.config.credencial_erp import (  # noqa: E402
 )
 from app.application.estoque_ao_vivo import SituacaoAoVivo  # noqa: E402
 from app.application.estoque_erp import LeituraErp  # noqa: E402
+from app.domain.cadastro_erp import RegrasCadastroErp  # noqa: E402
 from app.domain.conexao_erp import ConexaoErp  # noqa: E402
 from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial  # noqa: E402
 from app.domain.estoque import Condicao, ItemEstoque  # noqa: E402
@@ -157,6 +158,7 @@ def _imprimir_resumo(saida: Saida, rotulo: str, leitura: LeituraErp, duracao_s: 
     saida(f"  lidos: {leitura.lidos}")
     saida(f"  importados: {len(leitura.linhas)}")
     saida(f"  outra loja: {leitura.outra_loja}")
+    saida(f"  pendentes (esperam a loja): {len(leitura.pendentes)}")
     descartes = sorted(leitura.descartes.items(), key=lambda par: (-par[1], par[0].value))
     total = sum(n for _, n in descartes)
     saida(f"  descartados: {total}")
@@ -183,7 +185,10 @@ async def _conferir(
     async def provedor(_loja_id: UUID) -> ClienteMercadoPhone:
         return cliente
 
-    conferencia = ConferenciaItemMercadoPhone(_ConexaoUnica(conexao), provedor)
+    async def _regras_padrao(_loja_id: UUID) -> RegrasCadastroErp:
+        return RegrasCadastroErp.padrao()
+
+    conferencia = ConferenciaItemMercadoPhone(_ConexaoUnica(conexao), provedor, _regras_padrao)
     for posicao, linha in enumerate(leitura.linhas[:quantidade], start=1):
         inicio = time.perf_counter()
         resultado = await conferencia.conferir(loja_id, _item_de_linha(linha))
@@ -234,7 +239,7 @@ async def executar(
     primeira: tuple[str | None, LeituraErp] | None = None
     for filtro in filtros or [None]:
         inicio = time.perf_counter()
-        leitura = inventario.para_loja(filtro)
+        leitura = inventario.para_loja(filtro, RegrasCadastroErp.padrao())
         _imprimir_resumo(saida, filtro or SEM_FILTRO, leitura, time.perf_counter() - inicio)
         if primeira is None:
             primeira = (filtro, leitura)

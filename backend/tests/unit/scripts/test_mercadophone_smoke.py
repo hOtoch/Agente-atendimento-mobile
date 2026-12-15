@@ -49,7 +49,14 @@ def _mcp() -> McpFalso:
                 item(2, sku="TESTE-A2", obs="Loja A | vitrine"),
                 item(3, sku="TESTE-B1", obs="Loja B"),
                 item(4, sku="TESTE-A3", obs="Loja A", preco=0.01),
-                item(5, sku="TESTE-A4", obs="Loja A", tipo="Acessório"),
+                item(
+                    5,
+                    sku="TESTE-A4",
+                    obs="Loja A",
+                    tipo="Acessório",
+                    modelo="CAPINHA",
+                    marca_id=999,
+                ),
                 item(6, sku="TESTE-A5", obs="Loja A", quantidade=0),
             ],
             9: [item(100, sku="OUTRA-1")],
@@ -112,6 +119,7 @@ async def test_resumo_por_filtro_com_lidos_importados_outra_loja_e_descartes() -
     assert re.search(r"sem_preco:\s*1", bloco_a)
     assert re.search(r"nao_e_celular:\s*1", bloco_a)
     assert re.search(r"sem_quantidade:\s*1", bloco_a)
+    assert re.search(r"pendentes[^:]*:\s*0", bloco_a)
     assert re.search(r"dura[cç][aã]o.*\d", texto, re.IGNORECASE)
 
 

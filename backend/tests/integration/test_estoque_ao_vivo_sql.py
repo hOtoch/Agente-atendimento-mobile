@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.adapters.outbound.db.cadastro_erp import RepositorioCadastroErpSql
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import RepositorioEstoqueLocalSql, RepositorioLojasSql
 from app.adapters.outbound.estoque.banco import FonteEstoqueLocalSql
@@ -109,7 +110,12 @@ async def _montar(
         return cliente
 
     estoque = EstoqueConferidoAoVivo(
-        base, ConferenciaItemMercadoPhone(conexoes, provedor), repo, commit=session.commit
+        base,
+        ConferenciaItemMercadoPhone(
+            conexoes, provedor, RepositorioCadastroErpSql(session).obter_regras
+        ),
+        repo,
+        commit=session.commit,
     )
     return loja, estoque, repo
 

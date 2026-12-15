@@ -14,6 +14,7 @@ from uuid import UUID
 import httpx
 import pytest
 
+from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.config.conexao_erp import ConfigurarConexaoErp, EntradaConexaoErp
 from app.application.config.credencial_erp import (
     CofreIndisponivel,
@@ -173,6 +174,7 @@ async def amb() -> AsyncIterator[Ambiente]:
         conexoes,
         MemoriaEstoqueLocal(),
         fontes,
+        RepositorioCadastroErpMemoria(),
         relogio=RelogioFalso(),
         agora=agora,
         taxas=SincronizarTaxasErp(conexoes, config, FontesTaxasFalsas(taxas), agora=agora),

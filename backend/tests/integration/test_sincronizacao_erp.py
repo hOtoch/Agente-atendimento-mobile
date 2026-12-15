@@ -6,6 +6,7 @@ Fecha o caminho: ERP falso -> mapeamento -> `estoque_local` -> `consultar_estoqu
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -15,6 +16,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.adapters.outbound.db.cadastro_erp import RepositorioCadastroErpSql
 from app.adapters.outbound.db.conexao_erp import RepositorioConexaoErpSql
 from app.adapters.outbound.db.config import RepositorioEstoqueLocalSql, RepositorioLojasSql
 from app.adapters.outbound.db.models import EstoqueLocalRow
@@ -28,6 +30,7 @@ from app.application.agente.ferramentas import CatalogoFerramentas
 from app.application.estoque_erp import SincronizarEstoqueErp
 from app.application.estoque_resiliente import EstoqueResiliente
 from app.application.relogio import RelogioFalso
+from app.domain.cadastro_erp import RegrasCadastroErp
 from app.domain.conexao_erp import ConexaoErp
 from app.infra.composicao import (
     criar_sincronizador_erp,
@@ -123,6 +126,72 @@ async def test_sincroniza_grava_o_estoque_com_o_id_do_erp_e_o_agente_encontra_o_
     assert r.conteudo["total_opcoes"] == 1
     assert r.conteudo["opcoes"][0]["sku"] == "IP15P-256-PRETO"
     assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP15P-256-PRETO"
+
+
+async def test_loja_com_cadastro_proprio_vai_para_a_fila_e_a_leitura_vazia_grava_fila_e_vistos(
+    session: AsyncSession,
+) -> None:
+    """Caso da Laviola (2026-12-15): tipo "ANDROID", disponibilidade "DISPONIVEL.".
+
+    Sem regras o estoque nao entra, mas a fila e os vistos ficam no banco para a loja classificar;
+    depois de aprender as regras a mesma leitura importa o aparelho.
+    """
+    loja_id = await _loja_com_conexao(session)
+    bruto = item(
+        1, tipo="ANDROID", disponibilidade="DISPONIVEL.", modelo="GALAXY A07", marca_id=502
+    )
+    bruto["imei"] = "350000000000001"
+    mcp = McpFalso({4: [bruto]})
+    cadastro = RepositorioCadastroErpSql(session)
+
+    resultado = await _caso(session, mcp).sincronizar(await _conexao(session, loja_id))
+
+    assert resultado.status == "erro"
+    assert resultado.relatorio["pendentes"] == 1
+    session.expire_all()
+    fila = await cadastro.listar_pendentes(loja_id)
+    assert [g.pendente.item.erp_produto_id for g in fila] == [1]
+    vistos = await cadastro.obter_vistos(loja_id)
+    assert vistos is not None
+    assert [(t.texto, t.quantidade) for t in vistos.tipos] == [("ANDROID", 1)]
+    assert [d.texto for d in vistos.disponibilidades] == ["DISPONIVEL."]
+    assert await _skus(session, loja_id) == []
+
+    regras = replace(
+        RegrasCadastroErp.padrao(),
+        tipos_celular=frozenset({"android"}),
+        disponiveis=frozenset({"disponivel."}),
+    )
+    await cadastro.salvar_regras(loja_id, regras, em=AGORA)
+    await session.commit()
+
+    depois = await _caso(session, mcp, AGORA + timedelta(minutes=15)).sincronizar(
+        await _conexao(session, loja_id)
+    )
+
+    assert depois.status == "ok"
+    assert depois.relatorio["pendentes"] == 0
+    session.expire_all()
+    assert await _skus(session, loja_id) == ["TESTE-00001"]
+    assert await cadastro.listar_pendentes(loja_id) == []
+    assert (await _conexao(session, loja_id)).ultimo_bom_importados == 1
+
+
+async def test_queda_forte_com_o_ultimo_bom_gravado_no_banco(session: AsyncSession) -> None:
+    loja_id = await _loja_com_conexao(session)
+    bom = McpFalso({4: [_distinto(i) for i in range(1, 11)]})
+    primeira = await _caso(session, bom).sincronizar(await _conexao(session, loja_id))
+    assert primeira.relatorio["queda_forte"] is False
+    assert (await _conexao(session, loja_id)).ultimo_bom_importados == 10
+
+    pouco = McpFalso({4: [_distinto(i) for i in range(1, 3)]})
+    segunda = await _caso(session, pouco, AGORA + timedelta(minutes=15)).sincronizar(
+        await _conexao(session, loja_id)
+    )
+
+    assert segunda.status == "ok"
+    assert segunda.relatorio["queda_forte"] is True
+    assert (await _conexao(session, loja_id)).ultimo_bom_importados == 2
 
 
 async def test_falha_na_pagina_n_nao_apaga_nem_altera_o_estoque(session: AsyncSession) -> None:

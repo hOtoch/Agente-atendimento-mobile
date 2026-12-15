@@ -190,9 +190,16 @@ class MemoriaConexaoErp:
     ) -> None:
         atual = self._por_loja.get(loja_id)
         if atual is not None:
-            self._por_loja[loja_id] = replace(
-                atual, ultima_sincronizacao_em=em, ultimo_status=status, ultimo_relatorio=relatorio
-            )
+            mudancas: dict[str, Any] = {
+                "ultima_sincronizacao_em": em,
+                "ultimo_status": status,
+                "ultimo_relatorio": relatorio,
+            }
+            importados = None if relatorio is None else relatorio.get("importados")
+            if status == "ok" and isinstance(importados, int) and not isinstance(importados, bool):
+                mudancas["ultimo_bom_importados"] = importados  # igual ao SQL
+                mudancas["ultimo_bom_em"] = em
+            self._por_loja[loja_id] = replace(atual, **mudancas)
 
     async def registrar_taxas(
         self, loja_id: UUID, *, do_erp: bool | None, em: datetime, avisos: Sequence[str]
