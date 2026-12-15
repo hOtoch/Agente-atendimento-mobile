@@ -141,7 +141,7 @@ Deixe "Use workflow from" em `main` (o ambiente `producao` só aceita a `main`);
 
 ### Eval real no CD (LLM paga)
 
-O CD roda `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval` no runner: os 45 casos de próximo turno, 3 tentativas cada, mais a fumaça de 5 conversas simuladas. Isso **gasta dinheiro de verdade**
+O CD roda `uv run python -m evals.passo --modo real --teto-us 1.00 --confirmo-custo --saida $RUNNER_TEMP/eval` no runner: os 48 casos de próximo turno, 3 tentativas cada, mais a fumaça de 5 conversas simuladas. Isso **gasta dinheiro de verdade**
 (estimativa de cerca de US$ 0,75 por rodada com o modelo do CD, anotada no `CLAUDE.md` §1.6), por isso há um teto: se a estimativa passar de US$ 1,00, a fumaça cai para 1 tentativa e, se ainda passar, o eval nem começa. Exceção de
 custo autorizada pelo dono em 2026-12-06 (spec 012; o teto foi de US$ 0,50 para US$ 0,70 em 2026-12-05, spec 010, e de US$ 0,70 para **US$ 1,00 em 2026-12-14**, spec 035, porque o eval de passo tem mais casos que o roteiro antigo de 22). A chave é **separada** da chave de produção, vive só no segredo `ROTEIRO_ANTHROPIC_API_KEY` (ou `ROTEIRO_OPENAI_API_KEY`, quando `LLM_PROVIDER=openai`) do ambiente
 `producao` (o nome do segredo, do input `roteiro` e do step ficou) e deve ter **limite de gasto no provedor** (crie uma chave só para isso, com teto mensal baixo).
@@ -301,7 +301,7 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 
 O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
 (respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 45 casos de passo com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
+--confirmo-custo` (**pago**: roda os 48 casos de passo com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
 `--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
 (aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
 passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).

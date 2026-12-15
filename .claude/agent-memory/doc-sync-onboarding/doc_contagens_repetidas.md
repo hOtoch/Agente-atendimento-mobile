@@ -1,0 +1,16 @@
+---
+name: doc-contagens-repetidas
+description: Números que se repetem em vários docs (contagem de casos do eval de passo) e precisam ser trocados juntos; e armadilhas de grep ao sincronizar
+metadata:
+  type: reference
+---
+
+A contagem de casos do eval de passo (45 até a spec 037, 48 depois) aparece em: `CLAUDE.md` (§1.6 duas vezes e tabela §5), `docs/deploy-vps.md` (2 lugares),
+`docs/architecture.md` (3), `docs/apps/agente.md` (arquivos do eval, "Hoje são N casos", críticos/desejáveis/rubrica, testes do CLI),
+`docs/apps/perfil-atendimento.md` (visão leiga, tabela de `--testar`) e `docs/painel.md` (2). Custos medidos históricos
+(ex.: "EQ-221, 45 casos") ficam como estão: são medida de época, não contagem atual.
+Para recontar: `ls backend/evals/passo/casos | wc -l` e ler `gravidade`/`rubrica` dos JSON.
+
+Armadilha: `grep pendencias` casa com `dependencias`; use `\bpendencias\b`. `ugrep` estoura em regex com `.{0,80}` e acentos: use python.
+O `agente.md` é longo e cheio de histórico por marco (M34, M35...): corrija os fatos que mudaram nas seções antigas e acrescente uma seção nova
+(com a spec no título) antes de "Catálogo limpo e perguntas laterais"; âncora de seção = título em minúsculas com hífens.

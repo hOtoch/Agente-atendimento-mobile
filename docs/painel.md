@@ -461,7 +461,7 @@ Depois de cada ação a lista recarrega. A senha provisória **não fica guardad
 
 **Para quem é:** o admin da plataforma, não o dono da loja. O item **Eval da IA** só aparece no menu do admin; quem abrir o endereço sem ser admin vê "Acesso só para o admin".
 
-**Para que serve:** o eval é a prova que mede a IA (45 casos de "próximo turno" e uma fumaça de 5 conversas), e parte da nota vem de um **juiz** (outra IA). Esta tela é a correção da prova: você confere se o juiz acertou, decide se cada caso é bom e deixa pronto o conjunto de casos de referência (o "golden dataset").
+**Para que serve:** o eval é a prova que mede a IA (48 casos de "próximo turno" e uma fumaça de 5 conversas), e parte da nota vem de um **juiz** (outra IA). Esta tela é a correção da prova: você confere se o juiz acertou, decide se cada caso é bom e deixa pronto o conjunto de casos de referência (o "golden dataset").
 
 **Como usar:**
 1. Na lista de rodadas, aperte **Rodar eval**. A prova roda no servidor, com a IA de verdade, e **custa dinheiro** (até US$ 1,00 por rodada; leva uns 20 minutos). O botão fica desligado com o aviso "Já há uma rodada em andamento" ou "Limite de 3 rodadas por dia". A barra de andamento se atualiza sozinha. Rodada que falhou antes de gastar não conta no limite.
@@ -531,7 +531,7 @@ Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, 
 **Como usar:**
 1. Em **Ajustes**, no cartão **Como sua IA atende**, clique em **Abrir** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que você acompanha, a equipe aprova e o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
-3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (45 casos de atendimento da Power, cada um com a conversa congelada num ponto e a resposta da IA com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
+3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (48 casos de atendimento da Power, cada um com a conversa congelada num ponto e a resposta da IA com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
 5. **Limite:** até **3 envios por dia** (dia de Brasília). No quarto, a tela avisa "Você já enviou 3 perfis hoje. Pode reenviar amanhã." e nada é enviado.
 
@@ -549,7 +549,7 @@ A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativa
 |---|---|---|
 | Ver as versões em análise pela equipe | `uv run python scripts/perfil_atendimento.py --listar` | Tabela das lojas com versão em análise (o teste automático falhou duas vezes por culpa nossa), com as **tentativas** e a **falha** |
 | Ler a versão | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Respostas do formulário (com o rapport), tentativas do teste automático, se conta no limite, o texto exato do prompt e o resumo do último teste |
-| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 45 casos de atendimento com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,70) |
+| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 48 casos de atendimento com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,70) |
 | Aprovar | `uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com` | Aceita a versão em análise ou a recusada pelo teste. O perfil passa a valer na próxima mensagem. Recusa versão sem teste, com teste incompleto, com caso quebrado pelo perfil ou com o controle do juiz falho; `--forcar` aprova mesmo assim |
 | Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Aceita a versão em análise ou a **aprovada em uso**; recusar a aprovada **devolve a anterior** (ou o padrão da Power). O dono vê o motivo na tela |
 

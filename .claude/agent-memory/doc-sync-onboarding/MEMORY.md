@@ -1,2 +1,3 @@
 - [Formato dos docs de módulo](feedback_formato_docs.md) — Specs relacionadas, rota pública, contagens defasadas, histórico por milestone (até M45)
 - [Checklist: tela admin + job + migration](project_checklist_admin_job.md) — onde propagar área nova (spec 036) e contagens defasadas
+- [Contagens repetidas e armadilhas de grep](doc_contagens_repetidas.md) — onde trocar o número de casos do eval; cuidados ao sincronizar agente.md
