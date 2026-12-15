@@ -85,7 +85,7 @@ from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.application.relogio import RelogioParedePort, RelogioPort
 from app.domain.evidencia import Assunto, assuntos_perguntados
 from app.domain.guarda_entrada import mascarar_cartao
-from app.domain.horario_ia import EVENTO_FORA_DO_HORARIO, SituacaoIa
+from app.domain.horario_ia import EVENTO_FORA_DO_HORARIO, EVENTO_IA_CALADA, SituacaoIa
 from app.domain.kanban import Ator, atualizar_etapa
 from app.domain.mensagem_partes import quebrar_mensagem
 from app.domain.metricas import EVENTO_SEM_RESPOSTA, MOTIVO_TURNO_FALHOU
@@ -291,6 +291,15 @@ class ProcessarConversa:
             await self._transcricao.marcar_consumidas(conversa_id, ate)
             if situacao is SituacaoIa.FORA_DO_HORARIO:
                 await self._calar_fora_do_horario(conversa)
+            else:
+                # pausa, suspensao ou aguardando liberacao: marca a ultima entrada para a varredura
+                # nao responde-la quando a IA voltar (so as mensagens seguintes valem)
+                await self._eventos.registrar(
+                    conversa.loja_id,
+                    conversa.lead_id,
+                    EVENTO_IA_CALADA,
+                    {"mensagem_id": str(entradas[-1].id)},
+                )
             return
         await _Turno(self, conversa).rodar(entradas, ate)
 

@@ -244,3 +244,31 @@ async def test_varredura_ponta_a_ponta_nova_tentativa_depois_vendedor(
         ).scalars().all()  # fmt: skip
     assert [e["mensagem_id"] for e in eventos] == [str(entrada_id)] * 2
     assert {e["causa"] for e in eventos} == {"sem_resposta"}
+
+
+async def test_mensagem_que_chegou_com_a_ia_calada_nao_e_candidata_depois_de_religar(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Revisao do PR #482, 2026-12-15: ao religar, a varredura respondia a mensagem das 14h50.
+
+    O turno calado por `NAO_LIBERADA` (pausa do dono, suspensao) grava `ia_calada` com o id da
+    ultima entrada consumida; a varredura nao pega essa mensagem, mas pega a seguinte.
+    """
+    loja_id, conversa_id, entrada_id = await _conversa(factory, entrada_ha_min=20)
+    async with factory() as s:
+        lead_id = (await s.get(Conversa, conversa_id)).lead_id  # type: ignore[union-attr]
+        s.add(
+            Evento(loja_id=loja_id, lead_id=lead_id, tipo="ia_calada",
+                   payload={"mensagem_id": str(entrada_id)},
+                   criado_em=AGORA - timedelta(minutes=19))
+        )  # fmt: skip
+        await s.commit()
+    assert conversa_id not in await _candidatas(factory)  # mesmo passada a janela de 5 min
+
+    async with factory() as s:  # o cliente escreve de novo depois de religar
+        s.add(
+            Mensagem(loja_id=loja_id, conversa_id=conversa_id, canal="whatsapp", direcao="entrada",
+                     autor="cliente", conteudo="e ai?", criado_em=AGORA - timedelta(minutes=6))
+        )  # fmt: skip
+        await s.commit()
+    assert conversa_id in await _candidatas(factory)

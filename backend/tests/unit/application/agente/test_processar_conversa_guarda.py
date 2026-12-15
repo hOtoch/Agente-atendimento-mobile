@@ -12,6 +12,7 @@ from app.application.onboarding import (
     SessoesSimuladorEmMemoria,
     SituacaoLojasEmMemoria,
 )
+from app.domain.horario_ia import EVENTO_IA_CALADA
 from app.domain.onboarding import SituacaoAgente
 
 from .apoio_processar import Cenario, criar_cenario, texto
@@ -94,3 +95,38 @@ async def test_sem_guarda_o_comportamento_e_o_de_hoje() -> None:
     c = await criar_cenario([texto("Oi, tudo bem?")])
     await c.turno("oi")
     assert c.canal.textos == ["Oi, tudo bem?"]
+
+
+@pytest.mark.parametrize("situacao", NAO_LIBERADAS)
+async def test_ia_calada_grava_o_evento_com_a_ultima_entrada_consumida(
+    situacao: SituacaoAgente,
+) -> None:
+    """Revisao do PR #482, 2026-12-15: ao religar, a varredura respondia a mensagem das 14h50.
+
+    Calada por `NAO_LIBERADA` (pausa do dono, suspensao, aguardando liberacao), o turno grava
+    `ia_calada` com o `mensagem_id` da ultima entrada consumida; e por esse evento que a varredura
+    de mensagens sem resposta sabe que aquela mensagem nao e dela.
+    """
+    c, _ = await _cenario(situacao)
+    c.cliente_diz("oi")
+    ultima = c.conversas.adicionar_entrada(c.conversa_id, "tem iphone?")
+    await c.caso(c.conversa_id)
+
+    calada = [e for e in c.eventos.registrados if e.tipo == EVENTO_IA_CALADA]
+    assert [e.payload for e in calada] == [{"mensagem_id": str(ultima.id)}]
+    assert calada[0].lead_id == c.lead_id
+
+
+async def test_ia_atendendo_nao_grava_ia_calada() -> None:
+    c, _ = await _cenario(SituacaoAgente.LIBERADO)
+    await c.turno("oi")
+    assert EVENTO_IA_CALADA not in c.tipos_de_evento()
+
+
+async def test_conversa_com_o_vendedor_nao_grava_ia_calada() -> None:
+    c = await criar_cenario([texto("Oi!")], dono="vendedor")
+    situacoes = SituacaoLojasEmMemoria()
+    situacoes.adicionar(c.loja_id, "Loja", "d@x.com", SituacaoAgente.AGUARDANDO_LIBERACAO)
+    c.caso._guarda = GuardaLiberacao(situacoes, SessoesSimuladorEmMemoria())
+    await c.turno("oi")
+    assert EVENTO_IA_CALADA not in c.tipos_de_evento()

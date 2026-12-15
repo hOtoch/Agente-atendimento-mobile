@@ -10,7 +10,9 @@ das de `direcao = 'entrada'`, vistas apenas dentro da janela `depois_de`) e mais
   sem resposta, a conversa volta a ser candidata e a regra unica conta a falha seguinte;
 - nao tem mensagem calada pelo horario da IA pendente de retomada (`ia_fora_do_horario` depois da
   ultima saida, sem `ia_retomou_horario` depois dele, spec 034): a retomada da abertura cuida dela
-  e a varredura nao pode transforma-la em `turno_falhou`.
+  e a varredura nao pode transforma-la em `turno_falhou`;
+- nao tem `ia_calada` dessa mesma mensagem (spec 044): o turno a consumiu com a IA calada por pausa,
+  suspensao ou falta de liberacao; ao religar, a IA responde so as mensagens seguintes.
 
 Ordem: a mais antiga primeiro, no maximo `limite`. A "situacao da loja" (IA liberada e ligada) nao
 entra aqui: quem decide e a `GuardaLiberacao`, a mesma do turno.
@@ -52,6 +54,10 @@ WHERE l.dono = 'ia'
        WHERE e.lead_id = l.id AND e.tipo = 'turno_falhou'
          AND e.payload->>'mensagem_id' = CAST(u.id AS text)
          AND e.criado_em > CAST(:antes_de AS timestamptz))
+  AND NOT EXISTS (
+      SELECT 1 FROM eventos e
+       WHERE e.lead_id = l.id AND e.tipo = 'ia_calada'
+         AND e.payload->>'mensagem_id' = CAST(u.id AS text))
   AND NOT """
     + CONDICAO_PENDENTE_NA_VARREDURA
     + """
