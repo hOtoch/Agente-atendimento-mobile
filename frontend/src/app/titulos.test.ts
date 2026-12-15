@@ -50,8 +50,9 @@ describe("favicon EquAItor (convenção src/app/icon.svg)", () => {
     const icone = join(__dirname, "icon.svg")
     expect(existsSync(icone)).toBe(true)
     const svg = readFileSync(icone, "utf8")
-    expect(svg).toContain("M25 44 A32 32 0 0 1 89 44")
-    expect(svg).toContain("Q57 39 114 50 Q57 61 0 50")
+    // símbolo revisado (spec 040): anel cortado e lente em arcos
+    expect(svg).toContain("A152 152 0 0 1 473.75 129")
+    expect(svg).toContain("A3733.04 3733.04 0 0 1 646.5 152")
     expect(existsSync(join(__dirname, "favicon.ico"))).toBe(false)
     for (const padrao of ["next.svg", "vercel.svg", "globe.svg", "file.svg", "window.svg"]) {
       expect(existsSync(join(__dirname, "..", "..", "public", padrao)), padrao).toBe(false)
