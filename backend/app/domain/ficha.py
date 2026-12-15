@@ -86,6 +86,7 @@ class Pendencia(Enum):
     APARELHO_MODELO = 1
     APARELHO_CAPACIDADE = 2
     ESTOQUE_CONFIRMADO = 3
+    DATA_COMPRA = 14
     TEM_TROCA = 4
     USADO_MODELO = 5
     USADO_CAPACIDADE = 6
@@ -93,7 +94,6 @@ class Pendencia(Enum):
     USADO_TRASEIRA = 8
     USADO_CARCACA = 9
     USADO_BATERIA = 10
-    DATA_COMPRA = 14
     PAGAMENTO_TIPO = 15
     PAGAMENTO_PARCELAS = 16
     PAGAMENTO_BANDEIRA = 17
@@ -279,7 +279,8 @@ def _faltas_pagamento(p: PagamentoInformado) -> list[Pendencia]:
 
 
 def pendencias(ficha: Ficha) -> list[Pendencia]:
-    """O que ainda falta para liberar o preco, na ordem natural de pergunta."""
+    """O que ainda falta para liberar o preco, na ordem natural de pergunta (a data antes da troca,
+    spec 037)."""
     i = ficha.interesse
     faltas: list[Pendencia] = []
     if i.modelo is None:
@@ -288,12 +289,12 @@ def pendencias(ficha: Ficha) -> list[Pendencia]:
         faltas.append(_P.APARELHO_CAPACIDADE)
     if i.sku_estoque_confirmado is None:
         faltas.append(_P.ESTOQUE_CONFIRMADO)
+    if ficha.data_prevista_compra is None:
+        faltas.append(_P.DATA_COMPRA)
     if ficha.tem_troca is None:
         faltas.append(_P.TEM_TROCA)
     elif ficha.tem_troca:
         faltas.extend(_faltas_usado(ficha.usado))
-    if ficha.data_prevista_compra is None:
-        faltas.append(_P.DATA_COMPRA)
     faltas.extend(_faltas_pagamento(ficha.pagamento))
     return faltas
 

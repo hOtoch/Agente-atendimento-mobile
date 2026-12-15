@@ -73,8 +73,8 @@ def test_ficha_vazia_lista_so_o_que_e_aplicavel_e_bloqueia_preco() -> None:
         P.APARELHO_MODELO,
         P.APARELHO_CAPACIDADE,
         P.ESTOQUE_CONFIRMADO,
-        P.TEM_TROCA,
         P.DATA_COMPRA,
+        P.TEM_TROCA,
         P.PAGAMENTO_TIPO,
     ]
     assert pode_passar_preco(ficha) is False
@@ -93,13 +93,13 @@ def test_com_troca_exige_todo_o_bloco_do_usado_em_ordem() -> None:
         P.APARELHO_MODELO,
         P.APARELHO_CAPACIDADE,
         P.ESTOQUE_CONFIRMADO,
+        P.DATA_COMPRA,
         P.USADO_MODELO,
         P.USADO_CAPACIDADE,
         P.USADO_TELA,
         P.USADO_TRASEIRA,
         P.USADO_CARCACA,
         P.USADO_BATERIA,
-        P.DATA_COMPRA,
         P.PAGAMENTO_TIPO,
     ]
 
@@ -425,3 +425,15 @@ def test_condicao_desejada_e_opcional_e_sobrevive_ao_json() -> None:
     assert pode_passar_preco(ficha) is True
     assert Ficha.de_dict(json.loads(json.dumps(ficha.para_dict()))) == ficha
     assert Ficha.de_dict({"interesse": {}}).interesse.condicao is None
+
+
+def test_data_antes_da_troca() -> None:
+    """Spec 037: com o item confirmado, sem data e sem troca, a data vem antes da troca."""
+    ficha = Ficha.vazia().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 16"),
+        capacidade=Capacidade(128),
+        sku_estoque_confirmado="IP16-128-PRETO",
+    )
+    faltas = pendencias(ficha)
+    assert faltas.index(P.DATA_COMPRA) < faltas.index(P.TEM_TROCA)
+    assert faltas[:2] == [P.DATA_COMPRA, P.TEM_TROCA]

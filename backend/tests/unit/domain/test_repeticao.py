@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.domain.preferencia import CampoPreferencia
 from app.domain.repeticao import (
+    CAMPO_DO_ASSUNTO,
     AssuntoPergunta,
     assuntos_da_resposta,
     cita_cor,
@@ -34,6 +36,8 @@ A = AssuntoPergunta
         ("Qual capacidade tu prefere?", (A.CAPACIDADE,)),
         ("Qual cor?", (A.COR,)),
         ("Qual cor você prefere?", (A.COR,)),
+        ("Prefere o novo ou o seminovo?", (A.CONDICAO,)),
+        ("Qual você prefere, novo ou seminovo?", (A.CONDICAO,)),
         ("Quanto pretende investir?", (A.ORCAMENTO,)),
         ("Qual o seu orçamento?", (A.ORCAMENTO,)),
         ("Quando pretende comprar?", (A.DATA,)),
@@ -105,6 +109,26 @@ def test_passa_a_visao_nao_responde_nada(assunto: A) -> None:
     assert respondeu(assunto, ["passa a visão"]) is False
 
 
+@pytest.mark.parametrize(
+    "fala", ["novo", "quero o seminovo", "o novo mesmo", "usado, de preferência"]
+)
+def test_fala_com_a_condicao_responde(fala: str) -> None:
+    assert respondeu(A.CONDICAO, [fala]) is True
+
+
+def test_condicao_nao_e_respondida_por_outro_assunto() -> None:
+    assert respondeu(A.CONDICAO, ["qual a cor?"]) is False
+    assert respondeu(A.CONDICAO, ["passa a visão"]) is False
+
+
+def test_campo_do_assunto() -> None:
+    assert CAMPO_DO_ASSUNTO == {
+        A.CAPACIDADE: CampoPreferencia.CAPACIDADE,
+        A.CONDICAO: CampoPreferencia.CONDICAO,
+        A.COR: CampoPreferencia.COR,
+    }
+
+
 def test_pergunta_de_preco_nao_responde_a_cor() -> None:
     assert respondeu(A.COR, ["qual o menor preço final mesmo?"]) is False
 
@@ -133,15 +157,12 @@ def test_cor_ignorada_com_pergunta_de_preco() -> None:
     assert ignoradas((A.COR,), ["qual o menor preço final mesmo?"]) == (A.COR,)
 
 
-def test_pedido_de_preco_deixa_perguntar_de_novo_capacidade_e_data() -> None:
-    """Spec 023 (2026-12-10): capacidade e data travam o preco. O cliente que pula a pergunta e
-    pede o preco de novo precisa ouvir de novo o que falta; tirar a pergunta deixava a conversa
-    sem preco e sem o pedido do dado."""
-    ignorados = (A.CAPACIDADE, A.DATA, A.COR)
-    assert podem_ser_perguntados_de_novo(ignorados, ["só me fala o preço"]) == (
-        A.CAPACIDADE,
-        A.DATA,
-    )
+def test_pedido_de_preco_deixa_perguntar_de_novo_so_a_data() -> None:
+    """Spec 023 (2026-12-10): a data trava o preco; o cliente que pula a pergunta e pede o preco
+    de novo precisa ouvir de novo o que falta. Spec 037: capacidade, condicao e cor deixaram de
+    travar (a mais cara e assumida), entao so a data volta."""
+    ignorados = (A.CAPACIDADE, A.CONDICAO, A.DATA, A.COR)
+    assert podem_ser_perguntados_de_novo(ignorados, ["só me fala o preço"]) == (A.DATA,)
 
 
 def test_sem_pedido_de_preco_nada_pode_ser_perguntado_de_novo() -> None:
@@ -166,10 +187,9 @@ def test_todo_assunto_tem_padrao_nao_vazio(assunto: A) -> None:
 
 
 def test_padroes_citam_o_que_a_nota_do_turno_manda_fazer() -> None:
-    assert "consultar_preco" in padrao(A.CAPACIDADE)
-    assert "nem faixa" in padrao(A.CAPACIDADE)
-    assert "fechamento" in padrao(A.COR)
-    assert "nunca" in padrao(A.COR)
+    for assunto in (A.CAPACIDADE, A.CONDICAO, A.COR):
+        assert "mais cara" in padrao(assunto)
+        assert "meia frase" in padrao(assunto)
     assert "recomendar_aparelho" in padrao(A.ORCAMENTO)
     assert "Pix" in padrao(A.PAGAMENTO)
     assert "cartão" in padrao(A.PAGAMENTO)

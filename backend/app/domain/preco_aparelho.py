@@ -1,9 +1,10 @@
-"""Quando o preco do aparelho pode sair e qual sai (spec 023). Dominio puro.
+"""Quando o preco do aparelho pode sair e qual sai (specs 023 e 037). Dominio puro.
 
-`decidir_preco` e a regra: o preco trava em modelo + capacidade + data da compra (trava total,
-sem liberar no 2o pedido); condicao nao dita -> os dois precos (novo primeiro); a cor so segura o
-preco quando as cores tem precos diferentes (pede uma vez, insiste uma vez, depois sai a mais
-cara); com o mesmo preco o valor sai e a cor vira a pergunta da mensagem (spec 029).
+`decidir_preco` e a regra, nas etapas capacidade -> condicao -> cor -> data. Capacidade e
+condicao nao travam: com "tanto faz" ou pergunta ignorada vale a opcao mais cara
+(`opcao_mais_cara`). A cor so segura o preco quando as cores tem precos diferentes (pede uma
+vez, insiste uma vez, depois sai a mais cara); com o mesmo preco o valor sai e a cor vira a
+pergunta da mensagem (spec 029). A data trava sempre (sem liberar no 2o pedido).
 O valor da troca e a proposta completa continuam exigindo a ficha completa
 (`ficha.pode_passar_preco`).
 """
@@ -13,13 +14,14 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 from app.domain.catalogo import chave_cor
-from app.domain.cores import lista_de_cores
+from app.domain.cores import cor_ao_cliente, lista_de_cores
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.intencoes import TipoPergunta, extrair_perguntas
+from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import Capacidade
 
 # Trechos que falam do valor da TROCA (o aparelho do cliente), nao do preco do aparelho novo.
@@ -87,24 +89,14 @@ def pergunta_valor_troca(texto: str) -> bool:
     )
 
 
-# --- decisao do preco (spec 023) ------------------------------------------------------------
+# --- decisao do preco (spec 023, ajustada na spec 037) ---------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
 class FaltaDado:
-    """Nenhum valor sai: falta a capacidade ou a data da compra."""
+    """Nenhum valor sai: falta a capacidade, a condicao (novo ou seminovo) ou a data da compra."""
 
-    dado: Literal["capacidade", "data"]
-
-
-@dataclass(frozen=True, slots=True)
-class DoisPrecos:
-    """Condicao nao dita e as duas existem; o novo vem primeiro."""
-
-    novo: ItemEstoque
-    """Item de referencia: a cor mais cara do novo."""
-    seminovo: ItemEstoque
-    """Idem do seminovo."""
+    dado: Literal["capacidade", "condicao", "data"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,9 +118,11 @@ class PrecoExato:
     perguntar_cor: tuple[str, ...] = ()
     """Cores (rotulos prontos) a perguntar nesta mensagem: preco igual entre as cores e nenhuma
     escolhida nem "tanto faz" (spec 029). Vazio = nao pergunta (cor escolhida, assumida, unica)."""
+    assumidas: tuple[CampoPreferencia, ...] = ()
+    """Capacidade e/ou condicao escolhidas pela opcao mais cara (spec 037), na ordem das etapas."""
 
 
-DecisaoPreco = FaltaDado | DoisPrecos | PedirCor | PrecoExato
+DecisaoPreco = FaltaDado | PedirCor | PrecoExato
 
 
 def _chave(item: ItemEstoque) -> str:
@@ -140,6 +134,39 @@ def _mais_caro(itens: Sequence[ItemEstoque]) -> ItemEstoque:
     return max(itens, key=lambda i: (i.preco_pix.valor, i.quantidade))
 
 
+def opcao_mais_cara(itens: Sequence[ItemEstoque], campo: CampoPreferencia) -> ItemEstoque:
+    """O item de maior `preco_pix` entre os `itens` (empate: o primeiro na ordem do estoque).
+
+    E a opcao que vale quando o cliente deixa a capacidade, a condicao ou a cor em aberto (spec
+    037). `campo` diz qual etapa esta sendo resolvida; a escolha e sempre pelo preco.
+    `ValueError` se `itens` vier vazio.
+    """
+    if not itens:
+        raise ValueError(f"opcao_mais_cara({campo.value}) exige ao menos um item")
+    return max(itens, key=lambda i: i.preco_pix.valor)
+
+
+def frase_assumida(campo: CampoPreferencia, item: ItemEstoque) -> str:
+    """Meia frase pronta que diz ao cliente qual opcao foi assumida (spec 037).
+
+    Condicao: "te passo o valor do novo; se preferir o seminovo, me avisa". Capacidade: "do de
+    256GB". Cor: "na cor rosa" (nome em portugues, via `cor_ao_cliente`).
+    """
+    if campo is CampoPreferencia.CONDICAO:
+        este, outro = (
+            ("novo", "seminovo") if item.condicao is Condicao.NOVO else ("seminovo", "novo")
+        )
+        return f"te passo o valor do {este}; se preferir o {outro}, me avisa"
+    if campo is CampoPreferencia.CAPACIDADE:
+        return f"te passo o valor do de {item.capacidade}; se preferir outra capacidade, me avisa"
+    if campo is CampoPreferencia.COR:
+        cor = cor_ao_cliente(item.cor) if item.cor and item.cor.strip() else None
+        if cor is None:
+            raise ValueError("frase_assumida(cor) exige um item com cor")
+        return f"te passo o valor na cor {cor}; se preferir outra, me avisa"
+    raise ValueError(f"frase_assumida nao se aplica ao campo {campo.value}")
+
+
 def decidir_preco(
     itens: Sequence[ItemEstoque],
     *,
@@ -147,64 +174,76 @@ def decidir_preco(
     condicao: Condicao | None,
     cor: str | None,
     data_respondida: bool,
-    cor_sem_preferencia: bool,
+    sem_preferencia: frozenset[CampoPreferencia],
     vezes_cor_pedida: int,
 ) -> DecisaoPreco:
-    """Decide o que sai para o cliente: falta dado, dois precos, pedir a cor ou o preco exato.
+    """Decide o que sai para o cliente: falta dado, pedir a cor ou o preco exato.
 
-    `itens` sao os do modelo (em estoque, ja filtrados por orcamento), nao vazio. Ordem:
-    capacidade (se ha mais de uma e nao foi dita) -> data -> condicao -> cor. Na cor: precos
-    iguais entre as cores do aparelho+condicao (ou uma cor so) saem direto; precos diferentes sem
-    cor escolhida pedem a cor uma vez, insistem uma vez e depois saem pela mais cara. Precos iguais
-    com duas ou mais cores, sem cor escolhida nem "tanto faz": o valor sai e `perguntar_cor` leva
-    as cores (spec 029).
+    `itens` sao os do modelo (em estoque, ja filtrados por orcamento), nao vazio. Ordem das
+    etapas (spec 037): capacidade -> condicao -> cor -> data. Capacidade e condicao nao ditas
+    pedem o dado (`FaltaDado`), exceto quando o campo esta em `sem_preferencia`: vale a opcao mais
+    cara, registrada em `PrecoExato.assumidas`. Na cor: precos iguais entre as cores do
+    aparelho+condicao (ou uma cor so) nao seguram; precos diferentes sem cor escolhida pedem a cor
+    uma vez, insistem uma vez e depois saem pela mais cara (spec 023). So a data trava sempre.
+    Precos iguais com duas ou mais cores, sem cor escolhida nem "tanto faz": o valor sai e
+    `perguntar_cor` leva as cores (spec 029).
     """
     if not itens:
         raise ValueError("decidir_preco exige ao menos um item")
     candidatos = list(itens)
+    assumidas: list[CampoPreferencia] = []
+    cor_sem_preferencia = CampoPreferencia.COR in sem_preferencia
 
     if capacidade is None:
         if len({i.capacidade for i in candidatos}) > 1:
-            return FaltaDado("capacidade")
+            if CampoPreferencia.CAPACIDADE not in sem_preferencia:
+                return FaltaDado("capacidade")
+            escolhida = opcao_mais_cara(candidatos, CampoPreferencia.CAPACIDADE).capacidade
+            candidatos = [i for i in candidatos if i.capacidade == escolhida]
+            assumidas.append(CampoPreferencia.CAPACIDADE)
     else:
         candidatos = [i for i in candidatos if i.capacidade == capacidade] or candidatos
 
-    if not data_respondida:
-        return FaltaDado("data")
-
     if condicao is None:
-        novos = [i for i in candidatos if i.condicao is Condicao.NOVO]
-        seminovos = [i for i in candidatos if i.condicao is Condicao.SEMINOVO]
-        if novos and seminovos:
-            return DoisPrecos(novo=_mais_caro(novos), seminovo=_mais_caro(seminovos))
+        if len({i.condicao for i in candidatos}) > 1:
+            if CampoPreferencia.CONDICAO not in sem_preferencia:
+                return FaltaDado("condicao")
+            escolhida_cond = opcao_mais_cara(candidatos, CampoPreferencia.CONDICAO).condicao
+            candidatos = [i for i in candidatos if i.condicao is escolhida_cond]
+            assumidas.append(CampoPreferencia.CONDICAO)
     else:
         candidatos = [i for i in candidatos if i.condicao is condicao] or candidatos
 
+    mais_caro = _mais_caro(candidatos)
+    resultado = PrecoExato(mais_caro, cor_assumida=False, assumidas=tuple(assumidas))
+
+    daquela_cor: list[ItemEstoque] = []
     if cor:
         alvo = chave_cor(cor) or cor.strip().lower()
         daquela_cor = [i for i in candidatos if _chave(i) == alvo]
-        if daquela_cor:
-            return PrecoExato(_mais_caro(daquela_cor), cor_assumida=False)
+    if daquela_cor:
+        resultado = replace(resultado, item=_mais_caro(daquela_cor))
+    else:
+        precos_por_cor: dict[str, ItemEstoque] = {}
+        for i in candidatos:
+            if not i.cor or not i.cor.strip():
+                continue  # cor nao informada pelo ERP nao conta como cor diferente
+            chave = _chave(i)
+            atual = precos_por_cor.get(chave)
+            if atual is None or i.preco_pix.valor > atual.preco_pix.valor:
+                precos_por_cor[chave] = i
+        precos = {i.preco_pix.valor for i in precos_por_cor.values()}
+        if len(precos_por_cor) >= 2 and len(precos) < 2:
+            # mesmo preco entre as cores: o valor sai e a pergunta da mensagem passa a ser a cor
+            perguntar = () if cor or cor_sem_preferencia else lista_de_cores(candidatos)
+            resultado = replace(resultado, perguntar_cor=perguntar)
+        elif len(precos_por_cor) >= 2:
+            if vezes_cor_pedida == 0:
+                return PedirCor(lista_de_cores(candidatos), insistencia=False)
+            if vezes_cor_pedida == 1 and not cor_sem_preferencia:
+                return PedirCor(lista_de_cores(candidatos), insistencia=True)
+            resultado = replace(resultado, cor_assumida=True)
 
-    precos_por_cor: dict[str, ItemEstoque] = {}
-    for i in candidatos:
-        if not i.cor or not i.cor.strip():
-            continue  # cor nao informada pelo ERP nao conta como cor diferente
-        chave = _chave(i)
-        atual = precos_por_cor.get(chave)
-        if atual is None or i.preco_pix.valor > atual.preco_pix.valor:
-            precos_por_cor[chave] = i
-    precos = {i.preco_pix.valor for i in precos_por_cor.values()}
-    mais_caro = _mais_caro(candidatos)
-    if len(precos_por_cor) < 2:
-        return PrecoExato(mais_caro, cor_assumida=False)
-    if len(precos) < 2:
-        # mesmo preco entre as cores: o valor sai e a pergunta da mensagem passa a ser a cor
-        perguntar = () if cor or cor_sem_preferencia else lista_de_cores(candidatos)
-        return PrecoExato(mais_caro, cor_assumida=False, perguntar_cor=perguntar)
-
-    if vezes_cor_pedida == 0:
-        return PedirCor(lista_de_cores(candidatos), insistencia=False)
-    if vezes_cor_pedida == 1 and not cor_sem_preferencia:
-        return PedirCor(lista_de_cores(candidatos), insistencia=True)
-    return PrecoExato(mais_caro, cor_assumida=True)
+    if not data_respondida:
+        return FaltaDado("data")
+    return resultado

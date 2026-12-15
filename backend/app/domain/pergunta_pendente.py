@@ -54,6 +54,9 @@ def _pergunta_de_pagamento(formas_aceitas: Sequence[str]) -> str:
     return f"Como prefere pagar: {_ou(formas_aceitas)}?"
 
 
+PERGUNTA_CONDICAO = "Prefere o novo ou o seminovo?"
+"""Frase da condicao (spec 037): nao e pendencia da ficha; tem frase pronta e assunto proprio."""
+
 _ESCOLHA_DA_OPCAO = "Qual dessas opções prefere?"
 
 

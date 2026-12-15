@@ -46,6 +46,7 @@ def _ctx(*textos: str, formas: tuple[str, ...] = ()) -> ContextoTurno:
 
 
 def _ficha_sem_carcaca() -> Ficha:
+    """Usado pela metade; a data ja foi dada (spec 037: ela vem antes da troca)."""
     return (
         Ficha()
         .com_interesse(
@@ -53,7 +54,7 @@ def _ficha_sem_carcaca() -> Ficha:
             capacidade=Capacidade(256),
             sku_estoque_confirmado="IP16-256-WHITE",
         )
-        .com(tem_troca=True)
+        .com(tem_troca=True, data_prevista_compra=date(2026, 12, 20))
         .com_usado(
             modelo=ModeloAparelho.de("iPhone 11"),
             capacidade=Capacidade(128),
@@ -67,9 +68,13 @@ def _ficha_completa() -> Ficha:
     return (
         _ficha_sem_carcaca()
         .com_usado(carcaca_marcada=False, bateria_pct=90)
-        .com(data_prevista_compra=date(2026, 12, 20))
         .com_pagamento(tipo=TipoPagamento.PIX)
     )
+
+
+def _sem_data() -> Ficha:
+    """Usado pela metade e a data ainda nao dada."""
+    return _ficha_sem_carcaca().com(data_prevista_compra=None)
 
 
 def _estado(ficha: Ficha | None = None, **campos: Any) -> EstadoAtendimento:
@@ -175,7 +180,7 @@ async def test_nao_acrescenta_com_a_ficha_completa() -> None:
 async def test_pula_assunto_ignorado() -> None:
     """A IA perguntou do estado do usado e o cliente nao respondeu: o assunto inteiro (tela,
     traseira, carcaca, bateria) e pulado e a pergunta e a da data."""
-    estado = _estado(perguntas_anteriores=("estado_usado",))
+    estado = _estado(_sem_data(), perguntas_anteriores=("estado_usado",))
     ctx = _ctx("me fale o valor do iphone 16 primeiro")
 
     saida = await _processar(PRECO_REAL, estado, ctx=ctx)
@@ -282,7 +287,7 @@ async def test_falta_none_pelas_mesmas_condicoes_do_processar() -> None:
 
 
 async def test_falta_pula_assunto_ignorado() -> None:
-    estado = _estado(perguntas_anteriores=("estado_usado",))
+    estado = _estado(_sem_data(), perguntas_anteriores=("estado_usado",))
     nota = await _falta(PRECO_REAL, estado)
     assert nota is not None
     assert pergunta_da_pendencia(P.DATA_COMPRA) in nota and CARCACA not in nota
@@ -291,7 +296,7 @@ async def test_falta_pula_assunto_ignorado() -> None:
 async def test_data_ignorada_volta_quando_o_cliente_pede_o_preco() -> None:
     """Spec 023 (2026-12-10): a data trava o preco. O cliente que pulou a pergunta da data e pede
     o preco ouve de novo a pergunta da data (antes ela era pulada e o preco nunca saia)."""
-    estado = _estado(perguntas_anteriores=("estado_usado", "data"))
+    estado = _estado(_sem_data(), perguntas_anteriores=("estado_usado", "data"))
     ctx = _ctx("me fale o valor do iphone 16 primeiro")
 
     saida = await _processar(PRECO_REAL, estado, ctx=ctx)

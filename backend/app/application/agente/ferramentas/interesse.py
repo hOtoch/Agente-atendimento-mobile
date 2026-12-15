@@ -162,13 +162,17 @@ def preferencias_do_turno(
     return frozenset(prefs)
 
 
+_SO_DO_CODIGO = frozenset({CampoPreferencia.DATA_COMPRA, CampoPreferencia.CONDICAO})
+
+
 def sem_preferencia_esquema() -> dict[str, Any]:
     return {
         "type": ["array", "null"],
         "items": {
             "type": "string",
-            # a data da compra e detectada pelo codigo na fala (spec 023): nao vai ao modelo
-            "enum": [c.value for c in CampoPreferencia if c is not CampoPreferencia.DATA_COMPRA],
+            # a data da compra e detectada pelo codigo na fala (spec 023) e a condicao (spec 037)
+            # e gravada pelo gancho `repeticao`: nenhuma das duas vai ao modelo por enquanto
+            "enum": [c.value for c in CampoPreferencia if c not in _SO_DO_CODIGO],
         },
         "description": (
             "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não "

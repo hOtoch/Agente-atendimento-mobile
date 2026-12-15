@@ -56,9 +56,8 @@ from app.domain.pagamento import (
     entrada_do_misto,
     parcela_ate,
 )
-from app.domain.pergunta_pendente import pergunta_da_pendencia
+from app.domain.pergunta_pendente import PERGUNTA_CONDICAO, pergunta_da_pendencia
 from app.domain.preco_aparelho import (
-    DoisPrecos,
     FaltaDado,
     PedirCor,
     PrecoExato,
@@ -127,12 +126,14 @@ _BLOQUEADO_DATA = (
     "Explique em uma frase que precisa disso para passar o valor certo. 'Ainda não sei' vale "
     "como resposta."
 )
+_BLOQUEADO_CONDICAO = (
+    "Ainda não posso passar o valor: falta o cliente escolher entre o novo e o seminovo. Faça a "
+    "proxima_pergunta, sem citar valores; se o cliente pedir o preço de novo, explique em uma "
+    "frase que precisa dessa escolha para passar o valor certo."
+)
 _ENVIAR_TEXTO_PRONTO = (
     "Envie o texto_pronto exatamente como está (a lista inclusive), sem acrescentar nem tirar "
     "valores, cores ou a pergunta do final. Não faça contas."
-)
-_ENVIAR_DOIS_PRECOS = (
-    f"{_ENVIAR_TEXTO_PRONTO} Os dois valores saem juntos, o novo primeiro; nunca cite só um deles."
 )
 _ENVIAR_PEDIR_COR = (
     f"{_ENVIAR_TEXTO_PRONTO} A cor define o valor: não cite nenhum valor nem faixa de preço, e "
@@ -393,12 +394,12 @@ async def _consultar_preco(
         raise ErroFerramenta("O número de parcelas deve ser pelo menos 1.")
     atual = estado.ficha.interesse
     cor: str | None = None
-    cor_sem_preferencia = False
+    sem_preferencia: frozenset[CampoPreferencia] = frozenset()
     if atual.modelo == modelo:
         capacidade = capacidade or atual.capacidade
         condicao = condicao or atual.condicao
         cor = atual.cor
-        cor_sem_preferencia = CampoPreferencia.COR in atual.sem_preferencia
+        sem_preferencia = atual.sem_preferencia
 
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
     itens = [i for i in filtrar(todos, modelo, capacidade) if condicao in (None, i.condicao)]
@@ -447,14 +448,12 @@ async def _consultar_preco(
         condicao=condicao,
         cor=cor,
         data_respondida=data_respondida,
-        cor_sem_preferencia=cor_sem_preferencia,
+        sem_preferencia=sem_preferencia,
         vezes_cor_pedida=vezes,
     )
     if isinstance(decisao, FaltaDado):
         return _Saida(_bloqueado(estado, decisao), estado)
     estado = replace(estado, vezes_cor_pedida=vezes, cor_pedida_para=chave)
-    if isinstance(decisao, DoisPrecos):
-        return _Saida(await _dois_precos(ctx, estado, modelo, itens, decisao, parcelas), estado)
     if isinstance(decisao, PedirCor):
         estado = replace(estado, vezes_cor_pedida=vezes + 1)
         saida = _pedir_cor(modelo, decisao, cor if _cor_inexistente(cor, candidatos) else None)
@@ -483,6 +482,8 @@ def _bloqueado(estado: EstadoAtendimento, falta: FaltaDado) -> dict[str, Any]:
             _PERGUNTA_CAPACIDADE,
             _BLOQUEADO_CAPACIDADE,
         )
+    elif falta.dado == "condicao":
+        faltam, pergunta, mensagem = ["condicao"], PERGUNTA_CONDICAO, _BLOQUEADO_CONDICAO
     else:
         faltam, pergunta, mensagem = ["data"], _pergunta_data(estado), _BLOQUEADO_DATA
     return {
@@ -543,110 +544,6 @@ def _pedir_cor(
         "insistencia": decisao.insistencia,
         "texto_pronto": texto,
         "mensagem": _ENVIAR_PEDIR_COR,
-    }
-
-
-@dataclass(frozen=True, slots=True)
-class _Opcao:
-    """Uma das duas condicoes: o que o cliente paga (com a troca, se avaliada) e o cartao."""
-
-    item: ItemEstoque
-    a_vista: Dinheiro
-    parcelamento: ParcelaAte | None
-    com_troca: _ComTroca | None
-    desconto: Dinheiro = Dinheiro.zero()
-    """O desconto ja dado que entrou nos valores (zero = nenhum)."""
-
-
-async def _opcao(
-    ctx: ContextoFerramentas, estado: EstadoAtendimento, item: ItemEstoque, parcelas: int | None
-) -> _Opcao:
-    desconto = await _desconto_dado(ctx, estado, item.preco_pix)
-    com_troca = await _com_troca(ctx, estado, item.preco_pix, parcelas, desconto)
-    if com_troca is not None:
-        return _Opcao(item, com_troca.pix, com_troca.parcelamento, com_troca, desconto)
-    return _Opcao(
-        item,
-        await _a_vista(ctx, item.preco_pix, desconto),
-        await _maior_parcelamento(ctx, (item.preco_pix - desconto).nao_negativo(), parcelas),
-        None,
-        desconto,
-    )
-
-
-def _linha_da_opcao(
-    rotulo: str, opcao: _Opcao, regras: RegrasPreco, parcelas: int | None, leve: bool
-) -> str:
-    item = opcao.item
-    if item.condicao is Condicao.SEMINOVO and item.bateria_pct is not None:
-        rotulo += f" (bateria em {item.bateria_pct}%)"
-    if opcao.com_troca is not None and opcao.com_troca.cobre:
-        return f"- {rotulo}: a troca cobre o valor do aparelho"
-    linha = f"- {rotulo}: {opcao.a_vista} à vista no Pix"
-    if opcao.parcelamento is not None:
-        sem_juros = _sem_juros_em(regras, opcao.parcelamento.parcelas)
-        linha += " ou " + _frase_parcelas(opcao.parcelamento, parcelas, leve, sem_juros)
-    return linha
-
-
-def _dados_da_opcao(opcao: _Opcao) -> dict[str, Any]:
-    parcelamento = opcao.parcelamento
-    return {
-        "sku": opcao.item.sku,
-        "preco_pix": str(opcao.a_vista),
-        "parcelamento": (
-            None
-            if parcelamento is None
-            else {
-                "parcelas": parcelamento.parcelas,
-                "valor_parcela": str(parcelamento.valor_parcela),
-                "limitada_ao_maximo": parcelamento.limitada_ao_maximo,
-            }
-        ),
-        **({"desconto_aplicado": str(opcao.desconto)} if opcao.desconto > Dinheiro.zero() else {}),
-    }
-
-
-async def _dois_precos(
-    ctx: ContextoFerramentas,
-    estado: EstadoAtendimento,
-    modelo: ModeloAparelho,
-    itens: list[ItemEstoque],
-    decisao: DoisPrecos,
-    parcelas: int | None,
-) -> dict[str, Any]:
-    """Condicao nao dita: os dois valores juntos, o novo primeiro, cada um com o parcelamento,
-    e a pergunta de qual o cliente prefere. Sem destaque: um negrito so por mensagem."""
-    novo = await _opcao(ctx, estado, decisao.novo, parcelas)
-    seminovo = await _opcao(ctx, estado, decisao.seminovo, parcelas)
-    regras = (await _config_preco(ctx)).regras
-    leve = _leve(estado)
-    capacidades = {decisao.novo.capacidade, decisao.seminovo.capacidade}
-    descricao = _descricao(modelo, [i for i in itens if i.capacidade in capacidades])
-    linhas = [
-        _linha_da_opcao("Novo", novo, regras, parcelas, leve),
-        _linha_da_opcao("Seminovo", seminovo, regras, parcelas, leve),
-    ]
-    texto = f"O {descricao} tem duas opções:\n" + "\n".join(linhas)
-    com_troca = novo.com_troca or seminovo.com_troca
-    if com_troca is not None and not com_troca.cobre:
-        texto += f"\n{_capitalizar(com_troca.descricao)} já está descontada nos dois valores."
-    if novo.desconto > Dinheiro.zero() and novo.desconto == seminovo.desconto:
-        texto += f"\nOs dois valores já com o desconto de {novo.desconto}."
-    elif novo.desconto > Dinheiro.zero() or seminovo.desconto > Dinheiro.zero():
-        descontos = [
-            f"{rotulo}: {o.desconto}"
-            for rotulo, o in (("novo", novo), ("seminovo", seminovo))
-            if o.desconto > Dinheiro.zero()
-        ]
-        texto += "\nValores já com o desconto de " + " e ".join(descontos) + "."
-    texto += "\nQual você prefere, novo ou seminovo?"
-    return {
-        "status": "dois_precos",
-        "novo": _dados_da_opcao(novo),
-        "seminovo": _dados_da_opcao(seminovo),
-        "texto_pronto": texto,
-        "mensagem": _ENVIAR_DOIS_PRECOS,
     }
 
 

@@ -1,10 +1,10 @@
-"""`consultar_preco` com a trava da spec 023: sem faixa, dois preços e pedir a cor (issue #390).
+"""`consultar_preco` com a trava da spec 023: sem faixa, pedir a cor (issue #390) e, desde a spec
+037, a condição como etapa (os dois preços saíram).
 
 Rodada 4 de testes (2026-12-09): o cliente Dominante ficou 4 mensagens sem preço, a IA pedindo a
 cor; o cliente Analítico recebeu só "a partir de R$ X" (a faixa contava como falha); em outro caso
 a IA disse "depende da cor" com as cores no mesmo preço. Agora o preço trava em modelo +
-capacidade + data; condição não dita gera os dois preços (novo primeiro); a cor só segura o valor
-quando muda o preço.
+capacidade + condição + data; a cor só segura o valor quando muda o preço.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import pytest
 
 from app.application.agente.estado import EstadoAtendimento
 from app.domain.estoque import Condicao
-from app.domain.pagamento import Credito, PixDinheiro, calcular_pagamento
+from app.domain.pagamento import PixDinheiro, calcular_pagamento
 from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 from tests.unit.application.agente.apoio_ferramentas import (
@@ -96,8 +96,8 @@ async def test_sem_data_bloqueia_no_terceiro_pedido(pedidos: int) -> None:
     """Spec 023: sem a data da compra o valor nunca sai, nem no 2o ou 3o pedido (antes o 2o
     pedido liberava). Rodada 4 (2026-12-09): o preco saia por insistencia, nao por decisao."""
     amb = await _amb()
-    estado = _estado("iPhone 14", capacidade=128, data=False, pedidos_de_preco=pedidos)
-    r = await amb.rodar("consultar_preco", IP14_128_NOVO, estado)
+    estado = _estado("iPhone 15", capacidade=128, data=False, pedidos_de_preco=pedidos)
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
     assert not r.erro, r.conteudo
     c = r.conteudo
     assert c["status"] == "bloqueado"
@@ -109,10 +109,10 @@ async def test_sem_data_bloqueia_no_terceiro_pedido(pedidos: int) -> None:
 
 async def test_pergunta_da_data_e_a_mesma_do_preco_exato() -> None:
     amb = await _amb()
-    c = (await amb.rodar("consultar_preco", IP14_128_NOVO, _estado(data=False))).conteudo
+    c = (await amb.rodar("consultar_preco", IP15_128_NOVO, _estado(data=False))).conteudo
     assert c["proxima_pergunta"] == "Para quando você pensa em comprar?"
     leve = _estado(data=False, registro_cliente="informal")
-    c = (await amb.rodar("consultar_preco", IP14_128_NOVO, leve)).conteudo
+    c = (await amb.rodar("consultar_preco", IP15_128_NOVO, leve)).conteudo
     assert c["proxima_pergunta"] == "Pra quando você pensa em comprar?"
 
 
@@ -141,16 +141,16 @@ async def test_ainda_nao_sei_dito_na_fala_libera_e_fica_registrado() -> None:
 
 async def test_nao_sei_sem_a_pergunta_da_data_nao_libera() -> None:
     amb = await _amb()
-    estado = _estado("iPhone 14", capacidade=128, data=False)
+    estado = _estado("iPhone 15", capacidade=128, data=False)
     ctx = replace(amb.ctx, fala_do_cliente="não sei, quanto é?")
-    r = await amb.catalogo.executar("consultar_preco", IP14_128_NOVO, estado, ctx)
+    r = await amb.catalogo.executar("consultar_preco", IP15_128_NOVO, estado, ctx)
     assert r.conteudo["status"] == "bloqueado"
 
 
 async def test_bloqueado_nao_altera_o_estado() -> None:
     amb = await _amb()
     estado = _estado(data=False)
-    r = await amb.rodar("consultar_preco", IP14_128_NOVO, estado)
+    r = await amb.rodar("consultar_preco", IP15_128_NOVO, estado)
     assert r.estado == estado
 
 
@@ -179,37 +179,31 @@ async def test_capacidade_unica_nao_precisa_ser_dita() -> None:
     assert r.conteudo["status"] == "preco"
 
 
-# --- condicao nao dita: dois precos, novo primeiro ---------------------------------------------
+# --- condicao nao dita: bloqueia com a pergunta da condicao (spec 037) -------------------------
 
 
-async def test_texto_dois_precos_novo_primeiro() -> None:
+async def test_condicao_nao_dita_bloqueia_com_a_pergunta_da_condicao() -> None:
+    """Spec 037 (caso de 2026-12-14): antes saiam os dois precos (spec 023); agora a condicao e
+    uma etapa, perguntada antes da data, e nenhum valor sai."""
     amb = await _amb()
-    r = await amb.rodar("consultar_preco", IP15_128, _estado("iPhone 15", capacidade=128))
-    assert not r.erro, r.conteudo
-    c = r.conteudo
-    assert c["status"] == "dois_precos"
-    texto = c["texto_pronto"]
-    assert texto.lower().index("novo") < texto.index("Seminovo")
-    pix_novo, pix_semi = await _pix(amb, 5499), await _pix(amb, 4299)
-    assert texto.index(str(pix_novo)) < texto.index(str(pix_semi))
-    for base in (5499, 4299):
-        parcela = (await _conta(amb, base, Credito(18))).valor_parcela
-        assert str(parcela) in texto
-    ultima = texto.splitlines()[-1]
-    assert "prefere" in ultima and ultima.endswith("?")
-    assert c["novo"]["preco_pix"] == str(pix_novo)
-    assert c["seminovo"]["preco_pix"] == str(pix_semi)
-    assert c["novo"]["sku"] == "IP15-128-NOVO-PRETO"
-    assert c["seminovo"]["sku"] == "IP15-128-SEMI-PRETO"
+    for data in (True, False):
+        estado = _estado("iPhone 15", capacidade=128, data=data)
+        r = await amb.rodar("consultar_preco", IP15_128, estado)
+        assert not r.erro, r.conteudo
+        c = r.conteudo
+        assert c["status"] == "bloqueado"
+        assert c["faltam"] == ["condicao"]
+        assert c["proxima_pergunta"] == "Prefere o novo ou o seminovo?"
+        sem_valores(c)
 
 
-async def test_dois_precos_nao_grava_preco_mostrado() -> None:
+async def test_condicao_bloqueada_nao_grava_preco_mostrado() -> None:
     amb = await _amb()
     r = await amb.rodar("consultar_preco", IP15_128, _estado("iPhone 15", capacidade=128))
     assert r.estado.preco_mostrado is None
 
 
-async def test_dois_precos_com_cores_de_precos_diferentes_usa_a_mais_cara() -> None:
+async def test_condicao_bloqueia_mesmo_com_cores_de_precos_diferentes() -> None:
     amb = await criar_ambiente(
         [
             item("A-NOVO-PRETO", "iPhone 12", 64, "Preto", 3000),
@@ -218,10 +212,18 @@ async def test_dois_precos_com_cores_de_precos_diferentes_usa_a_mais_cara() -> N
         ]
     )
     r = await amb.rodar("consultar_preco", {"modelo": "iPhone 12"}, _estado())
-    c = r.conteudo
-    assert c["status"] == "dois_precos"
-    assert c["novo"]["preco_pix"] == str(await _pix(amb, 3000))
-    assert str(await _pix(amb, 2800)) not in c["texto_pronto"]
+    assert r.conteudo["status"] == "bloqueado"
+    assert r.conteudo["faltam"] == ["condicao"]
+
+
+async def test_condicao_sem_preferencia_vale_a_mais_cara() -> None:
+    amb = await _amb()
+    estado = _estado(
+        "iPhone 15", capacidade=128, sem_preferencia=frozenset({CampoPreferencia.CONDICAO})
+    )
+    r = await amb.rodar("consultar_preco", IP15_128, estado)
+    assert r.conteudo["status"] == "preco"
+    assert r.conteudo["preco_pix"] == str(await _pix(amb, 5499))
 
 
 async def test_so_uma_condicao_em_estoque_nao_gera_dois_precos() -> None:

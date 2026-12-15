@@ -9,6 +9,7 @@ import pytest
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
 from app.domain.pergunta_pendente import (
     NUNCA_PERGUNTADAS,
+    PERGUNTA_CONDICAO,
     e_despedida,
     pergunta_da_pendencia,
     proxima_pergunta,
@@ -20,7 +21,8 @@ P = Pendencia
 
 
 def _ficha_com_usado_pela_metade() -> Ficha:
-    """Troca com modelo, capacidade, tela e traseira respondidos: falta a carcaca."""
+    """Troca com modelo, capacidade, tela e traseira respondidos: falta a carcaca. A data ja foi
+    dada (spec 037: ela vem antes da troca)."""
     return (
         Ficha()
         .com_interesse(
@@ -28,7 +30,7 @@ def _ficha_com_usado_pela_metade() -> Ficha:
             capacidade=Capacidade(256),
             sku_estoque_confirmado="IP16-256-WHITE",
         )
-        .com(tem_troca=True)
+        .com(tem_troca=True, data_prevista_compra=date(2026, 12, 20))
         .com_usado(
             modelo=ModeloAparelho.de("iPhone 11"),
             capacidade=Capacidade(128),
@@ -114,7 +116,7 @@ def test_proxima_pergunta_pula() -> None:
         pergunta_da_pendencia(P.USADO_BATERIA)
     )
     assert proxima_pergunta(ficha, pular={P.USADO_CARCACA, P.USADO_BATERIA}) == (
-        pergunta_da_pendencia(P.DATA_COMPRA)
+        pergunta_da_pendencia(P.PAGAMENTO_TIPO)
     )
 
 
@@ -212,3 +214,22 @@ def test_cor_conhecida_ou_tanto_faz_pede_a_opcao() -> None:
             == "Qual dessas opções prefere?"
         )
         assert proxima_pergunta(ficha) == "Qual dessas opções prefere?"
+
+
+def test_frase_da_condicao() -> None:
+    """Spec 037: a condicao (novo ou seminovo) tem frase pronta, de uma pergunta so, e e
+    reconhecida como o assunto condicao."""
+    assert PERGUNTA_CONDICAO == "Prefere o novo ou o seminovo?"
+    assert PERGUNTA_CONDICAO.count("?") == 1
+    assert assuntos_da_resposta(PERGUNTA_CONDICAO) == (AssuntoPergunta.CONDICAO,)
+
+
+def test_a_data_vem_antes_da_troca_na_proxima_pergunta() -> None:
+    ficha = Ficha().com_interesse(
+        modelo=ModeloAparelho.de("iPhone 16"),
+        capacidade=Capacidade(128),
+        sku_estoque_confirmado="IP16-128-PRETO",
+    )
+    assert proxima_pergunta(ficha) == "Para quando pensa em comprar?"
+    com_data = ficha.com(data_prevista_compra=date(2026, 12, 20))
+    assert proxima_pergunta(com_data) == "Vai dar um aparelho usado na troca?"

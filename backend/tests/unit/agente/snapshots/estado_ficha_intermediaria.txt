@@ -9,11 +9,11 @@ O que já sabemos:
 - Usado, traseira: danificada
 
 Pendências, em ordem:
-1. marcas na carcaça do usado
-2. saúde da bateria do usado
-3. data prevista da compra
+1. data prevista da compra
+2. marcas na carcaça do usado
+3. saúde da bateria do usado
 4. forma de pagamento
-PRÓXIMA PERGUNTA: Pergunte se a carcaça (laterais e bordas) tem marcas ou amassados.
+PRÓXIMA PERGUNTA: Pergunte quando o cliente pretende comprar.
 NÃO chame calcular_proposta ainda (faltam 4 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.
 
 Lembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.
