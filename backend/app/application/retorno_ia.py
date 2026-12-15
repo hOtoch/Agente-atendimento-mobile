@@ -39,6 +39,7 @@ from app.application.agente.conversa_portas import (
     RegistroEventos,
     RepositorioProcessamento,
 )
+from app.application.agente.emoji_saida import ler_voz
 from app.application.agente.transcricao import CursorEntrada, RepositorioTranscricao
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
 from app.application.config.modelos import PerfilLoja
@@ -52,6 +53,7 @@ from app.application.painel.publicador import (
     PublicadorPainelNulo,
     publicar_sem_falhar,
 )
+from app.application.perfil_atendimento.portas import LeitorPerfilAtivo
 from app.domain.followup import texto_tem_valor
 from app.domain.retirada import HorarioFuncionamento
 from app.domain.retorno_ia import (
@@ -140,9 +142,11 @@ class RetornarIA:
         agora: Callable[[], datetime] = _agora_utc,
         guarda: GuardaLiberacao | None = None,
         trava_ttl_s: float = TRAVA_TTL_S,
+        perfis_ativos: LeitorPerfilAtivo | None = None,
     ) -> None:
         """`canais`, `saidas` e `redator` servem ao envio do `CALADO`; sem `redator` vai so a
-        frase fixa."""
+        frase fixa. `perfis_ativos`: a voz da loja em vigor, so para gravar na saida a versao
+        do perfil que valia (sem ele, a saida fica sem versao)."""
         self._conversas = conversas
         self._leitura = leitura
         self._handoff = handoff
@@ -158,6 +162,7 @@ class RetornarIA:
         self._agora = agora
         self._guarda = guarda
         self._trava_ttl_s = trava_ttl_s
+        self._perfis_ativos = perfis_ativos
 
     async def __call__(self, conversa_id: UUID) -> bool:
         if not await self._trava.adquirir(conversa_id, self._trava_ttl_s):
@@ -243,6 +248,7 @@ class RetornarIA:
             )
             return
         try:
+            voz = await ler_voz(self._perfis_ativos, conversa.loja_id)
             retomada = await self._redigir_retomada(conversa, agora)
             texto = f"{frase} {retomada}" if retomada else frase
             saida = MensagemSaida(
@@ -252,6 +258,7 @@ class RetornarIA:
                 tipo=TipoMensagem.TEXTO,
                 texto=texto,
                 midia_url=None,
+                perfil_versao_id=voz.versao_id if voz is not None else None,
             )
             await canal.enviar(saida)
             await self._saidas.registrar_saida(conversa.conversa_id, saida)

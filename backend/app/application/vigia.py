@@ -127,7 +127,8 @@ class Vigia:
             texto = AVISO_VENDEDOR
         else:
             texto = MENSAGEM_VIGIA
-        texto = sem_emoji_se_proibido(texto, await ler_voz(self._perfis, conversa.loja_id))
+        voz = await ler_voz(self._perfis, conversa.loja_id)
+        texto = sem_emoji_se_proibido(texto, voz)
         canal = self._canais.get(conversa.canal)
         if canal is None:
             log.warning("vigia: canal %s sem adaptador (conversa %s)", conversa.canal, conversa_id)
@@ -139,6 +140,7 @@ class Vigia:
             tipo=TipoMensagem.TEXTO,
             texto=texto,
             midia_url=None,
+            perfil_versao_id=voz.versao_id if voz is not None else None,
         )
         await canal.enviar(saida)
         await self._conversas.registrar_saida(conversa_id, saida)

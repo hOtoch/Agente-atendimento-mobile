@@ -60,6 +60,7 @@ from app.domain.followup import (
     texto_tem_valor,
 )
 from app.domain.kanban import Etapa
+from app.domain.perfil_atendimento import PerfilAtendimento
 
 log = logging.getLogger(__name__)
 
@@ -488,7 +489,11 @@ class EnviarFollowups:
         return enviados
 
     async def _texto(
-        self, c: CandidatoFollowup, tentativa: int | None, config: ConfigFollowup
+        self,
+        c: CandidatoFollowup,
+        tentativa: int | None,
+        config: ConfigFollowup,
+        voz: PerfilAtendimento | None,
     ) -> str | None:
         """Recontato: o LLM redige. Sequencia: modelo fixo da loja para a etapa, ou o LLM."""
         if tentativa is None:
@@ -498,23 +503,26 @@ class EnviarFollowups:
             fixo = (config.textos_etapas or {}).get(etapa)
             if fixo:
                 # texto da loja: ela responde por ele (so o emoji, se o perfil proibe, sai)
-                return await self._sem_emoji_do_perfil(c, fixo)
+                return sem_emoji_se_proibido(fixo, voz)
             texto = await self._redator.redigir(
                 c, tentativa=tentativa, max_tentativas=config.max_tentativas
             )
         if texto and texto_tem_valor(texto):
             log.warning("follow-up do lead %s descartado: o texto citou valores", c.lead_id)
             return None
-        return await self._sem_emoji_do_perfil(c, texto) if texto else texto
-
-    async def _sem_emoji_do_perfil(self, c: CandidatoFollowup, texto: str) -> str:
-        """Perfil "emojis: nenhum": o texto vai (e vira audio) sem emoji."""
-        return sem_emoji_se_proibido(texto, await ler_voz(self._perfis, c.loja_id))
+        # perfil "emojis: nenhum": o texto vai (e vira audio) sem emoji
+        return sem_emoji_se_proibido(texto, voz) if texto else texto
 
     async def _saida(
-        self, c: CandidatoFollowup, texto: str, tentativa: int | None
+        self,
+        c: CandidatoFollowup,
+        texto: str,
+        tentativa: int | None,
+        voz: PerfilAtendimento | None,
     ) -> MensagemSaida:
-        """Nota de voz so na reabordagem e so para a loja com voz ligada; senao, texto."""
+        """Nota de voz so na reabordagem e so para a loja com voz ligada; senao, texto.
+        Leva a versao do perfil (`voz`) que filtrou o texto."""
+        versao = voz.versao_id if voz is not None else None
         if (
             tentativa == 1
             and self._audio is not None
@@ -530,6 +538,7 @@ class EnviarFollowups:
                     tipo=TipoMensagem.AUDIO,
                     texto=None,
                     midia_url=url,
+                    perfil_versao_id=versao,
                 )
         return MensagemSaida(
             loja_id=c.loja_id,
@@ -538,6 +547,7 @@ class EnviarFollowups:
             tipo=TipoMensagem.TEXTO,
             texto=texto,
             midia_url=None,
+            perfil_versao_id=versao,
         )
 
     async def _enviar(
@@ -549,7 +559,8 @@ class EnviarFollowups:
         if self._trava is not None and not await self._trava.adquirir(c.conversa_id, _TRAVA_TTL_S):
             return False  # conversa em atendimento agora; tenta na proxima rodada
         try:
-            texto = await self._texto(c, tentativa, config)
+            voz = await ler_voz(self._perfis, c.loja_id)  # uma leitura: texto e versao batem
+            texto = await self._texto(c, tentativa, config, voz)
             if not texto:
                 return False
             if tentativa is None:
@@ -560,7 +571,7 @@ class EnviarFollowups:
                 await self._tentativas.registrar(
                     c.loja_id, c.lead_id, tentativa=tentativa, etapa=c.etapa, em=agora
                 )
-            saida = await self._saida(c, texto, tentativa)
+            saida = await self._saida(c, texto, tentativa, voz)
             await canal.enviar(saida)
             await self._saidas.registrar_saida(c.conversa_id, saida)
             await self._transcricao.acrescentar(

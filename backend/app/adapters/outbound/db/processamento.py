@@ -92,6 +92,7 @@ class RepositorioProcessamentoSql:
             conteudo=msg.texto,
             midia_url=msg.midia_url,
             id_externo=None,
+            perfil_versao_id=msg.perfil_versao_id,
         )
         await self._session.commit()
 

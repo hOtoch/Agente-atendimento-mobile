@@ -58,6 +58,9 @@ class MensagemSaida:
     tipo: TipoMensagem
     texto: str | None
     midia_url: str | None
+    perfil_versao_id: UUID | None = None
+    """So a saida da IA preenche: a versao do perfil de atendimento que valia na resposta
+    (a mesma que montou o prompt); None sem perfil, e nas mensagens do vendedor."""
 
 
 class CanalPort(Protocol):
