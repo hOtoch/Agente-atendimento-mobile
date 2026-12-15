@@ -295,7 +295,7 @@ async def test_migration_0026_sobe_e_desce(db_url: str) -> None:
             def _descer(sync_conn) -> None:  # type: ignore[no-untyped-def]
                 cfg = alembic_config(db_url)
                 cfg.attributes["connection"] = sync_conn
-                command.downgrade(cfg, "-1")
+                command.downgrade(cfg, "0025")
 
             await conn.run_sync(_descer)
             await conn.commit()

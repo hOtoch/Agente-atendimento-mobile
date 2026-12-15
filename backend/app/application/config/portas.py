@@ -106,13 +106,21 @@ class RepositorioConexaoErp(Protocol):
     async def obter(self, loja_id: UUID) -> ConexaoErp | None: ...
 
     async def salvar(self, conexao: ConexaoErp) -> None:
-        """Upsert da configuracao; NAO mexe no status da ultima sincronizacao."""
+        """Upsert da configuracao; NAO mexe no status da ultima sincronizacao nem no estado das
+        taxas (exceto `usar_taxas_erp`, que e config; gravar `False` zera `taxas_do_erp`)."""
         ...
 
     async def registrar_sincronizacao(
         self, loja_id: UUID, *, em: datetime, status: str, relatorio: Mapping[str, Any] | None
     ) -> None:
         """Grava o resultado da ultima sincronizacao. Sem conexao configurada, nao faz nada."""
+        ...
+
+    async def registrar_taxas(
+        self, loja_id: UUID, *, do_erp: bool | None, em: datetime, avisos: Sequence[str]
+    ) -> None:
+        """Grava a data e os avisos da ultima leitura das taxas do ERP e, quando `do_erp` nao e
+        `None`, se a tabela atual vem do ERP. Sem conexao configurada, nao faz nada."""
         ...
 
     async def listar_ativas(self) -> list[ConexaoErp]:

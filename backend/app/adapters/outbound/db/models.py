@@ -544,6 +544,16 @@ class ConexaoErpRow(Base):
     ultima_sincronizacao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ultimo_status: Mapped[str | None] = mapped_column(String(32))
     ultimo_relatorio: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    usar_taxas_erp: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    taxas_do_erp: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("false")
+    )
+    taxas_sincronizadas_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    taxas_avisos: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
 
 
 class CredencialErpRow(Base):
