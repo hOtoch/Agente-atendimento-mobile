@@ -204,4 +204,15 @@ describe("/design (vitrine)", () => {
       expect(baloes.some((b) => !b.querySelector("[data-slot='simbolo-equador']"))).toBe(true)
     })
   })
+
+  it("mostra TrilhaEtapas na vitrine", async () => {
+    const user = userEvent.setup()
+    render(<DesignPage />)
+    expect(screen.getByRole("heading", { name: "TrilhaEtapas" })).toBeInTheDocument()
+    const trilha = screen.getByRole("navigation", { name: "Etapas do cadastro" })
+    expect(within(trilha).getByRole("button", { current: "step" })).toHaveTextContent("Agora")
+    expect(within(trilha).getByText("3 de 10 prontas")).toBeInTheDocument()
+    await user.click(within(trilha).getByRole("button", { name: /Taxas/ }))
+    expect(within(trilha).getByRole("button", { current: "step" })).toHaveTextContent("Taxas")
+  })
 })
