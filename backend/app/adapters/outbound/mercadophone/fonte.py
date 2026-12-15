@@ -17,9 +17,14 @@ from app.adapters.outbound.mercadophone.cliente import (
     ClienteMercadoPhone,
     MercadoPhoneUsoIndevido,
 )
-from app.adapters.outbound.mercadophone.mapear import mapa_de_marcas, mapear_inventario
+from app.adapters.outbound.mercadophone.mapear import (
+    mapa_de_marcas,
+    mapear_forma_pagamento,
+    mapear_inventario,
+)
 from app.application.estoque_erp import LeituraErp, LeituraUnidade
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
+from app.domain.taxas_erp import FormaPagamentoErp
 
 ARG_UNIDADE: Final = "system_unit_id"
 _CHAVES_ID_DA_UNIDADE: Final = ("system_unit_id", "systemUnitId", "unit_id", "store_id", "id")
@@ -58,6 +63,15 @@ class FonteEstoqueMercadoPhone:
     async def ler(self, conexao: ConexaoErp) -> LeituraErp:
         unidade = await self.ler_unidade(conexao.system_unit_id)
         return unidade.para_loja(conexao.filtro_loja)
+
+    async def ler_formas_pagamento(self, system_unit_id: int) -> list[FormaPagamentoErp]:
+        """Formas de pagamento da unidade com as taxas da maquininha (`list_payment_methods`).
+
+        Le todas as paginas; item sem nome e descartado. Erro do cliente sobe como esta.
+        """
+        brutas = await self._cliente.paginar("list_payment_methods", {ARG_UNIDADE: system_unit_id})
+        formas = (mapear_forma_pagamento(b) for b in brutas)
+        return [f for f in formas if f is not None]
 
     async def unidade_existe(self, system_unit_id: int) -> bool:
         return any(_id_da_unidade(i) == system_unit_id for i in await self._lojas_da_chave())

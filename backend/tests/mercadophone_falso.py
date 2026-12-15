@@ -5,8 +5,10 @@ e `list_inventory` (paginado como o real: `page`, `limit` <= 300, `total`). Regi
 de ferramenta em `chamadas` e permite injetar falha numa pagina do inventario.
 
 Tambem atende o lado do handoff: `list_customers` (busca parcial por telefone), `create_customer`,
-`create_estimate` e `list_payment_methods`. As ESCRITAS ficam em `clientes` e `orcamentos`; o
-formato da resposta de escrita (que nao foi conferido no servidor real) e escolhido por
+`create_estimate` e `list_payment_methods` (paginada como as outras listagens; `formas_pagamento`
+traz `id`, `name`, `snAtivo` e `taxas: [{parcela, percentual}]`, vazia sem taxa
+cadastrada). As ESCRITAS ficam em `clientes` e `orcamentos`; o formato da resposta de escrita
+(que nao foi conferido no servidor real) e escolhido por
 `formato_escrita` ("topo", "data" ou "item") ou quebrado de proposito ("sem_id").
 `falha_ferramentas` injeta uma resposta HTTP de erro para uma ferramenta.
 """
@@ -66,8 +68,22 @@ def item(
 FORMAS_PADRAO: list[dict[str, Any]] = [
     {"id": 31, "name": "PIX", "snAtivo": 1, "taxas": []},
     {"id": 30, "name": "PIX", "snAtivo": 1, "taxas": []},
-    {"id": 35, "name": "Cartão de Crédito", "snAtivo": 1, "taxas": []},
-    {"id": 36, "name": "CARTAO DEBITO", "snAtivo": 1, "taxas": []},
+    {
+        "id": 35,
+        "name": "Cartão de Crédito",
+        "snAtivo": 1,
+        "taxas": [
+            {"parcela": 1, "percentual": 3.19},
+            {"parcela": 2, "percentual": 5.39},
+            {"parcela": 3, "percentual": 6.1},
+        ],
+    },
+    {
+        "id": 36,
+        "name": "CARTAO DEBITO",
+        "snAtivo": 1,
+        "taxas": [{"parcela": 1, "percentual": 1.39}],
+    },
     {"id": 40, "name": "APARELHO", "snAtivo": 1, "taxas": []},
 ]
 
@@ -190,7 +206,7 @@ class McpFalso:
         if nome == "create_estimate":
             return self._gravar(self.orcamentos, args)
         if nome == "list_payment_methods":
-            return {"items": self.formas_pagamento}
+            return self._pagina(self.formas_pagamento, args)
         raise AssertionError(f"ferramenta inesperada: {nome}")
 
     def _listar_clientes(self, args: dict[str, Any]) -> dict[str, Any]:
