@@ -730,9 +730,9 @@ class _Turno:
                 pronta = self._mensagem_pronta
                 correcoes: tuple[str, ...] = ()
                 if pronta:
-                    final = pronta
+                    final = sem_corte = pronta
                 else:
-                    final, correcoes = _limpar(resposta.texto.strip())
+                    final, correcoes, sem_corte = _limpar(resposta.texto.strip())
                 mensagem = resposta.mensagem_assistente
                 if not final and self._rascunho is not None:
                     await self._entregar_rascunho(ate)  # reescrita vazia: vale o rascunho
@@ -743,14 +743,15 @@ class _Turno:
                     await self._registrar_uso()
                     return
                 if pronta is None and not self._reescreveu and volta + 1 < c._max_iteracoes:
-                    nota = await self._pedir_reescrita(final)
+                    # os verificadores veem o texto antes do corte da 2a pergunta (spec 037)
+                    nota = await self._pedir_reescrita(sem_corte)
                     if nota is not None:
                         # as correcoes do rascunho so vao ao rastro se ele sair (#323)
                         self._rascunho = (final, mensagem, correcoes)
                         self._reescreveu = True
                         self._historico.extend(
                             [
-                                MensagemLLM("assistant", [BlocoTexto(final)]),
+                                MensagemLLM("assistant", [BlocoTexto(sem_corte)]),
                                 MensagemLLM("user", [BlocoTexto(nota)]),
                             ]
                         )
@@ -1290,9 +1291,14 @@ __all__ = [
 ]
 
 
-def _limpar(texto: str) -> tuple[str, tuple[str, ...]]:
-    """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; devolve o texto e os tipos de
-    `saida_corrigida` (spec 017), gravados so se esta versao sair (#323)."""
+def _limpar(texto: str) -> tuple[str, tuple[str, ...], str]:
+    """`sem_repeticao` e `uma_pergunta` sobre o texto da IA; devolve o texto que sai, os tipos de
+    `saida_corrigida` (spec 017), gravados so se esta versao sair (#323), e o texto antes do corte
+    da 2a pergunta (so com `sem_repeticao`).
+
+    Spec 037: os verificadores (e o rascunho devolvido a IA) usam o texto antes do corte, para o
+    `uma_pergunta.falta` ver as duas perguntas e pedir a reescrita; o corte continua como rede,
+    na versao que sai (depois da reescrita, ou quando ela nao e pedida)."""
     correcoes: list[str] = []
     sem_repetir = sem_repeticao(texto)
     if sem_repetir != texto:
@@ -1300,4 +1306,4 @@ def _limpar(texto: str) -> tuple[str, tuple[str, ...]]:
     uma = uma_pergunta(sem_repetir)
     if uma != sem_repetir:
         correcoes.append("uma_pergunta")
-    return uma, tuple(correcoes)
+    return uma, tuple(correcoes), sem_repetir
