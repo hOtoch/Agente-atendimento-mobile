@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import { LOJA } from "@/features/onboarding/api-falsa"
 
 import { FormularioPerfil } from "./formulario-perfil"
-import { apiEnvio, estado, versao } from "./testes"
+import { TEXTO_ACEITE, apiEnvio, estado, versao } from "./testes"
 
 const ROTA = `POST /lojas/${LOJA}/perfil-atendimento/versoes`
 
@@ -22,6 +22,7 @@ function montar(
     <FormularioPerfil
       cliente={api.cliente}
       lojaId={LOJA}
+      textoAceite={TEXTO_ACEITE}
       aoEnviado={aoEnviado}
       aoCancelar={aoCancelar}
       {...props}
@@ -33,7 +34,7 @@ function montar(
 const OK = {
   [ROTA]: {
     status: 201,
-    corpo: estado({ em_andamento: versao({ situacao: "em_teste" }) }),
+    corpo: estado({ ativo: true, vigente: versao() }),
   },
 }
 
@@ -41,6 +42,10 @@ async function responderTudo(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Formal" }))
   await user.click(screen.getByRole("radio", { name: "Nenhum" }))
   await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
+}
+
+async function aceitar(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("checkbox", { name: TEXTO_ACEITE }))
 }
 
 describe("FormularioPerfil", () => {
@@ -84,10 +89,11 @@ describe("FormularioPerfil", () => {
     await user.click(screen.getByRole("button", { name: "Adicionar frase" }))
     await user.type(screen.getByRole("textbox", { name: "Frase 1" }), "Esse aqui tá saindo muito")
     await user.click(screen.getByRole("radio", { name: "Não" }))
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    await aceitar(user)
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
 
     await waitFor(() => expect(aoEnviado).toHaveBeenCalledTimes(1))
-    expect(aoEnviado.mock.calls[0][0].em_andamento.situacao).toBe("em_teste")
+    expect(aoEnviado.mock.calls[0][0].vigente.situacao).toBe("aprovado")
     expect(corpos).toEqual([
       {
         tom: "formal",
@@ -100,16 +106,18 @@ describe("FormularioPerfil", () => {
         despedidas: ["Qualquer coisa chama aqui"],
         frases: ["Esse aqui tá saindo muito"],
         rapport: false,
+        aceite: true,
       },
     ])
-  })
+  }, 15_000)
 
   it("o rapport começa em Sim (recomendado) e vai assim no envio", async () => {
     const user = userEvent.setup()
     const { corpos } = montar(OK)
     expect(screen.getByRole("radio", { name: "Sim (recomendado)" })).toBeChecked()
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    await aceitar(user)
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
     await waitFor(() => expect(corpos).toHaveLength(1))
     expect(corpos[0]).toMatchObject({ rapport: true, cumprimentos: [], despedidas: [], frases: [] })
   })
@@ -141,7 +149,8 @@ describe("FormularioPerfil", () => {
   it("não envia sem responder as três perguntas de escolha", async () => {
     const user = userEvent.setup()
     const { chamadas, aoEnviado } = montar(OK)
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    await aceitar(user)
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
     expect(screen.getAllByText("Escolha uma opção.")).toHaveLength(3)
     expect(chamadas).toHaveLength(0)
     expect(aoEnviado).not.toHaveBeenCalled()
@@ -191,7 +200,8 @@ describe("FormularioPerfil", () => {
       },
     })
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    await aceitar(user)
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
 
     expect(
       await screen.findByText("Não use números, valores nem palavras de promoção"),
@@ -205,25 +215,46 @@ describe("FormularioPerfil", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
-  it("mostra a mensagem do limite diário (429)", async () => {
+  it("mostra o aceite desmarcado e o botão Enviar bloqueado até marcar", async () => {
+    const user = userEvent.setup()
+    const { chamadas, aoEnviado } = montar(OK)
+    const caixa = screen.getByRole("checkbox", { name: TEXTO_ACEITE })
+    expect(caixa).not.toBeChecked()
+    const enviar = screen.getByRole("button", { name: "Enviar" })
+    expect(enviar).toBeDisabled()
+    await responderTudo(user)
+    await user.click(enviar)
+    expect(chamadas).toHaveLength(0)
+    expect(aoEnviado).not.toHaveBeenCalled()
+
+    await user.click(caixa)
+    expect(enviar).toBeEnabled()
+    await user.click(caixa)
+    expect(enviar).toBeDisabled()
+  })
+
+  it("mostra no campo do aceite o 422 da API", async () => {
     const user = userEvent.setup()
     const { aoEnviado } = montar({
       [ROTA]: {
-        status: 429,
-        corpo: {
-          erros: [
-            {
-              caminho: "limite",
-              mensagem: "Você já enviou 3 perfis hoje. Pode reenviar amanhã.",
-            },
-          ],
-        },
+        status: 422,
+        corpo: { erros: [{ caminho: "aceite", mensagem: "Marque o aceite para enviar." }] },
       },
     })
     await responderTudo(user)
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("Você já enviou 3 perfis hoje.")
+    await aceitar(user)
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
+    expect(await screen.findByText("Marque o aceite para enviar.")).toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: TEXTO_ACEITE })).toHaveAccessibleDescription(
+      "Marque o aceite para enviar.",
+    )
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     expect(aoEnviado).not.toHaveBeenCalled()
+  })
+
+  it("não fala de teste, análise nem limite diário", () => {
+    montar()
+    expect(screen.queryByText(/teste|testar|análise|limite|por dia/i)).not.toBeInTheDocument()
   })
 
   it("o botão Cancelar avisa quem chamou", async () => {

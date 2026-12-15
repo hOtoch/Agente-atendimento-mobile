@@ -114,7 +114,7 @@ function clienteFalso(opcoes: Opcoes = {}) {
       case "/regras-equipe":
         return json([])
       case "/perfil-atendimento":
-        return json(opcoes.perfilAtendimento ?? { ativo: false, em_andamento: null, vigente: null })
+        return json(opcoes.perfilAtendimento ?? { ativo: false, recusada: null, vigente: null, texto_aceite: "x" })
       case "/onboarding":
         return json(ONBOARDING)
       case "/ia":
@@ -214,9 +214,9 @@ describe("Configuracoes (grade de Ajustes)", () => {
   })
 
   it.each([
-    [{ ativo: true, vigente: { numero: 1 }, em_andamento: null }, "Em uso"],
-    [{ ativo: false, vigente: null, em_andamento: { numero: 1, situacao: "em_teste" } }, "Testando"],
-    [{ ativo: false, vigente: { numero: 1 }, em_andamento: null }, "Desativado"],
+    [{ ativo: true, vigente: { numero: 1 }, recusada: null }, "Em uso"],
+    [{ ativo: false, vigente: null, recusada: { numero: 1, situacao: "recusado" } }, "Recusado pela equipe"],
+    [{ ativo: false, vigente: { numero: 1 }, recusada: null }, "Desativado"],
   ])("estado da Voz da IA para %j é %s", async (perfilAtendimento, estado) => {
     montar({ perfilAtendimento })
     expect(await screen.findByRole("link", { name: `Voz da IA, ${estado}` })).toBeInTheDocument()

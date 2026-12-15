@@ -7,6 +7,9 @@ import type { components } from "@/lib/api/schema"
 type Versao = components["schemas"]["VersaoPerfilSchema"]
 type Estado = components["schemas"]["EstadoPerfilSchema"]
 
+export const TEXTO_ACEITE =
+  "Entendo que as frases e expressões que escrevi serão usadas pela IA com os meus clientes como estão, e que elas são responsabilidade da loja."
+
 export const RESPOSTAS: Versao["respostas"] = {
   tom: "descontraido",
   emoji: "poucos",
@@ -28,12 +31,16 @@ export function versao(extra: Partial<Versao> = {}): Versao {
     motivo_recusa: null,
     texto_prompt: "VOZ DA LOJA\n- Tom de partida: descontraído",
     criado_em: "2026-12-03T10:00:00Z",
+    enviado_por_email: "dono@loja.com",
+    aceite_em: "2026-12-03T10:00:00Z",
+    aceite_texto: TEXTO_ACEITE,
+    aprovado_em: "2026-12-03T10:00:00Z",
     ...extra,
   }
 }
 
 export function estado(extra: Partial<Estado> = {}): Estado {
-  return { ativo: false, vigente: null, em_andamento: null, ...extra }
+  return { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE, ...extra }
 }
 
 type Resposta = { status?: number; corpo: unknown }

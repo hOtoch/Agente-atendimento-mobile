@@ -25,5 +25,7 @@ describe("/configuracoes/atendimento", () => {
     expect(texto).not.toContain(";")
     await userEvent.click(screen.getByRole("button", { name: "Ajuda: Como sua IA atende" }))
     expect(screen.getByText(/o método e as regras de preço não mudam/i)).toBeInTheDocument()
+    expect(screen.getByText(/vale assim que você envia/i)).toBeInTheDocument()
+    expect(screen.queryByText(/a equipe aprova|testa/i)).not.toBeInTheDocument()
   })
 })

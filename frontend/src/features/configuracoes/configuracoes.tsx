@@ -64,7 +64,7 @@ function estadoDoBloco(r: ResumoAjuste): Resumo | null {
 /** Voz da IA: o perfil de atendimento da loja em uma palavra ou duas. */
 export function resumoVoz(estado: EstadoPerfilAtendimento): Resumo {
   if (estado.ativo && estado.vigente) return { estado: "Em uso", tom: "ok" }
-  if (estado.em_andamento?.situacao === "em_teste") return { estado: "Testando", tom: "neutro" }
+  if (estado.recusada) return { estado: "Recusado pela equipe", tom: "atencao" }
   if (estado.vigente) return { estado: "Desativado", tom: "neutro" }
   return { estado: "Padrão da Power", tom: "neutro" }
 }

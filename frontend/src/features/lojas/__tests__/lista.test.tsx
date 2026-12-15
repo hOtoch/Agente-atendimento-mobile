@@ -48,7 +48,7 @@ function linha(nome: string) {
 }
 
 describe("PaginaLojas: lista", () => {
-  it("mostra todas as lojas com nome, e-mail do dono, situação da IA, envio do onboarding e perfil em análise", () => {
+  it("mostra todas as lojas com nome, e-mail do dono, situação da IA, envio do onboarding e perfil em uso", () => {
     render(<PaginaLojas />)
 
     expect(screen.getByRole("heading", { level: 1, name: "Lojas" })).toBeInTheDocument()
@@ -58,11 +58,11 @@ describe("PaginaLojas: lista", () => {
     expect(alfa.getByText("alfa@exemplo.com")).toBeInTheDocument()
     expect(alfa.getByText("Aguardando liberação")).toBeInTheDocument()
     expect(alfa.getByText("Onboarding enviado em 05/12/2026")).toBeInTheDocument()
-    expect(alfa.getByText("Perfil em análise")).toBeInTheDocument()
+    expect(alfa.getByText("Perfil em uso (v3)")).toBeInTheDocument()
 
     const beta = linha("Loja Beta")
     expect(beta.getByText("IA liberada")).toBeInTheDocument()
-    expect(beta.queryByText("Perfil em análise")).toBeNull()
+    expect(beta.queryByText(/Perfil em uso/)).toBeNull()
 
     const gama = linha("Loja Gama")
     expect(gama.getByText("Aguardando onboarding")).toBeInTheDocument()
@@ -119,10 +119,10 @@ describe("PaginaLojas: lista", () => {
     expect(linha("Loja Beta").queryByRole("button", { name: "Liberar IA" })).toBeNull()
   })
 
-  it("'Revisar perfil' só aparece quando há perfil em análise; 'Redefinir senha' só com dono", () => {
+  it("'Derrubar perfil' só aparece quando há perfil em uso; 'Redefinir senha' só com dono", () => {
     render(<PaginaLojas />)
-    expect(linha("Loja Alfa").getByRole("button", { name: "Revisar perfil" })).toBeInTheDocument()
-    expect(linha("Loja Beta").queryByRole("button", { name: "Revisar perfil" })).toBeNull()
+    expect(linha("Loja Alfa").getByRole("button", { name: "Derrubar perfil" })).toBeInTheDocument()
+    expect(linha("Loja Beta").queryByRole("button", { name: "Derrubar perfil" })).toBeNull()
     expect(linha("Loja Alfa").getByRole("button", { name: "Redefinir senha" })).toBeInTheDocument()
     expect(linha("Loja Gama").queryByRole("button", { name: "Redefinir senha" })).toBeNull()
   })

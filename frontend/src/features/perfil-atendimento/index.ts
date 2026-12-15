@@ -1,4 +1,3 @@
-export { INTERVALO_TESTE_MS, useAtualizarEmTeste } from "./atualizar-em-teste"
 export { FormularioPerfil } from "./formulario-perfil"
 export {
   FORM_VAZIO,
@@ -16,5 +15,5 @@ export {
 } from "./formulario"
 export { PerfilAtendimento } from "./perfil-atendimento"
 export { QuestionarioAtendimento } from "./questionario"
-export type { EnvioPerfil, EstadoPerfil, RespostasAtendimento, VersaoPerfil } from "./tipos"
+export type { EstadoPerfil, RespostasAtendimento, VersaoPerfil } from "./tipos"
 export { VersaoDoPerfil } from "./versao-do-perfil"

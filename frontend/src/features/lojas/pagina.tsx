@@ -13,7 +13,7 @@ import { DialogoSenha, type SenhaProvisoria } from "./dialogo-senha"
 import { DialogoLiberar, DialogoRedefinirSenha, DialogoSuspender } from "./dialogos-ia"
 import { ListaLojas, type AcaoLoja } from "./lista-lojas"
 import { DialogoNovaLoja } from "./nova-loja"
-import { DialogoPerfil } from "./perfil-analise"
+import { DialogoDerrubarPerfil } from "./derrubar-perfil"
 
 type Dialogo =
   | { tipo: "nova" }
@@ -105,7 +105,7 @@ export function PaginaLojas() {
         />
       ) : null}
       {dialogo?.tipo === "perfil" ? (
-        <DialogoPerfil loja={dialogo.loja} onConcluir={() => void concluir()} onFechar={fechar} />
+        <DialogoDerrubarPerfil loja={dialogo.loja} onConcluir={() => void concluir()} onFechar={fechar} />
       ) : null}
       {dialogo?.tipo === "senha" ? <DialogoSenha dados={dialogo.dados} onFechar={fechar} /> : null}
     </div>

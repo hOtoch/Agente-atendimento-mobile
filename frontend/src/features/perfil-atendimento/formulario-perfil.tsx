@@ -3,6 +3,7 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 
 import {
   SEM_ERROS,
@@ -15,27 +16,32 @@ import {
   type FormPerfil,
 } from "./formulario"
 import { QuestionarioAtendimento } from "./questionario"
-import type { Cliente, EnvioPerfil, RespostasAtendimento } from "./tipos"
+import type { Cliente, EstadoPerfil, RespostasAtendimento } from "./tipos"
+
+const ID_ERRO_ACEITE = "erro-aceite-perfil"
 
 /**
- * Questionário + envio: cria uma versão do perfil, que nasce em teste (o teste automático roda
- * sozinho). `inicial` preenche o questionário ao refazer.
+ * Questionário + aceite + envio: cria uma versão do perfil que vale na hora. O envio só funciona com
+ * o aceite marcado (`textoAceite` vem da API). `inicial` preenche o questionário ao refazer.
  */
 export function FormularioPerfil({
   cliente,
   lojaId,
+  textoAceite,
   inicial,
   aoEnviado,
   aoCancelar,
 }: {
   cliente: Cliente
   lojaId: string
+  textoAceite: string
   inicial?: RespostasAtendimento | null
-  aoEnviado: (envio: EnvioPerfil) => void
+  aoEnviado: (estado: EstadoPerfil) => void
   aoCancelar?: () => void
 }) {
   const [form, setForm] = useState<FormPerfil>(() => formDe(inicial))
   const [erros, setErros] = useState<ErrosPerfil>(SEM_ERROS)
+  const [aceite, setAceite] = useState(false)
   const [enviando, setEnviando] = useState(false)
 
   function mudarForm(proximo: FormPerfil) {
@@ -49,7 +55,13 @@ export function FormularioPerfil({
     })
   }
 
+  function mudarAceite(marcado: boolean) {
+    setAceite(marcado)
+    setErros((atual) => ({ ...atual, aceite: undefined }))
+  }
+
   async function enviar() {
+    if (!aceite) return
     const locais = validar(form)
     if (temErros(locais)) {
       setErros(locais)
@@ -57,9 +69,9 @@ export function FormularioPerfil({
     }
     setErros(SEM_ERROS)
     setEnviando(true)
-    const r = await enviarVersao(cliente, lojaId, form)
+    const r = await enviarVersao(cliente, lojaId, form, aceite)
     setEnviando(false)
-    if (r.ok) aoEnviado(r.envio)
+    if (r.ok) aoEnviado(r.estado)
     else setErros(r.erros)
   }
 
@@ -80,9 +92,25 @@ export function FormularioPerfil({
         </div>
       ) : null}
 
+      <div className="flex flex-col gap-1">
+        <Checkbox
+          checked={aceite}
+          onCheckedChange={mudarAceite}
+          rotulo={textoAceite}
+          disabled={enviando}
+          aria-invalid={erros.aceite ? true : undefined}
+          aria-describedby={erros.aceite ? ID_ERRO_ACEITE : undefined}
+        />
+        {erros.aceite ? (
+          <p id={ID_ERRO_ACEITE} className="text-sm text-danger">
+            {erros.aceite}
+          </p>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={enviando} onClick={() => void enviar()}>
-          {enviando ? "Enviando..." : "Enviar e testar"}
+        <Button type="button" disabled={enviando || !aceite} onClick={() => void enviar()}>
+          {enviando ? "Enviando..." : "Enviar"}
         </Button>
         {aoCancelar ? (
           <Button type="button" variant="outline" disabled={enviando} onClick={aoCancelar}>

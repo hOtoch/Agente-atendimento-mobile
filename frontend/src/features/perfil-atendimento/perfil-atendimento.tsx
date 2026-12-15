@@ -10,17 +10,16 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
 import { api } from "@/lib/api"
 
-import { useAtualizarEmTeste } from "./atualizar-em-teste"
 import { FormularioPerfil } from "./formulario-perfil"
-import type { Cliente, EnvioPerfil, EstadoPerfil } from "./tipos"
+import type { Cliente, EstadoPerfil } from "./tipos"
 import { VersaoDoPerfil } from "./versao-do-perfil"
 
 const BASE = "/lojas/{loja_id}/perfil-atendimento"
 
 /**
  * Página "Como sua IA atende" (Configurações): a situação do perfil de atendimento da loja, as
- * respostas e o texto exato que a IA recebe. O dono não edita: refaz o questionário, e a nova
- * versão é testada sozinha (aprovada ou recusada em alguns minutos, com a página se atualizando).
+ * respostas e o texto exato que a IA recebe. O dono não edita: refaz o questionário, marca o aceite
+ * e a nova versão vale na hora. A equipe só pode derrubar a versão em uso (aparece como recusada).
  */
 export function PerfilAtendimento({
   lojaId,
@@ -59,11 +58,6 @@ export function PerfilAtendimento({
     }
   }, [cliente, lojaId, tentativa])
 
-  // Em teste, busca o estado de novo a cada 15 s, sem piscar a tela, até sair de "em teste".
-  useAtualizarEmTeste(estado?.em_andamento?.situacao === "em_teste", () =>
-    setTentativa((n) => n + 1),
-  )
-
   function carregar() {
     setCarregando(true)
     setFalha(false)
@@ -90,10 +84,10 @@ export function PerfilAtendimento({
     }
   }
 
-  function aoEnviado(novo: EnvioPerfil) {
+  function aoEnviado(novo: EstadoPerfil) {
     setEstado(novo)
     setEditando(false)
-    toast.sucesso("Perfil enviado. O teste começou.")
+    toast.sucesso("Perfil enviado. Já está valendo.")
   }
 
   if (carregando && !estado) {
@@ -111,16 +105,17 @@ export function PerfilAtendimento({
   }
   if (!estado) return null
 
-  const { vigente, em_andamento: emAndamento } = estado
+  const { vigente, recusada } = estado
   const usandoPerfil = estado.ativo && vigente !== null
-  // Refazer parte do perfil que vale; sem ele, da versão mais recente.
-  const base = vigente ?? emAndamento
+  // Refazer parte do perfil que vale; sem ele, da versão que a equipe recusou.
+  const base = vigente ?? recusada
 
   if (editando) {
     return (
       <FormularioPerfil
         cliente={cliente}
         lojaId={lojaId}
+        textoAceite={estado.texto_aceite}
         inicial={base?.respostas}
         aoEnviado={aoEnviado}
         aoCancelar={() => setEditando(false)}
@@ -165,18 +160,19 @@ export function PerfilAtendimento({
                   {usandoPerfil ? "Desativar" : "Ativar"}
                 </Button>
               ) : null}
-              {emAndamento?.situacao === "em_teste" ? (
-                <Button variant="outline" disabled={carregando} onClick={() => carregar()}>
-                  Atualizar
-                </Button>
-              ) : null}
             </div>
           </CardContent>
         </Card>
       )}
 
-      {emAndamento ? <VersaoDoPerfil versao={emAndamento} titulo="Versão mais nova" /> : null}
-      {vigente ? <VersaoDoPerfil versao={vigente} titulo="Perfil aprovado" /> : null}
+      {recusada ? <VersaoDoPerfil versao={recusada} titulo="Versão recusada" /> : null}
+      {vigente ? (
+        <VersaoDoPerfil
+          versao={vigente}
+          titulo={usandoPerfil ? "Perfil em uso" : "Perfil desativado"}
+          desativado={!usandoPerfil}
+        />
+      ) : null}
     </div>
   )
 }
