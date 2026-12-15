@@ -80,7 +80,7 @@ async def test_produto_definido_devolve_o_preco_na_primeira_vez() -> None:
     assert str(pix) in texto
     assert "iPhone 13" in texto and "128GB" in texto and "seminovo" in texto
     assert "88%" in texto  # bateria do seminovo
-    assert "Azul" in texto
+    assert "na cor azul" in texto  # a cor em portugues (spec 037)
     assert "à vista" in texto
 
 
@@ -174,14 +174,15 @@ async def test_sem_pedido_e_sem_produto_tambem_bloqueia() -> None:
     assert r.conteudo["bloqueado"] is True
 
 
-async def test_com_data_prevista_termina_perguntando_a_vista_ou_simulacao() -> None:
+async def test_com_data_prevista_e_troca_nao_perguntada_termina_perguntando_da_troca() -> None:
     amb = await _amb()
     estado = replace(_pedidos(1), ficha=VAZIO.ficha.com(data_prevista_compra=date(2026, 12, 5)))
     r = await amb.rodar("consultar_preco", IPHONE_13, estado)
     texto = r.conteudo["texto_pronto"].rstrip()
     assert texto.endswith("?")
     ultima = texto.split(".")[-1]
-    assert "à vista" in ultima and "simulação" in ultima
+    assert "troca" in ultima  # spec 037: a troca vem depois do preco
+    assert "à vista ou" not in ultima
     assert "quando" not in ultima.lower()
 
 
@@ -306,7 +307,7 @@ async def test_texto_pronto_mais_leve_para_cliente_informal(registro: str) -> No
     texto = (await amb.rodar("consultar_preco", IPHONE_13, estado)).conteudo["texto_pronto"]
     assert texto.startswith("Esse iPhone 13")
     assert "sai por" not in texto and "parcelamos" not in texto
-    assert texto.endswith("Você prefere pagar à vista ou quer que eu faça uma simulação?")
+    assert texto.endswith("Você tem algum aparelho pra dar na troca?")
 
 
 async def test_texto_pronto_neutro_continua_igual() -> None:

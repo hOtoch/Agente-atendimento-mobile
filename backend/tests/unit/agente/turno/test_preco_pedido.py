@@ -93,25 +93,30 @@ async def test_resposta_sem_abertura_fica_so_com_o_texto_pronto() -> None:
     assert saida.texto == TEXTO_PRONTO
 
 
-DOIS_PRECOS = (
-    "O iPhone 15 128GB tem duas opções:\n"
-    "- Novo: R$ 5.499,00 à vista no Pix ou até 18x de R$ 356,34 no cartão\n"
-    "- Seminovo (bateria em 90%): R$ 4.299,00 à vista no Pix ou até 18x de R$ 278,58 no cartão\n"
-    "Qual você prefere, novo ou seminovo?"
+PRECO_NOVO = (
+    "O iPhone 15 128GB novo, na cor rosa, sai por *R$ 5.499,00* à vista no Pix, e parcelamos em "
+    "até 18x de R$ 356,34 no cartão. Você prefere pagar à vista ou quer que eu faça uma simulação?"
 )
 
 
-async def test_dois_precos_entra_se_a_ia_nao_trouxe_o_valor() -> None:
-    """Spec 023: o gancho cola o `texto_pronto` de `dois_precos` como cola o do `preco`."""
-    r = _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
+async def test_preco_entra_se_a_ia_nao_trouxe_o_valor() -> None:
+    """Spec 037: o `dois_precos` saiu; o gancho cola o `texto_pronto` do `preco` da condicao
+    escolhida."""
+    r = _preco(texto_pronto=PRECO_NOVO, sku=None)
     saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
-    assert saida.texto == DOIS_PRECOS
+    assert saida.texto == PRECO_NOVO
     assert saida.eventos == (("saida_corrigida", {"tipo": "preco_acrescentado", "sku": None}),)
 
 
-async def test_dois_precos_com_o_valor_ja_na_resposta_nao_cola() -> None:
-    r = _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
-    resposta = "O novo sai por R$ 5.499,00 e o seminovo por R$ 4.299,00. Qual prefere?"
+async def test_status_dois_precos_antigo_nao_entra_mais() -> None:
+    r = _preco(status="dois_precos", texto_pronto=PRECO_NOVO, sku=None)
+    saida = await _rodar("Qual a capacidade que você quer?", [r], "quanto custa o iphone 15?")
+    assert saida.texto == "Qual a capacidade que você quer?"
+
+
+async def test_preco_com_o_valor_ja_na_resposta_nao_cola() -> None:
+    r = _preco(texto_pronto=PRECO_NOVO, sku=None)
+    resposta = "O novo sai por R$ 5.499,00 à vista. Você tem algum aparelho para dar na troca?"
     saida = await _rodar(resposta, [r], "quanto custa o iphone 15?")
     assert saida.texto == resposta
 
@@ -380,8 +385,8 @@ SO_A_DATA = "Queria ainda essa semana se possível"
 PENDENTE = EstadoAtendimento(preco_pendente=True)
 
 
-def _dois_precos() -> dict[str, Any]:
-    return _preco(status="dois_precos", texto_pronto=DOIS_PRECOS, sku=None)
+def _preco_novo() -> dict[str, Any]:
+    return _preco(texto_pronto=PRECO_NOVO, sku=None)
 
 
 async def _rodar_pendente(
@@ -390,16 +395,16 @@ async def _rodar_pendente(
     return await preco_pedido.processar(_ctx(SO_A_DATA), estado, texto, resultados)
 
 
-async def test_regressao_2026_12_11_pendencia_cola_os_dois_precos_e_apaga() -> None:
-    saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_dois_precos()])
-    assert DOIS_PRECOS in saida.texto
+async def test_regressao_2026_12_11_pendencia_cola_o_preco_e_apaga() -> None:
+    saida = await _rodar_pendente(RESPOSTA_REAL_DA_IA_2026_12_11, [_preco_novo()])
+    assert PRECO_NOVO in saida.texto
     assert "troca" not in saida.texto
     assert saida.estado is not None and saida.estado.preco_pendente is False
 
 
 async def test_pendencia_com_o_valor_ja_no_texto_apaga_sem_colar() -> None:
-    resposta = "Essa semana dá. O novo sai por R$ 5.499,00 e o seminovo por R$ 4.299,00. Qual?"
-    saida = await _rodar_pendente(resposta, [_dois_precos()])
+    resposta = "Essa semana dá. O novo sai por R$ 5.499,00 à vista. Qual a bateria do seu usado?"
+    saida = await _rodar_pendente(resposta, [_preco_novo()])
     assert saida.texto == resposta
     assert saida.estado is not None and saida.estado.preco_pendente is False
 
@@ -429,7 +434,7 @@ async def test_sem_a_ferramenta_a_pendencia_fica() -> None:
 
 
 async def test_pendencia_apagada_com_estimativa_no_mesmo_turno_guarda_os_dois() -> None:
-    saida = await _rodar_pendente("Anotei. Qual a saúde da bateria?", [_dois_precos(), _usado()])
+    saida = await _rodar_pendente("Anotei. Qual a saúde da bateria?", [_preco_novo(), _usado()])
     assert saida.estado is not None
     assert saida.estado.preco_pendente is False
     assert saida.estado.estimativa_troca_dita is True
@@ -449,9 +454,9 @@ async def test_falta_pendencia_com_a_ferramenta_chamada_nao_cobra_a_chamada() ->
 
 async def test_falta_com_preco_na_ferramenta_e_fora_do_texto_cobra_o_valor_pela_pendencia() -> None:
     nota = await preco_pedido.falta(
-        _ctx(SO_A_DATA), PENDENTE, RESPOSTA_REAL_DA_IA_2026_12_11, [_dois_precos()]
+        _ctx(SO_A_DATA), PENDENTE, RESPOSTA_REAL_DA_IA_2026_12_11, [_preco_novo()]
     )
-    assert nota is not None and DOIS_PRECOS in nota
+    assert nota is not None and PRECO_NOVO in nota
 
 
 async def test_falta_sem_pendencia_e_sem_pedido_nao_cobra() -> None:

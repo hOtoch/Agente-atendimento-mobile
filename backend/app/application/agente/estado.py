@@ -131,7 +131,7 @@ class EstadoAtendimento:
     """Chaves `modelo|capacidade|condicao` em que a cor mais barata ja foi oferecida (uma vez)."""
     # --- preco pedido e elogio uma vez so (spec 026): todos com padrao, estado antigo le igual ---
     preco_pendente: bool = False
-    """O cliente pediu o preco e o valor ainda nao saiu (`preco`/`dois_precos`): enquanto estiver
+    """O cliente pediu o preco e o valor ainda nao saiu (`preco`): enquanto estiver
     True, cada turno trata o preco como pedido, mesmo sem um novo "quanto fica?"."""
     elogiado: str | None = None
     """Chave `modelo|capacidade` do aparelho cuja escolha a IA ja elogiou (gravada no
