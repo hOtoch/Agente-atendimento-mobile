@@ -208,4 +208,13 @@ describe("passo a passo do ERP", () => {
     })
     expect(estadoDaConexao({ ...COM_TUDO, configurada: false })).toEqual({ tom: "neutro", rotulo: "Não conectado" })
   })
+
+  // Revisão do PR #479 (2026-12-15): depois de "Remover chave" a conexão continua salva e com o último
+  // status "ok", e o bloco mostrava "Em dia" com a sincronização parada.
+  it("sem a chave é Não conectado, mesmo com a conexão salva e a última sincronização ok", () => {
+    expect(estadoDaConexao({ ...COM_TUDO, chave_configurada: false, ultimo_status: "ok" })).toEqual({
+      tom: "neutro",
+      rotulo: "Não conectado",
+    })
+  })
 })

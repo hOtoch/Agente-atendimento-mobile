@@ -530,7 +530,7 @@ No topo, ao lado do título, o botão **Testar a IA** (abre o Simulador). Abaixo
 | **Atendimento** | Follow-up automático | Ligado (verde) ou Desligado | Painel [Follow-up automático](#follow-up-automático) |
 | | Se o vendedor não responder | Volta em N min, ou Não volta sozinha (amarelo) | Painel do retorno da IA (mesma seção) |
 | | Programa de indicação | Ligado (verde) ou Desligado | Painel do programa de indicação (mesma seção) |
-| **Loja e sistema** | Conexão com o ERP | O mesmo selo de sempre (Não conectado, Sem sincronizar, Em dia, Com avisos, Falhou, Chave recusada) | Painel [Conexão com o ERP](#conexão-com-o-erp-mercado-phone) |
+| **Loja e sistema** | Conexão com o ERP | O mesmo selo de sempre (Não conectado, Sem sincronizar, Em dia, Com avisos, Falhou, Chave recusada); sem a chave (inclusive depois de **Remover chave**) é sempre **Não conectado** | Painel [Conexão com o ERP](#conexão-com-o-erp-mercado-phone) |
 | | Minha loja | Completa (verde) ou "N de M passos" (amarelo) | Vai para o Onboarding (link) |
 | | Comandos de teste | Ligados (amarelo, pede atenção em produção) ou Desligados | Painel dos comandos `/reset` e `/ia` do cliente |
 
