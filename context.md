@@ -279,6 +279,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-306 | Onboarding em trilha (etapas visíveis e progressivas) | `task/043-onboarding-trilha` | 2026-12-15 | ✅ implementado (spec `docs/specs/043-onboarding-trilha/`, subtarefas EQ-307 a EQ-309; merge em 2026-12-15, PR #480) |
 | EQ-311 | Ligar e desligar a IA da loja em Ajustes | `task/044-ia-liga-desliga` | 2026-12-15 | ✅ implementado (spec `docs/specs/044-ia-liga-desliga/`, subtarefas EQ-312 e EQ-313; PR em revisão, merge depois da avaliação local) |
 | EQ-296 | Cadastro do ERP do jeito de cada loja: regras, pendentes e sugestão por IA (servidor e comando) | `task/042-cadastro-erp-por-loja` | 2026-12-15 | ✅ implementado (spec `docs/specs/042-cadastro-erp-por-loja/`, subtarefas EQ-297, EQ-299 a EQ-305; PR em revisão, merge depois da avaliação local; telas e API na spec das telas, mesmo PRD) |
+| EQ-324 | Perfil de atendimento vale na hora, sem teste | `task/045-perfil-sem-teste` | — | 🟡 planejado (spec `docs/specs/045-perfil-sem-teste/`, subtarefas EQ-325 a EQ-327) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -339,6 +340,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-306 | EQ-307 trilha no design system, EQ-308 navegação da trilha | EQ-309 Onboarding com a trilha | | |
 | EQ-311 | EQ-312 pausa no servidor | EQ-313 interruptor e selo | | |
 | EQ-296 | EQ-297 contratos (tipos, portas, migration 0029) | EQ-299 tradução e regressão da Laviola, EQ-300 validação e alertas, EQ-301 persistência, EQ-302 sugeridor LLM | EQ-303 Mercado Phone com regras, EQ-304 casos de uso e comando, EQ-305 sugestão no worker | |
+| EQ-324 | EQ-325 backend do perfil sem teste (migration 0030, API, worker, comando) | EQ-326 versão do perfil nas mensagens, EQ-327 painel | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
