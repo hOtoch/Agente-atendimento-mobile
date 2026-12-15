@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -220,7 +221,7 @@ class ExecutorFalso:
         self,
         itens: Sequence[ItemEval] = (),
         resumo: ResumoExecucao | None = None,
-        erro: Exception | None = None,
+        erro: BaseException | None = None,
     ) -> None:
         self.itens = list(itens)
         self.resumo = resumo or ResumoExecucao(custo_usd=Decimal("0.27"), modelos={"agente": "m"})
@@ -922,6 +923,60 @@ async def test_pedir_rodada_libera_rodada_perdida_na_fila(repo: RepoFalso) -> No
 async def test_pedir_rodada_com_rodada_recente_na_fila_recusa(repo: RepoFalso) -> None:
     repo.adicionar(
         _rodada(SituacaoRodada.NA_FILA, custo="0", criada_em=AGORA - timedelta(minutes=5))
+    )
+    with pytest.raises(RodadaRecusada):
+        await PedirRodada(repo, FilaFalsa(), _relogio()).executar(ADMIN)
+
+
+# --- rodada cancelada pelo timeout do job (EQ-252) --------------------------------------------
+
+
+async def test_executar_rodada_cancelada_pelo_timeout_vira_falhou_e_relanca(
+    repo: RepoFalso,
+) -> None:
+    """O arq cancela o job no timeout (`asyncio.CancelledError`, que nao e `Exception`): sem
+    tratar, a rodada ficava `rodando` e o indice unico travava o botao ate o worker reiniciar."""
+    rodada = repo.adicionar(_rodada(SituacaoRodada.NA_FILA, custo="0"))
+    executor = ExecutorFalso([_item("c1", custo="0.04")], erro=asyncio.CancelledError())
+
+    with pytest.raises(asyncio.CancelledError):
+        await ExecutarRodada(repo, executor, _relogio()).executar(rodada.id)
+
+    final = await repo.rodada(rodada.id)
+    assert final is not None
+    assert (final.situacao, final.motivo) == (SituacaoRodada.FALHOU, "tempo esgotado")
+    assert final.custo_usd == Decimal("0.04")
+    assert final.conta_no_limite is True
+
+
+async def test_pedir_rodada_libera_rodada_rodando_alem_do_timeout(repo: RepoFalso) -> None:
+    """Rede de seguranca se o worker morrer sem tratar o cancelamento (SIGKILL)."""
+    presa = repo.adicionar(
+        replace(
+            _rodada(SituacaoRodada.RODANDO, custo="0.10"),
+            iniciada_em=AGORA - timedelta(minutes=70),
+        )
+    )
+    fila = FilaFalsa()
+
+    nova = await PedirRodada(repo, fila, _relogio()).executar(ADMIN)
+
+    velha = await repo.rodada(presa.id)
+    assert velha is not None
+    assert (velha.situacao, velha.motivo, velha.conta_no_limite) == (
+        SituacaoRodada.FALHOU,
+        "tempo esgotado",
+        True,
+    )
+    assert fila.enfileiradas == [nova.id]
+
+
+async def test_pedir_rodada_com_rodada_rodando_dentro_do_tempo_recusa(repo: RepoFalso) -> None:
+    repo.adicionar(
+        replace(
+            _rodada(SituacaoRodada.RODANDO, custo="0.10"),
+            iniciada_em=AGORA - timedelta(minutes=30),
+        )
     )
     with pytest.raises(RodadaRecusada):
         await PedirRodada(repo, FilaFalsa(), _relogio()).executar(ADMIN)

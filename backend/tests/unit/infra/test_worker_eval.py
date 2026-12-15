@@ -150,3 +150,13 @@ async def test_subida_sem_hook_nem_factory_nao_toca_o_banco() -> None:
 
 async def _noop(conversa_id: UUID) -> None:
     return None
+
+
+def test_tempo_maximo_rodando_passa_do_timeout_do_job() -> None:
+    """A liberacao da rodada presa (EQ-252) so pode pegar rodada que o worker ja desistiu."""
+    from datetime import timedelta
+
+    from app.application.eval_curadoria import TEMPO_MAXIMO_RODANDO
+    from app.infra.worker import TIMEOUT_EXECUTAR_RODADA_EVAL_S
+
+    assert timedelta(seconds=TIMEOUT_EXECUTAR_RODADA_EVAL_S) < TEMPO_MAXIMO_RODANDO

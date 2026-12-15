@@ -11,6 +11,7 @@ o que a curadoria precisa (`tentativas_do_item`) fica isolado numa funcao so.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -54,6 +55,10 @@ Relogio = RelogioParedePort
 VERSAO_EXPORTACAO = 1
 MOTIVO_INTERROMPIDA = "interrompida"
 MOTIVO_PERDIDA_NA_FILA = "perdida na fila"
+MOTIVO_TEMPO_ESGOTADO = "tempo esgotado"
+TEMPO_MAXIMO_RODANDO = timedelta(minutes=65)
+"""Acima do timeout do job no worker (60 min): rodada `rodando` mais velha que isso morreu sem
+avisar (worker derrubado sem tratar o cancelamento) e e liberada ao pedir rodada nova."""
 ESPERA_MAXIMA_NA_FILA = timedelta(minutes=10)
 """O job comeca em segundos (so ha uma rodada por vez). Rodada `na_fila` mais velha que isso
 perdeu o job (Redis limpo, worker fora) e, sem esta saida, o indice unico travaria o botao."""
@@ -379,6 +384,25 @@ async def _liberar_perdidas_na_fila(repo: RepositorioEval, agora: datetime) -> i
     return liberadas
 
 
+async def _liberar_rodando_alem_do_tempo(repo: RepositorioEval, agora: datetime) -> int:
+    liberadas = 0
+    for rodada in await repo.rodadas(_RODADAS_RECENTES):
+        if rodada.situacao is not SituacaoRodada.RODANDO:
+            continue
+        inicio = rodada.iniciada_em or rodada.criada_em
+        if agora - inicio <= TEMPO_MAXIMO_RODANDO:
+            continue
+        await repo.atualizar_rodada(
+            rodada.id,
+            situacao=SituacaoRodada.FALHOU,
+            motivo=MOTIVO_TEMPO_ESGOTADO,
+            conta_no_limite=conta_no_limite(SituacaoRodada.FALHOU, rodada.custo_usd),
+            concluida_em=agora,
+        )
+        liberadas += 1
+    return liberadas
+
+
 class PedirRodada:
     def __init__(self, repo: RepositorioEval, fila: FilaEval, relogio: Relogio) -> None:
         self._repo = repo
@@ -387,6 +411,7 @@ class PedirRodada:
 
     async def executar(self, admin_id: UUID) -> RodadaEval:
         await _liberar_perdidas_na_fila(self._repo, self._relogio.agora())
+        await _liberar_rodando_alem_do_tempo(self._repo, self._relogio.agora())
         inicio = inicio_do_dia(self._relogio.agora())
         do_dia = await self._repo.rodadas_desde(inicio)
         permissao = pode_rodar(_para_limite(do_dia), await self._repo.em_andamento())
@@ -431,6 +456,11 @@ class ExecutarRodada:
 
         try:
             resumo = await self._executor.executar(TETO_RODADA_US, concluir, planejar)
+        except asyncio.CancelledError:
+            # o arq cancela o job no timeout; CancelledError nao e Exception e passaria direto,
+            # deixando a rodada `rodando` (o indice unico travaria o botao)
+            await self._terminar(rodada_id, SituacaoRodada.FALHOU, custo, MOTIVO_TEMPO_ESGOTADO)
+            raise
         except Exception as erro:
             await self._terminar(
                 rodada_id, SituacaoRodada.FALHOU, custo, f"erro: {erro or type(erro).__name__}"
