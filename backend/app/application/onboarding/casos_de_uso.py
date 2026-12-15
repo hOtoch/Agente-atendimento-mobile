@@ -129,7 +129,7 @@ class CasosOnboarding:
         atual = await self.situacoes.obter(loja_id)
         if atual is None:
             raise LojaNaoEncontrada(loja_id)
-        return atual
+        return atual.situacao, atual.enviado_em
 
 
 class CasosLiberacao:
@@ -189,4 +189,4 @@ class CasosLiberacao:
         atual = await self.situacoes.obter(loja_id)
         if atual is None:
             raise LojaNaoEncontrada(loja_id)
-        return atual[0]
+        return atual.situacao

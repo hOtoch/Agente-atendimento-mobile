@@ -3371,6 +3371,28 @@
         "title": "HorarioIaSchema",
         "type": "object"
       },
+      "IaLojaSchema": {
+        "properties": {
+          "ligada": {
+            "title": "Ligada",
+            "type": "boolean"
+          },
+          "pausada": {
+            "title": "Pausada",
+            "type": "boolean"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoAgente"
+          }
+        },
+        "required": [
+          "situacao",
+          "pausada",
+          "ligada"
+        ],
+        "title": "IaLojaSchema",
+        "type": "object"
+      },
       "IdentidadeSchema": {
         "properties": {
           "admin": {
@@ -4366,6 +4388,10 @@
             ],
             "title": "Enviado Em"
           },
+          "ia_pausada": {
+            "title": "Ia Pausada",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4389,7 +4415,8 @@
           "email_dono",
           "situacao",
           "enviado_em",
-          "perfil_em_analise"
+          "perfil_em_analise",
+          "ia_pausada"
         ],
         "title": "LojaAdminSchema",
         "type": "object"
@@ -5268,6 +5295,19 @@
           "valor_parcela"
         ],
         "title": "ParcelaExemploSchema",
+        "type": "object"
+      },
+      "PausaIn": {
+        "properties": {
+          "pausada": {
+            "title": "Pausada",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pausada"
+        ],
+        "title": "PausaIn",
         "type": "object"
       },
       "PendentesSchema": {
@@ -12554,6 +12594,148 @@
         "summary": "Stream SSE de eventos da loja (EtapaMudou, MensagemNova, DonoMudou)",
         "tags": [
           "painel"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/ia": {
+      "get": {
+        "operationId": "ler_ia_lojas__loja_id__ia_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IaLojaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Ler Ia",
+        "tags": [
+          "onboarding"
+        ]
+      },
+      "put": {
+        "operationId": "definir_pausa_lojas__loja_id__ia_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PausaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IaLojaSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Definir Pausa",
+        "tags": [
+          "onboarding"
         ]
       }
     },

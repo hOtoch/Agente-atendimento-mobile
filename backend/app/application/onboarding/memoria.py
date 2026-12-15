@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
 from app.application.config.modelos import ItemChecklist, PerfilLoja
-from app.application.onboarding.portas import ResumoLoja
+from app.application.onboarding.portas import ResumoLoja, SituacaoAtual
 from app.domain.onboarding import Aba, RespostasNegocio, SituacaoAgente
 
 
@@ -38,19 +39,28 @@ class SituacaoLojasEmMemoria:
         email_dono: str | None,
         situacao: SituacaoAgente = SituacaoAgente.AGUARDANDO_ONBOARDING,
         enviado_em: datetime | None = None,
+        *,
+        ia_pausada: bool = False,
     ) -> None:
-        self.lojas[loja_id] = ResumoLoja(loja_id, nome, email_dono, situacao, enviado_em)
+        self.lojas[loja_id] = ResumoLoja(
+            loja_id, nome, email_dono, situacao, enviado_em, ia_pausada
+        )
 
-    async def obter(self, loja_id: UUID) -> tuple[SituacaoAgente, datetime | None] | None:
+    async def obter(self, loja_id: UUID) -> SituacaoAtual | None:
         loja = self.lojas.get(loja_id)
-        return None if loja is None else (loja.situacao, loja.enviado_em)
+        return (
+            None if loja is None else SituacaoAtual(loja.situacao, loja.enviado_em, loja.ia_pausada)
+        )
+
+    async def definir_pausa(self, loja_id: UUID, pausada: bool) -> None:
+        self.lojas[loja_id] = replace(self.lojas[loja_id], ia_pausada=pausada)
 
     async def definir(
         self, loja_id: UUID, situacao: SituacaoAgente, *, enviado_em: datetime | None = None
     ) -> None:
         loja = self.lojas[loja_id]
-        self.lojas[loja_id] = ResumoLoja(
-            loja_id, loja.nome, loja.email_dono, situacao, enviado_em or loja.enviado_em
+        self.lojas[loja_id] = replace(
+            loja, situacao=situacao, enviado_em=enviado_em or loja.enviado_em
         )
 
     async def listar(self) -> list[ResumoLoja]:

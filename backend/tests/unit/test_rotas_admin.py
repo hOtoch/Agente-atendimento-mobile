@@ -77,7 +77,7 @@ async def ambiente() -> AsyncIterator[Ambiente]:
         UUID(ID), "Zeta", "dono-z@x.com", SituacaoAgente.LIBERADO, enviado_em=ENVIADO
     )
     loja_a = uuid4()
-    situacoes.adicionar(loja_a, "Alfa", None, SituacaoAgente.AGUARDANDO_ONBOARDING)
+    situacoes.adicionar(loja_a, "Alfa", None, SituacaoAgente.AGUARDANDO_ONBOARDING, ia_pausada=True)
     perfis = RepositorioPerfisEmMemoria()
     await perfis.criar_versao(loja_a, NovaVersao(SituacaoPerfil.EM_REVISAO, RESPOSTAS))
     app.dependency_overrides[get_sessoes] = lambda: sessoes
@@ -154,6 +154,7 @@ async def test_admin_lista_as_lojas_por_nome_com_o_contrato(ambiente: Ambiente) 
     assert alfa["nome"] == "Alfa" and zeta["nome"] == "Zeta"
     assert alfa["email_dono"] is None and alfa["enviado_em"] is None
     assert alfa["situacao"] == "aguardando_onboarding" and alfa["perfil_em_analise"] is True
+    assert alfa["ia_pausada"] is True
     assert zeta == {
         "id": ID,
         "nome": "Zeta",
@@ -161,4 +162,5 @@ async def test_admin_lista_as_lojas_por_nome_com_o_contrato(ambiente: Ambiente) 
         "situacao": "liberado",
         "enviado_em": "2026-12-05T10:00:00Z",
         "perfil_em_analise": False,
+        "ia_pausada": False,
     }

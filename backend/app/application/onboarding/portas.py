@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import NamedTuple, Protocol
 from uuid import UUID
 
 from app.application.config.modelos import ItemChecklist, PerfilLoja
@@ -18,6 +18,16 @@ class ResumoLoja:
     email_dono: str | None
     situacao: SituacaoAgente
     enviado_em: datetime | None
+    ia_pausada: bool = False
+
+
+class SituacaoAtual(NamedTuple):
+    """Situacao da loja lida de uma vez: o que a guarda precisa para decidir."""
+
+    situacao: SituacaoAgente
+    enviado_em: datetime | None
+    pausada: bool = False
+    """O dono pausou a IA em Ajustes (spec 044); independente da `situacao`."""
 
 
 class RepositorioOnboarding(Protocol):
@@ -31,14 +41,18 @@ class RepositorioOnboarding(Protocol):
 
 
 class SituacaoLojas(Protocol):
-    async def obter(self, loja_id: UUID) -> tuple[SituacaoAgente, datetime | None] | None:
-        """(situacao, enviado_em); None = a loja nao existe."""
+    async def obter(self, loja_id: UUID) -> SituacaoAtual | None:
+        """(situacao, enviado_em, pausada); None = a loja nao existe."""
         ...
 
     async def definir(
         self, loja_id: UUID, situacao: SituacaoAgente, *, enviado_em: datetime | None = None
     ) -> None:
-        """Grava a situacao; `enviado_em=None` nao apaga a data ja gravada."""
+        """Grava a situacao; `enviado_em=None` nao apaga a data ja gravada nem mexe na pausa."""
+        ...
+
+    async def definir_pausa(self, loja_id: UUID, pausada: bool) -> None:
+        """Liga/desliga a pausa do dono; nao mexe na situacao."""
         ...
 
     async def listar(self) -> list[ResumoLoja]: ...

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.outbound.auth.usuarios import RepositorioUsuariosSql
 from app.adapters.outbound.db.config import RepositorioLojasSql
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql, SituacaoLojasSql
+from app.application.onboarding.portas import SituacaoAtual
 from app.domain.onboarding import (
     Aba,
     CanalAtendimento,
@@ -98,15 +99,36 @@ async def test_situacao_obter_definir_e_preservar_data(session: AsyncSession) ->
     lojas = RepositorioLojasSql(session)
     loja = await lojas.criar("Loja X")
     repo = SituacaoLojasSql(session)
-    assert await repo.obter(loja) == (SituacaoAgente.AGUARDANDO_ONBOARDING, None)
+    assert await repo.obter(loja) == SituacaoAtual(SituacaoAgente.AGUARDANDO_ONBOARDING, None)
     assert await repo.obter(__import__("uuid").uuid4()) is None
 
     quando = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
     await repo.definir(loja, SituacaoAgente.AGUARDANDO_LIBERACAO, enviado_em=quando)
-    assert await repo.obter(loja) == (SituacaoAgente.AGUARDANDO_LIBERACAO, quando)
+    assert await repo.obter(loja) == SituacaoAtual(SituacaoAgente.AGUARDANDO_LIBERACAO, quando)
 
     await repo.definir(loja, SituacaoAgente.LIBERADO)  # sem enviado_em: nao apaga a data
-    assert await repo.obter(loja) == (SituacaoAgente.LIBERADO, quando)
+    assert await repo.obter(loja) == SituacaoAtual(SituacaoAgente.LIBERADO, quando)
+
+
+async def test_pausa_da_ia_e_independente_da_situacao(session: AsyncSession) -> None:
+    """Spec 044: `definir(situacao)` nao toca `ia_pausada`; `definir_pausa` nao toca a situacao."""
+    loja = await RepositorioLojasSql(session).criar("Loja X")
+    repo = SituacaoLojasSql(session)
+    atual = await repo.obter(loja)
+    assert atual is not None and atual.pausada is False
+
+    await repo.definir_pausa(loja, True)
+    await repo.definir(loja, SituacaoAgente.LIBERADO)
+    await repo.definir(loja, SituacaoAgente.SUSPENSO)
+    atual = await repo.obter(loja)
+    assert atual is not None
+    assert (atual.situacao, atual.pausada) == (SituacaoAgente.SUSPENSO, True)
+    assert [r.ia_pausada for r in await repo.listar()] == [True]
+
+    await repo.definir_pausa(loja, False)
+    atual = await repo.obter(loja)
+    assert atual is not None
+    assert (atual.situacao, atual.pausada) == (SituacaoAgente.SUSPENSO, False)
 
 
 async def test_listar_traz_email_do_dono_e_por_email(session: AsyncSession) -> None:

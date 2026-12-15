@@ -17,6 +17,7 @@ from app.application.onboarding import (
     RepositorioOnboardingEmMemoria,
     SituacaoLojasEmMemoria,
 )
+from app.application.onboarding.portas import SituacaoAtual
 from app.application.relogio import RelogioParedeFalso
 from app.domain.onboarding import (
     ABAS_ADIAVEIS,
@@ -170,7 +171,7 @@ async def test_enviar_incompleto() -> None:
         await c.casos.enviar(c.loja)
     assert exc.value.pendencias
     atual = await c.situacoes.obter(c.loja)
-    assert atual == (SituacaoAgente.AGUARDANDO_ONBOARDING, None)
+    assert atual == SituacaoAtual(SituacaoAgente.AGUARDANDO_ONBOARDING, None)
 
 
 async def test_enviar_grava_data_e_situacao() -> None:
@@ -180,7 +181,9 @@ async def test_enviar_grava_data_e_situacao() -> None:
     assert e.situacao == SituacaoAgente.AGUARDANDO_LIBERACAO
     assert e.enviado_em == AGORA
     assert not e.pode_enviar
-    assert await c.situacoes.obter(c.loja) == (SituacaoAgente.AGUARDANDO_LIBERACAO, AGORA)
+    assert await c.situacoes.obter(c.loja) == SituacaoAtual(
+        SituacaoAgente.AGUARDANDO_LIBERACAO, AGORA
+    )
     revisao = next(a for a in e.abas if a.aba == Aba.REVISAO)
     assert revisao.completa
     assert e.concluidas == 10
@@ -233,7 +236,7 @@ async def test_liberar_e_suspender_depois_do_envio() -> None:
     await c.casos.enviar(c.loja)
     assert await c.liberacao.liberar("dono@x.com") == SituacaoAgente.LIBERADO
     # a data de envio nao se perde
-    assert await c.situacoes.obter(c.loja) == (SituacaoAgente.LIBERADO, AGORA)
+    assert await c.situacoes.obter(c.loja) == SituacaoAtual(SituacaoAgente.LIBERADO, AGORA)
     assert await c.liberacao.suspender("dono@x.com") == SituacaoAgente.SUSPENSO
     assert await c.liberacao.liberar("dono@x.com") == SituacaoAgente.LIBERADO
 

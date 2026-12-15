@@ -1,5 +1,5 @@
-"""Trava unica do envio automatico: a IA so responde com a loja liberada (ou no simulador) e,
-fora do simulador, dentro do horario de atendimento da IA (spec 034)."""
+"""Trava unica do envio automatico: a IA so responde com a loja liberada e sem a pausa do dono
+(ou no simulador) e, fora do simulador, dentro do horario de atendimento da IA (specs 034, 044)."""
 
 from __future__ import annotations
 
@@ -41,15 +41,15 @@ class GuardaLiberacao:
     async def situacao_ia(self, loja_id: UUID, canal: Canal, contato: str) -> SituacaoIa:
         """Turno da IA, vigia, varredura e retorno: atende, nao liberada ou fora do horario.
 
-        Loja inexistente conta como nao liberada. O simulador ignora o horario.
+        Loja inexistente conta como nao liberada; a pausa do dono conta como nao liberada. O
+        simulador ignora o horario e a pausa.
         """
         atual = await self.situacoes.obter(loja_id)
         if atual is None:
             return SituacaoIa.NAO_LIBERADA
-        situacao = atual[0]
-        if situacao is not SituacaoAgente.LIBERADO:
+        if atual.situacao is not SituacaoAgente.LIBERADO or atual.pausada:
             e_simulador = await self._e_simulador(loja_id, canal, contato)
-            pode = ia_pode_responder(situacao, e_simulador=e_simulador)
+            pode = ia_pode_responder(atual.situacao, e_simulador=e_simulador, pausada=atual.pausada)
             return SituacaoIa.ATENDE if pode else SituacaoIa.NAO_LIBERADA
         if await self._no_horario(loja_id):
             return SituacaoIa.ATENDE
@@ -65,16 +65,17 @@ class GuardaLiberacao:
         atual = await self.situacoes.obter(loja_id)
         if atual is None:
             return False
-        situacao = atual[0]
-        if situacao is SituacaoAgente.LIBERADO:
+        if atual.situacao is SituacaoAgente.LIBERADO and not atual.pausada:
             return True
         e_simulador = await self._e_simulador(loja_id, canal, contato)
-        return ia_pode_responder(situacao, e_simulador=e_simulador)
+        return ia_pode_responder(atual.situacao, e_simulador=e_simulador, pausada=atual.pausada)
 
     async def loja_liberada(self, loja_id: UUID) -> bool:
         """Follow-up: liberada e no horario da IA; ignora o simulador."""
         atual = await self.situacoes.obter(loja_id)
-        if atual is None or not ia_pode_responder(atual[0], e_simulador=False):
+        if atual is None or not ia_pode_responder(
+            atual.situacao, e_simulador=False, pausada=atual.pausada
+        ):
             return False
         return await self._no_horario(loja_id)
 
