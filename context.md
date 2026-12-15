@@ -273,7 +273,8 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | M46 | Eval antes do merge e caso a partir do apontamento | `milestone/m46-eval-no-pr` | — | 🟡 planejado (spec `docs/specs/035-eval-proximo-turno/`, tarefa EQ-229, subtarefas EQ-224 a EQ-227; começa depois do merge da EQ-238; migration vira 0027) |
 | EQ-245 | Conversa direta: uma etapa por mensagem, cor única e troca depois do preço | `task/037-conversa-direta` | 2026-12-15 | ✅ implementado (spec `docs/specs/037-conversa-direta/`, subtarefas EQ-246 a EQ-251; PR em revisão; executado antes do merge da 036, por decisão do dono) |
 | EQ-144 | Taxas da maquininha puxadas do ERP (Mercado Phone) | `task/038-taxas-erp` | 2026-12-15 | ✅ implementado (spec `docs/specs/038-taxas-erp/`, subtarefas EQ-263 a EQ-267; PR em revisão; usou a migration 0027, a M46 passa para a próxima) |
-| EQ-273 | Tela do caso no "Eval da IA" mais simples | `task/039-tela-caso-eval` | 2026-12-15 | ✅ implementado (spec `docs/specs/039-tela-caso-eval/`, subtarefas EQ-274 e EQ-275; PR em revisão; primeira entrega com avaliação local pelo dono antes do merge) |
+| EQ-273 | Tela do caso no "Eval da IA" mais simples | `task/039-tela-caso-eval` | 2026-12-15 | ✅ implementado (spec `docs/specs/039-tela-caso-eval/`, subtarefas EQ-274 e EQ-275; merge em 2026-12-15, PR #477) |
+| EQ-276 | Identidade visual revisada pelo designer (paleta, Axiforma, símbolo, ® e frase) | `task/040-identidade-revisada` | — | 🟡 planejado (spec `docs/specs/040-identidade-revisada/`, subtarefas EQ-277 a EQ-280; EQ-279 com o logo reconstruído dos PNGs; troca pelos originais na EQ-285) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -329,6 +330,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-245 | EQ-246 domínio (ordem das etapas, mais cara, data antes da troca), EQ-247 verificador de uma pergunta | EQ-248 estoque, EQ-249 preço, EQ-250 prompt, ignoradas e cor | EQ-251 regressão de 2026-12-14 e eval de passo | |
 | EQ-144 | EQ-263 domínio (tabela pelas formas do ERP), EQ-264 schema e persistência | EQ-265 adaptador Mercado Phone, EQ-266 sincronização, trava e API | EQ-267 painel | |
 | EQ-273 | EQ-274 regra de tentativa revisada, EQ-275 tela do caso em chat | | | |
+| EQ-276 | EQ-277 paleta, EQ-278 Axiforma, EQ-279 símbolo e logotipo (reconstruídos) | EQ-280 telas, vitrine e DESIGN.md | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
