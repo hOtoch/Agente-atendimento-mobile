@@ -10,7 +10,7 @@ from app.adapters.outbound.llm.anthropic_adapter import AnthropicAdapter
 from app.adapters.outbound.llm.openai_adapter import OpenAIAdapter
 from app.adapters.outbound.llm.simulado import LLMSimulado
 from app.application.llm import BlocoTexto, ErroLLM, MensagemLLM
-from app.infra.llm import _LLMSemChave, criar_llm
+from app.infra.llm import _LLMSemChave, criar_llm, criar_llm_cadastro
 from app.infra.settings import Settings
 
 
@@ -90,3 +90,45 @@ def test_simulado_ligado_avisa_no_log(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="app.infra.llm"):
         criar_llm(_settings(llm_fake_latencia_ms=0))
     assert "LLM_FAKE_LATENCIA_MS" in caplog.text
+
+
+def test_cadastro_do_erp_tem_modelo_e_teto_padrao() -> None:
+    settings = _settings()
+    assert settings.cadastro_erp_modelo == "claude-haiku-5-5"
+    assert settings.cadastro_erp_teto_diario == 200
+
+
+def test_llm_do_cadastro_usa_o_mesmo_provedor_com_o_modelo_trocado() -> None:
+    llm = criar_llm_cadastro(
+        _settings(
+            anthropic_api_key="sk-teste",
+            llm_model="claude-sonnet-5-5",
+            cadastro_erp_modelo="claude-haiku-5-5",
+        )
+    )
+    assert isinstance(llm, AnthropicAdapter)
+    assert llm.modelo == "claude-haiku-5-5"
+
+
+def test_llm_do_cadastro_na_openai_usa_o_modelo_do_cadastro() -> None:
+    llm = criar_llm_cadastro(
+        _settings(
+            llm_provider="openai",
+            openai_api_key="sk-teste",
+            llm_model="gpt-5.4-mini",
+            llm_fallback_model="gpt-4.1-mini",
+            cadastro_erp_modelo="gpt-4.1-mini",
+        )
+    )
+    assert isinstance(llm, OpenAIAdapter)
+    assert llm.modelo == "gpt-4.1-mini"
+    assert llm.modelo_reserva is None  # reserva igual ao principal e ignorada
+
+
+def test_llm_do_cadastro_sem_chave_nao_quebra_ao_criar() -> None:
+    assert isinstance(criar_llm_cadastro(_settings()), _LLMSemChave)
+
+
+def test_llm_do_cadastro_com_simulacao_de_carga_nunca_fala_com_a_rede() -> None:
+    llm = criar_llm_cadastro(_settings(llm_fake_latencia_ms=0, anthropic_api_key="sk-teste"))
+    assert isinstance(llm, LLMSimulado)
