@@ -141,3 +141,77 @@ async def test_colunas_novas_do_m8_aceitam_null_e_valor(session: AsyncSession) -
     atual = await session.get(Lead, ids[2])
     assert atual is not None
     assert (atual.erp_cliente_id, atual.erp_orcamento_id) == (5_000_000_000, 6_000_000_000)
+
+
+async def test_conexao_nova_nasce_com_padroes_das_taxas_do_erp(session: AsyncSession) -> None:
+    loja_id = await _loja(session)
+    repo = RepositorioConexaoErpSql(session)
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=12))
+    await session.commit()
+    c = await repo.obter(loja_id)
+    assert c is not None
+    assert c.usar_taxas_erp is True
+    assert c.taxas_do_erp is False
+    assert c.taxas_sincronizadas_em is None
+    assert c.taxas_avisos == ()
+
+
+async def test_registrar_taxas_grava_data_avisos_e_flag(session: AsyncSession) -> None:
+    loja_id = await _loja(session)
+    repo = RepositorioConexaoErpSql(session)
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=12, ativo=True))
+    await repo.registrar_taxas(loja_id, do_erp=True, em=EM, avisos=["Visa sem taxa"])
+    await session.commit()
+    c = await repo.obter(loja_id)
+    assert c is not None
+    assert (c.taxas_do_erp, c.taxas_sincronizadas_em, c.taxas_avisos) == (
+        True,
+        EM,
+        ("Visa sem taxa",),
+    )
+
+    # do_erp=None nao mexe na flag; os avisos e a data mudam
+    outra = datetime(2026, 11, 23, 8, 0, tzinfo=UTC)
+    await repo.registrar_taxas(loja_id, do_erp=None, em=outra, avisos=[])
+    await session.commit()
+    c2 = await repo.obter(loja_id)
+    assert c2 is not None
+    assert (c2.taxas_do_erp, c2.taxas_sincronizadas_em, c2.taxas_avisos) == (True, outra, ())
+
+    await repo.registrar_taxas(loja_id, do_erp=False, em=EM, avisos=["a", "b"])
+    await session.commit()
+    c3 = await repo.obter(loja_id)
+    assert c3 is not None
+    assert (c3.taxas_do_erp, c3.taxas_avisos) == (False, ("a", "b"))
+
+
+async def test_registrar_taxas_sem_conexao_nao_cria_linha(session: AsyncSession) -> None:
+    loja_id = await _loja(session)
+    repo = RepositorioConexaoErpSql(session)
+    await repo.registrar_taxas(loja_id, do_erp=True, em=EM, avisos=[])
+    await session.commit()
+    assert await repo.obter(loja_id) is None
+
+
+async def test_salvar_desligando_usar_taxas_zera_taxas_do_erp(session: AsyncSession) -> None:
+    loja_id = await _loja(session)
+    repo = RepositorioConexaoErpSql(session)
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=12, ativo=True))
+    await repo.registrar_taxas(loja_id, do_erp=True, em=EM, avisos=["x"])
+    await session.commit()
+
+    # regravar com a opcao ligada preserva o estado das taxas
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=12, ativo=True))
+    await session.commit()
+    c = await repo.obter(loja_id)
+    assert c is not None
+    assert (c.usar_taxas_erp, c.taxas_do_erp, c.taxas_sincronizadas_em) == (True, True, EM)
+
+    await repo.salvar(
+        ConexaoErp(loja_id=loja_id, system_unit_id=12, ativo=True, usar_taxas_erp=False)
+    )
+    await session.commit()
+    c2 = await repo.obter(loja_id)
+    assert c2 is not None
+    assert (c2.usar_taxas_erp, c2.taxas_do_erp) == (False, False)
+    assert (c2.taxas_sincronizadas_em, c2.taxas_avisos) == (EM, ("x",))

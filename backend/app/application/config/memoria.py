@@ -179,6 +179,9 @@ class MemoriaConexaoErp:
                 ultima_sincronizacao_em=atual.ultima_sincronizacao_em,
                 ultimo_status=atual.ultimo_status,
                 ultimo_relatorio=atual.ultimo_relatorio,
+                taxas_do_erp=atual.taxas_do_erp and conexao.usar_taxas_erp,
+                taxas_sincronizadas_em=atual.taxas_sincronizadas_em,
+                taxas_avisos=atual.taxas_avisos,
             )
         self._por_loja[conexao.loja_id] = conexao
 
@@ -189,6 +192,18 @@ class MemoriaConexaoErp:
         if atual is not None:
             self._por_loja[loja_id] = replace(
                 atual, ultima_sincronizacao_em=em, ultimo_status=status, ultimo_relatorio=relatorio
+            )
+
+    async def registrar_taxas(
+        self, loja_id: UUID, *, do_erp: bool | None, em: datetime, avisos: Sequence[str]
+    ) -> None:
+        atual = self._por_loja.get(loja_id)
+        if atual is not None:
+            self._por_loja[loja_id] = replace(
+                atual,
+                taxas_do_erp=atual.taxas_do_erp if do_erp is None else do_erp,
+                taxas_sincronizadas_em=em,
+                taxas_avisos=tuple(avisos),
             )
 
     async def listar_ativas(self) -> list[ConexaoErp]:

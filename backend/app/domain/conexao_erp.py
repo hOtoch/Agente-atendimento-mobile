@@ -52,6 +52,13 @@ class ConexaoErp:
     ultima_sincronizacao_em: datetime | None = None
     ultimo_status: str | None = None
     ultimo_relatorio: Mapping[str, Any] | None = None
+    usar_taxas_erp: bool = True
+    """A loja aceita que as taxas da maquininha venham do ERP (desligar libera a grade)."""
+    taxas_do_erp: bool = False
+    """A tabela de taxas atual foi gravada pela leitura do ERP, e nao pela planilha."""
+    taxas_sincronizadas_em: datetime | None = None
+    taxas_avisos: tuple[str, ...] = ()
+    """Avisos da ultima leitura das taxas."""
 
     def __post_init__(self) -> None:
         if self.provedor != PROVEDOR_MERCADOPHONE:
@@ -65,6 +72,7 @@ class ConexaoErp:
             )
         filtro = (self.filtro_loja or "").strip() or None
         object.__setattr__(self, "filtro_loja", filtro)
+        object.__setattr__(self, "taxas_avisos", tuple(self.taxas_avisos))
 
 
 def sincronizacao_vencida(
