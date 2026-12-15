@@ -93,6 +93,7 @@ def criar_cron(
                     painel=painel,
                     agora=composicao.agora_utc,
                     guarda=composicao.montar_guarda(session, redis, prefixo_simulador),
+                    perfis_ativos=perfis_ativos,
                 )
                 return await caso(conversa_id)
             except BaseException:

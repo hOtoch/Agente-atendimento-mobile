@@ -26,10 +26,12 @@ class MensagemRepositorio:
         midia_url: str | None = None,
         id_externo: str | None = None,
         autor: str | None = None,
+        perfil_versao_id: uuid.UUID | None = None,
     ) -> bool:
         """Insere a mensagem; se (canal, id_externo) ja existe, nao faz nada e devolve False.
 
         `autor` (cliente | ia | vendedor) padrao: `cliente` para entrada, `ia` para saida.
+        `perfil_versao_id`: so a saida da IA; a versao do perfil de atendimento que valia.
         """
         valores: dict[str, Any] = {
             "id": id,
@@ -42,6 +44,7 @@ class MensagemRepositorio:
             "conteudo": conteudo,
             "midia_url": midia_url,
             "id_externo": id_externo,
+            "perfil_versao_id": perfil_versao_id,
         }
         stmt = (
             insert(Mensagem)

@@ -5,10 +5,12 @@ Cenario em memoria com `FakeLLM`: nenhuma chamada paga.
 
 from __future__ import annotations
 
-from uuid import UUID
+from dataclasses import replace
+from uuid import UUID, uuid4
 
-from app.adapters.outbound.llm.fake import FakeLLM
+from app.adapters.outbound.llm.fake import FakeLLM, RespostaRoteirizada
 from app.application.agente.prompt import bloco_voz, carregar_prefixo
+from app.application.llm import ErroLLM
 from app.domain.perfil_atendimento import (
     PerfilAtendimento,
     RespostasAtendimento,
@@ -165,3 +167,48 @@ async def test_sem_perfil_a_nota_do_turno_e_a_de_sempre() -> None:
     c = await criar_cenario([texto("Oi!")])
     await c.turno("oi, quero um iphone 13")
     assert "Estilo desta resposta" not in _estado_do_turno(c.llm)
+
+
+async def test_saida_leva_a_versao_do_perfil() -> None:
+    """EQ-326 (spec 045): toda saida da IA grava a versao do perfil que montou o prompt."""
+    versao = uuid4()
+    c = await criar_cenario([texto("Oi, tudo bem?")])
+    c.caso._perfis = LeitorFalso(replace(_perfil(UsoEmoji.POUCOS), versao_id=versao))
+    await c.turno("oi")
+    assert c.canal.enviadas
+    assert {m.perfil_versao_id for m in c.canal.enviadas} == {versao}
+
+
+async def test_mensagem_de_espera_da_falha_da_llm_leva_a_versao() -> None:
+    versao = uuid4()
+    c = await criar_cenario([RespostaRoteirizada(erro=ErroLLM("fora"))])
+    c.caso._perfis = LeitorFalso(replace(_perfil(UsoEmoji.POUCOS), versao_id=versao))
+    await c.turno("oi, quero um iphone")
+    assert [m.perfil_versao_id for m in c.canal.enviadas] == [versao]
+
+
+async def test_sem_perfil_saida_sem_versao() -> None:
+    c = await criar_cenario([texto("Oi, tudo bem?")])
+    await c.turno("oi")
+    assert c.canal.enviadas
+    assert {m.perfil_versao_id for m in c.canal.enviadas} == {None}
+
+
+async def test_perfil_sem_versao_no_leitor_grava_nulo() -> None:
+    """O perfil do leitor em memoria (sem `versao_id`) nao inventa versao."""
+    c = await criar_cenario([texto("Oi!")])
+    c.caso._perfis = LeitorFalso(_perfil(UsoEmoji.POUCOS))
+    await c.turno("oi")
+    assert {m.perfil_versao_id for m in c.canal.enviadas} == {None}
+
+
+async def test_a_versao_gravada_e_a_do_turno_mesmo_se_o_leitor_mudar_depois() -> None:
+    """A versao vem do perfil lido no turno, sem consulta nova na hora de gravar."""
+    v1, v2 = uuid4(), uuid4()
+    c = await criar_cenario([texto("Oi!")])
+    leitor = LeitorFalso(replace(_perfil(UsoEmoji.POUCOS), versao_id=v1))
+    c.caso._perfis = leitor
+    await c.turno("oi")
+    leitor.perfil = replace(_perfil(UsoEmoji.POUCOS), versao_id=v2)
+    assert {m.perfil_versao_id for m in c.canal.enviadas} == {v1}
+    assert len(leitor.lidos) == 1

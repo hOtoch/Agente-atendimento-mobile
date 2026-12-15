@@ -34,6 +34,13 @@ from app.application.painel.memoria import PublicadorEmMemoria
 from app.domain.followup import ConfigFollowup
 from app.domain.kanban import Etapa
 from app.domain.onboarding import SituacaoAgente
+from app.domain.perfil_atendimento import (
+    PerfilAtendimento,
+    RespostasAtendimento,
+    Ritmo,
+    TomPartida,
+    UsoEmoji,
+)
 from app.infra.seed import aplicar_dados
 
 # sexta 2026-11-20, 12:00 em Sao Paulo (UTC-3)
@@ -819,3 +826,64 @@ async def test_redator_leva_as_regras_da_equipe_da_loja_no_bloco_da_loja() -> No
     assert "# Regras da equipe para esta loja" in sistema[1]
     assert "- Convide sempre para ver o aparelho na loja." in sistema[1]
     assert "Regras da equipe" not in sistema[0]
+
+
+class _LeitorDeVoz:
+    """`LeitorPerfilAtivo` em memoria; conta as leituras."""
+
+    def __init__(self, perfil: PerfilAtendimento | None) -> None:
+        self.perfil = perfil
+        self.leituras = 0
+
+    async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
+        self.leituras += 1
+        return self.perfil
+
+
+def _voz_com_versao(versao: UUID | None) -> PerfilAtendimento:
+    return PerfilAtendimento(
+        respostas=RespostasAtendimento(
+            tom=TomPartida.DESCONTRAIDO,
+            emoji=UsoEmoji.POUCOS,
+            ritmo=Ritmo.CONSULTIVO,
+            diferenciais=frozenset(),
+        ),
+        versao_id=versao,
+    )
+
+
+async def test_followup_leva_a_versao() -> None:
+    """EQ-326 (spec 045): o follow-up grava a versao do perfil em vigor, lida uma vez so."""
+    versao = uuid4()
+    leitor = _LeitorDeVoz(_voz_com_versao(versao))
+    c = montar(perfis=leitor)
+    await c.configurar()
+    c.lead(parado_h=3)
+
+    assert await c.caso() == 1
+
+    assert [m.perfil_versao_id for m in c.canal.enviadas] == [versao]
+    assert [m.perfil_versao_id for _, m in c.repo.saidas] == [versao]
+    assert leitor.leituras == 1  # a versao e a do mesmo perfil que filtrou o texto
+
+
+async def test_followup_em_audio_leva_a_versao() -> None:
+    versao = uuid4()
+    c = montar(perfis=_LeitorDeVoz(_voz_com_versao(versao)), audio=AudioFalso(), voz_da_loja=_voz)
+    await c.configurar(max_tentativas=3)
+    c.lead(parado_h=3)
+
+    await c.caso()
+
+    assert c.canal.enviadas[0].tipo is TipoMensagem.AUDIO
+    assert c.canal.enviadas[0].perfil_versao_id == versao
+
+
+async def test_followup_sem_perfil_sai_sem_versao() -> None:
+    c = montar()
+    await c.configurar()
+    c.lead(parado_h=3)
+
+    await c.caso()
+
+    assert [m.perfil_versao_id for m in c.canal.enviadas] == [None]

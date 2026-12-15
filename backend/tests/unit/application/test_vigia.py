@@ -26,6 +26,13 @@ from app.application.onboarding import (
 from app.application.relogio import RelogioFalso, RelogioParedeFalso
 from app.application.vigia import AVISO_VENDEDOR, MENSAGEM_VIGIA, Vigia
 from app.domain.onboarding import SituacaoAgente
+from app.domain.perfil_atendimento import (
+    PerfilAtendimento,
+    RespostasAtendimento,
+    Ritmo,
+    TomPartida,
+    UsoEmoji,
+)
 from tests.unit.application.agente.apoio_processar import CanalEmMemoria
 
 LOJA = uuid4()
@@ -89,7 +96,11 @@ class Ambiente:
         return [e.tipo for e in self.eventos.registrados]
 
 
-def _ambiente(dono: str = DONO_IA, guarda: GuardaLiberacao | None = None) -> Ambiente:
+def _ambiente(
+    dono: str = DONO_IA,
+    guarda: GuardaLiberacao | None = None,
+    perfis: object | None = None,
+) -> Ambiente:
     conversas = ConversasComHorario()
     conversa_id = conversas.criar_conversa(
         loja_id=LOJA, lead_id=LEAD, canal=Canal.WEBCHAT, contato="sessao-1", dono=dono
@@ -108,6 +119,7 @@ def _ambiente(dono: str = DONO_IA, guarda: GuardaLiberacao | None = None) -> Amb
         trava=trava,
         agora=conversas.parede.agora,
         guarda=guarda,
+        perfis=perfis,  # type: ignore[arg-type]
     )
     return Ambiente(conversas, conversa_id, canal, eventos, atendimento, trava, relogio, vigia)
 
@@ -413,3 +425,47 @@ async def test_vigia_envia_com_a_ia_dentro_do_horario() -> None:
     a.agora(chegou + timedelta(seconds=60))
     await a.vigia(a.conversa_id, mensagem_id)
     assert a.canal.textos == [MENSAGEM_VIGIA]
+
+
+class _LeitorDeVoz:
+    def __init__(self, perfil: PerfilAtendimento | None) -> None:
+        self.perfil = perfil
+
+    async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
+        return self.perfil
+
+
+def _voz(versao: UUID | None) -> PerfilAtendimento:
+    return PerfilAtendimento(
+        respostas=RespostasAtendimento(
+            tom=TomPartida.DESCONTRAIDO,
+            emoji=UsoEmoji.POUCOS,
+            ritmo=Ritmo.CONSULTIVO,
+            diferenciais=frozenset(),
+        ),
+        versao_id=versao,
+    )
+
+
+@pytest.mark.parametrize("dono", [DONO_IA, DONO_VENDEDOR])
+async def test_aviso_leva_a_versao(dono: str) -> None:
+    """EQ-326 (spec 045): o aviso do vigia grava a versao do perfil em vigor."""
+    versao = uuid4()
+    a = _ambiente(dono=dono, perfis=_LeitorDeVoz(_voz(versao)))
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+
+    assert await a.vigia(a.conversa_id, mensagem_id) is True
+
+    assert [m.perfil_versao_id for m in a.canal.enviadas] == [versao]
+    assert [m.perfil_versao_id for _, m in a.conversas.saidas] == [versao]
+
+
+async def test_aviso_sem_perfil_sai_sem_versao() -> None:
+    a = _ambiente()
+    mensagem_id, chegou = a.entrada()
+    a.agora(chegou + timedelta(seconds=60))
+
+    await a.vigia(a.conversa_id, mensagem_id)
+
+    assert [m.perfil_versao_id for m in a.canal.enviadas] == [None]

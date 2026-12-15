@@ -1268,6 +1268,8 @@ class _Turno:
             tipo=tipo,
             texto=texto,
             midia_url=midia_url,
+            # a versao do mesmo perfil que montou o prompt deste turno (prova da frase)
+            perfil_versao_id=self._voz.versao_id if self._voz is not None else None,
         )
         await canal.enviar(saida)
         await c._conversas.registrar_saida(conversa.conversa_id, saida)

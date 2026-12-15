@@ -30,6 +30,13 @@ from app.application.painel.eventos import EventoMensagemNova
 from app.application.relogio import RelogioFalso
 from app.application.retorno_ia import RetornarIA
 from app.domain.onboarding import SituacaoAgente
+from app.domain.perfil_atendimento import (
+    PerfilAtendimento,
+    RespostasAtendimento,
+    Ritmo,
+    TomPartida,
+    UsoEmoji,
+)
 from app.domain.retorno_ia import MotivoRetorno, SituacaoEspera
 
 LOJA = uuid4()
@@ -186,6 +193,7 @@ def _ambiente(
     guarda: GuardaLiberacao | None = None,
     agora: datetime = AGORA,
     redator: RedatorFalso | None = None,
+    perfis_ativos: object | None = None,
 ) -> Ambiente:
     conversas = ConversasEmMemoria()
     conversa_id = conversas.criar_conversa(
@@ -216,6 +224,7 @@ def _ambiente(
         canais={Canal.WHATSAPP: canal},
         saidas=conversas,
         painel=painel,
+        perfis_ativos=perfis_ativos,  # type: ignore[arg-type]
     )
     return Ambiente(caso, conversa_id, leitura, handoff, eventos, agendador, trava, transcricao,
                     conversas, relogio, redator, canal, painel)  # fmt: skip
@@ -468,6 +477,47 @@ async def test_calado_sem_llm_envia_so_a_frase() -> None:
 
         (saida,) = a.canal.enviadas
         assert saida.texto == "O vendedor está ocupado agora; enquanto isso eu sigo com você."
+
+
+class _LeitorDeVoz:
+    def __init__(self, perfil: PerfilAtendimento | None) -> None:
+        self.perfil = perfil
+
+    async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
+        return self.perfil
+
+
+def _voz(versao: UUID | None) -> PerfilAtendimento:
+    return PerfilAtendimento(
+        respostas=RespostasAtendimento(
+            tom=TomPartida.DESCONTRAIDO,
+            emoji=UsoEmoji.POUCOS,
+            ritmo=Ritmo.CONSULTIVO,
+            diferenciais=frozenset(),
+        ),
+        versao_id=versao,
+    )
+
+
+async def test_retorno_leva_a_versao() -> None:
+    """EQ-326 (spec 045): a retomada do retorno da IA grava a versao do perfil em vigor."""
+    versao = uuid4()
+    a = _ambiente(_situacao(calado=True), perfis_ativos=_LeitorDeVoz(_voz(versao)))
+
+    await a.caso(a.conversa_id)
+
+    (saida,) = a.canal.enviadas
+    assert saida.perfil_versao_id == versao
+    assert [m.perfil_versao_id for _, m in a.conversas.saidas] == [versao]
+
+
+async def test_retorno_sem_perfil_sai_sem_versao() -> None:
+    a = _ambiente(_situacao(calado=True))
+
+    await a.caso(a.conversa_id)
+
+    (saida,) = a.canal.enviadas
+    assert saida.perfil_versao_id is None
 
 
 async def test_calado_retomada_com_valor_e_descartada() -> None:
