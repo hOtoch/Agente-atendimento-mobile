@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (58 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (61 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (61 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md), e `cadastro_erp.py`, `cadastro_erp_traducao.py` e `cadastro_erp_validacao.py`, documentados em [cadastro-erp.md](cadastro-erp.md)) · Testes: `backend/tests/unit/domain/` (64 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -15,7 +15,7 @@ Pense no domínio como a **calculadora e o livro de regras da loja**. A IA pergu
 | "Dá para baixar mais um pouco?" | `desconto.py` (escada de desconto) |
 | "Já sei o bastante para falar de preço?" | `ficha.py` (`pendencias`, `pode_passar_preco`) |
 | "Em que coluna do kanban esse lead está?" | `kanban.py` (`atualizar_etapa`) |
-| "Esse item do ERP pode ser oferecido ao cliente?" | `oferta.py` |
+| "Esse item do ERP pode ser oferecido ao cliente?" | `cadastro_erp_traducao.py` (`traduzir`, com as regras da loja; antes `oferta.py`) |
 | "Qual vendedor recebe o próximo cliente?" | `distribuicao.py` |
 | "Devo mandar um lembrete a quem sumiu?" | `followup.py` |
 | "Quanto custou essa conversa?" | `precos.py` |
@@ -67,7 +67,7 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/formas_pagamento.py` | `FormasAceitas`: quais formas de pagamento a loja aceita |
 | `backend/app/domain/kanban.py` | Etapas do funil, `calcular_etapa`, movimento manual, evento `EtapaMudou` |
 | `backend/app/domain/estoque.py` | `ItemEstoque`, `Condicao`, `MapeamentoSku`, `filtrar`, `resolver_modelo` |
-| `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente |
+| `backend/app/domain/oferta.py` | `motivo_nao_ofertavel`: regra de quando um item de ERP pode ir ao agente. **Sem uso em produção desde a spec 042** (o Mercado Phone passou a usar `cadastro_erp_traducao.traduzir`); o `MotivoDescarte` e o `PRECO_MINIMO_OFERTAVEL` continuam em uso |
 | `backend/app/domain/parser_sku.py` | Parser heurístico da descrição de produto do ERP ("IPH 15 PRO 256 TIT NAT") |
 | `backend/app/domain/distribuicao.py` | Distribuição de leads por porcentagem (algoritmo de déficit) |
 | `backend/app/domain/followup.py` | Decisão de follow-up automático (quem recebe e quando), horário comercial; `ConfigFollowup.retorno_ia_minutos` (prazo do retorno da IA, M21) e, no M42, as opções `retorno_apos_fala_vendedor`, `retorno_cliente_calado` e `retorno_calado_minutos` |
@@ -82,6 +82,9 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
 | `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone; desde a spec 038 também o estado das taxas do ERP) e `sincronizacao_vencida` |
 | `backend/app/domain/taxas_erp.py` | `FormaPagamentoErp`, `TaxasDoErp` e `montar_taxas_erp`: classifica as formas de pagamento do ERP pelo nome e monta a `TabelaTaxas` da loja (spec 038; regras em [estoque-erp.md](estoque-erp.md#11-taxas-da-maquininha-vindas-do-erp-spec-038)) |
+| `backend/app/domain/cadastro_erp.py` | Tipos do cadastro do ERP por loja (spec 042): `ItemCadastro`, `RegrasCadastroErp` (com `padrao()`), `Pendente`, `AparelhoTraduzido`, `Descartado`, as decisões da loja, `SugestaoCadastro`, `AlertaErp`, `VistosErp`. Só dados, sem lógica. Ver [cadastro-erp.md](cadastro-erp.md) |
+| `backend/app/domain/cadastro_erp_traducao.py` | `traduzir(item, regras)` (aparelho, pendente ou descarte), `aplicar_decisao`, `assinatura`, `chave_modelo`, `marca_do_nome`, `parece_celular` e os extratores de estado e capacidade da descrição (spec 042) |
+| `backend/app/domain/cadastro_erp_validacao.py` | `validar_sugestao`, `pode_sugerir`, `caiu_mais_da_metade`, `avaliar_alertas` (spec 042) |
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima`, só como degrau real, e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14; na spec 029, `marca_desejada` devolve `MarcaAmbigua` com duas marcas e `aparelhos_do_cliente` lê o que ele já tem (seção 32) |
 | `backend/app/domain/catalogo.py` | Catálogo da loja (`ultimas_unidades` saiu na spec 037): `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `canonico_exato` e `familia_da_canonica` (M29, usadas por `cores.py`), `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
@@ -895,6 +898,20 @@ Sem IO; importa só `app.domain.metricas` (o `FUSO` de Brasília).
 
 Remoções: `ultimas_unidades` e `ULTIMAS_UNIDADES_MAX` (`catalogo.py`) e `DoisPrecos` (`preco_aparelho.py`).
 
+### 38. Cadastro do ERP por loja (`cadastro_erp.py`, `cadastro_erp_traducao.py`, `cadastro_erp_validacao.py`, spec 042)
+
+Cada loja escreve o cadastro do ERP do seu jeito; o domínio decide, **com as regras da loja**, se um item vira aparelho, **pendente** (a loja confirma) ou descarte. Funções puras, sem IO; o adaptador do ERP só converte o item cru em `ItemCadastro`.
+
+| Função | O que decide |
+|---|---|
+| `traduzir(item, regras)` | Ordem: ignorado, acessório/peça/serviço, tipo (celular/fora/desconhecido que parece celular), quantidade, preço, disponibilidade, modelo e marca, capacidade, estado, cor. Qualquer dúvida em tipo, disponibilidade, modelo, marca, capacidade ou estado vira `Pendente` com os motivos; cor nunca é pendência |
+| `aplicar_decisao(regras, decisao, item)` | Transforma `Confirmar`, `NaoECelular`, `VoltarParaFila`, `ClassificarTipo`, `ClassificarDisponibilidade` e `Corrigir` em regras novas (devolve outra instância) |
+| `assinatura(item)` | sha256 dos campos que a tradução lê (sem preço, quantidade nem bateria); se mudar, a correção e a sugestão daquele item deixam de valer |
+| `chave_modelo`, `marca_do_nome`, `capacidade_da_descricao`, `estado_da_descricao` | Extratores: a chave tira IMEI, números de 8+ dígitos, capacidade, RAM/ROM, estado e cor; capacidade e estado da descrição só valem sem ambiguidade |
+| `validar_sugestao`, `pode_sugerir`, `caiu_mais_da_metade`, `avaliar_alertas` | Conferem a sugestão da IA campo a campo (modelo até 80 caracteres e sem número de 8+ dígitos; marca da lista; capacidade conhecida), o teto diário, a queda de mais da metade e os alertas (`nada_importado`, `queda_forte`, `pendentes_antigos` com mais de 24 h) |
+
+`RegrasCadastroErp.padrao()` reproduz o comportamento de antes (tipo `celular`, "disponivel para venda"). Detalhes, diagramas e pegadinhas em [cadastro-erp.md](cadastro-erp.md).
+
 ## Fluxos principais (com diagramas)
 
 ### Como as funções de domínio se encadeiam até a proposta
@@ -993,7 +1010,8 @@ graph LR
 | `repeticao` | `application/agente/turno/repeticao.py`, `ferramentas/recomendacao.py`, `processar_conversa.py` (`_marcar_perguntas`) |
 | `ficha`, `kanban` | `application/agente/estado.py`, `processar_conversa.py`, `conversa_portas.py`, adaptadores `db/painel.py`, `db/processamento.py`, schemas do painel |
 | `formas_pagamento` | `application/agente/pergunta_pagamento.py`, `prompt.py`, `application/config/*` |
-| `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` |
+| `oferta`, `parser_sku` | `application/estoque_erp.py`, `adapters/outbound/mercadophone/mapear.py`, `adapters/outbound/estoque/erp_simulado.py` (desde a spec 042 o Mercado Phone usa só `MotivoDescarte` e `PRECO_MINIMO_OFERTAVEL` de `oferta` e `ACESSORIOS`/`CORES_RE` de `parser_sku`, agora públicos) |
+| `cadastro_erp`, `cadastro_erp_traducao`, `cadastro_erp_validacao` | `application/cadastro_erp*.py`, `application/sugerir_cadastro.py`, `application/estoque_erp.py`, `adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `adapters/outbound/db/cadastro_erp.py`, `adapters/outbound/llm/sugeridor_cadastro.py`, `scripts/cadastro_erp.py` |
 | `distribuicao` | `application/distribuir_lead.py`, `notificar_vendedor.py` |
 | `followup` | `application/followup.py`, `followup_memoria.py`, `adapters/outbound/db/followup.py`, `adapters/inbound/http/followup.py` |
 | `retorno_ia` | `application/retorno_ia.py` (`RetornarIA`), `adapters/outbound/db/retorno_ia.py` (`PRAZO_PADRAO_MIN`, `SituacaoEspera`) |
@@ -1064,6 +1082,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
+| `test_cadastro_erp_{tipos,traducao,validacao}.py` | Cadastro do ERP por loja (spec 042): tipos e regras padrão, cada regra da tradução, `chave_modelo`, `aplicar_decisao`, regressão do caso real da Laviola (2026-12-15), validação da sugestão, teto e alertas |
 | `test_taxas_erp.py` | `montar_taxas_erp` (spec 038): classificação pelo nome, bandeira, maior taxa entre duplicadas, preenchimento das 5 bandeiras, parcelas inválidas e avisos |
 | `test_acesso.py` | `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
@@ -1162,3 +1181,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): `domain/eval_curadoria.py` (concordância do juiz, situação por hash, `golden_pronto`, limite de rodadas; seção 36) ([tech-spec](../specs/036-curadoria-eval/tech-spec.md)).
 - [037-conversa-direta](../specs/037-conversa-direta/prd.md): `opcao_mais_cara`, `frase_assumida`, `decidir_preco` sem `DoisPrecos` e com a condição, `CampoPreferencia.CONDICAO`, `AssuntoPergunta.CONDICAO`, `pendencias` com a data antes da troca, `PERGUNTA_CONDICAO`, `domain/perguntas_resposta.py` e o fim de `ultimas_unidades` (seção 37) ([tech-spec](../specs/037-conversa-direta/tech-spec.md)).
 - [038-taxas-erp](../specs/038-taxas-erp/prd.md): `domain/taxas_erp.py` (`montar_taxas_erp`) e os campos de estado das taxas em `ConexaoErp` ([tech-spec](../specs/038-taxas-erp/tech-spec.md)).
+- [042-cadastro-erp-por-loja](../specs/042-cadastro-erp-por-loja/prd.md): `domain/cadastro_erp*.py` (tradução pelas regras da loja, `aplicar_decisao`, validação da sugestão e alertas) e `ACESSORIOS`/`CORES_RE` públicos em `parser_sku` ([tech-spec](../specs/042-cadastro-erp-por-loja/tech-spec.md)).

@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0028), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0029), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-31 tabelas de negócio descritas aqui (a migration 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+33 tabelas de negócio descritas aqui (a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -43,6 +43,8 @@ erDiagram
     lojas ||--o| horario_ia : "horario da IA (sem linha = 24h)"
     lojas ||--o| conexao_erp : "configura"
     lojas ||--o| credencial_erp : "chave do ERP (cifrada)"
+    lojas ||--o| cadastro_erp_regras : "regras de cadastro do ERP (sem linha = padrao)"
+    lojas ||--o{ cadastro_erp_pendentes : "itens do ERP que esperam a loja"
     lojas ||--o{ taxas : "configura"
     lojas ||--o{ tabela_troca : "configura"
     lojas ||--o| troca_loja : "opções da troca"
@@ -226,6 +228,31 @@ erDiagram
         boolean taxas_do_erp
         timestamptz taxas_sincronizadas_em
         jsonb taxas_avisos
+        int ultimo_bom_importados
+        timestamptz ultimo_bom_em
+    }
+    cadastro_erp_regras {
+        uuid loja_id PK
+        jsonb regras
+        jsonb vistos
+        timestamptz vistos_em
+        date sugestoes_dia
+        int sugestoes_qtd
+        timestamptz atualizado_em
+    }
+    cadastro_erp_pendentes {
+        uuid id PK
+        uuid loja_id FK
+        bigint erp_produto_id
+        string sku
+        char assinatura
+        jsonb item
+        jsonb motivos
+        jsonb parcial
+        jsonb sugestao
+        string status_sugestao
+        timestamptz criado_em
+        timestamptz sugerido_em
     }
     credencial_erp {
         uuid loja_id PK
@@ -361,7 +388,7 @@ Agrupamento lógico:
 | Curadoria do eval (só admin) | `eval_rodadas`, `eval_itens`, `eval_marcacoes`, `eval_decisoes_caso` (rodadas do eval de passo, o que o admin marcou no juiz e a decisão por caso; **sem `loja_id`**: é da plataforma) |
 | Qualidade da IA (só admin) | `qualidade_dias`, `qualidade_conversas`, `qualidade_violacoes` (resultado da análise diária das conversas reais; quem vê é o admin geral, `usuarios.admin`) |
 | Configuração da loja (painel) | `perfil_loja`, `regras_preco`, `pagamento_loja`, `taxas`, `tabela_troca`, `troca_loja` (opções da troca: mostrar o valor do usado), `config_followup`, `horario_ia` (em que dias e horas a IA atende; sem linha = 24h) |
-| Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada) |
+| Estoque e ERP | `estoque_local`, `mapeamento_sku`, `conexao_erp`, `credencial_erp` (a chave do ERP de cada loja, cifrada), `cadastro_erp_regras` (as regras de cadastro da loja) e `cadastro_erp_pendentes` (a fila de itens que esperam a loja) |
 
 Convenção dos modelos (`backend/app/adapters/outbound/db/models.py`): PK `uuid` gerada no Python (`uuid.uuid4`) nas tabelas com várias linhas por loja; nas tabelas de configuração "uma linha por loja" a PK **é** o `loja_id`. Datas sempre `timestamptz`. Dinheiro sempre `Numeric` (nunca float). Os nomes de constraints seguem o `NAMING_CONVENTION` (`models.py:28`): `pk_<tabela>`, `fk_<tabela>_<coluna>_<tabela_ref>`, `ck_<tabela>_<nome>`, `ix_<coluna>`. Atenção: as UNIQUE declaradas com `name=` explícito mantêm o nome curto literal (ex.: `contato`, `loja_sku`); veja a seção 8.
 
@@ -781,6 +808,8 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `taxas_do_erp` | boolean | não | `false` (0027) | A tabela `taxas` atual foi gravada pela leitura do ERP (grade só leitura, `PUT /config/taxas` dá 409). Só a sincronização liga; desligar `usar_taxas_erp` ou um ERP sem taxas desliga. |
 | `taxas_sincronizadas_em` | timestamptz | sim | | Data da última leitura **boa** das taxas (a falha não a move). |
 | `taxas_avisos` | jsonb | não | `'[]'::jsonb` (0027) | Lista de textos da última tentativa (o que faltou no ERP ou "Não foi possível ler as taxas do ERP: ..."). |
+| `ultimo_bom_importados` | integer | sim | (0029) | Quantos aparelhos a última sincronização com `ultimo_status = 'ok'` importou. Base do alerta de queda forte (`importados * 2 < ultimo_bom_importados`). Só avança em status `ok`; a migration copiou `ultimo_relatorio->>'importados'` de quem já estava `ok`. |
+| `ultimo_bom_em` | timestamptz | sim | (0029) | Quando foi essa última sincronização boa. |
 
 - **Constraints:** `ck_conexao_erp_provedor_valido`, `ck_conexao_erp_unidade_ok`, `ck_conexao_erp_intervalo_ok`.
 - **Escreve:** `RepositorioConexaoErpSql.salvar` (upsert; **não** toca nos campos de última sincronização nem nos de taxas, exceto `usar_taxas_erp`; gravar `usar_taxas_erp = false` também zera `taxas_do_erp`), `registrar_sincronizacao` e `registrar_taxas` (data, avisos e, quando `do_erp` não é `None`, `taxas_do_erp`). **Lê:** `obter`, `listar_ativas` (cron `sincronizar_erp_cron`). Veja [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
@@ -1034,6 +1063,44 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 - O `downgrade` apaga as quatro tabelas **com os dados**. Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro).
 - Veja [apps/curadoria-eval.md](apps/curadoria-eval.md).
 
+### 3.26 `cadastro_erp_regras` e `cadastro_erp_pendentes`
+
+**Para que serve (visão leiga):** cada loja escreve o cadastro do ERP do seu jeito. `cadastro_erp_regras` é o **caderno de regras** da loja ("ANDROID é celular", "DISPONÍVEL. está à venda", "MOTO G6 PLUS é Motorola") mais o resumo do que o ERP tem (tipos e disponibilidades vistos). `cadastro_erp_pendentes` é a **caixa de dúvidas**: os itens que o sistema não soube traduzir e esperam alguém da loja confirmar (com a sugestão da IA ao lado). Ver [apps/cadastro-erp.md](apps/cadastro-erp.md).
+
+`cadastro_erp_regras` (uma linha por loja; **loja sem linha = regras padrão** do domínio, nada a migrar):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `loja_id` | uuid | não | | PK/FK (`lojas`, CASCADE). |
+| `regras` | jsonb | não | | `RegrasCadastroErp` serializada: `tipos_celular`, `tipos_fora`, `disponiveis`, `indisponiveis` (listas de textos normalizados), `estados` (`estadoProdutoId` → condição), `capacidades` (`gbId` → GB), `modelos` (chave do modelo → modelo/marca), `correcoes` (por `erp_produto_id`, com a assinatura do item) e `ignorados` (ids marcados "não é celular"). |
+| `vistos` | jsonb | sim | | O que a última leitura viu: tipos e disponibilidades, cada um com texto, quantidade, quantos parecem celular e até 3 exemplos (sem IMEI). |
+| `vistos_em` | timestamptz | sim | | Quando foi essa leitura. |
+| `sugestoes_dia` | date | sim | | Dia (Brasília) a que o contador abaixo se refere. |
+| `sugestoes_qtd` | integer | não | `0` | Sugestões da IA gastas nesse dia (só `sugerida` e `invalida`); base do teto `CADASTRO_ERP_TETO_DIARIO`. |
+| `atualizado_em` | timestamptz | não | | Última gravação. |
+
+`cadastro_erp_pendentes` (a fila; muitas linhas por loja):
+
+| Campo | Tipo | Nulo? | Padrão | Descrição |
+|---|---|---|---|---|
+| `id` | uuid | não | | PK. |
+| `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
+| `erp_produto_id` | bigint | não | | Id do produto no ERP. |
+| `sku` | varchar(100) | não | | SKU do item (o do ERP, ou `MP-<id>`). |
+| `assinatura` | char(64) | não | | sha256 dos campos que a tradução lê (sem preço, quantidade nem bateria). Mudou = a sugestão e a correção por item deixam de valer. |
+| `item` | jsonb | não | | O `ItemCadastro` completo (preço como texto decimal). |
+| `motivos` | jsonb | não | | Lista de `MotivoPendencia`: `tipo_nao_classificado`, `disponibilidade_nao_classificada`, `modelo_incerto`, `marca_incerta`, `capacidade_incerta`, `estado_incerto`. |
+| `parcial` | jsonb | não | | O que já estava resolvido (modelo, marca, capacidade, condição, cor), para a confirmação completar o resto. |
+| `sugestao` | jsonb | sim | | Sugestão validada da IA (modelo, marca, capacidade, condição, cor). Nula sem sugestão. |
+| `status_sugestao` | varchar(16) | sim | | `sugerida`, `invalida`, `erro` ou `teto` (CHECK `ck_cadastro_erp_pendentes_status_valido`); nulo = ainda não analisado. `erro` e `teto` são tentados de novo. |
+| `criado_em` | timestamptz | não | | Quando o item entrou na fila (mantido enquanto a assinatura for a mesma; base do alerta de pendentes com mais de 24 h). |
+| `sugerido_em` | timestamptz | sim | | Quando a IA analisou. |
+
+- **Chaves/índices:** `pk_cadastro_erp_regras` (`loja_id`); `pk_cadastro_erp_pendentes` (`id`), `UNIQUE loja_produto (loja_id, erp_produto_id)`, índice `ix_cadastro_erp_pendentes_loja_id`; FKs CASCADE para `lojas`.
+- **Escreve:** `RepositorioCadastroErpSql` (só `flush`; quem comita é a sincronização, o caso de uso ou o job de sugestão). `registrar_leitura` **substitui a fila** da loja a cada sincronização (mesmo id e mesma assinatura mantém `criado_em` e sugestão; assinatura nova zera a sugestão; quem não veio sai) e grava `vistos`; `gravar_sugestao` ignora a gravação se a assinatura já mudou.
+- **Lê:** a sincronização (regras), a conferência ao vivo (regras, em sessão curta), os casos de uso e o job de sugestão (`pendentes_para_sugerir`: status nulo, `erro` ou `teto`, mais antigos primeiro).
+- A migration 0029 também adiciona `ultimo_bom_importados` e `ultimo_bom_em` a `conexao_erp` (seção 3.16). Tabelas novas e colunas nulas: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** e as duas colunas.
+
 ---
 
 ## 4. Multi-loja: como o isolamento por `loja_id` funciona no schema
@@ -1051,7 +1118,7 @@ graph TD
 Regras do schema:
 
 1. **Todas as tabelas de negócio têm `loja_id` NOT NULL**, com FK `ON DELETE CASCADE` para `lojas.id`. Apagar uma loja remove tudo dela.
-2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `troca_loja`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
+2. **Tabelas "uma linha por loja"** (`perfil_loja`, `regras_preco`, `pagamento_loja`, `config_followup`, `conexao_erp`, `credencial_erp`, `cadastro_erp_regras`, `troca_loja`, `onboarding_lojas`) usam o próprio `loja_id` como PK: o banco impede duas configurações da mesma loja.
 3. **Unicidades são sempre escopadas por loja** quando fazem sentido: `leads (loja_id, canal, telefone)`, `taxas (loja_id, chave, bandeira)`, `tabela_troca (loja_id, marca, modelo, capacidade_gb)`, `estoque_local (loja_id, sku)`, `mapeamento_sku (loja_id, sku_externo)`, `perfis_atendimento (loja_id, numero)`. Exceções deliberadas: `usuarios.email` (global, porque o login é só por e-mail) e `mensagens (canal, id_externo)` (global, veja seção 8).
 4. **O isolamento não é feito por Row Level Security**: não há RLS nem schema por loja. Quem garante é a **aplicação**: cada repositório recebe `loja_id` e o coloca no `WHERE` (por exemplo `Lead.id == lead_id AND Lead.loja_id == loja_id`), e as rotas `/lojas/{loja_id}` exigem `Depends(loja_autorizada)` (a sessão do usuário só vale para a própria loja; um teste de varredura quebra se uma rota ficar aberta). Os testes `tests/integration/test_isolamento_lojas.py` cobrem o vazamento entre lojas.
 5. **Referências cruzadas não são validadas pelo banco entre lojas.** Exemplo: `leads.vendedor_id` aponta para `vendedores.id` sem garantir que o vendedor seja da mesma loja do lead (FK simples, não composta). A checagem é da aplicação (`RepositorioPainelSql.vendedor_existe` filtra por loja; `AtribuicoesLeadSql.atribuir` filtra o lead por loja).
@@ -1093,6 +1160,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0026 | `0026_eval_curadoria.py` | Curadoria do eval (spec 036), só aditiva: cria `eval_rodadas` (FK `disparada_por` SET NULL; CHECK de `situacao`; índice `criada_em` e índice único parcial `uq_eval_rodadas_em_andamento`), `eval_itens` (FK `rodada_id` CASCADE; CHECK de `tipo`; UNIQUE `rodada_item`), `eval_marcacoes` (FK `rodada_id` CASCADE e `admin_id`; CHECK de `alvo`; UNIQUE `rodada_item_alvo`) e `eval_decisoes_caso` (PK `caso_id`; CHECKs de `situacao` e `gravidade`; FK `admin_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as quatro tabelas **com os dados** |
 | 0027 | `0027_taxas_erp.py` | Estado das taxas do ERP (spec 038), só aditiva: `conexao_erp` ganha `usar_taxas_erp` (boolean NOT NULL, padrão `true`), `taxas_do_erp` (boolean NOT NULL, padrão `false`), `taxas_sincronizadas_em` (timestamptz nulo) e `taxas_avisos` (jsonb NOT NULL, padrão `'[]'`). Sem backfill: a próxima sincronização de cada loja preenche. O código antigo ignora as colunas (rollback do CD seguro). O `downgrade` remove as 4 colunas. A tabela `taxas` não muda |
 | 0028 | `0028_ia_pausada.py` | Pausa da IA pelo dono (spec 044), só aditiva: `lojas` ganha `ia_pausada` (boolean NOT NULL, padrão `false`), então nenhuma loja existente muda de comportamento. O código antigo ignora a coluna (rollback do CD seguro). O `downgrade` remove a coluna **com os dados** (as lojas voltam a atender, mesmo as que o dono tinha desligado). **Número em disputa:** a spec 042 também planejou `0028_cadastro_erp` (outra sessão, sem PR na época): quem entrar na `main` depois renumera (`0029`) e ajusta o `down_revision` no rebase |
+| 0029 | `0029_cadastro_erp.py` | Cadastro do ERP por loja (spec 042), só aditiva: cria `cadastro_erp_regras` (PK/FK `loja_id` CASCADE, `regras` jsonb, `vistos`/`vistos_em`, contador diário `sugestoes_dia`/`sugestoes_qtd`) e `cadastro_erp_pendentes` (PK `id`, FK `loja_id` CASCADE, `UNIQUE loja_produto`, índice `loja_id`, CHECK de `status_sugestao`); `conexao_erp` ganha `ultimo_bom_importados` (integer) e `ultimo_bom_em` (timestamptz), ambas nulas, **preenchidas a partir do relatório** de quem está com `ultimo_status = 'ok'`. Loja sem linha em `cadastro_erp_regras` usa as regras padrão (nada a migrar). O `downgrade` remove as colunas e as duas tabelas |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1240,3 +1308,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **A origem das taxas é da loja inteira, não da linha (spec 038).** `taxas` não diz de onde veio cada valor; `conexao_erp.taxas_do_erp` vale para a tabela toda. Apagar a `conexao_erp` apaga a origem e a grade volta a ser editável com os últimos valores.
 - **`conexao_erp.ultimo_relatorio` não guarda o resultado das taxas (spec 038).** O `{status, avisos}` das taxas só vai na resposta do "Sincronizar agora"; o cron não o grava, e quem recarrega a tela depois vê só `taxas_avisos` (aviso da última tentativa) e `taxas_sincronizadas_em`.
 - **`lojas.ia_pausada` é independente de `situacao_agente` e nenhuma constraint as relaciona (spec 044).** O banco aceita `ia_pausada = true` com a loja em qualquer situação (a regra "só atende liberada e sem pausa" está em `ia_pode_responder`/`GuardaLiberacao`). Um `UPDATE` manual em `situacao_agente` não mexe na pausa: uma loja liberada que "não responde" pode estar só pausada pelo dono. O downgrade da 0028 apaga a coluna e religa todas as IAs pausadas.
+- **A fila do cadastro é derivada, não histórica (spec 042).** `cadastro_erp_pendentes` é reescrita a cada sincronização a partir do ERP: um item resolvido sai da fila, e um item que **some do ERP** também. O que a loja decidiu fica em `cadastro_erp_regras` (por tipo, texto, modelo e por item com a assinatura), não na fila.
+- **`cadastro_erp_regras.regras` é um jsonb lido inteiro (spec 042).** Cada sincronização e cada conferência ao vivo o lê por completo; as chaves de texto são sempre normalizadas (minúsculas, sem acento, espaços colapsados, **pontuação mantida**: `disponivel.` ≠ `disponivel`). Não há consulta por campo nem migração entre versões do formato.
+- **O contador diário da IA vive na linha de regras (spec 042).** `sugestoes_dia`/`sugestoes_qtd` só existem se a linha existir; `gravar_sugestao` cria a linha padrão se faltar. Apagar a linha de regras zera o contador do dia e volta a loja às regras padrão.
+- **`conexao_erp.ultimo_bom_*` não recua (spec 042).** Só um status `ok` o atualiza; uma sequência de erros ou leituras rejeitadas mantém o último valor bom, e o alerta de queda compara sempre com ele.
