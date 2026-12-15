@@ -242,6 +242,12 @@ def _correcao_valida(item: ItemCadastro, regras: RegrasCadastroErp) -> CorrecaoI
     return correcao
 
 
+def _cadastro_estruturado(item: ItemCadastro) -> bool:
+    """Estado e capacidade vêm em campo próprio do ERP: o texto do modelo vale como no
+    mapeamento antigo, mesmo trazendo capacidade ou estado no nome."""
+    return bool(item.estado_texto and item.capacidade_texto)
+
+
 def _modelo_e_marca(
     item: ItemCadastro, regras: RegrasCadastroErp, correcao: CorrecaoItem | None
 ) -> tuple[str | None, str | None, bool]:
@@ -258,7 +264,7 @@ def _modelo_e_marca(
     elif texto is not None:
         if ModeloAparelho.de(texto).conhecido:
             modelo, certo, apple_conhecido = texto, True, True
-        elif item.marca and modelo_limpo(texto):
+        elif item.marca and (modelo_limpo(texto) or _cadastro_estruturado(item)):
             modelo, certo = texto, True
     marca: str | None = None
     if correcao is not None and correcao.marca:

@@ -47,6 +47,26 @@ def _regras_laviola() -> RegrasCadastroErp:
 # --- equivalência com o mapeamento antigo (regras padrão) ---
 
 
+def test_modelo_com_capacidade_ou_estado_no_nome_continua_entrando_com_o_padrao() -> None:
+    """Revisão do PR #481 (2026-12-15): com as regras padrão, um item que o mapeamento antigo
+    importava (marca do ERP, estado e capacidade em campo próprio) não pode virar pendente só
+    porque o `aparelhoDescricao` traz capacidade ou estado no nome."""
+    nomes = [
+        (1, "GALAXY A15 128GB", 502, "Samsung"),
+        (2, "IPHONE 13 128GB", 501, "Apple"),
+        (3, "IPHONE 13 SEMINOVO", 501, "Apple"),
+        (4, "GALAXY A54 NOVO", 502, "Samsung"),
+    ]
+    itens = [item(i, modelo=nome, marca_id=marca_id) for i, nome, marca_id, _ in nomes]
+
+    leitura = _inventario(*itens).para_loja(None, PADRAO)
+
+    assert leitura.pendentes == ()
+    assert [linha.modelo for linha in leitura.linhas] == [
+        ModeloAparelho.de(nome, marca) for _, nome, _, marca in nomes
+    ]
+
+
 def test_regras_padrao_importam_as_mesmas_linhas_de_antes() -> None:
     """Itens sintéticos de sempre + regras padrão: as linhas são as que o mapeamento antigo dava."""
     itens = [
