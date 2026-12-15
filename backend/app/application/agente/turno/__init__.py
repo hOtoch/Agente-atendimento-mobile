@@ -24,8 +24,11 @@
 | fim da rodada (observador) | - | `rastro` (#108) |
 
 Spec 017 (T3): antes dos ganchos `depois`, o laco roda os `verificadores` (`preco_pedido.falta`,
-`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`); se o
-texto da IA falhar, ela reescreve uma vez, e so entao os ganchos colam a frase pronta (fallback).
+`ameaca.falta`, `desconto_pedido.falta`, `cor_mais_barata.falta`, `pergunta_final.falta`,
+`uma_pergunta.falta` (spec 037)); se o texto da IA falhar, ela reescreve uma vez, e so entao os
+ganchos colam a frase pronta (fallback). Spec 037: os verificadores veem o texto antes do corte da
+2a pergunta (`_limpar` do laco); o corte (`texto_resposta.uma_pergunta`) segue como rede na versao
+que sai, depois da reescrita.
 
 Spec 017: elogio da escolha, apresentacao, lista de opcoes e linha do FAQ sairam do codigo (os
 ganchos `aprovacao`, `apresentacao` e `perguntas.depois`): estilo e da IA, pelo prompt.
@@ -83,6 +86,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
         repeticao,
         retorno,
         troca_presumida,
+        uma_pergunta,
         validacao_saida,
     )
 
@@ -117,6 +121,7 @@ def ganchos_padrao(*, observador: ObservadorRodada | None = None) -> GanchosTurn
             desconto_pedido.falta,
             cor_mais_barata.falta,
             pergunta_final.falta,
+            uma_pergunta.falta,
         ),
     )
 
