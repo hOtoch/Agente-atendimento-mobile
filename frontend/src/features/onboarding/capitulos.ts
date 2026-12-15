@@ -1,8 +1,6 @@
-import type { ItemCapitulo } from "@/components/ui/capitulos"
+import type { EstadoEtapa, GrupoTrilha } from "@/components/ui/trilha-etapas"
 
 import { estadoDaAba, passoPorId, type EstadoOnboarding, type IdPasso } from "./passos"
-
-export type { ItemCapitulo }
 
 export type IdCapitulo = "loja" | "regras" | "conectar"
 
@@ -26,32 +24,6 @@ function resolvida(estado: EstadoOnboarding, aba: IdPasso): boolean {
   return !!e && (e.completa || e.adiada)
 }
 
-function obrigatorias(abas: IdPasso[]): IdPasso[] {
-  return abas.filter((a) => !passoPorId(a)?.opcional)
-}
-
-export function estadoDosCapitulos(estado: EstadoOnboarding, abaAtual: IdPasso): ItemCapitulo[] {
-  const atual = capituloDaAba(abaAtual)
-  return CAPITULOS.map((c) => {
-    if (c.id === atual) {
-      return {
-        id: c.id,
-        titulo: c.titulo,
-        estado: "agora",
-        detalhe: `${c.abas.indexOf(abaAtual) + 1} de ${c.abas.length}`,
-      }
-    }
-    const pronto = obrigatorias(c.abas).every((a) => resolvida(estado, a))
-    return { id: c.id, titulo: c.titulo, estado: pronto ? "pronto" : "a-seguir" }
-  })
-}
-
-/** Aba aberta ao clicar no capítulo: a primeira pendente (sem a opcional); tudo resolvido, a primeira. */
-export function abaAoEscolherCapitulo(estado: EstadoOnboarding, cap: IdCapitulo): IdPasso {
-  const abas = (CAPITULOS.find((c) => c.id === cap) ?? CAPITULOS[0]).abas
-  return obrigatorias(abas).find((a) => !resolvida(estado, a)) ?? abas[0]
-}
-
 const SEQUENCIA: IdPasso[] = CAPITULOS.flatMap((c) => c.abas)
 
 /** Etapas ao redor de `aba` na ordem dos capítulos (atravessa de um capítulo para o outro). */
@@ -62,19 +34,6 @@ export function vizinhas(aba: IdPasso): { anterior: IdPasso | null; proxima: IdP
     proxima: i >= 0 && i < SEQUENCIA.length - 1 ? SEQUENCIA[i + 1] : null,
   }
 }
-
-/*
- * Tipos da trilha. Mesma forma do contrato de `components/ui/trilha-etapas.tsx` (o TypeScript compara pela forma);
- * a tela troca estes pelo import do design system.
- */
-export type EstadoEtapa = "feita" | "agora" | "adiada" | "falta"
-export type ItemTrilha = {
-  id: string
-  rotulo: string
-  estado: EstadoEtapa
-  opcional?: boolean
-}
-export type GrupoTrilha = { titulo: string; itens: ItemTrilha[] }
 
 function estadoDaEtapa(estado: EstadoOnboarding, aba: IdPasso, atual: IdPasso): EstadoEtapa {
   if (aba === atual) return "agora"
