@@ -46,14 +46,17 @@ class RepositorioConexaoErpSql:
     async def registrar_sincronizacao(
         self, loja_id: UUID, *, em: datetime, status: str, relatorio: Mapping[str, Any] | None
     ) -> None:
+        valores: dict[str, Any] = {
+            "ultima_sincronizacao_em": em,
+            "ultimo_status": status,
+            "ultimo_relatorio": None if relatorio is None else dict(relatorio),
+        }
+        importados = None if relatorio is None else relatorio.get("importados")
+        if status == "ok" and isinstance(importados, int) and not isinstance(importados, bool):
+            valores["ultimo_bom_importados"] = importados  # base do alerta de queda forte
+            valores["ultimo_bom_em"] = em
         await self._s.execute(
-            update(ConexaoErpRow)
-            .where(ConexaoErpRow.loja_id == loja_id)
-            .values(
-                ultima_sincronizacao_em=em,
-                ultimo_status=status,
-                ultimo_relatorio=None if relatorio is None else dict(relatorio),
-            )
+            update(ConexaoErpRow).where(ConexaoErpRow.loja_id == loja_id).values(**valores)
         )
 
     async def registrar_taxas(
