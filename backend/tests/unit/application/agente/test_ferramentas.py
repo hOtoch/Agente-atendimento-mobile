@@ -428,7 +428,7 @@ async def test_capacidades_trazem_condicoes_e_unidades() -> None:
     por_cap = {x["capacidade"]: x["condicoes"] for x in r.conteudo["capacidades"]}
     assert por_cap["128GB"] == [
         {"condicao": "novo", "unidades": 3},
-        {"condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
+        {"condicao": "seminovo", "unidades": 1},
     ]
     assert por_cap["256GB"] == [
         {"condicao": "novo", "unidades": 4}
@@ -449,22 +449,19 @@ async def test_com_capacidade_sem_cor_lista_so_as_cores_dela() -> None:
 
 
 async def test_cores_mostram_a_condicao_e_as_unidades() -> None:
-    _, r = await _consulta_16("128GB")
+    _, r = await _consulta_16("128GB", condicao="novo")
     assert r.conteudo["cores"] == [
-        {"cor": "preto", "condicao": "novo", "unidades": 2, "ultimas_unidades": True},
-        {"cor": "branco", "condicao": "novo", "unidades": 1, "ultimas_unidades": True},
-        {"cor": "preto", "condicao": "seminovo", "unidades": 1, "ultimas_unidades": True},
+        {"cor": "preto", "condicao": "novo", "unidades": 2},
+        {"cor": "branco", "condicao": "novo", "unidades": 1},
     ]
 
 
-async def test_com_capacidade_e_cor_varios_itens_pede_escolha_com_bateria() -> None:
+async def test_com_capacidade_e_cor_novo_e_seminovo_pergunta_a_condicao() -> None:
+    """Spec 037: novo e seminovo da mesma cor pedem a condicao antes das opcoes, sem bateria."""
     _, r = await _consulta_16("128GB", "Preto")
     c = r.conteudo
-    assert c["etapa"] == "opcoes"
-    assert {o["sku"] for o in c["opcoes"]} == {"IP16-128-PRETO", "IP16-128-PRETO-SEMI"}
-    semi = next(o for o in c["opcoes"] if o["condicao"] == "seminovo")
-    assert semi["bateria_pct"] == 91
-    assert "confirmar_item" in c["mensagem"]
+    assert c["etapa"] == "condicoes"
+    assert "opcoes" not in c and "91" not in json.dumps(c)
     assert c["confirmado"] is False
     assert r.estado.ficha.interesse.sku_estoque_confirmado is None
 
@@ -534,8 +531,8 @@ async def test_cor_de_condicoes_diferentes_sem_outras_cores_mostra_as_opcoes() -
     r = await amb.rodar(
         "consultar_estoque", {"modelo": "iPhone 13", "capacidade": "128GB", "cor": None}, VAZIO
     )
-    assert r.conteudo["etapa"] == "opcoes"
-    assert len(r.conteudo["opcoes"]) == 2
+    assert r.conteudo["etapa"] == "condicoes"  # spec 037: a condicao antes das opcoes
+    assert [c["condicao"] for c in r.conteudo["condicoes"]] == ["novo", "seminovo"]
 
 
 async def test_capacidade_do_interesse_registrado_segue_para_as_cores() -> None:
@@ -557,12 +554,15 @@ async def test_fluxo_completo_capacidade_depois_cor_depois_confirma() -> None:
         VAZIO,
         ("consultar_estoque", {"modelo": "iPhone 16", "capacidade": None, "cor": None}),
         ("consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}),
-        ("consultar_estoque", {"modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto"}),
+        (
+            "consultar_estoque",
+            {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None, "condicao": "novo"},
+        ),
     )
     assert [r1.conteudo["etapa"], r2.conteudo["etapa"], r3.conteudo["etapa"]] == [
         "capacidades",
+        "condicoes",
         "cores",
-        "opcoes",
     ]
     r4 = await amb.rodar("confirmar_item", {"sku": "IP16-128-PRETO"}, estado)
     assert r4.estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-PRETO"

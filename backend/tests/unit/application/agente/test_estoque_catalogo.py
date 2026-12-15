@@ -123,10 +123,10 @@ async def test_nunca_mais_de_3_capacidades_ou_opcoes_em_nenhuma_etapa() -> None:
             assert len(c.get(chave, [])) <= 3
 
 
-# --- escassez verdadeira -----------------------------------------------------------------------
+# --- sem escassez (spec 037: nunca "ultimas unidades") ------------------------------------------
 
 
-async def test_ultimas_unidades_so_quando_o_estoque_confirma() -> None:
+async def test_sem_ultimas_unidades_nas_cores_nem_no_item() -> None:
     itens = [
         item("A", "iPhone 16", 128, "Black", 4800, qtd=1),
         item("B", "iPhone 16", 128, "White", 4800, qtd=2),
@@ -134,20 +134,9 @@ async def test_ultimas_unidades_so_quando_o_estoque_confirma() -> None:
     ]
     amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
-    marca = {x["cor"]: x.get("ultimas_unidades", False) for x in c["cores"]}
-    assert marca == {"preto": True, "branco": True, "rosa": False}
-
-
-async def test_opcao_do_sku_confirmado_e_do_confirmar_item_trazem_a_marca() -> None:
-    itens = [item("A", "iPhone 16", 128, "Black", 4800, qtd=2)]
-    amb = await _ambiente(itens)
+    assert all("ultimas_unidades" not in x for x in c["cores"])
     r = await amb.rodar("confirmar_item", {"sku": "A"}, VAZIO)
-    assert r.conteudo["item"]["ultimas_unidades"] is True
-    cheio = await _ambiente([item("A", "iPhone 16", 128, "Black", 4800, qtd=3)])
-    r = await cheio.rodar("confirmar_item", {"sku": "A"}, VAZIO)
-    assert (
-        "ultimas_unidades" not in r.conteudo["item"] or not r.conteudo["item"]["ultimas_unidades"]
-    )
+    assert "ultimas_unidades" not in r.conteudo["item"]
 
 
 # --- equivalente quando nao tem ----------------------------------------------------------------

@@ -10,7 +10,6 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.domain.catalogo import (
-    ULTIMAS_UNIDADES_MAX,
     Faixa,
     ano_lancamento,
     chave_cor,
@@ -18,7 +17,6 @@ from app.domain.catalogo import (
     faixa_do_modelo,
     inferir_marca,
     normalizar_cor,
-    ultimas_unidades,
 )
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -115,18 +113,6 @@ def test_normalizar_e_idempotente(texto: str) -> None:
     duas = normalizar_cor(uma.nome, IP15)
     assert duas.nome == uma.nome
     assert duas.conhecida == uma.conhecida or not uma.informada
-
-
-# --- escassez verdadeira -----------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("quantidade", "esperado"),
-    [(0, False), (1, True), (2, True), (3, False), (10, False)],
-)
-def test_ultimas_unidades_so_ate_o_limite(quantidade: int, esperado: bool) -> None:
-    assert ULTIMAS_UNIDADES_MAX == 2
-    assert ultimas_unidades(quantidade) is esperado
 
 
 # --- faixa e marca -----------------------------------------------------------------------------

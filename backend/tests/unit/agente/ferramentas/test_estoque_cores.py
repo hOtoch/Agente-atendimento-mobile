@@ -148,7 +148,9 @@ async def test_cor_com_novo_e_seminovo_aparece_uma_vez_na_lista() -> None:
         item("R", "iPhone 16", 128, "Pink", 4800, qtd=2),
     ]
     amb = await _ambiente(itens)
-    c = (await _consultar(amb, capacidade="128GB")).conteudo
+    # com novo e seminovo a consulta pergunta a condicao antes das cores (spec 037); a lista de
+    # cores com as duas condicoes sai quando a cor pedida nao existe
+    c = (await _consultar(amb, capacidade="128GB", cor="Blue")).conteudo
     em_lista = [ln for ln in c["texto_pronto"].splitlines() if ln.startswith("- ")]
     assert em_lista == ["- Preto", "- Rosa"]
 

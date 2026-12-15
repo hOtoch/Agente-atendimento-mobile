@@ -89,12 +89,14 @@ async def test_recusada_tira_do_outras() -> None:
         item("C", "iPhone 15", 128, "Pink", 3800, condicao=Condicao.SEMINOVO, bateria=88),
         item("D", "iPhone 15", 128, "Pink", 3700, condicao=Condicao.SEMINOVO, bateria=86),
         item("E", "iPhone 15", 128, "Black", 3600, condicao=Condicao.SEMINOVO, bateria=99),
+        item("F", "iPhone 15", 128, "Pink", 3600, condicao=Condicao.SEMINOVO, bateria=84),
     ]
     amb = await criar_ambiente(itens)
-    r = await _consultar(amb, {"cores": ["rosa"], "capacidade": "128GB"}, RECUSOU_PRETO)
+    entrada = {"cores": ["rosa"], "capacidade": "128GB", "condicao": "seminovo"}
+    r = await _consultar(amb, entrada, RECUSOU_PRETO)
     skus = [o["sku"] for o in r.conteudo["opcoes"]]
-    assert skus == ["A", "B", "C"]
-    assert r.conteudo["outras"] == "também tem seminovo com 86% de bateria"  # sem o preto (99%)
+    assert skus == ["B", "C", "D"]
+    assert r.conteudo["outras"] == "também tem seminovo com 84% de bateria"  # sem o preto (99%)
 
 
 async def test_pedir_a_cor_recusada_de_novo_traz_ela() -> None:
@@ -162,13 +164,14 @@ async def test_rotulo_completo() -> None:
         item("S15-PINK-XX", "iPhone 15", 128, "Pink", 3600, condicao=Condicao.SEMINOVO),
     ]
     amb = await criar_ambiente(itens)
-    r = await _consultar(amb, {"capacidade": "128GB", "cores": ["rosa"]})
+    r = await _consultar(amb, {"capacidade": "128GB", "cores": ["rosa"], "condicao": "seminovo"})
     rotulos = {o["sku"]: o["rotulo"] for o in r.conteudo["opcoes"]}
     assert rotulos == {
-        "N15-PINK": "iPhone 15 128GB rosa (novo)",
         "S15-PINK": "iPhone 15 128GB rosa (seminovo, bateria 100%)",
         "S15-PINK-XX": "iPhone 15 128GB rosa (seminovo)",
     }
+    novo = await amb.rodar("confirmar_item", {"sku": "N15-PINK"}, VAZIO)
+    assert novo.conteudo["item"]["rotulo"] == "iPhone 15 128GB rosa (novo)"
     assert {o["cor"] for o in r.conteudo["opcoes"]} == {"rosa"}
 
 

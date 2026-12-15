@@ -81,20 +81,23 @@ async def test_cor_explicita_vence_o_tanto_faz_anterior() -> None:
     assert COR not in r2.estado.ficha.interesse.sem_preferencia
 
 
-async def test_tanto_faz_na_capacidade_escolhe_o_menor_preco_e_depois_a_cor() -> None:
+async def test_tanto_faz_na_capacidade_escolhe_a_mais_cara_e_depois_a_cor() -> None:
+    """Spec 037: "tanto faz" na capacidade vale a opcao mais cara (era a de menor preco)."""
     amb = await _ambiente()
     r = await _rodar(amb, "consultar_estoque", VAZIO, sem_preferencia=["armazenamento", "cor"])
-    assert r.conteudo["sku_confirmado"] == "IP16-128-BRANCO"
-    assert r.estado.ficha.interesse.capacidade == 128
+    assert r.conteudo["sku_confirmado"] == "IP16-256-PRETO"
+    assert r.conteudo["assumida"].startswith("te passo o valor do de 256GB")
+    assert r.estado.ficha.interesse.capacidade == 256
     assert Pendencia.APARELHO_CAPACIDADE not in pendencias(r.estado.ficha)
 
 
 async def test_tanto_faz_so_na_capacidade_ainda_pergunta_a_cor() -> None:
-    amb = await _ambiente()
+    itens = [*ITENS, item("IP16-256-BRANCO", "iPhone 16", 256, "Branco", 5430, qtd=1)]
+    amb = await _ambiente(itens)
     r = await _rodar(amb, "consultar_estoque", VAZIO, sem_preferencia=["capacidade"])
     assert r.conteudo["etapa"] == "cores"
-    assert r.conteudo["capacidade"] == "128GB"
-    assert {c["cor"] for c in r.conteudo["cores"]} == {"branco", "rosa", "preto"}
+    assert r.conteudo["capacidade"] == "256GB"  # a mais cara (spec 037)
+    assert {c["cor"] for c in r.conteudo["cores"]} == {"preto", "branco"}
 
 
 async def test_tanto_faz_na_bateria_escolhe_o_seminovo_de_maior_bateria() -> None:
@@ -200,7 +203,7 @@ async def test_reforco_na_pergunta_da_capacidade_vale_para_a_capacidade() -> Non
     assert r1.conteudo["etapa"] == "capacidades"
     r2 = await _rodar(_com_fala(amb, "pode ser qualquer"), "consultar_estoque", r1.estado)
     assert CAP in r2.estado.ficha.interesse.sem_preferencia
-    assert r2.estado.ficha.interesse.capacidade == 128
+    assert r2.estado.ficha.interesse.capacidade == 256  # a mais cara (spec 037)
 
 
 async def test_reforco_nao_aplica_tanto_faz_de_outro_assunto_na_cor() -> None:
