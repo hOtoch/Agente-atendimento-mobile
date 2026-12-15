@@ -158,14 +158,24 @@ export function lerTentativas(brutas: readonly Record<string, unknown>[]): Tenta
 export type AlvoMarcacao = Schemas["AlvoMarcacao"]
 export type Alvo = { alvo: AlvoMarcacao; alvo_id: string }
 
-/** O que o admin marca numa tentativa: critérios do juiz (se ele rodou) e checagens que se aplicam. */
+/** A checagem se aplica à tentativa e reprovou: é a que o admin precisa marcar. */
+export function checagemReprovada(c: Checagem): boolean {
+  return c.aplicavel && !c.passou
+}
+
+/** O que o admin marca numa tentativa: critérios do juiz (se ele rodou) e checagens aplicáveis que reprovaram. */
 export function alvosDaTentativa(t: TentativaLida): Alvo[] {
   const criterios = (t.juiz && !t.juiz.indisponivel ? t.juiz.criterios : []).map<Alvo>((c) => ({
     alvo: "criterio",
     alvo_id: c.id,
   }))
-  const checagens = t.checagens.filter((c) => c.aplicavel).map<Alvo>((c) => ({ alvo: "checagem", alvo_id: c.nome }))
+  const checagens = t.checagens.filter(checagemReprovada).map<Alvo>((c) => ({ alvo: "checagem", alvo_id: c.nome }))
   return [...criterios, ...checagens]
+}
+
+/** Número da tentativa que a tela abre: a primeira que reprovou; sem nenhuma, a primeira. */
+export function tentativaInicial(ts: readonly TentativaLida[]): number {
+  return (ts.find((t) => t.passou === false) ?? ts[0])?.numero ?? 1
 }
 
 export function chaveMarcacao(tentativa: number, alvo: AlvoMarcacao, alvoId: string): string {
@@ -181,28 +191,43 @@ export function lerRubrica(caso: Dict): CriterioRubrica[] {
   })
 }
 
-export type BlocoHistorico =
-  | { tipo: "texto"; texto: string }
-  | { tipo: "chamada"; nome: string; entrada: unknown }
-  | { tipo: "resultado"; conteudo: string }
-export type MensagemHistorico = { papel: "user" | "assistant"; blocos: BlocoHistorico[] }
-
-/** O histórico do caso sem as mensagens do sistema (o estado do atendimento, longo e interno). */
-export function lerHistorico(caso: Dict): MensagemHistorico[] {
-  const saida: MensagemHistorico[] = []
+/**
+ * O histórico do caso como eventos de chat, sem as mensagens do sistema (o estado do atendimento, longo e interno).
+ * Cada chamada de ferramenta junta o pedido ao resultado que voltou depois.
+ */
+export function historicoComoEventos(caso: Dict): Evento[] {
+  const eventos: Evento[] = []
+  const chamadas = new Map<string, Extract<Evento, { tipo: "ferramenta" }>>()
   for (const m of lista(caso.historico)) {
     const msg = dict(m)
     if (msg.papel !== "user" && msg.papel !== "assistant") continue
-    const blocos: BlocoHistorico[] = []
     for (const b of lista(msg.blocos)) {
       const x = dict(b)
-      if (x.tipo === "texto") blocos.push({ tipo: "texto", texto: texto(x.texto) })
-      else if (x.tipo === "chamada_ferramenta") blocos.push({ tipo: "chamada", nome: texto(x.nome), entrada: x.entrada })
-      else if (x.tipo === "resultado_ferramenta") blocos.push({ tipo: "resultado", conteudo: json(x.conteudo) })
+      if (x.tipo === "texto") {
+        eventos.push({ tipo: msg.papel === "user" ? "cliente" : "agente", texto: texto(x.texto) })
+      } else if (x.tipo === "chamada_ferramenta") {
+        const evento: Extract<Evento, { tipo: "ferramenta" }> = {
+          tipo: "ferramenta",
+          nome: texto(x.nome),
+          entrada: x.entrada,
+          resultado: undefined,
+          erro: false,
+        }
+        chamadas.set(texto(x.id), evento)
+        eventos.push(evento)
+      } else if (x.tipo === "resultado_ferramenta") {
+        const resultado = typeof x.conteudo === "string" ? x.conteudo : json(x.conteudo)
+        const chamada = chamadas.get(texto(x.id_chamada))
+        if (chamada) {
+          chamada.resultado = resultado
+          chamada.erro = x.erro === true
+        } else {
+          eventos.push({ tipo: "ferramenta", nome: "", entrada: undefined, resultado, erro: x.erro === true })
+        }
+      }
     }
-    if (blocos.length > 0) saida.push({ papel: msg.papel, blocos })
   }
-  return saida
+  return eventos
 }
 
 export function lerEntrada(caso: Dict): string[] {
