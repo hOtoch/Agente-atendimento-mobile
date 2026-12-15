@@ -1,6 +1,6 @@
 # Onboarding guiado e liberação do agente
 
-> Código: `backend/app/domain/onboarding.py`, `backend/app/application/onboarding/`, `backend/app/adapters/inbound/http/{onboarding,schemas_onboarding,simulador}.py`, `backend/app/adapters/outbound/db/onboarding.py`, `backend/app/adapters/outbound/simulador/`, `backend/app/infra/{situacao_lojas,simulador}.py`, `backend/scripts/liberar_loja.py`. A tela vive em `frontend/src/features/onboarding/` e `frontend/src/components/layout/aviso-situacao.tsx` (ver [frontend.md](frontend.md) e [../painel.md](../painel.md)).
+> Código: `backend/app/domain/onboarding.py`, `backend/app/application/onboarding/`, `backend/app/adapters/inbound/http/{onboarding,schemas_onboarding,simulador,ia_loja}.py`, `backend/app/adapters/outbound/db/onboarding.py`, `backend/app/adapters/outbound/simulador/`, `backend/app/infra/{situacao_lojas,simulador}.py`, `backend/scripts/liberar_loja.py`. O interruptor "IA atendendo" vive em `frontend/src/features/configuracoes/ia-loja.tsx` e o selo na tela Lojas em `frontend/src/features/lojas/lista-lojas.tsx`. A tela vive em `frontend/src/features/onboarding/` e `frontend/src/components/layout/aviso-situacao.tsx` (ver [frontend.md](frontend.md) e [../painel.md](../painel.md)).
 
 ## Visão geral (para quem não é técnico)
 
@@ -21,13 +21,20 @@ As quatro situações do agente de cada loja:
 
 Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam atendendo). A loja demo (`seed`) é forçada a `liberado` a cada execução.
 
+### O interruptor "IA atendendo" (spec 044)
+
+**Visão leiga:** além da liberação da equipe, o **dono** tem um botão no topo de **Ajustes**, "IA atendendo". Desligado, a IA fica calada para os clientes reais (turno, vigia, varredura, retorno da IA e follow-up), como se a loja estivesse suspensa, mas **sem mexer na liberação da equipe**: ao religar, a IA volta a responder as mensagens **seguintes** (o que chegou enquanto estava desligada não é respondido depois). Desligar pede confirmação ("Desligar a IA?"); ligar não. Se a equipe suspendeu a loja ou ela ainda não foi liberada, o botão fica travado com o motivo ("Suspensa pela equipe" ou "Aguardando liberação da equipe"). Na tela **Lojas** (admin) uma loja liberada cuja IA foi desligada pelo dono ganha o selo "IA desligada pela loja", para a equipe não confundir com um defeito.
+
+**Técnico:** a pausa é a coluna `lojas.ia_pausada` (boolean, padrão `false`, migration 0028), **separada** de `situacao_agente`: liberar e suspender (`SituacaoLojasSql.definir`) não tocam nela, então a escolha do dono sobrevive a uma suspensão seguida de nova liberação. A IA atende só com `situacao = liberado` **e** `ia_pausada = false` (regra no domínio, `ia_pode_responder(situacao, e_simulador=, pausada=)`: o simulador responde sempre; senão `pausada` calada; senão só `liberado`). O dono pode gravar a pausa **em qualquer situação** (ela passa a valer quando a loja estiver liberada); só a tela trava o botão nas outras situações.
+
 ## Responsabilidades
 
 - Guardar a **situação do agente** por loja e as regras de transição (`enviar`, `liberar`, `suspender`) no domínio, nunca na tela.
 - Calcular o estado das 11 abas (10 obrigatórias e 1 opcional; completa, adiada, pendências em frases para o usuário) e o que impede o envio.
 - Guardar as respostas de "Sobre o seu negócio" e as abas adiadas (`onboarding_lojas`).
 - Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`). O restante do Simulador (chat autenticado e barra de depuração) está em [simulador.md](simulador.md).
-- Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática.
+- Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática; desde a spec 044 ela considera também a **pausa do dono** (`lojas.ia_pausada`).
+- Expor a API do interruptor da IA (`GET/PUT /lojas/{id}/ia`, `CasosIaLoja`): o dono (e o admin ao abrir a loja) liga e desliga a IA sem alterar a situação do agente.
 - Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender) **e**, desde a spec 014 (M26), as mesmas operações pela API do admin geral (`/admin/lojas/...`) para a tela **Lojas** do painel: criar loja, liberar, suspender, redefinir senha do dono e aprovar/recusar perfil em análise.
 - **Não** faz: recalcular nada de preço ou troca, nem avisar o dono (liberar não manda e-mail). O comando continua valendo (a tela e o comando usam os mesmos casos de uso).
 
@@ -35,28 +42,32 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder`, `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
-| `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`, `ConsultaPerfilAtendimento`; `ResumoLoja` |
+| `backend/app/domain/onboarding.py` | Regras puras: `SituacaoAgente`, `Aba`, `ABAS_ADIAVEIS`, `ABAS_OPCIONAIS`, `RespostasNegocio` e enums das perguntas, `validar_respostas`, `faltantes_negocio`, `avaliar_abas`, `pendencias_envio`, transições `enviar`/`liberar`/`suspender`, `ia_pode_responder` (com `pausada`, spec 044), `negocio_editavel`; exceções `OnboardingIncompleto`, `TransicaoInvalida`, `LiberacaoSemEnvio` |
+| `backend/app/application/onboarding/portas.py` | Portas (`Protocol`): `RepositorioOnboarding`, `SituacaoLojas`, `SessoesSimulador`, `ConexaoWhatsapp`, `ChecklistLoja`, `ConsultaPerfilAtendimento`; `ResumoLoja` (ganhou `ia_pausada`) e `SituacaoAtual` (`NamedTuple` `situacao`, `enviado_em`, `pausada` que `SituacaoLojas.obter` devolve no lugar da tupla antiga); `SituacaoLojas` ganhou `definir_pausa` |
 | `backend/app/application/onboarding/casos_de_uso.py` | `CasosOnboarding` (dono: `estado`, `salvar_negocio`, `salvar_adiadas`, `enviar`; recebe a porta opcional `perfis`), `CasosLiberacao` (equipe: `listar`, `ver`, `liberar`/`suspender` por e-mail do dono e `liberar_loja`/`suspender_loja`/`email_do_dono` por `loja_id`, usados pela tela Lojas), `EstadoOnboarding` |
-| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `situacao_ia(loja, canal, contato)` (`atende`, `nao_liberada` ou `fora_do_horario`, spec 034), `ia_atende` (= `situacao_ia is atende`), `ia_liberada` (só a liberação, usada pelos comandos do cliente), `loja_liberada(loja)` (follow-up: liberada e no horário da IA) e `inicio_do_fechamento(loja)` |
+| `backend/app/application/onboarding/guarda.py` | `GuardaLiberacao`: `situacao_ia(loja, canal, contato)` (`atende`, `nao_liberada` ou `fora_do_horario`, spec 034), `ia_atende` (= `situacao_ia is atende`), `ia_liberada` (liberação e pausa, sem o horário; usada pelos comandos do cliente), `loja_liberada(loja)` (follow-up: liberada, sem pausa e no horário da IA) e `inicio_do_fechamento(loja)`. Desde a spec 044 todas leem a pausa do dono além da situação |
+| `backend/app/application/onboarding/ia_loja.py` | `CasosIaLoja` (`ler`, `definir_pausa`; 404 via `LojaNaoEncontrada`) e `EstadoIa` (`situacao`, `pausada` e a propriedade `ligada` = `liberado` e não pausada) |
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
 | `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas; `loja_autorizada_admin_altera`) |
 | `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas` (`admin_autorizada`): criar loja, liberar, suspender, redefinir senha e perfil em análise (aprovar/recusar); monta os casos de uso no próprio arquivo a partir dos getters existentes |
+| `backend/app/adapters/inbound/http/ia_loja.py` | Router `GET/PUT /lojas/{loja_id}/ia` (`loja_autorizada_admin_altera`); `IaLojaSchema`, `PausaIn`; o `PUT` comita a sessão |
 | `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` (aqui) e `GET /sessoes/{sessao}/depuracao` (ver [simulador.md](simulador.md)) |
 | `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
-| `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql`, conversão `respostas_para_json`/`respostas_de_json` |
+| `backend/app/adapters/outbound/db/onboarding.py` | `RepositorioOnboardingSql` (upsert por coluna), `SituacaoLojasSql` (`obter` devolve `SituacaoAtual`; `definir_pausa`; `listar` traz `ia_pausada`), conversão `respostas_para_json`/`respostas_de_json` |
 | `backend/app/adapters/outbound/simulador/sessoes_redis.py` | `SessoesSimuladorRedis`: chave `[prefixo]simulador:<loja>:<sessao>`, TTL 30 dias |
-| `backend/app/infra/situacao_lojas.py` | `SituacaoLojasPorFabrica`: `SituacaoLojas` com sessão curta por consulta, para quem não tem sessão própria (gancho dos comandos do cliente) |
+| `backend/app/infra/situacao_lojas.py` | `SituacaoLojasPorFabrica`: `SituacaoLojas` com sessão curta por consulta (e `definir_pausa` com commit próprio), para quem não tem sessão própria (gancho dos comandos do cliente) |
 | `backend/app/infra/simulador.py` | `PREFIXO_SIMULADOR = ""`: prefixo comum de API e worker (constante, não é variável de ambiente) |
 | `backend/app/infra/composicao.py` | `montar_guarda`, `montar_casos_onboarding`; a guarda é injetada no processador da conversa e no follow-up |
-| `backend/app/infra/dependencias.py` | `get_casos_onboarding`, `get_sessoes_simulador` |
+| `backend/app/infra/dependencias.py` | `get_casos_onboarding`, `get_sessoes_simulador`, `get_casos_ia_loja` |
 | `backend/scripts/liberar_loja.py` | CLI da equipe (`--listar`, `--ver`, `--liberar [--forcar]`, `--suspender`) |
 | `backend/migrations/versions/0011_onboarding_liberacao.py` | Colunas de `lojas` e a tabela `onboarding_lojas` ([../database.md](../database.md)) |
+| `backend/migrations/versions/0028_ia_pausada.py` | `lojas.ia_pausada` (spec 044) |
 
 ## Entidades e dados (resumo + link para ../database.md)
 
 - **`lojas.situacao_agente`** (texto com CHECK) e **`lojas.onboarding_enviado_em`**: a situação e a data do envio.
+- **`lojas.ia_pausada`** (boolean, padrão `false`, spec 044): a pausa do dono, independente da situação.
 - **`onboarding_lojas`** (uma linha por loja, criada na primeira gravação): `respostas_negocio` (JSONB com as 11 respostas) e `abas_adiadas` (JSONB com a lista de abas "para a reunião").
 - **Redis** `[prefixo]simulador:<loja>:<sessao>`: marca uma sessão de chat web como sendo do simulador autenticado do painel.
 - Detalhes de campos, defaults e a migration em [../database.md](../database.md) (seções 3.1, 3.18, 5 e 6).
@@ -91,6 +102,8 @@ Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: 
 | `PUT /lojas/{loja_id}/onboarding/negocio` | `salvar_negocio` | Grava as respostas (parcial vale; lista vazia limpa). Devolve o estado novo | 404; 409 se a situação não é `aguardando_onboarding`/`aguardando_liberacao` (`negocio_editavel`), com "A loja já foi liberada: as respostas do negócio ficam só para consulta."; 422 (`erp_outro` vazio com ERP "outro", textos longos demais) |
 | `PUT /lojas/{loja_id}/onboarding/adiadas` | `salvar_adiadas` | Grava o **conjunto inteiro** de abas adiadas (substitui o anterior). Devolve o estado | 404; 422 se alguma aba não for adiável |
 | `POST /lojas/{loja_id}/onboarding/enviar` | `enviar` | `aguardando_onboarding` -> `aguardando_liberacao` e grava `onboarding_enviado_em` | 404; 409 `OnboardingIncompleto` (um erro `onboarding` por pendência) ou "Onboarding já enviado." |
+| `GET /lojas/{loja_id}/ia` | `ler_ia` (`ia_loja.py`) | `{situacao, pausada, ligada}`; `ligada` = `liberado` e não pausada | 404 loja inexistente |
+| `PUT /lojas/{loja_id}/ia` | `definir_pausa` (`ia_loja.py`) | Corpo `{pausada: bool}`; grava em qualquer situação e devolve o mesmo corpo do GET (commit na rota) | 404 |
 | `POST /lojas/{loja_id}/simulador/sessoes` | `criar_sessao` | Cria `uuid4().hex` (32 caracteres: cabe no `SessaoPath` do chat do Simulador e em `leads.telefone`) e registra no Redis. Devolve `{sessao}` (201) | |
 
 O contrato dos erros segue o padrão `{"erros": [{"campo", "mensagem"}]}` (handlers em `adapters/inbound/http/erros.py`: `OnboardingIncompleto` e `TransicaoInvalida` viram 409; `_MENSAGEM_TRANSICAO` traduz as ações `enviar` e `salvar o negócio`). `IdentidadeSchema` de `GET /auth/eu` ganhou `situacao_agente` ([auth.md](auth.md)).
@@ -115,7 +128,7 @@ O contrato dos erros segue o padrão `{"erros": [{"campo", "mensagem"}]}` (handl
 | Porta | Adaptador | Observação |
 |---|---|---|
 | `RepositorioOnboarding` | `RepositorioOnboardingSql` | só faz `flush`/`execute`; quem comita é o router (`db.commit()`) |
-| `SituacaoLojas` | `SituacaoLojasSql` (dentro de uma sessão da requisição) e `SituacaoLojasPorFabrica` (sessão curta por consulta) | `definir(..., enviado_em=None)` **não** apaga a data já gravada |
+| `SituacaoLojas` | `SituacaoLojasSql` (dentro de uma sessão da requisição) e `SituacaoLojasPorFabrica` (sessão curta por consulta) | `definir(..., enviado_em=None)` **não** apaga a data já gravada e **não** mexe na pausa; `definir_pausa` só mexe na pausa |
 | `SessoesSimulador` | `SessoesSimuladorRedis` | API registra, worker consulta; mesmo prefixo |
 | `ConexaoWhatsapp` | `ConexaoWhatsappGateway` | `ErroGateway` (Evolution fora) vira `None`; loja sem instância vira `False` |
 | `ChecklistLoja` | `CasosDeUsoConfig` | já existia; na spec 029 a porta ganhou `obter_perfil(loja_id)` (o onboarding lê dele a garantia; o `ChecklistFalso` de `memoria.py` devolve um perfil com `garantia="90 dias"` por padrão) |
@@ -148,7 +161,7 @@ Todas com `Depends(admin_autorizada)` (401 sem sessão; 403 se não é admin ati
 
 | Rota | Corpo | Resposta | Erros |
 |---|---|---|---|
-| `GET /admin/lojas` (`admin.py`) | — | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_analise}]` por nome | 401/403 |
+| `GET /admin/lojas` (`admin.py`) | — | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_analise, ia_pausada}]` por nome | 401/403 |
 | `POST /admin/lojas` | `{nome, email}` | 201 `{loja_id, email, senha_provisoria}` (IA desligada até liberar) | 409 `email_ja_cadastrado`; 422 |
 | `POST /admin/lojas/{id}/liberar` | `{forcar: bool = false}` (corpo opcional) | `{situacao}` | 404; 409 `sem_envio` (sem onboarding e sem `forcar`); 409 `transicao_invalida` |
 | `POST /admin/lojas/{id}/suspender` | — | `{situacao}` | 404; 409 `transicao_invalida` |
@@ -232,7 +245,7 @@ graph TD
     TURNO --> G
     VIG --> G
     FU --> G2{"loja_liberada"}
-    G --> S["situacao liberado?"]
+    G --> S["situacao liberado e sem pausa do dono?"]
     S -- sim --> OK["IA atende"]
     S -- nao --> SIM{"canal webchat e sessao registrada como simulador?"}
     SIM -- sim --> OK
@@ -248,7 +261,9 @@ graph TD
 | Comandos do cliente (`/reset`, `/ia`) | `application/entrada/comandos.py`, montado em `infra/ganchos/comandos.py` | O texto segue como mensagem comum: o comando não roda nem é respondido |
 | Follow-up | `application/followup.py` (`EnviarFollowups`, `loja_liberada`) | Devolve 0: nenhum follow-up (aqui o simulador **não** conta) |
 
-`ia_atende` lê a situação a cada chamada (sem cache): liberar ou suspender vale na próxima mensagem. Loja inexistente conta como não liberada. Sem `guarda` injetada (testes antigos, `None`) tudo atende como antes.
+Na tabela, "não está liberada" inclui a **pausa do dono** (spec 044): loja `liberado` com `ia_pausada = true` se comporta como não liberada em todas as linhas (os comandos do cliente também ficam calados, como na suspensão). O simulador continua ignorando situação e pausa.
+
+`ia_atende` lê a situação e a pausa a cada chamada (sem cache): liberar, suspender, desligar ou religar a IA vale na próxima mensagem. Loja inexistente conta como não liberada. Sem `guarda` injetada (testes antigos, `None`) tudo atende como antes.
 
 **Horário da IA (spec 034).** Com a loja `liberado`, a guarda ainda confere o horário de atendimento da IA (tabela `horario_ia`, hora local UTC−3; sem linha = 24h): fora dele, `situacao_ia` devolve `fora_do_horario` e `ia_atende` fica falso, então turno, vigia, varredura e retorno da IA calam sem código novo; o follow-up (`loja_liberada`) também. O **simulador ignora o horário** e os **comandos do cliente** usam `ia_liberada` (só a liberação). A ordem é: loja inexistente ou não liberada (fora do simulador) vem antes do horário. Ver [horario-ia.md](horario-ia.md).
 
@@ -271,6 +286,7 @@ graph LR
     VIG["vigia e comandos do cliente"] -->|"GuardaLiberacao"| API
     EQ["equipe: liberar_loja.py"] --> API
     ADM["admin: tela Lojas (/admin/lojas)"] --> API
+    AJ["frontend: Ajustes (interruptor IA atendendo)"] -->|"GET/PUT /lojas/{id}/ia"| API
 ```
 
 ## Configuração (variáveis de ambiente)
@@ -283,6 +299,9 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 |---|---|
 | `backend/tests/unit/domain/test_onboarding.py` | Estados das abas (inclusive a opcional `atendimento`), pendências, adiamento, transições, `ia_pode_responder`, `negocio_editavel`; spec 029: perfil sem garantia fica pendente |
 | `backend/tests/unit/application/test_onboarding.py`, `test_onboarding_atendimento.py` | `CasosOnboarding` e `CasosLiberacao` em memória; aba opcional do perfil e contagem do total |
+| `backend/tests/unit/application/onboarding/test_ia_loja.py` | `CasosIaLoja` (ler, pausar, religar, 404, a pausa não altera a situação) |
+| `backend/tests/integration/test_ia_loja_api.py`, `test_migration_0028.py` | `GET/PUT /lojas/{id}/ia` contra o Postgres (loja nova não pausada, gravar e ler, qualquer situação, 404, 422, suspender/liberar não apagam a pausa) e a migration 0028 (loja antiga não fica pausada; sobe e desce). A autorização (403 de outra loja, escrita do admin) vem da varredura `test_rotas_protegidas.py`; `ia_pausada` em `GET /admin/lojas`, de `unit/adapters/test_admin_operacao_api.py` |
+| `frontend/src/features/configuracoes/ia-loja.test.tsx` | O interruptor: confirmação ao desligar, reverte em falha, travado com o motivo |
 | `backend/tests/unit/application/test_guarda_liberacao.py`, `agente/test_processar_conversa_guarda.py`, `test_vigia.py`, `test_followup.py`, `entrada/test_comandos_entrada.py` | A trava no turno, vigia, follow-up e comandos |
 | `backend/tests/unit/application/test_conexao_whatsapp.py` | `ConexaoWhatsappGateway` |
 | `backend/tests/unit/adapters/test_onboarding_api.py`, `test_simulador_api.py`, `test_auth_api.py` | Rotas, 404/409/422, autorização e `situacao_agente` em `/auth/eu` |
@@ -312,6 +331,11 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - **A aba "Sobre o seu negócio" fica só leitura** depois que a loja é `liberado` ou `suspenso` (`negocio_editavel`), mas as demais abas continuam editáveis (são a configuração normal da loja, que vale na próxima mensagem).
 - **Os capítulos do painel são só apresentação (spec 019).** Mudar o agrupamento ou a ordem de navegação é mexer em `capitulos.ts` (e no teste dele), não em `Aba`/`avaliar_abas` (e, desde a spec 043, `proximaQueFalta` também depende dessa ordem). Uma aba nova no servidor precisa entrar em `CAPITULOS`, senão `capituloDaAba` a joga no primeiro capítulo e `vizinhas` não a alcança.
 - **A garantia só trava o envio, não a loja já liberada (spec 029).** A pendência `"Garantia"` entra na aba `loja` para qualquer situação: quem ainda está em `aguardando_onboarding` não consegue enviar sem ela; a loja `liberado` continua atendendo, e o painel mostra a faixa "Cadastre a garantia da loja" (`aviso-situacao.tsx`, lê `GET /lojas/{id}/onboarding` e procura o texto `"Garantia"` nas pendências da aba `loja`: renomear a constante no backend quebra a faixa sem erro). A garantia vale com o texto geral **ou** com novo e seminovo juntos; sem cadastro, uma frase da IA com prazo de garantia vira "O vendedor confirma a garantia certinho pra você" (ver [agente.md](agente.md)). `liberar --forcar` e o admin ignoram a pendência como ignoram as demais.
+- **A pausa do dono não é uma situação (spec 044).** `ia_pausada` fica fora do `situacao_agente` de propósito: `liberar_loja.py`, a tela Lojas e o `SituacaoLojasSql.definir` nunca a tocam, então suspender e liberar de novo **não** religam a IA que o dono desligou. Quem liberar uma loja e a vir calada deve olhar o selo "IA desligada pela loja" (só aparece na tela Lojas para loja `liberado`) ou `GET /lojas/{id}/ia` (`ligada`).
+- **`PUT /lojas/{id}/ia` grava em qualquer situação.** Só a tela trava o botão (suspensa ou sem liberação); quem chamar a API direto consegue gravar a pausa numa loja `aguardando_onboarding`, e ela passa a valer quando a loja for liberada. O admin geral também grava (`loja_autorizada_admin_altera`; a rota entrou em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py`) e nada registra quem pausou.
+- **O `ia_pausada` fica de fora do `GET /auth/eu`.** O painel lê a pausa por `GET /lojas/{id}/ia` ao abrir Ajustes; alterá-la por outro lugar com Ajustes aberto só aparece ao recarregar. Religar não avisa o vendedor nem responde o que chegou durante a pausa (fora do escopo da spec 044).
+- **`SituacaoLojas.obter` mudou de forma (spec 044):** devolve `SituacaoAtual` (`NamedTuple`), não mais a tupla `(situacao, enviado_em)`; quem implementar a porta ou tiver teste próprio com tupla precisa se adaptar (os chamadores internos já foram).
+
 
 ## Specs relacionadas
 
@@ -325,3 +349,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [029-conversa-certa](../specs/029-conversa-certa/prd.md) — a garantia da loja vira pendência da aba `loja` (`domain/garantia.py`, `ChecklistLoja.obter_perfil`) e a faixa "Cadastre a garantia da loja" avisa a loja já liberada (milestone M39, SCRUM-151) ([tech-spec](../specs/029-conversa-certa/tech-spec.md)).
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — `GuardaLiberacao.situacao_ia`, `ia_liberada` e o horário da IA ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
 - [043-onboarding-trilha](../specs/043-onboarding-trilha/prd.md) — o painel troca os cartões de capítulo, a barra e os marcadores por uma trilha vertical (`TrilhaEtapas`) e o Continuar passa a levar à próxima etapa que falta; só frontend, o servidor não mudou (EQ-307 a EQ-309) ([tech-spec](../specs/043-onboarding-trilha/tech-spec.md)).
+- [044-ia-liga-desliga](../specs/044-ia-liga-desliga/prd.md) — `lojas.ia_pausada` (migration 0028), `GuardaLiberacao` e `ia_pode_responder` com a pausa do dono, `GET/PUT /lojas/{id}/ia`, `ia_pausada` em `GET /admin/lojas`, interruptor em Ajustes e selo na tela Lojas (EQ-312 e EQ-313) ([tech-spec](../specs/044-ia-liga-desliga/tech-spec.md)).

@@ -419,7 +419,7 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 **Para que serve:** fazer pelo painel o que antes era comando na VPS: ver a situação de cada loja, **liberar ou suspender a IA**, **criar uma loja nova**, **redefinir a senha do dono** e **decidir um perfil de atendimento** que o teste automático não aprovou sozinho.
 
-**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em análise** quando há perfil esperando a equipe e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
+**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em análise** quando há perfil esperando a equipe, o selo amarelo **IA desligada pela loja** (só em loja liberada cujo dono desligou a IA em Ajustes: a loja está liberada, mas a IA está calada por escolha dele; quem religa é o dono, ou você ao abrir a loja) e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
 
 | Quero... | Como | O que acontece |
 |---|---|---|
@@ -520,7 +520,7 @@ Sem nenhum apontamento aparece "Nenhum erro apontado" (use **Apontar erro** numa
 
 Antes chamada Configurações (o endereço continua `/configuracoes`). **Em uma frase:** é o quadro de avisos da loja: cada ajuste é um **bloco** com ícone, nome e o estado de relance ("Ligado", "24h", "2 regras"), e clicar no bloco abre o painel daquele ajuste. Você vê o estado de tudo sem abrir nada e só entra no que quer mudar.
 
-No topo, ao lado do título, o botão **Testar a IA** (abre o Simulador). Abaixo, a grade em três grupos (nove blocos):
+No topo, ao lado do título, o interruptor **IA atendendo** (ver abaixo) e o botão **Testar a IA** (abre o Simulador). Abaixo, a grade em três grupos (nove blocos):
 
 | Grupo | Bloco | Estado que o bloco mostra | O que acontece ao clicar |
 |---|---|---|---|
@@ -533,6 +533,15 @@ No topo, ao lado do título, o botão **Testar a IA** (abre o Simulador). Abaixo
 | **Loja e sistema** | Conexão com o ERP | O mesmo selo de sempre (Não conectado, Sem sincronizar, Em dia, Com avisos, Falhou, Chave recusada); sem a chave (inclusive depois de **Remover chave**) é sempre **Não conectado** | Painel [Conexão com o ERP](#conexão-com-o-erp-mercado-phone) |
 | | Minha loja | Completa (verde) ou "N de M passos" (amarelo) | Vai para o Onboarding (link) |
 | | Comandos de teste | Ligados (amarelo, pede atenção em produção) ou Desligados | Painel dos comandos `/reset` e `/ia` do cliente |
+
+**IA atendendo (liga e desliga a IA da loja).** É o botão do topo de Ajustes. Ligado, a IA atende normalmente; **desligado, ela fica calada para os clientes reais** (WhatsApp): não responde, não manda "Recebi sua mensagem", não faz follow-up nem retoma a conversa sozinha, e os comandos `/reset` e `/ia` do cliente também ficam sem efeito. As conversas continuam entrando no Quadro e em Conversas, e o vendedor atende pelo painel. Serve para o dono dar uma pausa (feriado, reforma, "quero conferir uma coisa") sem pedir nada à equipe. O **Simulador** continua respondendo com a IA desligada, para você testar.
+
+| Quero... | Faça | O que acontece |
+|---|---|---|
+| Desligar a IA | Clique no interruptor e confirme **Desligar** em "Desligar a IA?" ("Os clientes ficam sem resposta automática até você religar.") | Aparece "IA desligada." e a IA para na próxima mensagem |
+| Religar a IA | Clique no interruptor | Sem pergunta; aparece "IA ligada." e a IA volta a responder as mensagens **novas** (o que chegou com ela desligada não é respondido depois: o vendedor atende) |
+
+Se o salvamento falhar, o interruptor volta ao estado anterior e aparece "Não foi possível salvar. Tente de novo." Quando a equipe **suspendeu** a loja o interruptor fica travado com "Suspensa pela equipe"; enquanto a loja não foi liberada, com "Aguardando liberação da equipe". A escolha do dono **não se perde** se a equipe suspender e liberar de novo: uma IA que você desligou continua desligada até você religar. Enquanto o estado carrega, o interruptor não aparece.
 
 Enquanto o estado carrega o bloco mostra um esqueleto; se a leitura falhar, o estado vira **Não carregou** (amarelo). Quando o estado tem cor, ele vem sempre com bolinha e palavra (nunca só cor).
 
@@ -780,6 +789,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
 | Editar as taxas do cartão que vêm do ERP | Ajustes > bloco Conexão com o ERP (Ajustes finos) | Desligar **Usar as taxas do cartão do ERP** e **Salvar**; depois editar na aba Taxas. |
 | Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
+| Pausar ou religar a IA da loja (feriado, reforma) | Ajustes > interruptor **IA atendendo** (topo) | Clicar; ao desligar, confirmar **Desligar**. A IA só responde de novo quando você religar. |
 | Ligar o follow-up | Ajustes > bloco Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
 | Escolher em que horas a IA atende | Ajustes > bloco Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
 | Conectar o ERP (chave do Mercado Phone) | Ajustes > bloco Conexão com o ERP | Seguir o passo a passo de 4 passos: colar a chave, testar, escolher a unidade e sincronizar. |
@@ -810,7 +820,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mensagem do vendedor com "o canal ainda não envia" | O canal do cliente não está conectado ou não envia. | Conecte o WhatsApp ou fale pelo canal original. |
 | Etapa do Onboarding que continua como "Falta" na trilha | Falta algum item (o texto amarelo sob o título diz qual; com vários, "Faltam N itens" e a lista no "?"). | Complete e use **Salvar e continuar**; o progresso atualiza sozinho. |
 | **Enviar onboarding** desabilitado | Há pendências nas outras abas (a lista "O que falta para enviar" mostra quais). | Complete, ou marque as abas adiáveis como "vou ver isso na reunião". |
-| A IA não responde clientes reais | A situação da loja não é Liberado (veja o aviso no topo). | Enviar o onboarding e aguardar a liberação da equipe; se estava liberada, ver se foi suspensa. No Simulador a IA responde mesmo assim. |
+| A IA não responde clientes reais | A situação da loja não é Liberado (veja o aviso no topo) **ou** o dono desligou o interruptor **IA atendendo** em Ajustes. | Enviar o onboarding e aguardar a liberação da equipe; se estava liberada, ver se foi suspensa; ver se o interruptor está ligado (na tela Lojas, o selo "IA desligada pela loja" mostra isso). No Simulador a IA responde mesmo assim. |
 | A IA não responde nem no Simulador | A sessão do Simulador não está registrada (ex.: o Redis foi limpo) ou a loja não tem LLM configurado. | Clique em **Nova conversa** e tente de novo. |
 | Planilha rejeitada | Erro de formato ou valor (aba, linha e coluna indicadas). | Corrija o arquivo e importe de novo; nada foi gravado. |
 | Conversa passou para o vendedor com "A IA não conseguiu concluir uma consulta: confirme com o cliente" | Uma consulta da IA (estoque ou outra ferramenta) falhou duas vezes (serviço fora do ar ou erro; no Desempenho conta como falha técnica) e o cliente recebeu "Vou pedir pro vendedor confirmar isso pra você, ele já te chama." | **Assumir conversa** e confirmar com o cliente; se repetir, avise o time técnico (estoque ou ERP). |

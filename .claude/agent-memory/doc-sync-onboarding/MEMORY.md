@@ -3,3 +3,4 @@
 - [Contagens repetidas e armadilhas de grep](doc_contagens_repetidas.md) — onde trocar o número de casos do eval; cuidados ao sincronizar agente.md
 - [Refatoração da tela Ajustes](project_refatoracao_tela_ajustes.md) — onde propagar mudança de UI em Ajustes (spec 041) e contagem de testes do front
 - [Onboarding em trilha](project_onboarding_trilha.md) — onde propagar a spec 043 (trilha, proximaQueFalta) e funções removidas de capitulos.ts
+- [Pausa da IA pelo dono (spec 044)](project_pausa_ia_loja.md) — onde propagar `ia_pausada`, `/ia` e contagens (migrations 28, routers 26)
