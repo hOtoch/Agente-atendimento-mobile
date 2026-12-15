@@ -199,3 +199,16 @@ async def test_fontes_por_loja_com_chave_devolve_a_fonte_do_mercado_phone(amb: A
     unidades = await fonte.listar_unidades()
     assert [u.system_unit_id for u in unidades] == [4]
     assert amb.requisicoes[-1].url.params["key"] == TOKEN_A.valor
+
+
+async def test_fontes_por_loja_tambem_le_as_taxas_do_erp(amb: Ambiente) -> None:
+    """Spec 038: a mesma fonte por loja serve a sincronizacao das taxas (`FontesTaxasPorLoja`)."""
+    from app.application.taxas_erp import FontesTaxasPorLoja
+
+    loja = uuid4()
+    amb.repo.dados = {loja: TOKEN_A}
+    fontes: FontesTaxasPorLoja = FontesErpMercadoPhone(amb.clientes.para_loja)
+    fonte = await fontes.para_loja(loja)
+    assert fonte is not None
+    formas = await fonte.ler_formas_pagamento(4)
+    assert any(f.nome == "Cartão de Crédito" and f.taxas for f in formas)

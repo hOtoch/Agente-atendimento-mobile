@@ -33,7 +33,6 @@ from app.application.config.credencial_erp import (
     CredencialIlegivel,
     RepositorioCredencialErp,
 )
-from app.application.estoque_erp import FonteEstoqueErp
 from app.domain.credencial_erp import CredencialMercadoPhone, TipoCredencial
 from app.infra.settings import Settings, get_settings
 
@@ -141,12 +140,15 @@ def _url_padrao() -> str:
 
 
 class FontesErpMercadoPhone:
-    """`FontesErpPorLoja` sobre um `ProvedorCliente`: a fonte de estoque da loja, ou None."""
+    """`FontesErpPorLoja` e `FontesTaxasPorLoja` de um `ProvedorCliente`: a fonte da loja ou None.
+
+    A mesma fonte le o estoque e as formas de pagamento com as taxas da maquininha (spec 038).
+    """
 
     def __init__(self, provedor: ProvedorCliente) -> None:
         self._provedor = provedor
 
-    async def para_loja(self, loja_id: UUID) -> FonteEstoqueErp | None:
+    async def para_loja(self, loja_id: UUID) -> FonteEstoqueMercadoPhone | None:
         cliente = await self._provedor(loja_id)
         if cliente is None:
             return None

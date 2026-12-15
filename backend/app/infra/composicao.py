@@ -1023,7 +1023,12 @@ def criar_sincronizador_erp(
 
     Cada loja le o ERP com a chave dela; loja sem chave fica de fora da rodada (sem erro).
     """
-    origem = fontes or FontesErpMercadoPhone(criar_provedor_cliente_erp(factory))
+    if fontes is None:
+        mercadophone = FontesErpMercadoPhone(criar_provedor_cliente_erp(factory))
+        origem: FontesErpPorLoja = mercadophone
+        fontes_taxas = fontes_taxas or mercadophone
+    else:
+        origem = fontes
 
     async def sincronizar() -> int:
         async with factory() as session:

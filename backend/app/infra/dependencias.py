@@ -96,6 +96,7 @@ from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono, Cas
 from app.application.qualidade.consultar import ConsultarQualidade, MarcarNaoEErro
 from app.application.regras_equipe import CasosRegrasEquipe
 from app.application.simulador.depuracao import ConsultarDepuracao
+from app.application.taxas_erp import FontesTaxasPorLoja
 from app.application.whatsapp import (
     PausarIA,
     ProcessarMensagemWhatsApp,
@@ -471,11 +472,18 @@ def get_receber_midia() -> ReceberMidia:
     return ReceberMidia(get_armazenamento_midia(), get_settings().midia_max_bytes)
 
 
+def get_fontes_taxas_erp(
+    provedor: Annotated[ProvedorCliente, Depends(get_provedor_cliente_erp)],
+) -> FontesTaxasPorLoja:
+    return FontesErpMercadoPhone(provedor)
+
+
 def get_sincronizar_estoque_erp(
     session: Annotated[AsyncSession, Depends(get_session)],
     fontes: Annotated[FontesErpPorLoja, Depends(get_fontes_erp)],
+    fontes_taxas: Annotated[FontesTaxasPorLoja, Depends(get_fontes_taxas_erp)],
 ) -> SincronizarEstoqueErp:
-    return montar_sincronizar_estoque_erp(session, fontes)
+    return montar_sincronizar_estoque_erp(session, fontes, fontes_taxas=fontes_taxas)
 
 
 # --- autenticacao ---------------------------------------------------------------------------
