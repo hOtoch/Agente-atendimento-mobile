@@ -221,19 +221,36 @@ describe("Caso: veredito junto da resposta", () => {
     expect(tentativa(1).queryByRole("listitem", { name: /^Checagem / })).toBeNull()
   })
 
-  it("juiz indisponível: avisa e não há nada para marcar", async () => {
+  it("juiz indisponível: avisa e as checagens aplicáveis viram o que se marca", async () => {
     const juiz = { aprovado: false, erro: null, indisponivel: true, criterios: [] }
     abrir(comTentativas(tentativaFixture(1, { juiz })))
     await screen.findByRole("region", { name: "Tentativa 1" })
-    expect(tentativa(1).getByText("Juiz indisponível")).toBeInTheDocument()
+    expect(tentativa(1).getByText("Juiz indisponível: confira as checagens de código")).toBeInTheDocument()
     expect(tentativa(1).queryByRole("listitem", { name: /Critério/ })).toBeNull()
-    expect(tentativa(1).queryByRole("button", { name: /Concordo|Discordo/ })).toBeNull()
+    expect(tentativa(1).getByRole("listitem", { name: "Checagem uma_pergunta_por_mensagem" })).toBeInTheDocument()
   })
 
-  it("juiz que não rodou sem checagem reprovada diz que não rodou", async () => {
+  // Spec 039 (2026-12-15, visto na tela local): 10 dos 48 casos não têm rubrica; com as checagens passando
+  // não havia nada para marcar e o caso nunca contava como revisado.
+  it("caso sem critério do juiz: as checagens aplicáveis ficam junto da resposta, com a marcação", async () => {
     abrir(comTentativas(tentativaFixture(1, { juiz: null })))
     await screen.findByRole("region", { name: "Tentativa 1" })
-    expect(tentativa(1).getByText("O juiz não rodou nesta tentativa")).toBeInTheDocument()
+    expect(tentativa(1).getByText("Este caso não tem critério do juiz: confira as checagens de código")).toBeInTheDocument()
+    for (const nome of ["uma_pergunta_por_mensagem", "sem_preco_antes_da_hora"]) {
+      const linha = within(tentativa(1).getByRole("listitem", { name: `Checagem ${nome}` }))
+      expect(linha.getByRole("button", { name: "Concordo" })).toBeInTheDocument()
+    }
+    expect(tentativa(1).queryByRole("listitem", { name: "Checagem desconto_no_limite" })).toBeNull()
+  })
+
+  it("caso sem critério do juiz: Concordo com tudo grava as checagens aplicáveis", async () => {
+    const user = userEvent.setup()
+    abrir(comTentativas(tentativaFixture(1, { juiz: null })))
+    await screen.findByRole("region", { name: "Tentativa 1" })
+    await user.click(tentativa(1).getByRole("button", { name: "Concordo com tudo" }))
+    await waitFor(() => expect(mocks.PUT).toHaveBeenCalled())
+    const corpo = mocks.PUT.mock.calls[0][1].body.marcacoes as Array<Record<string, unknown>>
+    expect(corpo.map((m) => m.alvo_id)).toEqual(["uma_pergunta_por_mensagem", "sem_preco_antes_da_hora"])
   })
 
   it("checagem que reprovou fica junto da resposta, com o motivo e a marcação", async () => {

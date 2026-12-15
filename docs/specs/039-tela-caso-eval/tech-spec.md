@@ -14,7 +14,7 @@ A tela do caso (`frontend/src/features/eval/caso.tsx`, `tentativa.tsx`, `convers
 - o veredito do juiz fica junto da resposta;
 - as checagens, a ficha, o estado e o ambiente vão para um `Expansivel` "Detalhes técnicos".
 
-No backend muda uma regra só: para a tentativa contar como revisada, as checagens exigidas passam a ser apenas as aplicáveis que **reprovaram**, em vez de todas as aplicáveis. Não há tabela, rota nem schema novo.
+No backend muda uma regra só: para a tentativa contar como revisada, as checagens exigidas passam a ser apenas as aplicáveis que **reprovaram**, em vez de todas as aplicáveis. Exceção (ajuste na execução): sem critério do juiz e sem nada reprovado (caso sem rubrica ou juiz fora do ar), continuam todas as aplicáveis, porque são o único veredito. Não há tabela, rota nem schema novo.
 
 ## Arquitetura
 | Camada | O que entra | Arquivos |
@@ -88,4 +88,5 @@ As duas tarefas são independentes. A tela calcula sozinha o que marcar, e a reg
 ## Histórico de revisões
 | Data | Mudança |
 |---|---|
+| 2026-12-15 | Ajuste na execução: `TentativaEval.alvos` e `checagensParaMarcar` (front) exigem todas as aplicáveis quando não há critério do juiz nem checagem reprovada (os 10 casos sem rubrica nunca contariam como revisados); testes `test_sem_criterio_do_juiz_revisa_marcando_as_checagens_aplicaveis` e "caso sem critério do juiz" em `caso.test.tsx` |
 | 2026-12-15 | Rascunho inicial |

@@ -43,8 +43,16 @@ describe("alvosDaTentativa", () => {
     ])
   })
 
-  it("checagem que passou ou não se aplica não entra", () => {
-    expect(alvosDaTentativa(tentativa(1, { checagens: checagens.filter((c) => c.nome !== "reprovou") }))).toEqual([])
+  it("juiz rodou: checagem que passou ou não se aplica não entra", () => {
+    const juiz = { indisponivel: false, erro: null, criterios: [{ id: "k1", aprovado: true, motivo: "" }] }
+    const semReprovada = checagens.filter((c) => c.nome !== "reprovou")
+    expect(alvosDaTentativa(tentativa(1, { checagens: semReprovada, juiz }))).toEqual([{ alvo: "criterio", alvo_id: "k1" }])
+  })
+
+  // Spec 039 (2026-12-15, visto na tela local): caso sem rubrica com tudo passando não tinha nada para marcar.
+  it("sem critério do juiz e nada reprovado: as checagens aplicáveis", () => {
+    const semReprovada = checagens.filter((c) => c.nome !== "reprovou")
+    expect(alvosDaTentativa(tentativa(1, { checagens: semReprovada }))).toEqual([{ alvo: "checagem", alvo_id: "passou" }])
   })
 
   it("juiz indisponível: só a checagem reprovada", () => {

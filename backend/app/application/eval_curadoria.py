@@ -173,12 +173,16 @@ class TentativaEval:
     aplicaveis: tuple[str, ...]
     """Nomes das checagens que se aplicam."""
     reprovadas: tuple[str, ...]
-    """Aplicaveis que reprovaram (`passou` falso): so estas o admin precisa marcar. As que
-    passaram nao pedem marcacao; quando uma reprova, o juiz nao roda e ela e o que se revisa."""
+    """Aplicaveis que reprovaram (`passou` falso)."""
 
     @property
     def alvos(self) -> AlvosTentativa:
-        return AlvosTentativa(criterios=self.criterios, checagens=self.reprovadas)
+        """Com criterio do juiz ou checagem que reprovou: os criterios e as checagens que
+        reprovaram (as que passaram nao pedem marcacao). Sem nenhum dos dois (caso sem rubrica
+        ou juiz fora do ar, tudo passando): as checagens aplicaveis, o unico veredito que ha."""
+        if self.criterios or self.reprovadas:
+            return AlvosTentativa(criterios=self.criterios, checagens=self.reprovadas)
+        return AlvosTentativa(checagens=self.aplicaveis)
 
 
 @dataclass(frozen=True, slots=True)

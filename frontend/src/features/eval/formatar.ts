@@ -163,13 +163,25 @@ export function checagemReprovada(c: Checagem): boolean {
   return c.aplicavel && !c.passou
 }
 
-/** O que o admin marca numa tentativa: critérios do juiz (se ele rodou) e checagens aplicáveis que reprovaram. */
+/**
+ * Checagens que o admin marca. Com critério do juiz ou checagem reprovada: só as que reprovaram. Sem nenhum dos
+ * dois (caso sem rubrica ou juiz fora do ar, tudo passando): todas as aplicáveis, o único veredito que há.
+ * A mesma regra está em `TentativaEval.alvos` no backend.
+ */
+export function checagensParaMarcar(t: TentativaLida): Checagem[] {
+  const reprovadas = t.checagens.filter(checagemReprovada)
+  if (criteriosDoJuiz(t).length > 0 || reprovadas.length > 0) return reprovadas
+  return t.checagens.filter((c) => c.aplicavel)
+}
+
+function criteriosDoJuiz(t: TentativaLida) {
+  return t.juiz && !t.juiz.indisponivel ? t.juiz.criterios : []
+}
+
+/** O que o admin marca numa tentativa: critérios do juiz (se ele rodou) e `checagensParaMarcar`. */
 export function alvosDaTentativa(t: TentativaLida): Alvo[] {
-  const criterios = (t.juiz && !t.juiz.indisponivel ? t.juiz.criterios : []).map<Alvo>((c) => ({
-    alvo: "criterio",
-    alvo_id: c.id,
-  }))
-  const checagens = t.checagens.filter(checagemReprovada).map<Alvo>((c) => ({ alvo: "checagem", alvo_id: c.nome }))
+  const criterios = criteriosDoJuiz(t).map<Alvo>((c) => ({ alvo: "criterio", alvo_id: c.id }))
+  const checagens = checagensParaMarcar(t).map<Alvo>((c) => ({ alvo: "checagem", alvo_id: c.nome }))
   return [...criterios, ...checagens]
 }
 

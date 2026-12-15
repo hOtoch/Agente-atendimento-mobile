@@ -140,8 +140,8 @@ class AlvosTentativa:
     criterios: tuple[str, ...] = ()
     """Ids dos criterios do juiz (vazio se o juiz nao rodou ou ficou indisponivel)."""
     checagens: tuple[str, ...] = ()
-    """Nomes das checagens de codigo aplicaveis que reprovaram a tentativa (as que passaram nao
-    precisam de marcacao; quando uma reprova, o juiz nao roda)."""
+    """Nomes das checagens de codigo que o admin marca: as que reprovaram a tentativa ou, sem
+    criterio do juiz e nada reprovado, todas as aplicaveis (`TentativaEval.alvos`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,7 +188,7 @@ def situacao_curadoria(decisao: DecisaoCaso | None, hash_atual: str) -> Situacao
 
 
 def tentativa_revisada(alvos: AlvosTentativa, marcacoes: Iterable[Marcacao]) -> bool:
-    """Todos os criterios do juiz e as checagens que reprovaram a tentativa estao marcados.
+    """Todos os criterios do juiz e as checagens de `alvos` estao marcados.
 
     `marcacoes` sao as da tentativa. Sem nada para marcar (tentativa nao executada, juiz
     indisponivel e nenhuma checagem aplicavel) a tentativa nao conta como revisada: ninguem a viu.
