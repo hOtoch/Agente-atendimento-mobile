@@ -54,6 +54,7 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 **Arquivos compartilhados e dono por onda:** migration e `openapi.json` + cliente TS: T1.
 
 ## Riscos e decisões
+- Desvios da execução (EQ-312, aceitos): a porta tem `obter` (não `atual`) e passa a devolver `SituacaoAtual(situacao, enviado_em, pausada)`; o router usa `loja_autorizada_admin_altera` (o admin também grava; `PUT /lojas/{id}/ia` entrou em `ESCRITAS_DO_ADMIN`); `GET /admin/lojas` mora em `admin.py`; o modelo é `models.py`; o OpenAPI fica em `frontend/src/lib/api/openapi.json`; `ResumoLoja` ganhou `ia_pausada`.
 - **Migration 0028 em paralelo com a spec 042** (outra sessão, `0028_cadastro_erp`, ainda sem PR). Quem entrar na `main` depois ajusta o `down_revision` e o número (ex.: `0029`) no rebase, como em CLAUDE.md §5 ("duas heads").
 - **`SituacaoLojas.atual` muda de forma** → todos os chamadores (guarda, comandos do cliente, simulador) são atualizados na T1; os testes de contrato do repositório cobrem a pausa.
 - **Comandos do cliente (`/ia`)** usam `ia_liberada`: com a pausa, a IA fica calada, como na suspensão (decisão do PRD: "igual à suspensão").
@@ -66,3 +67,4 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Desvios da EQ-312 registrados em Riscos e decisões |
