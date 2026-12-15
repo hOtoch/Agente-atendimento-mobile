@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Protocol
 from uuid import UUID
@@ -27,6 +27,7 @@ from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.config.portas import RepositorioConexaoErp, RepositorioEstoqueLocal
 from app.application.estoque import EstoqueIndisponivel
 from app.application.relogio import RelogioPort
+from app.application.taxas_erp import ResultadoTaxasErp, SincronizarTaxasErp
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp, sincronizacao_vencida
 from app.domain.oferta import MotivoDescarte
 
@@ -154,6 +155,10 @@ class SincronizarEstoqueErp:
     `commit`/`rollback` fecham a transacao de cada loja: o estoque novo e o status entram juntos;
     na falha, desfaz a tentativa e confirma so o status de erro. Cada loja le o ERP com a chave
     dela (`FontesErpPorLoja`); loja sem chave e pulada na rodada e recusada no manual.
+
+    `taxas` (spec 038): depois do estoque de cada conexao, qualquer que seja o resultado dele, as
+    taxas da maquininha sao sincronizadas; a falha de um lado nunca afeta o outro. O resultado
+    entra no relatorio devolvido (`taxas: {status, avisos}`), nao no `ultimo_relatorio` gravado.
     """
 
     def __init__(
@@ -166,7 +171,9 @@ class SincronizarEstoqueErp:
         agora: Callable[[], datetime],
         commit: Acao | None = None,
         rollback: Acao | None = None,
+        taxas: SincronizarTaxasErp | None = None,
     ) -> None:
+        self._taxas = taxas
         self._conexoes = conexoes
         self._estoque = estoque
         self._fontes = fontes
@@ -217,8 +224,8 @@ class SincronizarEstoqueErp:
         try:
             unidade = await fonte.ler_unidade(conexao.system_unit_id)
         except Exception as exc:
-            return await self._falhar(conexao, exc, inicio, em)
-        return await self._aplicar(conexao, unidade, inicio, em)
+            return await self._com_taxas(conexao, await self._falhar(conexao, exc, inicio, em))
+        return await self._com_taxas(conexao, await self._aplicar(conexao, unidade, inicio, em))
 
     async def sincronizar_vencidas(self) -> list[ResultadoSincronizacao]:
         """Rodada do cron: as conexoes ativas cujo intervalo venceu.
@@ -250,13 +257,33 @@ class SincronizarEstoqueErp:
                 unidade = await fonte.ler_unidade(unidade_id)
             except Exception as exc:
                 for conexao in conexoes:
-                    resultados.append(await self._falhar(conexao, exc, inicio, em))
+                    falhou = await self._falhar(conexao, exc, inicio, em)
+                    resultados.append(await self._com_taxas(conexao, falhou))
                 continue
             for conexao in conexoes:
-                resultados.append(await self._aplicar(conexao, unidade, inicio, em))
+                aplicado = await self._aplicar(conexao, unidade, inicio, em)
+                resultados.append(await self._com_taxas(conexao, aplicado))
         return resultados
 
     # --- internos -----------------------------------------------------------------------------
+
+    async def _com_taxas(
+        self, conexao: ConexaoErp, resultado: ResultadoSincronizacao
+    ) -> ResultadoSincronizacao:
+        """Sincroniza as taxas da conexao e poe o resultado no relatorio devolvido."""
+        if self._taxas is None:
+            return resultado
+        try:
+            taxas = await self._taxas.sincronizar(conexao)
+        except Exception as exc:  # o contrato e nao propagar; isto e so a rede de seguranca
+            log.exception("erro inesperado nas taxas do ERP da loja %s", conexao.loja_id)
+            aviso = f"Não foi possível ler as taxas do ERP: {type(exc).__name__}"
+            taxas = ResultadoTaxasErp(conexao.loja_id, "erro", (aviso,))
+        relatorio = {
+            **resultado.relatorio,
+            "taxas": {"status": taxas.status, "avisos": list(taxas.avisos)},
+        }
+        return replace(resultado, relatorio=relatorio)
 
     async def _aplicar(
         self, conexao: ConexaoErp, unidade: LeituraUnidade, inicio: float, em: datetime

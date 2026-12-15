@@ -17,6 +17,8 @@ class EntradaConexaoErp:
     ativo: bool = False
     intervalo_min: int = INTERVALO_MIN_PADRAO
     exportar_handoff: bool = False
+    usar_taxas_erp: bool | None = None
+    """None = mantem o valor atual da conexao (conexao nova nasce ligada)."""
 
 
 class ConfigurarConexaoErp:
@@ -31,6 +33,10 @@ class ConfigurarConexaoErp:
 
     async def atualizar(self, loja_id: UUID, entrada: EntradaConexaoErp) -> ConexaoErp:
         await self._loja(loja_id)
+        usar_taxas_erp = entrada.usar_taxas_erp
+        if usar_taxas_erp is None:
+            atual = await self._repo.obter(loja_id)
+            usar_taxas_erp = True if atual is None else atual.usar_taxas_erp
         try:
             conexao = ConexaoErp(
                 loja_id=loja_id,
@@ -39,6 +45,7 @@ class ConfigurarConexaoErp:
                 ativo=entrada.ativo,
                 intervalo_min=entrada.intervalo_min,
                 exportar_handoff=entrada.exportar_handoff,
+                usar_taxas_erp=usar_taxas_erp,
             )
         except ConexaoErpInvalida as exc:
             raise ErrosDeValidacao([ErroCampo(exc.campo, exc.mensagem)]) from exc

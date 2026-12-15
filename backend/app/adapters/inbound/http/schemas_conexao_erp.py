@@ -24,6 +24,9 @@ class ConexaoErpEntrada(BaseModel):
     intervalo_min: int = 15
     """Intervalo da sincronizacao em minutos (5 a 1440)."""
     exportar_handoff: bool = False
+    usar_taxas_erp: bool | None = None
+    """Usar as taxas do cartao do ERP (padrao: ligado). Ausente = mantem o valor atual; desligar
+    libera a grade de taxas para edicao (as taxas ja gravadas ficam)."""
 
 
 class ConexaoErpSaida(BaseModel):
@@ -35,6 +38,10 @@ class ConexaoErpSaida(BaseModel):
     ativo: bool
     intervalo_min: int
     exportar_handoff: bool
+    usar_taxas_erp: bool
+    """A loja aceita que as taxas da maquininha venham do ERP."""
+    taxas_do_erp: bool
+    """So resposta: a tabela de taxas atual foi gravada pela leitura do ERP (grade so leitura)."""
     chave_configurada: bool
     """A loja ja colou a chave do Mercado Phone (a chave em si nunca e devolvida)."""
     chave_atualizada_em: datetime | None

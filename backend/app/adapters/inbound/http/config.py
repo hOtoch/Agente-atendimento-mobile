@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.inbound.http import schemas_config as s
-from app.application.config.casos_de_uso import CasosDeUsoConfig
+from app.application.config.casos_de_uso import CasosDeUsoConfig, EstadoTaxas
 from app.application.config.entradas import (
     EntradaLinhaEstoque,
     EntradaLinhaMapeamento,
@@ -120,13 +120,16 @@ def _pagamento_out(p: PagamentoLoja) -> s.PagamentoSchema:
     )
 
 
-def _taxas_out(t: TabelaTaxas) -> s.TaxasSchema:
+def _taxas_out(t: TabelaTaxas, estado: EstadoTaxas) -> s.TaxasSchema:
     itens = sorted(t.taxas.items(), key=lambda kv: (str(kv[0][0]).zfill(2), kv[0][1].value))
     return s.TaxasSchema(
         taxas=[
             s.TaxaSchema(chave=chave, bandeira=bandeira.value, taxa_pct=pct)
             for (chave, bandeira), pct in itens
-        ]
+        ],
+        origem=estado.origem,
+        sincronizadas_em=estado.sincronizadas_em,
+        avisos=list(estado.avisos),
     )
 
 
@@ -290,7 +293,7 @@ async def atualizar_pagamento(
 
 @router.get("/lojas/{loja_id}/config/taxas", response_model=s.TaxasSchema)
 async def obter_taxas(loja_id: UUID, casos: Casos) -> s.TaxasSchema:
-    return _taxas_out(await casos.obter_taxas(loja_id))
+    return _taxas_out(await casos.obter_taxas(loja_id), await casos.estado_taxas(loja_id))
 
 
 @router.put("/lojas/{loja_id}/config/taxas", response_model=s.TaxasSchema)
@@ -301,7 +304,7 @@ async def atualizar_taxas(
         loja_id, [EntradaTaxa(**t.model_dump()) for t in corpo.taxas]
     )
     await sessao.commit()
-    return _taxas_out(taxas)
+    return _taxas_out(taxas, await casos.estado_taxas(loja_id))
 
 
 @router.get("/lojas/{loja_id}/config/troca", response_model=s.TrocaSchema)

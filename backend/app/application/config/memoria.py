@@ -222,8 +222,9 @@ class MemoriaIntegracaoEstoque:
         return list(self.pendentes)
 
 
-def criar_casos_em_memoria() -> CasosDeUsoConfig:
+def criar_casos_em_memoria(*, conexoes_erp: MemoriaConexaoErp | None = None) -> CasosDeUsoConfig:
     return CasosDeUsoConfig(
+        conexoes_erp=conexoes_erp,
         lojas=MemoriaLojas(),
         config=MemoriaConfigLoja(),
         estoque=MemoriaEstoqueLocal(),

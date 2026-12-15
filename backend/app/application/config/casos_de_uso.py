@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from app.application.config import validacao
@@ -32,6 +34,7 @@ from app.application.config.modelos import (
 )
 from app.application.config.portas import (
     IntegracaoEstoque,
+    RepositorioConexaoErp,
     RepositorioConfigLoja,
     RepositorioEstoqueLocal,
     RepositorioLojas,
@@ -46,6 +49,26 @@ from app.domain.valores import Dinheiro
 
 _CEM = Decimal(100)
 
+MENSAGEM_TAXAS_DO_ERP = (
+    "As taxas vêm do ERP. Para editar, desligue 'Usar as taxas do cartão do ERP' em Ajustes."
+)
+
+
+class TaxasVemDoErp(Exception):
+    """A tabela de taxas da loja vem do ERP (spec 038): a grade e a planilha ficam so leitura."""
+
+    def __init__(self) -> None:
+        super().__init__(MENSAGEM_TAXAS_DO_ERP)
+
+
+@dataclass(frozen=True, slots=True)
+class EstadoTaxas:
+    """De onde vem a tabela de taxas da loja e o que a ultima leitura do ERP avisou."""
+
+    origem: Literal["erp", "planilha"]
+    sincronizadas_em: datetime | None
+    avisos: tuple[str, ...]
+
 
 class CasosDeUsoConfig:
     def __init__(
@@ -57,7 +80,9 @@ class CasosDeUsoConfig:
         mapeamento: RepositorioMapeamentoSku,
         vendedores: RepositorioVendedores,
         integracao: IntegracaoEstoque,
+        conexoes_erp: RepositorioConexaoErp | None = None,
     ) -> None:
+        self.conexoes_erp = conexoes_erp
         self.lojas = lojas
         self.config = config
         self.estoque = estoque
@@ -155,8 +180,31 @@ class CasosDeUsoConfig:
         await self._loja(loja_id)
         return await self.config.obter_taxas(loja_id)
 
-    async def atualizar_taxas(self, loja_id: UUID, entradas: Sequence[EntradaTaxa]) -> TabelaTaxas:
+    async def estado_taxas(self, loja_id: UUID) -> EstadoTaxas:
+        """Origem da tabela (ERP ou planilha), data da ultima leitura e avisos dela.
+
+        Com a opcao "Usar as taxas do cartao do ERP" desligada (ou sem conexao) a origem e a
+        planilha e os avisos velhos do ERP nao aparecem.
+        """
         await self._loja(loja_id)
+        conexao = None if self.conexoes_erp is None else await self.conexoes_erp.obter(loja_id)
+        if conexao is None or not conexao.usar_taxas_erp:
+            return EstadoTaxas("planilha", None, ())
+        origem: Literal["erp", "planilha"] = "erp" if conexao.taxas_do_erp else "planilha"
+        return EstadoTaxas(origem, conexao.taxas_sincronizadas_em, conexao.taxas_avisos)
+
+    async def taxas_vem_do_erp(self, loja_id: UUID) -> bool:
+        """A tabela atual foi gravada pelo ERP e a loja aceita isso (a grade esta travada)?"""
+        if self.conexoes_erp is None:
+            return False
+        conexao = await self.conexoes_erp.obter(loja_id)
+        return conexao is not None and conexao.usar_taxas_erp and conexao.taxas_do_erp
+
+    async def atualizar_taxas(self, loja_id: UUID, entradas: Sequence[EntradaTaxa]) -> TabelaTaxas:
+        """`TaxasVemDoErp` enquanto a tabela vier do ERP (nada e validado nem gravado)."""
+        await self._loja(loja_id)
+        if await self.taxas_vem_do_erp(loja_id):
+            raise TaxasVemDoErp
         taxas = validacao.montar_taxas(entradas)
         await self.config.salvar_taxas(loja_id, taxas)
         return taxas
