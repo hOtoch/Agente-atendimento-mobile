@@ -39,7 +39,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
 - O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
 
-O painel se chama **EquAItor** (a marca-mãe; este painel é o produto **Atendimento**, e o logo traz a palavra "Atendimento" em letras pequenas sob o nome). O logo aparece no topo da barra, com o nome da loja logo abaixo (a barra lateral é sempre azul-escura, "Deep Space", nos dois temas). O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
+O painel se chama **EquAItor** (a marca-mãe; este painel é o produto **Atendimento**, e o logo traz a palavra "Atendimento" em letras pequenas sob o nome). O logo aparece no topo da barra, com o nome da loja logo abaixo (a barra lateral é sempre preta nos dois temas). O item da tela onde você está fica destacado. A aba do navegador mostra o nome da página seguido de "· EquAItor". No **celular** não há barra lateral: no topo da tela ficam o logo e o botão **Abrir menu**, que abre a mesma navegação num painel lateral (ele fecha sozinho quando você escolhe uma tela).
 
 **Aviso no topo do painel (situação da IA da loja).** Enquanto a IA não está liberada para clientes reais, uma faixa aparece acima de qualquer tela:
 
@@ -71,11 +71,11 @@ Em todo o painel, o **símbolo da marca em gradiente (roxo para ciano) com "IA"*
 
 **O que tem, de cima para baixo:**
 
-- **Topo:** o logo, os atalhos "Como funciona" e "O painel" (rolam a página até a seção) e o botão **Entrar**.
+- **Topo:** o logo (com o ®), os atalhos "Como funciona" e "O painel" (rolam a página até a seção) e o botão **Entrar**.
 - **Abertura:** "A IA atende. Seu vendedor fecha.", uma frase de apoio, os botões **Entrar no painel** e **Ver como funciona** e, ao lado, uma **conversa de exemplo** no WhatsApp (o cliente pergunta do iPhone 15, a IA passa o preço e o valor com a troca e o cartão "Passamos este cliente para você" mostra a hora de o vendedor assumir). Os valores são de exemplo e a conversa nunca mostra quanto vale o aparelho usado, só o total com a troca.
 - **Como funciona:** três passos (a IA atende na hora, entende e calcula, o seu time fecha a venda).
 - **Tudo num painel só:** seis cartões (Conversas, Funil de vendas, Preço certo, Follow-up, Desempenho, Do seu jeito).
-- **Fecho e rodapé:** "Inteligência no seu eixo." com um botão de entrada e o arco de horizonte ao fundo; rodapé com o logo e "© 2026 EquAItor".
+- **Fecho e rodapé:** "Inteligência de negócio através de IA." com um botão de entrada e o arco de horizonte ao fundo; rodapé com o logo e "© 2026 EquAItor".
 
 A página é sempre escura, qualquer que seja o tema do painel. **Quem já entrou nunca a vê:** abrir o endereço raiz com a sessão ativa leva direto ao painel (Hoje, Minha loja ou Lojas, conforme o perfil). Para rever a página, saia do painel (**Sair**).
 
@@ -85,7 +85,7 @@ A página é sempre escura, qualquer que seja o tema do painel. **Quem já entro
 
 ## Tela: Login (`/login`)
 
-**O que tem:** uma coluna só, centralizada, igual no computador e no celular: o logo grande, a assinatura "Inteligência no seu eixo." e, logo abaixo, o formulário com **E-mail** e **Senha** e o botão **Entrar**. Ao fundo, na parte de baixo da tela, aparece o arco de horizonte da marca (só enfeite, não atrapalha o clique). O logo aqui **não é um link**: para voltar à página de apresentação, é só abrir o endereço raiz do painel. A tela é escura ("Deep Space") mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
+**O que tem:** uma coluna só, centralizada, igual no computador e no celular: o logo grande (com o ®), a frase da marca "Inteligência de negócio através de IA." e, logo abaixo, o formulário com **E-mail** e **Senha** e o botão **Entrar**. Ao fundo, na parte de baixo da tela, aparece o arco de horizonte da marca (só enfeite, não atrapalha o clique). O logo aqui **não é um link**: para voltar à página de apresentação, é só abrir o endereço raiz do painel. A tela é preta mesmo para quem escolheu o tema claro. Em produção, com a proteção da Cloudflare ligada, aparece também um **quadradinho de verificação** ("Você é uma pessoa?", em português) acima do botão: o **Entrar** só habilita depois que ele confirma, em geral sozinho, em poucos segundos. É o porteiro que impede robôs de tentarem senhas em série.
 
 **Mensagens que você pode ver:**
 
@@ -720,7 +720,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (ainda sem uso em tela), paleta oficial Equatorial Axis, paletas da marca e funcional, tipografia, assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (ainda sem uso em tela), paleta oficial Equatorial Axis (Preto, Purple, Axis Cyan e Claro), paletas da marca e funcional, tipografia (Axiforma e Geist Mono), assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
