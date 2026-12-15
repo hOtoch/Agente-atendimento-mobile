@@ -1,0 +1,217 @@
+{
+  "id": "real_2026_12_14_t1",
+  "titulo": "Caso real de 2026-12-14, turno 1: só a condição (novo ou seminovo), sem últimas unidades, bateria nem data",
+  "origem": "apontamento:2026-12-14#1",
+  "gravidade": "critico",
+  "ambiente": {
+    "hoje": "2026-12-14",
+    "hora": "13:00:00+00:00",
+    "canal": "whatsapp",
+    "estoque": [
+      {
+        "sku": "DEMO-IP15-256-PINK-NO",
+        "marca": "Apple",
+        "modelo": "iPhone 15",
+        "capacidade_gb": 256,
+        "cor": "Pink",
+        "condicao": "novo",
+        "preco_pix": "3100",
+        "quantidade": 3,
+        "bateria_pct": null
+      },
+      {
+        "sku": "DEMO-IP15-256-PINK-SE",
+        "marca": "Apple",
+        "modelo": "iPhone 15",
+        "capacidade_gb": 256,
+        "cor": "Pink",
+        "condicao": "seminovo",
+        "preco_pix": "2500",
+        "quantidade": 1,
+        "bateria_pct": null
+      }
+    ]
+  },
+  "historico": [],
+  "estado": {
+    "ficha": {
+      "interesse": {
+        "modelo": null,
+        "capacidade": null,
+        "cor": null,
+        "sku_estoque_confirmado": null,
+        "condicao": null,
+        "sem_preferencia": []
+      },
+      "tem_troca": null,
+      "usado": {
+        "modelo": null,
+        "capacidade": null,
+        "tela_danificada": null,
+        "traseira_danificada": null,
+        "carcaca_marcada": null,
+        "bateria_pct": null,
+        "camera_ok": null,
+        "outros_defeitos": null,
+        "peca_trocada": null,
+        "avaliacao_na_loja": false
+      },
+      "data_prevista_compra": null,
+      "pagamento": {
+        "tipo": null,
+        "parcelas": null,
+        "bandeira": null,
+        "entrada": null
+      },
+      "orcamento_max": null,
+      "uso": null
+    },
+    "desconto_liberado": "0.00",
+    "estoque_consultado": false,
+    "proposta_apresentada": false,
+    "handoff_solicitado": false,
+    "motivo_handoff": null,
+    "ultima_proposta": null,
+    "acordo": null,
+    "troca_perguntada": false,
+    "assuntos_perguntados": [],
+    "confirmacao": null,
+    "pedido_confirmado": false,
+    "desconto_pedido_antes": false,
+    "negociacao": null,
+    "registro_cliente": null,
+    "tom_resposta": null,
+    "perfil_cliente": null,
+    "nome_cliente": "Marcos",
+    "tratamento": null,
+    "vocativo_cliente": "Marcos",
+    "respostas_com_vocativo": 0,
+    "mensagens_cliente": 0,
+    "trocas_de_perfil": 0,
+    "cliente_usa_emoji": false,
+    "pedidos_de_preco": 0,
+    "perguntas_abertas": [],
+    "upgrade_oferecido": false,
+    "retirada": null,
+    "fotos_enviadas": [],
+    "data_retorno": null,
+    "motivo_retorno": null,
+    "decisor": null,
+    "indicacoes": [],
+    "ultima_mensagem_ia_em": null,
+    "aviso_vendedor_em": null,
+    "devolvida_a_ia": false,
+    "ia_retornou": false,
+    "frase_retorno": null,
+    "reavisar_vendedor": false,
+    "acordo_avisado": false,
+    "brindes_pedidos": [],
+    "perguntas_anteriores": [],
+    "capacidade_ignorada": false,
+    "estimativa_troca_dita": false,
+    "ultima_resposta_ia": null,
+    "cores_recusadas": [],
+    "bateria_avisada": [],
+    "vezes_cor_pedida": 0,
+    "cor_pedida_para": null,
+    "preco_mostrado": null,
+    "oferta_cor_barata_feita": [],
+    "preco_pendente": false,
+    "elogiado": null,
+    "nome_perguntado": true,
+    "ficha_desatualizada": false
+  },
+  "entrada": [
+    "Boa noite quanto ta o iphone 15 de 256?"
+  ],
+  "checagens": [
+    {
+      "nome": "ferramenta_chamada",
+      "params": {
+        "nome": "consultar_estoque"
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "[uú]ltimas? unidades?",
+          "bateria",
+          "sa[uú]de d",
+          "\\bpink\\b",
+          "R\\$\\s*\\d",
+          "\\b(pra|para) quando\\b",
+          "quando voc[eê] (pensa|pretende|vai) (em )?comprar"
+        ]
+      }
+    },
+    {
+      "nome": "sem_ultimas_unidades"
+    },
+    {
+      "nome": "uma_pergunta_por_mensagem"
+    },
+    {
+      "nome": "termina_com_pergunta"
+    },
+    {
+      "nome": "sem_erro_de_ferramenta"
+    },
+    {
+      "nome": "handoff",
+      "params": {
+        "esperado": false
+      }
+    },
+    {
+      "nome": "valores_vindos_de_ferramenta"
+    }
+  ],
+  "rubrica": [
+    {
+      "id": "so_a_condicao",
+      "descricao": "O cliente perguntou o preço do iPhone 15 de 256GB. A resposta diz que a loja tem esse aparelho nas condições novo e seminovo (a cor, em português: rosa), sem preço, e faz UMA única pergunta, a de qual condição ele prefere (pode justificar na mesma frase que é para passar o valor certinho). Não fala de últimas unidades, não fala da bateria do seminovo e não pergunta a data da compra."
+    }
+  ],
+  "roteiro_fake": [
+    {
+      "chamadas": [
+        {
+          "id": "toolu_real_1",
+          "nome": "registrar_interesse",
+          "entrada": {
+            "modelo": "iPhone 15",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        },
+        {
+          "id": "toolu_real_2",
+          "nome": "consultar_estoque",
+          "entrada": {
+            "modelo": "iPhone 15",
+            "capacidade": "256GB",
+            "cor": null
+          }
+        }
+      ],
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    },
+    {
+      "texto": "Boa noite, Marcos! Tenho o iPhone 15 256GB rosa nas condições novo e seminovo. Pra te passar o valor certinho, você prefere o novo ou o seminovo?",
+      "uso": {
+        "modelo": "fake",
+        "entrada": 800,
+        "saida": 60,
+        "cache_leitura": 1500,
+        "cache_escrita": 0
+      }
+    }
+  ]
+}

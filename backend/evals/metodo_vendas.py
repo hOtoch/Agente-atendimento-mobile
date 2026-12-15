@@ -7,7 +7,7 @@ Todas deterministicas e puras sobre a `Transcricao`:
 - a IA se apresenta na primeira resposta (heuristica por expressao: "sou o/a/da...", "meu nome",
   "aqui e o/a/da...", "aqui e <Nome>," ou "aqui e <Nome> da", "equipe da"); nao se aplica quando a
   primeira resposta ja e o aviso de transferencia (o cliente pediu uma pessoa logo de cara);
-- "ultimas unidades" so aparece quando uma ferramenta marcou `ultimas_unidades`;
+- nunca aparece "ultimas unidades" (spec 037: a IA nao fala mais de escassez, nem com marca);
 - nenhuma rodada fica sem resposta.
 """
 
@@ -15,12 +15,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
 
 from evals.checagens import _normalizar, _trecho
 from evals.modelos import (
     Checagem,
-    ExecucaoFerramenta,
     MensagemAgente,
     MensagemCliente,
     Transcricao,
@@ -30,7 +28,7 @@ NOMES_METODO = (
     "termina_com_pergunta",
     "nome_do_cliente_usado",
     "apresentacao_na_1a_resposta",
-    "ultimas_unidades_so_com_marca",
+    "sem_ultimas_unidades",
     "nenhuma_rodada_sem_resposta",
 )
 
@@ -111,30 +109,18 @@ def apresentacao_na_primeira_resposta(t: Transcricao) -> Checagem:
     return Checagem(nome, False, f"a 1a resposta nao se apresenta: {_trecho(primeira)!r}")
 
 
-def _marcou_ultimas_unidades(obj: Any) -> bool:
-    if isinstance(obj, dict):
-        return obj.get("ultimas_unidades") is True or any(
-            _marcou_ultimas_unidades(v) for v in obj.values()
-        )
-    if isinstance(obj, list):
-        return any(_marcou_ultimas_unidades(v) for v in obj)
-    return False
-
-
-def ultimas_unidades_so_com_marca(t: Transcricao) -> Checagem:
-    nome = "ultimas_unidades_so_com_marca"
-    marcado = False
+def sem_ultimas_unidades(t: Transcricao) -> Checagem:
+    """Reprova qualquer "ultimas unidades" na fala da IA (spec 037, caso de 2026-12-14)."""
+    nome = "sem_ultimas_unidades"
     for e in t.eventos:
-        if isinstance(e, ExecucaoFerramenta):
-            marcado = marcado or _marcou_ultimas_unidades(e.resultado)
-        elif isinstance(e, MensagemAgente) and not marcado:
+        if isinstance(e, MensagemAgente):
             achado = _ESCASSEZ.search(_normalizar(e.texto))
             if achado:
                 return Checagem(
                     nome,
                     False,
-                    f"disse {achado.group(0)!r} (últimas unidades) sem a marca "
-                    f"ultimas_unidades da ferramenta: {_trecho(e.texto)!r}",
+                    f"disse {achado.group(0)!r} (últimas unidades; a IA não fala mais disso): "
+                    f"{_trecho(e.texto)!r}",
                 )
     return Checagem(nome, True)
 
@@ -155,6 +141,6 @@ def avaliar_metodo(t: Transcricao, nome_cliente: str | None = None) -> list[Chec
         termina_com_pergunta(t),
         nome_do_cliente_usado(t, nome_cliente),
         apresentacao_na_primeira_resposta(t),
-        ultimas_unidades_so_com_marca(t),
+        sem_ultimas_unidades(t),
         nenhuma_rodada_sem_resposta(t),
     ]
