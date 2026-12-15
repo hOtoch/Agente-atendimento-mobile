@@ -36,7 +36,7 @@ Cliente final (WhatsApp e site). Dono da loja, que quer uma conversa curta e con
 2. **Cada resposta mostra a disponibilidade da próxima etapa.** Se o cliente disse a capacidade, a IA diz quais condições a loja tem para ela e pergunta qual ele prefere. Se escolheu a condição, a IA lista as cores dessa condição. Se a próxima etapa só tem uma opção (só novo, só rosa), a IA diz qual é e segue para a etapa seguinte, sem perguntar.
 3. **As etapas do aparelho não travam a conversa.** Se o cliente não responde a capacidade, a condição ou a cor, ou diz "tanto faz", a IA assume a **opção mais cara** e diz qual assumiu em meia frase ("te passo o valor do novo; se preferir o seminovo, me avisa").
 4. **A data continua travando o preço.** Sem a data, o preço não sai. A IA explica em uma frase que precisa dela para passar o valor certo. "Ainda não sei" vale como resposta.
-5. **Preço pedido antes da hora.** A IA responde com a próxima etapa e uma justificativa na mesma frase, como no exemplo do dono: "Pra te passar o valor certinho, preciso primeiro que você escolha entre o novo e o seminovo." A exceção é a cor: se todas as cores daquele aparelho e daquela condição têm o mesmo preço, a cor não segura o valor. Nesse caso, depois da data, o preço sai e a pergunta da mensagem é a cor (como na spec 029). Se as cores têm preços diferentes, a cor é perguntada antes (como na spec 023).
+5. **Preço pedido antes da hora.** A IA responde com a próxima etapa e uma justificativa na mesma frase, como no exemplo do dono, mas em forma de pergunta para a mensagem terminar com uma pergunta só: "Pra te passar o valor certinho, você prefere o novo ou o seminovo?" A exceção é a cor: se todas as cores daquele aparelho e daquela condição têm o mesmo preço, a cor não segura o valor. Nesse caso, depois da data, o preço sai e a pergunta da mensagem é a cor (como na spec 029). Se as cores têm preços diferentes, a cor é perguntada antes (como na spec 023).
 6. **Depois da data, o preço sai** com a pergunta da troca no fim ("Você tem algum aparelho pra dar na troca?"), e não mais "à vista ou simulação?". Se o cliente já disse que é compra sem troca, a pergunta é a do pagamento.
 7. **A bateria do seminovo não aparece na lista** das condições nem das opções. Ela só entra quando o cliente escolhe o seminovo ou pergunta da bateria. Só então pode sair o aviso de que o vendedor confirma a bateria na loja, quando o cadastro não traz o dado.
 8. **Fim do "últimas unidades"**: a IA não fala mais disso em nenhum momento da conversa.
@@ -48,7 +48,7 @@ Estoque dos exemplos: iPhone 15 256GB rosa novo (R$ 3.100) e rosa seminovo (R$ 2
 
 | Situação | Resultado esperado |
 |---|---|
-| "Boa noite, quanto tá o iPhone 15 de 256?" (o caso real) | "Boa noite, Otoch! Tenho o iPhone 15 de 256GB rosa nas condições novo e seminovo. Pra te passar o valor certinho, preciso primeiro que você escolha entre o novo e o seminovo." Sem últimas unidades, sem bateria, sem pergunta da data |
+| "Boa noite, quanto tá o iPhone 15 de 256?" (o caso real) | "Boa noite, Otoch! Tenho o iPhone 15 de 256GB rosa nas condições novo e seminovo. Pra te passar o valor certinho, você prefere o novo ou o seminovo?" Sem últimas unidades, sem bateria, sem pergunta da data |
 | Cliente responde "Novo" (só a cor rosa existe) | Reação curta, a cor dita ("o rosa") sem perguntar, e só a pergunta da data |
 | Cliente responde "Amanhã" | O preço do novo rosa ("rosa", nunca "Pink"), à vista e parcelado, e no fim "Você tem algum aparelho pra dar na troca?" |
 | Cliente responde "Seminovo" e o cadastro não tem a bateria | Agora sim, uma vez: o vendedor confirma a saúde da bateria na loja. Depois a próxima etapa |
@@ -98,3 +98,4 @@ Estoque dos exemplos: iPhone 15 256GB rosa novo (R$ 3.100) e rosa seminovo (R$ 2
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | Na execução (EQ-249): a justificativa do bloqueio vira pergunta ("Pra te passar o valor certinho, você prefere o novo ou o seminovo?"). Uma frase sem "?" faria o gancho `pergunta_final` acrescentar outra pergunta |

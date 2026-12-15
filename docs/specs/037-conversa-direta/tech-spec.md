@@ -82,7 +82,7 @@ def mais_de_uma_pergunta(texto: str) -> bool
   - o `rotulo` só leva a bateria nesses casos.
 - **Saída de `consultar_preco`:**
   - `status: dois_precos` deixa de existir;
-  - o bloqueio traz `faltam: ["condicao"]` e uma `proxima_pergunta` única, com a justificativa ("Pra te passar o valor certinho, preciso primeiro que você escolha entre o novo e o seminovo.");
+  - o bloqueio traz `faltam: ["condicao"]` e uma `proxima_pergunta` única, com a justificativa que já termina em "?" ("Para te passar o valor certinho, você prefere o novo ou o seminovo?"; "Pra" no tom leve);
   - com opção assumida, vem `assumida: "<meia frase>"` e o `texto_pronto` já a inclui.
 
 ## Dados e migrations
@@ -135,3 +135,4 @@ Nenhuma.
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | Execução: `_limpar` devolve também o texto antes do corte e os verificadores o recebem; o corte `uma_pergunta` vira rede depois da reescrita (EQ-247). `PERGUNTA_CONDICAO` é constante do domínio, não `Pendencia` (EQ-246). A justificativa do bloqueio é uma pergunta (EQ-249). `registrar_interesse` expõe "condicao" em `sem_preferencia` (EQ-250) |
