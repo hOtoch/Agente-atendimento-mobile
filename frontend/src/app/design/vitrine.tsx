@@ -45,6 +45,7 @@ import { Medidor } from "@/components/ui/medidor"
 import { MessageBubble } from "@/components/ui/message-bubble"
 import { PageHeader } from "@/components/ui/page-header"
 import { Progresso } from "@/components/ui/progresso"
+import { TrilhaEtapas, type GrupoTrilha } from "@/components/ui/trilha-etapas"
 import {
   Select,
   SelectContent,
@@ -398,6 +399,45 @@ function CapitulosDemo() {
     detalhe: c.id === atual ? "2 de 5" : undefined,
   }))
   return <Capitulos itens={itens} aoEscolher={setAtual} rotulo="Capítulos do cadastro" />
+}
+
+const TRILHA_DEMO: { titulo: string; itens: { id: string; rotulo: string; opcional?: boolean }[] }[] = [
+  { titulo: "Sua loja", itens: [{ id: "negocio", rotulo: "Negócio" }, { id: "loja", rotulo: "Loja" }] },
+  {
+    titulo: "Suas vendas",
+    itens: [
+      { id: "vendedores", rotulo: "Vendedores" },
+      { id: "taxas", rotulo: "Taxas" },
+      { id: "entrega", rotulo: "Entrega", opcional: true },
+    ],
+  },
+]
+
+function TrilhaEtapasDemo() {
+  const [atual, setAtual] = useState("vendedores")
+  const ids = TRILHA_DEMO.flatMap((g) => g.itens.map((i) => i.id))
+  const grupos: GrupoTrilha[] = TRILHA_DEMO.map((g) => ({
+    titulo: g.titulo,
+    itens: g.itens.map((i) => ({
+      ...i,
+      estado:
+        i.id === atual
+          ? ("agora" as const)
+          : i.id === "taxas"
+            ? ("adiada" as const)
+            : ids.indexOf(i.id) < ids.indexOf(atual)
+              ? ("feita" as const)
+              : ("falta" as const),
+    })),
+  }))
+  return (
+    <TrilhaEtapas
+      grupos={grupos}
+      progresso={{ atual: 3, total: 10 }}
+      aoEscolher={setAtual}
+      rotulo="Etapas do cadastro"
+    />
+  )
 }
 
 function ListaTextosDemo() {
@@ -936,6 +976,13 @@ export function Vitrine() {
           Cartões de capítulo no topo de um fluxo longo: o atual em destaque, o estado sempre em texto, sem rolagem lateral no celular.
         </p>
         <CapitulosDemo />
+      </Secao>
+
+      <Secao titulo="TrilhaEtapas">
+        <p className="text-sm text-muted-foreground">
+          O caminho inteiro numa trilha: o estado de cada etapa em ícone e palavra. No celular vira um botão que abre a lista.
+        </p>
+        <TrilhaEtapasDemo />
       </Secao>
 
       <Secao titulo="ListaTextos">
