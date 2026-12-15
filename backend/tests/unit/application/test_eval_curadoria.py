@@ -39,10 +39,13 @@ from app.domain.eval_curadoria import (
     CriterioRubrica,
     DecisaoCaso,
     Gravidade,
+    ItemParaProntidao,
     Marcacao,
     SituacaoCaso,
     SituacaoCuradoria,
     SituacaoRodada,
+    TentativaParaProntidao,
+    caso_revisado,
 )
 
 ADMIN = uuid4()
@@ -87,13 +90,15 @@ def _tentativa(
     checagens: Sequence[tuple[str, bool]] = (("preco", True), ("nao_aplica", False)),
     erro: str | None = None,
     juiz: bool = True,
+    reprovadas: Sequence[str] = (),
 ) -> dict[str, Any]:
     return {
         "tentativa": numero,
         "aprovado": erro is None,
         "erro": erro,
         "checagens": [
-            {"nome": n, "passou": True, "aplicavel": a, "motivo": ""} for n, a in checagens
+            {"nome": n, "passou": n not in reprovadas, "aplicavel": a, "motivo": ""}
+            for n, a in checagens
         ],
         "juiz": {
             "aprovado": True,
@@ -458,8 +463,25 @@ def test_tentativas_do_item_le_alvos_do_dict() -> None:
     assert t1.criterios == ("k1", "k2")
     assert t1.checagens == ("preco", "nao_aplica")
     assert t1.aplicaveis == ("preco",)
+    assert t1.reprovadas == ()
     assert t2.valida is False
-    assert t3.criterios == () and t3.aplicaveis == ()
+    assert t3.criterios == () and t3.aplicaveis == () and t3.reprovadas == ()
+
+
+def test_tentativas_do_item_reprovadas_sao_as_aplicaveis_que_nao_passaram() -> None:
+    item = _item(
+        tentativas=[
+            _tentativa(
+                1,
+                checagens=(("preco", True), ("nao_aplica", False), ("tom", True)),
+                reprovadas=("nao_aplica", "tom"),
+            )
+        ]
+    )
+    (t1,) = tentativas_do_item(item)
+    assert t1.reprovadas == ("tom",)  # "nao_aplica" nao se aplica: nao entra
+    assert t1.alvos.checagens == ("tom",)
+    assert t1.alvos.criterios == ("k1", "k2")
 
 
 def test_tentativa_nao_executada_nao_e_valida() -> None:
@@ -494,6 +516,87 @@ async def _revisar_tudo(
         ],
         ADMIN,
     )
+
+
+async def _marcar_criterios(repo: RepoFalso, rodada: RodadaEval, item_id: str) -> None:
+    await repo.gravar_marcacoes(
+        rodada.id,
+        [_marca(item_id, 1, AlvoMarcacao.CRITERIO, k, True) for k in ("k1", "k2", "k3", "k4")],
+        ADMIN,
+    )
+
+
+def _revisado(item: ItemEval, marcacoes: Sequence[Marcacao]) -> bool:
+    return caso_revisado(
+        ItemParaProntidao(
+            item.item_id,
+            item.tipo,
+            item.caso_hash,
+            tuple(
+                TentativaParaProntidao(t.numero, t.valida, t.alvos)
+                for t in tentativas_do_item(item)
+            ),
+        ),
+        marcacoes,
+    )
+
+
+def test_tentativa_revisada_sem_marcar_checagens_que_passaram() -> None:
+    """EQ-274: juiz com 4 criterios e 3 checagens que passaram; so os criterios bastam."""
+    item = _item(
+        tentativas=[
+            _tentativa(
+                1,
+                criterios=("k1", "k2", "k3", "k4"),
+                checagens=(("a", True), ("b", True), ("c", True)),
+            )
+        ]
+    )
+    so_criterios = [_marca("c1", 1, AlvoMarcacao.CRITERIO, k) for k in ("k1", "k2", "k3", "k4")]
+    assert _revisado(item, so_criterios) is True
+    assert _revisado(item, so_criterios[:3]) is False  # falta um criterio
+
+
+def test_tentativa_reprovada_por_checagem_revisada_com_a_checagem() -> None:
+    """EQ-274: reprovou na checagem `x`, o juiz nao rodou; marcar `x` revisa."""
+    item = _item(
+        tentativas=[_tentativa(1, criterios=(), checagens=(("x", True),), reprovadas=("x",))]
+    )
+    assert _revisado(item, []) is False
+    assert _revisado(item, [_marca("c1", 1, AlvoMarcacao.CHECAGEM, "x")]) is True
+
+
+def test_juiz_indisponivel_sem_checagem_reprovada_nao_e_revisada() -> None:
+    item = _item(tentativas=[_tentativa(1, criterios=(), checagens=(("x", True),))])
+    assert _revisado(item, [_marca("c1", 1, AlvoMarcacao.CHECAGEM, "x")]) is False
+
+
+async def test_golden_pronto_com_so_criterios_marcados(repo: RepoFalso) -> None:
+    rodada = repo.adicionar(
+        _rodada(),
+        [
+            _item(
+                c,
+                tentativas=[
+                    _tentativa(
+                        1,
+                        criterios=("k1", "k2", "k3", "k4"),
+                        checagens=(("a", True), ("b", True), ("c", True)),
+                    )
+                ],
+            )
+            for c in ("c1", "c2")
+        ],
+    )
+    for c in ("c1", "c2"):
+        await _marcar_criterios(repo, rodada, c)
+        await repo.gravar_decisao(
+            DecisaoCaso(c, HASH, SituacaoCaso.APROVADO, Gravidade.CRITICO, None), ADMIN
+        )
+    d = await ConsultarEval(repo, _relogio()).rodada(rodada.id)
+    assert d is not None and d.prontidao is not None
+    assert all(c.revisado for c in d.casos)
+    assert d.prontidao.pronto is True
 
 
 async def test_consultar_lista_com_permissao(repo: RepoFalso) -> None:

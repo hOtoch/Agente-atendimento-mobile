@@ -171,11 +171,14 @@ class TentativaEval:
     checagens: tuple[str, ...]
     """Nomes de todas as checagens de codigo."""
     aplicaveis: tuple[str, ...]
-    """Nomes das checagens que se aplicam (as que o admin precisa marcar)."""
+    """Nomes das checagens que se aplicam."""
+    reprovadas: tuple[str, ...]
+    """Aplicaveis que reprovaram (`passou` falso): so estas o admin precisa marcar. As que
+    passaram nao pedem marcacao; quando uma reprova, o juiz nao roda e ela e o que se revisa."""
 
     @property
     def alvos(self) -> AlvosTentativa:
-        return AlvosTentativa(criterios=self.criterios, checagens=self.aplicaveis)
+        return AlvosTentativa(criterios=self.criterios, checagens=self.reprovadas)
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,7 +333,7 @@ class RepositorioEval(Protocol):
 
 def tentativas_do_item(item: ItemEval) -> tuple[TentativaEval, ...]:
     """Le dos dicts de `item.tentativas` (formato do `_linha` do relatorio do eval de passo):
-    `tentativa` (o numero), `erro`, `nao_executado`, `checagens[].nome/aplicavel` e
+    `tentativa` (o numero), `erro`, `nao_executado`, `checagens[].nome/aplicavel/passou` e
     `juiz.criterios[].id`. O contrato com o `evals` e conferido em `tests/contract`."""
     saida = []
     for t in item.tentativas:
@@ -343,6 +346,9 @@ def tentativas_do_item(item: ItemEval) -> tuple[TentativaEval, ...]:
                 criterios=tuple(str(k["id"]) for k in juiz.get("criterios") or []),
                 checagens=tuple(str(c["nome"]) for c in checagens),
                 aplicaveis=tuple(str(c["nome"]) for c in checagens if c.get("aplicavel")),
+                reprovadas=tuple(
+                    str(c["nome"]) for c in checagens if c.get("aplicavel") and not c.get("passou")
+                ),
             )
         )
     return tuple(saida)

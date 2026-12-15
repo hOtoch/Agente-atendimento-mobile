@@ -36,3 +36,18 @@ def test_tentativas_do_item_le_o_formato_do_item_para_dict() -> None:
     assert t1.checagens == ("sem_emoji", "preco_certo")
     assert not t2.valida  # teto: nao executada
     assert not t3.valida  # erro de execucao
+
+
+def test_dict_da_tentativa_traz_passou_e_aplicavel_nas_checagens() -> None:
+    """EQ-274: a regra de "revisada" le `checagens[].passou` e `aplicavel`."""
+    for t in _item_eval().tentativas:
+        for c in t["checagens"]:
+            assert isinstance(c["passou"], bool)
+            assert isinstance(c["aplicavel"], bool)
+
+
+def test_tentativas_do_item_le_as_checagens_reprovadas() -> None:
+    item = _item_eval()
+    brutas = item.tentativas[0]["checagens"]
+    esperadas = tuple(c["nome"] for c in brutas if c["aplicavel"] and not c["passou"])
+    assert tentativas_do_item(item)[0].reprovadas == esperadas
