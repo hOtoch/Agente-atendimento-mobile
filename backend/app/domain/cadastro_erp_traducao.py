@@ -248,6 +248,18 @@ def _cadastro_estruturado(item: ItemCadastro) -> bool:
     return bool(item.estado_texto and item.capacidade_texto)
 
 
+def _comeca_com_iphone(texto: str) -> bool:
+    """Sem marca do ERP, o mapeamento antigo deduzia Apple por este prefixo."""
+    return normalizar_texto(texto).startswith("iphone")
+
+
+def _modelo_do_erp_vale(item: ItemCadastro, texto: str) -> bool:
+    """Nome limpo com marca do ERP; ou cadastro estruturado com marca resolvida como antes."""
+    if item.marca and modelo_limpo(texto):
+        return True
+    return _cadastro_estruturado(item) and bool(item.marca or _comeca_com_iphone(texto))
+
+
 def _modelo_e_marca(
     item: ItemCadastro, regras: RegrasCadastroErp, correcao: CorrecaoItem | None
 ) -> tuple[str | None, str | None, bool]:
@@ -264,7 +276,7 @@ def _modelo_e_marca(
     elif texto is not None:
         if ModeloAparelho.de(texto).conhecido:
             modelo, certo, apple_conhecido = texto, True, True
-        elif item.marca and (modelo_limpo(texto) or _cadastro_estruturado(item)):
+        elif _modelo_do_erp_vale(item, texto):
             modelo, certo = texto, True
     marca: str | None = None
     if correcao is not None and correcao.marca:

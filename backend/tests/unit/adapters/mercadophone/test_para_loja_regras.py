@@ -67,6 +67,20 @@ def test_modelo_com_capacidade_ou_estado_no_nome_continua_entrando_com_o_padrao(
     ]
 
 
+def test_iphone_sem_marca_no_erp_com_capacidade_ou_estado_no_nome_continua_entrando() -> None:
+    """Revisão do PR #481, rodada 2 (2026-12-15): sem `marcaId`, o mapeamento antigo deduzia
+    Apple pelo prefixo IPHONE; com as regras padrão esses itens não podem virar pendentes."""
+    nomes = ["IPHONE 13 128GB", "IPHONE 13 SEMINOVO", "Iphone 11 64gb seminovo"]
+    itens = [item(i, modelo=nome, marca_id=None) for i, nome in enumerate(nomes, start=1)]  # type: ignore[arg-type]
+
+    leitura = _inventario(*itens).para_loja(None, PADRAO)
+
+    assert leitura.pendentes == ()
+    assert [linha.modelo for linha in leitura.linhas] == [
+        ModeloAparelho.de(nome, "Apple") for nome in nomes
+    ]
+
+
 def test_regras_padrao_importam_as_mesmas_linhas_de_antes() -> None:
     """Itens sintéticos de sempre + regras padrão: as linhas são as que o mapeamento antigo dava."""
     itens = [
