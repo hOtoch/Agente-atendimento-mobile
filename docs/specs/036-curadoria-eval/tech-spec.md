@@ -211,6 +211,6 @@ Volume: uma rodada grava cerca de 50 itens com 3 tentativas, uns 2 MB de JSON. T
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
-| 2026-12-15 | EQ-252 (pós-revisão): rodada cancelada pelo timeout do job vira `falhou` "tempo esgotado"; `PedirRodada` libera a rodada `rodando` há mais de 65 min |
 | 2026-12-14 | Implementada (EQ-239 a EQ-244); rodada `na_fila` há mais de 10 min vira "perdida na fila" ao pedir rodada nova e na subida do worker; comentário do Discordo opcional também na tela |
 | 2026-12-14 | Acertos da onda 1 (contrato do executor, custo por item, chave `tentativa`, limiar exato) |
+| 2026-12-15 | EQ-252 (pós-revisão): rodada cancelada vira `falhou`, com "tempo esgotado" se rodou perto dos 60 min do job e "interrompida" se foi o desligamento do worker (deploy); `PedirRodada` libera a rodada `rodando` há mais de 65 min |

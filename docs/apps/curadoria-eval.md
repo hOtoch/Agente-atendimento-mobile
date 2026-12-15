@@ -90,7 +90,7 @@ stateDiagram-v2
     rodando --> parcial: teto de custo atingido no meio
     rodando --> falhou: sem chave, estimativa acima do teto, excecao
     rodando --> falhou: worker reiniciou (motivo "interrompida")
-    rodando --> falhou: timeout do job de 60 min, ou mais de 65 min rodando ao pedir outra rodada (motivo "tempo esgotado")
+    rodando --> falhou: cancelada perto dos 60 min do job, ou mais de 65 min rodando ao pedir outra rodada (motivo "tempo esgotado")
     concluida --> [*]
     parcial --> [*]
     falhou --> [*]
@@ -101,7 +101,7 @@ stateDiagram-v2
 Duas coisas encerram uma rodada que ficou parada:
 
 - **Rodada `na_fila` há mais de 10 minutos** (`ESPERA_MAXIMA_NA_FILA`; o job se perdeu, por exemplo com o Redis limpo) vira `falhou` com o motivo `perdida na fila` e **sem contar no limite** (`conta_no_limite = false`). Isso acontece em dois momentos: quando alguém pede uma rodada nova (`PedirRodada` limpa as perdidas antes de conferir `pode_rodar`, então o botão nunca fica preso) e na subida do worker (`MarcarInterrompidas`). Sem isso o índice único parcial recusaria toda rodada nova com 409 para sempre. Uma rodada `na_fila` com menos de 10 minutos é preservada, porque o job ainda pode estar na fila do Redis.
-- **Rodada cancelada pelo timeout do job** (60 min, `TIMEOUT_EXECUTAR_RODADA_EVAL_S`): o arq cancela com `asyncio.CancelledError`, que não é `Exception`. O `ExecutarRodada` trata o cancelamento à parte: grava `falhou` com o motivo `tempo esgotado` e o custo acumulado (conta no limite se gastou) e relança. Como rede de segurança (worker derrubado sem tratar o cancelamento), `PedirRodada` também encerra como `tempo esgotado` a rodada `rodando` há mais de 65 min (`TEMPO_MAXIMO_RODANDO`, que um teste mantém acima do timeout do job).
+- **Rodada cancelada** (`asyncio.CancelledError`, que não é `Exception`): o arq cancela o job no timeout (60 min, `TIMEOUT_JOB_RODADA` na aplicação, que o `worker.py` usa) e no desligamento do worker (SIGTERM do `systemctl restart` no deploy). O `ExecutarRodada` trata o cancelamento à parte, grava `falhou` com o custo acumulado (conta no limite se gastou) e relança. O motivo sai pelo tempo rodado: `tempo esgotado` se rodou 59 min ou mais (folga de 1 min, porque o arq conta desde que pega o job) e `interrompida` antes disso, que é o caso do deploy. Como rede de segurança (worker morto sem tratar o cancelamento), `PedirRodada` também encerra como `tempo esgotado` a rodada `rodando` há mais de 65 min (`TEMPO_MAXIMO_RODANDO`; um teste mantém o timeout do job abaixo disso).
 - **Rodada `rodando` na subida do worker** (o deploy a matou) vira `falhou` com o motivo `interrompida` (`MarcarInterrompidas`); conta no limite se teve custo.
 
 ## Interfaces
