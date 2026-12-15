@@ -10,10 +10,7 @@ export default function Page() {
   const { lojaId } = useSessao()
   return (
     <section>
-      <PageHeader
-        title="Vamos colocar a sua loja no ar"
-        description="Três passos, e o que você salva já vale na hora."
-      />
+      <PageHeader title="Vamos colocar a sua loja no ar" />
       <Suspense fallback={null}>
         <Onboarding lojaId={lojaId} />
       </Suspense>

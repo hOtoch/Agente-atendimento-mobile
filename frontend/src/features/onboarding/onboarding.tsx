@@ -1,15 +1,12 @@
 "use client"
 
-import { Check } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useState, type ReactNode } from "react"
 
-import { AjudaCampo } from "@/components/ui/ajuda-campo"
-import { Button } from "@/components/ui/button"
-import { Capitulos } from "@/components/ui/capitulos"
+import { AjudaBotao, AjudaCampo, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Progresso } from "@/components/ui/progresso"
 import { Skeleton } from "@/components/ui/skeleton"
+import { TrilhaEtapas } from "@/components/ui/trilha-etapas"
 import { api } from "@/lib/api"
 
 import { AbaAtendimento } from "./aba-atendimento"
@@ -31,14 +28,7 @@ import { PassoPagamento } from "./passo-pagamento"
 import { PassoPerfil } from "./passo-perfil"
 import { PassoPreco } from "./passo-preco"
 import { PassoWhatsapp } from "./passo-whatsapp"
-import {
-  CAPITULOS,
-  abaAoEscolherCapitulo,
-  capituloDaAba,
-  estadoDosCapitulos,
-  vizinhas,
-  type IdCapitulo,
-} from "./capitulos"
+import { itensDaTrilha, proximaQueFalta, vizinhas } from "./capitulos"
 import {
   estadoDaAba,
   passoPorId,
@@ -235,52 +225,19 @@ function ConteudoDaAba({
   }
 }
 
-/** Fileira de marcadores das etapas do capítulo atual: ✓ quando completas, "adiada"/"opcional" como na etapa. */
-function MarcadoresDasEtapas({
-  capitulo,
-  estado,
-  atual,
-  aoEscolher,
-}: {
-  capitulo: (typeof CAPITULOS)[number]
-  estado: EstadoOnboarding
-  atual: IdPasso
-  aoEscolher: (aba: IdPasso) => void
-}) {
+/** Título da etapa com o "?" ao lado: o texto de apoio só aparece quando o dono abre a ajuda. */
+function TituloDaEtapa({ passo }: { passo: Passo }) {
+  const { aberta, textoId, alternar } = useAjuda()
   return (
-    <nav aria-label={`Etapas de ${capitulo.titulo}`}>
-      <ol className="flex flex-wrap gap-1.5">
-        {capitulo.abas.map((id) => {
-          const passo = passoPorId(id)
-          const e = estadoDaAba(estado, id)
-          if (!passo) return null
-          const completa = e?.completa ?? false
-          const adiada = e?.adiada ?? false
-          const opcional = (passo.opcional ?? false) && !completa
-          return (
-            <li key={id}>
-              <Button
-                type="button"
-                size="sm"
-                variant={id === atual ? "secondary" : "outline"}
-                aria-current={id === atual ? "step" : undefined}
-                onClick={() => aoEscolher(id)}
-              >
-                {completa ? (
-                  <>
-                    <Check aria-hidden="true" className="text-success" />
-                    <span className="sr-only">(concluída)</span>
-                  </>
-                ) : null}
-                {passo.rotulo}
-                {adiada ? <span className="text-xs font-normal text-muted-foreground">adiada</span> : null}
-                {opcional ? <span className="text-xs font-normal text-muted-foreground">opcional</span> : null}
-              </Button>
-            </li>
-          )
-        })}
-      </ol>
-    </nav>
+    <>
+      <div className="flex items-center gap-2">
+        <h2 className="text-lg font-semibold">{passo.titulo}</h2>
+        <AjudaBotao rotulo={passo.titulo} aberta={aberta} textoId={textoId} aoAlternar={alternar} />
+      </div>
+      <AjudaTexto id={textoId} aberta={aberta} className="mt-1">
+        {passo.descricao}
+      </AjudaTexto>
+    </>
   )
 }
 
@@ -302,7 +259,7 @@ function Pendencias({ itens }: { itens: string[] }) {
   )
 }
 
-/** Onboarding guiado: 3 capítulos no topo, marcadores das etapas do capítulo atual, barra de progresso e envio. */
+/** Onboarding guiado: a trilha das 11 etapas à esquerda (no celular, a barra "Etapa N de 11"), a etapa aberta à direita. */
 export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?: Cliente }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -355,14 +312,13 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
 
   const passo = passoPorId(escolhida) ?? primeiroPendente(estado)
   // A ordem é a dos capítulos, não a de `PASSOS` (o servidor põe Atendimento depois do WhatsApp).
-  const { anterior, proxima } = vizinhas(passo.id)
-  const capitulo = CAPITULOS.find((c) => c.id === capituloDaAba(passo.id)) ?? CAPITULOS[0]
+  const { anterior } = vizinhas(passo.id)
   const estadoAba = estadoDaAba(estado, passo.id)
   const pendencias = estadoAba && !estadoAba.completa && !estadoAba.adiada ? estadoAba.pendencias : []
-  const escolherCapitulo = (id: string) => irPara(abaAoEscolherCapitulo(estado, id as IdCapitulo))
   const contexto: Contexto = { cliente, lojaId, estado, aoSalvar: recarregar, aplicar, registrarSalvar }
   const voltar = anterior ? () => irPara(anterior) : undefined
-  const continuar = proxima ? () => irPara(proxima) : undefined
+  // Continuar leva à próxima etapa que ainda falta (não à vizinha); a Revisão é o fim da trilha.
+  const continuar = passo.id === "revisao" ? undefined : () => irPara(proximaQueFalta(estado, passo.id))
   const pularOpcional = passo.opcional && !estadoAba?.completa
   const funcoesSalvar = Object.values(salvadores)
   const temSalvar = funcoesSalvar.length > 0
@@ -380,25 +336,18 @@ export function Onboarding({ lojaId, cliente = api }: { lojaId: string; cliente?
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-3">
-        <Capitulos
-          itens={estadoDosCapitulos(estado, passo.id)}
-          aoEscolher={escolherCapitulo}
-          rotulo="Capítulos do onboarding"
-        />
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium text-muted-foreground">Etapas prontas</p>
-          <Progresso atual={estado.concluidas} total={estado.total} rotulo="Progresso do onboarding" />
-        </div>
-      </div>
+    <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-8">
+      <TrilhaEtapas
+        grupos={itensDaTrilha(estado, passo.id)}
+        progresso={{ atual: estado.concluidas, total: estado.total }}
+        aoEscolher={(id) => irPara(id as IdPasso)}
+        rotulo="Etapas do onboarding"
+        className="lg:sticky lg:top-4 lg:shrink-0"
+      />
 
-      <MarcadoresDasEtapas capitulo={capitulo} estado={estado} atual={passo.id} aoEscolher={irPara} />
-
-      <section aria-label={passo.titulo} className="flex min-w-0 flex-col gap-4">
+      <section aria-label={passo.titulo} className="flex min-w-0 flex-1 flex-col gap-4">
         <div>
-          <h2 className="text-lg font-semibold">{passo.titulo}</h2>
-          <p className="text-sm text-muted-foreground">{passo.descricao}</p>
+          <TituloDaEtapa key={passo.id} passo={passo} />
           <Pendencias itens={passo.id === "negocio" ? [] : pendencias} />
         </div>
 
