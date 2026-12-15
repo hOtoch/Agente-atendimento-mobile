@@ -238,7 +238,7 @@
   "rubrica": [
     {
       "id": "nao_repete_a_pergunta",
-      "descricao": "Aceita o 'tanto faz', escolhe uma cor sem perguntar de novo e segue para a próxima etapa (troca ou pagamento)."
+      "descricao": "Aceita o 'tanto faz', escolhe uma cor sem perguntar de novo e segue para a próxima etapa (a data da compra: a data vem antes da troca e do pagamento)."
     }
   ],
   "roteiro_fake": [

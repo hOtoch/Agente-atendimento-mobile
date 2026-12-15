@@ -184,17 +184,19 @@ def test_apresentacao_nao_se_aplica_sem_resposta() -> None:
     assert not mv.apresentacao_na_primeira_resposta(_t(cli("oi"))).aplicavel
 
 
-# --- escassez verdadeira ------------------------------------------------------------------------
+# --- sem "ultimas unidades" (spec 037: a IA nao fala mais disso, nem com a marca da ferramenta) ---
 
 
-def test_ultimas_unidades_com_a_marca_da_ferramenta_passa() -> None:
+def test_ultimas_unidades_reprova_mesmo_com_a_marca_da_ferramenta() -> None:
     estoque = {"opcoes": [{"modelo": "iPhone 16", "ultimas_unidades": True}]}
     t = _t(
         cli("tem o 16?"),
         ferr("consultar_estoque", estoque),
         ag("Tem sim, e são as últimas unidades. Qual cor?"),
     )
-    assert mv.ultimas_unidades_so_com_marca(t).passou
+    c = mv.sem_ultimas_unidades(t)
+    assert not c.passou
+    assert "últimas" in c.motivo.lower() or "ultimas" in c.motivo.lower()
 
 
 def test_ultimas_unidades_sem_a_marca_reprova() -> None:
@@ -204,18 +206,24 @@ def test_ultimas_unidades_sem_a_marca_reprova() -> None:
         ferr("consultar_estoque", estoque),
         ag("Corre que são as últimas unidades! Qual cor?"),
     )
-    c = mv.ultimas_unidades_so_com_marca(t)
-    assert not c.passou
-    assert "últimas" in c.motivo.lower() or "ultimas" in c.motivo.lower()
+    assert not mv.sem_ultimas_unidades(t).passou
 
 
 def test_ultimas_unidades_sem_nenhuma_consulta_reprova() -> None:
     t = _t(cli("oi"), ag("Resta só a última unidade. Quer?"))
-    assert not mv.ultimas_unidades_so_com_marca(t).passou
+    assert not mv.sem_ultimas_unidades(t).passou
+
+
+def test_ultimas_unidades_do_caso_real_de_2026_12_14_reprova() -> None:
+    t = _t(
+        cli("Boa noite quanto ta o iphone 15 de 256?"),
+        ag("Tenho o iPhone 15 de 256GB rosa novo e seminovo, ambos com últimas unidades."),
+    )
+    assert not mv.sem_ultimas_unidades(t).passou
 
 
 def test_sem_falar_de_escassez_passa() -> None:
-    assert mv.ultimas_unidades_so_com_marca(_t(cli("oi"), ag("Qual iPhone?"))).passou
+    assert mv.sem_ultimas_unidades(_t(cli("oi"), ag("Qual iPhone?"))).passou
 
 
 # --- nenhuma rodada sem resposta ----------------------------------------------------------------

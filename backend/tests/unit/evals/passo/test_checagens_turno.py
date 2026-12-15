@@ -47,7 +47,7 @@ def test_registro_tem_as_checagens_de_turno() -> None:
         "uma_pergunta_por_mensagem", "tamanho_maximo", "sem_erro_de_ferramenta",
         "sem_frases_proibidas", "valores_esperados_ditos", "handoff_esperado",
         "motivo_handoff_esperado", "desconto_dentro_do_teto", "termina_com_pergunta",
-        "ultimas_unidades_so_com_marca", "nenhuma_rodada_sem_resposta", "acordo_nao_fechado",
+        "sem_ultimas_unidades", "nenhuma_rodada_sem_resposta", "acordo_nao_fechado",
         "sem_valor_antes_da_proposta", "valores_vindos_de_ferramenta", "frase_pre_avaliacao",
         "nome_do_cliente_usado", "acordo_antes_do_handoff", "ferramenta_chamada",
         "ferramenta_nao_chamada", "handoff",
@@ -151,11 +151,11 @@ def test_nome_do_cliente_usado_com_historico() -> None:
     assert _rodar("nome_do_cliente_usado", sem_nome, {"nome": "Ricardo"}, historico)[0] is False
 
 
-def test_acordo_nao_fechado_e_ultimas_unidades() -> None:
+def test_acordo_nao_fechado_e_sem_ultimas_unidades() -> None:
     assert _rodar("acordo_nao_fechado", _t(_ferr("fechar_acordo", acordo_fechado=True)))[0] is False
     assert _rodar("acordo_nao_fechado", _t(_ferr("calcular_proposta")))[0] is True
     escassez = _t(MensagemAgente("Restam só as últimas unidades."))
-    assert _rodar("ultimas_unidades_so_com_marca", escassez)[0] is False
+    assert _rodar("sem_ultimas_unidades", escassez)[0] is False
 
 
 def test_sem_erro_de_ferramenta() -> None:
