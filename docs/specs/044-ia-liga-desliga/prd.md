@@ -66,3 +66,4 @@ Dono da loja e admin da plataforma (ao abrir a loja). O vendedor não vê Ajuste
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-312 e EQ-313) |
