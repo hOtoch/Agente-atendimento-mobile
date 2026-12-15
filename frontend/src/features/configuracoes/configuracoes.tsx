@@ -35,6 +35,7 @@ import { AJUDA_FOLLOWUP, FollowupPainel } from "./followup-config"
 import { AJUDA_INDICACAO, IndicacaoPainel } from "./followup-indicacao"
 import { RetornoPainel } from "./followup-retorno"
 import { AJUDA_HORARIO_IA, HorarioIaPainel } from "./horario-ia-cartao"
+import { IaLoja } from "./ia-loja"
 import { AJUDA_REGRAS_EQUIPE, RegrasPainel } from "./regras-equipe"
 import { resumoErp, type Resumo } from "./resumos"
 import {
@@ -240,9 +241,12 @@ export function Configuracoes({
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title="Ajustes" description="Preferências e regras da loja.">
-        <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }), "shrink-0")}>
-          Testar a IA
-        </Link>
+        <div className="flex flex-wrap items-center justify-end gap-4">
+          <IaLoja cliente={cliente} lojaId={lojaId} />
+          <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }), "shrink-0")}>
+            Testar a IA
+          </Link>
+        </div>
       </PageHeader>
       <Grupo rotulo="Sua IA">
         <BlocoLink icone={MessageSquareQuote} nome="Voz da IA" resumo={estadoDoBloco(voz)} href="/configuracoes/atendimento" />

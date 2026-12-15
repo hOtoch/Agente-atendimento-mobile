@@ -14,6 +14,7 @@ export function lojasFicticias(): LojaAdmin[] {
       situacao: "aguardando_liberacao",
       enviado_em: "2026-12-05T15:00:00Z",
       perfil_em_analise: true,
+      ia_pausada: false,
     },
     {
       id: ID_B,
@@ -22,6 +23,7 @@ export function lojasFicticias(): LojaAdmin[] {
       situacao: "liberado",
       enviado_em: "2026-11-20T15:00:00Z",
       perfil_em_analise: false,
+      ia_pausada: false,
     },
     {
       id: ID_C,
@@ -30,6 +32,7 @@ export function lojasFicticias(): LojaAdmin[] {
       situacao: "aguardando_onboarding",
       enviado_em: null,
       perfil_em_analise: false,
+      ia_pausada: false,
     },
   ]
 }
