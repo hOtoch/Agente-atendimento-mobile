@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.application.eval_curadoria import (
+    TIMEOUT_JOB_RODADA,
     ConsultarEval,
     DecidirCaso,
     DecisaoInvalida,
@@ -937,16 +938,60 @@ async def test_executar_rodada_cancelada_pelo_timeout_vira_falhou_e_relanca(
     """O arq cancela o job no timeout (`asyncio.CancelledError`, que nao e `Exception`): sem
     tratar, a rodada ficava `rodando` e o indice unico travava o botao ate o worker reiniciar."""
     rodada = repo.adicionar(_rodada(SituacaoRodada.NA_FILA, custo="0"))
-    executor = ExecutorFalso([_item("c1", custo="0.04")], erro=asyncio.CancelledError())
+    relogio = _relogio()
+    executor = _ExecutorCancelado(
+        relogio, rodou_por=TIMEOUT_JOB_RODADA, itens=[_item("c1", custo="0.04")]
+    )
 
     with pytest.raises(asyncio.CancelledError):
-        await ExecutarRodada(repo, executor, _relogio()).executar(rodada.id)
+        await ExecutarRodada(repo, executor, relogio).executar(rodada.id)
 
     final = await repo.rodada(rodada.id)
     assert final is not None
     assert (final.situacao, final.motivo) == (SituacaoRodada.FALHOU, "tempo esgotado")
     assert final.custo_usd == Decimal("0.04")
     assert final.conta_no_limite is True
+
+
+async def test_executar_rodada_cancelada_pelo_desligamento_vira_interrompida(
+    repo: RepoFalso,
+) -> None:
+    """No deploy o systemd manda SIGTERM e o arq cancela os jobs: a rodada de poucos minutos e
+    `interrompida` (PRD 036, casos de borda), nao `tempo esgotado`."""
+    rodada = repo.adicionar(_rodada(SituacaoRodada.NA_FILA, custo="0"))
+    relogio = _relogio()
+    executor = _ExecutorCancelado(relogio, rodou_por=timedelta(minutes=5))
+
+    with pytest.raises(asyncio.CancelledError):
+        await ExecutarRodada(repo, executor, relogio).executar(rodada.id)
+
+    final = await repo.rodada(rodada.id)
+    assert final is not None
+    assert (final.situacao, final.motivo, final.conta_no_limite) == (
+        SituacaoRodada.FALHOU,
+        "interrompida",
+        False,
+    )
+
+
+class _ExecutorCancelado(ExecutorFalso):
+    """Roda os itens, deixa o tempo passar e e cancelado (como o arq faz)."""
+
+    def __init__(
+        self, relogio: RelogioParedeFalso, *, rodou_por: timedelta, itens: Sequence[ItemEval] = ()
+    ) -> None:
+        super().__init__(itens, erro=asyncio.CancelledError())
+        self._relogio = relogio
+        self._rodou_por = rodou_por
+
+    async def executar(
+        self,
+        teto_usd: Decimal,
+        ao_concluir_item: Callable[[ItemEval], Awaitable[None]],
+        ao_planejar: Callable[[int], Awaitable[None]] | None = None,
+    ) -> ResumoExecucao:
+        self._relogio.avancar(self._rodou_por.total_seconds())
+        return await super().executar(teto_usd, ao_concluir_item, ao_planejar)
 
 
 async def test_pedir_rodada_libera_rodada_rodando_alem_do_timeout(repo: RepoFalso) -> None:

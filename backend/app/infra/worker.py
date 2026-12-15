@@ -64,6 +64,7 @@ from arq.worker import func
 from app.adapters.outbound.barramento.redis import BarramentoRedis
 from app.adapters.outbound.db.session import criar_engine, criar_session_factory
 from app.application.agendamento import ProcessarQuandoQuieto
+from app.application.eval_curadoria import TIMEOUT_JOB_RODADA
 from app.infra.composicao import (
     PREFIXO_FILA,
     criar_agendador,
@@ -289,7 +290,7 @@ async def testar_perfil_atendimento(ctx: dict[str, Any], versao_id: str) -> None
 
 
 ESPERA_EVAL_OCUPADO_S = 60  # com outra rodada rodando, o job volta para a fila depois disso
-TIMEOUT_EXECUTAR_RODADA_EVAL_S = 3600
+TIMEOUT_EXECUTAR_RODADA_EVAL_S = int(TIMEOUT_JOB_RODADA.total_seconds())
 
 
 async def executar_rodada_eval(ctx: dict[str, Any], rodada_id: str) -> None:

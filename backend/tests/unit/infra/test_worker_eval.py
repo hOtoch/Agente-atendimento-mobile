@@ -152,11 +152,11 @@ async def _noop(conversa_id: UUID) -> None:
     return None
 
 
-def test_tempo_maximo_rodando_passa_do_timeout_do_job() -> None:
-    """A liberacao da rodada presa (EQ-252) so pode pegar rodada que o worker ja desistiu."""
-    from datetime import timedelta
-
-    from app.application.eval_curadoria import TEMPO_MAXIMO_RODANDO
+def test_timeout_do_job_vem_da_aplicacao_e_fica_abaixo_do_tempo_maximo() -> None:
+    """O worker usa o mesmo timeout que a aplicacao usa para dizer "tempo esgotado" (EQ-252), e a
+    liberacao da rodada presa so pega rodada que o worker ja desistiu."""
+    from app.application.eval_curadoria import TEMPO_MAXIMO_RODANDO, TIMEOUT_JOB_RODADA
     from app.infra.worker import TIMEOUT_EXECUTAR_RODADA_EVAL_S
 
-    assert timedelta(seconds=TIMEOUT_EXECUTAR_RODADA_EVAL_S) < TEMPO_MAXIMO_RODANDO
+    assert int(TIMEOUT_JOB_RODADA.total_seconds()) == TIMEOUT_EXECUTAR_RODADA_EVAL_S
+    assert TIMEOUT_JOB_RODADA < TEMPO_MAXIMO_RODANDO

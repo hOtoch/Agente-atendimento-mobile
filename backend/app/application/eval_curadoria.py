@@ -56,6 +56,11 @@ VERSAO_EXPORTACAO = 1
 MOTIVO_INTERROMPIDA = "interrompida"
 MOTIVO_PERDIDA_NA_FILA = "perdida na fila"
 MOTIVO_TEMPO_ESGOTADO = "tempo esgotado"
+TIMEOUT_JOB_RODADA = timedelta(minutes=60)
+"""Timeout do job no worker (o `worker.py` le daqui). Cancelamento depois disso e o do timeout;
+antes, e o desligamento do worker (SIGTERM no deploy) e a rodada fica `interrompida`."""
+_FOLGA_TIMEOUT = timedelta(minutes=1)
+"""O arq conta o timeout desde que pega o job, um pouco antes de a rodada virar `rodando`."""
 TEMPO_MAXIMO_RODANDO = timedelta(minutes=65)
 """Acima do timeout do job no worker (60 min): rodada `rodando` mais velha que isso morreu sem
 avisar (worker derrubado sem tratar o cancelamento) e e liberada ao pedir rodada nova."""
@@ -435,8 +440,9 @@ class ExecutarRodada:
         rodada = await self._repo.rodada(rodada_id)
         if rodada is None or rodada.situacao is not SituacaoRodada.NA_FILA:
             return
+        iniciada_em = self._relogio.agora()
         await self._repo.atualizar_rodada(
-            rodada_id, situacao=SituacaoRodada.RODANDO, iniciada_em=self._relogio.agora()
+            rodada_id, situacao=SituacaoRodada.RODANDO, iniciada_em=iniciada_em
         )
         feitos = aprovados = 0
         custo = Decimal(0)
@@ -457,9 +463,13 @@ class ExecutarRodada:
         try:
             resumo = await self._executor.executar(TETO_RODADA_US, concluir, planejar)
         except asyncio.CancelledError:
-            # o arq cancela o job no timeout; CancelledError nao e Exception e passaria direto,
-            # deixando a rodada `rodando` (o indice unico travaria o botao)
-            await self._terminar(rodada_id, SituacaoRodada.FALHOU, custo, MOTIVO_TEMPO_ESGOTADO)
+            # o arq cancela o job no timeout e no desligamento (SIGTERM do deploy); CancelledError
+            # nao e Exception e passaria direto, deixando a rodada `rodando` (o indice unico
+            # travaria o botao). O tempo rodado diz qual dos dois foi.
+            rodou = self._relogio.agora() - iniciada_em
+            esgotou = rodou >= TIMEOUT_JOB_RODADA - _FOLGA_TIMEOUT
+            causa = MOTIVO_TEMPO_ESGOTADO if esgotou else MOTIVO_INTERROMPIDA
+            await self._terminar(rodada_id, SituacaoRodada.FALHOU, custo, causa)
             raise
         except Exception as erro:
             await self._terminar(
