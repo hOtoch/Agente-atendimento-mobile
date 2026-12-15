@@ -118,3 +118,4 @@ T1 é grande em linhas, mas a maior parte é remoção. Ela fica numa tarefa só
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Ajustes da EQ-325: `VersaoPerfil` perde `teste` e ganha `enviado_por_email` (só leitura, por LEFT JOIN em `usuarios`); o corpo do envio é `NovaVersaoPerfilSchema` (formulário + `aceite`), a resposta é `EstadoPerfilSchema` e o 422 do aceite vem junto dos erros do formulário; `VersaoPerfilSchema` traz também `aceite_texto`; `GET /admin/lojas/{id}/perfil` devolve a `VersaoPerfilSchema` em uso; portas novas `em_uso()` e `da_mensagem(mensagem_id)` (`MensagemNaoEncontrada`); erro `SemPerfilEmUso`; `perfil_em_uso` = número da aprovada mais recente, mesmo com o perfil desligado pela loja |
