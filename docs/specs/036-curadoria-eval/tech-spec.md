@@ -95,7 +95,7 @@ class RepositorioEval(Protocol):
 - `POST /admin/eval/rodadas` → 202 `RodadaResumo`, ou 409 `{detail: {motivo}}`.
 - `GET /admin/eval/rodadas/{id}` → `{rodada, concordancia: {concordo, discordo, taxa}, prontidao: {pronto, faltas[]} | null, casos: [{item_id, titulo, gravidade, situacao_eval, taxa, situacao_curadoria, revisado, concordancia}], fumaca: [{item_id, titulo, aprovado}]}`. A `prontidao` só vem preenchida na última rodada concluída ou parcial.
 - `GET /admin/eval/rodadas/{id}/itens/{item_id}` → `{item (caso congelado, tentativas), marcacoes[], decisao | null, situacao_curadoria}`. Item da fumaça: o mesmo formato, sem `decisao`.
-- `PUT /admin/eval/rodadas/{id}/itens/{item_id}/marcacoes` → corpo `{marcacoes: [{tentativa, alvo, alvo_id, concorda, comentario?}]}`; devolve 200 com a concordância nova do caso e da rodada. Recusa com 422 item da fumaça e tentativa ou alvo que não existem. O comentário é opcional na API: quem o pede no Discordo é a tela. "Concordo com tudo" é este mesmo PUT, com todos os alvos.
+- `PUT /admin/eval/rodadas/{id}/itens/{item_id}/marcacoes` → corpo `{marcacoes: [{tentativa, alvo, alvo_id, concorda, comentario?}]}`; devolve 200 com a concordância nova do caso e da rodada. Recusa com 422 item da fumaça e tentativa ou alvo que não existem. O comentário é opcional na API e na tela (a tela abre o campo no Discordo, sem exigir). "Concordo com tudo" é este mesmo PUT, com todos os alvos.
 - `PUT /admin/eval/casos/{caso_id}/decisao` → `{caso_hash, situacao, gravidade, rubrica?: [{id, descricao}], comentario?}`. Recusa com 422 a `rubrica` vazia e ids repetidos.
 - `GET /admin/eval/curadoria/exportar` → 200, `Content-Disposition: attachment; filename=curadoria-AAAA-MM-DD.json`.
 
@@ -211,4 +211,5 @@ Volume: uma rodada grava cerca de 50 itens com 3 tentativas, uns 2 MB de JSON. T
 | Data | Mudança |
 |---|---|
 | 2026-12-14 | Rascunho inicial |
+| 2026-12-14 | Implementada (EQ-239 a EQ-244); rodada `na_fila` há mais de 10 min vira "perdida na fila" ao pedir rodada nova e na subida do worker; comentário do Discordo opcional também na tela |
 | 2026-12-14 | Acertos da onda 1 (contrato do executor, custo por item, chave `tentativa`, limiar exato) |
