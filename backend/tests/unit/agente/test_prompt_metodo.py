@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import date
 
 from app.application.agente.prompt import carregar_prefixo, montar_sistema
 from app.application.config.modelos import PerfilLoja
@@ -65,7 +66,13 @@ EXTRA_M38_NEGOCIACAO_PALAVRAS = 90
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
-    return ficha_intermediaria().com_usado(carcaca_marcada=True)
+    """So a bateria falta entre o que se pergunta agora: a data (que vem antes da troca, spec
+    037) ja foi dada."""
+    return (
+        ficha_intermediaria()
+        .com(data_prevista_compra=date(2026, 12, 20))
+        .com_usado(carcaca_marcada=True)
+    )
 
 
 def _sistema_demo() -> list[str]:

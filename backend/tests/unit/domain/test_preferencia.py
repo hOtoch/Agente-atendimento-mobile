@@ -305,3 +305,25 @@ def test_nao_sei_solto_vale_para_a_data_mas_nao_para_a_cor() -> None:
 def test_data_compra_e_campo_tipado() -> None:
     assert campo_de("data_compra") is CampoPreferencia.DATA_COMPRA
     assert CampoPreferencia.DATA_COMPRA.value == "data_compra"
+
+
+def test_condicao_e_campo_tipado_e_sobrevive_a_ficha() -> None:
+    """Spec 037: "tanto faz" na condicao (novo ou seminovo) e um campo como a cor."""
+    assert CampoPreferencia.CONDICAO.value == "condicao"
+    assert campo_de("condicao") is CampoPreferencia.CONDICAO
+    ficha = Ficha.vazia().com_interesse(sem_preferencia=frozenset({CampoPreferencia.CONDICAO}))
+    assert Ficha.de_dict(ficha.para_dict()) == ficha
+    assert ficha.para_dict()["interesse"]["sem_preferencia"] == ["condicao"]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["tanto faz novo ou seminovo", "tanto faz o seminovo", "tanto faz a condição"],
+)
+def test_sem_preferencia_em_condicao_citando(texto: str) -> None:
+    assert sem_preferencia_em(texto, CampoPreferencia.CONDICAO, citando=True) is True
+
+
+def test_sem_preferencia_em_condicao_sem_citar_vale_para_tanto_faz_solto() -> None:
+    assert sem_preferencia_em("tanto faz", CampoPreferencia.CONDICAO) is True
+    assert sem_preferencia_em("tanto faz o preço", CampoPreferencia.CONDICAO) is False

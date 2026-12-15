@@ -12,14 +12,16 @@ from hypothesis import strategies as st
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.preco_aparelho import (
     DecisaoPreco,
-    DoisPrecos,
     FaltaDado,
     PedirCor,
     PrecoExato,
     decidir_preco,
+    frase_assumida,
+    opcao_mais_cara,
     pede_preco,
     pergunta_valor_troca,
 )
+from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 
@@ -104,7 +106,7 @@ def _decidir(itens: list[ItemEstoque], **kw: Any) -> DecisaoPreco:
         "condicao": Condicao.NOVO,
         "cor": None,
         "data_respondida": True,
-        "cor_sem_preferencia": False,
+        "sem_preferencia": frozenset(),
         "vezes_cor_pedida": 0,
     }
     return decidir_preco(itens, **{**base, **kw})
@@ -132,17 +134,141 @@ def test_capacidade_unica_nao_precisa_ser_dita() -> None:
     assert isinstance(_decidir(itens, capacidade=None), PrecoExato)
 
 
-def test_dois_precos_novo_primeiro() -> None:
+def test_condicao_antes_da_data() -> None:
+    """Spec 037 (caso de 2026-12-14): novo e seminovo em estoque e a condicao nao dita: a
+    condicao e a proxima etapa, mesmo sem a data (antes o codigo pedia a data primeiro)."""
     itens = [
         _item("n1", cor="Preto", preco=4800),
-        _item("n2", cor="Azul", preco=4900),
         _item("s1", cor="Preto", preco=3900, condicao=Condicao.SEMINOVO),
-        _item("s2", cor="Rosa", preco=3700, condicao=Condicao.SEMINOVO),
     ]
-    decisao = _decidir(itens, condicao=None)
-    assert isinstance(decisao, DoisPrecos)
-    assert decisao.novo.sku == "n2"  # cor mais cara do novo
-    assert decisao.seminovo.sku == "s1"  # idem do seminovo
+    assert _decidir(itens, condicao=None, data_respondida=False) == FaltaDado("condicao")
+    assert _decidir(itens, condicao=None) == FaltaDado("condicao")
+
+
+def test_capacidade_antes_da_condicao() -> None:
+    itens = [
+        _item("a", gb=128, preco=4000),
+        _item("b", gb=256, preco=5000, condicao=Condicao.SEMINOVO),
+    ]
+    assert _decidir(itens, capacidade=None, condicao=None) == FaltaDado("capacidade")
+
+
+def test_mais_cara_condicao_sem_preferencia() -> None:
+    itens = [
+        _item("n1", preco=4800),
+        _item("s1", preco=3900, condicao=Condicao.SEMINOVO),
+    ]
+    decisao = _decidir(itens, condicao=None, sem_preferencia=frozenset({CampoPreferencia.CONDICAO}))
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.item.sku == "n1"
+    assert decisao.assumidas == (CampoPreferencia.CONDICAO,)
+
+
+def test_mais_cara_condicao_pega_o_seminovo_se_for_o_mais_caro() -> None:
+    itens = [
+        _item("n1", preco=3000),
+        _item("s1", preco=3900, condicao=Condicao.SEMINOVO),
+    ]
+    decisao = _decidir(itens, condicao=None, sem_preferencia=frozenset({CampoPreferencia.CONDICAO}))
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.item.sku == "s1"
+
+
+def test_mais_cara_capacidade_sem_preferencia() -> None:
+    itens = [_item("a", gb=128, preco=4000), _item("b", gb=256, preco=5000)]
+    decisao = _decidir(
+        itens, capacidade=None, sem_preferencia=frozenset({CampoPreferencia.CAPACIDADE})
+    )
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.item.sku == "b"
+    assert decisao.assumidas == (CampoPreferencia.CAPACIDADE,)
+
+
+def test_mais_cara_capacidade_e_condicao_juntas() -> None:
+    itens = [
+        _item("a", gb=128, preco=4000),
+        _item("b", gb=256, preco=5000),
+        _item("c", gb=256, preco=4300, condicao=Condicao.SEMINOVO),
+    ]
+    decisao = _decidir(
+        itens,
+        capacidade=None,
+        condicao=None,
+        sem_preferencia=frozenset({CampoPreferencia.CAPACIDADE, CampoPreferencia.CONDICAO}),
+    )
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.item.sku == "b"
+    assert decisao.assumidas == (CampoPreferencia.CAPACIDADE, CampoPreferencia.CONDICAO)
+
+
+def test_sem_preferencia_nao_assume_o_que_foi_dito() -> None:
+    itens = [_item("a", gb=128, preco=4000), _item("b", gb=256, preco=5000)]
+    decisao = _decidir(itens, sem_preferencia=frozenset({CampoPreferencia.CAPACIDADE}))
+    assert isinstance(decisao, PrecoExato)
+    assert decisao.item.sku == "a"
+    assert decisao.assumidas == ()
+
+
+def test_sem_preferencia_da_condicao_nao_pula_a_data() -> None:
+    itens = [
+        _item("n1", preco=4800),
+        _item("s1", preco=3900, condicao=Condicao.SEMINOVO),
+    ]
+    decisao = _decidir(
+        itens,
+        condicao=None,
+        data_respondida=False,
+        sem_preferencia=frozenset({CampoPreferencia.CONDICAO}),
+    )
+    assert decisao == FaltaDado("data")
+
+
+def test_data_trava() -> None:
+    """Tudo dito (capacidade, condicao, cor), menos a data: o valor nao sai."""
+    itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4900)]
+    assert _decidir(itens, cor="preto", data_respondida=False) == FaltaDado("data")
+    assert _decidir(
+        itens,
+        data_respondida=False,
+        vezes_cor_pedida=2,
+        sem_preferencia=frozenset(CampoPreferencia),
+    ) == FaltaDado("data")
+
+
+def test_cor_com_precos_diferentes_vem_antes_da_data() -> None:
+    itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4900)]
+    assert isinstance(_decidir(itens, data_respondida=False), PedirCor)
+
+
+def test_cor_com_mesmo_preco_nao_segura_antes_da_data() -> None:
+    """Cores iguais em preco: a cor nao trava; sem a data o bloqueio e o da data."""
+    itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4800)]
+    assert _decidir(itens, data_respondida=False) == FaltaDado("data")
+
+
+def test_opcao_mais_cara() -> None:
+    itens = [
+        _item("a", gb=128, preco=4000),
+        _item("b", gb=256, preco=5000),
+        _item("c", gb=256, preco=5000, cor="Azul"),
+    ]
+    assert opcao_mais_cara(itens, CampoPreferencia.CAPACIDADE).sku == "b"  # empate: ordem
+    with pytest.raises(ValueError):
+        opcao_mais_cara([], CampoPreferencia.COR)
+
+
+def test_frase_assumida() -> None:
+    novo = _item("n", cor="Pink", gb=256)
+    semi = _item("s", condicao=Condicao.SEMINOVO)
+    assert frase_assumida(CampoPreferencia.CONDICAO, novo) == (
+        "te passo o valor do novo; se preferir o seminovo, me avisa"
+    )
+    assert frase_assumida(CampoPreferencia.CONDICAO, semi) == (
+        "te passo o valor do seminovo; se preferir o novo, me avisa"
+    )
+    assert "256GB" in frase_assumida(CampoPreferencia.CAPACIDADE, novo)
+    cor = frase_assumida(CampoPreferencia.COR, novo)
+    assert "rosa" in cor and "Pink" not in cor
 
 
 def test_so_uma_condicao_existente_segue_o_fluxo_normal() -> None:
@@ -185,7 +311,7 @@ def test_cor_dita_nao_pergunta() -> None:
 
 def test_tanto_faz_nao_pergunta_a_cor() -> None:
     itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4800)]
-    decisao = _decidir(itens, cor_sem_preferencia=True)
+    decisao = _decidir(itens, sem_preferencia=frozenset({CampoPreferencia.COR}))
     assert isinstance(decisao, PrecoExato)
     assert decisao.perguntar_cor == ()
 
@@ -239,7 +365,7 @@ def test_cores_precos_diferentes_pede_cor() -> None:
 
 def test_pedir_cor_mesmo_com_tanto_faz_na_primeira_vez() -> None:
     itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4900)]
-    decisao = _decidir(itens, cor_sem_preferencia=True, vezes_cor_pedida=0)
+    decisao = _decidir(itens, sem_preferencia=frozenset({CampoPreferencia.COR}), vezes_cor_pedida=0)
     assert isinstance(decisao, PedirCor)
     assert decisao.insistencia is False
 
@@ -253,7 +379,9 @@ def test_insiste_uma_vez() -> None:
 
 def test_tanto_faz_apos_insistir_mais_cara() -> None:
     itens = [_item("a", cor="Preto", preco=4800), _item("b", cor="Azul", preco=4900)]
-    por_tanto_faz = _decidir(itens, cor_sem_preferencia=True, vezes_cor_pedida=1)
+    por_tanto_faz = _decidir(
+        itens, sem_preferencia=frozenset({CampoPreferencia.COR}), vezes_cor_pedida=1
+    )
     por_insistencia = _decidir(itens, vezes_cor_pedida=2)
     for decisao in (por_tanto_faz, por_insistencia):
         assert isinstance(decisao, PrecoExato)

@@ -22,6 +22,8 @@ class CampoPreferencia(StrEnum):
     COR = "cor"
     CAPACIDADE = "capacidade"
     BATERIA = "bateria"
+    CONDICAO = "condicao"
+    """"Tanto faz" ou pergunta ignorada na condicao (novo ou seminovo): vale a mais cara (037)."""
     DATA_COMPRA = "data_compra"
     """"Ainda nao sei" para a data da compra: conta como resposta (spec 023)."""
 
@@ -116,6 +118,7 @@ _TOPICOS: dict[CampoPreferencia, frozenset[str]] = {
     CampoPreferencia.COR: frozenset({"cor", "cores"}),
     CampoPreferencia.CAPACIDADE: frozenset({"capacidade", "armazenamento", "memoria", "giga"}),
     CampoPreferencia.BATERIA: frozenset({"bateria", "saude"}),
+    CampoPreferencia.CONDICAO: frozenset({"condicao", "novo", "nova", "seminovo", "usado"}),
     CampoPreferencia.DATA_COMPRA: frozenset({"data", "quando", "dia", "previsao"}),
 }
 _OUTROS_TOPICOS = frozenset(

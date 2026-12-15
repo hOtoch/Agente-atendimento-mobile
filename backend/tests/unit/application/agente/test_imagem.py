@@ -330,7 +330,9 @@ def test_prompt_pede_print_de_bateria_e_menciona_a_leitura_de_imagem() -> None:
             modelo=ModeloAparelho.de("iPhone 16"),
             capacidade=Capacidade(128),
             sku_estoque_confirmado="IP16-128-PRETO",
-        ).com_usado(
+        )
+        .com(data_prevista_compra=date(2026, 11, 25))
+        .com_usado(
             modelo=ModeloAparelho.de("iPhone 13"),
             capacidade=Capacidade(128),
             tela_danificada=False,

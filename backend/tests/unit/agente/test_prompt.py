@@ -281,8 +281,11 @@ def test_pendencias_aparecem_na_ordem() -> None:
 
 def test_proxima_pergunta_corresponde_a_primeira_pendencia() -> None:
     ficha = ficha_intermediaria()
-    assert pendencias(ficha)[0] is Pendencia.USADO_CARCACA
-    assert "carcaça" in _linha_proxima_pergunta(estado(ficha)).lower()
+    assert pendencias(ficha)[0] is Pendencia.DATA_COMPRA  # spec 037: a data vem antes da troca
+    assert "comprar" in _linha_proxima_pergunta(estado(ficha)).lower()
+    com_data = ficha.com(data_prevista_compra=date(2026, 12, 20))
+    assert pendencias(com_data)[0] is Pendencia.USADO_CARCACA
+    assert "carcaça" in _linha_proxima_pergunta(estado(com_data)).lower()
 
 
 def test_ficha_vazia_pergunta_aparelho_desejado() -> None:

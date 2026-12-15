@@ -16,6 +16,7 @@ from enum import StrEnum
 
 from app.domain.evidencia import Assunto, afirma_troca, fala_cita
 from app.domain.preco_aparelho import pede_preco
+from app.domain.preferencia import CampoPreferencia
 
 
 def _normalizar(texto: str) -> str:
@@ -25,6 +26,8 @@ def _normalizar(texto: str) -> str:
 
 class AssuntoPergunta(StrEnum):
     CAPACIDADE = "capacidade"
+    CONDICAO = "condicao"
+    """"Novo ou seminovo?" (spec 037)."""
     COR = "cor"
     ORCAMENTO = "orcamento"
     DATA = "data"
@@ -41,6 +44,7 @@ _NA_PERGUNTA: dict[AssuntoPergunta, re.Pattern[str]] = {
     AssuntoPergunta.CAPACIDADE: re.compile(
         r"capacidade|armazenamento|memoria|\bgb\b|\bgigas?\b|\btera\b|\b(64|128|256|512)\b"
     ),
+    AssuntoPergunta.CONDICAO: re.compile(r"\bseminov\w*|\bnov[oa]s? ou\b|\bou (o |a )?nov[oa]\b"),
     AssuntoPergunta.COR: re.compile(r"\bcor(es)?\b"),
     AssuntoPergunta.ORCAMENTO: re.compile(
         r"orcamento|invest|gastar|budget|faixa de (valor|preco)|valor (maximo|em mente)|"
@@ -61,6 +65,13 @@ _NA_PERGUNTA: dict[AssuntoPergunta, re.Pattern[str]] = {
         r"ir (na|a) loja"
     ),
 }
+
+CAMPO_DO_ASSUNTO: dict[AssuntoPergunta, CampoPreferencia] = {
+    AssuntoPergunta.CAPACIDADE: CampoPreferencia.CAPACIDADE,
+    AssuntoPergunta.CONDICAO: CampoPreferencia.CONDICAO,
+    AssuntoPergunta.COR: CampoPreferencia.COR,
+}
+"""Assuntos que nao travam o preco: ignorados, viram "sem preferencia" e vale a mais cara."""
 
 _FORMA_DE_PAGAR = re.compile(r"\b(pix|debito|credito|cartao|a vista|forma de pag\w*)\b")
 
@@ -92,6 +103,7 @@ _NOME_DE_COR = (
     r"meia.noite|estelar|midnight|starlight|ultramarino|teal)\b"
 )
 _COR = re.compile(rf"{_NOME_DE_COR}|\bcor\b")
+_CONDICAO = re.compile(r"\b(novo|nova|novos|seminov\w*|usad[oa]s?|lacrad[oa])\b")
 _VALOR = re.compile(
     r"r\$ ?\d|\b\d+([.,]\d+)? ?(mil|k)\b|\b\d{1,3}(\.\d{3})+\b|\b\d{4,6}\b|\b\d+ ?reais\b"
 )
@@ -140,6 +152,8 @@ def _respondeu_uma(assunto: AssuntoPergunta, fala: str) -> bool:
         return True
     if assunto is AssuntoPergunta.CAPACIDADE:
         return _CAPACIDADE.search(normal) is not None
+    if assunto is AssuntoPergunta.CONDICAO:
+        return _CONDICAO.search(normal) is not None
     if assunto is AssuntoPergunta.COR:
         return _COR.search(normal) is not None
     if assunto is AssuntoPergunta.ORCAMENTO:
@@ -168,16 +182,15 @@ def respondeu(assunto: AssuntoPergunta, falas: Sequence[str]) -> bool:
     return any(_respondeu_uma(assunto, f) for f in falas)
 
 
-_TRAVAM_O_PRECO: frozenset[AssuntoPergunta] = frozenset(
-    {AssuntoPergunta.CAPACIDADE, AssuntoPergunta.DATA}
-)
+_TRAVAM_O_PRECO: frozenset[AssuntoPergunta] = frozenset({AssuntoPergunta.DATA})
 
 
 def podem_ser_perguntados_de_novo(
     ignorados: Sequence[AssuntoPergunta], falas: Sequence[str]
 ) -> tuple[AssuntoPergunta, ...]:
-    """Os ignorados cuja pergunta pode sair de novo: capacidade e data travam o preco (spec 023),
-    e o cliente que pede o preco sem dar o dado precisa ouvir de novo o que falta."""
+    """Os ignorados cuja pergunta pode sair de novo: so a data trava o preco (spec 023; capacidade,
+    condicao e cor deixaram de travar na spec 037), e o cliente que pede o preco sem dar o dado
+    precisa ouvir de novo o que falta."""
     if not any(pede_preco(f) for f in falas):
         return ()
     return tuple(a for a in ignorados if a in _TRAVAM_O_PRECO)
@@ -196,14 +209,17 @@ def ignoradas(
 
 _PADRAO: dict[AssuntoPergunta, str] = {
     AssuntoPergunta.CAPACIDADE: (
-        "não repita a pergunta da capacidade com as mesmas palavras; chame consultar_preco (sem "
-        "a capacidade ela não passa valor, nem faixa) e explique em uma frase que o valor "
-        "depende da capacidade, citando as que a loja tem"
+        "não repita a pergunta da capacidade; assuma a mais cara (o sistema já marcou: "
+        "consultar_preco usa a maior) e diga qual em meia frase, sem perguntar de novo"
+    ),
+    AssuntoPergunta.CONDICAO: (
+        "não repita a pergunta de novo ou seminovo; assuma a mais cara (o sistema já marcou: "
+        "consultar_preco usa a de maior valor) e diga qual em meia frase, sem perguntar de novo"
     ),
     AssuntoPergunta.COR: (
-        "não repita a pergunta da cor; responda o que o cliente perguntou e siga. Se "
-        "consultar_preco devolver pedir_cor (a cor muda o valor), envie o texto_pronto dela; senão "
-        "a cor só entra na hora do fechamento. Você nunca escolhe a cor pelo cliente"
+        "não repita a pergunta da cor; assuma a mais cara (o sistema já marcou) e diga qual em "
+        "meia frase, sem perguntar de novo. Se consultar_preco devolver pedir_cor (a cor muda o "
+        "valor), envie o texto_pronto dela"
     ),
     AssuntoPergunta.ORCAMENTO: (
         "não pergunte o orçamento; chame recomendar_aparelho sem orçamento e sugira 2 ou 3 "
