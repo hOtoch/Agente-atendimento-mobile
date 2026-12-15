@@ -67,3 +67,4 @@ Dono da loja (principal), na primeira configuração e depois em Ajustes > Minha
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-307 a EQ-309) |
