@@ -1,12 +1,15 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { Toaster } from "@/components/ui/toast"
+import { Toaster, toast } from "@/components/ui/toast"
+import type { Cliente } from "@/features/onboarding/grades"
 import { criarCliente } from "@/lib/api"
 import { violacoesDeTexto } from "@/test/textos-curtos"
 
-import { FollowupConfig } from "./followup-config"
+import { FollowupConfig, FollowupPainel } from "./followup-config"
+import { IndicacaoPainel } from "./followup-indicacao"
+import { RetornoPainel } from "./followup-retorno"
 
 const LOJA = "00000000-0000-4000-8000-00000000de30"
 const ROTA = `/lojas/${LOJA}/config/followup`
@@ -77,10 +80,24 @@ function apiFalsa(
   return { cliente: criarCliente("http://api.local", fetchFalso), puts, putsPerfil }
 }
 
-describe("FollowupConfig", () => {
+// O sonner guarda os avisos ativos e repete no próximo Toaster: fecha os do teste anterior.
+afterEach(() => toast.fechar())
+
+/** Os três painéis de Atendimento lado a lado (na tela cada um abre sozinho no seu painel). */
+function Todos(props: { cliente: Cliente; lojaId: string; onSalvo?: () => void }) {
+  return (
+    <>
+      <FollowupPainel {...props} />
+      <RetornoPainel {...props} />
+      <IndicacaoPainel {...props} />
+    </>
+  )
+}
+
+describe("FollowupPainel", () => {
   it("carrega a configuração da loja e mostra os campos", async () => {
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText("Máximo de tentativas")).toHaveValue(2)
     expect(screen.getByLabelText("Interesse qualificado (horas)")).toHaveValue(2)
     expect(screen.getByLabelText("Interesse identificado (horas)")).toHaveValue(24)
@@ -92,7 +109,7 @@ describe("FollowupConfig", () => {
   it("salva as alterações com PUT no formato da API", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const tentativas = await screen.findByLabelText("Máximo de tentativas")
     await user.clear(tentativas)
     await user.type(tentativas, "3")
@@ -111,7 +128,7 @@ describe("FollowupConfig", () => {
   it("não envia e mostra o erro quando o formulário é inválido", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const tentativas = await screen.findByLabelText("Máximo de tentativas")
     await user.clear(tentativas)
     await user.type(tentativas, "9")
@@ -126,7 +143,7 @@ describe("FollowupConfig", () => {
       status: 422,
       corpo: { erros: [{ caminho: "intervalo_horas", mensagem: "deve ser >= 1" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Máximo de tentativas")
     await user.click(screen.getByRole("button", { name: "Salvar detalhes" }))
     expect(await screen.findByText("deve ser >= 1")).toBeInTheDocument()
@@ -134,16 +151,17 @@ describe("FollowupConfig", () => {
 
   it("avisa quando não consegue carregar", async () => {
     const { cliente } = apiFalsa({ status: 500, corpo: { erros: [] } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<FollowupPainel cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar")
   })
 
-  it("mostra interruptor, uma linha, sequência e etiquetas; os ajustes ficam fechados", async () => {
+  it("mostra interruptor, sequência e etiquetas, sem título nem linha de apoio; os ajustes ficam fechados", async () => {
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const chave = await screen.findByRole("switch", { name: "Follow-up automático" })
     expect(chave).not.toBeChecked()
-    expect(screen.getByText("A IA chama de volta quem parou de responder.")).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Follow-up automático" })).not.toBeInTheDocument()
+    expect(screen.queryByText("A IA chama de volta quem parou de responder.")).not.toBeInTheDocument()
     const sequencia = screen.getByRole("list", { name: /sequência/i })
     expect(within(sequencia).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
       "1Reabordagem",
@@ -155,19 +173,30 @@ describe("FollowupConfig", () => {
       expect(screen.getByText(etiqueta)).toBeInTheDocument()
     }
     expect(screen.getByText("Ajustar detalhes").closest("details")!.open).toBe(false)
-    expect(screen.getAllByText("Follow-up automático")).toHaveLength(1)
     expect(screen.queryByText(/lead/i)).not.toBeInTheDocument()
   })
 
-  it("a explicação completa fica no ?", async () => {
+  it("ligar chama onSalvo", async () => {
     const user = userEvent.setup()
+    const onSalvo = vi.fn()
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
-    await screen.findByRole("switch", { name: "Follow-up automático" })
-    expect(screen.queryByText(/encerramento que deixa a porta aberta/)).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Ajuda: Follow-up automático" }))
-    expect(screen.getByText(/encerramento que deixa a porta aberta/)).toBeInTheDocument()
-    expect(screen.getByText(/Clientes com o vendedor não recebem follow-up da IA/)).toBeInTheDocument()
+    render(<FollowupPainel cliente={cliente} lojaId={LOJA} onSalvo={onSalvo} />)
+    await user.click(await screen.findByRole("switch", { name: "Follow-up automático" }))
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1))
+  })
+
+  it("não chama onSalvo quando a validação local barra o salvamento", async () => {
+    const user = userEvent.setup()
+    const onSalvo = vi.fn()
+    const { cliente, puts } = apiFalsa({ corpo: CORPO })
+    render(<FollowupPainel cliente={cliente} lojaId={LOJA} onSalvo={onSalvo} />)
+    const tentativas = await screen.findByLabelText("Máximo de tentativas")
+    await user.clear(tentativas)
+    await user.type(tentativas, "9")
+    await user.click(screen.getByRole("button", { name: "Salvar detalhes" }))
+    expect(await screen.findByText(/entre 1 e 5/)).toBeInTheDocument()
+    expect(puts).toHaveLength(0)
+    expect(onSalvo).not.toHaveBeenCalled()
   })
 
   it("ligar salva só o interruptor sobre o que está salvo e avisa", async () => {
@@ -176,7 +205,7 @@ describe("FollowupConfig", () => {
     render(
       <>
         <Toaster />
-        <FollowupConfig cliente={cliente} lojaId={LOJA} />
+        <Todos cliente={cliente} lojaId={LOJA} />
       </>,
     )
     // Edição pendente nos detalhes: não pode ir junto.
@@ -197,7 +226,7 @@ describe("FollowupConfig", () => {
     render(
       <>
         <Toaster />
-        <FollowupConfig cliente={cliente} lojaId={LOJA} />
+        <Todos cliente={cliente} lojaId={LOJA} />
       </>,
     )
     await user.click(await screen.findByRole("switch", { name: "Follow-up automático" }))
@@ -209,7 +238,7 @@ describe("FollowupConfig", () => {
   it("ligar sem nenhum prazo não salva, o interruptor volta e os detalhes abrem com o erro", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: { ...CORPO, horas_por_etapa: {} } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const chave = await screen.findByRole("switch", { name: "Follow-up automático" })
     await user.click(chave)
     expect(await screen.findByText(/ao menos uma etapa/)).toBeInTheDocument()
@@ -224,7 +253,7 @@ describe("FollowupConfig", () => {
       status: 422,
       corpo: { erros: [{ caminho: "intervalo_horas", mensagem: "deve ser >= 1" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText("Máximo de tentativas")
     expect(screen.getByText("Ajustar detalhes").closest("details")!.open).toBe(false)
     await user.click(screen.getByRole("button", { name: "Salvar detalhes" }))
@@ -236,7 +265,7 @@ describe("FollowupConfig", () => {
     const { cliente } = apiFalsa({
       corpo: { ...CORPO, textos_etapas: { encerramento: "Fico à disposição." }, recontato_antecedencia_dias: 4 },
     })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText("Avisar do recontato com antecedência (dias)")).toHaveValue(4)
     expect(screen.getByLabelText("Reabordagem (1ª tentativa)")).toHaveValue("")
     expect(screen.getByLabelText("Preocupação (2ª tentativa)")).toHaveValue("")
@@ -246,7 +275,7 @@ describe("FollowupConfig", () => {
   it("salva os textos da sequência e a antecedência no PUT", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.type(await screen.findByLabelText("Reabordagem (1ª tentativa)"), "Oi! Tudo bem?")
     const antecedencia = screen.getByLabelText("Avisar do recontato com antecedência (dias)")
     await user.clear(antecedencia)
@@ -263,7 +292,7 @@ describe("FollowupConfig", () => {
   it("não envia com antecedência fora de 0 a 30", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const antecedencia = await screen.findByLabelText("Avisar do recontato com antecedência (dias)")
     await user.clear(antecedencia)
     await user.type(antecedencia, "45")
@@ -278,7 +307,7 @@ describe("FollowupConfig", () => {
       status: 422,
       corpo: { erros: [{ caminho: "textos_etapas.encerramento", mensagem: "no máximo 500 caracteres" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.type(await screen.findByLabelText("Encerramento (última tentativa)"), "x")
     await user.click(screen.getByRole("button", { name: "Salvar detalhes" }))
     expect(await screen.findByText("no máximo 500 caracteres")).toBeInTheDocument()
@@ -290,17 +319,18 @@ const PRAZO = "A IA volta a atender depois de (minutos)"
 describe("Se o vendedor não responder", () => {
   it("mostra o prazo da loja e a caixa desmarcada", async () => {
     const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: 10 } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText(PRAZO)).toHaveValue(10)
     expect(screen.getByLabelText("A IA nunca volta sozinha")).not.toBeChecked()
   })
 
-  it("é um cartão próprio, com uma linha e a explicação completa no ?", async () => {
+  it("é um painel sem título nem linha de apoio; a dica do campo e o ? do campo ficam", async () => {
     const user = userEvent.setup()
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText(PRAZO)
-    expect(screen.getByRole("heading", { name: "Se o vendedor não responder" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Se o vendedor não responder" })).not.toBeInTheDocument()
+    expect(screen.queryByText("A IA volta a atender depois de um tempo.")).not.toBeInTheDocument()
     expect(screen.getByText("De 2 a 60 minutos.")).toBeInTheDocument()
     const longa = /contados da primeira mensagem do cliente que ficou sem resposta do vendedor/
     expect(screen.queryByText(longa)).not.toBeInTheDocument()
@@ -308,10 +338,19 @@ describe("Se o vendedor não responder", () => {
     expect(screen.getByText(longa)).toBeInTheDocument()
   })
 
+  it("salvar o retorno chama onSalvo", async () => {
+    const user = userEvent.setup()
+    const onSalvo = vi.fn()
+    const { cliente } = apiFalsa({ corpo: CORPO })
+    render(<RetornoPainel cliente={cliente} lojaId={LOJA} onSalvo={onSalvo} />)
+    await user.click(await screen.findByRole("button", { name: "Salvar retorno" }))
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1))
+  })
+
   it("salvar o retorno não leva edições pendentes dos detalhes", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const tentativas = await screen.findByLabelText("Máximo de tentativas")
     await user.clear(tentativas)
     await user.type(tentativas, "4")
@@ -326,7 +365,7 @@ describe("Se o vendedor não responder", () => {
   it("salva o prazo alterado no PUT", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const prazo = await screen.findByLabelText(PRAZO)
     await user.clear(prazo)
     await user.type(prazo, "15")
@@ -338,7 +377,7 @@ describe("Se o vendedor não responder", () => {
   it("marcar 'A IA nunca volta sozinha' desabilita o campo e salva null", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const prazo = await screen.findByLabelText(PRAZO)
     await user.click(screen.getByLabelText("A IA nunca volta sozinha"))
     expect(prazo).toBeDisabled()
@@ -349,7 +388,7 @@ describe("Se o vendedor não responder", () => {
 
   it("ao recarregar com null, a caixa vem marcada e o campo desabilitado", async () => {
     const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: null } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText("A IA nunca volta sozinha")).toBeChecked()
     expect(screen.getByLabelText(PRAZO)).toBeDisabled()
   })
@@ -357,7 +396,7 @@ describe("Se o vendedor não responder", () => {
   it("desmarcar a caixa reabilita o campo", async () => {
     const user = userEvent.setup()
     const { cliente } = apiFalsa({ corpo: { ...CORPO, retorno_ia_minutos: null } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.click(await screen.findByLabelText("A IA nunca volta sozinha"))
     expect(screen.getByLabelText(PRAZO)).toBeEnabled()
   })
@@ -365,7 +404,7 @@ describe("Se o vendedor não responder", () => {
   it("com 70 digitado, mostra o erro no campo e não envia", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const prazo = await screen.findByLabelText(PRAZO)
     await user.clear(prazo)
     await user.type(prazo, "70")
@@ -380,7 +419,7 @@ describe("Se o vendedor não responder", () => {
       status: 422,
       corpo: { erros: [{ caminho: "retorno_ia_minutos", mensagem: "deve estar entre 2 e 60" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await screen.findByLabelText(PRAZO)
     await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
     expect(await screen.findByText("deve estar entre 2 e 60")).toBeInTheDocument()
@@ -394,7 +433,7 @@ const PRAZO_B = "A IA retoma depois de (minutos)"
 describe("Opções do retorno da IA", () => {
   it("vêm ligadas por padrão, com o prazo de B em 15 minutos e a regra de B explicada", async () => {
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText(OPCAO_A)).toBeChecked()
     expect(screen.getByLabelText(OPCAO_B)).toBeChecked()
     expect(screen.getByLabelText(PRAZO_B)).toHaveValue(15)
@@ -405,7 +444,7 @@ describe("Opções do retorno da IA", () => {
     const { cliente } = apiFalsa({
       corpo: { ...CORPO, retorno_apos_fala_vendedor: false, retorno_cliente_calado: false, retorno_calado_minutos: 40 },
     })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText(OPCAO_A)).not.toBeChecked()
     expect(screen.getByLabelText(OPCAO_B)).not.toBeChecked()
     expect(screen.getByLabelText(PRAZO_B)).toHaveValue(40)
@@ -415,7 +454,7 @@ describe("Opções do retorno da IA", () => {
   it("salvar envia os três campos novos", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.click(await screen.findByLabelText(OPCAO_A))
     const prazo = screen.getByLabelText(PRAZO_B)
     await user.clear(prazo)
@@ -433,7 +472,7 @@ describe("Opções do retorno da IA", () => {
   it("desligar B desabilita o prazo de B", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.click(await screen.findByLabelText(OPCAO_B))
     expect(screen.getByLabelText(PRAZO_B)).toBeDisabled()
     await user.click(screen.getByRole("button", { name: "Salvar retorno" }))
@@ -444,7 +483,7 @@ describe("Opções do retorno da IA", () => {
   it.each(["4", "121"])("prazo de B em %s mostra o erro e não salva", async (valor) => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const prazo = await screen.findByLabelText(PRAZO_B)
     await user.clear(prazo)
     await user.type(prazo, valor)
@@ -456,7 +495,7 @@ describe("Opções do retorno da IA", () => {
   it("com 'a IA nunca volta sozinha', as opções ficam inativas, com a explicação", async () => {
     const user = userEvent.setup()
     const { cliente, puts } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.click(await screen.findByLabelText("A IA nunca volta sozinha"))
     expect(screen.getByLabelText(OPCAO_A)).toBeDisabled()
     expect(screen.getByLabelText(OPCAO_B)).toBeDisabled()
@@ -480,40 +519,30 @@ describe("Opções do retorno da IA", () => {
       status: 422,
       corpo: { erros: [{ caminho: "retorno_calado_minutos", mensagem: "deve estar entre 5 e 120" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.click(await screen.findByRole("button", { name: "Salvar retorno" }))
     expect(await screen.findByText("deve estar entre 5 e 120")).toBeInTheDocument()
   })
 })
 
-const cartaoIndicacao = () =>
-  screen.getByRole("heading", { name: "Programa de indicação" }).closest("[data-slot=card]") as HTMLElement
-
 describe("Programa de indicação", () => {
-  it("vazio mostra a etiqueta Desligado; salvo com texto, a etiqueta some", async () => {
-    const user = userEvent.setup()
+  it("é um painel sem título nem etiqueta de estado (o estado fica no bloco)", async () => {
     const { cliente } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
-    const campo = await screen.findByLabelText("Texto do programa")
-    expect(within(cartaoIndicacao()).getByText("Desligado")).toBeInTheDocument()
-    await user.type(campo, "Indique e ganhe.")
-    expect(within(cartaoIndicacao()).getByText("Desligado")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Salvar indicação" }))
-    await waitFor(() => expect(within(cartaoIndicacao()).queryByText("Desligado")).not.toBeInTheDocument())
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
+    await screen.findByLabelText("Texto do programa")
+    expect(screen.queryByRole("heading", { name: "Programa de indicação" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Texto que a IA oferece a quem não vai comprar agora.")).not.toBeInTheDocument()
+    expect(screen.getByText("Ex.: Indique um amigo e ganhe uma capinha.")).toBeInTheDocument()
   })
 
-  it("com texto salvo não mostra a etiqueta; a explicação completa fica no ?", async () => {
+  it("salvar chama onSalvo", async () => {
     const user = userEvent.setup()
-    const { cliente } = apiFalsa({ corpo: CORPO }, undefined, {
-      corpo: { ...PERFIL, programa_indicacao: "Indique e ganhe." },
-    })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
-    await screen.findByLabelText("Texto do programa")
-    expect(within(cartaoIndicacao()).queryByText("Desligado")).not.toBeInTheDocument()
-    expect(screen.queryByText(/nada é enviado automaticamente/)).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Ajuda: Programa de indicação" }))
-    expect(screen.getByText(/nada é enviado automaticamente ao indicado/)).toBeInTheDocument()
-    expect(screen.getByText(/ficam no cliente para o vendedor contatar/)).toBeInTheDocument()
+    const onSalvo = vi.fn()
+    const { cliente } = apiFalsa({ corpo: CORPO })
+    render(<IndicacaoPainel cliente={cliente} lojaId={LOJA} onSalvo={onSalvo} />)
+    await user.type(await screen.findByLabelText("Texto do programa"), "Indique e ganhe.")
+    await user.click(screen.getByRole("button", { name: "Salvar indicação" }))
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1))
   })
 
   it("carrega o texto da loja e salva só esse campo, mantendo o resto do perfil", async () => {
@@ -523,7 +552,7 @@ describe("Programa de indicação", () => {
       undefined,
       { corpo: { ...PERFIL, programa_indicacao: "Indique e ganhe uma capinha." } },
     )
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const campo = await screen.findByLabelText("Texto do programa")
     expect(campo).toHaveValue("Indique e ganhe uma capinha.")
     await user.clear(campo)
@@ -540,7 +569,7 @@ describe("Programa de indicação", () => {
       undefined,
       { corpo: { ...PERFIL, programa_indicacao: "Indique e ganhe." } },
     )
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.clear(await screen.findByLabelText("Texto do programa"))
     await user.click(screen.getByRole("button", { name: "Salvar indicação" }))
     await waitFor(() => expect(putsPerfil).toHaveLength(1))
@@ -550,7 +579,7 @@ describe("Programa de indicação", () => {
   it("não deixa salvar com mais de 500 caracteres", async () => {
     const user = userEvent.setup()
     const { cliente, putsPerfil } = apiFalsa({ corpo: CORPO })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     const campo = await screen.findByLabelText("Texto do programa")
     await user.click(campo)
     await user.paste("x".repeat(501))
@@ -565,7 +594,7 @@ describe("Programa de indicação", () => {
       status: 422,
       corpo: { erros: [{ caminho: "programa_indicacao", mensagem: "texto inválido" }] },
     }))
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     await user.type(await screen.findByLabelText("Texto do programa"), "Indique")
     await user.click(screen.getByRole("button", { name: "Salvar indicação" }))
     expect(await screen.findByText("texto inválido")).toBeInTheDocument()
@@ -573,10 +602,27 @@ describe("Programa de indicação", () => {
 
   it("falha ao carregar o perfil não derruba o formulário de follow-up", async () => {
     const { cliente } = apiFalsa({ corpo: CORPO }, undefined, { status: 500, corpo: { erros: [] } })
-    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    render(<Todos cliente={cliente} lojaId={LOJA} />)
     expect(await screen.findByLabelText("Máximo de tentativas")).toBeInTheDocument()
     expect(await screen.findByText(/Não foi possível carregar o programa de indicação/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Salvar indicação" })).not.toBeInTheDocument()
+  })
+})
+
+describe("cartões antigos (até a página de Ajustes trocar)", () => {
+  it("Follow-up, retorno e indicação seguem com título, linha de apoio e ? ", async () => {
+    const user = userEvent.setup()
+    const { cliente } = apiFalsa({ corpo: CORPO })
+    render(<FollowupConfig cliente={cliente} lojaId={LOJA} />)
+    await screen.findByRole("switch", { name: "Follow-up automático" })
+    for (const titulo of ["Follow-up automático", "Se o vendedor não responder", "Programa de indicação"]) {
+      expect(screen.getByRole("heading", { name: titulo })).toBeInTheDocument()
+    }
+    expect(screen.getByText("A IA chama de volta quem parou de responder.")).toBeInTheDocument()
+    expect(screen.queryByText(/encerramento que deixa a porta aberta/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Ajuda: Follow-up automático" }))
+    expect(screen.getByText(/encerramento que deixa a porta aberta/)).toBeInTheDocument()
+    expect(screen.getByText(/Clientes com o vendedor não recebem follow-up da IA/)).toBeInTheDocument()
   })
 })
 

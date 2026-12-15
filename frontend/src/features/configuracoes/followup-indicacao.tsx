@@ -16,11 +16,46 @@ type Perfil = components["schemas"]["PerfilSchema"]
 
 const INDICACAO_MAX = 500
 
+type Props = { cliente: Cliente; lojaId: string; onSalvo?: () => void }
+
+/** Explicação do "?" (o título do painel a mostra ao lado do nome). */
+export const AJUDA_INDICACAO =
+  "Quando o cliente não decide a compra e não é um cliente em potencial, a IA apresenta este texto e pergunta se ele quer indicar alguém. As indicações ficam no cliente para o vendedor contatar; nada é enviado automaticamente ao indicado. Vazio = programa desligado."
+
+/** Cartão antigo do programa de indicação, até a página de Ajustes trocar pelo painel. */
+export function ProgramaIndicacao({ cliente, lojaId }: Props) {
+  const [desligado, setDesligado] = useState(false)
+  return (
+    <CartaoAjustes
+      titulo="Programa de indicação"
+      descricao="Texto que a IA oferece a quem não vai comprar agora."
+      ajuda={AJUDA_INDICACAO}
+      acao={desligado ? <Badge variant="outline">Desligado</Badge> : null}
+    >
+      <CorpoIndicacao cliente={cliente} lojaId={lojaId} aoMudarDesligado={setDesligado} />
+    </CartaoAjustes>
+  )
+}
+
+/** Painel do ajuste (sem cartão nem título): o texto do programa e o Salvar. */
+export function IndicacaoPainel({ cliente, lojaId, onSalvo }: Props) {
+  return (
+    <div className="flex flex-col gap-4">
+      <CorpoIndicacao cliente={cliente} lojaId={lojaId} onSalvo={onSalvo} />
+    </div>
+  )
+}
+
 /**
- * Programa de indicação da loja (campo do perfil). Texto vazio = desligado. Salva o perfil
+ * Texto do programa de indicação da loja (campo do perfil). Vazio = desligado. Salva o perfil
  * inteiro com só esse campo alterado: o resto volta como veio da API.
  */
-export function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaId: string }) {
+function CorpoIndicacao({
+  cliente,
+  lojaId,
+  onSalvo,
+  aoMudarDesligado,
+}: Props & { aoMudarDesligado?: (desligado: boolean) => void }) {
   const toast = useToast()
   const [perfil, setPerfil] = useState<Perfil | null>(null)
   const [texto, setTexto] = useState("")
@@ -48,6 +83,11 @@ export function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaI
     }
   }, [cliente, lojaId])
 
+  const desligado = perfil !== null && (perfil.programa_indicacao ?? "").trim() === ""
+  useEffect(() => {
+    aoMudarDesligado?.(desligado)
+  }, [desligado, aoMudarDesligado])
+
   async function salvar() {
     if (!perfil) return
     if (texto.trim().length > INDICACAO_MAX) {
@@ -64,6 +104,7 @@ export function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaI
       if (response.ok) {
         setPerfil({ ...perfil, programa_indicacao: texto.trim() === "" ? null : texto.trim() })
         toast.sucesso("Programa de indicação: salvo.")
+        onSalvo?.()
       } else {
         const campo = (errosDoCorpo(error) ?? []).find((e) => e.caminho === "programa_indicacao")
         setErro(campo?.mensagem ?? "Não foi possível salvar. Tente de novo.")
@@ -76,15 +117,8 @@ export function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaI
     }
   }
 
-  const desligado = perfil !== null && (perfil.programa_indicacao ?? "").trim() === ""
-
   return (
-    <CartaoAjustes
-      titulo="Programa de indicação"
-      descricao="Texto que a IA oferece a quem não vai comprar agora."
-      ajuda="Quando o cliente não decide a compra e não é um cliente em potencial, a IA apresenta este texto e pergunta se ele quer indicar alguém. As indicações ficam no cliente para o vendedor contatar; nada é enviado automaticamente ao indicado. Vazio = programa desligado."
-      acao={desligado ? <Badge variant="outline">Desligado</Badge> : null}
-    >
+    <>
       {falha || perfil === null ? (
         <CarregandoConfig falha={falha} />
       ) : (
@@ -109,6 +143,6 @@ export function ProgramaIndicacao({ cliente, lojaId }: { cliente: Cliente; lojaI
           </div>
         </>
       )}
-    </CartaoAjustes>
+    </>
   )
 }

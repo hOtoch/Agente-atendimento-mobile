@@ -16,26 +16,38 @@ import { useConfigHorarioIa, type ConfigHorarioIa } from "./use-config-horario-i
 
 const TITULO = "Horário da IA"
 const LINHA = "Escolha quando a IA atende."
-const AJUDA = "Fora deste horário a IA não responde; o vendedor é avisado e a IA retoma ao abrir."
+/** Explicação do "?" (o título do painel a mostra ao lado do nome). */
+export const AJUDA_HORARIO_IA =
+  "Fora deste horário a IA não responde; o vendedor é avisado e a IA retoma ao abrir."
 const OPCOES = [
   { valor: "24h", rotulo: "IA atende 24h" },
   { valor: "proprio", rotulo: "Horário próprio" },
 ]
 
+type Props = { cliente: Cliente; lojaId: string; onSalvo?: () => void }
+
 /** Cartão "Horário da IA" em Ajustes: 24h (padrão) ou uma faixa por dia da semana. */
-export function HorarioIa({ cliente, lojaId }: { cliente: Cliente; lojaId: string }) {
+export function HorarioIa({ cliente, lojaId }: Props) {
   const config = useConfigHorarioIa(cliente, lojaId)
-  if (config.salvo === null) {
-    return (
-      <CartaoAjustes titulo={TITULO} descricao={LINHA} ajuda={AJUDA}>
-        <CarregandoConfig falha={config.falha} />
-      </CartaoAjustes>
-    )
-  }
-  return <HorarioIaPronto config={config} />
+  return (
+    <CartaoAjustes titulo={TITULO} descricao={LINHA} ajuda={AJUDA_HORARIO_IA}>
+      {config.salvo === null ? <CarregandoConfig falha={config.falha} /> : <HorarioIaPronto config={config} />}
+    </CartaoAjustes>
+  )
 }
 
-function HorarioIaPronto({ config }: { config: ConfigHorarioIa }) {
+/** Painel do ajuste (sem cartão nem título): a escolha 24h/próprio e a grade por dia. */
+export function HorarioIaPainel({ cliente, lojaId, onSalvo }: Props) {
+  const config = useConfigHorarioIa(cliente, lojaId)
+  if (config.salvo === null) return <CarregandoConfig falha={config.falha} />
+  return (
+    <div className="flex flex-col gap-4">
+      <HorarioIaPronto config={config} onSalvo={onSalvo} />
+    </div>
+  )
+}
+
+function HorarioIaPronto({ config, onSalvo }: { config: ConfigHorarioIa; onSalvo?: () => void }) {
   const toast = useToast()
   const podeAgir = usePodeAgir()
   const { salvo, salvando, salvar } = config
@@ -64,6 +76,7 @@ function HorarioIaPronto({ config }: { config: ConfigHorarioIa }) {
     if (r.ok) {
       setErros({ porDia: {} })
       toast.sucesso("Horário da IA: salvo.")
+      onSalvo?.()
       return
     }
     if (r.rede) {
@@ -76,7 +89,7 @@ function HorarioIaPronto({ config }: { config: ConfigHorarioIa }) {
   }
 
   return (
-    <CartaoAjustes titulo={TITULO} descricao={LINHA} ajuda={AJUDA}>
+    <>
       <GrupoOpcoes
         modo="unica"
         rotulo="Quando a IA atende"
@@ -120,7 +133,7 @@ function HorarioIaPronto({ config }: { config: ConfigHorarioIa }) {
           </Button>
         </div>
       ) : null}
-    </CartaoAjustes>
+    </>
   )
 }
 

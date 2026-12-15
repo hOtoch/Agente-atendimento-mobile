@@ -7,9 +7,10 @@ import { Campo } from "@/components/ui/campo"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/components/ui/toast"
+import type { Cliente } from "@/features/onboarding/grades"
 
-import { CartaoAjustes, ERRO_CAMPOS, ERRO_REDE } from "./followup-cartao"
-import type { ConfigFollowup } from "./use-config-followup"
+import { CarregandoConfig, CartaoAjustes, ERRO_CAMPOS, ERRO_REDE } from "./followup-cartao"
+import { useConfigFollowup, type ConfigFollowup } from "./use-config-followup"
 
 const PRAZO = "A IA volta a atender depois de (minutos)"
 const PRAZO_CALADO = "A IA retoma depois de (minutos)"
@@ -18,10 +19,33 @@ const PRAZO_CALADO = "A IA retoma depois de (minutos)"
 export function RetornoIa({ config }: { config: ConfigFollowup }) {
   // Enquanto carrega (ou se falhar), o cartão do follow-up já mostra o estado.
   if (config.salvo === null) return null
-  return <RetornoIaPronto config={config} />
+  return (
+    <CartaoAjustes titulo="Se o vendedor não responder" descricao="A IA volta a atender depois de um tempo.">
+      <CorpoRetorno config={config} />
+    </CartaoAjustes>
+  )
 }
 
-function RetornoIaPronto({ config }: { config: ConfigFollowup }) {
+/** Painel do ajuste (sem cartão nem título): prazo da volta da IA, opções e o Salvar. */
+export function RetornoPainel({
+  cliente,
+  lojaId,
+  onSalvo,
+}: {
+  cliente: Cliente
+  lojaId: string
+  onSalvo?: () => void
+}) {
+  const config = useConfigFollowup(cliente, lojaId)
+  if (config.salvo === null) return <CarregandoConfig falha={config.falha} />
+  return (
+    <div className="flex flex-col gap-4">
+      <CorpoRetorno config={config} onSalvo={onSalvo} />
+    </div>
+  )
+}
+
+function CorpoRetorno({ config, onSalvo }: { config: ConfigFollowup; onSalvo?: () => void }) {
   const toast = useToast()
   const { salvo, salvando, salvar } = config
   const [minutos, setMinutos] = useState(salvo!.retorno_ia_minutos)
@@ -46,6 +70,7 @@ function RetornoIaPronto({ config }: { config: ConfigFollowup }) {
       setErro(undefined)
       setErroCalado(undefined)
       toast.sucesso("Retorno da IA: salvo.")
+      onSalvo?.()
       return
     }
     if (r.rede) {
@@ -59,7 +84,7 @@ function RetornoIaPronto({ config }: { config: ConfigFollowup }) {
   }
 
   return (
-    <CartaoAjustes titulo="Se o vendedor não responder" descricao="A IA volta a atender depois de um tempo.">
+    <>
       <div className="flex flex-col gap-3 sm:max-w-md">
         <Campo
           label={PRAZO}
@@ -151,6 +176,6 @@ function RetornoIaPronto({ config }: { config: ConfigFollowup }) {
           {salvando ? "Salvando…" : "Salvar retorno"}
         </Button>
       </div>
-    </CartaoAjustes>
+    </>
   )
 }
