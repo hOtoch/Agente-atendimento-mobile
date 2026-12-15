@@ -338,7 +338,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-281 | EQ-289 bloco e painel, EQ-290 ajustes em painel, EQ-291 ERP em passo a passo | EQ-292 grade, Testar a IA e `?ajuste=` | | |
 | EQ-306 | EQ-307 trilha no design system, EQ-308 navegação da trilha | EQ-309 Onboarding com a trilha | | |
 | EQ-311 | EQ-312 pausa no servidor | EQ-313 interruptor e selo | | |
-| EQ-296 | EQ-297 contratos (tipos, portas, migration 0028) | EQ-299 tradução e regressão da Laviola, EQ-300 validação e alertas, EQ-301 persistência, EQ-302 sugeridor LLM | EQ-303 Mercado Phone com regras, EQ-304 casos de uso e comando, EQ-305 sugestão no worker | |
+| EQ-296 | EQ-297 contratos (tipos, portas, migration 0029) | EQ-299 tradução e regressão da Laviola, EQ-300 validação e alertas, EQ-301 persistência, EQ-302 sugeridor LLM | EQ-303 Mercado Phone com regras, EQ-304 casos de uso e comando, EQ-305 sugestão no worker | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
