@@ -92,4 +92,6 @@ def _para_dominio(row: ConexaoErpRow) -> ConexaoErp:
         taxas_do_erp=row.taxas_do_erp,
         taxas_sincronizadas_em=row.taxas_sincronizadas_em,
         taxas_avisos=tuple(row.taxas_avisos or ()),
+        ultimo_bom_importados=row.ultimo_bom_importados,
+        ultimo_bom_em=row.ultimo_bom_em,
     )

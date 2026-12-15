@@ -215,3 +215,25 @@ async def test_salvar_desligando_usar_taxas_zera_taxas_do_erp(session: AsyncSess
     assert c2 is not None
     assert (c2.usar_taxas_erp, c2.taxas_do_erp) == (False, False)
     assert (c2.taxas_sincronizadas_em, c2.taxas_avisos) == (EM, ("x",))
+
+
+async def test_le_o_ultimo_bom_e_o_salvar_nao_o_apaga(session: AsyncSession) -> None:
+    loja_id = await _loja(session)
+    repo = RepositorioConexaoErpSql(session)
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=12))
+    await session.commit()
+    c = await repo.obter(loja_id)
+    assert c is not None
+    assert (c.ultimo_bom_importados, c.ultimo_bom_em) == (None, None)
+
+    row = await session.get(ConexaoErpRow, loja_id)
+    assert row is not None
+    row.ultimo_bom_importados = 87
+    row.ultimo_bom_em = EM
+    await session.commit()
+
+    await repo.salvar(ConexaoErp(loja_id=loja_id, system_unit_id=13))
+    await session.commit()
+    c2 = await repo.obter(loja_id)
+    assert c2 is not None
+    assert (c2.ultimo_bom_importados, c2.ultimo_bom_em) == (87, EM)

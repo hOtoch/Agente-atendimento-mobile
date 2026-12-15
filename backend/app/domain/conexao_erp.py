@@ -59,6 +59,10 @@ class ConexaoErp:
     taxas_sincronizadas_em: datetime | None = None
     taxas_avisos: tuple[str, ...] = ()
     """Avisos da ultima leitura das taxas."""
+    ultimo_bom_importados: int | None = None
+    """Quantos aparelhos a ultima sincronizacao com status ok importou (base do alerta de queda)."""
+    ultimo_bom_em: datetime | None = None
+    """Quando foi essa ultima sincronizacao boa."""
 
     def __post_init__(self) -> None:
         if self.provedor != PROVEDOR_MERCADOPHONE:

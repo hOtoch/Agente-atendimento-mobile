@@ -80,3 +80,9 @@ def test_a_tolerancia_absorve_a_deriva_do_cron_de_5_minutos() -> None:
     # a ultima rodada terminou 14 min 50 s antes: o proximo tick (5 em 5 min) nao pode pular
     ultima = AGORA - timedelta(minutes=14, seconds=50)
     assert sincronizacao_vencida(conexao(ultima_sincronizacao_em=ultima), AGORA) is True
+
+
+def test_conexao_ganha_o_ultimo_bom_sem_valor() -> None:
+    conexao = ConexaoErp(loja_id=uuid4(), system_unit_id=1)
+    assert conexao.ultimo_bom_importados is None
+    assert conexao.ultimo_bom_em is None
