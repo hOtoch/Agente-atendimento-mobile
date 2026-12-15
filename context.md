@@ -276,6 +276,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-273 | Tela do caso no "Eval da IA" mais simples | `task/039-tela-caso-eval` | 2026-12-15 | ✅ implementado (spec `docs/specs/039-tela-caso-eval/`, subtarefas EQ-274 e EQ-275; merge em 2026-12-15, PR #477) |
 | EQ-276 | Identidade visual revisada pelo designer (paleta, Axiforma, símbolo, ® e frase) | `task/040-identidade-revisada` | 2026-12-15 | ✅ implementado (spec `docs/specs/040-identidade-revisada/`, subtarefas EQ-277 a EQ-280; logo reconstruído dos PNGs, troca pelos originais na EQ-285; PR em revisão, merge depois da avaliação local) |
 | EQ-281 | Ajustes mais visual e didático (grade de blocos, painel por ajuste, ERP em passo a passo) | `task/041-ajustes-visual` | 2026-12-15 | ✅ implementado (spec `docs/specs/041-ajustes-visual/`, subtarefas EQ-289 a EQ-292; parte da branch da 040, exceção autorizada pelo dono em 2026-12-15; PR em revisão, merge depois da 040 e da avaliação local) |
+| EQ-306 | Onboarding em trilha (etapas visíveis e progressivas) | `task/043-onboarding-trilha` | — | 🟡 planejado (spec `docs/specs/043-onboarding-trilha/`, subtarefas EQ-307 a EQ-309) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -333,6 +334,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-273 | EQ-274 regra de tentativa revisada, EQ-275 tela do caso em chat | | | |
 | EQ-276 | EQ-277 paleta, EQ-278 Axiforma, EQ-279 símbolo e logotipo (reconstruídos) | EQ-280 telas, vitrine e DESIGN.md | | |
 | EQ-281 | EQ-289 bloco e painel, EQ-290 ajustes em painel, EQ-291 ERP em passo a passo | EQ-292 grade, Testar a IA e `?ajuste=` | | |
+| EQ-306 | EQ-307 trilha no design system, EQ-308 navegação da trilha | EQ-309 Onboarding com a trilha | | |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
