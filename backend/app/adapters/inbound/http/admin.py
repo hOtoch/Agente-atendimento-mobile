@@ -24,6 +24,7 @@ class LojaAdminSchema(BaseModel):
     situacao: SituacaoAgente
     enviado_em: datetime | None
     perfil_em_analise: bool
+    ia_pausada: bool
 
 
 @router.get("/lojas", response_model=list[LojaAdminSchema])
@@ -41,6 +42,7 @@ async def listar_lojas(
             situacao=r.situacao,
             enviado_em=r.enviado_em,
             perfil_em_analise=r.loja_id in em_analise,
+            ia_pausada=r.ia_pausada,
         )
         for r in await lojas.listar()
     ]

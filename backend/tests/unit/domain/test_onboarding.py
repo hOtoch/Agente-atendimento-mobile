@@ -283,6 +283,13 @@ def test_ia_pode_responder() -> None:
         assert ia_pode_responder(sit, e_simulador=False) is (sit is LB)
 
 
+def test_ia_pausada_pelo_dono_cala_menos_no_simulador() -> None:
+    for sit in SituacaoAgente:
+        assert ia_pode_responder(sit, e_simulador=True, pausada=True)
+        assert not ia_pode_responder(sit, e_simulador=False, pausada=True)
+        assert ia_pode_responder(sit, e_simulador=False, pausada=False) is (sit is LB)
+
+
 def test_negocio_editavel() -> None:
     assert negocio_editavel(AO) and negocio_editavel(AL)
     assert not negocio_editavel(LB) and not negocio_editavel(SP)

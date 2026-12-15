@@ -87,6 +87,7 @@ from app.application.importacao.portas import GeradorModelo
 from app.application.metricas import MetricasAgente
 from app.application.midia import ArmazenamentoMidia, ReceberMidia
 from app.application.onboarding import CasosOnboarding, SessoesSimulador
+from app.application.onboarding.ia_loja import CasosIaLoja
 from app.application.onboarding.portas import SituacaoLojas
 from app.application.painel.casos_de_uso import CasosPainel, DetalheLead
 from app.application.painel.pausar_ia import PausarIAProvisorio
@@ -609,6 +610,12 @@ async def admin_autorizada(
 
 def get_situacao_lojas(session: Annotated[AsyncSession, Depends(get_session)]) -> SituacaoLojas:
     return SituacaoLojasSql(session)
+
+
+def get_casos_ia_loja(
+    situacoes: Annotated[SituacaoLojas, Depends(get_situacao_lojas)],
+) -> CasosIaLoja:
+    return CasosIaLoja(situacoes)
 
 
 def get_casos_perfil_equipe(

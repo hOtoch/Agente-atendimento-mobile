@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.adapters.outbound.db.onboarding import SituacaoLojasSql
-from app.application.onboarding import ResumoLoja
+from app.application.onboarding import ResumoLoja, SituacaoAtual
 from app.domain.onboarding import SituacaoAgente
 
 
@@ -18,7 +18,7 @@ class SituacaoLojasPorFabrica:
     def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
         self._factory = factory
 
-    async def obter(self, loja_id: UUID) -> tuple[SituacaoAgente, datetime | None] | None:
+    async def obter(self, loja_id: UUID) -> SituacaoAtual | None:
         async with self._factory() as session:
             return await SituacaoLojasSql(session).obter(loja_id)
 
@@ -27,6 +27,11 @@ class SituacaoLojasPorFabrica:
     ) -> None:
         async with self._factory() as session:
             await SituacaoLojasSql(session).definir(loja_id, situacao, enviado_em=enviado_em)
+            await session.commit()
+
+    async def definir_pausa(self, loja_id: UUID, pausada: bool) -> None:
+        async with self._factory() as session:
+            await SituacaoLojasSql(session).definir_pausa(loja_id, pausada)
             await session.commit()
 
     async def listar(self) -> list[ResumoLoja]:

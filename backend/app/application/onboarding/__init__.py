@@ -20,6 +20,7 @@ from app.application.onboarding.portas import (
     RepositorioOnboarding,
     ResumoLoja,
     SessoesSimulador,
+    SituacaoAtual,
     SituacaoLojas,
 )
 
@@ -38,6 +39,7 @@ __all__ = [
     "ResumoLoja",
     "SessoesSimulador",
     "SessoesSimuladorEmMemoria",
+    "SituacaoAtual",
     "SituacaoLojas",
     "SituacaoLojasEmMemoria",
 ]

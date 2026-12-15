@@ -12,18 +12,19 @@ from app.application.onboarding import (
     SessoesSimuladorEmMemoria,
     SituacaoLojasEmMemoria,
 )
+from app.domain.horario_ia import SituacaoIa
 from app.domain.onboarding import SituacaoAgente
 
 SESSAO = "sessao-do-simulador"
 
 
 def _montar(
-    situacao: SituacaoAgente | None,
+    situacao: SituacaoAgente | None, *, pausada: bool = False
 ) -> tuple[GuardaLiberacao, UUID, SessoesSimuladorEmMemoria]:
     situacoes = SituacaoLojasEmMemoria()
     loja = uuid4()
     if situacao is not None:
-        situacoes.adicionar(loja, "Loja", "d@x.com", situacao)
+        situacoes.adicionar(loja, "Loja", "d@x.com", situacao, ia_pausada=pausada)
     simulador = SessoesSimuladorEmMemoria()
     return GuardaLiberacao(situacoes, simulador), loja, simulador
 
@@ -81,3 +82,31 @@ async def test_loja_inexistente_nao_e_liberada() -> None:
     assert not await guarda.ia_atende(loja, Canal.WHATSAPP, "x")
     assert not await guarda.ia_atende(loja, Canal.WEBCHAT, SESSAO)
     assert not await guarda.loja_liberada(loja)
+
+
+# --- pausa da IA pelo dono (spec 044) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("canal", list(Canal))
+async def test_liberada_e_pausada_cala_em_todos_os_canais(canal: Canal) -> None:
+    guarda, loja, _ = _montar(SituacaoAgente.LIBERADO, pausada=True)
+    assert await guarda.situacao_ia(loja, canal, "551199") is SituacaoIa.NAO_LIBERADA
+    assert not await guarda.ia_atende(loja, canal, "551199")
+    assert not await guarda.ia_liberada(loja, canal, "551199")
+    assert not await guarda.loja_liberada(loja)
+
+
+async def test_pausada_mas_simulador_atende() -> None:
+    guarda, loja, simulador = _montar(SituacaoAgente.LIBERADO, pausada=True)
+    await simulador.registrar(loja, SESSAO)
+    assert await guarda.situacao_ia(loja, Canal.WEBCHAT, SESSAO) is SituacaoIa.ATENDE
+    assert await guarda.ia_liberada(loja, Canal.WEBCHAT, SESSAO)
+    assert not await guarda.ia_atende(loja, Canal.WEBCHAT, "outra-sessao")
+    assert not await guarda.loja_liberada(loja)  # follow-up ignora o simulador
+
+
+async def test_religada_volta_a_atender() -> None:
+    guarda, loja, _ = _montar(SituacaoAgente.LIBERADO, pausada=False)
+    assert await guarda.ia_atende(loja, Canal.WHATSAPP, "x")
+    assert await guarda.ia_liberada(loja, Canal.WHATSAPP, "x")
+    assert await guarda.loja_liberada(loja)

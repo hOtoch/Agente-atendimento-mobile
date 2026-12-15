@@ -344,8 +344,19 @@ def suspender(situacao: SituacaoAgente) -> SituacaoAgente:
     raise TransicaoInvalida(situacao, "suspender")
 
 
-def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool) -> bool:
-    return e_simulador or situacao is SituacaoAgente.LIBERADO
+def ia_pode_responder(
+    situacao: SituacaoAgente, *, e_simulador: bool, pausada: bool = False
+) -> bool:
+    """O simulador sempre responde; fora dele, so com a loja liberada e sem a pausa do dono.
+
+    `pausada` e o interruptor do dono em Ajustes (spec 044): separado da situacao para a equipe
+    poder liberar e suspender sem apagar a escolha dele.
+    """
+    if e_simulador:
+        return True
+    if pausada:
+        return False
+    return situacao is SituacaoAgente.LIBERADO
 
 
 def negocio_editavel(situacao: SituacaoAgente) -> bool:

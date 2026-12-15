@@ -28,6 +28,7 @@ from app.application.onboarding.memoria import (
     RepositorioOnboardingEmMemoria,
     SituacaoLojasEmMemoria,
 )
+from app.application.onboarding.portas import SituacaoAtual
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe
 from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.domain.onboarding import SituacaoAgente
@@ -174,7 +175,7 @@ async def test_liberar_loja_com_onboarding_enviado(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.AGUARDANDO_LIBERACAO)
     r = await amb.c.post(f"/admin/lojas/{loja}/liberar", json={})
     assert r.status_code == 200 and r.json() == {"situacao": "liberado"}
-    assert (await amb.situacoes.obter(loja)) == (SituacaoAgente.LIBERADO, ENVIADO)
+    assert (await amb.situacoes.obter(loja)) == SituacaoAtual(SituacaoAgente.LIBERADO, ENVIADO)
     assert SessaoDeBancoFalsa.commits == 1
 
 
@@ -188,7 +189,9 @@ async def test_liberar_sem_envio_e_sem_forcar_409_sem_envio(amb: Ambiente) -> No
     loja = _loja(amb, SituacaoAgente.AGUARDANDO_ONBOARDING, enviado=False)
     r = await amb.c.post(f"/admin/lojas/{loja}/liberar", json={"forcar": False})
     assert r.status_code == 409 and r.json()["codigo"] == "sem_envio"
-    assert (await amb.situacoes.obter(loja)) == (SituacaoAgente.AGUARDANDO_ONBOARDING, None)
+    assert (await amb.situacoes.obter(loja)) == SituacaoAtual(
+        SituacaoAgente.AGUARDANDO_ONBOARDING, None
+    )
     assert SessaoDeBancoFalsa.commits == 0
 
 
@@ -207,7 +210,7 @@ async def test_suspender_loja_liberada(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
     r = await amb.c.post(f"/admin/lojas/{loja}/suspender")
     assert r.status_code == 200 and r.json() == {"situacao": "suspenso"}
-    assert (await amb.situacoes.obter(loja)) == (SituacaoAgente.SUSPENSO, ENVIADO)
+    assert (await amb.situacoes.obter(loja)) == SituacaoAtual(SituacaoAgente.SUSPENSO, ENVIADO)
     assert SessaoDeBancoFalsa.commits == 1
 
 

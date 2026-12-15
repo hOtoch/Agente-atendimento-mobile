@@ -53,6 +53,7 @@ ESCRITAS_DO_ADMIN = frozenset(
         ("POST", "/lojas/{loja_id}/estoque/fotos"),
         ("DELETE", "/lojas/{loja_id}/estoque/fotos/{foto_id}"),
         ("POST", "/lojas/{loja_id}/importar/{tipo}"),
+        ("PUT", "/lojas/{loja_id}/ia"),
         ("PUT", "/lojas/{loja_id}/onboarding/adiadas"),
         ("POST", "/lojas/{loja_id}/onboarding/enviar"),
         ("PUT", "/lojas/{loja_id}/onboarding/negocio"),

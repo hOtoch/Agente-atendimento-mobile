@@ -73,6 +73,7 @@ class Loja(Base):
         String(30), nullable=False, server_default=text("'aguardando_onboarding'")
     )
     onboarding_enviado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ia_pausada: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     perfil_atendimento_ativo: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )

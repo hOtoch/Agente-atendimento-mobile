@@ -938,6 +938,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/ia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ler Ia */
+        get: operations["ler_ia_lojas__loja_id__ia_get"];
+        /** Definir Pausa */
+        put: operations["definir_pausa_lojas__loja_id__ia_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/importar/{tipo}": {
         parameters: {
             query?: never;
@@ -2714,6 +2732,14 @@ export interface components {
              */
             modo: "24h" | "proprio";
         };
+        /** IaLojaSchema */
+        IaLojaSchema: {
+            /** Ligada */
+            ligada: boolean;
+            /** Pausada */
+            pausada: boolean;
+            situacao: components["schemas"]["SituacaoAgente"];
+        };
         /** IdentidadeSchema */
         IdentidadeSchema: {
             /** Admin */
@@ -3080,6 +3106,8 @@ export interface components {
             email_dono: string | null;
             /** Enviado Em */
             enviado_em: string | null;
+            /** Ia Pausada */
+            ia_pausada: boolean;
             /**
              * Id
              * Format: uuid
@@ -3425,6 +3453,11 @@ export interface components {
             parcelas: number;
             /** Valor Parcela */
             valor_parcela: string;
+        };
+        /** PausaIn */
+        PausaIn: {
+            /** Pausada */
+            pausada: boolean;
         };
         /** PendentesSchema */
         PendentesSchema: {
@@ -6916,6 +6949,90 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ler_ia_lojas__loja_id__ia_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IaLojaSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    definir_pausa_lojas__loja_id__ia_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PausaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IaLojaSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

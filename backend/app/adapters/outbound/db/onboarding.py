@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.outbound.db.models import Loja, OnboardingLojaRow, UsuarioRow
-from app.application.onboarding.portas import ResumoLoja
+from app.application.onboarding.portas import ResumoLoja, SituacaoAtual
 from app.domain.onboarding import (
     Aba,
     CanalAtendimento,
@@ -108,13 +108,22 @@ class SituacaoLojasSql:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
 
-    async def obter(self, loja_id: UUID) -> tuple[SituacaoAgente, datetime | None] | None:
+    async def obter(self, loja_id: UUID) -> SituacaoAtual | None:
         achado = (
             await self._s.execute(
-                select(Loja.situacao_agente, Loja.onboarding_enviado_em).where(Loja.id == loja_id)
+                select(Loja.situacao_agente, Loja.onboarding_enviado_em, Loja.ia_pausada).where(
+                    Loja.id == loja_id
+                )
             )
         ).first()
-        return None if achado is None else (SituacaoAgente(achado[0]), achado[1])
+        return (
+            None
+            if achado is None
+            else SituacaoAtual(SituacaoAgente(achado[0]), achado[1], achado[2])
+        )
+
+    async def definir_pausa(self, loja_id: UUID, pausada: bool) -> None:
+        await self._s.execute(update(Loja).where(Loja.id == loja_id).values(ia_pausada=pausada))
 
     async def definir(
         self, loja_id: UUID, situacao: SituacaoAgente, *, enviado_em: datetime | None = None
@@ -134,12 +143,17 @@ class SituacaoLojasSql:
         )
         linhas = await self._s.execute(
             select(
-                Loja.id, Loja.nome, email_dono, Loja.situacao_agente, Loja.onboarding_enviado_em
+                Loja.id,
+                Loja.nome,
+                email_dono,
+                Loja.situacao_agente,
+                Loja.onboarding_enviado_em,
+                Loja.ia_pausada,
             ).order_by(Loja.nome, Loja.id)
         )
         return [
-            ResumoLoja(id_, nome, email, SituacaoAgente(situacao), enviado)
-            for id_, nome, email, situacao, enviado in linhas.all()
+            ResumoLoja(id_, nome, email, SituacaoAgente(situacao), enviado, pausada)
+            for id_, nome, email, situacao, enviado, pausada in linhas.all()
         ]
 
     async def por_email(self, email: str) -> UUID | None:
