@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  avisosDasTaxas,
   corpoParaForm,
   estadoDoErp,
   formatarRelatorio,
@@ -18,6 +19,8 @@ const SAIDA = {
   ativo: true,
   intervalo_min: 30,
   exportar_handoff: true,
+  usar_taxas_erp: true,
+  taxas_do_erp: false,
   chave_configurada: false,
   chave_atualizada_em: null,
   ultima_sincronizacao_em: null,
@@ -70,6 +73,7 @@ describe("erp", () => {
       ativo: true,
       intervalo_min: "30",
       exportar_handoff: true,
+      usar_taxas_erp: true,
     })
     expect(formParaCorpo(form)).toEqual({
       system_unit_id: 12,
@@ -77,6 +81,7 @@ describe("erp", () => {
       ativo: true,
       intervalo_min: 30,
       exportar_handoff: true,
+      usar_taxas_erp: true,
     })
   })
 
@@ -87,7 +92,15 @@ describe("erp", () => {
       ativo: false,
       intervalo_min: "15",
       exportar_handoff: false,
+      usar_taxas_erp: true,
     })
+  })
+
+  it("a opção das taxas do ERP vai e volta como veio", () => {
+    const form = corpoParaForm({ ...SAIDA, usar_taxas_erp: false })
+    expect(form.usar_taxas_erp).toBe(false)
+    expect(formParaCorpo(form).usar_taxas_erp).toBe(false)
+    expect(formParaCorpo(form)).not.toHaveProperty("taxas_do_erp")
   })
 
   it("filtro vazio vai como null", () => {
@@ -144,6 +157,16 @@ describe("erp", () => {
       const r = formatarRelatorio({ erro: "ERP indisponível no momento: timeout", duracao_s: 15 })
       expect(r.erro).toBe("ERP indisponível no momento: timeout")
       expect(r.linhas).toEqual([{ rotulo: "Duração", valor: "15 s", nivel: 0 }])
+    })
+
+    it("o resultado das taxas vira uma linha e os avisos uma lista", () => {
+      const relatorio = { taxas: { status: "aplicado", avisos: ["Sem débito.", "Falta o 7x."] } }
+      expect(formatarRelatorio(relatorio).linhas).toEqual([
+        { rotulo: "Taxas do cartão", valor: "Atualizadas do ERP", nivel: 0 },
+      ])
+      expect(avisosDasTaxas(relatorio)).toEqual(["Sem débito.", "Falta o 7x."])
+      expect(avisosDasTaxas({ lidos: 1 })).toEqual([])
+      expect(avisosDasTaxas(null)).toEqual([])
     })
 
     it("ignora campos desconhecidos e tipos errados", () => {

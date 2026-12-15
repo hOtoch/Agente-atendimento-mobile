@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { Expansivel } from "@/components/ui/expansivel"
 import { Input } from "@/components/ui/input"
+import { Interruptor } from "@/components/ui/interruptor"
 import { SeletorCampo } from "@/components/ui/seletor-campo"
 import { Selo } from "@/components/ui/selo"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -19,6 +20,7 @@ import { executar } from "@/features/lojas/operacao"
 import { errosDoCorpo, type Cliente } from "@/features/onboarding/grades"
 
 import {
+  avisosDasTaxas,
   corpoParaForm,
   estadoDoErp,
   formatarData,
@@ -46,6 +48,7 @@ type CampoTexto = "system_unit_id" | "filtro_loja" | "intervalo_min"
 
 function DetalhesSincronizacao({ conexao }: { conexao: ConexaoErp }) {
   const { linhas, erro } = formatarRelatorio(conexao.ultimo_relatorio)
+  const avisos = avisosDasTaxas(conexao.ultimo_relatorio)
   const falhou = conexao.ultimo_status === "erro"
   if (linhas.length === 0 && !erro && !falhou) return null
   return (
@@ -65,6 +68,13 @@ function DetalhesSincronizacao({ conexao }: { conexao: ConexaoErp }) {
             </div>
           ))}
         </dl>
+      ) : null}
+      {avisos.length > 0 ? (
+        <ul className="list-disc pl-5 text-xs text-muted-foreground">
+          {avisos.map((aviso) => (
+            <li key={aviso}>{aviso}</li>
+          ))}
+        </ul>
       ) : null}
     </Expansivel>
   )
@@ -497,6 +507,17 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
                   onCheckedChange={(exportar_handoff) =>
                     setForm((atual) => (atual ? { ...atual, exportar_handoff } : atual))
                   }
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium text-foreground">Usar as taxas do cartão do ERP</p>
+                <p className="text-sm text-muted-foreground">
+                  Ligado, as taxas vêm do ERP e a grade fica só leitura.
+                </p>
+                <Interruptor
+                  rotulo="Usar as taxas do cartão do ERP"
+                  marcado={form.usar_taxas_erp}
+                  aoMudar={(usar_taxas_erp) => setForm((atual) => (atual ? { ...atual, usar_taxas_erp } : atual))}
                 />
               </div>
               {gerais.length > 0 ? (

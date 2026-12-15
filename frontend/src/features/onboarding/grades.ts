@@ -26,8 +26,29 @@ import { lerCaminhoApi, type ErroApi } from "./erros"
 export type Cliente = ReturnType<typeof criarCliente>
 export type TipoImportacao = "troca" | "taxas" | "estoque"
 
-/** O que uma grade carrega: as linhas e, quando a grade tem, o valor da caixa que a acompanha. */
-export type Carga = { linhas: DataGridRow[]; caixa?: boolean }
+/**
+ * Grade cujos valores vêm de fora (ex.: o ERP) e que por isso não se edita: o painel mostra o selo da origem,
+ * a data da última atualização e como o dono volta a editar.
+ */
+export type SomenteLeitura = {
+  /** Selo curto da origem, ex.: "Do ERP". */
+  selo: string
+  /** Quando os valores foram atualizados pela última vez (ISO); `null` se não se sabe. */
+  atualizadaEm: string | null
+  /** Frase que diz como voltar a editar. */
+  comoEditar: string
+}
+
+/**
+ * O que uma grade carrega: as linhas e, quando a grade tem, o valor da caixa que a acompanha.
+ * `somenteLeitura` trava a grade (sem edição, adicionar, salvar nem importar); `avisos` aparecem sob o título.
+ */
+export type Carga = {
+  linhas: DataGridRow[]
+  caixa?: boolean
+  somenteLeitura?: SomenteLeitura
+  avisos?: string[]
+}
 
 export type CelulaComErro = { linha: number; coluna: string; mensagem: string }
 export type ResultadoGrade =
@@ -171,20 +192,31 @@ export const GRADE_TAXAS: DefinicaoGrade = {
   rotuloAdicionar: "Adicionar parcela",
   importar: "taxas",
   linhaVazia: () => ({ chave: "", mastercard: "", visa: "", elo: "", hipercard: "", amex: "" }),
-  carregar: async (c, lojaId) =>
-    ({ linhas: taxasParaLinhas(
-      (
-        await carregarOuFalhar(
-          c.GET("/lojas/{loja_id}/config/taxas", { params: { path: { loja_id: lojaId } } }),
-        )
-      ).taxas,
-    ) }),
+  carregar: async (c, lojaId) => {
+    const dados = await carregarOuFalhar(
+      c.GET("/lojas/{loja_id}/config/taxas", { params: { path: { loja_id: lojaId } } }),
+    )
+    return {
+      linhas: taxasParaLinhas(dados.taxas),
+      avisos: dados.avisos ?? [],
+      ...(dados.origem === "erp"
+        ? {
+            somenteLeitura: {
+              selo: "Do ERP",
+              atualizadaEm: dados.sincronizadas_em ?? null,
+              comoEditar: "Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes.",
+            },
+          }
+        : {}),
+    }
+  },
   salvar: async (c, lojaId, linhas) => {
     const { taxas, origens } = linhasParaTaxas(linhas)
     return resultado(
       await c.PUT("/lojas/{loja_id}/config/taxas", {
         params: { path: { loja_id: lojaId } },
-        body: taxas,
+        // `origem` é só leitura (o servidor ignora), mas o tipo gerado a exige.
+        body: { ...taxas, origem: "planilha" },
       }),
       "taxas",
       (indice, campo) => {

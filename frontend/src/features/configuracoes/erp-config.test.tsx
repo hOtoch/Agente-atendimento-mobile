@@ -17,6 +17,8 @@ const SAIDA = {
   ativo: true,
   intervalo_min: 30,
   exportar_handoff: false,
+  usar_taxas_erp: true,
+  taxas_do_erp: false,
   chave_configurada: true,
   chave_atualizada_em: "2026-12-10T12:00:00Z",
   ultima_sincronizacao_em: null,
@@ -135,6 +137,86 @@ describe("ErpConfig", () => {
       ativo: true,
       intervalo_min: 30,
       exportar_handoff: true,
+      usar_taxas_erp: true,
+    })
+  })
+
+  describe("taxas do cartão do ERP", () => {
+    it("o interruptor vem ligado e refletindo o valor salvo", async () => {
+      const { cliente } = apiFalsa({ corpo: SAIDA })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      const interruptor = await screen.findByRole("switch", { name: "Usar as taxas do cartão do ERP" })
+      expect(interruptor).toBeChecked()
+    })
+
+    it("com a opção desligada na loja o interruptor vem desligado", async () => {
+      const { cliente } = apiFalsa({ corpo: { ...SAIDA, usar_taxas_erp: false } })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      expect(await screen.findByRole("switch", { name: "Usar as taxas do cartão do ERP" })).not.toBeChecked()
+    })
+
+    it("desligar e salvar envia usar_taxas_erp: false (e nunca taxas_do_erp)", async () => {
+      const user = userEvent.setup()
+      const { cliente, puts } = apiFalsa({ corpo: { ...SAIDA, taxas_do_erp: true } })
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await user.click(await screen.findByRole("switch", { name: "Usar as taxas do cartão do ERP" }))
+      await user.click(screen.getByRole("button", { name: "Salvar" }))
+      await waitFor(() => expect(puts).toHaveLength(1))
+      expect(puts[0]).toMatchObject({ usar_taxas_erp: false })
+      expect(puts[0]).not.toHaveProperty("taxas_do_erp")
+      expect(screen.getByRole("switch", { name: "Usar as taxas do cartão do ERP" })).not.toBeChecked()
+    })
+
+    it("Sincronizar agora mostra o resultado das taxas e os avisos em Ver detalhes", async () => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: SAIDA },
+        {
+          sincronizar: () => ({
+            corpo: {
+              ...SAIDA,
+              ultima_sincronizacao_em: "2026-11-22T15:30:00Z",
+              ultimo_status: "ok",
+              ultimo_relatorio: {
+                ...RELATORIO_OK,
+                taxas: { status: "aplicado", avisos: ["O ERP não tem taxa de débito."] },
+              },
+            },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Sincronizar agora" }))
+      expect(await screen.findByText("Em dia")).toBeInTheDocument()
+      const bloco = within(screen.getByText("Ver detalhes").closest("details")!)
+      expect(bloco.getByText("Taxas do cartão").nextSibling).toHaveTextContent("Atualizadas do ERP")
+      expect(bloco.getByText("O ERP não tem taxa de débito.")).toBeInTheDocument()
+    })
+
+    it.each([
+      ["sem_taxas", "O ERP não tem taxas de cartão"],
+      ["desligado", "Desligado em Ajustes"],
+      ["erro", "Não foi possível ler"],
+    ])("status %s aparece como texto legível", async (status, texto) => {
+      const user = userEvent.setup()
+      const { cliente } = apiFalsa(
+        { corpo: SAIDA },
+        {
+          sincronizar: () => ({
+            corpo: {
+              ...SAIDA,
+              ultimo_status: "ok",
+              ultimo_relatorio: { ...RELATORIO_OK, taxas: { status, avisos: [] } },
+            },
+          }),
+        },
+      )
+      render(<ErpConfig cliente={cliente} lojaId={LOJA} />)
+      await screen.findByLabelText("Unidade do ERP")
+      await user.click(screen.getByRole("button", { name: "Sincronizar agora" }))
+      await screen.findByText("Em dia")
+      expect(screen.getByText("Taxas do cartão").nextSibling).toHaveTextContent(texto)
     })
   })
 

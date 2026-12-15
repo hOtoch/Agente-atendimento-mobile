@@ -15,6 +15,8 @@ export type FormErp = {
   ativo: boolean
   intervalo_min: string
   exportar_handoff: boolean
+  /** Usar as taxas do cartão do ERP (padrão ligado); o servidor mantém a grade só leitura enquanto vierem de lá. */
+  usar_taxas_erp: boolean
 }
 
 export type ErrosErp = Partial<Record<"system_unit_id" | "filtro_loja" | "intervalo_min", string>>
@@ -26,6 +28,7 @@ export function corpoParaForm(c: ConexaoErp): FormErp {
     ativo: c.ativo,
     intervalo_min: String(c.intervalo_min),
     exportar_handoff: c.exportar_handoff,
+    usar_taxas_erp: c.usar_taxas_erp,
   }
 }
 
@@ -43,6 +46,7 @@ export function formParaCorpo(f: FormErp): CorpoErp {
     ativo: f.ativo,
     intervalo_min: Number(f.intervalo_min),
     exportar_handoff: f.exportar_handoff,
+    usar_taxas_erp: f.usar_taxas_erp,
   }
 }
 
@@ -148,6 +152,32 @@ const CONTADORES: [chave: string, rotulo: string][] = [
   ["descartados", "Descartados"],
 ]
 
+const RESULTADO_TAXAS: Record<string, string> = {
+  aplicado: "Atualizadas do ERP",
+  sem_taxas: "O ERP não tem taxas de cartão",
+  desligado: "Desligado em Ajustes",
+  erro: "Não foi possível ler",
+}
+
+/** `taxas` do relatório da sincronização: `{ status, avisos }`, ou `null` quando não veio (ou veio torto). */
+function taxasDoRelatorio(
+  relatorio: Record<string, unknown> | null | undefined,
+): { status: string; avisos: string[] } | null {
+  const taxas = relatorio?.taxas
+  if (typeof taxas !== "object" || taxas === null) return null
+  const { status, avisos } = taxas as { status?: unknown; avisos?: unknown }
+  if (typeof status !== "string") return null
+  return {
+    status,
+    avisos: Array.isArray(avisos) ? avisos.filter((a): a is string => typeof a === "string" && a !== "") : [],
+  }
+}
+
+/** Avisos da leitura das taxas do ERP na última sincronização (vazio se o relatório não trouxe). */
+export function avisosDasTaxas(relatorio: Record<string, unknown> | null | undefined): string[] {
+  return taxasDoRelatorio(relatorio)?.avisos ?? []
+}
+
 /** Relatório da última sincronização (JSON livre da API) em linhas legíveis; ignora o que não conhece. */
 export function formatarRelatorio(relatorio: Record<string, unknown> | null | undefined): RelatorioFormatado {
   const linhas: LinhaRelatorio[] = []
@@ -162,6 +192,10 @@ export function formatarRelatorio(relatorio: Record<string, unknown> | null | un
         if (q !== null) linhas.push({ rotulo: rotuloMotivo(motivo), valor: FORMATO_INTEIRO.format(q), nivel: 1 })
       }
     }
+  }
+  const taxas = taxasDoRelatorio(relatorio)
+  if (taxas) {
+    linhas.push({ rotulo: "Taxas do cartão", valor: RESULTADO_TAXAS[taxas.status] ?? taxas.status, nivel: 0 })
   }
   const duracao = numero(relatorio.duracao_s)
   if (duracao !== null) linhas.push({ rotulo: "Duração", valor: `${FORMATO_SEGUNDOS.format(duracao)} s`, nivel: 0 })
