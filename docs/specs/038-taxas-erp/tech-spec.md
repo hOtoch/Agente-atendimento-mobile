@@ -98,10 +98,10 @@ loja preenche. `downgrade` remove as 4 colunas. A tabela `taxas` não muda.
 | ERP fora ou chave recusada → taxas não mudam e avisa | `test_sincronizar_taxas_erp.py::test_falha_mantem_tabela`, `test_sincronizar_estoque_erp.py::test_falha_das_taxas_nao_derruba_estoque` | unit |
 | ERP sem taxas → segue planilha; se vinha do ERP, volta com os últimos valores | `test_sincronizar_taxas_erp.py::test_sem_taxas_*` | unit |
 | Opção desligada → nada muda, grade editável | `test_sincronizar_taxas_erp.py::test_desligado`, `test_conexao_erp_api.py::test_desligar_libera_grade`, `erp-config.test.tsx` | unit / componente |
-| Salvar grade ou importar planilha com taxas do ERP → recusa | `tests/unit/adapters/test_config_api.py::test_put_taxas_409_quando_do_erp`, `tests/unit/application/test_importar.py::test_taxas_do_erp_grava_so_regras` | unit |
+| Salvar grade ou importar planilha com taxas do ERP → recusa | `tests/unit/adapters/test_config_taxas_api.py`, `tests/unit/importacao/test_importar.py` | unit |
 | Parcela de 12x da IA bate com a taxa do ERP | `test_sincronizar_taxas_erp.py::test_parcela_12x_usa_taxa_do_erp` (sincroniza no repositório em memória e calcula com `parcela_ate`) | unit |
 | Mapeamento de `list_payment_methods` com resposta gravada | `tests/contract/test_mercadophone_formas_pagamento.py` (resposta real da loja do hackathon, sem taxas, + resposta no formato documentado com taxas) | contract |
-| Persistência dos campos novos | `tests/integration/test_conexao_erp_repo.py::test_registrar_taxas` | integration |
+| Persistência dos campos novos | `tests/integration/test_conexao_erp_sql.py`, `tests/integration/test_migration_0027.py` | integration |
 
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
@@ -138,3 +138,4 @@ T4 usa a porta `FonteTaxasErp` com um fake nos testes; a composição (`infra/me
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada: testes nos arquivos reais; resultado das taxas só na resposta do "Sincronizar agora"; `PUT /config/erp` sem `usar_taxas_erp` mantém o valor; a mesma `FontesErpMercadoPhone` serve estoque e taxas (ligação feita na integração) |
