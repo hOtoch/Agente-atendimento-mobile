@@ -40,7 +40,7 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 | Religada: responde a próxima | mesmos, com `pausada=False` | unit |
 | Simulador responde com a pausa | `test_onboarding.py` / guarda com `e_simulador` | unit |
 | Suspensa/aguardando: travado com o motivo | `ia-loja.test.tsx` | componente |
-| Dono e admin usam a rota | `tests/integration/http/test_ia_loja.py` (GET/PUT, 404) + varredura `test_rotas_protegidas.py` | integração |
+| Dono e admin usam a rota | `tests/integration/test_ia_loja_api.py` (+ `test_migration_0028.py`) (GET/PUT, 404) + varredura `test_rotas_protegidas.py` | integração |
 | Selo na tela Lojas | `GET /admin/lojas` com `ia_pausada` (integração) + teste da tela Lojas | integração + componente |
 | Suspender e liberar não apagam a pausa | `test_ia_loja.py` / repositório: `definir(situacao)` não toca `ia_pausada` | integração |
 | Confirmação ao desligar; reverte em falha | `ia-loja.test.tsx` | componente |
@@ -68,3 +68,4 @@ def ia_pode_responder(situacao: SituacaoAgente, *, e_simulador: bool, pausada: b
 |---|---|
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | Desvios da EQ-312 registrados em Riscos e decisões |
+| 2026-12-15 | Implementada (EQ-312 e EQ-313); o interruptor do design system mostra "Ligado/Desligado" |
