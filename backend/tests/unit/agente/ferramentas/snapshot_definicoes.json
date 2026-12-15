@@ -85,7 +85,7 @@
   },
   {
     "nome": "consultar_estoque",
-    "descricao": "Consulta o estoque do modelo em etapas. Sem capacidade: devolve as capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. Com capacidade e sem cor: devolve as cores dessa capacidade; pergunte a cor. Com capacidade e cor: devolve os itens (sku, condição e bateria do seminovo) para ele escolher com confirmar_item. Se o cliente pediu mais de uma cor ('rosa ou azul'), passe todas em cores: a consulta traz só elas. A cor que o cliente recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier so_cor_recusada, o modelo só tem essa cor: diga isso e pergunte se ele aceita ou ofereça outro modelo. Cada opção traz o rotulo completo (modelo, capacidade, cor em português, condição e bateria): use-o como o nome da opção na lista. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (cor de mais estoque, maior bateria, armazenamento de menor preço) e você não pergunta aquele campo de novo. Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: diga isso e use recomendar_aparelho). Cores: envie o texto_pronto como está (todas as cores, em lista, e a pergunta; se a cor pedida não existe, ele já diz isso). Capacidades e opções: apresente até 3 opções, as listadas; se vier `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo que há mais, sem listar. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se a consulta não funcionar, diga ao cliente que você já confirma (sem falar de erro ou sistema) e tente de novo depois.",
+    "descricao": "Consulta o estoque do modelo em etapas, uma pergunta por vez. Sem capacidade: devolve as capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. Com capacidade, sem condição, havendo novo e seminovo: etapa condicoes, com o texto_pronto (as condições e a pergunta); envie-o. Com a condição e sem cor: devolve as cores; pergunte a cor. Etapa com uma opção só (uma cor só, uma condição só): a consulta diz qual é; diga ao cliente sem perguntar. Com capacidade, condição e cor: devolve os itens para ele escolher com confirmar_item. Se o cliente pediu mais de uma cor ('rosa ou azul'), passe todas em cores: a consulta traz só elas. A cor que o cliente recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier so_cor_recusada, o modelo só tem essa cor: diga isso e pergunte se ele aceita ou ofereça outro modelo. Cada opção traz o rotulo completo (modelo, capacidade, cor em português, condição e, se pedida, bateria): use-o como o nome da opção na lista. Só existindo um item compatível ele já é confirmado. Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só essa condição (e lembra dela nas próximas). A bateria do seminovo só vem depois de ele escolher o seminovo; se perguntar da bateria, passe ver_bateria: true. Se ele pediu bateria mínima em um seminovo, passe bateria_minima: a consulta filtra pelos que têm bateria cadastrada e avisa dos sem dado ou da falta de um que atenda (siga o aviso e a instrucao_bateria). Se o cliente disser 'tanto faz' para cor, capacidade ou bateria, passe o campo em sem_preferencia (ex.: ['cor']): o sistema escolhe (a opção mais cara; na bateria, a maior) e você não pergunta aquele campo de novo; se vier `assumida`, diga-a em meia frase. Se o cliente informou um orçamento, não lista o que passa dele (acima_do_orcamento: diga isso e use recomendar_aparelho). Condições e cores: envie o texto_pronto como está (a pergunta já está nele; nas cores, todas em lista, e se a cor pedida não existe ele já diz isso). Capacidades e opções: apresente até 3 opções, as listadas; se vier `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo que há mais, sem listar. NUNCA devolve valores: para falar de dinheiro use calcular_proposta. Se a consulta não funcionar, diga ao cliente que você já confirma (sem falar de erro ou sistema) e tente de novo depois.",
     "esquema_json": {
       "type": "object",
       "properties": {
@@ -155,6 +155,13 @@
           },
           "description": "Campos que o cliente deixou a seu critério ('tanto faz', 'qualquer uma', 'não importa'): 'cor', 'capacidade' (armazenamento), 'condicao' (novo ou seminovo) e/ou 'bateria'. O sistema escolhe; não pergunte o campo de novo. null se ele não disse isso."
         },
+        "ver_bateria": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "O cliente perguntou da bateria; true para ver a bateria dos seminovos."
+        },
         "bateria_minima": {
           "type": [
             "integer",
@@ -171,6 +178,7 @@
         "todas_as_cores",
         "condicao",
         "sem_preferencia",
+        "ver_bateria",
         "bateria_minima"
       ],
       "additionalProperties": false
