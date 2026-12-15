@@ -31,7 +31,7 @@ class SugestaoMapeamento:
     confianca: Confianca
 
 
-_ACESSORIOS: Final = frozenset(
+ACESSORIOS: Final = frozenset(
     [
         "CAPA",
         "CAPINHA",
@@ -98,7 +98,7 @@ _CORES: Final[tuple[tuple[str, str], ...]] = (
     (r"DOURADO", "Dourado"),
     (r"LARANJA", "Laranja"),
 )
-_CORES_RE: Final = tuple((re.compile(rf"\b{r}\b"), nome) for r, nome in _CORES)
+CORES_RE: Final = tuple((re.compile(rf"\b{r}\b"), nome) for r, nome in _CORES)
 
 
 def _normalizar(texto: str) -> str:
@@ -140,7 +140,7 @@ def _capacidade(texto: str) -> Capacidade | None:
 
 
 def _cor(texto: str) -> str | None:
-    for padrao, nome in _CORES_RE:
+    for padrao, nome in CORES_RE:
         if padrao.search(texto):
             return nome
     return None
@@ -149,7 +149,7 @@ def _cor(texto: str) -> str | None:
 def interpretar_descricao(descricao: str) -> SugestaoMapeamento | None:
     """Interpreta a descricao de um produto; None se nao for um iPhone (ex.: acessorio)."""
     texto = _normalizar(descricao)
-    if not texto or _ACESSORIOS & _palavras(texto):
+    if not texto or ACESSORIOS & _palavras(texto):
         return None
     prefixo = _PREFIXO.search(texto)
     if prefixo is None:
