@@ -23,6 +23,7 @@ from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.proposta import montar_proposta
 from app.application.llm import DefinicaoFerramenta
+from app.domain.cores import cor_ao_cliente
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.ficha import Ficha, pendencias
 from app.domain.recomendacao import (
@@ -107,7 +108,7 @@ def _item_para_ia(item: ItemEstoque, motivo: str) -> dict[str, Any]:
         "sku": item.sku,
         "modelo": _nome_exibicao(item.modelo),
         "capacidade": str(item.capacidade),
-        "cor": item.cor,
+        "cor": cor_ao_cliente(item.cor) if item.cor else item.cor,
         "condicao": item.condicao.value,
     }
     if item.condicao is Condicao.SEMINOVO:
@@ -388,7 +389,7 @@ async def _sugerir_upgrade(
         "sku": item.sku,
         "modelo": _nome_exibicao(item.modelo),
         "capacidade": str(item.capacidade),
-        "cor": item.cor,
+        "cor": cor_ao_cliente(item.cor) if item.cor else item.cor,
         "condicao": item.condicao.value,
         **({"bateria_pct": item.bateria_pct} if item.condicao is Condicao.SEMINOVO else {}),
         "tipo": candidato.tipo,

@@ -59,3 +59,21 @@ async def test_aceita_so_a_marca_na_posse() -> None:
     r = await amb.rodar("registrar_interesse", {"modelo": "iPhone 13"}, VAZIO)
 
     assert not r.erro
+
+
+async def test_tanto_faz_da_condicao_e_registrado_pela_ia() -> None:
+    """Spec 037: "tanto faz" para novo ou seminovo vai em `sem_preferencia` (a IA registra; o
+    codigo assume a opcao mais cara)."""
+    from app.domain.preferencia import CampoPreferencia
+
+    amb = await criar_ambiente(ITENS)
+    definicao = next(d for d in amb.catalogo.definicoes() if d.nome == "registrar_interesse")
+    enum = definicao.esquema_json["properties"]["sem_preferencia"]["items"]["enum"]
+    assert "condicao" in enum
+
+    r = await amb.rodar(
+        "registrar_interesse", {"modelo": "iPhone 13", "sem_preferencia": ["condicao"]}, VAZIO
+    )
+
+    assert not r.erro, r.conteudo
+    assert CampoPreferencia.CONDICAO in r.estado.ficha.interesse.sem_preferencia

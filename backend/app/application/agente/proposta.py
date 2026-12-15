@@ -7,6 +7,7 @@ oportunidade unica.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -15,6 +16,7 @@ from app.application.agente.conversao import entradas_de_calculo
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.config.modelos import PerfilLoja
+from app.domain.cores import cor_ao_cliente
 from app.domain.desconto import desconto_total, negociado_no_teto, oportunidade_unica
 from app.domain.estoque import Condicao
 from app.domain.intencoes import garantias_da_loja
@@ -149,6 +151,20 @@ def _erro_pagamento(exc: PagamentoError) -> ErroFerramenta:
     return ErroFerramenta("Não foi possível calcular essa forma de pagamento. Chame o vendedor.")
 
 
+def _com_a_cor_do_cliente(proposta: Mapping[str, Any] | None) -> Mapping[str, Any] | None:
+    aparelho = (proposta or {}).get("aparelho")
+    if proposta is None or not isinstance(aparelho, Mapping) or not aparelho.get("cor"):
+        return proposta
+    return {**proposta, "aparelho": {**aparelho, "cor": cor_ao_cliente(str(aparelho["cor"]))}}
+
+
+def mesma_proposta(atual: Mapping[str, Any] | None, guardada: Mapping[str, Any] | None) -> bool:
+    """A proposta recalculada e igual a que o cliente viu? Spec 037: a cor passou a sair em
+    portugues ("Pink" -> "rosa"); uma proposta guardada antes disso (conversa em andamento) tem a
+    cor do cadastro e nao pode virar "a ficha mudou" so por causa do nome."""
+    return _com_a_cor_do_cliente(atual) == _com_a_cor_do_cliente(guardada)
+
+
 async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -> dict[str, Any]:
     """Calcula a proposta da ficha COMPLETA. Levanta `ErroFerramenta`/`EstoqueIndisponivel`."""
     entradas = entradas_de_calculo(estado.ficha)
@@ -249,7 +265,7 @@ async def montar_proposta(ctx: ContextoFerramentas, estado: EstadoAtendimento) -
             "sku": item.sku,
             "modelo": item.modelo.nome,
             "capacidade": str(item.capacidade),
-            "cor": item.cor,
+            "cor": cor_ao_cliente(item.cor) if item.cor else item.cor,
             "condicao": item.condicao.value,
             "bateria_pct": item.bateria_pct,
         },

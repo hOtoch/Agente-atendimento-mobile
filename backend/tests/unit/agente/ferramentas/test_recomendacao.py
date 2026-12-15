@@ -706,3 +706,28 @@ async def test_marca_do_usado_na_fala_nao_vira_sem_marca() -> None:
     amb = await _com_fala("eu uso iphone e quero um samsung", ITENS_MIX)
     r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "2500"}, VAZIO)
     assert r.conteudo["status"] == "sem_marca" and r.conteudo["marca"] == "Samsung"
+
+
+async def test_cor_em_portugues_na_recomendacao_e_no_upgrade() -> None:
+    """Spec 037: toda cor mostrada a IA passa por `cor_ao_cliente` ("Pink" vira "rosa")."""
+    itens = [
+        item("IP13-128-PINK", "iPhone 13", 128, "Pink", 2399),
+        item("IP13-256-PINK", "iPhone 13", 256, "Pink", 2799),
+    ]
+    amb = await criar_ambiente(itens)
+    r = await amb.rodar("recomendar_aparelho", {"orcamento_max": "R$ 2.500", "uso": "fotos"}, VAZIO)
+    assert not r.erro, r.conteudo
+    assert r.conteudo["principal"]["cor"] == "rosa"
+
+    produto = {"modelo": "iPhone 13", "capacidade": "128GB", "cor": "Pink"}
+    estado, _ = await amb.seq(
+        VAZIO,
+        ("registrar_interesse", produto),
+        ("consultar_estoque", produto),
+        ("registrar_usado", {"tem_troca": False}),
+        ("registrar_compra", COMPRA_HOJE_12X),
+        ("calcular_proposta", {}),
+    )
+    up = await amb.rodar("sugerir_upgrade", {}, estado)
+    assert not up.erro, up.conteudo
+    assert up.conteudo["upgrade"]["cor"] == "rosa"

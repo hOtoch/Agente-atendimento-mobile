@@ -14,6 +14,7 @@ from typing import Any
 
 from app.application.agente.estado import EstadoAtendimento, descrever_troca
 from app.application.config.modelos import PagamentoLoja, PerfilLoja
+from app.domain.cores import cor_ao_cliente
 from app.domain.ficha import TipoPagamento
 from app.domain.valores import Dinheiro
 
@@ -241,7 +242,7 @@ def _valor_na_forma(acordo: Mapping[str, Any], tipo: TipoPagamento) -> str:
 def _aparelho(acordo: Mapping[str, Any]) -> str:
     ap = acordo["aparelho"]
     texto = f"{ap['modelo']} {ap['condicao']} de {ap['capacidade']}"
-    return f"{texto}, cor {str(ap['cor']).lower()}" if ap.get("cor") else texto
+    return f"{texto}, cor {cor_ao_cliente(str(ap['cor']))}" if ap.get("cor") else texto
 
 
 def destacar(texto: str) -> str:
