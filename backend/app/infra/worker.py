@@ -10,6 +10,10 @@ testes injetam o proprio hook (ex.: com FakeLLM) em `ctx` antes do startup.
 `sincronizar_erp_cron` (a cada 5 min) sincroniza o estoque das lojas com ERP ativo cujo intervalo
 venceu, via `ctx["sincronizar_erp"]` (por padrao `composicao.criar_sincronizador_erp`).
 
+`sugerir_cadastro_erp_cron` (spec 042, a cada 5 min) pede a sugestao da IA para os pendentes do
+cadastro do ERP (teto diario por loja), via `ctx["sugerir_cadastro_erp"]` (por padrao
+`sugestao_cadastro.criar_sugestao_cadastro_erp`).
+
 `vigia_job(conversa_id, mensagem_id)` (M13, #98) confere se a mensagem do cliente foi respondida,
 via `ctx["vigia"]` (por padrao `ganchos.vigia.criar_job`); `limpar_rastros_cron` (M13, #108)
 apaga os rastros vencidos, via `ctx["limpar_rastros"]` (por padrao
@@ -88,6 +92,7 @@ from app.infra.ganchos import retorno_ia as ganchos_retorno_ia
 from app.infra.ganchos import vigia as ganchos_vigia
 from app.infra.perfil_atendimento import FUNCAO_TESTAR_PERFIL, TIMEOUT_TESTAR_PERFIL_S
 from app.infra.settings import get_settings
+from app.infra.sugestao_cadastro import criar_sugestao_cadastro_erp
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +182,22 @@ async def sincronizar_erp_cron(ctx: dict[str, Any]) -> int:
     if sincronizadas:
         log.info("sincronizacao do ERP: %s loja(s) sincronizada(s)", sincronizadas)
     return sincronizadas
+
+
+async def sugerir_cadastro_erp_cron(ctx: dict[str, Any]) -> int:
+    """Rodada da sugestao da IA para os pendentes do cadastro do ERP (spec 042).
+
+    Devolve quantas sugestoes validas gravou.
+    """
+    if "sugerir_cadastro_erp" not in ctx:
+        _garantir_factory(ctx)
+        ctx["sugerir_cadastro_erp"] = criar_sugestao_cadastro_erp(
+            ctx["factory"], settings=get_settings()
+        )
+    sugeridas: int = await ctx["sugerir_cadastro_erp"]()
+    if sugeridas:
+        log.info("cadastro do ERP: %s sugestao(oes) da IA gravada(s)", sugeridas)
+    return sugeridas
 
 
 def _garantir_factory(ctx: dict[str, Any]) -> None:
@@ -373,6 +394,15 @@ class WorkerSettings:
             unique=True,
             keep_result=0,
             timeout=600,
+        ),
+        cron(
+            sugerir_cadastro_erp_cron,
+            name="sugerir_cadastro_erp",
+            minute=set(range(0, 60, 5)),
+            run_at_startup=False,
+            unique=True,
+            keep_result=0,
+            timeout=300,
         ),
         cron(
             varrer_testes_perfil,
