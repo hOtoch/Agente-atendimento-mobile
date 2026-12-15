@@ -3,30 +3,31 @@
  * Componentes só usam as classes Tailwind ligadas a estas variáveis (ver globals.css).
  * Veja DESIGN.md na raiz do repositório.
  *
- * Identidade Equatorial Axis (spec 018): Deep Space, roxo (Purple) e ciano (Axis Cyan). Valores em
- * oklch, com o hex do manual em comentário. A validação (contraste e ΔE) está em
- * docs/specs/018-identidade-equatorial-axis/validacao-paleta.md e em tokens.test.ts.
+ * Identidade Equatorial Axis (spec 018), revisada pelo designer (spec 040): Preto #0C0C0C, Claro #EBEEF2,
+ * roxo (Purple) e ciano (Axis Cyan #00DAFF). Valores em oklch, com o hex do manual em comentário.
+ * As superfícies do escuro são neutras (croma 0). A validação (contraste e ΔE) está em
+ * docs/specs/040-identidade-revisada/validacao-paleta.md e em tokens.test.ts.
  */
 
 :root {
-  /* Superfícies e texto (Ice e Deep Space do manual) */
-  --background: oklch(0.983 0.005 229); /* Ice #F6FAFC */
-  --foreground: oklch(0.159 0.023 263); /* Deep Space #080D17 */
+  /* Superfícies e texto (Claro e Preto do manual) */
+  --background: oklch(0.948 0.006 255); /* Claro #EBEEF2 */
+  --foreground: oklch(0.154 0 0); /* Preto #0C0C0C */
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.955 0.009 245);
-  --muted-foreground: oklch(0.486 0.032 260); /* Graphite escurecido #556072 */
-  --secondary: oklch(0.945 0.011 245);
-  --secondary-foreground: oklch(0.25 0.03 263);
-  --accent: oklch(0.93 0.016 250);
-  --accent-foreground: oklch(0.25 0.03 263);
+  --muted: oklch(0.925 0.007 256); /* derivado do Claro */
+  --muted-foreground: oklch(0.487 0.014 260); /* cinza neutro #5B6068 */
+  --secondary: oklch(0.92 0.007 256);
+  --secondary-foreground: oklch(0.25 0.01 260);
+  --accent: oklch(0.905 0.009 257);
+  --accent-foreground: oklch(0.25 0.01 260);
 
   /* Marca: roxo = a ação principal no claro (ciano no escuro); a IA tem o próprio roxo.
      --eixo-de e --eixo-ate são as pontas do gradiente da marca e não mudam com o tema. */
   --eixo-de: oklch(0.541 0.247 293); /* Purple #7C3AED */
-  --eixo-ate: oklch(0.804 0.146 220); /* Axis Cyan #00D4FF */
+  --eixo-ate: oklch(0.818 0.145 216); /* Axis Cyan #00DAFF */
   --brand: oklch(0.541 0.247 293); /* Purple #7C3AED */
   --brand-foreground: oklch(1 0 0);
   --ia: oklch(0.491 0.241 293); /* roxo escurecido #6D28D9 */
@@ -36,8 +37,8 @@
   --primary-foreground: var(--brand-foreground);
 
   /* Bordas e foco */
-  --border: oklch(0.905 0.013 248);
-  --input: oklch(0.905 0.013 248);
+  --border: oklch(0.896 0.009 258); /* #D9DDE3 */
+  --input: oklch(0.896 0.009 258);
   --ring: oklch(0.541 0.247 293);
 
   /* Estados semânticos */
@@ -56,16 +57,16 @@
   --stage-com-vendedor: oklch(0.66 0.17 350);
   --stage-venda-fechada: oklch(0.54 0.13 150);
 
-  /* Barra lateral: vive sempre em Deep Space, então os valores de :root são os do escuro.
+  /* Barra lateral: vive sempre no escuro, então os valores de :root são os do escuro.
      Valores literais (não var()): dentro de um escopo .dark aninhado, o var() de :root já veio resolvido. */
-  --sidebar: oklch(0.159 0.023 263); /* Deep Space #080D17 */
-  --sidebar-foreground: oklch(0.983 0.005 229); /* Ice */
-  --sidebar-primary: oklch(0.804 0.146 220); /* Axis Cyan */
-  --sidebar-primary-foreground: oklch(0.159 0.023 263);
-  --sidebar-accent: oklch(0.25 0.04 263);
-  --sidebar-accent-foreground: oklch(0.983 0.005 229);
-  --sidebar-border: oklch(0.302 0.045 264); /* #232E45 */
-  --sidebar-ring: oklch(0.804 0.146 220);
+  --sidebar: oklch(0.154 0 0); /* Preto #0C0C0C */
+  --sidebar-foreground: oklch(0.948 0.006 255); /* Claro */
+  --sidebar-primary: oklch(0.818 0.145 216); /* Axis Cyan */
+  --sidebar-primary-foreground: oklch(0.154 0 0);
+  --sidebar-accent: oklch(0.235 0 0); /* #1E1E1E */
+  --sidebar-accent-foreground: oklch(0.948 0.006 255);
+  --sidebar-border: oklch(0.293 0 0); /* #2C2C2C */
+  --sidebar-ring: oklch(0.818 0.145 216);
 
   /* Gráficos: ordem categórica fixa (azul, laranja, rosa, verde, cinza). Pares adjacentes validados
      para daltonismo e contraste nos dois temas; ver DESIGN.md §3 e §8.1. */
@@ -84,33 +85,33 @@
   --sidebar-width-recolhida: 3.5rem;
 }
 
-/* Tema escuro: vale no <html> e também como escopo local (a barra lateral e o login em Deep Space),
+/* Tema escuro: vale no <html> e também como escopo local (a barra lateral e o login no preto),
    por isso redeclara tudo o que em :root é var(...) de outro token. */
 .dark {
-  --background: oklch(0.159 0.023 263); /* Deep Space #080D17 */
-  --foreground: oklch(0.983 0.005 229); /* Ice #F6FAFC */
-  --card: oklch(0.201 0.03 264); /* #0F1624 */
+  --background: oklch(0.154 0 0); /* Preto #0C0C0C */
+  --foreground: oklch(0.948 0.006 255); /* Claro #EBEEF2 */
+  --card: oklch(0.2 0 0); /* #161616 */
   --card-foreground: var(--foreground);
-  --popover: oklch(0.201 0.03 264);
+  --popover: oklch(0.2 0 0);
   --popover-foreground: var(--foreground);
-  --muted: oklch(0.244 0.039 263); /* #162033 */
-  --muted-foreground: oklch(0.7 0.03 262); /* Graphite clareado #8A94A6 */
-  --secondary: oklch(0.26 0.04 263);
-  --secondary-foreground: oklch(0.983 0.005 229);
-  --accent: oklch(0.29 0.045 264);
-  --accent-foreground: oklch(0.983 0.005 229);
+  --muted: oklch(0.235 0 0); /* #1E1E1E */
+  --muted-foreground: oklch(0.705 0 0); /* cinza neutro #9CA0A8 */
+  --secondary: oklch(0.25 0 0);
+  --secondary-foreground: oklch(0.948 0.006 255);
+  --accent: oklch(0.28 0 0);
+  --accent-foreground: oklch(0.948 0.006 255);
 
-  --brand: oklch(0.804 0.146 220); /* Axis Cyan #00D4FF */
-  --brand-foreground: oklch(0.159 0.023 263); /* Deep Space */
+  --brand: oklch(0.818 0.145 216); /* Axis Cyan #00DAFF */
+  --brand-foreground: oklch(0.154 0 0); /* Preto */
   --ia: oklch(0.709 0.159 294); /* roxo clareado #A78BFA */
   --ia-foreground: oklch(0.9 0.05 295);
   --ia-muted: oklch(0.28 0.08 293);
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
 
-  --border: oklch(0.302 0.045 264); /* #232E45 */
-  --input: oklch(0.33 0.045 264);
-  --ring: oklch(0.804 0.146 220);
+  --border: oklch(0.293 0 0); /* #2C2C2C */
+  --input: oklch(0.32 0 0);
+  --ring: oklch(0.818 0.145 216);
 
   --success: oklch(0.72 0.15 150);
   --success-foreground: oklch(0.17 0.03 150);
@@ -132,12 +133,12 @@
   --chart-4: oklch(0.66 0.15 150);
   --chart-5: oklch(0.62 0.03 255);
 
-  --sidebar: oklch(0.159 0.023 263);
-  --sidebar-foreground: oklch(0.983 0.005 229);
-  --sidebar-primary: oklch(0.804 0.146 220);
-  --sidebar-primary-foreground: oklch(0.159 0.023 263);
-  --sidebar-accent: oklch(0.25 0.04 263);
-  --sidebar-accent-foreground: oklch(0.983 0.005 229);
-  --sidebar-border: oklch(0.302 0.045 264);
-  --sidebar-ring: oklch(0.804 0.146 220);
+  --sidebar: oklch(0.154 0 0);
+  --sidebar-foreground: oklch(0.948 0.006 255);
+  --sidebar-primary: oklch(0.818 0.145 216);
+  --sidebar-primary-foreground: oklch(0.154 0 0);
+  --sidebar-accent: oklch(0.235 0 0);
+  --sidebar-accent-foreground: oklch(0.948 0.006 255);
+  --sidebar-border: oklch(0.293 0 0);
+  --sidebar-ring: oklch(0.818 0.145 216);
 }

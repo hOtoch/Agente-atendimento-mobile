@@ -73,7 +73,7 @@ describe("tokens de design", () => {
     expect(dark["--primary"]).toBe("var(--brand)")
     expect(root["--primary-foreground"]).toBe("var(--brand-foreground)")
     expect(dark["--primary-foreground"]).toBe("var(--brand-foreground)")
-    // A barra lateral vive em Deep Space nos dois temas: a ação dela é sempre a marca do escuro (ciano).
+    // A barra lateral vive no escuro nos dois temas: a ação dela é sempre a marca do escuro (ciano).
     expect(root["--sidebar-primary"]).toBe(dark["--brand"])
     expect(dark["--sidebar-primary"]).toBe(dark["--brand"])
   })
@@ -208,6 +208,88 @@ const ETAPAS = [
 const GRAFICOS = ["--chart-1", "--chart-2", "--chart-3", "--chart-4"]
 const MARCA_VIVA = ["--eixo-de", "--eixo-ate", "--ia"]
 
+function hexParaLinear(hex: string): Rgb {
+  const canal = (i: number) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return [canal(1), canal(3), canal(5)];
+}
+
+const croma = (c: Rgb) => Math.hypot(oklab(c)[1], oklab(c)[2]);
+
+describe("identidade revisada (spec 040): paleta do designer", () => {
+  it("o escuro tem o fundo Preto #0C0C0C (ΔE < 1)", () => {
+    expect(
+      deltaE(cor("--background", dark), hexParaLinear("#0C0C0C")),
+    ).toBeLessThan(1);
+  });
+
+  it("o claro tem o fundo Claro #EBEEF2 (ΔE < 1)", () => {
+    expect(
+      deltaE(cor("--background", root), hexParaLinear("#EBEEF2")),
+    ).toBeLessThan(1);
+  });
+
+  it("o texto de cada tema é o fundo do outro (Preto e Claro)", () => {
+    expect(
+      deltaE(cor("--foreground", root), hexParaLinear("#0C0C0C")),
+    ).toBeLessThan(1);
+    expect(
+      deltaE(cor("--foreground", dark), hexParaLinear("#EBEEF2")),
+    ).toBeLessThan(1);
+  });
+
+  it("o Axis Cyan é #00DAFF (--eixo-ate e o --brand do escuro, ΔE < 1)", () => {
+    const ciano = hexParaLinear("#00DAFF");
+    expect(deltaE(cor("--eixo-ate", root), ciano)).toBeLessThan(1);
+    expect(deltaE(cor("--eixo-ate", dark), ciano)).toBeLessThan(1);
+    expect(deltaE(cor("--brand", dark), ciano)).toBeLessThan(1);
+  });
+
+  it("o Purple #7C3AED segue como --eixo-de e --brand do claro", () => {
+    const roxo = hexParaLinear("#7C3AED");
+    expect(deltaE(cor("--eixo-de", root), roxo)).toBeLessThan(1);
+    expect(deltaE(cor("--brand", root), roxo)).toBeLessThan(1);
+  });
+
+  it("as superfícies do escuro são neutras (croma OKLab < 0,01)", () => {
+    for (const nome of [
+      "--background",
+      "--card",
+      "--popover",
+      "--muted",
+      "--secondary",
+      "--accent",
+      "--border",
+      "--input",
+    ]) {
+      expect(croma(cor(nome, dark)), `${nome} escuro`).toBeLessThan(0.01);
+    }
+  });
+
+  it("o fundo da barra lateral é o Preto #0C0C0C e as superfícies dela são neutras", () => {
+    expect(
+      deltaE(cor("--sidebar", root), hexParaLinear("#0C0C0C")),
+    ).toBeLessThan(1);
+    for (const nome of ["--sidebar", "--sidebar-accent", "--sidebar-border"]) {
+      expect(croma(cor(nome, root)), nome).toBeLessThan(0.01);
+    }
+  });
+
+  it("o claro não tem matiz azul forte nas superfícies (croma OKLab < 0,015)", () => {
+    for (const nome of [
+      "--background",
+      "--muted",
+      "--secondary",
+      "--accent",
+      "--border",
+    ]) {
+      expect(croma(cor(nome, root)), `${nome} claro`).toBeLessThan(0.015);
+    }
+  });
+});
+
 describe("identidade Equatorial Axis: tokens novos", () => {
   it("cria --eixo-de e --eixo-ate iguais nos dois temas e os liga em globals.css", () => {
     for (const nome of ["--eixo-de", "--eixo-ate"]) {
@@ -228,7 +310,7 @@ describe("identidade Equatorial Axis: tokens novos", () => {
     }
   })
 
-  it("a barra lateral vive em Deep Space: valores de :root iguais aos de .dark", () => {
+  it("a barra lateral vive no escuro: valores de :root iguais aos de .dark", () => {
     for (const nome of [
       "--sidebar",
       "--sidebar-foreground",
@@ -251,7 +333,7 @@ describe("identidade Equatorial Axis: tokens novos", () => {
     }
   })
 
-  it("o escuro tem o fundo Deep Space (luminosidade OKLab abaixo de 0,2)", () => {
+  it("o escuro tem o fundo preto (luminosidade OKLab abaixo de 0,2)", () => {
     expect(oklab(cor("--background", dark))[0]).toBeLessThan(0.2)
   })
 })
