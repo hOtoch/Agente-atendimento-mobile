@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { apiEnvio, versao } from "@/features/perfil-atendimento/testes"
+import { TEXTO_ACEITE, apiEnvio, versao } from "@/features/perfil-atendimento/testes"
 
 import { ESTADO, LOJA, apiFalsa, estadoFalso } from "./api-falsa"
 import { Onboarding } from "./onboarding"
@@ -209,7 +209,7 @@ describe("Onboarding: navegação", () => {
 
   it("Salvar e continuar pula a opcional (Vendedores vai para Preço) e Voltar leva à anterior da trilha (Loja)", async () => {
     const { cliente } = apiFalsa(
-      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE } } }),
     )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
@@ -227,7 +227,7 @@ describe("Onboarding: navegação", () => {
   it("Atendimento: Pular por agora vai para Preço (o capítulo muda para Suas regras)", async () => {
     params = new URLSearchParams("passo=atendimento")
     const { cliente } = apiFalsa(
-      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE } } }),
     )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
@@ -241,7 +241,7 @@ describe("Onboarding: navegação", () => {
   it("Voltar da primeira etapa de um capítulo volta para a última do anterior", async () => {
     params = new URLSearchParams("passo=preco")
     const { cliente } = apiFalsa(
-      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, em_andamento: null } } }),
+      rotas({ [`GET /lojas/${LOJA}/perfil-atendimento`]: { corpo: { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE } } }),
     )
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
@@ -1021,7 +1021,7 @@ describe("Onboarding: rodapé Salvar e continuar nas abas de configuração", ()
 describe("Onboarding: aba opcional Como sua loja atende", () => {
   const PERFIL = `/lojas/${LOJA}/perfil-atendimento`
   const VERSOES = `${PERFIL}/versoes`
-  const SEM_PERFIL = { ativo: false, vigente: null, em_andamento: null }
+  const SEM_PERFIL = { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE }
   const TUDO_OK = {
     negocio: { completa: true },
     loja: { completa: true },
@@ -1095,17 +1095,18 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     expect(screen.getByRole("button", { name: "Voltar" })).toBeEnabled()
   })
 
-  it("responder o questionário cria a versão, mostra a situação e a aba aparece como preenchida", async () => {
+  it("responder o questionário com o aceite cria a versão em uso e a aba aparece como preenchida", async () => {
     params = new URLSearchParams("passo=atendimento")
     let enviado = false
-    const emRevisao = {
-      ativo: false,
-      vigente: null,
-      em_andamento: versao({ situacao: "em_revisao" }),
+    const enviadoOk = {
+      ativo: true,
+      vigente: versao(),
+      recusada: null,
+      texto_aceite: TEXTO_ACEITE,
     }
     const rotas: Record<string, { status?: number; corpo: unknown }> = {
       get [`GET ${PERFIL}`]() {
-        return { corpo: enviado ? emRevisao : SEM_PERFIL }
+        return { corpo: enviado ? enviadoOk : SEM_PERFIL }
       },
       get [`GET ${ESTADO}`]() {
         return {
@@ -1114,7 +1115,7 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
       },
       get [`POST ${VERSOES}`]() {
         enviado = true
-        return { status: 201, corpo: emRevisao }
+        return { status: 201, corpo: enviadoOk }
       },
     }
     const { cliente, chamadas } = apiEnvio(rotas)
@@ -1124,26 +1125,29 @@ describe("Onboarding: aba opcional Como sua loja atende", () => {
     await user.click(await screen.findByRole("radio", { name: "Formal" }))
     await user.click(screen.getByRole("radio", { name: "Nenhum" }))
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    const enviarPerfil = screen.getByRole("button", { name: "Enviar" })
+    expect(enviarPerfil).toBeDisabled()
+    await user.click(screen.getByRole("checkbox", { name: TEXTO_ACEITE }))
+    await user.click(enviarPerfil)
 
-    expect(await screen.findByText("Em análise pela equipe", { selector: "span" })).toBeInTheDocument()
+    expect(await screen.findByText("Em uso", { selector: "span" })).toBeInTheDocument()
     expect(chamadas.filter((c) => c === `POST ${VERSOES}`)).toHaveLength(1)
-    expect(screen.queryByRole("button", { name: "Enviar e testar" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled()
   })
 
-  it("já com versão enviada, mostra a situação e deixa refazer", async () => {
+  it("já com perfil em uso, mostra desde quando e deixa refazer", async () => {
     params = new URLSearchParams("passo=atendimento")
     const { cliente } = apiFalsa({
       [`GET ${ESTADO}`]: { corpo: estadoFalso({ abas: { ...TUDO_OK, atendimento: { completa: true } } }) },
       [`GET ${PERFIL}`]: {
-        corpo: { ativo: true, vigente: versao(), em_andamento: null },
+        corpo: { ativo: true, vigente: versao(), recusada: null, texto_aceite: TEXTO_ACEITE },
       },
     })
     const user = userEvent.setup()
     render(<Onboarding cliente={cliente} lojaId={LOJA} />)
 
-    expect(await screen.findByText("Aprovado", { selector: "span" })).toBeInTheDocument()
+    expect(await screen.findByText("Em uso", { selector: "span" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Refazer" }))
     expect(screen.getByRole("radio", { name: "Descontraído" })).toBeChecked()
     expect(screen.getByRole("textbox", { name: "Cumprimento 1" })).toHaveValue("Opa, tudo certo?")

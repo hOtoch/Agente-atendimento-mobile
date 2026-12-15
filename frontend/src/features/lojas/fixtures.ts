@@ -13,7 +13,7 @@ export function lojasFicticias(): LojaAdmin[] {
       email_dono: "alfa@exemplo.com",
       situacao: "aguardando_liberacao",
       enviado_em: "2026-12-05T15:00:00Z",
-      perfil_em_analise: true,
+      perfil_em_uso: 3,
       ia_pausada: false,
     },
     {
@@ -22,7 +22,7 @@ export function lojasFicticias(): LojaAdmin[] {
       email_dono: "beta@exemplo.com",
       situacao: "liberado",
       enviado_em: "2026-11-20T15:00:00Z",
-      perfil_em_analise: false,
+      perfil_em_uso: null,
       ia_pausada: false,
     },
     {
@@ -31,7 +31,7 @@ export function lojasFicticias(): LojaAdmin[] {
       email_dono: null,
       situacao: "aguardando_onboarding",
       enviado_em: null,
-      perfil_em_analise: false,
+      perfil_em_uso: null,
       ia_pausada: false,
     },
   ]

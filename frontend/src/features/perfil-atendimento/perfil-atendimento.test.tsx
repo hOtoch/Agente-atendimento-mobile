@@ -1,7 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { act } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { LOJA, apiFalsa } from "@/features/onboarding/api-falsa"
 import { frases } from "@/test/frases"
@@ -46,12 +45,12 @@ describe("PerfilAtendimento", () => {
     expect(screen.getByRole("button", { name: "Montar o perfil" })).toBeInTheDocument()
   })
 
-  it("versão recusada: mostra o motivo e o botão Refazer, que abre o questionário preenchido", async () => {
+  it("versão recusada pela equipe: mostra o motivo e o botão Refazer, que abre o questionário preenchido", async () => {
     const user = userEvent.setup()
     montar({
       [`GET ${BASE}`]: {
         corpo: estado({
-          em_andamento: versao({
+          recusada: versao({
             numero: 2,
             situacao: "recusado",
             motivo_recusa: "frases de exemplo pouco naturais",
@@ -59,7 +58,7 @@ describe("PerfilAtendimento", () => {
         }),
       },
     })
-    expect(await screen.findByText("Não aprovado")).toBeInTheDocument()
+    expect(await screen.findByText("Recusado pela equipe")).toBeInTheDocument()
     expect(screen.getByText(/frases de exemplo pouco naturais/)).toBeInTheDocument()
     expect(screen.getByText(/atende no padrão da Power/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Refazer" }))
@@ -107,16 +106,26 @@ describe("PerfilAtendimento", () => {
     )
   })
 
-  it("em revisão: explica que a IA segue com o perfil anterior ou o padrão", async () => {
+  it("perfil em uso: mostra desde quando vale e quem enviou", async () => {
+    montar({ [`GET ${BASE}`]: { corpo: estado({ ativo: true, vigente: versao() }) } })
+    expect(await screen.findByText("Em uso desde 03/12/2026 · enviado por dono@loja.com")).toBeInTheDocument()
+    expect(screen.getByText("Em uso", { selector: "span" })).toBeInTheDocument()
+  })
+
+  it("versão antiga, sem quem enviou: mostra só desde quando vale", async () => {
     montar({
       [`GET ${BASE}`]: {
-        corpo: estado({
-          em_andamento: versao({ numero: 3, situacao: "em_revisao" }),
-        }),
+        corpo: estado({ ativo: true, vigente: versao({ enviado_por_email: null, aprovado_em: null }) }),
       },
     })
-    expect(await screen.findByText("Em análise pela equipe")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /Ativar|Desativar/ })).not.toBeInTheDocument()
+    expect(await screen.findByText("Em uso desde 03/12/2026")).toBeInTheDocument()
+  })
+
+  it("perfil desativado pela loja não aparece como em uso", async () => {
+    montar({ [`GET ${BASE}`]: { corpo: estado({ ativo: false, vigente: versao() }) } })
+    await screen.findByText(/atende no padrão da Power/)
+    expect(screen.queryByText(/Em uso/)).not.toBeInTheDocument()
+    expect(screen.getByText("Desativado", { selector: "span" })).toBeInTheDocument()
   })
 
   it("não pede envio de conversas, consentimento nem participante", async () => {
@@ -142,14 +151,14 @@ describe("PerfilAtendimento", () => {
     )
   })
 
-  it("refazer com uma versão recusada mais nova parte do perfil vigente", async () => {
+  it("recusada pela equipe e perfil anterior em uso: mostra os dois e refazer parte do vigente", async () => {
     const user = userEvent.setup()
     montar({
       [`GET ${BASE}`]: {
         corpo: estado({
           ativo: true,
           vigente: versao({ respostas: { ...versao().respostas, tom: "formal" } }),
-          em_andamento: versao({
+          recusada: versao({
             numero: 2,
             situacao: "recusado",
             motivo_recusa: "algo quebrou",
@@ -158,7 +167,9 @@ describe("PerfilAtendimento", () => {
         }),
       },
     })
-    await user.click(await screen.findByRole("button", { name: "Refazer" }))
+    expect(await screen.findByText("Recusado pela equipe")).toBeInTheDocument()
+    expect(screen.getByText("Em uso", { selector: "span" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Refazer" }))
     expect(screen.getByRole("radio", { name: "Formal" })).toBeChecked()
   })
 
@@ -179,121 +190,47 @@ describe("PerfilAtendimento", () => {
     expect(rapport).toHaveTextContent("Não")
   })
 
-  it("em teste: mostra que está testando e oferece Atualizar, que busca o estado de novo", async () => {
+  it("o aceite vem do texto da API; sem marcar não envia, e marcando a versão vale na hora", async () => {
     const user = userEvent.setup()
-    let chamadas = 0
-    montar({
-      [`GET ${BASE}`]: () => {
-        chamadas += 1
-        const situacao = chamadas === 1 ? "em_teste" : "aprovado"
-        return { corpo: estado({ em_andamento: versao({ situacao }) }) }
-      },
-    })
-    expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
-    // A explicação do selo fica atrás do "?" (PRD 019: uma frase de apoio por cartão).
-    expect(screen.queryByText(/leva alguns minutos/i)).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: /^Ajuda: Situação da versão/ }))
-    expect(screen.getByText(/leva alguns minutos/i)).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Atualizar" }))
-    expect(await screen.findByText("Aprovado")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument()
-  })
-
-  describe("atualização a cada 15 s durante o teste", () => {
-    afterEach(() => vi.useRealTimers())
-
-    async function passar(ms: number) {
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ms)
-      })
-    }
-
-    it("busca de novo a cada 15 s até sair de em_teste e então para", async () => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
-      let gets = 0
-      montar({
-        [`GET ${BASE}`]: () => {
-          gets += 1
-          const situacao = gets >= 3 ? "aprovado" : "em_teste"
-          return { corpo: estado({ em_andamento: versao({ situacao }) }) }
-        },
-      })
-      expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
-      expect(gets).toBe(1)
-
-      await passar(14_000)
-      expect(gets).toBe(1)
-      await passar(1_000)
-      expect(gets).toBe(2)
-      expect(screen.getByText("Testando seu perfil")).toBeInTheDocument()
-
-      await passar(15_000)
-      expect(await screen.findByText("Aprovado")).toBeInTheDocument()
-      expect(gets).toBe(3)
-
-      await passar(60_000)
-      expect(gets).toBe(3)
-    })
-
-    it("mostra o motivo quando o teste termina recusado", async () => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
-      let gets = 0
-      montar({
-        [`GET ${BASE}`]: () => {
-          gets += 1
-          return {
-            corpo: estado({
-              em_andamento:
-                gets === 1
-                  ? versao({ situacao: "em_teste" })
-                  : versao({
-                      situacao: "recusado",
-                      motivo_recusa: "a IA deixou de perguntar para quando é a compra",
-                    }),
-            }),
-          }
-        },
-      })
-      await screen.findByText("Testando seu perfil")
-      await passar(15_000)
-      expect(await screen.findByText("Não aprovado")).toBeInTheDocument()
-      expect(screen.getByText(/deixou de perguntar para quando é a compra/)).toBeInTheDocument()
-    })
-
-    it("para de buscar quando a página sai da tela", async () => {
-      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] })
-      let gets = 0
-      const api = apiFalsa({
-        [`GET ${BASE}`]: () => {
-          gets += 1
-          return { corpo: estado({ em_andamento: versao({ situacao: "em_teste" }) }) }
-        },
-      })
-      const { unmount } = render(<PerfilAtendimento cliente={api.cliente} lojaId={LOJA} />)
-      await screen.findByText("Testando seu perfil")
-      unmount()
-      await passar(60_000)
-      expect(gets).toBe(1)
-    })
-  })
-
-  it("depois de enviar mostra a versão em teste", async () => {
-    const user = userEvent.setup()
-    montar({
-      [`GET ${BASE}`]: { corpo: estado() },
+    const api = montar({
+      [`GET ${BASE}`]: { corpo: estado({ texto_aceite: "Texto do aceite vindo da API." }) },
       [`POST ${BASE}/versoes`]: {
         status: 201,
-        corpo: estado({ em_andamento: versao({ situacao: "em_teste" }) }),
+        corpo: estado({ ativo: true, vigente: versao() }),
       },
     })
     await user.click(await screen.findByRole("button", { name: "Montar o perfil" }))
     await user.click(screen.getByRole("radio", { name: "Formal" }))
     await user.click(screen.getByRole("radio", { name: "Nenhum" }))
     await user.click(screen.getByRole("radio", { name: "Direto ao ponto" }))
-    await user.click(screen.getByRole("button", { name: "Enviar e testar" }))
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled()
+    await user.click(screen.getByRole("checkbox", { name: "Texto do aceite vindo da API." }))
+    await user.click(screen.getByRole("button", { name: "Enviar" }))
 
-    expect(await screen.findByText("Testando seu perfil")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Enviar e testar" })).not.toBeInTheDocument()
+    expect(await screen.findByText(/Em uso desde/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Enviar" })).not.toBeInTheDocument()
+    const post = api.chamadas.find((c) => c.method === "POST" && c.url.endsWith("/versoes"))
+    expect(post).toBeDefined()
+  })
+
+  it("nenhuma tela do perfil fala de teste, análise ou limite diário", async () => {
+    const user = userEvent.setup()
+    for (const corpo of [
+      estado(),
+      estado({ ativo: true, vigente: versao() }),
+      estado({ ativo: false, vigente: versao() }),
+      estado({ recusada: versao({ numero: 2, situacao: "recusado", motivo_recusa: "frase ofensiva" }) }),
+    ]) {
+      const { container, unmount } = render(
+        <PerfilAtendimento cliente={apiFalsa({ [`GET ${BASE}`]: { corpo } }).cliente} lojaId={LOJA} />,
+      )
+      await screen.findAllByRole("button")
+      expect(container.textContent).not.toMatch(/teste|testand|análise|limite/i)
+      unmount()
+    }
+    montar({ [`GET ${BASE}`]: { corpo: estado() } })
+    await user.click(await screen.findByRole("button", { name: "Montar o perfil" }))
+    expect(document.body.textContent).not.toMatch(/teste|testand|análise|limite/i)
   })
 
   it("falha ao carregar: mostra o erro e deixa tentar de novo", async () => {
@@ -324,11 +261,11 @@ describe("PerfilAtendimento", () => {
       expect(apoioLongo(container)).toEqual([])
     })
 
-    it("situação com perfil ligado, desligado e em teste: apoio curto", async () => {
+    it("situação com perfil ligado, desligado e recusado: apoio curto", async () => {
       for (const corpo of [
         estado({ ativo: true, vigente: versao() }),
         estado({ ativo: false, vigente: versao() }),
-        estado({ em_andamento: versao({ numero: 2, situacao: "em_teste" }) }),
+        estado({ recusada: versao({ numero: 2, situacao: "recusado", motivo_recusa: "x" }) }),
       ]) {
         const { container, unmount } = render(
           <PerfilAtendimento cliente={apiFalsa({ [`GET ${BASE}`]: { corpo } }).cliente} lojaId={LOJA} />,

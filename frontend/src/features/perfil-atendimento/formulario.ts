@@ -1,6 +1,6 @@
 import { errosDoCorpo } from "@/features/onboarding/grades"
 
-import type { Cliente, EnvioPerfil, RespostasAtendimento } from "./tipos"
+import type { Cliente, EstadoPerfil, RespostasAtendimento } from "./tipos"
 
 export type CampoPerfil =
   | "tom"
@@ -61,6 +61,8 @@ export function formDe(respostas?: RespostasAtendimento | null): FormPerfil {
 
 export type ErrosPerfil = {
   campos: Partial<Record<CampoPerfil, string>>
+  /** Erro 422 do aceite (a caixa de marcar não é um campo do questionário). */
+  aceite?: string
   gerais: string[]
 }
 
@@ -79,7 +81,7 @@ const CAMPOS: CampoPerfil[] = [
 ]
 
 export function temErros(e: ErrosPerfil): boolean {
-  return Object.keys(e.campos).length > 0 || e.gerais.length > 0
+  return Object.keys(e.campos).length > 0 || e.aceite !== undefined || e.gerais.length > 0
 }
 
 /** Confere no navegador o que dá para conferir antes de enviar (o backend valida de novo). */
@@ -109,43 +111,45 @@ export function corpoRespostas(f: FormPerfil): RespostasAtendimento {
 }
 
 /**
- * Distribui os erros 422 e 429 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela.
- * O caminho de um item de lista (`frases.1`) vale para o campo inteiro (`frases`); o que não é de
- * um campo (ex.: `limite`) vira mensagem geral.
+ * Distribui os erros 422 da API (`{ erros: [{ caminho, mensagem }] }`) pelos campos da tela.
+ * O caminho de um item de lista (`frases.1`) vale para o campo inteiro (`frases`); `aceite` vai para
+ * a caixa do aceite; o que não é de um campo vira mensagem geral.
  */
 export function distribuirErros(corpo: unknown): ErrosPerfil {
   const erros: ErrosPerfil = { campos: {}, gerais: [] }
   const lista = errosDoCorpo(corpo)
   if (!lista) return { ...erros, gerais: ["Não foi possível enviar. Tente de novo."] }
   for (const { caminho, mensagem } of lista) {
-    const campo = caminho.split(".")[0] as CampoPerfil
-    if (CAMPOS.includes(campo)) erros.campos[campo] ??= mensagem
+    const campo = caminho.split(".")[0]
+    if (campo === "aceite") erros.aceite ??= mensagem
+    else if ((CAMPOS as string[]).includes(campo)) erros.campos[campo as CampoPerfil] ??= mensagem
     else erros.gerais.push(mensagem)
   }
   return erros
 }
 
-export type ResultadoEnvio = { ok: true; envio: EnvioPerfil } | { ok: false; erros: ErrosPerfil }
+export type ResultadoEnvio = { ok: true; estado: EstadoPerfil } | { ok: false; erros: ErrosPerfil }
 
 /**
- * `POST /perfil-atendimento/versoes` (JSON): a versão nasce "em teste" e o teste automático
- * começa sozinho. 422 = formulário inválido; 429 = limite de 3 envios por dia.
+ * `POST /perfil-atendimento/versoes` (JSON): a versão vale na hora, com o aceite junto.
+ * 422 = formulário inválido ou aceite ausente.
  */
 export async function enviarVersao(
   cliente: Cliente,
   lojaId: string,
   f: FormPerfil,
+  aceite: boolean,
 ): Promise<ResultadoEnvio> {
   try {
     const { data, error, response } = await cliente.POST(
       "/lojas/{loja_id}/perfil-atendimento/versoes",
       {
         params: { path: { loja_id: lojaId } },
-        body: corpoRespostas(f),
+        body: { ...corpoRespostas(f), aceite },
       },
     )
-    if (response.ok && data) return { ok: true, envio: data }
-    if (response.status === 422 || response.status === 429) {
+    if (response.ok && data) return { ok: true, estado: data }
+    if (response.status === 422) {
       return { ok: false, erros: distribuirErros(error) }
     }
     return {

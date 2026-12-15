@@ -7,8 +7,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import {
   FormularioPerfil,
   VersaoDoPerfil,
-  useAtualizarEmTeste,
-  type EnvioPerfil,
   type EstadoPerfil,
 } from "@/features/perfil-atendimento"
 
@@ -18,7 +16,7 @@ const ROTA = "/lojas/{loja_id}/perfil-atendimento"
 
 /**
  * Aba opcional "Como sua loja atende": o mesmo questionário da página
- * "Como sua IA atende" (Configurações). Enviar cria uma versão que é testada sozinha;
+ * "Como sua IA atende" (Configurações). Enviar, com o aceite marcado, cria uma versão que vale na hora;
  * pular não impede o envio do onboarding. `aoEnviado` recarrega o estado, que marca a aba como preenchida.
  */
 export function AbaAtendimento({
@@ -52,11 +50,7 @@ export function AbaAtendimento({
     }
   }, [cliente, lojaId, tentativa])
 
-  useAtualizarEmTeste(estado?.em_andamento?.situacao === "em_teste", () =>
-    setTentativa((n) => n + 1),
-  )
-
-  function enviado(novo: EnvioPerfil) {
+  function enviado(novo: EstadoPerfil) {
     setEstado(novo)
     setEditando(false)
     aoEnviado()
@@ -80,28 +74,32 @@ export function AbaAtendimento({
   }
   if (!estado) return <Skeleton aria-busy="true" className="h-40 w-full" />
 
-  const { vigente, em_andamento: emAndamento } = estado
-  const exibida = emAndamento ?? vigente
-  const base = vigente ?? emAndamento
+  const { vigente, recusada } = estado
+  const base = vigente ?? recusada
 
-  if (exibida === null || editando) {
+  if (base === null || editando) {
     return (
       <FormularioPerfil
         cliente={cliente}
         lojaId={lojaId}
+        textoAceite={estado.texto_aceite}
         inicial={base?.respostas}
         aoEnviado={enviado}
-        aoCancelar={exibida ? () => setEditando(false) : undefined}
+        aoCancelar={base ? () => setEditando(false) : undefined}
       />
     )
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <VersaoDoPerfil
-        versao={exibida}
-        titulo={emAndamento ? "Versão mais nova" : "Perfil aprovado"}
-      />
+      {recusada ? <VersaoDoPerfil versao={recusada} titulo="Versão recusada" /> : null}
+      {vigente ? (
+        <VersaoDoPerfil
+          versao={vigente}
+          titulo="Perfil em uso"
+          desativado={!estado.ativo}
+        />
+      ) : null}
       <div>
         <Button variant="outline" onClick={() => setEditando(true)}>
           Refazer

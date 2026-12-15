@@ -21,7 +21,7 @@ function LinhaLoja({ loja, onAcao }: { loja: LojaAdmin; onAcao: (acao: AcaoLoja,
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant={VARIANTE_SITUACAO[loja.situacao]}>{ROTULO_SITUACAO[loja.situacao]}</Badge>
-          {loja.perfil_em_analise ? <Badge variant="secondary">Perfil em análise</Badge> : null}
+          {loja.perfil_em_uso ? <Badge variant="secondary">{`Perfil em uso (v${loja.perfil_em_uso})`}</Badge> : null}
         </div>
       </div>
       {loja.situacao === "liberado" && loja.ia_pausada ? <Selo tom="aviso">IA desligada pela loja</Selo> : null}
@@ -46,9 +46,9 @@ function LinhaLoja({ loja, onAcao }: { loja: LojaAdmin; onAcao: (acao: AcaoLoja,
             Redefinir senha
           </Button>
         ) : null}
-        {loja.perfil_em_analise ? (
+        {loja.perfil_em_uso ? (
           <Button size="sm" variant="outline" onClick={() => onAcao("perfil", loja)}>
-            Revisar perfil
+            Derrubar perfil
           </Button>
         ) : null}
       </div>

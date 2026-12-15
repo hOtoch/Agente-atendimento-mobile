@@ -12,28 +12,16 @@ export const SELOS: Record<
   SituacaoPerfil,
   { rotulo: string; variante: Variante; explicacao: string }
 > = {
-  em_teste: {
-    rotulo: "Testando seu perfil",
-    variante: "secondary",
-    explicacao:
-      "O teste leva alguns minutos e esta página atualiza sozinha. Enquanto isso, a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.",
-  },
-  em_revisao: {
-    rotulo: "Em análise pela equipe",
-    variante: "warning",
-    explicacao:
-      "O teste automático não terminou e a equipe da Power está analisando este perfil. Enquanto isso, a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.",
-  },
   aprovado: {
-    rotulo: "Aprovado",
+    rotulo: "Em uso",
     variante: "success",
-    explicacao: "Aprovado no teste. A IA já atende com este perfil.",
+    explicacao: "Vale na hora: a IA já atende com este perfil.",
   },
   recusado: {
-    rotulo: "Não aprovado",
+    rotulo: "Recusado pela equipe",
     variante: "danger",
     explicacao:
-      "Esta versão não passou no teste. A IA segue com o perfil anterior ou com o padrão da Power.",
+      "A equipe da Power derrubou esta versão. A IA segue com o perfil anterior ou com o padrão da Power.",
   },
   substituido: {
     rotulo: "Substituído",
@@ -42,9 +30,10 @@ export const SELOS: Record<
   },
 }
 
-function SeloSituacao({ situacao }: { situacao: SituacaoPerfil }) {
-  const selo = SELOS[situacao]
-  return <Badge variant={selo.variante}>{selo.rotulo}</Badge>
+const SELO_DESATIVADO = {
+  rotulo: "Desativado",
+  variante: "secondary" as Variante,
+  explicacao: "Você desativou o perfil: a IA atende no padrão da Power. Ative para voltar a usá-lo.",
 }
 
 function Item({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
@@ -67,21 +56,42 @@ function Lista({ itens }: { itens: string[] }) {
   )
 }
 
-/** Uma versão do perfil, só para leitura: situação, respostas e o texto exato da IA. */
-export function VersaoDoPerfil({ versao, titulo }: { versao: VersaoPerfil; titulo: string }) {
+function data(iso: string): string {
+  return new Date(iso).toLocaleDateString("pt-BR")
+}
+
+/**
+ * Uma versão do perfil, só para leitura: situação, respostas e o texto exato da IA. A aprovada
+ * mostra desde quando vale e quem enviou; `desativado` = a loja desligou o perfil.
+ */
+export function VersaoDoPerfil({
+  versao,
+  titulo,
+  desativado = false,
+}: {
+  versao: VersaoPerfil
+  titulo: string
+  desativado?: boolean
+}) {
   const { respostas } = versao
-  const criada = new Date(versao.criado_em).toLocaleDateString("pt-BR")
+  const emUso = versao.situacao === "aprovado" && !desativado
+  const selo = desativado && versao.situacao === "aprovado" ? SELO_DESATIVADO : SELOS[versao.situacao]
+  const descricao = emUso
+    ? `Em uso desde ${data(versao.aprovado_em ?? versao.criado_em)}${
+        versao.enviado_por_email ? ` · enviado por ${versao.enviado_por_email}` : ""
+      }`
+    : `Enviada em ${data(versao.criado_em)}.`
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           <h2 className="flex flex-wrap items-center gap-2">
             {titulo} <span className="text-muted-foreground">· versão {versao.numero}</span>
-            <SeloSituacao situacao={versao.situacao} />
+            <Badge variant={selo.variante}>{selo.rotulo}</Badge>
           </h2>
         </CardTitle>
-        <CardDescription>Enviada em {criada}.</CardDescription>
-        <AjudaCampo rotulo={`Situação da versão ${versao.numero}`}>{SELOS[versao.situacao].explicacao}</AjudaCampo>
+        <CardDescription>{descricao}</CardDescription>
+        <AjudaCampo rotulo={`Situação da versão ${versao.numero}`}>{selo.explicacao}</AjudaCampo>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {versao.situacao === "recusado" && versao.motivo_recusa ? (

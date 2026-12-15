@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { versao } from "@/features/perfil-atendimento/testes";
+import { TEXTO_ACEITE, versao } from "@/features/perfil-atendimento/testes";
 import { conferirUmaFrasePorCartao, frases } from "@/test/frases";
 
 import { AbaAtendimento } from "./aba-atendimento";
@@ -312,14 +312,15 @@ ETAPAS.push(
     [
       [
         "formulário de uma loja sem perfil",
-        { ativo: false, vigente: null, em_andamento: null },
+        { ativo: false, vigente: null, recusada: null, texto_aceite: TEXTO_ACEITE },
       ],
       [
-        "versão aprovada e outra em teste",
+        "versão em uso e outra recusada pela equipe",
         {
           ativo: true,
           vigente: versao(),
-          em_andamento: versao({ numero: 2, situacao: "em_teste" }),
+          recusada: versao({ numero: 2, situacao: "recusado", motivo_recusa: "frase ofensiva" }),
+          texto_aceite: TEXTO_ACEITE,
         },
       ],
     ] as const

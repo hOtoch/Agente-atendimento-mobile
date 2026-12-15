@@ -24,7 +24,7 @@ export default function Page() {
         </Link>
       </PageHeader>
       <AjudaCampo rotulo="Como sua IA atende" className="mb-4">
-        A voz da sua loja vai por cima do método de vendas da Power. Você acompanha e a equipe aprova. O método e as
+        A voz da sua loja vai por cima do método de vendas da Power. Vale assim que você envia. O método e as
         regras de preço não mudam.
       </AjudaCampo>
       <PerfilAtendimento lojaId={lojaId} />
