@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -555,6 +556,8 @@ class ConexaoErpRow(Base):
     taxas_avisos: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    ultimo_bom_importados: Mapped[int | None] = mapped_column(Integer)
+    ultimo_bom_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CredencialErpRow(Base):
@@ -967,3 +970,53 @@ class EvalDecisaoCasoRow(Base):
     comentario: Mapped[str | None] = mapped_column(Text)
     admin_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("usuarios.id"), nullable=False)
     atualizada_em: Mapped[datetime] = _agora()
+
+
+STATUS_SUGESTAO_CADASTRO = ("sugerida", "invalida", "erro", "teto")
+
+
+class CadastroErpRegrasRow(Base):
+    """Regras de cadastro do ERP da loja (jsonb, uma linha por loja) e o que se viu na leitura.
+
+    Loja sem linha usa as regras padrao do dominio. `sugestoes_dia`/`sugestoes_qtd` contam as
+    sugestoes da IA gastas no dia (Brasilia) para o teto diario.
+    """
+
+    __tablename__ = "cadastro_erp_regras"
+
+    loja_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lojas.id", ondelete="CASCADE"), primary_key=True
+    )
+    regras: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    vistos: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    vistos_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sugestoes_dia: Mapped[date | None] = mapped_column(Date)
+    sugestoes_qtd: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CadastroErpPendenteRow(Base):
+    """Item do ERP que a loja precisa confirmar antes de entrar no estoque."""
+
+    __tablename__ = "cadastro_erp_pendentes"
+    __table_args__ = (
+        CheckConstraint(
+            f"status_sugestao IN ({_lista_sql(STATUS_SUGESTAO_CADASTRO)})",
+            name="status_valido",
+        ),
+        UniqueConstraint("loja_id", "erp_produto_id", name="loja_produto"),
+        Index("ix_cadastro_erp_pendentes_loja_id", "loja_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _pk()
+    loja_id: Mapped[uuid.UUID] = _loja_fk()
+    erp_produto_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sku: Mapped[str] = mapped_column(String(100), nullable=False)
+    assinatura: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    item: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    motivos: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    parcial: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    sugestao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    status_sugestao: Mapped[str | None] = mapped_column(String(16))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sugerido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
