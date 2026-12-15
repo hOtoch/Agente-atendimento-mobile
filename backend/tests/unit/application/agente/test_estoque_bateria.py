@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from app.adapters.outbound.llm.fake import RespostaRoteirizada
@@ -35,8 +36,15 @@ ITENS_BAIXOS = [
 ]
 
 
-def _consulta(modelo: str, minima: Any) -> dict[str, Any]:
-    return {"modelo": modelo, "capacidade": "128GB", "cor": "Preto", "bateria_minima": minima}
+def _consulta(modelo: str, minima: Any, condicao: str | None = "seminovo") -> dict[str, Any]:
+    """Seminovo por padrao: a bateria so aparece depois da escolha do seminovo (spec 037)."""
+    return {
+        "modelo": modelo,
+        "capacidade": "128GB",
+        "cor": "Preto",
+        "bateria_minima": minima,
+        "condicao": condicao,
+    }
 
 
 async def _consultar(amb: Ambiente, entrada: dict[str, Any]) -> ResultadoFerramenta:
@@ -69,7 +77,6 @@ async def test_opcoes_com_seminovo_sem_bateria_marcam_o_dado_ausente() -> None:
     assert opcoes["S15-XX"]["bateria_informada"] is False
     assert opcoes["S15-85"]["bateria_pct"] == 85
     assert opcoes["S15-85"]["bateria_informada"] is True
-    assert "bateria_pct" not in opcoes["N15"] and "bateria_informada" not in opcoes["N15"]
     assert "instrucao_bateria" in r.conteudo
 
 
@@ -83,7 +90,7 @@ async def test_bateria_minima_filtra_pelos_conhecidos_e_avisa_dos_sem_dado() -> 
     amb = await criar_ambiente(ITENS_15)
     r = await _consultar(amb, _consulta("iPhone 15", 90))
     skus = {o["sku"] for o in r.conteudo["opcoes"]}
-    assert skus == {"N15", "S15-92", "S15-96"}  # novo fica; 85 e sem dado saem
+    assert skus == {"S15-92", "S15-96"}  # 85 e sem dado saem
     aviso = r.conteudo["aviso_bateria"]
     assert "1 seminovo cuja saúde da bateria o vendedor confirma na loja" in aviso
     assert "vendedor confirma" in aviso
@@ -114,10 +121,7 @@ async def test_sem_bateria_minima_nao_ha_aviso_de_minima() -> None:
     r = await _consultar(amb, _consulta("iPhone 15", None))
     assert "aviso_bateria" not in r.conteudo
     assert len(r.conteudo["opcoes"]) == 3  # nunca mais de 3 por resposta
-    assert (
-        r.conteudo["outras"]
-        == "também tem seminovo com 85% de bateria e seminovo com a bateria confirmada na loja"
-    )
+    assert r.conteudo["outras"] == "também tem seminovo com a bateria confirmada na loja"
 
 
 async def test_bateria_minima_aceita_inteiro_em_texto_e_recusa_fora_de_0_a_100() -> None:
@@ -205,3 +209,74 @@ async def test_aviso_da_bateria_minima_tambem_so_uma_vez() -> None:
     assert "aviso_bateria" in primeira.conteudo
     segunda = await amb.rodar("consultar_estoque", _consulta("iPhone 15", 90), primeira.estado)
     assert "aviso_bateria" not in segunda.conteudo
+
+
+# --- a bateria so depois da escolha do seminovo (spec 037, EQ-248) -------------------------------
+
+
+async def test_lista_sem_bateria() -> None:
+    """Caso de 2026-12-14: a lista com novo e seminovo falou da bateria antes da escolha da
+    condicao. Sem a condicao, nada de percentual, `bateria_informada` nem aviso dos sem dado."""
+    amb = await criar_ambiente(ITENS_15)
+    for entrada in (
+        {"modelo": "iPhone 15", "capacidade": None, "cor": None},
+        {"modelo": "iPhone 15", "capacidade": "128GB", "cor": None},
+        _consulta("iPhone 15", None, condicao=None),
+    ):
+        r = await _consultar(amb, entrada)
+        texto = json.dumps(r.conteudo, ensure_ascii=False).lower()
+        assert "bateria" not in texto, entrada
+        assert "%" not in texto, entrada
+        assert r.estado.bateria_avisada == (), entrada
+
+
+async def test_seminovo_escolhido_mostra_bateria() -> None:
+    amb = await criar_ambiente([i for i in ITENS_15 if i.sku != "S15-85"])
+    r = await _consultar(amb, _consulta("iPhone 15", None))
+    opcoes = {o["sku"]: o for o in r.conteudo["opcoes"]}
+    assert opcoes["S15-96"]["bateria_pct"] == 96
+    assert "bateria 96%" in opcoes["S15-96"]["rotulo"]
+    assert "instrucao_bateria" in r.conteudo  # S15-XX sem dado: o aviso sai uma vez
+
+
+async def test_seminovo_unico_mostra_bateria_sem_o_cliente_escolher() -> None:
+    """So ha seminovo no estoque: nao ha o que escolher, a bateria ja vale."""
+    amb = await criar_ambiente(ITENS_BAIXOS[:2])
+    r = await _consultar(amb, _consulta("iPhone 14", None, condicao=None))
+    assert [o["bateria_pct"] for o in r.conteudo["opcoes"]] == [88, 82]
+
+
+async def test_ver_bateria() -> None:
+    """O cliente perguntou da bateria sem ter escolhido a condicao: a consulta traz a bateria dos
+    seminovos e o aviso dos sem dado (uma vez)."""
+    amb = await criar_ambiente(ITENS_15)
+    entrada = {**_consulta("iPhone 15", None, condicao=None), "ver_bateria": True}
+    r = await _consultar(amb, entrada)
+    assert r.conteudo["etapa"] == "condicoes"
+    assert r.conteudo["baterias_seminovos"] == [96, 92, 85, None]
+    assert "instrucao_bateria" in r.conteudo
+    assert r.estado.bateria_avisada == ("S15-XX",)
+    de_novo = await amb.rodar("consultar_estoque", entrada, r.estado)
+    assert "instrucao_bateria" not in de_novo.conteudo
+
+
+async def test_ver_bateria_com_a_condicao_dita_mostra_nas_opcoes() -> None:
+    amb = await criar_ambiente(ITENS_15)
+    entrada = {**_consulta("iPhone 15", None, condicao="seminovo"), "ver_bateria": True}
+    r = await _consultar(amb, entrada)
+    assert {o["sku"]: o["bateria_pct"] for o in r.conteudo["opcoes"]}["S15-92"] == 92
+
+
+async def test_ver_bateria_invalido_e_erro_amigavel() -> None:
+    amb = await criar_ambiente(ITENS_15)
+    r = await _consultar(amb, {**_consulta("iPhone 15", None), "ver_bateria": "talvez"})
+    assert r.erro is True
+
+
+async def test_confirmar_item_seminovo_mostra_a_bateria() -> None:
+    amb = await criar_ambiente(ITENS_15)
+    r = await amb.rodar("confirmar_item", {"sku": "S15-92"}, VAZIO)
+    assert r.conteudo["item"]["bateria_pct"] == 92
+    assert "bateria 92%" in r.conteudo["item"]["rotulo"]
+    novo = await amb.rodar("confirmar_item", {"sku": "N15"}, VAZIO)
+    assert "bateria" not in json.dumps(novo.conteudo["item"])

@@ -1,9 +1,8 @@
-"""Catalogo da loja: cor canonica, escassez verdadeira e equivalentes (sem IO).
+"""Catalogo da loja: cor canonica e equivalentes (sem IO).
 
 - `normalizar_cor`: nome canonico (o oficial do fabricante, ex.: "Desert Titanium") a partir de
   texto livre do ERP/planilha: aliases em portugues/ingles/abreviacoes e erro de digitacao por
   distancia de edicao. Cor desconhecida NAO e inventada nem corrigida a forca: fica como veio.
-- `ultimas_unidades`: a escassez so existe quando o estoque confirma (<= `ULTIMAS_UNIDADES_MAX`).
 - `equivalentes`: o que oferecer quando a loja nao tem o modelo pedido (mesmo nivel, qualquer
   marca, do ano de lancamento mais novo para o mais antigo).
 
@@ -23,18 +22,10 @@ from typing import Final
 from app.domain.estoque import ItemEstoque
 from app.domain.valores import Dinheiro, ModeloAparelho
 
-ULTIMAS_UNIDADES_MAX: Final = 2
-"""Quantidade (do item: modelo + capacidade + condicao + cor) ate a qual vale 'ultimas unidades'."""
-
 SEM_COR: Final = "não informada"
 """Marcador de cor que o ERP nao informou (nao e cor desconhecida: nao vai para o relatorio)."""
 
 LIMITE_EQUIVALENTES: Final = 3
-
-
-def ultimas_unidades(quantidade: int) -> bool:
-    """Escassez verdadeira: so com estoque confirmando (1 ou 2 unidades)."""
-    return 0 < quantidade <= ULTIMAS_UNIDADES_MAX
 
 
 # --- cor ---------------------------------------------------------------------------------------
