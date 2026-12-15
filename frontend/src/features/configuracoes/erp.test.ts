@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest"
 import {
   avisosDasTaxas,
   corpoParaForm,
+  estadoDaConexao,
   estadoDoErp,
   formatarRelatorio,
   formParaCorpo,
+  passoInicial,
+  PASSOS_ERP,
+  precisaDePassos,
   rotuloMotivo,
   validarForm,
   type FormErp,
@@ -173,5 +177,35 @@ describe("erp", () => {
       const r = formatarRelatorio({ lidos: "muitos", produtos: 10, por_motivo: { sem_preco: "x" } })
       expect(r).toEqual({ linhas: [], erro: null })
     })
+  })
+})
+
+describe("passo a passo do ERP", () => {
+  const COM_TUDO = { ...SAIDA, chave_configurada: true }
+
+  it("são quatro passos, na ordem: chave, teste, unidade e sincronização", () => {
+    expect(PASSOS_ERP).toEqual(["Chave", "Testar", "Unidade", "Sincronizar"])
+  })
+
+  it("só chave e conexão salvas dispensam o passo a passo", () => {
+    expect(precisaDePassos(COM_TUDO)).toBe(false)
+    expect(precisaDePassos({ ...COM_TUDO, configurada: false })).toBe(true)
+    expect(precisaDePassos({ ...COM_TUDO, chave_configurada: false })).toBe(true)
+    expect(precisaDePassos({ ...SAIDA, configurada: false, chave_configurada: false })).toBe(true)
+  })
+
+  it("sem chave começa no passo 1; com a chave já guardada, no 2", () => {
+    expect(passoInicial({ chave_configurada: false })).toBe(1)
+    expect(passoInicial({ chave_configurada: true })).toBe(2)
+  })
+
+  it("o estado da conexão sai do status da última sincronização", () => {
+    expect(estadoDaConexao(COM_TUDO)).toEqual({ tom: "neutro", rotulo: "Sem sincronizar" })
+    expect(estadoDaConexao({ ...COM_TUDO, ultimo_status: "ok" })).toEqual({ tom: "sucesso", rotulo: "Em dia" })
+    expect(estadoDaConexao({ ...COM_TUDO, ultimo_status: "chave_recusada" })).toEqual({
+      tom: "perigo",
+      rotulo: "Chave recusada",
+    })
+    expect(estadoDaConexao({ ...COM_TUDO, configurada: false })).toEqual({ tom: "neutro", rotulo: "Não conectado" })
   })
 })

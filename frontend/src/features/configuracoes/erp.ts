@@ -105,6 +105,24 @@ export function estadoDoErp(conexao: { configurada: boolean }, ultima: { status:
   return { tom: "neutro", rotulo: "Sem sincronizar" }
 }
 
+/** Estado da conexão a partir do que a API devolve (a conexão salva e o status da última sincronização). */
+export function estadoDaConexao(conexao: Pick<ConexaoErp, "configurada" | "ultimo_status">): EstadoErp {
+  return estadoDoErp(conexao, conexao.ultimo_status ? { status: conexao.ultimo_status } : null)
+}
+
+/** Passos do "conectar o ERP" (nomes curtos, na ordem). */
+export const PASSOS_ERP = ["Chave", "Testar", "Unidade", "Sincronizar"] as const
+
+/** O passo a passo só some quando a chave e a conexão já estão salvas. */
+export function precisaDePassos(conexao: Pick<ConexaoErp, "configurada" | "chave_configurada">): boolean {
+  return !conexao.configurada || !conexao.chave_configurada
+}
+
+/** Onde o passo a passo abre: sem chave, no 1; com a chave já guardada, no 2 (testar). */
+export function passoInicial(conexao: Pick<ConexaoErp, "chave_configurada">): 1 | 2 {
+  return conexao.chave_configurada ? 2 : 1
+}
+
 const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
   month: "2-digit",

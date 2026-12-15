@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
 import { Button } from "@/components/ui/button"
@@ -22,6 +22,7 @@ import { errosDoCorpo, type Cliente } from "@/features/onboarding/grades"
 import {
   avisosDasTaxas,
   corpoParaForm,
+  estadoDaConexao,
   estadoDoErp,
   formatarData,
   formatarRelatorio,
@@ -34,10 +35,12 @@ import {
   validarForm,
   type ConexaoErp,
   type ErrosErp,
+  type EstadoErp,
   type FormErp,
   type TesteConexaoErp,
   type UnidadeErp,
 } from "./erp"
+import { CamposConexao, PassoAPasso, useConexaoErp, type ErpEstado } from "./erp-passos"
 
 function mensagemDaApi(error: unknown, padrao: string): string {
   const mensagens = errosDoCorpo(error)?.map((e) => e.mensagem)
@@ -549,5 +552,156 @@ export function ErpConfig({ cliente, lojaId }: { cliente: Cliente; lojaId: strin
         />
       ) : null}
     </Card>
+  )
+}
+
+/** Estado do ERP para o bloco da grade de Ajustes (um GET leve; `recarregar` depois de salvar no painel). */
+export function useResumoErp(
+  cliente: Cliente,
+  lojaId: string,
+): { estado: EstadoErp | null; falhou: boolean; recarregar: () => void } {
+  const [estado, setEstado] = useState<EstadoErp | null>(null)
+  const [falhou, setFalhou] = useState(false)
+  const [versao, setVersao] = useState(0)
+
+  useEffect(() => {
+    let ativo = true
+    cliente
+      .GET("/lojas/{loja_id}/config/erp", { params: { path: { loja_id: lojaId } } })
+      .then(({ data, response }) => {
+        if (!ativo) return
+        if (!response.ok || !data) {
+          setFalhou(true)
+        } else {
+          setFalhou(false)
+          setEstado(estadoDaConexao(data))
+        }
+      })
+      .catch(() => ativo && setFalhou(true))
+    return () => {
+      ativo = false
+    }
+  }, [cliente, lojaId, versao])
+
+  const recarregar = useCallback(() => setVersao((v) => v + 1), [])
+  return { estado, falhou, recarregar }
+}
+
+function ConexaoPronta({ erp, conexao, form }: { erp: ErpEstado; conexao: ConexaoErp; form: FormErp }) {
+  const estado = estadoDaConexao(conexao)
+  const acaoEmCurso = erp.testando || erp.sincronizando
+  const nuncaSincronizou = !conexao.ultima_sincronizacao_em
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Selo tom={estado.tom}>{estado.rotulo}</Selo>
+          <Selo tom="sucesso">Chave configurada</Selo>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {conexao.ultima_sincronizacao_em
+            ? `Última sincronização: ${formatarData(conexao.ultima_sincronizacao_em)}`
+            : "Ainda não sincronizou."}
+        </p>
+        {conexao.ultimo_status === "chave_recusada" ? (
+          <p role="alert" className="text-sm text-danger">
+            Gere uma nova chave e cole aqui
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant={nuncaSincronizou ? "default" : "outline"}
+            onClick={() => void erp.sincronizar()}
+            disabled={acaoEmCurso}
+          >
+            {erp.sincronizando ? "Sincronizando…" : "Sincronizar agora"}
+          </Button>
+          <Button variant="outline" onClick={() => void erp.testar()} disabled={acaoEmCurso}>
+            {erp.testando ? "Testando…" : "Testar conexão"}
+          </Button>
+        </div>
+        {erp.teste ? (
+          <p
+            role={erp.teste.ok ? "status" : "alert"}
+            className={erp.teste.ok ? "text-sm text-success" : "text-sm text-danger"}
+          >
+            {mensagemDoTeste(erp.teste)}
+          </p>
+        ) : null}
+        {erp.erroAcao ? (
+          <p role="alert" className="text-sm text-danger">
+            {erp.erroAcao}
+          </p>
+        ) : null}
+      </div>
+      <DetalhesSincronizacao conexao={conexao} />
+      <section className="flex flex-col gap-3">
+        <h3 className="text-sm font-semibold text-foreground">Ajustes finos</h3>
+        <CamposConexao erp={erp} form={form} mostrarTaxas />
+        <div>
+          <Button onClick={() => void erp.salvar()} disabled={erp.salvando}>
+            {erp.salvando ? "Salvando…" : "Salvar"}
+          </Button>
+        </div>
+      </section>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        <Button variant="outline" onClick={erp.trocarChave}>
+          Trocar chave
+        </Button>
+        <Button variant="outline" onClick={() => erp.setConfirmandoRemocao(true)}>
+          Remover chave
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Conteúdo do painel "Conexão com o ERP" (sem cartão nem título: o título é do painel). Sem a conexão pronta
+ * mostra o passo a passo de 4 passos; com ela, a visão enxuta (sincronizar, detalhes e ajustes finos).
+ */
+export function ErpPainel({
+  cliente,
+  lojaId,
+  onSalvo,
+}: {
+  cliente: Cliente
+  lojaId: string
+  onSalvo?: () => void
+}) {
+  const erp = useConexaoErp(cliente, lojaId, onSalvo)
+  const { conexao, form } = erp
+
+  if (erp.falha) {
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {erp.falha}
+      </p>
+    )
+  }
+  if (conexao === null || form === null) {
+    return (
+      <div aria-busy="true" className="flex flex-col gap-2">
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+    )
+  }
+  return (
+    <>
+      {erp.emPassos ? <PassoAPasso erp={erp} /> : <ConexaoPronta erp={erp} conexao={conexao} form={form} />}
+      {erp.confirmandoRemocao ? (
+        <DialogoConfirmacao
+          titulo="Remover a chave do Mercado Phone?"
+          descricao="O estoque salvo continua, mas a sincronização para."
+          confirmar="Remover chave"
+          destrutivo
+          erro={erp.erroRemocao}
+          enviando={erp.removendo}
+          onConfirmar={() => void erp.removerChave()}
+          onFechar={() => erp.setConfirmandoRemocao(false)}
+        />
+      ) : null}
+    </>
   )
 }
