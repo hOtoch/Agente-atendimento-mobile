@@ -72,3 +72,4 @@ Dono da loja e vendedor (painel), visitante (landing e login), admin da platafor
 |---|---|
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | Logo reconstruído a partir dos PNGs (`vetores/`) em vez de esperar os SVGs do designer |
+| 2026-12-15 | Implementada (EQ-277 a EQ-280) |
