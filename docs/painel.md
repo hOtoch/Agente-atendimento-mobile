@@ -25,7 +25,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
 | Eval da IA | **Só aparece para o admin da plataforma**: rodar o eval da IA, conferir o juiz e decidir cada caso (ver [Tela: Eval da IA](#tela-eval-da-ia-eval-só-admin)). |
 | Erros apontados (admin) | **Só aparece para o admin da plataforma**, com o número de apontamentos **pendentes** ao lado: a fila dos erros que as lojas apontaram, para decidir e escrever regras (ver [Tela: Erros apontados da equipe](#tela-erros-apontados-da-equipe-apontamentos-só-admin)). |
-| Ajustes | Atalhos para **Minha loja** (onboarding) e **Testar a IA** (Simulador), o atalho para "Como sua IA atende" (a voz da loja), o follow-up automático, os comandos do cliente e a conexão com o ERP. |
+| Ajustes | Uma grade de blocos, em três grupos, com o estado de cada ajuste à vista (voz da IA, horário, regras da equipe, follow-up, retorno da IA, indicação, conexão com o ERP, Minha loja e comandos de teste); cada bloco abre o seu painel. No topo, o botão **Testar a IA** (Simulador). |
 | (rodapé) Trocar senha | Mudar a sua senha. |
 | (rodapé) Tema escuro / Tema claro | Alternar a aparência do painel. A escolha fica salva neste navegador; **sem escolha, o painel abre no tema escuro** (não depende mais do tema do seu computador ou celular). A barra lateral e a tela de login ficam sempre no escuro, mesmo no tema claro. |
 | (rodapé) Sair | Encerrar a sessão. |
@@ -518,9 +518,27 @@ Sem nenhum apontamento aparece "Nenhum erro apontado" (use **Apontar erro** numa
 
 ## Tela: Ajustes (`/configuracoes`)
 
-Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, dois atalhos em cartão, cada um com **Abrir**: **Minha loja** (o Onboarding: "Veja e ajuste os dados que a IA usa para atender") e **Testar a IA** (o Simulador). Depois, em cartões, nesta ordem: **Como sua IA atende** (abre outra página, descrita abaixo; o "?" ao lado do título explica), **Horário da IA**, **Follow-up automático**, **Se o vendedor não responder**, **Programa de indicação**, **Comandos do cliente**, **Regras da equipe** e **Conexão com o ERP**.
+Antes chamada Configurações (o endereço continua `/configuracoes`). **Em uma frase:** é o quadro de avisos da loja: cada ajuste é um **bloco** com ícone, nome e o estado de relance ("Ligado", "24h", "2 regras"), e clicar no bloco abre o painel daquele ajuste. Você vê o estado de tudo sem abrir nada e só entra no que quer mudar.
 
-**Como cada cartão salva.** O interruptor do follow-up e a caixa de **Comandos do cliente** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por cartão: salvar um não leva o que você digitou no outro). Seguindo a regra da spec 021, cada cartão tem **no máximo uma linha de apoio** (até 60 caracteres, uma frase); o resto da explicação fica atrás do **"?"** ao lado do título e o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ajustar conexão", "Ver detalhes").
+No topo, ao lado do título, o botão **Testar a IA** (abre o Simulador). Abaixo, a grade em três grupos (nove blocos):
+
+| Grupo | Bloco | Estado que o bloco mostra | O que acontece ao clicar |
+|---|---|---|---|
+| **Sua IA** | Voz da IA | Em uso (verde), Testando, Desativado ou Padrão da Power | Vai para a página [Como sua IA atende](#como-sua-ia-atende-configuracoesatendimento) (é um link, não um painel) |
+| | Horário da IA | 24h ou Horário próprio | Painel [Horário da IA](#horário-da-ia) |
+| | Regras da equipe | Nenhuma, 1 regra, N regras | Painel [Regras da equipe](#regras-da-equipe-só-leitura) |
+| **Atendimento** | Follow-up automático | Ligado (verde) ou Desligado | Painel [Follow-up automático](#follow-up-automático) |
+| | Se o vendedor não responder | Volta em N min, ou Não volta sozinha (amarelo) | Painel do retorno da IA (mesma seção) |
+| | Programa de indicação | Ligado (verde) ou Desligado | Painel do programa de indicação (mesma seção) |
+| **Loja e sistema** | Conexão com o ERP | O mesmo selo de sempre (Não conectado, Sem sincronizar, Em dia, Com avisos, Falhou, Chave recusada) | Painel [Conexão com o ERP](#conexão-com-o-erp-mercado-phone) |
+| | Minha loja | Completa (verde) ou "N de M passos" (amarelo) | Vai para o Onboarding (link) |
+| | Comandos de teste | Ligados (amarelo, pede atenção em produção) ou Desligados | Painel dos comandos `/reset` e `/ia` do cliente |
+
+Enquanto o estado carrega o bloco mostra um esqueleto; se a leitura falhar, o estado vira **Não carregou** (amarelo). Quando o estado tem cor, ele vem sempre com bolinha e palavra (nunca só cor).
+
+**Como o painel funciona.** No computador o painel abre **à direita** da grade; no celular ocupa a **tela toda**, com o botão **Voltar** no topo. Fecham o painel **Esc**, **Voltar** (celular) ou **Fechar** (computador). O título do painel leva o **"?"** com a explicação mais longa daquele ajuste. Ao salvar dentro do painel, o bloco da grade **atualiza o estado na hora** (salve o horário e o bloco passa a "Horário próprio"). Também dá para abrir direto um painel por endereço, com `?ajuste=<id>` (`horario`, `regras`, `followup`, `retorno`, `indicacao`, `erp`, `comandos`); por exemplo, a aba Taxas do Onboarding traz o link "Abrir a conexão com o ERP" para `/configuracoes?ajuste=erp`. Id desconhecido (ou `voz`/`loja`, que são links) mostra só a grade. Fechar um painel aberto por endereço limpa o `?ajuste=`.
+
+**Como cada painel salva.** O interruptor do follow-up e a caixa de **Comandos de teste** salvam **na hora** e avisam ("Follow-up ligado", "Comandos do cliente ligados."). Os demais têm o seu próprio botão **Salvar** (um por painel: salvar um não leva o que você digitou no outro). Dentro do painel o que raramente se mexe fica num **bloco fechado** ("Ajustar detalhes", "Ver detalhes"). Os blocos da grade não têm linha de apoio: a explicação fica atrás do "?" do painel.
 
 ### Como sua IA atende (`/configuracoes/atendimento`)
 
@@ -529,7 +547,7 @@ Antes chamada Configurações (o endereço continua `/configuracoes`). No topo, 
 **O rapport, em linguagem simples:** com **Sim (recomendado)**, a IA fala no tom da sua loja com um cliente neutro, mas acompanha o cliente que escreve diferente (formal, informal ou com gíria). Com **Não**, a IA fala **sempre** no tom da sua loja, mesmo com um cliente que escreve diferente, e não usa apelidos como "irmão" ou "mano"; a tela mostra o aviso curto "A IA fala sempre no tom da sua loja." e o **"?"** da pergunta traz a explicação completa ("Com Sim, a IA acompanha o jeito do cliente. Com Não, fala sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."). Se o cliente pedir um tratamento (como "senhor"), a IA o mantém nos dois casos.
 
 **Como usar:**
-1. Em **Ajustes**, no cartão **Como sua IA atende**, clique em **Abrir** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que você acompanha, a equipe aprova e o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
+1. Em **Ajustes**, clique no bloco **Voz da IA** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que você acompanha, a equipe aprova e o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
 3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (48 casos de atendimento da Power, cada um com a conversa congelada num ponto e a resposta da IA com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
 4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
@@ -539,7 +557,7 @@ A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativa
 
 **O que o perfil nunca faz:** mudar preço, troca, parcelas, desconto ou as regras do método; usar valores, promoções ou palavrões nas frases. Com "nenhum emoji", o sistema **remove** qualquer emoji de tudo o que a IA envia ao cliente (as respostas, os avisos prontos, o "já te respondo" do vigia e as mensagens de retomada do follow-up, inclusive o texto que a própria loja escreveu para o follow-up), mesmo que a IA escreva um. O tom da IA é perguntado só aqui: a aba Loja não pergunta mais o tom. Com um perfil ativo, o tom antigo salvo (de antes da mudança) deixa de ser usado no prompt; sem perfil e sem tom antigo, a IA atende no tom padrão da Power.
 
-**Bloco técnico:** `frontend/src/features/perfil-atendimento/` e `frontend/src/app/configuracoes/atendimento/`; o cartão de entrada está em `features/configuracoes/configuracoes.tsx` (`AtendimentoConfig`). Chamadas: `GET /lojas/{id}/perfil-atendimento`, `POST .../versoes` (JSON; 422 com o campo errado, 429 no limite), `POST .../ativar` e `POST .../desativar`. A atualização a cada 15 s é o hook `useAtualizarEmTeste` (`atualizar-em-teste.ts`). Regras e fluxo em [apps/perfil-atendimento.md](apps/perfil-atendimento.md); telas em [apps/frontend.md](apps/frontend.md).
+**Bloco técnico:** `frontend/src/features/perfil-atendimento/` e `frontend/src/app/configuracoes/atendimento/`; o bloco de entrada (**Voz da IA**, um link com o estado vindo de `GET /lojas/{id}/perfil-atendimento`; `resumoVoz`) está em `features/configuracoes/configuracoes.tsx`. Chamadas: `GET /lojas/{id}/perfil-atendimento`, `POST .../versoes` (JSON; 422 com o campo errado, 429 no limite), `POST .../ativar` e `POST .../desativar`. A atualização a cada 15 s é o hook `useAtualizarEmTeste` (`atualizar-em-teste.ts`). Regras e fluxo em [apps/perfil-atendimento.md](apps/perfil-atendimento.md); telas em [apps/frontend.md](apps/frontend.md).
 
 #### Para a equipe EquAItor: testar, aprovar e recusar um perfil
 
@@ -566,25 +584,25 @@ Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloquea
 - O **Simulador** continua respondendo a qualquer hora; o **follow-up**, a vigia ("já te respondo") e o retorno da IA também ficam calados fora do horário.
 
 **Tarefa: definir o horário da IA**
-1. Em **Ajustes**, no cartão **Horário da IA**, escolha **Horário próprio**.
+1. Em **Ajustes**, abra o bloco **Horário da IA** e escolha **Horário próprio**.
 2. A tela mostra os sete dias. Em cada um, use o interruptor **Aberto/Fechado** e preencha o início e o fim (o fim precisa ser depois do início, no mesmo dia). Deixe **ao menos um dia aberto**.
 3. Clique em **Salvar horário** ("Horário da IA: salvo."). Vale a partir da próxima mensagem. Erros aparecem ao lado do dia ou abaixo da lista ("Deixe ao menos um dia aberto.").
 4. Para voltar ao padrão, escolha **IA atende 24h** e salve. A grade que você montou é descartada (a próxima vez em "Horário próprio" recomeça de segunda a sexta 09:00–18:00).
 
-Quem entra como admin geral da plataforma vê o cartão só para leitura (a tela não mostra o botão; o servidor aceitaria a alteração). O horário vale sempre em **hora de Brasília**; não há feriados nem mais de uma faixa por dia.
+Quem entra como admin geral da plataforma vê o painel só para leitura (a tela não mostra o botão; o servidor aceitaria a alteração). O horário vale sempre em **hora de Brasília**; não há feriados nem mais de uma faixa por dia.
 
-**Bloco técnico:** `frontend/src/features/configuracoes/horario-ia-cartao.tsx`, `horario-ia.ts` e `use-config-horario-ia.ts`; chamadas `GET` e `PUT /lojas/{id}/config/horario-ia`. Detalhes em [apps/horario-ia.md](apps/horario-ia.md).
+**Bloco técnico:** `frontend/src/features/configuracoes/horario-ia-cartao.tsx` (`HorarioIaPainel`), `horario-ia.ts` e `use-config-horario-ia.ts`; chamadas `GET` e `PUT /lojas/{id}/config/horario-ia`. Detalhes em [apps/horario-ia.md](apps/horario-ia.md).
 
 ### Follow-up automático
 
-**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Esta área tem três cartões: **Follow-up automático**, **Se o vendedor não responder** e **Programa de indicação**. O prazo e as opções do segundo (quando a IA volta a atender um cliente que ficou esperando o vendedor, ou que ficou calado depois de passar ao vendedor) valem mesmo com o follow-up **desligado**.
+**O que é:** a IA **retoma a conversa** com o cliente que parou de responder, **uma mensagem por vez e só no horário comercial**. Clientes que já estão com o vendedor **não** recebem follow-up da IA. Esta área tem três blocos na grade, cada um com o seu painel: **Follow-up automático**, **Se o vendedor não responder** e **Programa de indicação**. O prazo e as opções do segundo (quando a IA volta a atender um cliente que ficou esperando o vendedor, ou que ficou calado depois de passar ao vendedor) valem mesmo com o follow-up **desligado**.
 
-#### Cartão "Follow-up automático"
+#### Painel "Follow-up automático"
 
 À vista, só o essencial:
 
-- O **interruptor** Ligado/Desligado, no canto do cartão. Mexer nele **salva na hora**, sem botão.
-- Uma linha: "A IA chama de volta quem parou de responder." O **"?"** ao lado do título traz a explicação completa (reabordagem leve, pergunta de preocupação e encerramento que deixa a porta aberta; clientes com o vendedor não recebem; nenhuma mensagem fala de valores).
+- O **interruptor** Ligado/Desligado, no topo do painel. Mexer nele **salva na hora**, sem botão. O bloco da grade passa a mostrar **Ligado** ou **Desligado**.
+- O **"?"** ao lado do título do painel traz a explicação completa (reabordagem leve, pergunta de preocupação e encerramento que deixa a porta aberta; clientes com o vendedor não recebem; nenhuma mensagem fala de valores).
 - A **sequência** em três passos numerados, ligados por uma linha: **Reabordagem**, **Preocupação** e **Encerramento**. Com o follow-up desligado ela fica esmaecida.
 - Três etiquetas: **Horário comercial**, **Sem valores** e **Só clientes com a IA**.
 - O bloco fechado **Ajustar detalhes**.
@@ -603,28 +621,28 @@ Dentro de **Ajustar detalhes** ficam os 12 ajustes finos, com o botão **Salvar 
 
 **Se algo der errado ao ligar:** ligar sem nenhuma etapa com horas é recusado; o interruptor **volta para Desligado**, o bloco **Ajustar detalhes abre sozinho** e o erro aparece junto das horas. O mesmo vale para qualquer erro de campo que esteja dentro do bloco. Falha de rede: o interruptor volta e aparece o aviso de sempre ("Não foi possível salvar...").
 
-#### Cartão "Se o vendedor não responder"
+#### Painel "Se o vendedor não responder"
 
 | Campo | O que significa |
 |---|---|
 | A IA volta a atender depois de (minutos) | De **2 a 60** (padrão 5). Se o cliente espera uma resposta do vendedor por mais tempo que isso, sem o vendedor ter mandado nenhuma mensagem (com a primeira caixa abaixo ligada, mesmo que ele já tenha falado antes), a IA volta sozinha, diz ao cliente que o vendedor está ocupado (ou quando a loja abre) e responde o que ficou pendente; o vendedor recebe um aviso no WhatsApp. O prazo é conferido a cada minuto, então o retorno pode levar até 1 minuto a mais. A dica à vista diz "De 2 a 60 minutos."; o **"?"** explica que a contagem parte da primeira mensagem do cliente que ficou sem resposta do vendedor. |
-| A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado, e as duas opções abaixo também (o cartão avisa: "Com “nunca volta” marcada, as opções ficam inativas."). |
+| A IA nunca volta sozinha (caixa de marcação) | Marcada, o cliente fica com o vendedor até alguém **devolver** a conversa à IA pelo painel; o campo de minutos fica desativado, e as duas opções abaixo também (o painel avisa: "Com “nunca volta” marcada, as opções ficam inativas."). |
 | A IA volta mesmo que o vendedor já tenha falado (caixa, **ligada por padrão**) | O vendedor respondeu, o cliente escreveu depois e ficou sem resposta pelo prazo acima: a IA volta. Cada mensagem do cliente sem resposta reabre o prazo. Desmarcada, vendedor que já falou impede a IA de voltar (comportamento antigo). A dica à vista diz "Cada mensagem sem resposta reabre o prazo." |
 | A IA retoma se o cliente ficou esperando calado (caixa, **ligada por padrão**) | Passou ao vendedor e ninguém mais escreveu (nem o cliente, nem o vendedor) depois do tempo abaixo: a IA volta, avisa o cliente ("O vendedor está ocupado agora; enquanto isso eu sigo com você.") e retoma o assunto com uma pergunta curta. Só retoma **no horário da loja** (fora dele, espera abrir) e **uma vez por transferência**. Dica à vista: "Passado o prazo, a IA avisa e segue o atendimento." |
 | A IA retoma depois de (minutos) | De **5 a 120** (padrão 15), contados da **transferência**. Fica inativo se a caixa acima estiver desmarcada ou "nunca volta" marcada. Fora da faixa, o erro aparece no campo ("Informe os minutos (número inteiro entre 5 e 120)."). |
 
-O cartão tem o próprio botão **Salvar retorno** e leva só esses campos. Em qualquer dos casos a IA só volta a atender espera de **até 12 horas**: mensagem mais antiga que isso não é respondida. As duas caixas já nasceram **ligadas** para as lojas que existiam antes da atualização (o comportamento mudou sozinho; para o antigo, desmarque as duas).
+O painel tem o próprio botão **Salvar retorno** (o bloco da grade passa a mostrar "Volta em N min" ou "Não volta sozinha") e leva só esses campos. Em qualquer dos casos a IA só volta a atender espera de **até 12 horas**: mensagem mais antiga que isso não é respondida. As duas caixas já nasceram **ligadas** para as lojas que existiam antes da atualização (o comportamento mudou sozinho; para o antigo, desmarque as duas).
 
 #### Tarefa: ligar o follow-up
 
-1. Abra **Ajustes**, cartão **Follow-up automático**.
+1. Abra **Ajustes** e clique no bloco **Follow-up automático**.
 2. Clique no **interruptor** (Desligado passa a Ligado). Aparece "Follow-up ligado".
 3. Se a loja ainda não tem horas em nenhuma etapa, o interruptor volta e o bloco **Ajustar detalhes** abre sozinho: preencha as horas (por exemplo, 24 em "Novo contato"), ajuste tentativas, intervalo, dias e horário comercial se quiser, clique em **Salvar detalhes** ("Follow-up: ajustes salvos") e ligue de novo.
-4. Para desligar, clique no interruptor outra vez ("Follow-up desligado").
+4. Para desligar, clique no interruptor outra vez ("Follow-up desligado"). Feche o painel (**Esc**, **Fechar** ou **Voltar**): o bloco mostra o novo estado.
 
 #### Tarefa: mudar o prazo para a IA voltar a atender
 
-1. Em **Ajustes**, cartão **Se o vendedor não responder**, ache **A IA volta a atender depois de (minutos)**.
+1. Em **Ajustes**, abra o bloco **Se o vendedor não responder** e ache **A IA volta a atender depois de (minutos)**.
 2. Digite um número de 2 a 60 (ou marque **A IA nunca volta sozinha**).
 3. Se quiser, ajuste as duas caixas e o prazo de **A IA retoma depois de (minutos)**.
 4. Clique em **Salvar retorno** ("Retorno da IA: salvo."). O novo prazo e as opções valem na próxima conferência (a cada minuto), inclusive para conversas que já estão esperando.
@@ -633,13 +651,43 @@ O cartão tem o próprio botão **Salvar retorno** e leva só esses campos. Em q
 
 ### Regras da equipe (só leitura)
 
-O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escreveu para a **sua** IA seguir (em geral, a partir de um erro que você apontou e que "Virou regra"). Não tem botão de salvar: **só a equipe edita**. Sem regras aparece "A equipe ainda não escreveu regras."; se a lista não carregar, "Não foi possível carregar as regras.". O "?" ao lado do título explica que a regra vale na próxima mensagem. Código: `frontend/src/features/configuracoes/regras-equipe.tsx`, API `GET /lojas/{id}/regras-equipe`.
+O painel lista, numerado e na ordem de criação, o que a equipe EquAItor escreveu para a **sua** IA seguir (em geral, a partir de um erro que você apontou e que "Virou regra"). Não tem botão de salvar: **só a equipe edita**. Sem regras aparece "A equipe ainda não escreveu regras."; se a lista não carregar, "Não foi possível carregar as regras.". O bloco da grade mostra só quantas regras há ("Nenhuma", "1 regra", "N regras"). O "?" ao lado do título explica que a regra vale na próxima mensagem. Código: `frontend/src/features/configuracoes/regras-equipe.tsx` (`RegrasPainel`), API `GET /lojas/{id}/regras-equipe`.
+
+### Programa de indicação e Comandos de teste
+
+Os dois são ajustes pequenos, cada um com o seu bloco na grade e o seu painel.
+
+- **Programa de indicação** (grupo Atendimento): um campo de texto (até 500 caracteres) com o que a IA oferece a quem não vai comprar agora ("Indique um amigo e ganhe uma capinha"). **Vazio = programa desligado.** Salvar mostra "Programa de indicação: salvo." e o bloco passa a **Ligado** ou **Desligado**.
+- **Comandos de teste** (grupo Loja e sistema): uma caixa "Aceitar /reset e /ia digitados pelo cliente", com a etiqueta **Só para testes**. Marcar ou desmarcar **salva na hora** ("Comandos do cliente ligados."). A caixa fica desabilitada enquanto a loja não tem perfil (preencha os dados da loja no Onboarding primeiro). O bloco mostra **Ligados** em amarelo porque, em produção, o cliente poderia reiniciar a própria conversa; desligue para não perder o histórico.
 
 ### Conexão com o ERP (Mercado Phone)
 
-**O que é:** liga a loja ao ERP de onde vêm **estoque e preços**. Cada loja cola a **própria chave** do Mercado Phone; o sistema a guarda cifrada e **nunca a mostra de volta** (o **"?"** do título diz isso: "A chave fica guardada com segurança e nunca é mostrada de novo."). O dono e o admin geral podem trocar; a chave só entra, nunca sai.
+**O que é:** liga a loja ao ERP de onde vêm **estoque e preços**. Cada loja cola a **própria chave** do Mercado Phone; o sistema a guarda cifrada e **nunca a mostra de volta** (o **"?"** do título diz isso: "A chave fica guardada com segurança e nunca é mostrada de novo. Estoque e preços vêm do Mercado Phone."). O dono e o admin geral podem trocar; a chave só entra, nunca sai.
 
-**À vista:** ao lado do título, um **selo** com a situação da conexão (bolinha e palavra, nunca só cor); a área da **chave** (abaixo); uma linha "Última sincronização: <data>" (ou "Ainda não sincronizou."); os botões **Sincronizar agora** e **Testar conexão**; e dois blocos fechados.
+**Duas visões, em linguagem de balcão.** Pense num cadastro de um aparelho novo: enquanto a loja **não terminou de conectar**, o painel conduz por um **passo a passo de 4 passos** (um de cada vez, com a barra "N de 4"). Quando a chave **e** a conexão já estão salvas, o passo a passo some e o painel mostra a **conexão pronta**, enxuta, só com o que se usa no dia a dia. O passo a passo volta se você clicar em **Trocar chave** ou **Remover chave**.
+
+**Antes da conexão pronta: o passo a passo**
+
+No alto do painel, a sequência **Chave, Testar, Unidade, Sincronizar** e a barra de progresso. Os passos já feitos aparecem marcados ("Chave salva", "Conexão testada", "Conexão salva") cada um com **Voltar** (refaz aquele passo). O passo aberto depende de onde a loja parou: sem chave, o 1; com a chave já guardada mas a conexão não salva, o 2.
+
+| Passo | O que você faz | Quando avança |
+|---|---|---|
+| 1. **Cole a chave do Mercado Phone** | Cola o link MCP no campo **Chave do Mercado Phone** (escrita apenas, os caracteres ficam escondidos; o "?" explica: em platform.mercadophone.tech/account crie uma chave nova, marque a loja, escolha **Somente leitura** e cole o link MCP) e clica **Salvar chave**. Se já existe chave, aparece também **Manter a chave atual** (ou **Cancelar**, quando veio de **Trocar chave** numa conexão já pronta) | Ao salvar ("Chave do Mercado Phone: salva.") vai ao passo 2 |
+| 2. **Teste a conexão** | Clica **Testar conexão**: a tela lista as lojas que a chave libera (não grava nada). Falha mostra o motivo em vermelho | Teste com sucesso vai ao passo 3 |
+| 3. **Escolha a loja do ERP** | A mensagem do teste, a **Unidade do ERP** escolhida pelo nome numa lista (com uma só, já vem escolhida), o **Filtro da loja**, o **Intervalo de sincronização**, **Sincronização ativa** e **Exportar para o ERP**, e o botão **Salvar conexão** | Ao salvar ("Conexão com o ERP: salva.") vai ao passo 4 |
+| 4. **Sincronize pela primeira vez** | **Sincronizar agora** traz o estoque e os preços; ou **Sincronizar depois** | Sincronizar (ou "depois") fecha o passo a passo e abre a conexão pronta |
+
+**Com a conexão pronta**
+
+| Parte | O que mostra |
+|---|---|
+| Selos | A situação da conexão (tabela abaixo) e **Chave configurada** |
+| Última sincronização | "Última sincronização: <data>" ou "Ainda não sincronizou." Com a chave recusada, o aviso "Gere uma nova chave e cole aqui" |
+| **Sincronizar agora** | Botão de destaque enquanto nunca sincronizou; depois, secundário |
+| **Testar conexão** | Para conferir a chave ou **trocar a unidade** (depois do teste, a Unidade vira a lista de lojas da chave) |
+| **Ver detalhes** (bloco fechado; só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." Logo depois de **Sincronizar agora**, também a linha **Taxas do cartão** ("Atualizadas do ERP", "O ERP não tem taxas de cartão", "Desligado em Ajustes" ou "Não foi possível ler") e os avisos do que faltou. Ao recarregar a tela essa linha some até a próxima sincronização manual |
+| **Ajustes finos** (sempre visível, sem bloco fechado) | Os campos abaixo e o botão **Salvar** |
+| **Trocar chave** / **Remover chave** | No rodapé do painel. **Trocar chave** volta ao passo 1 e refaz o passo a passo (a conexão salva continua). **Remover chave** pede confirmação ("O estoque salvo continua, mas a sincronização para.") e também volta ao passo 1 |
 
 | Selo | Quando aparece |
 |---|---|
@@ -650,42 +698,37 @@ O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escre
 | Falhou (vermelho) | A última deu erro |
 | Chave recusada (vermelho) | O Mercado Phone recusou a chave na última sincronização (revogada ou errada); o estoque anterior foi mantido. Aparece também o aviso "Gere uma nova chave e cole aqui" |
 
-**A chave do Mercado Phone:**
+O mesmo selo é o **estado do bloco** "Conexão com o ERP" na grade de Ajustes.
+
+**Outros casos da chave:**
 
 | Situação | O que a tela mostra |
 |---|---|
-| Loja sem chave | Campo **Chave do Mercado Phone** (escrita apenas, os caracteres ficam escondidos; o "?" explica: em platform.mercadophone.tech/account crie uma chave nova, marque a loja, escolha **Somente leitura** e cole o link MCP) e o botão **Salvar chave**. **Sincronizar agora** e **Testar conexão** ficam desligados, com a nota "Cole a chave primeiro" |
-| Chave salva | O selo **Chave configurada** e os botões **Trocar chave** (reabre o campo, com **Cancelar**) e **Remover chave** (pede confirmação: "O estoque salvo continua, mas a sincronização para.") |
 | Texto colado que não é link nem chave | Erro no campo: "Cole o link MCP ou a chave que o Mercado Phone mostrou" (nada é gravado) |
 | Servidor sem chave mestra | Aviso em vermelho: "O servidor não está pronto para guardar chaves; fale com a equipe." |
 
-| Bloco fechado | O que tem |
-|---|---|
-| **Ver detalhes** (só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." Logo depois de **Sincronizar agora**, também a linha **Taxas do cartão** ("Atualizadas do ERP", "O ERP não tem taxas de cartão", "Desligado em Ajustes" ou "Não foi possível ler") e os avisos do que faltou. Ao recarregar a tela essa linha some até a próxima sincronização manual |
-| **Ajustar conexão** (abre sozinho enquanto a conexão não foi salva, e também quando um erro de campo aparece ao salvar) | Os campos abaixo e o botão **Salvar**. Depois de salvar com sucesso o bloco se fecha |
-
-| Campo (dentro de Ajustar conexão) | O que significa |
+| Campo (passo 3 e Ajustes finos) | O que significa |
 |---|---|
 | Unidade do ERP | Antes de **Testar conexão**: número da unidade (`system_unit_id`) no Mercado Phone. Depois do teste vira uma **lista com o nome de cada loja da chave** ("Nome (id)"); com uma só, ela já vem escolhida. |
 | Filtro da loja | Só se outra loja dividir a mesma unidade; vazio caso contrário. |
 | Intervalo de sincronização (minutos) | De 5 a 1440. |
 | Sincronização ativa | Busca estoque e preços do ERP no intervalo. |
 | Exportar para o ERP | Ao passar para o vendedor, registra cliente e orçamento no ERP (o antigo "Exportar handoff para o ERP"). |
-| Usar as taxas do cartão do ERP | Interruptor, **ligado por padrão**. Ligado, a cada sincronização o sistema lê as formas de pagamento do ERP e monta a tabela de taxas da loja; a grade de taxas do Onboarding fica só para leitura. Desligado, a grade volta a ser editável com as últimas taxas que vieram do ERP. Vale ao clicar **Salvar** na conexão. |
+| Usar as taxas do cartão do ERP (**só nos Ajustes finos**, não no passo 3) | Interruptor, **ligado por padrão**. Ligado, a cada sincronização o sistema lê as formas de pagamento do ERP e monta a tabela de taxas da loja; a grade de taxas do Onboarding fica só para leitura. Desligado, a grade volta a ser editável com as últimas taxas que vieram do ERP. Vale ao clicar **Salvar** nos Ajustes finos. |
 
 #### Tarefa: conectar e sincronizar o ERP
 
 1. No Mercado Phone, em Conta (platform.mercadophone.tech/account), crie uma **Nova chave**: marque a loja certa e escolha **Somente leitura**. Copie o link MCP.
-2. Em **Conexão com o ERP**, cole no campo **Chave do Mercado Phone** e clique em **Salvar chave** ("Chave do Mercado Phone: salva."). Aparece **Chave configurada**.
-3. Clique em **Testar conexão** (não precisa ter salvo a conexão): a tela lista as lojas da chave e abre **Ajustar conexão**. Escolha a **Unidade do ERP** pelo nome, ajuste o intervalo e marque **Sincronização ativa**.
-4. Clique em **Salvar** ("Conexão com o ERP: salva."). O selo passa a **Sem sincronizar**.
-5. Clique em **Sincronizar agora** para puxar o estoque já (só depois de salvar a conexão). O selo e a data da última sincronização se atualizam; se falhou, abra **Ver detalhes** para ler o erro.
+2. Em **Ajustes**, abra o bloco **Conexão com o ERP** (o passo a passo abre no **passo 1 de 4**). Cole no campo **Chave do Mercado Phone** e clique em **Salvar chave** ("Chave do Mercado Phone: salva."). Você segue para o passo 2.
+3. No passo 2, clique em **Testar conexão** (não precisa ter salvo a conexão): a tela lista as lojas da chave e avança para o passo 3.
+4. No passo 3, escolha a **Unidade do ERP** pelo nome, ajuste o intervalo e marque **Sincronização ativa**. Clique em **Salvar conexão** ("Conexão com o ERP: salva."). Você segue para o passo 4.
+5. No passo 4, clique em **Sincronizar agora** para puxar o estoque já (ou **Sincronizar depois**). O painel passa à conexão pronta, com o selo e a data da última sincronização; se falhou, abra **Ver detalhes** para ler o erro. Feche o painel: o bloco da grade mostra o selo novo.
 
 #### Taxas do cartão vindas do ERP
 
 **O que é:** se a loja já cadastrou no Mercado Phone as taxas de cada forma de cartão, você não precisa digitar nada na aba **Taxas**: a cada sincronização (do cron ou do **Sincronizar agora**) o sistema lê as formas de pagamento do ERP e monta a tabela sozinho. É a mesma conexão e a mesma chave do estoque.
 
-**O que você vê:** na aba **Taxas** do Onboarding aparecem o selo **Do ERP**, "Atualizadas em <data>", a frase "Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes." e, se houver, os avisos do que faltou (por exemplo, "O ERP não tem taxa de débito"). A grade fica sem edição, sem **Adicionar parcela**, sem **Salvar** e sem importar planilha. A API recusa (409) qualquer tentativa de gravar a grade ou de importar taxas por planilha enquanto elas vierem do ERP; as regras de preço da planilha continuam valendo.
+**O que você vê:** na aba **Taxas** do Onboarding aparecem o selo **Do ERP**, "Atualizadas em <data>", a frase "Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes.", o link **Abrir a conexão com o ERP** (leva direto ao painel do ERP em Ajustes, `/configuracoes?ajuste=erp`) e, se houver, os avisos do que faltou (por exemplo, "O ERP não tem taxa de débito"). A grade fica sem edição, sem **Adicionar parcela**, sem **Salvar** e sem importar planilha. A API recusa (409) qualquer tentativa de gravar a grade ou de importar taxas por planilha enquanto elas vierem do ERP; as regras de preço da planilha continuam valendo.
 
 | Situação | O que acontece |
 |---|---|
@@ -698,7 +741,7 @@ O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escre
 
 **Se aparecer "Chave recusada":** gere uma chave nova no Mercado Phone e use **Trocar chave**. O selo só sai da tela depois da próxima sincronização (a tela esconde o aviso ao salvar, mas ele volta se você recarregar antes disso). **Remover chave** desliga o ERP da loja: o estoque salvo continua e a IA segue com ele.
 
-**Bloco técnico:** `frontend/src/features/configuracoes/` (`configuracoes.tsx` com Comandos do cliente e o atalho Como sua IA atende; `followup-config.tsx` (cartão), `followup-detalhes.tsx`, `followup-retorno.tsx`, `followup-indicacao.tsx`, `followup-cartao.tsx`, `use-config-followup.ts` e `followup.ts`; `erp-config.tsx`/`erp.ts`). Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/perfil` (indicação e comandos do cliente), `GET/PUT /lojas/{id}/config/erp`, `PUT/DELETE .../config/erp/chave`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+**Bloco técnico:** `frontend/src/features/configuracoes/` (`configuracoes.tsx`: a grade, os resumos de Voz da IA e Minha loja e o painel aberto por `?ajuste=`; `resumos.ts` e `use-resumos.ts`: o estado de cada bloco; `comandos-cliente.tsx`; `followup-config.tsx` (`FollowupPainel`), `followup-detalhes.tsx`, `followup-retorno.tsx` (`RetornoPainel`), `followup-indicacao.tsx` (`IndicacaoPainel`), `followup-cartao.tsx`, `use-config-followup.ts` e `followup.ts`; `erp-config.tsx` (`ErpPainel`), `erp-passos.tsx` (passo a passo) e `erp.ts`). Cada bloco usa `BlocoAjuste` e cada painel `PainelAjuste`, do design system. Chamadas: `GET/PUT /lojas/{id}/config/followup`, `GET/PUT /lojas/{id}/config/perfil` (indicação e comandos do cliente), `GET/PUT /lojas/{id}/config/erp`, `PUT/DELETE .../config/erp/chave`, `POST .../config/erp/testar`, `POST .../config/erp/sincronizar`. Ver [apps/frontend.md](apps/frontend.md#featuresconfiguracoes), [apps/atendimento-handoff.md](apps/atendimento-handoff.md), [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
 
 ---
 
@@ -720,7 +763,7 @@ Mensagens: "A senha atual está incorreta.", "A nova senha precisa ter pelo meno
 
 ## Tela de apoio: Design system (`/design`)
 
-Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (ainda sem uso em tela), paleta oficial Equatorial Axis (Preto, Purple, Axis Cyan e Claro), paletas da marca e funcional, tipografia (Axiforma e Geist Mono), assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque). A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
+Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (para o time técnico e para designers). Exige login. Tem a seção **Marca** (logo com o descritor "Atendimento", símbolo, linha do eixo, horizonte, arte do eixo (ainda sem uso em tela), paleta oficial Equatorial Axis (Preto, Purple, Axis Cyan e Claro), paletas da marca e funcional, tipografia (Axiforma e Geist Mono), assinatura da IA e as regras da marca) e um botão para alternar o tema e ver tudo nos dois modos. Mostra também as peças da spec 021 (**Interruptor**, **Selo**, **Sequência de passos**, **Expansível** e o gráfico com "?" e número em destaque) e, desde a spec 041, o **Bloco de ajuste** e o **Painel de ajuste** da tela Ajustes. A vitrine fica fora da regra dos 60 caracteres. Regras visuais e guia da marca: [../DESIGN.md](../DESIGN.md).
 
 ---
 
@@ -735,11 +778,12 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
-| Editar as taxas do cartão que vêm do ERP | Ajustes > Conexão com o ERP | Desligar **Usar as taxas do cartão do ERP** e **Salvar**; depois editar na aba Taxas. |
+| Editar as taxas do cartão que vêm do ERP | Ajustes > bloco Conexão com o ERP (Ajustes finos) | Desligar **Usar as taxas do cartão do ERP** e **Salvar**; depois editar na aba Taxas. |
 | Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
-| Ligar o follow-up | Ajustes > Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
-| Escolher em que horas a IA atende | Ajustes > Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
-| Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > Como sua IA atende | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
+| Ligar o follow-up | Ajustes > bloco Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
+| Escolher em que horas a IA atende | Ajustes > bloco Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
+| Conectar o ERP (chave do Mercado Phone) | Ajustes > bloco Conexão com o ERP | Seguir o passo a passo de 4 passos: colar a chave, testar, escolher a unidade e sincronizar. |
+| Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > bloco Voz da IA | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Conversas ou Ajustes > **Testar a IA** (Simulador) | Conversar; **Nova conversa** para recomeçar. |

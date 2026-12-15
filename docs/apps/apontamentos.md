@@ -13,7 +13,7 @@ O caminho de um erro:
 1. A loja aponta. O apontamento nasce **pendente** e a mensagem ganha o selo "Apontado · em análise".
 2. Enquanto está pendente, a loja pode **editar** ou **retirar**.
 3. A equipe (admin geral) vê a fila em **Erros apontados** (menu do admin, com o número de pendentes) e decide: **Vira regra**, **Não é erro** ou **Já resolvido**, com uma **nota** que a loja lê. Depois de decidido, **trava** (a loja não edita nem retira).
-4. Se virou regra, a equipe já escreve o texto (até 300 caracteres). A regra entra na lista da loja, que aparece **só para leitura** em Ajustes, e a IA daquela loja a segue na próxima mensagem. Nenhuma outra loja a recebe.
+4. Se virou regra, a equipe já escreve o texto (até 300 caracteres). A regra entra na lista da loja, que aparece **só para leitura** em Ajustes (bloco **Regras da equipe**, que mostra quantas regras há), e a IA daquela loja a segue na próxima mensagem. Nenhuma outra loja a recebe.
 
 Quem pode o quê:
 
@@ -76,7 +76,7 @@ Pontos de atenção em linguagem simples:
 | `frontend/src/features/apontamentos/erros-apontados.tsx` | Tela da loja `/erros-apontados`: lista paginada com filtro de situação |
 | `frontend/src/features/inbox/conversa.tsx`, `inbox.tsx` | Ligam o "Apontar erro" nas mensagens da IA em Conversas (props `lojaId` e `cliente`) |
 | `frontend/src/features/simulador/chat-web.tsx`, `frontend/src/app/simulador/page.tsx` | Ligam o "Apontar erro" nas respostas do simulador (prop `mensagensDaConversa`, que vem da depuração) |
-| `frontend/src/features/configuracoes/regras-equipe.tsx` | Seção "Regras da equipe" em Ajustes (só leitura), no fim, antes do ERP |
+| `frontend/src/features/configuracoes/regras-equipe.tsx` | Painel "Regras da equipe" em Ajustes (só leitura, `RegrasPainel`), aberto pelo bloco da grade (grupo Sua IA); `RegrasEquipe` (o cartão antigo) não é mais usado na página (spec 041) |
 | `frontend/src/features/apontamentos-admin/apontamentos.tsx` | Tela do admin `/apontamentos`: filtros (loja, situação; abre em "Pendentes"), tabela, paginação |
 | `frontend/src/features/apontamentos-admin/detalhe-apontamento.tsx` | Gaveta com o caso e o formulário de decisão (nota, regra opcional, três botões) |
 | `frontend/src/features/apontamentos-admin/editor-regras.tsx` | Gaveta com as regras da loja escolhida (criar, editar, apagar, contador "n de 30") |
@@ -260,3 +260,4 @@ Nenhuma variável de ambiente nova. Os limites (30 regras, 300 caracteres da reg
 ## Specs relacionadas
 
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — apontamentos, regras da equipe, migration 0024, rotas de loja e de admin, regras no prompt, painel da loja e do admin ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
+- [041-ajustes-visual](../specs/041-ajustes-visual/prd.md) — "Regras da equipe" em Ajustes vira bloco na grade (estado "Nenhuma", "1 regra", "N regras") com `RegrasPainel` num painel lateral, ainda só leitura ([tech-spec](../specs/041-ajustes-visual/tech-spec.md)).

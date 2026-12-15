@@ -86,6 +86,7 @@ Para as três da onda 1 não dependerem umas das outras: a T1 declara a união `
 **Arquivos compartilhados e dono por onda:** `package.json`/lock: ninguém (lucide já está no projeto). Sem migrations nem OpenAPI. `DESIGN.md`: T1.
 
 ## Riscos e decisões
+- Desvios na execução (aceitos pelo orquestrador): o `PageHeader` com o botão Testar a IA mora dentro de `Configuracoes` (a página só envolve em `Suspense`, por causa do `useSearchParams`); Voz da IA e Minha loja usam um `BlocoLink` local com o visual do `BlocoAjuste` (o bloco do design system é botão); Minha loja mostra "Completa" ou "N de M passos"; o link do aviso de taxas vira "Abrir a conexão com o ERP" abaixo do aviso no Onboarding; o painel do ERP pronto ganhou **Testar conexão** (para trocar a unidade); com a chave salva e sem conexão, o passo a passo abre no passo 2; os componentes antigos de cartão (`HorarioIa`, `FollowupConfig`, `RegrasEquipe`, `ErpConfig`, `RetornoIa`) ficaram sem uso na página e saem numa limpeza posterior.
 - **Testes existentes procuram títulos de cartão** (`getByRole("heading", { name: "Follow-up automático" })` etc.) → no painel o título vira o título do `PainelAjuste`; T2 ajusta só esses seletores, sem mudar asserções de comportamento.
 - **Resumo e painel lendo o mesmo endpoint** → o resumo faz um GET leve na abertura da página e o painel o seu ao abrir; `onSalvo` chama `recarregar` do resumo. Duas leituras a mais por ajuste aberto; aceitável (sem cache novo).
 - **Admin geral** → o horário da IA continua só leitura como hoje (a regra fica no painel, sem mudança).
@@ -101,3 +102,4 @@ Para as três da onda 1 não dependerem umas das outras: a T1 declara a união `
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Desvios da execução registrados em Riscos e decisões |

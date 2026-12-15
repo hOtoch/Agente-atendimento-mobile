@@ -4,7 +4,7 @@
 
 ## Visão geral (para quem não é técnico)
 
-Até aqui a IA respondia a qualquer hora: o cliente escrevia às 23h e ela atendia. Algumas lojas não querem isso (preferem que o cliente espere o vendedor, ou não querem a IA falando de madrugada). Agora o dono escolhe, em **Ajustes > Horário da IA**, entre:
+Até aqui a IA respondia a qualquer hora: o cliente escrevia às 23h e ela atendia. Algumas lojas não querem isso (preferem que o cliente espere o vendedor, ou não querem a IA falando de madrugada). Agora o dono escolhe, em **Ajustes > bloco Horário da IA** (abre um painel lateral; o bloco da grade mostra "24h" ou "Horário próprio"), entre:
 
 - **IA atende 24h** (o padrão, como sempre foi; toda loja existente continua assim);
 - **Horário próprio**: uma faixa por dia da semana (ex.: segunda a sexta das 9h às 18h, sábado das 9h às 13h, domingo fechado).
@@ -24,7 +24,7 @@ Quem pode mexer: qualquer login da loja lê e salva; o admin geral também alter
 - Dar a decisão "a IA atende agora?" a **todos** os que respondem sozinhos, por um ponto só: a `GuardaLiberacao` devolve a situação (`atende`, `nao_liberada`, `fora_do_horario`). Turno, vigia, varredura de mensagens sem resposta e retorno da IA ficam calados fora do horário **sem código novo**; o follow-up tem a mesma checagem em `loja_liberada`.
 - No turno calado: consumir a mensagem, gravar o evento `ia_fora_do_horario` e avisar o vendedor (sem transferir, sem LLM, uma vez por período).
 - Retomar, na abertura, as conversas caladas (cron a cada minuto).
-- Card "Horário da IA" em Ajustes.
+- Painel "Horário da IA" em Ajustes (`HorarioIaPainel`, aberto pelo bloco da grade; spec 041 trocou o cartão por bloco + painel, o resumo do bloco vem de `resumoHorario`).
 - **Não faz:** feriados, várias faixas por dia, faixa que passa da meia-noite, fuso por loja (tudo UTC−3), aviso ao cliente ("estamos fechados") nem horário por vendedor.
 
 ## Arquivos (arquivo → papel)
@@ -163,7 +163,7 @@ graph TD
 - [atendimento-handoff.md](atendimento-handoff.md): aviso sem transferir (novo motivo), varredura, retorno da IA e follow-up calados fora do horário.
 - [agente.md](agente.md): o turno que decide calar; a retomada reusa o turno normal e só acrescenta uma instrução de sistema.
 - [simulador.md](simulador.md): o simulador ignora o horário.
-- [../painel.md](../painel.md) e [frontend.md](frontend.md): o cartão em Ajustes.
+- [../painel.md](../painel.md) e [frontend.md](frontend.md): o painel em Ajustes.
 
 ## Configuração
 
@@ -206,3 +206,4 @@ Não há variável de ambiente nova. A constante `RETOMADA_MAXIMA` (72 h), o lot
 ## Specs relacionadas
 
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): horário de atendimento da IA (M44): tabela `horario_ia` (migration 0025), rota `config/horario-ia`, silêncio pela `GuardaLiberacao`, aviso ao vendedor, retomada na abertura e card em Ajustes ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
+- [041-ajustes-visual](../specs/041-ajustes-visual/prd.md): o cartão vira bloco na grade de Ajustes (estado "24h" ou "Horário próprio") com `HorarioIaPainel` num painel lateral; só frontend, nenhuma rota nem regra muda ([tech-spec](../specs/041-ajustes-visual/tech-spec.md)).
