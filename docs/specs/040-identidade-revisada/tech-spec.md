@@ -100,3 +100,4 @@ Nenhum.
 |---|---|
 | 2026-12-15 | Rascunho inicial |
 | 2026-12-15 | T3 sem pré-requisito: usa o logo reconstruído em `vetores/` |
+| 2026-12-15 | Implementada (EQ-277 a EQ-280) |
