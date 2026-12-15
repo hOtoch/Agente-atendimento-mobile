@@ -117,6 +117,8 @@ function clienteFalso(opcoes: Opcoes = {}) {
         return json(opcoes.perfilAtendimento ?? { ativo: false, em_andamento: null, vigente: null })
       case "/onboarding":
         return json(ONBOARDING)
+      case "/ia":
+        return json({ situacao: "liberado", pausada: false, ligada: true })
       default:
         return json({ erros: [] }, 404)
     }
@@ -163,6 +165,12 @@ beforeEach(() => {
 afterEach(() => toast.fechar())
 
 describe("Configuracoes (grade de Ajustes)", () => {
+  it("mostra o interruptor 'IA atendendo' no topo, ao lado de Testar a IA", async () => {
+    montar()
+    expect(await screen.findByRole("switch", { name: "IA atendendo" })).toBeChecked()
+    expect(screen.getByRole("link", { name: "Testar a IA" })).toBeInTheDocument()
+  })
+
   it("mostra 3 grupos com rótulo e os 9 blocos com nome", () => {
     montar()
     for (const grupo of ["Sua IA", "Atendimento", "Loja e sistema"]) {

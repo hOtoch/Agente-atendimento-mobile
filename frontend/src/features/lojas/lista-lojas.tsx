@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Selo } from "@/components/ui/selo"
 import type { LojaAdmin } from "@/lib/sessao"
 
 import { formatarData, ROTULO_SITUACAO, VARIANTE_SITUACAO } from "./rotulos"
@@ -23,6 +24,7 @@ function LinhaLoja({ loja, onAcao }: { loja: LojaAdmin; onAcao: (acao: AcaoLoja,
           {loja.perfil_em_analise ? <Badge variant="secondary">Perfil em análise</Badge> : null}
         </div>
       </div>
+      {loja.situacao === "liberado" && loja.ia_pausada ? <Selo tom="aviso">IA desligada pela loja</Selo> : null}
       <p className="text-sm text-muted-foreground">
         {loja.enviado_em ? `Onboarding enviado em ${formatarData(loja.enviado_em)}` : "Onboarding não enviado"}
       </p>

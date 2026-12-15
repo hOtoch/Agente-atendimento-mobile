@@ -76,6 +76,25 @@ describe("PaginaLojas: lista", () => {
     expect(screen.getByText("IA suspensa")).toBeInTheDocument()
   })
 
+  it("loja liberada com a IA desligada pela loja mostra o selo; as demais não", () => {
+    mocks.lojas = lojasFicticias().map((l) => (l.situacao === "liberado" ? { ...l, ia_pausada: true } : l))
+    render(<PaginaLojas />)
+    expect(linha("Loja Beta").getByText("IA desligada pela loja")).toBeInTheDocument()
+    expect(linha("Loja Alfa").queryByText("IA desligada pela loja")).toBeNull()
+    expect(linha("Loja Gama").queryByText("IA desligada pela loja")).toBeNull()
+  })
+
+  it("loja liberada com a IA ligada não mostra o selo", () => {
+    render(<PaginaLojas />)
+    expect(screen.queryByText("IA desligada pela loja")).toBeNull()
+  })
+
+  it("loja suspensa com pausa gravada não mostra o selo (só 'IA suspensa')", () => {
+    mocks.lojas = [{ ...lojasFicticias()[1], situacao: "suspenso", ia_pausada: true }]
+    render(<PaginaLojas />)
+    expect(screen.queryByText("IA desligada pela loja")).toBeNull()
+  })
+
   it("sem lojas mostra o estado vazio e ainda oferece 'Nova loja'", () => {
     mocks.lojas = []
     render(<PaginaLojas />)
