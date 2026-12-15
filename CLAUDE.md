@@ -36,12 +36,13 @@ Papéis:
 | 3. Implementar | `/executar <tarefa>` | operários em paralelo por onda, cherry-pick, bateria rápida | bateria rápida e CI verdes |
 | 3b. Documentar | `/executar` (agente `doc-sync-onboarding`) | `docs/` atualizado pelo diff, commit `docs(onboarding)`, PR | só `.md` de docs alterados |
 | 4. Revisar | `/revisar <PR>` (chamada pela `/executar`) | veredito no PR (`VEREDITO: APROVADO/REPROVADO`) | só BLOQUEANTE reprova; até 3 rodadas, depois escala para o usuário |
-| 5. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` | automático: veredito APROVADO + CI verde (decisão do dono, 2026-12-03) |
+| 5. Avaliar no local | `/executar` (fim) | projeto rodando no local com a branch do PR, screenshot | o dono avalia e pede ajuste ou dá o OK (decisão do dono, 2026-12-15) |
+| 6. Merge | `/executar` (fim) | `gh pr merge --rebase --delete-branch` (dispara o deploy) | veredito APROVADO + CI verde + OK do dono na avaliação local |
 
 Regras do fluxo:
 - **SDD**: a spec em `docs/specs/` é a fonte da verdade da task. Mudou algo no caminho? Atualiza a spec no mesmo PR.
 - **Tarefa simples ou com subtarefas**: subtarefas em ondas quando há partes paralelizáveis, fases dependentes, ou mais de ~400 linhas / 2 módulos (critério completo na `/nova-task`). Prefira tarefas que caibam numa semana: no máximo 3 ondas; passou disso, divida em duas tarefas.
-- **Nunca empilhar specs**: toda branch de trabalho parte da `origin/main` atualizada. Spec nova só começa depois que o PR da anterior entrou na `main` (aprovou → merge na hora). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
+- **Nunca empilhar specs**: toda branch de trabalho parte da `origin/main` atualizada. Spec nova só começa depois que o PR da anterior entrou na `main` (aprovou e o dono deu o OK no local → merge). Com a `main` andando por baixo de uma branch, cada rebase vira conflito.
 - **Contratos primeiro**: interface compartilhada entre tarefas paralelas é criada numa onda anterior.
 - **Arquivos (posse)**: duas issues da mesma onda nunca mexem no mesmo arquivo; `pyproject.toml`/`uv.lock`, migrations, `openapi.json` e cliente TS têm um dono por onda.
 - **Worktrees à mão** em `.worktrees/` (NÃO usar `isolation: "worktree"` do Agent: o orquestrador escolhe o SHA base e o nome da branch de cada operário). As worktrees não recebem `.env`: os testes usam os valores padrão (banco de teste na 5433) e nenhuma chave paga. Remova a worktree assim que a issue for integrada.
