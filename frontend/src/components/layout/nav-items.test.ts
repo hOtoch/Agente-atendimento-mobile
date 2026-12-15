@@ -31,18 +31,26 @@ describe("itensDoMenu", () => {
     ])
   })
 
-  it("admin sem loja: Lojas, Qualidade da IA e a fila de Erros apontados", () => {
+  it("admin sem loja: Lojas, Qualidade da IA, Eval da IA e a fila de Erros apontados", () => {
     expect(menu(true, false).map((i) => [i.label, i.href])).toEqual([
       ["Lojas", "/lojas"],
       ["Qualidade da IA", "/qualidade"],
+      ["Eval da IA", "/eval"],
       ["Erros apontados", "/apontamentos"],
     ])
   })
 
-  it("admin com loja: Lojas, Qualidade, a fila, Hoje, Conversas, Desempenho e Ajustes, sem Minha loja", () => {
-    const esperado = ["Lojas", "Qualidade da IA", "Erros apontados", "Hoje", "Conversas", "Desempenho", "Ajustes"]
+  it("admin com loja: Lojas, Qualidade, Eval, a fila, Hoje, Conversas, Desempenho e Ajustes, sem Minha loja", () => {
+    const esperado = ["Lojas", "Qualidade da IA", "Eval da IA", "Erros apontados", "Hoje", "Conversas", "Desempenho", "Ajustes"]
     expect(rotulos(true, true)).toEqual(esperado)
     expect(rotulos(true, true, true)).toEqual(esperado)
+  })
+
+  it("quem não é admin não vê o item Eval da IA", () => {
+    for (const temLoja of [true, false]) {
+      expect(rotulos(false, temLoja)).not.toContain("Eval da IA")
+      expect(menu(false, temLoja).some((i) => i.href === "/eval")).toBe(false)
+    }
   })
 
   it("o admin não vê o item da loja: só a fila dele, e só ela leva o contador de pendentes", () => {

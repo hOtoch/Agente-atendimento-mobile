@@ -179,13 +179,13 @@ describe("AppShell", () => {
       rota.lojas = LOJAS
     })
 
-    it("sem loja escolhida: menu só com Lojas, Qualidade da IA e Erros apontados, seletor e sem faixa", () => {
+    it("sem loja escolhida: menu só com Lojas, Qualidade da IA, Eval da IA e Erros apontados, seletor e sem faixa", () => {
       rota.lojaId = ""
       rota.loja = ""
       rota.atual = "/lojas"
       render(<AppShell>x</AppShell>)
       const nav = screen.getByRole("navigation", { name: /principal/i })
-      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Lojas", "Qualidade da IA", "Erros apontados"])
+      expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Lojas", "Qualidade da IA", "Eval da IA", "Erros apontados"])
       expect(within(nav).getByRole("link", { name: "Lojas" })).toHaveAttribute("href", "/lojas")
       expect(within(nav).getByRole("link", { name: "Qualidade da IA" })).toHaveAttribute("href", "/qualidade")
       expect(screen.getByRole("combobox", { name: "Loja" })).toHaveTextContent("Escolher loja")
@@ -199,6 +199,7 @@ describe("AppShell", () => {
       expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual([
         "Lojas",
         "Qualidade da IA",
+        "Eval da IA",
         "Erros apontados",
         "Hoje",
         "Conversas",

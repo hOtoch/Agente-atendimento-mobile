@@ -1,5 +1,6 @@
 import {
   ChartNoAxesCombined,
+  FlaskConical,
   Flag,
   Gauge,
   MessageSquare,
@@ -26,6 +27,7 @@ const AJUSTES: NavItem = { label: "Ajustes", href: "/configuracoes", icon: Slide
 const MINHA_LOJA: NavItem = { label: "Minha loja", href: "/onboarding", icon: Store }
 const LOJAS: NavItem = { label: "Lojas", href: "/lojas", icon: Store }
 const QUALIDADE: NavItem = { label: "Qualidade da IA", href: "/qualidade", icon: Gauge }
+const EVAL: NavItem = { label: "Eval da IA", href: "/eval", icon: FlaskConical }
 const ERROS_APONTADOS: NavItem = {
   label: "Erros apontados",
   href: "/apontamentos",
@@ -41,7 +43,7 @@ export const NAV_ITEMS: readonly NavItem[] = [HOJE, CONVERSAS, DESEMPENHO, ERROS
 
 /**
  * Itens do menu conforme o login (o acesso de verdade é negado pela API): lojista = os quatro itens,
- * com Minha loja no topo enquanto o onboarding não foi enviado; admin = Lojas, Qualidade da IA e a fila
+ * com Minha loja no topo enquanto o onboarding não foi enviado; admin = Lojas, Qualidade da IA, Eval da IA e a fila
  * de Erros apontados (com o contador de pendentes), mais os quatro itens do dia a dia quando há loja
  * escolhida (o onboarding e a lista de erros da loja são do lojista).
  */
@@ -55,6 +57,6 @@ export function itensDoMenu({
   aguardandoOnboarding: boolean
 }): readonly NavItem[] {
   if (!admin) return aguardandoOnboarding ? [MINHA_LOJA, ...NAV_ITEMS] : NAV_ITEMS
-  const base = [LOJAS, QUALIDADE, ERROS_APONTADOS]
+  const base = [LOJAS, QUALIDADE, EVAL, ERROS_APONTADOS]
   return temLoja ? [...base, ...DIA_A_DIA] : base
 }
