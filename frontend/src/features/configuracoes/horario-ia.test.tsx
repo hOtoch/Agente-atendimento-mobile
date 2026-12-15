@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { Toaster } from "@/components/ui/toast"
+import { Toaster, toast } from "@/components/ui/toast"
 import { criarCliente } from "@/lib/api"
 import { violacoesDeTexto } from "@/test/textos-curtos"
 
-import { HorarioIa } from "./horario-ia-cartao"
+import { HorarioIa, HorarioIaPainel } from "./horario-ia-cartao"
 
 const mocks = vi.hoisted(() => ({ podeAgir: true }))
 vi.mock("@/lib/sessao", () => ({ usePodeAgir: () => mocks.podeAgir }))
@@ -51,11 +51,11 @@ function apiFalsa(get: Resposta, put?: (corpo: unknown) => Resposta) {
   return { cliente: criarCliente("http://api.local", fetchFalso), puts }
 }
 
-function montar(get: Resposta, put?: (corpo: unknown) => Resposta) {
+function montar(get: Resposta, put?: (corpo: unknown) => Resposta, onSalvo?: () => void) {
   const api = apiFalsa(get, put)
   render(
     <>
-      <HorarioIa cliente={api.cliente} lojaId={LOJA} />
+      <HorarioIaPainel cliente={api.cliente} lojaId={LOJA} onSalvo={onSalvo} />
       <Toaster />
     </>,
   )
@@ -70,17 +70,32 @@ beforeEach(() => {
   mocks.podeAgir = true
 })
 
-describe("HorarioIa", () => {
-  it("em 24h mostra a escolha marcada, o texto de ajuda e nenhuma grade", async () => {
+// O sonner guarda os avisos ativos e repete no próximo Toaster: fecha os do teste anterior.
+afterEach(() => toast.fechar())
+
+describe("HorarioIaPainel", () => {
+  it("em 24h mostra a escolha marcada e nenhuma grade, sem título nem ajuda no painel", async () => {
     montar({ corpo: EM_24H })
     expect(await screen.findByRole("radio", { name: "IA atende 24h" })).toBeChecked()
     expect(screen.getByRole("radio", { name: "Horário próprio" })).not.toBeChecked()
-    expect(screen.getByRole("heading", { name: "Horário da IA" })).toBeInTheDocument()
-    const texto = "Fora deste horário a IA não responde; o vendedor é avisado e a IA retoma ao abrir."
-    expect(screen.queryByText(texto)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Horário da IA" }))
-    expect(screen.getByText(texto)).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Horário da IA" })).not.toBeInTheDocument()
+    expect(screen.queryByText("Escolha quando a IA atende.")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Ajuda: Horário da IA" })).not.toBeInTheDocument()
     expect(screen.queryByLabelText("Segunda-feira: início")).not.toBeInTheDocument()
+  })
+
+  it("salvar chama onSalvo; salvar com erro de campo não chama", async () => {
+    const user = userEvent.setup()
+    const onSalvo = vi.fn()
+    montar({ corpo: PROPRIO }, undefined, onSalvo)
+    await screen.findByRole("radio", { name: "Horário próprio" })
+    fireEvent.change(fim(2), { target: { value: "07:00" } })
+    await user.click(screen.getByRole("button", { name: "Salvar horário" }))
+    await screen.findByText("O fim deve ser depois do início.")
+    expect(onSalvo).not.toHaveBeenCalled()
+    fireEvent.change(fim(2), { target: { value: "19:00" } })
+    await user.click(screen.getByRole("button", { name: "Salvar horário" }))
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledTimes(1))
   })
 
   it("com horário próprio mostra uma linha por dia, de segunda a domingo", async () => {
@@ -225,6 +240,19 @@ describe("HorarioIa", () => {
     expect(fim(0)).toHaveAttribute("readonly")
     await userEvent.click(screen.getByRole("radio", { name: "IA atende 24h" }))
     expect(screen.getByRole("radio", { name: "Horário próprio" })).toBeChecked()
+  })
+})
+
+describe("cartão antigo (até a página de Ajustes trocar)", () => {
+  it("HorarioIa segue com título, linha de apoio e o ? com a explicação", async () => {
+    const api = apiFalsa({ corpo: EM_24H })
+    render(<HorarioIa cliente={api.cliente} lojaId={LOJA} />)
+    expect(await screen.findByRole("heading", { name: "Horário da IA" })).toBeInTheDocument()
+    expect(screen.getByText("Escolha quando a IA atende.")).toBeInTheDocument()
+    const texto = "Fora deste horário a IA não responde; o vendedor é avisado e a IA retoma ao abrir."
+    expect(screen.queryByText(texto)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Ajuda: Horário da IA" }))
+    expect(screen.getByText(texto)).toBeInTheDocument()
   })
 })
 
