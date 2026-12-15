@@ -105,8 +105,14 @@ export function estadoDoErp(conexao: { configurada: boolean }, ultima: { status:
   return { tom: "neutro", rotulo: "Sem sincronizar" }
 }
 
-/** Estado da conexão a partir do que a API devolve (a conexão salva e o status da última sincronização). */
-export function estadoDaConexao(conexao: Pick<ConexaoErp, "configurada" | "ultimo_status">): EstadoErp {
+/**
+ * Estado da conexão a partir do que a API devolve. Sem a chave a sincronização parou: "Não conectado",
+ * mesmo com a conexão salva e o último status antigo (remover a chave não apaga a conexão).
+ */
+export function estadoDaConexao(
+  conexao: Pick<ConexaoErp, "configurada" | "chave_configurada" | "ultimo_status">,
+): EstadoErp {
+  if (!conexao.chave_configurada) return { tom: "neutro", rotulo: "Não conectado" }
   return estadoDoErp(conexao, conexao.ultimo_status ? { status: conexao.ultimo_status } : null)
 }
 
