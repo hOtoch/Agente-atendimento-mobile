@@ -108,10 +108,30 @@ const LARGURA_LOGOTIPO = 635
 const LARGURA_LOGOTIPO_REGISTRO = 662
 const ALTURA_LOGOTIPO = 123
 
-const TAMANHO_LOGOTIPO: Record<"sm" | "md" | "lg", { altura: string; gap: string; descritor: string }> = {
-  sm: { altura: "h-6", gap: "gap-1.5", descritor: "text-[0.5rem]" },
-  md: { altura: "h-8", gap: "gap-2", descritor: "text-[0.625rem]" },
-  lg: { altura: "h-11", gap: "gap-2.5", descritor: "text-xs" },
+type MedidasLogotipo = {
+  simbolo: string
+  letras: string
+  gap: string
+  descritor: string
+  px: { simbolo: number; letras: number; gap: number }
+}
+
+/**
+ * O símbolo novo é ~2,1× mais largo que alto: fica mais baixo que as letras para o logo caber na barra
+ * lateral aberta (15rem − px-4 = 208 px no `md`). As medidas em px espelham as classes (1 unidade = 4 px)
+ * e alimentam `larguraLogotipoPx`, conferida no teste.
+ */
+const TAMANHO_LOGOTIPO: Record<"sm" | "md" | "lg", MedidasLogotipo> = {
+  sm: { simbolo: "h-4", letras: "h-6", gap: "gap-1.5", descritor: "text-[0.5rem]", px: { simbolo: 16, letras: 24, gap: 6 } },
+  md: { simbolo: "h-5", letras: "h-7", gap: "gap-2", descritor: "text-[0.625rem]", px: { simbolo: 20, letras: 28, gap: 8 } },
+  lg: { simbolo: "h-7", letras: "h-10", gap: "gap-2.5", descritor: "text-xs", px: { simbolo: 28, letras: 40, gap: 10 } },
+}
+
+/** Largura do logotipo completo (símbolo + espaço + nome) em px, a partir dos viewBox. */
+export function larguraLogotipoPx(tamanho: "sm" | "md" | "lg", registro: boolean): number {
+  const { px } = TAMANHO_LOGOTIPO[tamanho]
+  const nome = registro && tamanho !== "sm" ? LARGURA_LOGOTIPO_REGISTRO : LARGURA_LOGOTIPO
+  return (px.simbolo * VIEWBOX_SIMBOLO.largura) / VIEWBOX_SIMBOLO.altura + px.gap + (px.letras * nome) / ALTURA_LOGOTIPO
 }
 
 /**
@@ -134,7 +154,7 @@ export function Logotipo({
   className?: string
 }) {
   const id = useIdGradiente()
-  const { altura, gap, descritor: tamanhoDescritor } = TAMANHO_LOGOTIPO[tamanho]
+  const { simbolo, letras, gap, descritor: tamanhoDescritor } = TAMANHO_LOGOTIPO[tamanho]
   const comRegistro = registro && tamanho !== "sm"
   const largura = comRegistro ? LARGURA_LOGOTIPO_REGISTRO : LARGURA_LOGOTIPO
   return (
@@ -145,7 +165,7 @@ export function Logotipo({
       className={cn("inline-flex items-start text-foreground", gap, className)}
     >
       {/* Compacto: o símbolo (2,1 vezes mais largo que alto) cabe na barra recolhida de 3,5 rem. */}
-      <SimboloEquador tom="marca" className={compacto ? "w-10" : cn("w-auto", altura)} />
+      <SimboloEquador tom="marca" className={compacto ? "w-10" : cn("mt-0.5 w-auto", simbolo)} />
       {compacto ? null : (
         <span className="flex flex-col gap-1">
           <svg
@@ -153,7 +173,7 @@ export function Logotipo({
             focusable={false}
             xmlns="http://www.w3.org/2000/svg"
             viewBox={`0 0 ${largura} ${ALTURA_LOGOTIPO}`}
-            className={cn("w-auto shrink-0 overflow-visible", altura)}
+            className={cn("w-auto shrink-0 overflow-visible", letras)}
           >
             <GradienteEixo id={id} vetor={VETOR_IA} />
             <g data-slot="letras" fill="currentColor">
