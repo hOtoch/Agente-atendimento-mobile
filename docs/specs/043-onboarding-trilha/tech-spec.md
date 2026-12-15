@@ -81,3 +81,4 @@ T2 importa os tipos `GrupoTrilha`/`EstadoEtapa`. Para não depender de T1 na mes
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Implementada (EQ-307 a EQ-309) |
