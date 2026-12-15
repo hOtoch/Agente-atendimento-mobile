@@ -27,7 +27,7 @@ calculados no domínio; a spec das telas os mostra.
 |---|---|---|
 | domain | Tipos do cadastro (`ItemCadastro`, `RegrasCadastroErp`, resultados, decisões, sugestão, alertas); `traduzir`, extratores (estado, capacidade, marca, chave do modelo), `aplicar_decisao`; `validar_sugestao`, `pode_sugerir`, `caiu_mais_da_metade`, `avaliar_alertas` | `backend/app/domain/cadastro_erp.py` (tipos), `cadastro_erp_traducao.py`, `cadastro_erp_validacao.py` |
 | application | Portas `RepositorioCadastroErp` e `SugeridorCadastro`; casos de uso `ResolverPendente`, `CorrigirItemImportado`, `ClassificarCadastro`, `ConsultarCadastro`, `SugerirPendentes`; sincronização carrega regras, grava fila e vistos, detecta queda | `backend/app/application/cadastro_erp_portas.py`, `cadastro_erp.py`, `sugerir_cadastro.py`, `cadastro_erp_memoria.py`, `estoque_erp.py` |
-| adapters / infra | Item cru → `ItemCadastro`; `para_loja(filtro, regras)`; conferência ao vivo com as regras da loja; repositório SQL; sugeridor por LLM; migration 0028; cron do worker; comando | `adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `adapters/outbound/db/{cadastro_erp,conexao_erp,models}.py`, `adapters/outbound/llm/sugeridor_cadastro.py`, `infra/{composicao,mercadophone,cadastro_erp,sugestao_cadastro,worker,settings,llm}.py`, `migrations/versions/0028_cadastro_erp.py`, `scripts/cadastro_erp.py` |
+| adapters / infra | Item cru → `ItemCadastro`; `para_loja(filtro, regras)`; conferência ao vivo com as regras da loja; repositório SQL; sugeridor por LLM; migration 0029; cron do worker; comando | `adapters/outbound/mercadophone/{mapear,fonte,conferencia}.py`, `adapters/outbound/db/{cadastro_erp,conexao_erp,models}.py`, `adapters/outbound/llm/sugeridor_cadastro.py`, `infra/{composicao,mercadophone,cadastro_erp,sugestao_cadastro,worker,settings,llm}.py`, `migrations/versions/0029_cadastro_erp.py`, `scripts/cadastro_erp.py` |
 | frontend | nada nesta spec (spec das telas) | — |
 | agente / prompt | nada muda: o agente continua lendo o `estoque_local`; pendente nunca chega a ele | — |
 
@@ -303,7 +303,7 @@ conexão.
   `FakeLLM` (CLAUDE.md §1.6); a chamada real só acontece em produção, como recurso do produto.
 
 ## Dados e migrations
-Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar antes com 0028, renumerar na integração):
+Migration `0029_cadastro_erp` (`down_revision = "0028"`; planejada como 0028, renumerada porque a `0028_ia_pausada` da spec 044 entrou antes na `main`):
 - `cadastro_erp_regras`: `loja_id` uuid PK FK `lojas` CASCADE; `regras` jsonb not null; `vistos` jsonb null; `vistos_em`
   timestamptz null; `sugestoes_dia` date null; `sugestoes_qtd` int not null default 0; `atualizado_em` timestamptz not null.
 - `cadastro_erp_pendentes`: `id` uuid PK; `loja_id` FK CASCADE (indexada); `erp_produto_id` bigint; `sku` varchar(100);
@@ -340,7 +340,7 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
 |---|---|---|---|---|---|
-| T1 | Contratos: tipos do cadastro, portas e schema (migration 0028) | 1 | — | `backend/app/domain/cadastro_erp.py`, `backend/app/application/cadastro_erp_portas.py`, `backend/app/domain/conexao_erp.py`, `backend/app/adapters/outbound/db/models.py`, `backend/app/adapters/outbound/db/conexao_erp.py`, `backend/migrations/versions/0028_cadastro_erp.py`, testes de migration e de tipos | [EQ-297](https://otochpower.atlassian.net/browse/EQ-297) |
+| T1 | Contratos: tipos do cadastro, portas e schema (migration 0029) | 1 | — | `backend/app/domain/cadastro_erp.py`, `backend/app/application/cadastro_erp_portas.py`, `backend/app/domain/conexao_erp.py`, `backend/app/adapters/outbound/db/models.py`, `backend/app/adapters/outbound/db/conexao_erp.py`, `backend/migrations/versions/0029_cadastro_erp.py`, testes de migration e de tipos | [EQ-297](https://otochpower.atlassian.net/browse/EQ-297) |
 | T2 | Tradução no domínio (`traduzir`, extratores, `chave_modelo`, `marca_do_nome`, `aplicar_decisao`) + regressão da Laviola | 2 | T1 | `backend/app/domain/cadastro_erp_traducao.py`, `backend/tests/unit/domain/test_cadastro_erp_traducao.py`, `backend/tests/fixtures/mercadophone/laviola_2026_12_15.json` | [EQ-299](https://otochpower.atlassian.net/browse/EQ-299) |
 | T3 | Validação da sugestão, teto e alertas no domínio | 2 | T1 | `backend/app/domain/cadastro_erp_validacao.py`, `backend/tests/unit/domain/test_cadastro_erp_validacao.py` | [EQ-300](https://otochpower.atlassian.net/browse/EQ-300) |
 | T4 | Persistência: repositório SQL e em memória, `ultimo_bom` | 2 | T1 | `backend/app/adapters/outbound/db/cadastro_erp.py`, `backend/app/application/cadastro_erp_memoria.py`, `backend/app/adapters/outbound/db/conexao_erp.py`, `backend/tests/integration/test_cadastro_erp_sql.py` | [EQ-301](https://otochpower.atlassian.net/browse/EQ-301) |
@@ -383,4 +383,4 @@ Migration `0028_cadastro_erp` (`down_revision = "0027"`; se a EQ-229/M46 entrar 
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
-| 2026-12-15 | Implementada (EQ-297, EQ-299 a EQ-305). Onda 2: ajustes da tradução registrados (assinatura sem preço/quantidade, IMEI basta, vazios descartados); T6 ganha `application/config/memoria.py` |
+| 2026-12-15 | Migration renumerada para 0029 no rebase (a 0028 ficou com a spec 044). Implementada (EQ-297, EQ-299 a EQ-305). Onda 2: ajustes da tradução registrados (assinatura sem preço/quantidade, IMEI basta, vazios descartados); T6 ganha `application/config/memoria.py` |
