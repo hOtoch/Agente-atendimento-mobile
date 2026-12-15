@@ -1,17 +1,18 @@
 # Estoque, ERP (Mercado Phone) e importação de planilhas
 
-> Código: `backend/app/application/{estoque,estoque_ao_vivo,estoque_erp,estoque_resiliente,pedido_erp,exportar_handoff_erp}.py`, `backend/app/application/importacao/`, `backend/app/application/config/{conexao_erp,credencial_erp,vendedores_erp}.py`, `backend/app/domain/credencial_erp.py`, `backend/app/adapters/outbound/{estoque,mercadophone,planilhas,cripto}/`, `backend/app/adapters/outbound/db/credencial_erp.py`, `backend/app/adapters/inbound/http/{importacao,conexao_erp,schemas_conexao_erp,vendedores_erp}.py`, `backend/app/infra/mercadophone.py`, `backend/migrations/versions/0020_credencial_erp.py`, `backend/scripts/{mercadophone_smoke,migrar_chave_erp,gerar_modelos_xlsx}.py`
+> Código: `backend/app/application/{estoque,estoque_ao_vivo,estoque_erp,estoque_resiliente,pedido_erp,exportar_handoff_erp,taxas_erp}.py`, `backend/app/application/importacao/`, `backend/app/application/config/{conexao_erp,credencial_erp,vendedores_erp}.py`, `backend/app/domain/{credencial_erp,taxas_erp}.py`, `backend/app/adapters/outbound/{estoque,mercadophone,planilhas,cripto}/`, `backend/app/adapters/outbound/db/credencial_erp.py`, `backend/app/adapters/inbound/http/{importacao,conexao_erp,schemas_conexao_erp,vendedores_erp}.py`, `backend/app/infra/mercadophone.py`, `backend/migrations/versions/{0020_credencial_erp,0027_taxas_erp}.py`, `backend/scripts/{mercadophone_smoke,migrar_chave_erp,gerar_modelos_xlsx}.py`
 
 ## Visão geral (para quem não é técnico)
 
-Quando o cliente pergunta "tem iPhone 15 Pro 256 GB azul?", o agente de IA **não inventa a resposta**: ele consulta o estoque da loja. Este módulo é o "almoxarifado digital" que responde a essa pergunta com quatro preocupações:
+Quando o cliente pergunta "tem iPhone 15 Pro 256 GB azul?", o agente de IA **não inventa a resposta**: ele consulta o estoque da loja. Este módulo é o "almoxarifado digital" que responde a essa pergunta com cinco preocupações:
 
 1. **De onde vem o estoque.** Há duas formas de a loja alimentar o sistema:
    - **Planilha Excel (.xlsx)**: a loja baixa um modelo vazio, preenche e envia pelo painel. O sistema confere linha a linha, aponta o erro com a célula exata (`estoque!F7`) e só grava se tudo estiver certo.
    - **ERP Mercado Phone** (o sistema de gestão que as lojas já usam): o sistema copia o estoque do ERP de tempos em tempos (padrão: a cada 15 minutos) para uma tabela própria. O agente **sempre lê essa cópia local**, nunca bate no ERP a cada pergunta (seria lento: ler tudo leva segundos).
 2. **Estar atualizado.** Entre duas cópias, o aparelho pode ter sido vendido no balcão. Por isso, **antes de montar a proposta** o sistema pergunta ao ERP, ao vivo, só sobre aquele aparelho: "ainda tem? o preço mudou?". Se vendeu, o agente é avisado e oferece outro. Se o ERP estiver fora do ar, a conversa segue com o dado da cópia, marcado como "pode estar desatualizado".
 3. **Não quebrar quando algo falha.** Um cache de 60 segundos e novas tentativas automáticas protegem a conversa de oscilações. Se a cópia do ERP vier vazia ou der erro, o estoque anterior é mantido: **nunca se troca um estoque bom por um estoque ruim**.
-4. **Devolver o lead ao ERP.** Quando o cliente fecha e a conversa passa para um vendedor (handoff), o sistema pode (se a loja ligar a opção, desligada por padrão) criar o **cliente** e um **orçamento** no ERP com os valores que o código já calculou. O vendedor abre o ERP e o orçamento está lá.
+4. **Taxas da maquininha (spec 038).** As taxas do cartão que a loja paga já estão cadastradas no ERP (por forma de pagamento). Em vez de o dono digitá-las de novo, o sistema as lê **junto com o estoque** e monta sozinho a tabela de taxas da loja; a grade do painel passa a mostrar "Do ERP", só para leitura. Se o ERP não tiver taxas, ou o dono desligar a opção, tudo continua como antes (grade e planilha).
+5. **Devolver o lead ao ERP.** Quando o cliente fecha e a conversa passa para um vendedor (handoff), o sistema pode (se a loja ligar a opção, desligada por padrão) criar o **cliente** e um **orçamento** no ERP com os valores que o código já calculou. O vendedor abre o ERP e o orçamento está lá.
 
 Analogia: o ERP é o "caderno oficial" da loja; o `estoque_local` é uma **fotocópia** que o agente lê o tempo todo; a sincronização refaz a fotocópia periodicamente; e a conferência ao vivo é uma **ligação rápida ao balcão** ("ainda tem esse aqui?") feita só no momento em que o preço vai ser dito ao cliente.
 
@@ -32,7 +33,8 @@ Regra de ouro do projeto que vale aqui: **o código decide, o LLM conversa**. Ne
 | Tradução do item do ERP para linha de estoque (e descartes) | `adapters/outbound/mercadophone/mapear.py` |
 | Exportar handoff (cliente + orçamento) para o ERP | `application/pedido_erp.py`, `application/exportar_handoff_erp.py`, `adapters/outbound/mercadophone/pedido.py` |
 | Importar vendedores do ERP | `application/config/vendedores_erp.py`, `adapters/outbound/mercadophone/vendedores.py` |
-| Conexão ERP por loja (unidade, filtro, intervalo, flags) | `application/config/conexao_erp.py`, `domain/conexao_erp.py` |
+| Conexão ERP por loja (unidade, filtro, intervalo, flags, opção das taxas do cartão) | `application/config/conexao_erp.py`, `domain/conexao_erp.py` |
+| Taxas da maquininha a partir das formas de pagamento do ERP (spec 038): classificar, montar a tabela, sincronizar com falha isolada e travar a grade | `domain/taxas_erp.py`, `application/taxas_erp.py`, `application/estoque_erp.py` (chama), `application/config/casos_de_uso.py` (`TaxasVemDoErp`) |
 | Chave do Mercado Phone por loja: interpretar o que o dono colou, cifrar, guardar, remover (M36) | `domain/credencial_erp.py`, `application/config/credencial_erp.py`, `adapters/outbound/cripto/fernet.py`, `adapters/outbound/db/credencial_erp.py` |
 | Um cliente MCP por loja, com cache e troca de chave sem reiniciar (M36) | `infra/mercadophone.py` (`ClientesMercadoPhonePorLoja`, `FontesErpMercadoPhone`) |
 | Importar planilhas xlsx (troca, taxas/regras, estoque) e gerar modelos | `application/importacao/`, `adapters/outbound/planilhas/` |
@@ -48,16 +50,18 @@ Todos os caminhos a partir de `backend/app/` (exceto scripts).
 | `application/estoque.py` | `EstoquePort` (`buscar`, `obter`, `capacidades`), `FonteEstoqueLocal`, `FonteMapeamentoSku`, `CapacidadesEstoque`, `EstoqueIndisponivel` (com atributo `retentavel`) |
 | `application/estoque_resiliente.py` | Decorator `EstoqueResiliente`: cache TTL 60 s, 3 tentativas, timeout 3 s, backoff exponencial com jitter, fallback para cache vencido marcado `desatualizado`; `MetricasEstoque` |
 | `application/estoque_ao_vivo.py` | Decorator `EstoqueConferidoAoVivo` (confere `obter` no ERP), porta `ConferenciaItemErp`, `ConferenciaAoVivo`/`SituacaoAoVivo` |
-| `application/estoque_erp.py` | `SincronizarEstoqueErp` (testar/sincronizar/sincronizar_vencidas), portas `FonteEstoqueErp` (agora com `listar_unidades`), `FontesErpPorLoja` e `LeituraUnidade`, `LeituraErp`, `ResultadoTeste` (com `codigo`, `unidades`, `unidade_salva_presente`), `ErpChaveRecusada`, `STATUS_CHAVE_RECUSADA`, erros `LojaSemChaveErp` e `ConexaoErpNaoConfigurada` (o antigo `ErpNaoConfigurado` desta camada foi removido) |
+| `application/estoque_erp.py` | `SincronizarEstoqueErp` (testar/sincronizar/sincronizar_vencidas), portas `FonteEstoqueErp` (agora com `listar_unidades`), `FontesErpPorLoja` e `LeituraUnidade`, `LeituraErp`, `ResultadoTeste` (com `codigo`, `unidades`, `unidade_salva_presente`), `ErpChaveRecusada`, `STATUS_CHAVE_RECUSADA`, erros `LojaSemChaveErp` e `ConexaoErpNaoConfigurada` (o antigo `ErpNaoConfigurado` desta camada foi removido). Desde a spec 038 recebe `taxas: SincronizarTaxasErp \| None` e chama `_com_taxas` depois do estoque de cada conexão (botão e cron) |
+| `application/taxas_erp.py` | `SincronizarTaxasErp` (nunca propaga exceção), `ResultadoTaxasErp` (`status` `aplicado`/`sem_taxas`/`desligado`/`erro` + `avisos`), portas `FonteTaxasErp` (`ler_formas_pagamento`) e `FontesTaxasPorLoja` (`para_loja`), constantes `AVISO_SEM_TAXAS` e `PREFIXO_ERRO` |
+| `domain/taxas_erp.py` | Função pura `montar_taxas_erp(formas) -> TaxasDoErp`, `FormaPagamentoErp` (`nome`, `ativa`, `taxas`) e `TaxasDoErp` (`tabela` ou `None`, `avisos`). Sem IO |
 | `application/pedido_erp.py` | Porta `PedidoPort`, `VinculosErpLead`, DTOs (`DadosHandoff`, `DadosOrcamento`, `ItemPedido`, `PagamentoPedido`, `RegistroErp`, `VinculoErp`), `FalhaPedidoErp` e a função pura `montar_dados_pedido` |
 | `application/exportar_handoff_erp.py` | `ExportarHandoffParaErp` (implementa `AoSolicitarHandoff`): lê, chama o ERP com a sessão fechada, grava vínculos e evento `erp_handoff` |
 | `application/importacao/importar.py` | Caso de uso `ImportarPlanilha` (validar/aplicar), `RelatorioImportacao`, mapeamento de erros de negócio para célula da planilha |
 | `application/importacao/portas.py` | `LeitorPlanilha`, `GeradorModelo`, `Leitura[T]`, `LeituraPreco`, constante `LINHA` |
-| `application/config/conexao_erp.py` | `ConfigurarConexaoErp` (obter/atualizar) e `EntradaConexaoErp` |
+| `application/config/conexao_erp.py` | `ConfigurarConexaoErp` (obter/atualizar) e `EntradaConexaoErp` (`usar_taxas_erp: bool \| None`: `None` mantém o valor atual; conexão nova nasce ligada) |
 | `application/config/vendedores_erp.py` | `ImportarVendedoresErp`, porta `LeitorVendedoresErp`, hierarquia `ErroIntegracaoErp` (mensagens prontas para o painel) |
 | `application/config/credencial_erp.py` | Portas `CofreSegredos` e `RepositorioCredencialErp`, `EstadoCredencial`, erros `CofreIndisponivel` e `CredencialIlegivel`, caso de uso `GerenciarCredencialErp` (`estado`, `salvar`, `remover`) |
 | `domain/credencial_erp.py` | `TipoCredencial` (`token_link`/`chave`), `CredencialMercadoPhone` (`repr`/`str` mascarados), `interpretar_credencial`, `CredencialInvalida` |
-| `domain/conexao_erp.py` (fora do escopo, referenciado) | Entidade `ConexaoErp`, validações e `sincronizacao_vencida`; `UnidadeErp` (id + nome de uma unidade da chave) |
+| `domain/conexao_erp.py` (fora do escopo, referenciado) | Entidade `ConexaoErp` (desde a spec 038 também `usar_taxas_erp`, `taxas_do_erp`, `taxas_sincronizadas_em`, `taxas_avisos`), validações e `sincronizacao_vencida`; `UnidadeErp` (id + nome de uma unidade da chave) |
 | `adapters/outbound/cripto/fernet.py` | `CofreFernet`: `CofreSegredos` sobre Fernet; chave mestra ausente ou malformada deixa o cofre indisponível sem derrubar a construção |
 | `adapters/outbound/db/credencial_erp.py` | `RepositorioCredencialErpSql`: `obter` (decifra), `estado` (sem decifrar), `salvar` (upsert, cifra antes de tocar no banco), `remover`; só `flush` |
 | `adapters/outbound/estoque/banco.py` | `FonteEstoqueLocalSql`: `FonteEstoqueLocal` sobre `RepositorioEstoqueLocal` (tabela `estoque_local`) |
@@ -65,8 +69,8 @@ Todos os caminhos a partir de `backend/app/` (exceto scripts).
 | `adapters/outbound/estoque/memoria.py` | `FonteEstoqueEmMemoria` e `FonteMapeamentoEmMemoria` (testes) |
 | `adapters/outbound/estoque/erp_simulado.py` | `ErpSimuladoAdapter`: `EstoquePort` sobre a API HTTP do [ERP simulado](erp-mock.md) (paginação, mapeamento de SKU, itens malformados) |
 | `adapters/outbound/mercadophone/cliente.py` | `ClienteMercadoPhone` (MCP), allowlist, erros tipados, máscara da chave, `paginar`; `via_header` (chave `mpk_` em `X-API-Key`), `ProvedorCliente`, `MercadoPhoneChaveSomenteLeitura` |
-| `adapters/outbound/mercadophone/mapear.py` | Mapeamento puro `list_inventory` -> `LinhaEstoqueLocal` / `Descarte` / `ForaDaLoja` |
-| `adapters/outbound/mercadophone/fonte.py` | `FonteEstoqueMercadoPhone` (agora com `listar_unidades`), `InventarioMercadoPhone` (leitura única da unidade; filtro por loja depois) |
+| `adapters/outbound/mercadophone/mapear.py` | Mapeamento puro `list_inventory` -> `LinhaEstoqueLocal` / `Descarte` / `ForaDaLoja`; `mapear_forma_pagamento` (item de `list_payment_methods` -> `FormaPagamentoErp`, tolerante: `snAtivo` ausente = ativa, percentual em número ou texto com vírgula, taxa malformada descartada; item sem `name` vira `None`) |
+| `adapters/outbound/mercadophone/fonte.py` | `FonteEstoqueMercadoPhone` (agora com `listar_unidades`), `InventarioMercadoPhone` (leitura única da unidade; filtro por loja depois) e `ler_formas_pagamento(system_unit_id)` (`list_payment_methods` paginado, item sem nome descartado) |
 | `adapters/outbound/mercadophone/conferencia.py` | `ConferenciaItemMercadoPhone` (1 SKU ao vivo; pede o cliente da loja ao `ProvedorCliente`) |
 | `adapters/outbound/mercadophone/pedido.py` | `PedidoMercadoPhone`: acha/cria cliente e cria/edita orçamento, com o cliente da loja (`ProvedorCliente`); sem chave ou com chave só de leitura levanta `FalhaPedidoErp` |
 | `adapters/outbound/mercadophone/vendedores.py` | `LeitorVendedoresMercadoPhone` (`list_salespeople`) e `nome_legivel` |
@@ -76,7 +80,7 @@ Todos os caminhos a partir de `backend/app/` (exceto scripts).
 | `adapters/inbound/http/importacao.py` | `POST /lojas/{id}/importar/{tipo}` e `GET /modelos/{tipo}` |
 | `adapters/inbound/http/conexao_erp.py` + `schemas_conexao_erp.py` | Rotas e schemas da conexão ERP, teste e sincronização manual |
 | `adapters/inbound/http/vendedores_erp.py` | `POST /lojas/{id}/vendedores/importar-erp` |
-| `infra/mercadophone.py` | `ClientesMercadoPhonePorLoja` (fábrica: cache por loja + hash da credencial, um `httpx.AsyncClient` por processo), `FontesErpMercadoPhone` (`FontesErpPorLoja`), `clientes_por_loja(fabrica_sessao)` |
+| `infra/mercadophone.py` | `ClientesMercadoPhonePorLoja` (fábrica: cache por loja + hash da credencial, um `httpx.AsyncClient` por processo), `FontesErpMercadoPhone` (serve `FontesErpPorLoja` **e** `FontesTaxasPorLoja`: é a mesma fonte, a mesma chave da loja e o mesmo cliente MCP para estoque e taxas), `clientes_por_loja(fabrica_sessao)` |
 | `migrations/versions/0020_credencial_erp.py` | Cria `credencial_erp` (ver [../database.md](../database.md)) |
 | `scripts/mercadophone_smoke.py` | Smoke somente leitura contra o ERP real, com a chave de uma loja (`--email`) |
 | `scripts/migrar_chave_erp.py` | Transição, uma vez: copia `MERCADOPHONE_API_KEY` do `.env` para as lojas que já têm `conexao_erp` |
@@ -89,7 +93,8 @@ Detalhes de colunas em [../database.md](../database.md). O que este módulo lê/
 | Tabela | Campos relevantes aqui | Quem escreve |
 |---|---|---|
 | `estoque_local` | `sku` (único por loja, constraint `loja_sku`), `modelo`, `marca`, `capacidade_gb`, `cor`, `condicao` (`novo`/`seminovo`), `preco_pix`, `quantidade >= 0`, `bateria_pct` (0 a 100), `posicao`, **`erp_produto_id`** (só linhas vindas do ERP) | Importação de planilha, painel (`PUT /config/estoque`), sincronização do ERP, conferência ao vivo (`atualizar_linha`) |
-| `conexao_erp` | `loja_id` (PK), `provedor` (só `mercadophone`), `system_unit_id > 0`, `filtro_loja`, `ativo`, `intervalo_min` (5 a 1440), `exportar_handoff`, `ultima_sincronizacao_em`, `ultimo_status` (`ok`/`erro`/**`chave_recusada`**), `ultimo_relatorio` (JSONB) | Painel (config) e `SincronizarEstoqueErp` (status) |
+| `conexao_erp` | `loja_id` (PK), `provedor` (só `mercadophone`), `system_unit_id > 0`, `filtro_loja`, `ativo`, `intervalo_min` (5 a 1440), `exportar_handoff`, `ultima_sincronizacao_em`, `ultimo_status` (`ok`/`erro`/**`chave_recusada`**), `ultimo_relatorio` (JSONB), e (0027, spec 038) `usar_taxas_erp`, `taxas_do_erp`, `taxas_sincronizadas_em`, `taxas_avisos` | Painel (config, inclusive `usar_taxas_erp`), `SincronizarEstoqueErp` (status) e `SincronizarTaxasErp` (`registrar_taxas`) |
+| `taxas` | A tabela de taxas por parcela e bandeira (ver [../database.md](../database.md)); com a opção ligada, `SincronizarTaxasErp` a **substitui inteira** (`salvar_taxas`) | Painel/planilha (config-loja) **e** a sincronização das taxas do ERP |
 | `credencial_erp` (0020) | `loja_id` (PK, FK `lojas` CASCADE), `provedor` (só `mercadophone`), `tipo` (`token_link`/`chave`), `valor_cifrado` (bytea, Fernet), `atualizada_em` | `PUT/DELETE .../config/erp/chave` (`GerenciarCredencialErp`) e `migrar_chave_erp.py` |
 | `mapeamento_sku` | `sku_externo -> modelo/capacidade/cor/condicao` | Painel; lido só pelo `ErpSimuladoAdapter` |
 | `leads` | `erp_cliente_id`, `erp_orcamento_id` (vínculo do lead com o ERP) | `VinculosErpLeadSql` ao exportar o handoff |
@@ -107,6 +112,7 @@ Relatório de sincronização (JSON em `conexao_erp.ultimo_relatorio`):
 | `outra_loja` | idem | itens de outra loja da mesma unidade (filtro) — não é descarte de qualidade |
 | `descartados` / `por_motivo` | idem | total e contagem por `MotivoDescarte` (`nao_e_celular`, `indisponivel`, `sem_quantidade`, `sem_modelo`, `marca_nao_identificada`, `sem_capacidade`, `estado_nao_informado`, `sem_preco`, `item_malformado`, `sku_duplicado`) |
 | `duracao_s` | sempre | tempo da rodada |
+| `taxas` | **só na resposta** do "Sincronizar agora" (`{ status, avisos }`); **não** é gravado em `ultimo_relatorio` | resultado das taxas do cartão nessa rodada (ver [fluxo 11](#11-taxas-da-maquininha-vindas-do-erp-spec-038)) |
 | `erro`, `retentavel`, `codigo` | só em erro | mensagem para o painel; se vale tentar de novo; código do erro do ERP (`chave_recusada` quando o ERP recusou a chave: `retentavel=false`, texto fixo, sem o texto cru do ERP) |
 
 ## Interfaces (rotas: método/rota → handler → o que faz; ferramentas do agente; portas: Protocol → adaptadores; o que couber)
@@ -117,12 +123,12 @@ Todas as rotas `/lojas/{loja_id}/...` declaram `dependencies=[Depends(loja_autor
 
 | Método e rota | Handler | O que faz |
 |---|---|---|
-| `GET /lojas/{loja_id}/config/erp` | `obter_conexao_erp` | Devolve a conexão da loja, mais `chave_configurada` e `chave_atualizada_em` (a chave nunca vem). Sem conexão salva: `configurada=false` com padrões (`intervalo_min=15`, `system_unit_id=null`) |
-| `PUT /lojas/{loja_id}/config/erp` | `atualizar_conexao_erp` | Salva a conexão (`ConexaoErpEntrada` com `extra="forbid"`: nenhum campo de segredo é aceito). Valida via `ConexaoErp` e commita |
+| `GET /lojas/{loja_id}/config/erp` | `obter_conexao_erp` | Devolve a conexão da loja, mais `chave_configurada` e `chave_atualizada_em` (a chave nunca vem) e, desde a spec 038, `usar_taxas_erp` e `taxas_do_erp`. Sem conexão salva: `configurada=false` com padrões (`intervalo_min=15`, `system_unit_id=null`, `usar_taxas_erp=true`, `taxas_do_erp=false`) |
+| `PUT /lojas/{loja_id}/config/erp` | `atualizar_conexao_erp` | Salva a conexão (`ConexaoErpEntrada` com `extra="forbid"`: nenhum campo de segredo é aceito). Valida via `ConexaoErp` e commita. `usar_taxas_erp` é opcional: **ausente (ou `null`) mantém o valor atual** da conexão (conexão nova nasce `true`); `false` libera a grade de taxas (as já gravadas ficam) |
 | `PUT /lojas/{loja_id}/config/erp/chave` | `salvar_chave_erp` | Corpo `{ "chave": str }` (1 a 2.000 caracteres, `extra="forbid"`): link MCP, `mpl_...` ou `mpk_...`. Guarda cifrada e devolve `{ configurada, atualizada_em }`. 422 `credencial_invalida` (texto não reconhecido; a mensagem é fixa e o texto colado nunca volta) e 409 `cofre_indisponivel` (servidor sem chave mestra): nos dois nada é gravado |
 | `DELETE /lojas/{loja_id}/config/erp/chave` | `remover_chave_erp` | 204, idempotente. A conexão e o estoque salvo continuam |
 | `POST /lojas/{loja_id}/config/erp/testar` | `testar_conexao_erp` | Lista as unidades da chave (`list_my_stores`) e, se há unidade salva, diz se ela está entre elas. **Só a chave é necessária** (a conexão salva não). Não grava. Resposta: `ok`, `mensagem`, `codigo`, `unidades` (`system_unit_id`, `nome`) e `unidade_salva_presente`. `codigo`: `null` (ok), `chave_recusada`, `erp_indisponivel`, `sem_unidades`, `unidade_ausente` (os quatro com HTTP 200 e `ok=false`); sem chave da loja: 409 `sem_chave` |
-| `POST /lojas/{loja_id}/config/erp/sincronizar` | `sincronizar_estoque_erp` | Sincroniza agora (mesmo com `ativo=false`). Falha do ERP **não** é erro HTTP: volta 200 com `ultimo_status="erro"` (ou `"chave_recusada"`) e o motivo. Sem chave da loja: 409 `sem_chave`; sem conexão salva: 409 `conexao` |
+| `POST /lojas/{loja_id}/config/erp/sincronizar` | `sincronizar_estoque_erp` | Sincroniza agora (mesmo com `ativo=false`). Falha do ERP **não** é erro HTTP: volta 200 com `ultimo_status="erro"` (ou `"chave_recusada"`) e o motivo. Sem chave da loja: 409 `sem_chave`; sem conexão salva: 409 `conexao`. Depois do estoque também sincroniza as taxas (spec 038): o resultado vem em `ultimo_relatorio.taxas` (`{status, avisos}`) **só nesta resposta** |
 | `POST /lojas/{loja_id}/vendedores/importar-erp` | `importar_vendedores_erp` | Cria/atualiza/desativa vendedores a partir do ERP; devolve `criados`, `atualizados`, `desativados`, `sem_alteracao` |
 | `POST /lojas/{loja_id}/importar/{tipo}?modo=validar\|aplicar` | `importar` | Upload multipart (`arquivo`, máx. 10 MB). `tipo` = `troca`, `taxas` ou `estoque`. 200 com relatório se válido, 422 com relatório (lista de `{caminho, mensagem}`) se não |
 | `GET /modelos/{tipo}` | `baixar_modelo` | **Público** (sem login): baixa `modelo-{tipo}.xlsx` em branco |
@@ -137,6 +143,7 @@ Mapeamento de erros para HTTP (`adapters/inbound/http/erros.py`, handlers do ERP
 | `ConexaoErpNaoConfigurada` | 409 | "Configure e salve a conexão com o ERP antes de usar." |
 | `LojaSemConexaoErp` | 409 | "Loja sem conexão com o ERP." |
 | `ErpNaoConfigurado` (de `vendedores_erp`, importado como `VendedoresErpNaoConfigurado`; loja sem chave) | 409, `codigo: "sem_chave"` | "Cole a chave do Mercado Phone em Ajustes." |
+| `TaxasVemDoErp` (spec 038; levantada em `PUT /config/taxas`, definida em `application/config/casos_de_uso.py`, o handler está aqui por ser do ERP) | 409, `codigo: "taxas_do_erp"` | "As taxas vêm do ERP. Para editar, desligue 'Usar as taxas do cartão do ERP' em Ajustes." (também em `mensagem` no topo do corpo) |
 | `ErpRespostaVazia` | 409 | ERP devolveu zero vendedores e a loja já tem vendedores do ERP; nada alterado |
 | `ErpIndisponivel` | 503 | "ERP indisponível no momento. Tente novamente em instantes." |
 | `ErpCredencialInvalida` (de `vendedores_erp`) | 502 | "O ERP recusou o acesso. Confira a chave e a unidade da loja." |
@@ -151,6 +158,7 @@ Mapeamento de erros para HTTP (`adapters/inbound/http/erros.py`, handlers do ERP
 | `FonteMapeamentoSku` (`listar`) | `application/estoque.py` | `FonteMapeamentoEmMemoria` (testes); o repositório SQL de mapeamento em `adapters/outbound/db/config.py` |
 | `FonteEstoqueErp` (`ler_unidade`, `ler`, `unidade_existe`, `listar_unidades`) | `application/estoque_erp.py` | `FonteEstoqueMercadoPhone` |
 | `FontesErpPorLoja` (`para_loja(loja_id)` -> fonte ou `None` sem chave) | `application/estoque_erp.py` | `FontesErpMercadoPhone` (`infra/mercadophone.py`) |
+| `FonteTaxasErp` (`ler_formas_pagamento(system_unit_id)`) e `FontesTaxasPorLoja` (`para_loja(loja_id)`) (spec 038) | `application/taxas_erp.py` | `FonteEstoqueMercadoPhone` e `FontesErpMercadoPhone` (as mesmas classes do estoque; nos testes, um fake) |
 | `ProvedorCliente` (`Callable[[UUID], Awaitable[ClienteMercadoPhone \| None]]`) | `adapters/outbound/mercadophone/cliente.py` | `ClientesMercadoPhonePorLoja.para_loja` (usado por conferência, pedido, fonte e leitor de vendedores) |
 | `CofreSegredos` (`cifrar`, `decifrar`) | `application/config/credencial_erp.py` | `CofreFernet` |
 | `RepositorioCredencialErp` (`obter`, `estado`, `salvar`, `remover`) | `application/config/credencial_erp.py` | `RepositorioCredencialErpSql` |
@@ -508,6 +516,7 @@ Detalhes:
 - **Os três tipos**: `troca` (abas "Tabela de troca" e opcional "Outras marcas", com coluna Marca), `taxas` (abas de regras de preço e de taxas; grava preço **e** taxas), `estoque` (aba "Estoque"). A aba é achada por trecho do título normalizado; as colunas, por palavras-chave do cabeçalho normalizado (sem acento, minúsculo), então a ordem das colunas não importa.
 - **Desconto máximo em % (M35, spec 024)**: a aba de regras da planilha de taxas aceita uma linha opcional "Desconto máximo (%)" (`leitor.py::_classificar_regra`: rótulo com `%` e `máximo` ou `teto`, antes da checagem do teto em reais; sem a linha o valor é nulo, sem erro). O modelo baixável (`modelos_xlsx.py`, `PERGUNTAS_REGRAS`) traz a linha e a aba "Como preencher" explica que ela vale no lugar do máximo em reais; o `docs/modelos/modelo-taxas.xlsx` foi regerado. Importar um modelo **sem** a linha zera o % da loja (o bloco de preço é gravado inteiro).
 - **Resumos**: troca -> `linhas`, `apple`, `outras_marcas`; estoque -> `linhas`, `unidades`; taxas -> `taxas`, `regras` (bool).
+- **Taxas que vêm do ERP (spec 038)**: se `CasosDeUsoConfig.taxas_vem_do_erp(loja)` (opção ligada **e** `taxas_do_erp`), `ImportarPlanilha._taxas` ignora a aba de taxas (não exige taxa preenchida, não grava) e aplica **só as regras de preço**. O resumo vira `taxas: 0`, `regras: <bool>` e `avisos: ["Taxas ignoradas: vêm do ERP"]` (`AVISO_TAXAS_IGNORADAS`). A importação não verifica se as taxas da planilha batem com as do ERP: elas são descartadas em silêncio (só o aviso no resumo).
 - **A opção "mostrar o valor do usado" (M38, spec 028) fica fora da planilha de troca**: importar não a lê nem a zera; ela é só da caixa do passo Troca do painel (ver [config-loja.md](config-loja.md)).
 - **Leitura tolerante** (`celulas.py`): decimais `10,54`, `R$ 3.100`, `3.100,50`, `5%`; capacidade `128`, `256GB`, `1TB` (1024 GB); sim/não (`s`, `n`, `true`, `1`...); desconto `SEM` (a loja não avalia aquele defeito: vai para avaliação na loja); `igual` numa bandeira usa a taxa da Mastercard. Linhas totalmente vazias são ignoradas. Arquivo inválido: `arquivo: O arquivo não é uma planilha .xlsx válida.`; abre com `data_only=True` (lê o valor, não a fórmula).
 - **Erros** sempre com `caminho` = referência de célula (`troca!D7`) ou nome do campo, para o painel mostrar o problema exato.
@@ -580,6 +589,77 @@ Regras (`infra/mercadophone.py`):
 
 **Transição (`scripts/migrar_chave_erp.py`)**: a migration 0020 **não** copia nada do `.env`. O comando, rodado uma vez na VPS, grava a `MERCADOPHONE_API_KEY` cifrada em toda loja com `conexao_erp` sem chave própria. Ver [../deploy-vps.md](../deploy-vps.md) e [../mercadophone.md](../mercadophone.md).
 
+### 11. Taxas da maquininha vindas do ERP (spec 038)
+
+**Visão leiga:** a loja já cadastrou no Mercado Phone o que a maquininha cobra em cada forma de cartão ("Crédito Visa", "Débito"...). Em vez de pedir ao dono que digite tudo de novo na grade de taxas, o sistema **lê essas formas de pagamento junto com o estoque** e monta a tabela de taxas sozinho. Enquanto ela vier do ERP, a grade do painel mostra o selo **Do ERP**, a data da última atualização e os avisos (por exemplo "O ERP não tem taxa de débito"), e **não deixa editar**: para editar, o dono desliga a opção **Usar as taxas do cartão do ERP** em Ajustes. Se o ERP não tiver taxa nenhuma, ou der erro, **nada muda** e a loja segue com a grade ou a planilha. Analogia: é como copiar a tabela de juros do banco para a sua planilha toda hora, mas, se o banco estiver fora do ar, a planilha fica como estava.
+
+O dono controla pela opção `usar_taxas_erp` (padrão **ligada**; ver "Config da loja" abaixo). A IA não muda: ela continua lendo `obter_taxas` a cada turno e calcula a parcela pelo domínio (`pagamento.py`), só que agora com a taxa do ERP.
+
+```mermaid
+sequenceDiagram
+    participant G as Botão "Sincronizar agora" ou cron (5 min)
+    participant SE as SincronizarEstoqueErp
+    participant ST as SincronizarTaxasErp
+    participant FT as FonteEstoqueMercadoPhone
+    participant ERP as Mercado Phone
+    participant DM as montar_taxas_erp (domínio)
+    participant DB as taxas e conexao_erp
+
+    G->>SE: sincronizar / sincronizar_vencidas
+    SE->>SE: estoque da loja (ok, erro ou chave recusada)
+    SE->>ST: sincronizar(conexao) - sempre, qualquer que seja o resultado do estoque
+    alt usar_taxas_erp = false
+        ST-->>SE: status desligado (não lê nem grava)
+    else
+        ST->>FT: ler_formas_pagamento(system_unit_id)
+        FT->>ERP: list_payment_methods (paginado)
+        ST->>DM: montar_taxas_erp(formas)
+        alt tabela montada
+            ST->>DB: salvar_taxas + registrar_taxas(do_erp=true, em, avisos) + commit
+            ST-->>SE: aplicado
+        else ERP sem taxa de cartão
+            ST->>DB: registrar_taxas(do_erp=false, avisos + "vale a grade/planilha") + commit
+            ST-->>SE: sem_taxas
+        end
+    end
+    Note over ST,DB: qualquer exceção: rollback, só taxas_avisos muda, status erro (nunca propaga)
+    SE-->>G: relatório com taxas {status, avisos}
+```
+
+**Estados do resultado (`ResultadoTaxasErp.status`):**
+
+| Status | Quando | Efeito na tabela `taxas` | Efeito em `conexao_erp` |
+|---|---|---|---|
+| `aplicado` | O ERP trouxe ao menos uma taxa de cartão utilizável | **Substitui a tabela inteira** | `taxas_do_erp = true`, `taxas_sincronizadas_em = agora`, `taxas_avisos = avisos do domínio` |
+| `sem_taxas` | Nenhuma forma de cartão com taxa utilizável | Não toca; os últimos valores ficam | `taxas_do_erp = false` (se vinha do ERP, a grade volta a ser editável), data e `taxas_avisos` com o aviso "O ERP não tem taxas de cartão; vale a grade/planilha" |
+| `desligado` | `usar_taxas_erp = false` | Nada | Nada |
+| `erro` | Qualquer exceção (ERP fora, chave recusada, loja sem chave, falha ao gravar) | Não muda | **Só** `taxas_avisos = ["Não foi possível ler as taxas do ERP: <motivo, até 300 caracteres>"]`; a flag e a data da última leitura boa ficam |
+
+**Como o domínio monta a tabela** (`montar_taxas_erp`, `domain/taxas_erp.py`; o nome é normalizado sem acento, minúsculo, por palavras):
+
+| Regra | Efeito |
+|---|---|
+| Forma inativa (`snAtivo = 0`) | Ignorada, sem aviso |
+| "débito" no nome | Débito; vale a taxa da **parcela 1** (as outras parcelas são ignoradas; sem parcela 1: aviso e forma ignorada) |
+| "crédito", "cartão" ou o nome de uma bandeira | Crédito, parcelas 1 a 21 |
+| Qualquer outro nome (PIX, dinheiro, aparelho, boleto, "Stone 12x"...) | Ignorada **sem aviso** |
+| Bandeira no nome (`Bandeira.parse`: master/mastercard/mc, visa, elo, hiper/hipercard, amex/american express; uma palavra ou duas coladas) | Vale só para ela; "Visa/Master" vale para as duas. Sem bandeira = forma **genérica** (todas as bandeiras) |
+| Mais de uma forma para a mesma (chave, bandeira) | Vale a **maior** taxa (a IA nunca cobra menos que a maquininha mais cara) |
+| Bandeira sem forma específica | Usa a maior genérica; sem genérica, a maior entre as bandeiras que vieram para aquela chave. Assim as 5 bandeiras ficam sempre preenchidas (a Mastercard é a referência do "igual" e do checklist) |
+| Parcela fora de 1 a 21, ou percentual negativo | Descartado, com aviso |
+| Forma de cartão com `taxas` vazia | Ignorada, com aviso "ignorada: sem taxas" |
+| Avisos finais | "O ERP não tem taxa de débito", "O ERP não tem taxa de crédito" e "O ERP não tem taxa de crédito para as parcelas ..." (buracos entre 1 e a maior parcela que veio) |
+
+**Garantias e travas:**
+
+- **Falha isolada nos dois sentidos**: `SincronizarEstoqueErp._com_taxas` chama as taxas depois do estoque, mesmo se o estoque falhou ou foi rejeitado, e captura qualquer exceção como rede de segurança. Erro nas taxas nunca desfaz o estoque; erro no estoque nunca impede as taxas.
+- **Mesmo gatilho do estoque**: não há cron novo. No cron, as taxas rodam para as mesmas conexões ativas cujo intervalo venceu (cada loja a cada `intervalo_min`); loja **sem chave é pulada** antes do estoque e portanto também não sincroniza taxas. No botão, roda mesmo com `ativo = false`.
+- **Uma leitura extra por sincronização**: uma chamada `list_payment_methods` (poucas formas, uma página), com a chave da loja.
+- **Trava da edição**: `CasosDeUsoConfig.atualizar_taxas` levanta `TaxasVemDoErp` (409 `taxas_do_erp`) quando `usar_taxas_erp and taxas_do_erp`, sem validar nem gravar. A importação da planilha de taxas só atualiza as regras de preço (ver seção 9).
+- **Desligar a opção** (`PUT /config/erp` com `usar_taxas_erp = false`): `RepositorioConexaoErpSql.salvar` também zera `taxas_do_erp`, e a grade volta editável **com os últimos valores do ERP** (nada é apagado). Religar só volta a valer na próxima sincronização.
+- **API de leitura**: `GET /lojas/{id}/config/taxas` devolve também `origem` (`erp` ou `planilha`), `sincronizadas_em` e `avisos` (`CasosDeUsoConfig.estado_taxas`). Com a opção desligada ou sem conexão, a origem é `planilha` e os avisos velhos do ERP não aparecem.
+- **Painel**: `PassoGrade` mostra `Badge` "Do ERP", "Atualizadas em <data>", a frase de como editar e os avisos; as colunas ficam `readOnly`, sem adicionar linha, sem importar planilha e sem **Salvar**. Em Ajustes > Conexão com o ERP há o `Interruptor` "Usar as taxas do cartão do ERP" e, em "Ver detalhes", a linha "Taxas do cartão" com o resultado da última sincronização manual e os avisos (ver [../painel.md](../painel.md) e [frontend.md](frontend.md)).
+
 ## Integração com outros módulos (diagrama: quem chama quem)
 
 ```mermaid
@@ -619,9 +699,9 @@ graph LR
 | Quem | Usa deste módulo | Onde |
 |---|---|---|
 | Agente (`application/agente/ferramentas.py`) | `EstoquePort.buscar/obter` e o flag `desatualizado` | linhas ~314, ~501, ~613 |
-| `infra/composicao.py` | `montar_estoque_do_agente`, `montar_sincronizar_estoque_erp` (recebe `FontesErpPorLoja`), `criar_sincronizador_erp`, `montar_exportar_handoff_erp`, `criar_pedido_erp`, `criar_provedor_cliente_erp` (no lugar do antigo `cliente_erp_ou_none`; `criar_processador` o injeta no agente) | |
+| `infra/composicao.py` | `montar_estoque_do_agente`, `montar_sincronizar_estoque_erp` (recebe `FontesErpPorLoja` e, desde a spec 038, `fontes_taxas` para montar o `SincronizarTaxasErp`), `criar_sincronizador_erp`, `montar_exportar_handoff_erp`, `criar_pedido_erp`, `criar_provedor_cliente_erp` (no lugar do antigo `cliente_erp_ou_none`; `criar_processador` o injeta no agente) | |
 | `infra/worker.py` | `sincronizar_erp_cron` (cron `sincronizar_estoque_erp`, a cada 5 min, timeout 600 s, `unique=True`) | linhas 84 e 122 |
-| `infra/dependencias.py` | `get_cofre_segredos`, `get_gerenciar_credencial_erp`, `get_provedor_cliente_erp`, `get_fontes_erp`, `get_sincronizar_estoque_erp`, `get_leitor_vendedores_erp` (agora por `loja_id`), `get_importador`, `get_gerador_modelo`, `get_configurar_conexao_erp`, `get_importar_vendedores_erp` | |
+| `infra/dependencias.py` | `get_cofre_segredos`, `get_gerenciar_credencial_erp`, `get_provedor_cliente_erp`, `get_fontes_erp`, `get_sincronizar_estoque_erp` (agora também injeta `get_fontes_taxas_erp`), `get_leitor_vendedores_erp` (agora por `loja_id`), `get_importador`, `get_gerador_modelo`, `get_configurar_conexao_erp`, `get_importar_vendedores_erp` | |
 | Handoff ([atendimento-handoff.md](atendimento-handoff.md)) | `ExportarHandoffParaErp` como `AoSolicitarHandoff` (depois do aviso ao vendedor) | `infra/composicao.py:225` |
 | Config da loja ([config-loja.md](config-loja.md)) | `CasosDeUsoConfig.atualizar_estoque/troca/preco/taxas`, `validacao.*`, repositórios de estoque, conexão e vendedores | |
 | Domínio ([dominio.md](dominio.md)) | `ItemEstoque`, `filtrar`, `MapeamentoSku`, `parser_sku`, `oferta.motivo_nao_ofertavel`, `ConexaoErp` | `domain/estoque.py`, `domain/oferta.py`, `domain/conexao_erp.py` |
@@ -649,6 +729,7 @@ Documentação operacional do ERP real (passo a passo de conexão, medições de
 | `ativo` | `false` | Liga o cron e a conferência ao vivo (o botão "Sincronizar agora" ignora) |
 | `intervalo_min` | 15 | 5 a 1440 minutos |
 | `exportar_handoff` | `false` | Liga a criação de cliente e orçamento no ERP no handoff |
+| `usar_taxas_erp` | `true` | Liga a leitura das taxas do cartão do ERP (fluxo 11). Ausente no `PUT` = mantém o valor atual; `false` libera a grade. Só vale com a conexão salva |
 | `provedor` | `mercadophone` | único valor aceito (validado no domínio e por CHECK no banco) |
 
 ### Constantes no código (não configuráveis por env)
@@ -672,11 +753,14 @@ Em `backend/tests/` (as regras do projeto: nada chama API paga; o ERP real nunca
 |---|---|
 | `unit/application/test_estoque_resiliente.py` | cache, TTL, retry, backoff, timeout, fallback `desatualizado`, erro não retentável |
 | `unit/application/test_estoque_ao_vivo.py` | vendido/preço mudou/ERP fora/timeout/credencial recusada/sem conexão |
-| `unit/application/test_sincronizar_estoque_erp.py` | sincronização, rejeição de leitura vazia, duplicados, falha mantém estoque, vencidas por unidade |
+| `unit/application/test_sincronizar_estoque_erp.py` | sincronização, rejeição de leitura vazia, duplicados, falha mantém estoque, vencidas por unidade; taxas rodam depois do estoque (inclusive quando ele falha) e a falha delas não derruba o estoque |
+| `unit/domain/test_taxas_erp.py`, `unit/application/test_sincronizar_taxas_erp.py` (spec 038) | classificação e regras do `montar_taxas_erp` (uma linha por regra), os quatro status de `SincronizarTaxasErp`, falha que não muda a tabela nem a flag, e a parcela de 12x batendo com a taxa do ERP |
 | `unit/application/test_exportar_handoff_erp.py` | exportação, avisos, falha contida, edição de orçamento |
 | `unit/application/test_conexao_erp.py`, `unit/domain/test_conexao_erp.py` | validação e `sincronizacao_vencida` |
 | `unit/config/test_importar_vendedores_erp.py` | regras de criação/atualização/desativação de vendedores |
 | `unit/adapters/test_mercadophone_{cliente,mapear,fonte,conferencia,pedido,vendedores}.py` | cliente MCP (SSE, rate limit, máscara da chave, allowlist), mapeamento, paginação, conferência, pedido, vendedores |
+| `unit/application/test_memoria_conexao_erp_taxas.py`, `unit/adapters/test_config_taxas_api.py`, `unit/infra/test_composicao_taxas_erp.py` (spec 038) | estado das taxas na conexão em memória, `GET/PUT /config/taxas` (origem, 409 `taxas_do_erp`) e a composição ligando a fonte do Mercado Phone às taxas |
+| `contract/test_mercadophone_formas_pagamento.py` (+ fixtures `formas_pagamento_real.json` e `formas_pagamento_com_taxas.json`) | `list_payment_methods` com resposta gravada: a real da loja do hackathon (sem taxas) e uma no formato documentado com taxas |
 | `unit/adapters/test_erp_simulado.py` | `ErpSimuladoAdapter` com ERP falso (`tests/erp_falso.py`, respx) |
 | `unit/importacao/test_{importar,leitor,modelos}.py` | importação, leitura de células e planilhas, modelos gerados |
 | `unit/infra/test_clientes_mercadophone_por_loja.py`, `test_worker_erp.py` | fábrica por loja (cada loja usa a sua chave, troca gera cliente novo, cache LRU, cofre indisponível, chave ilegível) e cron do worker |
@@ -684,9 +768,10 @@ Em `backend/tests/` (as regras do projeto: nada chama API paga; o ERP real nunca
 | `unit/adapters/test_conexao_erp_api.py` | rotas da chave, testar com unidades e códigos, 409 `sem_chave`/`cofre_indisponivel`, `autenticacao_real` |
 | `unit/scripts/test_mercadophone_smoke.py` | smoke só usa `list_*` |
 | `contract/estoque_contrato.py` + `test_{erp_simulado,planilha,resiliente}_contrato.py` | **mesma suíte** para todos os adaptadores de `EstoquePort` |
-| `integration/test_credencial_erp_sql.py` (coluna não contém o texto colado), `test_migrar_chave_erp.py` (copia, idempotente, não sobrescreve), `test_conexao_erp_{sql,api}.py`, `test_sincronizacao_erp{,_api}.py`, `test_estoque_ao_vivo_sql.py`, `test_estoque_local_erp_id.py`, `test_exportar_handoff_erp_sql.py`, `test_vendedores_erp_{sql,api}.py`, `test_importacao{,_api}.py` | Postgres de teste (porta 5433), rotas HTTP e repositórios |
+| `integration/test_migration_0027.py` (as 4 colunas e o rollback) e `test_conexao_erp_sql.py` (`registrar_taxas`, desligar zera `taxas_do_erp`), `integration/test_credencial_erp_sql.py` (coluna não contém o texto colado), `test_migrar_chave_erp.py` (copia, idempotente, não sobrescreve), `test_conexao_erp_{sql,api}.py`, `test_sincronizacao_erp{,_api}.py`, `test_estoque_ao_vivo_sql.py`, `test_estoque_local_erp_id.py`, `test_exportar_handoff_erp_sql.py`, `test_vendedores_erp_{sql,api}.py`, `test_importacao{,_api}.py` | Postgres de teste (porta 5433), rotas HTTP e repositórios |
 | `integration/test_erp_simulado_real.py` | `ErpSimuladoAdapter` contra o [ERP simulado](erp-mock.md) real em `localhost:8090` (pula se estiver fora) |
-| `tests/mercadophone_falso.py` | servidor MCP falso usado pelos testes |
+| `tests/mercadophone_falso.py` | servidor MCP falso usado pelos testes (responde também `list_payment_methods`) |
+| `frontend/src/features/{configuracoes/erp-config.test.tsx,configuracoes/erp.test.ts,onboarding/passo-grade.test.tsx}` | opção "Usar as taxas do cartão do ERP", linha "Taxas do cartão" do relatório, grade só leitura com o selo e os avisos |
 
 Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) ou `uv run pytest` (precisa do Postgres de teste).
 
@@ -720,9 +805,18 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Entre o deploy do M36 e o `migrar_chave_erp.py` o ERP da Power não sincroniza** (loja sem chave é pulada; o estoque é mantido). A chave mestra tem de estar no `.env` **antes** do merge. Ver [../deploy-vps.md](../deploy-vps.md).
 - **Chave só de leitura com `exportar_handoff` ligado**: o 403 do ERP vira `FalhaPedidoErp` "chave só de leitura" e o handoff segue (evento `erp_handoff` com falha). A tela recomenda "Somente leitura", então quem quer exportar precisa de chave com escrita.
 - **A migration 0020 não copia nada do `.env`** de propósito (não pode depender do ambiente); o comando de transição é manual.
+- **O formato real de `list_payment_methods` com taxas nunca foi visto (spec 038).** A loja do hackathon só tem `PIX` (duas) e `APARELHO`, todas sem `taxas`; o mapeamento (`mapear_forma_pagamento`) segue o formato documentado (`name`, `snAtivo`, `taxas: [{parcela, percentual}]`) e o contrato tem uma resposta gravada nesse formato, não uma real. Antes de ligar numa loja real (Achei, Laviola), faça uma leitura só de `list_payment_methods` com a chave dela e confira os nomes; o `scripts/mercadophone_smoke.py` ainda não lê as formas de pagamento.
+- **Nome que não diz crédito, débito, "cartão" nem uma bandeira é ignorado sem aviso (spec 038).** Uma forma cadastrada como "Stone 12x" ou "Maquininha" some em silêncio (as palavras são constantes em `domain/taxas_erp.py`). Se o painel mostrar a tabela incompleta, o primeiro lugar a olhar é o nome das formas no ERP. O percentual do ERP é usado como está (a suposição é que seja o desconto da maquininha, o mesmo número da planilha).
+- **O resultado das taxas só vai na resposta do "Sincronizar agora" (spec 038).** `SincronizarEstoqueErp._com_taxas` põe `taxas: {status, avisos}` no relatório devolvido, mas **não** em `conexao_erp.ultimo_relatorio`; o cron também não o grava. Quem recarrega a tela vê só `taxas_avisos` e `taxas_sincronizadas_em`, e o painel esconde a linha "Taxas do cartão" de "Ver detalhes" até a próxima sincronização manual.
+- **A mesma `FontesErpMercadoPhone` serve estoque e taxas (spec 038).** Estoque e taxas pedem a fonte à mesma fábrica (`para_loja`) e leem com a mesma chave da loja; `SincronizarTaxasErp` recebe a fonte pela porta `FontesTaxasPorLoja`, e quem monta o sincronizador **sem** `fontes_taxas` (`montar_sincronizar_estoque_erp(session, fontes)`) simplesmente não sincroniza taxas, sem erro.
+- **`PUT /config/erp` sem `usar_taxas_erp` mantém o valor atual (spec 038).** O campo é opcional de propósito (cliente antigo não desliga nem liga sem querer); só um `false` explícito libera a grade, e só um `true` explícito religa. Um cliente que mande sempre `true` por engano religa a trava na próxima sincronização.
+- **A tabela do ERP pode deixar o checklist do onboarding pendente (spec 038).** O item `taxas` exige a Mastercard preenchida de 1x até `max_parcelas`; se o ERP só cadastrou até 12x e a loja aceita 18x, a aba continua com pendência ("Faltam taxas da Mastercard em N de M parcelas") e a grade, travada, não deixa o dono completar: ele precisa desligar a opção em Ajustes ou cadastrar as parcelas no ERP. O aviso do domínio ("O ERP não tem taxa de crédito para as parcelas ...") só cobre os buracos até a maior parcela que veio.
+- **A taxa do ERP substitui a tabela inteira, inclusive o que o dono digitou (spec 038).** Na primeira sincronização com taxas, `salvar_taxas` apaga e reinsere; não há confirmação nem cópia. Desligar a opção depois deixa os valores do ERP na grade (não volta ao que o dono tinha).
+- **A migration 0027 também estava planejada para a M46 (EQ-229) (spec 038).** Quem entrar depois na `main` precisa renumerar para o próximo livre e conferir o `down_revision`.
 
 ## Specs relacionadas
 
 - [011-catalogo-cadastro](../specs/011-catalogo-cadastro/prd.md) — a conferência ao vivo (`EstoqueConferidoAoVivo`) unifica a cor antes de comparar e não regrava a cor crua do ERP (#252) ([tech-spec](../specs/011-catalogo-cadastro/tech-spec.md)).
 - [024-negociacao-preco-seguro](../specs/024-negociacao-preco-seguro/prd.md) — linha opcional "Desconto máximo (%)" na planilha de taxas (`leitor.py`, `modelos_xlsx.py`) e `modelo-taxas.xlsx` regerado (#406) ([tech-spec](../specs/024-negociacao-preco-seguro/tech-spec.md)).
 - [025-chave-erp-por-loja](../specs/025-chave-erp-por-loja/prd.md) — chave do Mercado Phone por loja, cifrada no banco (`credencial_erp`, migration 0020), fábrica de clientes por loja, testar com unidades, `chave_recusada`, comando de transição e smoke por `--email` (#419 a #423) ([tech-spec](../specs/025-chave-erp-por-loja/tech-spec.md)).
+- [038-taxas-erp](../specs/038-taxas-erp/prd.md) — taxas da maquininha puxadas do ERP (tarefa EQ-144, subtarefas EQ-263 a EQ-267): `domain/taxas_erp.py`, `application/taxas_erp.py` (`SincronizarTaxasErp`, chamada por `SincronizarEstoqueErp`), `list_payment_methods` com taxas (`mapear_forma_pagamento`, `ler_formas_pagamento`), colunas novas em `conexao_erp` (migration 0027), 409 `taxas_do_erp`, grade só leitura e a opção em Ajustes ([tech-spec](../specs/038-taxas-erp/tech-spec.md)).

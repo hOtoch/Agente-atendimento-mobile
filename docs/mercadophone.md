@@ -1,10 +1,11 @@
 # Integração com o Mercado Phone (ERP)
 
-O Mercado Phone é o ERP usado pelas lojas de celular. Esta integração faz três coisas:
+O Mercado Phone é o ERP usado pelas lojas de celular. Esta integração faz quatro coisas:
 
 1. **Lê o estoque e os preços** do ERP e mantém o estoque da loja no agente igual ao do balcão.
 2. **Lê os vendedores** do ERP para o cadastro da loja.
-3. **Escreve no ERP só no handoff** (cliente e orçamento), e só se a loja ligar essa opção.
+3. **Lê as taxas da maquininha** (formas de pagamento) e monta a tabela de taxas da loja, junto com o estoque (spec 038).
+4. **Escreve no ERP só no handoff** (cliente e orçamento), e só se a loja ligar essa opção.
 
 O ERP é acessado por um servidor MCP (JSON-RPC sobre HTTP). Tudo abaixo vale para a loja demo e para
 uma loja real; os números citados vieram de uma medição só de leitura no ERP da loja do hackathon.
@@ -112,7 +113,7 @@ da allowlist) na chave da loja do hackathon. São **81 ferramentas**; só as 8 d
 
 O que o catálogo responde para as tarefas abertas:
 
-- **Taxas da maquininha (EQ-144): existem.** `list_payment_methods` traz, por forma de pagamento, `id`,
+- **Taxas da maquininha (EQ-144): existem** (puxadas na spec 038, ver a seção abaixo). `list_payment_methods` traz, por forma de pagamento, `id`,
   `name` e `taxas: [{parcela, percentual}]` (percentual descontado da venda naquele número de parcelas;
   lista vazia quando a loja não cadastrou). O handoff já usa essa ferramenta, mas ignora `taxas`. O
   schema não tem campo de bandeira. A loja do hackathon só tem `PIX` (duas) e `APARELHO`, todas sem
@@ -133,6 +134,39 @@ O que o catálogo responde para as tarefas abertas:
   Na amostra lida (300 itens da loja do hackathon) a origem veio vazia em todos, então não dá para
   separar o que entrou por troca. A tabela de troca continua vindo só do painel ou da planilha
   (`tabela_troca`); o que fazer no lugar é decisão do dono (ver EQ-145).
+
+## Taxas da maquininha (spec 038)
+
+**Visão leiga:** a loja já cadastrou no Mercado Phone o que cada forma de cartão cobra ("Crédito Visa",
+"Débito"...). A cada sincronização do estoque, o sistema lê essas formas de pagamento com a **mesma
+chave** e monta sozinho a tabela de taxas da loja (a que a IA usa para calcular a parcela). No painel, a
+grade de taxas passa a mostrar **Do ERP**, só para leitura; o dono pode desligar a opção
+**Usar as taxas do cartão do ERP** (Ajustes > Conexão com o ERP) para voltar a digitar ou subir planilha.
+Sem taxas no ERP, ou com o ERP fora do ar, a loja segue como antes.
+
+**O que o sistema lê:** só `list_payment_methods` (já na allowlist), paginado, com `system_unit_id`.
+Cada forma traz `name`, `snAtivo` (ausente = ativa) e `taxas: [{parcela, percentual}]`; o `percentual` é o
+que a maquininha desconta da venda (o mesmo número que o dono digitaria na planilha, usado **sem
+conversão**). O ERP **não tem campo de bandeira**: ela só pode estar no nome da forma ("Crédito Visa").
+As regras para transformar isso na tabela (crédito, débito, bandeira, maior taxa entre repetidas, avisos)
+estão em [apps/estoque-erp.md](apps/estoque-erp.md#11-taxas-da-maquininha-vindas-do-erp-spec-038).
+
+**Quando roda:** logo **depois do estoque** de cada loja, no botão **Sincronizar agora** e no cron
+(mesmo intervalo `intervalo_min` do estoque; não há cron novo). Uma falha não derruba a outra: ERP fora
+ou chave recusada mantêm as taxas como estavam e gravam só um aviso; erro nas taxas não desfaz o estoque.
+Uma chamada extra de leitura por sincronização.
+
+**Como conferir:** o resultado da rodada (`aplicado`, `sem_taxas`, `desligado` ou `erro`, mais os avisos) vem
+em `ultimo_relatorio.taxas` **só na resposta do "Sincronizar agora"**; ele não é gravado, então depois de
+recarregar a tela só ficam a data da última leitura boa e o aviso da última tentativa
+(`conexao_erp.taxas_sincronizadas_em`, `taxas_avisos`; ver [database.md](database.md)).
+
+**Antes de ligar numa loja real (passo manual):** a loja do hackathon só tem `PIX` (duas) e `APARELHO`,
+sem taxas, então o formato **com taxas** foi implementado pela documentação do MCP e testado com uma
+resposta gravada nesse formato, nunca com uma real. Faça uma leitura só de `list_payment_methods` com a
+chave da loja (Achei, Laviola) e confira os nomes das formas: o que não diz "crédito", "débito",
+"cartão" ou uma bandeira é ignorado sem aviso. O `scripts/mercadophone_smoke.py` não muda nesta spec e
+ainda não lê as formas de pagamento.
 
 ## Limites conhecidos e premissas a validar
 
@@ -159,6 +193,10 @@ O que o catálogo responde para as tarefas abertas:
 - Perder a `CHAVE_MESTRA_SEGREDOS` torna ilegíveis todas as chaves guardadas: cada dono precisa colar a
   sua de novo (a loja afetada passa a "chave recusada"). Guarde a chave mestra no mesmo backup das outras
   chaves do `.env`. Não há rotação automática.
+- **A tabela do ERP substitui a tabela da loja inteira** (e as parcelas que o ERP não cadastrou ficam em
+  branco, com aviso): se a loja aceita mais parcelas do que o ERP tem, o checklist do onboarding continua
+  pedindo a Mastercard até `max_parcelas` e a grade, travada, só se completa desligando a opção ou
+  cadastrando as parcelas no ERP.
 - Duas lojas na mesma unidade passam a ler o ERP **uma vez cada** (clientes separados, cada um com a sua
   sessão MCP), em vez de uma leitura só por unidade.
 

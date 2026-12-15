@@ -14,3 +14,9 @@ Para recontar: `ls backend/evals/passo/casos | wc -l` e ler `gravidade`/`rubrica
 Armadilha: `grep pendencias` casa com `dependencias`; use `\bpendencias\b`. `ugrep` estoura em regex com `.{0,80}` e acentos: use python.
 O `agente.md` é longo e cheio de histórico por marco (M34, M35...): corrija os fatos que mudaram nas seções antigas e acrescente uma seção nova
 (com a spec no título) antes de "Catálogo limpo e perguntas laterais"; âncora de seção = título em minúsculas com hífens.
+
+Migration nova (ex.: 0027, spec 038): trocar a contagem em `architecture.md` (2 lugares: stack e pasta `migrations/`), `apps/nucleo-backend.md`
+(linha de `models.py`, linha "0001..00NN" com o número por extenso, tabela de migrations, linha do `RepositorioConexaoErpSql` se mudou),
+`database.md` (cabeçalho "0001 a 00NN", tabela de migrations, ER e seção da tabela). Contagens de arquivos de `dominio.md` (cabeçalho, domain/ e tests/unit/domain/)
+e de testes do `frontend.md` ("N arquivos `*.test.ts(x)`") já estavam defasadas: recontar com `ls` e `find` sem o `__init__.py`.
+Âncoras entre docs: título da seção em minúsculas, sem pontuação, com hífens (ex.: `#11-taxas-da-maquininha-vindas-do-erp-spec-038`).
