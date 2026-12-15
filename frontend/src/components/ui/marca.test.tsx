@@ -29,16 +29,27 @@ describe("SimboloEquador", () => {
     expect(img.querySelector("title")?.textContent).toBe("Atendimento da IA")
   })
 
-  it("desenha o anel cortado pela lente: um caminho com os três contornos", () => {
+  it("desenha o anel (mais fino) cortado pela lente (longa e fina): um caminho com os três contornos", () => {
     const { container } = render(<SimboloEquador />)
+    const svg = container.querySelector("svg")!
+    expect(svg).toHaveAttribute("viewBox", "0 0 647 304")
     const caminhos = container.querySelectorAll("svg > path")
     expect(caminhos).toHaveLength(1)
     const d = caminhos[0].getAttribute("d")!
-    // arco de cima do anel, arco de baixo do anel e a lente (curvas quadráticas)
-    expect(d.match(/A32 32/g)).toHaveLength(2)
-    expect(d.match(/A24 24/g)).toHaveLength(2)
-    expect(d).toContain("Q57 39 114 50 Q57 61 0 50")
+    // arco de cima e de baixo do anel (raio externo 152, interno 120.5) e a lente (dois arcos longos)
+    expect(d.match(/A152 152/g)).toHaveLength(2)
+    expect(d.match(/A120\.5 120\.5/g)).toHaveLength(2)
+    expect(d.match(/A3733\.04 3733\.04/g)).toHaveLength(2)
+    expect(d).not.toContain("A32 32")
     expect(container.querySelector("circle")).toBeNull()
+  })
+
+  it("o gradiente vai do roxo ao ciano na diagonal do desenho (coordenadas do desenho)", () => {
+    const { container } = render(<SimboloEquador />)
+    const gradiente = container.querySelector("linearGradient")!
+    expect(gradiente).toHaveAttribute("gradientUnits", "userSpaceOnUse")
+    expect(gradiente.getAttribute("x1")).toBe("213.8")
+    expect(gradiente.getAttribute("x2")).toBe("527.9")
   })
 
   it("no tom marca (padrão) preenche com o gradiente do eixo, sem hex", () => {
@@ -90,7 +101,7 @@ describe("SimboloEquador", () => {
 
   it("no menor tamanho engrossa o contorno para a lente não sumir", () => {
     const { container, rerender } = render(<SimboloEquador tamanho="xs" />)
-    expect(container.querySelector("path")?.getAttribute("stroke-width")).not.toBeNull()
+    expect(Number(container.querySelector("path")?.getAttribute("stroke-width"))).toBeGreaterThan(0)
     rerender(<SimboloEquador tamanho="md" />)
     expect(container.querySelector("path")).not.toHaveAttribute("stroke-width")
   })
@@ -106,21 +117,46 @@ describe("Logotipo", () => {
   it("o AI usa o gradiente e o resto das letras herda a cor do texto", () => {
     const { container } = render(<Logotipo />)
     const letrasIA = container.querySelectorAll('[data-slot="ia"]')
-    expect(letrasIA).toHaveLength(2)
+    expect(letrasIA).toHaveLength(1)
     const svg = letrasIA[0].closest("svg")!
+    expect(svg).toHaveAttribute("viewBox", "0 0 635 123")
     const id = idDoGradiente(svg)
-    letrasIA.forEach((p) => expect(p).toHaveAttribute("fill", `url(#${id})`))
-    const outras = Array.from(svg.querySelectorAll("path")).filter((p) => !Array.from(letrasIA).includes(p))
-    expect(outras).toHaveLength(6)
+    expect(letrasIA[0]).toHaveAttribute("fill", `url(#${id})`)
+    const outras = Array.from(svg.querySelectorAll("path")).filter((p) => p !== letrasIA[0])
+    expect(outras.length).toBeGreaterThan(0)
     outras.forEach((p) => expect(p).toHaveAttribute("fill", "currentColor"))
   })
 
-  it("preserva o transform de cada letra e o logotipo herda text-foreground", () => {
+  it("as letras são contornos novos (Axiforma) e o logotipo herda text-foreground", () => {
     const { container } = render(<Logotipo />)
-    const letras = container.querySelectorAll('[data-slot="letras"] path')
-    expect(letras).toHaveLength(8)
-    letras.forEach((p) => expect(p.getAttribute("transform")).toMatch(/scale\(0\.0\d+ -0\.0\d+\)/))
+    const letras = container.querySelector('[data-slot="letras"]')!
+    expect(letras.querySelectorAll("path").length).toBeGreaterThan(0)
+    expect(letras.innerHTML).toContain("M81 94.5V80.78H19.69")
     expect(container.firstElementChild).toHaveClass("text-foreground")
+  })
+
+  it("com registro desenha o ® depois do nome, na cor do texto, e o nome acessível continua EquAItor", () => {
+    const { container } = render(<Logotipo registro />)
+    const registro = container.querySelector('[data-slot="registro"]')
+    expect(registro).not.toBeNull()
+    expect(registro).toHaveAttribute("fill", "currentColor")
+    expect(registro!.closest("svg")).toHaveAttribute("viewBox", "0 0 662 123")
+    expect(screen.getAllByRole("img")).toHaveLength(1)
+    expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
+    expect(container.textContent).toBe("")
+  })
+
+  it("sem a prop, no tamanho sm e no compacto não há ®", () => {
+    const { container, rerender } = render(<Logotipo />)
+    expect(container.querySelector('[data-slot="registro"]')).toBeNull()
+    rerender(<Logotipo registro tamanho="sm" />)
+    expect(container.querySelector('[data-slot="registro"]')).toBeNull()
+    expect(container.querySelector('[data-slot="letras"]')!.closest("svg")).toHaveAttribute("viewBox", "0 0 635 123")
+    rerender(<Logotipo registro compacto />)
+    expect(container.querySelector('[data-slot="registro"]')).toBeNull()
+    rerender(<Logotipo registro tamanho="lg" />)
+    expect(container.querySelector('[data-slot="registro"]')).not.toBeNull()
+    expect(screen.getByRole("img", { name: "EquAItor" })).toBeInTheDocument()
   })
 
   it("o símbolo do logotipo tem gradiente próprio, diferente do das letras", () => {
@@ -229,15 +265,17 @@ describe("SeloEquaitor", () => {
 describe("app/icon.svg (favicon)", () => {
   const icone = readFileSync(join(__dirname, "../../app/icon.svg"), "utf8")
 
-  it("tem o fundo Deep Space arredondado", () => {
-    expect(icone).toMatch(/<rect[^>]*rx="26"[^>]*fill="#080D17"/)
+  it("tem o fundo preto arredondado", () => {
+    expect(icone).toMatch(/<rect[^>]*rx="26"[^>]*fill="#0C0C0C"/)
   })
 
-  it("tem o caminho do símbolo em gradiente roxo para ciano", () => {
-    expect(icone).toContain("M25 44 A32 32 0 0 1 89 44")
-    expect(icone).toContain("Q57 39 114 50 Q57 61 0 50")
+  it("tem o símbolo novo em gradiente roxo para ciano", () => {
+    expect(icone).toContain("A152 152")
+    expect(icone).toContain("A3733.04 3733.04")
     expect(icone).toContain("#7C3AED")
-    expect(icone).toContain("#00D4FF")
+    expect(icone).toContain("#00DAFF")
+    expect(icone).not.toContain("#00D4FF")
+    expect(icone).not.toContain("#080D17")
   })
 
   it("não depende do tema do navegador nem usa o âmbar antigo", () => {
@@ -285,10 +323,11 @@ describe("ArteEixo", () => {
     const { container } = render(<ArteEixo />)
     const svg = container.querySelector("svg")!
     const simbolo = svg.querySelector('[data-slot="simbolo"]')!
-    expect(simbolo.getAttribute("transform")).toBe("translate(211.8 100) scale(2.6)")
+    // 647 x 304 reduzido a ~296 de largura: as pontas da lente tocam os trechos do eixo (212 e 508)
+    expect(simbolo.getAttribute("transform")).toBe("translate(212 160.5) scale(0.4575)")
     const d = simbolo.getAttribute("d")!
-    expect(d.match(/A32 32/g)).toHaveLength(2)
-    expect(d).toContain("Q57 39 114 50 Q57 61 0 50")
+    expect(d.match(/A152 152/g)).toHaveLength(2)
+    expect(d.match(/A3733\.04 3733\.04/g)).toHaveLength(2)
     const gradientes = Array.from(svg.querySelectorAll("linearGradient"))
     const fill = simbolo.getAttribute("fill")!
     const grad = gradientes.find((g) => fill === `url(#${g.getAttribute("id")})`)
