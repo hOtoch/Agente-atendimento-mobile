@@ -566,9 +566,31 @@ def test_tentativa_reprovada_por_checagem_revisada_com_a_checagem() -> None:
     assert _revisado(item, [_marca("c1", 1, AlvoMarcacao.CHECAGEM, "x")]) is True
 
 
-def test_juiz_indisponivel_sem_checagem_reprovada_nao_e_revisada() -> None:
-    item = _item(tentativas=[_tentativa(1, criterios=(), checagens=(("x", True),))])
+def test_sem_criterio_do_juiz_revisa_marcando_as_checagens_aplicaveis() -> None:
+    """Spec 039 (2026-12-15, visto na tela local): 10 dos 48 casos nao tem rubrica, so
+    checagens; com todas passando nao sobrava nada para marcar e o caso nunca contava como
+    revisado. Sem criterio do juiz (sem rubrica ou juiz fora do ar), as aplicaveis viram o
+    que se marca."""
+    item = _item(
+        tentativas=[_tentativa(1, criterios=(), checagens=(("x", True), ("y", True), ("z", False)))]
+    )
     assert _revisado(item, [_marca("c1", 1, AlvoMarcacao.CHECAGEM, "x")]) is False
+    marcadas = [_marca("c1", 1, AlvoMarcacao.CHECAGEM, c) for c in ("x", "y")]
+    assert _revisado(item, marcadas) is True
+
+
+def test_checagem_que_reprovou_basta_mesmo_com_outras_aplicaveis() -> None:
+    item = _item(
+        tentativas=[
+            _tentativa(1, criterios=(), checagens=(("x", True), ("y", True)), reprovadas=("x",))
+        ]
+    )
+    assert _revisado(item, [_marca("c1", 1, AlvoMarcacao.CHECAGEM, "x")]) is True
+
+
+def test_sem_criterio_nem_checagem_aplicavel_nao_e_revisada() -> None:
+    item = _item(tentativas=[_tentativa(1, criterios=(), checagens=(("z", False),))])
+    assert _revisado(item, []) is False
 
 
 async def test_golden_pronto_com_so_criterios_marcados(repo: RepoFalso) -> None:

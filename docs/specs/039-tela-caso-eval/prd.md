@@ -40,7 +40,8 @@ O admin geral da plataforma (hoje, o dono), na curadoria do golden dataset.
 | Caso com as 3 tentativas aprovadas | A tela abre na tentativa 1 |
 | Tentativa em que o juiz rodou com 4 critérios e as 3 checagens passaram | Junto da resposta, 4 critérios com Concordo/Discordo. As checagens ficam só nos detalhes, sem botão. A tentativa conta como revisada com os 4 critérios marcados |
 | Tentativa reprovada pela checagem `sem_preco_inventado` (o juiz não rodou) | Junto da resposta aparece "Reprovou na checagem sem_preco_inventado", com o motivo e Concordo/Discordo. A tentativa conta como revisada com essa checagem marcada |
-| Tentativa com o juiz indisponível e nenhuma checagem reprovada | Aparece "Juiz indisponível". Não há nada para marcar, e a tentativa não conta como revisada (como hoje) |
+| Tentativa com o juiz indisponível e nenhuma checagem reprovada | Aparece "Juiz indisponível: confira as checagens de código", e as checagens aplicáveis ficam junto da resposta com Concordo/Discordo. Marcá-las revisa a tentativa |
+| Caso sem rubrica (10 dos 48), com as checagens passando | Aparece "Este caso não tem critério do juiz: confira as checagens de código", e as checagens aplicáveis ficam junto da resposta com Concordo/Discordo. Marcá-las revisa a tentativa |
 | Admin troca da tentativa 2 para a 3 | A resposta, o veredito e os detalhes passam a ser os da 3. As marcações de cada tentativa continuam gravadas |
 | Uma marcação antiga numa checagem que passou (feita antes desta mudança) | Fica gravada e não muda nada. Ela não entra na concordância e não é mais exigida para a tentativa contar como revisada |
 
@@ -72,4 +73,5 @@ O admin geral da plataforma (hoje, o dono), na curadoria do golden dataset.
 ## Histórico de revisões
 | Data | Mudança |
 |---|---|
+| 2026-12-15 | Ajuste na execução (conferência local, aprovado pelo dono): sem critério do juiz e sem checagem reprovada, as checagens aplicáveis viram o que se marca; antes os 10 casos sem rubrica nunca contariam como revisados |
 | 2026-12-15 | Rascunho inicial (entrevista: marcar checagem só quando ela reprovou; abrir na primeira tentativa reprovada; só a tela do caso muda) |

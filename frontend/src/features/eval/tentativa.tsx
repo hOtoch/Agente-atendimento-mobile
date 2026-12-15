@@ -13,6 +13,7 @@ import {
   alvosDaTentativa,
   chaveMarcacao,
   checagemReprovada,
+  checagensParaMarcar,
   json,
   type AlvoMarcacao,
   type Checagem,
@@ -119,7 +120,7 @@ export type ContextoDoCaso = { estado: unknown; ambiente: unknown }
 
 /**
  * Uma tentativa da IA, como o fim da conversa: a resposta avaliada (falas e ferramentas), o veredito junto
- * dela (critérios do juiz ou a checagem que reprovou) e, fechados, os detalhes técnicos.
+ * dela (critérios do juiz, ou as checagens quando não há critério) e, fechados, os detalhes técnicos.
  * Com `somenteLeitura` (fumaça) mostra a conversa inteira, sem botões.
  */
 export function Tentativa({
@@ -143,6 +144,7 @@ export function Tentativa({
   const alvos = alvosDaTentativa(tentativa)
   const marcacaoDe = (alvo: AlvoMarcacao, id: string) => marcacoes.get(chaveMarcacao(n, alvo, id))
   const reprovadas = tentativa.checagens.filter(checagemReprovada)
+  const paraMarcar = checagensParaMarcar(tentativa)
   const semResposta = tentativa.erro !== null || tentativa.naoExecutado !== null
   const temTextoDaIa = tentativa.eventos.some((e) => e.tipo === "agente" && e.texto.trim() !== "")
   const juizRodou = tentativa.juiz !== null && !tentativa.juiz.indisponivel
@@ -185,12 +187,16 @@ export function Tentativa({
         <Bloco titulo="Veredito">
           {tentativa.juiz === null ? (
             <p className="text-sm text-muted-foreground">
-              {reprovadas.length > 0 ? "O juiz não rodou: a checagem reprovou" : "O juiz não rodou nesta tentativa"}
+              {reprovadas.length > 0
+                ? "O juiz não rodou: a checagem reprovou"
+                : "Este caso não tem critério do juiz: confira as checagens de código"}
             </p>
           ) : tentativa.juiz.indisponivel ? (
-            <p className="text-sm text-muted-foreground">Juiz indisponível</p>
+            <p className="text-sm text-muted-foreground">
+              {reprovadas.length > 0 ? "Juiz indisponível" : "Juiz indisponível: confira as checagens de código"}
+            </p>
           ) : null}
-          {juizRodou || reprovadas.length > 0 ? (
+          {juizRodou || paraMarcar.length > 0 ? (
             <ul className="flex flex-col gap-2">
               {tentativa.juiz?.indisponivel === false
                 ? tentativa.juiz.criterios.map((k) => (
@@ -212,7 +218,7 @@ export function Tentativa({
                     </Item>
                   ))
                 : null}
-              {reprovadas.map((c) => (
+              {paraMarcar.map((c) => (
                 <Item key={c.nome} rotulo={`Checagem ${c.nome}`}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-sm">{c.nome}</span>
