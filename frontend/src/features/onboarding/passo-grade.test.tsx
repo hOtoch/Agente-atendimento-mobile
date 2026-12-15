@@ -47,6 +47,15 @@ describe("PassoGrade: taxas do ERP (somente leitura)", () => {
     ).toBeInTheDocument()
   })
 
+  it("leva ao painel do ERP em Ajustes (/configuracoes?ajuste=erp)", async () => {
+    montar(rotas(DO_ERP))
+    await screen.findByRole("table", { name: "Taxas" })
+    expect(screen.getByRole("link", { name: "Abrir a conexão com o ERP" })).toHaveAttribute(
+      "href",
+      "/configuracoes?ajuste=erp",
+    )
+  })
+
   it("não tem nenhum controle de edição: sem campos, sem adicionar, sem salvar e sem importar planilha", async () => {
     montar(rotas(DO_ERP))
     await screen.findByRole("table", { name: "Taxas" })
