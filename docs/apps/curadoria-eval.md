@@ -54,7 +54,7 @@ Pontos de atenção em linguagem simples:
 | `frontend/src/app/eval/{layout,page}.tsx` | Rota `/eval` (título "Eval da IA") |
 | `frontend/src/features/eval/pagina.tsx` | `PaginaEval`: quem não é admin vê "Acesso só para o admin" sem chamar a API; senão alterna entre lista, rodada e caso por estado local |
 | `frontend/src/features/eval/{rodadas,rodada,caso}.tsx` | As três telas: lista de rodadas e botão; rodada (indicadores, quadro "Golden dataset pronto?", casos com filtros, fumaça); caso |
-| `frontend/src/features/eval/{conversa,tentativa,decisao,exportar}.tsx` | Conversa congelada, tentativa com `Marcador` (Concordo/Discordo) e "Concordo com tudo", painel de decisão com editor de rubrica, botão "Exportar curadoria" |
+| `frontend/src/features/eval/{conversa,tentativa,decisao,exportar}.tsx` | `conversa.tsx`: o chat (`Chat`, `Fala` sobre o `MessageBubble`, `ChamadaDeFerramenta` num `Expansivel` fechado); `tentativa.tsx`: a resposta avaliada, o veredito com `Marcador` (Concordo/Discordo), "Concordo com tudo" e os "Detalhes técnicos"; painel de decisão com editor de rubrica; botão "Exportar curadoria" |
 | `frontend/src/features/eval/{use-eval,formatar,fixtures}.ts` | Hooks e chamadas à API (atualização a cada 4 s enquanto há rodada na fila ou rodando), rótulos e formatação, dados dos testes |
 | `frontend/src/components/layout/nav-items.ts` | Item "Eval da IA" (`FlaskConical`) no menu do admin, entre Qualidade da IA e Erros apontados |
 | `frontend/src/lib/api/{openapi.json,schema.d.ts}` | Gerados (não documentar linha a linha) |
@@ -124,7 +124,7 @@ Duas coisas encerram uma rodada que ficou parada:
 |---|---|
 | Concordância | `concordo / (concordo + discordo)` com 2 casas e `ROUND_HALF_UP`; **só critérios do juiz** entram (checagem de código é determinística, não é o juiz). Sem marcação: `taxa = None` |
 | Situação de curadoria | Sem decisão: `pendente`. Decisão com `caso_hash` diferente do atual: `pendente_mudou`. Senão, a situação da decisão |
-| Tentativa revisada | Todos os critérios do juiz e todas as checagens **aplicáveis** estão marcados. Tentativa sem nada para marcar não conta como revisada |
+| Tentativa revisada | Todos os critérios do juiz e todas as checagens aplicáveis que **reprovaram** (`TentativaEval.reprovadas`: `aplicavel` e não `passou`) estão marcados; checagem que passou não pede marcação (spec 039). Quando uma checagem reprova, o juiz não roda: ela é o que se revisa. Tentativa sem nada para marcar não conta como revisada. Marcações antigas em checagens que passaram continuam no banco e a API ainda aceita marcar qualquer checagem do item |
 | Golden pronto | Entram os casos da rodada que não estão arquivados (decisão `arquivado` com o hash atual). Faltas: `caso_pendente` (situação diferente de `aprovado`), `caso_sem_revisao` (nenhuma tentativa **válida** revisada), `concordancia_baixa` (razão exata abaixo de 0,90; 89,5% não passa) e `sem_rodada` |
 | Pode rodar | Nenhuma rodada `na_fila`/`rodando` e menos de 3 rodadas contadas desde a meia-noite de Brasília. Antes de conferir, `PedirRodada` encerra as rodadas `na_fila` há mais de 10 min (`perdida na fila`, sem contar no limite) |
 
@@ -225,7 +225,9 @@ sequenceDiagram
 |---|---|
 | Lista de rodadas | Botão **Rodar eval** (desligado com o motivo "Já há uma rodada em andamento" ou "Limite de 3 rodadas por dia"), **Exportar curadoria** e uma linha por rodada: data, situação, quem disparou (o e-mail), modelo, "N de M aprovados", custo, concordância e a barra de andamento enquanto roda |
 | Rodada | Situação, motivo e avisos; indicadores (aprovados, custo, concordância com o juiz, casos revisados); quadro **Golden dataset pronto?** (Sim/Não e a lista do que falta; só vale para a última rodada com resultado); lista de casos com filtros (reprovados, sem revisão) e a fumaça (só leitura) |
-| Caso | Conversa congelada (histórico, fala do cliente, ficha e ambiente num bloco fechado); uma seção por tentativa (resposta da IA com as ferramentas, checagens de código e critérios do juiz com a justificativa, cada um com Concordo/Discordo); painel **Decisão do caso** (Aprovado, Ajustar ou Arquivado; gravidade; rubrica editável com id e descrição; comentário) |
+| Caso | Em formato de chat (spec 039): **Conversa congelada** em balões (cliente à esquerda, IA à direita com o símbolo) e cada ferramenta numa linha fechada que abre com o pedido e o resultado; abas **Tentativa N** (com o selo Passou, Reprovou ou Não contou), abrindo na primeira tentativa reprovada (sem nenhuma, na primeira); em cada aba a **Resposta avaliada** como fim da conversa, o **Veredito** (critérios do juiz com a justificativa, cada um com Concordo/Discordo, ou a checagem que reprovou, com o motivo e a marcação) e o bloco fechado **Detalhes técnicos** (todas as checagens, sem botões, mais a ficha, o estado e o ambiente); painel **Decisão do caso** (Aprovado, Ajustar ou Arquivado; gravidade; rubrica editável com id e descrição; comentário). A fumaça abre o mesmo chat inteiro, só para leitura |
+
+`alvosDaTentativa` (`formatar.ts`) define o que a tela manda marcar e o que o "Concordo com tudo" grava: os critérios do juiz (se ele rodou) e as checagens aplicáveis que reprovaram; `tentativaInicial` escolhe a aba aberta. Essa regra espelha a do backend (`reprovadas`), e as duas precisam andar juntas.
 
 O comentário do **Discordo** é opcional, na tela (`tentativa.tsx`) e na API. Decidir pede só a situação; a rubrica só vai no corpo quando foi alterada.
 
@@ -263,13 +265,14 @@ Nenhuma variável nova. A rodada usa as mesmas chaves e modelos do agente em pro
 | Arquivo | O que cobre |
 |---|---|
 | `backend/tests/unit/domain/test_eval_curadoria.py` | Concordância (checagem fora da conta), situação por hash, `tentativa_revisada`, `golden_pronto` (os exemplos do PRD: 44 aprovados e 92%, 43 de 44, 85%, caso sem revisão, arquivado fora), `pode_rodar`, `conta_no_limite` |
-| `backend/tests/unit/application/test_eval_curadoria.py` | Casos de uso com repositório, executor e fila falsos (pedir, executar parcial e falhou, interrompidas e perdidas na fila, marcar, decidir, exportar v1) |
+| `backend/tests/unit/application/test_eval_curadoria.py` | Casos de uso com repositório, executor e fila falsos (pedir, executar parcial e falhou, interrompidas e perdidas na fila, marcar, decidir, exportar v1); `tentativas_do_item` e a regra "só as checagens que reprovaram" (revisada sem marcar as que passaram, reprovada por checagem, golden pronto só com os critérios) |
 | `backend/tests/unit/evals/passo/{test_curadoria,test_item_para_dict,test_relatorio,test_runner,test_teste_perfil}.py` | `aplicar`, hash, arquivados fora do eval e do teste do perfil, formato do `item_para_dict`, situação no relatório, callback `ao_concluir_item` |
-| `backend/tests/contract/test_item_eval_contrato.py` | O `app` (`tentativas_do_item`) lê o formato que o `evals` (`item_para_dict`) grava |
+| `backend/tests/contract/test_item_eval_contrato.py` | O `app` (`tentativas_do_item`) lê o formato que o `evals` (`item_para_dict`) grava, inclusive `checagens[].passou` |
 | `backend/tests/unit/infra/{test_eval_rodada,test_worker_eval}.py` | `ExecutorEvalPasso` com LLM falsa e casos de passo reais; job do worker (semáforo, devolução à fila, interrompidas) |
 | `backend/tests/integration/{test_repositorio_eval_sql,test_eval_admin_api,test_worker_eval_sql}.py` | Repositório (índice único), API (409, 422, 403, marcação, decisão, export) e o job com banco real |
 | `backend/tests/integration/test_banco.py` | Migration 0026 sobe e desce (conjunto `TABELAS` com as 4 tabelas) |
-| `frontend/src/features/eval/__tests__/{pagina,rodadas,rodada,caso,textos-curtos}.test.tsx` | Tela por comportamento: botão desligado com o motivo, quadro golden, filtros, fumaça sem botões, Concordo/Discordo, "Concordo com tudo", editor de rubrica, textos curtos |
+| `frontend/src/features/eval/__tests__/{pagina,rodadas,rodada,caso,textos-curtos}.test.tsx` | Tela por comportamento: botão desligado com o motivo, quadro golden, filtros, fumaça sem botões, chat com ferramenta fechada, aba aberta na tentativa reprovada, detalhes técnicos, Concordo/Discordo, "Concordo com tudo", editor de rubrica, textos curtos |
+| `frontend/src/features/eval/__tests__/formatar.test.ts` | `tentativaInicial` e `alvosDaTentativa` (spec 039) |
 | `frontend/src/components/layout/nav-items.test.ts`, `app-shell.test.tsx`, `src/app/titulos.test.ts` | Item no menu do admin e título da rota |
 
 ## Pegadinhas e dívidas técnicas
@@ -284,8 +287,12 @@ Nenhuma variável nova. A rodada usa as mesmas chaves e modelos do agente em pro
 - **Gasto real com a chave de produção.** O teto de US$ 1,00 e o limite de 3 por dia protegem, mas a rodada divide o limite de requisições do provedor com as conversas reais; erro do provedor vira "erro de execução, não conta" e a rodada continua.
 - **Os dois eval reais convivem.** O CD roda o eval de passo real (só avisa) com o `curadoria.json` mais recente; mexer em `backend/evals/` (inclusive o `curadoria.json`) conta como mudança da conversa da IA em `backend/scripts/mudancas.py` e dispara o eval real do CD.
 - **O nome de quem marcou ou disparou é o e-mail do login** (`usuarios` não tem nome).
+- **Tela e backend repetem a regra "o que marcar".** `alvosDaTentativa` (front) e `TentativaEval.reprovadas` (back) calculam a mesma coisa em separado; mudar uma sem a outra faz o "Concordo com tudo" não fechar a revisão ou o caso aparecer como não revisado (spec 039).
+- **Casos podem passar a contar como revisados depois da spec 039.** A exigência nova é um subconjunto da antiga (só as checagens que reprovaram), então nenhum caso já revisado deixa de ser; quem tinha marcado só o que reprovou, sem marcar as checagens que passaram, agora conta (spec 039).
+- **O chat reaproveita o `MessageBubble` do inbox** (balão da IA com o símbolo), então mudanças nele aparecem também em `/eval`.
 
 ## Specs relacionadas
 
 - [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): curadoria do eval e calibração do juiz (tarefa EQ-238; subtarefas EQ-239 a EQ-244): domínio e aplicação, lado do eval, persistência e API, executor, tela e job do worker ([tech-spec](../specs/036-curadoria-eval/tech-spec.md)).
+- [039-tela-caso-eval](../specs/039-tela-caso-eval/prd.md): tela do caso em formato de chat e revisão só das checagens que reprovaram (tarefa EQ-273; subtarefas EQ-274 e EQ-275) ([tech-spec](../specs/039-tela-caso-eval/tech-spec.md)).
 - [035-eval-proximo-turno](../specs/035-eval-proximo-turno/prd.md): o eval de passo que esta curadoria revisa; o portão da M46 passa a ler o `curadoria.json` ([tech-spec](../specs/035-eval-proximo-turno/tech-spec.md)).
