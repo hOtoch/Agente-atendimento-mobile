@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0026), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0027), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-31 tabelas de negócio descritas aqui (as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+31 tabelas de negócio descritas aqui (a migration 0027 não criou tabela: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -221,6 +221,10 @@ erDiagram
         string provedor
         bigint system_unit_id
         jsonb ultimo_relatorio
+        boolean usar_taxas_erp
+        boolean taxas_do_erp
+        timestamptz taxas_sincronizadas_em
+        jsonb taxas_avisos
     }
     credencial_erp {
         uuid loja_id PK
@@ -664,7 +668,8 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `taxa_pct` | numeric(8,4) | sim | | Percentual. **NULL significa "igual"** (usa a taxa da Mastercard). |
 
 - **Constraints:** `UNIQUE loja_chave_bandeira (loja_id, chave, bandeira)`; `ck_taxas_taxa_nao_negativa` (`NULL` ou `>= 0`).
-- **Escreve:** `RepositorioConfigLojaSql.salvar_taxas` (apaga todas as da loja e reinsere). **Lê:** `obter_taxas` (monta `TabelaTaxas`).
+- **Escreve:** `RepositorioConfigLojaSql.salvar_taxas` (apaga todas as da loja e reinsere), chamado pelo painel, pela planilha **e, desde a spec 038, pela sincronização do ERP** (`SincronizarTaxasErp`). **Lê:** `obter_taxas` (monta `TabelaTaxas`).
+- **A origem da tabela não está aqui**: quem diz se ela veio do ERP ou da planilha é `conexao_erp.taxas_do_erp` (seção 3.16). Estado por loja, não por linha.
 
 ### 3.12 `tabela_troca`
 
@@ -768,10 +773,14 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 | `exportar_handoff` | boolean | não | `false` | Exporta cliente/orçamento ao ERP no handoff. |
 | `ultima_sincronizacao_em` | timestamptz | sim | | Última rodada. |
 | `ultimo_status` | varchar(32) | sim | | Resultado da última rodada: `ok`, `erro` ou `chave_recusada` (o ERP recusou a chave da loja; estoque mantido). Varchar livre, sem CHECK; o valor novo não precisou de migration. |
-| `ultimo_relatorio` | jsonb | sim | | Relatório da última sincronização (objeto livre; `RelatorioSincronizacao` serializado). |
+| `ultimo_relatorio` | jsonb | sim | | Relatório da última sincronização (objeto livre; `RelatorioSincronizacao` serializado). **Não** leva o resultado das taxas: ele só vai na resposta do "Sincronizar agora" (ver `usar_taxas_erp` abaixo e [apps/estoque-erp.md](apps/estoque-erp.md)). |
+| `usar_taxas_erp` | boolean | não | `true` (0027) | A loja aceita que as taxas do cartão venham do ERP (spec 038). Desligar libera a grade de taxas; as taxas já gravadas ficam. Linha antiga nasce `true`. |
+| `taxas_do_erp` | boolean | não | `false` (0027) | A tabela `taxas` atual foi gravada pela leitura do ERP (grade só leitura, `PUT /config/taxas` dá 409). Só a sincronização liga; desligar `usar_taxas_erp` ou um ERP sem taxas desliga. |
+| `taxas_sincronizadas_em` | timestamptz | sim | | Data da última leitura **boa** das taxas (a falha não a move). |
+| `taxas_avisos` | jsonb | não | `'[]'::jsonb` (0027) | Lista de textos da última tentativa (o que faltou no ERP ou "Não foi possível ler as taxas do ERP: ..."). |
 
 - **Constraints:** `ck_conexao_erp_provedor_valido`, `ck_conexao_erp_unidade_ok`, `ck_conexao_erp_intervalo_ok`.
-- **Escreve:** `RepositorioConexaoErpSql.salvar` (upsert; **não** toca nos campos de última sincronização) e `registrar_sincronizacao`. **Lê:** `obter`, `listar_ativas` (cron `sincronizar_erp_cron`). Veja [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
+- **Escreve:** `RepositorioConexaoErpSql.salvar` (upsert; **não** toca nos campos de última sincronização nem nos de taxas, exceto `usar_taxas_erp`; gravar `usar_taxas_erp = false` também zera `taxas_do_erp`), `registrar_sincronizacao` e `registrar_taxas` (data, avisos e, quando `do_erp` não é `None`, `taxas_do_erp`). **Lê:** `obter`, `listar_ativas` (cron `sincronizar_erp_cron`). Veja [apps/estoque-erp.md](apps/estoque-erp.md) e [mercadophone.md](mercadophone.md).
 
 ### 3.17 `usuarios`
 
@@ -1079,6 +1088,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0024 | `0024_apontamentos_regras_equipe.py` | Erros apontados e regras da equipe (M43, spec 033), só aditiva: cria `apontamentos` (FK `loja_id` CASCADE; `conversa_id`, `mensagem_id`, `usuario_id` e `decidido_por` `SET NULL`; CHECKs de `origem` e `situacao`; índices `(loja_id, situacao, criado_em)` e `(situacao, criado_em)`) e `regras_equipe` (FK `loja_id` CASCADE; `apontamento_id` e `criado_por` `SET NULL`; CHECK de 1 a 300 caracteres; índice `loja_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as duas tabelas **com os dados** |
 | 0025 | `0025_horario_ia.py` | Horário de atendimento da IA (M44, spec 034), só aditiva: cria `horario_ia` (PK/FK `loja_id` CASCADE, `dias` jsonb, `atualizado_em`). Sem linha = 24h, então nenhuma loja muda de comportamento. Tabela nova, nada em tabela existente: o código antigo a ignora (rollback do CD seguro). O `downgrade` apaga a tabela **com os dados** (as lojas voltam a 24h) |
 | 0026 | `0026_eval_curadoria.py` | Curadoria do eval (spec 036), só aditiva: cria `eval_rodadas` (FK `disparada_por` SET NULL; CHECK de `situacao`; índice `criada_em` e índice único parcial `uq_eval_rodadas_em_andamento`), `eval_itens` (FK `rodada_id` CASCADE; CHECK de `tipo`; UNIQUE `rodada_item`), `eval_marcacoes` (FK `rodada_id` CASCADE e `admin_id`; CHECK de `alvo`; UNIQUE `rodada_item_alvo`) e `eval_decisoes_caso` (PK `caso_id`; CHECKs de `situacao` e `gravidade`; FK `admin_id`). Tabelas novas, nada em tabela existente: o código antigo as ignora (rollback do CD seguro). O `downgrade` apaga as quatro tabelas **com os dados** |
+| 0027 | `0027_taxas_erp.py` | Estado das taxas do ERP (spec 038), só aditiva: `conexao_erp` ganha `usar_taxas_erp` (boolean NOT NULL, padrão `true`), `taxas_do_erp` (boolean NOT NULL, padrão `false`), `taxas_sincronizadas_em` (timestamptz nulo) e `taxas_avisos` (jsonb NOT NULL, padrão `'[]'`). Sem backfill: a próxima sincronização de cada loja preenche. O código antigo ignora as colunas (rollback do CD seguro). O `downgrade` remove as 4 colunas. A tabela `taxas` não muda |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1223,3 +1233,5 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **As tabelas `eval_*` não têm `loja_id` (spec 036).** São da plataforma, e só o admin geral as lê, pela rota `/admin/eval` (a regra 1 da seção 4 não vale para elas, como já acontece com `qualidade_dias`). `eval_marcacoes.item_id` é texto solto, sem FK para `eval_itens`: apagar uma rodada leva as marcações junto (CASCADE pela rodada), mas nada no banco impede uma marcação de um item inexistente; quem confere é o `MarcarConcordancia`.
 - **A decisão do caso (`eval_decisoes_caso`) não é versionada e não acompanha a rodada (spec 036).** A PK é o `caso_id`, então a decisão nova sobrescreve a anterior; ela só vale enquanto o `caso_hash` for o do caso atual. O `curadoria.json` do repositório, e não esta tabela, é o que o eval e o teste do perfil carregam.
 - **`eval_itens` guarda ~2 MB de JSON por rodada e nada é apagado (spec 036).** Três rodadas por dia dão uns 2 GB por ano; a limpeza de rodadas antigas sem marcação é dívida declarada na spec.
+- **A origem das taxas é da loja inteira, não da linha (spec 038).** `taxas` não diz de onde veio cada valor; `conexao_erp.taxas_do_erp` vale para a tabela toda. Apagar a `conexao_erp` apaga a origem e a grade volta a ser editável com os últimos valores.
+- **`conexao_erp.ultimo_relatorio` não guarda o resultado das taxas (spec 038).** O `{status, avisos}` das taxas só vai na resposta do "Sincronizar agora"; o cron não o grava, e quem recarrega a tela depois vê só `taxas_avisos` (aviso da última tentativa) e `taxas_sincronizadas_em`.

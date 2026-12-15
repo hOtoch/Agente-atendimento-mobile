@@ -1,6 +1,6 @@
 # Domínio (regras de negócio)
 
-> Código: `backend/app/domain/` (56 arquivos, mais o pacote `qualidade/`; entre eles `credencial_erp.py`, documentado em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (59 arquivos, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
+> Código: `backend/app/domain/` (58 arquivos sem o `__init__.py`, mais o pacote `qualidade/`; entre eles `credencial_erp.py` e `taxas_erp.py`, documentados em [estoque-erp.md](estoque-erp.md)) · Testes: `backend/tests/unit/domain/` (61 arquivos sem o `__init__.py`, mais `qualidade/` com 2) e `backend/tests/unit/test_camadas.py`
 
 ## Visão geral (para quem não é técnico)
 
@@ -80,7 +80,8 @@ Tudo em dinheiro usa o tipo `Dinheiro` (sempre `Decimal` com 2 casas, arredondan
 | `backend/app/domain/horario_ia.py` | Horário de atendimento da IA (spec 034): `FaixaIa`, `HorarioIa`, `HorarioIaInvalido`, `SituacaoIa`, `ia_no_horario`, `inicio_do_fechamento`, `RETOMADA_MAXIMA`, `EVENTO_FORA_DO_HORARIO`, `EVENTO_RETOMOU_HORARIO` |
 | `backend/app/domain/precos.py` | Preço por modelo de LLM (US$/milhão de tokens) e `custo_usd` |
 | `backend/app/domain/chave_pix.py` | Validação e normalização da chave Pix da loja (CPF, CNPJ, e-mail, telefone, aleatória) |
-| `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone) e `sincronizacao_vencida` |
+| `backend/app/domain/conexao_erp.py` | `ConexaoErp` (config da integração com Mercado Phone; desde a spec 038 também o estado das taxas do ERP) e `sincronizacao_vencida` |
+| `backend/app/domain/taxas_erp.py` | `FormaPagamentoErp`, `TaxasDoErp` e `montar_taxas_erp`: classifica as formas de pagamento do ERP pelo nome e monta a `TabelaTaxas` da loja (spec 038; regras em [estoque-erp.md](estoque-erp.md#11-taxas-da-maquininha-vindas-do-erp-spec-038)) |
 | `backend/app/domain/recomendacao.py` | Venda consultiva: `parse_orcamento`, `recomendar` (principal perto do orçamento + `acima`, só como degrau real, e `abaixo`), `teto_da_busca`, `candidato_de_upgrade`; ver a seção 14; na spec 029, `marca_desejada` devolve `MarcaAmbigua` com duas marcas e `aparelhos_do_cliente` lê o que ele já tem (seção 32) |
 | `backend/app/domain/catalogo.py` | Catálogo da loja (`ultimas_unidades` saiu na spec 037): `normalizar_cor` (cor canônica, inclusive a cor curta da paleta), `canonico_exato` e `familia_da_canonica` (M29, usadas por `cores.py`), `faixa_do_modelo` (nível), `ano_lancamento` e `equivalentes` (o que oferecer quando a loja não tem o modelo); ver a seção 23 |
 | `backend/app/domain/registro.py` | Registro do cliente (formal, neutro, informal, gíria), perfil, emoji, `vocativo`, `vocativo_da_resposta` (1 a cada 3 respostas) e `linha_de_registro` (a nota do turno, com exemplos de escrita informal e gíria); ver a seção 14 |
@@ -454,9 +455,11 @@ Favorecido é obrigatório (aparado) e tem no máximo 100 caracteres. Tipo desco
 
 ### 12. Conexão com o ERP (`conexao_erp.py`)
 
-`ConexaoErp(loja_id, system_unit_id, filtro_loja, ativo, intervalo_min, exportar_handoff, provedor, ultima_sincronizacao_em, ultimo_status, ultimo_relatorio)` descreve a que unidade do Mercado Phone a loja aponta e como sincroniza. **A chave de acesso não faz parte do domínio** (fica no ambiente do servidor; uma chave pode cobrir várias unidades).
+`ConexaoErp(loja_id, system_unit_id, filtro_loja, ativo, intervalo_min, exportar_handoff, provedor, ultima_sincronizacao_em, ultimo_status, ultimo_relatorio, usar_taxas_erp, taxas_do_erp, taxas_sincronizadas_em, taxas_avisos)` descreve a que unidade do Mercado Phone a loja aponta e como sincroniza. **A chave de acesso não faz parte do domínio** (fica no ambiente do servidor; uma chave pode cobrir várias unidades).
 
 Validações (`ConexaoErpInvalida(campo, mensagem)`): provedor só `mercadophone`; `system_unit_id > 0`; `intervalo_min` entre **5 e 1440** (padrão 15). `filtro_loja` vazio ou só espaços vira `None`; o texto é aparado.
+
+Os quatro campos de taxas (spec 038) são estado, não validação: `usar_taxas_erp` (padrão `True`: a loja aceita que as taxas venham do ERP), `taxas_do_erp` (a tabela atual foi gravada pela leitura do ERP), `taxas_sincronizadas_em` e `taxas_avisos` (tupla de textos). Quem os preenche é `SincronizarTaxasErp`; o domínio de pagamento (`pagamento.py`) **não muda**: só recebe a `TabelaTaxas` de sempre. A função pura `montar_taxas_erp` (módulo `taxas_erp.py`) e a tabela de regras estão em [estoque-erp.md](estoque-erp.md#11-taxas-da-maquininha-vindas-do-erp-spec-038).
 
 `sincronizacao_vencida(conexao, agora, tolerancia_s=60)`: verdadeiro se nunca sincronizou, ou se passou `intervalo_min - tolerancia`. A tolerância existe porque o cron roda de 5 em 5 minutos e a rodada anterior leva segundos: com intervalo 15, 14 min já está vencida, 10 min não; 14min50s também vence (o próximo tick não pode ser pulado). Detalhes da integração: [estoque-erp.md](estoque-erp.md) e [../mercadophone.md](../mercadophone.md).
 
@@ -1061,6 +1064,7 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 | `test_retirada.py` | Validação de retirada, período e entrega e `pergunta_da_retirada` (só o horário, tratamento, hoje/amanhã/data, horário com minutos, casos genéricos) |
 | `test_abertura.py` | `separar_abertura`: cumprimento (também "Oi, tudo certo?") e apresentação, quebra de linha, nome da loja/atendente, sem abertura |
 | `test_chave_pix.py`, `test_conexao_erp.py` | normalizações e validações, vencimento da sincronização |
+| `test_taxas_erp.py` | `montar_taxas_erp` (spec 038): classificação pelo nome, bandeira, maior taxa entre duplicadas, preenchimento das 5 bandeiras, parcelas inválidas e avisos |
 | `test_acesso.py` | `decidir_acesso_loja`: dono da própria loja e de outra, admin lendo, admin escrevendo em `ADMIN_ALTERA` e `SO_LOJA`, sessão sem loja que não é admin, `HEAD` e métodos em minúsculas |
 | `test_anonimizar.py`, `qualidade/test_checagens.py`, `qualidade/test_agregacao.py` | Anonimização (CPF validado, nomes sem acento, `R$` preservado) e as checagens da qualidade da IA (positivos, negativos, recusa de negócio, saída indisponível, limites), agregação e mediana |
 
@@ -1157,3 +1161,4 @@ Todos em `backend/tests/unit/domain/` (rápidos, sem IO, rodam com `cd backend &
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): `domain/horario_ia.py` (`HorarioIa`, `ia_no_horario`, `inicio_do_fechamento`, `SituacaoIa`, eventos e `RETOMADA_MAXIMA`) ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
 - [036-curadoria-eval](../specs/036-curadoria-eval/prd.md): `domain/eval_curadoria.py` (concordância do juiz, situação por hash, `golden_pronto`, limite de rodadas; seção 36) ([tech-spec](../specs/036-curadoria-eval/tech-spec.md)).
 - [037-conversa-direta](../specs/037-conversa-direta/prd.md): `opcao_mais_cara`, `frase_assumida`, `decidir_preco` sem `DoisPrecos` e com a condição, `CampoPreferencia.CONDICAO`, `AssuntoPergunta.CONDICAO`, `pendencias` com a data antes da troca, `PERGUNTA_CONDICAO`, `domain/perguntas_resposta.py` e o fim de `ultimas_unidades` (seção 37) ([tech-spec](../specs/037-conversa-direta/tech-spec.md)).
+- [038-taxas-erp](../specs/038-taxas-erp/prd.md): `domain/taxas_erp.py` (`montar_taxas_erp`) e os campos de estado das taxas em `ConexaoErp` ([tech-spec](../specs/038-taxas-erp/tech-spec.md)).

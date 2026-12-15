@@ -279,7 +279,7 @@ Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes*
 | 3 | Vendedores | Nome, telefone e **percentual** de clientes de cada vendedor. A soma tem que dar **100%**. Botão **Importar do ERP** |
 | 4 | Preço ("Regras de preço") | **Máximo de parcelas** (opções prontas 10x, 12x, 18x ou "Outro" de 1 a 21), **desconto Pix/dinheiro** (sem desconto, em % ou em R$, com o valor ao lado), **Débito** (preço normal, com a taxa da maquininha ou desconto de X%; o cartão some se o débito estiver desligado na aba Pagamento), **Parcelas sem juros até** (número de 1 até o máximo de parcelas; o cliente não paga taxa até essa parcela e a IA responde "sem juros em até Nx de R$ X; acima disso tem a taxa do cartão"; só vale se a loja repassa a taxa do cartão, senão o campo fica desabilitado porque o parcelamento já é sem juros; **1** = a loja não parcela sem juros; a tela recusa um valor acima do máximo de parcelas), **desconto por pedido (degrau)**, **desconto máximo (% do preço)** (opcional: se você preencher, o teto de cada aparelho é essa porcentagem do preço dele, por exemplo 3% de um aparelho de R$ 5.000 libera até R$ 150; o campo **"Desconto máximo (teto)" em reais some enquanto o % estiver preenchido** e volta a valer se você limpar o %; a escada continua de degrau em degrau, e passou do teto a conversa vai para o vendedor), **desconto máximo (teto)** em reais e a "oportunidade única". Em telas largas, ao lado do formulário fica o cartão **"Como o cliente vai ver"**: com as regras como estão na tela (mesmo sem salvar), mostra o Pix/dinheiro, o débito (se a loja aceita), a **maior parcela** e, se a loja parcela sem juros, "Sem juros em até Nx de R$ X", para um **preço de exemplo** que você pode mudar (começa em R$ 3.000,00). Atualiza sozinho cerca de meio segundo depois de você parar de digitar; se o formulário tem erro, mostra "Ajuste os campos destacados para ver o exemplo". Quando a loja repassa a taxa e ainda não há taxas cadastradas, aparece o link **"Depende das taxas da maquininha"**, que leva à etapa Taxas. A conta é a mesma que a IA faz com o cliente (a maior taxa entre as bandeiras, sem desconto nem troca) |
 | 5 | Pagamento | O que a loja aceita (Pix, Débito, Cartão de crédito), as **moedas aceitas** além do real (dólar, guarani, peso: marque as que a loja recebe em dinheiro; o real é sempre aceito e a IA não converte valores) e a **chave Pix** (tipo, chave e favorecido) que a IA passa ao cliente |
-| 6 | Taxas ("Taxas da maquininha") | Taxa por número de parcelas e por bandeira |
+| 6 | Taxas ("Taxas da maquininha") | Taxa por número de parcelas e por bandeira. **Loja conectada ao Mercado Phone com a opção ligada:** as taxas vêm do ERP e a grade fica **só para leitura** (veja "Taxas do cartão vindas do ERP" em Ajustes) |
 | 7 | Troca ("Tabela de troca") | Quanto a loja paga por cada aparelho usado, com os descontos por defeito, e a caixa **"Mostrar ao cliente quanto vale o aparelho da troca"** (acima da grade) |
 | 8 | Estoque ("Estoque e SKU") | Itens à venda, fotos e o **mapeamento de SKU** do ERP |
 | 9 | WhatsApp | Ligar o número da loja lendo um QR Code |
@@ -661,7 +661,7 @@ O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escre
 
 | Bloco fechado | O que tem |
 |---|---|
-| **Ver detalhes** (só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." |
+| **Ver detalhes** (só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." Logo depois de **Sincronizar agora**, também a linha **Taxas do cartão** ("Atualizadas do ERP", "O ERP não tem taxas de cartão", "Desligado em Ajustes" ou "Não foi possível ler") e os avisos do que faltou. Ao recarregar a tela essa linha some até a próxima sincronização manual |
 | **Ajustar conexão** (abre sozinho enquanto a conexão não foi salva, e também quando um erro de campo aparece ao salvar) | Os campos abaixo e o botão **Salvar**. Depois de salvar com sucesso o bloco se fecha |
 
 | Campo (dentro de Ajustar conexão) | O que significa |
@@ -671,6 +671,7 @@ O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escre
 | Intervalo de sincronização (minutos) | De 5 a 1440. |
 | Sincronização ativa | Busca estoque e preços do ERP no intervalo. |
 | Exportar para o ERP | Ao passar para o vendedor, registra cliente e orçamento no ERP (o antigo "Exportar handoff para o ERP"). |
+| Usar as taxas do cartão do ERP | Interruptor, **ligado por padrão**. Ligado, a cada sincronização o sistema lê as formas de pagamento do ERP e monta a tabela de taxas da loja; a grade de taxas do Onboarding fica só para leitura. Desligado, a grade volta a ser editável com as últimas taxas que vieram do ERP. Vale ao clicar **Salvar** na conexão. |
 
 #### Tarefa: conectar e sincronizar o ERP
 
@@ -679,6 +680,21 @@ O cartão lista, numerado e na ordem de criação, o que a equipe EquAItor escre
 3. Clique em **Testar conexão** (não precisa ter salvo a conexão): a tela lista as lojas da chave e abre **Ajustar conexão**. Escolha a **Unidade do ERP** pelo nome, ajuste o intervalo e marque **Sincronização ativa**.
 4. Clique em **Salvar** ("Conexão com o ERP: salva."). O selo passa a **Sem sincronizar**.
 5. Clique em **Sincronizar agora** para puxar o estoque já (só depois de salvar a conexão). O selo e a data da última sincronização se atualizam; se falhou, abra **Ver detalhes** para ler o erro.
+
+#### Taxas do cartão vindas do ERP
+
+**O que é:** se a loja já cadastrou no Mercado Phone as taxas de cada forma de cartão, você não precisa digitar nada na aba **Taxas**: a cada sincronização (do cron ou do **Sincronizar agora**) o sistema lê as formas de pagamento do ERP e monta a tabela sozinho. É a mesma conexão e a mesma chave do estoque.
+
+**O que você vê:** na aba **Taxas** do Onboarding aparecem o selo **Do ERP**, "Atualizadas em <data>", a frase "Para editar, desligue “Usar as taxas do cartão do ERP” em Ajustes." e, se houver, os avisos do que faltou (por exemplo, "O ERP não tem taxa de débito"). A grade fica sem edição, sem **Adicionar parcela**, sem **Salvar** e sem importar planilha. A API recusa (409) qualquer tentativa de gravar a grade ou de importar taxas por planilha enquanto elas vierem do ERP; as regras de preço da planilha continuam valendo.
+
+| Situação | O que acontece |
+|---|---|
+| O ERP tem taxas de cartão | A tabela da loja é **substituída inteira** pela do ERP (vale a maior taxa entre formas repetidas; "Crédito Visa" vale só para a Visa e "Cartão de crédito" sem bandeira vale para todas) |
+| O ERP não tem taxa de cartão | Nada muda; a grade segue editável (se as taxas vinham do ERP, ela volta a ser editável com os últimos valores) e o aviso explica |
+| O ERP está fora do ar ou recusou a chave | As taxas ficam como estavam e o aviso "Não foi possível ler as taxas do ERP: ..." aparece; o estoque segue o seu caminho |
+| Quero digitar as taxas eu mesmo | Em Ajustes > Conexão com o ERP, desligue **Usar as taxas do cartão do ERP** e clique **Salvar**; a grade volta editável com as últimas taxas do ERP |
+
+**Atenção:** se o ERP só tiver taxa até 12x e a loja aceitar 18x, a aba Taxas continua com a pendência "Faltam taxas da Mastercard em N de M parcelas". Cadastre as parcelas que faltam no ERP, ou desligue a opção e complete a grade na mão. Formas com nome que não diz "crédito", "débito", "cartão" ou uma bandeira (por exemplo, "Stone 12x") são ignoradas sem aviso.
 
 **Se aparecer "Chave recusada":** gere uma chave nova no Mercado Phone e use **Trocar chave**. O selo só sai da tela depois da próxima sincronização (a tela esconde o aviso ao salvar, mas ele volta se você recarregar antes disso). **Remover chave** desliga o ERP da loja: o estoque salvo continua e a IA segue com ele.
 
@@ -719,6 +735,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
+| Editar as taxas do cartão que vêm do ERP | Ajustes > Conexão com o ERP | Desligar **Usar as taxas do cartão do ERP** e **Salvar**; depois editar na aba Taxas. |
 | Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
 | Ligar o follow-up | Ajustes > Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
 | Escolher em que horas a IA atende | Ajustes > Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
