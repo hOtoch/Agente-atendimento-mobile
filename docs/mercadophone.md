@@ -89,6 +89,51 @@ porque usa a unidade dela):
 
 O código do ERP do vendedor é o que o handoff usa para criar o orçamento em nome dele.
 
+## Catálogo das ferramentas do MCP
+
+Levantado em 2026-12-15 com `tools/list` (só metadados, nenhuma ferramenta chamada além das de leitura
+da allowlist) na chave da loja do hackathon. São **81 ferramentas**; só as 8 da allowlist são usadas.
+
+| Grupo | Ferramentas |
+|---|---|
+| Lojas da chave | `list_my_stores`, `list_catalog_all_stores` |
+| Cadastros de referência (leitura) | `list_colors`, `list_brands`, `list_storage_sizes`, `list_devices`, `list_product_types`, `list_categories`, `list_subcategories`, `list_product_conditions`, `list_availability`, `list_services`, `list_technicians`, `list_salespeople`, `list_warranty_terms`, `list_sales_channels`, `list_sale_types`, `list_delivery_types` |
+| Cadastros de referência (escrita) | `create_color`, `create_brand`, `create_storage_size`, `create_category`, `create_subcategory`, `create_product_condition`, `create_device`, `create_product_type`, `create_sale_type` |
+| Estoque | `list_inventory`, `list_inventory_all_stores`, `create_inventory_item`, `delete_inventory_item` |
+| Vendas | `list_sales_history`, `list_sales`, `list_sales_all_stores`, `get_sale`, `create_sale` |
+| Orçamentos | `list_estimates`, `list_estimates_all_stores`, `get_estimate`, `create_estimate`, `delete_estimate` |
+| Clientes e fornecedores | `list_customers`, `list_customers_all_stores`, `get_customer`, `create_customer`, `delete_customer`, `list_suppliers`, `list_suppliers_all_stores`, `delete_supplier` |
+| Ordens de serviço | `list_service_orders`, `list_service_orders_all_stores`, `get_service_order`, `get_service_order_receipt`, `list_service_order_statuses`, `list_service_order_types`, `create_service_order` |
+| Financeiro e caixa | `list_finance`, `list_finance_all_stores`, `get_income_statement`, `get_cash_flow`, `create_finance_entry`, `settle_finance_entry`, `delete_finance_entry`, `list_finance_categories`, `create_finance_category`, `list_cash_registers`, `open_cash_register`, `update_cash_register`, `close_cash_register`, `register_cash_movement` |
+| Formas de pagamento | `list_payment_methods`, `create_payment_method` |
+| Notas fiscais | `list_invoices`, `list_invoices_all_stores`, `create_invoice`, `list_operation_natures` |
+| Arquivos | `list_files`, `list_files_all_stores`, `create_file` |
+| Metas de venda | `list_sales_goals`, `list_sales_goals_all_stores` |
+
+O que o catálogo responde para as tarefas abertas:
+
+- **Taxas da maquininha (EQ-144): existem.** `list_payment_methods` traz, por forma de pagamento, `id`,
+  `name` e `taxas: [{parcela, percentual}]` (percentual descontado da venda naquele número de parcelas;
+  lista vazia quando a loja não cadastrou). O handoff já usa essa ferramenta, mas ignora `taxas`. O
+  schema não tem campo de bandeira. A loja do hackathon só tem `PIX` (duas) e `APARELHO`, todas sem
+  taxa: o formato com taxas ainda precisa ser visto numa loja que as cadastrou.
+- **Tabela de avaliação de usados (EQ-145): não existe.** Nenhuma ferramenta, descrição ou campo fala
+  de avaliação, troca ou valor de recompra por modelo, capacidade, peça ou bateria. O que há de mais
+  próximo:
+  - `create_inventory_item` registra a **origem** do aparelho: `flagTipoFornecedor` 1 = fornecedor,
+    2 = cliente (aparelho comprado de cliente, com `clienteId`);
+  - cada item de `list_inventory` traz `valorCusto`, `valorVenda`, `estadoProdutoDescricao`,
+    `gbDescricao`, `saudeBateria` e `flagTipoFornecedor`/`tipoFornecedorDescricao`;
+  - `list_sales_history` traz valor, custo e lucro de cada item vendido.
+
+  A API REST pública (`platform.mercadophone.tech/openapi.json`, "Mercado Phone API" 0.1.0, 67
+  caminhos em `/api/v1/...`) cobre os mesmos recursos do MCP (mais `persons`, grupos de usuário e
+  gestão de chaves) e também não tem avaliação de troca.
+
+  Na amostra lida (300 itens da loja do hackathon) a origem veio vazia em todos, então não dá para
+  separar o que entrou por troca. A tabela de troca continua vindo só do painel ou da planilha
+  (`tabela_troca`); o que fazer no lugar é decisão do dono (ver EQ-145).
+
 ## Limites conhecidos e premissas a validar
 
 - **A escrita ainda não foi validada no ERP real.** A leitura foi conferida no servidor da loja; o
