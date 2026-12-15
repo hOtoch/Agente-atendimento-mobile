@@ -20,3 +20,5 @@ Migration nova (ex.: 0027, spec 038): trocar a contagem em `architecture.md` (2 
 `database.md` (cabeçalho "0001 a 00NN", tabela de migrations, ER e seção da tabela). Contagens de arquivos de `dominio.md` (cabeçalho, domain/ e tests/unit/domain/)
 e de testes do `frontend.md` ("N arquivos `*.test.ts(x)`") já estavam defasadas: recontar com `ls` e `find` sem o `__init__.py`.
 Âncoras entre docs: título da seção em minúsculas, sem pontuação, com hífens (ex.: `#11-taxas-da-maquininha-vindas-do-erp-spec-038`).
+
+Fluxo de merge: o texto "o merge na `main` é o deploy" aparece em `docs/apps/infra.md` (pegadinhas) com a frase sobre "portão humano"; desde 2026-12-15 o dono avalia a branch no local antes do merge (CLAUDE.md §2). Conferir essa frase se o fluxo mudar de novo.
