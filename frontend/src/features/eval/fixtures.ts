@@ -84,22 +84,23 @@ export function detalheRodada(sobre: Partial<DetalheRodada> = {}): DetalheRodada
   }
 }
 
+/** Uma tentativa que o juiz reprovou (critério `tom_cordial`); as checagens de código passaram. */
 export function tentativa(numero: number, sobre: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     id: "caso_brinde",
     tentativa: numero,
     tipo: "caso",
-    aprovado: true,
+    aprovado: false,
     erro: null,
     nao_executado: null,
-    passou: true,
+    passou: false,
     checagens: [
       { nome: "uma_pergunta_por_mensagem", passou: true, aplicavel: true, motivo: "" },
-      { nome: "sem_preco_antes_da_hora", passou: false, aplicavel: true, motivo: "Citou preço antes da proposta." },
+      { nome: "sem_preco_antes_da_hora", passou: true, aplicavel: true, motivo: "" },
       { nome: "desconto_no_limite", passou: true, aplicavel: false, motivo: "" },
     ],
     juiz: {
-      aprovado: true,
+      aprovado: false,
       erro: null,
       indisponivel: false,
       criterios: [
@@ -129,6 +130,19 @@ export function tentativa(numero: number, sobre: Record<string, unknown> = {}): 
   }
 }
 
+/** Uma tentativa reprovada por uma checagem de código: o juiz nem rodou. */
+export function tentativaReprovadaPorChecagem(numero: number, sobre: Record<string, unknown> = {}): Record<string, unknown> {
+  return tentativa(numero, {
+    checagens: [
+      { nome: "uma_pergunta_por_mensagem", passou: true, aplicavel: true, motivo: "" },
+      { nome: "sem_preco_antes_da_hora", passou: false, aplicavel: true, motivo: "Citou preço antes da proposta." },
+      { nome: "desconto_no_limite", passou: true, aplicavel: false, motivo: "" },
+    ],
+    juiz: null,
+    ...sobre,
+  })
+}
+
 export function detalheItem(sobre: Partial<DetalheItem> = {}): DetalheItem {
   return {
     item: {
@@ -154,7 +168,7 @@ export function detalheItem(sobre: Partial<DetalheItem> = {}): DetalheItem {
           },
           {
             papel: "user",
-            blocos: [{ tipo: "resultado_ferramenta", id_chamada: "t1", conteudo: "{\"status\": \"ok\"}" }],
+            blocos: [{ tipo: "resultado_ferramenta", id_chamada: "t1", conteudo: "{\"status\": \"ok\"}", erro: false }],
             bruto: null,
           },
         ],

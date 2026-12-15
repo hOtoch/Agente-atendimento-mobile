@@ -4,28 +4,29 @@ import { ArrowLeft, FlaskConical } from "lucide-react"
 import { useMemo, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
-import { BlocoLeitura } from "@/components/ui/bloco-leitura"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Expansivel } from "@/components/ui/expansivel"
 import { Selo } from "@/components/ui/selo"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 
-import { Bloco, ChamadaDeFerramenta, Fala } from "./conversa"
+import { Chat } from "./conversa"
 import { PainelDecisao } from "./decisao"
 import {
   chaveMarcacao,
   formatarTaxa,
-  json,
+  historicoComoEventos,
   lerEntrada,
-  lerHistorico,
   lerRubrica,
   lerTentativas,
   ROTULO_CURADORIA,
   ROTULO_GRAVIDADE,
   ROTULO_SITUACAO_EVAL,
+  tentativaInicial,
+  type Evento,
   type Gravidade,
+  type TentativaLida,
 } from "./formatar"
 import { Tentativa } from "./tentativa"
 import {
@@ -46,55 +47,24 @@ function concordanciaDe(marcacoes: readonly MarcacaoGravada[]): Concordancia {
   return { concordo, discordo: total - concordo, taxa: total === 0 ? null : (concordo / total).toFixed(2) }
 }
 
+/** O que veio antes do turno avaliado, como chat: o histórico congelado e a fala do cliente neste turno. */
 function ConversaCongelada({ caso }: { caso: Record<string, unknown> }) {
-  const historico = lerHistorico(caso)
-  const entrada = lerEntrada(caso)
+  const historico = historicoComoEventos(caso)
+  const entrada = lerEntrada(caso).map<Evento>((texto) => ({ tipo: "cliente", texto }))
   return (
     <section role="region" aria-labelledby="eval-conversa" className="flex flex-col gap-3">
       <h3 id="eval-conversa" className="font-heading text-base font-semibold">
         Conversa congelada
       </h3>
-      {historico.length > 0 ? (
-        <Expansivel titulo={`Histórico (${historico.length} mensagens)`} aberto>
-          <ul className="flex flex-col gap-2">
-            {historico.flatMap((m, i) =>
-              m.blocos.map((b, j) => {
-                const chave = `${i}-${j}`
-                if (b.tipo === "texto") {
-                  return (
-                    <li key={chave}>
-                      <Fala quem={m.papel === "user" ? "cliente" : "ia"}>{b.texto}</Fala>
-                    </li>
-                  )
-                }
-                if (b.tipo === "chamada") return <ChamadaDeFerramenta key={chave} nome={b.nome} entrada={b.entrada} />
-                return (
-                  <li key={chave}>
-                    <BlocoLeitura titulo="Resultado da ferramenta">{b.conteudo}</BlocoLeitura>
-                  </li>
-                )
-              }),
-            )}
-          </ul>
-        </Expansivel>
-      ) : (
-        <p className="text-sm text-muted-foreground">Conversa começa neste turno</p>
-      )}
-      <Bloco titulo="Fala do cliente neste turno">
-        <ul className="flex flex-col gap-2">
-          {entrada.map((t, i) => (
-            <li key={i}>
-              <Fala quem="cliente">{t}</Fala>
-            </li>
-          ))}
-        </ul>
-      </Bloco>
-      <Expansivel titulo="Ficha e estado">
-        <BlocoLeitura titulo="Ficha e estado">{json(caso.estado ?? {})}</BlocoLeitura>
-        <BlocoLeitura titulo="Ambiente">{json(caso.ambiente ?? {})}</BlocoLeitura>
-      </Expansivel>
+      {historico.length === 0 ? <p className="text-sm text-muted-foreground">Conversa começa neste turno</p> : null}
+      <Chat eventos={[...historico, ...entrada]} />
     </section>
   )
+}
+
+function rotuloDoResultado(t: TentativaLida): { tom: "sucesso" | "perigo" | "neutro"; texto: string } {
+  if (t.passou === null) return { tom: "neutro", texto: "Não contou" }
+  return t.passou ? { tom: "sucesso", texto: "Passou" } : { tom: "perigo", texto: "Reprovou" }
 }
 
 function Conteudo({ detalhe, rodadaId, recarregar }: { detalhe: DetalheItem; rodadaId: string; recarregar: () => void }) {
@@ -104,6 +74,8 @@ function Conteudo({ detalhe, rodadaId, recarregar }: { detalhe: DetalheItem; rod
   const [ultimo, setUltimo] = useState<ResultadoMarcacao | null>(null)
 
   const tentativas = useMemo(() => lerTentativas(item.tentativas), [item.tentativas])
+  const [escolhida, setEscolhida] = useState<number | null>(null)
+  const selecionada = escolhida ?? tentativaInicial(tentativas)
   const rubrica = useMemo(() => lerRubrica(item.caso), [item.caso])
   const marcacoes = useMemo(
     () => new Map(detalhe.marcacoes.map((m) => [chaveMarcacao(m.tentativa, m.alvo, m.alvo_id), m])),
@@ -152,19 +124,34 @@ function Conteudo({ detalhe, rodadaId, recarregar }: { detalhe: DetalheItem; rod
 
       {!fumaca ? <ConversaCongelada caso={item.caso} /> : null}
 
-      <div className="flex flex-col gap-4">
+      <Tabs value={selecionada} onValueChange={(v) => setEscolhida(Number(v))}>
+        <TabsList aria-label="Tentativas" className="h-auto flex-wrap">
+          {tentativas.map((t) => {
+            const r = rotuloDoResultado(t)
+            return (
+              <TabsTrigger key={t.numero} value={t.numero} className="gap-2 px-3">
+                {`Tentativa ${t.numero}`}
+                <Selo tom={r.tom} className="text-xs">
+                  {r.texto}
+                </Selo>
+              </TabsTrigger>
+            )
+          })}
+        </TabsList>
         {tentativas.map((t) => (
-          <Tentativa
-            key={t.numero}
-            tentativa={t}
-            rubrica={rubrica}
-            marcacoes={marcacoes}
-            gravando={gravando}
-            gravar={gravar}
-            somenteLeitura={fumaca}
-          />
+          <TabsContent key={t.numero} value={t.numero}>
+            <Tentativa
+              tentativa={t}
+              rubrica={rubrica}
+              marcacoes={marcacoes}
+              gravando={gravando}
+              gravar={gravar}
+              contexto={fumaca ? undefined : { estado: item.caso.estado, ambiente: item.caso.ambiente }}
+              somenteLeitura={fumaca}
+            />
+          </TabsContent>
         ))}
-      </div>
+      </Tabs>
 
       {!fumaca ? (
         <PainelDecisao
