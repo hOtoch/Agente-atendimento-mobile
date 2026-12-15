@@ -124,7 +124,7 @@ Quatro mostras de ~20 s, na ordem de prioridade do desafio:
    `OPENAI_API_KEY`; sem ela a IA pede para digitar, ver checklist.)
 3. **Distribuição por porcentagem**: mostrar vendedores 50/30/20 no onboarding e dois ou três leads
    caindo em vendedores diferentes no kanban (filtro por vendedor). Os pesos mudam ao vivo.
-4. **Follow-up automático**: `/configuracoes`, cartão "Follow-up automático" (interruptor, sequência em três passos e,
+4. **Follow-up automático**: `/configuracoes`, bloco "Follow-up automático" (abre o painel com o interruptor, a sequência em três passos e,
    em "Ajustar detalhes", horas por etapa, tentativas e horário comercial; só quando o dono é a IA). Não dá para esperar horas na gravação:
    mostre a tela e diga que a decisão é uma função pura testada com relógio falso.
 

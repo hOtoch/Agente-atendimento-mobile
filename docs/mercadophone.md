@@ -37,11 +37,12 @@ sem reiniciar API nem worker.
 
 1. **Gerar a chave no Mercado Phone** (o dono da loja): em `platform.mercadophone.tech/account`,
    **Nova chave**; marcar a loja certa e escolher **Somente leitura**; copiar o **link MCP** (ou a chave).
-2. **Colar em Ajustes**: no painel, `/configuracoes`, seção **Conexão com o ERP**, campo **Chave do
+2. **Colar em Ajustes**: no painel, `/configuracoes`, bloco **Conexão com o ERP** (abre o passo a passo; passo 1), campo **Chave do
    Mercado Phone** (só de escrita, `type="password"`), botão **Salvar chave**. Aceita o link MCP
    (`https://platform.mercadophone.tech/...?key=mpl_...`), o token `mpl_...` ou a chave `mpk_...`; texto
-   qualquer é recusado sem gravar. Depois de salva a tela mostra **Chave configurada** com **Trocar
-   chave** e **Remover chave** (a chave nunca volta para a tela).
+   qualquer é recusado sem gravar. Salva a chave, o painel segue para o passo 2 (spec 041: passo a passo
+   Chave, Testar, Unidade, Sincronizar); com a conexão pronta a tela mostra **Chave configurada** com **Trocar
+   chave** (refaz o passo a passo) e **Remover chave** (a chave nunca volta para a tela).
 3. **Testar conexão**: lista as unidades (lojas) que a chave enxerga. O dono **escolhe a unidade pelo
    nome** numa lista (com uma só, ela já vem escolhida) e salva a conexão. O teste não exige a conexão
    salva, só a chave. Não grava nada.
