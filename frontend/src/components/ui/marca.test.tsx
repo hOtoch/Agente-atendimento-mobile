@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
-import { ArteEixo, Horizonte, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "./marca"
+import { ArteEixo, Horizonte, larguraLogotipoPx, LinhaEixo, Logotipo, SeloEquaitor, SimboloEquador } from "./marca"
 
 function idDoGradiente(svg: Element): string {
   const gradiente = svg.querySelector("linearGradient")
@@ -108,6 +108,25 @@ describe("SimboloEquador", () => {
 })
 
 describe("Logotipo", () => {
+  // Revisão do PR #478 (2026-12-15): com o símbolo e as letras novos, mais largos, o logo `md` media ~241 px
+  // e era cortado na barra lateral aberta (15rem − px-4 = 208 px úteis).
+  it("cabe na barra lateral aberta (md) e no login em 360 px (lg com ®)", () => {
+    expect(larguraLogotipoPx("md", false)).toBeLessThanOrEqual(240 - 32)
+    expect(larguraLogotipoPx("lg", true)).toBeLessThanOrEqual(360 - 48)
+    // O menu do celular (Sheet w-3/4, px-4) em 360 px.
+    expect(larguraLogotipoPx("md", false)).toBeLessThanOrEqual(270 - 32)
+  })
+
+  it.each([
+    ["sm", "h-4", "h-6"],
+    ["md", "h-5", "h-7"],
+    ["lg", "h-7", "h-10"],
+  ] as const)("no %s o símbolo (%s) é mais baixo que as letras (%s)", (tamanho, simbolo, letras) => {
+    const { container } = render(<Logotipo tamanho={tamanho} />)
+    expect(container.querySelector('[data-slot="simbolo-equador"]')).toHaveClass(simbolo)
+    expect(container.querySelector('[data-slot="ia"]')!.closest("svg")).toHaveClass(letras)
+  })
+
   it("tem um único role=img com o nome EquAItor", () => {
     render(<Logotipo />)
     expect(screen.getAllByRole("img")).toHaveLength(1)
