@@ -227,8 +227,8 @@ _PADRAO: dict[AssuntoPergunta, str] = {
     ),
     AssuntoPergunta.DATA: (
         "não repita a pergunta da data com as mesmas palavras; sem a data o valor do aparelho "
-        "não sai: explique em uma frase que precisa dela para passar o valor certo e que "
-        "'ainda não sei' vale como resposta"
+        "não sai: envie a proxima_pergunta do consultar_preco, que já diz por que precisa "
+        "dela, sem outra justificativa; 'ainda não sei' vale como resposta"
     ),
     AssuntoPergunta.PAGAMENTO: (
         "não pergunte a forma de pagamento; mostre o valor no Pix e o máximo de parcelas no cartão"
