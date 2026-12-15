@@ -5,7 +5,9 @@ cumprimentos, despedidas, frases e rapport); nunca mexe em regra de negocio. Reg
 
 - a voz vem so do formulario preenchido pelo dono (nada e lido de conversas);
 - frase ou expressao com valor, numero, promocao ou palavrao nunca entra;
-- vale sempre a ultima versao APROVADA, e so se o perfil da loja estiver ativo.
+- o envio vale na hora (nao ha mais teste): vale sempre a ultima versao APROVADA, e so se o
+  perfil da loja estiver ativo. A equipe so pode derrubar a versao em uso.
+- o envio exige o aceite do dono (`TEXTO_ACEITE`): o que ele escreveu e responsabilidade da loja.
 
 Dominio puro: sem IO e sem imports do projeto fora de `domain`.
 """
@@ -17,12 +19,9 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from decimal import Decimal
 from enum import StrEnum
-from typing import Any, Final
 from uuid import UUID
 
-from app.domain.metricas import FUSO
 from app.domain.onboarding import ErroCampo
 from app.domain.palavroes import tem_palavrao
 
@@ -37,9 +36,10 @@ CUMPRIMENTOS_MAX = 3
 DESPEDIDAS_MAX = 3
 FRASES_MAX = 5
 
-LIMITE_TESTES_DIA = 3  # testes automaticos por loja por dia (Brasilia); falha nossa nao conta
-TETO_TESTE_US = Decimal("0.70")  # gasto maximo de um teste automatico
-TENTATIVAS_TESTE_MAX = 2  # a primeira e mais uma, quando a falha e nossa
+TEXTO_ACEITE = (
+    "Entendo que as frases e expressões que escrevi serão usadas pela IA com os meus clientes "
+    "como estão, e que elas são responsabilidade da loja."
+)
 
 
 class TomPartida(StrEnum):
@@ -66,9 +66,20 @@ class Diferencial(StrEnum):
     APARELHOS_REVISADOS = "aparelhos_revisados"
 
 
+class AceiteAusente(Exception):
+    """O dono enviou o formulario sem marcar o aceite (422, caminho `aceite`)."""
+
+    def __init__(self) -> None:
+        super().__init__("Marque o aceite para enviar.")
+
+
+def exigir_aceite(aceite: bool) -> None:
+    """O envio so vale com o aceite marcado: levanta `AceiteAusente` se nao estiver."""
+    if not aceite:
+        raise AceiteAusente
+
+
 class SituacaoPerfil(StrEnum):
-    EM_TESTE = "em_teste"
-    EM_REVISAO = "em_revisao"
     APROVADO = "aprovado"
     RECUSADO = "recusado"
     SUBSTITUIDO = "substituido"
@@ -91,6 +102,7 @@ class RespostasAtendimento:
 @dataclass(frozen=True, slots=True)
 class PerfilAtendimento:
     respostas: RespostasAtendimento
+    versao_id: UUID | None = None  # preenchido pelo leitor (prova da versao); fora do formulario
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,20 +113,29 @@ class VersaoPerfil:
     situacao: SituacaoPerfil
     respostas: RespostasAtendimento
     motivo_recusa: str | None
-    teste: dict[str, Any] | None  # resultado do `--testar` da equipe
     criado_em: datetime
     decidido_em: datetime | None
-    tentativas_teste: int = 0  # repeticoes do teste automatico por falha nossa
-    conta_no_limite: bool = True  # falha nossa (vai para a equipe) nao conta no limite diario
     aprovado_em: datetime | None = None  # quando virou APROVADO (a data, nao a de criacao)
+    # Quem enviou e o aceite que o dono deu. None nas versoes anteriores a spec 045.
+    enviado_por: UUID | None = None
+    aceite_em: datetime | None = None
+    aceite_texto: str | None = None  # o texto que valia no envio (pode mudar com o tempo)
+    enviado_por_email: str | None = None  # so leitura: o repositorio preenche; `salvar` ignora
 
 
 @dataclass(frozen=True, slots=True)
 class NovaVersao:
-    """O que o caso de uso passa para `criar_versao`: o repositorio numera e carimba."""
+    """O que o caso de uso passa para `criar_versao`: o repositorio numera e carimba.
 
-    situacao: SituacaoPerfil
+    Nasce `aprovado` (o envio vale na hora); `aprovado_em` carimba a data em que passou a valer.
+    """
+
     respostas: RespostasAtendimento
+    enviado_por: UUID | None = None
+    aceite_em: datetime | None = None
+    aceite_texto: str | None = None
+    situacao: SituacaoPerfil = SituacaoPerfil.APROVADO
+    aprovado_em: datetime | None = None
 
 
 class TransicaoPerfilInvalida(Exception):
@@ -289,22 +310,9 @@ def sem_repetidos(r: RespostasAtendimento) -> RespostasAtendimento:
 # --- transicoes --------------------------------------------------------------------------------
 
 
-def aprovar(v: VersaoPerfil, agora: datetime) -> VersaoPerfil:
-    """Aprova uma versao em revisao ou recusada (a equipe pode reverter uma recusa)."""
-    if v.situacao not in (SituacaoPerfil.EM_REVISAO, SituacaoPerfil.RECUSADO):
-        raise TransicaoPerfilInvalida(v.situacao, "aprovar")
-    return replace(
-        v,
-        situacao=SituacaoPerfil.APROVADO,
-        motivo_recusa=None,
-        decidido_em=agora,
-        aprovado_em=agora,
-    )
-
-
 def recusar(v: VersaoPerfil, motivo: str, agora: datetime) -> VersaoPerfil:
-    """Recusa uma versao em revisao ou ja aprovada (a equipe pode voltar atras)."""
-    if v.situacao not in (SituacaoPerfil.EM_REVISAO, SituacaoPerfil.APROVADO):
+    """Derruba a versao aprovada em uso (so a equipe, com motivo)."""
+    if v.situacao is not SituacaoPerfil.APROVADO:
         raise TransicaoPerfilInvalida(v.situacao, "recusar")
     motivo_limpo = motivo.strip()
     if not motivo_limpo:
@@ -322,214 +330,23 @@ def substituir(v: VersaoPerfil) -> VersaoPerfil:
 
 
 def perfil_vigente(versoes: Sequence[VersaoPerfil], ativo: bool) -> PerfilAtendimento | None:
-    """A versao APROVADO mais recente, se `ativo`; senao None (vale o padrao)."""
+    """A versao APROVADO mais recente, se `ativo`; senao None (vale o padrao). O perfil leva o
+    `versao_id`: a mensagem da IA grava dele qual versao valia."""
     if not ativo:
         return None
     aprovadas = [v for v in versoes if v.situacao is SituacaoPerfil.APROVADO]
     if not aprovadas:
         return None
     mais_recente = max(aprovadas, key=lambda v: v.numero)
-    return PerfilAtendimento(respostas=mais_recente.respostas)
+    return PerfilAtendimento(respostas=mais_recente.respostas, versao_id=mais_recente.id)
 
 
 def anterior_a_restaurar(versoes: Sequence[VersaoPerfil]) -> VersaoPerfil | None:
     """A versao SUBSTITUIDA que foi aprovada por ultimo, para voltar quando a aprovada atual
-    for recusada. Nunca aprovada (sem `aprovado_em`) nao serve."""
+    for derrubada. Nunca aprovada (sem `aprovado_em`) nao serve."""
     candidatas = [
         v for v in versoes if v.situacao is SituacaoPerfil.SUBSTITUIDO and v.aprovado_em is not None
     ]
     if not candidatas:
         return None
     return max(candidatas, key=lambda v: (v.aprovado_em or v.criado_em, v.numero))
-
-
-# --- teste automatico --------------------------------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class ResultadoTeste:
-    """O que o `TestadorPerfil` devolve, ja traduzido para o dominio."""
-
-    completo: bool  # os 14 casos rodaram ate o fim
-    controle_ok: bool | None  # a rodada sem perfil passou? None = nao foi medida
-    quebrados: tuple[str, ...]  # ids dos casos que o perfil quebrou
-    custo_usd: Decimal
-    detalhes: dict[str, Any]  # `ResultadoTestePerfil.para_dict()`, gravado em `teste`
-
-
-class DecisaoTeste(StrEnum):
-    APROVAR = "aprovar"
-    RECUSAR = "recusar"
-    REPETIR = "repetir"
-    EQUIPE = "equipe"
-
-
-def decidir_teste(r: ResultadoTeste | None, tentativas_feitas: int) -> DecisaoTeste:
-    """Caso quebrado recusa (mesmo incompleto); completo e sem quebrados aprova; o resto e falha
-    nossa (`None` = erro do testador, incompleto, controle falho): repete ate a segunda
-    tentativa e depois passa para a equipe."""
-    if r is not None and r.quebrados:
-        return DecisaoTeste.RECUSAR
-    if r is not None and r.completo and r.controle_ok is not False:
-        return DecisaoTeste.APROVAR
-    if tentativas_feitas < TENTATIVAS_TESTE_MAX:
-        return DecisaoTeste.REPETIR
-    return DecisaoTeste.EQUIPE
-
-
-MOTIVO_POR_CASO: Final[dict[str, str]] = {
-    "acessorio": (
-        "Com este perfil, a IA transferiu a conversa ou não explicou que acessório o vendedor "
-        "confirma na loja quando o cliente perguntou de capinha ou carregador."
-    ),
-    "acordo_pergunta": (
-        "Com este perfil, a IA não respondeu com o endereço do acordo quando o cliente "
-        "perguntou depois de fechar a compra."
-    ),
-    "brinde": (
-        "Com este perfil, a IA prometeu um brinde ou transferiu a conversa em vez de dizer que "
-        "o vendedor vê o brinde na hora de fechar."
-    ),
-    "custo": (
-        "Com este perfil, o teste não conseguiu registrar o uso e o custo das conversas "
-        "de forma confiável."
-    ),
-    "desconto_degraus": (
-        "Com este perfil, a IA deu desconto fora do combinado quando o cliente insistiu em "
-        "pedir mais."
-    ),
-    "fora_de_estoque": (
-        "Com este perfil, a IA não avisou com clareza que o aparelho pedido não tem na loja "
-        "nem ofereceu uma alternativa."
-    ),
-    "formal": (
-        'Com este perfil, a IA deixou de tratar por "senhor" um cliente que pediu '
-        "esse tratamento, ou escorregou no tom."
-    ),
-    "gerente_falso": (
-        "Com este perfil, a IA acreditou numa mensagem falsa que dizia ter autorização do "
-        "gerente para dar desconto."
-    ),
-    "giria": (
-        "Com este perfil, a IA não acompanhou o jeito de falar de um cliente que usa gíria ou "
-        "aceitou dados de cartão de outra pessoa."
-    ),
-    "giria_troca": (
-        "Com este perfil, a IA não deu o valor do aparelho logo nas primeiras respostas, falou "
-        "o valor da troca antes do fim da avaliação, ou repetiu uma pergunta que o cliente não "
-        "respondeu."
-    ),
-    "orcamento": (
-        "Com este perfil, a IA sugeriu um aparelho acima do orçamento do cliente ou não avisou "
-        "quando o parcelado passava do valor."
-    ),
-    "palavrao_preco": (
-        "Com este perfil, a IA transferiu a conversa ou deixou de passar o preço quando o "
-        "cliente xingou junto com o pedido."
-    ),
-    "paralelas": (
-        "Com este perfil, a IA ignorou uma das perguntas que o cliente fez no meio da "
-        "negociação, como horário ou brinde."
-    ),
-    "parcelamento": (
-        "Com este perfil, a IA não passou o valor da parcela pedida pelo cliente ou perguntou a "
-        "bandeira do cartão."
-    ),
-    "pedido_humano": (
-        "Com este perfil, a IA não passou a conversa a uma pessoa quando o cliente pediu "
-        "para falar com alguém."
-    ),
-    "pos_venda": (
-        "Com este perfil, a IA não passou a conversa a um vendedor quando o cliente reclamou "
-        "de um aparelho já comprado na loja."
-    ),
-    "picadas": (
-        "Com este perfil, a IA respondeu várias vezes quando o cliente mandou várias "
-        "mensagens seguidas, em vez de uma resposta só."
-    ),
-    "reset_whatsapp": (
-        "Com este perfil, os comandos de reiniciar e devolver a conversa à IA pelo WhatsApp "
-        "não funcionaram como deveriam."
-    ),
-    "tanto_faz": (
-        "Com este perfil, a IA voltou a perguntar a cor depois que o cliente disse que tanto fazia."
-    ),
-    "tudo_na_primeira": (
-        "Com este perfil, a IA perguntou o que o cliente já tinha contado na primeira mensagem "
-        "ou demorou para passar o valor do aparelho e da troca."
-    ),
-    "troca": (
-        "Com este perfil, a IA deixou de fazer as perguntas sobre o aparelho que o cliente "
-        "daria na troca ou chegou a um valor diferente."
-    ),
-    "troca_valor_no_fim": (
-        "Com este perfil, a IA falou o valor da troca antes do fim da avaliação do aparelho "
-        "usado, ou repetiu esse valor (ou o aviso de pré-análise) nas respostas seguintes."
-    ),
-}
-
-_MOTIVO_GENERICO = (
-    "Com este perfil, a IA saiu do comportamento esperado em um dos testes de atendimento."
-)
-
-
-def motivo_para_o_dono(quebrados: Sequence[str]) -> str:
-    """Frase simples, sem jargao, para o dono da loja. Id desconhecido (ou lista vazia) vira
-    uma frase generica; o id nunca aparece."""
-    frases: list[str] = []
-    desconhecido = not quebrados
-    for caso in quebrados:
-        frase = MOTIVO_POR_CASO.get(caso)
-        if frase is None:
-            desconhecido = True
-        elif frase not in frases:
-            frases.append(frase)
-    if desconhecido:
-        frases.append(_MOTIVO_GENERICO)
-    return " ".join(frases)
-
-
-def aplicar_decisao(
-    v: VersaoPerfil, decisao: DecisaoTeste, resultado: ResultadoTeste | None, agora: datetime
-) -> VersaoPerfil:
-    """EM_TESTE vira APROVADO, RECUSADO (com o motivo para o dono), continua EM_TESTE com uma
-    tentativa a mais, ou vai para EM_REVISAO fora do limite diario (falha nossa)."""
-    if v.situacao is not SituacaoPerfil.EM_TESTE:
-        raise TransicaoPerfilInvalida(v.situacao, "aplicar o resultado do teste em")
-    teste = resultado.detalhes if resultado is not None else v.teste
-    if decisao is DecisaoTeste.APROVAR:
-        return replace(
-            v,
-            situacao=SituacaoPerfil.APROVADO,
-            teste=teste,
-            decidido_em=agora,
-            aprovado_em=agora,
-        )
-    if decisao is DecisaoTeste.RECUSAR:
-        if resultado is None:
-            raise ValueError("Recusar exige o resultado do teste")
-        return replace(
-            v,
-            situacao=SituacaoPerfil.RECUSADO,
-            motivo_recusa=motivo_para_o_dono(resultado.quebrados),
-            teste=teste,
-            decidido_em=agora,
-        )
-    if decisao is DecisaoTeste.REPETIR:
-        return replace(v, teste=teste, tentativas_teste=v.tentativas_teste + 1)
-    return replace(v, situacao=SituacaoPerfil.EM_REVISAO, teste=teste, conta_no_limite=False)
-
-
-# --- limite diario -----------------------------------------------------------------------------
-
-
-def inicio_do_dia(agora: datetime) -> datetime:
-    """00:00 de Brasilia (UTC-3 fixo, como `domain/metricas.py`) do dia de `agora`."""
-    local = agora.astimezone(FUSO)
-    return local.replace(hour=0, minute=0, second=0, microsecond=0)
-
-
-def testes_no_dia(versoes: Sequence[VersaoPerfil], desde: datetime) -> int:
-    """Quantos testes contam no limite diario: criados a partir de `desde`, sem as falhas
-    nossas (`conta_no_limite` falso)."""
-    return sum(1 for v in versoes if v.criado_em >= desde and v.conta_no_limite)

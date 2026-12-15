@@ -1,18 +1,19 @@
-"""Casos de uso do dono: enviar versao (formulario, limite diario), estado, ativar e desativar."""
+"""Casos de uso do dono: enviar versao (vale na hora, com o aceite), estado, ativar e desativar."""
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from uuid import UUID, uuid4
+from datetime import timedelta
+from uuid import UUID
 
 import pytest
 
 from app.application.config.modelos import ErrosDeValidacao
-from app.application.perfil_atendimento.casos_de_uso import LimiteDeTestesAtingido
+from app.application.perfil_atendimento.casos_de_uso import CasosPerfilDono
 from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.domain.perfil_atendimento import (
-    LIMITE_TESTES_DIA,
+    TEXTO_ACEITE,
     NovaVersao,
     SituacaoPerfil,
     VersaoPerfil,
@@ -20,15 +21,72 @@ from app.domain.perfil_atendimento import (
 from tests.unit.application.perfil_atendimento.apoio import AGORA, RESPOSTAS, Ambiente
 
 
-async def test_envio_cria_em_teste_e_enfileira() -> None:
+async def test_envio_com_aceite_vira_vigente_e_substitui_a_anterior() -> None:
     amb = Ambiente()
-    v = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    assert v.situacao is SituacaoPerfil.EM_TESTE
-    assert v.numero == 1
-    assert v.respostas == RESPOSTAS
-    assert v.tentativas_teste == 0 and v.conta_no_limite is True
-    assert amb.fila.ids == [v.id]
-    assert amb.fila.enfileirados[0].atraso_s == 0 and amb.fila.enfileirados[0].tentativa == 0
+    primeira = (await amb.enviar()).vigente
+    estado = await amb.enviar(replace(RESPOSTAS, expressoes=("beleza",)))
+    assert primeira is not None and estado.vigente is not None
+    assert estado.vigente.numero == 2
+    assert estado.vigente.situacao is SituacaoPerfil.APROVADO
+    assert estado.vigente.respostas.expressoes == ("beleza",)
+    assert estado.vigente.aprovado_em == AGORA
+    anterior = await amb.repo.obter(primeira.id)
+    assert anterior is not None and anterior.situacao is SituacaoPerfil.SUBSTITUIDO
+    assert estado.recusada is None
+
+
+async def test_envio_grava_quem_enviou_e_o_aceite() -> None:
+    amb = Ambiente()
+    estado = await amb.enviar()
+    v = estado.vigente
+    assert v is not None
+    assert v.enviado_por == amb.dono_id
+    assert v.enviado_por_email == "dono@x.com"
+    assert v.aceite_em == AGORA
+    assert v.aceite_texto == TEXTO_ACEITE
+
+
+async def test_o_aceite_gravado_e_o_texto_que_valia_no_envio() -> None:
+    amb = Ambiente()
+    v = (await amb.enviar()).vigente
+    assert v is not None
+    gravada = await amb.repo.obter(v.id)
+    assert gravada is not None and gravada.aceite_texto == TEXTO_ACEITE
+
+
+async def test_envio_sem_aceite_nao_grava() -> None:
+    amb = Ambiente()
+    with pytest.raises(ErrosDeValidacao) as exc:
+        await amb.dono.enviar_versao(amb.loja, RESPOSTAS, aceite=False, enviado_por=amb.dono_id)
+    assert [(e.caminho, e.mensagem) for e in exc.value.erros] == [
+        ("aceite", "Marque o aceite para enviar.")
+    ]
+    assert await amb.repo.versoes(amb.loja) == []
+
+
+async def test_aceite_ausente_e_erros_do_formulario_vem_juntos() -> None:
+    amb = Ambiente()
+    invalidas = replace(RESPOSTAS, expressoes=("a", "b", "c", "d", "e", "f"))
+    with pytest.raises(ErrosDeValidacao) as exc:
+        await amb.dono.enviar_versao(amb.loja, invalidas, aceite=False, enviado_por=amb.dono_id)
+    assert {e.caminho for e in exc.value.erros} == {"expressoes", "aceite"}
+
+
+async def test_envio_nao_enfileira_nada() -> None:
+    """A fabrica dos casos do dono nao recebe fila nem testador: a assinatura nao tem mais essas
+    portas (o teste automatico saiu na spec 045)."""
+    amb = Ambiente()
+    CasosPerfilDono(amb.repo, amb.relogio)  # repositorio e relogio, so
+    with pytest.raises(TypeError):
+        CasosPerfilDono(amb.repo, object(), amb.relogio)  # type: ignore[call-arg]
+    assert (await amb.enviar()).vigente is not None
+
+
+async def test_sem_limite_diario() -> None:
+    amb = Ambiente()
+    for _ in range(4):
+        estado = await amb.enviar()
+    assert estado.vigente is not None and estado.vigente.numero == 4  # o 4o do dia vale
 
 
 async def test_envio_grava_o_texto_repetido_uma_vez_so() -> None:
@@ -40,9 +98,10 @@ async def test_envio_grava_o_texto_repetido_uma_vez_so() -> None:
         cumprimentos=("Opa, tudo certo?", "opa, tudo certo?", "Opa, tudo certo?", "Olá", "Oi"),
         frases=("Opa, tudo certo?", "Bora fechar?"),
     )
-    v = await amb.dono.enviar_versao(amb.loja, repetidas)
+    estado = await amb.enviar(repetidas)
     (gravada,) = await amb.repo.versoes(amb.loja)
-    for versao in (v, gravada):
+    for versao in (estado.vigente, gravada):
+        assert versao is not None
         assert versao.respostas.cumprimentos == ("Opa, tudo certo?", "Olá", "Oi")
         assert versao.respostas.frases == ("Bora fechar?",)
 
@@ -51,87 +110,26 @@ async def test_respostas_invalidas_sao_erro_de_validacao_e_nada_e_gravado() -> N
     amb = Ambiente()
     invalidas = replace(RESPOSTAS, expressoes=("a", "b", "c", "d", "e", "f"))
     with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, invalidas)
+        await amb.enviar(invalidas)
     assert "expressoes" in {e.caminho for e in exc.value.erros}
     assert await amb.repo.versoes(amb.loja) == []
-    assert amb.fila.ids == []
 
 
 async def test_palavrao_e_erro_com_o_caminho_do_campo() -> None:
     amb = Ambiente()
     ruim = replace(RESPOSTAS, frases=("Tudo certo", "Seu merda, volta aqui"))
     with pytest.raises(ErrosDeValidacao) as exc:
-        await amb.dono.enviar_versao(amb.loja, ruim)
+        await amb.enviar(ruim)
     assert [e.caminho for e in exc.value.erros] == ["frases.1"]
 
 
-async def test_limite_diario() -> None:
-    amb = Ambiente()
-    for _ in range(LIMITE_TESTES_DIA):
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    enfileirados = len(amb.fila.enfileirados)
-    with pytest.raises(LimiteDeTestesAtingido) as exc:
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    assert str(exc.value) == "Você já enviou 3 perfis hoje. Pode reenviar amanhã."
-    assert len(await amb.repo.versoes(amb.loja)) == LIMITE_TESTES_DIA  # nada criado
-    assert len(amb.fila.enfileirados) == enfileirados  # nada enfileirado
-
-
-async def test_limite_e_por_loja() -> None:
-    amb = Ambiente()
-    for _ in range(LIMITE_TESTES_DIA):
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    v = await amb.dono.enviar_versao(uuid4(), RESPOSTAS)
-    assert v.situacao is SituacaoPerfil.EM_TESTE
-
-
-async def test_limite_recomeca_no_dia_seguinte_em_brasilia() -> None:
-    amb = Ambiente()
-    for _ in range(LIMITE_TESTES_DIA):
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    # 02:59 UTC do dia 5 ainda e 23:59 do dia 4 em Brasilia: segue no mesmo dia
-    amb.relogio.definir(AGORA.replace(day=5, hour=2, minute=59))
-    with pytest.raises(LimiteDeTestesAtingido):
-        await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    amb.relogio.definir(AGORA.replace(day=5, hour=3, minute=0))
-    assert (await amb.dono.enviar_versao(amb.loja, RESPOSTAS)).numero == LIMITE_TESTES_DIA + 1
-
-
-async def test_falha_nossa_nao_conta_no_limite() -> None:
-    amb = Ambiente()
-    ultima = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    for _ in range(LIMITE_TESTES_DIA - 1):
-        ultima = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    await amb.repo.salvar(
-        replace(ultima, situacao=SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
-    )
-    assert (await amb.dono.enviar_versao(amb.loja, RESPOSTAS)).numero == LIMITE_TESTES_DIA + 1
-
-
-async def test_reenvio_substitui_a_que_estava_em_teste_ou_em_revisao_e_a_aprovada_segue() -> None:
-    amb = Ambiente()
-    v1 = await amb.criar(SituacaoPerfil.APROVADO, aprovado_em=AGORA)
-    v2 = await amb.criar(SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
-    v3 = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    v4 = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    situacoes = {v.numero: v.situacao for v in await amb.repo.versoes(amb.loja)}
-    assert situacoes == {
-        v1.numero: SituacaoPerfil.APROVADO,
-        v2.numero: SituacaoPerfil.SUBSTITUIDO,
-        v3.numero: SituacaoPerfil.SUBSTITUIDO,
-        v4.numero: SituacaoPerfil.EM_TESTE,
-    }
-    estado = await amb.dono.estado(amb.loja)
-    assert estado.vigente is not None and estado.vigente.numero == v1.numero
-    assert estado.em_andamento is not None and estado.em_andamento.numero == v4.numero
-
-
-async def test_recusada_nao_e_substituida() -> None:
+async def test_recusada_nao_e_substituida_e_some_do_estado_com_o_envio_novo() -> None:
     amb = Ambiente()
     v1 = await amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="pouco natural")
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    estado = await amb.enviar()
     antiga = await amb.repo.obter(v1.id)
     assert antiga is not None and antiga.situacao is SituacaoPerfil.RECUSADO
+    assert estado.vigente is not None and estado.recusada is None
 
 
 async def test_estado_de_loja_sem_perfil() -> None:
@@ -139,28 +137,25 @@ async def test_estado_de_loja_sem_perfil() -> None:
     estado = await amb.dono.estado(amb.loja)
     assert estado.ativo is True
     assert estado.vigente is None
-    assert estado.em_andamento is None
+    assert estado.recusada is None
 
 
-async def test_estado_mostra_em_teste_em_revisao_e_recusada_com_motivo() -> None:
+async def test_estado_mostra_a_recusada_pela_equipe_com_motivo() -> None:
     amb = Ambiente()
-    v = await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    assert (await amb.dono.estado(amb.loja)).em_andamento == v
-    recusada = replace(v, situacao=SituacaoPerfil.RECUSADO, motivo_recusa="não deu")
-    await amb.repo.salvar(recusada)
+    await amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="não deu")
     estado = await amb.dono.estado(amb.loja)
-    assert estado.em_andamento is not None
-    assert estado.em_andamento.situacao is SituacaoPerfil.RECUSADO
-    assert estado.em_andamento.motivo_recusa == "não deu"
+    assert estado.vigente is None
+    assert estado.recusada is not None
+    assert estado.recusada.motivo_recusa == "não deu"
 
 
 async def test_recusada_antiga_nao_aparece_depois_de_uma_aprovacao_mais_nova() -> None:
     amb = Ambiente()
     await amb.criar(SituacaoPerfil.RECUSADO, motivo_recusa="não")
-    await amb.criar(SituacaoPerfil.APROVADO, aprovado_em=AGORA)
+    await amb.criar(SituacaoPerfil.APROVADO)
     estado = await amb.dono.estado(amb.loja)
     assert estado.vigente is not None and estado.vigente.numero == 2
-    assert estado.em_andamento is None
+    assert estado.recusada is None
 
 
 async def test_desativar_e_ativar() -> None:
@@ -190,25 +185,27 @@ class _RepoQueRegistra(RepositorioPerfisEmMemoria):
 
 async def test_enviar_trava_a_loja_antes_de_ler_as_versoes_anteriores() -> None:
     """Revisao 1 do PR #189: com dois envios simultaneos, ler as anteriores antes da trava
-    deixava as duas versoes novas vivas (nenhuma substituia a outra). Agora tambem protege o
-    limite diario: a contagem tem de vir depois da trava."""
+    deixava as duas versoes novas vivas (nenhuma substituia a outra)."""
     amb = Ambiente()
     amb.repo = _RepoQueRegistra()
-    await amb.dono.enviar_versao(amb.loja, RESPOSTAS)
+    await amb.enviar()
     chamadas = amb.repo.chamadas  # type: ignore[attr-defined]
     assert chamadas[0] == "travar_loja"
     assert chamadas.index("travar_loja") < chamadas.index("versoes")
     assert chamadas.index("travar_loja") < chamadas.index("criar_versao")
 
 
-async def test_envios_simultaneos_deixam_so_a_ultima_versao_viva() -> None:
+async def test_envios_simultaneos_deixam_so_a_ultima_versao_em_uso() -> None:
     amb = Ambiente()
-    await asyncio.gather(
-        amb.dono.enviar_versao(amb.loja, RESPOSTAS), amb.dono.enviar_versao(amb.loja, RESPOSTAS)
-    )
-    vivas = [
-        v
-        for v in await amb.repo.versoes(amb.loja)
-        if v.situacao in (SituacaoPerfil.EM_TESTE, SituacaoPerfil.EM_REVISAO)
-    ]
-    assert [v.numero for v in vivas] == [2]
+    await asyncio.gather(amb.enviar(), amb.enviar())
+    em_uso = [v for v in await amb.repo.versoes(amb.loja) if v.situacao is SituacaoPerfil.APROVADO]
+    assert [v.numero for v in em_uso] == [2]
+
+
+async def test_o_dia_seguinte_nao_muda_nada() -> None:
+    amb = Ambiente()
+    await amb.enviar()
+    amb.relogio.definir(AGORA + timedelta(days=1))
+    estado = await amb.enviar()
+    assert estado.vigente is not None and estado.vigente.numero == 2
+    assert estado.vigente.aceite_em == AGORA + timedelta(days=1)

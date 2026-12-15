@@ -42,7 +42,7 @@ from app.application.fotos import FotoNaoEncontrada
 from app.application.handoff import ConflitoDono, LeadNaoEncontrado, VendedorNaoEncontrado
 from app.application.midia import MidiaGrandeDemais, MidiaNaoEncontrada, TipoMidiaNaoSuportado
 from app.application.painel.casos_de_uso import MovimentoEtapaInvalido
-from app.application.perfil_atendimento.casos_de_uso import AprovacaoBloqueada, VersaoNaoEncontrada
+from app.application.perfil_atendimento.casos_de_uso import SemPerfilEmUso
 from app.application.qualidade.consultar import ViolacaoNaoEncontrada
 from app.application.regras_equipe import RegraNaoEncontrada
 from app.application.simulador.depuracao import SessaoSimuladorNaoEncontrada
@@ -199,17 +199,10 @@ def registrar_handlers(app: FastAPI) -> None:
         erro = ErroCampo("loja_id", "A loja ainda não tem um login de dono.")
         return JSONResponse(_corpo([erro], codigo="loja_sem_dono"), status_code=404)
 
-    @app.exception_handler(VersaoNaoEncontrada)
-    async def _versao_nao_encontrada(_: Request, exc: VersaoNaoEncontrada) -> JSONResponse:
-        corpo = _corpo([ErroCampo("perfil", str(exc))], codigo="sem_versao_em_analise")
+    @app.exception_handler(SemPerfilEmUso)
+    async def _sem_perfil_em_uso(_: Request, exc: SemPerfilEmUso) -> JSONResponse:
+        corpo = _corpo([ErroCampo("perfil", str(exc))], codigo="sem_perfil_em_uso")
         return JSONResponse(corpo, status_code=404)
-
-    @app.exception_handler(AprovacaoBloqueada)
-    async def _aprovacao_bloqueada(_: Request, exc: AprovacaoBloqueada) -> JSONResponse:
-        corpo = _corpo(
-            [ErroCampo("perfil", str(exc))], codigo="aprovacao_bloqueada", casos=list(exc.casos)
-        )
-        return JSONResponse(corpo, status_code=409)
 
     @app.exception_handler(TransicaoPerfilInvalida)
     async def _transicao_perfil_invalida(_: Request, exc: TransicaoPerfilInvalida) -> JSONResponse:

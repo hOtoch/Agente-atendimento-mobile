@@ -2,27 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from decimal import Decimal
 from uuid import UUID, uuid4
 
 from app.application.perfil_atendimento.casos_de_uso import (
     CasosPerfilDono,
     CasosPerfilEquipe,
-    CasosTestePerfil,
+    EstadoPerfil,
 )
-from app.application.perfil_atendimento.memoria import (
-    FilaTesteFalsa,
-    RepositorioPerfisEmMemoria,
-    TestadorPerfilFalso,
-)
+from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.application.relogio import RelogioParedeFalso
 from app.domain.perfil_atendimento import (
+    TEXTO_ACEITE,
     Diferencial,
     NovaVersao,
     RespostasAtendimento,
-    ResultadoTeste,
     Ritmo,
     SituacaoPerfil,
     TomPartida,
@@ -45,52 +40,55 @@ RESPOSTAS = RespostasAtendimento(
 )
 
 
-def resultado(
-    quebrados: tuple[str, ...] = (),
-    *,
-    completo: bool = True,
-    controle_ok: bool | None = True,
-    custo: str = "0.21",
-) -> ResultadoTeste:
-    return ResultadoTeste(
-        completo=completo,
-        controle_ok=controle_ok,
-        quebrados=quebrados,
-        custo_usd=Decimal(custo),
-        detalhes={"quebrados": list(quebrados), "completo": completo, "custo_us": custo},
-    )
-
-
 @dataclass
 class Ambiente:
     loja: UUID = field(default_factory=uuid4)
+    dono_id: UUID = field(default_factory=uuid4)  # o usuario logado que envia o formulario
     relogio: RelogioParedeFalso = field(default_factory=lambda: RelogioParedeFalso(AGORA))
-    fila: FilaTesteFalsa = field(default_factory=FilaTesteFalsa)
-    testador: TestadorPerfilFalso = field(default_factory=lambda: TestadorPerfilFalso(resultado()))
     repo: RepositorioPerfisEmMemoria = field(init=False)
 
     def __post_init__(self) -> None:
-        self.repo = RepositorioPerfisEmMemoria(self.relogio.agora)
+        self.repo = RepositorioPerfisEmMemoria(
+            self.relogio.agora, emails={self.dono_id: "dono@x.com"}
+        )
 
     @property
     def dono(self) -> CasosPerfilDono:
-        return CasosPerfilDono(self.repo, self.fila, self.relogio)
-
-    @property
-    def teste(self) -> CasosTestePerfil:
-        return CasosTestePerfil(self.repo, self.testador, self.fila, self.relogio)
+        return CasosPerfilDono(self.repo, self.relogio)
 
     @property
     def equipe(self) -> CasosPerfilEquipe:
         return CasosPerfilEquipe(self.repo, self.relogio)
 
-    async def criar(
-        self, situacao: SituacaoPerfil, loja: UUID | None = None, **mudancas: object
-    ) -> VersaoPerfil:
-        """Grava uma versao ja na `situacao` (atalho para preparar o cenario)."""
-        from dataclasses import replace
+    async def enviar(
+        self, respostas: RespostasAtendimento = RESPOSTAS, loja: UUID | None = None
+    ) -> EstadoPerfil:
+        """O envio do dono, ja com o aceite."""
+        return await self.dono.enviar_versao(
+            loja or self.loja, respostas, aceite=True, enviado_por=self.dono_id
+        )
 
-        versao = await self.repo.criar_versao(loja or self.loja, NovaVersao(situacao, RESPOSTAS))
+    async def criar(
+        self,
+        situacao: SituacaoPerfil,
+        loja: UUID | None = None,
+        *,
+        com_aceite: bool = True,
+        **mudancas: object,
+    ) -> VersaoPerfil:
+        """Grava uma versao ja na `situacao` (atalho para preparar o cenario). `com_aceite=False`
+        imita uma versao anterior a regra do aceite."""
+        versao = await self.repo.criar_versao(
+            loja or self.loja,
+            NovaVersao(
+                respostas=RESPOSTAS,
+                situacao=situacao,
+                aprovado_em=AGORA if situacao is SituacaoPerfil.APROVADO else None,
+                enviado_por=self.dono_id if com_aceite else None,
+                aceite_em=AGORA if com_aceite else None,
+                aceite_texto=TEXTO_ACEITE if com_aceite else None,
+            ),
+        )
         if mudancas:
             versao = replace(versao, **mudancas)  # type: ignore[arg-type]
             await self.repo.salvar(versao)

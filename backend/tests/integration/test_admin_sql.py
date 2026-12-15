@@ -153,7 +153,7 @@ async def test_admin_entra_sem_loja_lista_lojas_e_perde_acesso_ao_desativar(
         ("Alfa", "a@a.com"),
         ("Zeta", "z@z.com"),
     ]
-    assert all(x["perfil_em_analise"] is False for x in lojas)
+    assert all(x["perfil_em_uso"] is None for x in lojas)
 
     assert await admin_script.executar(["--desativar", "--email", "adm@x.com"], db_url) == 0
     # a sessao do teste usa outro prefixo no Redis: o que barra aqui e a conferencia no banco

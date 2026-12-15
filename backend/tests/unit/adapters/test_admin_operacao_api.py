@@ -33,6 +33,7 @@ from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe
 from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
 from app.domain.onboarding import SituacaoAgente
 from app.domain.perfil_atendimento import (
+    TEXTO_ACEITE,
     Diferencial,
     NovaVersao,
     RespostasAtendimento,
@@ -51,6 +52,7 @@ from app.infra.relogio import RelogioParedeSistema
 from app.main import app
 
 ENVIADO = datetime(2026, 12, 5, 10, 0, tzinfo=UTC)
+DONO = uuid4()  # quem enviou o formulario
 RESPOSTAS = RespostasAtendimento(
     tom=TomPartida.DESCONTRAIDO,
     emoji=UsoEmoji.POUCOS,
@@ -80,7 +82,7 @@ class Ambiente:
 async def amb() -> AsyncIterator[Ambiente]:
     situacoes = SituacaoLojasEmMemoria()
     usuarios, sessoes = MemoriaUsuarios(), MemoriaSessoes()
-    perfis = RepositorioPerfisEmMemoria()
+    perfis = RepositorioPerfisEmMemoria(emails={DONO: "dono@loja.com"})
     criadas: list[str] = []
     SessaoDeBancoFalsa.commits = 0
 
@@ -267,104 +269,96 @@ async def test_senha_provisoria_nunca_vai_para_o_log(
 
 
 async def _versao(amb: Ambiente, loja: UUID, situacao: SituacaoPerfil, **campos: Any) -> UUID:
-    versao = await amb.perfis.criar_versao(loja, NovaVersao(situacao, RESPOSTAS))
+    versao = await amb.perfis.criar_versao(
+        loja,
+        NovaVersao(
+            respostas=RESPOSTAS,
+            situacao=situacao,
+            enviado_por=DONO,
+            aceite_em=ENVIADO,
+            aceite_texto=TEXTO_ACEITE,
+            aprovado_em=ENVIADO if situacao is SituacaoPerfil.APROVADO else None,
+        ),
+    )
     if campos:
         await amb.perfis.salvar(replace(versao, **campos))
     return versao.id
 
 
-async def test_ver_perfil_sem_versao(amb: Ambiente) -> None:
+async def test_ver_perfil_em_uso(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
-    r = await amb.c.get(f"/admin/lojas/{loja}/perfil")
-    assert r.status_code == 200 and r.json() == {"em_analise": None, "vigente_versao": None}
-
-
-async def test_ver_perfil_em_analise_com_a_falha(amb: Ambiente) -> None:
-    loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO, tentativas_teste=2)
+    await _versao(amb, loja, SituacaoPerfil.SUBSTITUIDO)
+    await _versao(amb, loja, SituacaoPerfil.APROVADO)
     r = await amb.c.get(f"/admin/lojas/{loja}/perfil")
     assert r.status_code == 200
-    assert r.json() == {
-        "em_analise": {
-            "versao": 1,
-            "tentativas": 2,
-            "falha": "sem resultado (erro do testador)",
-            "testado": False,
-        },
-        "vigente_versao": None,
-    }
+    corpo = r.json()
+    assert corpo["numero"] == 2 and corpo["situacao"] == "aprovado"
+    assert corpo["enviado_por_email"] == "dono@loja.com"
+    assert corpo["aceite_em"].startswith("2026-12-05T10:00")
+    assert corpo["aceite_texto"] == TEXTO_ACEITE
+    assert corpo["respostas"]["tom"] == "descontraido"
+    assert "# Voz da loja" in corpo["texto_prompt"]
 
 
-async def test_ver_perfil_testado_e_com_vigente(amb: Ambiente) -> None:
+async def test_ver_perfil_sem_perfil_em_uso_404(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.APROVADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO, teste={"quebrados": [], "completo": True})
-    corpo = (await amb.c.get(f"/admin/lojas/{loja}/perfil")).json()
-    assert corpo["vigente_versao"] == 1
-    assert corpo["em_analise"]["versao"] == 2 and corpo["em_analise"]["testado"] is True
+    r = await amb.c.get(f"/admin/lojas/{loja}/perfil")
+    assert r.status_code == 404 and r.json()["codigo"] == "sem_perfil_em_uso"
+    await _versao(amb, loja, SituacaoPerfil.RECUSADO, motivo_recusa="x")
+    assert (await amb.c.get(f"/admin/lojas/{loja}/perfil")).status_code == 404
 
 
 async def test_ver_perfil_loja_inexistente_404(amb: Ambiente) -> None:
     assert (await amb.c.get(f"/admin/lojas/{uuid4()}/perfil")).status_code == 404
 
 
-async def test_aprovar_perfil_testado(amb: Ambiente) -> None:
+async def test_aprovar_nao_existe_mais(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO, teste={"quebrados": [], "completo": True})
+    await _versao(amb, loja, SituacaoPerfil.APROVADO)
     r = await amb.c.post(f"/admin/lojas/{loja}/perfil/aprovar", json={})
-    assert r.status_code == 200 and r.json() == {"versao": 1, "situacao": "aprovado"}
-    assert SessaoDeBancoFalsa.commits == 1
+    assert r.status_code in (404, 405)
 
 
-async def test_aprovar_sem_teste_bloqueia_e_com_forcar_passa(amb: Ambiente) -> None:
+async def test_recusar_derruba(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO)
-    r = await amb.c.post(f"/admin/lojas/{loja}/perfil/aprovar", json={"forcar": False})
-    assert r.status_code == 409 and r.json()["codigo"] == "aprovacao_bloqueada"
-    assert SessaoDeBancoFalsa.commits == 0
-    r = await amb.c.post(f"/admin/lojas/{loja}/perfil/aprovar", json={"forcar": True})
-    assert r.status_code == 200 and r.json() == {"versao": 1, "situacao": "aprovado"}
-
-
-async def test_aprovar_com_caso_quebrado_lista_os_casos(amb: Ambiente) -> None:
-    loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO, teste={"quebrados": ["caso_7"]})
-    r = await amb.c.post(f"/admin/lojas/{loja}/perfil/aprovar", json={})
-    assert r.status_code == 409 and r.json()["codigo"] == "aprovacao_bloqueada"
-    assert r.json()["casos"] == ["caso_7"]
-
-
-async def test_aprovar_sem_versao_em_analise_404(amb: Ambiente) -> None:
-    loja = _loja(amb, SituacaoAgente.LIBERADO)
-    r = await amb.c.post(f"/admin/lojas/{loja}/perfil/aprovar", json={})
-    assert r.status_code == 404 and r.json()["codigo"] == "sem_versao_em_analise"
-
-
-async def test_aprovar_perfil_de_loja_inexistente_404(amb: Ambiente) -> None:
-    r = await amb.c.post(f"/admin/lojas/{uuid4()}/perfil/aprovar", json={})
-    assert r.status_code == 404
-
-
-async def test_recusar_perfil_com_motivo(amb: Ambiente) -> None:
-    loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO)
+    await _versao(amb, loja, SituacaoPerfil.SUBSTITUIDO, aprovado_em=ENVIADO)
+    await _versao(amb, loja, SituacaoPerfil.APROVADO)
     r = await amb.c.post(f"/admin/lojas/{loja}/perfil/recusar", json={"motivo": "Tom agressivo"})
-    assert r.status_code == 200 and r.json() == {"versao": 1, "situacao": "recusado"}
+    assert r.status_code == 200
+    estado = r.json()
+    assert estado["vigente"]["numero"] == 1  # a anterior voltou a valer
+    assert estado["recusada"]["numero"] == 2
+    assert estado["recusada"]["motivo_recusa"] == "Tom agressivo"
+    assert estado["texto_aceite"] == TEXTO_ACEITE
     versoes = await amb.perfis.versoes(loja)
+    assert versoes[0].situacao is SituacaoPerfil.RECUSADO
     assert versoes[0].motivo_recusa == "Tom agressivo"
     assert SessaoDeBancoFalsa.commits == 1
 
 
-@pytest.mark.parametrize("motivo", ["", "   ", "x" * 501])
-async def test_recusar_com_motivo_invalido_422(amb: Ambiente, motivo: str) -> None:
+async def test_recusar_sem_anterior_volta_ao_padrao(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
-    await _versao(amb, loja, SituacaoPerfil.EM_REVISAO)
+    await _versao(amb, loja, SituacaoPerfil.APROVADO)
+    r = await amb.c.post(f"/admin/lojas/{loja}/perfil/recusar", json={"motivo": "x"})
+    assert r.status_code == 200 and r.json()["vigente"] is None
+
+
+@pytest.mark.parametrize("motivo", ["", "   ", "x" * 501])
+async def test_recusar_sem_motivo_422(amb: Ambiente, motivo: str) -> None:
+    loja = _loja(amb, SituacaoAgente.LIBERADO)
+    await _versao(amb, loja, SituacaoPerfil.APROVADO)
     r = await amb.c.post(f"/admin/lojas/{loja}/perfil/recusar", json={"motivo": motivo})
     assert r.status_code == 422
-    assert (await amb.perfis.versoes(loja))[0].situacao is SituacaoPerfil.EM_REVISAO
+    assert (await amb.perfis.versoes(loja))[0].situacao is SituacaoPerfil.APROVADO
+    assert SessaoDeBancoFalsa.commits == 0
 
 
-async def test_recusar_sem_versao_404(amb: Ambiente) -> None:
+async def test_recusar_sem_perfil_em_uso_404(amb: Ambiente) -> None:
     loja = _loja(amb, SituacaoAgente.LIBERADO)
     r = await amb.c.post(f"/admin/lojas/{loja}/perfil/recusar", json={"motivo": "x"})
+    assert r.status_code == 404 and r.json()["codigo"] == "sem_perfil_em_uso"
+
+
+async def test_recusar_loja_inexistente_404(amb: Ambiente) -> None:
+    r = await amb.c.post(f"/admin/lojas/{uuid4()}/perfil/recusar", json={"motivo": "x"})
     assert r.status_code == 404

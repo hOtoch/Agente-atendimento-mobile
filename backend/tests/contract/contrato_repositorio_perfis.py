@@ -13,19 +13,26 @@ Todo repositorio de perfis (memoria, SQL) deve passar nesta mesma suite. Como re
         def repo(self) -> RepositorioPerfis:
             return RepositorioPerfisEmMemoria()
 
+Fixtures extras do contrato (a base entrega o padrao em memoria):
+
+- `usuario`: o id de quem envia (o SQL cria o login, por causa da chave estrangeira);
+- `mensagem`: `async (versao_id | None) -> UUID` cria uma mensagem que saiu com essa versao.
+
 Os casos usam apenas a API publica da porta.
 """
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
 
-from app.application.perfil_atendimento.portas import RepositorioPerfis
+from app.application.perfil_atendimento.portas import MensagemNaoEncontrada, RepositorioPerfis
 from app.domain.perfil_atendimento import (
+    TEXTO_ACEITE,
     Diferencial,
     NovaVersao,
     RespostasAtendimento,
@@ -33,7 +40,6 @@ from app.domain.perfil_atendimento import (
     SituacaoPerfil,
     TomPartida,
     UsoEmoji,
-    aprovar,
     recusar,
     substituir,
 )
@@ -54,12 +60,16 @@ RESPOSTAS = RespostasAtendimento(
 )
 
 
-def nova_em_revisao() -> NovaVersao:
-    return NovaVersao(situacao=SituacaoPerfil.EM_REVISAO, respostas=RESPOSTAS)
+def nova(situacao: SituacaoPerfil = SituacaoPerfil.APROVADO, **extra: object) -> NovaVersao:
+    base = NovaVersao(
+        respostas=RESPOSTAS,
+        situacao=situacao,
+        aprovado_em=AGORA if situacao is SituacaoPerfil.APROVADO else None,
+    )
+    return replace(base, **extra)  # type: ignore[arg-type]
 
 
-def nova_em_teste() -> NovaVersao:
-    return NovaVersao(situacao=SituacaoPerfil.EM_TESTE, respostas=RESPOSTAS)
+Mensagens = Callable[[UUID | None], Awaitable[UUID]]
 
 
 class ContratoRepositorioPerfis:
@@ -73,46 +83,71 @@ class ContratoRepositorioPerfis:
     def loja_b(self) -> UUID:
         return uuid4()
 
+    @pytest.fixture
+    def usuario(self) -> UUID:
+        return uuid4()
+
     # --- criar_versao / obter --------------------------------------------------------------
 
     async def test_criar_versao_numera_1_2_3(self, repo: RepositorioPerfis, loja_a: UUID) -> None:
-        v1 = await repo.criar_versao(loja_a, nova_em_revisao())
-        v2 = await repo.criar_versao(loja_a, nova_em_revisao())
-        v3 = await repo.criar_versao(loja_a, nova_em_revisao())
+        v1 = await repo.criar_versao(loja_a, nova())
+        v2 = await repo.criar_versao(loja_a, nova())
+        v3 = await repo.criar_versao(loja_a, nova())
         assert [v1.numero, v2.numero, v3.numero] == [1, 2, 3]
 
     async def test_numeracao_e_por_loja(
         self, repo: RepositorioPerfis, loja_a: UUID, loja_b: UUID
     ) -> None:
-        await repo.criar_versao(loja_a, nova_em_revisao())
-        await repo.criar_versao(loja_a, nova_em_revisao())
-        b1 = await repo.criar_versao(loja_b, nova_em_revisao())
+        await repo.criar_versao(loja_a, nova())
+        await repo.criar_versao(loja_a, nova())
+        b1 = await repo.criar_versao(loja_b, nova())
         assert b1.numero == 1
 
     async def test_criar_versao_devolve_os_campos_informados(
-        self, repo: RepositorioPerfis, loja_a: UUID
+        self, repo: RepositorioPerfis, loja_a: UUID, usuario: UUID
     ) -> None:
-        v = await repo.criar_versao(loja_a, nova_em_teste())
+        v = await repo.criar_versao(
+            loja_a,
+            nova(enviado_por=usuario, aceite_em=AGORA, aceite_texto=TEXTO_ACEITE),
+        )
         assert v.loja_id == loja_a
-        assert v.situacao is SituacaoPerfil.EM_TESTE
+        assert v.situacao is SituacaoPerfil.APROVADO
         assert v.respostas == RESPOSTAS  # inclusive cumprimentos, despedidas, frases e rapport
         assert v.motivo_recusa is None
-        assert v.teste is None
-        assert v.decidido_em is None
-        assert v.aprovado_em is None
-        assert (v.tentativas_teste, v.conta_no_limite) == (0, True)
+        assert v.aprovado_em == AGORA and v.decidido_em == AGORA
+        assert (v.enviado_por, v.aceite_em, v.aceite_texto) == (usuario, AGORA, TEXTO_ACEITE)
         assert v.criado_em is not None
 
-    async def test_obter_devolve_a_versao_gravada(
+    async def test_versao_sem_aceite_le_com_campos_vazios(
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
+        """Versao anterior a regra do aceite: sem quem enviou, sem data e sem texto."""
+        v = await repo.criar_versao(loja_a, nova())
+        assert (v.enviado_por, v.aceite_em, v.aceite_texto, v.enviado_por_email) == (
+            None,
+            None,
+            None,
+            None,
+        )
+
+    async def test_obter_devolve_a_versao_gravada(
+        self, repo: RepositorioPerfis, loja_a: UUID, usuario: UUID
+    ) -> None:
+        criada = await repo.criar_versao(
+            loja_a, nova(enviado_por=usuario, aceite_em=AGORA, aceite_texto=TEXTO_ACEITE)
+        )
         lida = await repo.obter(criada.id)
         assert lida is not None
         assert lida.id == criada.id
         assert lida.numero == criada.numero
-        assert lida.situacao is SituacaoPerfil.EM_TESTE
+        assert lida.situacao is SituacaoPerfil.APROVADO
         assert lida.respostas == RESPOSTAS
+        assert (lida.enviado_por, lida.aceite_em, lida.aceite_texto) == (
+            usuario,
+            AGORA,
+            TEXTO_ACEITE,
+        )
+        assert lida.enviado_por_email is not None  # o login de quem enviou vem junto
 
     async def test_obter_inexistente_devolve_none(self, repo: RepositorioPerfis) -> None:
         assert await repo.obter(uuid4()) is None
@@ -123,15 +158,15 @@ class ContratoRepositorioPerfis:
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
         for _ in range(3):
-            await repo.criar_versao(loja_a, nova_em_revisao())
+            await repo.criar_versao(loja_a, nova())
         versoes = await repo.versoes(loja_a)
         assert [v.numero for v in versoes] == [3, 2, 1]
 
     async def test_versoes_so_da_loja(
         self, repo: RepositorioPerfis, loja_a: UUID, loja_b: UUID
     ) -> None:
-        await repo.criar_versao(loja_a, nova_em_revisao())
-        await repo.criar_versao(loja_b, nova_em_revisao())
+        await repo.criar_versao(loja_a, nova())
+        await repo.criar_versao(loja_b, nova())
         assert [v.loja_id for v in await repo.versoes(loja_a)] == [loja_a]
 
     async def test_versoes_de_loja_sem_perfil_e_lista_vazia(
@@ -141,167 +176,105 @@ class ContratoRepositorioPerfis:
 
     # --- salvar ----------------------------------------------------------------------------
 
-    async def test_salvar_persiste_o_desfecho_do_teste(
+    async def test_salvar_persiste_a_recusa_com_motivo_e_data(
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
-        await repo.salvar(
-            replace(
-                criada,
-                situacao=SituacaoPerfil.EM_REVISAO,
-                tentativas_teste=1,
-                conta_no_limite=False,
-                decidido_em=AGORA,
-            )
-        )
-        lida = await repo.obter(criada.id)
-        assert lida is not None
-        assert lida.situacao is SituacaoPerfil.EM_REVISAO
-        assert (lida.tentativas_teste, lida.conta_no_limite, lida.decidido_em) == (1, False, AGORA)
-        assert lida.numero == criada.numero
-
-    async def test_salvar_persiste_aprovacao_e_data(
-        self, repo: RepositorioPerfis, loja_a: UUID
-    ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_revisao())
-        await repo.salvar(aprovar(criada, AGORA))
-        lida = await repo.obter(criada.id)
-        assert lida is not None
-        assert lida.situacao is SituacaoPerfil.APROVADO
-        assert lida.decidido_em == AGORA
-        assert lida.aprovado_em == AGORA
-
-    async def test_salvar_persiste_recusa_com_motivo(
-        self, repo: RepositorioPerfis, loja_a: UUID
-    ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_revisao())
+        criada = await repo.criar_versao(loja_a, nova())
         await repo.salvar(recusar(criada, "frases pouco naturais", AGORA))
         lida = await repo.obter(criada.id)
         assert lida is not None
         assert lida.situacao is SituacaoPerfil.RECUSADO
         assert lida.motivo_recusa == "frases pouco naturais"
+        assert lida.decidido_em == AGORA
+        assert lida.aprovado_em == AGORA  # o historico de quando valeu
 
-    async def test_salvar_persiste_o_resultado_do_teste(
+    async def test_salvar_persiste_a_substituicao(
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_revisao())
-        teste = {"custo_us": 0.07, "quebrados": [], "casos": {"giria": "ok"}}
-        await repo.salvar(replace(criada, teste=teste))
+        criada = await repo.criar_versao(loja_a, nova())
+        await repo.salvar(substituir(criada))
+        lida = await repo.obter(criada.id)
+        assert lida is not None and lida.situacao is SituacaoPerfil.SUBSTITUIDO
+
+    async def test_salvar_nao_reescreve_respostas_nem_aceite(
+        self, repo: RepositorioPerfis, loja_a: UUID, usuario: UUID
+    ) -> None:
+        criada = await repo.criar_versao(
+            loja_a, nova(enviado_por=usuario, aceite_em=AGORA, aceite_texto=TEXTO_ACEITE)
+        )
+        outras = replace(RESPOSTAS, tom=TomPartida.FORMAL)
+        await repo.salvar(
+            replace(
+                criada, respostas=outras, aceite_texto="outro", aceite_em=None, enviado_por=None
+            )
+        )
         lida = await repo.obter(criada.id)
         assert lida is not None
-        assert lida.teste == teste
+        assert lida.respostas == RESPOSTAS
+        assert (lida.enviado_por, lida.aceite_em, lida.aceite_texto) == (
+            usuario,
+            AGORA,
+            TEXTO_ACEITE,
+        )
 
     async def test_salvar_nao_mexe_nas_outras_versoes(
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
-        v1 = await repo.criar_versao(loja_a, nova_em_revisao())
-        v2 = await repo.criar_versao(loja_a, nova_em_revisao())
-        await repo.salvar(aprovar(v2, AGORA))
+        v1 = await repo.criar_versao(loja_a, nova())
+        v2 = await repo.criar_versao(loja_a, nova())
+        await repo.salvar(substituir(v2))
         lida = await repo.obter(v1.id)
         assert lida is not None
-        assert lida.situacao is SituacaoPerfil.EM_REVISAO
-
-    # --- salvar_se_situacao ----------------------------------------------------------------
-
-    async def test_salvar_se_situacao_grava_quando_a_situacao_confere(
-        self, repo: RepositorioPerfis, loja_a: UUID
-    ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
-        teste = {"quebrados": [], "completo": True}
-        gravou = await repo.salvar_se_situacao(
-            replace(
-                criada,
-                situacao=SituacaoPerfil.APROVADO,
-                teste=teste,
-                aprovado_em=AGORA,
-                decidido_em=AGORA,
-            ),
-            SituacaoPerfil.EM_TESTE,
-        )
-        assert gravou is True
-        lida = await repo.obter(criada.id)
-        assert lida is not None
         assert lida.situacao is SituacaoPerfil.APROVADO
-        assert lida.teste == teste
-        assert (lida.aprovado_em, lida.decidido_em) == (AGORA, AGORA)
-
-    async def test_salvar_se_situacao_nao_grava_se_a_situacao_mudou(
-        self, repo: RepositorioPerfis, loja_a: UUID
-    ) -> None:
-        """Versao substituida enquanto o teste rodava: o resultado do teste e descartado."""
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
-        await repo.salvar(substituir(criada))
-        gravou = await repo.salvar_se_situacao(
-            replace(criada, situacao=SituacaoPerfil.APROVADO, aprovado_em=AGORA),
-            SituacaoPerfil.EM_TESTE,
-        )
-        assert gravou is False
-        lida = await repo.obter(criada.id)
-        assert lida is not None
-        assert lida.situacao is SituacaoPerfil.SUBSTITUIDO
-        assert lida.aprovado_em is None
-
-    async def test_salvar_se_situacao_de_versao_inexistente_devolve_false(
-        self, repo: RepositorioPerfis, loja_a: UUID
-    ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
-        fantasma = replace(criada, id=uuid4())
-        assert await repo.salvar_se_situacao(fantasma, SituacaoPerfil.EM_TESTE) is False
 
     # --- travar_loja -----------------------------------------------------------------------
 
     async def test_travar_loja_nao_altera_as_versoes(
         self, repo: RepositorioPerfis, loja_a: UUID
     ) -> None:
-        criada = await repo.criar_versao(loja_a, nova_em_revisao())
+        criada = await repo.criar_versao(loja_a, nova())
         await repo.travar_loja(loja_a)
         assert await repo.versoes(loja_a) == [criada]
 
-    # --- em_revisao ------------------------------------------------------------------------
+    # --- em_uso ----------------------------------------------------------------------------
 
-    async def test_em_revisao_lista_de_todas_as_lojas(
+    async def test_em_uso_traz_a_aprovada_mais_recente_de_cada_loja(
         self, repo: RepositorioPerfis, loja_a: UUID, loja_b: UUID
     ) -> None:
-        va = await repo.criar_versao(loja_a, nova_em_revisao())
-        vb = await repo.criar_versao(loja_b, nova_em_revisao())
-        achadas = await repo.em_revisao()
-        assert {(loja, v.id) for loja, v in achadas} == {(loja_a, va.id), (loja_b, vb.id)}
+        v1 = await repo.criar_versao(loja_a, nova())
+        await repo.salvar(substituir(v1))
+        v2 = await repo.criar_versao(loja_a, nova())
+        vb = await repo.criar_versao(loja_b, nova())
+        achadas = await repo.em_uso()
+        assert {(loja, v.id) for loja, v in achadas} == {(loja_a, v2.id), (loja_b, vb.id)}
 
-    async def test_em_revisao_ignora_as_outras_situacoes(
+    async def test_em_uso_ignora_recusada_e_substituida(
         self, repo: RepositorioPerfis, loja_a: UUID, loja_b: UUID
     ) -> None:
-        em_teste = await repo.criar_versao(loja_a, nova_em_teste())
-        aprovada = await repo.criar_versao(loja_a, nova_em_revisao())
-        await repo.salvar(aprovar(aprovada, AGORA))
-        pendente = await repo.criar_versao(loja_b, nova_em_revisao())
-        ids = {v.id for _, v in await repo.em_revisao()}
-        assert pendente.id in ids
-        assert em_teste.id not in ids
-        assert aprovada.id not in ids
+        derrubada = await repo.criar_versao(loja_a, nova())
+        await repo.salvar(recusar(derrubada, "ruim", AGORA))
+        antiga = await repo.criar_versao(loja_b, nova())
+        await repo.salvar(substituir(antiga))
+        assert await repo.em_uso() == []
 
-    # --- em_teste_desde --------------------------------------------------------------------
+    # --- da_mensagem -----------------------------------------------------------------------
 
-    async def test_em_teste_desde_pega_so_o_em_teste_parado(
-        self, repo: RepositorioPerfis, loja_a: UUID, loja_b: UUID
+    async def test_da_mensagem_devolve_a_versao_que_valia(
+        self, repo: RepositorioPerfis, loja_a: UUID, mensagem: Mensagens
     ) -> None:
-        parada = await repo.criar_versao(loja_a, nova_em_teste())
-        await repo.criar_versao(loja_a, nova_em_revisao())  # nao esta em teste
-        na_outra = await repo.criar_versao(loja_b, nova_em_teste())
-        futuro = parada.criado_em + timedelta(hours=1)
-        achadas = await repo.em_teste_desde(futuro)
-        assert {(loja, v.id) for loja, v in achadas} == {(loja_a, parada.id), (loja_b, na_outra.id)}
-        assert await repo.em_teste_desde(parada.criado_em - timedelta(hours=1)) == []
+        versao = await repo.criar_versao(loja_a, nova())
+        achada = await repo.da_mensagem(await mensagem(versao.id))
+        assert achada is not None
+        assert achada.id == versao.id and achada.respostas == RESPOSTAS
 
-    async def test_em_teste_desde_conta_a_partir_da_ultima_tentativa(
-        self, repo: RepositorioPerfis, loja_a: UUID
+    async def test_da_mensagem_sem_perfil_e_none(
+        self, repo: RepositorioPerfis, mensagem: Mensagens
     ) -> None:
-        """A repeticao grava `decidido_em`: o tempo parado conta dali, nao da criacao."""
-        criada = await repo.criar_versao(loja_a, nova_em_teste())
-        ultima = criada.criado_em + timedelta(minutes=50)
-        await repo.salvar(replace(criada, tentativas_teste=1, decidido_em=ultima))
-        assert await repo.em_teste_desde(criada.criado_em + timedelta(minutes=60)) != []
-        assert await repo.em_teste_desde(criada.criado_em + timedelta(minutes=40)) == []
-        assert await repo.em_teste_desde(ultima) == []  # estritamente anterior
+        assert await repo.da_mensagem(await mensagem(None)) is None
+
+    async def test_da_mensagem_inexistente_levanta(self, repo: RepositorioPerfis) -> None:
+        with pytest.raises(MensagemNaoEncontrada):
+            await repo.da_mensagem(uuid4())
 
     # --- ativo -----------------------------------------------------------------------------
 

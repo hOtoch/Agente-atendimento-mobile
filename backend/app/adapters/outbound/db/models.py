@@ -164,6 +164,11 @@ class Mensagem(Base):
     transcricao: Mapped[str | None] = mapped_column(Text)
     """Texto do audio do cliente (STT); `conteudo` continua sendo o que o cliente digitou."""
     id_externo: Mapped[str | None] = mapped_column(String(255))
+    perfil_versao_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("perfis_atendimento.id", ondelete="SET NULL")
+    )
+    """Versao do perfil de atendimento que valia na resposta da IA (NULL = sem perfil, ou
+    mensagem anterior a spec 045). Sem indice: a consulta e por mensagem."""
     criado_em: Mapped[datetime] = _agora()
 
 
@@ -672,8 +677,6 @@ class OnboardingLojaRow(Base):
 
 
 SITUACOES_PERFIL = (
-    "em_teste",
-    "em_revisao",
     "aprovado",
     "recusado",
     "substituido",
@@ -681,7 +684,10 @@ SITUACOES_PERFIL = (
 
 
 class PerfilAtendimentoRow(Base):
-    """Versao do perfil de atendimento da loja (formulario + resultado do teste automatico)."""
+    """Versao do perfil de atendimento da loja: o formulario, quem enviou e o aceite do dono.
+
+    `teste` guarda o resultado do antigo teste automatico (so historico, sem uso desde a spec 045).
+    """
 
     __tablename__ = "perfis_atendimento"
     __table_args__ = (
@@ -703,11 +709,12 @@ class PerfilAtendimentoRow(Base):
     teste: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = _agora()
     decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    tentativas_teste: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    conta_no_limite: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("true")
-    )
     aprovado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    enviado_por: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
+    aceite_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    aceite_texto: Mapped[str | None] = mapped_column(Text)
 
 
 class QualidadeDiaRow(Base):

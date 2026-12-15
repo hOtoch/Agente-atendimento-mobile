@@ -199,7 +199,7 @@ export interface paths {
         };
         /**
          * Listar Lojas
-         * @description Todas as lojas por nome, com a situação do agente e se há perfil em análise.
+         * @description Todas as lojas por nome, com a situação do agente e a versão do perfil em uso.
          */
         get: operations["listar_lojas_admin_lojas_get"];
         put?: never;
@@ -235,27 +235,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver Perfil */
+        /**
+         * Ver Perfil
+         * @description A versao em uso: respostas, texto do prompt, quem enviou e o aceite.
+         */
         get: operations["ver_perfil_admin_lojas__id__perfil_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/lojas/{id}/perfil/aprovar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Aprovar Perfil */
-        post: operations["aprovar_perfil_admin_lojas__id__perfil_aprovar_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -271,7 +257,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Recusar Perfil */
+        /** Derruba o perfil em uso: volta a versao anterior (ou o padrao da Power) */
         post: operations["recusar_perfil_admin_lojas__id__perfil_recusar_post"];
         delete?: never;
         options?: never;
@@ -1269,7 +1255,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Envia o formulario do perfil: nasce em teste e o teste automatico comeca sozinho */
+        /** Envia o formulario do perfil: com o aceite, vale na hora (sem teste) */
         post: operations["enviar_versao_lojas__loja_id__perfil_atendimento_versoes_post"];
         delete?: never;
         options?: never;
@@ -1924,12 +1910,6 @@ export interface components {
             /** @description `virou_regra`, `nao_e_erro` ou `resolvido`. */
             situacao: components["schemas"]["SituacaoApontamento"];
         };
-        /** DecisaoPerfilSchema */
-        DecisaoPerfilSchema: {
-            situacao: components["schemas"]["SituacaoPerfil"];
-            /** Versao */
-            versao: number;
-        };
         /** DecisaoSchema */
         DecisaoSchema: {
             /**
@@ -2143,16 +2123,6 @@ export interface components {
             mensagem: components["schemas"]["MensagemSchema"];
         };
         /**
-         * EnvioPerfilSchema
-         * @description Resposta do envio de uma versao: o estado, com a versao nova `em_teste` em `em_andamento`.
-         */
-        EnvioPerfilSchema: {
-            /** Ativo */
-            ativo: boolean;
-            em_andamento: components["schemas"]["VersaoPerfilSchema"] | null;
-            vigente: components["schemas"]["VersaoPerfilSchema"] | null;
-        };
-        /**
          * Erp
          * @enum {string}
          */
@@ -2248,7 +2218,9 @@ export interface components {
         EstadoPerfilSchema: {
             /** Ativo */
             ativo: boolean;
-            em_andamento: components["schemas"]["VersaoPerfilSchema"] | null;
+            recusada: components["schemas"]["VersaoPerfilSchema"] | null;
+            /** Texto Aceite */
+            texto_aceite: string;
             vigente: components["schemas"]["VersaoPerfilSchema"] | null;
         };
         /** EstoqueSchema */
@@ -3115,8 +3087,8 @@ export interface components {
             id: string;
             /** Nome */
             nome: string;
-            /** Perfil Em Analise */
-            perfil_em_analise: boolean;
+            /** Perfil Em Uso */
+            perfil_em_uso: number | null;
             situacao: components["schemas"]["SituacaoAgente"];
         };
         /** LojaCriadaSchema */
@@ -3348,6 +3320,37 @@ export interface components {
             senha_provisoria: string;
         };
         /**
+         * NovaVersaoPerfilSchema
+         * @description O envio: o formulario mais o aceite do dono (sem ele, 422 no caminho `aceite`).
+         */
+        NovaVersaoPerfilSchema: {
+            /**
+             * Aceite
+             * @default false
+             */
+            aceite: boolean;
+            /** Cumprimentos */
+            cumprimentos?: string[];
+            /** Despedidas */
+            despedidas?: string[];
+            /** Diferenciais */
+            diferenciais?: components["schemas"]["Diferencial"][];
+            /** Diferenciais Extras */
+            diferenciais_extras?: string[];
+            emoji: components["schemas"]["UsoEmoji"];
+            /** Expressoes */
+            expressoes?: string[];
+            /** Frases */
+            frases?: string[];
+            /**
+             * Rapport
+             * @default true
+             */
+            rapport: boolean;
+            ritmo: components["schemas"]["Ritmo"];
+            tom: components["schemas"]["TomPartida"];
+        };
+        /**
          * Objetivo
          * @enum {string}
          */
@@ -3477,23 +3480,6 @@ export interface components {
             ferramenta: number | null;
             /** Regras */
             regras: number | null;
-        };
-        /** PerfilAdminSchema */
-        PerfilAdminSchema: {
-            em_analise: components["schemas"]["PerfilEmAnaliseSchema"] | null;
-            /** Vigente Versao */
-            vigente_versao: number | null;
-        };
-        /** PerfilEmAnaliseSchema */
-        PerfilEmAnaliseSchema: {
-            /** Falha */
-            falha: string | null;
-            /** Tentativas */
-            tentativas: number;
-            /** Testado */
-            testado: boolean;
-            /** Versao */
-            versao: number;
         };
         /** PerfilSchema */
         PerfilSchema: {
@@ -4078,11 +4064,11 @@ export interface components {
         SituacaoCuradoria: "aprovado" | "ajustar" | "arquivado" | "pendente" | "pendente_mudou";
         /**
          * SituacaoPerfil
-         * @description Situacao de uma versao do perfil: em teste automatico, em analise pela equipe, aprovada,
-         *     recusada (com motivo) ou substituida por uma mais nova.
+         * @description Situacao de uma versao do perfil: aprovada (em uso desde o envio), recusada (derrubada
+         *     pela equipe, com motivo) ou substituida por uma mais nova.
          * @enum {string}
          */
-        SituacaoPerfil: "em_teste" | "em_revisao" | "aprovado" | "recusado" | "substituido";
+        SituacaoPerfil: "aprovado" | "recusado" | "substituido";
         /**
          * SituacaoRodada
          * @enum {string}
@@ -4331,11 +4317,19 @@ export interface components {
         };
         /** VersaoPerfilSchema */
         VersaoPerfilSchema: {
+            /** Aceite Em */
+            aceite_em: string | null;
+            /** Aceite Texto */
+            aceite_texto: string | null;
+            /** Aprovado Em */
+            aprovado_em: string | null;
             /**
              * Criado Em
              * Format: date-time
              */
             criado_em: string;
+            /** Enviado Por Email */
+            enviado_por_email: string | null;
             /** Motivo Recusa */
             motivo_recusa: string | null;
             /** Numero */
@@ -4888,62 +4882,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PerfilAdminSchema"];
+                    "application/json": components["schemas"]["VersaoPerfilSchema"];
                 };
             };
-            /** @description Loja nao encontrada. */
+            /** @description Loja nao encontrada ou sem perfil em uso (`sem_perfil_em_uso`). */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    aprovar_perfil_admin_lojas__id__perfil_aprovar_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: {
-                sessao?: string | null;
-            };
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["LiberarIn"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DecisaoPerfilSchema"];
-                };
-            };
-            /** @description Loja ou versao em analise nao encontrada. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description `aprovacao_bloqueada` ou `transicao_invalida`. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4983,31 +4926,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DecisaoPerfilSchema"];
+                    "application/json": components["schemas"]["EstadoPerfilSchema"];
                 };
             };
-            /** @description Loja ou versao em analise nao encontrada. */
+            /** @description Loja nao encontrada ou sem perfil em uso (`sem_perfil_em_uso`). */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `aprovacao_bloqueada` ou `transicao_invalida`. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
+            /** @description Sem o motivo. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
+                content?: never;
             };
         };
     };
@@ -7852,7 +7786,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RespostasAtendimentoSchema"];
+                "application/json": components["schemas"]["NovaVersaoPerfilSchema"];
             };
         };
         responses: {
@@ -7862,18 +7796,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EnvioPerfilSchema"];
+                    "application/json": components["schemas"]["EstadoPerfilSchema"];
                 };
             };
-            /** @description Formulario invalido (valor, numero, promocao ou palavrao). */
+            /** @description Formulario invalido (valor, numero, promocao ou palavrao) ou sem o aceite (caminho `aceite`). */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A loja ja enviou 3 perfis hoje (dia de Brasilia). */
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };

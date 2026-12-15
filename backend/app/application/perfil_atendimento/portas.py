@@ -2,18 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
-from app.domain.perfil_atendimento import (
-    NovaVersao,
-    PerfilAtendimento,
-    ResultadoTeste,
-    SituacaoPerfil,
-    VersaoPerfil,
-)
+from app.domain.perfil_atendimento import NovaVersao, PerfilAtendimento, VersaoPerfil
 
 
 class RepositorioPerfis(Protocol):
@@ -37,24 +29,16 @@ class RepositorioPerfis(Protocol):
         ...
 
     async def salvar(self, versao: VersaoPerfil) -> None:
-        """Persiste situacao, motivo, teste, tentativas, limite e datas."""
+        """Persiste situacao, motivo e datas (as respostas e o aceite nunca mudam)."""
         ...
 
-    async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
-        """Como `salvar`, mas so se a versao ainda estiver na situacao `esperada` no banco.
-
-        Devolve False (sem gravar nada) se a situacao mudou ou a versao nao existe. O teste
-        automatico usa para nao ressuscitar uma versao substituida enquanto o LLM respondia.
-        """
+    async def em_uso(self) -> list[tuple[UUID, VersaoPerfil]]:
+        """(loja_id, versao) da versao aprovada mais recente de cada loja que tem uma."""
         ...
 
-    async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:
-        """(loja_id, versao) de todas as lojas com versao em revisao."""
-        ...
-
-    async def em_teste_desde(self, antes: datetime) -> list[tuple[UUID, VersaoPerfil]]:
-        """(loja_id, versao) das versoes `em_teste` paradas: a ultima tentativa (`decidido_em`
-        da repeticao; sem ela, `criado_em`) e anterior a `antes`. Mais antigas primeiro."""
+    async def da_mensagem(self, mensagem_id: UUID) -> VersaoPerfil | None:
+        """A versao que valia na mensagem (`mensagens.perfil_versao_id`); None = a mensagem
+        saiu sem perfil. Levanta `MensagemNaoEncontrada` se a mensagem nao existe."""
         ...
 
     async def definir_ativo(self, loja_id: UUID, ativo: bool) -> None: ...
@@ -64,28 +48,11 @@ class RepositorioPerfis(Protocol):
         ...
 
 
+class MensagemNaoEncontrada(Exception):
+    """Nao ha mensagem com esse id."""
+
+
 class LeitorPerfilAtivo(Protocol):
     async def perfil_ativo(self, loja_id: UUID) -> PerfilAtendimento | None:
         """O perfil em vigor (aprovado mais recente e ativo) ou None = vale o padrao."""
-        ...
-
-
-class ErroTeste(Exception):
-    """O teste automatico falhou por culpa nossa (sem chave, modelo sem preco, erro do LLM),
-    nao do perfil. A decisao repete e, na segunda vez, passa para a equipe."""
-
-
-class TestadorPerfil(Protocol):
-    async def testar(self, perfil: PerfilAtendimento, teto_us: Decimal) -> ResultadoTeste:
-        """Roda o roteiro da Power com o perfil e devolve o resultado traduzido.
-
-        Falha com `ErroTeste` quando o teste nao puder ser feito.
-        """
-        ...
-
-
-class FilaTestePerfil(Protocol):
-    async def enfileirar(self, versao_id: UUID, *, atraso_s: int = 0, tentativa: int = 0) -> None:
-        """Enfileira o teste da versao. `tentativa` (0 = a primeira) entra no id do job: a
-        repeticao nao e confundida com a rodada anterior."""
         ...

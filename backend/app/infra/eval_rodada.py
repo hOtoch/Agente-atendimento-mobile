@@ -5,7 +5,7 @@ arquivados no `curadoria.json`) e as 5 conversas da fumaca, 3 tentativas cada, c
 producao (`LLM_MODEL`/`LLM_FALLBACK_MODEL`), LLM real e teto de custo. Cada caso que termina vira
 um `ItemEval` (formato do `item_para_dict`) entregue ao callback da aplicacao, que o grava.
 
-O `evals` so e importado dentro do metodo, como no `teste_perfil.py`: a API nao carrega os casos.
+O `evals` so e importado dentro do metodo: a API nao carrega os casos.
 Excecao inesperada sobe para o `ExecutarRodada`, que marca a rodada como falha.
 """
 

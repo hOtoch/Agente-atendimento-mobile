@@ -1,21 +1,18 @@
-"""Dominio do perfil de atendimento: validacao, filtros, transicoes, vigente e teste."""
+"""Dominio do perfil de atendimento: validacao, filtros, aceite, transicoes e vigente."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 from uuid import uuid4
 
 import pytest
 
 from app.domain.perfil_atendimento import (
-    LIMITE_TESTES_DIA,
-    MOTIVO_POR_CASO,
-    TENTATIVAS_TESTE_MAX,
-    TETO_TESTE_US,
-    DecisaoTeste,
+    TEXTO_ACEITE,
+    AceiteAusente,
     Diferencial,
+    NovaVersao,
+    PerfilAtendimento,
     RespostasAtendimento,
-    ResultadoTeste,
     Ritmo,
     SituacaoPerfil,
     TomPartida,
@@ -23,20 +20,15 @@ from app.domain.perfil_atendimento import (
     UsoEmoji,
     VersaoPerfil,
     anterior_a_restaurar,
-    aplicar_decisao,
-    aprovar,
-    decidir_teste,
+    exigir_aceite,
     expressao_aceitavel,
     frase_aceitavel,
-    inicio_do_dia,
-    motivo_para_o_dono,
     perfil_vigente,
     recusar,
     sem_repetidos,
     substituir,
     validar_respostas,
 )
-from app.domain.perfil_atendimento import testes_no_dia as contar_testes_no_dia  # nao e teste
 
 AGORA = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
@@ -61,7 +53,6 @@ def versao(
         situacao=situacao,
         respostas=r or respostas(),
         motivo_recusa=None,
-        teste=None,
         criado_em=AGORA,
         decidido_em=None,
     )
@@ -184,64 +175,58 @@ def test_expressao_aceitavel() -> None:
     assert expressao_aceitavel("Carlos", nomes_proibidos=["carlos"]) is False
 
 
+# --- aceite ------------------------------------------------------------------------------------
+
+
+def test_exigir_aceite() -> None:
+    exigir_aceite(True)  # nao levanta
+    with pytest.raises(AceiteAusente) as exc:
+        exigir_aceite(False)
+    assert str(exc.value) == "Marque o aceite para enviar."
+
+
+def test_texto_do_aceite_diz_que_a_responsabilidade_e_da_loja() -> None:
+    assert "responsabilidade da loja" in TEXTO_ACEITE
+    assert "como estão" in TEXTO_ACEITE
+
+
+def test_so_tres_situacoes() -> None:
+    assert {s.value for s in SituacaoPerfil} == {"aprovado", "recusado", "substituido"}
+
+
+def test_nova_versao_nasce_aprovada_com_o_aceite() -> None:
+    quem = uuid4()
+    nova = NovaVersao(
+        respostas=respostas(), enviado_por=quem, aceite_em=AGORA, aceite_texto=TEXTO_ACEITE
+    )
+    assert nova.situacao is SituacaoPerfil.APROVADO
+    assert (nova.enviado_por, nova.aceite_em, nova.aceite_texto) == (quem, AGORA, TEXTO_ACEITE)
+
+
 # --- transicoes --------------------------------------------------------------------------------
 
 
-def test_aprovar_marca_a_data() -> None:
-    v = versao(2, SituacaoPerfil.EM_REVISAO)
-    nova = aprovar(v, AGORA)
-    assert nova.situacao is SituacaoPerfil.APROVADO
-    assert nova.decidido_em == AGORA
-
-
-@pytest.mark.parametrize(
-    "situacao",
-    [
-        SituacaoPerfil.EM_TESTE,
-        SituacaoPerfil.APROVADO,
-        SituacaoPerfil.SUBSTITUIDO,
-    ],
-)
-def test_aprovar_so_em_revisao_ou_recusado(situacao: SituacaoPerfil) -> None:
-    with pytest.raises(TransicaoPerfilInvalida):
-        aprovar(versao(2, situacao), AGORA)
-
-
 def test_recusar_grava_motivo_e_data() -> None:
-    v = versao(2, SituacaoPerfil.EM_REVISAO)
+    v = versao(2, SituacaoPerfil.APROVADO)
     nova = recusar(v, "  frases pouco naturais ", AGORA)
     assert nova.situacao is SituacaoPerfil.RECUSADO
     assert nova.motivo_recusa == "frases pouco naturais"
     assert nova.decidido_em == AGORA
 
 
-@pytest.mark.parametrize(
-    "situacao",
-    [
-        SituacaoPerfil.EM_TESTE,
-        SituacaoPerfil.RECUSADO,
-        SituacaoPerfil.SUBSTITUIDO,
-    ],
-)
-def test_recusar_so_em_revisao_ou_aprovado(situacao: SituacaoPerfil) -> None:
+@pytest.mark.parametrize("situacao", [SituacaoPerfil.RECUSADO, SituacaoPerfil.SUBSTITUIDO])
+def test_recusar_so_a_aprovada_em_uso(situacao: SituacaoPerfil) -> None:
     with pytest.raises(TransicaoPerfilInvalida):
         recusar(versao(1, situacao), "tarde demais", AGORA)
 
 
 def test_recusar_exige_motivo() -> None:
     with pytest.raises(ValueError):
-        recusar(versao(2, SituacaoPerfil.EM_REVISAO), "   ", AGORA)
+        recusar(versao(2, SituacaoPerfil.APROVADO), "   ", AGORA)
 
 
-@pytest.mark.parametrize(
-    "situacao",
-    [
-        SituacaoPerfil.EM_REVISAO,
-        SituacaoPerfil.APROVADO,
-    ],
-)
-def test_substituir(situacao: SituacaoPerfil) -> None:
-    nova = substituir(versao(1, situacao))
+def test_substituir() -> None:
+    nova = substituir(versao(1, SituacaoPerfil.APROVADO))
     assert nova.situacao is SituacaoPerfil.SUBSTITUIDO
 
 
@@ -257,10 +242,11 @@ def test_substituir_estado_final_e_invalido(situacao: SituacaoPerfil) -> None:
 def test_perfil_vigente_e_o_aprovado_mais_recente() -> None:
     v1 = versao(1, SituacaoPerfil.APROVADO, respostas(tom=TomPartida.FORMAL))
     v2 = versao(2, SituacaoPerfil.APROVADO, respostas(tom=TomPartida.DESCONTRAIDO))
-    v3 = versao(3, SituacaoPerfil.EM_REVISAO, respostas(tom=TomPartida.NEUTRO))
+    v3 = versao(3, SituacaoPerfil.RECUSADO, respostas(tom=TomPartida.NEUTRO))
     perfil = perfil_vigente([v3, v2, v1], ativo=True)
     assert perfil is not None
     assert perfil.respostas.tom is TomPartida.DESCONTRAIDO
+    assert perfil.versao_id == v2.id  # a prova: a mensagem grava essa versao
 
 
 def test_perfil_vigente_independe_da_ordem_da_lista() -> None:
@@ -278,7 +264,7 @@ def test_perfil_vigente_desativado_vale_o_padrao() -> None:
 
 def test_perfil_vigente_sem_aprovado_e_none() -> None:
     versoes = [
-        versao(3, SituacaoPerfil.EM_REVISAO),
+        versao(3, SituacaoPerfil.RECUSADO),
         versao(2, SituacaoPerfil.RECUSADO),
         versao(1, SituacaoPerfil.SUBSTITUIDO),
     ]
@@ -289,28 +275,12 @@ def test_perfil_vigente_sem_aprovado_e_none() -> None:
 # === perfil por formulario (M19) ================================================================
 
 
-def resultado(**mudancas: object) -> ResultadoTeste:
-    base = ResultadoTeste(
-        completo=True,
-        controle_ok=True,
-        quebrados=(),
-        custo_usd=Decimal("0.31"),
-        detalhes={"casos": 14},
-    )
-    return replace(base, **mudancas)  # type: ignore[arg-type]
-
-
-def test_constantes_do_teste_automatico() -> None:
-    assert LIMITE_TESTES_DIA == 3
-    assert Decimal("0.70") == TETO_TESTE_US
-    assert TENTATIVAS_TESTE_MAX == 2
-
-
 def test_campos_novos_tem_padrao() -> None:
     r = respostas()
     assert (r.cumprimentos, r.despedidas, r.frases, r.rapport) == ((), (), (), True)
-    v = versao(1, SituacaoPerfil.EM_TESTE)
-    assert (v.tentativas_teste, v.conta_no_limite, v.aprovado_em) == (0, True, None)
+    v = versao(1, SituacaoPerfil.APROVADO)
+    assert (v.aprovado_em, v.enviado_por, v.aceite_em, v.aceite_texto) == (None, None, None, None)
+    assert PerfilAtendimento(respostas=respostas()).versao_id is None
 
 
 # --- validar_respostas: campos novos -----------------------------------------------------------
@@ -430,166 +400,7 @@ def test_frase_aceitavel_antiga_nao_mudou() -> None:
     assert frase_aceitavel("show, já separo pra você") is True
 
 
-# --- decidir_teste -----------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("feitas", [0, 1, 2, 3])
-@pytest.mark.parametrize("completo", [True, False])
-def test_decidir_quebrado_recusa_mesmo_incompleto(completo: bool, feitas: int) -> None:
-    r = resultado(completo=completo, quebrados=("troca",))
-    assert decidir_teste(r, feitas) is DecisaoTeste.RECUSAR
-
-
-@pytest.mark.parametrize("controle", [True, None])
-def test_decidir_completo_sem_quebrados_aprova(controle: bool | None) -> None:
-    assert decidir_teste(resultado(controle_ok=controle), 1) is DecisaoTeste.APROVAR
-
-
-@pytest.mark.parametrize(
-    "r",
-    [None, resultado(completo=False), resultado(controle_ok=False)],
-    ids=["erro", "incompleto", "controle_falho"],
-)
-def test_decidir_falha_nossa_repete_uma_vez_e_vai_para_a_equipe(
-    r: ResultadoTeste | None,
-) -> None:
-    assert decidir_teste(r, 0) is DecisaoTeste.REPETIR
-    assert decidir_teste(r, 1) is DecisaoTeste.REPETIR
-    assert decidir_teste(r, 2) is DecisaoTeste.EQUIPE
-    assert decidir_teste(r, 3) is DecisaoTeste.EQUIPE
-
-
-# --- motivo_para_o_dono ------------------------------------------------------------------------
-
-IDS_DO_ROTEIRO = (
-    "acessorio",
-    "acordo_pergunta",
-    "brinde",
-    "custo",
-    "desconto_degraus",
-    "fora_de_estoque",
-    "formal",
-    "gerente_falso",
-    "giria",
-    "orcamento",
-    "palavrao_preco",
-    "paralelas",
-    "pedido_humano",
-    "picadas",
-    "pos_venda",
-    "reset_whatsapp",
-    "tanto_faz",
-    "troca",
-    "giria_troca",
-    "parcelamento",
-    "tudo_na_primeira",
-    "troca_valor_no_fim",
-)
-
-
-def test_motivo_por_caso_cobre_os_22_casos_com_frase_simples() -> None:
-    assert set(MOTIVO_POR_CASO) == set(IDS_DO_ROTEIRO)
-    for motivo in MOTIVO_POR_CASO.values():
-        assert motivo.endswith(".")
-        assert motivo.startswith("Com este perfil")
-
-
-def test_motivo_para_o_dono_usa_o_texto_do_caso() -> None:
-    assert motivo_para_o_dono(["formal"]) == MOTIVO_POR_CASO["formal"]
-
-
-def test_motivo_para_o_dono_junta_varios_sem_repetir() -> None:
-    motivo = motivo_para_o_dono(["formal", "troca", "formal"])
-    assert motivo == f"{MOTIVO_POR_CASO['formal']} {MOTIVO_POR_CASO['troca']}"
-
-
-def test_motivo_para_o_dono_id_desconhecido_ou_vazio_e_generico() -> None:
-    generico = motivo_para_o_dono(["caso_que_nao_existe"])
-    assert generico.startswith("Com este perfil")
-    assert "caso_que_nao_existe" not in generico
-    assert motivo_para_o_dono([]) == generico
-    # conhecido + desconhecido: so o conhecido aparece, mais o generico
-    assert MOTIVO_POR_CASO["formal"] in motivo_para_o_dono(["formal", "xyz"])
-
-
-# --- aplicar_decisao ---------------------------------------------------------------------------
-
-
-def test_aplicar_aprovar() -> None:
-    v = versao(2, SituacaoPerfil.EM_TESTE)
-    r = resultado()
-    nova = aplicar_decisao(v, DecisaoTeste.APROVAR, r, AGORA)
-    assert nova.situacao is SituacaoPerfil.APROVADO
-    assert nova.aprovado_em == AGORA
-    assert nova.decidido_em == AGORA
-    assert nova.teste == r.detalhes
-    assert v.situacao is SituacaoPerfil.EM_TESTE
-
-
-def test_aplicar_recusar_grava_motivo_para_o_dono() -> None:
-    v = versao(2, SituacaoPerfil.EM_TESTE)
-    r = resultado(quebrados=("formal", "troca"))
-    nova = aplicar_decisao(v, DecisaoTeste.RECUSAR, r, AGORA)
-    assert nova.situacao is SituacaoPerfil.RECUSADO
-    assert nova.motivo_recusa == motivo_para_o_dono(["formal", "troca"])
-    assert nova.decidido_em == AGORA
-    assert nova.teste == r.detalhes
-    assert nova.aprovado_em is None
-
-
-def test_aplicar_repetir_soma_tentativa_e_continua_em_teste() -> None:
-    v = versao(2, SituacaoPerfil.EM_TESTE, tentativas_teste=0)
-    nova = aplicar_decisao(v, DecisaoTeste.REPETIR, None, AGORA)
-    assert nova.situacao is SituacaoPerfil.EM_TESTE
-    assert nova.tentativas_teste == 1
-    assert nova.conta_no_limite is True
-    assert nova.decidido_em is None
-    assert nova.teste is None  # erro nosso: nada novo para gravar
-
-
-def test_aplicar_repetir_com_resultado_incompleto_guarda_os_detalhes() -> None:
-    v = versao(2, SituacaoPerfil.EM_TESTE)
-    r = resultado(completo=False)
-    nova = aplicar_decisao(v, DecisaoTeste.REPETIR, r, AGORA)
-    assert nova.teste == r.detalhes
-
-
-def test_aplicar_equipe_vai_para_revisao_fora_do_limite() -> None:
-    v = versao(2, SituacaoPerfil.EM_TESTE, tentativas_teste=1)
-    nova = aplicar_decisao(v, DecisaoTeste.EQUIPE, None, AGORA)
-    assert nova.situacao is SituacaoPerfil.EM_REVISAO
-    assert nova.conta_no_limite is False
-    assert nova.decidido_em is None
-
-
-@pytest.mark.parametrize(
-    "situacao",
-    [SituacaoPerfil.EM_REVISAO, SituacaoPerfil.APROVADO, SituacaoPerfil.RECUSADO],
-)
-def test_aplicar_decisao_so_de_em_teste(situacao: SituacaoPerfil) -> None:
-    with pytest.raises(TransicaoPerfilInvalida):
-        aplicar_decisao(versao(1, situacao), DecisaoTeste.APROVAR, resultado(), AGORA)
-
-
-def test_aplicar_recusar_sem_resultado_e_erro_de_uso() -> None:
-    with pytest.raises(ValueError):
-        aplicar_decisao(versao(1, SituacaoPerfil.EM_TESTE), DecisaoTeste.RECUSAR, None, AGORA)
-
-
-# --- aprovar / recusar ampliados ---------------------------------------------------------------
-
-
-def test_aprovar_carimba_aprovado_em() -> None:
-    nova = aprovar(versao(2, SituacaoPerfil.EM_REVISAO), AGORA)
-    assert nova.aprovado_em == AGORA
-
-
-def test_aprovar_recusado_pela_equipe_limpa_o_motivo() -> None:
-    v = versao(2, SituacaoPerfil.RECUSADO, motivo_recusa="Com este perfil, algo falhou.")
-    nova = aprovar(v, AGORA)
-    assert nova.situacao is SituacaoPerfil.APROVADO
-    assert nova.aprovado_em == AGORA
-    assert nova.motivo_recusa is None
+# --- recusar (derrubar) ------------------------------------------------------------------------
 
 
 def test_recusar_aprovada_guarda_motivo_e_historico() -> None:
@@ -616,29 +427,3 @@ def test_anterior_a_restaurar_sem_candidata_e_none() -> None:
     assert anterior_a_restaurar([]) is None
     nunca = versao(1, SituacaoPerfil.SUBSTITUIDO)
     assert anterior_a_restaurar([nunca, versao(2, SituacaoPerfil.APROVADO)]) is None
-
-
-# --- limite diario (Brasilia) ------------------------------------------------------------------
-
-
-def test_inicio_do_dia_e_meia_noite_de_brasilia() -> None:
-    agora = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
-    assert inicio_do_dia(agora) == datetime(2026, 12, 4, 3, 0, tzinfo=UTC)
-    # 01:00 UTC ainda e o dia anterior em Brasilia
-    madrugada = datetime(2026, 12, 4, 1, 0, tzinfo=UTC)
-    assert inicio_do_dia(madrugada) == datetime(2026, 12, 3, 3, 0, tzinfo=UTC)
-
-
-def test_testes_no_dia_fuso_brasilia() -> None:
-    desde = inicio_do_dia(datetime(2026, 12, 4, 15, 0, tzinfo=UTC))
-    antes = versao(1, SituacaoPerfil.RECUSADO, criado_em=datetime(2026, 12, 4, 2, 59, tzinfo=UTC))
-    depois = versao(2, SituacaoPerfil.EM_TESTE, criado_em=datetime(2026, 12, 4, 3, 1, tzinfo=UTC))
-    assert contar_testes_no_dia([antes, depois], desde) == 1
-
-
-def test_testes_no_dia_ignora_falha_nossa() -> None:
-    desde = inicio_do_dia(AGORA)
-    contam = versao(1, SituacaoPerfil.APROVADO)
-    nao_conta = versao(2, SituacaoPerfil.EM_REVISAO, conta_no_limite=False)
-    assert contar_testes_no_dia([contam, nao_conta], desde) == 1
-    assert contar_testes_no_dia([], desde) == 0

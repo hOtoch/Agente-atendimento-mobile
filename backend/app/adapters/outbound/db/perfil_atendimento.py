@@ -7,14 +7,15 @@ de conversas (colunas `voz`, `conversas` e `divergencias` removidas na migration
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.adapters.outbound.db.models import Loja, PerfilAtendimentoRow
+from app.adapters.outbound.db.models import Loja, Mensagem, PerfilAtendimentoRow, UsuarioRow
+from app.application.perfil_atendimento.portas import MensagemNaoEncontrada
 from app.domain.perfil_atendimento import (
     Diferencial,
     NovaVersao,
@@ -59,7 +60,7 @@ def respostas_de_json(d: dict[str, Any]) -> RespostasAtendimento:
     )
 
 
-def _versao(row: PerfilAtendimentoRow) -> VersaoPerfil:
+def _versao(row: PerfilAtendimentoRow, email: str | None = None) -> VersaoPerfil:
     return VersaoPerfil(
         id=row.id,
         loja_id=row.loja_id,
@@ -67,26 +68,32 @@ def _versao(row: PerfilAtendimentoRow) -> VersaoPerfil:
         situacao=SituacaoPerfil(row.situacao),
         respostas=respostas_de_json(row.respostas),
         motivo_recusa=row.motivo_recusa,
-        teste=row.teste,
         criado_em=row.criado_em,
         decidido_em=row.decidido_em,
-        tentativas_teste=row.tentativas_teste,
-        conta_no_limite=row.conta_no_limite,
         aprovado_em=row.aprovado_em,
+        enviado_por=row.enviado_por,
+        aceite_em=row.aceite_em,
+        aceite_texto=row.aceite_texto,
+        enviado_por_email=email,
     )
 
 
 def _campos(v: VersaoPerfil) -> dict[str, Any]:
-    """As colunas que mudam depois da criacao."""
+    """As colunas que mudam depois da criacao (respostas e aceite nunca mudam)."""
     return {
         "situacao": v.situacao.value,
         "motivo_recusa": v.motivo_recusa,
-        "teste": v.teste,
         "decidido_em": v.decidido_em,
-        "tentativas_teste": v.tentativas_teste,
-        "conta_no_limite": v.conta_no_limite,
         "aprovado_em": v.aprovado_em,
     }
+
+
+def _com_email() -> Any:
+    """SELECT da versao junto com o e-mail de quem enviou (LEFT JOIN: o usuario pode ter sido
+    apagado e `enviado_por` vira NULL)."""
+    return select(PerfilAtendimentoRow, UsuarioRow.email).outerjoin(
+        UsuarioRow, UsuarioRow.id == PerfilAtendimentoRow.enviado_por
+    )
 
 
 class RepositorioPerfisSql:
@@ -110,25 +117,39 @@ class RepositorioPerfisSql:
             numero=(ultimo or 0) + 1,
             situacao=nova.situacao.value,
             respostas=respostas_para_json(nova.respostas),
+            enviado_por=nova.enviado_por,
+            aceite_em=nova.aceite_em,
+            aceite_texto=nova.aceite_texto,
+            aprovado_em=nova.aprovado_em,
+            decidido_em=nova.aprovado_em,
         )
         self._s.add(row)
         await self._s.flush()
         await self._s.refresh(row, ["criado_em"])
-        return _versao(row)
+        return await self._obter(row.id) or _versao(row)
 
     async def obter(self, versao_id: UUID) -> VersaoPerfil | None:
+        return await self._obter(versao_id)
+
+    async def _obter(self, versao_id: UUID) -> VersaoPerfil | None:
         # populate_existing: a linha pode estar velha no identity map (outra sessao mudou).
-        row = await self._s.get(PerfilAtendimentoRow, versao_id, populate_existing=True)
-        return None if row is None else _versao(row)
+        linha = (
+            await self._s.execute(
+                _com_email()
+                .where(PerfilAtendimentoRow.id == versao_id)
+                .execution_options(populate_existing=True)
+            )
+        ).first()
+        return None if linha is None else _versao(linha[0], linha[1])
 
     async def versoes(self, loja_id: UUID) -> list[VersaoPerfil]:
-        rows = await self._s.scalars(
-            select(PerfilAtendimentoRow)
+        linhas = await self._s.execute(
+            _com_email()
             .where(PerfilAtendimentoRow.loja_id == loja_id)
             .order_by(PerfilAtendimentoRow.numero.desc())
             .execution_options(populate_existing=True)
         )
-        return [_versao(r) for r in rows]
+        return [_versao(row, email) for row, email in linhas]
 
     async def salvar(self, versao: VersaoPerfil) -> None:
         row = await self._s.get(PerfilAtendimentoRow, versao.id)
@@ -138,37 +159,28 @@ class RepositorioPerfisSql:
             setattr(row, coluna, valor)
         await self._s.flush()
 
-    async def salvar_se_situacao(self, versao: VersaoPerfil, esperada: SituacaoPerfil) -> bool:
-        # UPDATE condicional no banco: nao depende da linha em cache na sessao.
-        resultado = await self._s.execute(
-            update(PerfilAtendimentoRow)
-            .where(
-                PerfilAtendimentoRow.id == versao.id,
-                PerfilAtendimentoRow.situacao == esperada.value,
-            )
-            .values(**_campos(versao))
-            .execution_options(synchronize_session="fetch")
-        )
-        return bool(resultado.rowcount)  # type: ignore[attr-defined]
-
-    async def em_revisao(self) -> list[tuple[UUID, VersaoPerfil]]:
-        rows = await self._s.scalars(
-            select(PerfilAtendimentoRow)
-            .where(PerfilAtendimentoRow.situacao == SituacaoPerfil.EM_REVISAO.value)
-            .order_by(PerfilAtendimentoRow.criado_em, PerfilAtendimentoRow.numero)
-        )
-        return [(r.loja_id, _versao(r)) for r in rows]
-
-    async def em_teste_desde(self, antes: datetime) -> list[tuple[UUID, VersaoPerfil]]:
-        # `decidido_em` de uma versao em teste e o fim da ultima tentativa (a repeticao).
-        ultima = func.coalesce(PerfilAtendimentoRow.decidido_em, PerfilAtendimentoRow.criado_em)
-        rows = await self._s.scalars(
-            select(PerfilAtendimentoRow)
-            .where(PerfilAtendimentoRow.situacao == SituacaoPerfil.EM_TESTE.value, ultima < antes)
-            .order_by(PerfilAtendimentoRow.criado_em, PerfilAtendimentoRow.numero)
+    async def em_uso(self) -> list[tuple[UUID, VersaoPerfil]]:
+        # A aprovada mais recente de cada loja (a que vale quando o perfil esta ligado).
+        linhas = await self._s.execute(
+            _com_email()
+            .where(PerfilAtendimentoRow.situacao == SituacaoPerfil.APROVADO.value)
+            .ext(distinct_on(PerfilAtendimentoRow.loja_id))
+            .order_by(PerfilAtendimentoRow.loja_id, PerfilAtendimentoRow.numero.desc())
             .execution_options(populate_existing=True)
         )
-        return [(r.loja_id, _versao(r)) for r in rows]
+        return [(row.loja_id, _versao(row, email)) for row, email in linhas]
+
+    async def da_mensagem(self, mensagem_id: UUID) -> VersaoPerfil | None:
+        achada = (
+            await self._s.execute(
+                select(Mensagem.id, Mensagem.perfil_versao_id).where(Mensagem.id == mensagem_id)
+            )
+        ).first()
+        if achada is None:
+            raise MensagemNaoEncontrada(f"Mensagem {mensagem_id} não encontrada")
+        if achada.perfil_versao_id is None:
+            return None
+        return await self._obter(achada.perfil_versao_id)
 
     async def definir_ativo(self, loja_id: UUID, ativo: bool) -> None:
         await self._s.execute(
@@ -192,7 +204,8 @@ class LeitorPerfilAtivoSql:
         repo = RepositorioPerfisSql(self._s)
         if not await repo.ativo(loja_id):
             return None
-        # So a aprovada mais recente interessa; `perfil_vigente` decide qual vale.
+        # So a aprovada mais recente interessa; `perfil_vigente` decide qual vale e leva o id da
+        # versao junto (a consulta e a mesma do prompt: a prova nunca diverge do texto usado).
         row = await self._s.scalar(
             select(PerfilAtendimentoRow)
             .where(

@@ -1,8 +1,9 @@
 """Operacao das lojas pelo admin geral (`/admin/lojas/...`): as mesmas regras dos comandos da VPS.
 
-`liberar_loja.py`, `criar_loja.py`, `redefinir_senha.py` e `perfil_atendimento.py` (aprovar e
-recusar) viram rotas para a tela Lojas. O parametro do caminho e `{id}` (nao `{loja_id}`: estas
-rotas nao sao da loja da sessao). Senha provisoria so aparece no corpo da resposta, nunca em log.
+`liberar_loja.py`, `criar_loja.py`, `redefinir_senha.py` e `perfil_atendimento.py` (ver e
+derrubar o perfil em uso) viram rotas para a tela Lojas. O parametro do caminho e `{id}` (nao
+`{loja_id}`: estas rotas nao sao da loja da sessao). Senha provisoria so aparece no corpo da
+resposta, nunca em log.
 """
 
 from __future__ import annotations
@@ -14,7 +15,10 @@ from fastapi import APIRouter, Depends, Path, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.inbound.http.schemas_perfil_atendimento import SituacaoPerfil
+from app.adapters.inbound.http.schemas_perfil_atendimento import (
+    EstadoPerfilSchema,
+    VersaoPerfilSchema,
+)
 from app.adapters.outbound.db.onboarding import RepositorioOnboardingSql
 from app.application.auth.contas import CriarLojaComLogin, RedefinirSenha
 from app.application.auth.portas import HasherSenha, RepositorioUsuarios, Sessoes
@@ -22,10 +26,8 @@ from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.onboarding.casos_de_uso import CasosLiberacao
 from app.application.onboarding.portas import SituacaoLojas
-from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe
+from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe, SemPerfilEmUso
 from app.domain.onboarding import SituacaoAgente
-from app.domain.perfil_atendimento import SituacaoPerfil as SituacaoDominio
-from app.domain.perfil_atendimento import VersaoPerfil
 from app.infra.dependencias import (
     admin_autorizada,
     get_casos_config,
@@ -116,39 +118,8 @@ class NovaSenhaSchema(BaseModel):
     senha_provisoria: str
 
 
-class PerfilEmAnaliseSchema(BaseModel):
-    versao: int
-    tentativas: int
-    falha: str | None
-    testado: bool
-
-
-class PerfilAdminSchema(BaseModel):
-    em_analise: PerfilEmAnaliseSchema | None
-    vigente_versao: int | None
-
-
 class RecusarIn(BaseModel):
     motivo: str = Field(min_length=1, max_length=500)
-
-
-class DecisaoPerfilSchema(BaseModel):
-    versao: int
-    situacao: SituacaoPerfil
-
-
-def _falha(versao: VersaoPerfil) -> str | None:
-    """Por que a versao foi parar na equipe (mesmo texto do `perfil_atendimento.py --listar`)."""
-    teste = versao.teste
-    if teste is None:
-        return "sem resultado (erro do testador)"
-    if teste.get("interrompido"):
-        return str(teste["interrompido"])
-    if teste.get("controle_ok") is False:
-        return "controle do juiz falhou"
-    if teste.get("completo") is False:
-        return "teste incompleto"
-    return None
 
 
 # --- rotas -------------------------------------------------------------------------------------
@@ -223,55 +194,33 @@ async def _conferir_loja(situacoes: SituacaoLojas, loja: UUID) -> None:
 Situacoes = Annotated[SituacaoLojas, Depends(get_situacao_lojas)]
 
 _RESPOSTAS_PERFIL: dict[int | str, dict[str, Any]] = {
-    404: {"description": "Loja ou versao em analise nao encontrada."},
-    409: {"description": "`aprovacao_bloqueada` ou `transicao_invalida`."},
+    404: {"description": "Loja nao encontrada ou sem perfil em uso (`sem_perfil_em_uso`)."},
 }
 
 
-@router.get("/{id}/perfil", response_model=PerfilAdminSchema, responses=_ERRO_404)
-async def ver_perfil(loja: LojaId, perfis: Perfis, situacoes: Situacoes) -> PerfilAdminSchema:
+@router.get("/{id}/perfil", response_model=VersaoPerfilSchema, responses=_RESPOSTAS_PERFIL)
+async def ver_perfil(loja: LojaId, perfis: Perfis, situacoes: Situacoes) -> VersaoPerfilSchema:
+    """A versao em uso: respostas, texto do prompt, quem enviou e o aceite."""
     await _conferir_loja(situacoes, loja)
-    estado = await perfis.ver(loja)
-    andamento = estado.em_andamento
-    em_analise = (
-        PerfilEmAnaliseSchema(
-            versao=andamento.numero,
-            tentativas=andamento.tentativas_teste,
-            falha=_falha(andamento),
-            testado=andamento.teste is not None,
-        )
-        if andamento is not None and andamento.situacao is SituacaoDominio.EM_REVISAO
-        else None
-    )
-    return PerfilAdminSchema(
-        em_analise=em_analise,
-        vigente_versao=estado.vigente.numero if estado.vigente else None,
-    )
+    versao = await perfis.ver(loja)
+    if versao is None:
+        raise SemPerfilEmUso
+    return VersaoPerfilSchema.de_dominio(versao)
 
 
 @router.post(
-    "/{id}/perfil/aprovar", response_model=DecisaoPerfilSchema, responses=_RESPOSTAS_PERFIL
-)
-async def aprovar_perfil(
-    loja: LojaId, perfis: Perfis, situacoes: Situacoes, db: Sessao, corpo: LiberarIn | None = None
-) -> DecisaoPerfilSchema:
-    await _conferir_loja(situacoes, loja)
-    versao = await perfis.aprovar(loja, forcar=corpo.forcar if corpo else False)
-    await db.commit()
-    return DecisaoPerfilSchema(
-        versao=versao.numero, situacao=SituacaoPerfil.de_dominio(versao.situacao)
-    )
-
-
-@router.post(
-    "/{id}/perfil/recusar", response_model=DecisaoPerfilSchema, responses=_RESPOSTAS_PERFIL
+    "/{id}/perfil/recusar",
+    response_model=EstadoPerfilSchema,
+    summary="Derruba o perfil em uso: volta a versao anterior (ou o padrao da Power)",
+    responses={
+        **_RESPOSTAS_PERFIL,
+        422: {"description": "Sem o motivo."},
+    },
 )
 async def recusar_perfil(
     loja: LojaId, corpo: RecusarIn, perfis: Perfis, situacoes: Situacoes, db: Sessao
-) -> DecisaoPerfilSchema:
+) -> EstadoPerfilSchema:
     await _conferir_loja(situacoes, loja)
-    versao = await perfis.recusar(loja, corpo.motivo)
+    estado = await perfis.derrubar(loja, corpo.motivo)
     await db.commit()
-    return DecisaoPerfilSchema(
-        versao=versao.numero, situacao=SituacaoPerfil.de_dominio(versao.situacao)
-    )
+    return EstadoPerfilSchema.de_dominio(estado)
