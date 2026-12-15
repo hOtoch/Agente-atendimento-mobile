@@ -1,0 +1,27 @@
+{
+  "items": [
+    {"id": 201, "name": "PIX", "snAtivo": 1, "taxas": []},
+    {
+      "id": 202,
+      "name": "Cartão de Crédito",
+      "snAtivo": 1,
+      "taxas": [
+        {"parcela": 1, "percentual": 3.19},
+        {"parcela": 2, "percentual": 5.39},
+        {"parcela": 3, "percentual": "6,10"}
+      ]
+    },
+    {
+      "id": 203,
+      "name": "CREDITO VISA",
+      "snAtivo": 1,
+      "taxas": [
+        {"parcela": 1, "percentual": 2.99},
+        {"parcela": 12, "percentual": 11.5}
+      ]
+    },
+    {"id": 204, "name": "CARTAO DEBITO", "snAtivo": 1, "taxas": [{"parcela": 1, "percentual": 1.39}]},
+    {"id": 205, "name": "CREDITO ELO ANTIGO", "snAtivo": 0, "taxas": [{"parcela": 1, "percentual": 4.5}]}
+  ],
+  "total": 5
+}

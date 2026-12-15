@@ -13,11 +13,13 @@ from app.adapters.outbound.mercadophone.mapear import (
     ForaDaLoja,
     LinhaErp,
     mapa_de_marcas,
+    mapear_forma_pagamento,
     mapear_inventario,
     mapear_item,
 )
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
+from app.domain.taxas_erp import FormaPagamentoErp
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 MARCAS = {501: "Apple", 502: "Samsung"}
@@ -333,3 +335,90 @@ def test_inventario_vazio() -> None:
 def test_mapa_de_marcas_a_partir_do_list_brands() -> None:
     brands = [{"id": 501, "name": "Apple"}, {"id": 502, "name": " Samsung "}, {"id": 1}, "x"]
     assert mapa_de_marcas(brands) == {501: "Apple", 502: "Samsung"}  # type: ignore[arg-type]
+
+
+# -- mapear_forma_pagamento (spec 038, EQ-265) --
+
+
+def test_forma_pagamento_com_taxas() -> None:
+    forma = mapear_forma_pagamento(
+        {
+            "id": 7,
+            "name": "  Cartão  de Crédito ",
+            "snAtivo": 1,
+            "taxas": [{"parcela": 1, "percentual": 3.19}, {"parcela": "2", "percentual": 5}],
+        }
+    )
+    assert forma == FormaPagamentoErp(
+        nome="Cartão de Crédito", ativa=True, taxas=((1, Decimal("3.19")), (2, Decimal("5")))
+    )
+
+
+def test_forma_pagamento_percentual_em_texto_com_virgula() -> None:
+    forma = mapear_forma_pagamento(
+        {
+            "name": "CREDITO",
+            "taxas": [{"parcela": 1, "percentual": "2,99"}, {"parcela": 2, "percentual": " 4,5% "}],
+        }
+    )
+    assert forma is not None
+    assert forma.taxas == ((1, Decimal("2.99")), (2, Decimal("4.5")))
+
+
+@pytest.mark.parametrize(
+    ("sn_ativo", "esperada"),
+    [(1, True), ("1", True), (True, True), (None, True), (0, False), ("0", False), (False, False)],
+)
+def test_forma_pagamento_ativa(sn_ativo: Any, esperada: bool) -> None:
+    forma = mapear_forma_pagamento({"name": "PIX", "snAtivo": sn_ativo})
+    assert forma is not None and forma.ativa is esperada
+
+
+def test_forma_pagamento_sem_snativo_e_sem_taxas_e_ativa_e_vazia() -> None:
+    assert mapear_forma_pagamento({"name": "PIX"}) == FormaPagamentoErp("PIX", True, ())
+
+
+@pytest.mark.parametrize(
+    "bruto_item",
+    [{}, {"name": ""}, {"name": "  "}, {"name": 5}, {"id": 1}, "texto", None, 3],
+)
+def test_forma_pagamento_sem_nome_ou_malformada_e_descartada(bruto_item: Any) -> None:
+    assert mapear_forma_pagamento(bruto_item) is None
+
+
+def test_forma_pagamento_descarta_so_a_taxa_malformada() -> None:
+    forma = mapear_forma_pagamento(
+        {
+            "name": "CREDITO",
+            "taxas": [
+                {"parcela": 1, "percentual": 3},
+                {"parcela": "x", "percentual": 3},
+                {"parcela": 2, "percentual": "abc"},
+                {"parcela": 3},
+                {"percentual": 4},
+                {"parcela": True, "percentual": 1},
+                {"parcela": 4, "percentual": float("nan")},
+                "lixo",
+                {"parcela": 5, "percentual": 7},
+            ],
+        }
+    )
+    assert forma is not None
+    assert forma.taxas == ((1, Decimal("3")), (5, Decimal("7")))
+
+
+def test_forma_pagamento_taxas_que_nao_e_lista_vira_vazia() -> None:
+    forma = mapear_forma_pagamento({"name": "CREDITO", "taxas": {"parcela": 1}})
+    assert forma == FormaPagamentoErp("CREDITO", True, ())
+
+
+def test_forma_pagamento_nao_valida_regra_de_negocio() -> None:
+    """Parcela 0/25 ou percentual negativo passam: quem valida e o dominio."""
+    forma = mapear_forma_pagamento(
+        {
+            "name": "CREDITO",
+            "taxas": [{"parcela": 0, "percentual": -1}, {"parcela": 25, "percentual": 200}],
+        }
+    )
+    assert forma is not None
+    assert forma.taxas == ((0, Decimal("-1")), (25, Decimal("200")))

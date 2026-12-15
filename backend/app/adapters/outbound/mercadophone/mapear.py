@@ -24,6 +24,7 @@ from typing import Any, Final
 from app.application.config.modelos import LinhaEstoqueLocal
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte, motivo_nao_ofertavel
+from app.domain.taxas_erp import FormaPagamentoErp
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 COR_NAO_INFORMADA: Final = "não informada"
@@ -283,3 +284,49 @@ def mapear_inventario(
         por_motivo=dict(contagem),
     )
     return ResultadoMapeamento(tuple(linhas), tuple(descartes), relatorio)
+
+
+def _percentual(valor: Any) -> Decimal | None:
+    """Percentual em numero ou texto ("2,99", " 4,5% "); None se nao for numero."""
+    if isinstance(valor, str):
+        valor = valor.strip().removesuffix("%").strip().replace(",", ".")
+    return _decimal(valor)
+
+
+def _ativa(valor: Any) -> bool:
+    """`snAtivo` 1/0 (numero, texto ou booleano); ausente ou irreconhecivel = ativa."""
+    if isinstance(valor, bool):
+        return valor
+    numero = _inteiro(valor)
+    return True if numero is None else numero != 0
+
+
+def _taxa_da_forma(taxa: Any) -> tuple[int, Decimal] | None:
+    if not isinstance(taxa, Mapping):
+        return None
+    parcela = _inteiro(taxa.get("parcela"))
+    percentual = _percentual(taxa.get("percentual"))
+    if parcela is None or percentual is None:
+        return None
+    return parcela, percentual
+
+
+def mapear_forma_pagamento(item: Any) -> FormaPagamentoErp | None:
+    """Item cru de `list_payment_methods` -> `FormaPagamentoErp`; None se nao tem nome.
+
+    Tolerante: `snAtivo` ausente = ativa; percentual em numero ou texto com virgula; taxa
+    malformada e descartada (so ela). Nao valida a regra de negocio (faixa de parcela, percentual
+    negativo): isso e do dominio (`montar_taxas_erp`).
+    """
+    if not isinstance(item, Mapping):
+        return None
+    nome = _texto(item.get("name"))
+    if nome is None:
+        return None
+    brutas = item.get("taxas")
+    taxas = (
+        tuple(t for t in (_taxa_da_forma(b) for b in brutas) if t is not None)
+        if isinstance(brutas, list)
+        else ()
+    )
+    return FormaPagamentoErp(nome=nome, ativa=_ativa(item.get("snAtivo")), taxas=taxas)

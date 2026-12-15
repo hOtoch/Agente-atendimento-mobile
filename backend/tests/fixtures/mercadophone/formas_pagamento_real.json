@@ -1,0 +1,8 @@
+{
+  "items": [
+    {"id": 101, "name": "PIX", "snAtivo": 1, "taxas": []},
+    {"id": 102, "name": "APARELHO", "snAtivo": 1, "taxas": []},
+    {"id": 103, "name": "PIX", "snAtivo": 1, "taxas": []}
+  ],
+  "total": 3
+}
