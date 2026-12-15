@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 
 import { AjudaCampo } from "@/components/ui/ajuda-campo"
@@ -59,6 +60,9 @@ function OrigemDaGrade({ leitura, avisos }: { leitura: SomenteLeitura | null; av
             ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{leitura.comoEditar}</p>
+          <Link href="/configuracoes?ajuste=erp" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            Abrir a conexão com o ERP
+          </Link>
         </>
       ) : null}
       {avisos.length > 0 ? (

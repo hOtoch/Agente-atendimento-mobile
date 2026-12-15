@@ -1,235 +1,269 @@
-"use client";
+"use client"
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-
-import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo";
-import { Badge } from "@/components/ui/badge";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { buttonVariants } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/components/ui/toast";
-import type { Cliente } from "@/features/onboarding/grades";
-import { api } from "@/lib/api";
-import type { components } from "@/lib/api/schema";
-import { cn } from "@/lib/utils";
+  Clock,
+  Gift,
+  ListChecks,
+  MessageSquareQuote,
+  PlugZap,
+  Repeat,
+  Store,
+  Terminal,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react"
+import Link from "next/link"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useCallback, useState, type ReactNode } from "react"
 
-import { ErpConfig } from "./erp-config";
-import { FollowupConfig } from "./followup-config";
-import { HorarioIa } from "./horario-ia-cartao";
-import { RegrasEquipe } from "./regras-equipe";
+import { BlocoAjuste, type TomEstado } from "@/components/ui/bloco-ajuste"
+import { buttonVariants } from "@/components/ui/button"
+import { PageHeader } from "@/components/ui/page-header"
+import { PainelAjuste } from "@/components/ui/painel-ajuste"
+import { Selo, type TomSelo } from "@/components/ui/selo"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useCarga } from "@/features/qualidade/use-carga"
+import type { Cliente } from "@/features/onboarding/grades"
+import { useOnboarding } from "@/features/onboarding/use-onboarding"
+import { api } from "@/lib/api"
+import type { components } from "@/lib/api/schema"
+import { cn } from "@/lib/utils"
 
-type PerfilGravado = components["schemas"]["PerfilSchema"];
+import { AJUDA_COMANDOS, ComandosPainel } from "./comandos-cliente"
+import { ErpPainel, useResumoErp } from "./erp-config"
+import { AJUDA_FOLLOWUP, FollowupPainel } from "./followup-config"
+import { AJUDA_INDICACAO, IndicacaoPainel } from "./followup-indicacao"
+import { RetornoPainel } from "./followup-retorno"
+import { AJUDA_HORARIO_IA, HorarioIaPainel } from "./horario-ia-cartao"
+import { AJUDA_REGRAS_EQUIPE, RegrasPainel } from "./regras-equipe"
+import { resumoErp, type Resumo } from "./resumos"
+import {
+  useResumoComandos,
+  useResumoFollowup,
+  useResumoHorario,
+  useResumoIndicacao,
+  useResumoRegras,
+  useResumoRetorno,
+  type ResumoAjuste,
+} from "./use-resumos"
 
-/** Opção da loja: o cliente pode digitar `/reset` e `/ia` na conversa (salva ao marcar). */
-function ComandosClienteConfig({
-  cliente,
-  lojaId,
-}: {
-  cliente: Cliente;
-  lojaId: string;
-}) {
-  const toast = useToast();
-  const [perfil, setPerfil] = useState<PerfilGravado | null | undefined>(
-    undefined,
-  );
-  const [falha, setFalha] = useState<string | null>(null);
-  const [salvando, setSalvando] = useState(false);
-  const ajuda = useAjuda();
+type EstadoPerfilAtendimento = components["schemas"]["EstadoPerfilSchema"]
 
-  useEffect(() => {
-    let ativo = true;
-    const erroCarga = "Não foi possível carregar esta opção.";
-    cliente
-      .GET("/lojas/{loja_id}/config/perfil", {
-        params: { path: { loja_id: lojaId } },
-      })
-      .then(({ data, response }) => {
-        if (!ativo) return;
-        if (!response.ok) setFalha(erroCarga);
-        else setPerfil(data ?? null);
-      })
-      .catch(() => ativo && setFalha(erroCarga));
-    return () => {
-      ativo = false;
-    };
-  }, [cliente, lojaId]);
+/** Ids de `?ajuste=` que abrem um painel (Voz da IA e Minha loja são links, não painéis). */
+type IdPainel = "horario" | "regras" | "followup" | "retorno" | "indicacao" | "erp" | "comandos"
 
-  async function alterar(ativos: boolean) {
-    if (!perfil) return;
-    setSalvando(true);
-    try {
-      const { response } = await cliente.PUT("/lojas/{loja_id}/config/perfil", {
-        params: { path: { loja_id: lojaId } },
-        body: { ...perfil, comandos_cliente_ativos: ativos },
-      });
-      if (response.ok) {
-        setPerfil({ ...perfil, comandos_cliente_ativos: ativos });
-        toast.sucesso(
-          ativos
-            ? "Comandos do cliente ligados."
-            : "Comandos do cliente desligados.",
-        );
-      } else {
-        toast.erro("Não foi possível salvar. Tente de novo.");
-      }
-    } catch {
-      toast.erro(
-        "Não foi possível salvar. Verifique a conexão e tente de novo.",
-      );
-    } finally {
-      setSalvando(false);
-    }
+const ESTADO_NAO_CARREGOU: Resumo = { estado: "Não carregou", tom: "atencao" }
+
+/** O estado do bloco: carregando (`null`), o resumo, ou "Não carregou" se a leitura falhou. */
+function estadoDoBloco(r: ResumoAjuste): Resumo | null {
+  if (r.resumo) return r.resumo
+  return r.falhou ? ESTADO_NAO_CARREGOU : null
+}
+
+/** Voz da IA: o perfil de atendimento da loja em uma palavra ou duas. */
+export function resumoVoz(estado: EstadoPerfilAtendimento): Resumo {
+  if (estado.ativo && estado.vigente) return { estado: "Em uso", tom: "ok" }
+  if (estado.em_andamento?.situacao === "em_teste") return { estado: "Testando", tom: "neutro" }
+  if (estado.vigente) return { estado: "Desativado", tom: "neutro" }
+  return { estado: "Padrão da Power", tom: "neutro" }
+}
+
+function useResumoVoz(cliente: Cliente, lojaId: string): ResumoAjuste {
+  const ler = useCallback(async () => {
+    const { data, response } = await cliente.GET("/lojas/{loja_id}/perfil-atendimento", {
+      params: { path: { loja_id: lojaId } },
+    })
+    return response.ok && data ? data : null
+  }, [cliente, lojaId])
+  const carga = useCarga(ler, `voz|${lojaId}`)
+  return {
+    resumo: carga.dados === null ? null : resumoVoz(carga.dados),
+    falhou: carga.status === "erro",
+    recarregar: carga.recarregar,
   }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          <h2>Comandos do cliente</h2>
-          <Badge variant="outline">Só para testes</Badge>
-          <AjudaBotao
-            rotulo="Comandos do cliente"
-            aberta={ajuda.aberta}
-            textoId={ajuda.textoId}
-            aoAlternar={ajuda.alternar}
-          />
-        </CardTitle>
-        <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
-          Permite que o cliente reinicie a conversa (/reset) ou devolva o
-          atendimento à IA (/ia) pelo próprio canal. Em produção, desligue para
-          não perder o histórico.
-        </AjudaTexto>
-        <CardDescription>
-          Deixa o cliente digitar /reset e /ia na conversa.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {falha ? (
-          <p role="alert" className="text-sm text-danger">
-            {falha}
-          </p>
-        ) : perfil === undefined ? (
-          <Skeleton aria-busy="true" className="h-6 w-full" />
-        ) : (
-          <Checkbox
-            rotulo="Aceitar /reset e /ia digitados pelo cliente"
-            descricao={
-              perfil === null
-                ? "Preencha os dados da loja no onboarding primeiro."
-                : "Desligado, o texto segue como mensagem comum."
-            }
-            checked={perfil?.comandos_cliente_ativos ?? true}
-            disabled={perfil === null || salvando}
-            onCheckedChange={(marcado) => void alterar(marcado)}
-          />
-        )}
-      </CardContent>
-    </Card>
-  );
 }
 
-/** Cartão que leva à página do perfil de atendimento ("Como sua IA atende"). */
-function AtendimentoConfig() {
-  const ajuda = useAjuda();
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          <h2>Como sua IA atende</h2>
-          <AjudaBotao
-            rotulo="Como sua IA atende"
-            aberta={ajuda.aberta}
-            textoId={ajuda.textoId}
-            aoAlternar={ajuda.alternar}
-          />
-        </CardTitle>
-        <AjudaTexto id={ajuda.textoId} aberta={ajuda.aberta}>
-          Dê a voz da sua loja à IA: tom, emojis, diferenciais e, se quiser, o
-          jeito da sua equipe a partir de conversas reais. O método de vendas da
-          Power continua valendo.
-        </AjudaTexto>
-        <CardDescription>Tom, emojis e diferenciais da sua loja.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Link
-          href="/configuracoes/atendimento"
-          aria-label="Abrir Como sua IA atende"
-          className={cn(buttonVariants({ variant: "outline" }))}
-        >
-          Abrir
-        </Link>
-      </CardContent>
-    </Card>
-  );
+/** Minha loja: quantos passos do onboarding já estão completos. */
+export function resumoLoja(concluidas: number, total: number): Resumo {
+  return concluidas >= total
+    ? { estado: "Completa", tom: "ok" }
+    : { estado: `${concluidas} de ${total} passos`, tom: "atencao" }
 }
 
-/** Atalho em cartão para outra tela: título, uma frase e o link. */
-function Atalho({
-  titulo,
-  frase,
+function useResumoLoja(cliente: Cliente, lojaId: string): ResumoAjuste {
+  const { estado, falha, recarregar } = useOnboarding(cliente, lojaId)
+  return {
+    resumo: estado ? resumoLoja(estado.concluidas, estado.total) : null,
+    falhou: falha && !estado,
+    recarregar,
+  }
+}
+
+const TOM_SELO: Record<Exclude<TomEstado, "neutro">, TomSelo> = { ok: "sucesso", atencao: "aviso", erro: "perigo" }
+
+/** Bloco que leva a outra tela (Voz da IA, Minha loja): mesmo visual do botão, mas é um link. */
+function BlocoLink({
+  icone: Icone,
+  nome,
+  resumo,
   href,
 }: {
-  titulo: string;
-  frase: string;
-  href: string;
+  icone: LucideIcon
+  nome: string
+  resumo: Resumo | null
+  href: string
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{titulo}</h2>
-        </CardTitle>
-        <CardDescription>{frase}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Link
-          href={href}
-          aria-label={`Abrir ${titulo}`}
-          className={cn(buttonVariants({ variant: "outline" }))}
-        >
-          Abrir
-        </Link>
-      </CardContent>
-    </Card>
-  );
+    <Link
+      href={href}
+      data-slot="bloco-ajuste"
+      aria-label={resumo === null ? nome : `${nome}, ${resumo.estado}`}
+      className={cn(
+        "flex w-full flex-col items-start gap-3 rounded-xl border border-border bg-card p-4 text-left text-card-foreground transition-colors outline-none",
+        "hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+      )}
+    >
+      <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+        <Icone className="size-5" />
+      </span>
+      <span className="flex flex-col gap-1">
+        <span className="font-heading text-sm font-medium text-foreground">{nome}</span>
+        {resumo === null ? (
+          <Skeleton className="h-4 w-20" />
+        ) : resumo.tom === "neutro" ? (
+          <span className="text-sm text-muted-foreground">{resumo.estado}</span>
+        ) : (
+          <Selo tom={TOM_SELO[resumo.tom]}>{resumo.estado}</Selo>
+        )}
+      </span>
+    </Link>
+  )
 }
 
-/** Tela Ajustes: atalhos para a loja e o Simulador, e as preferências da loja que não fazem parte do onboarding. */
+function Grupo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  return (
+    <section role="group" aria-label={rotulo} className="flex flex-col gap-3">
+      <h2 className="font-heading text-sm font-semibold text-muted-foreground">{rotulo}</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+    </section>
+  )
+}
+
+const AJUDA_ERP = "A chave fica guardada com segurança e nunca é mostrada de novo. Estoque e preços vêm do Mercado Phone."
+
+const IDS_PAINEL: readonly IdPainel[] = ["horario", "regras", "followup", "retorno", "indicacao", "erp", "comandos"]
+
+function idDaUrl(valor: string | null): IdPainel | null {
+  return IDS_PAINEL.find((id) => id === valor) ?? null
+}
+
+/**
+ * Tela Ajustes: a grade em 3 grupos (Sua IA, Atendimento, Loja e sistema). Cada bloco mostra o estado do
+ * ajuste e abre o painel dele; Voz da IA e Minha loja levam para outra tela. `?ajuste=<id>` abre o painel.
+ */
 export function Configuracoes({
   lojaId,
   cliente = api,
 }: {
-  lojaId: string;
-  cliente?: Cliente;
+  lojaId: string
+  cliente?: Cliente
 }) {
+  const pathname = usePathname()
+  const router = useRouter()
+  const parametro = useSearchParams().get("ajuste")
+  const ajusteDaUrl = idDaUrl(parametro)
+  const [aberto, setAberto] = useState<IdPainel | null>(ajusteDaUrl)
+  const [urlVista, setUrlVista] = useState(ajusteDaUrl)
+  const temParametro = parametro !== null
+
+  // `?ajuste=` mudou por fora (ex.: link do Onboarding): acompanha.
+  if (ajusteDaUrl !== urlVista) {
+    setUrlVista(ajusteDaUrl)
+    if (ajusteDaUrl) setAberto(ajusteDaUrl)
+  }
+
+  const voz = useResumoVoz(cliente, lojaId)
+  const horario = useResumoHorario(cliente, lojaId)
+  const regras = useResumoRegras(cliente, lojaId)
+  const followup = useResumoFollowup(cliente, lojaId)
+  const retorno = useResumoRetorno(cliente, lojaId)
+  const indicacao = useResumoIndicacao(cliente, lojaId)
+  const erp = useResumoErp(cliente, lojaId)
+  const loja = useResumoLoja(cliente, lojaId)
+  const comandos = useResumoComandos(cliente, lojaId)
+  const resumos: Record<IdPainel, { recarregar: () => void }> = {
+    horario,
+    regras,
+    followup,
+    retorno,
+    indicacao,
+    erp,
+    comandos,
+  }
+
+  const fechar = useCallback(() => {
+    setAberto(null)
+    if (temParametro) router.replace(pathname, { scroll: false })
+  }, [pathname, router, temParametro])
+
+  const resumoDoErp: ResumoAjuste = {
+    resumo: erp.estado ? resumoErp(erp.estado) : null,
+    falhou: erp.falhou && erp.estado === null,
+    recarregar: erp.recarregar,
+  }
+
+  function bloco(id: IdPainel, icone: LucideIcon, nome: string, resumo: ResumoAjuste) {
+    const estado = estadoDoBloco(resumo)
+    return (
+      <BlocoAjuste
+        icone={icone}
+        nome={nome}
+        estado={estado?.estado ?? null}
+        tom={estado?.tom}
+        onAbrir={() => setAberto(id)}
+      />
+    )
+  }
+
+  const props = (id: IdPainel) => ({ cliente, lojaId, onSalvo: resumos[id].recarregar })
+  const paineis: Record<IdPainel, { titulo: string; ajuda?: ReactNode; conteudo: ReactNode }> = {
+    horario: { titulo: "Horário da IA", ajuda: AJUDA_HORARIO_IA, conteudo: <HorarioIaPainel {...props("horario")} /> },
+    regras: { titulo: "Regras da equipe", ajuda: AJUDA_REGRAS_EQUIPE, conteudo: <RegrasPainel {...props("regras")} /> },
+    followup: { titulo: "Follow-up automático", ajuda: AJUDA_FOLLOWUP, conteudo: <FollowupPainel {...props("followup")} /> },
+    retorno: { titulo: "Se o vendedor não responder", conteudo: <RetornoPainel {...props("retorno")} /> },
+    indicacao: { titulo: "Programa de indicação", ajuda: AJUDA_INDICACAO, conteudo: <IndicacaoPainel {...props("indicacao")} /> },
+    erp: { titulo: "Conexão com o ERP", ajuda: AJUDA_ERP, conteudo: <ErpPainel {...props("erp")} /> },
+    comandos: { titulo: "Comandos de teste", ajuda: AJUDA_COMANDOS, conteudo: <ComandosPainel {...props("comandos")} /> },
+  }
+  const painel = aberto ? paineis[aberto] : null
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-6 md:grid-cols-2">
-        <Atalho
-          titulo="Minha loja"
-          frase="Veja e ajuste os dados que a IA usa para atender."
-          href="/onboarding"
-        />
-        <Atalho
-          titulo="Testar a IA"
-          frase="Converse com a IA como se fosse um cliente da sua loja."
-          href="/simulador"
-        />
-      </div>
-      <AtendimentoConfig />
-      <HorarioIa cliente={cliente} lojaId={lojaId} />
-      <FollowupConfig cliente={cliente} lojaId={lojaId} />
-      <ComandosClienteConfig cliente={cliente} lojaId={lojaId} />
-      <RegrasEquipe cliente={cliente} lojaId={lojaId} />
-      <ErpConfig cliente={cliente} lojaId={lojaId} />
+    <div className="flex flex-col gap-8">
+      <PageHeader title="Ajustes" description="Preferências e regras da loja.">
+        <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }), "shrink-0")}>
+          Testar a IA
+        </Link>
+      </PageHeader>
+      <Grupo rotulo="Sua IA">
+        <BlocoLink icone={MessageSquareQuote} nome="Voz da IA" resumo={estadoDoBloco(voz)} href="/configuracoes/atendimento" />
+        {bloco("horario", Clock, "Horário da IA", horario)}
+        {bloco("regras", ListChecks, "Regras da equipe", regras)}
+      </Grupo>
+      <Grupo rotulo="Atendimento">
+        {bloco("followup", Repeat, "Follow-up automático", followup)}
+        {bloco("retorno", Undo2, "Se o vendedor não responder", retorno)}
+        {bloco("indicacao", Gift, "Programa de indicação", indicacao)}
+      </Grupo>
+      <Grupo rotulo="Loja e sistema">
+        {bloco("erp", PlugZap, "Conexão com o ERP", resumoDoErp)}
+        <BlocoLink icone={Store} nome="Minha loja" resumo={estadoDoBloco(loja)} href="/onboarding" />
+        {bloco("comandos", Terminal, "Comandos de teste", comandos)}
+      </Grupo>
+      {painel ? (
+        <PainelAjuste aberto aoFechar={fechar} titulo={painel.titulo} ajuda={painel.ajuda}>
+          {painel.conteudo}
+        </PainelAjuste>
+      ) : null}
     </div>
-  );
+  )
 }

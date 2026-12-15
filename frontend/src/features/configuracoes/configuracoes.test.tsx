@@ -1,22 +1,40 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { criarCliente } from "@/lib/api";
+import { Toaster, toast } from "@/components/ui/toast"
+import { criarCliente } from "@/lib/api"
 
-import { Configuracoes } from "./configuracoes";
+import { Configuracoes } from "./configuracoes"
 
-const LOJA = "00000000-0000-4000-8000-00000000de30";
+const LOJA = "00000000-0000-4000-8000-00000000de30"
+
+let params = new URLSearchParams()
+const replace = vi.fn()
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => params,
+  usePathname: () => "/configuracoes",
+  useRouter: () => ({ replace, push: replace }),
+}))
+vi.mock("@/lib/sessao", () => ({ usePodeAgir: () => true }))
+
+const GRADE_PADRAO = [
+  ...Array.from({ length: 5 }, () => ({ aberto: true, inicio: "09:00", fim: "18:00" })),
+  { aberto: false, inicio: null, fim: null },
+  { aberto: false, inicio: null, fim: null },
+]
 
 const FOLLOWUP = {
-  ligado: false,
+  ligado: true,
   horas_por_etapa: {},
   max_tentativas: 2,
   intervalo_horas: 24,
   hora_inicio: "09:00",
   hora_fim: "18:00",
   max_dias_parado: 7,
-};
+  retorno_ia_minutos: 5,
+  ia_nunca_volta: false,
+}
 
 const ERP = {
   configurada: false,
@@ -26,10 +44,14 @@ const ERP = {
   ativo: false,
   intervalo_min: 15,
   exportar_handoff: false,
+  usar_taxas_erp: true,
+  taxas_do_erp: false,
+  chave_configurada: false,
+  chave_atualizada_em: null,
   ultima_sincronizacao_em: null,
   ultimo_status: null,
   ultimo_relatorio: null,
-};
+}
 
 const PERFIL = {
   nome_exibicao: "Loja Teste",
@@ -40,128 +62,225 @@ const PERFIL = {
   responder_em_audio: true,
   entrega_motoboy: false,
   comandos_cliente_ativos: true,
-};
-
-function clienteFalso(perfil: Record<string, unknown> | null = PERFIL) {
-  const puts: unknown[] = [];
-  const fetchFalso = vi.fn(async (req: Request) => {
-    const caminho = new URL(req.url).pathname;
-    if (caminho.endsWith("/config/perfil")) {
-      if (req.method === "PUT") {
-        const corpo = await req.json();
-        puts.push(corpo);
-        return new Response(JSON.stringify(corpo), {
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-      return new Response(JSON.stringify(perfil), {
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    const corpo = caminho.endsWith("/erp") ? ERP : FOLLOWUP;
-    return new Response(JSON.stringify(corpo), {
-      headers: { "Content-Type": "application/json" },
-    });
-  });
-  return { cliente: criarCliente("http://api.local", fetchFalso), puts };
 }
 
-describe("Configuracoes", () => {
-  it("abre com os atalhos Minha loja (/onboarding) e Testar a IA (/simulador), cada um com uma frase", () => {
-    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
-    for (const [titulo, href] of [
-      ["Minha loja", "/onboarding"],
-      ["Testar a IA", "/simulador"],
-    ]) {
-      expect(screen.getByRole("heading", { name: titulo })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: new RegExp(titulo) })).toHaveAttribute(
-        "href",
-        href,
-      );
+const ONBOARDING = {
+  abas: [],
+  concluidas: 3,
+  enviado_em: null,
+  negocio: {},
+  negocio_editavel: true,
+  pendencias_envio: [],
+  pode_enviar: false,
+  situacao: "aguardando_onboarding",
+  total: 10,
+}
+
+type Opcoes = {
+  followup?: Record<string, unknown>
+  perfilAtendimento?: unknown
+  falhar?: string[]
+  horario?: { modo: string }
+}
+
+function json(corpo: unknown, status = 200) {
+  return new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } })
+}
+
+function clienteFalso(opcoes: Opcoes = {}) {
+  const puts: Record<string, unknown[]> = {}
+  let perfil: unknown = PERFIL
+  let horario = { modo: opcoes.horario?.modo ?? "24h", dias: GRADE_PADRAO }
+  const fetchFalso = vi.fn(async (req: Request) => {
+    const { pathname } = new URL(req.url)
+    const rota = pathname.replace(`/lojas/${LOJA}`, "")
+    if (opcoes.falhar?.includes(rota)) return json({ erros: [] }, 500)
+    if (req.method === "PUT") {
+      const corpo = await req.json()
+      ;(puts[rota] ??= []).push(corpo)
+      if (rota === "/config/horario-ia") horario = corpo
+      if (rota === "/config/perfil") perfil = corpo
+      return json(corpo)
     }
-  });
+    switch (rota) {
+      case "/config/horario-ia":
+        return json(horario)
+      case "/config/followup":
+        return json({ ...FOLLOWUP, ...opcoes.followup })
+      case "/config/perfil":
+        return json(perfil)
+      case "/config/erp":
+        return json(ERP)
+      case "/regras-equipe":
+        return json([])
+      case "/perfil-atendimento":
+        return json(opcoes.perfilAtendimento ?? { ativo: false, em_andamento: null, vigente: null })
+      case "/onboarding":
+        return json(ONBOARDING)
+      default:
+        return json({ erros: [] }, 404)
+    }
+  })
+  return { cliente: criarCliente("http://api.local", fetchFalso), puts }
+}
 
-  it("tem o cartão que leva à página 'Como sua IA atende'", () => {
-    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
-    expect(
-      screen.getByRole("heading", { name: "Como sua IA atende" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Abrir Como sua IA atende" }),
-    ).toHaveAttribute("href", "/configuracoes/atendimento");
-  });
+function montar(opcoes: Opcoes = {}) {
+  const api = clienteFalso(opcoes)
+  render(
+    <>
+      <Configuracoes lojaId={LOJA} cliente={api.cliente} />
+      <Toaster />
+    </>,
+  )
+  return api
+}
 
-  it("mostra a seção de follow-up automático", async () => {
-    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
-    expect(
-      screen.getByRole("heading", { name: "Follow-up automático" }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByLabelText("Máximo de tentativas"),
-    ).toBeInTheDocument();
-  });
+const NOMES = [
+  "Voz da IA",
+  "Horário da IA",
+  "Regras da equipe",
+  "Follow-up automático",
+  "Se o vendedor não responder",
+  "Programa de indicação",
+  "Conexão com o ERP",
+  "Minha loja",
+  "Comandos de teste",
+]
 
-  it("mostra a seção de conexão com o ERP", async () => {
-    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
-    expect(
-      screen.getByRole("heading", { name: "Conexão com o ERP" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByLabelText("Unidade do ERP")).toBeInTheDocument();
-  });
+/** O bloco ou link da grade, pelo nome que começa com o do ajuste. */
+function bloco(nome: string) {
+  return screen.getByRole(nome === "Voz da IA" || nome === "Minha loja" ? "link" : "button", {
+    name: new RegExp(`^${nome}`),
+  })
+}
 
-  it("mostra o comando do cliente ligado e desliga salvando o perfil inteiro", async () => {
-    const { cliente, puts } = clienteFalso();
-    render(<Configuracoes lojaId={LOJA} cliente={cliente} />);
-    expect(
-      screen.getByRole("heading", { name: "Comandos do cliente" }),
-    ).toBeInTheDocument();
-    const caixa = await screen.findByRole("checkbox", {
-      name: /\/reset e \/ia/i,
-    });
-    expect(caixa).toBeChecked();
-    await userEvent.click(caixa);
-    await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]).toEqual({ ...PERFIL, comandos_cliente_ativos: false });
-    expect(caixa).not.toBeChecked();
-  });
+beforeEach(() => {
+  params = new URLSearchParams()
+  replace.mockReset()
+})
 
-  it("Comandos do cliente mostra a etiqueta Só para testes e o aviso de produção no ?", async () => {
-    const { cliente } = clienteFalso();
-    render(<Configuracoes lojaId={LOJA} cliente={cliente} />);
-    expect(screen.getByText("Só para testes")).toBeInTheDocument();
-    expect(screen.queryByText(/Em produção, desligue/)).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Ajuda: Comandos do cliente" }),
-    );
-    expect(screen.getByText(/Em produção, desligue/)).toBeInTheDocument();
-  });
+// O sonner guarda os avisos ativos e repete no próximo Toaster: fecha os do teste anterior.
+afterEach(() => toast.fechar())
 
-  it("Como sua IA atende tem uma linha e o resto no ?", async () => {
-    render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />);
-    expect(screen.queryByText(/método de vendas da Power/)).not.toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Ajuda: Como sua IA atende" }),
-    );
-    expect(screen.getByText(/método de vendas da Power/)).toBeInTheDocument();
-  });
+describe("Configuracoes (grade de Ajustes)", () => {
+  it("mostra 3 grupos com rótulo e os 9 blocos com nome", () => {
+    montar()
+    for (const grupo of ["Sua IA", "Atendimento", "Loja e sistema"]) {
+      expect(screen.getByRole("group", { name: grupo })).toBeInTheDocument()
+    }
+    const sua = within(screen.getByRole("group", { name: "Sua IA" }))
+    expect(sua.getAllByRole("button").concat(sua.getAllByRole("link"))).toHaveLength(3)
+    for (const nome of NOMES) expect(bloco(nome)).toBeInTheDocument()
+  })
 
-  it("mostra desligado quando a loja já desligou", async () => {
-    const { cliente } = clienteFalso({
-      ...PERFIL,
-      comandos_cliente_ativos: false,
-    });
-    render(<Configuracoes lojaId={LOJA} cliente={cliente} />);
-    expect(
-      await screen.findByRole("checkbox", { name: /\/reset e \/ia/i }),
-    ).not.toBeChecked();
-  });
+  it("não tem cartões antigos nem linha de apoio (sem 'Como sua IA atende' nem títulos de cartão)", () => {
+    montar()
+    expect(screen.queryByRole("heading", { name: "Como sua IA atende" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Comandos do cliente" })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Unidade do ERP")).not.toBeInTheDocument()
+  })
 
-  it("sem perfil gravado a opção fica bloqueada", async () => {
-    const { cliente, puts } = clienteFalso(null);
-    render(<Configuracoes lojaId={LOJA} cliente={cliente} />);
-    expect(
-      await screen.findByRole("checkbox", { name: /\/reset e \/ia/i }),
-    ).toBeDisabled();
-    expect(puts).toHaveLength(0);
-  });
-});
+  it("follow-up ligado: o bloco diz Ligado", async () => {
+    montar()
+    expect(await screen.findByRole("button", { name: "Follow-up automático, Ligado" })).toBeInTheDocument()
+  })
+
+  it("os blocos trazem o estado vindo dos resumos", async () => {
+    montar()
+    expect(await screen.findByRole("button", { name: "Horário da IA, 24h" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Se o vendedor não responder, Volta em 5 min" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Regras da equipe, Nenhuma" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Comandos de teste, Ligados" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Programa de indicação, Desligado" })).toBeInTheDocument()
+  })
+
+  it("resumo que não carrega mostra 'Não carregou' no bloco", async () => {
+    montar({ falhar: ["/config/followup"] })
+    expect(await screen.findByRole("button", { name: "Follow-up automático, Não carregou" })).toBeInTheDocument()
+  })
+
+  it("Voz da IA é um link para /configuracoes/atendimento com o estado do perfil", async () => {
+    montar()
+    const voz = await screen.findByRole("link", { name: "Voz da IA, Padrão da Power" })
+    expect(voz).toHaveAttribute("href", "/configuracoes/atendimento")
+  })
+
+  it.each([
+    [{ ativo: true, vigente: { numero: 1 }, em_andamento: null }, "Em uso"],
+    [{ ativo: false, vigente: null, em_andamento: { numero: 1, situacao: "em_teste" } }, "Testando"],
+    [{ ativo: false, vigente: { numero: 1 }, em_andamento: null }, "Desativado"],
+  ])("estado da Voz da IA para %j é %s", async (perfilAtendimento, estado) => {
+    montar({ perfilAtendimento })
+    expect(await screen.findByRole("link", { name: `Voz da IA, ${estado}` })).toBeInTheDocument()
+  })
+
+  it("Minha loja é um link para /onboarding com o estado do onboarding", async () => {
+    montar()
+    const loja = await screen.findByRole("link", { name: /^Minha loja, 3 de 10/ })
+    expect(loja).toHaveAttribute("href", "/onboarding")
+  })
+
+  it("Testar a IA fica no topo e leva a /simulador", () => {
+    montar()
+    expect(screen.getByRole("link", { name: "Testar a IA" })).toHaveAttribute("href", "/simulador")
+  })
+
+  it("clicar num bloco abre o painel daquele ajuste e Fechar volta à grade", async () => {
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole("button", { name: "Follow-up automático, Ligado" }))
+    const painel = await screen.findByRole("dialog", { name: "Follow-up automático" })
+    expect(await within(painel).findByLabelText("Máximo de tentativas")).toBeInTheDocument()
+    await user.click(within(painel).getAllByRole("button", { name: "Fechar" })[0])
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  })
+
+  it("salvar 'Horário próprio' no painel atualiza o bloco", async () => {
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole("button", { name: "Horário da IA, 24h" }))
+    const painel = await screen.findByRole("dialog", { name: "Horário da IA" })
+    await user.click(await within(painel).findByRole("radio", { name: "Horário próprio" }))
+    await user.click(within(painel).getByRole("button", { name: "Salvar horário" }))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Horário da IA, Horário próprio/, hidden: true })).toBeInTheDocument(),
+    )
+  })
+
+  it("?ajuste=erp abre o painel do ERP", async () => {
+    params = new URLSearchParams("ajuste=erp")
+    montar()
+    const painel = await screen.findByRole("dialog", { name: "Conexão com o ERP" })
+    expect(painel).toBeInTheDocument()
+  })
+
+  it("fechar o painel aberto por ?ajuste= limpa o parâmetro", async () => {
+    const user = userEvent.setup()
+    params = new URLSearchParams("ajuste=comandos")
+    montar()
+    const painel = await screen.findByRole("dialog", { name: "Comandos de teste" })
+    await user.click(within(painel).getAllByRole("button", { name: "Fechar" })[0])
+    expect(replace).toHaveBeenCalledWith("/configuracoes", { scroll: false })
+  })
+
+  it("?ajuste= com id desconhecido ou de link (voz, loja) mostra só a grade", async () => {
+    for (const id of ["inexistente", "voz", "loja"]) {
+      params = new URLSearchParams(`ajuste=${id}`)
+      const { unmount } = render(<Configuracoes lojaId={LOJA} cliente={clienteFalso().cliente} />)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it("o painel dos Comandos de teste desliga salvando o perfil inteiro", async () => {
+    const user = userEvent.setup()
+    params = new URLSearchParams("ajuste=comandos")
+    const { puts } = montar()
+    const caixa = await screen.findByRole("checkbox", { name: /\/reset e \/ia/i })
+    expect(caixa).toBeChecked()
+    await user.click(caixa)
+    await waitFor(() => expect(puts["/config/perfil"]).toHaveLength(1))
+    expect(puts["/config/perfil"][0]).toEqual({ ...PERFIL, comandos_cliente_ativos: false })
+    expect(await screen.findByRole("button", { name: /^Comandos de teste, Desligados/, hidden: true })).toBeInTheDocument()
+  })
+})
