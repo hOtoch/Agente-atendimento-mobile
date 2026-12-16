@@ -177,3 +177,25 @@ async def test_com_perfil_uma_unica_linha_de_tom_e_emoji_por_turno(
     de_estilo = [n for n in r.notas if "emoji" in n.casefold()]
     assert len(de_estilo) == 1, r.notas
     assert not any("Voz da loja" in n for n in r.notas)
+
+
+async def test_o_gancho_grava_fonte_e_emoji_do_estilo_da_loja() -> None:
+    r = await gancho_registro.processar(
+        _ctx("oi, quero um iphone 13", voz=_voz(emoji=UsoEmoji.BASTANTE)), EstadoAtendimento()
+    )
+    assert r.estado.tom_resposta == "informal"
+    assert r.estado.fonte_estilo == "loja"
+    assert r.estado.emoji_resposta == "livre"
+
+
+async def test_o_gancho_grava_fonte_cliente_sem_perfil() -> None:
+    r = await gancho_registro.processar(_ctx("e aí mano, quero um iphone 13"), EstadoAtendimento())
+    assert r.estado.fonte_estilo == "cliente"
+    assert r.estado.emoji_resposta == "nunca"
+
+
+async def test_o_gancho_sem_estilo_limpa_fonte_e_emoji() -> None:
+    estado = replace(EstadoAtendimento(), fonte_estilo="loja", emoji_resposta="livre")
+    r = await gancho_registro.processar(_ctx(), estado)
+    assert r.estado.fonte_estilo is None
+    assert r.estado.emoji_resposta is None
