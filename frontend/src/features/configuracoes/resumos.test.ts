@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { estadoDoErp } from "./erp"
 import {
+  resumoAcessos,
   resumoComandos,
   resumoErp,
   resumoFollowup,
@@ -59,5 +60,17 @@ describe("resumos do bloco de cada ajuste", () => {
       tom: "erro",
     })
     expect(resumoErp(estadoDoErp({ configurada: true }, null))).toEqual({ estado: "Sem sincronizar", tom: "neutro" })
+  })
+})
+
+describe("resumoAcessos", () => {
+  it("diz quantos vendedores têm acesso e fica ok quando são todos", () => {
+    expect(resumoAcessos(3, 4)).toEqual({ estado: "3 de 4 vendedores com acesso", tom: "atencao" })
+    expect(resumoAcessos(4, 4)).toEqual({ estado: "4 de 4 vendedores com acesso", tom: "ok" })
+    expect(resumoAcessos(1, 1)).toEqual({ estado: "1 de 1 vendedor com acesso", tom: "ok" })
+  })
+
+  it("sem vendedores ativos não há o que cobrar", () => {
+    expect(resumoAcessos(0, 0)).toEqual({ estado: "Sem vendedores", tom: "neutro" })
   })
 })

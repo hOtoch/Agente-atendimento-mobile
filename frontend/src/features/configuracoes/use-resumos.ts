@@ -9,6 +9,7 @@ import { useCarga } from "@/features/qualidade/use-carga"
 import { corpoParaForm as followupParaForm } from "./followup"
 import { respostaValida } from "./horario-ia"
 import {
+  resumoAcessos,
   resumoComandos,
   resumoFollowup,
   resumoHorario,
@@ -17,6 +18,7 @@ import {
   resumoRetorno,
   type Resumo,
 } from "./resumos"
+import { contarComAcesso, lerEquipe } from "./use-acessos"
 
 export type ResumoAjuste = { resumo: Resumo | null; falhou: boolean; recarregar: () => void }
 
@@ -85,4 +87,16 @@ export function useResumoComandos(cliente: Cliente, lojaId: string): ResumoAjust
 export function useResumoRegras(cliente: Cliente, lojaId: string): ResumoAjuste {
   const ler = useCallback(async () => (await lerRegrasEquipe(lojaId, cliente))?.length ?? null, [cliente, lojaId])
   return useResumoDe(ler, resumoRegras, `regras|${lojaId}`)
+}
+
+export function useResumoAcessos(cliente: Cliente, lojaId: string): ResumoAjuste {
+  const ler = useCallback(() => lerEquipe(cliente, lojaId), [cliente, lojaId])
+  return useResumoDe(
+    ler,
+    (equipe) => {
+      const { com, total } = contarComAcesso(equipe)
+      return resumoAcessos(com, total)
+    },
+    `acessos|${lojaId}`,
+  )
 }

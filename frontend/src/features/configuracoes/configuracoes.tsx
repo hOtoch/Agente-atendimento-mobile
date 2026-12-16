@@ -10,6 +10,7 @@ import {
   Store,
   Terminal,
   Undo2,
+  Users,
   type LucideIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -29,6 +30,7 @@ import { api } from "@/lib/api"
 import type { components } from "@/lib/api/schema"
 import { cn } from "@/lib/utils"
 
+import { AcessosPainel, AJUDA_ACESSOS } from "./acessos"
 import { AJUDA_COMANDOS, ComandosPainel } from "./comandos-cliente"
 import { ErpPainel, useResumoErp } from "./erp-config"
 import { AJUDA_FOLLOWUP, FollowupPainel } from "./followup-config"
@@ -39,6 +41,7 @@ import { IaLoja } from "./ia-loja"
 import { AJUDA_REGRAS_EQUIPE, RegrasPainel } from "./regras-equipe"
 import { resumoErp, type Resumo } from "./resumos"
 import {
+  useResumoAcessos,
   useResumoComandos,
   useResumoFollowup,
   useResumoHorario,
@@ -51,7 +54,7 @@ import {
 type EstadoPerfilAtendimento = components["schemas"]["EstadoPerfilSchema"]
 
 /** Ids de `?ajuste=` que abrem um painel (Voz da IA e Minha loja são links, não painéis). */
-type IdPainel = "horario" | "regras" | "followup" | "retorno" | "indicacao" | "erp" | "comandos"
+type IdPainel = "horario" | "regras" | "followup" | "retorno" | "indicacao" | "erp" | "comandos" | "acessos"
 
 const ESTADO_NAO_CARREGOU: Resumo = { estado: "Não carregou", tom: "atencao" }
 
@@ -152,14 +155,14 @@ function Grupo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 const AJUDA_ERP = "A chave fica guardada com segurança e nunca é mostrada de novo. Estoque e preços vêm do Mercado Phone."
 
-const IDS_PAINEL: readonly IdPainel[] = ["horario", "regras", "followup", "retorno", "indicacao", "erp", "comandos"]
+const IDS_PAINEL: readonly IdPainel[] = ["horario", "regras", "followup", "retorno", "indicacao", "erp", "comandos", "acessos"]
 
 function idDaUrl(valor: string | null): IdPainel | null {
   return IDS_PAINEL.find((id) => id === valor) ?? null
 }
 
 /**
- * Tela Ajustes: a grade em 3 grupos (Sua IA, Atendimento, Loja e sistema). Cada bloco mostra o estado do
+ * Tela Ajustes: a grade em 3 grupos (Sua IA, Atendimento, Loja e sistema; Equipe e acessos fica em Loja e sistema). Cada bloco mostra o estado do
  * ajuste e abre o painel dele; Voz da IA e Minha loja levam para outra tela. `?ajuste=<id>` abre o painel.
  */
 export function Configuracoes({
@@ -192,6 +195,7 @@ export function Configuracoes({
   const erp = useResumoErp(cliente, lojaId)
   const loja = useResumoLoja(cliente, lojaId)
   const comandos = useResumoComandos(cliente, lojaId)
+  const acessos = useResumoAcessos(cliente, lojaId)
   const resumos: Record<IdPainel, { recarregar: () => void }> = {
     horario,
     regras,
@@ -200,6 +204,7 @@ export function Configuracoes({
     indicacao,
     erp,
     comandos,
+    acessos,
   }
 
   const fechar = useCallback(() => {
@@ -235,6 +240,7 @@ export function Configuracoes({
     indicacao: { titulo: "Programa de indicação", ajuda: AJUDA_INDICACAO, conteudo: <IndicacaoPainel {...props("indicacao")} /> },
     erp: { titulo: "Conexão com o ERP", ajuda: AJUDA_ERP, conteudo: <ErpPainel {...props("erp")} /> },
     comandos: { titulo: "Comandos de teste", ajuda: AJUDA_COMANDOS, conteudo: <ComandosPainel {...props("comandos")} /> },
+    acessos: { titulo: "Equipe e acessos", ajuda: AJUDA_ACESSOS, conteudo: <AcessosPainel {...props("acessos")} /> },
   }
   const painel = aberto ? paineis[aberto] : null
 
@@ -259,6 +265,7 @@ export function Configuracoes({
         {bloco("indicacao", Gift, "Programa de indicação", indicacao)}
       </Grupo>
       <Grupo rotulo="Loja e sistema">
+        {bloco("acessos", Users, "Equipe e acessos", acessos)}
         {bloco("erp", PlugZap, "Conexão com o ERP", resumoDoErp)}
         <BlocoLink icone={Store} nome="Minha loja" resumo={estadoDoBloco(loja)} href="/onboarding" />
         {bloco("comandos", Terminal, "Comandos de teste", comandos)}

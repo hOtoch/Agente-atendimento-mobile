@@ -45,3 +45,10 @@ const TOM_DO_SELO: Record<EstadoErp["tom"], TomEstado> = {
 export function resumoErp(estado: EstadoErp): Resumo {
   return { estado: estado.rotulo, tom: TOM_DO_SELO[estado.tom] }
 }
+
+/** Equipe e acessos: quantos vendedores ativos já têm login. Todos com acesso = ok; faltando = atenção. */
+export function resumoAcessos(comAcesso: number, total: number): Resumo {
+  if (total <= 0) return { estado: "Sem vendedores", tom: "neutro" }
+  const estado = `${comAcesso} de ${total} ${total === 1 ? "vendedor" : "vendedores"} com acesso`
+  return { estado, tom: comAcesso >= total ? "ok" : "atencao" }
+}
