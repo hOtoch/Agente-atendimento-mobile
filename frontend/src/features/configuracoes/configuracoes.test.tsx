@@ -76,6 +76,37 @@ const ONBOARDING = {
   total: 10,
 }
 
+const ACESSOS = [
+  {
+    usuario_id: "u-ana",
+    email: "ana@loja.com",
+    papel: "vendedor",
+    nome: "Ana",
+    vendedor_id: "v-ana",
+    vendedor_nome: "Ana",
+    ativo: true,
+    ultimo_login_em: null,
+  },
+  {
+    usuario_id: "u-gil",
+    email: "gil@loja.com",
+    papel: "gerente",
+    nome: "Gil",
+    vendedor_id: null,
+    vendedor_nome: null,
+    ativo: true,
+    ultimo_login_em: null,
+  },
+]
+
+const VENDEDORES = ["Ana", "Bia"].map((nome) => ({
+  id: `v-${nome.toLowerCase()}`,
+  nome,
+  ativo: true,
+  telefone: null,
+  peso_percentual: "50",
+}))
+
 type Opcoes = {
   followup?: Record<string, unknown>
   perfilAtendimento?: unknown
@@ -115,6 +146,10 @@ function clienteFalso(opcoes: Opcoes = {}) {
         return json([])
       case "/perfil-atendimento":
         return json(opcoes.perfilAtendimento ?? { ativo: false, recusada: null, vigente: null, texto_aceite: "x" })
+      case "/acessos":
+        return json({ acessos: ACESSOS })
+      case "/config/vendedores":
+        return json({ vendedores: VENDEDORES })
       case "/onboarding":
         return json(ONBOARDING)
       case "/ia":
@@ -144,6 +179,7 @@ const NOMES = [
   "Follow-up automático",
   "Se o vendedor não responder",
   "Programa de indicação",
+  "Equipe e acessos",
   "Conexão com o ERP",
   "Minha loja",
   "Comandos de teste",
@@ -171,7 +207,7 @@ describe("Configuracoes (grade de Ajustes)", () => {
     expect(screen.getByRole("link", { name: "Testar a IA" })).toBeInTheDocument()
   })
 
-  it("mostra 3 grupos com rótulo e os 9 blocos com nome", () => {
+  it("mostra 3 grupos com rótulo e os 10 blocos com nome", () => {
     montar()
     for (const grupo of ["Sua IA", "Atendimento", "Loja e sistema"]) {
       expect(screen.getByRole("group", { name: grupo })).toBeInTheDocument()
@@ -253,6 +289,23 @@ describe("Configuracoes (grade de Ajustes)", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Horário da IA, Horário próprio/, hidden: true })).toBeInTheDocument(),
     )
+  })
+
+  it("Equipe e acessos mostra quantos vendedores têm acesso e abre o painel", async () => {
+    const user = userEvent.setup()
+    montar()
+    const bloco = await screen.findByRole("button", { name: "Equipe e acessos, 1 de 2 vendedores com acesso" })
+    expect(within(screen.getByRole("group", { name: "Loja e sistema" })).getByRole("button", { name: /^Equipe e acessos/ })).toBe(bloco)
+    await user.click(bloco)
+    const painel = await screen.findByRole("dialog", { name: "Equipe e acessos" })
+    expect(await within(painel).findByText("ana@loja.com")).toBeInTheDocument()
+    expect(within(painel).getByRole("button", { name: "Criar gerente" })).toBeInTheDocument()
+  })
+
+  it("?ajuste=acessos abre o painel de Equipe e acessos", async () => {
+    params = new URLSearchParams("ajuste=acessos")
+    montar()
+    expect(await screen.findByRole("dialog", { name: "Equipe e acessos" })).toBeInTheDocument()
   })
 
   it("?ajuste=erp abre o painel do ERP", async () => {
