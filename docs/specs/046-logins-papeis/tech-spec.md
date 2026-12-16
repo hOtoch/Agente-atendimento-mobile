@@ -95,14 +95,14 @@ A spec 045 entrou antes na `main` com a `0030`; esta virou `0031` (`down_revisio
 | Loja antiga: o dono vira gerente | `tests/integration/test_migration_0031.py::test_login_de_loja_vira_gerente`; `test_acesso.py::test_sessao_sem_papel_vale_como_gerente` | integration / unit |
 | Dar acesso mostra a senha provisória uma vez; 1º acesso troca a senha | `tests/integration/test_acessos_api.py::test_dar_acesso_vendedor_devolve_senha_provisoria`; `acessos.test.tsx` "mostra a senha uma vez" | integration / componente |
 | E-mail já usado → "Este e-mail já tem acesso" | `test_acessos_api.py::test_email_de_outra_loja_409`; `test_acessos.py::test_email_ativo_recusa` | integration / unit |
-| Vendedor: menu Hoje e Conversas; sem Ajustes, Desempenho, Minha loja ou Simulador (tela e API) | `app-shell.test.tsx` "vendedor vê só Hoje e Conversas"; `guarda-papel.test.tsx`; `tests/unit/test_rotas_protegidas.py::test_vendedor_so_entra_nas_rotas_de_equipe`; `test_acesso.py` (tabela papel × área × método) | componente / unit |
-| Lista do vendedor: as dele, as da IA sem vendedor e as aguardando sem vendedor | `test_pode_ver_lead.py` (tabela); `tests/integration/test_painel_papeis.py::test_listar_recorta_para_o_vendedor` | unit / integration |
+| Vendedor: menu Hoje e Conversas; sem Ajustes, Desempenho, Minha loja ou Simulador (tela e API) | `app-shell.test.tsx` "vendedor vê só Hoje e Conversas"; `sessao.test.tsx` "vendedor em %s vai para /conversas sem mostrar a tela"; `tests/unit/test_rotas_protegidas.py::test_vendedor_so_entra_nas_rotas_de_equipe`; `test_acesso.py` (tabela papel × área × método) | componente / unit |
+| Lista do vendedor: as dele, as da IA sem vendedor e as aguardando sem vendedor | `test_equipe.py` (tabela do `pode_ver_lead`); `tests/integration/test_painel_papeis.py::test_listar_recorta_para_o_vendedor` | unit / integration |
 | Conversa de outro vendedor pela API → 404 | `test_painel_papeis.py::test_detalhe_de_outro_vendedor_404` (e assumir, mensagens) | integration |
 | O vendedor assume sem "Atendendo como" | `test_painel_papeis.py::test_vendedor_assume_como_ele_mesmo`; `inbox.test.tsx` "sem Atendendo como; Assumir usa o login" | integration / componente |
 | Gerente fora da lista assume: "Carlos (gerente)", fora do rodízio | `test_casos_painel.py::test_gerente_sem_vendedor_ganha_vendedor_com_zero_por_cento`; `test_distribuicao.py` (0% não entra, já existe) | unit |
 | Tirar o acesso → a próxima chamada leva ao login | `test_acessos_api.py::test_tirar_acesso_derruba_sessoes` | integration |
 | Último gerente não sai | `test_equipe.py::test_nao_remove_ultimo_gerente`; `test_acessos_api.py::test_ultimo_gerente_409` | unit / integration |
-| Hoje do vendedor só com o dele | `hoje.test.tsx` "usa o recorte do servidor" (Hoje lê `/leads`, já recortado); `test_painel_papeis.py::test_listar_recorta_para_o_vendedor` | componente / integration |
+| Hoje do vendedor só com o dele | (Hoje lê `/leads`, já recortado pelo servidor) `test_painel_papeis.py::test_listar_recorta_para_o_vendedor` | componente / integration |
 | SSE sem conteúdo de conversa alheia | `tests/unit/test_filtro_sse.py::test_vendedor_nao_recebe_mensagem_de_lead_alheio` | unit |
 
 ## Plano de tarefas
