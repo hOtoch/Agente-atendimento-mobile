@@ -3,14 +3,17 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { TriangleAlert } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { buttonVariants } from "@/components/ui/button"
 import { Progresso } from "@/components/ui/progresso"
+import { ROTULO_ALERTA } from "@/features/estoque-erp/rotulos"
+import { useAlertasCadastro } from "@/features/estoque-erp/use-cadastro-erp"
+import type { Cliente as ClienteApi } from "@/features/onboarding/grades"
 import { api } from "@/lib/api"
 import { useSessao } from "@/lib/sessao"
 
-type Cliente = Pick<typeof api, "GET">
+type Cliente = ClienteApi
 
 /** Texto da pendência que o backend devolve na aba `loja` (`domain/onboarding.py`). */
 const PENDENCIA_GARANTIA = "Garantia"
@@ -24,13 +27,20 @@ const TEXTOS = {
 /**
  * Faixa no topo do painel com a situação da IA da loja: onboarding pendente (com progresso e atalho),
  * aguardando liberação ou suspensa. Loja liberada só mostra a faixa da garantia que falta cadastrar
- * (a IA diz que o vendedor confirma até lá). Cor de estado (`warning`), nunca a da IA.
+ * (a IA diz que o vendedor confirma até lá) e a do cadastro do ERP (alerta da sincronização). Cor de estado (`warning`), nunca a da IA.
  */
 export function AvisoSituacao({ cliente = api }: { cliente?: Cliente }) {
   const { situacaoAgente, admin, papel } = useSessao()
   // o aviso é para o gerente agir; o admin cuida da liberação na tela Lojas e o vendedor não abre o onboarding
   if (admin || papel === "vendedor") return null
-  if (situacaoAgente === "liberado") return <AvisoGarantia cliente={cliente} />
+  if (situacaoAgente === "liberado") {
+    return (
+      <>
+        <AvisoGarantia cliente={cliente} />
+        <AvisoCadastro cliente={cliente} />
+      </>
+    )
+  }
   if (situacaoAgente !== "aguardando_onboarding" && situacaoAgente !== "aguardando_liberacao" && situacaoAgente !== "suspenso") {
     return null
   }
@@ -83,6 +93,33 @@ function AvisoGarantia({ cliente }: { cliente: Cliente }) {
     <Faixa texto="Cadastre a garantia da loja">
       <Link href="/onboarding?passo=loja" className={buttonVariants()}>
         Cadastrar
+      </Link>
+    </Faixa>
+  )
+}
+
+/** Alerta do cadastro do ERP (spec 049): a faixa leva à tela do estoque; some quando o alerta passa. */
+function AvisoCadastro({ cliente }: { cliente: Cliente }) {
+  const { lojaId } = useSessao()
+  const pathname = usePathname()
+  const { alertas, recarregar } = useAlertasCadastro(cliente, lojaId)
+  const primeira = useRef(true)
+
+  // o aviso mora no layout: busca de novo a cada mudança de rota (a primeira busca é do próprio hook)
+  useEffect(() => {
+    if (primeira.current) {
+      primeira.current = false
+      return
+    }
+    recarregar()
+  }, [pathname, recarregar])
+
+  const alerta = alertas[0]
+  if (!alerta) return null
+  return (
+    <Faixa texto={ROTULO_ALERTA[alerta]}>
+      <Link href="/estoque-erp" className={buttonVariants()}>
+        Revisar
       </Link>
     </Faixa>
   )

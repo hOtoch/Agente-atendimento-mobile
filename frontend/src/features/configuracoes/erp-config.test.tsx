@@ -48,10 +48,11 @@ type Acoes = {
   testar?: () => Resposta
   sincronizar?: () => Resposta
   putChave?: (corpo: unknown) => Resposta
+  alertas?: () => Resposta
 }
 
 function apiFalsa(get: Resposta, acoes: Acoes | ((corpo: unknown) => Resposta) = {}) {
-  const { put, testar, sincronizar, putChave }: Acoes = typeof acoes === "function" ? { put: acoes } : acoes
+  const { put, testar, sincronizar, putChave, alertas }: Acoes = typeof acoes === "function" ? { put: acoes } : acoes
   const puts: unknown[] = []
   const putsChave: unknown[] = []
   const deletes: string[] = []
@@ -80,6 +81,10 @@ function apiFalsa(get: Resposta, acoes: Acoes | ((corpo: unknown) => Resposta) =
       const r = sincronizar?.() ?? { corpo: SAIDA }
       return json(r.corpo, r.status ?? 200)
     }
+    if (req.method === "GET" && pathname === `/lojas/${LOJA}/cadastro-erp/alertas`) {
+      const r = alertas?.() ?? { corpo: { alertas: [], pendentes: 0 } }
+      return json(r.corpo, r.status ?? 200)
+    }
     if (pathname !== ROTA) return json({ erros: [{ caminho: "rota", mensagem: "sem rota" }] }, 404)
     if (req.method === "GET") return json(get.corpo, get.status ?? 200)
     const corpo = await req.json()
@@ -100,6 +105,38 @@ const RELATORIO_OK = {
 }
 
 describe("ErpConfig", () => {
+  describe("aparelhos esperando revisão", () => {
+    const conectada = { ...SAIDA, ultima_sincronizacao_em: "2026-12-10T12:00:00Z", ultimo_status: "ok" }
+
+    it("com pendentes: mostra a linha e o link para o estoque do ERP", async () => {
+      const { cliente } = apiFalsa({ corpo: conectada }, { alertas: () => ({ corpo: { alertas: [], pendentes: 4 } }) })
+      render(<ErpPainel cliente={cliente} lojaId={LOJA} />)
+      expect(await screen.findByText("4 aparelhos esperando revisão", {}, { timeout: 4000 })).toBeInTheDocument()
+      expect(screen.getByRole("link", { name: "Revisar" })).toHaveAttribute("href", "/estoque-erp")
+    })
+
+    it("com 1 pendente: singular", async () => {
+      const { cliente } = apiFalsa({ corpo: conectada }, { alertas: () => ({ corpo: { alertas: [], pendentes: 1 } }) })
+      render(<ErpPainel cliente={cliente} lojaId={LOJA} />)
+      expect(await screen.findByText("1 aparelho esperando revisão", {}, { timeout: 4000 })).toBeInTheDocument()
+    })
+
+    it("sem pendentes: a linha some", async () => {
+      const { cliente } = apiFalsa({ corpo: conectada })
+      render(<ErpPainel cliente={cliente} lojaId={LOJA} />)
+      await screen.findByText("Sincronizar agora")
+      expect(screen.queryByText(/esperando revisão/)).toBeNull()
+      expect(screen.queryByRole("link", { name: "Revisar" })).toBeNull()
+    })
+
+    it("falha ao buscar os alertas: a linha não aparece", async () => {
+      const { cliente } = apiFalsa({ corpo: conectada }, { alertas: () => ({ status: 500, corpo: {} }) })
+      render(<ErpPainel cliente={cliente} lojaId={LOJA} />)
+      await screen.findByText("Sincronizar agora")
+      expect(screen.queryByText(/esperando revisão/)).toBeNull()
+    })
+  })
+
   it("carrega a conexão da loja e mostra os campos", async () => {
     const { cliente } = apiFalsa({ corpo: SAIDA })
     render(<ErpConfig cliente={cliente} lojaId={LOJA} />)

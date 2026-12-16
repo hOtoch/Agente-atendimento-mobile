@@ -185,10 +185,11 @@ describe("AppShell", () => {
       "Hoje",
       "Conversas",
       "Desempenho",
+      "Estoque do ERP",
       "Erros apontados",
       "Ajustes",
     ])
-    expect(NAV_ITEMS).toHaveLength(5)
+    expect(NAV_ITEMS).toHaveLength(6)
     expect(screen.getByText("conteúdo")).toBeInTheDocument()
   })
 
@@ -201,6 +202,7 @@ describe("AppShell", () => {
       "Hoje",
       "Conversas",
       "Desempenho",
+      "Estoque do ERP",
       "Erros apontados",
       "Ajustes",
     ])
@@ -260,6 +262,7 @@ describe("AppShell", () => {
         "Hoje",
         "Conversas",
         "Desempenho",
+        "Estoque do ERP",
         "Ajustes",
       ])
       expect(screen.getByRole("status")).toHaveTextContent("Vendo como admin: Loja Demo")

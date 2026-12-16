@@ -28,13 +28,14 @@ describe("itensDoMenu por papel", () => {
 })
 
 describe("itensDoMenu", () => {
-  it("lojista liberado: Hoje, Conversas, Desempenho, Erros apontados e Ajustes, nessa ordem", () => {
+  it("lojista liberado: Hoje, Conversas, Desempenho, Estoque do ERP, Erros apontados e Ajustes, nessa ordem", () => {
     expect(menu(false, true)).toEqual(NAV_ITEMS)
     expect(menu(false, false)).toEqual(NAV_ITEMS)
     expect(menu(false, true).map((i) => [i.label, i.href])).toEqual([
       ["Hoje", "/hoje"],
       ["Conversas", "/conversas"],
       ["Desempenho", "/desempenho"],
+      ["Estoque do ERP", "/estoque-erp"],
       ["Erros apontados", "/erros-apontados"],
       ["Ajustes", "/configuracoes"],
     ])
@@ -46,6 +47,7 @@ describe("itensDoMenu", () => {
       ["Hoje", "/hoje"],
       ["Conversas", "/conversas"],
       ["Desempenho", "/desempenho"],
+      ["Estoque do ERP", "/estoque-erp"],
       ["Erros apontados", "/erros-apontados"],
       ["Ajustes", "/configuracoes"],
     ])
@@ -61,9 +63,15 @@ describe("itensDoMenu", () => {
   })
 
   it("admin com loja: Lojas, Qualidade, Eval, a fila, Hoje, Conversas, Desempenho e Ajustes, sem Minha loja", () => {
-    const esperado = ["Lojas", "Qualidade da IA", "Eval da IA", "Erros apontados", "Hoje", "Conversas", "Desempenho", "Ajustes"]
+    const esperado = ["Lojas", "Qualidade da IA", "Eval da IA", "Erros apontados", "Hoje", "Conversas", "Desempenho", "Estoque do ERP", "Ajustes"]
     expect(rotulos(true, true)).toEqual(esperado)
     expect(rotulos(true, true, true)).toEqual(esperado)
+  })
+
+  it("o Estoque do ERP aparece só para quem tem loja (o admin sem loja não vê)", () => {
+    expect(menu(true, false).some((i) => i.href === "/estoque-erp")).toBe(false)
+    expect(menu(true, true).some((i) => i.href === "/estoque-erp")).toBe(true)
+    expect(menu(false, true).some((i) => i.href === "/estoque-erp")).toBe(true)
   })
 
   it("quem não é admin não vê o item Eval da IA", () => {

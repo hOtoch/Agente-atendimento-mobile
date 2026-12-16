@@ -95,6 +95,19 @@ describe("PaginaLojas: lista", () => {
     expect(screen.queryByText("IA desligada pela loja")).toBeNull()
   })
 
+  it("loja com o ERP pedindo atenção mostra o selo; as demais não", () => {
+    mocks.lojas = lojasFicticias().map((l) => (l.situacao === "liberado" ? { ...l, erp_atencao: true } : l))
+    render(<PaginaLojas />)
+    expect(linha("Loja Beta").getByText("ERP pede atenção")).toBeInTheDocument()
+    expect(linha("Loja Alfa").queryByText("ERP pede atenção")).toBeNull()
+    expect(linha("Loja Gama").queryByText("ERP pede atenção")).toBeNull()
+  })
+
+  it("sem loja com o ERP pedindo atenção, nenhum selo", () => {
+    render(<PaginaLojas />)
+    expect(screen.queryByText("ERP pede atenção")).toBeNull()
+  })
+
   it("sem lojas mostra o estado vazio e ainda oferece 'Nova loja'", () => {
     mocks.lojas = []
     render(<PaginaLojas />)
