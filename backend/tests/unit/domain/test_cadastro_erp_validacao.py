@@ -12,6 +12,7 @@ from app.domain.cadastro_erp_validacao import (
     avaliar_alertas,
     caiu_mais_da_metade,
     pode_sugerir,
+    sugestao_completa,
     validar_sugestao,
 )
 from app.domain.estoque import Condicao
@@ -206,3 +207,28 @@ def test_nada_a_alertar_devolve_vazio() -> None:
         importados_ultima=50, queda_forte=False, pendente_mais_antigo=None, agora=AGORA
     )
     assert alertas == frozenset()
+
+
+# --- sugestao_completa (spec 049: so a completa pode ser confirmada em lote) ---
+
+
+def test_sugestao_completa_exige_modelo_marca_capacidade_e_condicao() -> None:
+    assert sugestao_completa(_bruta())
+
+
+def test_sugestao_completa_nao_exige_cor() -> None:
+    assert sugestao_completa(_bruta(cor=None))
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [
+        {"modelo": ""},
+        {"modelo": "   "},
+        {"marca": None},
+        {"capacidade": None},
+        {"condicao": None},
+    ],
+)
+def test_sugestao_incompleta(campos: dict[str, object]) -> None:
+    assert not sugestao_completa(_bruta(**campos))  # type: ignore[arg-type]

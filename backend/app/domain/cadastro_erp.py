@@ -10,7 +10,7 @@ campo de nenhum ERP.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from types import MappingProxyType
@@ -96,6 +96,9 @@ class RegrasCadastroErp:
     """`erp_produto_id` -> correcao."""
     ignorados: frozenset[int]
     """`erp_produto_id` marcados "nao e celular"."""
+    nomes_ignorados: Mapping[int, str] = field(default_factory=lambda: MappingProxyType({}))
+    """`erp_produto_id` -> descricao (sem numeros de 8+ digitos) dos ignorados, para a loja
+    reconhecer o item na lista. Jsonb antigo nao tem: le como vazio."""
 
     @classmethod
     def padrao(cls) -> RegrasCadastroErp:
@@ -110,6 +113,7 @@ class RegrasCadastroErp:
             modelos=MappingProxyType({}),
             correcoes=MappingProxyType({}),
             ignorados=frozenset(),
+            nomes_ignorados=MappingProxyType({}),
         )
 
 
@@ -183,6 +187,9 @@ class ClassificarDisponibilidade:
 class Corrigir:
     erp_produto_id: int
     correcao: CorrecaoItem
+    chave_modelo: str | None = None
+    """Chave do modelo do item, para ensinar o modelo quando nao ha o item em maos (importado
+    ja no estoque): vem dos `vistos.importados` da ultima sincronizacao."""
 
 
 Decisao = (
@@ -232,9 +239,22 @@ class TextoVisto:
 
 
 @dataclass(frozen=True, slots=True)
+class ImportadoVisto:
+    """O que a ultima sincronizacao sabe de um aparelho importado (para corrigi-lo depois)."""
+
+    assinatura: str
+    """Assinatura do item do ERP: a correcao so vale enquanto ela nao mudar."""
+    chave_modelo: str | None
+    """`chave_modelo` do texto do modelo (`None` se o item nao traz texto)."""
+
+
+@dataclass(frozen=True, slots=True)
 class VistosErp:
     tipos: tuple[TextoVisto, ...]
     disponibilidades: tuple[TextoVisto, ...]
+    importados: Mapping[int, ImportadoVisto] = field(default_factory=lambda: MappingProxyType({}))
+    """`erp_produto_id` -> assinatura e chave do modelo, dos aparelhos que entraram no estoque.
+    Jsonb antigo nao tem: le como vazio."""
 
 
 @dataclass(frozen=True, slots=True)

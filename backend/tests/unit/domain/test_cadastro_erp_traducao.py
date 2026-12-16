@@ -29,6 +29,7 @@ from app.domain.cadastro_erp_traducao import (
     assinatura,
     capacidade_da_descricao,
     chave_modelo,
+    chave_modelo_do_item,
     estado_da_descricao,
     marca_do_nome,
     modelo_limpo,
@@ -554,3 +555,67 @@ def test_corrigir_grava_correcao_e_atualiza_o_modelo_mais_recente() -> None:
     # sem modelo e marca na correcao, nao mexe em `modelos`
     so_cor = aplicar_decisao(antiga, Corrigir(9, CorrecaoItem(cor="Rosa")), item)
     assert so_cor.modelos == antiga.modelos
+
+
+# --- spec 049: nomes dos ignorados, "voltar para a fila" e correcao de importado ---
+
+
+def test_nao_e_celular_guarda_a_descricao_sem_numeros_longos() -> None:
+    item = _item(
+        erp_produto_id=5,
+        modelo_texto="CAPINHA 123",
+        descricao="CAPINHA MOTO G6 IMEI 350000000000001 azul",
+    )
+    regras = aplicar_decisao(RegrasCadastroErp.padrao(), NaoECelular(5), item)
+    assert regras.ignorados == {5}
+    assert regras.nomes_ignorados == {5: "CAPINHA MOTO G6 IMEI azul"}
+
+
+def test_nao_e_celular_sem_descricao_usa_o_texto_do_modelo() -> None:
+    item = _item(erp_produto_id=5, modelo_texto="CARREGADOR 20W", descricao=None)
+    regras = aplicar_decisao(RegrasCadastroErp.padrao(), NaoECelular(5), item)
+    assert regras.nomes_ignorados == {5: "CARREGADOR 20W"}
+
+
+def test_nao_e_celular_sem_o_item_ignora_mas_nao_guarda_nome() -> None:
+    regras = aplicar_decisao(RegrasCadastroErp.padrao(), NaoECelular(5), None)
+    assert regras.ignorados == {5}
+    assert regras.nomes_ignorados == {}
+
+
+def test_voltar_para_fila_tira_o_nome_tambem() -> None:
+    item = _item(erp_produto_id=5, modelo_texto="CARREGADOR 20W")
+    regras = aplicar_decisao(RegrasCadastroErp.padrao(), NaoECelular(5), item)
+    outra = aplicar_decisao(regras, NaoECelular(6), _item(erp_produto_id=6, modelo_texto="FONE"))
+    volta = aplicar_decisao(outra, VoltarParaFila(5), None)
+    assert volta.ignorados == {6}
+    assert volta.nomes_ignorados == {6: "FONE"}
+
+
+def test_regras_padrao_nao_tem_nomes_ignorados() -> None:
+    assert RegrasCadastroErp.padrao().nomes_ignorados == {}
+
+
+def test_chave_modelo_do_item_usa_o_texto_do_modelo() -> None:
+    assert chave_modelo_do_item(_item(modelo_texto="GALAXY A07 4G 128GB PRETO")) == chave_modelo(
+        "GALAXY A07 4G 128GB PRETO"
+    )
+    assert chave_modelo_do_item(_item(modelo_texto=None, descricao="MOTO G6 64GB")) == "moto g6"
+    assert chave_modelo_do_item(_item(modelo_texto=None, descricao=None)) is None
+
+
+def test_corrigir_sem_item_aprende_o_modelo_pela_chave_informada() -> None:
+    """Importado ja no estoque (sem pendente): a chave vem dos `vistos` da sincronizacao."""
+    correcao = CorrecaoItem(modelo="Galaxy A07 Plus", marca="Samsung", assinatura="s" * 64)
+    regras = aplicar_decisao(
+        RegrasCadastroErp.padrao(), Corrigir(9, correcao, chave_modelo="galaxy a07 4g"), None
+    )
+    assert regras.correcoes[9] == correcao
+    assert regras.modelos["galaxy a07 4g"] == ModeloDaLoja("Galaxy A07 Plus", "Samsung")
+
+
+def test_corrigir_sem_item_so_aprende_o_modelo_com_modelo_e_marca() -> None:
+    so_modelo = Corrigir(9, CorrecaoItem(modelo="Galaxy A07 Plus"), chave_modelo="galaxy a07 4g")
+    assert aplicar_decisao(RegrasCadastroErp.padrao(), so_modelo, None).modelos == {}
+    sem_chave = Corrigir(9, CorrecaoItem(modelo="Galaxy A07 Plus", marca="Samsung"))
+    assert aplicar_decisao(RegrasCadastroErp.padrao(), sem_chave, None).modelos == {}

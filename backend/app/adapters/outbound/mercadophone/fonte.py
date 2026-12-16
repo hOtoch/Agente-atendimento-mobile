@@ -12,10 +12,10 @@ servidor exigir a loja (`store_selection_required`), repetido com ele.
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Final
 
 from app.adapters.outbound.mercadophone.cliente import (
@@ -34,13 +34,21 @@ from app.application.estoque_erp import LeituraErp, LeituraUnidade
 from app.domain.cadastro_erp import (
     AparelhoTraduzido,
     Descartado,
+    ImportadoVisto,
     ItemCadastro,
     Pendente,
     RegrasCadastroErp,
     TextoVisto,
     VistosErp,
 )
-from app.domain.cadastro_erp_traducao import normalizar_texto, parece_celular, traduzir
+from app.domain.cadastro_erp_traducao import (
+    assinatura,
+    chave_modelo_do_item,
+    descricao_sem_numeros,
+    normalizar_texto,
+    parece_celular,
+    traduzir,
+)
 from app.domain.conexao_erp import ConexaoErp, UnidadeErp
 from app.domain.oferta import MotivoDescarte
 from app.domain.taxas_erp import FormaPagamentoErp
@@ -48,7 +56,6 @@ from app.domain.taxas_erp import FormaPagamentoErp
 ARG_UNIDADE: Final = "system_unit_id"
 _CHAVES_ID_DA_UNIDADE: Final = ("system_unit_id", "systemUnitId", "unit_id", "store_id", "id")
 _LOJA_OBRIGATORIA: Final = "store_selection_required"
-_NUMERO_LONGO: Final = re.compile(r"\d{8,}")
 _EXEMPLOS_POR_TEXTO: Final = 3
 
 
@@ -67,18 +74,12 @@ class _Contagem:
         self.quantidade += 1
         if parece_celular(item):
             self.parecem_celular += 1
-        exemplo = _exemplo(item)
+        exemplo = descricao_sem_numeros(item)
         if exemplo and exemplo not in self.exemplos and len(self.exemplos) < _EXEMPLOS_POR_TEXTO:
             self.exemplos.append(exemplo)
 
     def visto(self) -> TextoVisto:
         return TextoVisto(self.texto, self.quantidade, self.parecem_celular, tuple(self.exemplos))
-
-
-def _exemplo(item: ItemCadastro) -> str:
-    """Descricao para a loja reconhecer o produto, sem numeros longos (IMEI, serie)."""
-    texto = item.descricao or item.modelo_texto or ""
-    return " ".join(_NUMERO_LONGO.sub(" ", texto).split())
 
 
 def _contar(contagens: dict[str, _Contagem], texto: str | None, item: ItemCadastro) -> None:
@@ -106,6 +107,7 @@ class InventarioMercadoPhone:
         linhas: list[LinhaEstoqueLocal] = []
         pendentes: list[Pendente] = []
         descartes: Counter[MotivoDescarte] = Counter()
+        importados: dict[int, ImportadoVisto] = {}
         tipos: dict[str, _Contagem] = {}
         disponibilidades: dict[str, _Contagem] = {}
         outra_loja = 0
@@ -122,6 +124,9 @@ class InventarioMercadoPhone:
             traducao = traduzir(item, regras)
             if isinstance(traducao, AparelhoTraduzido):
                 linhas.append(linha_de_estoque(traducao))
+                importados[item.erp_produto_id] = ImportadoVisto(
+                    assinatura(item), chave_modelo_do_item(item)
+                )
             elif isinstance(traducao, Pendente):
                 pendentes.append(traducao)
             elif isinstance(traducao, Descartado):
@@ -132,7 +137,11 @@ class InventarioMercadoPhone:
             outra_loja=outra_loja,
             descartes=dict(descartes),
             pendentes=tuple(pendentes),
-            vistos=VistosErp(_ordenados(tipos), _ordenados(disponibilidades)),
+            vistos=VistosErp(
+                _ordenados(tipos),
+                _ordenados(disponibilidades),
+                MappingProxyType(importados),
+            ),
         )
 
 

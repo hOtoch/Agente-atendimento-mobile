@@ -13,11 +13,15 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.application.cadastro_erp import (
+    AlertasCadastro,
     CasosCadastroErp,
     ClassificarCadastro,
+    ConfirmarSugestoes,
     ConsultarCadastro,
     CorrigirItemImportado,
+    ListarImportados,
     ResolverPendente,
+    VoltarParaFila,
 )
 from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.config.memoria import MemoriaConexaoErp, MemoriaEstoqueLocal
@@ -111,11 +115,16 @@ class Cenario:
         self.lojas = SituacaoLojasEmMemoria()
         self.lojas.adicionar(self.loja, "Loja X", "dono@x.com", SituacaoAgente.LIBERADO)
         relogio = RelogioParedeFalso(AGORA)
+        resolver = ResolverPendente(self.cadastro, self.estoque, relogio)
         self.casos = CasosCadastroErp(
             classificar=ClassificarCadastro(self.cadastro, self.estoque, relogio),
-            resolver=ResolverPendente(self.cadastro, self.estoque, relogio),
+            resolver=resolver,
             corrigir=CorrigirItemImportado(self.cadastro, self.estoque, relogio),
             consultar=ConsultarCadastro(self.cadastro, self.conexoes, relogio),
+            voltar=VoltarParaFila(self.cadastro, relogio),
+            confirmar_sugestoes=ConfirmarSugestoes(self.cadastro, resolver),
+            importados=ListarImportados(self.cadastro, self.estoque),
+            alertas=AlertasCadastro(self.cadastro, self.conexoes, relogio),
             conexoes=self.conexoes,
             lojas=self.lojas,
         )

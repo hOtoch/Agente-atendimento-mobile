@@ -12,3 +12,5 @@ def test_monta_os_casos_de_uso() -> None:
     casos = montar_casos_cadastro_erp(AsyncSession())
     assert isinstance(casos, CasosCadastroErp)
     assert casos.classificar is not None and casos.consultar is not None
+    assert casos.voltar is not None and casos.confirmar_sugestoes is not None
+    assert casos.importados is not None and casos.alertas is not None
