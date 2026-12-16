@@ -71,6 +71,7 @@ A voz do perfil aparece nas perguntas que o código faz. O ritmo consultivo perg
 - Perfil desativado pelo dono → as perguntas prontas voltam ao texto de hoje (tom do cliente).
 - Rapport ligado e cliente de gíria → a pergunta pronta sai com o texto de antes (o registro do cliente, sem emoji do código); a IA cuida do emoji no resto da mensagem.
 - O cliente já disse o uso antes de a IA perguntar ("quero um celular bom pra foto") → a IA não pergunta de novo.
+- Ritmo consultivo e a primeira consulta traz algo a dizer ao cliente ("Não há 512GB…", "Não há seminovo…", cor que não existe, ou a bateria que ele pediu) → a resposta sai primeiro, com a pergunta daquela etapa, e a pergunta do uso fica para a consulta seguinte (revisão 2).
 
 ## Fora do escopo
 - As frases de exemplo, cumprimentos e despedidas continuam como inspiração para a IA (decisão do dono em 2026-12-16).
