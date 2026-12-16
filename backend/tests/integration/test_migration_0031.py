@@ -1,4 +1,4 @@
-"""Migration 0030 (spec 046): papel, vendedor e nome nos logins; login de loja vira gerente."""
+"""Migration 0031 (spec 046): papel, vendedor e nome nos logins; login de loja vira gerente."""
 
 import uuid
 
@@ -68,7 +68,7 @@ async def _vendedor(url: str, loja: uuid.UUID) -> uuid.UUID:
 
 
 async def test_login_de_loja_vira_gerente_e_admin_fica_sem_papel(db_url: str) -> None:
-    await aplicar_migrations(db_url, "0029")
+    await aplicar_migrations(db_url, "0030")
     assert not COLUNAS & await _colunas(db_url)
     loja = await _loja(db_url)
     dono, admin = uuid.uuid4(), uuid.uuid4()
@@ -92,7 +92,7 @@ async def test_login_de_loja_vira_gerente_e_admin_fica_sem_papel(db_url: str) ->
     assert papeis[dono] == "gerente"
     assert papeis[admin] is None
 
-    await _descer_para(db_url, "0029")
+    await _descer_para(db_url, "0030")
     assert not COLUNAS & await _colunas(db_url)
     assert len(await _sql(db_url, "SELECT 1 FROM usuarios")) == 2
 

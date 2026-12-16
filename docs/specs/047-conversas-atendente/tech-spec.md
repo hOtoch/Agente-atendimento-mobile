@@ -28,7 +28,7 @@ No celular, a conversa aberta vira uma tela cheia.
 |---|---|---|
 | domain | `Pendencia` e `pendencia_de(...)` (Nova, não vistas e aguardando sem vendedor, para quem pede); `precisa_de_voce(p)`; `ordenar_por_atividade` | `backend/app/domain/pendencia.py` (novo) |
 | application | `CasosPainel.listar` monta a pendência por card para o `Solicitante` (046); `marcar_visto`; `contar_pendencias`; porta `VistosLead` | `backend/app/application/painel/{casos_de_uso,portas,memoria}.py` |
-| adapters / infra | migration (`leads_vistos`, `leads.vendedor_atribuido_em` e o gatilho); consultas com `max(mensagens.criado_em)` e a contagem de não vistas; rotas `POST .../visto` e `GET .../pendencias` | `backend/migrations/versions/0031_vistos.py`, `backend/app/adapters/outbound/db/{painel,vistos}.py`, `backend/app/adapters/inbound/http/{painel,schemas_painel}.py` |
+| adapters / infra | migration (`leads_vistos`, `leads.vendedor_atribuido_em` e o gatilho); consultas com `max(mensagens.criado_em)` e a contagem de não vistas; rotas `POST .../visto` e `GET .../pendencias` | `backend/migrations/versions/0032_vistos.py`, `backend/app/adapters/outbound/db/{painel,vistos}.py`, `backend/app/adapters/inbound/http/{painel,schemas_painel}.py` |
 | frontend | ordem e blocos da Lista, selos (`SeloPendencia` no design system), filtro do gerente, marcar visto; `PendenciasProvider` no shell (número no menu e na aba, som por Web Audio, notificação, botões Ativar avisos e Silenciar); conversa em tela cheia no celular (`TelaCheiaMovel` no design system) | `frontend/src/features/inbox/`, `frontend/src/components/layout/`, `frontend/src/components/ui/{selo-pendencia,tela-cheia-movel}.tsx`, `frontend/src/lib/avisos/` |
 | agente / prompt | nada | — |
 
@@ -58,7 +58,7 @@ Contrato da API:
 - **SSE**: sem evento novo. Em `DonoMudou` e `MensagemNova` (autor cliente), o provedor busca `pendencias` de novo, com espera de 300 ms para juntar rajadas. A Lista atualiza o card localmente: o contador sobe com a conversa fechada; com ela aberta, chama `visto`.
 
 ## Dados e migrations
-Migration `0031_vistos` (só aditiva; o número segue a `0030_papeis` da 046; se a 045 entrar antes, as duas sobem um número):
+Migration `0032_vistos` (só aditiva; segue a `0031_papeis` da 046):
 - tabela `leads_vistos`:
   - `lead_id` FK `leads` com `ON DELETE CASCADE`;
   - `usuario_id` FK `usuarios` com `ON DELETE CASCADE`;
@@ -87,7 +87,7 @@ O downgrade remove o gatilho, a coluna e a tabela.
 ## Plano de tarefas
 | T | Título | Onda | Depende de | Arquivos (posse) | Jira |
 |---|---|---|---|---|---|
-| T1 | Pendência no servidor: migration, domínio, card com a última mensagem e a pendência, `visto` e `pendencias` | 1 | 046 na `main` | `backend/migrations/versions/0031_vistos.py`, `backend/app/domain/pendencia.py`, `backend/app/application/painel/*`, `backend/app/adapters/outbound/db/{painel,vistos,models}.py`, `backend/app/adapters/inbound/http/{painel,schemas_painel}.py`, `openapi.json` + cliente TS | EQ-338 |
+| T1 | Pendência no servidor: migration, domínio, card com a última mensagem e a pendência, `visto` e `pendencias` | 1 | 046 na `main` | `backend/migrations/versions/0032_vistos.py`, `backend/app/domain/pendencia.py`, `backend/app/application/painel/*`, `backend/app/adapters/outbound/db/{painel,vistos,models}.py`, `backend/app/adapters/inbound/http/{painel,schemas_painel}.py`, `openapi.json` + cliente TS | EQ-338 |
 | T2 | Lista do atendente: ordem, "Precisa de você", selos, filtro do gerente, marcar visto | 2 | T1 | `frontend/src/features/inbox/{inbox,lista-conversas,use-inbox,regras}.ts(x)`, `frontend/src/components/ui/selo-pendencia.tsx` | EQ-339 |
 | T3 | Avisos no shell: número no menu e na aba, som, notificação, Ativar avisos e Silenciar | 2 | T1 | `frontend/src/components/layout/{app-shell,nav-items}.tsx`, `frontend/src/components/layout/pendencias-provider.tsx` (novo), `frontend/src/lib/avisos/` (novo) | EQ-340 |
 | T4 | Conversa em tela cheia no celular | 3 | T2 | `frontend/src/features/inbox/conversa.tsx`, `frontend/src/features/inbox/inbox.tsx` (só o encaixe da grade no celular), `frontend/src/components/ui/tela-cheia-movel.tsx` | EQ-341 |
