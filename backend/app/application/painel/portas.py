@@ -75,6 +75,14 @@ class RepositorioPainel(Protocol):
 
     async def vendedor_existe(self, loja_id: UUID, vendedor_id: UUID) -> bool: ...
 
+    async def vendedor_do_gerente(self, loja_id: UUID, usuario_id: UUID) -> UUID | None:
+        """Vendedor ligado ao login do gerente (lido do banco, nao da sessao).
+
+        Sem vinculo, cria na mesma transacao um vendedor com o nome do login (ou "Gerente"),
+        `percentual = 0` e ativo, e liga ao login. None se o login nao e dessa loja.
+        """
+        ...
+
     async def mover_etapa(
         self, loja_id: UUID, lead_id: UUID, etapa: Etapa, payload_evento: dict[str, Any]
     ) -> None:

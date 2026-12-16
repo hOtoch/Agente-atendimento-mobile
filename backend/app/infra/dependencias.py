@@ -1,6 +1,7 @@
 """Injecao de dependencias do FastAPI: sessao do banco e casos de uso."""
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from functools import lru_cache
 from typing import Annotated, cast
 from uuid import UUID
@@ -140,6 +141,17 @@ async def get_session() -> AsyncIterator[AsyncSession]:
         except BaseException:
             await session.rollback()
             raise
+
+
+def get_abrir_sessao(request: Request) -> Callable[[], AbstractAsyncContextManager[AsyncSession]]:
+    """Abre sessoes curtas, fora do ciclo da requisicao (o filtro do SSE consulta o lead por
+    evento sem prender uma conexao enquanto o stream esta aberto). Honra o override de
+    `get_session` nos testes."""
+
+    def abrir() -> AbstractAsyncContextManager[AsyncSession]:
+        return asynccontextmanager(request.app.dependency_overrides.get(get_session, get_session))()
+
+    return abrir
 
 
 def get_configurar_followup(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from typing import Annotated
 from uuid import UUID
 
@@ -13,13 +15,22 @@ from app.adapters.inbound.http import schemas_painel as s
 from app.adapters.inbound.http import schemas_rastro as sr
 from app.adapters.inbound.http.sse import SSE_HEADERS, eventos_sse
 from app.adapters.outbound.barramento.painel import topico_painel
+from app.adapters.outbound.db.painel import RepositorioPainelSql
 from app.adapters.outbound.db.rastro import LeitorRastroSql
+from app.application.auth.modelos import SessaoAtual, Solicitante
 from app.application.canal import BarramentoMensagens
-from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
+from app.application.config.modelos import LojaNaoEncontrada
 from app.application.config.portas import RepositorioLojas
 from app.application.painel.casos_de_uso import CasosPainel
+from app.application.painel.filtro_eventos import (
+    FiltroEventosVendedor,
+    LeadDoEvento,
+    filtrar_eventos,
+)
 from app.application.painel.rastro import LIMITE_PADRAO, ConsultarRastro
+from app.domain.acesso import Papel
 from app.infra.dependencias import (
+    get_abrir_sessao,
     get_barramento,
     get_casos_painel,
     get_lojas,
@@ -35,6 +46,29 @@ router = APIRouter(
 
 Casos = Annotated[CasosPainel, Depends(get_casos_painel)]
 Lojas = Annotated[RepositorioLojas, Depends(get_lojas)]
+
+
+def get_solicitante(
+    atual: Annotated[SessaoAtual | None, Depends(loja_autorizada_equipe)],
+) -> Solicitante | None:
+    """Quem pede, a partir da sessao ja autorizada pelo router (a mesma dependencia, em cache).
+
+    Sessao sem loja e o admin geral (ve tudo, so leitura: a guarda ja barra a escrita). Sessao de
+    loja sem papel (antiga) vale como gerente. `None` so ocorre quando a autorizacao e liberada
+    por override nos testes: sem solicitante, sem recorte.
+    """
+    if atual is None:
+        return None
+    return Solicitante(
+        papel=atual.papel or Papel.GERENTE,
+        usuario_id=atual.usuario_id,
+        vendedor_id=atual.vendedor_id,
+        nome=None,
+        admin=atual.loja_id is None,
+    )
+
+
+Quem = Annotated[Solicitante | None, Depends(get_solicitante)]
 
 
 def get_consultar_rastro(session: Annotated[AsyncSession, Depends(get_session)]) -> ConsultarRastro:
@@ -55,9 +89,9 @@ async def _exigir_loja(lojas: RepositorioLojas, loja_id: UUID) -> None:
     summary="Leads agrupados por etapa",
     responses={404: {"model": s.ErrosSchema}},
 )
-async def listar_leads(loja_id: UUID, casos: Casos, lojas: Lojas) -> s.KanbanSchema:
+async def listar_leads(loja_id: UUID, casos: Casos, lojas: Lojas, quem: Quem) -> s.KanbanSchema:
     await _exigir_loja(lojas, loja_id)
-    return s.KanbanSchema.de(await casos.kanban(loja_id))
+    return s.KanbanSchema.de(await casos.kanban(loja_id, solicitante=quem))
 
 
 @router.get(
@@ -66,8 +100,10 @@ async def listar_leads(loja_id: UUID, casos: Casos, lojas: Lojas) -> s.KanbanSch
     summary="Detalhe do lead",
     responses={404: {"model": s.ErrosSchema}},
 )
-async def detalhe_lead(loja_id: UUID, lead_id: UUID, casos: Casos) -> s.DetalheLeadSchema:
-    return s.DetalheLeadSchema.de(await casos.detalhe(loja_id, lead_id))
+async def detalhe_lead(
+    loja_id: UUID, lead_id: UUID, casos: Casos, quem: Quem
+) -> s.DetalheLeadSchema:
+    return s.DetalheLeadSchema.de(await casos.detalhe(loja_id, lead_id, solicitante=quem))
 
 
 @router.post(
@@ -80,9 +116,11 @@ async def detalhe_lead(loja_id: UUID, lead_id: UUID, casos: Casos) -> s.DetalheL
     },
 )
 async def mover_etapa(
-    loja_id: UUID, lead_id: UUID, corpo: s.MoverEtapaIn, casos: Casos
+    loja_id: UUID, lead_id: UUID, corpo: s.MoverEtapaIn, casos: Casos, quem: Quem
 ) -> s.CardLeadSchema:
-    return s.CardLeadSchema.de(await casos.mover_etapa(loja_id, lead_id, corpo.etapa))
+    return s.CardLeadSchema.de(
+        await casos.mover_etapa(loja_id, lead_id, corpo.etapa, solicitante=quem)
+    )
 
 
 @router.post(
@@ -92,11 +130,12 @@ async def mover_etapa(
     responses={404: {"model": s.ErrosSchema}, 409: {"model": s.ErrosSchema}},
 )
 async def assumir(
-    loja_id: UUID, lead_id: UUID, corpo: s.AssumirIn, casos: Casos
+    loja_id: UUID, lead_id: UUID, corpo: s.AssumirIn, casos: Casos, quem: Quem
 ) -> s.CardLeadSchema:
-    if corpo.vendedor_id is None:  # a semantica sem o campo (assumir como o login) vem na EQ-335
-        raise ErrosDeValidacao([ErroCampo("vendedor_id", "Informe o vendedor que assume.")])
-    return s.CardLeadSchema.de(await casos.assumir(loja_id, lead_id, corpo.vendedor_id))
+    # o `vendedor_id` do corpo so vale sem sessao de loja; no painel, quem assume e o proprio login
+    return s.CardLeadSchema.de(
+        await casos.assumir(loja_id, lead_id, corpo.vendedor_id, solicitante=quem)
+    )
 
 
 @router.post(
@@ -105,8 +144,8 @@ async def assumir(
     summary="Devolve a conversa para a IA",
     responses={404: {"model": s.ErrosSchema}, 409: {"model": s.ErrosSchema}},
 )
-async def devolver(loja_id: UUID, lead_id: UUID, casos: Casos) -> s.CardLeadSchema:
-    return s.CardLeadSchema.de(await casos.devolver(loja_id, lead_id))
+async def devolver(loja_id: UUID, lead_id: UUID, casos: Casos, quem: Quem) -> s.CardLeadSchema:
+    return s.CardLeadSchema.de(await casos.devolver(loja_id, lead_id, solicitante=quem))
 
 
 @router.delete(
@@ -121,8 +160,8 @@ async def devolver(loja_id: UUID, lead_id: UUID, casos: Casos) -> s.CardLeadSche
     # so o gerente: o vendedor nao apaga conversa (a guarda de equipe do router tambem roda)
     dependencies=[Depends(loja_autorizada)],
 )
-async def resetar(loja_id: UUID, lead_id: UUID, casos: Casos) -> Response:
-    await casos.resetar(loja_id, lead_id)
+async def resetar(loja_id: UUID, lead_id: UUID, casos: Casos, quem: Quem) -> Response:
+    await casos.resetar(loja_id, lead_id, solicitante=quem)
     return Response(status_code=204)
 
 
@@ -134,9 +173,11 @@ async def resetar(loja_id: UUID, lead_id: UUID, casos: Casos) -> Response:
     responses={404: {"model": s.ErrosSchema}, 409: {"model": s.ErrosSchema}},
 )
 async def enviar_mensagem(
-    loja_id: UUID, lead_id: UUID, corpo: s.MensagemVendedorIn, casos: Casos
+    loja_id: UUID, lead_id: UUID, corpo: s.MensagemVendedorIn, casos: Casos, quem: Quem
 ) -> s.EnvioMensagemSchema:
-    return s.EnvioMensagemSchema.de(await casos.enviar_mensagem(loja_id, lead_id, corpo.texto))
+    return s.EnvioMensagemSchema.de(
+        await casos.enviar_mensagem(loja_id, lead_id, corpo.texto, solicitante=quem)
+    )
 
 
 @router.get(
@@ -154,8 +195,11 @@ async def rastro_do_lead(
     loja_id: UUID,
     lead_id: UUID,
     casos: CasosRastro,
+    painel: Casos,
+    quem: Quem,
     limite: Annotated[int, Query(ge=1, le=200)] = LIMITE_PADRAO,
 ) -> sr.RastroLeadSchema:
+    await painel.exigir_visivel(loja_id, lead_id, quem)
     turnos = await casos.listar(loja_id, lead_id, limite)
     return sr.RastroLeadSchema(turnos=[sr.TurnoRastroSchema.de(t) for t in turnos])
 
@@ -173,10 +217,25 @@ async def eventos(
     loja_id: UUID,
     lojas: Annotated[RepositorioLojas, Depends(get_lojas_antes_do_stream, scope="function")],
     barramento: Annotated[BarramentoMensagens, Depends(get_barramento)],
+    quem: Quem,
+    abrir_sessao: Annotated[
+        Callable[[], AbstractAsyncContextManager[AsyncSession]], Depends(get_abrir_sessao)
+    ],
 ) -> StreamingResponse:
     await _exigir_loja(lojas, loja_id)
+    origem = barramento.assinar(topico_painel(loja_id))
+    if quem is not None and not quem.admin and quem.papel is Papel.VENDEDOR:
+        # o vendedor so recebe o conteudo das conversas que ve (cada consulta abre uma sessao
+        # curta: a conexao nao fica presa enquanto o stream esta aberto)
+        async def consulta(lead_id: UUID) -> LeadDoEvento | None:
+            async with abrir_sessao() as sessao:
+                return await RepositorioPainelSql(sessao).dono_do_lead(loja_id, lead_id)
+
+        origem = filtrar_eventos(
+            origem, FiltroEventosVendedor(vendedor_id=quem.vendedor_id, consulta=consulta)
+        )
     return StreamingResponse(
-        eventos_sse(barramento.assinar(topico_painel(loja_id))),
+        eventos_sse(origem),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )

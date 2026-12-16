@@ -11,7 +11,9 @@ from uuid import UUID
 
 from app.application.agente.acordo import quando_da_retirada, resumo_retirada
 from app.application.agente.estado import EstadoAtendimento, aparelho_desejado
+from app.application.auth.modelos import Solicitante
 from app.application.canal import Canal, CanalPort, MensagemSaida, TipoMensagem
+from app.application.config.modelos import ErroCampo, ErrosDeValidacao
 from app.application.followup import RepositorioConfigFollowup
 from app.application.handoff import (
     CasosHandoff,
@@ -29,6 +31,8 @@ from app.application.painel.portas import (
     RepositorioPainel,
 )
 from app.application.painel.publicador import PublicadorPainel, publicar_sem_falhar
+from app.domain.acesso import Papel
+from app.domain.equipe import pode_ver_lead
 from app.domain.ficha import pendencias
 from app.domain.followup import ConfigFollowup, FatosFollowup, data_do_recontato
 from app.domain.kanban import Ator, Etapa, MovimentoInvalido, mover_manual_com_evento
@@ -222,6 +226,21 @@ def _agora() -> datetime:
     return datetime.now(UTC)
 
 
+def _visivel_para(solicitante: Solicitante | None, lead: LeadRegistro) -> bool:
+    """O gerente e o admin veem tudo; o vendedor, o que `pode_ver_lead` permite.
+
+    Sem solicitante e chamada interna (comandos do cliente, depuracao): sem recorte.
+    """
+    if solicitante is None or solicitante.admin:
+        return True
+    return pode_ver_lead(
+        papel=solicitante.papel,
+        vendedor_do_login=solicitante.vendedor_id,
+        dono=lead.dono,
+        vendedor_do_lead=lead.vendedor_id,
+    )
+
+
 class CasosPainel:
     def __init__(
         self,
@@ -240,20 +259,35 @@ class CasosPainel:
         self._agora = agora
         self._config_followup = config_followup
 
-    async def _lead(self, loja_id: UUID, lead_id: UUID) -> LeadRegistro:
+    async def _lead(
+        self, loja_id: UUID, lead_id: UUID, solicitante: Solicitante | None = None
+    ) -> LeadRegistro:
+        """O lead da loja; o que `solicitante` nao ve da 404 (nao revela que a conversa existe)."""
         lead = await self._repo.obter_lead(loja_id, lead_id)
-        if lead is None:
+        if lead is None or not _visivel_para(solicitante, lead):
             raise LeadNaoEncontrado(lead_id)
         return lead
+
+    async def exigir_visivel(
+        self, loja_id: UUID, lead_id: UUID, solicitante: Solicitante | None
+    ) -> None:
+        """404 (`LeadNaoEncontrado`) se a conversa nao existe ou o solicitante nao a ve."""
+        await self._lead(loja_id, lead_id, solicitante)
 
     async def _card(self, loja_id: UUID, lead_id: UUID) -> CardLead:
         return card_de(await self._lead(loja_id, lead_id))
 
-    async def kanban(self, loja_id: UUID) -> list[ColunaKanban]:
-        """Sempre as cinco etapas, em ordem; em cada uma, quem esta ha mais tempo vem primeiro."""
+    async def kanban(
+        self, loja_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> list[ColunaKanban]:
+        """Sempre as cinco etapas, em ordem; em cada uma, quem esta ha mais tempo vem primeiro.
+
+        O vendedor so recebe as conversas que `pode_ver_lead` permite.
+        """
         por_etapa: dict[Etapa, list[CardLead]] = {etapa: [] for etapa in Etapa}
         for lead in await self._repo.listar_leads(loja_id):
-            por_etapa[lead.etapa].append(card_de(lead))
+            if _visivel_para(solicitante, lead):
+                por_etapa[lead.etapa].append(card_de(lead))
         return [
             ColunaKanban(etapa, sorted(cards, key=lambda c: c.etapa_desde))
             for etapa, cards in por_etapa.items()
@@ -286,8 +320,10 @@ class CasosPainel:
         )
         return data_do_recontato(fatos, config)
 
-    async def detalhe(self, loja_id: UUID, lead_id: UUID) -> DetalheLead:
-        lead = await self._lead(loja_id, lead_id)
+    async def detalhe(
+        self, loja_id: UUID, lead_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> DetalheLead:
+        lead = await self._lead(loja_id, lead_id, solicitante)
         estado = lead.estado
         mensagens = await self._repo.listar_mensagens(loja_id, lead_id)
         orcamento = estado.ficha.orcamento_max
@@ -319,8 +355,15 @@ class CasosPainel:
             indicacoes=indicacoes_de(estado),
         )
 
-    async def mover_etapa(self, loja_id: UUID, lead_id: UUID, destino: Etapa) -> CardLead:
-        lead = await self._lead(loja_id, lead_id)
+    async def mover_etapa(
+        self,
+        loja_id: UUID,
+        lead_id: UUID,
+        destino: Etapa,
+        *,
+        solicitante: Solicitante | None = None,
+    ) -> CardLead:
+        lead = await self._lead(loja_id, lead_id, solicitante)
         resultado = mover_manual_com_evento(lead.etapa, destino, Ator.VENDEDOR)
         if isinstance(resultado, MovimentoInvalido):
             raise MovimentoEtapaInvalido(resultado.motivo)
@@ -350,25 +393,64 @@ class CasosPainel:
         )
         return await self._card(loja_id, lead_id)
 
-    async def resetar(self, loja_id: UUID, lead_id: UUID) -> None:
+    async def resetar(
+        self, loja_id: UUID, lead_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> None:
         """Apaga a conversa inteira: lead, mensagens e memoria da IA. Se o cliente escrever de
         novo, nasce um lead novo e a IA recomeca do zero."""
+        await self._lead(loja_id, lead_id, solicitante)
         if not await self._repo.apagar_lead(loja_id, lead_id):
             raise LeadNaoEncontrado(lead_id)
         await publicar_sem_falhar(
             self._publicador, loja_id, EventoLeadRemovido(lead_id=lead_id, em=self._agora())
         )
 
-    async def assumir(self, loja_id: UUID, lead_id: UUID, vendedor_id: UUID) -> CardLead:
-        """Troca o dono para o vendedor (regra em `CasosHandoff`)."""
-        return card_de(await self._handoff.assumir(loja_id, lead_id, vendedor_id))
+    async def _vendedor_de(
+        self, loja_id: UUID, solicitante: Solicitante | None, vendedor_id: UUID | None
+    ) -> UUID:
+        """Quem assume. Numa sessao de loja o `vendedor_id` do corpo e ignorado: o vendedor assume
+        como ele mesmo e o gerente pelo vendedor ligado ao login (criado na primeira vez, com
+        0%, fora do rodizio). Chamada interna (sem solicitante) ou admin: o vendedor informado."""
+        if solicitante is None or solicitante.admin:
+            if vendedor_id is None:
+                raise ErrosDeValidacao([ErroCampo("vendedor_id", "Informe o vendedor que assume.")])
+            return vendedor_id
+        if solicitante.papel is Papel.VENDEDOR:
+            if solicitante.vendedor_id is None:
+                raise ErrosDeValidacao(
+                    [ErroCampo("vendedor_id", "Seu acesso nao esta ligado a um vendedor.")]
+                )
+            return solicitante.vendedor_id
+        # gerente: a sessao pode estar velha (o vinculo nasce no 1o assumir), le do banco
+        ligado = await self._repo.vendedor_do_gerente(loja_id, solicitante.usuario_id)
+        if ligado is None:
+            raise ErrosDeValidacao([ErroCampo("vendedor_id", "Seu acesso nao e desta loja.")])
+        return ligado
 
-    async def devolver(self, loja_id: UUID, lead_id: UUID) -> CardLead:
+    async def assumir(
+        self,
+        loja_id: UUID,
+        lead_id: UUID,
+        vendedor_id: UUID | None = None,
+        *,
+        solicitante: Solicitante | None = None,
+    ) -> CardLead:
+        """Troca o dono para o vendedor (regra em `CasosHandoff`)."""
+        await self._lead(loja_id, lead_id, solicitante)
+        quem = await self._vendedor_de(loja_id, solicitante, vendedor_id)
+        return card_de(await self._handoff.assumir(loja_id, lead_id, quem))
+
+    async def devolver(
+        self, loja_id: UUID, lead_id: UUID, *, solicitante: Solicitante | None = None
+    ) -> CardLead:
+        await self._lead(loja_id, lead_id, solicitante)
         return card_de(await self._handoff.devolver(loja_id, lead_id))
 
-    async def enviar_mensagem(self, loja_id: UUID, lead_id: UUID, texto: str) -> EnvioMensagem:
+    async def enviar_mensagem(
+        self, loja_id: UUID, lead_id: UUID, texto: str, *, solicitante: Solicitante | None = None
+    ) -> EnvioMensagem:
         """Mensagem do vendedor: entrega pelo canal (se houver adaptador), registra e publica."""
-        lead = await self._lead(loja_id, lead_id)
+        lead = await self._lead(loja_id, lead_id, solicitante)
         if lead.dono != DONO_VENDEDOR:
             raise ConflitoDono("Assuma a conversa antes de enviar mensagens como vendedor.")
         if lead.conversa_id is None:
