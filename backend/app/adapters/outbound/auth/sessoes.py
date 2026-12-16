@@ -62,7 +62,7 @@ class SessoesRedis:
             return None
         dados = json.loads(bruto)
         loja = dados.get("loja_id")
-        papel = dados.get("papel")  # ausente em sessao antiga (antes da migration 0030)
+        papel = dados.get("papel")  # ausente em sessao antiga (antes da migration 0031)
         vendedor = dados.get("vendedor_id")
         return DadosSessao(
             UUID(dados["usuario_id"]),

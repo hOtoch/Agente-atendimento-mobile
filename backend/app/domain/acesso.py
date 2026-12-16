@@ -41,7 +41,7 @@ def decidir_acesso_loja(
     area: Area,
 ) -> bool:
     """Login da loja: so a propria; o gerente em toda area, o vendedor so na `EQUIPE`. Sessao de
-    loja sem papel e anterior a migration 0030 (era o dono): vale como gerente. Admin (sessao sem
+    loja sem papel e anterior a migration 0031 (era o dono): vale como gerente. Admin (sessao sem
     loja e admin ativo): le sempre, altera so onde a rota e `ADMIN_ALTERA`. Sessao sem loja que
     nao e admin ativo: recusada."""
     if loja_da_sessao is not None:

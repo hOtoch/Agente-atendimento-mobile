@@ -49,7 +49,7 @@ class Identidade:
 class DadosSessao:
     usuario_id: UUID
     loja_id: UUID | None
-    # None em sessao aberta antes da migration 0030: vale como gerente (era o dono)
+    # None em sessao aberta antes da migration 0031: vale como gerente (era o dono)
     papel: Papel | None = None
     vendedor_id: UUID | None = None
 
