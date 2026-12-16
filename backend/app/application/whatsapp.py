@@ -81,6 +81,14 @@ class QrWhatsApp:
 
 
 @dataclass(frozen=True, slots=True)
+class SituacaoConexao:
+    """Estado da conexao e, so quando conectada, o numero dono da instancia (so digitos)."""
+
+    status: EstadoConexao
+    numero: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class MidiaBaixada:
     dados: bytes
     tipo_mime: str
@@ -108,6 +116,17 @@ class WhatsAppGateway(Protocol):
     async def obter_qr(self, loja_id: UUID) -> QrWhatsApp: ...
 
     async def status_conexao(self, loja_id: UUID) -> EstadoConexao: ...
+
+    async def desconectar(self, loja_id: UUID) -> None:
+        """Idempotente: tira o numero da instancia (logout). Instancia ja desconectada ou
+        inexistente nao e erro. Evolution fora: `ErroGateway`."""
+        ...
+
+    async def numero_conectado(self, loja_id: UUID) -> str | None:
+        """Digitos do numero dono da instancia (DDI+DDD+numero), ou None se a Evolution nao
+        informar. A Evolution guarda o ultimo numero mesmo desconectada: quem chama so usa
+        este valor com o status `CONECTADO`."""
+        ...
 
     async def enviar_texto(self, loja_id: UUID, numero: str, texto: str) -> str | None: ...
 
@@ -429,3 +448,27 @@ class ConectarWhatsApp:
         # Idempotente: tambem reaplica o webhook se a instancia ja existir.
         await self._gateway.criar_instancia(loja_id)
         return await self._gateway.obter_qr(loja_id)
+
+
+class SituacaoWhatsApp:
+    """Estado da conexao com o numero (so quando conectado: a Evolution guarda o ultimo numero)."""
+
+    def __init__(self, gateway: WhatsAppGateway) -> None:
+        self._gateway = gateway
+
+    async def __call__(self, loja_id: UUID) -> SituacaoConexao:
+        status = await self._gateway.status_conexao(loja_id)
+        if status is not EstadoConexao.CONECTADO:
+            return SituacaoConexao(status=status, numero=None)
+        return SituacaoConexao(status=status, numero=await self._gateway.numero_conectado(loja_id))
+
+
+class DesvincularWhatsApp:
+    """Tira o numero da loja (logout): a instancia e o webhook ficam, o proximo QR sai na hora."""
+
+    def __init__(self, gateway: WhatsAppGateway) -> None:
+        self._gateway = gateway
+
+    async def __call__(self, loja_id: UUID) -> SituacaoConexao:
+        await self._gateway.desconectar(loja_id)
+        return SituacaoConexao(status=EstadoConexao.DESCONECTADO, numero=None)

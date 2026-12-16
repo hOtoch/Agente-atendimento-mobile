@@ -1511,6 +1511,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lojas/{loja_id}/whatsapp/desvincular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Desvincula o numero do WhatsApp da loja (logout; idempotente) */
+        post: operations["desvincular_whatsapp_lojas__loja_id__whatsapp_desvincular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lojas/{loja_id}/whatsapp/status": {
         parameters: {
             query?: never;
@@ -4286,6 +4303,8 @@ export interface components {
         };
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
+            /** Numero */
+            numero: string | null;
             status: components["schemas"]["EstadoConexao"];
         };
         /** TaxaSchema */
@@ -8541,6 +8560,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConexaoWhatsAppSchema"];
+                };
+            };
+            /** @description Loja nao encontrada. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Evolution fora. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    desvincular_whatsapp_lojas__loja_id__whatsapp_desvincular_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusWhatsAppSchema"];
                 };
             };
             /** @description Loja nao encontrada. */

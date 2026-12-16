@@ -71,12 +71,15 @@ ESCRITAS_DO_ADMIN = frozenset(
         ("POST", "/lojas/{loja_id}/simulador/sessoes"),
         ("POST", "/lojas/{loja_id}/simulador/sessoes/{sessao}/mensagens"),
         ("POST", "/lojas/{loja_id}/vendedores/importar-erp"),
+        # WhatsApp da loja (spec 051): o admin geral conecta e desvincula na reuniao de onboarding
+        ("POST", "/lojas/{loja_id}/whatsapp/conectar"),
+        ("POST", "/lojas/{loja_id}/whatsapp/desvincular"),
     }
 )
 # Marcar a conversa como vista (spec 047): equipe da loja e o admin geral passa, mas a rota nao
 # grava para ele (abrir a conversa "vendo como loja" nao tira o Nova do vendedor).
 ESCRITAS_DO_ADMIN_DE_EQUIPE = frozenset({("POST", "/lojas/{loja_id}/leads/{lead_id}/visto")})
-# Conversas e kanban (cliente na outra ponta), o WhatsApp da loja e os erros que a loja aponta
+# Conversas e kanban (cliente na outra ponta) e os erros que a loja aponta
 # (spec 033: quem decide e a equipe, pelo `/admin`): o admin so le.
 ESCRITAS_SO_DA_LOJA = frozenset(
     {
@@ -88,7 +91,6 @@ ESCRITAS_SO_DA_LOJA = frozenset(
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/devolver"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/etapa"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/mensagens"),
-        ("POST", "/lojas/{loja_id}/whatsapp/conectar"),
     }
 )
 # Rotas de loja que o vendedor tambem usa (spec 046): as conversas, o stream de eventos e o

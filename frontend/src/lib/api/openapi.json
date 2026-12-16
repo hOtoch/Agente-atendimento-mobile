@@ -7280,12 +7280,24 @@
       },
       "StatusWhatsAppSchema": {
         "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
           "status": {
             "$ref": "#/components/schemas/EstadoConexao"
           }
         },
         "required": [
-          "status"
+          "status",
+          "numero"
         ],
         "title": "StatusWhatsAppSchema",
         "type": "object"
@@ -15548,6 +15560,76 @@
           }
         ],
         "summary": "Cria a instancia (se preciso) e devolve o QR para conectar o numero",
+        "tags": [
+          "whatsapp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/whatsapp/desvincular": {
+      "post": {
+        "operationId": "desvincular_whatsapp_lojas__loja_id__whatsapp_desvincular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusWhatsAppSchema"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Loja nao encontrada."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "description": "Evolution fora."
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Desvincula o numero do WhatsApp da loja (logout; idempotente)",
         "tags": [
           "whatsapp"
         ]
