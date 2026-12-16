@@ -112,6 +112,7 @@ type Opcoes = {
   perfilAtendimento?: unknown
   falhar?: string[]
   horario?: { modo: string }
+  whatsapp?: { status: string; numero: string | null }
 }
 
 function json(corpo: unknown, status = 200) {
@@ -121,11 +122,16 @@ function json(corpo: unknown, status = 200) {
 function clienteFalso(opcoes: Opcoes = {}) {
   const puts: Record<string, unknown[]> = {}
   let perfil: unknown = PERFIL
+  let whatsapp = opcoes.whatsapp ?? { status: "desconectado", numero: null }
   let horario = { modo: opcoes.horario?.modo ?? "24h", dias: GRADE_PADRAO }
   const fetchFalso = vi.fn(async (req: Request) => {
     const { pathname } = new URL(req.url)
     const rota = pathname.replace(`/lojas/${LOJA}`, "")
     if (opcoes.falhar?.includes(rota)) return json({ erros: [] }, 500)
+    if (req.method === "POST" && rota === "/whatsapp/desvincular") {
+      whatsapp = { status: "desconectado", numero: null }
+      return json(whatsapp)
+    }
     if (req.method === "PUT") {
       const corpo = await req.json()
       ;(puts[rota] ??= []).push(corpo)
@@ -154,6 +160,8 @@ function clienteFalso(opcoes: Opcoes = {}) {
         return json(ONBOARDING)
       case "/ia":
         return json({ situacao: "liberado", pausada: false, ligada: true })
+      case "/whatsapp/status":
+        return json(whatsapp)
       default:
         return json({ erros: [] }, 404)
     }
@@ -181,6 +189,7 @@ const NOMES = [
   "Programa de indicação",
   "Equipe e acessos",
   "Conexão com o ERP",
+  "WhatsApp",
   "Minha loja",
   "Comandos de teste",
 ]
@@ -207,7 +216,7 @@ describe("Configuracoes (grade de Ajustes)", () => {
     expect(screen.getByRole("link", { name: "Testar a IA" })).toBeInTheDocument()
   })
 
-  it("mostra 3 grupos com rótulo e os 10 blocos com nome", () => {
+  it("mostra 3 grupos com rótulo e os 11 blocos com nome", () => {
     montar()
     for (const grupo of ["Sua IA", "Atendimento", "Loja e sistema"]) {
       expect(screen.getByRole("group", { name: grupo })).toBeInTheDocument()
@@ -300,6 +309,51 @@ describe("Configuracoes (grade de Ajustes)", () => {
     const painel = await screen.findByRole("dialog", { name: "Equipe e acessos" })
     expect(await within(painel).findByText("ana@loja.com")).toBeInTheDocument()
     expect(within(painel).getByRole("button", { name: "Criar gerente" })).toBeInTheDocument()
+  })
+
+  it("bloco WhatsApp mostra Conectado e abre a tela de conexão", async () => {
+    const user = userEvent.setup()
+    montar({ whatsapp: { status: "conectado", numero: "5511987654321" } })
+    const bloco = await screen.findByRole("button", { name: "WhatsApp, Conectado" })
+    expect(within(screen.getByRole("group", { name: "Loja e sistema" })).getByRole("button", { name: /^WhatsApp/ })).toBe(bloco)
+    await user.click(bloco)
+    const painel = await screen.findByRole("dialog", { name: "WhatsApp" })
+    expect(await within(painel).findByText("Conectado: (11) 98765-4321")).toBeInTheDocument()
+    expect(within(painel).getByRole("button", { name: "Desvincular" })).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ status: "conectando", numero: null }, "Conectando"],
+    [{ status: "desconectado", numero: null }, "Desconectado"],
+    [{ status: "inexistente", numero: null }, "Desconectado"],
+  ])("o resumo do WhatsApp para %j é %s", async (whatsapp, estado) => {
+    montar({ whatsapp })
+    expect(await screen.findByRole("button", { name: `WhatsApp, ${estado}` })).toBeInTheDocument()
+  })
+
+  it("WhatsApp que não carrega mostra 'Não carregou' no bloco", async () => {
+    montar({ falhar: ["/whatsapp/status"] })
+    expect(await screen.findByRole("button", { name: "WhatsApp, Não carregou" })).toBeInTheDocument()
+  })
+
+  it("?ajuste=whatsapp abre a tela de conexão", async () => {
+    params = new URLSearchParams("ajuste=whatsapp")
+    montar()
+    const painel = await screen.findByRole("dialog", { name: "WhatsApp" })
+    expect(await within(painel).findByRole("button", { name: "Conectar" })).toBeInTheDocument()
+  })
+
+  it("desvincular no painel atualiza o resumo do bloco", async () => {
+    const user = userEvent.setup()
+    montar({ whatsapp: { status: "conectado", numero: "5511987654321" } })
+    await user.click(await screen.findByRole("button", { name: "WhatsApp, Conectado" }))
+    const painel = await screen.findByRole("dialog", { name: "WhatsApp" })
+    await user.click(await within(painel).findByRole("button", { name: "Desvincular" }))
+    const dialogo = await screen.findByRole("dialog", { name: "Desvincular o WhatsApp?" })
+    await user.click(within(dialogo).getByRole("button", { name: "Desvincular" }))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "WhatsApp, Desconectado", hidden: true })).toBeInTheDocument(),
+    )
   })
 
   it("?ajuste=acessos abre o painel de Equipe e acessos", async () => {

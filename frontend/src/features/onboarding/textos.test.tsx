@@ -488,7 +488,7 @@ describe("onboarding: o que saiu da tela está no ?", () => {
     await ETAPAS.find((e) => e.nome === "WhatsApp (desconectado)")!.montar();
     await abrirAjuda("Conectar o WhatsApp da loja");
     expect(
-      screen.getByText(/o QR Code é renovado sozinho/i),
+      screen.getByText(/o QR Code se renova sozinho a cada 20 segundos/i),
     ).toBeInTheDocument();
   });
 
