@@ -347,6 +347,7 @@ Todos devolvem `{"erros": [{"caminho", "mensagem"}], ...}`. O handler de `Reques
 | `SessaoSimuladorNaoEncontrada` (depuração do Simulador, [simulador.md](simulador.md)) | 404 | `sessao` |
 | `ViolacaoNaoEncontrada` (API da qualidade da IA, [qualidade-ia.md](qualidade-ia.md)) | 404 | `violacao_id` |
 | `ApontamentoInvalido` (422, `caminho` = o campo), `MensagemNaoApontavel` (422), `ApontamentoTravado` (409 com `codigo: "apontamento_travado"`), `LimiteDeRegras` (409 com `codigo: "limite_regras"`), `ApontamentoNaoEncontrado`, `MensagemNaoEncontrada` e `RegraNaoEncontrada` (404) ([apontamentos.md](apontamentos.md)) | 422 / 409 / 404 | `correcao`, `motivo`, `regra`, `nota`, `situacao`, `mensagem_id`, `apontamento_id`, `regra_id` |
+| Cadastro do ERP (spec 049, [cadastro-erp.md](cadastro-erp.md)): `LojaSemConexaoErp` (409 `codigo: "sem_conexao_erp"`), `PendenteJaResolvido` (409 `ja_resolvido`), `ConfirmacaoIncompleta` (422 `confirmacao_incompleta`, com a lista `motivos`), `ItemNaoImportado` (404 `item_nao_importado`), `NaoEstavaIgnorado` (404 `nao_ignorado`) | 409 / 422 / 404 | `erp`, `erp_produto_id`, `confirmacao`, `sku` |
 | `TipoMidiaNaoSuportado` | 415 | `arquivo` |
 | `MidiaGrandeDemais` | 413 | `arquivo` |
 | `ErroGateway` (Evolution/WhatsApp) | 502 | `whatsapp` |
@@ -455,3 +456,4 @@ Constantes de código: `HEARTBEAT_S = 15` (`sse.py`), `LIMITE_EVENTOS = 200` (`d
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md) — handlers 422, 409 (com `codigo`) e 404 dos apontamentos e das regras da equipe em `erros.py` ([tech-spec](../specs/033-erros-apontados/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — `CasosPainel` com `Solicitante` (recorte, 404, assumir pelo login, vendedor do gerente), `filtro_eventos.py`, rotas do painel e dos apontamentos em `loja_autorizada_equipe`, `AssumirIn.vendedor_id` opcional (EQ-333, EQ-335) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `GET /leads/pendencias`, `POST /leads/{id}/visto` (`router_visto`, `loja_autorizada_equipe_admin_altera`), `CardLead.ultima_mensagem_em` e `pendencia`, porta `VistosLead`/`VistosLeadSql`, `leads_vistos` e `vendedor_atribuido_em` (migration 0032) ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
+- [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — cinco handlers novos em `erros.py` para o cadastro do ERP, todos com `codigo` estável para a tela ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).

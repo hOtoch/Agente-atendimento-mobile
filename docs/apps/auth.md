@@ -107,7 +107,7 @@ Esquemas HTTP (definidos em `auth.py`): `LoginEntrada {email (<=320), senha (<=1
 | `POST /lojas/{id}/acessos/{usuario_id}/senha` | `redefinir_senha` | idem | `{senha_provisoria}` nova (provisória, mostrada só aqui); derruba as sessões do login. 404 se não é desta loja ou está inativo |
 | `DELETE /lojas/{id}/acessos/{usuario_id}` | `tirar_acesso` | idem | 204; desativa o login (`ativo=false`) e derruba as sessões. **409** `ultimo_gerente` se for o último gerente ativo; 404 se não é desta loja |
 | qualquer `/admin/...` | `admin_autorizada` | cookie + `usuarios.admin` ativo | 401 sem sessão; 403 se o usuário não é admin ou está inativo (login de loja, inclusive com a marca `equipe` antiga, leva 403) |
-| `GET /admin/lojas` | `listar_lojas` (`admin.py`) | admin | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_uso, ia_pausada}]` por nome: seletor de loja, tela Lojas e filtro da "Qualidade da IA" |
+| `GET /admin/lojas` | `listar_lojas` (`admin.py`) | admin | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_uso, ia_pausada, erp_atencao}]` por nome (`erp_atencao` = o cadastro do ERP da loja tem algum alerta, spec 049; ver [cadastro-erp.md](cadastro-erp.md)): seletor de loja, tela Lojas e filtro da "Qualidade da IA" |
 | `/admin/lojas/...` (POST/GET) | `admin_operacao.py` | admin | Criar loja, liberar, suspender, redefinir senha e ver/derrubar o perfil em uso ([onboarding.md](onboarding.md)) |
 
 Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="lax"`, `secure = COOKIE_SECURE`, `path="/"`, `max_age = SESSAO_TTL_HORAS * 3600`.
@@ -150,7 +150,7 @@ Cookie (`_gravar_cookie`, `auth.py:52`): nome `sessao`, `httponly`, `samesite="l
 | `loja_autorizada_admin_altera(...)` | Igual a `loja_autorizada` (só gerente), com escrita `ADMIN_ALTERA`: o admin também altera |
 | `admin_autorizada(atual, usuarios)` | Depende de `sessao_atual` (sem sessão -> 401) e chama `ConferirAdmin` no banco **a cada requisição**: usuário inexistente, inativo ou não admin -> `AdminNaoAutorizado` (403). Desativar tira o acesso na hora; diferente do cookie, que só vive no Redis |
 | `get_usuarios_da_autorizacao` | `RepositorioUsuariosSql` com sessão de banco de **escopo de função** (`Depends(get_session, scope="function")`): a conexão volta ao pool quando a rota retorna, antes de um stream SSE começar (mesmo motivo de `get_lojas_antes_do_stream`) |
-| `get_situacao_lojas`, `get_casos_perfil_equipe` | `SituacaoLojasSql` e `CasosPerfilEquipe` para `GET /admin/lojas` (reaproveitados por `admin_operacao.py`) |
+| `get_situacao_lojas`, `get_casos_perfil_equipe`, `get_alertas_cadastro` | `SituacaoLojasSql`, `CasosPerfilEquipe` e `AlertasCadastro` para `GET /admin/lojas` (os dois primeiros reaproveitados por `admin_operacao.py`) |
 | `get_limite_tentativas` | `LimiteTentativasRedis(janela_s = LOGIN_JANELA_MIN * 60)` |
 | `get_verificador_humano` | `TurnstileCloudflare(settings.turnstile_secret)` se o segredo existir; senão `None` (dev e testes: o login não verifica) |
 
@@ -161,7 +161,7 @@ Regra do projeto (CLAUDE.md §6): todo `APIRouter` com `/lojas/{loja_id}` declar
 | `loja_autorizada` (`SO_LOJA`, só gerente) | `metricas`; no `apontamentos`: editar, retirar e `GET /regras-equipe` | só lê (GET/HEAD) |
 | `loja_autorizada_equipe` (`SO_LOJA`, gerente e vendedor) | `painel` (conversas, kanban e o SSE; o `DELETE /leads/{id}` leva também `loja_autorizada`: resetar é só do gerente), `apontamentos`: `POST` e `GET /apontamentos` (o vendedor só dos leads que vê) | só lê (GET/HEAD) |
 | `loja_autorizada_equipe_admin_altera` (`ADMIN_ALTERA`, gerente e vendedor; spec 047) | `painel` (`router_visto`): só `POST /leads/{lead_id}/visto` | lê e altera (a rota não grava para ele) |
-| `loja_autorizada_admin_altera` (`ADMIN_ALTERA`, só gerente) | `acessos` (spec 046), `config`, `conexao_erp`, `followup`, `onboarding`, `ia_loja` (o interruptor da IA, spec 044), `fotos`, `importacao` (`router_loja`), `perfil_atendimento`, `simulador`, `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`), `vendedores_erp`, `whatsapp` (`router_loja`: status, conectar e desvincular; spec 051, o admin geral conecta o número na reunião de onboarding) | lê e altera |
+| `loja_autorizada_admin_altera` (`ADMIN_ALTERA`, só gerente) | `acessos` (spec 046), `config`, `conexao_erp`, `cadastro_erp` (as telas do estoque do ERP, spec 049), `followup`, `onboarding`, `ia_loja` (o interruptor da IA, spec 044), `fotos`, `importacao` (`router_loja`), `perfil_atendimento`, `simulador`, `webchat` (o chat do Simulador, sob `/lojas/{loja_id}/simulador`), `vendedores_erp`, `whatsapp` (`router_loja`: status, conectar e desvincular; spec 051, o admin geral conecta o número na reunião de onboarding) | lê e altera |
 
  Desde o M17 **não há mais exceção pública**: o chat web deixou de ser aberto (`/webchat/{loja_id}/...` foi removido).
 
@@ -493,3 +493,4 @@ Ver também [../deploy-vps.md](../deploy-vps.md) (valores de produção) e [nucl
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — migration 0031 (`usuarios.papel`, `vendedor_id`, `nome`), `Papel`/`Area` em `domain/acesso.py`, `domain/equipe.py`, `loja_autorizada_equipe`, `/lojas/{id}/acessos`, papel e vendedor na sessão e em `GET /auth/eu` (EQ-333, EQ-334) ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — `loja_autorizada_equipe_admin_altera` (gerente, vendedor e admin geral na escrita do `visto`) e a lista `ESCRITAS_DO_ADMIN_DE_EQUIPE` do teste de varredura ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
 - [051-qr-whatsapp](../specs/051-qr-whatsapp/prd.md) — o `router_loja` do WhatsApp sai de `loja_autorizada` e passa a `loja_autorizada_admin_altera` (o admin geral conecta e desvincula); `conectar` e `desvincular` entram em `ESCRITAS_DO_ADMIN` de `test_rotas_protegidas.py` (EQ-378) ([tech-spec](../specs/051-qr-whatsapp/tech-spec.md)).
+- [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — o router `cadastro_erp` usa `loja_autorizada_admin_altera` e as 6 escritas de `/lojas/{loja_id}/cadastro-erp` entram em `ESCRITAS_DO_ADMIN`; `GET /admin/lojas` ganha `erp_atencao` ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).
