@@ -67,7 +67,7 @@ O que o código garante (e a LLM não decide): frase ou expressão com número, 
 |---|---|---|
 | `tom` | uma | `formal`, `neutro`, `descontraido` (o tom **da loja**; com rapport o cliente que escreve diferente é acompanhado) |
 | `emoji` | uma | `nenhum` (o código remove todo emoji), `poucos` (no máximo um por mensagem), `bastante` |
-| `ritmo` | uma | `direto`, `consultivo` (uma pergunta a mais sobre o uso do aparelho; a ordem dos passos não muda) |
+| `ritmo` | uma | `direto`, `consultivo` (uma pergunta a mais sobre o uso do aparelho; a ordem dos passos não muda; desde a spec 050 a pergunta é feita pelo código, uma vez, antes das opções: ver [agente.md](agente.md#voz-da-loja-nas-perguntas-prontas-seminovo-só-quando-escolhido-e-bateria-por-cor-spec-050)) |
 | `diferenciais` | várias | `garantia_propria`, `assistencia_propria`, `entrega_mesmo_dia`, `aparelhos_revisados` |
 | `diferenciais_extras` | até 3 textos | até 60 caracteres cada; recusa valor, palavra de promoção (`R$`, grátis, desconto, brinde, oferta...) e palavrão (**aceita dígito**, como sempre) |
 | `expressoes` | até 5 textos | até 30 caracteres; recusa dígito, valor, promoção e palavrão |
@@ -229,6 +229,7 @@ graph TD
 - Com perfil, a linha `Tom de voz:` do `perfil_loja` **sai** do bloco da loja (o perfil a substitui). Sem perfil, o texto é o de sempre.
 - O bloco vai no **bloco da loja** (índice 1 de `montar_sistema`), então o prefixo cacheado (índice 0) não muda.
 - O tom efetivo fica em `EstadoAtendimento.tom_resposta` (JSON do estado, sem migration; estado antigo cai no `registro_cliente`). Elogio da escolha, frase de apresentação e frase do preço leem `tom_da_resposta(estado)`.
+- **Perguntas prontas no tom da loja (spec 050).** O estilo do turno também grava `fonte_estilo` e `emoji_resposta` no estado. Com a fonte `loja` (perfil sem rapport, ou rapport com cliente neutro ou não detectado), as perguntas montadas pelo código (capacidade, condição, cor, data, troca, pagamento e a do uso) saem na versão formal, neutra ou descontraída do tom, e o emoji da pergunta vai no fim **só com "bastante"** (`livre`); com "poucos" ou "nenhum" a pergunta pronta sai sem emoji (a IA cuida do resto). Com a fonte `cliente` (rapport seguindo o cliente) ou sem perfil, o texto é o de sempre. Tabela de textos em `domain/perguntas.py`; ver [dominio.md](dominio.md) (seção 39).
 - Falha ao ler o perfil (`_ler_voz`, que delega a `ler_voz` de `emoji_saida.py`) é logada e o turno segue no padrão: o estilo nunca derruba a conversa.
 - **O "nunca emoji" cobre tudo o que sai ao cliente** (correção da revisão 1 do PR #189, #180). O gancho `validacao_saida` só vê o texto da LLM; o resto passa por `sem_emoji_se_proibido(texto, voz)`:
 
@@ -303,6 +304,8 @@ Nenhuma variável. Desde a spec 045 o perfil não usa LLM, fila nem worker. Não
 - **Recusa da equipe não tem volta.** Sem `--aprovar`, uma versão derrubada só reaparece se o dono reenviar; se a equipe derrubou a única versão, a loja fica no padrão da Power.
 - **`perfil_em_uso` da lista de lojas ignora o liga/desliga da loja**: a tela Lojas mostra "Perfil em uso (vN)" e o botão "Derrubar perfil" mesmo quando o dono desativou o perfil (a versão aprovada existe, só não vale).
 - **O texto do aceite vive no backend** (`TEXTO_ACEITE`) e chega à tela em `texto_aceite`; `aceite_texto` grava o que valia em cada envio, então mudar o texto não reescreve as provas antigas.
+- **A pergunta de capacidade só é pronta com a fonte `loja` (spec 050).** Sem perfil, a IA escreve a pergunta da capacidade com as próprias palavras (só há instrução na etapa); condição, cor, data, troca e pagamento já saem prontos mesmo sem perfil, no texto de sempre.
+- **Os emojis das perguntas são fixos, um por pergunta (spec 050)**, e só aparecem em "bastante emoji"; o dono não escolhe qual.
 
 ## Specs relacionadas
 
@@ -317,3 +320,4 @@ Nenhuma variável. Desde a spec 045 o perfil não usa LLM, fila nem worker. Não
 - [035-eval-proximo-turno](../specs/035-eval-proximo-turno/prd.md) — o teste automático e o `--testar` passam a rodar os 45 casos de passo (no lugar dos 22 do roteiro), 1 tentativa por caso, `evals/roteiro_power/{perfis,teste_perfil,voz}.py` movidos para `evals/passo/`; teto continua US$ 0,70 (M45, EQ-221) ([tech-spec](../specs/035-eval-proximo-turno/tech-spec.md)).
 - [036-curadoria-eval](../specs/036-curadoria-eval/prd.md) — o `carregar_casos` que o teste do perfil usa passa a deixar de fora os casos `arquivado` no `curadoria.json` (`test_teste_perfil.py::test_arquivado_fora_do_teste_do_perfil`); um `curadoria.json` quebrado também quebra o teste do perfil, só em tempo de execução ([curadoria-eval.md](curadoria-eval.md)).
 - [045-perfil-sem-teste](../specs/045-perfil-sem-teste/prd.md) — o perfil vale na hora, com aceite do dono e prova (quem enviou, quando, versão em cada mensagem da IA); saem o teste automático, a aprovação pela equipe e o limite diário (as specs 007, 010 e 035 acima descrevem o que existiu antes); migration 0030 (EQ-324 a EQ-327) ([tech-spec](../specs/045-perfil-sem-teste/tech-spec.md)).
+- [050-voz-e-bateria](../specs/050-voz-e-bateria/prd.md) — as perguntas prontas da qualificação seguem o tom e o emoji da loja e o ritmo consultivo faz a pergunta do uso pelo código ([tech-spec](../specs/050-voz-e-bateria/tech-spec.md)).
