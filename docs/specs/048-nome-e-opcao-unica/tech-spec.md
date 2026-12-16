@@ -108,6 +108,14 @@ A lista de cada caso alterado vai no relatório e no PR.
 - **Decisão**: "escolheu tudo" segue a regra do dono: modelo, capacidade e cor, e a condição só quando a configuração tem novo e seminovo.
 - A mudança mexe na conversa da IA, então o CD vai rodar o eval de passo real no merge. Já está autorizado (CLAUDE.md §1.6).
 
+- **Execução da EQ-343 (2026-12-16), desvios aceitos pelo orquestrador**:
+  - `consultar_preco` também espera a opção ser aceita. Com `opcao_unica_oferecida` pendente, ela devolve `bloqueado` com `faltam=["opcao"]` e a pergunta "Podemos prosseguir com essa opção?", sem valor. Isso cumpre o PRD ("não passa preço nem dá o aparelho como escolhido").
+  - A "PRÓXIMA PERGUNTA" da mensagem de estado leva o sim ao `confirmar_item` e o não à `outra_opcao`.
+  - O rótulo do `texto_pronto` sai com maiúscula ("iPhone 15 256GB Azul (Novo)", via `_rotulo_da_oferta`), e o `opcao.rotulo` continua igual.
+  - A etapa `opcao_unica` não leva as instruções de "tanto faz" (`assumida`, `instrucao_preferencia`).
+  - A recusa (`outra_opcao`) só vale com uma oferta pendente e exclui todas as unidades da mesma opção.
+  - Os 10 testes do eval fake que dependem dos casos antigos ficam vermelhos até a EQ-345.
+
 ## Fora do escopo técnico
 - Detecção do nome por regex; continua pela ferramenta `registrar_cliente`.
 - Mudanças na tela do eval e no painel.
@@ -117,3 +125,4 @@ A lista de cada caso alterado vai no relatório e no PR.
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial; aprovado pelo dono |
+| 2026-12-16 | Desvios da EQ-343 registrados em "Riscos e decisões" |
