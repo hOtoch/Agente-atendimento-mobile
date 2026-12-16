@@ -99,3 +99,4 @@ A voz do perfil aparece nas perguntas que o código faz. O ritmo consultivo perg
 |---|---|
 | 2026-12-16 | Rascunho inicial |
 | 2026-12-16 | Aprovado; na tech-spec, o emoji da pergunta pronta virou um fixo por tipo de pergunta (mais simples que a lista curta) |
+| 2026-12-16 | Implementada (EQ-355 a EQ-357); PR aberto |
