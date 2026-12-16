@@ -159,6 +159,10 @@ class EstadoAtendimento:
     ficha_desatualizada: bool = False
     """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
     ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
+    # --- opcao unica pergunta antes de confirmar (spec 048): todos com padrao ---
+    opcao_unica_oferecida: str | None = None
+    """SKU mostrado na etapa `opcao_unica` ("No momento tenho apenas esta opcao...") e ainda nao
+    aceito. Zera no `confirmar_item` e quando o interesse muda; `outra_opcao` (recusa) o exclui."""
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -220,6 +224,7 @@ class EstadoAtendimento:
             "elogiado": self.elogiado,
             "nome_perguntado": self.nome_perguntado,
             "ficha_desatualizada": self.ficha_desatualizada,
+            "opcao_unica_oferecida": self.opcao_unica_oferecida,
         }
 
     @classmethod
@@ -287,6 +292,7 @@ class EstadoAtendimento:
             elogiado=dados.get("elogiado"),
             nome_perguntado=bool(dados.get("nome_perguntado", False)),
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
+            opcao_unica_oferecida=dados.get("opcao_unica_oferecida"),
         )
 
 

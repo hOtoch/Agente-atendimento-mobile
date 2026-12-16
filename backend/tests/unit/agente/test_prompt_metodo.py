@@ -72,6 +72,10 @@ EXTRA_M37_PALAVRAS = 160
 # bateria vem por cor no `texto_pronto`.
 EXTRA_050_BATERIA_CARACTERES = 150
 EXTRA_050_BATERIA_PALAVRAS = 30
+# Spec 048 (EQ-343): a etapa `opcao_unica` ("podemos prosseguir com essa opcao?") com o aceite em
+# `confirmar_item` e a recusa em `consultar_estoque(outra_opcao)`.
+EXTRA_M48_CARACTERES = 500
+EXTRA_M48_PALAVRAS = 100
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -107,6 +111,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M38_NEGOCIACAO_CARACTERES
         + EXTRA_M37_CARACTERES
         + EXTRA_050_BATERIA_CARACTERES
+        + EXTRA_M48_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -131,6 +136,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M38_NEGOCIACAO_PALAVRAS
         + EXTRA_M37_PALAVRAS
         + EXTRA_050_BATERIA_PALAVRAS
+        + EXTRA_M48_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 

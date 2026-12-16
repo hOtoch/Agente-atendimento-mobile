@@ -118,7 +118,7 @@ async def test_sincroniza_grava_o_estoque_com_o_id_do_erp_e_o_agente_encontra_o_
     )
     r = await CatalogoFerramentas().executar(
         "consultar_estoque",
-        {"modelo": "iPhone 15 Pro", "capacidade": "256GB"},
+        {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"},
         EstadoAtendimento(),
         ctx,
     )

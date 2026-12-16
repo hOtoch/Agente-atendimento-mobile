@@ -180,7 +180,7 @@ async def test_brinde_nao_dispara_a_oferta_de_cor() -> None:
 
 ITEM_5000 = item("IP17-256-AZUL", "iPhone 17", 256, "Azul", 5000)
 MOSTRADO_5000 = {"sku": "IP17-256-AZUL", "preco_pix": "5000.00"}
-INTERESSE_17 = {"modelo": "iPhone 17", "capacidade": "256GB", "cor": None}
+INTERESSE_17 = {"modelo": "iPhone 17", "capacidade": "256GB", "cor": "Azul"}
 
 
 def _teto_pct(amb: Ambiente, pct: str) -> None:
@@ -310,7 +310,7 @@ async def test_desconto_do_aparelho_caro_nao_passa_do_teto_do_aparelho_barato() 
             await na_rodada(amb, f"r{n + 2}").rodar("liberar_desconto", PEDIR_DESCONTO, estado)
         ).estado
     assert estado.desconto.liberado == Dinheiro.de(150)
-    interesse = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": None}
+    interesse = {"modelo": "iPhone 12", "capacidade": "128GB", "cor": "Preto"}
     estado, rs = await amb.seq(
         estado,
         ("registrar_interesse", interesse),

@@ -58,7 +58,9 @@ async def test_varias_cores_sem_recusa_trazem_so_as_pedidas() -> None:
 async def test_uma_cor_na_lista_vale_como_cor() -> None:
     amb = await criar_ambiente(ITENS_15)
     r = await _consultar(amb, {"cores": ["rosa"]})
-    assert r.conteudo["sku_confirmado"] == "N15-PINK"
+    # a cor foi dita, a capacidade nao: foi a busca que completou a escolha (spec 048)
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "N15-PINK"
 
 
 async def test_cor_e_cores_juntas_valem_as_duas() -> None:
@@ -72,7 +74,8 @@ async def test_recusada_em_outro_modelo() -> None:
     """A cor recusada vale a conversa toda: outro modelo mais tarde tambem nao traz o preto."""
     amb = await criar_ambiente(ITENS_15 + ITENS_15_PLUS)
     r = await _consultar(amb, {"modelo": "iPhone 15 Plus"}, RECUSOU_PRETO)
-    assert r.conteudo["sku_confirmado"] == "N15P-BLUE"  # so sobrou o azul
+    assert r.conteudo["etapa"] == "opcao_unica"  # so sobrou o azul: mostra e pergunta
+    assert r.conteudo["opcao"]["sku"] == "N15P-BLUE"
     assert "preto" not in str(r.conteudo).lower()
 
 
@@ -104,7 +107,8 @@ async def test_pedir_a_cor_recusada_de_novo_traz_ela() -> None:
     busca devolve o preto de novo."""
     amb = await criar_ambiente(ITENS_15)
     r = await _consultar(amb, {"cores": ["preto"]}, VAZIO)
-    assert r.conteudo["sku_confirmado"] == "N15-BLACK"
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "N15-BLACK"
 
 
 async def test_so_cor_recusada() -> None:

@@ -54,14 +54,14 @@ async def test_tanto_faz_na_cor_escolhe_a_de_maior_estoque_e_nao_pergunta_a_cor(
     amb = await _ambiente()
     r = await _rodar(amb, "consultar_estoque", VAZIO, capacidade="128GB", sem_preferencia=["cor"])
     c = r.conteudo
-    assert c.get("etapa") != "cores" and "cores" not in c
-    assert c["confirmado"] is True
-    assert c["sku_confirmado"] == "IP16-128-BRANCO"
-    assert r.estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-BRANCO"
-    assert (
-        "cor" in c["instrucao_preferencia"]
-        and "Não pergunte a cor de novo" in c["instrucao_preferencia"]
-    )
+    assert "cores" not in c  # a cor nao e perguntada de novo
+    # o codigo separou a cor de maior estoque, mas o cliente nao a escolheu: mostra e pergunta se
+    # pode prosseguir (spec 048); o aparelho so e confirmado no aceite
+    assert c["etapa"] == "opcao_unica" and c["confirmado"] is False
+    assert c["opcao"]["sku"] == "IP16-128-BRANCO"
+    assert "• iPhone 16 128GB Branco (Novo)" in c["texto_pronto"]
+    assert r.estado.ficha.interesse.sku_estoque_confirmado is None
+    assert r.estado.ficha.interesse.sem_preferencia == {COR}
     assert "R$" not in json.dumps(c, ensure_ascii=False) and "preco" not in json.dumps(c)
 
 
@@ -70,7 +70,8 @@ async def test_sem_preferencia_fica_na_ficha_e_vale_nas_consultas_seguintes() ->
     r1 = await _rodar(amb, "consultar_estoque", VAZIO, capacidade="128GB", sem_preferencia=["cor"])
     assert r1.estado.ficha.interesse.sem_preferencia == {COR}
     r2 = await _rodar(amb, "consultar_estoque", r1.estado, capacidade="128GB")
-    assert r2.conteudo["sku_confirmado"] == "IP16-128-BRANCO"
+    assert r2.conteudo["etapa"] == "opcao_unica"
+    assert r2.conteudo["opcao"]["sku"] == "IP16-128-BRANCO"
 
 
 async def test_cor_explicita_vence_o_tanto_faz_anterior() -> None:
@@ -85,8 +86,8 @@ async def test_tanto_faz_na_capacidade_escolhe_a_mais_cara_e_depois_a_cor() -> N
     """Spec 037: "tanto faz" na capacidade vale a opcao mais cara (era a de menor preco)."""
     amb = await _ambiente()
     r = await _rodar(amb, "consultar_estoque", VAZIO, sem_preferencia=["armazenamento", "cor"])
-    assert r.conteudo["sku_confirmado"] == "IP16-256-PRETO"
-    assert r.conteudo["assumida"].startswith("te passo o valor do de 256GB")
+    assert r.conteudo["etapa"] == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "IP16-256-PRETO"
     assert r.estado.ficha.interesse.capacidade == 256
     assert Pendencia.APARELHO_CAPACIDADE not in pendencias(r.estado.ficha)
 
@@ -116,7 +117,8 @@ async def test_tanto_faz_na_bateria_escolhe_o_seminovo_de_maior_bateria() -> Non
         condicao="seminovo",
         sem_preferencia=["bateria"],
     )
-    assert r.conteudo["sku_confirmado"] == "B"
+    assert r.conteudo["etapa"] == "opcao_unica"  # a cor nao foi dita: o codigo separou o "B"
+    assert r.conteudo["opcao"]["sku"] == "B"
 
 
 async def test_orcamento_da_ficha_limita_a_escolha() -> None:
@@ -127,7 +129,7 @@ async def test_orcamento_da_ficha_limita_a_escolha() -> None:
     amb = await _ambiente(itens)
     estado = replace(VAZIO, ficha=VAZIO.ficha.com(orcamento_max=Dinheiro.de(5000)))
     r = await _rodar(amb, "consultar_estoque", estado, capacidade="128GB", sem_preferencia=["cor"])
-    assert r.conteudo["sku_confirmado"] == "B"
+    assert r.conteudo["opcao"]["sku"] == "B"
 
 
 async def test_campo_invalido_em_sem_preferencia_vira_erro_para_o_modelo() -> None:
@@ -184,7 +186,7 @@ async def test_reforco_o_modelo_esqueceu_de_registrar_o_tanto_faz_da_cor() -> No
     assert r1.conteudo["etapa"] == "cores"  # a IA perguntou a cor
     falando = _com_fala(amb, "tanto faz")
     r2 = await _rodar(falando, "consultar_estoque", r1.estado, capacidade="128GB")
-    assert r2.conteudo["sku_confirmado"] == "IP16-128-BRANCO"
+    assert r2.conteudo["opcao"]["sku"] == "IP16-128-BRANCO"
     assert r2.estado.ficha.interesse.sem_preferencia == {COR}
 
 
@@ -258,7 +260,10 @@ async def test_orquestrador_cor_tanto_faz_nao_pergunta_a_cor_de_novo() -> None:
         texto("Tenho Preto, Branco e Rosa. Qual cor você prefere?"),
         # turno 2: o cliente diz "tanto faz" e o modelo SO consulta (nao registra o tanto faz)
         chamada("c", "consultar_estoque", produto),
-        texto("Separei o Branco, a cor com mais estoque. Você vai dar um aparelho na troca?"),
+        texto(
+            "No momento tenho apenas esta opção do iPhone 16 de 128GB:\n"
+            "• iPhone 16 128GB Branco (Novo)\n\nPodemos prosseguir com essa opção?"
+        ),
     ]
     c = await criar_cenario(_roteiro_com_respostas(roteiro))
     c.amb.ctx.estoque._fonte._itens[c.loja_id] = list(ITENS)  # type: ignore[attr-defined]
@@ -269,10 +274,13 @@ async def test_orquestrador_cor_tanto_faz_nao_pergunta_a_cor_de_novo() -> None:
 
     await c.turno("tanto faz")
     estado = await c.atendimento.obter(c.loja_id, c.lead_id)
-    assert estado.ficha.interesse.sku_estoque_confirmado == "IP16-128-BRANCO"
+    # a cor foi o codigo que separou (spec 048): o aparelho so e confirmado no aceite
+    assert estado.ficha.interesse.sku_estoque_confirmado is None
+    assert estado.opcao_unica_oferecida == "IP16-128-BRANCO"
     assert estado.ficha.interesse.sem_preferencia == {COR}
     consulta = resultados_json(c.llm.chamadas[-1].mensagens[-1])[0]
-    assert "cores" not in consulta and consulta["sku_confirmado"] == "IP16-128-BRANCO"
+    assert "cores" not in consulta and consulta["etapa"] == "opcao_unica"
+    assert consulta["opcao"]["sku"] == "IP16-128-BRANCO"
 
 
 def _roteiro_com_respostas(itens: list[Any]) -> list[Any]:

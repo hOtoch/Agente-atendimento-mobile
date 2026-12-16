@@ -321,8 +321,10 @@ async def test_consultar_estoque_nao_oferece_alem_de_15_por_cento_do_orcamento()
     r = await amb.rodar("consultar_estoque", {"modelo": "iPhone 16"}, r1.estado)
     assert not r.erro, r.conteudo
     # R$ 4.500 + 15% = R$ 5.175: o 128GB (R$ 4.830, a opcao "um pouco acima") entra e o 256GB
-    # (R$ 5.430) nao; so sobra o 128GB, que ja vem confirmado
-    assert r.conteudo.get("sku_confirmado") == "IP16-128"
+    # (R$ 5.430) nao; so sobra o 128GB: foi a busca que completou a escolha (spec 048), entao
+    # a opcao e mostrada e o cliente aceita antes de ela ser confirmada
+    assert r.conteudo.get("etapa") == "opcao_unica"
+    assert r.conteudo["opcao"]["sku"] == "IP16-128"
     assert "256GB" not in _json(r.conteudo)
 
 

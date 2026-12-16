@@ -115,6 +115,7 @@ def test_assinaturas_combinadas() -> None:
         "condicao",
         "sem_preferencia",
         "bateria_minima",
+        "outra_opcao",
         "ver_bateria",
         "todas_as_cores",
     }

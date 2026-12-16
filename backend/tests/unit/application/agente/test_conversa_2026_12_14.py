@@ -81,7 +81,8 @@ async def _conversa() -> Cenario:
                 ]
             ),
             texto(REESCRITA_T1),
-            # turno 2: "Novo"
+            # turno 2: "Novo": sobra um aparelho so e foi a busca que completou a escolha (spec
+            # 048): a IA mostra a opcao e pergunta se pode prosseguir
             RespostaRoteirizada(
                 chamadas=[
                     chamada(
@@ -91,20 +92,33 @@ async def _conversa() -> Cenario:
                     chamada("t2c", "consultar_preco", {**BASE, "condicao": "novo"}),
                 ]
             ),
+            lambda msgs: texto(_texto_da_opcao(msgs)),
+            # turno 3: "Pode sim": o aparelho fica escolhido e so entao vem a data
+            RespostaRoteirizada(
+                chamadas=[
+                    chamada("t3a", "confirmar_item", {"sku": "DEMO-IP15-256-PINK-NO"}),
+                    chamada("t3b", "consultar_preco", {**BASE, "condicao": "novo"}),
+                ]
+            ),
             texto(
                 "Show, o rosa é uma ótima escolha. Pra te passar o valor certinho, "
                 "quando você pensa em comprar?"
             ),
-            # turno 3: "Amanha"
+            # turno 4: "Amanha"
             RespostaRoteirizada(
                 chamadas=[
-                    chamada("t3a", "registrar_compra", {"data_prevista": AMANHA}),
-                    chamada("t3b", "consultar_preco", {**BASE, "condicao": "novo"}),
+                    chamada("t4a", "registrar_compra", {"data_prevista": AMANHA}),
+                    chamada("t4b", "consultar_preco", {**BASE, "condicao": "novo"}),
                 ]
             ),
             lambda msgs: texto(_texto_pronto(msgs)),
         ]
     )
+
+
+def _texto_da_opcao(msgs: list[Any]) -> str:
+    achados = [r["texto_pronto"] for r in resultados_json(msgs[-1]) if "texto_pronto" in r]
+    return achados[-1]
 
 
 def _texto_pronto(msgs: list[Any]) -> str:
@@ -132,22 +146,36 @@ async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
     assert "bateria" not in str(estoque).lower()
     assert len(c.llm.chamadas) == 2
 
-    # turno 2: "Novo": a cor dita sem perguntar e so a pergunta da data
+    # turno 2: "Novo": sobra o iPhone 15 256GB rosa novo; a busca completou a escolha, entao a IA
+    # mostra a opcao e pergunta se pode prosseguir (sem dar o aparelho como escolhido)
     await c.turno("Novo")
     estoque, preco = _chamadas(c, 3)[1], _chamadas(c, 3)[2]
-    assert estoque["cor_unica"] == "rosa" and estoque["opcao"]["cor"] == "rosa"
+    assert estoque["etapa"] == "opcao_unica" and estoque["opcao"]["cor"] == "rosa"
+    assert preco["status"] == "bloqueado" and "R$" not in str(preco)
     assert "Pink" not in str(estoque)
-    assert preco["status"] == "bloqueado" and preco["faltam"] == ["data"]
-    assert preco["proxima_pergunta"].count("?") == 1
+    assert estoque["confirmado"] is False
     t2 = c.canal.textos[-1]
-    assert "rosa" in t2 and "Pink" not in t2 and t2.count("?") == 1
-    assert t2.endswith("comprar?")
-    assert "cor você prefere" not in t2.lower() and "R$" not in t2
+    assert t2 == (
+        "No momento tenho apenas esta opção do iPhone 15 de 256GB:\n"
+        "• iPhone 15 256GB Rosa (Novo)\n\nPodemos prosseguir com essa opção?"
+    )
+    assert "pink" not in t2.lower() and "R$" not in t2
     assert len(c.llm.chamadas) == 4
 
-    # turno 3: "Amanha": o preco com "rosa" (nunca "Pink") e a troca no fim (nao "a vista ou...")
-    await c.turno("Amanha")
+    # turno 3: "Pode sim": o aparelho fica escolhido e so entao vem a pergunta da data
+    await c.turno("Pode sim")
     preco = _chamadas(c, 5)[1]
+    assert preco["status"] == "bloqueado" and preco["faltam"] == ["data"]
+    assert preco["proxima_pergunta"].count("?") == 1
+    t3 = c.canal.textos[-1]
+    assert "rosa" in t3 and "Pink" not in t3 and t3.count("?") == 1
+    assert t3.endswith("comprar?")
+    assert "cor você prefere" not in t3.lower() and "R$" not in t3
+    assert len(c.llm.chamadas) == 6
+
+    # turno 4: "Amanha": o preco com "rosa" (nunca "Pink") e a troca no fim (nao "a vista ou...")
+    await c.turno("Amanha")
+    preco = _chamadas(c, 7)[1]
     assert preco["status"] == "preco" and preco["preco_pix"] == "R$ 3.100,00"
     assert preco["parcelamento"] == {
         "parcelas": 18,
@@ -157,13 +185,13 @@ async def test_conversa_ponta_a_ponta_caso_2026_12_14() -> None:
     pronto = preco["texto_pronto"]
     assert "rosa" in pronto and "Pink" not in pronto
     assert pronto.endswith("na troca?") and "aparelho" in pronto.split(".")[-1]
-    t3 = c.canal.textos[-1]
-    assert t3.endswith("na troca?")
-    assert "rosa" in t3 and "pink" not in t3.lower()
-    assert "à vista ou" not in t3 and "simulação" not in t3 and "simulacao" not in t3
-    assert "*R$ 3.100,00*" in t3 and "18x de R$ 200,88" in t3
-    assert t3.count("?") == 1
-    assert len(c.llm.chamadas) == 6
+    t4 = c.canal.textos[-1]
+    assert t4.endswith("na troca?")
+    assert "rosa" in t4 and "pink" not in t4.lower()
+    assert "à vista ou" not in t4 and "simulação" not in t4 and "simulacao" not in t4
+    assert "*R$ 3.100,00*" in t4 and "18x de R$ 200,88" in t4
+    assert t4.count("?") == 1
+    assert len(c.llm.chamadas) == 8
 
 
 async def test_resposta_errada_do_turno_1_com_duas_perguntas_pede_reescrita() -> None:

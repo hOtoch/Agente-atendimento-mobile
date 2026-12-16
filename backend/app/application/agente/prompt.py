@@ -68,7 +68,8 @@ _PERGUNTAS: Final[dict[Pendencia, str]] = {
         "Mostre a próxima etapa que consultar_estoque devolveu, uma por mensagem, na ordem "
         "capacidade, condição (novo ou seminovo), cor: as condições, as cores ou as opções "
         "(primeiro a explicação, depois a lista com o rotulo de cada uma, por fim a pergunta de "
-        "qual ele quer). Etapa com uma opção só: diga qual é e siga, sem perguntar."
+        "qual ele quer). Etapa com uma opção só no meio do caminho: diga qual é e siga, sem "
+        "perguntar. Etapa opcao_unica: envie o texto_pronto e espere o cliente."
     ),
     _P.DATA_COMPRA: "Pergunte quando o cliente pretende comprar.",
     _P.TEM_TROCA: "Pergunte se ele tem um aparelho para dar na troca.",
@@ -397,6 +398,7 @@ def mensagem_estado(
     pedido_confirmado: bool = False,
     desconto_pedido_antes: bool = False,
     elogio_ja_feito: bool = False,
+    opcao_unica_oferecida: bool = False,
     notas: Sequence[str] = (),
     agora: datetime | None = None,
     situacao: SituacaoLoja = None,
@@ -409,6 +411,8 @@ def mensagem_estado(
     `confirmacao_mostrada`: a ficha esta com o cliente; `pedido_confirmado`: ele aceitou.
     `desconto_pedido_antes`: ele pediu desconto antes da ficha (a primeira ficha ja traz o degrau).
     `elogio_ja_feito`: a IA ja elogiou a escolha do aparelho confirmado (spec 026).
+    `opcao_unica_oferecida`: a etapa `opcao_unica` foi mostrada e o cliente ainda nao aceitou
+    (spec 048): a proxima pergunta e a resposta dele a ela.
     `notas`: linhas extras que os ganchos do turno juntam (so nesta mensagem; o prefixo nao muda).
     `agora` (hora local da loja), `situacao` (aberta, fechada ou None = sem horario cadastrado) e
     `saudacao` (so na 1a resposta ou depois de mais de 6 h; None = nao cumprimente) vem do codigo
@@ -427,7 +431,10 @@ def mensagem_estado(
     if faltas:
         linhas.append("Pendências, em ordem:")
         linhas.extend(f"{n}. {ROTULOS_PENDENCIA[p]}" for n, p in enumerate(faltas, start=1))
-        linhas.append(f"PRÓXIMA PERGUNTA: {_pergunta(faltas[0], estoque_consultado, formas)}")
+        if opcao_unica_oferecida and faltas[0] is Pendencia.ESTOQUE_CONFIRMADO:
+            linhas.append(f"PRÓXIMA PERGUNTA: {_RESPOSTA_DA_OPCAO_UNICA}")
+        else:
+            linhas.append(f"PRÓXIMA PERGUNTA: {_pergunta(faltas[0], estoque_consultado, formas)}")
         linhas.append(
             f"NÃO chame calcular_proposta ainda (faltam {len(faltas)} itens). "
             "Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta."
@@ -510,6 +517,13 @@ def _lembrete_acordo(
             "parcelas e calcule, nunca feche."
         )
     return "A ficha de confirmação ainda não está com o cliente: chame calcular_proposta."
+
+
+_RESPOSTA_DA_OPCAO_UNICA = (
+    "Você mostrou a opção única e perguntou se podem prosseguir. Se o cliente aceitar (sim, pode "
+    "ser), chame confirmar_item com o sku dela e siga; se recusar, consultar_estoque com o "
+    "modelo e outra_opcao=true. Se ele ainda não respondeu a isso, não passe valor."
+)
 
 
 def _pede_estoque(ficha: Ficha, estoque_consultado: bool) -> bool:

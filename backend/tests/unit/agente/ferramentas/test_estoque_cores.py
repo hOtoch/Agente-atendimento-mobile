@@ -210,12 +210,16 @@ async def test_cor_recusada_continua_fora_da_lista() -> None:
     assert "- Preto" not in em_lista and len(em_lista) == 7
 
 
-async def test_cor_nao_informada_continua_a_confirmar_sem_texto_pronto() -> None:
+async def test_cor_nao_informada_aparece_como_a_confirmar_na_opcao_unica() -> None:
+    """Sem cor no cadastro o cliente nao tem cor para dizer: a busca completou a escolha (spec
+    048), entao mostra a opcao (sem cor) e pergunta; o vendedor confirma a cor."""
     itens = [item("A", "iPhone 16", 128, "não informada", 4800, qtd=4)]
     amb = await _ambiente(itens)
     c = (await _consultar(amb, capacidade="128GB")).conteudo
     assert c["cor_a_confirmar"] is True
-    assert "texto_pronto" not in c
+    assert c["etapa"] == "opcao_unica"
+    assert "informada" not in c["texto_pronto"]
+    assert "• iPhone 16 128GB (Novo)" in c["texto_pronto"]
 
 
 # --- capacidades: mesma regra -----------------------------------------------------------------

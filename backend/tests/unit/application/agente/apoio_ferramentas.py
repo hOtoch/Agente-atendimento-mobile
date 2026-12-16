@@ -175,7 +175,9 @@ def sem_valores(conteudo: dict[str, Any]) -> None:
 
 # Entradas prontas -------------------------------------------------------------------------
 
-INTERESSE_16 = {"modelo": "iPhone 16", "capacidade": "128GB", "cor": None}
+# a cor entra no pedido: com modelo, capacidade e cor ditos, o unico item que sobra ja vem
+# confirmado; sem a cor a busca pergunta "podemos prosseguir?" (spec 048, `opcao_unica`)
+INTERESSE_16 = {"modelo": "iPhone 16", "capacidade": "128GB", "cor": "Preto"}
 USADO_EXEMPLO = {
     "tem_troca": True,
     "modelo": "iPhone 16",

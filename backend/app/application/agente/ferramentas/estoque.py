@@ -28,6 +28,7 @@ from app.domain.estoque import (
     filtrar,
     resolver_modelo,
 )
+from app.domain.estoque_escolha import PERGUNTA_PROSSEGUIR, escolha_completa
 from app.domain.pagamento import PixDinheiro, calcular_pagamento
 from app.domain.perguntas import Pergunta, texto_da_pergunta
 from app.domain.preco_aparelho import deve_perguntar_uso, frase_assumida, opcao_mais_cara
@@ -180,6 +181,18 @@ def _rotulo(item: ItemEstoque, bateria: bool = False) -> str:
     `bateria` (seminovo escolhido, bateria pedida ou mínima: spec 037)."""
     cor = f" {cor_ao_cliente(item.cor or '')}" if _informada(item) else ""
     condicao = _condicao_do_rotulo(item.condicao, item.bateria_pct, bateria)
+    return f"{_nome_exibicao(item.modelo)} {item.capacidade}{cor} ({condicao})"
+
+
+def _maiuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
+
+
+def _rotulo_da_oferta(item: ItemEstoque, bateria: bool = False) -> str:
+    """O rotulo como o cliente o le na pergunta "podemos prosseguir?": cor e condicao com a inicial
+    maiuscula ("iPhone 15 256GB Azul (Novo)"; seminovo "(Seminovo, bateria 91%)")."""
+    cor = f" {_maiuscula(cor_ao_cliente(item.cor or ''))}" if _informada(item) else ""
+    condicao = _maiuscula(_condicao_do_rotulo(item.condicao, item.bateria_pct, bateria))
     return f"{_nome_exibicao(item.modelo)} {item.capacidade}{cor} ({condicao})"
 
 
@@ -580,6 +593,36 @@ def _etapa_condicoes(
     }
 
 
+_MENSAGEM_OPCAO_UNICA = (
+    "Envie o texto_pronto como está: ele mostra a opção e pergunta se pode prosseguir. Não dê o "
+    "aparelho como escolhido, não fale de preço e não junte outra pergunta. Se o cliente "
+    "aceitar (sim, pode ser...), chame confirmar_item com o sku da opção; se recusar, chame "
+    "consultar_estoque com o mesmo modelo e outra_opcao=true."
+)
+
+
+def _etapa_opcao_unica(
+    item: ItemEstoque, modelo: ModeloAparelho, capacidade_dita: Capacidade | None, bateria: bool
+) -> dict[str, Any]:
+    """A busca deixou um aparelho so e foi ela que completou a escolha: mostra e pergunta (spec
+    048). A capacidade entra no cabecalho quando o cliente a disse."""
+    da_capacidade = f" de {capacidade_dita}" if capacidade_dita is not None else ""
+    return {
+        "etapa": "opcao_unica",
+        "opcao": _opcao(item, bateria),
+        "texto_pronto": (
+            f"No momento tenho apenas esta opção do {_nome_exibicao(modelo)}{da_capacidade}:\n"
+            f"• {_rotulo_da_oferta(item, bateria)}\n\n{PERGUNTA_PROSSEGUIR}"
+        ),
+        "mensagem": _MENSAGEM_OPCAO_UNICA,
+    }
+
+
+def _mesma_opcao(a: ItemEstoque, b: ItemEstoque) -> bool:
+    """Mesma opcao para o cliente: capacidade, cor e condicao (as unidades de SKUs diferentes)."""
+    return (a.capacidade, _chave_cor(a), a.condicao) == (b.capacidade, _chave_cor(b), b.condicao)
+
+
 async def _consultar_estoque(
     entrada: dict[str, Any], estado: EstadoAtendimento, ctx: ContextoFerramentas
 ) -> _Saida:
@@ -608,6 +651,21 @@ async def _consultar_estoque(
     bateria_minima = _int_opcional(entrada, "bateria_minima")
     _bool_opcional(entrada, "todas_as_cores")  # aceito por compatibilidade, sem efeito (spec 023)
     ver_bateria = bool(_bool_opcional(entrada, "ver_bateria"))
+    oferecida = estado.opcao_unica_oferecida
+    outra_opcao = bool(_bool_opcional(entrada, "outra_opcao")) and oferecida is not None
+    if outra_opcao:
+        # o cliente recusou a opcao unica: o que ele tinha dito (capacidade, cor, condicao e
+        # "tanto faz") vale para ela e nao para o resto do modelo
+        estado = replace(
+            estado,
+            ficha=estado.ficha.com_interesse(
+                capacidade=None,
+                cor=None,
+                condicao=None,
+                sem_preferencia=frozenset(),
+                sku_estoque_confirmado=None,
+            ),
+        )
     if bateria_minima is not None and not 0 <= bateria_minima <= 100:
         raise ErroFerramenta(
             "A bateria mínima deve estar entre 0 e 100 (%). Confirme com o cliente."
@@ -627,6 +685,12 @@ async def _consultar_estoque(
         bateria_minima = None
 
     todos = await ctx.estoque.buscar(ctx.loja_id, modelo)
+    if outra_opcao:
+        recusada = next((i for i in todos if i.sku == oferecida), None)
+        if recusada is not None:
+            todos = [i for i in todos if not _mesma_opcao(i, recusada)]
+        if not filtrar(todos, modelo):
+            todos = []
     removidos = [i for i in todos if _recusada(i, recusadas)]
     if removidos:
         todos = [i for i in todos if not _recusada(i, recusadas)]
@@ -709,8 +773,9 @@ async def _consultar_estoque(
     # a consulta traz algo a dizer ao cliente ("Não há...", a bateria pedida): a pergunta do uso
     # do consultivo fica para a consulta seguinte, para nao calar a resposta (revisao 2 do PR 487)
     tem_resposta = bool(aviso_condicao) or bateria_pedida or aviso_bateria is not None
+    nova_oferta: str | None = None
     if not todos:
-        etapa = await _nao_tem(modelo, _nome_exibicao(modelo), ctx)
+        etapa = await _nao_tem(modelo, _nome_exibicao(modelo), ctx, so_havia_a_recusada=outra_opcao)
     elif aviso_condicao:
         etapa = _etapa_capacidades(filtrar(todos, modelo), aviso_condicao, estilo)
     elif capacidade is not None and not any(i.capacidade == capacidade for i in todos):
@@ -750,19 +815,37 @@ async def _consultar_estoque(
             if unica is not None:
                 ficha = ficha.com_interesse(capacidade=unica)
     elif len(itens) == 1 or _novos_iguais(itens):
-        i = itens[0]
-        ficha = ficha.com_interesse(
-            capacidade=i.capacidade,
-            cor=i.cor if _informada(i) else None,
-            sku_estoque_confirmado=i.sku,
-        )
-        etapa = {
-            "sku_confirmado": i.sku,
-            "mensagem": (
-                "Só existe uma opção compatível e ela já foi confirmada: diga qual é (a cor, se "
-                "houver, sem perguntar) e siga para a próxima etapa."
-            ),
+        i = next((x for x in itens if x.sku == confirmado), itens[0])
+        da_configuracao = {
+            x.condicao
+            for x in filtrar(todos, modelo, i.capacidade)
+            if _chave_cor(x) == _chave_cor(i)
         }
+        completa = confirmado == i.sku or escolha_completa(
+            capacidade_dita=capacidade is not None,
+            cor_dita=cor is not None,
+            condicao_dita=condicao_dita,
+            condicoes_na_configuracao=len(da_configuracao),
+        )
+        if completa:
+            ficha = ficha.com_interesse(
+                capacidade=i.capacidade,
+                cor=i.cor if _informada(i) else None,
+                sku_estoque_confirmado=i.sku,
+            )
+            etapa = {
+                "sku_confirmado": i.sku,
+                "mensagem": (
+                    "Só existe uma opção compatível e ela já foi confirmada: diga qual é (a cor, "
+                    "se houver, sem perguntar) e siga para a próxima etapa."
+                ),
+            }
+        else:
+            # foi a busca que completou a escolha: mostra e pergunta; o SKU e a cor so entram na
+            # ficha com o aceite (`confirmar_item`)
+            ficha = ficha.com_interesse(capacidade=i.capacidade)
+            etapa = _etapa_opcao_unica(i, modelo, capacidade, bateria)
+            nova_oferta = i.sku
     else:
         etapa, unica = _etapa_apos_filtros(
             itens, capacidade, condicao_dita=condicao_dita, baterias=baterias_cor, estilo=estilo
@@ -797,6 +880,8 @@ async def _consultar_estoque(
     if "sku_confirmado" in conteudo:
         exibidos = [i for i in itens if i.sku == conteudo["sku_confirmado"]]
         conteudo["opcao"] = _opcao(exibidos[0], bateria)
+    if nova_oferta is not None:
+        exibidos = [i for i in itens if i.sku == nova_oferta]
     if "sku_confirmado" in conteudo or conteudo.get("etapa") == "opcoes":
         cor_unica = _cor_unica(itens)
         if cor_unica is not None:
@@ -813,7 +898,7 @@ async def _consultar_estoque(
         elif baterias := _baterias_dos_seminovos(itens):
             conteudo["baterias_seminovos"] = baterias  # sem cor informada: so a lista anonima
         exibidos = [i for i in itens if i.condicao is Condicao.SEMINOVO]
-    if assumidas:
+    if assumidas and nova_oferta is None:  # a opcao unica ja mostra o que o sistema separou
         conteudo["assumida"] = " ".join(frase_assumida(c, i) for c, i in assumidas)
     if any(not _informada(i) for i in exibidos):
         conteudo["cor_a_confirmar"] = True
@@ -829,7 +914,7 @@ async def _consultar_estoque(
     if aviso_bateria:
         conteudo["aviso_bateria"] = aviso_bateria
     novos_avisados = _sem_repetir(estado.bateria_avisada, [*a_avisar, *citados_no_aviso])
-    if resolvidos and (instrucao := _instrucao_preferencia(resolvidos)):
+    if resolvidos and nova_oferta is None and (instrucao := _instrucao_preferencia(resolvidos)):
         conteudo["instrucao_preferencia"] = instrucao
     return _Saida(
         conteudo,
@@ -839,6 +924,7 @@ async def _consultar_estoque(
             estoque_consultado=True,
             bateria_avisada=novos_avisados,
             uso_perguntado=uso_perguntado,
+            opcao_unica_oferecida=nova_oferta,
         ),
     )
 
@@ -975,15 +1061,34 @@ def _como_item(linha: Any) -> ItemEstoque:
     )
 
 
-async def _nao_tem(pedido: ModeloAparelho, citado: str, ctx: ContextoFerramentas) -> dict[str, Any]:
-    """A loja nao tem o modelo: `nao_tem` + ate 3 equivalentes (sem preco) e a orientacao."""
+async def _nao_tem(
+    pedido: ModeloAparelho,
+    citado: str,
+    ctx: ContextoFerramentas,
+    so_havia_a_recusada: bool = False,
+) -> dict[str, Any]:
+    """A loja nao tem o modelo: `nao_tem` + ate 3 equivalentes (sem preco) e a orientacao.
+    `so_havia_a_recusada`: tem o modelo, mas so a opcao unica que o cliente recusou (spec 048)."""
     try:
         linhas = await ctx.config.obter_estoque(ctx.loja_id)
     except LojaNaoEncontrada:
         linhas = []
     achados = equivalentes(pedido, [_como_item(linha) for linha in linhas])
     lista = [{"modelo": _nome_exibicao(i.modelo), "marca": i.modelo.marca} for i in achados]
-    if lista:
+    if lista and so_havia_a_recusada:
+        instrucao = (
+            f"O cliente não quis a única opção do {citado} e não há outra agora. Diga isso com "
+            "clareza, sem inventar estoque, e ofereça o equivalente (mesmo nível) numa frase, "
+            "terminando com uma pergunta. Não fale de preço agora; se o cliente topar, chame "
+            "consultar_estoque com o modelo equivalente."
+        )
+    elif so_havia_a_recusada:
+        instrucao = (
+            f"O cliente não quis a única opção do {citado} e não há outra agora, nem aparelho do "
+            "mesmo nível no estoque. Diga isso com clareza, não sugira outro aparelho e pergunte "
+            "quanto o cliente pretende investir (o orçamento) para você buscar o que cabe."
+        )
+    elif lista:
         instrucao = (
             f"A loja não tem {citado}. Diga isso com clareza, sem inventar estoque, e ofereça o "
             "equivalente (mesmo nível) numa frase, terminando com uma pergunta. Não fale de "
@@ -1096,7 +1201,13 @@ async def _confirmar_item(
     if _sem_bateria(item) and item.sku not in avisados:
         conteudo["instrucao_bateria"] = _INSTRUCAO_SEM_BATERIA
         avisados = _sem_repetir(avisados, [item.sku])
-    novo = replace(estado, ficha=ficha, estoque_consultado=True, bateria_avisada=avisados)
+    novo = replace(
+        estado,
+        ficha=ficha,
+        estoque_consultado=True,
+        bateria_avisada=avisados,
+        opcao_unica_oferecida=None,
+    )
     # o elogio da escolha sai na resposta deste turno; o turno seguinte avisa que ja foi feito
     return _Saida(conteudo, replace(novo, elogiado=chave_aparelho(novo)))
 
@@ -1108,15 +1219,20 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
         "capacidades (ordem crescente, com condição e unidades); pergunte qual ele prefere. "
         "Com capacidade, sem condição, havendo novo e seminovo: etapa condicoes, com o "
         "texto_pronto (as condições e a pergunta); envie-o. Com a condição e sem cor: devolve as "
-        "cores; pergunte a cor. Etapa com uma opção só (uma cor só, uma condição só): a "
-        "consulta diz qual é; diga ao cliente sem perguntar. Com capacidade, condição e cor: "
-        "devolve os itens para ele escolher com confirmar_item. Se o cliente pediu mais de uma "
-        "cor ('rosa ou azul'), passe todas em cores: a consulta traz só elas. A cor que o cliente "
-        "recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier so_cor_recusada, "
-        "o modelo só tem essa cor: diga isso e pergunte se ele aceita ou ofereça outro modelo. "
+        "cores; pergunte a cor. Etapa intermediária com uma opção só (uma cor só, uma condição "
+        "só): a consulta diz qual é; diga ao cliente sem perguntar. Com capacidade, condição e "
+        "cor: devolve os itens para ele escolher com confirmar_item. Se o cliente pediu mais de "
+        "uma cor ('rosa ou azul'), passe todas em cores: a consulta traz só elas. A cor que o "
+        "cliente recusou ('nada de preto') o sistema já guarda e nunca devolve; se vier "
+        "so_cor_recusada, o modelo só tem essa cor: diga isso e pergunte se ele aceita ou "
+        "ofereça outro modelo. "
         "Cada opção traz o rotulo completo (modelo, capacidade, cor em português, condição e, "
-        "se pedida, bateria): use-o como o nome da opção na lista. Só existindo um item "
-        "compatível ele já é confirmado. "
+        "se pedida, bateria): use-o como o nome da opção na lista. Se sobrar um aparelho só e o "
+        "cliente disse capacidade e cor (e a condição, havendo novo e seminovo), ele já vem "
+        "confirmado (sku_confirmado). Se foi a busca que completou a escolha, vem a etapa "
+        "opcao_unica: envie o texto_pronto (mostra a opção e pergunta se podem prosseguir) e "
+        "espere; se o cliente aceitar, chame confirmar_item com o sku; se recusar, chame "
+        "consultar_estoque com o modelo e outra_opcao: true. "
         "Se o cliente disse que quer novo ou seminovo, passe condicao: a consulta traz só "
         "essa condição (e lembra dela nas próximas). Perguntar do seminovo ('tem quanto de "
         "bateria?', 'o novo tem garantia?') não é escolher: não passe condicao. A bateria do "
@@ -1174,6 +1290,11 @@ _DEF_CONSULTAR_ESTOQUE = DefinicaoFerramenta(
                     "seminovo; null se ele não pediu."
                 ),
             },
+            "outra_opcao": _bool(
+                "true só depois de a etapa opcao_unica ser mostrada e o cliente recusar a opção: "
+                "a consulta lista o resto do modelo (sem a recusada) ou, sem nada, os "
+                "equivalentes. Passe só o modelo."
+            ),
         }
     ),
     estrita=False,

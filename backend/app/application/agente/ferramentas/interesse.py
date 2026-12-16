@@ -309,7 +309,12 @@ async def _registrar_interesse(
     prefs = preferencias_do_turno(entrada, estado.ficha, ctx, modelo, capacidade, cor)
     ficha, mudou = _aplicar_interesse(estado.ficha, modelo, capacidade, cor, condicao, prefs)
     ficha = com_orcamento_e_uso(ficha, entrada)
-    novo = replace(estado, ficha=ficha, estoque_consultado=estado.estoque_consultado and not mudou)
+    novo = replace(
+        estado,
+        ficha=ficha,
+        estoque_consultado=estado.estoque_consultado and not mudou,
+        opcao_unica_oferecida=None if mudou else estado.opcao_unica_oferecida,
+    )
     conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
     if novo.ficha.interesse.sku_estoque_confirmado is None:
         conteudo["proximo_passo"] = "Chame consultar_estoque para ver as opções disponíveis."

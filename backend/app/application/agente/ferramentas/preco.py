@@ -46,6 +46,7 @@ from app.domain.cores import (
 )
 from app.domain.desconto import negociado_no_teto
 from app.domain.estoque import Condicao, ItemEstoque, filtrar
+from app.domain.estoque_escolha import PERGUNTA_PROSSEGUIR
 from app.domain.ficha import Pendencia, pendencias
 from app.domain.pagamento import (
     AvisoProposta,
@@ -443,6 +444,11 @@ async def _consultar_preco(
 
     # item confirmado: o aparelho esta inteiro definido (capacidade, condicao e cor)
     confirmado = _produto_confirmado(estado, modelo, itens)
+    oferecida = estado.opcao_unica_oferecida
+    if confirmado is None and oferecida is not None and any(i.sku == oferecida for i in itens):
+        # a opcao unica foi mostrada e o cliente ainda nao aceitou (spec 048): sem aparelho nao ha
+        # valor; a pergunta e a mesma do texto pronto da etapa
+        return _Saida(_aguarda_a_opcao(), estado)
     candidatos = itens if confirmado is None else [confirmado]
     if confirmado is not None:
         capacidade, condicao, cor = confirmado.capacidade, confirmado.condicao, confirmado.cor
@@ -484,6 +490,21 @@ def _vezes_da_cor(estado: EstadoAtendimento, chave: str) -> int:
     """Quantas vezes a cor ja foi pedida para ESTA consulta (muda modelo, capacidade ou condicao:
     recomeca do zero)."""
     return estado.vezes_cor_pedida if estado.cor_pedida_para == chave else 0
+
+
+def _aguarda_a_opcao() -> dict[str, Any]:
+    """Preco pedido com a opcao unica mostrada e nao aceita: nenhum valor, so a pergunta dela."""
+    return {
+        "status": "bloqueado",
+        "bloqueado": True,
+        "mensagem": (
+            "Ainda não posso passar o valor: o cliente não aceitou a opção que a busca mostrou "
+            "(etapa opcao_unica). Envie só a proxima_pergunta, sem citar valores; se ele aceitar, "
+            "chame confirmar_item e depois consulte o preço."
+        ),
+        "faltam": ["opcao"],
+        "proxima_pergunta": PERGUNTA_PROSSEGUIR,
+    }
 
 
 def _bloqueado(estado: EstadoAtendimento, falta: FaltaDado) -> dict[str, Any]:

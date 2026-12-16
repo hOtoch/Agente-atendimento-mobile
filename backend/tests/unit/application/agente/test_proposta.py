@@ -26,11 +26,16 @@ from .apoio_ferramentas import (
 VAZIO = EstadoAtendimento()
 
 
-async def _ate_proposta(amb: Ambiente, usado: dict[str, Any], compra: dict[str, Any]) -> Any:
+async def _ate_proposta(
+    amb: Ambiente,
+    usado: dict[str, Any],
+    compra: dict[str, Any],
+    interesse: dict[str, Any] = INTERESSE_16,
+) -> Any:
     _, resultados = await amb.seq(
         VAZIO,
-        ("registrar_interesse", INTERESSE_16),
-        ("consultar_estoque", INTERESSE_16),
+        ("registrar_interesse", interesse),
+        ("consultar_estoque", interesse),
         ("registrar_usado", usado),
         ("registrar_compra", compra),
         ("calcular_proposta", {}),
@@ -246,7 +251,9 @@ async def test_cor_em_portugues() -> None:
     from .apoio_ferramentas import item
 
     amb = await criar_ambiente([item("IP16-128-PINK", "iPhone 16", 128, "Pink", 4830)])
-    proposta = await _ate_proposta(amb, {"tem_troca": False}, COMPRA_HOJE_12X)
+    proposta = await _ate_proposta(
+        amb, {"tem_troca": False}, COMPRA_HOJE_12X, {**INTERESSE_16, "cor": "rosa"}
+    )
 
     assert proposta.conteudo["aparelho"]["cor"] == "rosa"
 

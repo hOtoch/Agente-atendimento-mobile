@@ -222,8 +222,8 @@ async def test_proposta_usa_a_troca_limitada() -> None:
     amb = await _amb()
     estado, _ = await amb.seq(
         EstadoAtendimento(),
-        ("registrar_interesse", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": None}),
-        ("consultar_estoque", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": None}),
+        ("registrar_interesse", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"}),
+        ("consultar_estoque", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"}),
         ("registrar_usado", COMPLETO),
         ("registrar_compra", COMPRA_HOJE_12X),
     )
@@ -242,7 +242,7 @@ async def test_proposta_usa_a_troca_limitada() -> None:
 
 DESEJADO = [item("IP14-128-PRETO", "iPhone 14", 128, "Preto", 2500)]
 PEDIDO_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "condicao": "novo"}
-INTERESSE_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "cor": None}
+INTERESSE_14 = {"modelo": "iPhone 14", "capacidade": "128GB", "cor": "Preto"}
 
 
 def _estado_14(*, fechada: bool = True) -> EstadoAtendimento:

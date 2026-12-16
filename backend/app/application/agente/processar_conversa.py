@@ -693,6 +693,7 @@ class _Turno:
                         pedido_confirmado=self._estado.pedido_confirmado,
                         desconto_pedido_antes=self._estado.desconto_pedido_antes,
                         elogio_ja_feito=elogio_ja_feito(self._estado),
+                        opcao_unica_oferecida=self._estado.opcao_unica_oferecida is not None,
                         notas=notas,
                         agora=hora.agora,
                         situacao=hora.situacao,
