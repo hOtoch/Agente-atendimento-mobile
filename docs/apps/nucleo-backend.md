@@ -39,7 +39,7 @@ Fluxo resumido de uma mensagem: cliente escreve → API grava e agenda → (espe
 
 | Arquivo | Papel |
 |---|---|
-| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 28 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`; na M43, `apontamentos_admin_router` e `apontamentos_router`, logo depois do `qualidade_router`; na M44, o `horario_ia_router`, logo depois do `followup_router`; na spec 036, o `eval_admin_router`, logo depois do `apontamentos_admin_router`; na spec 044, o `ia_loja_router`, logo depois do `horario_ia_router`; na spec 046, o `acessos_router`, logo depois do `admin_router`; na spec 047, o `painel_visto_router`, o `router_visto` de `painel.py`, logo depois do `painel_router`). **Não há `lifespan`** (ver Pegadinhas). |
+| `backend/app/main.py` | Instancia `FastAPI(title="Agente de Atendimento Mobile")`, adiciona `CORSMiddleware`, chama `registrar_handlers` e `registrar_openapi`, inclui 29 routers (os 14 antigos, mais `onboarding_router`, `simulador_router`, `fotos_router` e `perfil_atendimento_router`, este logo depois do `painel_router`, e, logo depois do `auth_router`, `admin_router`, `admin_operacao_router` e `qualidade_router`; na M26 o `equipe_router` da M25 virou os dois routers `admin*`; na M43, `apontamentos_admin_router` e `apontamentos_router`, logo depois do `qualidade_router`; na M44, o `horario_ia_router`, logo depois do `followup_router`; na spec 036, o `eval_admin_router`, logo depois do `apontamentos_admin_router`; na spec 044, o `ia_loja_router`, logo depois do `horario_ia_router`; na spec 049, o `cadastro_erp_router`, logo depois do `conexao_erp_router`; na spec 046, o `acessos_router`, logo depois do `admin_router`; na spec 047, o `painel_visto_router`, o `router_visto` de `painel.py`, logo depois do `painel_router`). **Não há `lifespan`** (ver Pegadinhas). |
 | `backend/app/adapters/inbound/health.py` | `GET /health` → `{"status": "ok", "versao": ...}`. Sem checar banco nem Redis. |
 | `backend/app/infra/settings.py` | Classe `Settings` (pydantic-settings) + `get_settings()` com `lru_cache`. Lê `../.env` e `.env`. |
 | `backend/app/infra/composicao.py` (609 linhas) | Composition root: `montar_*` (recebem a sessão/dependências já prontas) e `criar_*` (constroem tudo a partir de `Settings`/Redis). `montar_redator_followup` (M42) monta o `RedatorFollowupLLM` e é usado pelo follow-up e pela retomada do retorno da IA. |
@@ -115,6 +115,7 @@ Este módulo não define regras de negócio; ele **persiste** as entidades do do
 | `followup_router` | `http/followup.py` | follow-up ([atendimento-handoff.md](atendimento-handoff.md)) |
 | `fotos_router` | `http/fotos.py` | fotos do estoque (M13; ainda sem documento próprio) |
 | `conexao_erp_router`, `vendedores_erp_router` | `http/conexao_erp.py`, `http/vendedores_erp.py` | ERP ([estoque-erp.md](estoque-erp.md)) |
+| `cadastro_erp_router` | `http/cadastro_erp.py` | telas do cadastro do ERP: `/lojas/{id}/cadastro-erp*` ([cadastro-erp.md](cadastro-erp.md)) |
 | `importacao_router`, `importacao_loja_router` | `http/importacao.py` | modelos e importação xlsx |
 | `onboarding_router` | `http/onboarding.py` | onboarding guiado: `/lojas/{id}/onboarding*` ([onboarding.md](onboarding.md)) |
 | `simulador_router` | `http/simulador.py` | `POST /lojas/{id}/simulador/sessoes` ([onboarding.md](onboarding.md)) e `GET .../sessoes/{sessao}/depuracao` ([simulador.md](simulador.md)) |
@@ -218,7 +219,7 @@ sequenceDiagram
     participant R as Rota
     U->>M: import app.main
     M->>S: Settings() le env + ../.env
-    M->>M: CORS, handlers, OpenAPI, 28 routers
+    M->>M: CORS, handlers, OpenAPI, 29 routers
     Note over U,M: sem lifespan: nada conecta no startup
     R->>D: Depends(get_session)
     D->>D: _factory() cria engine+sessionmaker 1 vez
@@ -579,3 +580,4 @@ Padrão real do código (exemplo seguido por `LLMPort`, `PedidoPort`, `FonteEsto
 - [042-cadastro-erp-por-loja](../specs/042-cadastro-erp-por-loja/prd.md) — migration 0029 (`cadastro_erp_*` e colunas `ultimo_bom_*`), `CadastroErp*Row` em `models.py`, cron `sugerir_cadastro_erp` no `WorkerSettings`, `RepositorioCadastroErpSql` na `montar_sincronizar_estoque_erp` e `RegrasCadastroPorFabrica` em `criar_processador`, settings `CADASTRO_ERP_*` e `criar_llm_cadastro` ([tech-spec](../specs/042-cadastro-erp-por-loja/tech-spec.md)).
 - [046-logins-papeis](../specs/046-logins-papeis/prd.md) — migration 0031 (`usuarios.papel`, `vendedor_id`, `nome`), `acessos_router` em `main.py`, `loja_autorizada_equipe`, `get_casos_acessos`, `get_casos_config` (gancho de desativar o login do vendedor removido) e `get_abrir_sessao` em `dependencias.py` ([tech-spec](../specs/046-logins-papeis/tech-spec.md)).
 - [047-conversas-atendente](../specs/047-conversas-atendente/prd.md) — migration 0032 (`leads_vistos`, `leads.vendedor_atribuido_em` e o gatilho), `LeadVisto` em `models.py`, `VistosLeadSql` na composição (`montar_casos_painel`), `painel_visto_router` em `main.py` e `loja_autorizada_equipe_admin_altera` em `dependencias.py` ([tech-spec](../specs/047-conversas-atendente/tech-spec.md)).
+- [049-telas-cadastro-erp](../specs/049-telas-cadastro-erp/prd.md) — o `cadastro_erp_router` em `main.py`, `get_casos_cadastro_erp` e `get_alertas_cadastro` em `dependencias.py`, `montar_casos_cadastro_erp` com os casos novos em `infra/cadastro_erp.py` e os handlers de erro com `codigo` em `http/erros.py`; sem migration nem settings novas ([tech-spec](../specs/049-telas-cadastro-erp/tech-spec.md)).

@@ -9,3 +9,4 @@
 - [Conversas do atendente (spec 047)](project_conversas_atendente.md) — onde propagar visto por login, pendência, avisos; migrations 32, routers 28, front 153
 - [Conexão do WhatsApp (spec 051)](project_whatsapp_conexao.md) — onde propagar o admin geral conectando, features/whatsapp e bloco em Ajustes (11 blocos)
 - [Próximo passo único (spec 052)](project_proximo_passo_unico.md) — onde propagar o decisor/objetivo do turno; contagens (domain 65, 51 casos) e restos a grepar
+- [Telas do cadastro do ERP (spec 049)](project_telas_cadastro_erp.md) — onde propagar rotas /cadastro-erp, erp_atencao; routers 27, front 152 testes

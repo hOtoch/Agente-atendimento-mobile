@@ -12,7 +12,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 
 1. Abra o endereço do painel: quem ainda não entrou vê a **página de apresentação** da EquAItor (veja "Tela: Página inicial" abaixo) e clica em **Entrar** para chegar ao login; quem já está logado cai direto no painel. Informe **e-mail e senha**. Não existe cadastro público: o acesso é criado pelo time técnico, que entrega uma **senha provisória**.
 2. No primeiro acesso (senha provisória) o painel leva direto para **Trocar senha**; só depois libera o resto. Se a loja ainda não enviou o onboarding, depois de trocar a senha o painel **abre direto no Onboarding** (a entrada `/inicio` também leva para lá); as demais lojas vão para o **Hoje**.
-3. A **barra lateral** à esquerda tem **cinco itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo). Isso vale para o **gerente**; o **vendedor** vê só **Hoje** e **Conversas** (ver "Gerente e vendedor: cada um com o seu login", logo abaixo):
+3. A **barra lateral** à esquerda tem **seis itens** no dia a dia (a loja que ainda não enviou o onboarding vê também **Minha loja**, no topo). Isso vale para o **gerente**; o **vendedor** vê só **Hoje** e **Conversas** (ver "Gerente e vendedor: cada um com o seu login", logo abaixo):
 
 | Item do menu | Para que serve |
 |---|---|
@@ -20,6 +20,7 @@ O agente de IA atende os clientes da loja (WhatsApp e chat web); o **painel** é
 | Hoje | A tela de abertura: números do dia, quem está esperando por você, quem atende (IA ou equipe) e o funil. |
 | Conversas | Os mesmos clientes em duas visões: **Quadro** (o funil por etapa, o antigo Kanban) e **Lista** (a caixa de entrada para ler, assumir e responder). Tem o botão **Testar a IA**. Com conversas esperando por você, o menu mostra um **número** ao lado do nome ("3 precisam de você") e o título da aba do navegador também ("(3) Conversas · EquAItor"). |
 | Desempenho | Números e gráficos do atendimento da IA. |
+| Estoque do ERP | Os aparelhos que o ERP mandou e o sistema ainda não soube classificar, as regras da loja e a correção dos que já entraram (ver [Tela: Estoque do ERP](#tela-estoque-do-erp-estoque-erp)). |
 | Erros apontados | Os erros da IA que a sua loja apontou e o que a equipe EquAItor decidiu (ver [Tela: Erros apontados](#tela-erros-apontados-erros-apontados)). |
 | Lojas | **Só aparece para o admin da plataforma** (o dono da loja não vê): lista as lojas, libera/suspende a IA, cria loja e redefine senha (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). |
 | Qualidade da IA | **Só aparece para o admin da plataforma** (o dono da loja não vê): o boletim diário da IA nas conversas reais de todas as lojas. |
@@ -48,7 +49,7 @@ Cada pessoa da loja entra com o **próprio e-mail e senha**, e o login tem um **
 **Se você é o admin da plataforma** (login sem loja, criado pelo time técnico com `scripts/admin.py`), o painel funciona diferente:
 
 - Depois do login (e da troca da senha provisória) você cai em **Lojas**. O menu mostra só **Lojas**, **Qualidade da IA**, **Eval da IA** e **Erros apontados** (a fila, com o contador de pendentes) enquanto nenhuma loja estiver escolhida.
-- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho e Ajustes (sem Minha loja e sem a lista Erros apontados da loja, que são do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
+- No lugar do nome da loja, no topo da barra, há um **seletor de loja**. Ao escolher uma, o menu ganha Hoje, Conversas, Desempenho, Estoque do ERP e Ajustes (sem Minha loja e sem a lista Erros apontados da loja, que são do lojista) e aparece a faixa **"Vendo como admin: <loja>"** com o botão **Sair da loja**. A escolha fica lembrada neste navegador. Abrir um endereço de loja (ex.: `/hoje`) sem loja escolhida leva de volta a Lojas com o aviso "Escolha uma loja para ver Hoje, conversas, desempenho e ajustes".
 - **Só leitura onde há cliente do outro lado:** em Conversas some a caixa de resposta e os botões Assumir, Devolver e Resetar (aparece "Só leitura: quem atende e responde é a loja."); no Quadro os cards não arrastam e, no Hoje, some o link **Assumir**; o WhatsApp **não** é mais só leitura: o admin geral conecta e desvincula o número da loja (spec 051), por exemplo na reunião de onboarding.
 - **Altera:** configurações, follow-up, ERP, perfil de atendimento, onboarding, estoque/importação, vendedores e Simulador. O servidor recusa (403) qualquer outra escrita, mesmo que alguém chame a API direto.
 - O aviso de situação da IA (aguardando onboarding, aguardando liberação, suspenso) **não aparece** para o admin: ele cuida da liberação em Lojas.
@@ -64,6 +65,7 @@ O painel se chama **EquAItor** (a marca-mãe; este painel é o produto **Atendim
 | Suspenso | "O atendimento da IA está pausado. Fale com a equipe EquAItor" | Falar com a equipe |
 | Liberado, com a garantia cadastrada | (nada) | |
 | Liberado, **sem garantia cadastrada** | "Cadastre a garantia da loja", com o botão **Cadastrar** (leva à aba Loja do Onboarding) | Preencher a garantia (texto único, ou novo **e** seminovo); a faixa some assim que ela é salva |
+| Liberado, **ERP com alerta** (spec 049) | "Nenhum aparelho entrou na última sincronização", "Entraram bem menos aparelhos que o normal" ou "Aparelhos esperando revisão há mais de 1 dia", com o botão **Revisar** (leva ao Estoque do ERP) | Revisar a fila; a faixa some quando o alerta passa (é conferida de novo a cada troca de tela) |
 
 Sem a garantia cadastrada a IA **continua atendendo**, mas não tem prazo para dizer: se ela escrever um prazo de garantia, o sistema troca a frase por "O vendedor confirma a garantia certinho pra você" antes de enviar. Com a garantia cadastrada, uma frase com prazo diferente do cadastrado é trocada pela garantia da loja.
 
@@ -459,13 +461,55 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 ---
 
+## Tela: Estoque do ERP (`/estoque-erp`)
+
+**Para quem é:** o dono da loja (e o admin geral quando escolhe uma loja; ele também altera). Vale para a loja que já conectou o ERP; sem conexão a tela diz **"Conecte o ERP em Ajustes"** com o botão **Abrir Ajustes**.
+
+**Para que serve:** o sistema lê o estoque do ERP (Mercado Phone) e entende sozinho a maioria dos aparelhos. Quando **não tem certeza** (a loja escreveu o tipo de um jeito novo, o modelo veio misturado com IMEI, não deu para saber a capacidade...), ele **não descarta nem chuta**: guarda o aparelho numa caixa de dúvidas e espera o dono. Aqui o dono resolve. O que ele decide **vale para os parecidos**: confirmar "MOTO G6 PLUS" uma vez serve para o mesmo modelo com outro IMEI, e dizer que "ANDROID" é celular resolve de uma vez todos os que dependiam disso. Enquanto o aparelho espera, ele **não está no estoque** e a IA não o oferece.
+
+No topo da tela ficam o título, a hora da última sincronização, o botão **Sincronizar agora** e as três abas (**Pendentes**, com o número de aparelhos esperando, **Regras** e **Importados**; cada uma é um endereço próprio).
+
+### Aba Pendentes (`/estoque-erp`)
+
+Um cartão por aparelho: o nome como veio do ERP (sem os números longos de IMEI), o tipo, a disponibilidade, o preço e a quantidade, os **motivos** em português ("Não sabemos o modelo", "Não sabemos a capacidade", "Não sabemos se é celular", "Não sabemos se está à venda", "Não sabemos a marca", "Não sabemos se é novo ou seminovo") e o **palpite da IA** (modelo, marca, capacidade, estado e cor), ou "A IA ainda não analisou".
+
+| Quero... | Como | O que acontece |
+|---|---|---|
+| Aceitar o palpite da IA | **Confirmar** (só aparece quando o palpite está completo: modelo, marca, capacidade e estado) | O aparelho entra no estoque na hora e vale para os do mesmo modelo |
+| Corrigir antes de aceitar | **Editar** | Abre um painel com o formulário já preenchido (o que o sistema já sabia e, no resto, o palpite). Modelo, marca, capacidade e estado são obrigatórios; o modelo sugere os já conhecidos da loja. Se faltar algo, o campo fica marcado |
+| Dizer que não é celular | **Não é celular** | Sai da fila e é ignorado nas próximas sincronizações (dá para desfazer na aba Regras) |
+| Ensinar um tipo ou uma disponibilidade | A pergunta no cartão ("ANDROID é celular?", "'DISPONIVEL.' está à venda?") com **Sim** ou **Não** | Todos os pendentes que dependiam daquele texto são reavaliados |
+| Aceitar de uma vez | **Confirmar todas as sugestões completas** | Abre uma lista com cada aparelho e o palpite para conferir; **Confirmar** envia. A tela diz "N aparelhos entraram" |
+
+Se outra pessoa (ou o comando da equipe) já resolveu o item, a tela avisa **"Este item já foi resolvido"** e atualiza a fila. Fila vazia: "Nenhum aparelho esperando revisão".
+
+### Aba Regras (`/estoque-erp/regras`)
+
+Mostra **o que o ERP mandou** e como a loja classificou cada texto: **Tipos vistos no ERP** e **Disponibilidades vistas**. Cada linha traz o texto, quantos itens há no ERP, quantos parecem celular, até três exemplos, um selo (**Celular**, **Não é celular**, **À venda**, **Fora de venda** ou **Sem classificação**, em amarelo) e a escolha **É celular / Não é** (tipos) ou **À venda / Fora de venda** (disponibilidades). Escolher reavalia a fila e a tela diz "Entraram N e M ficaram pendentes". Sem leitura ainda: "Sincronize para ver o que o ERP mandou".
+
+Embaixo, **Marcados como não celular**: os itens que o dono descartou, com o botão **Voltar para a fila** ("Voltam na próxima sincronização": o aparelho não reaparece na hora).
+
+### Aba Importados (`/estoque-erp/importados`)
+
+Os aparelhos que **já entraram no estoque** vindos do ERP, com busca por modelo ou marca. Cada linha mostra modelo, marca, capacidade, cor, estado, preço e quantidade, e o selo **Corrigido** quando a loja já mexeu. **Corrigir** abre um painel ("Preço e quantidade vêm do ERP"): dá para mudar modelo, marca, capacidade, cor e estado, **nunca preço ou quantidade**. O painel manda só o que você mudou. A correção vale sempre para aquele aparelho; ela só ensina o modelo para os outros aparelhos iguais quando a correção do aparelho já tem **modelo e marca** (os dois).
+
+### Em outros lugares do painel
+
+- **Faixa no topo** (só loja liberada e só para o lojista): o texto do alerta e o botão **Revisar** (tabela de "Aviso no topo do painel", acima).
+- **Ajustes > Conexão com o ERP** (conexão pronta): quando há aparelhos esperando, a linha **"N aparelhos esperando revisão"** com o botão **Revisar**; some quando não há nenhum.
+- **Lojas** (admin): o selo amarelo **ERP pede atenção** no cartão da loja com qualquer um dos três alertas.
+
+**Bloco técnico:** `frontend/src/features/estoque-erp/` (`pendentes.tsx`, `regras.tsx`, `importados.tsx`, `formulario-aparelho.tsx`, `cabecalho-estoque-erp.tsx`, `rotulos.ts` com o português dos códigos, `use-cadastro-erp.ts` com os hooks) e `frontend/src/app/estoque-erp/` (um `page.tsx` por aba e o `layout.tsx` que dá o título da aba do navegador "Estoque do ERP"); API `/lojas/{loja_id}/cadastro-erp/*` (9 rotas; dono e admin geral alteram). Regras e fluxos em [apps/cadastro-erp.md](apps/cadastro-erp.md). O comando da equipe `scripts/cadastro_erp.py` continua valendo para a equipe, na VPS.
+
+---
+
 ## Tela: Lojas (`/lojas`, só admin)
 
 **Para quem é:** o admin da plataforma (login sem loja), não o dono da loja. Quem abrir o endereço sem ser admin vê "Acesso só para o admin". É a primeira tela do admin depois do login.
 
 **Para que serve:** fazer pelo painel o que antes era comando na VPS: ver a situação de cada loja, **liberar ou suspender a IA**, **criar uma loja nova**, **redefinir a senha do dono** e **derrubar o perfil de atendimento** de uma loja, se a voz que ela escreveu causar problema.
 
-**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em uso (vN)** quando a loja tem um perfil de atendimento valendo (N = número da versão), o selo amarelo **IA desligada pela loja** (só em loja liberada cujo dono desligou a IA em Ajustes: a loja está liberada, mas a IA está calada por escolha dele; quem religa é o dono, ou você ao abrir a loja) e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
+**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em uso (vN)** quando a loja tem um perfil de atendimento valendo (N = número da versão), o selo amarelo **ERP pede atenção** (a loja tem um alerta do cadastro do ERP, ver [Tela: Estoque do ERP](#tela-estoque-do-erp-estoque-erp)), o selo amarelo **IA desligada pela loja** (só em loja liberada cujo dono desligou a IA em Ajustes: a loja está liberada, mas a IA está calada por escolha dele; quem religa é o dono, ou você ao abrir a loja) e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
 
 | Quero... | Como | O que acontece |
 |---|---|---|
@@ -759,6 +803,7 @@ No alto do painel, a sequência **Chave, Testar, Unidade, Sincronizar** e a barr
 | Selos | A situação da conexão (tabela abaixo) e **Chave configurada** |
 | Última sincronização | "Última sincronização: <data>" ou "Ainda não sincronizou." Com a chave recusada, o aviso "Gere uma nova chave e cole aqui" |
 | **Sincronizar agora** | Botão de destaque enquanto nunca sincronizou; depois, secundário |
+| "N aparelhos esperando revisão" (spec 049) | Linha com o botão **Revisar** (leva ao Estoque do ERP); some quando não há nenhum pendente |
 | **Testar conexão** | Para conferir a chave ou **trocar a unidade** (depois do teste, a Unidade vira a lista de lojas da chave) |
 | **Ver detalhes** (bloco fechado; só aparece quando há relatório ou a última falhou) | O relatório da última sincronização (contagens) e, se falhou, o erro com a nota "O estoque anterior foi mantido." Logo depois de **Sincronizar agora**, também a linha **Taxas do cartão** ("Atualizadas do ERP", "O ERP não tem taxas de cartão", "Desligado em Ajustes" ou "Não foi possível ler") e os avisos do que faltou. Ao recarregar a tela essa linha some até a próxima sincronização manual |
 | **Ajustes finos** (sempre visível, sem bloco fechado) | Os campos abaixo e o botão **Salvar** |
@@ -857,6 +902,8 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Mudar a etapa de um cliente | Conversas > Quadro | Arraste o cartão (venda fechada é final). |
 | Atualizar o preço de troca ou o estoque em lote | Onboarding (Ajustes > Minha loja; Tabela de troca / Estoque) | Baixar modelo, preencher, importar, **Aplicar importação**. |
 | Mudar parcelas ou descontos | Onboarding (Regras de preço) | Editar e **Salvar**. |
+| Resolver os aparelhos do ERP que o sistema não entendeu | Estoque do ERP > Pendentes | **Confirmar** o palpite da IA (ou **Editar**), ou **Não é celular**; **Confirmar todas as sugestões completas** para aceitar de uma vez. |
+| Corrigir o modelo, a marca, a capacidade, a cor ou o estado de um aparelho que veio do ERP | Estoque do ERP > Importados | Buscar, **Corrigir**, salvar (preço e quantidade vêm do ERP). |
 | Editar as taxas do cartão que vêm do ERP | Ajustes > bloco Conexão com o ERP (Ajustes finos) | Desligar **Usar as taxas do cartão do ERP** e **Salvar**; depois editar na aba Taxas. |
 | Mudar quem recebe quantos clientes | Onboarding (Vendedores e distribuição) | Ajustar os percentuais (somam 100) e **Salvar**. |
 | Pausar ou religar a IA da loja (feriado, reforma) | Ajustes > interruptor **IA atendendo** (topo) | Clicar; ao desligar, confirmar **Desligar**. A IA só responde de novo quando você religar. |
