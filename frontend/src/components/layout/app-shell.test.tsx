@@ -12,8 +12,8 @@ import { NAV_ITEMS } from "./nav-items"
 const CHAVE_BARRA = "equaitor:barra-recolhida"
 
 const LOJAS = [
-  { id: "loja-1", nome: "Loja Demo", email_dono: "d@l.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
-  { id: "loja-2", nome: "Loja B", email_dono: "b@l.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
+  { id: "loja-1", nome: "Loja Demo", email_dono: "d@l.com", situacao: "liberado", enviado_em: null, perfil_em_uso: null },
+  { id: "loja-2", nome: "Loja B", email_dono: "b@l.com", situacao: "liberado", enviado_em: null, perfil_em_uso: null },
 ]
 
 const rota = vi.hoisted(() => ({

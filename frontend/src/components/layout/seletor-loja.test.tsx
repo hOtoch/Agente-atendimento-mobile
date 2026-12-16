@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SeletorLoja } from "./seletor-loja"
 
 const LOJAS = [
-  { id: "loja-a", nome: "Loja A", email_dono: "a@a.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
-  { id: "loja-b", nome: "Loja B", email_dono: "b@b.com", situacao: "suspenso", enviado_em: null, perfil_em_analise: false },
+  { id: "loja-a", nome: "Loja A", email_dono: "a@a.com", situacao: "liberado", enviado_em: null, perfil_em_uso: null },
+  { id: "loja-b", nome: "Loja B", email_dono: "b@b.com", situacao: "suspenso", enviado_em: null, perfil_em_uso: null },
 ]
 
 const mocks = vi.hoisted(() => ({
