@@ -357,6 +357,59 @@ async def test_consultivo_pergunta_o_uso_na_primeira_consulta_mesmo_com_a_capaci
     assert final.conteudo["confirmado"] is True
 
 
+_ITENS_16_PRO_MAX = [
+    item("N-BRANCO", "iPhone 16 Pro Max", 256, "White Titanium", 8000, qtd=2),
+    item("S-BRANCO", "iPhone 16 Pro Max", 256, "White Titanium", 5500, condicao=SEMI, bateria=90),
+    item("S-PRETO", "iPhone 16 Pro Max", 256, "Black Titanium", 5400, condicao=SEMI, bateria=88),
+    item("S-AREIA", "iPhone 16 Pro Max", 256, "Desert Titanium", 5450, condicao=SEMI),
+]
+
+
+async def _consultivo(itens: list[Any]) -> Ambiente:
+    amb = await criar_ambiente(itens)
+    return replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+
+
+async def test_consultivo_bateria_pedida_na_primeira_consulta_nao_vira_pergunta_do_uso() -> None:
+    """Revisao da rodada 2 do PR 487: no consultivo, "o seminovo tem quanto de bateria?" na
+    primeira mensagem ficava sem resposta (a etapa uso engolia a bateria por cor). A resposta sai
+    agora; o uso fica para a consulta seguinte."""
+    amb = await _consultivo(_ITENS_16_PRO_MAX)
+    r = await _consultar(
+        amb, modelo="iPhone 16 Pro Max", capacidade="256GB", condicao="seminovo", ver_bateria=True
+    )
+    assert r.conteudo.get("etapa") != "uso"
+    assert r.conteudo.get("baterias_por_cor")
+    assert r.estado.uso_perguntado is False
+    seguinte = await _consultar(amb, r.estado, modelo="iPhone 16 Pro Max", capacidade="256GB")
+    assert seguinte.conteudo["etapa"] == "uso"
+
+
+async def test_consultivo_aviso_de_condicao_na_primeira_consulta_chega_ao_cliente() -> None:
+    so_novos = [i for i in ITENS_CORES if i.condicao is not Condicao.SEMINOVO]
+    amb = await _consultivo(so_novos)
+    r = await _consultar(amb, condicao="seminovo")
+    assert r.conteudo.get("etapa") != "uso"
+    assert "não há seminovo" in _tudo(r)
+    assert r.estado.uso_perguntado is False
+
+
+async def test_consultivo_aviso_de_capacidade_na_primeira_consulta_chega_ao_cliente() -> None:
+    amb = await _consultivo(ITENS_CORES)
+    r = await _consultar(amb, capacidade="512GB")
+    assert r.conteudo.get("etapa") != "uso"
+    assert "não há 512gb" in _tudo(r)
+    assert r.estado.uso_perguntado is False
+
+
+async def test_consultivo_aviso_de_cor_na_primeira_consulta_chega_ao_cliente() -> None:
+    amb = await _consultivo(ITENS_CORES)
+    r = await _consultar(amb, cor="Verde")
+    assert r.conteudo.get("etapa") != "uso"
+    assert "não há a cor" in _tudo(r)
+    assert r.estado.uso_perguntado is False
+
+
 async def test_consultivo_pergunta_o_uso_mesmo_com_condicao_e_cor_ditas() -> None:
     amb = await criar_ambiente(ITENS_CORES)
     amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))

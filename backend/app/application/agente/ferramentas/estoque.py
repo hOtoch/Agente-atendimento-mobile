@@ -706,6 +706,9 @@ async def _consultar_estoque(
         ficha = ficha.com_interesse(sku_estoque_confirmado=None)
 
     etapa: dict[str, Any]
+    # a consulta traz algo a dizer ao cliente ("Não há...", a bateria pedida): a pergunta do uso
+    # do consultivo fica para a consulta seguinte, para nao calar a resposta (revisao 2 do PR 487)
+    tem_resposta = bool(aviso_condicao) or bateria_pedida or aviso_bateria is not None
     if not todos:
         etapa = await _nao_tem(modelo, _nome_exibicao(modelo), ctx)
     elif aviso_condicao:
@@ -714,8 +717,10 @@ async def _consultar_estoque(
         # a capacidade pedida nao existe: diz quais existem e nao grava a escolha
         ficha = ficha.com_interesse(capacidade=None, cor=None, sku_estoque_confirmado=None)
         etapa = _etapa_capacidades(todos, f"Não há {capacidade} disponível deste modelo. ", estilo)
+        tem_resposta = True
     elif not itens:
         # a capacidade existe, mas nao nessa cor
+        tem_resposta = True
         ficha = ficha.com_interesse(cor=None, sku_estoque_confirmado=None)
         da_capacidade = [
             i
@@ -765,7 +770,11 @@ async def _consultar_estoque(
         if unica is not None:
             ficha = ficha.com_interesse(capacidade=unica)
 
-    if todos and deve_perguntar_uso(ctx.ritmo, ficha.uso, estado.uso_perguntado):
+    if (
+        todos
+        and not tem_resposta
+        and deve_perguntar_uso(ctx.ritmo, ficha.uso, estado.uso_perguntado)
+    ):
         # ritmo consultivo: a primeira consulta (esta ou a do preco) pergunta o uso, uma vez so
         # (spec 050), mesmo que o cliente ja tenha dito capacidade, condicao ou cor: a escolha dita
         # fica na ficha e a qualificacao segue de onde estava na consulta seguinte
