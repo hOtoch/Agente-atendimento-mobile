@@ -66,7 +66,7 @@ describe("lista Erros apontados", () => {
     expect(api.ultima("GET /apontamentos")?.busca.get("situacao")).toBeNull()
 
     await user.click(screen.getByRole("combobox", { name: "Situação" }))
-    await user.click(screen.getByRole("option", { name: "Não é erro" }))
+    await user.click(await screen.findByRole("option", { name: "Não é erro" }))
 
     await waitFor(() => expect(api.ultima("GET /apontamentos")?.busca.get("situacao")).toBe("nao_e_erro"))
     await waitFor(() => expect(screen.queryByText("Temos o iPhone 15 por R$ 5.000")).not.toBeInTheDocument())
