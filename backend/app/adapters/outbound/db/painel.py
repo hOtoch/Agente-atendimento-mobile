@@ -15,7 +15,14 @@ from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.adapters.outbound.db.models import Conversa, Evento, Lead, Mensagem, Vendedor
+from app.adapters.outbound.db.models import (
+    Conversa,
+    Evento,
+    Lead,
+    Mensagem,
+    UsuarioRow,
+    Vendedor,
+)
 from app.adapters.outbound.db.models import Ficha as FichaRow
 from app.application.agente.estado import EstadoAtendimento
 from app.application.canal import Canal, TipoMensagem
@@ -130,6 +137,39 @@ class RepositorioPainelSql:
             select(Vendedor.id).where(Vendedor.id == vendedor_id, Vendedor.loja_id == loja_id)
         )
         return achado.scalar_one_or_none() is not None
+
+    async def vendedor_do_gerente(self, loja_id: UUID, usuario_id: UUID) -> UUID | None:
+        # trava o login: dois "assumir" ao mesmo tempo nao criam dois vendedores
+        login = (
+            await self._session.execute(
+                select(UsuarioRow)
+                .where(UsuarioRow.id == usuario_id, UsuarioRow.loja_id == loja_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if login is None:
+            return None
+        if login.vendedor_id is None:
+            vendedor = Vendedor(
+                loja_id=loja_id, nome=login.nome or "Gerente", peso_percentual=0, ativo=True
+            )
+            self._session.add(vendedor)
+            await self._session.flush()
+            login.vendedor_id = vendedor.id
+        vendedor_id = login.vendedor_id
+        await self._session.commit()
+        return vendedor_id
+
+    async def dono_do_lead(self, loja_id: UUID, lead_id: UUID) -> tuple[str, UUID | None] | None:
+        """`(dono, vendedor_id)` do lead, sem montar o card (o filtro do SSE chama por evento)."""
+        linha = (
+            await self._session.execute(
+                select(Lead.dono, Lead.vendedor_id).where(
+                    Lead.id == lead_id, Lead.loja_id == loja_id
+                )
+            )
+        ).one_or_none()
+        return None if linha is None else (linha[0], linha[1])
 
     async def mover_etapa(
         self, loja_id: UUID, lead_id: UUID, etapa: Etapa, payload_evento: dict[str, Any]

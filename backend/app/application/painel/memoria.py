@@ -42,6 +42,9 @@ class RepositorioPainelEmMemoria:
         self._mensagens: dict[UUID, list[MensagemRegistro]] = {}
         self._eventos: dict[UUID, list[EventoRegistro]] = {}
         self._relogio = _INICIO
+        self._logins: dict[UUID, tuple[UUID, str | None, UUID | None]] = {}
+        self._pesos: dict[UUID, int] = {}
+        self.vendedores_criados: list[UUID] = []
 
     def _tick(self) -> datetime:
         self._relogio += timedelta(seconds=1)
@@ -51,6 +54,25 @@ class RepositorioPainelEmMemoria:
 
     def adicionar_vendedor(self, loja_id: UUID, vendedor_id: UUID, nome: str) -> None:
         self._vendedores[vendedor_id] = (loja_id, nome)
+
+    def adicionar_login(
+        self,
+        loja_id: UUID,
+        usuario_id: UUID,
+        *,
+        nome: str | None = None,
+        vendedor_id: UUID | None = None,
+    ) -> None:
+        self._logins[usuario_id] = (loja_id, nome, vendedor_id)
+
+    def vendedor_ligado_ao_login(self, usuario_id: UUID) -> UUID | None:
+        return self._logins[usuario_id][2]
+
+    def peso_do_vendedor(self, vendedor_id: UUID) -> int:
+        return self._pesos.get(vendedor_id, 0)
+
+    def nome_do_vendedor(self, vendedor_id: UUID) -> str | None:
+        return self._nome_vendedor(vendedor_id)
 
     def adicionar_lead(
         self,
@@ -134,6 +156,19 @@ class RepositorioPainelEmMemoria:
     async def vendedor_existe(self, loja_id: UUID, vendedor_id: UUID) -> bool:
         achado = self._vendedores.get(vendedor_id)
         return achado is not None and achado[0] == loja_id
+
+    async def vendedor_do_gerente(self, loja_id: UUID, usuario_id: UUID) -> UUID | None:
+        login = self._logins.get(usuario_id)
+        if login is None or login[0] != loja_id:
+            return None
+        _, nome, vendedor_id = login
+        if vendedor_id is None:
+            vendedor_id = uuid4()
+            self._vendedores[vendedor_id] = (loja_id, nome or "Gerente")
+            self._pesos[vendedor_id] = 0
+            self.vendedores_criados.append(vendedor_id)
+            self._logins[usuario_id] = (loja_id, nome, vendedor_id)
+        return vendedor_id
 
     async def mover_etapa(
         self, loja_id: UUID, lead_id: UUID, etapa: Etapa, payload_evento: dict[str, Any]
