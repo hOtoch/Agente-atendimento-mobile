@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
-from app.application.agente.estado import EstadoAtendimento, chave_aparelho
+from app.application.agente.estado import EstadoAtendimento, chave_aparelho, estilo_da_resposta
 from app.application.config.modelos import LojaNaoEncontrada
 from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import (
@@ -17,6 +17,7 @@ from app.domain.catalogo import (
     normalizar_cor,
 )
 from app.domain.cores import cor_ao_cliente, familia_da_cor, formatar_lista_cores, lista_de_cores
+from app.domain.estilo import FonteEstilo, PoliticaEmoji
 from app.domain.estoque import (
     BateriaDaCor,
     Condicao,
@@ -28,10 +29,11 @@ from app.domain.estoque import (
     resolver_modelo,
 )
 from app.domain.pagamento import PixDinheiro, calcular_pagamento
-from app.domain.pergunta_pendente import PERGUNTA_CONDICAO
-from app.domain.preco_aparelho import frase_assumida, opcao_mais_cara
+from app.domain.perguntas import Pergunta, texto_da_pergunta
+from app.domain.preco_aparelho import deve_perguntar_uso, frase_assumida, opcao_mais_cara
 from app.domain.preferencia import CampoPreferencia, resolver_sem_preferencia
 from app.domain.recomendacao import formatar_orcamento, teto_da_busca
+from app.domain.registro import Registro
 from app.domain.repeticao import escolheu_condicao
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
@@ -137,10 +139,27 @@ _INSTRUCAO_LISTA_DE_CORES = (
     "pergunta da cor. Não corte a lista, não junte as cores numa frase e não invente cor que "
     "não esteja nela."
 )
-_PERGUNTA_DA_COR = "Qual cor você prefere?"
+
+# O estilo do turno (fonte, tom, emoji): as perguntas prontas das etapas saem no tom da loja (spec
+# 050); sem perfil, o texto de sempre.
+_Estilo = tuple[FonteEstilo | None, Registro | None, PoliticaEmoji | None]
+_SEM_ESTILO: _Estilo = (None, None, None)
+
+
+def _pergunta(estilo: _Estilo, pergunta: Pergunta) -> str:
+    fonte, tom, emoji = estilo
+    return texto_da_pergunta(pergunta, fonte=fonte, tom=tom, emoji=emoji)
+
+
 _COR_A_CONFIRMAR = (
     "A cor deste aparelho não veio do cadastro: diga ao cliente que a cor é a confirmar com o "
     'vendedor ("cor a confirmar com o vendedor") e siga o atendimento; não cite cor nem invente.'
+)
+_INSTRUCAO_USO = (
+    "Envie o texto_pronto ao cliente como está: é só a pergunta do uso, sem outra pergunta nem "
+    "detalhe do aparelho. Quando ele responder, registre o uso em registrar_interesse (uso) e "
+    "chame consultar_estoque de novo para listar as capacidades; se ele pular a pergunta, siga "
+    "sem repeti-la."
 )
 _INSTRUCAO_CONDICOES = (
     "Envie o texto_pronto ao cliente como está: a frase das condições e a pergunta. Não acrescente "
@@ -408,18 +427,43 @@ def _descricao_opcao(item: ItemEstoque, bateria: bool = True) -> str:
     return f"seminovo com {item.bateria_pct}% de bateria"
 
 
-def _etapa_capacidades(itens: list[ItemEstoque], aviso: str = "") -> dict[str, Any]:
+def _etapa_capacidades(
+    itens: list[ItemEstoque], aviso: str = "", estilo: _Estilo = _SEM_ESTILO
+) -> dict[str, Any]:
+    """Com o perfil da loja (spec 050), traz a pergunta pronta no tom dela; sem perfil, so a
+    instrucao, como sempre."""
     todas = _resumo_capacidades(itens)
     resto = len(todas) - _MAX_OPCOES
+    da_loja = estilo[0] is FonteEstilo.LOJA
+    pronta = (
+        {
+            "pergunta_pronta": _pergunta(estilo, Pergunta.CAPACIDADE),
+        }
+        if da_loja
+        else {}
+    )
+    fecho = " Termine com a pergunta_pronta, exatamente como está." if da_loja else ""
     return {
         "etapa": "capacidades",
         "capacidades": todas[:_MAX_OPCOES],
         **({"outras_capacidades": resto} if resto > 0 else {}),
+        **pronta,
         "mensagem": (
             f"{aviso}Apresente as capacidades listadas e pergunte qual o cliente prefere; não "
-            f"escolha por ele. {_PERGUNTA_ETAPA} Depois chame consultar_estoque com a "
+            f"escolha por ele. {_PERGUNTA_ETAPA}{fecho} Depois chame consultar_estoque com a "
             "capacidade escolhida."
         ),
+    }
+
+
+def _etapa_uso(estilo: _Estilo) -> dict[str, Any]:
+    """Ritmo consultivo (spec 050): antes das capacidades, a pergunta do uso, feita uma vez."""
+    return {
+        "etapa": "uso",
+        "texto_pronto": texto_da_pergunta(
+            Pergunta.USO, fonte=estilo[0], tom=estilo[1], emoji=estilo[2], motivo=True
+        ),
+        "mensagem": _INSTRUCAO_USO,
     }
 
 
@@ -431,6 +475,7 @@ def _etapa_cores(
     nao_tem: str = "",
     condicao_unica: Condicao | None = None,
     baterias: tuple[BateriaDaCor, ...] = (),
+    estilo: _Estilo = _SEM_ESTILO,
 ) -> dict[str, Any]:
     """Todas as cores da capacidade, em lista pronta (`texto_pronto`). `nao_tem`: a(s) cor(es) que
     o cliente pediu e nao existe(m): o texto diz isso e lista as que existem (spec 023).
@@ -467,7 +512,7 @@ def _etapa_cores(
         "etapa": "cores",
         "capacidade": str(capacidade),
         "cores": todas,
-        "texto_pronto": f"{abertura}{lista}\n{_PERGUNTA_DA_COR}",
+        "texto_pronto": f"{abertura}{lista}\n{_pergunta(estilo, Pergunta.COR)}",
         "mensagem": (
             f"{aviso}{ja_dito}Envie o texto_pronto, com todas as cores da capacidade {capacidade}. "
             f"Pergunte qual cor o cliente prefere (a pergunta já está no texto). {_PERGUNTA_ETAPA} "
@@ -493,6 +538,7 @@ def _etapa_condicoes(
     capacidade: Capacidade,
     aviso: str = "",
     baterias: tuple[BateriaDaCor, ...] = (),
+    estilo: _Estilo = _SEM_ESTILO,
 ) -> dict[str, Any]:
     """Novo e seminovo na capacidade escolhida: so a pergunta da condicao (spec 037). Sem bateria,
     sem preco, sem escassez; a cor entra no texto quando e uma so. Com `baterias` (o cliente pediu a
@@ -515,7 +561,7 @@ def _etapa_condicoes(
             {"condicao": c.value, "unidades": n}
             for c, n in sorted(unidades.items(), key=lambda par: _ordem_condicao(par[0]))
         ],
-        "texto_pronto": f"{frase}{linhas}{PERGUNTA_CONDICAO}",
+        "texto_pronto": f"{frase}{linhas}{_pergunta(estilo, Pergunta.CONDICAO)}",
         "mensagem": (
             f"{aviso}Envie o texto_pronto: ele já traz a pergunta da condição. {_PERGUNTA_ETAPA} "
             "Depois chame consultar_estoque de novo com a capacidade e a condição escolhidas."
@@ -540,6 +586,7 @@ async def _consultar_estoque(
     else:
         modelo = await _modelo_da_loja(texto_modelo, ctx)  # ambiguo: levanta o erro com as opcoes
     capacidade = _capacidade_opcional(entrada)
+    estilo = estilo_da_resposta(estado)
     recusadas = estado.cores_recusadas
     # a cor recusada nao e pedida de novo pela IA: sai das cores que a busca vai procurar
     pedidas = [c for c in _cores_da_entrada(entrada, modelo) if familia_da_cor(c) not in recusadas]
@@ -651,11 +698,11 @@ async def _consultar_estoque(
     if not todos:
         etapa = await _nao_tem(modelo, _nome_exibicao(modelo), ctx)
     elif aviso_condicao:
-        etapa = _etapa_capacidades(filtrar(todos, modelo), aviso_condicao)
+        etapa = _etapa_capacidades(filtrar(todos, modelo), aviso_condicao, estilo)
     elif capacidade is not None and not any(i.capacidade == capacidade for i in todos):
         # a capacidade pedida nao existe: diz quais existem e nao grava a escolha
         ficha = ficha.com_interesse(capacidade=None, cor=None, sku_estoque_confirmado=None)
-        etapa = _etapa_capacidades(todos, f"Não há {capacidade} disponível deste modelo. ")
+        etapa = _etapa_capacidades(todos, f"Não há {capacidade} disponível deste modelo. ", estilo)
     elif not itens:
         # a capacidade existe, mas nao nessa cor
         ficha = ficha.com_interesse(cor=None, sku_estoque_confirmado=None)
@@ -672,6 +719,7 @@ async def _consultar_estoque(
                 f"Não há a cor {faltou} nessa capacidade. ",
                 nao_tem=faltou,
                 baterias=baterias_cor,
+                estilo=estilo,
             )
         else:
             etapa, unica = _etapa_apos_filtros(
@@ -681,6 +729,7 @@ async def _consultar_estoque(
                 nao_tem=faltou,
                 condicao_dita=condicao_dita,
                 baterias=baterias_cor,
+                estilo=estilo,
             )
             if unica is not None:
                 ficha = ficha.com_interesse(capacidade=unica)
@@ -700,10 +749,25 @@ async def _consultar_estoque(
         }
     else:
         etapa, unica = _etapa_apos_filtros(
-            itens, capacidade, condicao_dita=condicao_dita, baterias=baterias_cor
+            itens, capacidade, condicao_dita=condicao_dita, baterias=baterias_cor, estilo=estilo
         )
         if unica is not None:
             ficha = ficha.com_interesse(capacidade=unica)
+
+    uso_perguntado = estado.uso_perguntado
+    if (
+        etapa.get("etapa") in ("capacidades", "condicoes", "cores")
+        and capacidade is None
+        and condicao is None
+        and cor is None
+        and not pedidas
+        and not aviso_condicao
+        and deve_perguntar_uso(ctx.ritmo, ficha.uso, estado.uso_perguntado)
+    ):
+        # ritmo consultivo: o uso antes da primeira lista de opcoes, uma vez so (spec 050); com
+        # uma capacidade so, a primeira lista ja e a da condicao ou da cor
+        etapa = _etapa_uso(estilo)
+        uso_perguntado = True
 
     conteudo: dict[str, Any] = {
         "status": "ok",
@@ -753,7 +817,13 @@ async def _consultar_estoque(
         conteudo["instrucao_preferencia"] = instrucao
     return _Saida(
         conteudo,
-        replace(estado, ficha=ficha, estoque_consultado=True, bateria_avisada=novos_avisados),
+        replace(
+            estado,
+            ficha=ficha,
+            estoque_consultado=True,
+            bateria_avisada=novos_avisados,
+            uso_perguntado=uso_perguntado,
+        ),
     )
 
 
@@ -932,6 +1002,7 @@ def _etapa_apos_filtros(
     nao_tem: str = "",
     condicao_dita: bool = True,
     baterias: tuple[BateriaDaCor, ...] = (),
+    estilo: _Estilo = _SEM_ESTILO,
 ) -> tuple[dict[str, Any], Capacidade | None]:
     """Varios itens compativeis: capacidades se ainda houver mais de uma, depois condicoes (novo e
     seminovo, se o cliente nao disse e ha os dois), depois cores.
@@ -942,11 +1013,11 @@ def _etapa_apos_filtros(
     if capacidade is None:
         capacidades = {i.capacidade for i in itens}
         if len(capacidades) > 1:
-            return _etapa_capacidades(itens, aviso), None
+            return _etapa_capacidades(itens, aviso, estilo), None
         capacidade = unica = next(iter(capacidades))
     condicoes = {i.condicao for i in itens}
     if len(condicoes) > 1 and not condicao_dita:
-        return _etapa_condicoes(itens, capacidade, aviso, baterias), unica
+        return _etapa_condicoes(itens, capacidade, aviso, baterias, estilo), unica
     if len({_chave_cor(i) for i in itens}) > 1:
         etapa_cores = _etapa_cores(
             itens,
@@ -958,6 +1029,7 @@ def _etapa_apos_filtros(
             if len(condicoes) == 1 and not condicao_dita
             else None,
             baterias=baterias,
+            estilo=estilo,
         )
         return etapa_cores, unica
     etapa = {

@@ -28,7 +28,11 @@ from typing import Any
 
 from app.application.agente.acordo import destacar
 from app.application.agente.contexto import ContextoFerramentas, ErroFerramenta
-from app.application.agente.estado import EstadoAtendimento, tom_da_resposta
+from app.application.agente.estado import (
+    EstadoAtendimento,
+    estilo_da_resposta,
+    tom_da_resposta,
+)
 from app.application.agente.proposta import garantia_do_item
 from app.application.agente.troca_limite import limitar_ao_preco_de_venda
 from app.application.config.modelos import ConfigPreco
@@ -36,7 +40,6 @@ from app.application.llm import DefinicaoFerramenta
 from app.domain.catalogo import chave_cor
 from app.domain.cores import (
     cor_ao_cliente,
-    familia_da_cor,
     formatar_lista_cores,
     lista_de_cores,
     sem_cores_recusadas,
@@ -60,11 +63,13 @@ from app.domain.pagamento import (
     parcela_ate,
 )
 from app.domain.pergunta_pendente import pergunta_da_pendencia
+from app.domain.perguntas import Pergunta, texto_da_pergunta
 from app.domain.preco_aparelho import (
     FaltaDado,
     PedirCor,
     PrecoExato,
     decidir_preco,
+    deve_perguntar_uso,
     frase_assumida,
     pergunta_valor_troca,
 )
@@ -123,6 +128,10 @@ _BLOQUEADO = (
     "de preço. Se o cliente pedir o preço de novo, o valor só sai depois dessa resposta.{extra}"
 )
 _EXTRA_DATA = " 'Ainda não sei' vale como resposta."
+_EXTRA_USO = (
+    " Quando ele responder, registre o uso em registrar_interesse (uso) e siga; se ele pular a "
+    "pergunta, não repita."
+)
 _USAR_ASSUMIDA = (
     " O texto_pronto já diz qual opção foi escolhida pelo sistema (`assumida`): mantenha essa "
     "frase."
@@ -230,19 +239,19 @@ _AVALIACAO_DO_USADO = (
 )
 
 
-def _pergunta_da_cor(cores: tuple[str, ...]) -> str:
-    """'Qual cor você prefere: preto, azul ou branco?' (cor comum em minuscula; nome proprio, como
-    'Desert Titanium', fica igual)."""
-    nomes = [c.lower() if familia_da_cor(c) == c.lower() else c for c in cores]
-    lista = nomes[0] if len(nomes) == 1 else ", ".join(nomes[:-1]) + f" ou {nomes[-1]}"
-    return f"Qual cor você prefere: {lista}?"
-
-
-def _pergunta_da_troca(estado: EstadoAtendimento) -> str:
-    return (
-        "Você tem algum aparelho pra dar na troca?"
-        if _leve(estado)
-        else "Você tem algum aparelho para dar na troca?"
+def _pergunta(
+    estado: EstadoAtendimento,
+    pergunta: Pergunta,
+    *,
+    motivo: bool = False,
+    cores: tuple[str, ...] = (),
+) -> str:
+    """A pergunta pronta no estilo do turno (tom e emoji da loja, ou o texto de sempre sem
+    perfil): spec 050. `motivo`: com a justificativa na mesma frase, terminada em "?" (sem ele o
+    gancho `pergunta_final` acrescentaria uma segunda pergunta)."""
+    fonte, tom, emoji = estilo_da_resposta(estado)
+    return texto_da_pergunta(
+        pergunta, fonte=fonte, tom=tom, emoji=emoji, motivo=motivo, cores=cores
     )
 
 
@@ -256,17 +265,10 @@ def _pergunta_final(estado: EstadoAtendimento, perguntar_cor: tuple[str, ...] = 
     if faltando is not None and (frase := pergunta_da_pendencia(faltando)) is not None:
         return frase
     if perguntar_cor:
-        return _pergunta_da_cor(perguntar_cor)
+        return _pergunta(estado, Pergunta.COR, cores=perguntar_cor)
     if estado.ficha.tem_troca is None:
-        return _pergunta_da_troca(estado)
-    return "Você prefere pagar à vista ou quer que eu faça uma simulação?"
-
-
-def _com_motivo(estado: EstadoAtendimento, pergunta: str) -> str:
-    """A pergunta do bloqueio com a justificativa na mesma frase, terminada em "?" (sem ele o
-    gancho `pergunta_final` acrescentaria uma segunda pergunta)."""
-    pra = "Pra" if _leve(estado) else "Para"
-    return f"{pra} te passar o valor certinho, {pergunta}"
+        return _pergunta(estado, Pergunta.TROCA)
+    return _pergunta(estado, Pergunta.PAGAMENTO)
 
 
 def _data_dita(estado: EstadoAtendimento) -> bool:
@@ -447,6 +449,7 @@ async def _consultar_preco(
 
     chave = _chave_da_consulta(modelo, capacidade, condicao)
     vezes = _vezes_da_cor(estado, chave)
+    perguntar_uso = deve_perguntar_uso(ctx.ritmo, estado.ficha.uso, estado.uso_perguntado)
     decisao = decidir_preco(
         candidatos,
         capacidade=capacidade,
@@ -455,8 +458,11 @@ async def _consultar_preco(
         data_respondida=data_respondida,
         sem_preferencia=sem_preferencia,
         vezes_cor_pedida=vezes,
+        perguntar_uso=perguntar_uso,
     )
     if isinstance(decisao, FaltaDado):
+        if decisao.dado == "uso":
+            estado = replace(estado, uso_perguntado=True)
         return _Saida(_bloqueado(estado, decisao), estado)
     estado = replace(estado, vezes_cor_pedida=vezes, cor_pedida_para=chave)
     if isinstance(decisao, PedirCor):
@@ -484,15 +490,19 @@ def _bloqueado(estado: EstadoAtendimento, falta: FaltaDado) -> dict[str, Any]:
     """Uma `proxima_pergunta` so, com a justificativa na mesma frase (spec 037, conversa de
     2026-12-14: o bloqueio da data somou uma frase e uma pergunta a mais a resposta)."""
     extra = ""
-    if falta.dado == "capacidade":
+    if falta.dado == "uso":
+        faltam, falta_texto = ["uso"], "saber para que o cliente vai usar o aparelho"
+        extra = _EXTRA_USO
+        pergunta = _pergunta(estado, Pergunta.USO, motivo=True)
+    elif falta.dado == "capacidade":
         faltam, falta_texto = [_FALTA_CAPACIDADE], "a capacidade"
-        pergunta = _com_motivo(estado, "qual capacidade de armazenamento você prefere?")
+        pergunta = _pergunta(estado, Pergunta.CAPACIDADE, motivo=True)
     elif falta.dado == "condicao":
         faltam, falta_texto = ["condicao"], "o cliente escolher entre o novo e o seminovo"
-        pergunta = _com_motivo(estado, "você prefere o novo ou o seminovo?")
+        pergunta = _pergunta(estado, Pergunta.CONDICAO, motivo=True)
     else:
         faltam, falta_texto, extra = ["data"], "saber para quando é a compra", _EXTRA_DATA
-        pergunta = _com_motivo(estado, "quando você pensa em comprar?")
+        pergunta = _pergunta(estado, Pergunta.DATA, motivo=True)
     return {
         "status": "bloqueado",
         "bloqueado": True,

@@ -140,9 +140,11 @@ def montar_sistema(
 _RITMO: Final[dict[Ritmo, str]] = {
     Ritmo.DIRETO: "direto. Vá aos passos sem rodeios.",
     Ritmo.CONSULTIVO: (
-        "consultivo. Antes de mostrar as opções, faça uma pergunta a mais sobre o uso que o "
-        "cliente dará ao aparelho, sem mudar a ordem dos passos (continua uma pergunta por "
-        "mensagem)."
+        "consultivo. A pergunta a mais sobre o uso que o cliente dará ao aparelho é do código: "
+        "ela vem pronta na ferramenta (etapa `uso` do consultar_estoque ou a proxima_pergunta do "
+        "consultar_preco), antes das opções e uma vez só; envie-a como está, não invente outra. "
+        "Quando ele responder, registre o uso em registrar_interesse e siga os passos (continua "
+        "uma pergunta por mensagem)."
     ),
 }
 

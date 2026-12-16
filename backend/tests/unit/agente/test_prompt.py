@@ -828,12 +828,14 @@ def test_bloco_voz_emoji_poucos_e_bastante_sao_diferentes() -> None:
     assert "nunca use emoji" not in poucos + bastante
 
 
-def test_bloco_voz_ritmo_consultivo_pergunta_o_uso_sem_mudar_a_ordem() -> None:
+def test_bloco_voz_ritmo_consultivo_pergunta_o_uso_e_do_codigo() -> None:
+    """Spec 050: a pergunta do uso vem pronta da ferramenta; o prompt so manda envia-la."""
     consultivo = bloco_voz(_perfil_voz(ritmo=Ritmo.CONSULTIVO))
     direto = bloco_voz(_perfil_voz(ritmo=Ritmo.DIRETO))
-    assert "uma pergunta a mais sobre o uso" in consultivo
-    assert "sem mudar a ordem" in consultivo
-    assert "uma pergunta a mais sobre o uso" not in direto
+    assert "pergunta a mais sobre o uso" in consultivo
+    assert "é do código" in consultivo
+    assert "uma pergunta por mensagem" in consultivo
+    assert "pergunta a mais sobre o uso" not in direto
 
 
 def test_bloco_voz_diferenciais_sao_fatos_e_nunca_oferta() -> None:

@@ -14,6 +14,7 @@ from typing import Any
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import ResultadoFerramenta
 from app.domain.estoque import Condicao
+from app.domain.perfil_atendimento import Ritmo
 from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import ModeloAparelho
 
@@ -243,3 +244,84 @@ async def test_sem_ultimas_unidades_em_nenhuma_etapa() -> None:
         assert "últimas" not in _tudo(r), entrada
     r = await amb.rodar("confirmar_item", {"sku": "A"}, VAZIO)
     assert "ultimas" not in json.dumps(r.conteudo).lower()
+
+
+# --- spec 050 (EQ-357): perguntas no tom da loja e a pergunta do uso no consultivo --------------
+
+LOJA_DESCONTRAIDA = {"fonte_estilo": "loja", "tom_resposta": "informal", "emoji_resposta": "livre"}
+LOJA_FORMAL = {"fonte_estilo": "loja", "tom_resposta": "formal", "emoji_resposta": "nunca"}
+
+
+async def _consultar_com(
+    amb: Ambiente, estado: EstadoAtendimento, **entrada: Any
+) -> ResultadoFerramenta:
+    return await _consultar(amb, estado, **entrada)
+
+
+async def test_etapa_uso_no_consultivo() -> None:
+    """Ritmo consultivo e uso nao dito: a etapa do modelo sem capacidade e a pergunta do uso, uma
+    vez; depois a das capacidades."""
+    amb = await criar_ambiente(ITENS_CORES)
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    r = await _consultar(amb)
+    c = r.conteudo
+    assert c["etapa"] == "uso"
+    assert c["texto_pronto"] == (
+        "Para te indicar a melhor opção, como você vai usar o aparelho: fotos, jogos, trabalho?"
+    )
+    assert "capacidades" not in c
+    assert r.estado.uso_perguntado is True
+    r2 = await _consultar(amb, r.estado)
+    assert r2.conteudo["etapa"] != "uso"
+
+
+async def test_etapa_uso_no_tom_da_loja() -> None:
+    amb = await criar_ambiente(ITENS_CORES)
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    r = await _consultar(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA))
+    assert r.conteudo["texto_pronto"] == (
+        "Pra eu te indicar o ideal: vai usar mais pra quê, fotos, jogos, trabalho? 🤔"
+    )
+
+
+async def test_direto_ou_uso_dito_nao_tem_etapa_uso() -> None:
+    amb = await criar_ambiente(ITENS_CORES)
+    r = await _consultar(amb)
+    assert r.conteudo["etapa"] != "uso"
+    amb = replace(amb, ctx=replace(amb.ctx, ritmo=Ritmo.CONSULTIVO))
+    estado = EstadoAtendimento()
+    estado = replace(estado, ficha=estado.ficha.com(uso="fotos"))
+    r = await _consultar(amb, estado)
+    assert r.conteudo["etapa"] != "uso"
+    # o uso ja dito pelo cliente na consulta com capacidade tambem nao pergunta
+    r = await _consultar(amb, capacidade="128GB")
+    assert r.conteudo["etapa"] != "uso"
+
+
+async def test_condicoes_no_tom_da_loja() -> None:
+    amb = await criar_ambiente(ITENS_ROSA)
+    r = await _consultar_com(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA), capacidade="256GB")
+    assert r.conteudo["texto_pronto"] == (
+        "Tenho o iPhone 15 256GB rosa nas condições novo e seminovo. Vai de novo ou seminovo? ✨"
+    )
+    r = await _consultar_com(amb, EstadoAtendimento(**LOJA_FORMAL), capacidade="256GB")
+    assert r.conteudo["texto_pronto"].endswith(" Prefere o aparelho novo ou o seminovo?")
+
+
+async def test_cores_no_tom_da_loja() -> None:
+    amb = await criar_ambiente(ITENS_CORES)
+    r = await _consultar_com(
+        amb, EstadoAtendimento(**LOJA_DESCONTRAIDA), capacidade="128GB", condicao="novo"
+    )
+    assert r.conteudo["etapa"] == "cores"
+    assert r.conteudo["texto_pronto"].endswith("\nE a cor, qual curtiu mais? 🎨")
+
+
+async def test_capacidades_no_tom_da_loja_trazem_a_pergunta_pronta() -> None:
+    amb = await criar_ambiente(ITENS_CORES + [item("N15-256", "iPhone 15", 256, "Black", 5000)])
+    r = await _consultar_com(amb, EstadoAtendimento(**LOJA_DESCONTRAIDA))
+    assert r.conteudo["etapa"] == "capacidades"
+    assert r.conteudo["pergunta_pronta"] == "Qual capacidade você quer? 📱"
+    # sem perfil, a etapa continua so com a instrucao
+    r = await _consultar(amb)
+    assert "pergunta_pronta" not in r.conteudo

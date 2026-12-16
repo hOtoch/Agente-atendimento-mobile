@@ -10,12 +10,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from app.domain.estoque import Condicao, ItemEstoque
+from app.domain.perfil_atendimento import Ritmo
 from app.domain.preco_aparelho import (
     DecisaoPreco,
     FaltaDado,
     PedirCor,
     PrecoExato,
     decidir_preco,
+    deve_perguntar_uso,
     frase_assumida,
     opcao_mais_cara,
     pede_preco,
@@ -457,3 +459,35 @@ def test_pergunta_valor_troca_reconhece_o_cliente_perguntando_quanto_vale_o_usad
 )
 def test_pergunta_valor_troca_ignora_o_resto(texto: str) -> None:
     assert pergunta_valor_troca(texto) is False
+
+
+# --- pergunta do uso no ritmo consultivo (spec 050) ---------------------------------------------
+
+
+def test_consultivo_pede_o_uso_antes() -> None:
+    """Spec 050: com `perguntar_uso` o uso vem antes de qualquer outra etapa."""
+    itens = [_item("a", cor="Preto"), _item("b", cor="Azul")]
+    assert _decidir(itens, perguntar_uso=True) == FaltaDado("uso")
+    assert _decidir(itens, perguntar_uso=True, capacidade=None, condicao=None) == FaltaDado("uso")
+    assert _decidir(itens, perguntar_uso=True, data_respondida=False) == FaltaDado("uso")
+
+
+def test_uso_ja_perguntado_segue_para_a_capacidade() -> None:
+    """Sem `perguntar_uso` (ja perguntado ou nao consultivo) a etapa seguinte decide."""
+    itens = [_item("a", cor="Preto", gb=128), _item("b", cor="Preto", gb=256)]
+    assert _decidir(itens, perguntar_uso=False, capacidade=None) == FaltaDado("capacidade")
+
+
+@pytest.mark.parametrize(
+    ("ritmo", "uso", "ja", "esperado"),
+    [
+        (Ritmo.CONSULTIVO, None, False, True),
+        (Ritmo.CONSULTIVO, "fotos", False, False),
+        (Ritmo.CONSULTIVO, "  ", False, True),
+        (Ritmo.CONSULTIVO, None, True, False),
+        (Ritmo.DIRETO, None, False, False),
+        (None, None, False, False),
+    ],
+)
+def test_deve_perguntar_uso(ritmo: Ritmo | None, uso: str | None, ja: bool, esperado: bool) -> None:
+    assert deve_perguntar_uso(ritmo, uso, ja) is esperado
