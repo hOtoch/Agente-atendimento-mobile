@@ -9,6 +9,7 @@ from app.adapters.inbound.http.admin_operacao import router as admin_operacao_ro
 from app.adapters.inbound.http.apontamentos import router as apontamentos_router
 from app.adapters.inbound.http.apontamentos_admin import router as apontamentos_admin_router
 from app.adapters.inbound.http.auth import router as auth_router
+from app.adapters.inbound.http.cadastro_erp import router as cadastro_erp_router
 from app.adapters.inbound.http.conexao_erp import router as conexao_erp_router
 from app.adapters.inbound.http.config import router as config_router
 from app.adapters.inbound.http.erros import registrar_handlers
@@ -61,6 +62,7 @@ app.include_router(horario_ia_router)
 app.include_router(ia_loja_router)
 app.include_router(fotos_router)
 app.include_router(conexao_erp_router)
+app.include_router(cadastro_erp_router)
 app.include_router(vendedores_erp_router)
 app.include_router(importacao_router)
 app.include_router(importacao_loja_router)

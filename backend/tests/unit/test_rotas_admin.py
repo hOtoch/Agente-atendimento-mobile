@@ -13,9 +13,13 @@ import pytest
 
 from app.application.auth.admin import GerirAdmins
 from app.application.auth.memoria import MemoriaSessoes, MemoriaUsuarios, SenhaSemHash
+from app.application.cadastro_erp import AlertasCadastro
+from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
+from app.application.config.memoria import MemoriaConexaoErp
 from app.application.onboarding.memoria import SituacaoLojasEmMemoria
 from app.application.perfil_atendimento.casos_de_uso import CasosPerfilEquipe
 from app.application.perfil_atendimento.memoria import RepositorioPerfisEmMemoria
+from app.application.relogio import RelogioParedeFalso
 from app.domain.onboarding import SituacaoAgente
 from app.domain.perfil_atendimento import (
     Diferencial,
@@ -27,6 +31,7 @@ from app.domain.perfil_atendimento import (
     UsoEmoji,
 )
 from app.infra.dependencias import (
+    get_alertas_cadastro,
     get_casos_perfil_equipe,
     get_repositorio_usuarios,
     get_sessoes,
@@ -88,6 +93,9 @@ async def ambiente() -> AsyncIterator[Ambiente]:
     app.dependency_overrides[get_sessoes] = lambda: sessoes
     app.dependency_overrides[get_repositorio_usuarios] = lambda: usuarios
     app.dependency_overrides[get_situacao_lojas] = lambda: situacoes
+    app.dependency_overrides[get_alertas_cadastro] = lambda: AlertasCadastro(
+        RepositorioCadastroErpMemoria(), MemoriaConexaoErp(), RelogioParedeFalso()
+    )
     app.dependency_overrides[get_casos_perfil_equipe] = lambda: CasosPerfilEquipe(
         perfis, RelogioParedeSistema()
     )
@@ -168,4 +176,5 @@ async def test_admin_lista_as_lojas_por_nome_com_o_contrato(ambiente: Ambiente) 
         "enviado_em": "2026-12-05T10:00:00Z",
         "perfil_em_uso": None,
         "ia_pausada": False,
+        "erp_atencao": False,
     }

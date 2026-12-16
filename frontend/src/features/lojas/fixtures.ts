@@ -15,6 +15,7 @@ export function lojasFicticias(): LojaAdmin[] {
       enviado_em: "2026-12-05T15:00:00Z",
       perfil_em_uso: 3,
       ia_pausada: false,
+      erp_atencao: false,
     },
     {
       id: ID_B,
@@ -24,6 +25,7 @@ export function lojasFicticias(): LojaAdmin[] {
       enviado_em: "2026-11-20T15:00:00Z",
       perfil_em_uso: null,
       ia_pausada: false,
+      erp_atencao: false,
     },
     {
       id: ID_C,
@@ -33,6 +35,7 @@ export function lojasFicticias(): LojaAdmin[] {
       enviado_em: null,
       perfil_em_uso: null,
       ia_pausada: false,
+      erp_atencao: false,
     },
   ]
 }

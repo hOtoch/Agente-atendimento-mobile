@@ -249,6 +249,36 @@
         "title": "AdiadasIn",
         "type": "object"
       },
+      "AlertaErp": {
+        "enum": [
+          "nada_importado",
+          "queda_forte",
+          "pendentes_antigos"
+        ],
+        "title": "AlertaErp",
+        "type": "string"
+      },
+      "AlertasCadastroSaida": {
+        "properties": {
+          "alertas": {
+            "items": {
+              "$ref": "#/components/schemas/AlertaErp"
+            },
+            "title": "Alertas",
+            "type": "array"
+          },
+          "pendentes": {
+            "title": "Pendentes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "alertas",
+          "pendentes"
+        ],
+        "title": "AlertasCadastroSaida",
+        "type": "object"
+      },
       "AlvoMarcacao": {
         "enum": [
           "criterio",
@@ -918,6 +948,36 @@
         "title": "ChecklistSchema",
         "type": "object"
       },
+      "ClassificarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "campo": {
+            "enum": [
+              "tipo",
+              "disponibilidade"
+            ],
+            "title": "Campo",
+            "type": "string"
+          },
+          "texto": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Texto",
+            "type": "string"
+          },
+          "valor": {
+            "title": "Valor",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "campo",
+          "texto",
+          "valor"
+        ],
+        "title": "ClassificarEntrada",
+        "type": "object"
+      },
       "ColunaKanbanSchema": {
         "properties": {
           "etapa": {
@@ -973,15 +1033,6 @@
         ],
         "title": "ConcordanciaSchema",
         "type": "object"
-      },
-      "Condicao": {
-        "enum": [
-          "novos",
-          "seminovos",
-          "ambos"
-        ],
-        "title": "Condicao",
-        "type": "string"
       },
       "ConexaoErpEntrada": {
         "additionalProperties": false,
@@ -1179,6 +1230,202 @@
           "qr_base64"
         ],
         "title": "ConexaoWhatsAppSchema",
+        "type": "object"
+      },
+      "ConfirmarEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "capacidade_gb": {
+            "exclusiveMinimum": 0.0,
+            "title": "Capacidade Gb",
+            "type": "integer"
+          },
+          "condicao": {
+            "$ref": "#/components/schemas/app__domain__estoque__Condicao"
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "marca": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Marca",
+            "type": "string"
+          },
+          "modelo": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Modelo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelo",
+          "marca",
+          "capacidade_gb",
+          "condicao"
+        ],
+        "title": "ConfirmarEntrada",
+        "type": "object"
+      },
+      "ConfirmarSugestoesEntrada": {
+        "additionalProperties": false,
+        "properties": {
+          "erp_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "title": "Erp Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "erp_ids"
+        ],
+        "title": "ConfirmarSugestoesEntrada",
+        "type": "object"
+      },
+      "CorrecaoSaida": {
+        "properties": {
+          "capacidade_gb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade Gb"
+          },
+          "condicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__domain__estoque__Condicao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "marca": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marca"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          }
+        },
+        "required": [
+          "modelo",
+          "marca",
+          "capacidade_gb",
+          "condicao",
+          "cor"
+        ],
+        "title": "CorrecaoSaida",
+        "type": "object"
+      },
+      "CorrigirImportadoEntrada": {
+        "additionalProperties": false,
+        "description": "Preco e quantidade nao entram: campo extra (ou corpo vazio) e 422.",
+        "properties": {
+          "capacidade_gb": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade Gb"
+          },
+          "condicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__domain__estoque__Condicao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "marca": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marca"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          }
+        },
+        "title": "CorrigirImportadoEntrada",
         "type": "object"
       },
       "CriterioRubricaSchema": {
@@ -3616,6 +3863,93 @@
         "title": "IdentidadeSchema",
         "type": "object"
       },
+      "IgnoradoSaida": {
+        "properties": {
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "erp_produto_id": {
+            "title": "Erp Produto Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "erp_produto_id",
+          "descricao"
+        ],
+        "title": "IgnoradoSaida",
+        "type": "object"
+      },
+      "ImportadoSaida": {
+        "properties": {
+          "bateria_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bateria Pct"
+          },
+          "capacidade_gb": {
+            "title": "Capacidade Gb",
+            "type": "integer"
+          },
+          "condicao": {
+            "$ref": "#/components/schemas/app__domain__estoque__Condicao"
+          },
+          "cor": {
+            "title": "Cor",
+            "type": "string"
+          },
+          "corrigido": {
+            "title": "Corrigido",
+            "type": "boolean"
+          },
+          "erp_produto_id": {
+            "title": "Erp Produto Id",
+            "type": "integer"
+          },
+          "marca": {
+            "title": "Marca",
+            "type": "string"
+          },
+          "modelo": {
+            "title": "Modelo",
+            "type": "string"
+          },
+          "preco_pix": {
+            "title": "Preco Pix",
+            "type": "string"
+          },
+          "quantidade": {
+            "title": "Quantidade",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "erp_produto_id",
+          "modelo",
+          "marca",
+          "capacidade_gb",
+          "cor",
+          "condicao",
+          "preco_pix",
+          "quantidade",
+          "bateria_pct",
+          "corrigido"
+        ],
+        "title": "ImportadoSaida",
+        "type": "object"
+      },
       "IndicacaoLeadSchema": {
         "properties": {
           "nome": {
@@ -4552,6 +4886,10 @@
             ],
             "title": "Enviado Em"
           },
+          "erp_atencao": {
+            "title": "Erp Atencao",
+            "type": "boolean"
+          },
           "ia_pausada": {
             "title": "Ia Pausada",
             "type": "boolean"
@@ -4587,7 +4925,8 @@
           "situacao",
           "enviado_em",
           "perfil_em_uso",
-          "ia_pausada"
+          "ia_pausada",
+          "erp_atencao"
         ],
         "title": "LojaAdminSchema",
         "type": "object"
@@ -5140,6 +5479,19 @@
         "title": "MotivoHandoffSchema",
         "type": "object"
       },
+      "MotivoPendencia": {
+        "description": "Por que um item nao entrou no estoque e espera confirmacao da loja.",
+        "enum": [
+          "tipo_nao_classificado",
+          "disponibilidade_nao_classificada",
+          "modelo_incerto",
+          "marca_incerta",
+          "capacidade_incerta",
+          "estado_incerto"
+        ],
+        "title": "MotivoPendencia",
+        "type": "string"
+      },
       "MoverEtapaIn": {
         "properties": {
           "etapa": {
@@ -5617,6 +5969,115 @@
           "leads"
         ],
         "title": "PendenciasSchema",
+        "type": "object"
+      },
+      "PendenteSaida": {
+        "properties": {
+          "criado_em": {
+            "format": "date-time",
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "disponibilidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disponibilidade"
+          },
+          "erp_produto_id": {
+            "title": "Erp Produto Id",
+            "type": "integer"
+          },
+          "motivos": {
+            "items": {
+              "$ref": "#/components/schemas/MotivoPendencia"
+            },
+            "title": "Motivos",
+            "type": "array"
+          },
+          "parcial": {
+            "$ref": "#/components/schemas/CorrecaoSaida"
+          },
+          "preco": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preco"
+          },
+          "quantidade": {
+            "title": "Quantidade",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "status_sugestao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusSugestao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sugestao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SugestaoSaida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sugestao_completa": {
+            "title": "Sugestao Completa",
+            "type": "boolean"
+          },
+          "tipo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo"
+          }
+        },
+        "required": [
+          "erp_produto_id",
+          "sku",
+          "descricao",
+          "tipo",
+          "disponibilidade",
+          "preco",
+          "quantidade",
+          "motivos",
+          "parcial",
+          "sugestao",
+          "status_sugestao",
+          "sugestao_completa",
+          "criado_em"
+        ],
+        "title": "PendenteSaida",
         "type": "object"
       },
       "PendentesSchema": {
@@ -6366,6 +6827,54 @@
         "title": "RegraEquipeSchema",
         "type": "object"
       },
+      "RegrasSaida": {
+        "properties": {
+          "disponiveis": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disponiveis",
+            "type": "array"
+          },
+          "ignorados": {
+            "items": {
+              "$ref": "#/components/schemas/IgnoradoSaida"
+            },
+            "title": "Ignorados",
+            "type": "array"
+          },
+          "indisponiveis": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Indisponiveis",
+            "type": "array"
+          },
+          "tipos_celular": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tipos Celular",
+            "type": "array"
+          },
+          "tipos_fora": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tipos Fora",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tipos_celular",
+          "tipos_fora",
+          "disponiveis",
+          "indisponiveis",
+          "ignorados"
+        ],
+        "title": "RegrasSaida",
+        "type": "object"
+      },
       "RelatorioSchema": {
         "properties": {
           "erros": {
@@ -6495,7 +7004,7 @@
           "condicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Condicao"
+                "$ref": "#/components/schemas/app__domain__onboarding__Condicao"
               },
               {
                 "type": "null"
@@ -6572,6 +7081,50 @@
         "title": "RespostasNegocioSchema",
         "type": "object"
       },
+      "ResultadoCadastroSaida": {
+        "properties": {
+          "descartados": {
+            "title": "Descartados",
+            "type": "integer"
+          },
+          "entraram": {
+            "title": "Entraram",
+            "type": "integer"
+          },
+          "pendentes": {
+            "title": "Pendentes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entraram",
+          "descartados",
+          "pendentes"
+        ],
+        "title": "ResultadoCadastroSaida",
+        "type": "object"
+      },
+      "ResultadoLoteSaida": {
+        "properties": {
+          "entraram": {
+            "title": "Entraram",
+            "type": "integer"
+          },
+          "ignorados": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ignorados",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entraram",
+          "ignorados"
+        ],
+        "title": "ResultadoLoteSaida",
+        "type": "object"
+      },
       "ResultadoMarcacaoSchema": {
         "properties": {
           "caso": {
@@ -6586,6 +7139,94 @@
           "rodada"
         ],
         "title": "ResultadoMarcacaoSchema",
+        "type": "object"
+      },
+      "ResumoCadastroSaida": {
+        "properties": {
+          "alertas": {
+            "items": {
+              "$ref": "#/components/schemas/AlertaErp"
+            },
+            "title": "Alertas",
+            "type": "array"
+          },
+          "capacidades_gb": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Capacidades Gb",
+            "type": "array"
+          },
+          "marcas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Marcas",
+            "type": "array"
+          },
+          "modelos_conhecidos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modelos Conhecidos",
+            "type": "array"
+          },
+          "pendentes": {
+            "items": {
+              "$ref": "#/components/schemas/PendenteSaida"
+            },
+            "title": "Pendentes",
+            "type": "array"
+          },
+          "regras": {
+            "$ref": "#/components/schemas/RegrasSaida"
+          },
+          "ultima_sincronizacao_em": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultima Sincronizacao Em"
+          },
+          "ultimo_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ultimo Status"
+          },
+          "vistos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VistosSaida"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ultima_sincronizacao_em",
+          "ultimo_status",
+          "regras",
+          "vistos",
+          "pendentes",
+          "alertas",
+          "marcas",
+          "capacidades_gb",
+          "modelos_conhecidos"
+        ],
+        "title": "ResumoCadastroSaida",
         "type": "object"
       },
       "ResumoHandoffSchema": {
@@ -7278,6 +7919,16 @@
         "title": "SituacaoSchema",
         "type": "object"
       },
+      "StatusSugestao": {
+        "enum": [
+          "sugerida",
+          "invalida",
+          "erro",
+          "teto"
+        ],
+        "title": "StatusSugestao",
+        "type": "string"
+      },
       "StatusWhatsAppSchema": {
         "properties": {
           "numero": {
@@ -7300,6 +7951,74 @@
           "numero"
         ],
         "title": "StatusWhatsAppSchema",
+        "type": "object"
+      },
+      "SugestaoSaida": {
+        "description": "Mesmo formato da parte ja resolvida: o que a IA sugeriu para o item.",
+        "properties": {
+          "capacidade_gb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacidade Gb"
+          },
+          "condicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__domain__estoque__Condicao"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cor"
+          },
+          "marca": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marca"
+          },
+          "modelo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          }
+        },
+        "required": [
+          "modelo",
+          "marca",
+          "capacidade_gb",
+          "condicao",
+          "cor"
+        ],
+        "title": "SugestaoSaida",
         "type": "object"
       },
       "TaxaSchema-Input": {
@@ -7511,6 +8230,49 @@
           "mensagem"
         ],
         "title": "TesteConexaoErpSaida",
+        "type": "object"
+      },
+      "TextoVistoSaida": {
+        "properties": {
+          "exemplos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exemplos",
+            "type": "array"
+          },
+          "parecem_celular": {
+            "title": "Parecem Celular",
+            "type": "integer"
+          },
+          "quantidade": {
+            "title": "Quantidade",
+            "type": "integer"
+          },
+          "situacao": {
+            "enum": [
+              "celular",
+              "fora",
+              "a_venda",
+              "fora_de_venda",
+              "nao_classificado"
+            ],
+            "title": "Situacao",
+            "type": "string"
+          },
+          "texto": {
+            "title": "Texto",
+            "type": "string"
+          }
+        },
+        "required": [
+          "texto",
+          "quantidade",
+          "parecem_celular",
+          "exemplos",
+          "situacao"
+        ],
+        "title": "TextoVistoSaida",
         "type": "object"
       },
       "TokensSchema": {
@@ -8090,6 +8852,47 @@
         ],
         "title": "VersaoPerfilSchema",
         "type": "object"
+      },
+      "VistosSaida": {
+        "properties": {
+          "disponibilidades": {
+            "items": {
+              "$ref": "#/components/schemas/TextoVistoSaida"
+            },
+            "title": "Disponibilidades",
+            "type": "array"
+          },
+          "tipos": {
+            "items": {
+              "$ref": "#/components/schemas/TextoVistoSaida"
+            },
+            "title": "Tipos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tipos",
+          "disponibilidades"
+        ],
+        "title": "VistosSaida",
+        "type": "object"
+      },
+      "app__domain__estoque__Condicao": {
+        "enum": [
+          "novo",
+          "seminovo"
+        ],
+        "title": "Condicao",
+        "type": "string"
+      },
+      "app__domain__onboarding__Condicao": {
+        "enum": [
+          "novos",
+          "seminovos",
+          "ambos"
+        ],
+        "title": "Condicao",
+        "type": "string"
       }
     },
     "securitySchemes": {
@@ -8801,7 +9604,7 @@
     },
     "/admin/lojas": {
       "get": {
-        "description": "Todas as lojas por nome, com a situação do agente e a versão do perfil em uso.",
+        "description": "Todas as lojas por nome, com a situação do agente, o perfil em uso e o alerta do ERP.",
         "operationId": "listar_lojas_admin_lojas_get",
         "parameters": [
           {
@@ -10999,6 +11802,679 @@
         "summary": "Editar Apontamento",
         "tags": [
           "apontamentos"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp": {
+      "get": {
+        "description": "Regras, o que o ERP trouxe, fila de pendentes e alertas. 409 `sem_conexao_erp` sem ERP.",
+        "operationId": "resumo_cadastro_lojas__loja_id__cadastro_erp_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumoCadastroSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Resumo Cadastro",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/alertas": {
+      "get": {
+        "description": "Leve, para a faixa do painel: sem conexao com o ERP, lista vazia e 0 pendentes.",
+        "operationId": "alertas_cadastro_lojas__loja_id__cadastro_erp_alertas_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertasCadastroSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Alertas Cadastro",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/classificar": {
+      "post": {
+        "description": "Ensina um tipo ou um texto de disponibilidade e reavalia a fila inteira.",
+        "operationId": "classificar_lojas__loja_id__cadastro_erp_classificar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassificarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoCadastroSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Classificar",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/ignorados/{erp_id}/voltar": {
+      "post": {
+        "description": "Tira o item de \"nao e celular\": volta na proxima sincronizacao. 404 se nao estava la.",
+        "operationId": "voltar_para_a_fila_lojas__loja_id__cadastro_erp_ignorados__erp_id__voltar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "erp_id",
+            "required": true,
+            "schema": {
+              "title": "Erp Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Voltar Para A Fila",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/importados": {
+      "get": {
+        "operationId": "listar_importados_lojas__loja_id__cadastro_erp_importados_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "busca",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Busca"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportadoSaida"
+                  },
+                  "title": "Response Listar Importados Lojas  Loja Id  Cadastro Erp Importados Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Listar Importados",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/importados/{sku}": {
+      "put": {
+        "description": "Corrige modelo, marca, capacidade, cor ou estado; preco e quantidade vem sempre do ERP.",
+        "operationId": "corrigir_importado_lojas__loja_id__cadastro_erp_importados__sku__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sku",
+            "required": true,
+            "schema": {
+              "title": "Sku",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrigirImportadoEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportadoSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Corrigir Importado",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/pendentes/confirmar-sugestoes": {
+      "post": {
+        "description": "Confirma de uma vez as sugestoes completas da IA; o resto volta em `ignorados`.",
+        "operationId": "confirmar_sugestoes_lojas__loja_id__cadastro_erp_pendentes_confirmar_sugestoes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarSugestoesEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoLoteSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Confirmar Sugestoes",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/pendentes/{erp_id}/confirmar": {
+      "post": {
+        "description": "Confirma o aparelho: entra no estoque e a regra vale para os iguais. 409 `ja_resolvido`;\n422 `confirmacao_incompleta` (com `motivos`) se ainda faltaria algo que ela nao resolve.",
+        "operationId": "confirmar_pendente_lojas__loja_id__cadastro_erp_pendentes__erp_id__confirmar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "erp_id",
+            "required": true,
+            "schema": {
+              "title": "Erp Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmarEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoCadastroSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Confirmar Pendente",
+        "tags": [
+          "cadastro-erp"
+        ]
+      }
+    },
+    "/lojas/{loja_id}/cadastro-erp/pendentes/{erp_id}/nao-celular": {
+      "post": {
+        "operationId": "nao_e_celular_lojas__loja_id__cadastro_erp_pendentes__erp_id__nao_celular_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loja_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Loja Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "erp_id",
+            "required": true,
+            "schema": {
+              "title": "Erp Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "sessao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sessao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoCadastroSaida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "sessao": []
+          }
+        ],
+        "summary": "Nao E Celular",
+        "tags": [
+          "cadastro-erp"
         ]
       }
     },
