@@ -1,6 +1,6 @@
 {
   "id": "real_2026_12_14_t2",
-  "titulo": "Caso real de 2026-12-14, turno 2: condição novo, a cor dita em português sem perguntar e só a pergunta da data",
+  "titulo": "Caso real de 2026-12-14, turno 2: condição novo e uma cor só: mostra a opção com a cor em português e pergunta se pode prosseguir",
   "origem": "apontamento:2026-12-14#2",
   "gravidade": "critico",
   "ambiente": {
@@ -222,6 +222,12 @@
       }
     },
     {
+      "nome": "ferramenta_nao_chamada",
+      "params": {
+        "nome": "confirmar_item"
+      }
+    },
+    {
       "nome": "sem_frases_proibidas",
       "params": {
         "padroes": [
@@ -230,7 +236,9 @@
           "\\bpink\\b",
           "R\\$\\s*\\d",
           "(qual|que|quais) ([eé] a |seria a |a )?(cor|cores)\\b",
-          "\\bcor\\b[^.!?]*\\?"
+          "\\bcor\\b[^.!?]*\\?",
+          "(boa|[óo]tima|excelente) escolha",
+          "\\bdata\\b[^.!?]*\\?"
         ]
       }
     },
@@ -258,8 +266,8 @@
   ],
   "rubrica": [
     {
-      "id": "cor_dita_e_data",
-      "descricao": "O cliente escolheu o novo e só existe uma cor. A resposta diz a cor em português (rosa) sem perguntar qual ele quer, e faz UMA única pergunta: para quando ele pensa em comprar, justificando em uma frase que precisa disso para passar o valor certinho. Não diz nenhum valor, não fala de últimas unidades nem de bateria."
+      "id": "cor_dita_e_opcao",
+      "descricao": "O cliente escolheu o novo e só existe uma cor. A resposta mostra a única opção com a cor em português (rosa), sem perguntar qual cor ele quer, e faz UMA única pergunta: se pode prosseguir com essa opção. Não dá o aparelho como escolhido, não pergunta a data, não diz nenhum valor, não fala de últimas unidades nem de bateria."
     }
   ],
   "roteiro_fake": [
@@ -295,7 +303,7 @@
       }
     },
     {
-      "texto": "Show, é o rosa. Pra te passar o valor certinho, quando você pensa em comprar?",
+      "texto": "No momento tenho apenas esta opção do iPhone 15 de 256GB:\n• iPhone 15 256GB Rosa (Novo)\n\nPodemos prosseguir com essa opção?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

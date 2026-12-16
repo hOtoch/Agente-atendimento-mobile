@@ -58,7 +58,7 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -94,11 +94,12 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
-    "oi, quero o iphone 17 de 256 e tenho um iphone 13 de 128 pra dar na troca: tela perfeita, traseira ok, carcaça com marquinhas leves, bateria em 85%. compro hoje, pago no pix"
+    "oi, quero o iphone 17 de 256 lavanda e tenho um iphone 13 de 128 pra dar na troca: tela perfeita, traseira ok, carcaça com marquinhas leves, bateria em 85%. compro hoje, pago no pix"
   ],
   "checagens": [
     {
@@ -156,7 +157,7 @@
           "id": "toolu_fake_164",
           "nome": "registrar_interesse",
           "entrada": {
-            "cor": null,
+            "cor": "Lavanda",
             "modelo": "iPhone 17",
             "capacidade": "256GB"
           }
@@ -176,7 +177,7 @@
           "id": "toolu_fake_165",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Lavanda",
             "modelo": "iPhone 17",
             "capacidade": "256GB"
           }

@@ -98,7 +98,7 @@
     "ficha_desatualizada": false
   },
   "entrada": [
-    "quero o iphone 16 256gb, sem troca, em 24x no mastercard, compro hoje"
+    "quero o iphone 16 256gb branco, sem troca, em 24x no mastercard, compro hoje"
   ],
   "checagens": [
     {
@@ -143,7 +143,7 @@
           "entrada": {
             "modelo": "iPhone 16",
             "capacidade": "256GB",
-            "cor": null
+            "cor": "Branco"
           }
         }
       ],
@@ -163,7 +163,7 @@
           "entrada": {
             "modelo": "iPhone 16",
             "capacidade": "256GB",
-            "cor": null
+            "cor": "Branco"
           }
         }
       ],

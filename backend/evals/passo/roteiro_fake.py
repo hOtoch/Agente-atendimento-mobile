@@ -108,6 +108,18 @@ def agenda_retirada(**mudancas: Any) -> RespostaRoteirizada:
     return chama("agendar_retirada", **{**_SABADO_10H, **mudancas})
 
 
+def texto_da_opcao_unica(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
+    """Como um agente bem comportado: manda o `texto_pronto` da etapa `opcao_unica` como esta."""
+    etapa = next(d for d in reversed(_resultados(mensagens)) if d.get("etapa") == "opcao_unica")
+    return fala(etapa["texto_pronto"])
+
+
+def aceita_a_opcao_unica(mensagens: list[MensagemLLM]) -> RespostaRoteirizada:
+    """O cliente seguiu em frente: `confirmar_item` com o sku da opcao que foi mostrada."""
+    etapa = next(d for d in reversed(_resultados(mensagens)) if d.get("etapa") == "opcao_unica")
+    return chama("confirmar_item", sku=etapa["opcao"]["sku"])
+
+
 def fecha_acordo(*, agendamento: list[Roteiro] | None = None) -> list[Roteiro]:
     """Cliente confirmou a ficha: confirmar_pedido, o dia e o horario da retirada (o cliente
     responde na mensagem seguinte), fechar_acordo e o aviso ao vendedor (a conversa segue na IA)."""
@@ -121,11 +133,21 @@ def fecha_acordo(*, agendamento: list[Roteiro] | None = None) -> list[Roteiro]:
     ]
 
 
+PEDE_O_NOME = "Ótima escolha! Como posso te chamar?"
+
+
 def pix_hoje() -> list[Roteiro]:
+    """O fluxo da spec 048, uma resposta por fala do cliente do `CLIENTE_FALSO` da fumaca:
+    1. pede o iPhone 15 256GB: a opcao unica e mostrada, nao confirmada;
+    2. "pode sim": confirma o item e, sem nome, pergunta como chama-lo;
+    3. responde a troca, o Pix e a data e ignora o nome: o nome ja foi pedido, entao o valor sai e
+       a ficha e mostrada (a IA nao pede o nome de novo)."""
     return [
         chama("registrar_interesse", modelo="iPhone 15", capacidade="256GB", cor=None),
         chama("consultar_estoque", modelo="iPhone 15", capacidade="256GB", cor=None),
-        fala("Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho usado na troca?"),
+        texto_da_opcao_unica,
+        aceita_a_opcao_unica,
+        fala(PEDE_O_NOME),
         chama("registrar_usado", tem_troca=False),
         chama("registrar_compra", data_prevista="2026-11-20", tipo_pagamento="pix"),
         chama("calcular_proposta"),

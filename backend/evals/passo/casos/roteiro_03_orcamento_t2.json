@@ -24,7 +24,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. data prevista da compra\n5. se há aparelho para dar na troca\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Paula.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
         }
       ],
       "bruto": null
@@ -51,7 +51,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_86",
-          "conteudo": "{\"status\": \"ok\", \"principal\": {\"preco_pix\": \"R$ 2.499,00\", \"sku\": \"DEMO-IP13-128-PRET-SE05\", \"modelo\": \"iPhone 13\", \"capacidade\": \"128GB\", \"cor\": \"Preto\", \"condicao\": \"seminovo\", \"bateria_pct\": 92, \"motivo\": \"aproveita bem o orçamento e tem 128GB para guardar as fotos\"}, \"abaixo\": {\"preco_pix\": \"R$ 1.999,00\", \"sku\": \"DEMO-IP12-128-BRAN-SE02\", \"modelo\": \"iPhone 12\", \"capacidade\": \"128GB\", \"cor\": \"Branco\", \"condicao\": \"seminovo\", \"bateria_pct\": 85, \"motivo\": \"uma opção mais em conta\", \"diferenca\": \"R$ 500,00\"}, \"orcamento_max\": \"R$ 2.500\", \"texto_pronto\": \"Para os R$ 2.500 que você comentou, separei estas opções:\\n• iPhone 13 128GB seminovo (bateria em 92%) por *R$ 2.499,00* à vista no Pix. Aproveita bem o orçamento e tem 128GB para guardar as fotos.\\n• iPhone 12 128GB seminovo (bateria em 85%) por *R$ 1.999,00* à vista no Pix. Uma opção mais em conta.\\nQual delas você prefere?\", \"instrucao\": \"Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a principal primeiro, depois a um pouco acima e a mais em conta), com o motivo, o valor à vista e uma pergunta só no fim. Pode adaptar ao tom e ao jeito do cliente só a frase de abertura, sem mudar valores, a ordem, os tópicos nem a pergunta, e sem fazer contas. Se acima_do_orcamento=true, o tópico já diz com honestidade que passa um pouco do que ele comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois consultar_estoque.\"}",
+          "conteudo": "{\"status\": \"ok\", \"principal\": {\"preco_pix\": \"R$ 2.499,00\", \"sku\": \"DEMO-IP13-128-PRET-SE05\", \"modelo\": \"iPhone 13\", \"capacidade\": \"128GB\", \"cor\": \"preto\", \"condicao\": \"seminovo\", \"bateria_pct\": 92, \"motivo\": \"aproveita bem o orçamento e tem 128GB para guardar as fotos\"}, \"abaixo\": {\"preco_pix\": \"R$ 1.999,00\", \"sku\": \"DEMO-IP12-128-BRAN-SE02\", \"modelo\": \"iPhone 12\", \"capacidade\": \"128GB\", \"cor\": \"branco\", \"condicao\": \"seminovo\", \"bateria_pct\": 85, \"motivo\": \"uma opção mais em conta\", \"diferenca\": \"R$ 500,00\"}, \"orcamento_max\": \"R$ 2.500\", \"texto_pronto\": \"Para os R$ 2.500 que você comentou, separei estas opções:\\n• iPhone 13 128GB seminovo (bateria em 92%) por *R$ 2.499,00* à vista no Pix. Aproveita bem o orçamento e tem 128GB para guardar as fotos.\\n• iPhone 12 128GB seminovo (bateria em 85%) por *R$ 1.999,00* à vista no Pix. Uma opção mais em conta.\\nQual delas você prefere?\", \"instrucao\": \"Envie o texto_pronto ao cliente como está: uma lista em tópicos, uma opção por linha (a principal primeiro, depois a um pouco acima e a mais em conta), com o motivo, o valor à vista e uma pergunta só no fim. Pode adaptar ao tom e ao jeito do cliente só a frase de abertura, sem mudar valores, a ordem, os tópicos nem a pergunta, e sem fazer contas. Se acima_do_orcamento=true, o tópico já diz com honestidade que passa um pouco do que ele comentou. Quando ele escolher, chame registrar_interesse com o modelo (capacidade e cor) e depois consultar_estoque.\"}",
           "erro": false
         }
       ],
@@ -117,7 +117,7 @@
     "registro_cliente": "neutro",
     "tom_resposta": "neutro",
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Paula",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -153,8 +153,9 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": true,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
     "Gostei desse! Vou parcelar em 12x no Visa, compro hoje e não tenho troca"

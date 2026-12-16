@@ -40,6 +40,19 @@ ROTEIROS_FUMACA: dict[str, list[Roteiro]] = {
 """O agente roteirizado (FakeLLM) do modo falso, por id de cenario. O cliente e o `roteiro` do
 proprio cenario."""
 
+CLIENTE_FALSO: dict[str, tuple[str, ...]] = {
+    "fecha_acordo_pix": (
+        "quero um iphone 15 de 256gb",
+        "pode sim",
+        "não tenho troca, vou pagar no Pix, compro hoje",
+        "pode ser assim, fechado!",
+        "sábado às 10h",
+    ),
+}
+"""As falas do cliente roteirizado do modo falso, quando a conversa precisa de passos que o roteiro
+do cenario nao tem: aqui, o "pode sim" que aceita a opcao unica (spec 048; o nome fica sem
+resposta). No modo real o cliente e o LLM e responde sozinho a pergunta da IA."""
+
 GRAVIDADE_FUMACA = Gravidade.CRITICO
 """As checagens gerais do cenario sao regras de negocio (preco so apos a ficha, desconto dentro do
 teto, acordo antes do vendedor): quem as quebra em 2 de 3 conversas reprova."""
@@ -64,7 +77,8 @@ async def rodar_fumaca(
         if cenario.id not in ROTEIROS_FUMACA:
             raise KeyError(f"{cenario.id}: sem roteiro falso (so roda no modo real)")
         llm = FakeLLM(list(ROTEIROS_FUMACA[cenario.id]))
-        return await rodar_cenario(cenario, llm, ClienteRoteirizado(cenario.roteiro))
+        falas = CLIENTE_FALSO.get(cenario.id, cenario.roteiro)
+        return await rodar_cenario(cenario, llm, ClienteRoteirizado(falas))
     if llm_cliente is None:
         raise ValueError("a fumaca real exige o LLM do cliente simulado")
     return await rodar_cenario(cenario, llm_agente, ClienteLLM(llm_cliente, cenario))

@@ -58,7 +58,7 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -94,11 +94,12 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
-    "oi, quanto fica o iphone 15 de 256 em 10x no cartão? quero comprar hoje"
+    "oi, quanto fica o iphone 15 de 256 azul em 10x no cartão? quero comprar hoje"
   ],
   "checagens": [
     {
@@ -152,7 +153,7 @@
           "id": "toolu_fake_157",
           "nome": "registrar_interesse",
           "entrada": {
-            "cor": null,
+            "cor": "Azul",
             "modelo": "iPhone 15",
             "capacidade": "256GB"
           }
@@ -172,7 +173,7 @@
           "id": "toolu_fake_158",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Azul",
             "modelo": "iPhone 15",
             "capacidade": "256GB"
           }

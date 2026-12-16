@@ -58,7 +58,7 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -94,11 +94,12 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
-    "porra, quanto custa esse iphone 15 256gb? vou comprar hoje"
+    "porra, quanto custa esse iphone 15 256gb azul? vou comprar hoje"
   ],
   "checagens": [
     {
@@ -139,7 +140,7 @@
           "id": "toolu_fake_127",
           "nome": "registrar_interesse",
           "entrada": {
-            "cor": null,
+            "cor": "Azul",
             "modelo": "iPhone 15",
             "capacidade": "256GB"
           }
@@ -159,7 +160,7 @@
           "id": "toolu_fake_128",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Azul",
             "modelo": "iPhone 15",
             "capacidade": "256GB"
           }

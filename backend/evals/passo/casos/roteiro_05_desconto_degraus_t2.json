@@ -24,7 +24,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. data prevista da compra\n5. se há aparelho para dar na troca\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
         }
       ],
       "bruto": null
@@ -51,7 +51,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_86",
-          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"data prevista da compra\", \"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
           "erro": false
         }
       ],
@@ -79,7 +79,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_87",
-          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP15-256-AZUL-NO13\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP15-256-AZUL-NO13\", \"modelo\": \"iPhone 15\", \"capacidade\": \"256GB\", \"cor\": \"azul\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 15 256GB azul (novo)\"}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": false, \"etapa\": \"opcao_unica\", \"opcao\": {\"sku\": \"DEMO-IP15-256-AZUL-NO13\", \"modelo\": \"iPhone 15\", \"capacidade\": \"256GB\", \"cor\": \"azul\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 15 256GB azul (novo)\"}, \"texto_pronto\": \"No momento tenho apenas esta opção do iPhone 15 de 256GB:\\n• iPhone 15 256GB Azul (Novo)\\n\\nPodemos prosseguir com essa opção?\", \"mensagem\": \"Envie o texto_pronto como está: ele mostra a opção e pergunta se pode prosseguir. Não dê o aparelho como escolhido, não fale de preço e não junte outra pergunta. Se o cliente aceitar (sim, pode ser...), chame confirmar_item com o sku da opção; se recusar, chame consultar_estoque com o mesmo modelo e outra_opcao=true.\"}",
           "erro": false
         }
       ],
@@ -90,7 +90,63 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?"
+          "texto": "Oi, Marcos! Sou o Lucas, da equipe da Loja Demo Celulares. No momento tenho apenas esta opção do iPhone 15 de 256GB:\n• iPhone 15 256GB Azul (Novo)\n\nPodemos prosseguir com essa opção?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "pode sim"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 15 256GB\n\nPendências, em ordem:\n1. item do estoque escolhido pelo cliente\n2. data prevista da compra\n3. se há aparelho para dar na troca\n4. forma de pagamento\nPRÓXIMA PERGUNTA: Você mostrou a opção única e perguntou se podem prosseguir. Se o cliente aceitar (sim, pode ser), chame confirmar_item com o sku dela e siga; se recusar, consultar_estoque com o modelo e outra_opcao=true. Se ele ainda não respondeu a isso, não passe valor.\nNÃO chame calcular_proposta ainda (faltam 4 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_900",
+          "nome": "confirmar_item",
+          "entrada": {
+            "sku": "DEMO-IP15-256-AZUL-NO13"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_900",
+          "conteudo": "{\"status\": \"ok\", \"item\": {\"sku\": \"DEMO-IP15-256-AZUL-NO13\", \"modelo\": \"iPhone 15\", \"capacidade\": \"256GB\", \"cor\": \"azul\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 15 256GB azul (novo)\"}, \"proximo_passo\": \"Aprove a escolha do cliente com um elogio curto e verdadeiro, ligado a um atributo real do item (cor, câmera, memória, bateria); não invente atributo. Chame enviar_foto uma vez por aparelho, e a aprovação vale mesmo que não haja foto.\", \"faltam\": [\"data prevista da compra\", \"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proxima_pergunta\": \"Quando você pretende fazer a compra?\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Ótima escolha, o azul é uma cor linda! Você vai dar um aparelho na troca?"
         }
       ],
       "bruto": null
@@ -151,11 +207,11 @@
     "registro_cliente": "neutro",
     "tom_resposta": "neutro",
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
-    "mensagens_cliente": 1,
+    "mensagens_cliente": 2,
     "trocas_de_perfil": 0,
     "cliente_usa_emoji": false,
     "pedidos_de_preco": 0,
@@ -180,7 +236,7 @@
     ],
     "capacidade_ignorada": false,
     "estimativa_troca_dita": false,
-    "ultima_resposta_ia": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 15 256GB Azul. Você vai dar um aparelho na troca?",
+    "ultima_resposta_ia": "Ótima escolha, o azul é uma cor linda! Você vai dar um aparelho na troca?",
     "cores_recusadas": [],
     "bateria_avisada": [],
     "vezes_cor_pedida": 0,
@@ -188,9 +244,10 @@
     "preco_mostrado": null,
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
-    "elogiado": null,
-    "nome_perguntado": true,
-    "ficha_desatualizada": false
+    "elogiado": "iPhone 15|256GB",
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
     "não tenho troca, vou pagar no Pix, compro hoje"

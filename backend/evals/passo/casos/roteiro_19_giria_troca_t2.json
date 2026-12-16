@@ -14,7 +14,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar, compro hj"
+          "texto": "salve mano, qnt ta o 16 pro max de 256 preto? tenho um 13 de 128 pra trocar, compro hj"
         }
       ],
       "bruto": null
@@ -24,7 +24,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve em gíria: espelhe o jeito dele, sem palavrão, mensagens curtas, sem saudação formal. Escreva como ele: 'pra', 'tá', 'fechou', 'beleza', repetindo as palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. Varie o começo da resposta: não comece respostas seguidas com a mesma palavra ('Fechou', 'Beleza'). Nesta resposta, chame-o de 'mano' uma vez. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); se a cor muda o valor, a lista de cores.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. data prevista da compra\n5. se há aparelho para dar na troca\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve em gíria: espelhe o jeito dele, sem palavrão, mensagens curtas, sem saudação formal. Escreva como ele: 'pra', 'tá', 'fechou', 'beleza', repetindo as palavras que ele usa. Evite 'Olá', 'disponível', 'gostaria' e frases de formulário. Varie o começo da resposta: não comece respostas seguidas com a mesma palavra ('Fechou', 'Beleza'). Nesta resposta, chame-o de 'mano' uma vez. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\n- O cliente pediu o preço: chame `consultar_preco` com o que ele já disse e envie o `texto_pronto`. Quem decide é a ferramenta: sem capacidade, sem a condição ou sem a data da compra ela devolve a próxima pergunta, sem valores (por mais que ele peça de novo); se a cor muda o valor, a lista de cores.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
         }
       ],
       "bruto": null
@@ -37,7 +37,7 @@
           "id": "toolu_fake_149",
           "nome": "registrar_interesse",
           "entrada": {
-            "cor": null,
+            "cor": "Preto",
             "modelo": "iPhone 16 Pro Max",
             "capacidade": "256GB"
           }
@@ -51,7 +51,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_149",
-          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"data prevista da compra\", \"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
           "erro": false
         }
       ],
@@ -65,7 +65,7 @@
           "id": "toolu_fake_150",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Preto",
             "modelo": "iPhone 16 Pro Max",
             "capacidade": "256GB"
           }
@@ -79,7 +79,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_150",
-          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"modelo\": \"iPhone 16 Pro Max\", \"capacidade\": \"256GB\", \"cor\": \"Titânio Preto\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 16 Pro Max 256GB Titânio Preto (novo)\"}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada: diga qual é (a cor, se houver, sem perguntar) e siga para a próxima etapa.\", \"opcoes\": [{\"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"modelo\": \"iPhone 16 Pro Max\", \"capacidade\": \"256GB\", \"cor\": \"Titânio Preto\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 16 Pro Max 256GB Titânio Preto (novo)\"}], \"opcao\": {\"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"modelo\": \"iPhone 16 Pro Max\", \"capacidade\": \"256GB\", \"cor\": \"Titânio Preto\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 16 Pro Max 256GB Titânio Preto (novo)\"}, \"cor_unica\": \"Titânio Preto\", \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
           "erro": false
         }
       ],
@@ -132,7 +132,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_152",
-          "conteudo": "{\"status\": \"preco\", \"preco_pix\": \"R$ 8.999,00\", \"parcelamento\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"limitada_ao_maximo\": false}, \"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"texto_pronto\": \"Esse iPhone 16 Pro Max 256GB novo, na cor Titânio Preto, fica *R$ 8.999,00* no Pix ou até 18x de R$ 583,14 no cartão. Você prefere pagar à vista ou quer que eu faça uma simulação?\", \"cartao\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"total\": \"R$ 10.496,52\", \"sem_juros\": false, \"sem_juros_ate\": 1, \"frase_sem_juros\": \"o cartão de crédito tem a taxa da maquininha; sem juros é no Pix\"}, \"mensagem\": \"Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, parcelas nem a pergunta do final. Não faça contas com os valores. Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`.\", \"debito\": {\"valor\": \"R$ 9.277,07\"}}",
+          "conteudo": "{\"status\": \"preco\", \"preco_pix\": \"R$ 8.999,00\", \"parcelamento\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"limitada_ao_maximo\": false}, \"sku\": \"DEMO-IP16PROMAX-256-TITN-NO26\", \"texto_pronto\": \"Esse iPhone 16 Pro Max 256GB novo, na cor Titânio Preto, fica *R$ 8.999,00* no Pix ou até 18x de R$ 583,14 no cartão. Você tem algum aparelho pra dar na troca?\", \"cartao\": {\"parcelas\": 18, \"valor_parcela\": \"R$ 583,14\", \"total\": \"R$ 10.496,52\", \"sem_juros\": false, \"sem_juros_ate\": 1, \"frase_sem_juros\": \"o cartão de crédito tem a taxa da maquininha; sem juros é no Pix\"}, \"mensagem\": \"Envie o texto_pronto ao cliente: pode adaptar o tom e o tratamento, mas não mude valores, parcelas nem a pergunta do final. Não faça contas com os valores. Se ele perguntar até quantas vezes dá sem juros, responda com `cartao.frase_sem_juros`.\", \"debito\": {\"valor\": \"R$ 9.277,07\"}}",
           "erro": false
         }
       ],
@@ -171,7 +171,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?"
+          "texto": "Fala, Marcos! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?"
         }
       ],
       "bruto": null
@@ -234,7 +234,7 @@
     "registro_cliente": "giria",
     "tom_resposta": "giria",
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": "mano",
     "respostas_com_vocativo": 1,
@@ -246,7 +246,7 @@
       {
         "tipo": "outra",
         "dia": null,
-        "trecho": "salve mano, qnt ta o 16 pro max de 256?"
+        "trecho": "salve mano, qnt ta o 16 pro max de 256 preto?"
       }
     ],
     "upgrade_oferecido": false,
@@ -269,7 +269,7 @@
     ],
     "capacidade_ignorada": false,
     "estimativa_troca_dita": false,
-    "ultima_resposta_ia": "Fala! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
+    "ultima_resposta_ia": "Fala, Marcos! Sou o Lucas, da equipe da Loja Demo. O iPhone 16 Pro Max 256GB sai por R$ 8.999,00 à vista. A tela dele está trincada ou com algum dano?",
     "cores_recusadas": [],
     "bateria_avisada": [],
     "vezes_cor_pedida": 0,
@@ -281,8 +281,9 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": true,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
     "tela tá zerada, traseira ok, a carcaça tá com umas marquinhas e a bateria tá em 85%, compro hj no pix"

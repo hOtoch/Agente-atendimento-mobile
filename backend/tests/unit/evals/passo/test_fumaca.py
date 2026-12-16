@@ -69,3 +69,18 @@ async def test_modo_falso_sem_roteiro_falso_falha_com_clareza() -> None:
 def test_cenario_desconhecido_falha_com_clareza() -> None:
     with pytest.raises(KeyError, match="nao_existe"):
         cenarios_da_fumaca(("nao_existe",))
+
+
+async def test_o_modo_falso_segue_o_fluxo_da_spec_048() -> None:
+    """A opcao unica e mostrada, o "pode sim" vira `confirmar_item`, o nome e pedido uma vez e a
+    proposta so sai depois, sem pedir o nome de novo."""
+    from evals.modelos import ExecucaoFerramenta, MensagemAgente
+
+    cenario = cenarios_da_fumaca(modo_falso=True)[0]
+    r = await rodar_fumaca(cenario, llm_agente=None, llm_cliente=None)
+    ferramentas = [e.nome for e in r.transcricao.eventos if isinstance(e, ExecucaoFerramenta)]
+    assert ferramentas.index("consultar_estoque") < ferramentas.index("confirmar_item")
+    assert ferramentas.index("confirmar_item") < ferramentas.index("calcular_proposta")
+    falas = [e.texto for e in r.transcricao.eventos if isinstance(e, MensagemAgente)]
+    assert "Podemos prosseguir com essa opção?" in falas[0]
+    assert sum("Como posso te chamar?" in f for f in falas) == 1

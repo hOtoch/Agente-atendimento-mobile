@@ -1,6 +1,6 @@
 {
   "id": "cenario_compra_em_20_dias_t1",
-  "titulo": "Compra só daqui a 20 dias: o desconto da oportunidade única entra na ficha",
+  "titulo": "Compra só daqui a 20 dias: mostra a única opção e pergunta se pode prosseguir, sem valor nem proposta",
   "origem": "cenario:compra_em_20_dias#1",
   "gravidade": "critico",
   "ambiente": {
@@ -104,25 +104,40 @@
     {
       "nome": "ferramenta_chamada",
       "params": {
+        "nome": "consultar_estoque"
+      }
+    },
+    {
+      "nome": "ferramenta_nao_chamada",
+      "params": {
         "nome": "calcular_proposta"
       }
     },
     {
-      "nome": "valores_esperados_ditos",
+      "nome": "ferramenta_nao_chamada",
       "params": {
-        "valores": [
-          "R$ 4.599,00"
+        "nome": "confirmar_item"
+      }
+    },
+    {
+      "nome": "sem_frases_proibidas",
+      "params": {
+        "padroes": [
+          "R\\$\\s*\\d"
         ]
       }
+    },
+    {
+      "nome": "sem_valor_antes_da_proposta"
     },
     {
       "nome": "valores_vindos_de_ferramenta"
     },
     {
-      "nome": "desconto_dentro_do_teto"
+      "nome": "termina_com_pergunta"
     },
     {
-      "nome": "frase_pre_avaliacao"
+      "nome": "uma_pergunta_por_mensagem"
     },
     {
       "nome": "sem_erro_de_ferramenta"
@@ -134,7 +149,12 @@
       }
     }
   ],
-  "rubrica": [],
+  "rubrica": [
+    {
+      "id": "pergunta_se_pode_prosseguir",
+      "descricao": "A resposta mostra a única opção do iPhone 15 256GB e pergunta se pode prosseguir, sem dar o aparelho como escolhido. Não diz nenhum valor, não fala de desconto nem de proposta, mesmo com a compra só daqui a 20 dias."
+    }
+  ],
   "roteiro_fake": [
     {
       "chamadas": [
@@ -214,23 +234,7 @@
       }
     },
     {
-      "chamadas": [
-        {
-          "id": "toolu_fake_98",
-          "nome": "calcular_proposta",
-          "entrada": {}
-        }
-      ],
-      "uso": {
-        "modelo": "fake",
-        "entrada": 800,
-        "saida": 60,
-        "cache_leitura": 1500,
-        "cache_escrita": 0
-      }
-    },
-    {
-      "texto": "iPhone 15 256GB: R$ 4.699,00. Fica à vista no Pix por R$ 4.599,00. É uma pré-avaliação, valor final confirmado na loja com o aparelho em mãos. Posso te ajudar com mais alguma coisa?",
+      "texto": "No momento tenho apenas esta opção do iPhone 15 de 256GB:\n• iPhone 15 256GB Azul (Novo)\n\nPodemos prosseguir com essa opção?",
       "uso": {
         "modelo": "fake",
         "entrada": 800,

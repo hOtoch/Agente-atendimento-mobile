@@ -24,7 +24,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. se há aparelho para dar na troca\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Pergunte como pode chamar o cliente (uma vez só, curto, ex.: 'Como posso te chamar?'); não tem o nome dele.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\nSe cumprimentar, use: bom dia.\n\nO que já sabemos:\n- Nada ainda: é o início da conversa.\n\nPendências, em ordem:\n1. modelo do aparelho desejado\n2. capacidade do aparelho desejado\n3. item do estoque escolhido pelo cliente\n4. data prevista da compra\n5. se há aparelho para dar na troca\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte qual aparelho (marca e modelo) o cliente quer.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
         }
       ],
       "bruto": null
@@ -51,7 +51,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_108",
-          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"se tem aparelho para dar na troca\", \"data prevista da compra\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"data prevista da compra\", \"se tem aparelho para dar na troca\", \"forma de pagamento\"], \"proximo_passo\": \"Chame consultar_estoque para ver as opções disponíveis.\"}",
           "erro": false
         }
       ],
@@ -79,7 +79,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_109",
-          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": true, \"sku_confirmado\": \"DEMO-IP17-256-LAVA-NO27\", \"mensagem\": \"Só existe uma opção compatível e ela já foi confirmada; confirme com o cliente.\", \"opcoes\": [{\"sku\": \"DEMO-IP17-256-LAVA-NO27\", \"modelo\": \"iPhone 17\", \"capacidade\": \"256GB\", \"cor\": \"Lavanda\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 17 256GB Lavanda (novo)\"}], \"instrucao\": \"Regra desta resposta (vale mais que qualquer orientação de listar todas): apresente no máximo 3 opções, exatamente as listadas. Se houver `outras` (frase pronta) ou `outras_capacidades` (quantas ficaram de fora), termine dizendo ao cliente que existem mais, sem listar mais nada e sem esconder que existem.\"}",
+          "conteudo": "{\"status\": \"ok\", \"total_opcoes\": 1, \"confirmado\": false, \"etapa\": \"opcao_unica\", \"opcao\": {\"sku\": \"DEMO-IP17-256-LAVA-NO27\", \"modelo\": \"iPhone 17\", \"capacidade\": \"256GB\", \"cor\": \"Lavanda\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 17 256GB Lavanda (novo)\"}, \"texto_pronto\": \"No momento tenho apenas esta opção do iPhone 17 de 256GB:\\n• iPhone 17 256GB Lavanda (Novo)\\n\\nPodemos prosseguir com essa opção?\", \"mensagem\": \"Envie o texto_pronto como está: ele mostra a opção e pergunta se pode prosseguir. Não dê o aparelho como escolhido, não fale de preço e não junte outra pergunta. Se o cliente aceitar (sim, pode ser...), chame confirmar_item com o sku da opção; se recusar, chame consultar_estoque com o mesmo modelo e outra_opcao=true.\"}",
           "erro": false
         }
       ],
@@ -107,7 +107,7 @@
         {
           "tipo": "resultado_ferramenta",
           "id_chamada": "toolu_fake_110",
-          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"data prevista da compra\", \"forma de pagamento\"], \"proxima_pergunta\": \"A tela dele está trincada ou com algum dano?\", \"estimativa_troca\": {\"maximo_sem_avarias\": \"R$ 1.300,00\", \"instrucao\": \"Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente.\"}}",
+          "conteudo": "{\"status\": \"ok\", \"faltam\": [\"item do estoque confirmado\", \"data prevista da compra\", \"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"forma de pagamento\"], \"proxima_pergunta\": \"Qual das opções disponíveis no estoque você prefere?\", \"estimativa_troca\": {\"maximo_sem_avarias\": \"R$ 1.300,00\", \"instrucao\": \"Não diga este valor por conta própria: o valor da troca só sai no fim da avaliação (tela, traseira, carcaça e bateria). Use só se o cliente perguntar quanto vale o aparelho dele, uma vez, como o máximo sem avarias, sem o preço com troca, e volte à pergunta pendente.\"}}",
           "erro": false
         }
       ],
@@ -118,7 +118,63 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "Oi! Sou o Lucas, da equipe da Loja Demo Celulares. Tenho o iPhone 17 256GB Lavanda e o seu iPhone 12 de 128GB entra na troca. Como estão a tela, a traseira, a carcaça, a bateria e a câmera dele?"
+          "texto": "Oi, Marcos! Sou o Lucas, da equipe da Loja Demo Celulares. No momento tenho apenas esta opção do iPhone 17 de 256GB:\n• iPhone 17 256GB Lavanda (Novo)\n\nPodemos prosseguir com essa opção?"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "pode sim"
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "system",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 17 256GB\n- Troca: sim, com aparelho usado\n- Usado: iPhone 12 128GB\n\nPendências, em ordem:\n1. item do estoque escolhido pelo cliente\n2. data prevista da compra\n3. estado da tela do usado\n4. estado da traseira do usado\n5. marcas na carcaça do usado\n6. saúde da bateria do usado\n7. forma de pagamento\nPRÓXIMA PERGUNTA: Você mostrou a opção única e perguntou se podem prosseguir. Se o cliente aceitar (sim, pode ser), chame confirmar_item com o sku dela e siga; se recusar, consultar_estoque com o modelo e outra_opcao=true. Se ele ainda não respondeu a isso, não passe valor.\nNÃO chame calcular_proposta ainda (faltam 7 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "chamada_ferramenta",
+          "id": "toolu_fake_900",
+          "nome": "confirmar_item",
+          "entrada": {
+            "sku": "DEMO-IP17-256-LAVA-NO27"
+          }
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "user",
+      "blocos": [
+        {
+          "tipo": "resultado_ferramenta",
+          "id_chamada": "toolu_fake_900",
+          "conteudo": "{\"status\": \"ok\", \"item\": {\"sku\": \"DEMO-IP17-256-LAVA-NO27\", \"modelo\": \"iPhone 17\", \"capacidade\": \"256GB\", \"cor\": \"Lavanda\", \"condicao\": \"novo\", \"rotulo\": \"iPhone 17 256GB Lavanda (novo)\"}, \"proximo_passo\": \"Aprove a escolha do cliente com um elogio curto e verdadeiro, ligado a um atributo real do item (cor, câmera, memória, bateria); não invente atributo. Chame enviar_foto uma vez por aparelho, e a aprovação vale mesmo que não haja foto.\", \"faltam\": [\"data prevista da compra\", \"estado da tela do usado\", \"estado do vidro traseiro do usado\", \"estado da carcaça do usado\", \"saúde da bateria do usado\", \"forma de pagamento\"], \"proxima_pergunta\": \"Quando você pretende fazer a compra?\"}",
+          "erro": false
+        }
+      ],
+      "bruto": null
+    },
+    {
+      "papel": "assistant",
+      "blocos": [
+        {
+          "tipo": "texto",
+          "texto": "Ótima escolha, o lavanda é uma cor linda! O seu iPhone 12 de 128GB entra na troca. Como estão a tela, a traseira, a carcaça, a bateria e a câmera dele?"
         }
       ],
       "bruto": null
@@ -138,7 +194,7 @@
       "blocos": [
         {
           "tipo": "texto",
-          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 17 256GB, cor Lavanda (item de estoque confirmado)\n- Troca: sim, com aparelho usado\n- Usado: iPhone 12 128GB\n\nPendências, em ordem:\n1. estado da tela do usado\n2. estado da traseira do usado\n3. marcas na carcaça do usado\n4. saúde da bateria do usado\n5. data prevista da compra\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte se a tela do aparelho usado tem trincos, riscos fundos ou manchas.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
+          "texto": "ESTADO DO ATENDIMENTO (atualizado a cada turno; é só para você, não repita ao cliente)\nHoje é 2026-11-20 (sexta-feira).\nAgora são 10:00 (sexta). Loja aberta até 18:00.\n\nO que já sabemos:\n- Aparelho desejado: iPhone 17 256GB, cor Lavanda (item de estoque confirmado)\n- Troca: sim, com aparelho usado\n- Usado: iPhone 12 128GB\n\nPendências, em ordem:\n1. data prevista da compra\n2. estado da tela do usado\n3. estado da traseira do usado\n4. marcas na carcaça do usado\n5. saúde da bateria do usado\n6. forma de pagamento\nPRÓXIMA PERGUNTA: Pergunte quando o cliente pretende comprar.\nNÃO chame calcular_proposta ainda (faltam 6 itens). Se o cliente pedir preço, explique que faltam informações e faça a próxima pergunta.\n\nVocê já elogiou a escolha deste aparelho: não elogie de novo (nem cor nem capacidade).\nNotas deste turno:\n- Cliente escreve de forma neutra: seja cordial e direto, sem gíria. Não use emoji.\n- Nome do cliente: Marcos.\n- Chame o cliente por esse nome, sem repetir em toda mensagem; se ele disser outro nome, registrar_cliente e use o que ele disse.\nLembretes: uma pergunta por mensagem, no máximo 3 frases, sem inventar valores.\nRegistre cada resposta do cliente com a ferramenta certa antes da próxima pergunta.\nSe o cliente pedir para falar com uma pessoa ou reclamar de uma compra já feita: chamar_vendedor. Brinde, acessório, outra marca ou palavrão não são motivo: responda você."
         }
       ],
       "bruto": null
@@ -246,11 +302,11 @@
     "registro_cliente": "neutro",
     "tom_resposta": "neutro",
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
-    "mensagens_cliente": 2,
+    "mensagens_cliente": 3,
     "trocas_de_perfil": 0,
     "cliente_usa_emoji": false,
     "pedidos_de_preco": 0,
@@ -283,9 +339,10 @@
     "preco_mostrado": null,
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
-    "elogiado": null,
-    "nome_perguntado": true,
-    "ficha_desatualizada": false
+    "elogiado": "iPhone 17|256GB",
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
     "compro hoje, pago no Pix"

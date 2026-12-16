@@ -58,7 +58,7 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Paula",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -94,8 +94,9 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
     "Oi, aqui é a Paula! Preciso de um presente pra minha filha de 15 anos, ela quer foto boa, até R$ 2.500"

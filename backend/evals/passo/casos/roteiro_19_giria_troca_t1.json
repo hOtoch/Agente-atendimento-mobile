@@ -58,7 +58,7 @@
     "registro_cliente": null,
     "tom_resposta": null,
     "perfil_cliente": null,
-    "nome_cliente": null,
+    "nome_cliente": "Marcos",
     "tratamento": null,
     "vocativo_cliente": null,
     "respostas_com_vocativo": 0,
@@ -94,11 +94,12 @@
     "oferta_cor_barata_feita": [],
     "preco_pendente": false,
     "elogiado": null,
-    "nome_perguntado": false,
-    "ficha_desatualizada": false
+    "nome_pedido_na_mensagem": null,
+    "ficha_desatualizada": false,
+    "opcao_unica_oferecida": null
   },
   "entrada": [
-    "salve mano, qnt ta o 16 pro max de 256? tenho um 13 de 128 pra trocar, compro hj"
+    "salve mano, qnt ta o 16 pro max de 256 preto? tenho um 13 de 128 pra trocar, compro hj"
   ],
   "checagens": [
     {
@@ -141,7 +142,7 @@
           "id": "toolu_fake_141",
           "nome": "registrar_interesse",
           "entrada": {
-            "cor": null,
+            "cor": "Preto",
             "modelo": "iPhone 16 Pro Max",
             "capacidade": "256GB"
           }
@@ -161,7 +162,7 @@
           "id": "toolu_fake_142",
           "nome": "consultar_estoque",
           "entrada": {
-            "cor": null,
+            "cor": "Preto",
             "modelo": "iPhone 16 Pro Max",
             "capacidade": "256GB"
           }
