@@ -201,8 +201,8 @@ describe("SessaoProvider: admin geral", () => {
   const LOJA_A = "00000000-0000-4000-8000-0000000000a1"
   const LOJA_B = "00000000-0000-4000-8000-0000000000b2"
   const LISTA = [
-    { id: LOJA_A, nome: "Loja A", email_dono: "a@a.com", situacao: "liberado", enviado_em: null, perfil_em_analise: false },
-    { id: LOJA_B, nome: "Loja B", email_dono: "b@b.com", situacao: "aguardando_liberacao", enviado_em: null, perfil_em_analise: true },
+    { id: LOJA_A, nome: "Loja A", email_dono: "a@a.com", situacao: "liberado", enviado_em: null, perfil_em_uso: null },
+    { id: LOJA_B, nome: "Loja B", email_dono: "b@b.com", situacao: "aguardando_liberacao", enviado_em: null, perfil_em_uso: 2 },
   ]
 
   function SondaAdmin() {
