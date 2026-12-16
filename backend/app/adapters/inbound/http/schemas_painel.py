@@ -332,7 +332,7 @@ class MoverEtapaIn(BaseModel):
 
 
 class AssumirIn(BaseModel):
-    vendedor_id: UUID
+    vendedor_id: UUID | None = None
 
 
 class MensagemVendedorIn(BaseModel):

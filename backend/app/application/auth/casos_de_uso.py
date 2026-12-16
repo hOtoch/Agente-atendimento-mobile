@@ -42,6 +42,9 @@ def identidade_de(usuario: Usuario) -> Identidade:
         senha_provisoria=usuario.senha_provisoria,
         situacao_agente=usuario.situacao_agente,
         admin=usuario.admin,
+        papel=usuario.papel,
+        vendedor_id=usuario.vendedor_id,
+        nome=usuario.nome,
     )
 
 
@@ -121,7 +124,9 @@ class Entrar:
             raise CredenciaisInvalidas
         if not await self._hasher.conferir(senha, usuario.senha_hash) or not usuario.ativo:
             raise CredenciaisInvalidas
-        token = await self._sessoes.criar(usuario.id, usuario.loja_id)
+        token = await self._sessoes.criar(
+            usuario.id, usuario.loja_id, usuario.papel, usuario.vendedor_id
+        )
         await self._usuarios.registrar_login(usuario.id, self._agora())
         return ResultadoEntrar(token=token, identidade=identidade_de(usuario))
 

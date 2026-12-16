@@ -15,12 +15,14 @@ from fastapi.routing import APIRoute
 
 from app.application.auth.admin import GerirAdmins
 from app.application.auth.memoria import MemoriaSessoes, MemoriaUsuarios, SenhaSemHash
-from app.application.auth.modelos import SessaoAtual
+from app.application.auth.modelos import LojaNaoAutorizada, SessaoAtual
+from app.domain.acesso import Papel
 from app.infra.dependencias import (
     get_sessoes,
     get_usuarios_da_autorizacao,
     loja_autorizada,
     loja_autorizada_admin_altera,
+    loja_autorizada_equipe,
 )
 from app.main import app
 
@@ -81,6 +83,25 @@ ESCRITAS_SO_DA_LOJA = frozenset(
         ("POST", "/lojas/{loja_id}/whatsapp/conectar"),
     }
 )
+# Rotas de loja que o vendedor tambem usa (spec 046): as conversas, o stream de eventos e o
+# aviso de erro da IA. Toda outra rota de loja e so do gerente. Rota nova nao entra aqui sozinha:
+# nasce fechada ao vendedor ate alguem decidir o contrario.
+ROTAS_DE_EQUIPE = frozenset(
+    {
+        ("GET", "/lojas/{loja_id}/eventos"),
+        ("GET", "/lojas/{loja_id}/leads"),
+        ("GET", "/lojas/{loja_id}/leads/{lead_id}"),
+        ("GET", "/lojas/{loja_id}/leads/{lead_id}/rastro"),
+        ("POST", "/lojas/{loja_id}/apontamentos"),
+        ("POST", "/lojas/{loja_id}/leads/{lead_id}/assumir"),
+        ("POST", "/lojas/{loja_id}/leads/{lead_id}/devolver"),
+        ("POST", "/lojas/{loja_id}/leads/{lead_id}/etapa"),
+        ("POST", "/lojas/{loja_id}/leads/{lead_id}/mensagens"),
+    }
+)
+# Resetar a conversa nao tem volta: a rota e de equipe (mesmo router do painel), mas o servidor
+# recusa o vendedor com a guarda do gerente a mais.
+ROTAS_DE_EQUIPE_SO_DO_GERENTE_NO_FIM = frozenset({("DELETE", "/lojas/{loja_id}/leads/{lead_id}")})
 
 
 def _rotas_de_loja() -> list[tuple[str, str]]:
@@ -201,17 +222,34 @@ def _rotas_do_fastapi(rotas: Iterable[object]) -> Iterator[APIRoute]:
             yield from _rotas_do_fastapi(rota.original_router.routes)
 
 
-def _guardas() -> dict[tuple[str, str], object]:
-    """A dependencia de acesso de cada rota de loja, lida das rotas reais do app."""
-    guardas: dict[tuple[str, str], object] = {}
+GUARDAS = (loja_autorizada, loja_autorizada_admin_altera, loja_autorizada_equipe)
+
+
+def _todas_as_guardas() -> dict[tuple[str, str], list[object]]:
+    """Todas as dependencias de acesso de cada rota de loja, lidas das rotas reais do app."""
+    guardas: dict[tuple[str, str], list[object]] = {}
     for rota in _rotas_do_fastapi(app.routes):
         if "{loja_id}" not in rota.path:
             continue
         for dep in rota.dependencies:
-            if dep.dependency in (loja_autorizada, loja_autorizada_admin_altera):
+            if dep.dependency in GUARDAS:
                 for metodo in rota.methods:
-                    guardas[(metodo, rota.path)] = dep.dependency
+                    guardas.setdefault((metodo, rota.path), []).append(dep.dependency)
     return guardas
+
+
+def _guardas() -> dict[tuple[str, str], object]:
+    """A guarda que decide cada rota: a mais restrita (gerente) quando ha mais de uma."""
+    efetivas: dict[tuple[str, str], object] = {}
+    for rota, guardas in _todas_as_guardas().items():
+        efetivas[rota] = (
+            loja_autorizada
+            if loja_autorizada in guardas
+            else loja_autorizada_admin_altera
+            if loja_autorizada_admin_altera in guardas
+            else loja_autorizada_equipe
+        )
+    return efetivas
 
 
 def test_toda_rota_de_loja_tem_uma_dependencia_de_acesso() -> None:
@@ -227,10 +265,79 @@ def test_as_listas_de_escrita_cobrem_toda_escrita_de_loja() -> None:
 
 def test_a_guarda_de_cada_rota_segue_a_lista_fechada() -> None:
     for (metodo, caminho), guarda in _guardas().items():
-        if (metodo, caminho) in ESCRITAS_DO_ADMIN:
-            assert guarda is loja_autorizada_admin_altera, (metodo, caminho)
-        elif (metodo, caminho) in ESCRITAS_SO_DA_LOJA:
-            assert guarda is loja_autorizada, (metodo, caminho)
+        rota = (metodo, caminho)
+        if rota in ESCRITAS_DO_ADMIN:
+            assert guarda is loja_autorizada_admin_altera, rota
+        elif rota in ROTAS_DE_EQUIPE:
+            assert guarda is loja_autorizada_equipe, rota
+        else:
+            # padrao fechado: so o gerente (a leitura de config tambem deixa o admin passar)
+            assert guarda in (loja_autorizada, loja_autorizada_admin_altera), rota
+
+
+def test_a_lista_de_equipe_so_tem_rotas_que_existem() -> None:
+    existentes = set(_rotas_de_loja())
+    assert existentes >= ROTAS_DE_EQUIPE
+    assert existentes >= ROTAS_DE_EQUIPE_SO_DO_GERENTE_NO_FIM
+    assert not ROTAS_DE_EQUIPE & ESCRITAS_DO_ADMIN
+
+
+def test_resetar_a_conversa_exige_tambem_a_guarda_do_gerente() -> None:
+    todas = _todas_as_guardas()
+    for rota in ROTAS_DE_EQUIPE_SO_DO_GERENTE_NO_FIM:
+        assert loja_autorizada in todas[rota], rota
+
+
+def _vendedor(loja: object) -> SessaoAtual:
+    return SessaoAtual(
+        usuario_id=uuid4(),
+        loja_id=loja,  # type: ignore[arg-type]
+        token="t",
+        papel=Papel.VENDEDOR,
+        vendedor_id=uuid4(),
+    )
+
+
+@pytest.mark.parametrize(("metodo", "caminho"), _rotas_de_loja())
+async def test_vendedor_so_entra_nas_rotas_de_equipe(metodo: str, caminho: str) -> None:
+    loja = uuid4()
+    atual = _vendedor(loja)
+    pedido = Request({"type": "http", "method": metodo, "headers": [], "query_string": b""})
+    todas = _todas_as_guardas()[(metodo, caminho)]
+    entra = True
+    for guarda in todas:
+        try:
+            await guarda(  # type: ignore[operator]
+                loja_id=loja, atual=atual, usuarios=MemoriaUsuarios(), request=pedido
+            )
+        except LojaNaoAutorizada:
+            entra = False
+    esperado = (metodo, caminho) in ROTAS_DE_EQUIPE
+    assert entra is esperado, (metodo, caminho)
+
+
+@pytest.mark.parametrize(("metodo", "caminho"), _rotas_de_loja())
+async def test_gerente_passa_em_toda_rota_de_loja(metodo: str, caminho: str) -> None:
+    loja = uuid4()
+    atual = SessaoAtual(usuario_id=uuid4(), loja_id=loja, token="t", papel=Papel.GERENTE)
+    pedido = Request({"type": "http", "method": metodo, "headers": [], "query_string": b""})
+    for guarda in _todas_as_guardas()[(metodo, caminho)]:
+        resultado = await guarda(  # type: ignore[operator]
+            loja_id=loja, atual=atual, usuarios=MemoriaUsuarios(), request=pedido
+        )
+        assert resultado is atual
+
+
+@pytest.mark.parametrize(("metodo", "caminho"), _rotas_de_loja())
+async def test_sessao_antiga_sem_papel_vale_como_gerente(metodo: str, caminho: str) -> None:
+    loja = uuid4()
+    atual = SessaoAtual(usuario_id=uuid4(), loja_id=loja, token="t")
+    pedido = Request({"type": "http", "method": metodo, "headers": [], "query_string": b""})
+    for guarda in _todas_as_guardas()[(metodo, caminho)]:
+        resultado = await guarda(  # type: ignore[operator]
+            loja_id=loja, atual=atual, usuarios=MemoriaUsuarios(), request=pedido
+        )
+        assert resultado is atual
 
 
 @pytest.mark.parametrize(

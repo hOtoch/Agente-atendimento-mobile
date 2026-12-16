@@ -25,7 +25,11 @@ def _loja_autorizada_liberada(request: pytest.FixtureRequest) -> Iterator[None]:
     Quem testa a autorizacao de verdade marca `@pytest.mark.autenticacao_real` (ou
     `pytestmark = pytest.mark.autenticacao_real`) e usa `get_sessoes` com cookie.
     """
-    from app.infra.dependencias import loja_autorizada, loja_autorizada_admin_altera
+    from app.infra.dependencias import (
+        loja_autorizada,
+        loja_autorizada_admin_altera,
+        loja_autorizada_equipe,
+    )
     from app.main import app
 
     if request.node.get_closest_marker("autenticacao_real"):
@@ -33,6 +37,8 @@ def _loja_autorizada_liberada(request: pytest.FixtureRequest) -> Iterator[None]:
         return
     app.dependency_overrides[loja_autorizada] = lambda: None
     app.dependency_overrides[loja_autorizada_admin_altera] = lambda: None
+    app.dependency_overrides[loja_autorizada_equipe] = lambda: None
     yield
     app.dependency_overrides.pop(loja_autorizada, None)
     app.dependency_overrides.pop(loja_autorizada_admin_altera, None)
+    app.dependency_overrides.pop(loja_autorizada_equipe, None)

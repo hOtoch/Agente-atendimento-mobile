@@ -9,6 +9,7 @@ import pytest
 from arq.connections import ArqRedis
 
 from app.adapters.outbound.auth.sessoes import SessoesRedis
+from app.domain.acesso import Papel
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +28,25 @@ async def test_criar_e_obter(sessoes: SessoesRedis) -> None:
     dados = await sessoes.obter(token)
     assert dados is not None and (dados.usuario_id, dados.loja_id) == (u, loja)
     assert await sessoes.obter("outro-token") is None
+
+
+async def test_papel_e_vendedor_vao_na_sessao(sessoes: SessoesRedis) -> None:
+    u, loja, vendedor = uuid4(), uuid4(), uuid4()
+    token = await sessoes.criar(u, loja, Papel.VENDEDOR, vendedor)
+    dados = await sessoes.obter(token)
+    assert dados is not None
+    assert (dados.papel, dados.vendedor_id) == (Papel.VENDEDOR, vendedor)
+
+
+async def test_sessao_sem_papel_le_papel_nulo(
+    sessoes: SessoesRedis, redis_pool: ArqRedis, prefixo_redis: str
+) -> None:
+    """Sessao gravada antes da migration 0030 (so usuario e loja): le com papel nulo."""
+    token = "token-antigo"
+    chave = f"{prefixo_redis}sessao:{hashlib.sha256(token.encode()).hexdigest()}"
+    await redis_pool.set(chave, f'{{"usuario_id": "{uuid4()}", "loja_id": "{uuid4()}"}}', ex=60)
+    dados = await sessoes.obter(token)
+    assert dados is not None and dados.papel is None and dados.vendedor_id is None
 
 
 async def test_redis_nunca_guarda_o_token_em_texto(

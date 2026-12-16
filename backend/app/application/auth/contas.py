@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.application.auth.modelos import SENHA_MIN_CARACTERES, Usuario, normalizar_email
 from app.application.auth.portas import HasherSenha, RepositorioUsuarios, Sessoes
+from app.domain.acesso import Papel
 
 # Sem caracteres ambiguos (0/O, 1/l/I): a senha provisoria e lida e digitada por uma pessoa.
 ALFABETO_SENHA = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -63,7 +64,11 @@ class CriarLojaComLogin:
             raise EmailJaCadastrado(email)
         loja_id = await self._criar_loja(nome)
         usuario = await self._usuarios.criar(
-            loja_id, email, await self._hasher.gerar(senha), senha_provisoria=True
+            loja_id,
+            email,
+            await self._hasher.gerar(senha),
+            senha_provisoria=True,
+            papel=Papel.GERENTE,  # o login que nasce com a loja e o gerente
         )
         return ContaCriada(loja_id=loja_id, usuario=usuario, senha=senha)
 

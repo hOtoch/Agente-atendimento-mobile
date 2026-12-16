@@ -18,6 +18,7 @@ from app.application.auth.portas import (
     Sessoes,
     VerificadorHumano,
 )
+from app.domain.acesso import Papel
 from app.domain.onboarding import SituacaoAgente
 from app.infra.dependencias import (
     COOKIE_SESSAO,
@@ -53,6 +54,9 @@ class IdentidadeSchema(BaseModel):
     senha_provisoria: bool
     situacao_agente: SituacaoAgente | None
     admin: bool
+    papel: Papel | None  # None = admin geral
+    vendedor_id: UUID | None  # vendedor cadastrado ligado ao login, se houver
+    nome: str | None
 
 
 def _out(i: Identidade) -> IdentidadeSchema:
@@ -63,6 +67,9 @@ def _out(i: Identidade) -> IdentidadeSchema:
         senha_provisoria=i.senha_provisoria,
         situacao_agente=i.situacao_agente,
         admin=i.admin,
+        papel=i.papel,
+        vendedor_id=i.vendedor_id,
+        nome=i.nome,
     )
 
 

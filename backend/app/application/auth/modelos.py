@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
+from app.domain.acesso import Papel
 from app.domain.onboarding import SituacaoAgente
 
 SENHA_MIN_CARACTERES = 10
@@ -24,6 +25,9 @@ class Usuario:
     ultimo_login_em: datetime | None = None
     situacao_agente: SituacaoAgente | None = SituacaoAgente.LIBERADO  # None para o admin
     admin: bool = False
+    papel: Papel | None = None  # None = admin geral
+    vendedor_id: UUID | None = None  # vendedor cadastrado ligado ao login
+    nome: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,12 +40,18 @@ class Identidade:
     senha_provisoria: bool
     situacao_agente: SituacaoAgente | None = SituacaoAgente.LIBERADO
     admin: bool = False
+    papel: Papel | None = None
+    vendedor_id: UUID | None = None
+    nome: str | None = None
 
 
 @dataclass(frozen=True)
 class DadosSessao:
     usuario_id: UUID
     loja_id: UUID | None
+    # None em sessao aberta antes da migration 0030: vale como gerente (era o dono)
+    papel: Papel | None = None
+    vendedor_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +61,19 @@ class SessaoAtual:
     usuario_id: UUID
     loja_id: UUID | None
     token: str
+    papel: Papel | None = None
+    vendedor_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class Solicitante:
+    """Quem pede, nas rotas de conversa (o painel recorta, assume e escreve em nome dele)."""
+
+    papel: Papel
+    usuario_id: UUID
+    vendedor_id: UUID | None
+    nome: str | None
+    admin: bool
 
 
 @dataclass(frozen=True)

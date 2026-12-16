@@ -8,6 +8,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.application.auth.modelos import ChaveLimite, DadosSessao, ResultadoVerificacao, Usuario
+from app.domain.acesso import Papel
 
 
 class RepositorioUsuarios(Protocol):
@@ -16,8 +17,18 @@ class RepositorioUsuarios(Protocol):
     async def obter_por_id(self, usuario_id: UUID) -> Usuario | None: ...
 
     async def criar(
-        self, loja_id: UUID, email: str, senha_hash: str, *, senha_provisoria: bool
-    ) -> Usuario: ...
+        self,
+        loja_id: UUID,
+        email: str,
+        senha_hash: str,
+        *,
+        senha_provisoria: bool,
+        papel: Papel = Papel.GERENTE,
+        vendedor_id: UUID | None = None,
+        nome: str | None = None,
+    ) -> Usuario:
+        """Login de loja; sem `papel`, nasce gerente."""
+        ...
 
     async def atualizar_senha(
         self, usuario_id: UUID, senha_hash: str, *, senha_provisoria: bool
@@ -45,7 +56,13 @@ class HasherSenha(Protocol):
 
 
 class Sessoes(Protocol):
-    async def criar(self, usuario_id: UUID, loja_id: UUID | None) -> str:
+    async def criar(
+        self,
+        usuario_id: UUID,
+        loja_id: UUID | None,
+        papel: Papel | None = None,
+        vendedor_id: UUID | None = None,
+    ) -> str:
         """Cria a sessao e devolve o token (so o cliente o conhece em texto)."""
         ...
 

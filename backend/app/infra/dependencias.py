@@ -104,7 +104,7 @@ from app.application.whatsapp import (
     RegistroEnviadas,
     WhatsAppGateway,
 )
-from app.domain.acesso import Escrita, decidir_acesso_loja
+from app.domain.acesso import Area, Escrita, decidir_acesso_loja
 from app.infra.composicao import (
     PREFIXO_FILA,
     criar_agendador,
@@ -514,7 +514,13 @@ async def sessao_atual(
     if dados is None:
         raise SessaoInvalida
     await sessoes.renovar(token)
-    return SessaoAtual(usuario_id=dados.usuario_id, loja_id=dados.loja_id, token=token)
+    return SessaoAtual(
+        usuario_id=dados.usuario_id,
+        loja_id=dados.loja_id,
+        token=token,
+        papel=dados.papel,
+        vendedor_id=dados.vendedor_id,
+    )
 
 
 def get_usuarios_da_autorizacao(
@@ -535,6 +541,7 @@ async def _autorizar_loja(
     usuarios: RepositorioUsuarios,
     metodo: str,
     escrita: Escrita,
+    area: Area,
 ) -> SessaoAtual:
     admin_ativo = False
     if atual.loja_id is None:  # a sessao do lojista nao vai ao banco
@@ -546,9 +553,11 @@ async def _autorizar_loja(
     if not decidir_acesso_loja(
         loja_da_url=loja_id,
         loja_da_sessao=atual.loja_id,
+        papel=atual.papel,
         admin_ativo=admin_ativo,
         metodo=metodo,
         escrita=escrita,
+        area=area,
     ):
         raise LojaNaoAutorizada
     return atual
@@ -560,9 +569,11 @@ async def loja_autorizada(
     usuarios: Annotated[RepositorioUsuarios, Depends(get_usuarios_da_autorizacao)],
     request: Request,
 ) -> SessaoAtual:
-    """A loja da URL e a loja da sessao (sem sessao 401; de outra loja 403).
+    """A loja da URL e a loja da sessao, e o login e gerente (sem sessao 401; de outra loja, ou
+    vendedor, 403). Sessao sem papel (antiga) vale como gerente.
 
     O admin geral (sessao sem loja, ativo no banco) so le: toda escrita dele aqui da 403.
+    Rota de loja nasce so do gerente; a que o vendedor tambem usa declara `loja_autorizada_equipe`.
     """
     return await _autorizar_loja(
         loja_id=loja_id,
@@ -570,6 +581,24 @@ async def loja_autorizada(
         usuarios=usuarios,
         metodo=request.method,
         escrita=Escrita.SO_LOJA,
+        area=Area.GERENTE,
+    )
+
+
+async def loja_autorizada_equipe(
+    loja_id: UUID,
+    atual: Annotated[SessaoAtual, Depends(sessao_atual)],
+    usuarios: Annotated[RepositorioUsuarios, Depends(get_usuarios_da_autorizacao)],
+    request: Request,
+) -> SessaoAtual:
+    """Como `loja_autorizada`, mas o vendedor tambem entra: conversas, eventos e aviso de erro."""
+    return await _autorizar_loja(
+        loja_id=loja_id,
+        atual=atual,
+        usuarios=usuarios,
+        metodo=request.method,
+        escrita=Escrita.SO_LOJA,
+        area=Area.EQUIPE,
     )
 
 
@@ -586,6 +615,7 @@ async def loja_autorizada_admin_altera(
         usuarios=usuarios,
         metodo=request.method,
         escrita=Escrita.ADMIN_ALTERA,
+        area=Area.GERENTE,
     )
 
 
