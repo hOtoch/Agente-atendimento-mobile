@@ -84,7 +84,9 @@ async def _cenario() -> Cenario:
         sku_estoque_confirmado="IP16-128-PRETO",
     )
     await c.atendimento.salvar(
-        c.loja_id, c.lead_id, EstadoAtendimento(ficha=ficha, troca_perguntada=True)
+        c.loja_id,
+        c.lead_id,
+        EstadoAtendimento(nome_cliente="Ana", ficha=ficha, troca_perguntada=True),
     )
     return c
 

@@ -37,7 +37,15 @@ from app.domain.pagamento import (
 from app.domain.recomendacao import formatar_orcamento
 from app.domain.valores import Dinheiro
 
-from ._comum import Ferramenta, _bloqueio, _objeto, _Saida, _texto_obrigatorio, _txt
+from ._comum import (
+    Ferramenta,
+    _bloqueio,
+    _objeto,
+    _Saida,
+    _texto_obrigatorio,
+    _txt,
+    trava_do_nome,
+)
 from .preco import TrocaAvaliada, _config_preco, troca_avaliada
 
 _AGUARDAR_CONFIRMACAO = (
@@ -252,6 +260,8 @@ async def _calcular_proposta(
 ) -> _Saida:
     if pendencias(estado.ficha):
         return _Saida(_bloqueio(estado.ficha), estado)
+    if (travada := trava_do_nome(estado)) is not None:
+        return travada  # a ficha com os valores so sai com o nome (spec 048)
     base = estado
     conseguido: str | None = None
     if estado.desconto_pedido_antes:
@@ -472,6 +482,12 @@ async def _liberar_desconto(
         )
     if forjada := desconto_de_mensagem_forjada(ctx, estado):
         return forjada
+    if pedido is PedidoCliente.MAIS_DESCONTO and (travada := trava_do_nome(estado)) is not None:
+        # nenhum degrau antes do nome (spec 048); sem preco mostrado o pedido fica anotado, e a
+        # primeira ficha ja traz o degrau (como no `negociacao_adiada`)
+        if estado.preco_mostrado is None and not ficha_no_ar(estado):
+            return _Saida(travada.conteudo, replace(travada.estado, desconto_pedido_antes=True))
+        return travada
     if pedido is PedidoCliente.MAIS_DESCONTO and (
         oferta := await oferta_da_cor_barata(ctx, estado)
     ):

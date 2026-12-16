@@ -13,7 +13,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
     na_rodada,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 
 
 async def _ficha_pix(amb: Ambiente) -> EstadoAtendimento:

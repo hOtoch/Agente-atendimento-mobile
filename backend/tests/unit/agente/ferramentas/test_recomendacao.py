@@ -24,7 +24,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
 )
 from tests.unit.application.agente.apoio_processar import chamada, criar_cenario, texto
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 SEMI = Condicao.SEMINOVO
 
 # Com R$ 2.500: principal o 13 128GB preto (R$ 2.499), acima o 13 256GB e abaixo o 12.
@@ -222,7 +222,7 @@ async def test_recomendacao_usa_orcamento_e_uso_ja_registrados_na_ficha() -> Non
     assert r2.conteudo["principal"]["sku"] == "IP13-128-PRETO"
 
 
-IGNOROU_O_ORCAMENTO = EstadoAtendimento(perguntas_anteriores=("orcamento",))
+IGNOROU_O_ORCAMENTO = EstadoAtendimento(nome_cliente="Ana", perguntas_anteriores=("orcamento",))
 
 
 async def test_sem_orcamento_pergunta_o_orcamento_sem_citar_valores() -> None:
@@ -237,7 +237,7 @@ async def test_sem_orcamento_pergunta_o_orcamento_sem_citar_valores() -> None:
 
 async def test_pergunta_de_outro_assunto_nao_libera_a_sugestao() -> None:
     amb = await _amb()
-    estado = EstadoAtendimento(perguntas_anteriores=("cor", "capacidade"))
+    estado = EstadoAtendimento(nome_cliente="Ana", perguntas_anteriores=("cor", "capacidade"))
     r = await amb.rodar("recomendar_aparelho", {}, estado)
     assert r.conteudo["status"] == "precisa_orcamento"
 

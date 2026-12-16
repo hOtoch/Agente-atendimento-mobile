@@ -32,7 +32,7 @@ from .apoio_ferramentas import (
     sem_valores,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 
 
 # --- geral -------------------------------------------------------------------------------
@@ -1104,7 +1104,9 @@ async def test_sem_troca_vale_quando_o_cliente_falou_de_troca(fala: str) -> None
 async def test_sem_troca_vale_quando_a_pergunta_ja_foi_feita() -> None:
     amb = _ctx_com_fala(await criar_ambiente(), "não")
     r = await amb.rodar(
-        "registrar_usado", {"tem_troca": False}, EstadoAtendimento(troca_perguntada=True)
+        "registrar_usado",
+        {"tem_troca": False},
+        EstadoAtendimento(nome_cliente="Ana", troca_perguntada=True),
     )
     assert not r.erro
     assert r.estado.ficha.tem_troca is False

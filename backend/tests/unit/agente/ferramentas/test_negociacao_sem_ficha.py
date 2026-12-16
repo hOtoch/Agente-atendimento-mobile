@@ -75,7 +75,9 @@ def _estado(*, com_troca: bool = True) -> EstadoAtendimento:
             carcaca_marcada=False,
             bateria_pct=90,
         )
-    return EstadoAtendimento(ficha=ficha, preco_mostrado=MOSTRADO, pedidos_de_preco=1)
+    return EstadoAtendimento(
+        nome_cliente="Ana", ficha=ficha, preco_mostrado=MOSTRADO, pedidos_de_preco=1
+    )
 
 
 async def _negociado(amb: Ambiente, desconto: int, troca: int):  # type: ignore[no-untyped-def]

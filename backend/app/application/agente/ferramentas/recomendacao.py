@@ -49,6 +49,7 @@ from ._comum import (
     _nome_exibicao,
     _objeto,
     _Saida,
+    valores_liberados_no_estado,
 )
 from .estoque import com_preco_a_vista, itens_da_loja
 from .interesse import com_orcamento_e_uso, orcamento_esquema, uso_esquema
@@ -94,6 +95,11 @@ _INSTRUCAO_PEDIR_MARCA = (
     "por ele. Não liste nem recomende aparelho antes da resposta. Quando ele disser a marca, "
     "chame esta ferramenta de novo."
 )
+_SEM_VALORES = (
+    " Ainda não sabemos o nome do cliente, então a lista vai sem valores: não cite preço nem "
+    "diferença de preço agora; os valores saem depois que ele escolher o aparelho e o nome for "
+    "perguntado."
+)
 _MOTIVO_ENTRADA = "uma opção de entrada"
 _AVISO_ACIMA = (
     "Nada do estoque cabe no orçamento do cliente ({orcamento}): este é o mais em conta que a "
@@ -101,10 +107,11 @@ _AVISO_ACIMA = (
 )
 
 
-def _item_para_ia(item: ItemEstoque, motivo: str) -> dict[str, Any]:
-    """Item para o LLM. `preco_pix` e o primeiro campo: o 1o valor "R$" do resultado e o dele."""
+def _item_para_ia(item: ItemEstoque, motivo: str, com_preco: bool = True) -> dict[str, Any]:
+    """Item para o LLM. `preco_pix` e o primeiro campo: o 1o valor "R$" do resultado e o dele.
+    Sem o nome do cliente (`com_preco=False`, spec 048) a lista sai sem valor nenhum."""
     saida: dict[str, Any] = {
-        "preco_pix": str(item.preco_pix),
+        **({"preco_pix": str(item.preco_pix)} if com_preco else {}),
         "sku": item.sku,
         "modelo": _nome_exibicao(item.modelo),
         "capacidade": str(item.capacidade),
@@ -118,14 +125,20 @@ def _item_para_ia(item: ItemEstoque, motivo: str) -> dict[str, Any]:
 
 
 def _alternativa_para_ia(
-    alt: Alternativa, principal: ItemEstoque, orcamento: Dinheiro, acima: bool
+    alt: Alternativa,
+    principal: ItemEstoque,
+    orcamento: Dinheiro,
+    acima: bool,
+    com_preco: bool = True,
 ) -> dict[str, Any]:
-    diferenca = (
-        alt.item.preco_pix - principal.preco_pix
-        if acima
-        else principal.preco_pix - alt.item.preco_pix
-    )
-    saida = {**_item_para_ia(alt.item, alt.motivo), "diferenca": str(diferenca)}
+    saida = _item_para_ia(alt.item, alt.motivo, com_preco)
+    if com_preco:
+        diferenca = (
+            alt.item.preco_pix - principal.preco_pix
+            if acima
+            else principal.preco_pix - alt.item.preco_pix
+        )
+        saida["diferenca"] = str(diferenca)
     if acima:
         saida["acima_do_orcamento"] = alt.item.preco_pix > orcamento
     return saida
@@ -143,12 +156,12 @@ def _frase(motivo: str) -> str:
     return motivo[:1].upper() + motivo[1:]
 
 
-def _topico(item: ItemEstoque, motivo: str, extra: str = "") -> str:
-    preco = destacar(str(item.preco_pix))
-    return f"• {_descricao(item)} por {preco} à vista no Pix. {_frase(motivo)}{extra}."
+def _topico(item: ItemEstoque, motivo: str, extra: str = "", com_preco: bool = True) -> str:
+    por = f" por {destacar(str(item.preco_pix))} à vista no Pix" if com_preco else ""
+    return f"• {_descricao(item)}{por}. {_frase(motivo)}{extra}."
 
 
-def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
+def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro, com_preco: bool = True) -> str:
     """A mensagem da recomendacao, montada pelo codigo, sem ponto e virgula.
 
     Com alternativas: uma lista em topicos (principal, um pouco acima, mais em conta), cada uma
@@ -157,46 +170,51 @@ def _texto_pronto(rec: Recomendacao, orcamento: Dinheiro) -> str:
     """
     principal = rec.principal
     preco = destacar(str(principal.preco_pix))
+    sai_por = f", que sai por {preco} à vista no Pix" if com_preco else ""
     if rec.acima_do_orcamento:
         return (
             f"Dentro dos {formatar_orcamento(orcamento)} que você comentou não temos nada no "
-            f"estoque agora. O mais em conta é o {_descricao(principal)}, que sai por {preco} "
-            "à vista no Pix. Quer seguir com ele?"
+            f"estoque agora. O mais em conta é o {_descricao(principal)}{sai_por}. "
+            "Quer seguir com ele?"
         )
     if rec.acima is None and rec.abaixo is None:
-        return (
-            f"Eu indico o {_descricao(principal)}: {rec.motivo}. "
-            f"Ele sai por {preco} à vista no Pix. Quer seguir com ele?"
-        )
+        ele_sai = f"Ele sai por {preco} à vista no Pix. " if com_preco else ""
+        return f"Eu indico o {_descricao(principal)}: {rec.motivo}. {ele_sai}Quer seguir com ele?"
     linhas = [
         f"Para os {formatar_orcamento(orcamento)} que você comentou, separei estas opções:",
-        _topico(principal, rec.motivo),
+        _topico(principal, rec.motivo, com_preco=com_preco),
     ]
     if rec.acima is not None:
         passa = rec.acima.item.preco_pix > orcamento
         extra = ", e passa um pouco do que você comentou" if passa else ""
-        linhas.append(_topico(rec.acima.item, rec.acima.motivo, extra))
+        linhas.append(_topico(rec.acima.item, rec.acima.motivo, extra, com_preco))
     if rec.abaixo is not None:
-        linhas.append(_topico(rec.abaixo.item, rec.abaixo.motivo))
+        linhas.append(_topico(rec.abaixo.item, rec.abaixo.motivo, com_preco=com_preco))
     linhas.append("Qual delas você prefere?")
     return "\n".join(linhas)
 
 
-def _conteudo(rec: Recomendacao, orcamento: Dinheiro) -> dict[str, Any]:
+def _conteudo(rec: Recomendacao, orcamento: Dinheiro, com_preco: bool = True) -> dict[str, Any]:
     conteudo: dict[str, Any] = {
         "status": "acima_do_orcamento" if rec.acima_do_orcamento else "ok",
-        "principal": _item_para_ia(rec.principal, rec.motivo),
+        "principal": _item_para_ia(rec.principal, rec.motivo, com_preco),
     }
     if rec.acima is not None:
-        conteudo["acima"] = _alternativa_para_ia(rec.acima, rec.principal, orcamento, True)
+        conteudo["acima"] = _alternativa_para_ia(
+            rec.acima, rec.principal, orcamento, True, com_preco
+        )
     if rec.abaixo is not None:
-        conteudo["abaixo"] = _alternativa_para_ia(rec.abaixo, rec.principal, orcamento, False)
+        conteudo["abaixo"] = _alternativa_para_ia(
+            rec.abaixo, rec.principal, orcamento, False, com_preco
+        )
     if rec.acima_do_orcamento:
         conteudo["aviso"] = _AVISO_ACIMA.format(orcamento=formatar_orcamento(orcamento))
     conteudo["orcamento_max"] = formatar_orcamento(orcamento)
-    conteudo["texto_pronto"] = _texto_pronto(rec, orcamento)
+    conteudo["texto_pronto"] = _texto_pronto(rec, orcamento, com_preco)
     tem_lista = rec.acima is not None or rec.abaixo is not None
     conteudo["instrucao"] = _INSTRUCAO if tem_lista else _INSTRUCAO_SO_PRINCIPAL
+    if not com_preco:
+        conteudo["instrucao"] += _SEM_VALORES
     return conteudo
 
 
@@ -205,6 +223,7 @@ def _sugestao_de_entrada(
     condicao: Condicao | None,
     marca: str | None,
     pediu_barato: bool,
+    com_preco: bool = True,
 ) -> dict[str, Any]:
     """Sem orcamento: opcoes com preco em vez de perguntar o orcamento de novo (spec 010).
 
@@ -226,14 +245,17 @@ def _sugestao_de_entrada(
     )
     linhas = [abertura]
     linhas.extend(
-        f"• {_descricao(i)} por {destacar(str(i.preco_pix))} à vista no Pix." for i in escolhidos
+        f"• {_descricao(i)}"
+        + (f" por {destacar(str(i.preco_pix))} à vista no Pix." if com_preco else ".")
+        for i in escolhidos
     )
     linhas.append("Qual delas você prefere?")
     return {
         "status": "sugestao_de_entrada",
-        "opcoes": [_item_para_ia(i, _MOTIVO_ENTRADA) for i in escolhidos],
+        "opcoes": [_item_para_ia(i, _MOTIVO_ENTRADA, com_preco) for i in escolhidos],
         "texto_pronto": "\n".join(linhas),
-        "instrucao": _INSTRUCAO_ENTRADA_BARATO if pediu_barato else _INSTRUCAO_ENTRADA,
+        "instrucao": (_INSTRUCAO_ENTRADA_BARATO if pediu_barato else _INSTRUCAO_ENTRADA)
+        + ("" if com_preco else _SEM_VALORES),
     }
 
 
@@ -286,6 +308,7 @@ async def _recomendar_aparelho(
     novo = replace(estado, ficha=ficha)
     orcamento = ficha.orcamento_max
     itens = await com_preco_a_vista(ctx, await itens_da_loja(ctx))
+    com_preco = valores_liberados_no_estado(estado)  # sem o nome, so a lista (spec 048)
     marca = _marca_pedida(ficha, ctx)
     if isinstance(marca, MarcaAmbigua):
         return _Saida(_pedir_marca(marca), novo)  # pergunta qual; nao escolhe a primeira
@@ -295,7 +318,9 @@ async def _recomendar_aparelho(
     if orcamento is None:
         if AssuntoPergunta.ORCAMENTO.value in estado.perguntas_anteriores:
             # a IA perguntou o orcamento e o cliente nao deu valor: sugere em vez de repetir
-            return _Saida(_sugestao_de_entrada(itens, condicao, marca, pediu_barato), novo)
+            return _Saida(
+                _sugestao_de_entrada(itens, condicao, marca, pediu_barato, com_preco), novo
+            )
         return _Saida(
             {
                 "status": "precisa_orcamento",
@@ -320,7 +345,7 @@ async def _recomendar_aparelho(
             },
             novo,
         )
-    return _Saida(_conteudo(rec, orcamento), novo)
+    return _Saida(_conteudo(rec, orcamento, com_preco), novo)
 
 
 # --- sugerir_upgrade ------------------------------------------------------------------------

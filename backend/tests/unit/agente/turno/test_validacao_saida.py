@@ -65,14 +65,16 @@ def _cores(n: int) -> dict[str, Any]:
 
 
 async def test_sem_nada_a_corrigir_devolve_o_texto_e_nenhum_evento() -> None:
-    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), "Oi! Tudo bem?", ())
+    saida = await validacao_saida.processar(
+        _ctx(), EstadoAtendimento(nome_cliente="Ana"), "Oi! Tudo bem?", ()
+    )
     assert saida.texto == "Oi! Tudo bem?"
     assert saida.eventos == ()
 
 
 async def test_nao_cola_lista_de_cores_nem_grava_evento() -> None:
     saida = await validacao_saida.processar(
-        _ctx(), EstadoAtendimento(), "Qual delas você prefere?", (_cores(6),)
+        _ctx(), EstadoAtendimento(nome_cliente="Ana"), "Qual delas você prefere?", (_cores(6),)
     )
     assert saida.texto == "Qual delas você prefere?"
     assert saida.eventos == ()
@@ -97,7 +99,9 @@ async def test_nao_cola_lista_de_opcoes_de_estoque_caso_2026_12_08() -> None:
         "latencia_ms": None,
     }  # fmt: skip
     t = "Boa escolha! A cor blue é muito bonita. Qual dessas opções você prefere?"
-    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, (opcoes,))
+    saida = await validacao_saida.processar(
+        _ctx(), EstadoAtendimento(nome_cliente="Ana"), t, (opcoes,)
+    )
     assert saida.texto == t
     assert "•" not in saida.texto and "*" not in saida.texto
     assert saida.eventos == ()
@@ -105,7 +109,10 @@ async def test_nao_cola_lista_de_opcoes_de_estoque_caso_2026_12_08() -> None:
 
 async def test_termo_proibido_e_trocado_e_grava_evento() -> None:
     saida = await validacao_saida.processar(
-        _ctx(), EstadoAtendimento(), "Esse aparelho está sem percentual cadastrado.", ()
+        _ctx(),
+        EstadoAtendimento(nome_cliente="Ana"),
+        "Esse aparelho está sem percentual cadastrado.",
+        (),
     )
     assert saida.texto == FRASE_NEUTRA
     assert saida.eventos == (("saida_corrigida", {"tipo": "termo_proibido"}),)
@@ -118,7 +125,7 @@ async def test_frase_proibida_some_quando_sobra_texto_caso_2026_12_08() -> None:
         "Achei o iPhone 15 Plus azul, mas a saúde da bateria precisa ser confirmada pelo "
         "vendedor na loja. Esse aparelho está sem percentual cadastrado. Qual você prefere?"
     )
-    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert FRASE_NEUTRA not in saida.texto and "cadastrado" not in saida.texto
     assert saida.texto.endswith("na loja. Qual você prefere?")
     assert saida.eventos == (("saida_corrigida", {"tipo": "termo_proibido"}),)
@@ -126,7 +133,8 @@ async def test_frase_proibida_some_quando_sobra_texto_caso_2026_12_08() -> None:
 
 async def test_chave_do_acordo_do_estado_e_barrada_em_outra_saida() -> None:
     estado = EstadoAtendimento(
-        acordo={"informado": {"chave_pix": {"tipo": "email", "chave": CHAVE, "favorecido": "X"}}}
+        nome_cliente="Ana",
+        acordo={"informado": {"chave_pix": {"tipo": "email", "chave": CHAVE, "favorecido": "X"}}},
     )
     saida = await validacao_saida.processar(
         _ctx(), estado, f"Reenviando a chave: {CHAVE}. Obrigado!", ()
@@ -259,7 +267,7 @@ async def test_negacao_de_modelo_disponivel_sai() -> None:
     """Caso de 2026-12-09 (rodada 4): "nao temos iPhone 13 nem 14" com os dois no estoque."""
     ctx = _ctx_com_estoque(_it("A", "iPhone 13"), _it("B", "iPhone 14"))
     t = "Entendi! Não temos iPhone 13 nem 14. Qual você prefere?"
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == "Entendi! Qual você prefere?"
     assert saida.eventos == (("saida_corrigida", {"tipo": "negou_estoque"}),)
 
@@ -267,7 +275,7 @@ async def test_negacao_de_modelo_disponivel_sai() -> None:
 async def test_negacao_de_modelo_realmente_ausente_e_mantida() -> None:
     ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
     t = "No momento não temos o iPhone 15 Pro Max. Quer ver o iPhone 13?"
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == t
     assert saida.eventos == ()
 
@@ -275,7 +283,7 @@ async def test_negacao_de_modelo_realmente_ausente_e_mantida() -> None:
 async def test_modelo_sem_unidade_no_estoque_conta_como_ausente() -> None:
     ctx = _ctx_com_estoque(_it("A", "iPhone 13", qtd=0))
     t = "Não temos o iPhone 13 agora."
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == t and saida.eventos == ()
 
 
@@ -286,25 +294,27 @@ async def test_estoque_fora_do_ar_nao_corrige() -> None:
 
     ctx = replace(_ctx(), estoque=EstoqueFora())
     t = "Não temos iPhone 13 nem 14. Qual você prefere?"
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == t and saida.eventos == ()
 
 
 async def test_sem_estoque_no_contexto_nao_corrige() -> None:
     t = "Não temos iPhone 13 nem 14. Qual você prefere?"
-    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(_ctx(), EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == t and saida.eventos == ()
 
 
 async def test_negacao_de_cor_do_modelo_disponivel_fica() -> None:
     ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
     t = "Não temos o iPhone 13 na cor azul. Tenho o preto."
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), t, ())
+    saida = await validacao_saida.processar(ctx, EstadoAtendimento(nome_cliente="Ana"), t, ())
     assert saida.texto == t and saida.eventos == ()
 
 
 async def test_so_a_negacao_vira_frase_neutra() -> None:
     ctx = _ctx_com_estoque(_it("A", "iPhone 13"))
-    saida = await validacao_saida.processar(ctx, EstadoAtendimento(), "Não temos iPhone 13.", ())
+    saida = await validacao_saida.processar(
+        ctx, EstadoAtendimento(nome_cliente="Ana"), "Não temos iPhone 13.", ()
+    )
     assert saida.texto == FRASE_NEUTRA
     assert saida.eventos == (("saida_corrigida", {"tipo": "negou_estoque"}),)

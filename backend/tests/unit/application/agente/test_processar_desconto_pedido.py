@@ -39,7 +39,9 @@ async def _cenario(*roteiro: RespostaRoteirizada) -> Cenario:
         item("IP15PM-256-SEMI", "iPhone 15 Pro Max", 256, "Preto", 3470),
     ]
     await c.atendimento.salvar(
-        c.loja_id, c.lead_id, replace(EstadoAtendimento(), preco_mostrado=MOSTRADO)
+        c.loja_id,
+        c.lead_id,
+        replace(EstadoAtendimento(nome_cliente="Ana"), preco_mostrado=MOSTRADO),
     )
     return c
 

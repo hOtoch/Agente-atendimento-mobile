@@ -26,7 +26,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
     na_rodada,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 ITEM_3600 = item("IP16-128-PRETO", "iPhone 16", 128, "Preto", 3600)
 MOSTRADO_3600 = {"sku": "IP16-128-PRETO", "preco_pix": "3600.00"}
 ITEM_5000 = item("IP17-256-AZUL", "iPhone 17", 256, "Azul", 5000)

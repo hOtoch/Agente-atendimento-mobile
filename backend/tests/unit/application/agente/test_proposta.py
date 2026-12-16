@@ -23,7 +23,7 @@ from .apoio_ferramentas import (
     mostrar_valor_da_troca,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 
 
 async def _ate_proposta(
@@ -47,7 +47,8 @@ async def test_exemplo_oficial_ponta_a_ponta_com_repositorio_em_memoria() -> Non
     amb = await criar_ambiente()
     repo = RepositorioAtendimentoEmMemoria()
     estado = await repo.obter(amb.loja_id, amb.lead_id)
-    assert estado == VAZIO
+    assert estado == EstadoAtendimento()
+    estado = VAZIO  # o nome ja e conhecido: nenhum valor fica preso (spec 048)
 
     for nome, entrada in [
         ("registrar_interesse", INTERESSE_16),

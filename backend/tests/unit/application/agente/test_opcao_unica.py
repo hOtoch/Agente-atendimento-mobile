@@ -16,7 +16,7 @@ from app.domain.estoque import Condicao
 
 from .apoio_ferramentas import Ambiente, criar_ambiente, item
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")  # o nome tem os testes em test_trava_nome.py
 
 # o caso de 2026-12-15: um iPhone 15 256GB Azul novo so
 ITENS_AZUL = [item("N15-256-AZUL", "iPhone 15", 256, "Azul", 5000, qtd=1)]

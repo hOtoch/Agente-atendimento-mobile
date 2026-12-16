@@ -99,6 +99,7 @@ from ._comum import (
     _texto_obrigatorio,
     _texto_opcional,
     _txt,
+    trava_do_nome,
 )
 
 _FALTA_CAPACIDADE = "capacidade"
@@ -475,6 +476,8 @@ async def _consultar_preco(
         estado = replace(estado, vezes_cor_pedida=vezes + 1)
         saida = _pedir_cor(modelo, decisao, cor if _cor_inexistente(cor, candidatos) else None)
         return _Saida(saida, estado)
+    if (travada := trava_do_nome(estado)) is not None:
+        return travada  # o valor so sai com o nome (spec 048); as travas da ficha vieram antes
     return await _preco_decidido(
         ctx, estado, modelo, decisao, candidatos, cor, confirmado is not None, parcelas, pedido
     )

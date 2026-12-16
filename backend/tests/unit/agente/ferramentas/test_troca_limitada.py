@@ -85,7 +85,7 @@ def _estado(*, fechada: bool = True) -> EstadoAtendimento:
         carcaca_marcada=False,
         bateria_pct=90 if fechada else None,
     )
-    return EstadoAtendimento(ficha=ficha, pedidos_de_preco=1)
+    return EstadoAtendimento(nome_cliente="Ana", ficha=ficha, pedidos_de_preco=1)
 
 
 async def _conta(amb: Ambiente, preco: int, troca: int) -> tuple[Dinheiro, Any]:
@@ -154,13 +154,13 @@ async def test_estoque_fora_do_ar_vale_a_tabela() -> None:
         config=amb.ctx.config,
         hoje=amb.ctx.hoje,
     )
-    r = await amb.rodar("registrar_usado", COMPLETO, EstadoAtendimento())
+    r = await amb.rodar("registrar_usado", COMPLETO, EstadoAtendimento(nome_cliente="Ana"))
     assert r.conteudo["estimativa_troca"]["valor"] == str(_r(4100))
 
 
 async def test_maximo_sem_avarias_tambem_e_limitado() -> None:
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", USADO_13, EstadoAtendimento())
+    r = await amb.rodar("registrar_usado", USADO_13, EstadoAtendimento(nome_cliente="Ana"))
     est = r.conteudo["estimativa_troca"]
     assert est["maximo_sem_avarias"] == str(_r(3500))
     assert est["limitada_ao_preco_de_venda"] is True
@@ -221,7 +221,7 @@ async def test_diferenca_do_usado_traz_a_parcela_sem_troca_ao_lado() -> None:
 async def test_proposta_usa_a_troca_limitada() -> None:
     amb = await _amb()
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"}),
         ("consultar_estoque", {"modelo": "iPhone 15 Pro", "capacidade": "256GB", "cor": "Preto"}),
         ("registrar_usado", COMPLETO),
@@ -259,7 +259,7 @@ def _estado_14(*, fechada: bool = True) -> EstadoAtendimento:
         carcaca_marcada=False,
         bateria_pct=90 if fechada else None,
     )
-    return EstadoAtendimento(ficha=ficha, pedidos_de_preco=1)
+    return EstadoAtendimento(nome_cliente="Ana", ficha=ficha, pedidos_de_preco=1)
 
 
 async def test_teto_do_desejado_em_preco_proposta_usado() -> None:
@@ -285,7 +285,7 @@ async def test_teto_do_desejado_em_preco_proposta_usado() -> None:
 
     # proposta: a ficha completa usa R$ 2.500
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE_14),
         ("consultar_estoque", INTERESSE_14),
         ("registrar_usado", COMPLETO),

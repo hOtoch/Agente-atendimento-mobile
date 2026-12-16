@@ -74,8 +74,9 @@ EXTRA_050_BATERIA_CARACTERES = 150
 EXTRA_050_BATERIA_PALAVRAS = 30
 # Spec 048 (EQ-343): a etapa `opcao_unica` ("podemos prosseguir com essa opcao?") com o aceite em
 # `confirmar_item` e a recusa em `consultar_estoque(outra_opcao)`.
-EXTRA_M48_CARACTERES = 500
-EXTRA_M48_PALAVRAS = 100
+# EQ-344: o nome pedido depois do aparelho confirmado e antes de qualquer valor (`bloqueado_nome`).
+EXTRA_M48_CARACTERES = 750
+EXTRA_M48_PALAVRAS = 130
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -411,10 +412,14 @@ def test_negociacao_desconto_curto_cor_mais_barata_mesma_base_e_contraproposta()
     assert "Sem o valor, pergunte quanto está e não chame" in prefixo
 
 
-def test_nome_do_cliente_vem_do_estado_e_sem_nome_pergunta_uma_vez() -> None:
+def test_nome_do_cliente_vem_do_estado_e_so_e_pedido_depois_do_aparelho() -> None:
+    """Spec 048: sem o nome, a IA nao pergunta de cara; a ferramenta traz a pergunta no aparelho
+    confirmado e nenhum valor sai antes (`bloqueado_nome`)."""
     prefixo = carregar_prefixo()
     assert "nome que a mensagem de estado trouxer" in prefixo
-    assert "pergunte uma vez como pode chamá-lo" in prefixo
+    assert "o nome é pedido uma vez só, depois que o aparelho ficar confirmado" in prefixo
+    assert "antes de qualquer valor" in prefixo
+    assert "bloqueado_nome" in prefixo
 
 
 def test_sem_ultimas_unidades() -> None:

@@ -154,8 +154,11 @@ class EstadoAtendimento:
     """Chave `modelo|capacidade` do aparelho cuja escolha a IA ja elogiou (gravada no
     `confirmar_item`); o turno seguinte avisa a IA de que nao elogie de novo."""
     # --- nome do WhatsApp e negociacao sem repetir a ficha (spec 028): todos com padrao ---
-    nome_perguntado: bool = False
-    """A IA ja foi mandada perguntar como pode chamar o cliente (so uma vez por conversa)."""
+    nome_pedido_na_mensagem: int | None = None
+    """`mensagens_cliente` do turno em que o nome foi pedido (so uma vez por conversa; spec 048).
+    Antes dele, e no mesmo turno, nenhum valor sai; na mensagem seguinte os valores liberam, com o
+    nome dito ou nao (`domain/nome_cliente.valores_liberados`). Conversa antiga com
+    `nome_perguntado=True` le como pedido no turno 0."""
     ficha_desatualizada: bool = False
     """O desconto mudou o valor depois da ficha de confirmacao: o aceite do cliente ainda nao vale
     ate sair a ficha nova (`liberar_desconto` marca; `calcular_proposta` desmarca)."""
@@ -222,7 +225,7 @@ class EstadoAtendimento:
             "oferta_cor_barata_feita": list(self.oferta_cor_barata_feita),
             "preco_pendente": self.preco_pendente,
             "elogiado": self.elogiado,
-            "nome_perguntado": self.nome_perguntado,
+            "nome_pedido_na_mensagem": self.nome_pedido_na_mensagem,
             "ficha_desatualizada": self.ficha_desatualizada,
             "opcao_unica_oferecida": self.opcao_unica_oferecida,
         }
@@ -290,10 +293,18 @@ class EstadoAtendimento:
             oferta_cor_barata_feita=tuple(dados.get("oferta_cor_barata_feita") or ()),
             preco_pendente=bool(dados.get("preco_pendente", False)),
             elogiado=dados.get("elogiado"),
-            nome_perguntado=bool(dados.get("nome_perguntado", False)),
+            nome_pedido_na_mensagem=_nome_pedido(dados),
             ficha_desatualizada=bool(dados.get("ficha_desatualizada", False)),
             opcao_unica_oferecida=dados.get("opcao_unica_oferecida"),
         )
+
+
+def _nome_pedido(dados: dict[str, Any]) -> int | None:
+    """O turno em que o nome foi pedido; o `nome_perguntado=True` antigo vale como turno 0."""
+    pedido = dados.get("nome_pedido_na_mensagem")
+    if pedido is not None:
+        return int(pedido)
+    return 0 if dados.get("nome_perguntado") else None
 
 
 def tom_da_resposta(estado: EstadoAtendimento) -> str | None:

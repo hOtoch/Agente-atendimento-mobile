@@ -22,7 +22,7 @@ from .apoio_ferramentas import (
 )
 from .test_conversao import fichas_completas
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 
 
 async def test_ficha_vazia_bloqueia_com_pendencias_e_sem_numeros() -> None:
@@ -114,7 +114,7 @@ def test_qualquer_ficha_incompleta_bloqueia_sem_numeros(data: st.DataObject) -> 
     }
     for chave in apagar:
         ficha = mudancas[chave](ficha)
-    estado = EstadoAtendimento(ficha=ficha)
+    estado = EstadoAtendimento(nome_cliente="Ana", ficha=ficha)
 
     async def rodar():  # type: ignore[no-untyped-def]
         amb = await criar_ambiente()

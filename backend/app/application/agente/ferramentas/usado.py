@@ -44,6 +44,7 @@ from ._comum import (
     _texto_obrigatorio,
     _texto_opcional,
     _txt,
+    valores_liberados_no_estado,
 )
 from .preco import (
     _ENVIAR,
@@ -174,7 +175,10 @@ async def _registrar_usado(
     ficha = ficha.com_usado(avaliacao_na_loja=False)
     novo = replace(estado, ficha=ficha)
     conteudo: dict[str, Any] = {"status": "ok", **_situacao(ficha)}
-    estimativa = await _estimativa_troca(novo, tabela, ctx)
+    # o valor da troca (e o preco com ela) e um valor: so sai depois do nome (spec 048)
+    estimativa = (
+        await _estimativa_troca(novo, tabela, ctx) if valores_liberados_no_estado(novo) else None
+    )
     if estimativa is not None:
         conteudo["estimativa_troca"] = estimativa
     return _Saida(conteudo, novo)

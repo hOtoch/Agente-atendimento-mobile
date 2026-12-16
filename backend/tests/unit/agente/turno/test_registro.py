@@ -330,7 +330,7 @@ def _ctx_com_perfil(nome_perfil: str | None, *textos: str) -> ContextoTurno:
 async def test_nome_do_perfil_vira_o_primeiro_nome_no_estado_e_na_nota() -> None:
     r = await gancho_registro.processar(_ctx_com_perfil("Murillo Pinna", "oi"), EstadoAtendimento())
     assert r.estado.nome_cliente == "Murillo"
-    assert r.estado.nome_perguntado is False
+    assert r.estado.nome_pedido_na_mensagem is None
     junto = "\n".join(r.notas)
     assert "Murillo" in junto
     assert "Pinna" not in junto
@@ -342,21 +342,22 @@ async def test_nome_do_perfil_sem_emoji() -> None:
     assert r.estado.nome_cliente == "Mari"
 
 
-async def test_perfil_de_loja_nao_vira_nome_e_a_ia_pergunta_uma_vez() -> None:
+async def test_perfil_de_loja_nao_vira_nome_e_o_gancho_nao_pede_o_nome_no_1o_turno() -> None:
+    """Spec 048: o nome e pedido depois do aparelho confirmado (`confirmar_item`), nao mais no
+    1o turno; o gancho so deixa o estado sem nome e sem pedido gravado."""
     r1 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "oi"), EstadoAtendimento())
     assert r1.estado.nome_cliente is None
-    assert r1.estado.nome_perguntado is True
-    assert "Pergunte como pode chamar o cliente" in "\n".join(r1.notas)
-    # no turno seguinte a pergunta nao se repete
+    assert r1.estado.nome_pedido_na_mensagem is None
+    assert "Pergunte como pode chamar" not in "\n".join(r1.notas)
     r2 = await gancho_registro.processar(_ctx_com_perfil("Loja do Zé", "tem o 15?"), r1.estado)
     assert r2.estado.nome_cliente is None
     assert "Pergunte como pode chamar" not in "\n".join(r2.notas)
 
 
-async def test_sem_perfil_nenhum_tambem_pergunta_o_nome_uma_vez() -> None:
+async def test_sem_perfil_nenhum_o_1o_turno_nao_manda_pedir_o_nome() -> None:
     r = await gancho_registro.processar(_ctx("oi"), EstadoAtendimento())
-    assert r.estado.nome_perguntado is True
-    assert "Pergunte como pode chamar o cliente" in "\n".join(r.notas)
+    assert r.estado.nome_pedido_na_mensagem is None
+    assert "nome" not in "\n".join(r.notas).lower()
 
 
 async def test_nome_dito_pelo_cliente_tem_prioridade_sobre_o_perfil() -> None:
@@ -376,6 +377,7 @@ async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
         ],
         ganchos=ganchos_padrao(),
         nome_contato="Murillo Pinna",
+        nome_cliente=None,
     )
     await c.turno("oi")
     assert "Nome do cliente: Murillo." in _mensagem_de_estado(c.llm, 0)
@@ -384,24 +386,31 @@ async def test_cliente_diz_o_nome_e_o_estado_passa_a_usar_o_dele() -> None:
     assert (await c.atendimento.obter(c.loja_id, c.lead_id)).nome_cliente == "Ricardo"
 
 
-async def test_turno_inteiro_com_perfil_de_loja_pergunta_o_nome() -> None:
+async def test_turno_inteiro_com_perfil_de_loja_nao_pede_o_nome_de_cara() -> None:
     c = await criar_cenario(
-        [texto("Oi! Como posso te chamar?"), texto("Qual iPhone?")],
+        [texto("Oi! Qual iPhone você procura?"), texto("Qual iPhone?")],
         ganchos=ganchos_padrao(),
         nome_contato="Assistência 24h",
     )
     await c.turno("oi")
-    assert "Pergunte como pode chamar o cliente" in _mensagem_de_estado(c.llm, 0)
+    assert "Pergunte como pode chamar" not in _mensagem_de_estado(c.llm, 0)
     await c.turno("quero um 15")
     assert "Pergunte como pode chamar" not in _mensagem_de_estado(c.llm, 1)
 
 
 def test_estado_antigo_sem_os_campos_novos_le_o_padrao() -> None:
     estado = EstadoAtendimento.de_dict({})
-    assert estado.nome_perguntado is False
+    assert estado.nome_pedido_na_mensagem is None
     assert estado.ficha_desatualizada is False
     de_volta = EstadoAtendimento.de_dict(
-        replace(estado, nome_perguntado=True, ficha_desatualizada=True).para_dict()
+        replace(estado, nome_pedido_na_mensagem=3, ficha_desatualizada=True).para_dict()
     )
-    assert de_volta.nome_perguntado is True
+    assert de_volta.nome_pedido_na_mensagem == 3
     assert de_volta.ficha_desatualizada is True
+
+
+def test_estado_antigo_com_nome_perguntado_le_como_pedido_no_turno_0() -> None:
+    assert EstadoAtendimento.de_dict({"nome_perguntado": True}).nome_pedido_na_mensagem == 0
+    assert EstadoAtendimento.de_dict({"nome_perguntado": False}).nome_pedido_na_mensagem is None
+    novo = EstadoAtendimento.de_dict({"nome_perguntado": True, "nome_pedido_na_mensagem": 4})
+    assert novo.nome_pedido_na_mensagem == 4

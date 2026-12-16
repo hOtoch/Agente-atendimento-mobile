@@ -38,7 +38,7 @@ async def _confirmado(amb: Ambiente, *, motoboy: bool = False) -> EstadoAtendime
         assert perfil is not None
         await amb.casos.atualizar_perfil(amb.loja_id, replace(perfil, entrega_motoboy=True))
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE_16),
         ("consultar_estoque", INTERESSE_16),
         ("registrar_usado", USADO_EXEMPLO),
@@ -85,7 +85,7 @@ def test_definicao_nao_estrita_e_no_catalogo() -> None:
 
 
 async def test_so_depois_de_o_cliente_confirmar_o_pedido(amb: Ambiente) -> None:
-    r = await amb.rodar("agendar_retirada", _loja(), EstadoAtendimento())
+    r = await amb.rodar("agendar_retirada", _loja(), EstadoAtendimento(nome_cliente="Ana"))
     assert r.erro and "confirmar_pedido" in r.conteudo["erro"]
     assert r.estado.retirada is None
 
@@ -320,7 +320,7 @@ async def test_reagendar_troca_a_retirada_e_derruba_o_acordo(amb: Ambiente) -> N
 
 async def test_confirmar_pedido_manda_combinar_a_retirada_antes_de_fechar(amb: Ambiente) -> None:
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE_16),
         ("consultar_estoque", INTERESSE_16),
         ("registrar_usado", USADO_EXEMPLO),

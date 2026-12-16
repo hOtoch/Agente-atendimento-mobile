@@ -33,7 +33,7 @@ async def _cenario_com_ficha(roteiro: list[Roteiro]) -> Cenario:
     fonte = c.amb.ctx.estoque._fonte  # type: ignore[attr-defined]
     fonte._itens[c.loja_id] = [item("IP15PM-256-SEMI", "iPhone 15 Pro Max", 256, "Preto", 3470)]
     estado, _ = await c.amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE),
         ("consultar_estoque", INTERESSE),
         ("registrar_usado", {"tem_troca": False}),

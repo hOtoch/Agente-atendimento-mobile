@@ -22,7 +22,7 @@ from .apoio_ferramentas import (
     mostrar_valor_da_troca,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 PIX_HOJE = {**dict.fromkeys(COMPRA_HOJE_12X), "data_prevista": HOJE.isoformat()} | {
     "tipo_pagamento": "pix"
 }

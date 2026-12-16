@@ -33,6 +33,7 @@ from ._comum import (
     _situacao,
     _texto_opcional,
     _txt,
+    valores_liberados_no_estado,
 )
 
 
@@ -226,7 +227,9 @@ async def _registrar_compra(
             f"O cliente ainda não disse: {', '.join(sem_prova)}. Não presuma: pergunte com a "
             "proxima_pergunta e só registre depois que ele responder."
         )
-    if data is not None and data != data_anterior:
+    if data is not None and data != data_anterior and valores_liberados_no_estado(estado):
+        # o desconto da oportunidade unica e um valor: antes do nome ele nao sai (spec 048); a
+        # ficha de confirmacao o mostra depois
         config = await ctx.config.obter_preco(ctx.loja_id)
         aviso = (
             None

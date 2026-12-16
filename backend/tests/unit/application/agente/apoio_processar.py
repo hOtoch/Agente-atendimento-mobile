@@ -206,6 +206,24 @@ def ganchos_sem_troca_presumida(*, reescrita: bool = False) -> GanchosTurno:
     return replace(padrao, depois=depois, verificadores=verificadores)
 
 
+NOME_PADRAO = "Ana"
+
+
+class _RepositorioComNome(RepositorioAtendimentoEmMemoria):
+    """Atendimento que comeca com o nome do cliente ja conhecido: nenhum valor fica preso por
+    causa do nome (spec 048); quem testa a trava passa `nome_cliente=None`."""
+
+    def __init__(self, nome_cliente: str | None) -> None:
+        super().__init__()
+        self._nome_inicial = nome_cliente
+
+    async def obter(self, loja_id: UUID, lead_id: UUID) -> EstadoAtendimento:
+        estado = await super().obter(loja_id, lead_id)
+        if (loja_id, lead_id) not in self._versoes:
+            return replace(estado, nome_cliente=self._nome_inicial)
+        return estado
+
+
 async def criar_cenario(
     roteiro: list[Roteiro],
     *,
@@ -225,6 +243,7 @@ async def criar_cenario(
     parte_limite: int | None = None,
     pausa_s: float = 0.0,
     nome_contato: str | None = None,
+    nome_cliente: str | None = NOME_PADRAO,
     turno_timeout_s: float | None = None,
     regras: LeitorRegrasEquipe | None = None,
 ) -> Cenario:
@@ -246,7 +265,7 @@ async def criar_cenario(
     llm = llm_cls(roteiro)
     canal = CanalEmMemoria()
     transcricao = RepositorioTranscricaoEmMemoria()
-    atendimento = RepositorioAtendimentoEmMemoria()
+    atendimento = _RepositorioComNome(nome_cliente)
     eventos = EventosEmMemoria()
     painel = PublicadorEmMemoria()
     painel_repo = PainelSincronizado(conversas)
@@ -263,7 +282,7 @@ async def criar_cenario(
         vendedor_id=None,
         vendedor_nome=None,
         criado_em=conversas._relogio,
-        estado=EstadoAtendimento(),
+        estado=EstadoAtendimento(nome_cliente=nome_cliente),
     )
     handoff = CasosHandoff(
         repo=painel_repo,

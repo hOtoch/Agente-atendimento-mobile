@@ -50,7 +50,7 @@ def _ctx(amb: Ambiente | None, *textos: str) -> ContextoTurno:
 
 
 def _estado(mostrado: dict[str, Any] | None = MOSTRADO, **mudancas: Any) -> EstadoAtendimento:
-    return replace(EstadoAtendimento(), preco_mostrado=mostrado, **mudancas)
+    return replace(EstadoAtendimento(nome_cliente="Ana"), preco_mostrado=mostrado, **mudancas)
 
 
 def _rodou(nome: str, **extra: Any) -> dict[str, Any]:
@@ -127,7 +127,9 @@ async def test_ameaca_sem_ferramenta_vira_a_contraproposta_do_proximo_degrau() -
 
 async def test_ameaca_com_teto_atingido_passa_ao_vendedor() -> None:
     amb = await _amb()
-    estado = _estado(desconto=replace(EstadoAtendimento().desconto, liberado=Dinheiro.de(100)))
+    estado = _estado(
+        desconto=replace(EstadoAtendimento(nome_cliente="Ana").desconto, liberado=Dinheiro.de(100))
+    )
     saida = await ameaca.processar(_ctx(amb), estado, PERGUNTA_DE_CADASTRO, [])
     assert saida.estado is not None
     assert saida.estado.handoff_solicitado and saida.estado.motivo_handoff == "negociacao"

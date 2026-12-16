@@ -84,7 +84,7 @@ def _estado_com_aparelho(
     ficha = Ficha().com_interesse(**campos)
     if data:
         ficha = ficha.com(data_prevista_compra=date(2026, 12, 20))
-    return EstadoAtendimento(ficha=ficha)
+    return EstadoAtendimento(nome_cliente="Ana", ficha=ficha)
 
 
 async def _pix_e_parcela(amb: Ambiente, preco: int, troca: int) -> tuple[Dinheiro, Any]:
@@ -101,7 +101,7 @@ async def _pix_e_parcela(amb: Ambiente, preco: int, troca: int) -> tuple[Dinheir
 
 async def test_avaliacao_aberta_so_traz_o_maximo_sem_avarias() -> None:
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", USADO_13, EstadoAtendimento())
+    r = await amb.rodar("registrar_usado", USADO_13, EstadoAtendimento(nome_cliente="Ana"))
     assert not r.erro, r.conteudo
     est = r.conteudo["estimativa_troca"]
     assert est["maximo_sem_avarias"] == "R$ 2.000,00"
@@ -142,14 +142,16 @@ async def test_aberta_em_qualquer_etapa_do_caso_real_nunca_traz_texto_pronto(
 async def test_maximo_sem_avarias_ignora_o_que_o_cliente_ja_contou() -> None:
     amb = await _amb()
     r = await amb.rodar(
-        "registrar_usado", {**USADO_13, "tela_danificada": True}, EstadoAtendimento()
+        "registrar_usado",
+        {**USADO_13, "tela_danificada": True},
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     assert r.conteudo["estimativa_troca"]["maximo_sem_avarias"] == "R$ 2.000,00"
 
 
 async def test_fechada_traz_o_bloco_completo_uma_vez() -> None:
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", COMPLETO, EstadoAtendimento())
+    r = await amb.rodar("registrar_usado", COMPLETO, EstadoAtendimento(nome_cliente="Ana"))
     est = r.conteudo["estimativa_troca"]
     assert est["tipo"] == "estimado"
     assert est["valor"] == "R$ 2.000,00"
@@ -172,7 +174,7 @@ async def test_fechada_com_defeito_desconta() -> None:
     r = await amb.rodar(
         "registrar_usado",
         {**COMPLETO, "tela_danificada": True, "bateria_pct": 79},
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     est = r.conteudo["estimativa_troca"]
     assert est["tipo"] == "estimado"
@@ -222,7 +224,9 @@ async def test_diferenca_com_produto_definido_de_preco_unico() -> None:
     ficha = Ficha().com_interesse(
         modelo=ModeloAparelho.de("iPhone 16"), capacidade=None, sku_estoque_confirmado=None
     )
-    estado = EstadoAtendimento(ficha=ficha.com(data_prevista_compra=date(2026, 12, 20)))
+    estado = EstadoAtendimento(
+        nome_cliente="Ana", ficha=ficha.com(data_prevista_compra=date(2026, 12, 20))
+    )
     r = await amb.rodar("registrar_usado", COMPLETO, estado)
     pix, _ = await _pix_e_parcela(amb, 5000, 2000)
     assert r.conteudo["estimativa_troca"]["diferenca"]["pix"] == str(pix)
@@ -232,7 +236,8 @@ async def test_sem_preco_unico_nao_ha_diferenca() -> None:
     """iPhone 15 tem 128GB e 256GB com precos diferentes e nada confirmado: sem diferenca."""
     amb = await _amb()
     estado = EstadoAtendimento(
-        ficha=Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15"), capacidade=None)
+        nome_cliente="Ana",
+        ficha=Ficha().com_interesse(modelo=ModeloAparelho.de("iPhone 15"), capacidade=None),
     )
     r = await amb.rodar("registrar_usado", COMPLETO, estado)
     assert r.conteudo["estimativa_troca"]["diferenca"] is None
@@ -260,7 +265,7 @@ async def test_fora_da_tabela_sem_estimativa() -> None:
     r = await amb.rodar(
         "registrar_usado",
         {"tem_troca": True, "modelo": "iPhone 14", "capacidade": "128GB"},
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     assert "estimativa_troca" not in r.conteudo
     assert r.conteudo["troca"]["status"] == "nao_aceito"
@@ -269,7 +274,9 @@ async def test_fora_da_tabela_sem_estimativa() -> None:
 async def test_avaliacao_na_loja_sem_estimativa() -> None:
     """Peca trocada: o valor sai na loja, sem estimativa (comportamento atual)."""
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", {**USADO_13, "peca_trocada": True}, EstadoAtendimento())
+    r = await amb.rodar(
+        "registrar_usado", {**USADO_13, "peca_trocada": True}, EstadoAtendimento(nome_cliente="Ana")
+    )
     assert "estimativa_troca" not in r.conteudo
     assert r.estado.ficha.tem_troca is True
 
@@ -277,14 +284,18 @@ async def test_avaliacao_na_loja_sem_estimativa() -> None:
 async def test_so_modelo_sem_capacidade_sem_estimativa() -> None:
     amb = await _amb()
     r = await amb.rodar(
-        "registrar_usado", {"tem_troca": True, "modelo": "iPhone 13"}, EstadoAtendimento()
+        "registrar_usado",
+        {"tem_troca": True, "modelo": "iPhone 13"},
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     assert "estimativa_troca" not in r.conteudo
 
 
 async def test_sem_troca_sem_estimativa() -> None:
     amb = await _amb()
-    r = await amb.rodar("registrar_usado", {"tem_troca": False}, EstadoAtendimento())
+    r = await amb.rodar(
+        "registrar_usado", {"tem_troca": False}, EstadoAtendimento(nome_cliente="Ana")
+    )
     assert "estimativa_troca" not in r.conteudo
 
 

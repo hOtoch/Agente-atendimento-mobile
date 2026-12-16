@@ -45,7 +45,7 @@ def _estado(*, fechada: bool = True, tem_troca: bool | None = True) -> EstadoAte
         carcaca_marcada=False,
         bateria_pct=92 if fechada else None,
     )
-    return EstadoAtendimento(ficha=ficha, pedidos_de_preco=1)
+    return EstadoAtendimento(nome_cliente="Ana", ficha=ficha, pedidos_de_preco=1)
 
 
 def _preco(**mudancas: Any) -> EntradaPreco:

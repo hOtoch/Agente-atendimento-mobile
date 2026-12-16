@@ -27,7 +27,7 @@ from .apoio_ferramentas import (
     na_rodada,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 SEM_USADO = {"tem_troca": False}
 PIX = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
 CREDITO_10X = {**COMPRA_HOJE_12X, "parcelas": 10}
@@ -376,7 +376,7 @@ async def test_chamar_vendedor_acordo_fechado_exige_acordo() -> None:
 
 
 def test_estado_antigo_sem_as_chaves_novas_continua_lendo() -> None:
-    antigo = EstadoAtendimento().para_dict()
+    antigo = EstadoAtendimento(nome_cliente="Ana").para_dict()
     for chave in ("confirmacao", "pedido_confirmado", "desconto_pedido_antes", "negociacao"):
         antigo.pop(chave, None)
     e = EstadoAtendimento.de_dict(antigo)
@@ -386,6 +386,7 @@ def test_estado_antigo_sem_as_chaves_novas_continua_lendo() -> None:
 
 def test_estado_ida_e_volta_com_as_chaves_novas() -> None:
     e = EstadoAtendimento(
+        nome_cliente="Ana",
         confirmacao={"rodada": "r", "proposta": {"a": 1}},
         pedido_confirmado=True,
         desconto_pedido_antes=True,

@@ -3,6 +3,9 @@
 O perfil e texto livre: pode ter emoji, sobrenome, nome de loja ou so um numero. O codigo decide
 se parece nome de pessoa; so entao a IA chama o cliente por ele. Sem nome valido, devolve `None`
 e a IA pergunta uma vez como pode chama-lo.
+
+Nenhum valor (preco, proposta, troca, desconto) sai antes do nome (spec 048): a IA pergunta uma
+vez, depois do aparelho confirmado; sem resposta, os valores liberam na mensagem seguinte.
 """
 
 from __future__ import annotations
@@ -78,3 +81,21 @@ def primeiro_nome_do_perfil(perfil: str | None) -> str | None:
             return None
         return _capitalizar(palavra)
     return None
+
+
+def valores_liberados(
+    *, nome_conhecido: bool, nome_pedido_na_mensagem: int | None, mensagens_cliente: int
+) -> bool:
+    """Um valor (preco, proposta, troca, sugestoes com preco, desconto) pode sair?
+
+    Sim com o nome conhecido, ou se o nome ja foi pedido e o cliente mandou ao menos uma mensagem
+    depois (`mensagens_cliente > nome_pedido_na_mensagem`). O nome e pedido uma vez so.
+    """
+    if nome_conhecido:
+        return True
+    return nome_pedido_na_mensagem is not None and mensagens_cliente > nome_pedido_na_mensagem
+
+
+def nome_a_pedir(*, nome_conhecido: bool, nome_pedido_na_mensagem: int | None) -> bool:
+    """Falta pedir o nome: ele e desconhecido e nunca foi pedido."""
+    return not nome_conhecido and nome_pedido_na_mensagem is None

@@ -18,7 +18,7 @@ from app.application.config.entradas import EntradaPreco
 from app.infra.seed_data.preco import PRECO
 from tests.unit.application.agente.apoio_ferramentas import HOJE, Ambiente, criar_ambiente
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 
 
 async def _amb(fala: str = "mês que vem", **regras: Any) -> Ambiente:

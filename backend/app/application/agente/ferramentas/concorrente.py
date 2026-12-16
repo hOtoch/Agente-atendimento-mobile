@@ -38,7 +38,7 @@ from app.domain.desconto import (
 from app.domain.negociacao_fala import cita_concorrente, faz_contraproposta
 from app.domain.valores import Dinheiro
 
-from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt
+from ._comum import Ferramenta, _objeto, _Saida, _texto_obrigatorio, _txt, trava_do_nome
 from .negociacao import (
     _APOS_DESCONTO_COM_FICHA,
     _ficha_com_desconto,
@@ -137,6 +137,8 @@ async def _comparar_concorrente(
         )
     if forjada := desconto_de_mensagem_forjada(ctx, estado):
         return forjada
+    if (travada := trava_do_nome(estado)) is not None:
+        return travada  # nem o nosso preco nem o desconto saem antes do nome (spec 048)
     com_ficha = ficha_no_ar(estado)
     preco = await preco_para_o_teto(ctx, estado, ficha_primeiro=com_ficha)
     if preco is None:

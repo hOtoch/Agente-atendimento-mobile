@@ -21,6 +21,7 @@ from app.domain.estoque import (
     resolver_modelo,
 )
 from app.domain.ficha import Ficha, Pendencia, TipoPagamento, pendencias
+from app.domain.nome_cliente import nome_a_pedir, valores_liberados
 from app.domain.valores import Capacidade, ModeloAparelho
 
 _P = Pendencia
@@ -236,6 +237,52 @@ def _bloqueio(ficha: Ficha) -> dict[str, Any]:
         "pendencias": [_TEXTOS_PENDENCIA[p][0] for p in faltas],
         "proxima_pergunta": _TEXTOS_PENDENCIA[faltas[0]][1],
     }
+
+
+# --- nome antes de qualquer valor (spec 048) ------------------------------------------------------
+
+PERGUNTA_NOME = "Como posso te chamar?"
+
+
+def valores_liberados_no_estado(estado: EstadoAtendimento) -> bool:
+    """Um valor (preco, proposta, troca, sugestoes com preco, desconto) pode sair neste turno?"""
+    return valores_liberados(
+        nome_conhecido=bool(estado.nome_cliente),
+        nome_pedido_na_mensagem=estado.nome_pedido_na_mensagem,
+        mensagens_cliente=estado.mensagens_cliente,
+    )
+
+
+def nome_a_pedir_no_estado(estado: EstadoAtendimento) -> bool:
+    """O nome ainda e desconhecido e nunca foi pedido nesta conversa."""
+    return nome_a_pedir(
+        nome_conhecido=bool(estado.nome_cliente),
+        nome_pedido_na_mensagem=estado.nome_pedido_na_mensagem,
+    )
+
+
+def com_nome_pedido(estado: EstadoAtendimento) -> EstadoAtendimento:
+    """Grava em que mensagem do cliente o nome foi pedido (so a primeira vez)."""
+    if estado.nome_pedido_na_mensagem is not None:
+        return estado
+    return replace(estado, nome_pedido_na_mensagem=estado.mensagens_cliente)
+
+
+def trava_do_nome(estado: EstadoAtendimento) -> _Saida | None:
+    """A saida de uma ferramenta de valor sem o nome do cliente: nenhum numero em reais, so a
+    pergunta do nome. `None` quando o valor pode sair. O estado grava que o nome foi pedido."""
+    if valores_liberados_no_estado(estado):
+        return None
+    return _Saida(
+        {
+            "status": "bloqueado_nome",
+            "proxima_pergunta": PERGUNTA_NOME,
+            "mensagem": (
+                "Antes de passar valores, pergunte como pode chamar o cliente (uma vez só)."
+            ),
+        },
+        com_nome_pedido(estado),
+    )
 
 
 # --- definicoes (esquemas strict: todas as propriedades em required, opcionais com null) ----

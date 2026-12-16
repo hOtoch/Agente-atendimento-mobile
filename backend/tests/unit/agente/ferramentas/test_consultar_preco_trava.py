@@ -62,7 +62,7 @@ def _estado(
     sem_preferencia: frozenset[CampoPreferencia] = frozenset(),
     **campos: Any,
 ) -> EstadoAtendimento:
-    ficha = EstadoAtendimento().ficha
+    ficha = EstadoAtendimento(nome_cliente="Ana").ficha
     if data:
         ficha = ficha.com(data_prevista_compra=DATA)
     if modelo is not None:
@@ -73,7 +73,7 @@ def _estado(
             cor=cor,
             sem_preferencia=sem_preferencia,
         )
-    return EstadoAtendimento(ficha=ficha, **campos)
+    return EstadoAtendimento(nome_cliente="Ana", ficha=ficha, **campos)
 
 
 def _uma_pergunta_com_justificativa(c: dict[str, Any]) -> None:

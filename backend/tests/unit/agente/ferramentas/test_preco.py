@@ -30,7 +30,7 @@ from tests.unit.application.agente.apoio_ferramentas import (
     sem_valores,
 )
 
-VAZIO = EstadoAtendimento()
+VAZIO = EstadoAtendimento(nome_cliente="Ana")
 SEMI = Condicao.SEMINOVO
 ITENS = [
     item("IP15PM-256-SEMI-AZUL", "iPhone 15 Pro Max", 256, "Azul", 6200, 1, SEMI, 91),

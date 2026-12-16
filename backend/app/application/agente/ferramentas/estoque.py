@@ -39,6 +39,7 @@ from app.domain.repeticao import escolheu_condicao
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 from ._comum import (
+    PERGUNTA_NOME,
     Ferramenta,
     _bool,
     _bool_opcional,
@@ -55,6 +56,8 @@ from ._comum import (
     _texto_obrigatorio,
     _texto_opcional,
     _txt,
+    com_nome_pedido,
+    nome_a_pedir_no_estado,
 )
 from .interesse import (
     _aplicar_interesse,
@@ -916,17 +919,20 @@ async def _consultar_estoque(
     novos_avisados = _sem_repetir(estado.bateria_avisada, [*a_avisar, *citados_no_aviso])
     if resolvidos and nova_oferta is None and (instrucao := _instrucao_preferencia(resolvidos)):
         conteudo["instrucao_preferencia"] = instrucao
-    return _Saida(
-        conteudo,
-        replace(
-            estado,
-            ficha=ficha,
-            estoque_consultado=True,
-            bateria_avisada=novos_avisados,
-            uso_perguntado=uso_perguntado,
-            opcao_unica_oferecida=nova_oferta,
-        ),
+    novo = replace(
+        estado,
+        ficha=ficha,
+        estoque_consultado=True,
+        bateria_avisada=novos_avisados,
+        uso_perguntado=uso_perguntado,
+        opcao_unica_oferecida=nova_oferta,
     )
+    if "sku_confirmado" in conteudo and nome_a_pedir_no_estado(estado):
+        # o aparelho ficou escolhido: a proxima pergunta e o nome, antes da data (spec 048)
+        conteudo["proxima_pergunta"] = PERGUNTA_NOME
+        conteudo["mensagem"] += " " + _PEDIR_O_NOME
+        novo = com_nome_pedido(novo)
+    return _Saida(conteudo, novo)
 
 
 def _sem_repetir(atuais: tuple[str, ...], novos: list[str]) -> tuple[str, ...]:
@@ -1164,6 +1170,10 @@ def _etapa_apos_filtros(
     return etapa, unica
 
 
+_PEDIR_O_NOME = (
+    "O nome do cliente ainda não é conhecido: na mesma mensagem, no lugar da pergunta da data, "
+    "pergunte como pode chamá-lo (a proxima_pergunta; uma vez só). Nenhum valor sai antes disso."
+)
 _PROXIMO_PASSO_ITEM_CONFIRMADO = (
     "Aprove a escolha do cliente com um elogio curto e verdadeiro, ligado a um atributo real do "
     "item (cor, câmera, memória, bateria); não invente atributo. Chame enviar_foto uma vez por "
@@ -1208,6 +1218,11 @@ async def _confirmar_item(
         bateria_avisada=avisados,
         opcao_unica_oferecida=None,
     )
+    if nome_a_pedir_no_estado(estado):
+        # o aparelho ficou escolhido: a proxima pergunta e o nome, antes da data (spec 048)
+        conteudo["proxima_pergunta"] = PERGUNTA_NOME
+        conteudo["proximo_passo"] += " " + _PEDIR_O_NOME
+        novo = com_nome_pedido(novo)
     # o elogio da escolha sai na resposta deste turno; o turno seguinte avisa que ja foi feito
     return _Saida(conteudo, replace(novo, elogiado=chave_aparelho(novo)))
 

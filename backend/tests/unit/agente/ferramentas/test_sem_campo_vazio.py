@@ -68,7 +68,7 @@ async def test_texto_do_detector_pega_o_que_interessa() -> None:
 
 async def test_estoque_com_todos_os_dados_nao_devolve_campo_vazio() -> None:
     amb = await criar_ambiente()
-    r = await amb.rodar("consultar_estoque", INTERESSE_16, EstadoAtendimento())
+    r = await amb.rodar("consultar_estoque", INTERESSE_16, EstadoAtendimento(nome_cliente="Ana"))
     assert _frases_com_campo_vazio(r.conteudo) == []
 
 
@@ -77,7 +77,9 @@ async def test_seminovo_sem_bateria_nao_devolve_texto_de_campo_vazio() -> None:
         [item("IP12-128-PRETO", "iPhone 12", 128, "Preto", 1999, condicao=Condicao.SEMINOVO)]
     )
     r = await amb.rodar(
-        "consultar_estoque", {"modelo": "iPhone 12", "capacidade": "128GB"}, EstadoAtendimento()
+        "consultar_estoque",
+        {"modelo": "iPhone 12", "capacidade": "128GB"},
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     assert _frases_com_campo_vazio(r.conteudo) == []
 
@@ -92,7 +94,7 @@ async def test_bateria_minima_com_seminovo_sem_dado_nao_devolve_campo_vazio() ->
     r = await amb.rodar(
         "consultar_estoque",
         {"modelo": "iPhone 12", "capacidade": "128GB", "bateria_minima": 85},
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
     )
     assert _frases_com_campo_vazio(r.conteudo) == []
 
@@ -102,7 +104,7 @@ async def test_fechar_acordo_sem_chave_pix_nao_devolve_campo_vazio() -> None:
     await _loja_sem_config(amb)
     pix = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE_16),
         ("consultar_estoque", INTERESSE_16),
         ("registrar_usado", USADO_EXEMPLO),
@@ -121,7 +123,7 @@ async def test_mensagem_ao_cliente_do_fechamento_sem_config_e_limpa() -> None:
     await _loja_sem_config(amb)
     pix = {**COMPRA_HOJE_12X, "tipo_pagamento": "pix", "parcelas": None, "bandeira": None}
     estado, _ = await amb.seq(
-        EstadoAtendimento(),
+        EstadoAtendimento(nome_cliente="Ana"),
         ("registrar_interesse", INTERESSE_16),
         ("consultar_estoque", INTERESSE_16),
         ("registrar_usado", USADO_EXEMPLO),
@@ -136,7 +138,7 @@ async def test_mensagem_ao_cliente_do_fechamento_sem_config_e_limpa() -> None:
 async def test_proposta_e_ficha_sem_config_nao_devolvem_campo_vazio() -> None:
     amb = await criar_ambiente()
     await _loja_sem_config(amb)
-    estado = EstadoAtendimento()
+    estado = EstadoAtendimento(nome_cliente="Ana")
     for nome, entrada in [
         ("registrar_interesse", INTERESSE_16),
         ("consultar_estoque", INTERESSE_16),
