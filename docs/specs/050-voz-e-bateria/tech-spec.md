@@ -94,7 +94,7 @@ def deve_perguntar_uso(ritmo: Ritmo | None, uso_na_ficha: str | None, ja_pergunt
 
   A condição passada continua filtrando a consulta.
 - **Pergunta do uso**:
-  - Quando `deve_perguntar_uso` dá verdadeiro, o `consultar_preco` devolve `FaltaDado("uso")` com a `proxima_pergunta = texto_da_pergunta(USO, motivo=True, ...)`. O `consultar_estoque` com o modelo, que antes daria a etapa de capacidades, devolve a etapa `uso`, com o `texto_pronto` da pergunta.
+  - Quando `deve_perguntar_uso` dá verdadeiro, o `consultar_preco` devolve `FaltaDado("uso")` com a `proxima_pergunta = texto_da_pergunta(USO, motivo=True, ...)`. O `consultar_estoque` devolve a etapa `uso` na **primeira consulta**, mesmo com capacidade, condição ou cor já ditas (elas ficam gravadas na ficha, o `sku_estoque_confirmado` é limpo e a qualificação segue de onde estava na consulta seguinte; revisão 1). **Exceção (revisão 2):** se a consulta traz algo a dizer ao cliente (aviso de condição, capacidade ou cor que não existem, bateria pedida por `ver_bateria`/`bateria_minima`/"tanto faz" na bateria, ou `aviso_bateria`), a resposta sai e a pergunta do uso fica para a consulta seguinte.
   - As duas marcam `uso_perguntado=True`. A resposta do cliente entra na ficha pelo argumento `uso`, que já existe.
   - Se o cliente pula a pergunta, ela não se repete.
 
@@ -141,3 +141,4 @@ Nenhuma migration. Os campos novos vivem no JSON do estado do atendimento. O `fi
 | 2026-12-16 | Rascunho inicial |
 | 2026-12-16 | Ajustes da execução: o ritmo chega às ferramentas por `ContextoFerramentas.ritmo` (preenchido no `ProcessarConversa` a partir da voz do turno, EQ-357); `baterias_por_cor` fica em `domain/estoque.py` com imports locais de `catalogo`/`cores` para não fechar ciclo, e seminovo sem cor cai no formato anônimo antigo (EQ-356); `escolheu_condicao` também trata negação e fala sem a condição; sem perfil a etapa de capacidades segue só com a instrução à LLM (sem texto pronto) |
 | 2026-12-16 | Implementada (EQ-355 a EQ-357); PR aberto |
+| 2026-12-16 | Revisões 1 e 2: pergunta do uso na primeira consulta mesmo com a capacidade dita, exceto quando a consulta traz aviso ou a bateria pedida (fica para a seguinte); pergunta sobre a condição não conta como ignorada no gancho de repetição; nenhuma cor com a bateria vira uma frase só |
