@@ -4,6 +4,7 @@ import {
   Clock,
   Gift,
   ListChecks,
+  MessageCircle,
   MessageSquareQuote,
   PlugZap,
   Repeat,
@@ -26,6 +27,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useCarga } from "@/features/qualidade/use-carga"
 import type { Cliente } from "@/features/onboarding/grades"
 import { useOnboarding } from "@/features/onboarding/use-onboarding"
+import { ConexaoWhatsapp } from "@/features/whatsapp/conexao-whatsapp"
+import { resumoWhatsapp } from "@/features/whatsapp/resumo"
 import { api } from "@/lib/api"
 import type { components } from "@/lib/api/schema"
 import { cn } from "@/lib/utils"
@@ -54,7 +57,16 @@ import {
 type EstadoPerfilAtendimento = components["schemas"]["EstadoPerfilSchema"]
 
 /** Ids de `?ajuste=` que abrem um painel (Voz da IA e Minha loja são links, não painéis). */
-type IdPainel = "horario" | "regras" | "followup" | "retorno" | "indicacao" | "erp" | "comandos" | "acessos"
+type IdPainel =
+  | "horario"
+  | "regras"
+  | "followup"
+  | "retorno"
+  | "indicacao"
+  | "erp"
+  | "comandos"
+  | "acessos"
+  | "whatsapp"
 
 const ESTADO_NAO_CARREGOU: Resumo = { estado: "Não carregou", tom: "atencao" }
 
@@ -82,6 +94,22 @@ function useResumoVoz(cliente: Cliente, lojaId: string): ResumoAjuste {
   const carga = useCarga(ler, `voz|${lojaId}`)
   return {
     resumo: carga.dados === null ? null : resumoVoz(carga.dados),
+    falhou: carga.status === "erro",
+    recarregar: carga.recarregar,
+  }
+}
+
+/** WhatsApp: a situação da conexão (a leitura é a mesma do painel). */
+function useResumoWhatsapp(cliente: Cliente, lojaId: string): ResumoAjuste {
+  const ler = useCallback(async () => {
+    const { data, response } = await cliente.GET("/lojas/{loja_id}/whatsapp/status", {
+      params: { path: { loja_id: lojaId } },
+    })
+    return response.ok && data ? data.status : null
+  }, [cliente, lojaId])
+  const carga = useCarga(ler, `whatsapp|${lojaId}`)
+  return {
+    resumo: carga.dados === null ? null : resumoWhatsapp(carga.dados),
     falhou: carga.status === "erro",
     recarregar: carga.recarregar,
   }
@@ -155,7 +183,17 @@ function Grupo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 
 const AJUDA_ERP = "A chave fica guardada com segurança e nunca é mostrada de novo. Estoque e preços vêm do Mercado Phone."
 
-const IDS_PAINEL: readonly IdPainel[] = ["horario", "regras", "followup", "retorno", "indicacao", "erp", "comandos", "acessos"]
+const IDS_PAINEL: readonly IdPainel[] = [
+  "horario",
+  "regras",
+  "followup",
+  "retorno",
+  "indicacao",
+  "erp",
+  "comandos",
+  "acessos",
+  "whatsapp",
+]
 
 function idDaUrl(valor: string | null): IdPainel | null {
   return IDS_PAINEL.find((id) => id === valor) ?? null
@@ -196,6 +234,7 @@ export function Configuracoes({
   const loja = useResumoLoja(cliente, lojaId)
   const comandos = useResumoComandos(cliente, lojaId)
   const acessos = useResumoAcessos(cliente, lojaId)
+  const whatsapp = useResumoWhatsapp(cliente, lojaId)
   const resumos: Record<IdPainel, { recarregar: () => void }> = {
     horario,
     regras,
@@ -205,6 +244,7 @@ export function Configuracoes({
     erp,
     comandos,
     acessos,
+    whatsapp,
   }
 
   const fechar = useCallback(() => {
@@ -241,6 +281,10 @@ export function Configuracoes({
     erp: { titulo: "Conexão com o ERP", ajuda: AJUDA_ERP, conteudo: <ErpPainel {...props("erp")} /> },
     comandos: { titulo: "Comandos de teste", ajuda: AJUDA_COMANDOS, conteudo: <ComandosPainel {...props("comandos")} /> },
     acessos: { titulo: "Equipe e acessos", ajuda: AJUDA_ACESSOS, conteudo: <AcessosPainel {...props("acessos")} /> },
+    whatsapp: {
+      titulo: "WhatsApp",
+      conteudo: <ConexaoWhatsapp cliente={cliente} lojaId={lojaId} onMudou={whatsapp.recarregar} />,
+    },
   }
   const painel = aberto ? paineis[aberto] : null
 
@@ -267,6 +311,7 @@ export function Configuracoes({
       <Grupo rotulo="Loja e sistema">
         {bloco("acessos", Users, "Equipe e acessos", acessos)}
         {bloco("erp", PlugZap, "Conexão com o ERP", resumoDoErp)}
+        {bloco("whatsapp", MessageCircle, "WhatsApp", whatsapp)}
         <BlocoLink icone={Store} nome="Minha loja" resumo={estadoDoBloco(loja)} href="/onboarding" />
         {bloco("comandos", Terminal, "Comandos de teste", comandos)}
       </Grupo>
