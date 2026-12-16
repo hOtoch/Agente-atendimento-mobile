@@ -285,6 +285,7 @@ Premissas originais: ~12 mensagens do cliente, ~18 chamadas ao LLM por conversa,
 | EQ-354 | Voz da loja nas perguntas prontas, seminovo só quando escolhido e bateria por cor | `task/050-voz-e-bateria` | 2026-12-16 | ✅ implementado (spec `docs/specs/050-voz-e-bateria/`, subtarefas EQ-355 a EQ-357; PR em revisão, merge depois da avaliação local) |
 | EQ-377 | QR do WhatsApp que aparece, se renova e desvincula | `task/051-qr-whatsapp` | 2026-12-16 | ✅ implementado (spec `docs/specs/051-qr-whatsapp/`, subtarefas EQ-378 e EQ-379; PR em revisão, merge depois da avaliação local) |
 | EQ-389 | Próximo passo único: o código decide o quê, a IA decide como (etapa 1) | `task/052-proximo-passo-unico` | 2026-12-17 | ✅ implementado (spec `docs/specs/052-proximo-passo-unico/`, subtarefas EQ-390 a EQ-395; PR em revisão, merge depois da avaliação local) |
+| EQ-346 | Telas do cadastro do ERP: revisar pendentes, regras e aparelhos importados | `task/049-telas-cadastro-erp` | — | 🟡 planejado (spec `docs/specs/049-telas-cadastro-erp/`, subtarefas EQ-347 a EQ-353; continua a 042, mesmo PRD de negócio) |
 
 Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda) estão no GitHub: https://github.com/hOtoch/Agente-atendimento-mobile/issues
 
@@ -351,6 +352,7 @@ Issues detalhadas (escopo, critérios de aceite, testes TDD, dependências, onda
 | EQ-354 | EQ-355 perguntas por tom e estilo no estado, EQ-356 pergunta não é escolha e bateria por cor | EQ-357 ferramentas e pergunta do uso | | |
 | EQ-377 | EQ-378 backend (desvincular, número, admin conecta, OpenAPI) | EQ-379 painel (QR, Desvincular, Ajustes) | | |
 | EQ-389 | EQ-390 decisor e contratos | EQ-391 turno e prompt, EQ-392 ganchos, EQ-393 ferramentas de produto, EQ-394 ferramentas de negociação e fechamento | EQ-395 regressão de 2026-12-17, varredura e eval | |
+| EQ-346 | EQ-347 aplicação (voltar da fila, lote, importados, alertas, EQ-315) | EQ-348 API + cliente TS + hooks, EQ-349 peças da tela | EQ-350 Pendentes, EQ-351 Regras, EQ-352 Importados, EQ-353 menu, faixa, selo e Ajustes |
 
 Para a call de sábado: M0–M3 completos + kanban (M4) já mostrando a conversa ponta a ponta no chat web.
 
