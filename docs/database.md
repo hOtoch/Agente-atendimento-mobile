@@ -1,6 +1,6 @@
 # Banco de dados (Postgres) e dados no Redis
 
-> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0029), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
+> Código: `backend/app/adapters/outbound/db/` (modelos e repositórios), `backend/migrations/versions/` (0001 a 0030), `backend/app/adapters/outbound/barramento/`, `backend/app/adapters/outbound/auth/{sessoes,limite}.py`, `backend/app/infra/fila.py`, `backend/app/adapters/outbound/canal/enviadas.py`.
 
 Este documento descreve **o que o sistema guarda e onde**. Para a visão de camadas do backend veja [architecture.md](architecture.md); para como as migrations são ligadas ao app veja [apps/nucleo-backend.md](apps/nucleo-backend.md).
 
@@ -26,7 +26,7 @@ Como uma conversa vira linhas no banco (resumo):
 
 ## 2. Diagrama ER completo
 
-33 tabelas de negócio descritas aqui (a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
+33 tabelas de negócio descritas aqui (a migration 0030 não criou tabela: reformou `perfis_atendimento` e acrescentou `mensagens.perfil_versao_id`; a migration 0029 criou `cadastro_erp_regras` e `cadastro_erp_pendentes`; a 0028 não criou tabela: só a coluna `lojas.ia_pausada`; a migration 0027 também não: só 4 colunas em `conexao_erp`; as 4 `eval_*` vieram na migration 0026, `horario_ia` veio na migration 0025, `apontamentos` e `regras_equipe` vieram na migration 0024, `troca_loja` na 0021, `credencial_erp` na 0020 e as 3 `qualidade_*` na 0016; mais `alembic_version`, controlada pelo Alembic; `rastro_turno` e `fotos_estoque`, criadas na migration 0010, ainda não têm seção neste documento: veja a pegadinha **Documentação do banco atrasada em relação à migration 0010** na seção 8). `lojas` é a raiz: todas as outras apontam para ela com `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -53,6 +53,8 @@ erDiagram
     lojas ||--o{ usuarios : "tem login"
     lojas ||--o| onboarding_lojas : "respostas do onboarding"
     lojas ||--o{ perfis_atendimento : "versoes do perfil de atendimento"
+    usuarios |o--o{ perfis_atendimento : "enviou (SET NULL)"
+    perfis_atendimento |o--o{ mensagens : "versao que valia na resposta da IA (SET NULL)"
     lojas ||--o{ qualidade_conversas : "resultado da analise diaria da IA"
     qualidade_conversas ||--o{ qualidade_violacoes : "violacoes achadas (CASCADE)"
     usuarios |o--o{ qualidade_violacoes : "marcou nao e erro (SET NULL)"
@@ -92,9 +94,10 @@ erDiagram
         jsonb teste
         timestamptz criado_em
         timestamptz decidido_em
-        int tentativas_teste
-        bool conta_no_limite
         timestamptz aprovado_em
+        uuid enviado_por FK "SET NULL"
+        timestamptz aceite_em
+        text aceite_texto
     }
     onboarding_lojas {
         uuid loja_id PK
@@ -138,6 +141,7 @@ erDiagram
         text conteudo
         text transcricao
         string id_externo
+        uuid perfil_versao_id FK "SET NULL"
     }
     fichas {
         uuid id PK
@@ -504,13 +508,14 @@ Legenda das colunas: **Nulo?** = aceita NULL; **Padrão** = `server_default` do 
 | `midia_url` | text | sim | | URL da mídia (imagem/áudio) servida pela API (`/midias/...`). |
 | `transcricao` | text | sim | | Texto do áudio do cliente (STT), gravado pelo worker depois (migration 0004). |
 | `id_externo` | varchar(255) | sim | | Id da mensagem no canal (WhatsApp/Instagram); base da idempotência. |
+| `perfil_versao_id` | uuid | sim | | FK `perfis_atendimento.id` (`SET NULL`; migration 0030, spec 045). A **versão do perfil de atendimento que valia** na resposta da IA, lida do mesmo perfil que montou o prompt do turno. Só a saída da IA preenche; `NULL` = sem perfil, entrada, mensagem do vendedor, ou mensagem anterior à 0030. **Sem índice** (a consulta é por mensagem, `--mensagem` do `perfil_atendimento.py`). |
 | `criado_em` | timestamptz | não | `now()` | Momento da gravação. Na mensagem do vendedor pelo painel é `datetime.now(UTC)` explícito. |
 
 - **Constraints:** `UNIQUE canal_id_externo (canal, id_externo)`; `ck_mensagens_direcao_valida`, `ck_mensagens_autor_valido`, `ck_mensagens_tipo_valido`.
 - **Índices:** `pk_mensagens`; `ix_mensagens_conversa_id_criado_em (conversa_id, criado_em)`.
-- **FKs:** `loja_id` -> `lojas` **CASCADE**; `conversa_id` -> `conversas` **CASCADE**.
+- **FKs:** `loja_id` -> `lojas` **CASCADE**; `conversa_id` -> `conversas` **CASCADE**; `perfil_versao_id` -> `perfis_atendimento` **SET NULL**.
 - **Idempotência:** `MensagemRepositorio.inserir_se_nova` (`db/repositorios.py`) faz `INSERT ... ON CONFLICT (canal, id_externo) DO NOTHING RETURNING id` e devolve `False` quando já existia (webhook reenviado não duplica). NULLs não colidem no Postgres, então mensagens **sem** `id_externo` (saídas da IA e do vendedor pelo painel) nunca são deduplicadas.
-- **Quem escreve:** `RepositorioConversasSql.registrar_entrada` e `registrar_saida_vendedor` (vendedor que digita no celular da loja, idempotente por `id_externo`); `RepositorioProcessamentoSql.registrar_saida` (resposta da IA) e `salvar_transcricao`; `RepositorioPainelSql.registrar_mensagem_vendedor` (vendedor pelo painel).
+- **Quem escreve:** `RepositorioConversasSql.registrar_entrada` e `registrar_saida_vendedor` (vendedor que digita no celular da loja, idempotente por `id_externo`); `RepositorioProcessamentoSql.registrar_saida` (resposta da IA, com `perfil_versao_id` vindo de `MensagemSaida.perfil_versao_id`) e `salvar_transcricao`; `RepositorioPainelSql.registrar_mensagem_vendedor` (vendedor pelo painel).
 - **Quem lê:** `RepositorioProcessamentoSql.entradas_novas` (cursor por `(criado_em, id)`), `RepositorioPainelSql.listar_mensagens`, `RepositorioFollowupSql.listar_candidatos` (última mensagem e direção), `LeitorMetricasSql` (volume, mapa de horário), scripts `amostrar_fila.py`/`checar_contagem.py`.
 
 ### 3.6 `fichas`
@@ -853,27 +858,30 @@ Os textos opcionais em branco viram `NULL` ao gravar (`normalizar_perfil`) e pas
 
 ### 3.19 `perfis_atendimento`
 
-**Para que serve:** guarda as **versões do perfil de atendimento** da loja (a voz da loja por cima do método da Power: tom, emojis, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e o rapport, **tudo do formulário do dono**) e o resultado do teste que decide se a versão vale (migrations 0012 e 0013). Cada envio do dono cria uma linha nova; nada é editado no lugar. Desde o M19 o teste é **automático** (worker) e a linha também guarda quantas vezes ele repetiu e se o envio conta no limite diário. **Sem linha, ou sem nenhuma `aprovado` = vale o padrão da Power.**
+**Para que serve:** guarda as **versões do perfil de atendimento** da loja (a voz da loja por cima do método da Power: tom, emojis, ritmo, diferenciais, expressões, cumprimentos, despedidas, frases e o rapport, **tudo do formulário do dono**) e a **prova** de quem enviou e do aceite que o dono deu (migrations 0012, 0013 e 0030). Cada envio do dono cria uma linha nova; nada é editado no lugar. Desde a spec 045 a versão **nasce `aprovado` e vale na hora** (não há teste nem aprovação pela equipe); a equipe só pode derrubá-la (`recusado`). **Sem linha, ou sem nenhuma `aprovado` = vale o padrão da Power.**
 
 | Campo | Tipo | Nulo? | Padrão | Descrição |
 |---|---|---|---|---|
 | `id` | uuid | não | app (`uuid4`) | PK. |
 | `loja_id` | uuid | não | | FK (`lojas`, CASCADE). |
 | `numero` | integer | não | | Número da versão na loja (1, 2...), calculado como `max + 1` com a linha da loja travada (`SELECT ... FOR UPDATE`). |
-| `situacao` | varchar(30) | não | | `em_teste`, `em_revisao`, `aprovado`, `recusado`, `substituido` (CHECK `ck_perfis_atendimento_situacao_valida`; enum `SituacaoPerfil` em `app/domain/perfil_atendimento.py`). `em_teste` = rodando o teste automático; `em_revisao` = a equipe analisa (o teste falhou por culpa nossa duas vezes). |
+| `situacao` | varchar(30) | não | | `aprovado`, `recusado`, `substituido` (enum `SituacaoPerfil` em `app/domain/perfil_atendimento.py`). `aprovado` = em uso (a mais recente vale); `recusado` = derrubada pela equipe, com motivo; `substituido` = uma mais nova tomou o lugar. A CHECK `ck_perfis_atendimento_situacao_valida` ainda aceita `em_teste` e `em_revisao` (só para o rollback do CD; o domínio não as grava desde a 0030). |
 | `respostas` | jsonb | não | | O formulário: `tom`, `emoji`, `ritmo`, `diferenciais`, `diferenciais_extras`, `expressoes`, `cumprimentos`, `despedidas`, `frases`, `rapport` (bool). Não muda depois de criada. `respostas_de_json` aceita registro sem os campos novos (listas vazias e `rapport = true`). |
-| `motivo_recusa` | text | sim | | Preenchido ao recusar: o texto em linguagem simples do teste automático (`motivo_para_o_dono`) ou o motivo digitado pela equipe. |
-| `teste` | jsonb | sim | | Resultado do teste, automático ou do `--testar` (`quebrados`, `completo`, `controle_ok`, `custo_us`, `interrompido`...). Em repetição por falha nossa mantém o que havia. |
-| `criado_em` | timestamptz | não | `now()` | Envio da versão (base do limite diário). |
-| `decidido_em` | timestamptz | sim | | Quando foi aprovada ou recusada; numa versão `em_teste` que repetiu, marca o fim da **última tentativa** (a varredura conta os 40 min a partir dela). |
-| `tentativas_teste` | integer | não | `0` | Repetições do teste automático por falha nossa (a 1ª falha soma 1). |
-| `conta_no_limite` | boolean | não | `true` | Falso quando a versão foi para a equipe por falha nossa: não gasta um dos 3 envios do dia do dono. |
-| `aprovado_em` | timestamptz | sim | | Quando virou `aprovado` (preenchido com `decidido_em` nas aprovadas da migration 0013). Escolhe qual `substituido` volta a valer quando a equipe recusa a aprovada em uso (`anterior_a_restaurar`). |
+| `motivo_recusa` | text | sim | | Preenchido quando a equipe derruba a versão: o motivo digitado (o dono o vê na tela). |
+| `teste` | jsonb | sim | | **Sem uso desde a spec 045**: o resultado do antigo teste automático, mantido só como histórico (a migration 0030 usa `teste->'quebrados'` para promover as pendentes). O modelo o declara, o domínio já não o lê. |
+| `criado_em` | timestamptz | não | `now()` | Envio da versão. |
+| `decidido_em` | timestamptz | sim | | Quando foi aprovada ou recusada. No envio novo é igual a `aprovado_em`. |
+| `aprovado_em` | timestamptz | sim | | Quando passou a valer (no envio é o `agora` do caso de uso; nas promovidas pela 0030, o `now()` da migration). Escolhe qual `substituido` volta a valer quando a equipe derruba a aprovada em uso (`anterior_a_restaurar`). |
+| `enviado_por` | uuid | sim | | FK `usuarios.id` (**SET NULL**; 0030). Quem enviou: o dono ou o admin geral. `NULL` nas versões anteriores à spec 045 ou se o usuário foi apagado. |
+| `aceite_em` | timestamptz | sim | | Quando o dono marcou o aceite (0030). `NULL` nas versões anteriores à regra. |
+| `aceite_texto` | text | sim | | O texto do aceite **que valia naquele envio** (`TEXTO_ACEITE`; 0030). Se o texto mudar um dia, a prova mostra o que o dono aceitou naquela data. |
 
-- **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente" e para contar os envios do dia); `ix_perfis_atendimento_situacao` (para listar as `em_revisao` de todas as lojas e achar as `em_teste` paradas). Nenhum índice novo no 0013.
-- **FK:** `fk_perfis_atendimento_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE).
-- **Escreve:** `RepositorioPerfisSql.criar_versao`, `salvar` e `salvar_se_situacao` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota, o job ou o comando). `salvar_se_situacao` é um `UPDATE ... WHERE situacao = <esperada>` direto no banco (o teste automático o usa para não ressuscitar uma versão `substituido` enquanto a LLM respondia); `travar_loja` faz `SELECT ... FOR UPDATE` na linha de `lojas` para serializar envios simultâneos do mesmo dono e a contagem do limite (sem coluna nem índice novo). `salvar` persiste situação, motivo, teste, `decidido_em`, tentativas, `conta_no_limite` e `aprovado_em`, mas **não** `respostas`.
-- **Lê:** `versoes`/`obter`/`em_revisao`/`em_teste_desde` (rotas, job, varredura, comando da equipe; `em_teste_desde` filtra `coalesce(decidido_em, criado_em) < antes`) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`).
+As colunas `tentativas_teste` (padrão 0) e `conta_no_limite` (padrão `true`) do M19 **ficam sem uso** desde a spec 045: a 0030 é só aditiva e o código anterior (rollback do CD) ainda as lê.
+
+- **Chaves/índices:** `pk_perfis_atendimento`; UNIQUE `uq_perfis_atendimento_loja_id` (`loja_id`, `numero`); `ix_perfis_atendimento_loja_id_numero` (`loja_id`, `numero DESC`, para "a versão mais recente"); `ix_perfis_atendimento_situacao` (sobrou do tempo em que a equipe listava as `em_revisao` e o worker as `em_teste` paradas; hoje nada o exige). A 0030 não criou índice.
+- **FKs:** `fk_perfis_atendimento_loja_id_lojas` (`loja_id` -> `lojas.id` CASCADE); `fk_perfis_atendimento_enviado_por_usuarios` (`enviado_por` -> `usuarios.id` SET NULL). `mensagens.perfil_versao_id` aponta para esta tabela (SET NULL; seção 3.5).
+- **Escreve:** `RepositorioPerfisSql.criar_versao` (já com `enviado_por`, `aceite_*` e `aprovado_em`) e `salvar` (`db/perfil_atendimento.py`; só `flush`, quem comita é a rota ou o comando); `travar_loja` faz `SELECT ... FOR UPDATE` na linha de `lojas` para serializar envios simultâneos do mesmo dono e o "derrubar" (sem coluna nem índice novo). `salvar` persiste situação, motivo, `decidido_em` e `aprovado_em`, mas **não** `respostas` nem o aceite.
+- **Lê:** `versoes`/`obter` (com `LEFT JOIN usuarios` para o e-mail de quem enviou), `em_uso` (`DISTINCT ON (loja_id)` da aprovada mais recente de cada loja; lista de lojas do admin), `da_mensagem` (via `mensagens.perfil_versao_id`; comando `--mensagem`) e `LeitorPerfilAtivoSql`, que a cada turno do agente busca só a versão `aprovado` de maior `numero` (se `lojas.perfil_atendimento_ativo`) e leva o `id` junto.
 - **Sem validação no banco do conteúdo dos JSON:** o domínio valida e filtra antes de gravar. Veja [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
 - **O M19 removeu `voz`, `divergencias` e `conversas`** (a leitura de conversas do WhatsApp saiu): a migration 0013 as converteu e apagou (seção 5).
 
@@ -1161,6 +1169,7 @@ Ferramenta: Alembic, em `backend/migrations/`. `env.py` usa `Base.metadata` como
 | 0027 | `0027_taxas_erp.py` | Estado das taxas do ERP (spec 038), só aditiva: `conexao_erp` ganha `usar_taxas_erp` (boolean NOT NULL, padrão `true`), `taxas_do_erp` (boolean NOT NULL, padrão `false`), `taxas_sincronizadas_em` (timestamptz nulo) e `taxas_avisos` (jsonb NOT NULL, padrão `'[]'`). Sem backfill: a próxima sincronização de cada loja preenche. O código antigo ignora as colunas (rollback do CD seguro). O `downgrade` remove as 4 colunas. A tabela `taxas` não muda |
 | 0028 | `0028_ia_pausada.py` | Pausa da IA pelo dono (spec 044), só aditiva: `lojas` ganha `ia_pausada` (boolean NOT NULL, padrão `false`), então nenhuma loja existente muda de comportamento. O código antigo ignora a coluna (rollback do CD seguro). O `downgrade` remove a coluna **com os dados** (as lojas voltam a atender, mesmo as que o dono tinha desligado). **Número em disputa:** a spec 042 também planejou `0028_cadastro_erp` (outra sessão, sem PR na época): quem entrar na `main` depois renumera (`0029`) e ajusta o `down_revision` no rebase |
 | 0029 | `0029_cadastro_erp.py` | Cadastro do ERP por loja (spec 042), só aditiva: cria `cadastro_erp_regras` (PK/FK `loja_id` CASCADE, `regras` jsonb, `vistos`/`vistos_em`, contador diário `sugestoes_dia`/`sugestoes_qtd`) e `cadastro_erp_pendentes` (PK `id`, FK `loja_id` CASCADE, `UNIQUE loja_produto`, índice `loja_id`, CHECK de `status_sugestao`); `conexao_erp` ganha `ultimo_bom_importados` (integer) e `ultimo_bom_em` (timestamptz), ambas nulas, **preenchidas a partir do relatório** de quem está com `ultimo_status = 'ok'`. Loja sem linha em `cadastro_erp_regras` usa as regras padrão (nada a migrar). O `downgrade` remove as colunas e as duas tabelas |
+| 0030 | `0030_perfil_sem_teste.py` | Perfil vale na hora, sem teste (spec 045). `perfis_atendimento` ganha `enviado_por` (FK `usuarios` **SET NULL**), `aceite_em` e `aceite_texto` (nulas) ; **só aditiva**: `tentativas_teste`, `conta_no_limite` e `teste` ficam sem uso e a CHECK de `situacao` continua com as 5 situações, para o rollback do CD. **Promove as pendentes** (uma instrução só, por loja): a versão de maior `numero` entre as `em_teste`, as `em_revisao` e as `recusado` pelo teste automático (`aprovado_em IS NULL` e `teste->'quebrados'` não vazio), se for mais nova que a `aprovado` mais recente, vira `aprovado` (`aprovado_em = decidido_em = now()`, `motivo_recusa = NULL`) e a aprovada anterior vira `substituido`; as `em_teste` e `em_revisao` que sobrarem viram `substituido`; recusas da equipe **não** são promovidas. `mensagens` ganha `perfil_versao_id` (uuid nulo, FK `perfis_atendimento` **SET NULL**, sem índice). O `downgrade` remove as colunas novas; a promoção **não** é desfeita. O código anterior roda sobre o banco migrado (rollback do CD sem `downgrade`) |
 
 **Como rodar e reverter** (CLAUDE.md §5; a partir de `backend/`):
 
@@ -1277,7 +1286,7 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **Documentação do banco atrasada em relação à migration 0010**: `rastro_turno`, `fotos_estoque` e as colunas novas de `config_followup` não têm seção nas tabelas acima (só a linha da migration); as colunas de `perfil_loja` foram detalhadas na seção 3.8 no M23. Os modelos em `models.py` são a fonte até alguém detalhá-los.
 - **`lojas.situacao_agente` é texto com CHECK, não enum do Postgres**, e a migration 0011 **troca o default depois de criar a coluna**: um `INSERT` direto na tabela (script, teste) sem informar a coluna cria a loja **calada** (`aguardando_onboarding`). Lojas criadas por `criar_loja.py` também nascem assim; só o seed (`demo`) força `liberado`.
 - **Liberar não exige onboarding enviado no banco**: a regra (`liberar` só de `aguardando_liberacao`, ou `--forcar`) está no domínio, não em constraint. Um `UPDATE` manual pula tudo.
-- **`perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres** (como `lojas.situacao_agente`): situação nova exige migration que altere a constraint (a 0013 já trocou `em_leitura`/`falha_leitura` por `em_teste`). Desde o M19 o banco **não guarda mais texto de cliente** nessa tabela (as conversas anonimizadas saíram com a leitura). A migration 0013 apaga a `voz` lida: o downgrade não a recupera. `respostas` é JSON sem esquema: registro antigo sem os campos novos é lido com listas vazias e `rapport = true`.
+- **`perfis_atendimento.situacao` é texto com CHECK, não enum do Postgres** (como `lojas.situacao_agente`): situação nova exige migration que altere a constraint (a 0013 já trocou `em_leitura`/`falha_leitura` por `em_teste`; o domínio deixou de gravar `em_teste` e `em_revisao` na spec 045, mas a CHECK ainda as aceita). Desde o M19 o banco **não guarda mais texto de cliente** nessa tabela (as conversas anonimizadas saíram com a leitura). A migration 0013 apaga a `voz` lida: o downgrade não a recupera. `respostas` é JSON sem esquema: registro antigo sem os campos novos é lido com listas vazias e `rapport = true`.
 - **A chave `simulador:<loja>:<sessao>` é a única "permissão" do simulador**: se o Redis for limpo (`FLUSHDB`), o Simulador do painel deixa de ser respondido numa loja não liberada até a pessoa abrir uma nova sessão (o painel guarda a sessão no navegador e não a reabre sozinho; use "Nova conversa").
 - **O retorno da IA roda uma consulta sobre `eventos` e `mensagens` a cada minuto** (`LeituraRetornoSql`, M21): para cada lead com `dono = 'vendedor'` lê o `payload->>'dono'` dos `dono_mudou` e as mensagens da conversa. Filtra por `leads.dono` primeiro, então o custo cresce com o número de leads **com o vendedor**, não com o histórico da loja; mesmo assim os `eventos` do lead não têm índice (só o parcial de `followup`) e a tech-spec 009 previu criar um índice só se o `EXPLAIN` mostrasse varredura cara (não criado na 0014).
 - **`mensagens` não guarda se a mensagem do vendedor foi enviada.** Não existe coluna `enviada`: toda linha com `autor = 'vendedor'` e `direcao = 'saida'` conta como "o vendedor falou" para o retorno da IA, mesmo que o canal tenha falhado na entrega. A tech-spec 009 supunha a coluna.
@@ -1312,3 +1321,6 @@ Comandos: `cd backend && uv run pytest -m "not integration" -n auto` (rápidos) 
 - **`cadastro_erp_regras.regras` é um jsonb lido inteiro (spec 042).** Cada sincronização e cada conferência ao vivo o lê por completo; as chaves de texto são sempre normalizadas (minúsculas, sem acento, espaços colapsados, **pontuação mantida**: `disponivel.` ≠ `disponivel`). Não há consulta por campo nem migração entre versões do formato.
 - **O contador diário da IA vive na linha de regras (spec 042).** `sugestoes_dia`/`sugestoes_qtd` só existem se a linha existir; `gravar_sugestao` cria a linha padrão se faltar. Apagar a linha de regras zera o contador do dia e volta a loja às regras padrão.
 - **`conexao_erp.ultimo_bom_*` não recua (spec 042).** Só um status `ok` o atualiza; uma sequência de erros ou leituras rejeitadas mantém o último valor bom, e o alerta de queda compara sempre com ele.
+- **A migration 0030 é só aditiva de propósito (spec 045).** `tentativas_teste`, `conta_no_limite` e as situações `em_teste`/`em_revisao` na CHECK ficam, sem uso, para o rollback do CD (o código anterior as lê e grava). Uma limpeza futura pode removê-las numa migration própria, depois que nenhum release anterior à 0030 puder voltar. O rollback não desfaz a promoção das versões pendentes (ficam `aprovado`).
+- **`mensagens.perfil_versao_id` é a prova da voz e só vale de 2026-12-15 em diante (spec 045).** Mensagem anterior à 0030 fica `NULL`, igual à que saiu sem perfil; não há como separar as duas além da data da migration. O `SET NULL` apaga a prova se a versão for removida (hoje só o `CASCADE` da loja a remove).
+- **`perfis_atendimento.enviado_por` e `aceite_*` são nulos nas versões antigas e `enviado_por` zera se o usuário for apagado (spec 045).** `aceite_em` e `aceite_texto` ficam. A coluna `teste` continua no banco sem uso, e `ix_perfis_atendimento_situacao` também.

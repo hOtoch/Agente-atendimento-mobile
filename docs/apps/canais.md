@@ -83,7 +83,7 @@ Todo canal de entrada vira `MensagemEntrada` (`application/canal.py:42`, `@datac
 | `midia_url` | str ou None | URL pública da mídia (nossa, `{API_PUBLICA_URL}/midias/<nome>`, ou externa no Instagram) |
 | `recebida_em` | datetime | Instante da mensagem (`messageTimestamp` no WhatsApp, `timestamp` em ms no Instagram, "agora" no webchat) |
 
-A saída é `MensagemSaida` (`loja_id`, `canal`, `destinatario`, `tipo`, `texto`, `midia_url`) enviada pelo `CanalPort` do canal.
+A saída é `MensagemSaida` (`loja_id`, `canal`, `destinatario`, `tipo`, `texto`, `midia_url` e, só na saída da IA, `perfil_versao_id`: a versão do perfil de atendimento que valia, gravada em `mensagens.perfil_versao_id`; spec 045) enviada pelo `CanalPort` do canal.
 
 No WhatsApp existe um passo intermediário, `EventoMensagemWhatsApp` (`application/whatsapp.py`), com `de_mim` (fromMe), `nome` (pushName), `tipo_mime` e `baixar_midia`: a mídia só é baixada da Evolution depois, em `ProcessarMensagemWhatsApp._guardar_midia`.
 

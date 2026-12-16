@@ -35,7 +35,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 - Expor a API do dono (`/lojas/{id}/onboarding*`) e a abertura de sessão do simulador (`POST /lojas/{id}/simulador/sessoes`). O restante do Simulador (chat autenticado e barra de depuração) está em [simulador.md](simulador.md).
 - Oferecer a **trava única** (`GuardaLiberacao`) que o turno da IA, o vigia do silêncio, os comandos do cliente e o follow-up consultam antes de enviar qualquer resposta automática; desde a spec 044 ela considera também a **pausa do dono** (`lojas.ia_pausada`).
 - Expor a API do interruptor da IA (`GET/PUT /lojas/{id}/ia`, `CasosIaLoja`): o dono (e o admin ao abrir a loja) liga e desliga a IA sem alterar a situação do agente.
-- Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender) **e**, desde a spec 014 (M26), as mesmas operações pela API do admin geral (`/admin/lojas/...`) para a tela **Lojas** do painel: criar loja, liberar, suspender, redefinir senha do dono e aprovar/recusar perfil em análise.
+- Oferecer o comando da equipe `scripts/liberar_loja.py` (listar, ver, liberar, suspender) **e**, desde a spec 014 (M26), as mesmas operações pela API do admin geral (`/admin/lojas/...`) para a tela **Lojas** do painel: criar loja, liberar, suspender, redefinir senha do dono e ver/derrubar o perfil de atendimento em uso.
 - **Não** faz: recalcular nada de preço ou troca, nem avisar o dono (liberar não manda e-mail). O comando continua valendo (a tela e o comando usam os mesmos casos de uso).
 
 ## Arquivos (tabela: arquivo → papel)
@@ -50,7 +50,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `backend/app/application/onboarding/conexao.py` | `ConexaoWhatsappGateway`: traduz o `WhatsAppGateway` para `True`/`False`/`None` |
 | `backend/app/application/onboarding/memoria.py` | Implementações em memória (repositório, situações, sessões do simulador, checklist e WhatsApp falsos) para testes |
 | `backend/app/adapters/inbound/http/onboarding.py` | Router `/lojas/{loja_id}/onboarding` (4 rotas; `loja_autorizada_admin_altera`) |
-| `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas` (`admin_autorizada`): criar loja, liberar, suspender, redefinir senha e perfil em análise (aprovar/recusar); monta os casos de uso no próprio arquivo a partir dos getters existentes |
+| `backend/app/adapters/inbound/http/admin_operacao.py` | Router `/admin/lojas` (`admin_autorizada`): criar loja, liberar, suspender, redefinir senha e perfil em uso (ver/derrubar); monta os casos de uso no próprio arquivo a partir dos getters existentes |
 | `backend/app/adapters/inbound/http/ia_loja.py` | Router `GET/PUT /lojas/{loja_id}/ia` (`loja_autorizada_admin_altera`); `IaLojaSchema`, `PausaIn`; o `PUT` comita a sessão |
 | `backend/app/adapters/inbound/http/simulador.py` | Router `/lojas/{loja_id}/simulador`: `POST /sessoes` (aqui) e `GET /sessoes/{sessao}/depuracao` (ver [simulador.md](simulador.md)) |
 | `backend/app/adapters/inbound/http/schemas_onboarding.py` | `RespostasNegocioSchema`, `AdiadasIn`, `EstadoAbaSchema`, `EstadoOnboardingSchema`, `SessaoSimuladorSchema` |
@@ -90,7 +90,7 @@ Lojas que já existiam antes da migration 0011 ficaram `liberado` (continuam ate
 | `atendimento` (**opcional**) | A loja já mandou alguma versão do perfil de atendimento (`FatosOnboarding.perfil_atendimento_enviado`, via `ConsultaPerfilAtendimento.tem_versao`, de qualquer situação). Nunca vira pendência de envio, não é adiável e **não entra na contagem** `concluidas`/`total` (o total continua 10) | Não (opcional) |
 | `revisao` | `situacao != aguardando_onboarding` (ou seja, o onboarding foi enviado) | Não |
 
-Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: se os dados já a completam, `adiada` vira `False` e `completa` continua `True` (`completa_pelos_dados = not pendencias`; `adiada = adiavel and aba in adiadas and not completa_pelos_dados`; `completa = adiada or completa_pelos_dados`). Assim a marcação "para a reunião" deixa de aparecer depois que o dono preenche a aba, e voltaria a valer se ela deixasse de estar completa. O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). As abas `revisao` e `atendimento` nunca entram nas pendências de envio. A aba `atendimento` fica entre `whatsapp` e `revisao` e reaproveita o formulário (9 perguntas, com o rapport) da página "Como sua IA atende"; o envio dispara o teste automático e a aba acompanha o resultado ([perfil-atendimento.md](perfil-atendimento.md)); no frontend ela tem o rótulo "opcional", o botão "Pular por agora" e não conta como pendente em `primeiroPendente` nem na tela de Revisão.
+Uma aba **adiada** conta como completa, mas só enquanto ainda tem pendências: se os dados já a completam, `adiada` vira `False` e `completa` continua `True` (`completa_pelos_dados = not pendencias`; `adiada = adiavel and aba in adiadas and not completa_pelos_dados`; `completa = adiada or completa_pelos_dados`). Assim a marcação "para a reunião" deixa de aparecer depois que o dono preenche a aba, e voltaria a valer se ela deixasse de estar completa. O checklist vem de `CasosDeUsoConfig.checklist` (mesma fonte do antigo `GET /onboarding/checklist`, que continua existindo: ver [config-loja.md](config-loja.md)). As abas `revisao` e `atendimento` nunca entram nas pendências de envio. A aba `atendimento` fica entre `whatsapp` e `revisao` e reaproveita o formulário (9 perguntas, com o rapport) da página "Como sua IA atende"; o envio, com o aceite, vale na hora (sem teste) e a aba mostra a versão em uso ([perfil-atendimento.md](perfil-atendimento.md)); no frontend ela tem o rótulo "opcional", o botão "Pular por agora" e não conta como pendente em `primeiroPendente` nem na tela de Revisão.
 
 ## Interfaces
 
@@ -155,22 +155,21 @@ uv run python scripts/liberar_loja.py --suspender --email dono@loja.com
 
 ### Operação pelo admin geral (`/admin/lojas`, tela Lojas)
 
-**Visão leiga:** o que antes só dava para fazer rodando um comando na VPS agora tem tela: o admin abre **Lojas**, vê cada loja com a situação da IA e clica em **Liberar IA**, **Suspender IA**, **Redefinir senha** ou **Revisar perfil**, e cria loja nova pelo botão **Nova loja**. As regras são as mesmas dos comandos (`liberar_loja.py`, `criar_loja.py`, `redefinir_senha.py`, `perfil_atendimento.py` aprovar/recusar).
+**Visão leiga:** o que antes só dava para fazer rodando um comando na VPS agora tem tela: o admin abre **Lojas**, vê cada loja com a situação da IA e clica em **Liberar IA**, **Suspender IA**, **Redefinir senha** ou **Derrubar perfil** (só nas lojas que têm um perfil em uso), e cria loja nova pelo botão **Nova loja**. As regras são as mesmas dos comandos (`liberar_loja.py`, `criar_loja.py`, `redefinir_senha.py`, `perfil_atendimento.py` ver/recusar; o perfil já não passa por aprovação, ver [perfil-atendimento.md](perfil-atendimento.md)).
 
 Todas com `Depends(admin_autorizada)` (401 sem sessão; 403 se não é admin ativo). O parâmetro do caminho é `{id}`, **não** `{loja_id}` (a varredura de rotas trata todo `{loja_id}` como rota de lojista). Os erros trazem `codigo` estável ao lado de `erros` (`erros.py`); a tela decide pelo `codigo`.
 
 | Rota | Corpo | Resposta | Erros |
 |---|---|---|---|
-| `GET /admin/lojas` (`admin.py`) | — | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_analise, ia_pausada}]` por nome | 401/403 |
+| `GET /admin/lojas` (`admin.py`) | — | `[{id, nome, email_dono, situacao, enviado_em, perfil_em_uso, ia_pausada}]` por nome (`perfil_em_uso`: número da versão do perfil em uso ou `null`) | 401/403 |
 | `POST /admin/lojas` | `{nome, email}` | 201 `{loja_id, email, senha_provisoria}` (IA desligada até liberar) | 409 `email_ja_cadastrado`; 422 |
 | `POST /admin/lojas/{id}/liberar` | `{forcar: bool = false}` (corpo opcional) | `{situacao}` | 404; 409 `sem_envio` (sem onboarding e sem `forcar`); 409 `transicao_invalida` |
 | `POST /admin/lojas/{id}/suspender` | — | `{situacao}` | 404; 409 `transicao_invalida` |
 | `POST /admin/lojas/{id}/redefinir-senha` | — | `{email, senha_provisoria}`; encerra as sessões do dono | 404 (loja inexistente ou `loja_sem_dono`) |
-| `GET /admin/lojas/{id}/perfil` | — | `{em_analise: {versao, tentativas, falha, testado} \| null, vigente_versao}`; `falha` usa o mesmo texto do `perfil_atendimento.py --listar` | 404 |
-| `POST /admin/lojas/{id}/perfil/aprovar` | `{forcar: bool = false}` | `{versao, situacao}` | 404 `sem_versao_em_analise`; 409 `aprovacao_bloqueada` (+ `casos`); 409 `transicao_invalida` |
-| `POST /admin/lojas/{id}/perfil/recusar` | `{motivo}` (1 a 500) | `{versao, situacao}` | 404; 409; 422 motivo vazio |
+| `GET /admin/lojas/{id}/perfil` | — | `VersaoPerfilSchema` da versão em uso: `numero`, `situacao`, `respostas`, `texto_prompt`, `criado_em`, `aprovado_em`, `enviado_por_email`, `aceite_em`, `aceite_texto` | 404 (loja inexistente ou `sem_perfil_em_uso`) |
+| `POST /admin/lojas/{id}/perfil/recusar` | `{motivo}` (1 a 500) | `EstadoPerfilSchema` (o estado depois de **derrubar** a versão em uso: `ativo`, `vigente` = a restaurada ou `null`, `recusada`, `texto_aceite`) | 404 (loja inexistente ou `sem_perfil_em_uso`); 422 motivo vazio |
 
-A senha provisória só aparece no corpo da resposta (a tela a mostra uma vez, com "Copiar senha"); nunca vai para log. `ver_perfil`, `aprovar_perfil` e `recusar_perfil` conferem antes que a loja existe (`_conferir_loja` → 404). Aprovar sem teste aprovado cai em `aprovacao_bloqueada` e a tela pede a confirmação extra antes de repetir com `forcar`, como o `--forcar` do comando ([perfil-atendimento.md](perfil-atendimento.md)).
+A senha provisória só aparece no corpo da resposta (a tela a mostra uma vez, com "Copiar senha"); nunca vai para log. `ver_perfil` e `recusar_perfil` conferem antes que a loja existe (`_conferir_loja` → 404). Derrubar restaura a versão anterior (ou o padrão da Power) e o lojista vê o motivo na tela dele ([perfil-atendimento.md](perfil-atendimento.md)). Saíram `POST .../perfil/aprovar`, o `forcar` e os erros `aprovacao_bloqueada` e `sem_versao_em_analise` (spec 045).
 
 ```mermaid
 sequenceDiagram
@@ -308,7 +307,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 | `backend/tests/unit/scripts/test_liberar_loja.py` | Parser, saídas e textos do comando |
 | `backend/tests/unit/adapters/test_admin_operacao_api.py`, `backend/tests/unit/application/onboarding/test_liberacao_por_loja.py` | Rotas `/admin/lojas/...` (contrato, 401/403, `codigo` dos erros, perfil) e `CasosLiberacao` por `loja_id` |
 | `frontend/src/features/onboarding/` (`capitulos.test.ts`, `onboarding.test.tsx`, `aba-negocio.test.tsx`, `exemplo-preco.test.tsx`, `textos.test.tsx`) e `components/ui/{capitulos,trilha-etapas,ajuda-campo}.test.tsx` | A tela em trilha (spec 043 trocou os cartões de capítulo por ela): estado de cada etapa e navegação (`itensDaTrilha`, `proximaQueFalta`), uma pergunta por vez em Negócio, resumo só leitura, pendências ("Faltam N itens") e a regra de uma frase de apoio por cartão. Nenhum teste de backend mudou: o servidor não foi alterado |
-| `frontend/src/features/lojas/__tests__/` (`lista`, `acoes`, `nova-loja`, `perfil`) | Tela Lojas: lista, liberar/suspender com a confirmação extra, senha provisória mostrada uma vez, perfil em análise |
+| `frontend/src/features/lojas/__tests__/` (`lista`, `acoes`, `nova-loja`, `derrubar-perfil`) | Tela Lojas: lista, liberar/suspender com a confirmação extra, senha provisória mostrada uma vez, diálogo "Derrubar perfil" |
 | `backend/tests/integration/test_onboarding_sql.py`, `test_liberar_loja_sql.py`, `test_sessoes_simulador_redis.py`, `test_banco.py`, `test_usuarios_sql.py`, `test_seed.py`, `test_contas_scripts.py` | Repositórios, comando, Redis e migration contra Postgres/Redis reais |
 | `backend/tests/integration/test_webchat_guarda.py`, `test_comandos_cliente_api.py` | Ponta a ponta: webchat de loja não liberada fica mudo; com sessão de simulador, responde |
 
@@ -341,7 +340,7 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 
 - [003-onboarding-guiado](../specs/003-onboarding-guiado/prd.md) — onboarding em abas, perguntas do negócio, situação do agente e liberação pela equipe (milestone M16, issues #144 a #152) ([tech-spec](../specs/003-onboarding-guiado/tech-spec.md)).
 - [004-simulador-depuracao](../specs/004-simulador-depuracao/prd.md) — o chat do Simulador passa a ser o único chat web, autenticado; o chat público some (milestone M17) ([tech-spec](../specs/004-simulador-depuracao/tech-spec.md)).
-- [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — a aba `atendimento` passa a usar o formulário de 9 perguntas, sem envio de conversas, e a mostrar o teste automático (milestone M19, issue #199) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
+- [007-rapport-perfil-formulario](../specs/007-rapport-perfil-formulario/prd.md) — a aba `atendimento` passa a usar o formulário de 9 perguntas, sem envio de conversas, e a mostrar o teste automático (substituído pela spec 045: o perfil vale na hora) (milestone M19, issue #199) ([tech-spec](../specs/007-rapport-perfil-formulario/tech-spec.md)).
 - [005-perfil-atendimento](../specs/005-perfil-atendimento/prd.md) — aba opcional `atendimento` no onboarding (`ABAS_OPCIONAIS`, `ConsultaPerfilAtendimento`) (milestone M18, issue #184 e #188) ([tech-spec](../specs/005-perfil-atendimento/tech-spec.md)).
 - [006-tom-so-no-atendimento](../specs/006-tom-so-no-atendimento/prd.md) — a aba Loja passa a se chamar "Dados da loja" e não pergunta mais o tom (issue #192) ([tech-spec](../specs/006-tom-so-no-atendimento/tech-spec.md)).
 - [014-admin-geral](../specs/014-admin-geral/prd.md) — rotas `/admin/lojas/...` e `CasosLiberacao` por `loja_id`: a liberação, a criação de loja, a redefinição de senha e a decisão do perfil passam a ter tela (milestone M26, issues #287 e #289) ([tech-spec](../specs/014-admin-geral/tech-spec.md)).
@@ -350,3 +349,4 @@ Nenhuma variável nova. O prefixo das chaves do simulador é a constante `PREFIX
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md) — `GuardaLiberacao.situacao_ia`, `ia_liberada` e o horário da IA ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
 - [043-onboarding-trilha](../specs/043-onboarding-trilha/prd.md) — o painel troca os cartões de capítulo, a barra e os marcadores por uma trilha vertical (`TrilhaEtapas`) e o Continuar passa a levar à próxima etapa que falta; só frontend, o servidor não mudou (EQ-307 a EQ-309) ([tech-spec](../specs/043-onboarding-trilha/tech-spec.md)).
 - [044-ia-liga-desliga](../specs/044-ia-liga-desliga/prd.md) — `lojas.ia_pausada` (migration 0028), `GuardaLiberacao` e `ia_pode_responder` com a pausa do dono, `GET/PUT /lojas/{id}/ia`, `ia_pausada` em `GET /admin/lojas`, interruptor em Ajustes e selo na tela Lojas (EQ-312 e EQ-313) ([tech-spec](../specs/044-ia-liga-desliga/tech-spec.md)).
+- [045-perfil-sem-teste](../specs/045-perfil-sem-teste/prd.md) — `GET /admin/lojas` com `perfil_em_uso`, `GET /admin/lojas/{id}/perfil` (versão em uso) e `POST .../perfil/recusar` (derrubar) no lugar de aprovar/recusar em análise; botão "Derrubar perfil" na tela Lojas; a aba `atendimento` do onboarding envia com aceite e a versão vale na hora ([tech-spec](../specs/045-perfil-sem-teste/tech-spec.md)).
