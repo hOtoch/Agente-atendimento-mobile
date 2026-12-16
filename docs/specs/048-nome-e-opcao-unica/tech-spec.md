@@ -116,6 +116,13 @@ A lista de cada caso alterado vai no relatório e no PR.
   - A recusa (`outra_opcao`) só vale com uma oferta pendente e exclui todas as unidades da mesma opção.
   - Os 10 testes do eval fake que dependem dos casos antigos ficam vermelhos até a EQ-345.
 
+- **Execução da EQ-344 (2026-12-16), desvios aceitos pelo orquestrador**:
+  - A trava do nome vem por último: depois da ficha, da data e da opção única. `pedir_cor` e `bloqueado` não levam valor e seguem como estavam.
+  - `liberar_desconto` só bloqueia o desconto (`mais_desconto`); o brinde segue. Sem preço mostrado, também grava `desconto_pedido_antes`.
+  - `recomendar_aparelho` sem o nome lista sem `preco_pix` nem `diferenca`, e não pede o nome: ele é pedido depois do aparelho escolhido.
+  - O estado troca `nome_perguntado` por `nome_pedido_na_mensagem`, e `nome_perguntado=True` antigo é lido como 0.
+  - **Risco aceito**: se a data com mais de 14 dias for registrada antes do nome, o aviso da oportunidade única não sai. O desconto continua na ficha da proposta. Da mesma forma, a avaliação do usado fechada antes do nome não traz o `texto_pronto` da estimativa; o valor aparece na ficha.
+
 ## Fora do escopo técnico
 - Detecção do nome por regex; continua pela ferramenta `registrar_cliente`.
 - Mudanças na tela do eval e no painel.
@@ -126,3 +133,4 @@ A lista de cada caso alterado vai no relatório e no PR.
 |---|---|
 | 2026-12-15 | Rascunho inicial; aprovado pelo dono |
 | 2026-12-16 | Desvios da EQ-343 registrados em "Riscos e decisões" |
+| 2026-12-16 | Desvios e riscos da EQ-344 registrados em "Riscos e decisões" |
