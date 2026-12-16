@@ -765,20 +765,16 @@ async def _consultar_estoque(
         if unica is not None:
             ficha = ficha.com_interesse(capacidade=unica)
 
+    if todos and deve_perguntar_uso(ctx.ritmo, ficha.uso, estado.uso_perguntado):
+        # ritmo consultivo: a primeira consulta (esta ou a do preco) pergunta o uso, uma vez so
+        # (spec 050), mesmo que o cliente ja tenha dito capacidade, condicao ou cor: a escolha dita
+        # fica na ficha e a qualificacao segue de onde estava na consulta seguinte
+        ficha = ficha.com_interesse(sku_estoque_confirmado=None)
+        return _Saida(
+            {"status": "ok", "total_opcoes": len(itens), "confirmado": False, **_etapa_uso(estilo)},
+            replace(estado, ficha=ficha, estoque_consultado=True, uso_perguntado=True),
+        )
     uso_perguntado = estado.uso_perguntado
-    if (
-        etapa.get("etapa") in ("capacidades", "condicoes", "cores")
-        and capacidade is None
-        and condicao is None
-        and cor is None
-        and not pedidas
-        and not aviso_condicao
-        and deve_perguntar_uso(ctx.ritmo, ficha.uso, estado.uso_perguntado)
-    ):
-        # ritmo consultivo: o uso antes da primeira lista de opcoes, uma vez so (spec 050); com
-        # uma capacidade so, a primeira lista ja e a da condicao ou da cor
-        etapa = _etapa_uso(estilo)
-        uso_perguntado = True
 
     conteudo: dict[str, Any] = {
         "status": "ok",
