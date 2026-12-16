@@ -296,3 +296,35 @@ def test_estado_do_turno_manda_aceite_para_confirmar_item_e_recusa_para_outra_op
     assert "confirmar_item" in com_oferta and "outra_opcao" in com_oferta
     assert "Mostre a próxima etapa" not in com_oferta
     assert "outra_opcao" not in estado_do_turno(False)
+
+
+async def test_tanto_faz_na_bateria_com_varias_opcoes_nao_diz_que_so_ha_uma() -> None:
+    """Dois seminovos e "tanto faz" na bateria: o codigo separa o de maior bateria, mas a loja tem
+    os dois; "apenas esta opcao" seria falso (revisao do PR #486, rodada 2, 2026-12-16)."""
+    amb = await criar_ambiente(
+        [
+            item("S128", "iPhone 15", 128, "Azul", 3000, condicao=Condicao.SEMINOVO, bateria=85),
+            item("S256", "iPhone 15", 256, "Preto", 3500, condicao=Condicao.SEMINOVO, bateria=92),
+        ]
+    )
+    r = await _consultar(amb, condicao="seminovo", sem_preferencia=["bateria"])
+    c = r.conteudo
+    assert c["etapa"] == "opcao_unica"
+    assert c["opcao"]["sku"] == "S256"
+    assert c["texto_pronto"].startswith("Separei o iPhone 15 256GB Preto (Seminovo, bateria 92%)")
+    assert "apenas esta opção" not in c["texto_pronto"]
+
+
+async def test_tanto_faz_na_bateria_na_mesma_configuracao_nao_diz_que_so_ha_uma() -> None:
+    """Dois seminovos iguais com baterias diferentes sao opcoes diferentes para o cliente."""
+    amb = await criar_ambiente(
+        [
+            item("S1", "iPhone 15", 128, "Azul", 3000, condicao=Condicao.SEMINOVO, bateria=85),
+            item("S2", "iPhone 15", 128, "Azul", 3200, condicao=Condicao.SEMINOVO, bateria=92),
+        ]
+    )
+    r = await _consultar(amb, capacidade="128GB", condicao="seminovo", sem_preferencia=["bateria"])
+    c = r.conteudo
+    assert c["etapa"] == "opcao_unica"
+    assert "apenas esta opção" not in c["texto_pronto"]
+    assert c["texto_pronto"].startswith("Separei o iPhone 15 128GB Azul (Seminovo, bateria 92%)")

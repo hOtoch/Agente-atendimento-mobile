@@ -746,6 +746,9 @@ async def _consultar_estoque(
 
     resolvidos = prefs if itens else frozenset()
     assumidas: list[tuple[CampoPreferencia, ItemEstoque]] = []
+    # havia mais de uma opcao antes do "tanto faz"? Se o codigo reduziu a uma, "apenas esta opcao"
+    # seria falso (revisao do PR #486; vale tambem para a bateria, que nao entra em `assumidas`)
+    varias_antes = len(itens) > 1 and not _novos_iguais(itens)
     if resolvidos:
         itens, assumidas = _resolver_preferencias(
             itens, resolvidos, estado, capacidade, condicao, cor, varias
@@ -857,7 +860,7 @@ async def _consultar_estoque(
             # foi a busca que completou a escolha: mostra e pergunta; o SKU e a cor so entram na
             # ficha com o aceite (`confirmar_item`)
             ficha = ficha.com_interesse(capacidade=i.capacidade)
-            etapa = _etapa_opcao_unica(i, modelo, capacidade, bateria, separada=bool(assumidas))
+            etapa = _etapa_opcao_unica(i, modelo, capacidade, bateria, separada=varias_antes)
             nova_oferta = i.sku
     else:
         etapa, unica = _etapa_apos_filtros(
