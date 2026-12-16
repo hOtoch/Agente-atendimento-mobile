@@ -1,9 +1,10 @@
 "use client"
 
+import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
 import { AjudaBotao, AjudaTexto, useAjuda } from "@/components/ui/ajuda-campo"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Campo } from "@/components/ui/campo"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -14,6 +15,7 @@ import { SeletorCampo } from "@/components/ui/seletor-campo"
 import { Selo } from "@/components/ui/selo"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/toast"
+import { useAlertasCadastro } from "@/features/estoque-erp/use-cadastro-erp"
 import { errosPorCampo } from "@/features/onboarding/formulario"
 import { DialogoConfirmacao } from "@/features/lojas/dialogo-confirmacao"
 import { executar } from "@/features/lojas/operacao"
@@ -587,7 +589,35 @@ export function useResumoErp(
   return { estado, falhou, recarregar }
 }
 
-function ConexaoPronta({ erp, conexao, form }: { erp: ErpEstado; conexao: ConexaoErp; form: FormErp }) {
+/** Linha com quantos aparelhos esperam revisão e o atalho para a tela do estoque do ERP; some com 0. */
+function LinhaPendentes({ cliente, lojaId }: { cliente: Cliente; lojaId: string }) {
+  const { pendentes } = useAlertasCadastro(cliente, lojaId)
+  if (pendentes <= 0) return null
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <p className="text-sm text-foreground">
+        {pendentes === 1 ? "1 aparelho esperando revisão" : `${pendentes} aparelhos esperando revisão`}
+      </p>
+      <Link href="/estoque-erp" className={buttonVariants({ variant: "outline", size: "sm" })}>
+        Revisar
+      </Link>
+    </div>
+  )
+}
+
+function ConexaoPronta({
+  erp,
+  conexao,
+  form,
+  cliente,
+  lojaId,
+}: {
+  erp: ErpEstado
+  conexao: ConexaoErp
+  form: FormErp
+  cliente: Cliente
+  lojaId: string
+}) {
   const estado = estadoDaConexao(conexao)
   const acaoEmCurso = erp.testando || erp.sincronizando
   const nuncaSincronizou = !conexao.ultima_sincronizacao_em
@@ -633,6 +663,7 @@ function ConexaoPronta({ erp, conexao, form }: { erp: ErpEstado; conexao: Conexa
             {erp.erroAcao}
           </p>
         ) : null}
+        <LinhaPendentes cliente={cliente} lojaId={lojaId} />
       </div>
       <DetalhesSincronizacao conexao={conexao} />
       <section className="flex flex-col gap-3">
@@ -689,7 +720,7 @@ export function ErpPainel({
   }
   return (
     <>
-      {erp.emPassos ? <PassoAPasso erp={erp} /> : <ConexaoPronta erp={erp} conexao={conexao} form={form} />}
+      {erp.emPassos ? <PassoAPasso erp={erp} /> : <ConexaoPronta erp={erp} conexao={conexao} form={form} cliente={cliente} lojaId={lojaId} />}
       {erp.confirmandoRemocao ? (
         <DialogoConfirmacao
           titulo="Remover a chave do Mercado Phone?"

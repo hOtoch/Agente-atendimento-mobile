@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   admin: false,
   pathname: "/kanban",
   GET: vi.fn(),
+  alertas: { alertas: [], pendentes: 0 } as { alertas: string[]; pendentes: number },
 }))
 
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.pathname }))
@@ -30,7 +31,18 @@ beforeEach(() => {
   mocks.pathname = "/kanban"
   mocks.GET.mockReset()
   mocks.GET.mockResolvedValue({ data: { concluidas: 3, total: 8 }, response: new Response(null, { status: 200 }) })
+  mocks.alertas = { alertas: [], pendentes: 0 }
 })
+
+const ROTA_ALERTAS = "/lojas/{loja_id}/cadastro-erp/alertas"
+
+/** Responde o onboarding com `onboarding` e os alertas do cadastro com `mocks.alertas`. */
+function responder(onboarding: unknown) {
+  mocks.GET.mockImplementation(async (rota: string) => {
+    if (rota === ROTA_ALERTAS) return { data: mocks.alertas, response: new Response(null, { status: 200 }) }
+    return { data: onboarding, response: new Response(null, { status: 200 }) }
+  })
+}
 
 describe("AvisoSituacao", () => {
   it("o admin não vê o aviso, mesmo com a loja escolhida aguardando onboarding", () => {
@@ -106,20 +118,14 @@ describe("AvisoSituacao", () => {
   })
 
   it("liberado com a garantia cadastrada: nenhum aviso", async () => {
-    mocks.GET.mockResolvedValue({
-      data: { concluidas: 8, total: 8, abas: [{ aba: "loja", pendencias: [] }] },
-      response: new Response(null, { status: 200 }),
-    })
+    responder({ concluidas: 8, total: 8, abas: [{ aba: "loja", pendencias: [] }] })
     const { container } = render(<AvisoSituacao cliente={cliente as never} />)
     await waitFor(() => expect(mocks.GET).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()
   })
 
   it("liberado sem garantia: faixa com o atalho para o perfil da loja", async () => {
-    mocks.GET.mockResolvedValue({
-      data: { concluidas: 7, total: 8, abas: [{ aba: "loja", pendencias: ["Garantia"] }] },
-      response: new Response(null, { status: 200 }),
-    })
+    responder({ concluidas: 7, total: 8, abas: [{ aba: "loja", pendencias: ["Garantia"] }] })
     render(<AvisoSituacao cliente={cliente as never} />)
 
     expect(await screen.findByText("Cadastre a garantia da loja")).toBeInTheDocument()
@@ -141,5 +147,65 @@ describe("AvisoSituacao", () => {
     const { container } = render(<AvisoSituacao cliente={cliente as never} />)
     expect(container).toBeEmptyDOMElement()
     expect(mocks.GET).not.toHaveBeenCalled()
+  })
+
+  describe("faixa do cadastro do ERP", () => {
+    const SEM_GARANTIA_PENDENTE = { concluidas: 8, total: 8, abas: [{ aba: "loja", pendencias: [] }] }
+
+    it("com alerta: mostra o texto do primeiro alerta e o link Revisar para o estoque do ERP", async () => {
+      mocks.alertas = { alertas: ["queda_forte", "nada_importado"], pendentes: 3 }
+      responder(SEM_GARANTIA_PENDENTE)
+      render(<AvisoSituacao cliente={cliente as never} />)
+
+      expect(await screen.findByText("Entraram bem menos aparelhos que o normal")).toBeInTheDocument()
+      expect(screen.queryByText("Nenhum aparelho entrou na última sincronização")).toBeNull()
+      expect(screen.getByRole("link", { name: "Revisar" })).toHaveAttribute("href", "/estoque-erp")
+      expect(mocks.GET).toHaveBeenCalledWith(ROTA_ALERTAS, { params: { path: { loja_id: "loja-1" } } })
+    })
+
+    it("sem alerta: nenhuma faixa do cadastro", async () => {
+      responder(SEM_GARANTIA_PENDENTE)
+      const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+      await waitFor(() => expect(mocks.GET).toHaveBeenCalledWith(ROTA_ALERTAS, expect.anything()))
+      expect(container).toBeEmptyDOMElement()
+      expect(screen.queryByRole("link", { name: "Revisar" })).toBeNull()
+    })
+
+    it("convive com a faixa da garantia", async () => {
+      mocks.alertas = { alertas: ["pendentes_antigos"], pendentes: 2 }
+      responder({ concluidas: 7, total: 8, abas: [{ aba: "loja", pendencias: ["Garantia"] }] })
+      render(<AvisoSituacao cliente={cliente as never} />)
+
+      expect(await screen.findByText("Cadastre a garantia da loja")).toBeInTheDocument()
+      expect(await screen.findByText("Aparelhos esperando revisão há mais de 1 dia")).toBeInTheDocument()
+    })
+
+    it("trocar de rota busca os alertas de novo e a faixa some quando o alerta passa", async () => {
+      mocks.alertas = { alertas: ["nada_importado"], pendentes: 0 }
+      responder(SEM_GARANTIA_PENDENTE)
+      const { rerender } = render(<AvisoSituacao cliente={cliente as never} />)
+      expect(await screen.findByText("Nenhum aparelho entrou na última sincronização")).toBeInTheDocument()
+
+      mocks.alertas = { alertas: [], pendentes: 0 }
+      mocks.pathname = "/estoque-erp"
+      rerender(<AvisoSituacao cliente={cliente as never} />)
+
+      await waitFor(() => expect(screen.queryByText("Nenhum aparelho entrou na última sincronização")).toBeNull())
+    })
+
+    it("o admin não vê a faixa nem busca os alertas, mesmo com a loja escolhida", () => {
+      mocks.admin = true
+      mocks.alertas = { alertas: ["nada_importado"], pendentes: 1 }
+      const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+      expect(container).toBeEmptyDOMElement()
+      expect(mocks.GET).not.toHaveBeenCalled()
+    })
+
+    it("falha ao buscar os alertas: nenhuma faixa", async () => {
+      mocks.GET.mockRejectedValue(new Error("rede"))
+      const { container } = render(<AvisoSituacao cliente={cliente as never} />)
+      await waitFor(() => expect(mocks.GET).toHaveBeenCalled())
+      expect(container).toBeEmptyDOMElement()
+    })
   })
 })

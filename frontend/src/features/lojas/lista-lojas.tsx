@@ -25,6 +25,7 @@ function LinhaLoja({ loja, onAcao }: { loja: LojaAdmin; onAcao: (acao: AcaoLoja,
         </div>
       </div>
       {loja.situacao === "liberado" && loja.ia_pausada ? <Selo tom="aviso">IA desligada pela loja</Selo> : null}
+      {loja.erp_atencao ? <Selo tom="aviso">ERP pede atenção</Selo> : null}
       <p className="text-sm text-muted-foreground">
         {loja.enviado_em ? `Onboarding enviado em ${formatarData(loja.enviado_em)}` : "Onboarding não enviado"}
       </p>
