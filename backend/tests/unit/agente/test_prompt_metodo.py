@@ -68,6 +68,10 @@ EXTRA_M38_NEGOCIACAO_PALAVRAS = 90
 # unidades" e uma pergunta so por mensagem.
 EXTRA_M37_CARACTERES = 850
 EXTRA_M37_PALAVRAS = 160
+# Spec 050 (EQ-356): perguntar da bateria do seminovo nao escolhe o seminovo (sem `condicao`) e a
+# bateria vem por cor no `texto_pronto`.
+EXTRA_050_BATERIA_CARACTERES = 150
+EXTRA_050_BATERIA_PALAVRAS = 30
 
 
 def ficha_com_so_a_bateria_faltando() -> Ficha:
@@ -102,6 +106,7 @@ def test_texto_de_sistema_cabe_em_120_por_cento_do_anterior_ao_m13() -> None:
         + EXTRA_M36_CARACTERES
         + EXTRA_M38_NEGOCIACAO_CARACTERES
         + EXTRA_M37_CARACTERES
+        + EXTRA_050_BATERIA_CARACTERES
     )
     assert len(prefixo) + len(bloco) <= teto, (
         f"sistema com {len(prefixo) + len(bloco)} caracteres; teto {teto:.0f}"
@@ -125,6 +130,7 @@ def test_palavras_do_sistema_cabem_em_120_por_cento_do_anterior_ao_m13() -> None
         + EXTRA_M36_PALAVRAS
         + EXTRA_M38_NEGOCIACAO_PALAVRAS
         + EXTRA_M37_PALAVRAS
+        + EXTRA_050_BATERIA_PALAVRAS
     )
     assert palavras <= teto, f"{palavras} palavras; teto {teto:.0f}"
 
