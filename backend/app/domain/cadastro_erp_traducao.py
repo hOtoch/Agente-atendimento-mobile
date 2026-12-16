@@ -92,6 +92,18 @@ def _texto_do_modelo(item: ItemCadastro) -> str | None:
     return None
 
 
+def chave_modelo_do_item(item: ItemCadastro) -> str | None:
+    """`chave_modelo` do texto do modelo do item (`None` se ele nao traz texto)."""
+    texto = _texto_do_modelo(item)
+    return None if texto is None else chave_modelo(texto)
+
+
+def descricao_sem_numeros(item: ItemCadastro) -> str:
+    """Descricao para a loja reconhecer o item, sem numeros longos (IMEI, serie)."""
+    texto = item.descricao or item.modelo_texto or ""
+    return " ".join(_NUMERO_LONGO.sub(" ", texto).split())
+
+
 def _palavras(texto: str) -> list[str]:
     return [p for p in _NAO_ALFANUM.split(normalizar_texto(texto)) if p]
 
@@ -406,9 +418,22 @@ def aplicar_decisao(
 ) -> RegrasCadastroErp:
     """Regras novas depois de uma decisao da loja (puro: devolve outra instancia)."""
     if isinstance(decisao, NaoECelular):
-        return replace(regras, ignorados=regras.ignorados | {decisao.erp_produto_id})
+        nomes = dict(regras.nomes_ignorados)
+        if item is not None:
+            nomes[decisao.erp_produto_id] = descricao_sem_numeros(item)
+        return replace(
+            regras,
+            ignorados=regras.ignorados | {decisao.erp_produto_id},
+            nomes_ignorados=MappingProxyType(nomes),
+        )
     if isinstance(decisao, VoltarParaFila):
-        return replace(regras, ignorados=regras.ignorados - {decisao.erp_produto_id})
+        nomes = dict(regras.nomes_ignorados)
+        nomes.pop(decisao.erp_produto_id, None)
+        return replace(
+            regras,
+            ignorados=regras.ignorados - {decisao.erp_produto_id},
+            nomes_ignorados=MappingProxyType(nomes),
+        )
     if isinstance(decisao, ClassificarTipo):
         tipo = normalizar_texto(decisao.tipo)
         if decisao.celular:
@@ -482,10 +507,10 @@ def _corrigir(
     correcoes = dict(regras.correcoes)
     correcoes[decisao.erp_produto_id] = correcao
     modelos = dict(regras.modelos)
-    if item is not None and correcao.modelo and correcao.marca:
-        texto = _texto_do_modelo(item)
-        if texto is not None:
-            modelos[chave_modelo(texto)] = ModeloDaLoja(correcao.modelo, correcao.marca)
+    if correcao.modelo and correcao.marca:
+        chave = chave_modelo_do_item(item) if item is not None else decisao.chave_modelo
+        if chave:
+            modelos[chave] = ModeloDaLoja(correcao.modelo, correcao.marca)
     return replace(
         regras,
         modelos=MappingProxyType(modelos),

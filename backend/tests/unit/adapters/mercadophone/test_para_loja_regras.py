@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from app.adapters.outbound.mercadophone.fonte import InventarioMercadoPhone
-from app.adapters.outbound.mercadophone.mapear import mapa_de_marcas
+from app.adapters.outbound.mercadophone.mapear import item_cadastro, mapa_de_marcas
 from app.application.config.modelos import LinhaEstoqueLocal
-from app.domain.cadastro_erp import MotivoPendencia, RegrasCadastroErp
+from app.domain.cadastro_erp import ImportadoVisto, MotivoPendencia, RegrasCadastroErp
+from app.domain.cadastro_erp_traducao import assinatura, chave_modelo
 from app.domain.estoque import Condicao
 from app.domain.oferta import MotivoDescarte
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -231,3 +232,34 @@ def test_vistos_existem_mesmo_sem_nenhum_item() -> None:
     leitura = _inventario().para_loja(None, PADRAO)
     assert leitura.vistos is not None
     assert (leitura.vistos.tipos, leitura.vistos.disponibilidades) == ((), ())
+
+
+# --- importados (EQ-315, spec 049) ---
+
+
+def test_vistos_guardam_assinatura_e_chave_do_modelo_de_cada_aparelho_importado() -> None:
+    itens = [
+        item(1),
+        item(2, modelo="GALAXY S24 128GB", marca_id=502, estado="LACRADO", capacidade="128gb"),
+        item(3, quantidade=0),  # descartado: nao e importado
+        item(4, modelo="CAPA 77", tipo="Android"),  # nao entra no estoque: nao e importado
+    ]
+    inventario = _inventario(*itens)
+
+    leitura = inventario.para_loja(None, PADRAO)
+
+    assert leitura.vistos is not None
+    crus = {x["id"]: x for x in itens}
+    esperado = {}
+    for erp_id, modelo in ((1, "IPHONE 15 PRO"), (2, "GALAXY S24 128GB")):
+        traduzido = item_cadastro(crus[erp_id], inventario.marcas)
+        assert traduzido is not None
+        esperado[erp_id] = ImportadoVisto(assinatura(traduzido), chave_modelo(modelo))
+    assert leitura.vistos.importados == esperado
+    assert leitura.vistos.importados[2].chave_modelo == "galaxy s24"
+
+
+def test_vistos_importados_acompanham_as_linhas_da_laviola() -> None:
+    leitura = _laviola().para_loja(None, _regras_laviola())
+    assert leitura.vistos is not None
+    assert set(leitura.vistos.importados) == {x.erp_produto_id for x in leitura.linhas}

@@ -47,6 +47,17 @@ def validar_sugestao(bruta: SugestaoCadastro, marcas: Sequence[str]) -> Sugestao
     return replace(bruta, modelo=modelo, marca=marca, capacidade=capacidade)
 
 
+def sugestao_completa(sugestao: SugestaoCadastro) -> bool:
+    """A sugestao permite "Confirmar" sem digitar nada: modelo, marca, capacidade e condicao
+    presentes (a cor e opcional)."""
+    return (
+        bool(sugestao.modelo.strip())
+        and sugestao.marca is not None
+        and sugestao.capacidade is not None
+        and sugestao.condicao is not None
+    )
+
+
 def pode_sugerir(feitas_hoje: int, teto: int) -> bool:
     """Teto diario de sugestoes da IA por loja."""
     return feitas_hoje < teto

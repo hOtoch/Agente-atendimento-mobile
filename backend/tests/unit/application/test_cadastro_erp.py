@@ -5,6 +5,7 @@ Repositorios em memoria (cadastro, estoque e conexao); nenhuma rede nem banco.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -13,14 +14,22 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.application.cadastro_erp import (
+    AlertasCadastro,
+    AlertasView,
     ClassificarCadastro,
     ConfirmacaoIncompleta,
+    ConfirmarSugestoes,
     ConsultarCadastro,
     CorrigirItemImportado,
     ItemNaoImportado,
+    ListarImportados,
     LojaSemConexaoErp,
+    NaoEstavaIgnorado,
     PendenteJaResolvido,
     ResolverPendente,
+    ResultadoLote,
+    VoltarParaFila,
+    linha_do_aparelho,
 )
 from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.config.memoria import MemoriaConexaoErp, MemoriaEstoqueLocal
@@ -28,18 +37,23 @@ from app.application.config.modelos import LinhaEstoqueLocal
 from app.application.relogio import RelogioParedeFalso
 from app.domain.cadastro_erp import (
     AlertaErp,
+    AparelhoTraduzido,
     ClassificarDisponibilidade,
     ClassificarTipo,
     Confirmar,
     CorrecaoItem,
+    ImportadoVisto,
     ItemCadastro,
+    ModeloDaLoja,
     MotivoPendencia,
     NaoECelular,
     Pendente,
     RegrasCadastroErp,
+    StatusSugestao,
+    SugestaoCadastro,
     VistosErp,
 )
-from app.domain.cadastro_erp_traducao import traduzir
+from app.domain.cadastro_erp_traducao import assinatura, chave_modelo_do_item, traduzir
 from app.domain.conexao_erp import ConexaoErp
 from app.domain.estoque import Condicao
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
@@ -97,6 +111,10 @@ class Cenario:
             self.cadastro, self.estoque, self.relogio, commit=self._commit
         )
         self.consultar = ConsultarCadastro(self.cadastro, self.conexoes, self.relogio)
+        self.voltar = VoltarParaFila(self.cadastro, self.relogio, commit=self._commit)
+        self.confirmar_sugestoes = ConfirmarSugestoes(self.cadastro, self.resolver)
+        self.importados = ListarImportados(self.cadastro, self.estoque)
+        self.alertas = AlertasCadastro(self.cadastro, self.conexoes, self.relogio)
 
     async def _commit(self) -> None:
         self.commits += 1
@@ -466,3 +484,351 @@ async def test_consultar_sem_relatorio_nao_alerta(c: Cenario) -> None:
 async def test_consultar_loja_sem_conexao(c: Cenario) -> None:
     with pytest.raises(LojaSemConexaoErp):
         await c.consultar.executar(c.loja)
+
+
+# --- Nao e celular guarda o nome; voltar para a fila (spec 049) ---
+
+
+async def test_nao_e_celular_guarda_o_nome_sem_numeros_longos(c: Cenario) -> None:
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO IMEI 350000000000001"))
+
+    await c.resolver.executar(c.loja, 1, NaoECelular(1))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.nomes_ignorados == {1: "REDMI NOTE 12 4G 128GB PRETO IMEI"}
+
+
+async def test_voltar_para_fila_tira_o_id_dos_ignorados_e_dos_nomes(c: Cenario) -> None:
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"), _redmi(2, "OUTRA COISA 77"))
+    await c.resolver.executar(c.loja, 1, NaoECelular(1))
+    await c.resolver.executar(c.loja, 2, NaoECelular(2))
+    commits = c.commits
+
+    await c.voltar.executar(c.loja, 1)
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.ignorados == {2}
+    assert regras.nomes_ignorados == {2: "OUTRA COISA 77"}
+    assert c.commits == commits + 1
+
+
+async def test_voltar_para_fila_de_quem_nao_estava_ignorado(c: Cenario) -> None:
+    with pytest.raises(NaoEstavaIgnorado):
+        await c.voltar.executar(c.loja, 42)
+    assert c.commits == 0
+
+
+# --- Confirmar sugestoes em lote (spec 049) ---
+
+
+def _sugestao(**campos: Any) -> SugestaoCadastro:
+    base: dict[str, Any] = {
+        "modelo": "Redmi Note 12",
+        "marca": "Xiaomi",
+        "capacidade": Capacidade("128GB"),
+        "condicao": Condicao.SEMINOVO,
+        "cor": "Preto",
+    }
+    base.update(campos)
+    return SugestaoCadastro(**base)
+
+
+async def _sugerir(
+    c: Cenario,
+    erp_id: int,
+    sugestao: SugestaoCadastro | None,
+    status: StatusSugestao = StatusSugestao.SUGERIDA,
+) -> None:
+    guardado = await c.cadastro.obter_pendente(c.loja, erp_id)
+    assert guardado is not None
+    await c.cadastro.gravar_sugestao(
+        c.loja, erp_id, guardado.pendente.assinatura, sugestao, status, em=AGORA
+    )
+
+
+async def test_confirmar_sugestoes_so_completas(c: Cenario) -> None:
+    await c.ler(
+        _redmi(1, "REDMI NOTE 12 4G 128GB PRETO"),
+        _redmi(2, "POCO X5 256GB AZUL"),
+        _redmi(3, "GALAXY M14 128GB"),
+        _redmi(4, "MOTO E13 64GB"),
+        _redmi(5, "REALME C55 128GB"),
+    )
+    await _sugerir(c, 1, _sugestao())
+    await _sugerir(c, 2, _sugestao(modelo="Poco X5", capacidade=Capacidade("256GB"), cor=None))
+    await _sugerir(c, 3, _sugestao(modelo="Galaxy M14", marca="Samsung", condicao=None))
+    await _sugerir(c, 4, None, StatusSugestao.INVALIDA)
+    # o 5 fica sem sugestao nenhuma; o 99 nunca esteve na fila
+
+    resultado = await c.confirmar_sugestoes.executar(c.loja, [1, 2, 3, 4, 5, 99])
+
+    assert resultado == ResultadoLote(entraram=2, ignorados=[3, 4, 5, 99])
+    assert await c.skus_no_estoque() == {"MP-1", "MP-2"}
+    assert await c.ids_na_fila() == {3, 4, 5}
+    linhas = {ln.sku: ln for ln in await c.estoque.listar(c.loja)}
+    assert linhas["MP-2"].modelo == ModeloAparelho.de("Poco X5", "Xiaomi")
+    assert c.commits == 2  # um commit por item
+
+
+async def test_confirmar_sugestoes_so_as_de_status_sugerida(c: Cenario) -> None:
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"))
+    await _sugerir(c, 1, _sugestao(), StatusSugestao.ERRO)
+
+    resultado = await c.confirmar_sugestoes.executar(c.loja, [1])
+
+    assert resultado == ResultadoLote(entraram=0, ignorados=[1])
+    assert await c.skus_no_estoque() == set()
+    assert c.commits == 0
+
+
+async def test_confirmar_sugestoes_do_mesmo_modelo_conta_quem_entrou_pela_regra(
+    c: Cenario,
+) -> None:
+    """Confirmar o 1o ensina o modelo e o 2o entra junto; nao volta em `ignorados`."""
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"), _redmi(2, "REDMI NOTE 12 4G 256GB AZUL"))
+    await _sugerir(c, 1, _sugestao())
+    await _sugerir(c, 2, _sugestao(capacidade=Capacidade("256GB")))
+
+    resultado = await c.confirmar_sugestoes.executar(c.loja, [1, 2, 2])
+
+    assert resultado == ResultadoLote(entraram=2, ignorados=[])
+    assert await c.skus_no_estoque() == {"MP-1", "MP-2"}
+
+
+async def test_confirmar_sugestoes_lista_vazia(c: Cenario) -> None:
+    assert await c.confirmar_sugestoes.executar(c.loja, []) == ResultadoLote(0, [])
+
+
+async def test_confirmar_sugestao_que_ainda_deixaria_pendente_volta_em_ignorados(
+    c: Cenario,
+) -> None:
+    """O tipo ainda nao foi classificado: nem a sugestao completa resolve (nada e gravado)."""
+    await c.ler(_item(tipo="ANDROID", modelo_texto="REDMI NOTE 12 4G 128GB PRETO"))
+    await _sugerir(c, 1, _sugestao())
+
+    resultado = await c.confirmar_sugestoes.executar(c.loja, [1])
+
+    assert resultado == ResultadoLote(entraram=0, ignorados=[1])
+    assert await c.ids_na_fila() == {1}
+    assert c.commits == 0
+
+
+# --- Importados (spec 049) ---
+
+
+async def test_listar_importados_so_linhas_do_erp_com_flag_de_corrigido(c: Cenario) -> None:
+    await c.estoque.substituir(
+        c.loja,
+        [
+            _linha_importada(sku="MP-7", erp_produto_id=7),
+            _linha_importada(
+                sku="MP-8",
+                erp_produto_id=8,
+                modelo=ModeloAparelho.de("iPhone 13", "Apple"),
+                capacidade=Capacidade("128GB"),
+            ),
+            _linha_importada(sku="MANUAL", erp_produto_id=None),
+        ],
+    )
+    await c.corrigir.executar(c.loja, "MP-8", CorrecaoItem(cor="Verde"))
+
+    lista = await c.importados.executar(c.loja, None)
+
+    assert [v.sku for v in lista] == ["MP-8", "MP-7"]  # ordem por marca e modelo
+    por_sku = {v.sku: v for v in lista}
+    assert por_sku["MP-7"].erp_produto_id == 7
+    assert por_sku["MP-7"].modelo == "Galaxy A07"
+    assert por_sku["MP-7"].marca == "Samsung"
+    assert por_sku["MP-7"].capacidade == Capacidade("64GB")
+    assert por_sku["MP-7"].condicao is Condicao.SEMINOVO
+    assert por_sku["MP-7"].preco_pix == Dinheiro.de(Decimal("900"))
+    assert por_sku["MP-7"].quantidade == 2
+    assert por_sku["MP-7"].bateria_pct == 90
+    assert not por_sku["MP-7"].corrigido
+    assert por_sku["MP-8"].corrigido
+
+
+@pytest.mark.parametrize(
+    ("busca", "esperado"),
+    [
+        (None, {"MP-7", "MP-8"}),
+        ("", {"MP-7", "MP-8"}),
+        ("   ", {"MP-7", "MP-8"}),
+        ("galáxy", {"MP-7"}),
+        ("SAMSUNG", {"MP-7"}),
+        ("apple", {"MP-8"}),
+        ("iphone 13", {"MP-8"}),
+        ("samsung iphone", set()),
+        ("nokia", set()),
+    ],
+)
+async def test_listar_importados_busca_sem_acento_nem_caixa(
+    c: Cenario, busca: str | None, esperado: set[str]
+) -> None:
+    await c.estoque.substituir(
+        c.loja,
+        [
+            _linha_importada(sku="MP-7", erp_produto_id=7),
+            _linha_importada(
+                sku="MP-8", erp_produto_id=8, modelo=ModeloAparelho.de("iPhone 13", "Apple")
+            ),
+        ],
+    )
+
+    lista = await c.importados.executar(c.loja, busca)
+
+    assert {v.sku for v in lista} == esperado
+
+
+async def test_listar_importados_loja_sem_estoque(c: Cenario) -> None:
+    assert await c.importados.executar(c.loja, "samsung") == []
+
+
+# --- Alertas (spec 049) ---
+
+
+async def _conexao_com_alertas(c: Cenario, loja: UUID) -> None:
+    await c.conexoes.salvar(ConexaoErp(loja_id=loja, system_unit_id=1, ativo=True))
+    await c.conexoes.registrar_sincronizacao(
+        loja, em=AGORA, status="erro", relatorio={"importados": 0, "queda_forte": True}
+    )
+
+
+async def test_alertas_da_loja_batem_com_o_resumo(c: Cenario) -> None:
+    await _conexao_com_alertas(c, c.loja)
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"), _redmi(2, "POCO X5 256GB AZUL"))
+    c.relogio.definir(AGORA + timedelta(hours=25))
+
+    view = await c.alertas.da_loja(c.loja)
+
+    resumo = await c.consultar.executar(c.loja)
+    assert view == AlertasView(alertas=resumo.alertas, pendentes=2)
+    assert view.alertas == {
+        AlertaErp.NADA_IMPORTADO,
+        AlertaErp.QUEDA_FORTE,
+        AlertaErp.PENDENTES_ANTIGOS,
+    }
+
+
+async def test_alertas_da_loja_sem_conexao_e_vazio(c: Cenario) -> None:
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"))
+    assert await c.alertas.da_loja(c.loja) == AlertasView(alertas=frozenset(), pendentes=0)
+
+
+async def test_alertas_da_loja_sem_alerta_conta_os_pendentes(c: Cenario) -> None:
+    await c.conexoes.salvar(ConexaoErp(loja_id=c.loja, system_unit_id=1, ativo=True))
+    await c.ler(_redmi(1, "REDMI NOTE 12 4G 128GB PRETO"))
+    assert await c.alertas.da_loja(c.loja) == AlertasView(alertas=frozenset(), pendentes=1)
+
+
+async def test_alertas_das_lojas_diz_quem_pede_atencao(c: Cenario) -> None:
+    com_alerta, tranquila, sem_conexao = uuid4(), uuid4(), uuid4()
+    await _conexao_com_alertas(c, com_alerta)
+    await c.conexoes.salvar(ConexaoErp(loja_id=tranquila, system_unit_id=2, ativo=True))
+
+    atencao = await c.alertas.das_lojas([com_alerta, tranquila, sem_conexao])
+
+    assert atencao == {com_alerta: True, tranquila: False, sem_conexao: False}
+    assert await c.alertas.das_lojas([]) == {}
+
+
+# --- EQ-315: corrigir importado grava assinatura e regra do modelo ---
+
+
+def _item_importado(erp_id: int, **campos: Any) -> ItemCadastro:
+    """Item completo que a traducao padrao importa sem duvida."""
+    return _item(
+        erp_produto_id=erp_id,
+        sku=f"MP-{erp_id}",
+        modelo_texto="GALAXY A07 4G",
+        marca="Samsung",
+        capacidade_texto="128gb",
+        cor_texto="Preto",
+        **campos,
+    )
+
+
+async def _importar(c: Cenario, *itens: ItemCadastro) -> None:
+    """Simula uma sincronizacao sem pendentes: estoque e `vistos.importados` como a fonte grava."""
+    regras = await c.cadastro.obter_regras(c.loja)
+    linhas: list[LinhaEstoqueLocal] = []
+    importados: dict[int, ImportadoVisto] = {}
+    for i in itens:
+        traducao = traduzir(i, regras)
+        assert isinstance(traducao, AparelhoTraduzido)
+        linhas.append(linha_do_aparelho(traducao))
+        importados[i.erp_produto_id] = ImportadoVisto(assinatura(i), chave_modelo_do_item(i))
+    await c.estoque.substituir(c.loja, linhas)
+    vistos = VistosErp(tipos=(), disponibilidades=(), importados=importados)
+    await c.cadastro.registrar_leitura(c.loja, [], vistos, em=AGORA)
+
+
+async def test_corrigir_importado_com_assinatura_e_regra(c: Cenario) -> None:
+    sete, oito = _item_importado(7), _item_importado(8)
+    await _importar(c, sete, oito)
+
+    await c.corrigir.executar(
+        c.loja, "MP-7", CorrecaoItem(modelo="Galaxy A07 Plus", marca="Samsung")
+    )
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.correcoes[7].assinatura == assinatura(sete)
+    assert regras.modelos["galaxy a07 4g"] == ModeloDaLoja("Galaxy A07 Plus", "Samsung")
+    # a correcao ainda vale para o proprio item na traducao seguinte
+    proprio = traduzir(sete, regras)
+    assert isinstance(proprio, AparelhoTraduzido)
+    assert proprio.modelo == ModeloAparelho.de("Galaxy A07 Plus", "Samsung")
+    # e o outro item com o mesmo nome no ERP passa a usar o modelo corrigido
+    outro = traduzir(oito, regras)
+    assert isinstance(outro, AparelhoTraduzido)
+    assert outro.modelo == ModeloAparelho.de("Galaxy A07 Plus", "Samsung")
+
+
+async def test_corrigir_importado_com_assinatura_deixa_de_valer_se_o_item_mudar(
+    c: Cenario,
+) -> None:
+    sete = _item_importado(7)
+    await _importar(c, sete)
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(capacidade=Capacidade("256GB")))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    mudou = traduzir(replace(sete, cor_texto="Azul"), regras)  # o ERP mudou o item
+    assert isinstance(mudou, AparelhoTraduzido)
+    assert mudou.capacidade == Capacidade("128GB")  # a correcao antiga nao vale mais
+    igual = traduzir(sete, regras)
+    assert isinstance(igual, AparelhoTraduzido)
+    assert igual.capacidade == Capacidade("256GB")
+
+
+async def test_corrigir_importado_so_cor_nao_cria_regra_de_modelo(c: Cenario) -> None:
+    sete = _item_importado(7)
+    await _importar(c, sete)
+
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(cor="Verde"))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.correcoes[7].assinatura == assinatura(sete)
+    assert regras.modelos == {}
+
+
+async def test_corrigir_importado_de_novo_junta_modelo_e_marca_para_a_regra(c: Cenario) -> None:
+    sete = _item_importado(7)
+    await _importar(c, sete)
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(modelo="Galaxy A07 Plus"))
+    assert (await c.cadastro.obter_regras(c.loja)).modelos == {}
+
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(marca="Samsung"))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.modelos["galaxy a07 4g"] == ModeloDaLoja("Galaxy A07 Plus", "Samsung")
+
+
+async def test_corrigir_importado_sem_vistos_grava_sem_assinatura(c: Cenario) -> None:
+    """Antes da primeira sincronizacao nova: como era, sem assinatura e sem regra de modelo."""
+    await c.estoque.substituir(c.loja, [_linha_importada()])
+
+    await c.corrigir.executar(c.loja, "MP-7", CorrecaoItem(modelo="Galaxy A15", marca="Samsung"))
+
+    regras = await c.cadastro.obter_regras(c.loja)
+    assert regras.correcoes[7].assinatura is None
+    assert regras.modelos == {}

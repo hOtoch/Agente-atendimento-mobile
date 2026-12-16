@@ -86,6 +86,31 @@ async def test_jsonb_guarda_tipos_simples(session: AsyncSession) -> None:
     assert motivos == ["modelo_incerto", "estado_incerto"]
 
 
+async def test_le_jsonb_antigo_sem_os_campos_da_spec_049(session: AsyncSession) -> None:
+    """Linha gravada antes da spec 049 (sem `nomes_ignorados` e sem `importados`) continua lendo."""
+    loja = await RepositorioLojasSql(session).criar("Loja")
+    repo = RepositorioCadastroErpSql(session)
+    await repo.salvar_regras(loja, regras_ricas(), em=T0)
+    await repo.registrar_leitura(loja, [], vistos(), em=T0)
+    await session.execute(
+        text(
+            "UPDATE cadastro_erp_regras SET regras = regras - 'nomes_ignorados',"
+            " vistos = vistos - 'importados' WHERE loja_id = :l"
+        ),
+        {"l": loja},
+    )
+    session.expire_all()
+
+    regras = await repo.obter_regras(loja)
+    visto = await repo.obter_vistos(loja)
+
+    assert regras.ignorados == regras_ricas().ignorados
+    assert regras.nomes_ignorados == {}
+    assert visto is not None
+    assert visto.tipos == vistos().tipos
+    assert visto.importados == {}
+
+
 async def test_registrar_leitura_cria_uma_linha_por_produto(session: AsyncSession) -> None:
     loja = await RepositorioLojasSql(session).criar("Loja")
     repo = RepositorioCadastroErpSql(session)

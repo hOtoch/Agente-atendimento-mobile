@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.adapters.outbound.db.models import CadastroErpPendenteRow, CadastroErpRegrasRow
 from app.domain.cadastro_erp import (
     CorrecaoItem,
+    ImportadoVisto,
     ItemCadastro,
     ModeloDaLoja,
     MotivoPendencia,
@@ -100,6 +101,7 @@ def regras_para_json(r: RegrasCadastroErp) -> dict[str, Any]:
         },
         "correcoes": {str(k): correcao_para_json(v) for k, v in sorted(r.correcoes.items())},
         "ignorados": sorted(r.ignorados),
+        "nomes_ignorados": {str(k): v for k, v in sorted(r.nomes_ignorados.items())},
     }
 
 
@@ -118,6 +120,10 @@ def regras_de_json(d: Mapping[str, Any]) -> RegrasCadastroErp:
             {int(k): correcao_de_json(v) for k, v in d["correcoes"].items()}
         ),
         ignorados=frozenset(int(x) for x in d["ignorados"]),
+        # jsonb anterior a spec 049 nao tem o campo
+        nomes_ignorados=MappingProxyType(
+            {int(k): v for k, v in d.get("nomes_ignorados", {}).items()}
+        ),
     )
 
 
@@ -211,6 +217,10 @@ def vistos_para_json(v: VistosErp) -> dict[str, Any]:
     return {
         "tipos": [_texto_visto_para_json(t) for t in v.tipos],
         "disponibilidades": [_texto_visto_para_json(t) for t in v.disponibilidades],
+        "importados": {
+            str(k): {"assinatura": i.assinatura, "chave_modelo": i.chave_modelo}
+            for k, i in sorted(v.importados.items())
+        },
     }
 
 
@@ -218,6 +228,13 @@ def vistos_de_json(d: Mapping[str, Any]) -> VistosErp:
     return VistosErp(
         tipos=tuple(_texto_visto_de_json(t) for t in d["tipos"]),
         disponibilidades=tuple(_texto_visto_de_json(t) for t in d["disponibilidades"]),
+        # jsonb anterior a spec 049 nao tem o campo
+        importados=MappingProxyType(
+            {
+                int(k): ImportadoVisto(assinatura=i["assinatura"], chave_modelo=i["chave_modelo"])
+                for k, i in d.get("importados", {}).items()
+            }
+        ),
     )
 
 

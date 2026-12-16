@@ -11,7 +11,7 @@ import pytest
 from app.adapters.outbound.db import cadastro_erp as sql
 from app.application.cadastro_erp_memoria import RepositorioCadastroErpMemoria
 from app.application.cadastro_erp_portas import RepositorioCadastroErp
-from app.domain.cadastro_erp import CorrecaoItem, RegrasCadastroErp
+from app.domain.cadastro_erp import CorrecaoItem, RegrasCadastroErp, VistosErp
 from tests.contract.contrato_repositorio_cadastro_erp import (
     ContratoRepositorioCadastroErp,
     item,
@@ -69,3 +69,40 @@ def test_parcial_e_sugestao_ida_e_volta() -> None:
 
 def test_vistos_ida_e_volta() -> None:
     assert _ida_e_volta(sql.vistos_para_json, sql.vistos_de_json, vistos()) == vistos()
+
+
+def test_vistos_novos_campos_ida_e_volta() -> None:
+    bruto = sql.vistos_para_json(vistos())
+    assert bruto["importados"] == {
+        "1": {"assinatura": "c" * 64, "chave_modelo": "moto g6"},
+        "2": {"assinatura": "d" * 64, "chave_modelo": None},
+    }
+    lidos = sql.vistos_de_json(json.loads(json.dumps(bruto)))
+    assert lidos.importados[1].chave_modelo == "moto g6"
+    assert lidos.importados[2].chave_modelo is None
+    with pytest.raises(TypeError):
+        lidos.importados[3] = None  # type: ignore[index]
+
+
+def test_regras_novos_campos_ida_e_volta() -> None:
+    bruto = sql.regras_para_json(regras_ricas())
+    assert bruto["nomes_ignorados"] == {"5": "CAPINHA MOTO G6", "6": "CARREGADOR 20W"}
+    lidas = sql.regras_de_json(json.loads(json.dumps(bruto)))
+    assert lidas.nomes_ignorados == {5: "CAPINHA MOTO G6", 6: "CARREGADOR 20W"}
+    with pytest.raises(TypeError):
+        lidas.nomes_ignorados[7] = "x"  # type: ignore[index]
+
+
+def test_le_jsonb_antigo() -> None:
+    """Jsonb gravado antes da spec 049 nao tem `nomes_ignorados` nem `importados`: le como vazio."""
+    antigo_regras = sql.regras_para_json(regras_ricas())
+    del antigo_regras["nomes_ignorados"]
+    lidas = sql.regras_de_json(json.loads(json.dumps(antigo_regras)))
+    assert lidas.nomes_ignorados == {}
+    assert lidas.ignorados == {5, 6}
+
+    antigo_vistos = sql.vistos_para_json(vistos())
+    del antigo_vistos["importados"]
+    lidos = sql.vistos_de_json(json.loads(json.dumps(antigo_vistos)))
+    assert lidos == VistosErp(tipos=vistos().tipos, disponibilidades=vistos().disponibilidades)
+    assert lidos.importados == {}

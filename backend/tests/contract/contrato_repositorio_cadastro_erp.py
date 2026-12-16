@@ -17,6 +17,7 @@ import pytest
 from app.application.cadastro_erp_portas import RepositorioCadastroErp
 from app.domain.cadastro_erp import (
     CorrecaoItem,
+    ImportadoVisto,
     ItemCadastro,
     ModeloDaLoja,
     MotivoPendencia,
@@ -82,6 +83,12 @@ def vistos(rotulo: str = "ANDROID") -> VistosErp:
     return VistosErp(
         tipos=(TextoVisto(rotulo, 40, 38, ("MOTO G6 64GB", "GALAXY A10")),),
         disponibilidades=(TextoVisto("DISPONÍVEL.", 40, 40, ()),),
+        importados=MappingProxyType(
+            {
+                1: ImportadoVisto("c" * 64, "moto g6"),
+                2: ImportadoVisto("d" * 64, None),
+            }
+        ),
     )
 
 
@@ -108,6 +115,7 @@ def regras_ricas() -> RegrasCadastroErp:
             }
         ),
         ignorados=frozenset({5, 6}),
+        nomes_ignorados=MappingProxyType({5: "CAPINHA MOTO G6", 6: "CARREGADOR 20W"}),
     )
 
 
