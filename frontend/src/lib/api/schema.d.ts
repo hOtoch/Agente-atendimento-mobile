@@ -199,7 +199,7 @@ export interface paths {
         };
         /**
          * Listar Lojas
-         * @description Todas as lojas por nome, com a situação do agente e a versão do perfil em uso.
+         * @description Todas as lojas por nome, com a situação do agente, o perfil em uso e o alerta do ERP.
          */
         get: operations["listar_lojas_admin_lojas_get"];
         put?: never;
@@ -645,6 +645,181 @@ export interface paths {
          * @description Troca a correção e o motivo. Só enquanto pendente (decidido: 409).
          */
         patch: operations["editar_apontamento_lojas__loja_id__apontamentos__apontamento_id__patch"];
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resumo Cadastro
+         * @description Regras, o que o ERP trouxe, fila de pendentes e alertas. 409 `sem_conexao_erp` sem ERP.
+         */
+        get: operations["resumo_cadastro_lojas__loja_id__cadastro_erp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/alertas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alertas Cadastro
+         * @description Leve, para a faixa do painel: sem conexao com o ERP, lista vazia e 0 pendentes.
+         */
+        get: operations["alertas_cadastro_lojas__loja_id__cadastro_erp_alertas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/classificar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Classificar
+         * @description Ensina um tipo ou um texto de disponibilidade e reavalia a fila inteira.
+         */
+        post: operations["classificar_lojas__loja_id__cadastro_erp_classificar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/ignorados/{erp_id}/voltar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voltar Para A Fila
+         * @description Tira o item de "nao e celular": volta na proxima sincronizacao. 404 se nao estava la.
+         */
+        post: operations["voltar_para_a_fila_lojas__loja_id__cadastro_erp_ignorados__erp_id__voltar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/importados": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listar Importados */
+        get: operations["listar_importados_lojas__loja_id__cadastro_erp_importados_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/importados/{sku}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Corrigir Importado
+         * @description Corrige modelo, marca, capacidade, cor ou estado; preco e quantidade vem sempre do ERP.
+         */
+        put: operations["corrigir_importado_lojas__loja_id__cadastro_erp_importados__sku__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/pendentes/confirmar-sugestoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar Sugestoes
+         * @description Confirma de uma vez as sugestoes completas da IA; o resto volta em `ignorados`.
+         */
+        post: operations["confirmar_sugestoes_lojas__loja_id__cadastro_erp_pendentes_confirmar_sugestoes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/pendentes/{erp_id}/confirmar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar Pendente
+         * @description Confirma o aparelho: entra no estoque e a regra vale para os iguais. 409 `ja_resolvido`;
+         *     422 `confirmacao_incompleta` (com `motivos`) se ainda faltaria algo que ela nao resolve.
+         */
+        post: operations["confirmar_pendente_lojas__loja_id__cadastro_erp_pendentes__erp_id__confirmar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lojas/{loja_id}/cadastro-erp/pendentes/{erp_id}/nao-celular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Nao E Celular */
+        post: operations["nao_e_celular_lojas__loja_id__cadastro_erp_pendentes__erp_id__nao_celular_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/lojas/{loja_id}/config/erp": {
@@ -1667,6 +1842,18 @@ export interface components {
             abas: components["schemas"]["Aba"][];
         };
         /**
+         * AlertaErp
+         * @enum {string}
+         */
+        AlertaErp: "nada_importado" | "queda_forte" | "pendentes_antigos";
+        /** AlertasCadastroSaida */
+        AlertasCadastroSaida: {
+            /** Alertas */
+            alertas: components["schemas"]["AlertaErp"][];
+            /** Pendentes */
+            pendentes: number;
+        };
+        /**
          * AlvoMarcacao
          * @enum {string}
          */
@@ -1900,6 +2087,18 @@ export interface components {
             /** Itens */
             itens: components["schemas"]["ItemChecklistSchema"][];
         };
+        /** ClassificarEntrada */
+        ClassificarEntrada: {
+            /**
+             * Campo
+             * @enum {string}
+             */
+            campo: "tipo" | "disponibilidade";
+            /** Texto */
+            texto: string;
+            /** Valor */
+            valor: boolean;
+        };
         /** ColunaKanbanSchema */
         ColunaKanbanSchema: {
             etapa: components["schemas"]["Etapa"];
@@ -1920,11 +2119,6 @@ export interface components {
              */
             taxa: string | null;
         };
-        /**
-         * Condicao
-         * @enum {string}
-         */
-        Condicao: "novos" | "seminovos" | "ambos";
         /** ConexaoErpEntrada */
         ConexaoErpEntrada: {
             /**
@@ -1987,6 +2181,50 @@ export interface components {
             /** Qr Base64 */
             qr_base64: string | null;
             status: components["schemas"]["EstadoConexao"];
+        };
+        /** ConfirmarEntrada */
+        ConfirmarEntrada: {
+            /** Capacidade Gb */
+            capacidade_gb: number;
+            condicao: components["schemas"]["app__domain__estoque__Condicao"];
+            /** Cor */
+            cor?: string | null;
+            /** Marca */
+            marca: string;
+            /** Modelo */
+            modelo: string;
+        };
+        /** ConfirmarSugestoesEntrada */
+        ConfirmarSugestoesEntrada: {
+            /** Erp Ids */
+            erp_ids: number[];
+        };
+        /** CorrecaoSaida */
+        CorrecaoSaida: {
+            /** Capacidade Gb */
+            capacidade_gb: number | null;
+            condicao: components["schemas"]["app__domain__estoque__Condicao"] | null;
+            /** Cor */
+            cor: string | null;
+            /** Marca */
+            marca: string | null;
+            /** Modelo */
+            modelo: string | null;
+        };
+        /**
+         * CorrigirImportadoEntrada
+         * @description Preco e quantidade nao entram: campo extra (ou corpo vazio) e 422.
+         */
+        CorrigirImportadoEntrada: {
+            /** Capacidade Gb */
+            capacidade_gb?: number | null;
+            condicao?: components["schemas"]["app__domain__estoque__Condicao"] | null;
+            /** Cor */
+            cor?: string | null;
+            /** Marca */
+            marca?: string | null;
+            /** Modelo */
+            modelo?: string | null;
         };
         /** CriterioRubricaSchema */
         CriterioRubricaSchema: {
@@ -2902,6 +3140,37 @@ export interface components {
             /** Vendedor Id */
             vendedor_id: string | null;
         };
+        /** IgnoradoSaida */
+        IgnoradoSaida: {
+            /** Descricao */
+            descricao: string;
+            /** Erp Produto Id */
+            erp_produto_id: number;
+        };
+        /** ImportadoSaida */
+        ImportadoSaida: {
+            /** Bateria Pct */
+            bateria_pct: number | null;
+            /** Capacidade Gb */
+            capacidade_gb: number;
+            condicao: components["schemas"]["app__domain__estoque__Condicao"];
+            /** Cor */
+            cor: string;
+            /** Corrigido */
+            corrigido: boolean;
+            /** Erp Produto Id */
+            erp_produto_id: number;
+            /** Marca */
+            marca: string;
+            /** Modelo */
+            modelo: string;
+            /** Preco Pix */
+            preco_pix: string;
+            /** Quantidade */
+            quantidade: number;
+            /** Sku */
+            sku: string;
+        };
         /** IndicacaoLeadSchema */
         IndicacaoLeadSchema: {
             /** Nome */
@@ -3254,6 +3523,8 @@ export interface components {
             email_dono: string | null;
             /** Enviado Em */
             enviado_em: string | null;
+            /** Erp Atencao */
+            erp_atencao: boolean;
             /** Ia Pausada */
             ia_pausada: boolean;
             /**
@@ -3465,6 +3736,12 @@ export interface components {
             /** Quantidade */
             quantidade: number;
         };
+        /**
+         * MotivoPendencia
+         * @description Por que um item nao entrou no estoque e espera confirmacao da loja.
+         * @enum {string}
+         */
+        MotivoPendencia: "tipo_nao_classificado" | "disponibilidade_nao_classificada" | "modelo_incerto" | "marca_incerta" | "capacidade_incerta" | "estado_incerto";
         /** MoverEtapaIn */
         MoverEtapaIn: {
             etapa: components["schemas"]["Etapa"];
@@ -3679,6 +3956,35 @@ export interface components {
             leads: string[];
             /** Total */
             total: number;
+        };
+        /** PendenteSaida */
+        PendenteSaida: {
+            /**
+             * Criado Em
+             * Format: date-time
+             */
+            criado_em: string;
+            /** Descricao */
+            descricao: string;
+            /** Disponibilidade */
+            disponibilidade: string | null;
+            /** Erp Produto Id */
+            erp_produto_id: number;
+            /** Motivos */
+            motivos: components["schemas"]["MotivoPendencia"][];
+            parcial: components["schemas"]["CorrecaoSaida"];
+            /** Preco */
+            preco: string | null;
+            /** Quantidade */
+            quantidade: number;
+            /** Sku */
+            sku: string;
+            status_sugestao: components["schemas"]["StatusSugestao"] | null;
+            sugestao: components["schemas"]["SugestaoSaida"] | null;
+            /** Sugestao Completa */
+            sugestao_completa: boolean;
+            /** Tipo */
+            tipo: string | null;
         };
         /** PendentesSchema */
         PendentesSchema: {
@@ -3979,6 +4285,19 @@ export interface components {
             /** Texto */
             texto: string;
         };
+        /** RegrasSaida */
+        RegrasSaida: {
+            /** Disponiveis */
+            disponiveis: string[];
+            /** Ignorados */
+            ignorados: components["schemas"]["IgnoradoSaida"][];
+            /** Indisponiveis */
+            indisponiveis: string[];
+            /** Tipos Celular */
+            tipos_celular: string[];
+            /** Tipos Fora */
+            tipos_fora: string[];
+        };
         /** RelatorioSchema */
         RelatorioSchema: {
             /** Erros */
@@ -4026,7 +4345,7 @@ export interface components {
             atendimentos_mes?: components["schemas"]["FaixaAtendimentos"] | null;
             /** Canais */
             canais?: components["schemas"]["CanalAtendimento"][];
-            condicao?: components["schemas"]["Condicao"] | null;
+            condicao?: components["schemas"]["app__domain__onboarding__Condicao"] | null;
             /** Desafio */
             desafio?: string | null;
             erp?: components["schemas"]["Erp"] | null;
@@ -4039,10 +4358,45 @@ export interface components {
             ticket_medio?: components["schemas"]["FaixaTicket"] | null;
             vendedores?: components["schemas"]["FaixaVendedores"] | null;
         };
+        /** ResultadoCadastroSaida */
+        ResultadoCadastroSaida: {
+            /** Descartados */
+            descartados: number;
+            /** Entraram */
+            entraram: number;
+            /** Pendentes */
+            pendentes: number;
+        };
+        /** ResultadoLoteSaida */
+        ResultadoLoteSaida: {
+            /** Entraram */
+            entraram: number;
+            /** Ignorados */
+            ignorados: number[];
+        };
         /** ResultadoMarcacaoSchema */
         ResultadoMarcacaoSchema: {
             caso: components["schemas"]["ConcordanciaSchema"];
             rodada: components["schemas"]["ConcordanciaSchema"];
+        };
+        /** ResumoCadastroSaida */
+        ResumoCadastroSaida: {
+            /** Alertas */
+            alertas: components["schemas"]["AlertaErp"][];
+            /** Capacidades Gb */
+            capacidades_gb: number[];
+            /** Marcas */
+            marcas: string[];
+            /** Modelos Conhecidos */
+            modelos_conhecidos: string[];
+            /** Pendentes */
+            pendentes: components["schemas"]["PendenteSaida"][];
+            regras: components["schemas"]["RegrasSaida"];
+            /** Ultima Sincronizacao Em */
+            ultima_sincronizacao_em: string | null;
+            /** Ultimo Status */
+            ultimo_status: string | null;
+            vistos: components["schemas"]["VistosSaida"] | null;
         };
         /**
          * ResumoHandoffSchema
@@ -4301,11 +4655,31 @@ export interface components {
         SituacaoSchema: {
             situacao: components["schemas"]["SituacaoAgente"];
         };
+        /**
+         * StatusSugestao
+         * @enum {string}
+         */
+        StatusSugestao: "sugerida" | "invalida" | "erro" | "teto";
         /** StatusWhatsAppSchema */
         StatusWhatsAppSchema: {
             /** Numero */
             numero: string | null;
             status: components["schemas"]["EstadoConexao"];
+        };
+        /**
+         * SugestaoSaida
+         * @description Mesmo formato da parte ja resolvida: o que a IA sugeriu para o item.
+         */
+        SugestaoSaida: {
+            /** Capacidade Gb */
+            capacidade_gb: number | null;
+            condicao: components["schemas"]["app__domain__estoque__Condicao"] | null;
+            /** Cor */
+            cor: string | null;
+            /** Marca */
+            marca: string | null;
+            /** Modelo */
+            modelo: string | null;
         };
         /** TaxaSchema */
         "TaxaSchema-Input": {
@@ -4370,6 +4744,22 @@ export interface components {
              * @default []
              */
             unidades: components["schemas"]["UnidadeErpSaida"][];
+        };
+        /** TextoVistoSaida */
+        TextoVistoSaida: {
+            /** Exemplos */
+            exemplos: string[];
+            /** Parecem Celular */
+            parecem_celular: number;
+            /** Quantidade */
+            quantidade: number;
+            /**
+             * Situacao
+             * @enum {string}
+             */
+            situacao: "celular" | "fora" | "a_venda" | "fora_de_venda" | "nao_classificado";
+            /** Texto */
+            texto: string;
         };
         /** TokensSchema */
         TokensSchema: {
@@ -4564,6 +4954,23 @@ export interface components {
             /** Texto Prompt */
             texto_prompt: string;
         };
+        /** VistosSaida */
+        VistosSaida: {
+            /** Disponibilidades */
+            disponibilidades: components["schemas"]["TextoVistoSaida"][];
+            /** Tipos */
+            tipos: components["schemas"]["TextoVistoSaida"][];
+        };
+        /**
+         * Condicao
+         * @enum {string}
+         */
+        app__domain__estoque__Condicao: "novo" | "seminovo";
+        /**
+         * Condicao
+         * @enum {string}
+         */
+        app__domain__onboarding__Condicao: "novos" | "seminovos" | "ambos";
     };
     responses: never;
     parameters: never;
@@ -6172,6 +6579,323 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrosSchema"];
+                };
+            };
+        };
+    };
+    resumo_cadastro_lojas__loja_id__cadastro_erp_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumoCadastroSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alertas_cadastro_lojas__loja_id__cadastro_erp_alertas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertasCadastroSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classificar_lojas__loja_id__cadastro_erp_classificar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassificarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoCadastroSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voltar_para_a_fila_lojas__loja_id__cadastro_erp_ignorados__erp_id__voltar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                erp_id: number;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listar_importados_lojas__loja_id__cadastro_erp_importados_get: {
+        parameters: {
+            query?: {
+                busca?: string | null;
+            };
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportadoSaida"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    corrigir_importado_lojas__loja_id__cadastro_erp_importados__sku__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                sku: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrigirImportadoEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportadoSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmar_sugestoes_lojas__loja_id__cadastro_erp_pendentes_confirmar_sugestoes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmarSugestoesEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoLoteSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirmar_pendente_lojas__loja_id__cadastro_erp_pendentes__erp_id__confirmar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                erp_id: number;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmarEntrada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoCadastroSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    nao_e_celular_lojas__loja_id__cadastro_erp_pendentes__erp_id__nao_celular_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loja_id: string;
+                erp_id: number;
+            };
+            cookie?: {
+                sessao?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResultadoCadastroSaida"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

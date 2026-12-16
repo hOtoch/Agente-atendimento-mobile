@@ -31,6 +31,13 @@ from app.application.auth.modelos import (
     TrocaSenhaInvalida,
     VerificacaoHumanaFalhou,
 )
+from app.application.cadastro_erp import (
+    ConfirmacaoIncompleta,
+    ItemNaoImportado,
+    NaoEstavaIgnorado,
+    PendenteJaResolvido,
+)
+from app.application.cadastro_erp import LojaSemConexaoErp as CadastroSemConexaoErp
 from app.application.config.casos_de_uso import TaxasVemDoErp
 from app.application.config.credencial_erp import CofreIndisponivel
 from app.application.config.modelos import ErroCampo, ErrosDeValidacao, LojaNaoEncontrada
@@ -309,6 +316,36 @@ def registrar_handlers(app: FastAPI) -> None:
     async def _conexao_erp(_: Request, exc: ConexaoErpNaoConfigurada) -> JSONResponse:
         erro = ErroCampo("conexao", "Configure e salve a conexão com o ERP antes de usar.")
         return JSONResponse(_corpo([erro]), status_code=409)
+
+    # --- cadastro do ERP da loja (spec 049): `codigo` estavel para a tela ---
+    @app.exception_handler(CadastroSemConexaoErp)
+    async def _cadastro_sem_conexao(_: Request, exc: CadastroSemConexaoErp) -> JSONResponse:
+        erro = ErroCampo("erp", "Conecte o ERP em Ajustes antes de usar.")
+        return JSONResponse(_corpo([erro], codigo="sem_conexao_erp"), status_code=409)
+
+    @app.exception_handler(PendenteJaResolvido)
+    async def _pendente_ja_resolvido(_: Request, exc: PendenteJaResolvido) -> JSONResponse:
+        erro = ErroCampo("erp_produto_id", str(exc))
+        return JSONResponse(_corpo([erro], codigo="ja_resolvido"), status_code=409)
+
+    @app.exception_handler(ConfirmacaoIncompleta)
+    async def _confirmacao_incompleta(_: Request, exc: ConfirmacaoIncompleta) -> JSONResponse:
+        corpo = _corpo(
+            [ErroCampo("confirmacao", str(exc))],
+            codigo="confirmacao_incompleta",
+            motivos=[m.value for m in exc.motivos],
+        )
+        return JSONResponse(corpo, status_code=422)
+
+    @app.exception_handler(ItemNaoImportado)
+    async def _item_nao_importado(_: Request, exc: ItemNaoImportado) -> JSONResponse:
+        erro = ErroCampo("sku", str(exc))
+        return JSONResponse(_corpo([erro], codigo="item_nao_importado"), status_code=404)
+
+    @app.exception_handler(NaoEstavaIgnorado)
+    async def _nao_estava_ignorado(_: Request, exc: NaoEstavaIgnorado) -> JSONResponse:
+        erro = ErroCampo("erp_produto_id", str(exc))
+        return JSONResponse(_corpo([erro], codigo="nao_ignorado"), status_code=404)
 
     # --- integracao com o ERP (vendedores): mensagem pronta para o painel, sem segredos ---
     @app.exception_handler(ErroIntegracaoErp)

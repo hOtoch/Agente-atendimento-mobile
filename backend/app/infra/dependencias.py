@@ -64,6 +64,7 @@ from app.application.auth.portas import (
     Sessoes,
     VerificadorHumano,
 )
+from app.application.cadastro_erp import AlertasCadastro, CasosCadastroErp
 from app.application.canal import BarramentoMensagens, ReceberMensagem
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.config.conexao_erp import ConfigurarConexaoErp
@@ -108,6 +109,7 @@ from app.application.whatsapp import (
     WhatsAppGateway,
 )
 from app.domain.acesso import Area, Escrita, decidir_acesso_loja
+from app.infra.cadastro_erp import montar_casos_cadastro_erp
 from app.infra.composicao import (
     PREFIXO_FILA,
     criar_agendador,
@@ -206,6 +208,20 @@ def get_marcar_nao_e_erro(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> MarcarNaoEErro:
     return MarcarNaoEErro(LeituraQualidadeSql(session))
+
+
+def get_casos_cadastro_erp(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CasosCadastroErp:
+    """Casos de uso do cadastro do ERP na sessao da requisicao (cada um fecha o commit dele)."""
+    return montar_casos_cadastro_erp(session)
+
+
+def get_alertas_cadastro(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AlertasCadastro:
+    """So os alertas do cadastro (selo da tela Lojas), sem montar o resto."""
+    return montar_casos_cadastro_erp(session).alertas
 
 
 def get_configurar_conexao_erp(
