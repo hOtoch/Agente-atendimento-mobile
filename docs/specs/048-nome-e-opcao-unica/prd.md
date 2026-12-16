@@ -91,3 +91,4 @@ Cliente final no WhatsApp e no chat da loja. O dono da loja, que vê o resultado
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial; aprovado pelo dono |
+| 2026-12-16 | Implementada (EQ-343, EQ-344 e EQ-345) |

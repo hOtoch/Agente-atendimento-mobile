@@ -134,3 +134,4 @@ A lista de cada caso alterado vai no relatório e no PR.
 | 2026-12-15 | Rascunho inicial; aprovado pelo dono |
 | 2026-12-16 | Desvios da EQ-343 registrados em "Riscos e decisões" |
 | 2026-12-16 | Desvios e riscos da EQ-344 registrados em "Riscos e decisões" |
+| 2026-12-16 | Implementada (EQ-343, EQ-344 e EQ-345) |
