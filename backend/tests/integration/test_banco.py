@@ -567,7 +567,8 @@ async def test_0030_promove_pendentes_e_reverte(db_url: str) -> None:
 
     colunas = await _colunas(db_url, "perfis_atendimento")
     assert {"enviado_por", "aceite_em", "aceite_texto", "teste"} <= colunas
-    assert not {"tentativas_teste", "conta_no_limite"} & colunas
+    # so aditiva: o codigo anterior (rollback do CD) ainda le estas colunas
+    assert {"tentativas_teste", "conta_no_limite"} <= colunas
     assert "perfil_versao_id" in await _colunas(db_url, "mensagens")
     linhas = {
         r["id"]: r
@@ -588,17 +589,18 @@ async def test_0030_promove_pendentes_e_reverte(db_url: str) -> None:
     assert linhas[derrubada]["motivo_recusa"] == "tom errado"
     assert linhas[em_revisao_antiga]["situacao"] == "substituido"
     assert linhas[sem_pendente]["situacao"] == "aprovado"  # sem pendente mais nova: nao muda
-    assert linhas[em_revisao_velha]["situacao"] == "substituido"  # a CHECK nova nao a aceita
+    assert linhas[em_revisao_velha]["situacao"] == "substituido"  # sai de cena
     assert linhas[sem_pendente]["aprovado_em"] == antes
     em_uso = [r for r in linhas.values() if r["situacao"] == "aprovado"]
     assert len(em_uso) == 3  # uma por loja que tinha algo para valer
 
-    with pytest.raises(IntegrityError):  # a CHECK nova so aceita 3 situacoes
-        await _executar(
-            db_url,
-            "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id",
-            id=em_teste,
-        )
+    # a CHECK continua com as 5 situacoes: o codigo anterior (rollback do CD) ainda grava em_teste
+    await _executar(
+        db_url, "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id", id=em_teste
+    )
+    await _executar(
+        db_url, "UPDATE perfis_atendimento SET situacao = 'aprovado' WHERE id = :id", id=em_teste
+    )
 
     await _descer_para(db_url, "0029")
 
@@ -615,9 +617,6 @@ async def test_0030_promove_pendentes_e_reverte(db_url: str) -> None:
     assert antigas[em_teste]["situacao"] == "aprovado"  # a promocao nao e desfeita
     assert antigas[em_teste]["tentativas_teste"] == 0
     assert antigas[em_teste]["conta_no_limite"] is True
-    await _executar(  # a CHECK antiga voltou: aceita em_teste de novo
-        db_url, "UPDATE perfis_atendimento SET situacao = 'em_teste' WHERE id = :id", id=em_teste
-    )
 
     await aplicar_migrations(db_url, "head")  # sobe de novo sem erro
     (n,) = await _executar(db_url, "SELECT count(*) AS n FROM perfis_atendimento")
