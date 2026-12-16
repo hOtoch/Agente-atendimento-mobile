@@ -8,12 +8,22 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any, Self
 
 from app.domain.desconto import EstadoDesconto
+from app.domain.estilo import FonteEstilo, PoliticaEmoji
 from app.domain.ficha import Ficha, pode_passar_preco
 from app.domain.kanban import FatosDoLead
+from app.domain.registro import Registro
 from app.domain.valores import Dinheiro
+
+
+def _como[E: StrEnum](tipo: type[E], valor: str | None) -> E | None:
+    try:
+        return None if valor is None else tipo(valor)
+    except ValueError:
+        return None
 
 
 def _datahora_para_str(valor: datetime | None) -> str | None:
@@ -59,6 +69,13 @@ class EstadoAtendimento:
     tom_resposta: str | None = None
     """Tom efetivo da resposta do turno (`Registro`): o do cliente ou o da loja (`estilo_do_turno`).
     Governa os textos montados pelo codigo (frase do preco)."""
+    fonte_estilo: str | None = None
+    """De quem vem o estilo do turno (`FonteEstilo`); None sem estilo (estado antigo
+    ou turno sem perfil nem tom do cliente). Governa a versao das perguntas prontas."""
+    emoji_resposta: str | None = None
+    """Politica de emoji do turno (`PoliticaEmoji`); None sem estilo."""
+    uso_perguntado: bool = False
+    """A pergunta do uso (ritmo consultivo) ja foi feita nesta conversa: nao se repete."""
     perfil_cliente: str | None = None
     nome_cliente: str | None = None
     tratamento: str | None = None
@@ -161,6 +178,9 @@ class EstadoAtendimento:
             "negociacao": self.negociacao,
             "registro_cliente": self.registro_cliente,
             "tom_resposta": self.tom_resposta,
+            "fonte_estilo": self.fonte_estilo,
+            "emoji_resposta": self.emoji_resposta,
+            "uso_perguntado": self.uso_perguntado,
             "perfil_cliente": self.perfil_cliente,
             "nome_cliente": self.nome_cliente,
             "tratamento": self.tratamento,
@@ -225,6 +245,9 @@ class EstadoAtendimento:
             negociacao=dados.get("negociacao"),
             registro_cliente=dados.get("registro_cliente"),
             tom_resposta=dados.get("tom_resposta"),
+            fonte_estilo=dados.get("fonte_estilo"),
+            emoji_resposta=dados.get("emoji_resposta"),
+            uso_perguntado=bool(dados.get("uso_perguntado", False)),
             perfil_cliente=dados.get("perfil_cliente"),
             nome_cliente=dados.get("nome_cliente"),
             tratamento=dados.get("tratamento"),
@@ -270,6 +293,18 @@ class EstadoAtendimento:
 def tom_da_resposta(estado: EstadoAtendimento) -> str | None:
     """O tom da resposta: o efetivo do turno; estado antigo (sem ele) cai no registro do cliente."""
     return estado.tom_resposta or estado.registro_cliente
+
+
+def estilo_da_resposta(
+    estado: EstadoAtendimento,
+) -> tuple[FonteEstilo | None, Registro | None, PoliticaEmoji | None]:
+    """O estilo do turno para as ferramentas: (fonte, tom, emoji); None onde nao ha (estado antigo
+    ou valor invalido). O tom cai no registro do cliente, como `tom_da_resposta`."""
+    return (
+        _como(FonteEstilo, estado.fonte_estilo),
+        _como(Registro, tom_da_resposta(estado)),
+        _como(PoliticaEmoji, estado.emoji_resposta),
+    )
 
 
 def fatos_do_lead(estado: EstadoAtendimento) -> FatosDoLead:

@@ -149,7 +149,15 @@ async def processar(ctx: ContextoTurno, estado: EstadoAtendimento) -> ResultadoE
     # jeito do cliente, o vocativo nem e usado: o contador fica parado
     notas = _notas(novo, novo.respostas_com_vocativo, estilo, loja, pergunta_o_nome=pergunta_o_nome)
     if estilo is not None:
-        novo = replace(novo, tom_resposta=estilo.tom.value)
+        novo = replace(
+            novo,
+            tom_resposta=estilo.tom.value,
+            fonte_estilo=estilo.fonte.value,
+            emoji_resposta=estilo.emoji.value,
+        )
+    else:
+        # sem estilo neste turno: as perguntas prontas voltam ao texto de sempre
+        novo = replace(novo, fonte_estilo=None, emoji_resposta=None)
     if textos and novo.vocativo_cliente is not None and (estilo is None or estilo.espelha_vocativo):
         novo = replace(novo, respostas_com_vocativo=novo.respostas_com_vocativo + 1)
     return ResultadoEntrada(estado=novo, notas=notas)

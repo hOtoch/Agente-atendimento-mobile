@@ -9,10 +9,12 @@ from decimal import Decimal
 
 import pytest
 
-from app.application.agente.estado import EstadoAtendimento, fatos_do_lead
+from app.application.agente.estado import EstadoAtendimento, estilo_da_resposta, fatos_do_lead
 from app.domain.desconto import EstadoDesconto
+from app.domain.estilo import FonteEstilo, PoliticaEmoji
 from app.domain.ficha import Ficha, TipoPagamento
 from app.domain.kanban import FatosDoLead
+from app.domain.registro import Registro
 from app.domain.valores import Capacidade, Dinheiro, ModeloAparelho
 
 
@@ -217,3 +219,50 @@ def test_estado_gravado_antes_da_spec_017_le_com_o_padrao() -> None:
     lido = EstadoAtendimento.de_dict(antigo)
     assert lido.cores_recusadas == () and lido.bateria_avisada == ()
     assert lido == EstadoAtendimento(handoff_solicitado=True)
+
+
+def test_estilo_do_turno_vai_e_volta_no_json() -> None:
+    estado = replace(
+        EstadoAtendimento(),
+        tom_resposta="informal",
+        fonte_estilo="loja",
+        emoji_resposta="livre",
+        uso_perguntado=True,
+    )
+    lido = EstadoAtendimento.de_dict(json.loads(json.dumps(estado.para_dict())))
+    assert lido.fonte_estilo == "loja"
+    assert lido.emoji_resposta == "livre"
+    assert lido.uso_perguntado is True
+    assert lido == estado
+
+
+def test_estado_antigo_sem_as_chaves_do_estilo_le_com_os_padroes() -> None:
+    dados = EstadoAtendimento().para_dict()
+    for chave in ("fonte_estilo", "emoji_resposta", "uso_perguntado"):
+        dados.pop(chave)
+    lido = EstadoAtendimento.de_dict(dados)
+    assert lido.fonte_estilo is None
+    assert lido.emoji_resposta is None
+    assert lido.uso_perguntado is False
+    assert estilo_da_resposta(lido) == (None, None, None)
+
+
+def test_estilo_da_resposta_devolve_fonte_tom_e_emoji() -> None:
+    estado = replace(
+        EstadoAtendimento(), tom_resposta="informal", fonte_estilo="loja", emoji_resposta="livre"
+    )
+    assert estilo_da_resposta(estado) == (
+        FonteEstilo.LOJA,
+        Registro.INFORMAL,
+        PoliticaEmoji.LIVRE,
+    )
+
+
+def test_estilo_da_resposta_sem_tom_do_turno_cai_no_registro_do_cliente() -> None:
+    estado = replace(EstadoAtendimento(), registro_cliente="giria")
+    assert estilo_da_resposta(estado) == (None, Registro.GIRIA, None)
+
+
+def test_estilo_da_resposta_ignora_valor_invalido() -> None:
+    estado = replace(EstadoAtendimento(), fonte_estilo="x", emoji_resposta="y", tom_resposta="z")
+    assert estilo_da_resposta(estado) == (None, None, None)
