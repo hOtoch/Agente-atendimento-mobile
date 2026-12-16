@@ -96,6 +96,7 @@ ROTAS_DE_EQUIPE = frozenset(
         ("GET", "/lojas/{loja_id}/leads"),
         ("GET", "/lojas/{loja_id}/leads/{lead_id}"),
         ("GET", "/lojas/{loja_id}/leads/{lead_id}/rastro"),
+        ("GET", "/lojas/{loja_id}/apontamentos"),
         ("POST", "/lojas/{loja_id}/apontamentos"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/assumir"),
         ("POST", "/lojas/{loja_id}/leads/{lead_id}/devolver"),

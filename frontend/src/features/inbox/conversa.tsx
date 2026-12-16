@@ -14,7 +14,7 @@ import { ApontamentosDaMensagem } from "@/features/apontamentos/apontamentos-da-
 import { useApontamentos } from "@/features/apontamentos/use-apontamentos"
 import type { DetalheLead, MensagemLead } from "@/lib/api"
 import { contatoDoLead } from "@/lib/lead"
-import { useEhVendedor, usePodeAgir } from "@/lib/sessao"
+import { usePodeAgir } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 import { interpretarDono, podeAssumir, podeResponder } from "./regras"
@@ -70,13 +70,11 @@ export function Conversa({
   className,
 }: Props) {
   const podeAgir = usePodeAgir()
-  // a lista de apontamentos é só do gerente (a API recusa o vendedor): ele não vê os erros apontados
-  const verApontamentos = !useEhVendedor()
   const [texto, setTexto] = useState("")
   const [enviando, setEnviando] = useState(false)
   const lista = useRef<HTMLDivElement>(null)
   const mensagens = detalhe?.mensagens
-  const apontamentos = useApontamentos(lojaId, verApontamentos ? mensagens?.[0]?.conversa_id : null, cliente)
+  const apontamentos = useApontamentos(lojaId, mensagens?.[0]?.conversa_id, cliente)
 
   useEffect(() => {
     const el = lista.current
@@ -182,7 +180,7 @@ export function Conversa({
                 origem={m.autor === "ia" ? "ia" : m.autor === "vendedor" ? "pessoa" : undefined}
                 erro={semCanal.has(m.id) ? "Salva no painel; o canal ainda não envia." : undefined}
               />
-              {m.autor === "ia" && lojaId && verApontamentos ? (
+              {m.autor === "ia" && lojaId ? (
                 <ApontamentosDaMensagem controle={apontamentos} mensagemId={m.id} texto={m.texto} alinhar="direita" />
               ) : null}
             </div>

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { buttonVariants, Button } from "@/components/ui/button"
 import { InboxDaPagina } from "@/features/inbox/inbox-da-pagina"
 import { KanbanBoard } from "@/features/kanban/kanban-board"
+import { useEhVendedor } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 type Visao = "quadro" | "lista"
@@ -26,6 +27,8 @@ export function Conversas({ lojaId }: { lojaId: string }) {
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
+  // o simulador é do gerente: o vendedor só atende
+  const ehVendedor = useEhVendedor()
   const visao = visaoDoEndereco(params)
 
   return (
@@ -44,9 +47,11 @@ export function Conversas({ lojaId }: { lojaId: string }) {
             </Button>
           ))}
         </div>
-        <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }))}>
-          Testar a IA
-        </Link>
+        {ehVendedor ? null : (
+          <Link href="/simulador" className={cn(buttonVariants({ variant: "outline" }))}>
+            Testar a IA
+          </Link>
+        )}
       </div>
       {visao === "quadro" ? <KanbanBoard lojaId={lojaId} /> : <InboxDaPagina lojaId={lojaId} />}
     </div>

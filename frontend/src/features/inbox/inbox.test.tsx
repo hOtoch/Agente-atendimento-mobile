@@ -322,10 +322,10 @@ describe("assumir e devolver", () => {
     expect(await screen.findByText("Atendida por Bruno Reis")).toBeInTheDocument()
   })
 
-  it("vendedor: não busca nem mostra os apontamentos de erro da IA (a lista é do gerente)", async () => {
+  it("vendedor: busca os apontamentos da conversa (a lista é de equipe, só das conversas que ele vê)", async () => {
     sessao.papel = "vendedor"
     const api = await abrirConversa()
-    expect(api.chamadas.some((c) => c.caminho.endsWith("/apontamentos"))).toBe(false)
+    await waitFor(() => expect(api.chamadas.some((c) => c.caminho.endsWith("/apontamentos"))).toBe(true))
   })
 
   it("devolver desabilita o campo e mostra 'IA atendendo'", async () => {
