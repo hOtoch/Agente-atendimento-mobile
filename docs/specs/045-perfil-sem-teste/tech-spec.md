@@ -67,11 +67,11 @@ class MensagemSaida:
 
 ## Dados e migrations
 Migration `0030_perfil_sem_teste` (única desta tarefa, dona: T1):
-1. `perfis_atendimento`: novas `enviado_por uuid NULL` (FK `usuarios.id` **SET NULL**), `aceite_em timestamptz NULL` e `aceite_texto text NULL`. Saem `tentativas_teste` e `conta_no_limite`. `teste` (jsonb) fica como histórico, sem uso.
+1. `perfis_atendimento`: novas `enviado_por uuid NULL` (FK `usuarios.id` **SET NULL**), `aceite_em timestamptz NULL` e `aceite_texto text NULL`. `tentativas_teste`, `conta_no_limite` e `teste` ficam, sem uso (a migration é só aditiva, para o rollback do CD: o código anterior as lê).
 2. **Promoção das pendentes**, por loja: a versão de maior `numero` entre as `em_teste`, as `em_revisao` e as `recusado` **recusadas pelo teste automático** (`aprovado_em IS NULL AND jsonb_array_length(coalesce(teste->'quebrados','[]')) > 0`), desde que seja mais nova que a `aprovado` mais recente, vira `aprovado` (`aprovado_em = decidido_em = now()`, `motivo_recusa = NULL`). A `aprovado` anterior vira `substituido`, e as `em_teste` e `em_revisao` que sobrarem também. As recusas feitas pela equipe (aprovada derrubada, ou `em_revisao` recusada à mão) **não** são promovidas.
-3. CHECK `ck_perfis_atendimento_situacao_valida` só com `aprovado`, `recusado` e `substituido`.
+3. A CHECK `ck_perfis_atendimento_situacao_valida` continua com as 5 situações (o código anterior ainda grava `em_teste`); o domínio só grava `aprovado`, `recusado` e `substituido`.
 4. `mensagens`: nova `perfil_versao_id uuid NULL` (FK `perfis_atendimento.id` **SET NULL**), sem índice (a consulta é por mensagem). NULL = sem perfil, ou mensagem anterior a esta spec (dá para separar pela data da migration).
-- `downgrade`: recria `tentativas_teste` (0) e `conta_no_limite` (true), volta o CHECK com as 5 situações e remove as colunas novas. A promoção **não** é desfeita (as versões ficam aprovadas), o que é aceito.
+- `downgrade`: remove as colunas novas. A promoção **não** é desfeita (as versões ficam aprovadas), o que é aceito.
 - Dados: em produção são poucas lojas. O teste de migration confere a promoção com 4 lojas: só `em_teste`; `recusado` pelo teste mais nova que a aprovada; aprovada derrubada pela equipe (não volta); e loja sem pendente (não muda).
 
 ## Critério de aceite → teste
@@ -119,4 +119,5 @@ T1 é grande em linhas, mas a maior parte é remoção. Ela fica numa tarefa só
 | Data | Mudança |
 |---|---|
 | 2026-12-15 | Rascunho inicial |
+| 2026-12-15 | Migration 0030 só aditiva (mantém `tentativas_teste`, `conta_no_limite` e a CHECK com 5 situações, sem uso), para o rollback do CD do release anterior continuar seguro (apontado pelo doc-sync) |
 | 2026-12-15 | Ajustes da EQ-325: `VersaoPerfil` perde `teste` e ganha `enviado_por_email` (só leitura, por LEFT JOIN em `usuarios`); o corpo do envio é `NovaVersaoPerfilSchema` (formulário + `aceite`), a resposta é `EstadoPerfilSchema` e o 422 do aceite vem junto dos erros do formulário; `VersaoPerfilSchema` traz também `aceite_texto`; `GET /admin/lojas/{id}/perfil` devolve a `VersaoPerfilSchema` em uso; portas novas `em_uso()` e `da_mensagem(mensagem_id)` (`MensagemNaoEncontrada`); erro `SemPerfilEmUso`; `perfil_em_uso` = número da aprovada mais recente, mesmo com o perfil desligado pela loja |

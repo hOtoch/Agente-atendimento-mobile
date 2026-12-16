@@ -676,7 +676,11 @@ class OnboardingLojaRow(Base):
     atualizado_em: Mapped[datetime] = _agora()
 
 
+# `em_teste` e `em_revisao` ficam na CHECK so para o rollback do CD (o codigo anterior a spec 045
+# ainda as grava); o dominio so grava `aprovado`, `recusado` e `substituido`.
 SITUACOES_PERFIL = (
+    "em_teste",
+    "em_revisao",
     "aprovado",
     "recusado",
     "substituido",
@@ -686,7 +690,8 @@ SITUACOES_PERFIL = (
 class PerfilAtendimentoRow(Base):
     """Versao do perfil de atendimento da loja: o formulario, quem enviou e o aceite do dono.
 
-    `teste` guarda o resultado do antigo teste automatico (so historico, sem uso desde a spec 045).
+    `teste`, `tentativas_teste` e `conta_no_limite` sao do antigo teste automatico: sem uso desde a
+    spec 045, ficam para o rollback do CD (a migration 0030 e so aditiva).
     """
 
     __tablename__ = "perfis_atendimento"
@@ -707,6 +712,10 @@ class PerfilAtendimentoRow(Base):
     respostas: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     motivo_recusa: Mapped[str | None] = mapped_column(Text)
     teste: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    tentativas_teste: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    conta_no_limite: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
     criado_em: Mapped[datetime] = _agora()
     decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     aprovado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

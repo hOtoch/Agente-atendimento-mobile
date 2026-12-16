@@ -124,7 +124,8 @@ async def test_tabela_nao_tem_mais_as_colunas_da_leitura(session: AsyncSession) 
             )
         )
     }
-    assert not {"voz", "conversas", "divergencias", "tentativas_teste", "conta_no_limite"} & colunas
+    assert not {"voz", "conversas", "divergencias"} & colunas
+    # `tentativas_teste` e `conta_no_limite` ficam sem uso, para o rollback do CD (0030 so aditiva)
     assert {"aprovado_em", "enviado_por", "aceite_em", "aceite_texto", "teste"} <= colunas
 
 
