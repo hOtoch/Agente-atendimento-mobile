@@ -716,6 +716,7 @@ class _Turno:
             rodada=self._rodada,
             enviar_imagem=self._enviar_imagem,
             fotos=c._fotos,
+            ritmo=self._voz.respostas.ritmo if self._voz is not None else None,
         )
         if c._parede is not None:
             # com relogio injetado (testes, eval), as ferramentas comparam horarios com ele

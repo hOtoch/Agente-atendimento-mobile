@@ -11,6 +11,7 @@ from uuid import UUID
 from app.application.config.casos_de_uso import CasosDeUsoConfig
 from app.application.estoque import EstoquePort
 from app.application.fotos import RepositorioFotos
+from app.domain.perfil_atendimento import Ritmo
 
 
 def _agora() -> datetime:
@@ -38,6 +39,9 @@ class ContextoFerramentas:
     """Envia uma imagem (URL da midia) ao cliente pelo canal (None fora de uma conversa)."""
     fotos: RepositorioFotos | None = None
     """Fotos do estoque (porta da #127). None enquanto nao houver repositorio ligado."""
+    ritmo: Ritmo | None = None
+    """O ritmo do perfil de atendimento da loja neste turno (None = sem perfil): o consultivo faz
+    a pergunta do uso antes da capacidade (spec 050)."""
 
 
 class ErroFerramenta(Exception):

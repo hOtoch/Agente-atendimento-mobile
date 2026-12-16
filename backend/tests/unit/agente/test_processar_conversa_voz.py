@@ -18,7 +18,13 @@ from app.domain.perfil_atendimento import (
     TomPartida,
     UsoEmoji,
 )
-from tests.unit.application.agente.apoio_processar import Cenario, criar_cenario, texto
+from tests.unit.application.agente.apoio_processar import (
+    Cenario,
+    chamada,
+    criar_cenario,
+    resultados_json,
+    texto,
+)
 
 
 class LeitorFalso:
@@ -212,3 +218,22 @@ async def test_a_versao_gravada_e_a_do_turno_mesmo_se_o_leitor_mudar_depois() ->
     leitor.perfil = replace(_perfil(UsoEmoji.POUCOS), versao_id=v2)
     assert {m.perfil_versao_id for m in c.canal.enviadas} == {v1}
     assert len(leitor.lidos) == 1
+
+
+async def test_ritmo_consultivo_do_perfil_chega_as_ferramentas_do_turno() -> None:
+    """Spec 050: o ritmo da voz do turno vai para o contexto das ferramentas; o consultar_estoque
+    com o modelo devolve a etapa do uso (a pergunta pronta, no tom da loja) antes da capacidade."""
+    c = await criar_cenario(
+        [
+            RespostaRoteirizada(
+                chamadas=[chamada("t1", "consultar_estoque", {"modelo": "iPhone 16"})]
+            ),
+            texto("ok"),
+        ]
+    )
+    c.caso._perfis = LeitorFalso(_perfil(UsoEmoji.BASTANTE, TomPartida.DESCONTRAIDO))
+    await c.turno("quero um iphone 16")
+    ultima = c.llm.chamadas[1].mensagens[-1]
+    (resultado,) = resultados_json(ultima)
+    assert resultado["etapa"] == "uso"
+    assert resultado["texto_pronto"].startswith("Pra eu te indicar o ideal:")

@@ -21,6 +21,7 @@ from app.domain.catalogo import chave_cor
 from app.domain.cores import cor_ao_cliente, lista_de_cores
 from app.domain.estoque import Condicao, ItemEstoque
 from app.domain.intencoes import TipoPergunta, extrair_perguntas
+from app.domain.perfil_atendimento import Ritmo
 from app.domain.preferencia import CampoPreferencia
 from app.domain.valores import Capacidade
 
@@ -94,9 +95,10 @@ def pergunta_valor_troca(texto: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class FaltaDado:
-    """Nenhum valor sai: falta a capacidade, a condicao (novo ou seminovo) ou a data da compra."""
+    """Nenhum valor sai: falta o uso (ritmo consultivo), a capacidade, a condicao (novo ou
+    seminovo) ou a data da compra."""
 
-    dado: Literal["capacidade", "condicao", "data"]
+    dado: Literal["uso", "capacidade", "condicao", "data"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +169,12 @@ def frase_assumida(campo: CampoPreferencia, item: ItemEstoque) -> str:
     raise ValueError(f"frase_assumida nao se aplica ao campo {campo.value}")
 
 
+def deve_perguntar_uso(ritmo: Ritmo | None, uso_na_ficha: str | None, ja_perguntado: bool) -> bool:
+    """A pergunta do uso vem primeiro (spec 050): ritmo consultivo, uso ainda nao dito e a
+    pergunta ainda nao feita nesta conversa (se o cliente a pula, ela nao se repete)."""
+    return ritmo is Ritmo.CONSULTIVO and not (uso_na_ficha or "").strip() and not ja_perguntado
+
+
 def decidir_preco(
     itens: Sequence[ItemEstoque],
     *,
@@ -176,6 +184,7 @@ def decidir_preco(
     data_respondida: bool,
     sem_preferencia: frozenset[CampoPreferencia],
     vezes_cor_pedida: int,
+    perguntar_uso: bool = False,
 ) -> DecisaoPreco:
     """Decide o que sai para o cliente: falta dado, pedir a cor ou o preco exato.
 
@@ -186,10 +195,13 @@ def decidir_preco(
     aparelho+condicao (ou uma cor so) nao seguram; precos diferentes sem cor escolhida pedem a cor
     uma vez, insistem uma vez e depois saem pela mais cara (spec 023). So a data trava sempre.
     Precos iguais com duas ou mais cores, sem cor escolhida nem "tanto faz": o valor sai e
-    `perguntar_cor` leva as cores (spec 029).
+    `perguntar_cor` leva as cores (spec 029). `perguntar_uso` (ritmo consultivo, spec 050) vem antes
+    de tudo: `FaltaDado("uso")`.
     """
     if not itens:
         raise ValueError("decidir_preco exige ao menos um item")
+    if perguntar_uso:
+        return FaltaDado("uso")
     candidatos = list(itens)
     assumidas: list[CampoPreferencia] = []
     cor_sem_preferencia = CampoPreferencia.COR in sem_preferencia
