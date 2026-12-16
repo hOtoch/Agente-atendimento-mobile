@@ -13,10 +13,14 @@ Desert Titanium com seminovo sem o dado. As ferramentas sao as reais.
 from __future__ import annotations
 
 import json
+from datetime import UTC, date, datetime
 from typing import Any
+from uuid import uuid4
 
 from app.application.agente.estado import EstadoAtendimento
 from app.application.agente.ferramentas import ResultadoFerramenta
+from app.application.agente.turno import ContextoTurno, repeticao
+from app.application.config.modelos import PerfilLoja
 from app.domain.estoque import Condicao
 from app.domain.pergunta_pendente import PERGUNTA_CONDICAO
 
@@ -122,3 +126,47 @@ async def test_nenhuma_cor_com_o_dado_manda_avisar_no_plural() -> None:
     assert "seminovos" in r.conteudo["instrucao_bateria"]
     assert "deste seminovo" not in json.dumps(r.conteudo, ensure_ascii=False)
     assert len(r.estado.bateria_avisada) == 2
+    # PRD 050, borda "nenhuma cor tem o dado": uma frase so, sem listar cor por cor
+    texto = r.conteudo["texto_pronto"]
+    assert "A bateria dos seminovos é confirmada pelo vendedor na loja." in texto
+    assert "bateria confirmada na loja" not in texto
+    assert "•" not in texto
+
+
+def _ctx_do_turno(*textos: str) -> ContextoTurno:
+    return ContextoTurno(
+        loja_id=uuid4(),
+        lead_id=uuid4(),
+        conversa_id=uuid4(),
+        perfil=PerfilLoja("Loja Demo", "", "Rua A, 1", {}, ""),
+        textos=textos,
+        hoje=date(2026, 12, 16),
+        agora=datetime(2026, 12, 16, 13, 0, tzinfo=UTC),
+    )
+
+
+async def test_pergunta_da_bateria_nao_vira_tanto_faz_no_turno_real() -> None:
+    """Revisao da rodada 1 do PR 487: com `perguntas_anteriores = ["condicao"]` (a IA tinha
+    perguntado "novo ou seminovo?"), o gancho `repeticao.antes` tratava a pergunta da bateria como
+    pergunta ignorada: gravava `sem_preferencia = {condicao}`, mandava a nota de "assuma a mais
+    cara", a ferramenta devolvia so as cores do novo e o `depois` apagava a pergunta da condicao."""
+    ctx = _ctx_do_turno(PERGUNTA)
+    amb = na_rodada(await criar_ambiente(ITENS), "rodada-1", PERGUNTA)
+    estado, _ = await amb.seq(
+        EstadoAtendimento(perguntas_anteriores=("condicao",)),
+        ("registrar_interesse", {**BASE, "cor": None, "condicao": None}),
+    )
+
+    entrada = await repeticao.antes(ctx, estado)
+    assert entrada.notas == ()
+    assert not entrada.estado.ficha.interesse.sem_preferencia
+
+    r = await amb.rodar("consultar_estoque", {**BASE, "ver_bateria": True}, entrada.estado)
+    assert r.conteudo["etapa"] == "condicoes"
+    assert "assumida" not in r.conteudo
+    assert len(r.conteudo["baterias_por_cor"]) == 4
+
+    texto = r.conteudo["texto_pronto"]
+    saida = await repeticao.depois(ctx, entrada.estado, texto, [])
+    assert saida.texto == texto
+    assert PERGUNTA_CONDICAO in saida.texto

@@ -30,7 +30,7 @@ from app.domain.qualidade.modelos import (
     TurnoAnalisado,
     Violacao,
 )
-from app.domain.repeticao import AssuntoPergunta, assuntos_da_resposta, respondeu
+from app.domain.repeticao import AssuntoPergunta, assuntos_da_resposta, ignoradas
 
 FERRAMENTAS_DE_PRECO: Final = ("consultar_preco", "recomendar_aparelho", "sugerir_upgrade")
 """Liberam o preco do aparelho antes da proposta completa (regra do M13)."""
@@ -406,7 +406,7 @@ def pergunta_repetida(c: ConversaAnalisada) -> list[Violacao]:
         if not t.respostas:
             continue
         assuntos = tuple(dict.fromkeys(a for r in t.respostas for a in assuntos_da_resposta(r)))
-        ignorados = [a for a in assuntos if a in anteriores and not respondeu(a, falas)]
+        ignorados = [a for a in assuntos if a in anteriores and ignoradas((a,), falas)]
         if ignorados and t.do_dia:
             achadas.append(
                 _violacao(
