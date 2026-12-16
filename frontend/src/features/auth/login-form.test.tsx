@@ -139,6 +139,24 @@ describe("LoginForm", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
   })
 
+  it("vendedor sem `volta` cai em Conversas; com `volta` vai para ela", async () => {
+    cliente.POST.mockResolvedValue({
+      data: { ...IDENTIDADE, admin: false, papel: "vendedor" },
+      response: new Response(null, { status: 200 }),
+    })
+    const { unmount } = render(<LoginForm cliente={cliente as never} />)
+    await userEvent.type(screen.getByLabelText("E-mail"), "v@loja.com")
+    await userEvent.type(screen.getByLabelText("Senha"), "segredo-12345")
+    await userEvent.click(screen.getByRole("button", { name: "Entrar" }))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/conversas"))
+    unmount()
+
+    mocks.replace.mockReset()
+    mocks.volta = "/hoje"
+    await entrar()
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/hoje"))
+  })
+
   it.each(["https://evil.com/x", "//evil.com"])("`volta` externo (%s) é ignorado", async (externo) => {
     mocks.volta = externo
     ok()

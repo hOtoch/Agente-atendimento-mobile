@@ -11,6 +11,7 @@ import {
   type DetalheLead,
   type EventoPainel,
 } from "@/lib/api"
+import { useEhVendedor } from "@/lib/sessao"
 
 import {
   achatarConversas,
@@ -44,6 +45,8 @@ export function useInbox(
   onLeadRemovido?: (leadId: string) => void,
 ) {
   const toast = useToast()
+  // a lista de vendedores é da configuração da loja (gerente): a API recusa o vendedor e o painel sairia da sessão
+  const ehVendedor = useEhVendedor()
   const [colunas, setColunas] = useState<{ leads: CardLead[] }[]>([])
   const [atividade, setAtividade] = useState<Record<string, string>>({})
   const [statusLista, setStatusLista] = useState<StatusCarga>("carregando")
@@ -117,8 +120,9 @@ export function useInbox(
     onLeadRemovidoRef.current?.(id)
   }, [])
 
-  // Vendedores ativos (para "Atendendo como" e para o nome do dono).
+  // Vendedores da loja (para o nome do dono nos eventos de mudança de dono).
   useEffect(() => {
+    if (ehVendedor) return
     let ativo = true
     cliente
       .GET("/lojas/{loja_id}/config/vendedores", { params: { path: { loja_id: lojaId } } })
@@ -129,7 +133,7 @@ export function useInbox(
     return () => {
       ativo = false
     }
-  }, [cliente, lojaId])
+  }, [cliente, lojaId, ehVendedor])
 
   // Conversa aberta.
   useEffect(() => {
@@ -190,6 +194,8 @@ export function useInbox(
       } else if (evento.evento === "DonoMudou") {
         if (!conversasRef.current.some((c) => c.id === evento.lead_id)) carregarLista(false)
         atualizarCard((c) => aplicarDono(c, evento, vendedoresRef.current))
+        // dono que a lista de vendedores não conhece (o vendedor não a tem; o do gerente é novo): o nome vem da lista de conversas
+        if (evento.vendedor_id && !vendedoresRef.current.some((v) => v.id === evento.vendedor_id)) carregarLista(false)
         if (atual) carregarDetalhe(evento.lead_id, false) // handoff e motivo podem ter mudado
       } else if (evento.evento === "EtapaMudou") {
         if (!conversasRef.current.some((c) => c.id === evento.lead_id)) carregarLista(false)
@@ -203,24 +209,30 @@ export function useInbox(
     setDetalhe((d) => (d && d.card.id === novo.id ? { ...d, card: novo } : d))
   }, [])
 
+  /**
+   * Assume a conversa aberta. O servidor usa o login (vendedor: ele mesmo; gerente: o vendedor ligado a ele, que
+   * nasce na primeira vez), por isso o corpo vai vazio. Devolve o card, para quem chamou saber quem assumiu.
+   */
   const assumir = useCallback(
-    async (vendedorId: string) => {
-      if (!leadId) return
+    async (): Promise<CardLead | null> => {
+      if (!leadId) return null
       setOcupado(true)
       try {
         const { data, error } = await cliente.POST("/lojas/{loja_id}/leads/{lead_id}/assumir", {
           params: { path: { loja_id: lojaId, lead_id: leadId } },
-          body: { vendedor_id: vendedorId },
+          body: {},
         })
         if (data) {
           trocarCard(data)
           carregarDetalhe(leadId, false)
-        } else {
-          toast.erro("Não foi possível assumir a conversa", { descricao: mensagemDeErro(error) })
-          carregarDetalhe(leadId, false)
+          return data
         }
+        toast.erro("Não foi possível assumir a conversa", { descricao: mensagemDeErro(error) })
+        carregarDetalhe(leadId, false)
+        return null
       } catch {
         toast.erro("Não foi possível assumir a conversa", { descricao: "Falha de conexão com o servidor." })
+        return null
       } finally {
         setOcupado(false)
       }
