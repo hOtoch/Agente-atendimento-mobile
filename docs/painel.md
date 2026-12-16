@@ -283,7 +283,7 @@ Cada pergunta fica num **cartão**; as respostas prontas são **botões grandes*
 | 7 | Troca ("Tabela de troca") | Quanto a loja paga por cada aparelho usado, com os descontos por defeito, e a caixa **"Mostrar ao cliente quanto vale o aparelho da troca"** (acima da grade) |
 | 8 | Estoque ("Estoque e SKU") | Itens à venda, fotos e o **mapeamento de SKU** do ERP |
 | 9 | WhatsApp | Ligar o número da loja lendo um QR Code |
-| 10 | Atendimento ("Como sua loja atende") — **opcional** (na tela vem logo depois de Vendedores) | Conte como a equipe fala com o cliente: as mesmas 9 perguntas da página **Como sua IA atende** (ver abaixo), com o teste automático depois do envio. Dá para **pular** ("Pular por agora") e fazer depois em Configurações; não impede o envio do onboarding |
+| 10 | Atendimento ("Como sua loja atende") — **opcional** (na tela vem logo depois de Vendedores) | Conte como a equipe fala com o cliente: as mesmas 9 perguntas da página **Como sua IA atende** (ver abaixo), com o aceite obrigatório; vale na hora. Dá para **pular** ("Pular por agora") e fazer depois em Configurações; não impede o envio do onboarding |
 | 11 | Revisão ("Revisão e envio") | Resumo do que está **Completo**, **Para a reunião** e **Pendente** (clique numa pendente para voltar a ela), atalho **Testar no Simulador** e o botão **Enviar onboarding** |
 
 **"Vou ver isso na reunião".** As abas **Taxas, Troca, Estoque e WhatsApp** perguntam "Como você prefere fazer isto?" com três opções: **enviar a planilha modelo** (só nas três primeiras), **preencher na grade** (no WhatsApp, "conectar agora pelo QR") ou **"Vou ver isso na reunião"**. Escolher a última marca a aba como **adiada**, e ela conta como completa; dá para mudar de ideia a qualquer momento escolhendo outra opção; se a aba já estiver toda preenchida, ela fica completa sem o selo "adiada". As outras abas (Negócio, Loja, Vendedores, Preço e Pagamento) não podem ser adiadas.
@@ -417,9 +417,9 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 
 **Para quem é:** o admin da plataforma (login sem loja), não o dono da loja. Quem abrir o endereço sem ser admin vê "Acesso só para o admin". É a primeira tela do admin depois do login.
 
-**Para que serve:** fazer pelo painel o que antes era comando na VPS: ver a situação de cada loja, **liberar ou suspender a IA**, **criar uma loja nova**, **redefinir a senha do dono** e **decidir um perfil de atendimento** que o teste automático não aprovou sozinho.
+**Para que serve:** fazer pelo painel o que antes era comando na VPS: ver a situação de cada loja, **liberar ou suspender a IA**, **criar uma loja nova**, **redefinir a senha do dono** e **derrubar o perfil de atendimento** de uma loja, se a voz que ela escreveu causar problema.
 
-**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em análise** quando há perfil esperando a equipe, o selo amarelo **IA desligada pela loja** (só em loja liberada cujo dono desligou a IA em Ajustes: a loja está liberada, mas a IA está calada por escolha dele; quem religa é o dono, ou você ao abrir a loja) e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
+**A lista:** um cartão por loja, por ordem de nome, com o e-mail do dono ("Sem login de dono" se não houver), a situação (**Aguardando onboarding**, **Aguardando liberação**, **IA liberada**, **IA suspensa**), a etiqueta **Perfil em uso (vN)** quando a loja tem um perfil de atendimento valendo (N = número da versão), o selo amarelo **IA desligada pela loja** (só em loja liberada cujo dono desligou a IA em Ajustes: a loja está liberada, mas a IA está calada por escolha dele; quem religa é o dono, ou você ao abrir a loja) e a data de envio do onboarding ("Onboarding não enviado" se ainda não enviou).
 
 | Quero... | Como | O que acontece |
 |---|---|---|
@@ -428,13 +428,13 @@ O traço "—" (dica "sem medição no período") significa que ainda não houve
 | Liberar a IA | **Liberar IA** | Confirma e libera. Se a loja ainda não enviou o onboarding, a tela pede uma segunda confirmação ("Liberar mesmo assim?") |
 | Pausar a IA | **Suspender IA** (só em loja liberada) | A IA para de responder; a conversa continua entrando |
 | Dar nova senha ao dono | **Redefinir senha** (só em loja com dono) | Gera senha provisória (mostrada uma única vez) e desconecta o dono de todos os aparelhos |
-| Decidir um perfil de atendimento | **Revisar perfil** (só quando há "Perfil em análise") | Mostra a versão, as tentativas do teste automático e a falha. **Aprovar** (se o teste não aprovou, pede "Aprovar mesmo assim?" com os casos que quebraram) ou **Recusar** com um motivo, que o lojista vê no painel dele |
+| Derrubar o perfil de atendimento | **Derrubar perfil** (só quando há "Perfil em uso") | Mostra a versão em uso (quem enviou, o aceite e o texto que a IA recebe) e pede um **motivo** obrigatório, que o lojista vê no painel dele. A loja volta ao perfil anterior ou ao padrão da Power |
 
-Cada diálogo de confirmação diz a **consequência em uma frase** (por exemplo, "A IA para de responder, e a equipe segue atendendo." ao suspender, ou "A versão reprovada passa a valer para os clientes." ao aprovar um perfil que o teste não aprovou, seguida da linha "Casos reprovados: ..."). A explicação extra, como "Envie a senha ao dono. No primeiro acesso ele escolhe uma nova.", fica atrás do **"?"**.
+Cada diálogo de confirmação diz a **consequência em uma frase** (por exemplo, "A IA para de responder, e a equipe segue atendendo." ao suspender, ou "A loja volta ao perfil anterior ou ao padrão da Power." ao derrubar um perfil). A explicação extra, como "Envie a senha ao dono. No primeiro acesso ele escolhe uma nova.", fica atrás do **"?"**.
 
 Depois de cada ação a lista recarrega. A senha provisória **não fica guardada em lugar nenhum**: se fechar o aviso sem copiar, é preciso redefinir de novo. Quem não avisa o dono é você: o sistema não manda e-mail.
 
-**Bloco técnico:** `frontend/src/features/lojas/` (`pagina.tsx`, `lista-lojas.tsx`, `dialogos-ia.tsx`, `nova-loja.tsx`, `perfil-analise.tsx`, `dialogo-senha.tsx`, `operacao.ts` que traduz o `codigo` dos erros) e `frontend/src/app/lojas/`; API `GET /admin/lojas` e `/admin/lojas/{id}/{liberar,suspender,redefinir-senha,perfil,perfil/aprovar,perfil/recusar}` e `POST /admin/lojas` (só admin ativo; ver [apps/onboarding.md](apps/onboarding.md) e [apps/auth.md](apps/auth.md)). A sessão do admin e a loja escolhida estão em `frontend/src/lib/sessao/sessao.tsx`; o menu em `nav-items.ts` (`itensDoMenu`); a faixa e o seletor em `components/layout/{faixa-admin,seletor-loja}.tsx`; o modo só leitura usa `usePodeAgir()`.
+**Bloco técnico:** `frontend/src/features/lojas/` (`pagina.tsx`, `lista-lojas.tsx`, `dialogos-ia.tsx`, `nova-loja.tsx`, `derrubar-perfil.tsx`, `dialogo-senha.tsx`, `operacao.ts` que traduz o `codigo` dos erros) e `frontend/src/app/lojas/`; API `GET /admin/lojas` e `/admin/lojas/{id}/{liberar,suspender,redefinir-senha,perfil,perfil/recusar}` e `POST /admin/lojas` (só admin ativo; ver [apps/onboarding.md](apps/onboarding.md) e [apps/auth.md](apps/auth.md)). A sessão do admin e a loja escolhida estão em `frontend/src/lib/sessao/sessao.tsx`; o menu em `nav-items.ts` (`itensDoMenu`); a faixa e o seletor em `components/layout/{faixa-admin,seletor-loja}.tsx`; o modo só leitura usa `usePodeAgir()`.
 
 ---
 
@@ -524,7 +524,7 @@ No topo, ao lado do título, o interruptor **IA atendendo** (ver abaixo) e o bot
 
 | Grupo | Bloco | Estado que o bloco mostra | O que acontece ao clicar |
 |---|---|---|---|
-| **Sua IA** | Voz da IA | Em uso (verde), Testando, Desativado ou Padrão da Power | Vai para a página [Como sua IA atende](#como-sua-ia-atende-configuracoesatendimento) (é um link, não um painel) |
+| **Sua IA** | Voz da IA | Em uso (verde), Recusado pela equipe, Desativado ou Padrão da Power | Vai para a página [Como sua IA atende](#como-sua-ia-atende-configuracoesatendimento) (é um link, não um painel) |
 | | Horário da IA | 24h ou Horário próprio | Painel [Horário da IA](#horário-da-ia) |
 | | Regras da equipe | Nenhuma, 1 regra, N regras | Painel [Regras da equipe](#regras-da-equipe-só-leitura) |
 | **Atendimento** | Follow-up automático | Ligado (verde) ou Desligado | Painel [Follow-up automático](#follow-up-automático) |
@@ -556,31 +556,29 @@ Enquanto o estado carrega o bloco mostra um esqueleto; se a leitura falhar, o es
 **O rapport, em linguagem simples:** com **Sim (recomendado)**, a IA fala no tom da sua loja com um cliente neutro, mas acompanha o cliente que escreve diferente (formal, informal ou com gíria). Com **Não**, a IA fala **sempre** no tom da sua loja, mesmo com um cliente que escreve diferente, e não usa apelidos como "irmão" ou "mano"; a tela mostra o aviso curto "A IA fala sempre no tom da sua loja." e o **"?"** da pergunta traz a explicação completa ("Com Sim, a IA acompanha o jeito do cliente. Com Não, fala sempre no tom da sua loja, mesmo com um cliente que escreve diferente (por exemplo, formal)."). Se o cliente pedir um tratamento (como "senhor"), a IA o mantém nos dois casos.
 
 **Como usar:**
-1. Em **Ajustes**, clique no bloco **Voz da IA** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que você acompanha, a equipe aprova e o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
+1. Em **Ajustes**, clique no bloco **Voz da IA** (na página, o botão **Ajustes** volta). O título da página diz "A voz da sua loja sobre o método da Power." e o **"?"** abaixo dele lembra que vale assim que você envia e que o método e as regras de preço não mudam. Sem perfil, a tela diz "A IA atende no padrão da Power": clique em **Montar o perfil**. Quem já tem perfil e clica em **Refazer** abre o formulário **já preenchido** com o perfil que vale.
 2. Responda as perguntas. Textos com números, valores, promoções (grátis, desconto, brinde...) ou palavrões são recusados no campo certo, com a mensagem ao lado.
-3. Clique em **Enviar e testar**: a versão entra **"Testando seu perfil"**. O sistema roda sozinho um teste (48 casos de atendimento da Power, cada um com a conversa congelada num ponto e a resposta da IA com o seu perfil); leva alguns minutos e a página se atualiza a cada 15 segundos (ou use **Atualizar**). Enquanto isso a IA segue com o perfil aprovado anterior ou, se não houver, com o padrão da Power.
-4. O resultado sai sozinho: **Aprovado** (passa a valer na próxima mensagem, sem esperar ninguém), **Não aprovado** (o teste mostra, em frase simples, o que o perfil estragou; ajuste e envie de novo) ou **Em análise pela equipe** (o teste não terminou por problema nosso e a equipe EquAItor olha; esse envio não gasta o seu limite do dia).
-5. **Limite:** até **3 envios por dia** (dia de Brasília). No quarto, a tela avisa "Você já enviou 3 perfis hoje. Pode reenviar amanhã." e nada é enviado.
+3. Marque o **aceite** logo acima do botão: "Entendo que as frases e expressões que escrevi serão usadas pela IA com os meus clientes como estão, e que elas são responsabilidade da loja." Sem ele o botão **Enviar** fica travado.
+4. Clique em **Enviar**: a versão **passa a valer na próxima mensagem** (aviso "Perfil enviado. Já está valendo."). Não há teste nem espera, e não há limite de envios por dia. O sistema guarda quem enviou, quando e o texto que você aceitou; cada mensagem que a IA manda também guarda qual versão do perfil valia, para provar de onde veio uma frase se alguém questionar.
+5. A equipe EquAItor **não aprova** o perfil, mas pode **derrubar** a versão em uso se ela causar problema. Nesse caso volta o perfil anterior (ou o padrão da Power) e a tela mostra a versão como **Recusado pela equipe**, com o motivo; ajuste e envie de novo.
 
-A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativado), a versão mais nova e a aprovada com suas respostas (inclusive "Adapta-se ao jeito do cliente") e **o texto exato que a IA recebe**. Você não edita campo a campo: **Refazer** cria uma versão nova. **Desativar** volta ao padrão da Power sem apagar nada; **Ativar** religa o perfil aprovado. Situações possíveis: Testando seu perfil, Em análise pela equipe, Aprovado, Não aprovado e Substituído.
+A tela mostra a **Situação** (usando o perfil, no padrão da Power ou desativado), o perfil em uso (e, se houver, a versão recusada pela equipe) com suas respostas (inclusive "Adapta-se ao jeito do cliente"), desde quando vale e quem enviou, e **o texto exato que a IA recebe**. Você não edita campo a campo: **Refazer** cria uma versão nova. **Desativar** volta ao padrão da Power sem apagar nada; **Ativar** religa o perfil. Situações possíveis: Em uso, Desativado (você desligou), Recusado pela equipe e Substituído.
 
 **O que o perfil nunca faz:** mudar preço, troca, parcelas, desconto ou as regras do método; usar valores, promoções ou palavrões nas frases. Com "nenhum emoji", o sistema **remove** qualquer emoji de tudo o que a IA envia ao cliente (as respostas, os avisos prontos, o "já te respondo" do vigia e as mensagens de retomada do follow-up, inclusive o texto que a própria loja escreveu para o follow-up), mesmo que a IA escreva um. O tom da IA é perguntado só aqui: a aba Loja não pergunta mais o tom. Com um perfil ativo, o tom antigo salvo (de antes da mudança) deixa de ser usado no prompt; sem perfil e sem tom antigo, a IA atende no tom padrão da Power.
 
-**Bloco técnico:** `frontend/src/features/perfil-atendimento/` e `frontend/src/app/configuracoes/atendimento/`; o bloco de entrada (**Voz da IA**, um link com o estado vindo de `GET /lojas/{id}/perfil-atendimento`; `resumoVoz`) está em `features/configuracoes/configuracoes.tsx`. Chamadas: `GET /lojas/{id}/perfil-atendimento`, `POST .../versoes` (JSON; 422 com o campo errado, 429 no limite), `POST .../ativar` e `POST .../desativar`. A atualização a cada 15 s é o hook `useAtualizarEmTeste` (`atualizar-em-teste.ts`). Regras e fluxo em [apps/perfil-atendimento.md](apps/perfil-atendimento.md); telas em [apps/frontend.md](apps/frontend.md).
+**Bloco técnico:** `frontend/src/features/perfil-atendimento/` e `frontend/src/app/configuracoes/atendimento/`; o bloco de entrada (**Voz da IA**, um link com o estado vindo de `GET /lojas/{id}/perfil-atendimento`; `resumoVoz`) está em `features/configuracoes/configuracoes.tsx`. Chamadas: `GET /lojas/{id}/perfil-atendimento`, `POST .../versoes` (JSON com `aceite`; 422 com o campo errado ou sem o aceite), `POST .../ativar` e `POST .../desativar`. Regras e fluxo em [apps/perfil-atendimento.md](apps/perfil-atendimento.md); telas em [apps/frontend.md](apps/frontend.md).
 
-#### Para a equipe EquAItor: testar, aprovar e recusar um perfil
+#### Para a equipe EquAItor: ver, derrubar e provar um perfil
 
-**Aprovar e recusar** têm tela: em **Lojas**, **Revisar perfil** (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). **Testar de novo (pago)** e as demais ações são por comando no servidor, a partir da pasta `backend` (mesmo padrão do `liberar_loja.py`):
+**Derrubar** tem tela: em **Lojas**, **Derrubar perfil** (ver [Tela: Lojas](#tela-lojas-lojas-só-admin)). Ver e provar são por comando no servidor, a partir da pasta `backend` (mesmo padrão do `liberar_loja.py`). Nada é pago:
 
 | Quero... | Comando | O que acontece |
 |---|---|---|
-| Ver as versões em análise pela equipe | `uv run python scripts/perfil_atendimento.py --listar` | Tabela das lojas com versão em análise (o teste automático falhou duas vezes por culpa nossa), com as **tentativas** e a **falha** |
-| Ler a versão | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Respostas do formulário (com o rapport), tentativas do teste automático, se conta no limite, o texto exato do prompt e o resumo do último teste |
-| Testar de novo (**pago**) | `uv run python scripts/perfil_atendimento.py --testar --email dono@loja.com --confirmo-custo` | Só para versão em análise. Roda os 48 casos de atendimento com o perfil e grava o resultado. Sem `--confirmo-custo` só mostra a estimativa; `--teto-us` muda o teto (padrão US$ 0,70) |
-| Aprovar | `uv run python scripts/perfil_atendimento.py --aprovar --email dono@loja.com` | Aceita a versão em análise ou a recusada pelo teste. O perfil passa a valer na próxima mensagem. Recusa versão sem teste, com teste incompleto, com caso quebrado pelo perfil ou com o controle do juiz falho; `--forcar` aprova mesmo assim |
-| Recusar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Aceita a versão em análise ou a **aprovada em uso**; recusar a aprovada **devolve a anterior** (ou o padrão da Power). O dono vê o motivo na tela |
+| Ler a versão em uso | `uv run python scripts/perfil_atendimento.py --ver --email dono@loja.com` | Quem enviou, quando passou a valer, o **aceite** (data e texto), as respostas do formulário (com o rapport) e o texto exato do prompt. Com `--versao N`, uma versão antiga ou recusada |
+| Derrubar | `uv run python scripts/perfil_atendimento.py --recusar --email dono@loja.com --motivo "..."` | Recusa a **versão em uso**; volta a anterior (ou o padrão da Power). O dono vê o motivo na tela |
+| Provar a versão de uma resposta | `uv run python scripts/perfil_atendimento.py --mensagem <uuid-da-mensagem>` | Mostra o perfil que valia **naquela mensagem da IA**, com o formulário e o aceite. Mensagem sem perfil, ou anterior à migration 0030, diz que saiu sem perfil |
 
-Códigos de saída: 0 ok; 1 versão ou loja não encontrada, aprovação bloqueada ou teste com caso quebrado; 2 uso inválido, sem chave do LLM ou motivo ausente; 3 falta `--confirmo-custo`; 4 estimativa ou gasto acima do teto. A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
+Códigos de saída: 0 ok; 1 loja, versão, perfil em uso ou mensagem não encontrados; 2 uso inválido ou motivo ausente. Saíram `--listar`, `--testar` e `--aprovar` (o perfil não passa mais por teste nem aprovação). A loja não é avisada pelo sistema: avise o dono pelo contato combinado.
 
 ### Horário da IA
 
@@ -793,7 +791,7 @@ Não aparece no menu. É a vitrine interna dos componentes visuais e das cores (
 | Ligar o follow-up | Ajustes > bloco Follow-up automático | Clicar no interruptor; se pedir as horas, preencher em **Ajustar detalhes** e **Salvar detalhes**. |
 | Escolher em que horas a IA atende | Ajustes > bloco Horário da IA | Marcar **Horário próprio**, abrir os dias e preencher início e fim, **Salvar horário**; fora dele o vendedor é avisado e a IA responde na abertura. |
 | Conectar o ERP (chave do Mercado Phone) | Ajustes > bloco Conexão com o ERP | Seguir o passo a passo de 4 passos: colar a chave, testar, escolher a unidade e sincronizar. |
-| Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > bloco Voz da IA | Responder as 9 perguntas, enviar e aguardar o teste automático (alguns minutos); se for aprovado, já vale. |
+| Dar a voz da loja à IA (tom, emojis, expressões) | Ajustes > bloco Voz da IA | Responder as 9 perguntas, marcar o aceite e enviar; já vale na próxima mensagem da loja. |
 | Conectar o WhatsApp | Onboarding (Conectar WhatsApp) | **Conectar** e ler o QR. |
 | Enviar o onboarding à equipe | Onboarding (Revisão e envio) | Completar as abas (ou "vou ver isso na reunião") e **Enviar onboarding**. |
 | Testar a IA (mesmo antes da liberação) | Conversas ou Ajustes > **Testar a IA** (Simulador) | Conversar; **Nova conversa** para recomeçar. |

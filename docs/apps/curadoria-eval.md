@@ -42,7 +42,7 @@ Pontos de atenção em linguagem simples:
 | `backend/app/adapters/outbound/db/eval_curadoria.py` | `RepositorioEvalSql`: só `flush`/`execute` (quem comita é a rota ou o job). `criar_rodada` usa savepoint e traduz a violação do índice único em `RodadaRecusada("em_andamento")`; upsert de itens, marcações e decisões |
 | `backend/app/adapters/inbound/http/eval_admin.py` | Router `/admin/eval` (`admin_autorizada`): 404, 409 e 422 com `{"detail": {"motivo", "mensagem"}}` |
 | `backend/app/adapters/inbound/http/schemas_eval.py` | Schemas Pydantic da API (`ListaRodadasSchema`, `DetalheRodadaSchema`, `DetalheItemSchema`, `MarcacoesIn`, `DecisaoCasoIn`...) |
-| `backend/app/infra/eval_rodada.py` | `ExecutorEvalPasso`: implementa `ExecutorEval`; importa `evals` só dentro de `executar` (como o `teste_perfil.py`), roda casos (sem arquivados) e fumaça com a LLM real, converte cada item por `item_para_dict` e entrega ao callback |
+| `backend/app/infra/eval_rodada.py` | `ExecutorEvalPasso`: implementa `ExecutorEval`; importa `evals` só dentro de `executar`, roda casos (sem arquivados) e fumaça com a LLM real, converte cada item por `item_para_dict` e entrega ao callback |
 | `backend/app/infra/fila_eval.py` | `FilaEvalArq` (enfileira `executar_rodada_eval` com job id `eval-rodada:<id>`) e `FilaEvalAposCommit` (segura o enfileiramento até a rota comitar) |
 | `backend/app/infra/composicao.py` | `RepositorioEvalPorSessao` (cada chamada abre sessão curta, grava e comita), `criar_executar_rodada_eval`, `criar_marcador_de_interrompidas` |
 | `backend/app/infra/worker.py` | Job `executar_rodada_eval` (semáforo de 1, `timeout` 3600 s, `max_tries=1`) e `_marcar_rodadas_interrompidas` no `iniciar` |
@@ -149,7 +149,7 @@ Sem nenhuma rodada com resultado, `rodada` é `null` e `casos` traz só o que ve
 |---|---|
 | `curadoria.json` (versão 1, ao lado da pasta `casos/`) | `{"versao": 1, "concordancia": {...}, "casos": {"<id>": {"situacao": "aprovado\|ajustar\|arquivado", "hash": "sha256:…"}}}`. **Ainda não existe no repositório**: nasce no primeiro `aplicar` |
 | `hash_do_caso` | `"sha256:"` + sha256 do `caso_para_dict` com chaves ordenadas e separadores compactos. Mudar o conteúdo muda o hash; reformatar o JSON não |
-| `carregar_casos(pasta, incluir_arquivados=False)` | Deixa de fora, **por id**, os casos `arquivado` (mesmo que o hash não bata). Vale para o CLI, o CD, o teste do perfil e a rodada da tela |
+| `carregar_casos(pasta, incluir_arquivados=False)` | Deixa de fora, **por id**, os casos `arquivado` (mesmo que o hash não bata). Vale para o CLI, o CD e a rodada da tela (o teste do perfil, que também o usava, saiu na spec 045) |
 | `situacoes_curadoria(casos)` | `aprovado`, `ajustar`, `arquivado`, `pendente` ou `pendente_mudou`; o relatório (markdown e JSON) mostra a de cada caso e quantos estão aprovados. **Não muda o código de saída** |
 | `python -m evals.passo.curadoria aplicar <arquivo> [--simular]` | Valida versão e ids (id desconhecido: saída 2, nada escrito); reescreve `gravidade` e `rubrica` nos JSONs dos casos ajustados (mesma formatação, 2 espaços, acentos crus); grava o `curadoria.json`. Caso `aprovado` que foi editado vira `ajustar`, com o hash **depois** da edição. Caso `pendente` no export não grava nada. Mantém as situações que já estavam no arquivo e não vieram no export. Hash do export diferente do hash atual só dá aviso |
 
@@ -248,12 +248,10 @@ graph LR
     EV -->|"LLM real, teto US$ 1,00"| LLM["AgenteLLM / Juiz"]
     EV -->|"carregar_casos sem arquivados"| CJ["curadoria.json"]
     ADM["admin (terminal)"] -->|"evals.passo.curadoria aplicar"| CJ
-    CJ -->|"tira arquivados"| PERFIL["teste do perfil (perfil-atendimento)"]
 ```
 
 - **auth**: `admin_autorizada` (consulta o banco a cada requisição). O router entra na varredura `tests/unit/test_rotas_admin.py`, que cobre toda rota `/admin/*`.
 - **agente / evals**: `ExecutorEvalPasso` reaproveita `rodar_rodada`, `planejar` (estimativa), `cenarios_da_fumaca`, `resolver_modelos` e `fabrica_real`. O `app` só importa `evals` dentro de `infra/eval_rodada.py`, na hora de rodar.
-- **perfil-atendimento**: o teste automático do perfil usa o mesmo `carregar_casos`, então um caso arquivado sai dele também (ver [perfil-atendimento.md](perfil-atendimento.md)).
 - **núcleo**: worker, fila, composição e migration (ver [nucleo-backend.md](nucleo-backend.md)).
 
 ## Configuração (variáveis de ambiente)
@@ -266,7 +264,7 @@ Nenhuma variável nova. A rodada usa as mesmas chaves e modelos do agente em pro
 |---|---|
 | `backend/tests/unit/domain/test_eval_curadoria.py` | Concordância (checagem fora da conta), situação por hash, `tentativa_revisada`, `golden_pronto` (os exemplos do PRD: 44 aprovados e 92%, 43 de 44, 85%, caso sem revisão, arquivado fora), `pode_rodar`, `conta_no_limite` |
 | `backend/tests/unit/application/test_eval_curadoria.py` | Casos de uso com repositório, executor e fila falsos (pedir, executar parcial e falhou, interrompidas e perdidas na fila, marcar, decidir, exportar v1); `tentativas_do_item` e a regra "só as checagens que reprovaram" (revisada sem marcar as que passaram, reprovada por checagem, golden pronto só com os critérios) |
-| `backend/tests/unit/evals/passo/{test_curadoria,test_item_para_dict,test_relatorio,test_runner,test_teste_perfil}.py` | `aplicar`, hash, arquivados fora do eval e do teste do perfil, formato do `item_para_dict`, situação no relatório, callback `ao_concluir_item` |
+| `backend/tests/unit/evals/passo/{test_curadoria,test_item_para_dict,test_relatorio,test_runner}.py` | `aplicar`, hash, arquivados fora do eval, formato do `item_para_dict`, situação no relatório, callback `ao_concluir_item` |
 | `backend/tests/contract/test_item_eval_contrato.py` | O `app` (`tentativas_do_item`) lê o formato que o `evals` (`item_para_dict`) grava, inclusive `checagens[].passou` |
 | `backend/tests/unit/infra/{test_eval_rodada,test_worker_eval}.py` | `ExecutorEvalPasso` com LLM falsa e casos de passo reais; job do worker (semáforo, devolução à fila, interrompidas) |
 | `backend/tests/integration/{test_repositorio_eval_sql,test_eval_admin_api,test_worker_eval_sql}.py` | Repositório (índice único), API (409, 422, 403, marcação, decisão, export) e o job com banco real |
@@ -277,8 +275,8 @@ Nenhuma variável nova. A rodada usa as mesmas chaves e modelos do agente em pro
 
 ## Pegadinhas e dívidas técnicas
 
-- **A tela mostra a decisão mais recente do banco; o eval e a M46 valem pelo `curadoria.json` do repositório.** Decisão que não foi exportada e aplicada não muda o que o CI e o teste do perfil carregam.
-- **`curadoria.json` quebrado ou de outra versão derruba o carregamento dos casos.** `ler_curadoria` levanta `ErroCaso`, e `carregar_casos` é usado pelo CLI, pelo CD e pelo teste do perfil no worker (que só descobre em tempo de execução).
+- **A tela mostra a decisão mais recente do banco; o eval e a M46 valem pelo `curadoria.json` do repositório.** Decisão que não foi exportada e aplicada não muda o que o CI carrega.
+- **`curadoria.json` quebrado ou de outra versão derruba o carregamento dos casos.** `ler_curadoria` levanta `ErroCaso`, e `carregar_casos` é usado pelo CLI, pelo CD e pela rodada no worker (que só descobre em tempo de execução).
 - **O arquivamento é por id.** Um caso arquivado continua no disco, mas `carregar_casos` o ignora mesmo que ele tenha mudado depois; só `incluir_arquivados=True` (usado pelo `aplicar`) o enxerga.
 - **`eval_marcacoes` não tem FK para `eval_itens`**: `item_id` é texto solto (a FK é só para a rodada). A integridade (item e alvo existem) é checada pelo `MarcarConcordancia`, não pelo banco.
 - **Marcação na rodada, decisão no caso.** As marcações pertencem a uma rodada; a decisão é global por caso (`eval_decisoes_caso`, PK = `caso_id`). Marcações de uma rodada não são reaproveitadas na seguinte (fora do escopo) e o "golden pronto" só vale para a **última** rodada com resultado.

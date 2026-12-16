@@ -91,7 +91,7 @@ A fonte dos dados é o `rastro_turno` (um registro por turno da IA, guardado 30 
 
 | Método e rota | Handler | O que faz |
 |---|---|---|
-| `GET /admin/lojas` | `admin.listar_lojas` | Todas as lojas por nome (`LojaAdminSchema`: `id`, `nome`, `email_dono`, `situacao`, `enviado_em`, `perfil_em_analise`); a tela usa `id` e `nome` no filtro; é a mesma rota do seletor de loja e da tela Lojas ([auth.md](auth.md)) |
+| `GET /admin/lojas` | `admin.listar_lojas` | Todas as lojas por nome (`LojaAdminSchema`: `id`, `nome`, `email_dono`, `situacao`, `enviado_em`, `perfil_em_uso`, `ia_pausada`); a tela usa `id` e `nome` no filtro; é a mesma rota do seletor de loja e da tela Lojas ([auth.md](auth.md)) |
 | `GET /admin/qualidade/resumo?de&ate&loja_id` | `resumo` | `{de, ate, analisadas, metricas: [{metrica, percentual, aprovadas, analisadas, variacao}], custo_sem_base}`. `variacao` em **pontos percentuais** (atual menos anterior, 1 casa) contra o período anterior de mesmo tamanho; `null` se faltar um dos lados |
 | `GET /admin/qualidade/serie?de&ate&loja_id` | `serie` | Um ponto por dia do período: `{dia, analisadas, sem_analise, metricas: {regras, ferramenta, fala_fiel, eficiencia}}` (cada um `percentual` ou `null`) |
 | `GET /admin/qualidade/violacoes?de&ate&loja_id&metrica&pagina` | `listar_violacoes` | `{itens, total, pagina, por_pagina}`; 50 por página, mais recentes primeiro, **inclui as marcadas** "não é erro" |

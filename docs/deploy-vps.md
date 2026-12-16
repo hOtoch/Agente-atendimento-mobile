@@ -123,7 +123,7 @@ O que o CD faz, em ordem (a decisão de cada passo vem de [`backend/scripts/muda
 
 Os deploys entram numa **fila** (`concurrency: cd-producao`, sem cancelar): dois merges seguidos publicam um depois do outro.
 O `.env` de produção e as mídias do chat ficam em `/opt/atendimento/shared` (fora dos releases; cada release tem links para eles).
-Migrations só aditivas: o rollback volta o código, não desfaz migration.
+Migrations só aditivas: o rollback volta o código, não desfaz migration. (A `0030`, spec 045, também é aditiva, mas **promove** versões de perfil pendentes: ver a seção do perfil de atendimento, mais abaixo.)
 
 **Exceção: a migration `0022` (spec 031) junta e apaga conversas duplicadas** (deixa uma conversa por lead e cria o índice único em `conversas.lead_id`); o rollback do código funciona com o índice único, mas as conversas apagadas não voltam. Antes do merge, confira na VPS quantas existem: `SELECT lead_id, count(*) FROM conversas GROUP BY 1 HAVING count(*) > 1;`. Se houver, avise o dono: a migration move as mensagens para a conversa mais recente, então nada se perde, mas o histórico vira uma conversa só.
 
@@ -287,29 +287,30 @@ cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/
 as lojas; só o admin deixa de entrar até a versão nova voltar. Detalhes em [apps/auth.md](apps/auth.md).
 
 Quando o dono enviar um **perfil de atendimento** (voz da loja, pela página "Como sua IA atende" ou pela aba opcional do
-onboarding), o **worker o testa e aprova ou recusa sozinho** (os casos de passo do eval com o LLM real do `.env`, até US$ 0,70 por
-teste, 3 envios por loja por dia; a equipe não precisa fazer nada). Sobra para a equipe a versão **em análise** (o teste
-falhou duas vezes por culpa nossa: sem chave, erro do LLM, modelo sem preço ou teste incompleto) e qualquer correção
-manual, pelo mesmo padrão de comando, com o script `perfil_atendimento.py` (o release é um `git archive` do repositório,
-então `scripts/` e `evals/` já vão junto; o worker **também** precisa do `evals/` no release, porque importa os casos de passo
-(`evals/passo/`, inclusive os JSONs de `casos/`) para testar):
+onboarding), ele **vale na hora** (spec 045): não há teste automático, aprovação da equipe, job nem LLM no worker para isso.
+O dono marca um aceite ao enviar, e o banco guarda quem enviou, quando e o texto aceito; cada mensagem da IA grava a versão
+do perfil que valia. A equipe só consulta e, se preciso, derruba, com o script `perfil_atendimento.py` (o release é um `git
+archive` do repositório, então `scripts/` já vai junto; nada do comando é pago):
 
 ```bash
 cd /opt/atendimento/app/backend && sudo -u atendimento -H env UV_CACHE_DIR=/opt/atendimento/.cache/uv \
-  uv run --no-sync python scripts/perfil_atendimento.py --listar
+  uv run --no-sync python scripts/perfil_atendimento.py --ver --email dono@loja.com
 ```
 
-O `--listar` mostra só as versões em análise, com as tentativas e a falha. Troque por `--ver --email dono@loja.com`
-(respostas do formulário, tentativas, o texto que entra no prompt e o último teste), `--testar --email dono@loja.com
---confirmo-custo` (**pago**: roda os 48 casos de passo com o perfil usando o LLM do `.env`, teto padrão de US$ 0,70 por
-`--teto-us`; só em versão em análise; sem `--confirmo-custo` só mostra a estimativa), `--aprovar --email dono@loja.com`
-(aceita a versão em análise ou a recusada pelo teste; recusa versão sem teste, incompleta ou com caso quebrado; `--forcar`
-passa por cima) ou `--recusar --email dono@loja.com --motivo "..."` (também vale para a aprovada em uso: volta a anterior).
-O worker precisa estar no ar, com `ANTHROPIC_API_KEY` (ou a chave do provedor em `LLM_PROVIDER`) e `LLM_MODEL` com preço em
-`app/domain/precos.py`: sem isso todo teste de perfil vira falha nossa e vai para a equipe (job `testar_perfil_atendimento`
-e cron `varrer_testes_perfil`, que trata o teste parado há mais de 40 min). A migration 0012 deixou as lojas
-existentes com o perfil ligado e **sem versão**, ou seja, no padrão da Power; a 0013 converte as versões que já existiam
-para o formato do formulário (e apaga a voz lida das conversas). Detalhes em [apps/perfil-atendimento.md](apps/perfil-atendimento.md).
+O `--ver` mostra a versão em uso (quem enviou, o aceite, as respostas do formulário e o texto que entra no prompt; com
+`--versao N`, uma antiga ou recusada). Troque por `--recusar --email dono@loja.com --motivo "..."` (**derruba** a versão em
+uso: volta a anterior ou o padrão da Power, e o dono vê o motivo) ou `--mensagem <uuid-da-mensagem>` (que versão do perfil
+valia naquela resposta da IA, com o formulário e o aceite: a prova diante de uma resposta ruim). Saíram `--listar`,
+`--testar` e `--aprovar`.
+
+**Migration `0030` (spec 045)**: é aditiva (as colunas e as situações do teste automático ficam sem uso) e
+**promove** as versões pendentes (`em_teste`, `em_revisao` e as recusadas pelo teste automático) a `aprovado` (as recusas da
+equipe ficam como estão). O rollback do CD para um release anterior à 0030 funciona sem `downgrade` (a promoção não é desfeita, e o
+código antigo volta a mostrar essas versões como aprovadas). Jobs
+`testar_perfil_atendimento` que ainda estejam na fila do Redis no deploy são descartados pelo arq (função desconhecida).
+A migration 0012 deixou as lojas existentes com o perfil ligado e **sem versão**, ou seja, no padrão da Power; a 0013 converte
+as versões que já existiam para o formato do formulário (e apaga a voz lida das conversas). Detalhes em
+[apps/perfil-atendimento.md](apps/perfil-atendimento.md).
 
 Depois de mudar o `.env`: `systemctl restart atendimento-api atendimento-worker`. Logs:
 `journalctl -u atendimento-api -f` (idem `-worker`, `-painel`, `caddy`).

@@ -534,7 +534,7 @@ graph TD
   CRON["worker: followup_cron"] --> EF["EnviarFollowups"]
   EF --> DF["domain/followup.decidir_followup"]
   EF --> LLM["LLMPort (so redige)"]
-  EF -->|"sem emoji se o perfil proibe"| PERF["perfil-atendimento: LeitorPerfilAtivo"]
+  EF -->|"sem emoji se o perfil proibe; leva a versao do perfil na saida"| PERF["perfil-atendimento: LeitorPerfilAtivo"]
   EF --> CP["CanalPort (canais)"]
   CFG["config-loja: vendedores e pesos"] --> DI
   FILA["canais -> AgendadorArq"] --> PQ["ProcessarQuandoQuieto"] --> AG
@@ -635,3 +635,4 @@ graph TD
 - [032-retorno-ia-opcoes](../specs/032-retorno-ia-opcoes/prd.md): opções A e B do retorno da IA (`retorno_apos_fala_vendedor`, `retorno_cliente_calado`, `retorno_calado_minutos`), janela de 12 h, `decidir_retorno` e o retorno `CALADO` com a retomada do `RedatorFollowupLLM` (SCRUM-186, SCRUM-187, SCRUM-188) ([tech-spec](../specs/032-retorno-ia-opcoes/tech-spec.md)).
 - [033-erros-apontados](../specs/033-erros-apontados/prd.md): `RedatorFollowupLLM` lê as regras da equipe da loja e as põe no prompt do follow-up e da retomada do retorno da IA.
 - [034-horario-da-ia](../specs/034-horario-da-ia/prd.md): motivo `ia_fora_do_horario` e `observacoes_llm=False` em `avisar_sem_transferir`, varredura que ignora a mensagem calada pelo horário, retorno da IA, vigia e follow-up calados fora do horário ([tech-spec](../specs/034-horario-da-ia/tech-spec.md)).
+- [045-perfil-sem-teste](../specs/045-perfil-sem-teste/prd.md): `Vigia`, `EnviarFollowups` e `RetornarIA` gravam a versão do perfil de atendimento que valia em cada saída (`MensagemSaida.perfil_versao_id`); o `EnviarFollowups` lê a voz uma vez por envio e o `RetornarIA` ganhou `perfis_ativos` opcional ([tech-spec](../specs/045-perfil-sem-teste/tech-spec.md)).
