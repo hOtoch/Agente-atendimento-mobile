@@ -37,3 +37,23 @@ class LeitorMensagensApontaveisSql:
             canal=canal_conversa,
             telefone_lead=telefone,
         )
+
+    async def lead_da_conversa(self, loja_id: UUID, conversa_id: UUID) -> UUID | None:
+        """O lead dono da conversa; `None` se nao existe ou e de outra loja."""
+        return (
+            await self._s.execute(
+                select(Conversa.lead_id).where(
+                    Conversa.id == conversa_id, Conversa.loja_id == loja_id
+                )
+            )
+        ).scalar_one_or_none()
+
+    async def lead_da_mensagem(self, loja_id: UUID, mensagem_id: UUID) -> UUID | None:
+        """O lead da conversa da mensagem; `None` se nao existe ou e de outra loja."""
+        return (
+            await self._s.execute(
+                select(Conversa.lead_id)
+                .join(Mensagem, Mensagem.conversa_id == Conversa.id)
+                .where(Mensagem.id == mensagem_id, Mensagem.loja_id == loja_id)
+            )
+        ).scalar_one_or_none()

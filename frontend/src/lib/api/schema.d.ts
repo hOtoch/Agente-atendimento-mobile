@@ -602,6 +602,9 @@ export interface paths {
         /**
          * Listar Apontamentos
          * @description Os apontamentos da loja, do mais recente ao mais antigo, com a decisão e a nota.
+         *
+         *     O vendedor só lê os de uma conversa que ele vê: `conversa_id` é obrigatório para ele e uma
+         *     conversa de outro vendedor (ou sem `conversa_id`) dá 404.
          */
         get: operations["listar_apontamentos_lojas__loja_id__apontamentos_get"];
         put?: never;
@@ -610,7 +613,8 @@ export interface paths {
          * @description A loja aponta erro numa mensagem da IA, com a resposta certa. Nasce pendente.
          *
          *     A mensagem precisa ser da loja e da IA (outra: 404 ou 422). A origem (conversa real ou
-         *     simulador) sai da conversa. O autor é o usuário da sessão.
+         *     simulador) sai da conversa. O autor é o usuário da sessão. O vendedor só aponta em
+         *     conversa que ele vê (outra: 404).
          */
         post: operations["apontar_lojas__loja_id__apontamentos_post"];
         delete?: never;
@@ -5897,6 +5901,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginaApontamentosSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrosSchema"];
                 };
             };
             /** @description Validation Error */

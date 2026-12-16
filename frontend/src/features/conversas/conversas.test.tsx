@@ -7,6 +7,12 @@ import { Conversas } from "./conversas"
 const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   params: new URLSearchParams(),
+  vendedor: false,
+}))
+
+vi.mock("@/lib/sessao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sessao")>()),
+  useEhVendedor: () => mocks.vendedor,
 }))
 
 vi.mock("next/navigation", () => ({
@@ -25,6 +31,7 @@ vi.mock("@/features/inbox/inbox-da-pagina", () => ({
 beforeEach(() => {
   mocks.replace.mockReset()
   mocks.params = new URLSearchParams()
+  mocks.vendedor = false
 })
 
 describe("Conversas", () => {
@@ -79,5 +86,12 @@ describe("Conversas", () => {
   it("o topo tem o botão Testar a IA apontando para o simulador", () => {
     render(<Conversas lojaId="loja-1" />)
     expect(screen.getByRole("link", { name: "Testar a IA" })).toHaveAttribute("href", "/simulador")
+  })
+
+  it("o vendedor não vê o botão Testar a IA (o simulador é do gerente)", () => {
+    mocks.vendedor = true
+    render(<Conversas lojaId="loja-1" />)
+    expect(screen.queryByRole("link", { name: "Testar a IA" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Quadro" })).toBeInTheDocument()
   })
 })

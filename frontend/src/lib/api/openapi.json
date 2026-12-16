@@ -10525,7 +10525,7 @@
     },
     "/lojas/{loja_id}/apontamentos": {
       "get": {
-        "description": "Os apontamentos da loja, do mais recente ao mais antigo, com a decisão e a nota.",
+        "description": "Os apontamentos da loja, do mais recente ao mais antigo, com a decisão e a nota.\n\nO vendedor só lê os de uma conversa que ele vê: `conversa_id` é obrigatório para ele e uma\nconversa de outro vendedor (ou sem `conversa_id`) dá 404.",
         "operationId": "listar_apontamentos_lojas__loja_id__apontamentos_get",
         "parameters": [
           {
@@ -10610,6 +10610,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrosSchema"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -10632,7 +10642,7 @@
         ]
       },
       "post": {
-        "description": "A loja aponta erro numa mensagem da IA, com a resposta certa. Nasce pendente.\n\nA mensagem precisa ser da loja e da IA (outra: 404 ou 422). A origem (conversa real ou\nsimulador) sai da conversa. O autor é o usuário da sessão.",
+        "description": "A loja aponta erro numa mensagem da IA, com a resposta certa. Nasce pendente.\n\nA mensagem precisa ser da loja e da IA (outra: 404 ou 422). A origem (conversa real ou\nsimulador) sai da conversa. O autor é o usuário da sessão. O vendedor só aponta em\nconversa que ele vê (outra: 404).",
         "operationId": "apontar_lojas__loja_id__apontamentos_post",
         "parameters": [
           {

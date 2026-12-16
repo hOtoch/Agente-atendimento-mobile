@@ -7,10 +7,11 @@ import { apiFalsa, apontamento, CONVERSA, LOJA } from "@/features/apontamentos/f
 import { Conversa } from "./conversa"
 import { CARD_MARIA, detalhe, mensagem } from "./fixtures"
 
-const sessao = vi.hoisted(() => ({ podeAgir: true }))
+const sessao = vi.hoisted(() => ({ podeAgir: true, vendedor: false }))
 vi.mock("@/lib/sessao", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sessao")>()),
   usePodeAgir: () => sessao.podeAgir,
+  useEhVendedor: () => sessao.vendedor,
 }))
 vi.mock("@/components/ui/toast", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui/toast")>()),
@@ -50,6 +51,7 @@ function montar(api = apiFalsa()) {
 
 beforeEach(() => {
   sessao.podeAgir = true
+  sessao.vendedor = false
 })
 
 describe("Conversa: apontar erro da IA", () => {
@@ -84,5 +86,32 @@ describe("Conversa: apontar erro da IA", () => {
     const api = montar()
     await waitFor(() => expect(api.quantas("GET /apontamentos")).toBe(1))
     expect(screen.queryByRole("button", { name: "Apontar erro" })).not.toBeInTheDocument()
+  })
+
+  it("o vendedor também aponta, busca os apontamentos da conversa e vê o selo", async () => {
+    sessao.vendedor = true
+    const api = montar(apiFalsa([apontamento({ mensagem_id: IA, situacao: "pendente" })]))
+    const user = userEvent.setup()
+    await waitFor(() => expect(api.ultima("GET /apontamentos")?.busca.get("conversa_id")).toBe(CONVERSA))
+    expect(await screen.findByText("Apontado · em análise")).toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "Apontar erro" }))
+    const dialogo = await screen.findByRole("dialog")
+    await user.type(within(dialogo).getByLabelText("Resposta certa"), "Só temos o 14")
+    await user.click(within(dialogo).getByRole("button", { name: "Enviar" }))
+    await waitFor(() => expect(api.ultima("POST /apontamentos")?.corpo).toMatchObject({ mensagem_id: IA }))
+  })
+
+  it("o vendedor não edita nem retira (rotas do gerente: o 403 o mandaria para o login)", async () => {
+    sessao.vendedor = true
+    montar(apiFalsa([apontamento({ mensagem_id: IA, situacao: "pendente" })]))
+    expect(await screen.findByText("Apontado · em análise")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Editar apontamento" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retirar apontamento" })).not.toBeInTheDocument()
+  })
+
+  it("o gerente edita e retira o apontamento pendente", async () => {
+    montar(apiFalsa([apontamento({ mensagem_id: IA, situacao: "pendente" })]))
+    expect(await screen.findByRole("button", { name: "Editar apontamento" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Retirar apontamento" })).toBeInTheDocument()
   })
 })

@@ -4,7 +4,7 @@ import { Flag } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { usePodeAgir } from "@/lib/sessao"
+import { useEhVendedor, usePodeAgir } from "@/lib/sessao"
 import { cn } from "@/lib/utils"
 
 import { AcoesApontamento } from "./acoes-apontamento"
@@ -25,10 +25,13 @@ type Props = {
 
 /**
  * Embaixo de uma mensagem da IA: o botão "Apontar erro" e, para cada apontamento da mensagem,
- * o selo da situação com a resposta certa e a nota da equipe. Só o login da loja aponta, edita e retira.
+ * o selo da situação com a resposta certa e a nota da equipe. Só o login da loja aponta; editar e retirar é do gerente.
  */
 export function ApontamentosDaMensagem({ controle, mensagemId, texto, alinhar = "direita", className }: Props) {
   const podeAgir = usePodeAgir()
+  const ehVendedor = useEhVendedor()
+  // editar e retirar são rotas do gerente: a API recusa o vendedor (e o 403 o mandaria para o login)
+  const podeEditar = podeAgir && !ehVendedor
   const [aberto, setAberto] = useState(false)
   const apontamentos = controle.porMensagem.get(mensagemId) ?? []
 
@@ -48,7 +51,7 @@ export function ApontamentosDaMensagem({ controle, mensagemId, texto, alinhar = 
           <SeloApontamento situacao={a.situacao} />
           <p className="break-words whitespace-pre-wrap text-muted-foreground">Resposta certa: {a.correcao}</p>
           {a.nota_equipe ? <p className="break-words whitespace-pre-wrap text-foreground">Equipe: {a.nota_equipe}</p> : null}
-          {podeAgir && estaPendente(a) ? (
+          {podeEditar && estaPendente(a) ? (
             <AcoesApontamento
               apontamento={a}
               textoOriginal={texto}
