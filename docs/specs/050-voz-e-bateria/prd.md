@@ -43,7 +43,7 @@ A voz do perfil aparece nas perguntas que o código faz. O ritmo consultivo perg
    - **à vontade** ("bastante"): a pergunta pronta leva um emoji;
    - **um por mensagem** ("poucos"): o código não põe emoji (a IA decide no resto da mensagem);
    - **nunca** ("nenhum"): sem emoji.
-2. **Ritmo consultivo pergunta o uso antes.** Com o ritmo "conversa mais sobre o uso", a primeira pergunta da qualificação, antes da capacidade, é sobre como o cliente vai usar o aparelho (fotos, jogos, trabalho, redes sociais…). A resposta vai para a ficha (o campo de uso), e a IA pode citá-la ao comentar a escolha. Se o cliente pula ou diz "tanto faz", a conversa segue para a capacidade. No ritmo "direto", nada muda.
+2. **Ritmo consultivo pergunta o uso antes.** Com o ritmo "conversa mais sobre o uso", a primeira pergunta da qualificação, antes da capacidade (mesmo que o cliente já tenha dito a capacidade na primeira mensagem), é sobre como o cliente vai usar o aparelho (fotos, jogos, trabalho, redes sociais…). A resposta vai para a ficha (o campo de uso), e a IA pode citá-la ao comentar a escolha. Se o cliente pula ou diz "tanto faz", a conversa segue para a capacidade. No ritmo "direto", nada muda.
 3. **Pergunta não é escolha.** Quando o cliente só pergunta sobre o novo ou o seminovo ("o seminovo tem quanto de bateria?", "o novo tem garantia?"), a condição continua sem escolha. A IA responde a pergunta e repete a pergunta da etapa.
 4. **Bateria por cor.** Quando o cliente pergunta a bateria do seminovo antes de escolher a cor, a resposta lista cada cor disponível no seminovo, na capacidade dele, com a bateria. Exemplo: "White Titanium: 90%". Cor sem o dado no cadastro aparece como "bateria confirmada na loja". Cor com mais de uma unidade mostra os valores ("90% e 85%"). Depois vem a pergunta da etapa em que a conversa está: na condição, "Prefere o novo ou o seminovo?"; na cor, "Qual cor você prefere?".
 5. **Sem contradição.** A IA nunca diz que não tem a bateria de um aparelho cujo cadastro tem o dado. O aviso "o vendedor confirma na loja" vale só para as cores sem o dado.
@@ -69,7 +69,7 @@ A voz do perfil aparece nas perguntas que o código faz. O ritmo consultivo perg
 - O cliente pergunta a bateria já com a cor escolhida → só a bateria daquela cor.
 - O cliente pergunta a bateria e escolhe na mesma mensagem ("quero o seminovo, qual a bateria?") → é escolha: grava o seminovo e responde a bateria por cor.
 - Perfil desativado pelo dono → as perguntas prontas voltam ao texto de hoje (tom do cliente).
-- Rapport ligado e cliente de gíria → a pergunta pronta sai no registro do cliente, com a regra de emoji do turno, como já acontece na linha de estilo.
+- Rapport ligado e cliente de gíria → a pergunta pronta sai com o texto de antes (o registro do cliente, sem emoji do código); a IA cuida do emoji no resto da mensagem.
 - O cliente já disse o uso antes de a IA perguntar ("quero um celular bom pra foto") → a IA não pergunta de novo.
 
 ## Fora do escopo
@@ -100,3 +100,4 @@ A voz do perfil aparece nas perguntas que o código faz. O ritmo consultivo perg
 | 2026-12-16 | Rascunho inicial |
 | 2026-12-16 | Aprovado; na tech-spec, o emoji da pergunta pronta virou um fixo por tipo de pergunta (mais simples que a lista curta) |
 | 2026-12-16 | Implementada (EQ-355 a EQ-357); PR aberto |
+| 2026-12-16 | Revisão 1: a pergunta do uso sai na primeira consulta mesmo com a capacidade dita; com rapport seguindo o cliente, a pergunta pronta fica com o texto de antes (sem emoji do código) |
